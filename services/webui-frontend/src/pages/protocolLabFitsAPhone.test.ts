@@ -44,6 +44,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 
 const viewport = vi.hoisted(() => ({ narrow: false }));
 vi.mock("../lib/layout", async (importOriginal) => ({
@@ -106,13 +107,13 @@ describe("the store-panel grid", () => {
   });
 
   it("keeps the auto-fit template from 768px up", () => {
-    const html = renderToStaticMarkup(createElement(ProtocolLab));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab)));
     expect(html).toContain(`grid-template-columns:${STORE_GRID}`);
   });
 
   it("is one shrinkable column below 768px", () => {
     viewport.narrow = true;
-    const html = renderToStaticMarkup(createElement(ProtocolLab));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab)));
     expect(html).toContain(`grid-template-columns:${NARROW_COLUMN}`);
     expect(html).not.toContain(`grid-template-columns:${STORE_GRID}`);
   });
@@ -224,7 +225,7 @@ describe("the links table", () => {
     // where the 100%-wide table is still wider than its box.
     for (const narrow of [false, true]) {
       viewport.narrow = narrow;
-      expect(box(renderToStaticMarkup(createElement(ProtocolLab)))).toBe(`style="${BOX_STYLE}"`);
+      expect(box(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab))))).toBe(`style="${BOX_STYLE}"`);
     }
   });
 
@@ -234,14 +235,14 @@ describe("the links table", () => {
   });
 
   it("is laid out as before from 768px up", () => {
-    const html = renderToStaticMarkup(createElement(ProtocolLab));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab)));
     expect(tableStyle(html)).toMatch(/width:100%/);
     expect(tableStyle(html)).not.toMatch(/min-width/);
   });
 
   it("scrolls inside its own box below 768px instead of squeezing its columns", () => {
     viewport.narrow = true;
-    const html = renderToStaticMarkup(createElement(ProtocolLab));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab)));
     expect(tableStyle(html)).toMatch(/min-width:\d+px/);
   });
 });
@@ -257,13 +258,13 @@ describe("the Q-buffer panel's text", () => {
     // what lets the rate's flex item shrink to the row.
     viewport.narrow = true;
     expect(FILES.page).toMatch(/const NARROW_GAUGE_TEXT: CSSProperties = \{ overflowWrap: "anywhere" \};/);
-    expect(gaugeBlock(renderToStaticMarkup(createElement(ProtocolLab)))).toBe(' style="overflow-wrap:anywhere"');
+    expect(gaugeBlock(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab))))).toBe(' style="overflow-wrap:anywhere"');
   });
 
   it("from 768px up is a plain block, as if it were not there", () => {
     // A div with no style, padding or border changes no box: the gauges'
     // margins collapse through it as they did through the panel.
-    expect(gaugeBlock(renderToStaticMarkup(createElement(ProtocolLab)))).toBe("");
+    expect(gaugeBlock(renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab))))).toBe("");
   });
 });
 

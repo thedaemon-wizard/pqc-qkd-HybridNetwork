@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Link } from "react-router-dom";
+import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
@@ -142,8 +144,8 @@ export default function ProtocolLab() {
         title="Protocol Lab (trusted-node relay over published QKD networks)"
         subtitle={<>Key relay, re-routing and the ETSI GS QKD 014 / 004 application
           interfaces, simulated over five published networks. Compare the running
-          stack on <code>/vpn</code> and <code>/topology</code>, and the multi-hop phases
-          on <code>/paper-flow</code>.</>}
+          stack on <Link to="/vpn">/vpn</Link> and <Link to="/topology">/topology</Link>, and the multi-hop phases
+          on <Link to="/paper-flow">/paper-flow</Link>. <E2eStepLink route="/protocol-lab" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,

@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 
 // Plotly reads the window as it loads, and a server render has no use for a chart.
 vi.mock("react-plotly.js", () => ({ default: () => null }));
@@ -101,7 +102,7 @@ describe("the wording", () => {
   });
 
   it("does not say first, record, compliant or certified, anywhere a reader can see", () => {
-    const shown = renderToStaticMarkup(createElement(QkdProtocols)).replace(/<[^>]+>/g, " ");
+    const shown = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QkdProtocols))).replace(/<[^>]+>/g, " ");
     expect(shown).toContain("The families compared");
     expect(shown).not.toMatch(/\b(the first|record|compliant|certified)\b/i);
   });
@@ -139,7 +140,7 @@ describe("registration", () => {
 
 describe("on a phone and on a desk", () => {
   it("renders on the server with its panels and no sideways template wider than a phone", () => {
-    const html = renderToStaticMarkup(createElement(QkdProtocols));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QkdProtocols)));
     for (const h of ["One round at a time", "Key rate against fibre length", "The families compared"]) {
       expect(html).toContain(h);
     }

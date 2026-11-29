@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
 import Button from "../components/Button";
@@ -10,6 +10,7 @@ import {
   E2ESim, e2eCsvRows, PACKETS_PER_CYCLE_MAX, PACKETS_PER_CYCLE_MIN, type E2ELayer, type E2EState,
 } from "../lib/sim/e2eSim";
 import { formatRate } from "../lib/formatRate";
+import { E2E_GUIDE, KIND_MEANS, PAGES, type PageKind } from "../lib/labMap";
 // Re-exported so existing importers (rateIsLegible.test.ts) keep one path; the
 // definition moved to lib/ so /protocol-lab can share it without importing a page.
 export { formatRate };
@@ -78,6 +79,13 @@ export default function QuantumSecureE2E() {
   const [state, setState] = useState<E2EState | null>(null);
   const simRef = useRef<E2ESim | null>(null);
   const narrow = useNarrowLayout();
+  const location = useLocation();
+
+  // A lab links back to its own step (/e2e#step-2): bring that part of the guide into view.
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [location.hash]);
 
   // The orchestration runs CLIENT-SIDE (no /ws/e2e, no backend load).
   // Real HKDF-SHA3-256 + ChaCha20-Poly1305 are computed in the browser via @noble.
@@ -479,7 +487,57 @@ export default function QuantumSecureE2E() {
           </table>
         </ScrollRegion>
       </Panel>
+
+      <LabGuide />
     </div>
+  );
+}
+
+// ============== the guide to the pages that go deeper ==============
+
+const KIND_COLOR: Record<PageKind, string> = {
+  "running stack": colors.success,
+  simulation: colors.accent,
+  model: colors.warn,
+  "in the browser": colors.vpn,
+  diagram: colors.textSec,
+  checklist: colors.textSec,
+};
+
+/**
+ * Each step of the cycle above, and authentication beside it, with the pages that
+ * explore it in depth. The table and the kinds are src/lib/labMap.ts; a lab page
+ * links back here, to its own step's anchor.
+ */
+function LabGuide() {
+  return (
+    <Panel title="Each step on a page of its own">
+      <p style={{ color: colors.textSec, fontSize: 12, marginTop: 0 }}>
+        The cycle above runs on random stand-in keys. Each step is explored further on the pages below; the label
+        beside each says what kind of page it is, so a simulation is never taken for the running stack.
+      </p>
+      {E2E_GUIDE.map((g) => (
+        <section key={g.id} id={g.id} aria-labelledby={`${g.id}-title`} style={{ marginTop: 10 }}>
+          <h4 id={`${g.id}-title`} style={{ margin: "0 0 4px 0", fontSize: 12, color: colors.textPri }}>{g.title}</h4>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: colors.textSec, lineHeight: 1.6 }}>
+            {g.links.map((l) => {
+              const page = PAGES[l.to];
+              return (
+                <li key={l.to}>
+                  <Link to={l.to} style={{ color: colors.accent }}>{page.title}</Link>{" "}
+                  <span title={KIND_MEANS[page.kind]}
+                        style={{ fontSize: 10, color: KIND_COLOR[page.kind], border: `1px solid ${KIND_COLOR[page.kind]}`,
+                                 borderRadius: 8, padding: "0 6px", whiteSpace: "nowrap" }}>
+                    {page.kind}
+                  </span>{" "}
+                  {l.what}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </Panel>
   );
 }
 

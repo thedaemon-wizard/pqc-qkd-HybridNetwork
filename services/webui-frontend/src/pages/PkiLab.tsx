@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
+import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
@@ -242,7 +243,8 @@ export default function PkiLab() {
         title="PKI Lab (ML-DSA and composite certificates)"
         subtitle={<>A root and an end-entity certificate signed with ML-DSA (FIPS 204) in X.509 as RFC 9881 puts it, or
           with composite ML-DSA, an ML-DSA and a traditional signature that must both verify (RFC 10073), made and
-          checked in this browser one check at a time. The design is <code>docs/lab-pki-tls-design.md</code>.</>}
+          checked in this browser one check at a time. The design is <code>docs/lab-pki-tls-design.md</code>.
+          {" "}<E2eStepLink route="/pki" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
+import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import QkdRoundSvg, { ROUND_VIEW } from "../components/QkdRoundSvg";
@@ -261,7 +263,9 @@ export default function QkdProtocols() {
         title="QKD Protocols (idealised rounds and asymptotic key rates)"
         subtitle={<>One round of BB84, BBM92 or MDI-QKD at a time, the asymptotic key-rate curves of the
           same three, and the families compared with the conditions of each result. The link-by-link
-          simulation is on <code>/protocol-lab</code>, and the finite-key BB84 model on <code>/physics</code>.</>}
+          simulation is on <Link to="/protocol-lab">/protocol-lab</Link>, and the decoy-state BB84 rate on{" "}
+          <Link to="/physics">/physics</Link> (asymptotic too; the KMEs and /protocol-lab use the finite-key rate).
+          {" "}<E2eStepLink route="/qkd-protocols" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,

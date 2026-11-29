@@ -1,0 +1,95 @@
+/**
+ * Where each step of /e2e is explored in depth, and what kind of page each route
+ * is, in one table.
+ *
+ * /e2e draws the four steps of the hybrid exchange with random stand-in keys. The
+ * pages that go deeper into a step are of different kinds, and a reader should know
+ * which before following a link: a page that reads the running stack, one that
+ * simulates in the browser, a model, a fixed diagram, or a checklist. The kinds here
+ * are the pages' own words, held to them by `labGuide.test.ts`: a page whose banner
+ * says it is a simulation or a model is labelled so, and only a page that asks the
+ * backend for something is labelled the running stack.
+ */
+
+export type PageKind = "running stack" | "simulation" | "model" | "in the browser" | "diagram" | "checklist";
+
+export interface PageInfo {
+  /** The page's label in the sidebar. */
+  title: string;
+  kind: PageKind;
+}
+
+/** Every route of the app, with its sidebar label and its kind. */
+export const PAGES: Record<string, PageInfo> = {
+  "/": { title: "Overview", kind: "running stack" },
+  "/e2e": { title: "Quantum-Secure E2E", kind: "simulation" },
+  "/paper-flow": { title: "Paper Data Exchange", kind: "simulation" },
+  "/bb84": { title: "BB84 Live", kind: "simulation" },
+  "/keyflow": { title: "Key Flow", kind: "diagram" },
+  "/topology": { title: "Topology", kind: "running stack" },
+  "/benchmarks": { title: "Benchmarks", kind: "running stack" },
+  "/console": { title: "Console", kind: "running stack" },
+  "/physics": { title: "Physics Params", kind: "model" },
+  "/pqc": { title: "PQC Validator", kind: "in the browser" },
+  "/verify": { title: "Verification", kind: "running stack" },
+  "/hil": { title: "Hardware-In-Loop", kind: "checklist" },
+  "/vpn": { title: "VPN Protocols", kind: "running stack" },
+  "/protocol-lab": { title: "Protocol Lab", kind: "simulation" },
+  "/qkd-protocols": { title: "QKD Protocols", kind: "model" },
+  "/pki": { title: "PKI Lab", kind: "simulation" },
+};
+
+/** What each kind means, as the guide says it. */
+export const KIND_MEANS: Record<PageKind, string> = {
+  "running stack": "reads the deployed services",
+  simulation: "computed in your browser; nothing is read from the running stack",
+  model: "a calculation in your browser, not a measurement",
+  "in the browser": "real algorithms run in your browser, cross-checked against the stack when it answers",
+  diagram: "a fixed drawing, not live data",
+  checklist: "steps to follow, nothing computed",
+};
+
+export interface GuideLink {
+  to: string;
+  what: string;
+}
+
+export interface GuideGroup {
+  /** The anchor on /e2e, so a page can link to its own step. */
+  id: string;
+  title: string;
+  links: GuideLink[];
+}
+
+/** The four steps of /e2e, and beside them authentication, each with the pages that go deeper. */
+export const E2E_GUIDE: readonly GuideGroup[] = [
+  { id: "step-1", title: "Step 1 · Quantum Plane", links: [
+    { to: "/bb84", what: "a Monte-Carlo run of BB84 pulses, sifting and QBER, with the stack's parameters when it answers" },
+    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92 or MDI-QKD, and their asymptotic key-rate curves" },
+    { to: "/physics", what: "the decoy-state BB84 key rate (asymptotic) as the link's parameters change" },
+  ] },
+  { id: "step-2", title: "Step 2 · QKD Key IDs (ETSI 014)", links: [
+    { to: "/protocol-lab", what: "keys relayed hop by hop through trusted nodes over five published QKD networks, through ETSI 014 and 004" },
+    { to: "/keyflow", what: "where each key goes, from QKD and the PQC key into the tunnels' preshared keys" },
+    { to: "/hil", what: "what wiring a real ETSI 014 key manager would take" },
+  ] },
+  { id: "step-3", title: "Step 3 · PQC Handshake", links: [
+    { to: "/pqc", what: "ML-KEM, ML-DSA and SLH-DSA in your browser, ML-KEM cross-checked against liboqs" },
+    { to: "/vpn", what: "the running lanes: on IPsec, IKEv2 with ML-KEM-768 and a PPK. On WireGuard, Rosenpass (Classic McEliece "
+      + "460896 + Kyber512) keys the data tunnel" },
+    { to: "/verify", what: "the crypto-agility matrix, run through liboqs" },
+  ] },
+  { id: "step-4", title: "Step 4 · Data Exchange", links: [
+    { to: "/vpn", what: "the WireGuard tunnels that carry the data, and their latest handshakes" },
+    { to: "/paper-flow", what: "the same exchange over several trusted-node hops, and how a failure cascades" },
+  ] },
+  { id: "authentication", title: "Authentication, beside the four steps", links: [
+    { to: "/pki", what: "certificates signed with ML-DSA and composite ML-DSA, made and broken in your browser; the lanes here "
+      + "authenticate with pre-shared keys instead" },
+  ] },
+];
+
+/** The group of E2E_GUIDE a page belongs to, for its link back to /e2e. */
+export function guideGroupOf(route: string): GuideGroup | undefined {
+  return E2E_GUIDE.find((g) => g.links.some((l) => l.to === route));
+}

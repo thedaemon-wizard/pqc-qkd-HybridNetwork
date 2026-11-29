@@ -13,6 +13,17 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/e2e` ends with a guide to the pages that go deeper into each of its four steps, and into authentication beside
+  them: `/bb84`, `/qkd-protocols` and `/physics` for the quantum plane; `/protocol-lab`, `/keyflow` and `/hil` for
+  the ETSI 014 key IDs; `/pqc`, `/vpn` and `/verify` for the PQC handshake; `/vpn` and `/paper-flow` for the data
+  exchange; `/pki` for certificates, which the lanes here do not use. Each link carries the kind of page it leads
+  to (running stack, simulation, model, in the browser, diagram or checklist) from one table, `src/lib/labMap.ts`,
+  and `src/pages/labGuide.test.ts` holds the kinds to the pages: only a page that asks the backend is called the
+  running stack, and a page's banner and its label agree. `/protocol-lab`, `/qkd-protocols` and `/pki` link back
+  to their step, and their subtitles link the pages they name. The all-tabs gate now sets `/pki`'s root to a
+  composite, after its other controls, and presses the three ways of breaking a chain that only a composite root
+  has (`ENABLE_WITH` in `scripts/spa_tabs_smoke.py`). Checklist rows 4.3.9 and 4.4.27.
+
 - `/pki` signs with composite ML-DSA too (RFC 10073): each of the 18 composites, an ML-DSA and a
   traditional signature over one message representative that must both verify, can be the root or the
   end entity, beside ML-DSA alone. `src/lib/pki/composite.ts` builds M', splits keys and signatures into
@@ -285,6 +296,9 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
   ([`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)).
 
 ### Fixed
+
+- `/qkd-protocols` said `/physics` shows the finite-key BB84 model. It shows the asymptotic Lo-Ma two-decoy
+  rate; the KMEs and `/protocol-lab` use the finite-key rate. The subtitle now says so.
 
 - The browser gates' self-check plants a missed set once more before it gives up. On 2026-11-29
   a run against the deployed page did not see the planted exception for 15 s while the console
