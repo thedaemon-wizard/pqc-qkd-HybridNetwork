@@ -22,6 +22,7 @@ import Verification from "./pages/Verification";
 import ProtocolLab from "./pages/ProtocolLab";
 import QkdProtocols from "./pages/QkdProtocols";
 import PkiLab from "./pages/PkiLab";
+import TlsLab from "./pages/TlsLab";
 
 const nav = [
   { to: "/",            label: "Overview" },
@@ -42,6 +43,7 @@ const nav = [
   { to: "/protocol-lab", label: "Protocol Lab" },
   { to: "/qkd-protocols", label: "QKD Protocols" },
   { to: "/pki",         label: "PKI Lab" },
+  { to: "/tls",         label: "TLS Lab" },
 ];
 
 /** The site name, suffixed to each route's title. */
@@ -368,6 +370,7 @@ export default function App() {
           <Route path="/protocol-lab" element={<ProtocolLab />} />
           <Route path="/qkd-protocols" element={<QkdProtocols />} />
           <Route path="/pki" element={<PkiLab />} />
+          <Route path="/tls" element={<TlsLab />} />
         </Routes>
         </ErrorBoundary>
       </main>

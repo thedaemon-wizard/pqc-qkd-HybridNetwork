@@ -124,8 +124,8 @@ describe("the wording", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
-    expect(APP).toMatch(/\{ to: "\/pki",\s+label: "PKI Lab" \},\n\];/);
+  it("is in the sidebar and the router", () => {
+    expect(APP).toMatch(/\{ to: "\/pki",\s+label: "PKI Lab" \},\n/);
     expect(APP).toMatch(/<Route path="\/pki" element=\{<PkiLab \/>\} \/>/);
   });
 });

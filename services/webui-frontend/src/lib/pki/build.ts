@@ -16,6 +16,7 @@
  * name, the key identifiers, basicConstraints and keyUsage). It is not RFC 5280
  * path validation; see `x509.ts`.
  */
+import { sha1 } from "@noble/hashes/legacy.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { COMPOSITES, generateComposite, signComposite, type CompositeAlg, type Trad } from "./composite";
 import {
@@ -67,10 +68,12 @@ export interface Party {
   keyId: Uint8Array;
   /** ML-DSA.Sign, or Composite-ML-DSA.Sign (RFC 10073 section 3.2), over a TBSCertificate, with an empty context. */
   sign: (tbs: Uint8Array) => Promise<Uint8Array>;
+  /** The same at once, where the algorithm allows it: ML-DSA alone (used by /tls for a CertificateVerify). */
+  signNow?: (message: Uint8Array) => Uint8Array;
 }
 
 interface MlDsaParty extends Party {
-  signNow: (tbs: Uint8Array) => Uint8Array;
+  signNow: (message: Uint8Array) => Uint8Array;
 }
 
 export interface Chain {
@@ -251,12 +254,19 @@ export function checkChain(root: Certificate, leaf: Certificate, at: Date, issue
   const named = equalBytes(leaf.issuer.raw, root.subject.raw);
   add(leafChecks, "issuer is the root's subject", named, named ? "the issuer name equals the root's subject, byte for byte"
     : "the issuer name is not the root's subject");
+  // Checked with the root's own key, the identifier must be the root's subjectKeyIdentifier, by whichever method the
+  // root's issuer made it (RFC 5280 section 4.2.1: this page uses RFC 7093's SHA-256, OpenSSL RFC 5280's SHA-1).
+  // Checked with any other key, it must be that key's identifier by one of the two methods, which it never is.
   const aki = authorityKeyId(leaf);
-  const want = keyIdentifier(issuerKey);
-  const linked = !!aki && equalBytes(aki, want);
+  const rootSki = subjectKeyId(root);
+  const ownKey = equalBytes(issuerKey, root.publicKey) && !!rootSki;
+  const wants = ownKey ? [rootSki!] : [keyIdentifier(issuerKey), sha1(issuerKey)];
+  const linked = !!aki && wants.some((w) => equalBytes(aki, w));
   add(leafChecks, "authority key identifier is the issuer key's", linked,
-    aki ? (linked ? "authorityKeyIdentifier = SHA-256(issuer key)[0..20] (RFC 7093 method 1)"
-      : "authorityKeyIdentifier is not the identifier of the key it was checked with") : "no authorityKeyIdentifier");
+    !aki ? "no authorityKeyIdentifier"
+      : !linked ? "authorityKeyIdentifier is not the identifier of the key it was checked with"
+        : ownKey ? "authorityKeyIdentifier equals the root's subjectKeyIdentifier (RFC 5280 section 4.2.1)"
+          : "authorityKeyIdentifier is the identifier of the key it was checked with");
   const leafBc = basicConstraints(leaf);
   add(leafChecks, "is not a CA", leafBc?.cA !== true, leafBc ? `basicConstraints cA ${leafBc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
   return [{ which: "root", checks: rootChecks }, { which: "end entity", checks: leafChecks }];

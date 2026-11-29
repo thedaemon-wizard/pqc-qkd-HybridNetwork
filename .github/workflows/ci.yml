@@ -248,6 +248,47 @@ jobs:
           rc=$?
           test "$rc" -eq 1 || { echo "::error::expected exit 1 from the broken policy, got $rc"; exit 1; }
 
+  # The OpenSSL 3.5 TLS demo, built and run: one handshake over X25519MLKEM768
+  # with the server authenticated by the ML-DSA chain the image made, and the two
+  # implementations of ML-DSA certificates checked against each other both ways:
+  # this OpenSSL verifies every chain /pki makes, and /pki's checks pass the chain
+  # this OpenSSL made (VERIFICATION_CHECKLIST row 4.4g.5).
+  tls-demo:
+    name: TLS demo — X25519MLKEM768 with an ML-DSA chain, checked both ways with /pki
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build the OpenSSL 3.5 demo image
+        run: docker build -t pqcqkd/pqc-tls-demo-native:ci -f services/pqc-tls-demo/Dockerfile.openssl35-native .
+
+      - name: A handshake over X25519MLKEM768, the server authenticated with ML-DSA
+        run: docker run --rm pqcqkd/pqc-tls-demo-native:ci check-handshake
+
+      - name: The image's OpenSSL verifies the chains /pki makes
+        working-directory: services/webui-frontend
+        run: |
+          PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/opensslInterop.test.ts
+          docker run --rm -v "$RUNNER_TEMP/pki:/pki:ro" pqcqkd/pqc-tls-demo-native:ci sh -c \
+            'n=0; for r in /pki/*-root.pem; do openssl verify -CAfile "$r" "${r%-root.pem}-leaf.pem" || exit 1; n=$((n+1)); done; echo "$n chains verified"; [ "$n" -eq 9 ]'
+
+      - name: /pki's checks pass the chain the image's OpenSSL made
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/ossl"
+          docker run --rm pqcqkd/pqc-tls-demo-native:ci cat /etc/ssl/demo/root.pem > "$RUNNER_TEMP/ossl/root.pem"
+          docker run --rm pqcqkd/pqc-tls-demo-native:ci cat /etc/ssl/demo/server.pem > "$RUNNER_TEMP/ossl/server.pem"
+          OPENSSL_CHAIN_DIR="$RUNNER_TEMP/ossl" npx vitest run src/lib/pki/opensslInterop.test.ts
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04

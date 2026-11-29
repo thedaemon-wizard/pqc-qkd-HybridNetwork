@@ -20,8 +20,8 @@
 # presenting it as something an operator could set.
 #
 # Inside the container:
-#   openssl s_server -tls1_3 -groups X25519MLKEM768 -accept 4433
-#   openssl s_client -tls1_3 -groups X25519MLKEM768 -connect tls35:4433
+#   check-handshake        # one handshake over X25519MLKEM768, ML-DSA-authenticated
+#   openssl s_client -tls1_3 -groups X25519MLKEM768 -CAfile /etc/ssl/demo/root.pem -connect tls35:4433
 # =====================================================================
 FROM debian:trixie-slim
 
@@ -34,10 +34,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN openssl version | grep -E "OpenSSL [3-9]\.[5-9]" || \
     (echo "ERROR: OpenSSL >= 3.5 required for native PQC" >&2; exit 1)
 
-# Generate a self-signed cert for the demo
-RUN openssl req -x509 -newkey rsa:2048 -keyout /etc/ssl/private/server.key \
-        -out /etc/ssl/certs/server.crt -days 365 -nodes \
-        -subj "/CN=tls35.pqcqkd.local" -batch
+# An ML-DSA chain for the demo, made by this OpenSSL itself (RFC 9881): an
+# ML-DSA-65 root and an ML-DSA-44 server certificate it signs. The keys stay in the
+# image and nothing here is a real CA. It replaced a self-signed RSA-2048
+# certificate on 2026-11-29, so that the handshake is post-quantum for its
+# authentication as well as its key exchange. CI's `tls-demo` job checks this
+# chain with the web UI's certificate checks (opensslInterop.test.ts, beside
+# them), checks the chains that code makes with this OpenSSL, and runs
+# check-handshake.
+RUN mkdir -p /etc/ssl/demo && cd /etc/ssl/demo && \
+    openssl req -x509 -newkey mldsa65 -keyout root.key -out root.pem -days 365 -nodes \
+        -subj "/O=PQC-QKD Hybrid PoC lab/CN=TLS demo root (OpenSSL)" \
+        -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" && \
+    openssl req -new -newkey mldsa44 -keyout server.key -out server.csr -nodes \
+        -subj "/O=PQC-QKD Hybrid PoC lab/CN=tls35.pqcqkd.local" && \
+    printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectAltName=DNS:tls35.pqcqkd.local\n' > leaf.ext && \
+    openssl x509 -req -in server.csr -CA root.pem -CAkey root.key -out server.pem -days 90 -extfile leaf.ext && \
+    rm server.csr leaf.ext && openssl verify -CAfile root.pem server.pem
+
+COPY services/pqc-tls-demo/check-handshake.sh /usr/local/bin/check-handshake
 
 EXPOSE 4433
 
@@ -47,6 +62,6 @@ ENV TLS_GROUPS="X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024"
 
 CMD ["sh", "-c", "openssl s_server -tls1_3 -groups ${TLS_GROUPS} \
                                    -accept 0.0.0.0:4433 \
-                                   -cert /etc/ssl/certs/server.crt \
-                                   -key /etc/ssl/private/server.key \
+                                   -cert /etc/ssl/demo/server.pem \
+                                   -key /etc/ssl/demo/server.key \
                                    -www"]
