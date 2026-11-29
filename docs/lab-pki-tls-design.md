@@ -1,8 +1,9 @@
 # Design: a PKI lab and a TLS 1.3 lab (not built)
 
-**Status: written 2026-11-29. No page is built yet.** The library under the first
-step of section 7 is: `services/webui-frontend/src/lib/pki/` reads DER, ML-DSA keys and
-ML-DSA certificates and is held to RFC 9881 Appendix C (checklist rows 4.4f.1-4.4f.5).
+**Status: written 2026-11-29.** Built the same day: the library of the first step of
+section 7 (`services/webui-frontend/src/lib/pki/`, held to RFC 9881 Appendix C, checklist
+rows 4.4f.1-4.4f.5) and `/pki` with ML-DSA alone (rows 4.4f.6-4.4f.8). Composite ML-DSA
+and `/tls` are not built yet.
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -185,7 +186,9 @@ RFCs' own vectors are enough for the tests. A visitor can open one from disk ins
    against the RFC 9881 examples. No new dependency. **Done 2026-11-29**, with the ML-DSA
    key and certificate checks of step 2's library (`src/lib/pki/`).
 2. `/pki` with ML-DSA alone (RFC 9881 Appendix C), then the composites (RFC 10073
-   Appendices D and E), then the tamper checks and opening a file.
+   Appendices D and E), then the tamper checks and opening a file. **The page with
+   ML-DSA alone, its tamper checks and opening a file are done (2026-11-29)**; the
+   composites are next.
 3. `/tls` with X25519 (RFC 8448 section 3), then `X25519MLKEM768`, then the aborts.
 4. The browser gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the
    changelog.

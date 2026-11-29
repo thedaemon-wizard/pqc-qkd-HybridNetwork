@@ -58,8 +58,8 @@ export interface ExportToolbarProps {
    * animation capture shows anything.
    *
    * The WebM and GIF tooltips ended with "Press Run first." unconditionally.
-   * Fourteen pages mount this toolbar and only four -- `/e2e`, `/paper-flow`,
-   * `/protocol-lab` and `/qkd-protocols` -- have a Run button, so on the other ten the hint
+   * Fifteen pages mount this toolbar and only four -- `/e2e`, `/paper-flow`,
+   * `/protocol-lab` and `/qkd-protocols` -- have a Run button, so on the other eleven the hint
    * would tell the reader to press a control that does not exist. Pages such as
    * `/bb84` animate continuously and need no start.
    *

@@ -21,6 +21,7 @@ import PaperDataExchange from "./pages/PaperDataExchange";
 import Verification from "./pages/Verification";
 import ProtocolLab from "./pages/ProtocolLab";
 import QkdProtocols from "./pages/QkdProtocols";
+import PkiLab from "./pages/PkiLab";
 
 const nav = [
   { to: "/",            label: "Overview" },
@@ -40,6 +41,7 @@ const nav = [
   // is renumbered.
   { to: "/protocol-lab", label: "Protocol Lab" },
   { to: "/qkd-protocols", label: "QKD Protocols" },
+  { to: "/pki",         label: "PKI Lab" },
 ];
 
 /** The site name, suffixed to each route's title. */
@@ -365,6 +367,7 @@ export default function App() {
           <Route path="/paper-flow" element={<PaperDataExchange />} />
           <Route path="/protocol-lab" element={<ProtocolLab />} />
           <Route path="/qkd-protocols" element={<QkdProtocols />} />
+          <Route path="/pki" element={<PkiLab />} />
         </Routes>
         </ErrorBoundary>
       </main>
