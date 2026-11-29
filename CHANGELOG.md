@@ -17,6 +17,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- Bouncy Castle 1.87 checks what `/ca` makes, in a new CI job, `enterprise-pki`: built from its own source at the 1.87 tag (`submodules/bc-java`, the sixteenth submodule) with JDK 25, it agrees with `/ca` on 21 hierarchies, ML-DSA alone, the page's default of composites and nine that rotate the 18 composites of RFC 10073 through the tiers: every request verifies but the broken one, every good path is valid under its PKIX `CertPathValidator`, and the three breakages RFC 5280 forbids are refused at the tier `/ca` names. It also verifies the 21 samples of RFC 10073 Appendix E, with and without their context. `src/lib/pki/enterprisePkiExport.test.ts` writes what it reads, `tools/enterprise-pki/CaAgrees.java` checks it, and a copy with three signature bytes changed must give exactly three disagreements. Checklist row 4.4h.6. ARCHITECTURE now lists `cyclonedx-specification` too.
 - `/ca`, route 18 and the last in the sidebar: a three-tier CA as an organisation runs one, labelled a simulation
   before anything is shown, the first step of `docs/lab-enterprise-pki-design.md`. A self-signed root, an intermediate
   CA with pathLenConstraint 1, an issuing CA with pathLenConstraint 0 and an end entity, each tier's algorithm any of

@@ -95,7 +95,9 @@ describe("the hierarchy, ML-DSA alone", () => {
 describe("the hierarchy with composites", () => {
   it("every one of the 18 composites, at every tier in turn, gives a hierarchy whose every check passes", async () => {
     const composites = ALGORITHMS.filter((a) => a.kind === "composite").map((a) => a.name);
-    // Four composites per hierarchy, rotating, so each composite sits at each tier at least once over the runs.
+    // Four composites per hierarchy, rotating: over the nine runs each composite sits at two of the tiers
+    // (the even-numbered at the root and the issuing CA, the odd at the intermediate and the end entity),
+    // so each signs at least one certificate and one request (enterprisePkiExport.test.ts counts them).
     for (let k = 0; k < composites.length; k += 2) {
       const algs = TIERS.map((_, i) => composites[(k + i * 5) % composites.length]);
       const h = await makeHierarchy(algs, AT, seeded(`composites ${k}`));

@@ -76,3 +76,7 @@
 [submodule "submodules/cyclonedx-specification"]
 	path = submodules/cyclonedx-specification
 	url = https://github.com/CycloneDX/specification.git
+[submodule "submodules/bc-java"]
+	path = submodules/bc-java
+	url = https://github.com/bcgit/bc-java.git
+	shallow = true
