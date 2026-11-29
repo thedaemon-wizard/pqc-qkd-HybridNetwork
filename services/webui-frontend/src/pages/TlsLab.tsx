@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import Button from "../components/Button";
+import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
+import { tlsCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
@@ -55,6 +57,8 @@ export default function TlsLab() {
   }
 
   const agree = schedulesAgree(run);
+  // A CBOM describes a handshake that finished; one that stopped has none to describe.
+  const cbom = useMemo(() => (run.alert ? undefined : tlsCbom(run, chain)), [run, chain]);
   const sameSecret = !!run.client && !!run.server && equalBytes(run.client.sharedSecret, run.server.sharedSecret);
   const schedule = run.client?.schedule;
 
@@ -234,6 +238,9 @@ export default function TlsLab() {
           <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
         </div>
       </Panel>
+
+      <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
+                 why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
 
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The code behind this page reproduces RFC 8448 Section 3 byte for byte, the X25519 secret, every secret of the

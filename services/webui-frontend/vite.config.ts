@@ -15,14 +15,24 @@ import react from "@vitejs/plugin-react";
  * bundled. Read with fs because the package's `exports` map does not expose
  * its package.json. No fallback: without node_modules there is no build.
  */
-const NOBLE_PQ_VERSION: string = JSON.parse(readFileSync(
-  fileURLToPath(new URL("./node_modules/@noble/post-quantum/package.json", import.meta.url)),
+const installed = (pkg: string): string => JSON.parse(readFileSync(
+  fileURLToPath(new URL(`./node_modules/${pkg}/package.json`, import.meta.url)),
   "utf8")).version;
+const NOBLE_PQ_VERSION = installed("@noble/post-quantum");
+
+/**
+ * The three @noble libraries a CBOM of /pki or /tls names as implementing its
+ * algorithms (src/lib/cbom/cbom.ts), read the same way and for the same reason:
+ * the CBOM says which version did the work, so it is the installed one.
+ */
+const NOBLE_VERSIONS = Object.fromEntries(
+  ["@noble/post-quantum", "@noble/curves", "@noble/hashes"].map((pkg) => [pkg, installed(pkg)]));
 
 export default defineConfig({
   plugins: [react()],
   define: {
     __NOBLE_PQ_VERSION__: JSON.stringify(NOBLE_PQ_VERSION),
+    __NOBLE_VERSIONS__: JSON.stringify(NOBLE_VERSIONS),
   },
   server: {
     port: 5173,

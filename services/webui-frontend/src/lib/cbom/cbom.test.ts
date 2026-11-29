@@ -1,0 +1,444 @@
+/**
+ * The CBOMs /pki and /tls save, held to the CycloneDX 1.7 specification itself, from
+ * the pinned submodule submodules/cyclonedx-specification (tag 1.7.2):
+ *
+ * - its JSON schema, bom-1.7.schema.json with the three schemas it refers to,
+ *   validated as the specification's own functional tests validate their examples
+ *   (tools/src/test/js/json-schema-functional-tests.js), and that validator first
+ *   shown to accept each of the specification's valid 1.7 examples and to refuse each
+ *   of its invalid ones, so a pass here is not a validator that passes everything;
+ * - its Cryptography Registry, cryptography-defs.json: each algorithm's name matches
+ *   a pattern of its family whose primitive is the algorithm's;
+ * - and what a schema cannot check: every reference resolves and every component is
+ *   in the dependency graph once, no property 1.7 deprecates is used, no secret is in
+ *   it, the libraries named are the installed ones, the fingerprints are what the
+ *   module says they are, and the categories are FIPS 203's and FIPS 204's.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import Ajv from "ajv";
+import addFormats from "ajv-formats";
+import { fullFormats } from "ajv-formats/dist/formats";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { ALGORITHMS, makeChain, makeMlDsaChain, SET_NAMES, type Chain } from "../pki/build";
+import { decode, hex } from "../pki/der";
+import { runHandshake } from "../tls/handshake";
+import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
+
+const HERE = new URL(".", import.meta.url).pathname;
+const FRONTEND = join(HERE, "../../..");
+const SPEC = join(FRONTEND, "../../submodules/cyclonedx-specification");
+const SCHEMAS = join(SPEC, "schema");
+if (!existsSync(join(SCHEMAS, "bom-1.7.schema.json"))) {
+  throw new Error(`${SPEC} is not checked out: git submodule update --init submodules/cyclonedx-specification`);
+}
+const schema = (f: string) => JSON.parse(readFileSync(join(SCHEMAS, f), "utf8"));
+const BOM_SCHEMA = schema("bom-1.7.schema.json");
+const DEFS = JSON.parse(readFileSync(join(SCHEMAS, "cryptography-defs.json"), "utf8"));
+
+// The specification's own configuration: not strict (its lint test is), formats checked, no remote schema.
+const ajv = new Ajv({
+  strict: false, validateFormats: true, addUsedSchema: false, allErrors: true,
+  schemas: {
+    "http://cyclonedx.org/schema/spdx.schema.json": schema("spdx.schema.json"),
+    "http://cyclonedx.org/schema/jsf-0.82.schema.json": schema("jsf-0.82.schema.json"),
+    "http://cyclonedx.org/schema/cryptography-defs.schema.json": schema("cryptography-defs.schema.json"),
+  },
+});
+addFormats(ajv);
+// Where the specification's tests use ajv-formats-draft2019 for idn-email, this uses ajv-formats' email, which
+// is stricter (ASCII only; these BOMs carry no address); iri-reference is accepted as the specification's
+// tests accept it, there being "no working implementation" of it (ajv-formats-draft2019 issue 22).
+ajv.addFormat("idn-email", fullFormats.email);
+ajv.addFormat("iri-reference", true);
+const validate = ajv.compile(BOM_SCHEMA);
+const schemaErrors = (bom: unknown) => (validate(bom) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message}`));
+
+function seeded(label: string, seen?: Uint8Array[]) {
+  let n = 0;
+  return (len: number) => {
+    const out = shake256(new TextEncoder().encode(`${label}/${n++}`), { dkLen: len });
+    seen?.push(out);
+    return out;
+  };
+}
+const AT = new Date(Date.UTC(2026, 10, 29, 12));
+
+/**
+ * With CBOM_EXPORT_DIR set, each CBOM checked here is also written there, for the
+ * official CycloneDX CLI to validate in CI as a second, independent implementation
+ * of the schema (the `frontend` job's CBOM step).
+ */
+function exportBom(label: string, bom: Cbom) {
+  const out = process.env.CBOM_EXPORT_DIR;
+  if (!out) return;
+  if (!existsSync(out)) mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, `${label.replace(/[^A-Za-z0-9.-]+/g, "_")}.cdx.json`), `${JSON.stringify(bom, null, 2)}\n`);
+}
+
+// -- Everything a schema cannot check, as a list of what is wrong ---------------------------------
+
+function deprecatedPaths(): Map<string, Set<string>> {
+  // Each definition's deprecated property names: "#/definitions/cryptoProperties/.../certificateProperties" -> {...}
+  const out = new Map<string, Set<string>>();
+  const walk = (node: unknown, path: string) => {
+    if (!node || typeof node !== "object") return;
+    const o = node as Record<string, unknown>;
+    for (const [k, v] of Object.entries((o.properties ?? {}) as Record<string, { deprecated?: boolean }>)) {
+      if (v?.deprecated) out.set(path, new Set([...(out.get(path) ?? []), k]));
+    }
+    for (const [k, v] of Object.entries(o)) walk(v, `${path}/${k}`);
+  };
+  walk(BOM_SCHEMA, "#");
+  return out;
+}
+const DEPRECATED = deprecatedPaths();
+const DEPRECATED_IN = (what: string) => [...DEPRECATED].filter(([p]) => p.endsWith(what)).flatMap(([, names]) => [...names]);
+
+function problems(bom: Cbom): string[] {
+  const bad: string[] = [];
+  const all = [bom.metadata.component, ...bom.components];
+  const refs = all.map((c) => c["bom-ref"]);
+  if (new Set(refs).size !== refs.length) bad.push("a bom-ref is used twice");
+  const known = new Set(refs);
+  const used: [string, string][] = [];
+  for (const c of bom.components) {
+    const cp = c.cryptoProperties;
+    for (const r of cp?.certificateProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
+    for (const r of cp?.relatedCryptoMaterialProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
+    for (const r of cp?.protocolProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
+    for (const s of cp?.protocolProperties?.cipherSuites ?? []) for (const a of s.algorithms) used.push([c.name, a]);
+  }
+  for (const d of bom.dependencies) for (const r of [d.ref, ...(d.dependsOn ?? []), ...(d.provides ?? [])]) used.push(["dependencies", r]);
+  for (const k of bom.compositions) for (const r of k.dependencies) used.push(["compositions", r]);
+  for (const [from, r] of used) if (!known.has(r)) bad.push(`${from} refers to ${r}, which is not in the BOM`);
+  const inGraph = bom.dependencies.map((d) => d.ref);
+  for (const r of refs) if (inGraph.filter((x) => x === r).length !== 1) bad.push(`${r} is in the dependency graph ${inGraph.filter((x) => x === r).length} times`);
+  // Deprecated properties, where this BOM could have used them.
+  for (const c of bom.components) {
+    const cp = c.cryptoProperties ?? {};
+    for (const [key, list] of [["algorithmProperties", "algorithmProperties"], ["certificateProperties", "certificateProperties"],
+      ["relatedCryptoMaterialProperties", "relatedCryptoMaterialProperties"], ["protocolProperties", "protocolProperties"]] as const) {
+      const props = (cp as Record<string, object | undefined>)[key];
+      for (const name of DEPRECATED_IN(list)) if (props && name in props) bad.push(`${c.name} uses ${key}.${name}, which 1.7 deprecates`);
+    }
+    for (const name of DEPRECATED_IN("definitions/component")) if (name in c) bad.push(`${c.name} uses ${name}, which 1.7 deprecates`);
+  }
+  for (const name of DEPRECATED_IN("definitions/metadata")) if (name in bom.metadata) bad.push(`metadata uses ${name}`);
+  // No secret, and no value of any material.
+  for (const c of bom.components) {
+    const m = c.cryptoProperties?.relatedCryptoMaterialProperties;
+    if (m && m.type !== "public-key") bad.push(`${c.name} is related material of type ${m.type}`);
+    if (m && "value" in m) bad.push(`${c.name} carries a value`);
+  }
+  return bad;
+}
+
+/** The secrets of a run, and every random output long enough to be a key, must not be in the BOM, as hex or base64. */
+function secretsIn(bom: Cbom, secrets: Uint8Array[]): string[] {
+  const text = JSON.stringify(bom).toLowerCase();
+  const b64 = JSON.stringify(bom);
+  return secrets.filter((s) => s.length >= 32).flatMap((s) => {
+    const h = hex(s);
+    const b = Buffer.from(s).toString("base64");
+    return text.includes(h) || b64.includes(b) ? [`${h.slice(0, 16)}… (${s.length} bytes) is in it`] : [];
+  });
+}
+
+// -- The registry's patterns as regular expressions -------------------------------------------------
+
+const CURVE_NAMES: string[] = DEFS.ellipticCurves.flatMap((f: { curves: { name: string; aliases?: { name: string }[] }[] }) =>
+  f.curves.flatMap((c) => [c.name, ...(c.aliases ?? []).map((a) => a.name)]));
+type Variant = { pattern: string; primitive: string };
+const HASH_PATTERNS: string[] = DEFS.algorithms.flatMap((a: { variant: Variant[] }) =>
+  a.variant.filter((v) => v.primitive === "hash" || v.primitive === "xof").map((v) => v.pattern));
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** "[...]" optional, "(a|b)" a choice, "{x}" a placeholder: curves and hashes from the registry, lengths as digits. */
+function patternRe(pattern: string, depth = 0): string {
+  let out = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "[") out += "(?:";
+    else if (ch === "]") out += ")?";
+    else if (ch === "(") out += "(?:";
+    else if (ch === ")" || ch === "|") out += ch;
+    else if (ch === "{") {
+      const end = pattern.indexOf("}", i);
+      const name = pattern.slice(i + 1, end);
+      i = end;
+      if (name === "ellipticCurve") out += `(?:${CURVE_NAMES.map(escapeRe).join("|")})`;
+      else if (name === "hashAlgorithm") out += depth ? "(?!)" : `(?:${HASH_PATTERNS.map((p) => patternRe(p, depth + 1)).join("|")})`;
+      else if (/Length$|^ivlen$/.test(name)) out += "\\d+";
+      else if (name === "maskGenAlgorithm") out += "MGF1";
+      else out += "(?!)"; // a placeholder this does not know matches nothing, so a name that needs it fails
+    } else out += escapeRe(ch);
+  }
+  return out;
+}
+
+function namingProblems(bom: Cbom): string[] {
+  const bad: string[] = [];
+  for (const c of bom.components.filter((x) => x.cryptoProperties?.assetType === "algorithm")) {
+    const a = c.cryptoProperties!.algorithmProperties!;
+    if (!a.algorithmFamily) {
+      if (a.primitive !== "combiner") bad.push(`${c.name} has no family and is not a combiner`);
+      continue;
+    }
+    if (a.primitive === "combiner") bad.push(`${c.name} is a combiner with a family`);
+    const family = DEFS.algorithms.find((f: { family: string }) => f.family === a.algorithmFamily);
+    if (!family) {
+      bad.push(`${c.name}: no family ${a.algorithmFamily} in the registry`);
+      continue;
+    }
+    const ok = (family.variant as Variant[]).some((v) => v.primitive === a.primitive && new RegExp(`^(?:${patternRe(v.pattern)})$`).test(c.name));
+    if (!ok) bad.push(`${c.name} matches no ${a.primitive} pattern of ${a.algorithmFamily}: ${family.variant.map((v: Variant) => v.pattern).join(", ")}`);
+  }
+  return bad;
+}
+
+// -- The validator itself ---------------------------------------------------------------------------
+
+describe("the validator, on the specification's own 1.7 examples", () => {
+  const dir = join(SPEC, "tools/src/test/resources/1.7");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  const valid = files.filter((f) => f.startsWith("valid-"));
+  const invalid = files.filter((f) => f.startsWith("invalid-"));
+  const read = (f: string) => JSON.parse(readFileSync(join(dir, f), "utf8"));
+
+  it("has examples of both kinds to read", () => {
+    expect(valid.length).toBeGreaterThan(50);
+    expect(invalid.length).toBeGreaterThan(20);
+  });
+
+  it.each(valid)("accepts %s", (f) => expect(schemaErrors(read(f))).toEqual([]));
+  it.each(invalid)("refuses %s", (f) => expect(schemaErrors(read(f)).length).toBeGreaterThan(0));
+});
+
+describe("the registry patterns, read as regular expressions", () => {
+  const re = (p: string) => new RegExp(`^(?:${patternRe(p)})$`);
+  it("take the registry page's own example names, and refuse others", () => {
+    expect(re("RSA-PKCS1-1.5[-{hashAlgorithm}][-{keyLength}]").test("RSA-PKCS1-1.5-SHA-256-2048")).toBe(true);
+    expect(re("RSA-PKCS1-1.5[-{hashAlgorithm}][-{keyLength}]").test("RSA-PKCS1-1.5")).toBe(true);
+    expect(re("Ed(25519|448)[(ph|ctx)]").test("Ed448ctx")).toBe(true);
+    expect(re("RSA-PKCS1-1.5[-{hashAlgorithm}][-{keyLength}]").test("RSA-PKCS1-1.5-SHA256-2048")).toBe(false);
+    expect(re("ECDSA[-{ellipticCurve}][-{hashAlgorithm}]").test("ECDSA-P-256-SHA-256")).toBe(true);
+    expect(re("ECDSA[-{ellipticCurve}][-{hashAlgorithm}]").test("ECDSA-P-257-SHA-256")).toBe(false);
+    expect(re("ML-DSA-(44|65|87)").test("ML-DSA-66")).toBe(false);
+  });
+});
+
+// -- The BOMs ---------------------------------------------------------------------------------------
+
+describe("the CBOM of a chain /pki made", () => {
+  const chains: { label: string; chain: Chain; seen: Uint8Array[] }[] = [];
+
+  beforeAll(async () => {
+    for (const r of SET_NAMES) {
+      for (const l of SET_NAMES) {
+        const seen: Uint8Array[] = [];
+        chains.push({ label: `${r} over ${l}`, chain: makeMlDsaChain(r, l, AT, seeded(`${r}/${l}`, seen)), seen });
+      }
+    }
+    // Each composite once as the root (it signs) and, to cover a key made and never used, three as the end entity.
+    const composites = ALGORITHMS.filter((a) => a.kind === "composite").map((a) => a.name);
+    const pairs: [string, string][] = [...composites.map((c): [string, string] => [c, "ML-DSA-44"]),
+      ["ML-DSA-65", "id-MLDSA44-RSA2048-PSS-SHA256"], ["ML-DSA-65", "id-MLDSA87-Ed448-SHAKE256"], ["ML-DSA-87", "id-MLDSA65-ECDSA-P384-SHA512"]];
+    for (const [r, l] of pairs) {
+      const seen: Uint8Array[] = [];
+      chains.push({ label: `${r} over ${l}`, chain: await makeChain(r, l, AT, seeded(`${r}/${l}`, seen)), seen });
+    }
+  }, 180_000);
+
+  it("covers every algorithm /pki offers", () => {
+    const covered = new Set(chains.flatMap((c) => [c.chain.root.alg.name, c.chain.leaf.alg.name]));
+    expect([...covered].sort()).toEqual(ALGORITHMS.map((a) => a.name).sort());
+  });
+
+  it("passes the CycloneDX 1.7.2 schema, for every chain", () => {
+    for (const c of chains) {
+      const bom = pkiCbom(c.chain, AT, seeded("serial"));
+      expect(schemaErrors(bom), c.label).toEqual([]);
+      exportBom(`pki ${c.label}`, bom);
+    }
+  });
+
+  it("resolves every reference, puts every component in the graph once, uses nothing 1.7 deprecates, and carries no secret", () => {
+    for (const c of chains) {
+      const bom = pkiCbom(c.chain, AT, seeded("serial"));
+      expect([...problems(bom), ...secretsIn(bom, c.seen)], c.label).toEqual([]);
+    }
+  });
+
+  it("names each algorithm by its registry family's pattern, and only the combiners have none", () => {
+    for (const c of chains) expect(namingProblems(pkiCbom(c.chain, AT, seeded("serial"))), c.label).toEqual([]);
+  });
+
+  it("gives the NIST categories of FIPS 204 to ML-DSA, 0 to the traditional signatures, and none to the rest", () => {
+    const levels = new Map<string, number | undefined>();
+    for (const c of chains) for (const r of inventoryRows(pkiCbom(c.chain, AT, seeded("serial")))) levels.set(r.name, r.category);
+    expect(levels.get("ML-DSA-44")).toBe(2);
+    expect(levels.get("ML-DSA-65")).toBe(3);
+    expect(levels.get("ML-DSA-87")).toBe(5);
+    for (const [name, level] of levels) {
+      if (/^(RSA-|ECDSA-|Ed)/.test(name)) expect(level, name).toBe(0);
+      if (/^(SHA|id-)/.test(name)) expect(level, name).toBeUndefined();
+    }
+    expect([...levels.keys()].filter((n) => n.startsWith("id-")).length).toBe(18);
+  });
+
+  it("spells out the names of RFC 10073's traditional halves as the registry does", () => {
+    const names = new Set(chains.flatMap((c) => inventoryRows(pkiCbom(c.chain, AT, seeded("serial"))).map((r) => r.name)));
+    for (const n of ["RSA-PSS-SHA-256-MGF1-32-2048", "RSA-PSS-SHA-256-MGF1-32-3072", "RSA-PSS-SHA-384-MGF1-48-4096",
+      "RSA-PKCS1-1.5-SHA-256-2048", "RSA-PKCS1-1.5-SHA-256-3072", "RSA-PKCS1-1.5-SHA-384-4096",
+      "ECDSA-P-256-SHA-256", "ECDSA-P-384-SHA-384", "ECDSA-P-521-SHA-512", "ECDSA-brainpoolP256r1-SHA-256",
+      "ECDSA-brainpoolP384r1-SHA-384", "Ed25519", "Ed448", "SHA-256", "SHA-384", "SHA-512", "SHAKE256"]) {
+      expect(names.has(n), n).toBe(true);
+    }
+  });
+
+  it("says what each composite is made of, and who does what", () => {
+    const c = chains.find((x) => x.label === "id-MLDSA65-ECDSA-P256-SHA512 over ML-DSA-44")!;
+    const bom = pkiCbom(c.chain, AT, seeded("serial"));
+    const dep = (name: string) => bom.dependencies.find((d) => d.ref === `algorithm/${name}`)!;
+    expect(dep("id-MLDSA65-ECDSA-P256-SHA512").dependsOn)
+      .toEqual(["algorithm/ML-DSA-65", "algorithm/ECDSA-P-256-SHA-256", "algorithm/SHA-512"]);
+    const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+    expect(rows["id-MLDSA65-ECDSA-P256-SHA512"].implementedBy).toEqual(["this page's own code"]);
+    expect(rows["ECDSA-P-256-SHA-256"].implementedBy).toEqual([`@noble/curves ${__NOBLE_VERSIONS__["@noble/curves"]}`]);
+    expect(rows["ML-DSA-65"].functions).toEqual(["keygen", "sign", "verify"]);
+    expect(rows["ML-DSA-44"].functions).toEqual(["keygen"]);
+    const rsa = chains.find((x) => x.label === "id-MLDSA44-RSA2048-PSS-SHA256 over ML-DSA-44")!;
+    const rsaRows = Object.fromEntries(inventoryRows(pkiCbom(rsa.chain, AT, seeded("serial"))).map((r) => [r.name, r]));
+    expect(rsaRows["RSA-PSS-SHA-256-MGF1-32-2048"].implementedBy).toEqual(["this page's own code", "Web Crypto API"]);
+  });
+
+  it("describes the certificates as they are: names, dates, serials and extensions, with no fingerprint, and a key's fingerprint", () => {
+    const c = chains.find((x) => x.label === "ML-DSA-65 over ML-DSA-44")!.chain;
+    const bom = pkiCbom(c, AT, seeded("serial"));
+    const cert = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!.cryptoProperties!.certificateProperties!;
+    const root = cert("certificate/root");
+    const leaf = cert("certificate/end-entity");
+    expect(root.subjectName).toBe("CN=Lab root (simulated),O=PQC-QKD Hybrid PoC lab");
+    expect(leaf.issuerName).toBe(root.subjectName);
+    expect(leaf.subjectName).toBe("CN=Lab end entity (simulated),O=PQC-QKD Hybrid PoC lab");
+    expect(root.notValidBefore).toBe(c.root.cert.notBefore.toISOString().replace(".000", ""));
+    expect(BigInt(`0x${leaf.serialNumber}`)).toBe(c.leaf.cert.serial);
+    // No certificate fingerprint: which bytes CycloneDX's covers is unsettled (1.7 says without the signature,
+    // common tools hash the whole DER), so a certificate is identified by its issuer and serial number.
+    for (const x of [root, leaf]) expect("fingerprint" in x).toBe(false);
+    const json = JSON.stringify(bom);
+    expect(json).not.toContain(hex(sha256(c.root.cert.tbs)));
+    expect(json).not.toContain(hex(sha256(c.root.der)));
+    const spki = decode(c.leaf.der).children[0].children[6].raw;
+    const leafKey = bom.components.find((x) => x["bom-ref"] === "public-key/end-entity")!.cryptoProperties!;
+    expect(leafKey.relatedCryptoMaterialProperties!.fingerprint.content).toBe(hex(sha256(spki)));
+    expect(leafKey.relatedCryptoMaterialProperties!.relatedCryptographicAssets).toEqual([{ type: "algorithm", ref: "algorithm/ML-DSA-44" }]);
+    expect(root.certificateExtensions.map((e) => `${e.commonExtensionName}: ${e.commonExtensionValue}`)).toEqual([
+      "basicConstraints: critical, CA:TRUE", "keyUsage: critical, Certificate Sign, CRL Sign",
+      `subjectKeyIdentifier: ${hex(c.root.keyId).toUpperCase().match(/../g)!.join(":")}`]);
+    expect(leaf.certificateExtensions.map((e) => e.commonExtensionName))
+      .toEqual(["basicConstraints", "keyUsage", "subjectKeyIdentifier", "authorityKeyIdentifier"]);
+    expect(leaf.relatedCryptographicAssets).toEqual([{ type: "algorithm", ref: "algorithm/ML-DSA-65" }, { type: "publicKey", ref: "public-key/end-entity" }]);
+    expect(bom.dependencies.find((d) => d.ref === "certificate/end-entity")!.dependsOn).toEqual(["certificate/root"]);
+  });
+
+  it("names the installed libraries, at the versions installed", () => {
+    const c = chains.find((x) => x.label === "id-MLDSA44-RSA2048-PKCS15-SHA256 over ML-DSA-44")!;
+    const libs = pkiCbom(c.chain, AT, seeded("serial")).components.filter((x) => x.type === "library" || x.type === "platform");
+    const installed = (pkg: string) => JSON.parse(readFileSync(join(FRONTEND, "node_modules", pkg, "package.json"), "utf8")).version;
+    expect(libs.map((l) => l.purl ?? l.name)).toEqual([
+      `pkg:npm/%40noble/post-quantum@${installed("@noble/post-quantum")}`, `pkg:npm/%40noble/hashes@${installed("@noble/hashes")}`,
+      "Web Crypto API"]);
+    for (const l of libs.filter((x) => x.type === "library")) expect(l.licenses).toEqual([{ license: { id: "MIT" } }]);
+  });
+
+  it("is the same twice from the same chain, time and randomness, and a new serial when stamped", () => {
+    const a = pkiCbom(chains[4].chain, AT, seeded("serial"));
+    expect(JSON.stringify(pkiCbom(chains[4].chain, AT, seeded("serial")))).toBe(JSON.stringify(a));
+    const b = stamped(a, new Date(Date.UTC(2026, 11, 1)), seeded("other"));
+    expect(b.serialNumber).not.toBe(a.serialNumber);
+    expect(b.metadata.timestamp).toBe("2026-12-01T00:00:00Z");
+    expect(b.components).toBe(a.components);
+  });
+});
+
+describe("the CBOM of a handshake /tls finished", () => {
+  const seen: Uint8Array[] = [];
+  const chain = makeMlDsaChain("ML-DSA-65", "ML-DSA-44", AT, seeded("tls chain", seen));
+  const runs = (["X25519MLKEM768", "x25519"] as const).map((g) => ({ g, run: runHandshake(g, chain, seeded(`run ${g}`, seen)) }));
+
+  it.each(runs.map((r) => [r.g, r] as const))("over %s passes the schema, and the checks a schema cannot make", (_, { run }) => {
+    const bom = tlsCbom(run, chain, AT, seeded("serial"));
+    exportBom(`tls ${run.group}`, bom);
+    const schedule = run.client!.schedule!;
+    const secrets = [run.client!.sharedSecret, run.client!.x25519, ...(run.client!.kem ? [run.client!.kem] : []),
+      ...schedule.steps.map((s) => s.value), ...seen];
+    expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, secrets)]).toEqual([]);
+  });
+
+  it("describes the protocol, its cipher suite, group and signature scheme, and links them", () => {
+    const bom = tlsCbom(runs[0].run, chain, AT, seeded("serial"));
+    const tls = bom.components.find((c) => c["bom-ref"] === "protocol/tls-1.3")!.cryptoProperties!.protocolProperties!;
+    expect(tls.version).toBe("1.3");
+    expect(tls.cipherSuites).toEqual([{ name: "TLS_AES_128_GCM_SHA256", algorithms: ["algorithm/AES-128-GCM", "algorithm/SHA-256"],
+      identifiers: ["0x1301"], tlsGroups: ["X25519MLKEM768"], tlsSignatureSchemes: ["mldsa44"] }]);
+    const dep = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!;
+    expect(dep("algorithm/X25519MLKEM768").dependsOn).toEqual(["algorithm/ML-KEM-768", "algorithm/x25519"]);
+    expect(dep("algorithm/HKDF-SHA-256").dependsOn).toEqual(["algorithm/HMAC-SHA-256"]);
+    const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+    expect(rows["ML-KEM-768"].category).toBe(3);
+    expect(rows["x25519"].category).toBe(0);
+    expect(rows["X25519MLKEM768"].category).toBeUndefined();
+    expect(rows["ML-DSA-44"].functions).toEqual(["keygen", "sign", "verify"]);
+    // Named by the suite, never run: the record layer is left out.
+    expect(rows["AES-128-GCM"]).toMatchObject({ functions: [], implementedBy: [] });
+    const x = tlsCbom(runs[1].run, chain, AT, seeded("serial"));
+    expect(x.components.some((c) => c.name === "ML-KEM-768")).toBe(false);
+  });
+
+  it("is refused for a handshake that stopped", () => {
+    const broken = runHandshake("X25519MLKEM768", chain, seeded("broken"), "finished");
+    expect(() => tlsCbom(broken, chain, AT)).toThrow(/did not finish/);
+  });
+});
+
+describe("the serial number", () => {
+  it("is a version 4 UUID as an urn:uuid:", () => {
+    for (let i = 0; i < 20; i++) expect(uuidUrn(seeded(`u${i}`))).toMatch(/^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+});
+
+describe("a BOM the schema must refuse", () => {
+  const bom = () => JSON.parse(JSON.stringify(tlsCbom(runHandshake("x25519", makeMlDsaChain("ML-DSA-44", "ML-DSA-44", AT, seeded("m")),
+    seeded("r")), makeMlDsaChain("ML-DSA-44", "ML-DSA-44", AT, seeded("m")), AT, seeded("s")))) as Cbom;
+  const alg = (b: Cbom) => b.components.find((c) => c.cryptoProperties?.assetType === "algorithm") as CdxComponent;
+
+  it("is refused for an asset type, a category, a curve or a serial number that is not the specification's", () => {
+    const a = bom();
+    (alg(a).cryptoProperties as { assetType: string }).assetType = "algorithms";
+    expect(schemaErrors(a).length).toBeGreaterThan(0);
+    const b = bom();
+    (alg(b).cryptoProperties!.algorithmProperties as { nistQuantumSecurityLevel: unknown }).nistQuantumSecurityLevel = "3";
+    expect(schemaErrors(b).length).toBeGreaterThan(0);
+    const c = bom();
+    alg(c).cryptoProperties!.algorithmProperties!.ellipticCurve = "other/Curve25520";
+    expect(schemaErrors(c).length).toBeGreaterThan(0);
+    const d = bom();
+    d.serialNumber = "urn:uuid:not-a-uuid";
+    expect(schemaErrors(d).length).toBeGreaterThan(0);
+    expect(schemaErrors(bom())).toEqual([]);
+  });
+
+  it("and the checks beyond the schema see a dangling reference and a secret", () => {
+    const a = bom();
+    a.dependencies[1].dependsOn = ["algorithm/nothing"];
+    expect(problems(a)).toContain("dependencies refers to algorithm/nothing, which is not in the BOM");
+    const b = bom();
+    const s = new Uint8Array(32).fill(7);
+    b.metadata.component.description = `leaked ${hex(s)}`;
+    expect(secretsIn(b, [s]).length).toBe(1);
+  });
+});

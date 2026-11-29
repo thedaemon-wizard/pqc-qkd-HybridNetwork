@@ -29,7 +29,11 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             Steps where the tab has a Step button: each press must produce one
             file of its kind -- text with a line in it, JSON that parses, CSV
             with a header and a row, a PNG that decodes -- and no
-            "export failed" (4.3.11)
+            "export failed" (4.3.11). A "Save ... as a CycloneDX CBOM" button
+            (/pki, /tls) is an export too: one .cdx.json file of CycloneDX's
+            media type, a 1.7 BOM with algorithms in it, every reference it
+            makes to a bom-ref in it, and no related material but public keys,
+            none with a value (4.3.12)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -99,7 +103,10 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"),),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
-NOT_PRESSED = r"^(?:Logs|PNG|JSON|CSV|WebM \(HQ\)|GIF|Download plot as a PNG)$"
+#: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
+CBOM_BUTTON = r"^Save .+ as a CycloneDX CBOM$"
+CBOM_MEDIA_TYPE = "application/vnd.cyclonedx+json"
+NOT_PRESSED = r"^(?:Logs|PNG|JSON|CSV|WebM \(HQ\)|GIF|Download plot as a PNG|Save .+ as a CycloneDX CBOM)$"
 WRITES = r"^(?:re)?start$|^stop$|\b(?:delete|remove)\b"
 ODD = r"\bNaN\b|\bundefined\b|\[object [A-Za-z]+\]|(?<![\w.])-?Infinity\b"
 
@@ -367,6 +374,25 @@ HELPER = r"""
             try {
               const v = JSON.parse(text);
               r.json = Array.isArray(v) ? `an array of ${v.length}` : v && typeof v === "object" ? `an object of ${Object.keys(v).length} keys` : typeof v;
+              if (v && v.bomFormat === "CycloneDX") {
+                const comps = [v.metadata && v.metadata.component, ...(v.components || [])].filter(Boolean);
+                const known = new Set(comps.map((c) => c["bom-ref"]));
+                const refs = [];
+                for (const c of v.components || []) {
+                  const cp = c.cryptoProperties || {};
+                  for (const k of ["certificateProperties", "relatedCryptoMaterialProperties", "protocolProperties"]) {
+                    for (const x of (cp[k] && cp[k].relatedCryptographicAssets) || []) refs.push(x.ref);
+                  }
+                  for (const st of (cp.protocolProperties && cp.protocolProperties.cipherSuites) || []) refs.push(...(st.algorithms || []));
+                }
+                for (const d of v.dependencies || []) refs.push(d.ref, ...(d.dependsOn || []), ...(d.provides || []));
+                const kind = (t) => (v.components || []).filter((c) => c.cryptoProperties && c.cryptoProperties.assetType === t).length;
+                const material = (v.components || []).map((c) => c.cryptoProperties && c.cryptoProperties.relatedCryptoMaterialProperties).filter(Boolean);
+                r.cbom = { spec: v.specVersion, components: (v.components || []).length, algorithms: kind("algorithm"),
+                           certificates: kind("certificate"), protocols: kind("protocol"),
+                           unresolved: refs.filter((x) => !known.has(x)).length,
+                           secrets: material.filter((m) => m.type !== "public-key" || "value" in m).length };
+              }
             } catch (e) { r.jsonError = String(e).slice(0, 120); }
           }
         }
@@ -868,10 +894,25 @@ def file_problems(label: str, f: dict, empty_csv: str) -> list[str]:
         return [f"{f['name']}: {f.get('lines', 0)} lines, {f.get('fields', 0)} fields in the first: {f.get('first', '')!r}"]
     if label == "PNG" and not (f.get("png") and f["png"][0] > 0 and f["png"][1] > 0):
         return [f"{f['name']} is not a PNG that decodes: head {f.get('head')} {f.get('pngError', '')}"]
+    if label == "CBOM":
+        b = f.get("cbom")
+        if not b:
+            return [f"{f['name']} is not a CycloneDX BOM: {f.get('jsonError') or f.get('json') or 'not read as JSON'}"]
+        bad = [] if f["name"].endswith(".cdx.json") else [f"{f['name']} is not named .cdx.json"]
+        bad += [] if f.get("type") == CBOM_MEDIA_TYPE else [f"{f['name']} is {f.get('type')!r}, not {CBOM_MEDIA_TYPE}"]
+        bad += [] if b["spec"] == "1.7" else [f"specVersion {b['spec']!r}, not 1.7"]
+        bad += [] if b["algorithms"] > 0 else ["no algorithm in it"]
+        bad += [] if b["unresolved"] == 0 else [f"{b['unresolved']} references to no bom-ref in it"]
+        bad += [] if b["secrets"] == 0 else [f"{b['secrets']} related materials not a public key, or with a value"]
+        return bad
     return []
 
 
 def describe(label: str, f: dict, empty_csv: str) -> str:
+    if label == "CBOM" and f.get("cbom"):
+        b = f["cbom"]
+        return (f"CBOM {b['spec']}: {b['components']} components, {b['algorithms']} algorithms, "
+                f"{b['certificates']} certificates, {b['protocols']} protocols")
     if label == "PNG" and f.get("png"):
         return f"PNG {f['png'][0]}x{f['png'][1]}"
     if label == "JSON" and f.get("json"):
@@ -901,7 +942,7 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
     """The exports of one tab; 1 if it has any, else 0."""
     t.go(href)
     cs = t.call("controls")
-    present = [c for c in cs if c["kind"] == "button" and c["text"] in EXPORTS]
+    present = [c for c in cs if c["kind"] == "button" and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
     if not present:
         return 0
     bad: list[str] = []
@@ -937,12 +978,13 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
             time.sleep(0.1)
         time.sleep(0.2)
         files = t.call("takeDownloads")
+        label = "CBOM" if re.match(CBOM_BUTTON, c["text"]) else c["text"]
         if len(files) != 1:
             bad.append(f"{c['text']} made {len(files)} files, not 1: {[f['name'] for f in files]}")
         for f in files:
-            bad += [f"{c['text']}: {p}" for p in file_problems(c["text"], f, t.lit["emptyCsv"])]
+            bad += [f"{c['text']}: {p}" for p in file_problems(label, f, t.lit["emptyCsv"])]
         if files:
-            made.append(describe(c["text"], files[0], t.lit["emptyCsv"]))
+            made.append(describe(label, files[0], t.lit["emptyCsv"]))
     failed = [a for a in t.call("alerts") if a.startswith(t.lit["exportFailed"].rstrip())]
     bad += [f"the toolbar reads {a!r}" for a in failed] + t.problems()
     first = " after 3 Steps" if step else f" after {runs['label']!r}" if runs else ""

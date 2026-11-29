@@ -73,3 +73,6 @@
 	# keeps `git status` meaningful; a status that is always dirty is one nobody
 	# reads. Tracked-file modifications and pin changes still show.
 	ignore = untracked
+[submodule "submodules/cyclonedx-specification"]
+	path = submodules/cyclonedx-specification
+	url = https://github.com/CycloneDX/specification.git

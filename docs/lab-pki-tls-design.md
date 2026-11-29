@@ -7,7 +7,9 @@ composites, held to RFC 10073 Appendices D and E (rows 4.4f.9-4.4f.11), and `/tl
 4.4g.1-4.4g.5). As built, `/tls` also authenticates the server with an ML-DSA certificate
 (draft-ietf-tls-mldsa), runs the RFC 8448 check in its tests rather than on the page (the
 page loads no vectors, as `/pki` does not), and the OpenSSL 3.5 demo of section 4.2 now
-serves an ML-DSA chain that CI checks against /pki both ways.
+serves an ML-DSA chain that CI checks against /pki both ways. Both pages then offered what
+they make as a CycloneDX 1.7 CBOM, held to the specification's schema and registry (step 5
+of section 7; rows 4.3.12, 4.4f.12 and 4.4g.6).
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -202,6 +204,12 @@ RFCs' own vectors are enough for the tests. A visitor can open one from disk ins
    **Done (2026-11-29).**
 4. The browser gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the
    changelog.
+5. A CycloneDX 1.7 CBOM of what each page makes (`src/lib/cbom/cbom.ts`): the algorithms,
+   named by the specification's Cryptography Registry, the certificates and their public
+   keys, the TLS protocol for `/tls`, and the libraries that implement each algorithm; no
+   private key or secret, and no date by which anything is to be replaced. Validated in the
+   tests against the specification's JSON schema, from a submodule pinned to tag 1.7.2.
+   **Done (2026-11-29).**
 
 Each step is its own pull request, with its tests.
 

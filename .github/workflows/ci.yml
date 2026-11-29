@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the fourteen submodules, shallowly -- not `submodules:
+      # Three of the fifteen submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -158,6 +158,15 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
+      # The CycloneDX specification, shallowly (11 MB): the unit tests validate the
+      # CBOMs /pki and /tls save against its JSON schema (tag 1.7.2) and name their
+      # algorithms by its Cryptography Registry, after showing the validator accepts
+      # its valid 1.7 examples and refuses its invalid ones (src/lib/cbom/cbom.test.ts,
+      # VERIFICATION_CHECKLIST row 4.4f.12). Without it that file fails rather than
+      # skips: a schema check that is silent when the schema is missing is no check.
+      - name: Check out the CycloneDX specification the CBOM tests validate against
+        run: git submodule update --init --depth 1 submodules/cyclonedx-specification
+
       # `npm run build` was `vite build` alone for a long time, so type errors
       # accumulated unnoticed. tsc is part of the build now; this makes it a gate.
       - name: Typecheck
@@ -170,6 +179,38 @@ jobs:
       - name: Unit tests
         run: npm test
         working-directory: services/webui-frontend
+
+      # A second, independent reading of the same schema: the official CycloneDX CLI,
+      # a .NET implementation, at a pinned release whose binary is checked against
+      # its SHA-256 before it runs. The unit tests write out each CBOM they check
+      # (CBOM_EXPORT_DIR): each of the 32 must validate as 1.7, and one broken on
+      # purpose must not (VERIFICATION_CHECKLIST row 4.4f.12). The binary is
+      # downloaded here, never committed or shipped.
+      - name: The CycloneDX CLI validates the CBOMs the tests made
+        working-directory: services/webui-frontend
+        env:
+          CDX_CLI: https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/cyclonedx-linux-x64
+          CDX_CLI_SHA256: bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: |
+          set -eu
+          cli="$RUNNER_TEMP/cyclonedx"
+          curl -fsSL -o "$cli" "$CDX_CLI"
+          echo "$CDX_CLI_SHA256  $cli" | sha256sum -c -
+          chmod +x "$cli"
+          CBOM_EXPORT_DIR="$RUNNER_TEMP/cbom" npx vitest run src/lib/cbom/cbom.test.ts
+          n=0
+          for f in "$RUNNER_TEMP"/cbom/*.cdx.json; do
+            "$cli" validate --input-file "$f" --input-format json --input-version v1_7 --fail-on-errors
+            n=$((n+1))
+          done
+          echo "$n CBOMs validated by the CycloneDX CLI"
+          test "$n" -eq 32
+          python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
+            "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
+          if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
+            echo "::error::the CycloneDX CLI accepted a BOM broken on purpose"; exit 1
+          fi
 
       - name: Build
         run: npx vite build
