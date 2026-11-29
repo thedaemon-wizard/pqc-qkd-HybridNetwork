@@ -11,6 +11,10 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ## [Unreleased]
 
+### Changed
+
+- `/ca` makes a composite of RFC 10073 at every tier by default, ECDSA ones (`COMPOSITE_DEFAULT` in `src/lib/pki/hierarchy.ts`), once its first hierarchy, ML-DSA alone and made before the page draws, is on screen. The tests hold the default to every check passing and to each way of breaking it failing the one check it names. The design records the order in which independent tools are to check composites. Checklist rows 4.4h.2 and 4.4h.3.
+
 ### Added
 
 - `/ca`, route 18 and the last in the sidebar: a three-tier CA as an organisation runs one, labelled a simulation

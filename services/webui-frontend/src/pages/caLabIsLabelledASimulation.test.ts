@@ -75,6 +75,18 @@ describe("what it shows", () => {
   });
 });
 
+describe("the default", () => {
+  it("is a composite at every tier, made once the ML-DSA hierarchy is on screen, and every one is a composite this lab knows", async () => {
+    const { COMPOSITE_DEFAULT } = await import("../lib/pki/hierarchy");
+    const { ALGORITHM_BY_NAME } = await import("../lib/pki/build");
+    expect(COMPOSITE_DEFAULT).toHaveLength(4);
+    for (const a of COMPOSITE_DEFAULT) expect(ALGORITHM_BY_NAME[a]?.kind, a).toBe("composite");
+    // No RSA (its keys wait on WebCrypto's slow generation) and no brainpool or Ed448 (certval lacks them).
+    expect(COMPOSITE_DEFAULT.join(" ")).not.toMatch(/RSA|brainpool|Ed448/);
+    expect(PAGE).toMatch(/useEffect\(\(\) => \{\n\s+setAlgs\(\[\.\.\.COMPOSITE_DEFAULT\]\);\n\s+void remake\(\[\.\.\.COMPOSITE_DEFAULT\]\);/);
+  });
+});
+
 describe("what it does not do", () => {
   it("makes no request", () => {
     for (const src of [PAGE, ...LIB]) {

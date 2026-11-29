@@ -32,6 +32,15 @@ export const COMMON_NAME: Record<Tier, string> = {
   root: "Lab root CA (simulated)", intermediate: "Lab intermediate CA (simulated)",
   issuing: "Lab issuing CA (simulated)", "end entity": "Lab end entity (simulated)",
 };
+/**
+ * The page's default from the root down: a composite of RFC 10073 at every tier, ECDSA ones, which every tool the lab
+ * is checked against covers (Bouncy Castle, strongSwan's composite plugin, and certval, which lacks the brainpool and
+ * Ed448 ones), and whose keys need no RSA key generation.
+ */
+export const COMPOSITE_DEFAULT: readonly string[] = [
+  "id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P256-SHA512", "id-MLDSA44-ECDSA-P256-SHA256",
+];
+
 /** Days of validity from a minute before the hierarchy was made: each inside its issuer's. */
 export const VALIDITY_DAYS: Record<Tier, number> = { root: 365, intermediate: 270, issuing: 180, "end entity": 30 };
 /** The pathLenConstraint each CA below the root carries. */
