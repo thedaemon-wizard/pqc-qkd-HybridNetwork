@@ -13,6 +13,19 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/tls`, route 17 and the last in the sidebar: one TLS 1.3 handshake with both ends in the browser, labelled a
+  simulation before anything is shown. Over X25519MLKEM768 (RFC 10024: a 1216-byte client share, a 1120-byte server
+  share, a 64-byte shared secret, ML-KEM first) or x25519 alone, the server authenticated with an ML-DSA certificate
+  made as `/pki` makes them, its CertificateVerify under draft-ietf-tls-mldsa's SignatureScheme. Each end computes the
+  key schedule of RFC 9846 section 7.1 on its own, and the page shows them agreeing at every step, with the traffic
+  keys. Six ways of breaking it each stop the end RFC 10024 or RFC 9846 names, with its alert. `src/lib/tls/` is held
+  to RFC 8448 Section 3 byte for byte, its values copied with their IETF Trust notice into `vectors/`, which only the
+  tests import. The OpenSSL 3.5 TLS demo now serves an ML-DSA chain it makes itself instead of a self-signed RSA
+  certificate, and a new CI job, `tls-demo`, runs a handshake against it and checks its chain with /pki and /pki's
+  chains with its OpenSSL. /pki now compares an authority key identifier with the root's own subject key identifier
+  when checked with the root's key, so OpenSSL's SHA-1 identifiers pass as well as its own SHA-256 ones. The page and
+  the documents now count seventeen routes. Checklist rows 4.1.17 and 4.4g.1-4.4g.5.
+
 - `/e2e` ends with a guide to the pages that go deeper into each of its four steps, and into authentication beside
   them: `/bb84`, `/qkd-protocols` and `/physics` for the quantum plane; `/protocol-lab`, `/keyflow` and `/hil` for
   the ETSI 014 key IDs; `/pqc`, `/vpn` and `/verify` for the PQC handshake; `/vpn` and `/paper-flow` for the data

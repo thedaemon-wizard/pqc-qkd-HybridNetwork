@@ -168,7 +168,8 @@ signature it has just made with the same set, so the signature always has its
 full length and the short read is not reached, and no endpoint takes a
 signature from the caller (`/api/interop/mlkem` takes an ML-KEM key;
 `/api/agility` takes names from an allow-list). `pqc-tls-demo` is built by
-hand (`make pqc-tls-demo-both`), has no compose service and is not deployed.
+hand (`make pqc-tls-demo-both`), has no compose service and is not deployed; since
+2026-11-29 CI's `tls-demo` job builds its OpenSSL 3.5 image (not the oqs-provider one) to run one handshake.
 That is a reading of the code (checked 2026-11-29), not a test; the same bump
 to 0.17.0 closes it.
 
@@ -340,8 +341,8 @@ reason.
 
 ## Code Components copied from IETF RFCs
 
-Test vectors copied from RFCs for the PKI lab library
-(`services/webui-frontend/src/lib/pki/`). The base64 and hex of each example are
+Test vectors copied from RFCs for the PKI and TLS lab libraries
+(`services/webui-frontend/src/lib/pki/` and `src/lib/tls/`). The base64 and hex of each example are
 copied unchanged; where an RFC prints PEM armour lines, they are left out, so that
 secret scanners, which look for them, do not take an RFC's published example keys
 for leaked ones. Each file carries its RFC's
@@ -357,6 +358,7 @@ provisions, not legal advice.
 |---|---|---|---|
 | `services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts` | RFC 9881 (October 2025), Appendix C | Revised BSD (IETF Trust), (c) 2025 IETF Trust and the persons identified as authors of the code | The 18 examples: ML-DSA-44, -65 and -87 private keys in the seed, expanded and both formats (C.1), public keys (C.2), self-signed certificates (C.3), and the three inconsistent ML-DSA-44 keys (C.4) |
 | `services/webui-frontend/src/lib/pki/vectors/rfc10073Appendices.ts` | RFC 10073 (November 2026), Appendices D and E | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The two message representatives M' of Appendix D (id-MLDSA65-ECDSA-P256-SHA512, without and with a context), and the 21 test vectors of Appendix E: for each of the 18 composites and each ML-DSA parameter set alone, a public key, a self-signed certificate, a private key (raw and PKCS #8) and two signatures over one message, one with the appendix's context |
+| `services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts` | RFC 8448 (January 2019), Section 3 | Revised BSD (IETF Trust), (c) 2019 IETF Trust and the persons identified as authors of the code; RFC 8448 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The trace of the simple 1-RTT handshake: both X25519 key pairs, the ClientHello, ServerHello, EncryptedExtensions, Certificate, CertificateVerify and both Finished messages, and every secret, traffic key and IV it prints, 41 values |
 
 ## Submodule currency, and how it was checked
 

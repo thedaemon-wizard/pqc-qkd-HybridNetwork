@@ -1,0 +1,246 @@
+import { useMemo, useState } from "react";
+import Button from "../components/Button";
+import E2eStepLink from "../components/E2eStepLink";
+import ExportToolbar from "../components/ExportToolbar";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import ScrollRegion from "../components/ScrollRegion";
+import { colors } from "../lib/commonStyles";
+import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { makeMlDsaChain } from "../lib/pki/build";
+import { equalBytes, hex } from "../lib/pki/der";
+import { runHandshake, schedulesAgree, TLS_TAMPERS, type HandshakeResult, type TlsTamperId } from "../lib/tls/handshake";
+import { SIZES, type GroupName } from "../lib/tls/hybrid";
+import { trafficKeys } from "../lib/tls/keySchedule";
+
+/**
+ * TLS Lab: one TLS 1.3 handshake with both ends in this tab, over x25519 or
+ * X25519MLKEM768 (RFC 10024), the server authenticated with an ML-DSA certificate
+ * from /pki's library, and the key schedule of RFC 9846 section 7.1 computed by
+ * each end separately. The code behind it reproduces RFC 8448 Section 3 byte for
+ * byte; the page does not load those vectors, it runs fresh keys.
+ */
+
+const NARROW_TABLE_MIN_PX = 560;
+const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "x25519"];
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
+
+export default function TlsLab() {
+  const narrow = useNarrowLayout();
+  const chain = useMemo(() => makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), []);
+  const [group, setGroup] = useState<GroupName>("X25519MLKEM768");
+  const [broken, setBroken] = useState<TlsTamperId | null>(null);
+  const [run, setRun] = useState<HandshakeResult>(() => runHandshake("X25519MLKEM768", chain, random));
+  const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} ran a handshake over X25519MLKEM768`]);
+  const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
+
+  function again(g = group, t: TlsTamperId | null = broken) {
+    const r = runHandshake(g, chain, random, t ?? undefined);
+    setRun(r);
+    note(`ran a handshake over ${g}${t ? `, broken: ${TLS_TAMPERS.find((x) => x.id === t)!.label}` : ""}`
+      + (r.alert ? `; the ${r.alert.from} sent ${r.alert.alert}` : "; both ends finished"));
+  }
+
+  function choose(g: GroupName) {
+    const t = broken && TLS_TAMPERS.find((x) => x.id === broken)!.hybridOnly && g !== "X25519MLKEM768" ? null : broken;
+    setGroup(g);
+    setBroken(t);
+    again(g, t);
+  }
+
+  function breakIt(t: TlsTamperId | null) {
+    setBroken(t);
+    again(group, t);
+  }
+
+  const agree = schedulesAgree(run);
+  const sameSecret = !!run.client && !!run.server && equalBytes(run.client.sharedSecret, run.server.sharedSecret);
+  const schedule = run.client?.schedule;
+
+  function json() {
+    return {
+      simulation: true, group, broken, alert: run.alert ?? null,
+      messages: run.sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null })),
+      shared_secret: run.client ? { bytes: run.client.sharedSecret.length, same_on_both_ends: sameSecret,
+        ml_kem: run.client.kem ? hex(run.client.kem) : null, x25519: hex(run.client.x25519) } : null,
+      schedule: schedule?.steps.map((s) => ({ name: s.name, how: s.how, value: hex(s.value) })) ?? null,
+      both_ends_agree: agree, client_checks: run.checks ?? null,
+    };
+  }
+
+  function csvRows() {
+    return (schedule?.steps ?? []).map((s, i) => ({ step: i + 1, name: s.name, how: s.how, value: hex(s.value),
+      server_agrees: !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value) }));
+  }
+
+  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
+  const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
+  const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
+    minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };
+  const keyRows: [string, Uint8Array | undefined][] = schedule ? [
+    ["server handshake", schedule.serverHandshakeTrafficSecret], ["client handshake", schedule.clientHandshakeTrafficSecret],
+    ["server application", schedule.serverApplicationTrafficSecret], ["client application", schedule.clientApplicationTrafficSecret],
+  ] : [];
+
+  return (
+    <div>
+      <PageHeader
+        title="TLS Lab (the TLS 1.3 key schedule with X25519MLKEM768)"
+        subtitle={<>One TLS 1.3 handshake, both ends in this browser: X25519MLKEM768 of RFC 10024, or x25519 alone, the
+          server authenticated with an ML-DSA certificate made as /pki makes them, and the key schedule of RFC 9846
+          section 7.1 computed by each end on its own. <E2eStepLink route="/tls" /></>}
+      />
+
+      <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
+                                 color: colors.textPri, borderRadius: 8, padding: "10px 12px",
+                                 fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        <b>Simulation, not the running stack.</b> Both ends of the handshake run in this tab, with keys made here from
+        fresh random bytes and kept nowhere; nothing is sent. The record layer is left out: the messages are shown as they
+        are before encryption, beside the keys that would protect them. This page cannot tell which group your own
+        connection to this site used: a browser gives a page no way to read it.
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <ExportToolbar name="tls" pngTargetSelector="#tls-run" logProvider={() => log.join("\n")}
+                       jsonProvider={json} csvProvider={csvRows} />
+      </div>
+
+      <Panel title="Run a handshake" style={{ marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+            Group
+            <select aria-label="Group" value={group} onChange={(e) => choose(e.target.value as GroupName)}>
+              {GROUP_NAMES.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
+          <Button onClick={() => again()}>Run it again</Button>
+        </div>
+        <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          The server&apos;s certificate: a {chain.leaf.alg.name} end entity under a {chain.root.alg.name} root the client
+          trusts. Its CertificateVerify uses the ML-DSA SignatureScheme of draft-ietf-tls-mldsa.
+        </p>
+      </Panel>
+
+      <div id="tls-run">
+        {run.alert && (
+          <div role="alert" style={{ border: `1px solid ${colors.danger}`, borderRadius: 8, padding: "8px 12px",
+                                     marginBottom: 12, fontSize: 13, color: colors.textPri }}>
+            The handshake stopped: the {run.alert.from} sent <b>{run.alert.alert}</b>. {run.alert.why}.
+          </div>
+        )}
+
+        <Panel title="The messages" style={{ marginBottom: 12 }}>
+          <ScrollRegion aria-label="The handshake messages">
+            <table style={table}>
+              <thead><tr>{["From", "Message", "Bytes", "Key share"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+              <tbody>
+                {run.sent.map((s, i) => (
+                  <tr key={`${s.name}-${i}`}>
+                    <td style={cell}>{s.from}</td>
+                    <td style={cell}>{s.name}</td>
+                    <td style={cell}>{s.bytes.length}</td>
+                    <td style={{ ...cell, wordBreak: "break-word" }}>
+                      {s.share ? `${s.share.length} bytes from byte ${s.share.offset}: `
+                        + s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ") : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+        </Panel>
+
+        <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
+          <Panel title="The shared secret">
+            {run.client ? (
+              <p style={{ fontSize: 12, color: colors.textSec, margin: 0, wordBreak: "break-all" }}>
+                {run.client.sharedSecret.length} bytes, {sameSecret ? "the same on both ends" : "different on the two ends"}
+                {run.client.kem ? <>: the ML-KEM-768 shared secret <code>{short(run.client.kem, 8)}</code> ({SIZES.sharedSecretPart} bytes), then
+                  the X25519 one <code>{short(run.client.x25519, 8)}</code> ({SIZES.sharedSecretPart} bytes), as RFC 10024 section 4.3 orders them</>
+                  : <>: the X25519 output <code>{short(run.client.x25519, 8)}</code></>}. It is the IKM of the
+                Handshake Secret&apos;s HKDF-Extract.
+              </p>
+            ) : <p style={{ fontSize: 12, color: colors.textMute, margin: 0 }}>None: the handshake stopped before both ends had one.</p>}
+          </Panel>
+          <Panel title="The client's checks of the server">
+            <ul style={{ fontSize: 12, color: colors.textSec, margin: 0, paddingLeft: 18 }}>
+              {(run.checks ?? []).map((c) => (
+                <li key={c.name}><span style={{ color: c.ok ? colors.success : colors.danger }}>{c.ok ? "passes" : "fails"}</span>{" "}
+                  {c.name}: {c.detail}</li>
+              ))}
+              {!run.checks && <li>Not reached.</li>}
+            </ul>
+          </Panel>
+        </div>
+
+        <Panel title={`The key schedule (RFC 9846 section 7.1)${schedule ? (agree ? ", the same on both ends" : ", the ends disagree") : ""}`}
+               style={{ marginBottom: 12 }}>
+          <ScrollRegion aria-label="The key schedule">
+            <table style={{ ...table, fontFamily: "monospace" }}>
+              <thead><tr>{["Secret", "How", "Value (first 16 bytes)", "Server's"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+              <tbody>
+                {(schedule?.steps ?? []).map((s, i) => (
+                  <tr key={`${s.name}-${i}`}>
+                    <td style={{ ...cell, whiteSpace: "nowrap" }}>{s.name}</td>
+                    <td style={{ ...cell, wordBreak: "break-word" }}>{s.how}</td>
+                    <td style={{ ...cell, wordBreak: "break-all" }}>{short(s.value)}</td>
+                    {(() => {
+                      const same = !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value);
+                      return <td style={{ ...cell, color: same ? colors.success : colors.danger }}>{same ? "same" : "different"}</td>;
+                    })()}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+          {!schedule && <p style={{ fontSize: 12, color: colors.textMute }}>Not reached.</p>}
+        </Panel>
+
+        <Panel title="Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)" style={{ marginBottom: 12 }}>
+          <ScrollRegion aria-label="The traffic keys">
+            <table style={{ ...table, fontFamily: "monospace" }}>
+              <thead><tr>{["Writer", "Key (16 bytes)", "IV (12 bytes)"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+              <tbody>
+                {keyRows.map(([who, secret]) => {
+                  const k = trafficKeys(secret!);
+                  return (
+                    <tr key={who}>
+                      <td style={cell}>{who}</td>
+                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.key)}</td>
+                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.iv)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </ScrollRegion>
+        </Panel>
+      </div>
+
+      <Panel title="Break it" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          Each button runs the handshake again with one thing wrong; it must stop at the end and with the alert RFC 10024
+          or RFC 9846 names. The first three need X25519MLKEM768.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {TLS_TAMPERS.map((t) => (
+            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}
+                    disabled={t.hybridOnly && group !== "X25519MLKEM768"}
+                    title={t.hybridOnly && group !== "X25519MLKEM768" ? "Only X25519MLKEM768 has this part" : undefined}>
+              {t.label}
+            </Button>
+          ))}
+          <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
+        </div>
+      </Panel>
+
+      <p style={{ fontSize: 12, color: colors.textMute }}>
+        The code behind this page reproduces RFC 8448 Section 3 byte for byte, the X25519 secret, every secret of the
+        schedule, the four keys and IVs and both Finished messages, and reads and writes its ClientHello and ServerHello
+        back unchanged: checklist rows 4.4g.1 to 4.4g.3. RFC 10024 has no test vectors; the hybrid run is held to its sizes,
+        its order and the agreement of the two ends.
+      </p>
+    </div>
+  );
+}

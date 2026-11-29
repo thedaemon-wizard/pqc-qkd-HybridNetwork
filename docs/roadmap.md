@@ -163,16 +163,18 @@ their standardisation status stated per row.
 5. **E** (Compliance) — documentation
 6. **F**, **G**, **H** — longer-term
 
-## Planned: a PKI lab and a TLS 1.3 lab (design 2026-11-29; `/pki` built)
+## A PKI lab and a TLS 1.3 lab (design and both pages 2026-11-29)
 
 Two browser-only pages, `/pki` (certificates signed with ML-DSA, RFC 9881, and
 with composite ML-DSA, RFC 10073) and `/tls` (the TLS 1.3 key schedule of
 RFC 9846 with the `X25519MLKEM768` group of RFC 10024), each checked against the
 RFCs' own known answers. The design, its scope, what it would not claim and the
-order of work are in [`lab-pki-tls-design.md`](lab-pki-tls-design.md). No page
-for `/tls` is built yet. `/pki` is, with ML-DSA alone and with the 18 composites of RFC 10073
-(2026-11-29, checklist 4.4f), on the library of its first step
-(`services/webui-frontend/src/lib/pki/`); `/tls` is next.
+order of work are in [`lab-pki-tls-design.md`](lab-pki-tls-design.md). Both are
+built (2026-11-29): `/pki` with ML-DSA alone and the 18 composites of RFC 10073
+(checklist 4.4f), and `/tls` with the key schedule held to RFC 8448 and a handshake
+over X25519MLKEM768 authenticated with ML-DSA (checklist 4.4g). The OpenSSL 3.5 TLS
+demo now authenticates with an ML-DSA chain too, and CI checks its chain and /pki's
+against each other both ways.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 
@@ -700,8 +702,8 @@ Kept with their dates so the roadmap does not argue for work that exists.
   implementations ran a real round-trip) and which is weak (byte lengths,
   where both are reading the same FIPS table).
 
-- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Fifteen of
-  sixteen pages carry one (`/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
+- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Sixteen of
+  seventeen pages carry one (`/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
   including `/vpn`, which exports
   the per-node PPK, ESP-counter and SPI-pairing evidence for checklist rows 2.3
   and 2.11, `/topology`, and `/keyflow`, which exports its Sankey as PNG and

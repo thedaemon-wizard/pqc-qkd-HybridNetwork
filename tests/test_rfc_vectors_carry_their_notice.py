@@ -1,7 +1,7 @@
 """Vectors copied from RFCs carry their notice, are listed, and stay out of the page.
 
-`services/webui-frontend/src/lib/pki/vectors/` holds examples copied from RFCs
-as test vectors for the PKI lab library. The IETF Trust Legal Provisions 5.0
+`services/webui-frontend/src/lib/*/vectors/` hold examples copied from RFCs as
+test vectors for the PKI and TLS lab libraries. The IETF Trust Legal Provisions 5.0
 license an RFC's Code Components under the Revised BSD License, whose text a
 copied component must carry (sections 4.c and 4.e), and ask that it name the
 RFC it came from (section 4.d). This holds every file there to that, holds
@@ -17,7 +17,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND_SRC = ROOT / "services" / "webui-frontend" / "src"
-VECTORS = FRONTEND_SRC / "lib" / "pki" / "vectors"
+VECTOR_DIRS = sorted(FRONTEND_SRC.glob("lib/*/vectors"))
 NOTICE = ROOT / "NOTICE"
 THIRD_PARTY = ROOT / "docs" / "THIRD_PARTY_NOTICES.md"
 
@@ -31,7 +31,7 @@ BSD_CLAUSES = (
 
 
 def _vector_files() -> list[Path]:
-    return sorted(VECTORS.glob("*.ts"))
+    return sorted(p for d in VECTOR_DIRS for p in d.glob("*.ts"))
 
 
 def _flat(text: str) -> str:
@@ -40,7 +40,8 @@ def _flat(text: str) -> str:
 
 
 def test_there_are_vectors_to_check():
-    assert _vector_files(), f"no vector files under {VECTORS.relative_to(ROOT)}"
+    assert {d.parent.name for d in VECTOR_DIRS} >= {"pki", "tls"}, f"vector directories: {VECTOR_DIRS}"
+    assert _vector_files(), "no vector files under src/lib/*/vectors"
 
 
 @pytest.mark.parametrize("path", _vector_files(), ids=lambda p: p.name)
@@ -65,7 +66,7 @@ def test_each_file_is_listed_in_notice_and_third_party_notices(path: Path):
 def test_only_tests_import_a_vector():
     importers = []
     for p in FRONTEND_SRC.rglob("*"):
-        if p.suffix not in {".ts", ".tsx"} or re.search(r"\.test\.tsx?$", p.name) or VECTORS in p.parents:
+        if p.suffix not in {".ts", ".tsx"} or re.search(r"\.test\.tsx?$", p.name) or any(d in p.parents for d in VECTOR_DIRS):
             continue
         if re.search(r"""from\s+["'][^"']*/vectors/""", p.read_text(encoding="utf-8")):
             importers.append(p.relative_to(ROOT).as_posix())
