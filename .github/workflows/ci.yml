@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the fifteen submodules, shallowly -- not `submodules:
+      # Three of the sixteen submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -347,6 +347,78 @@ jobs:
           docker run --rm pqcqkd/pqc-tls-demo-native:ci cat /etc/ssl/demo/root.pem > "$RUNNER_TEMP/ossl/root.pem"
           docker run --rm pqcqkd/pqc-tls-demo-native:ci cat /etc/ssl/demo/server.pem > "$RUNNER_TEMP/ossl/server.pem"
           OPENSSL_CHAIN_DIR="$RUNNER_TEMP/ossl" npx vitest run src/lib/pki/opensslInterop.test.ts
+
+  # Bouncy Castle 1.87, the one tool with all eighteen composites of RFC 10073 for certificates
+  # and requests, checks what /ca makes (VERIFICATION_CHECKLIST row 4.4h.6). It is built from
+  # its own source at the 1.87 tag (submodules/bc-java), not taken from Maven Central: its README
+  # wants a JDK 25 to drive Gradle, and its wrapper fetches Gradle 9.1.0. Only the provider,
+  # utility and PKIX jars are built, and Bouncy Castle's own tests are not run: this job checks
+  # /ca, not Bouncy Castle. This is the job docs/lab-enterprise-pki-design.md (section 7) grows with
+  # each step of the lab, as each second opinion becomes available.
+  enterprise-pki:
+    name: Enterprise PKI — Bouncy Castle 1.87 checks /ca and RFC 10073's samples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Check out Bouncy Castle at the 1.87 tag
+        run: git submodule update --init --depth 1 submodules/bc-java
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Build Bouncy Castle's provider, utility and PKIX jars
+        working-directory: submodules/bc-java
+        run: |
+          ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar -x test
+          ls -l prov/build/libs/bcprov-jdk18on-1.87.jar util/build/libs/bcutil-jdk18on-1.87.jar pkix/build/libs/bcpkix-jdk18on-1.87.jar
+
+      - name: The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
+
+      # 21 hierarchies: ML-DSA alone and the page's default, each good and broken five ways, and
+      # nine that rotate the eighteen composites; 61 requests (three each, less the two broken);
+      # 8 breakages refused as /ca names them (three path refusals and the unissued end entity, twice).
+      - name: Bouncy Castle agrees with /ca and verifies RFC 10073's samples
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          java -cp "$CP" tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc.txt" || { cat "$RUNNER_TEMP/bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 21 hierarchies: 61 requests verify, 8 broken ones are refused for the reason /ca names; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/bc.txt"
+
+      # The checker is worth its green only if it can go red: one byte changed in the traditional
+      # half of a composite certificate signature, one in the traditional half of a composite
+      # request signature and one in the ML-DSA half of an Appendix E signature must give exactly
+      # those three disagreements.
+      - name: The checker refuses a changed byte in either half of a composite signature
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/bc-broken"
+          python3 -I tools/enterprise-pki/change_three_bytes.py "$RUNNER_TEMP/bc-broken"
+          if java -cp "$CP" tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/bc-broken" > "$RUNNER_TEMP/bc-broken.txt"; then
+            echo "the checker accepted a copy with three signatures broken"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/bc-broken.txt" > "$RUNNER_TEMP/bc-fails.txt"
+          printf '%s\n' \
+            "FAIL default-good: the path is refused at the issuing: Could not validate certificate signature." \
+            "FAIL rotation-4: the intermediate request does not verify" \
+            "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-expected.txt"
+          diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the three changed bytes are refused, and nothing else"
 
   go:
     name: arnika VICI adapter — vet, build, test

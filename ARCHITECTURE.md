@@ -270,7 +270,9 @@ pqc-qkd-HybridNetwork/
 │   ├── qkdnetsim/                     # NS-3 qkdnetsim; compiled by qkdnetsim-kme, not run
 │   ├── openQKDsecurity/               # MATLAB SDP toolkit (vendored, not used)
 │   ├── qkd_kme_server/                # Rust ETSI 014 KME (vendored, not built)
-│   └── qkd-pqc-paper-supplementary/   # Spooren et al. containerlab supplementary files
+│   ├── qkd-pqc-paper-supplementary/   # Spooren et al. containerlab supplementary files
+│   ├── cyclonedx-specification/       # CycloneDX 1.7 schema and registry, read by the CBOM tests
+│   └── bc-java/                       # Bouncy Castle 1.87, built in CI to check /ca (not in an image)
 ├── config/
 │   ├── qkd_params.yaml                # Single source of truth (hot-reloaded)
 │   └── qkd_keyrate_table.json         # Pre-computed SKR table (Lo-Ma 2005 + Lim 2014)

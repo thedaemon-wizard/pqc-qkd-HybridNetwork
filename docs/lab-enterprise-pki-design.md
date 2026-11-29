@@ -155,7 +155,7 @@ What each tool cannot do is part of the record:
 
 | Tool | Pin | Licence | Build |
 |---|---|---|---|
-| Bouncy Castle (bc-java) | tag `r1rv87` (2026-11-11) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies |
+| Bouncy Castle (bc-java) | tag `r1rv87`, release 1.87 (its release notes: 2026-11-11; the tagged commit `dd1e61c2`: 2026-11-12) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies. **In the job since 2026-11-29** (`submodules/bc-java`, checklist row 4.4h.6) |
 | pkilint | v0.13.4 (2026-11-11) | MIT | Python 3.10 or later, installed from the submodule |
 | cfssl | v1.7.2 (2026-11-19) | BSD-2-Clause | Go 1.27 |
 
@@ -182,7 +182,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
 Each of the three ML-KEM strengths is in the tests, the all-tabs gate and the checklist
 rows of step 3, not one of them standing for the others.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
-   than at the end.
+   than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
+   hierarchies and requests, and the samples of RFC 10073 Appendix E.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.
@@ -193,7 +194,8 @@ Each step is its own pull request, with its tests and its checklist rows.
   ECDSA ones (ML-DSA-87 with P-384 at the root, ML-DSA-65 with P-384 and with P-256 for the
   two CAs, ML-DSA-44 with P-256 for the end entity), which every second opinion below covers.
   Checked against, in this order as each becomes available: Bouncy Castle 1.87 built from
-  source (all 18 composites, chains, requests and CRLs); strongSwan's composite plugin
+  source (all 18 composites, chains, requests and CRLs; in the `enterprise-pki` job since
+  2026-11-29 for chains and requests, CRLs with step 2); strongSwan's composite plugin
   (`compsigs`, on its master branch since 2026-11-26, all 18) once a release carries it;
   certval and its tool pittv3 built from source (15 of the 18, no brainpool or Ed448, no
   requests), once released; and the LAMPS working group's reference implementation, at a
