@@ -79,17 +79,19 @@ RFC 9810 (CMP, July 2025) gives a KEM key three ways to prove possession and "en
 use of the indirect method because it requires no extra messages to be sent" (its section
 on KEM keys). The page runs that method end to end, both parties in the tab:
 
-1. **The request.** An end entity that already holds an ML-DSA certificate from section 3
-   makes an ML-KEM-768 key and sends a certification request (`cr`) of protocol version
+1. **The request.** An end entity that already holds a signature certificate from section 3
+   makes an ML-KEM key of the strength the reader picks, ML-KEM-512, -768 or -1024, and
+   sends a certification request (`cr`) of protocol version
    cmp2021(3): a CRMF CertReqMsg (RFC 4211) whose proof of possession is POPOPrivKey with
    subsequentMessage encrCert, the message protected with its ML-DSA key (signature-based
    protection).
 2. **The response.** The issuing CA makes the certificate (the ML-KEM key, keyUsage
    keyEncipherment alone, RFC 9935) and returns it only encrypted: an EnvelopedData with
    one KEMRecipientInfo (RFC 9629), its KEK derived by HKDF-SHA256 from the ML-KEM shared
-   secret over the DER of CMSORIforKEMOtherInfo and used with AES-256 key wrap, as RFC 9936
-   requires for ML-KEM-768; the content encrypted with AES-256-CBC, the size RFC 9481
-   requires the key wrap and the content encryption to share.
+   secret over the DER of CMSORIforKEMOtherInfo, and used with the key wrap RFC 9936
+   requires of each strength: AES-128 key wrap for ML-KEM-512, AES-256 key wrap for
+   ML-KEM-768 and ML-KEM-1024. The content is encrypted with AES-CBC of the same key size,
+   since RFC 9481 requires the key wrap and the content encryption to share one.
 3. **The confirmation.** The end entity decapsulates, derives the KEK, unwraps the
    content-encryption key, decrypts the certificate and sends certConf with its certHash.
    No rule names the hash for a certificate signed with ML-DSA (RFC 9481 names one for
@@ -131,7 +133,7 @@ the draft's version.
 | What | Known answers | Independent implementation |
 |---|---|---|
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5 reads the certificates |
-| KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C (ML-KEM-512, HKDF-SHA256, AES-128 key wrap; an AuthEnvelopedData) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629) |
+| KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, taken through the page's own path for ML-KEM-512: decapsulation, the KEK, the unwrap and the decryption (its example is an AuthEnvelopedData with AES-128-GCM, where CMP uses an EnvelopedData) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages and makes its own for the page to read |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 issues an ML-DSA chain and CRL for the page to check |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
@@ -176,6 +178,9 @@ from source in a job of its own or otherwise, is decided when that step starts.
 2. Revocation lists (section 4).
 3. The ML-KEM certificate by CMP (section 5), with RFC 9935's and RFC 9936's known answers.
 4. The model of Merkle Tree Certificates (section 6).
+
+Each of the three ML-KEM strengths is in the tests, the all-tabs gate and the checklist
+rows of step 3, not one of them standing for the others.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
@@ -184,9 +189,9 @@ Each step is its own pull request, with its tests and its checklist rows.
 
 ## 9. Open questions
 
-- The default algorithm of each tier, and whether the page offers composites at every
-  tier or only at the end entity.
-- ML-KEM-768 for the encryption certificate (the parameter set `/tls` uses) or also 1024.
+- The default algorithm of each tier. Under consideration (2026-11-29): composites at every
+  tier, the form of a migration; as long as Bouncy Castle is the only second opinion for
+  composites, other ways of checking them independently are being looked for first.
 - Whether the request in section 5 may instead be protected with a shared secret
   (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
   certificate.

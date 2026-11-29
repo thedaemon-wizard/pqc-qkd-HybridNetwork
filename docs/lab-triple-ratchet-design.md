@@ -63,8 +63,9 @@ And four of its own, stated on the page:
 - **Bob publishes a prekey bundle**: his identity key (X25519), a signed prekey and a
   signed post-quantum prekey (ML-KEM-1024), signed with XEdDSA under the identity key,
   and optionally a one-time prekey.
-- **Alice runs PQXDH**: three or four X25519 agreements and one ML-KEM-1024
-  encapsulation; `SK = KDF(DH1 || DH2 || DH3 [|| DH4] || SS)`, the KDF being HKDF with the
+- **Alice runs PQXDH**: three or four X25519 agreements and one ML-KEM encapsulation,
+  ML-KEM-1024 (the strength of the specification's example) or ML-KEM-768 (the strength
+  SPQR uses), as the reader picks; `SK = KDF(DH1 || DH2 || DH3 [|| DH4] || SS)`, the KDF being HKDF with the
   32-byte prefix F of 0xFF bytes, a zero salt and the info string the specification
   builds from its parameters; the associated data is the two identity keys.
 - **Two lanes from SK, side by side**:
@@ -80,6 +81,9 @@ And four of its own, stated on the page:
 - **The animation**: messages crossing between Alice and Bob, each carrying a Double
   Ratchet header and one Braid chunk; per lane, the epoch and the chains advancing; which
   keys are current. Run, Pause and Step, at the pacing the other simulators use.
+- **The cost**: the bytes each message carries for its chunk and the number of messages
+  an epoch takes, at each chunk size the reader picks, beside what an unchunked exchange of
+  the whole key and ciphertext would add to one message.
 - **What a reader can change**:
   - drop a message: the erasure code still completes the epoch from the chunks that
     arrive, and the Double Ratchet keeps the skipped message keys up to `MAX_SKIP`;
@@ -162,17 +166,18 @@ accepted by any deployed client, and no comparison of products.
 2. PQXDH and the Double Ratchet, with both ends agreeing.
 3. SPQR and the Braid, then the Triple Ratchet's combination.
 4. `/ratchet` with the animation and the controls of section 3.
-5. The gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the changelog.
+5. The gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the changelog,
+   and a new group in the `/e2e` guide for other parties' end-to-end architectures, which
+   later pages (OpenPGP, MLS) would join.
 
 Each step is its own pull request, with its tests.
 
 ## 9. Open questions
 
-- Whether the page also offers PQXDH with ML-KEM-768, the parameter set SPQR uses.
-- Whether the scenarios of section 3 also show the cost: bytes per message added by the
-  chunks, and messages per epoch at each chunk size.
-- The page's place in the `/e2e` guide: a new group of other parties' end-to-end
-  architectures, which later pages (OpenPGP, MLS) would join.
+- `MAX_SKIP`'s value, and the strings chosen for the two undefined protocol constants
+  (section 5).
+- Which chunk sizes the cost of section 3 offers besides the 32 bytes of Signal's
+  example.
 
 ## Sources (read 2026-11-29)
 
