@@ -7,9 +7,10 @@ Status is stated and dated per entry, and reviewed against the implemented
 tree rather than carried forward untouched. Last full review: 2026-09-25; the
 entries dated 2026-09-26 came with the arnika #51 adoption, the entry dated
 2026-10-12 with the move of the Docker socket to `stack-status`, the entry
-dated 2026-11-05 with `/qkd-protocols`, and the entries dated 2026-11-21 with
-the re-pin of arnika to `0bb8401`; each was checked against the tree that
-day. A review date older than the
+dated 2026-11-05 with `/qkd-protocols`, the entries dated 2026-11-21 with
+the re-pin of arnika to `0bb8401`, and the entries dated 2026-11-29 with the
+qkdnetsim v3.1.5 note and the design of the PKI and TLS 1.3 labs; each was
+checked against the tree that day. A review date older than the
 newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -161,6 +162,15 @@ their standardisation status stated per row.
 4. **B** (HNDL) — mostly visualisation; small lift
 5. **E** (Compliance) — documentation
 6. **F**, **G**, **H** — longer-term
+
+## Planned: a PKI lab and a TLS 1.3 lab (design 2026-11-29, not built)
+
+Two browser-only pages, `/pki` (certificates signed with ML-DSA, RFC 9881, and
+with composite ML-DSA, RFC 10073) and `/tls` (the TLS 1.3 key schedule of
+RFC 9846 with the `X25519MLKEM768` group of RFC 10024), each checked against the
+RFCs' own known answers. The design, its scope, what it would not claim and the
+order of work are in [`lab-pki-tls-design.md`](lab-pki-tls-design.md). Nothing
+of it is built yet.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 

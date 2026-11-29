@@ -1,0 +1,201 @@
+# Design: a PKI lab and a TLS 1.3 lab (not built)
+
+**Status: design only, written 2026-11-29. Nothing in this file is implemented.**
+It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
+compute, what it would be checked against, and what it would not claim. The order
+of work is in section 7 and the questions still open are in section 8.
+
+## 1. Why these two
+
+Both VPN lanes here use post-quantum *key exchange*: ML-KEM-768 as an additional key
+exchange in IKEv2 (RFC 9370) plus a PPK (RFC 8784) on the IPsec lane, and pre-shared
+keys from arnika and from Rosenpass on the WireGuard lane.
+Neither uses post-quantum *authentication* (see the
+draft-ietf-ipsecme-ikev2-pqc-auth row of [`references.md`](references.md)). Two
+pieces of the wider picture are not shown anywhere on the site:
+
+- **Certificates.** ML-DSA in X.509 is RFC 9881 (October 2025), and composite ML-DSA,
+  which pairs ML-DSA with a traditional signature in one certificate, is RFC 10073
+  (published 2026-11-06).
+- **TLS.** The hybrid groups of RFC 10024 (August 2026), `X25519MLKEM768` first among
+  them, are how post-quantum key exchange is deployed on the web. This site's own TLS
+  front end negotiates `X25519MLKEM768` with a client that offers it (checked from the
+  development host with OpenSSL 3.5.8 on 2026-11-29; `SecP256r1MLKEM768` was refused).
+
+Both can run entirely in the visitor's browser with libraries the page already
+ships: `@noble/post-quantum` 0.7.1 (ML-KEM, and ML-DSA with a context string),
+`@noble/curves` 2.4.0 (installed today as that package's dependency: X25519, P-256,
+P-384, P-521, brainpoolP256r1, brainpoolP384r1, Ed25519, Ed448), `@noble/hashes`
+(SHA-2, SHAKE, HKDF, HMAC), and the browser's WebCrypto for RSA (RSASSA-PKCS1-v1_5
+and RSA-PSS).
+
+## 2. Rules both pages follow
+
+- **A simulation in the visitor's browser, labelled as one**, the way `/protocol-lab`
+  carries "Simulation, not the running stack.". No backend endpoint, and no request
+  but the page's own assets, which the enforced Content-Security-Policy already
+  requires. Nothing is uploaded or saved; a file the visitor opens stays in the tab.
+- **Every result says what it was checked against**: a known answer from an RFC, an
+  independent implementation, or self-consistency only.
+- Work that would hold the page for more than about 100 ms (RSA-4096 key generation,
+  for one) runs in a Web Worker.
+- Tests (vitest) hold the RFCs' known answers; both routes join the browser gates
+  (`scripts/spa_tabs_smoke.py` reaches every menu link, `scripts/csp_smoke.py` every
+  route) and get rows in `VERIFICATION_CHECKLIST.md`.
+
+## 3. `/pki`: certificates signed with ML-DSA and composite ML-DSA
+
+### 3.1 What the page does
+
+1. **Builds a two-certificate chain in the tab**: a self-signed root and an end-entity
+   certificate it signs, each with a chosen algorithm: ML-DSA-44, -65 or -87 (FIPS 204,
+   with the identifiers and encodings of RFC 9881), or one of the 18 composite ML-DSA
+   algorithms of RFC 10073 section 6.
+2. **Shows each certificate as an ASN.1 tree** with byte sizes (TBSCertificate,
+   subjectPublicKeyInfo, signatureAlgorithm, signatureValue), and a composite
+   signature split into its ML-DSA part and its traditional part.
+3. **Verifies the chain one check at a time**: the signature over the TBSCertificate,
+   the issuer name against the issuer's subject, the validity period, and the issuer's
+   basicConstraints and keyUsage. This is a minimal path validation, not the algorithm
+   of RFC 5280 section 6, and the page says so.
+4. **Breaks it on request**: flip a bit in the ML-DSA part or in the traditional part,
+   swap in a part from another signature, or present the traditional part alone. Each
+   must be rejected, and the page names the check that rejected it. The last case is
+   the non-separability RFC 10073 section 9 describes: the traditional component signs
+   a message representative that carries the composite's prefix and label, so it does
+   not verify as a plain traditional signature over the certificate.
+5. **Opens a certificate file from the visitor's disk** (DER or PEM) and runs the same
+   checks on it, in the tab.
+
+### 3.2 How a composite signature is made (RFC 10073 sections 3.2 and 3.3)
+
+The message representative is `M' = Prefix || Label || len(ctx) || ctx || PH(M)`,
+where `Prefix` is the ASCII string `CompositeAlgorithmSignatures2025`, `Label` is the
+algorithm's signature label (section 6), `len(ctx)` is one byte and `PH` is the
+algorithm's pre-hash. ML-DSA signs `M'` with its own context set to `Label`; the
+traditional algorithm signs `M'`; the signature value is the two concatenated, ML-DSA
+first, at its fixed length (2420, 3309 or 4627 bytes for ML-DSA-44, -65 or -87;
+section 4). Verification needs both.
+
+### 3.3 Known answers
+
+- **RFC 10073 Appendix E**: for each composite algorithm, and each ML-DSA parameter
+  set alone, a public key `pk`, a self-signed certificate `x5c`, a private key `sk`
+  (raw and PKCS #8), and two signatures over the message `The quick brown fox jumps
+  over the lazy dog.`, one with an empty context and one with the context the appendix
+  gives. The page must verify both, validate `x5c`, and make a new signature with `sk`
+  that verifies.
+- **RFC 10073 Appendix D**: examples of the message representative `M'`.
+- **RFC 9881 Appendix C**: example private keys (seed, expanded and both), public keys
+  and certificates for ML-DSA-44, -65 and -87. The page makes the seed consistency check
+  of RFC 9881 section 8.2, so the inconsistent seed and expanded keys of C.4 must be
+  refused as malformed. It uses pure ML-DSA only: section 8.3 rules HashML-DSA out of
+  X.509.
+
+### 3.4 Coverage
+
+The traditional components come from `@noble/curves` (ECDSA over P-256, P-384, P-521,
+brainpoolP256r1 and brainpoolP384r1; Ed25519 and Ed448) and from WebCrypto (RSA-2048,
+-3072 and -4096 with PKCS #1 v1.5 or PSS). Between them they cover the traditional
+parts of all 18 algorithms of RFC 10073 section 6; each is confirmed against its
+Appendix E vector when it is built. Composite ML-KEM
+(draft-ietf-lamps-pq-composite-kem, in the RFC Editor queue on 2026-11-29) waits for
+its RFC.
+
+### 3.5 Not in scope
+
+Revocation (CRLs, OCSP), name constraints, certificate policies, cross-certification
+and the running of a CA. The page does not advise which algorithm to use.
+
+## 4. `/tls`: the TLS 1.3 key schedule with `X25519MLKEM768`
+
+### 4.1 What the page does
+
+1. **Runs the TLS 1.3 key schedule** (RFC 9846 section 7.1; RFC 9846 obsoletes RFC 8446)
+   one step at a time: the early secret, `Derive-Secret(., "derived", "")`, the handshake
+   secret as `HKDF-Extract` of the shared secret, the client and server handshake traffic
+   secrets over the transcript hash, the master secret, the application traffic secrets
+   and the Finished keys.
+2. **First with X25519, reproducing RFC 8448 section 3** (the simple 1-RTT handshake)
+   byte for byte: its private keys, ClientHello and ServerHello are the inputs, and each
+   secret it prints is a known answer. RFC 8448's traces were made for RFC 8446;
+   reproducing them with RFC 9846's schedule checks that the schedule did not change.
+3. **Then with `X25519MLKEM768`** (RFC 10024 section 4): the client share is the
+   ML-KEM-768 encapsulation key (1184 bytes) followed by the X25519 share (32), 1216
+   bytes; the server share is the ML-KEM-768 ciphertext (1088) followed by its X25519
+   share (32), 1120 bytes; and the shared secret is the ML-KEM shared secret followed by
+   the X25519 one, 64 bytes, which takes the place of X25519's 32 bytes as the input to
+   `HKDF-Extract`. The page shows where each byte goes.
+4. **Shows the aborts**, each with a crafted share: the server's encapsulation key check
+   (FIPS 203 section 7.2) and a ciphertext of the wrong length, both `illegal_parameter`
+   (RFC 10024 section 4.2), and an all-zero X25519 output (RFC 9846 section 7.4.2, after
+   RFC 7748 section 6).
+5. **Says what it cannot show**: which group the visitor's own connection to this page
+   used. Browsers expose no API for it, and the TLS front end (Caddy) offers no
+   placeholder or log field for it. The page can give only the dated check of section 1.
+
+### 4.2 Known answers, and their limit
+
+- The X25519 run is checked against RFC 8448 section 3, and X25519 itself against
+  RFC 7748 section 5.2.
+- **RFC 10024 has no test vectors.** The hybrid run is checked by self-consistency (the
+  client's and the server's sides, computed separately, reach the same secrets), by the
+  sizes and order of RFC 10024 section 4, and by its components: ML-KEM-768 is already
+  cross-checked against liboqs on `/pqc`. An interoperability check against OpenSSL
+  3.5 (`services/pqc-tls-demo/Dockerfile.openssl35-native`) would need a handshake's
+  shared secret; a key log gives traffic secrets, not that, so whether it can be done is
+  open (section 8).
+
+### 4.3 Not in scope
+
+Record protection, certificates inside the handshake (`/pki` covers certificates),
+PSK and 0-RTT, HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step),
+and `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the
+ECDHE share first (a later step).
+
+## 5. Key management
+
+Key delivery and key management between nodes (ETSI GS QKD 014 and 020) is not designed
+here. It gets its own design.
+
+## 6. Licensing of the known answers
+
+The RFCs are IETF Documents under the IETF Trust's Legal Provisions (TLP 5.0, effective
+2015-03-25, corrected 2021-09-21). Section 4 of the TLP licenses their Code Components
+under the Revised BSD License, whose text an extracted component must carry, and the
+Trust's list of Code Components (version 3.0) names JSON, ASN.1 structures and tables
+of values among them. RFC 10073's Appendix E is JSON; RFC 9881's examples are encoded
+ASN.1 structures; RFC 8448's traces are values in hexadecimal. RFC 8448 calls the
+licence the "Simplified BSD License", the name the Trust's 2021 correction says was
+wrong: the text was always the Revised BSD License. A vector copied into this
+repository therefore keeps its RFC's copyright notice and the Revised BSD text, and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) lists it. That is a reading of the
+TLP, to be confirmed before the first vector is copied.
+
+Certificates from the IETF Hackathon's `pqc-certificates` repository are not copied.
+They come from many contributors under that repository's IETF Trust notice, and the
+RFCs' own vectors are enough for the tests. A visitor can open one from disk instead
+(section 3.1).
+
+## 7. Order of work
+
+1. A DER encoder and decoder for the part of X.509 the page needs, in TypeScript, tested
+   against the RFC 9881 examples. No new dependency.
+2. `/pki` with ML-DSA alone (RFC 9881 Appendix C), then the composites (RFC 10073
+   Appendices D and E), then the tamper checks and opening a file.
+3. `/tls` with X25519 (RFC 8448 section 3), then `X25519MLKEM768`, then the aborts.
+4. The browser gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the
+   changelog.
+
+Each step is its own pull request, with its tests.
+
+## 8. Open questions
+
+- Copy the RFC vectors into the repository with their notices (section 6), or fetch them
+  when the tests run?
+- Make `@noble/curves` a direct dependency, pinned to the 2.4.0 already installed
+  through `@noble/post-quantum`?
+- How long RSA-4096 key generation takes in a tab (to be measured), and whether the page
+  offers it or starts from a key it makes once.
+- Whether an interoperability check against OpenSSL 3.5 for the hybrid schedule is
+  feasible (section 4.2).

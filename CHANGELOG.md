@@ -13,6 +13,12 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `docs/lab-pki-tls-design.md`, a design that is not built yet, for two browser-only pages:
+  `/pki`, certificates signed with ML-DSA (RFC 9881) and composite ML-DSA (RFC 10073), and
+  `/tls`, the TLS 1.3 key schedule (RFC 9846) with `X25519MLKEM768` (RFC 10024). It names the
+  RFCs' known answers each would be checked against, what neither would claim, and the order
+  of work; `docs/roadmap.md` points to it.
+
 - `scripts/spa_tabs_smoke.py`, run by CI's frontend job: headless Chrome reaches every
   tab by its menu link under the enforced Content-Security-Policy. The menu is walked
   forward, backward and at speed; every control on every tab is used (each option of
