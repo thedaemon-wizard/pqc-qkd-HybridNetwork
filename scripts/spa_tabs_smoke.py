@@ -396,6 +396,7 @@ class Tabs:
 
     def __init__(self, cdp: plab.Chrome, base: str, lit: dict[str, str], served_here: bool):
         self.cdp, self.base, self.lit, self.served_here = cdp, base, lit, served_here
+        self.plant_note = ""  # what a missed self-check planting said (plab.plant_and_read)
         self.source = HELPER
         for k, v in (("__CRASH__", lit["crash"]), ("__GALLERY__", lit["gallery"]), ("__NOT_PRESSED__", NOT_PRESSED),
                      ("__WRITES__", WRITES), ("__ODD__", ODD)):
@@ -514,34 +515,33 @@ class Tabs:
         self.go(QUIET)
         time.sleep(0.5)
         base = self.window()
-        self.js("setTimeout(() => { throw new Error('spa-tabs-smoke planted exception'); }, 0);"
-                "console.error('spa-tabs-smoke planted console error');"
-                "new Image().src = 'https://spa-tabs-smoke.invalid/planted.png'; 0")
-        self.call("plantText")
         need = {"exception": "planted exception", "console error": "planted console error",
                 "CSP violation": "spa-tabs-smoke.invalid", "text a reader should not see": "planted NaN"}
+
+        def plant() -> None:
+            self.call("unplantText")
+            self.js(plab.planted_timer_js("spa-tabs-smoke")
+                    + "console.error('spa-tabs-smoke planted console error');"
+                    "new Image().src = 'https://spa-tabs-smoke.invalid/planted.png'; 0")
+            self.call("plantText")
+
         # Read until each has come in, for up to plab.PLANT_WAIT_S: a slow runner
-        # can take longer than a fixed wait to report the exception.
-        found: list[str] = []
-        deadline = time.monotonic() + plab.PLANT_WAIT_S
-        while True:
-            time.sleep(0.2)
-            found += self.problems()
-            if all(any(v in f for f in found) for v in need.values()) or time.monotonic() > deadline:
-                break
+        # can take longer than a fixed wait to report the exception, and a miss is
+        # planted once more (plab.plant_and_read).
+        found, missing, self.plant_note = plab.plant_and_read(self, plant, need)
         self.call("unplantText")
         status = self.call("plantWrite")
         held = self.call("takeWrites")
         self.call("plantTimer")
         timed = self.window()
         self.call("unplantTimer")
-        missing = [k for k, v in need.items() if not any(v in f for f in found)]
         if status != 403 or not any("spa-tabs-smoke-planted" in w for w in held):
             missing.append(f"held-back write (status {status}, held {held})")
         if timed["intervals"] != base["intervals"] + 1:
             missing.append(f"interval left running ({base['intervals']} -> {timed['intervals']})")
         if missing:
-            raise plab.CannotRun(f"a planted {', '.join(missing)} was not seen, so a real one would not be")
+            raise plab.CannotRun(f"a planted {', '.join(missing)} was not seen, so a real one would not be"
+                                 + (f": {self.plant_note}" if self.plant_note else ""))
         return [f for f in found if not any(v in f for v in need.values())]
 
 
@@ -976,6 +976,8 @@ def main() -> int:
                 menu = [m for m in menu if m in wanted]
             loaded += t.self_check()
             print("planted exception, console error, CSP violation, odd text, held-back write and timer: all seen")
+            if t.plant_note:
+                print(f"  planted once more after a miss: {t.plant_note}")
             rep.check("/ loads", loaded)
             started = time.monotonic()
             for p in phases:

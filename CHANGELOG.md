@@ -235,6 +235,14 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- The browser gates' self-check plants a missed set once more before it gives up. On 2026-11-29
+  a run against the deployed page did not see the planted exception for 15 s while the console
+  error and the CSP violation came in, and exited 2; the next run saw all three. A miss now
+  prints whether the page had run the planted 0 ms timer and how long it took to answer, and
+  the run exits 2 only if something it planted is never seen across both plantings
+  (`plant_and_read` in `scripts/protocol_lab_smoke.py`, used by both gates;
+  `tests/test_browser_gates_plant_again_once.py`).
+
 - The TNO cross-check on `/verify` computes the channel the configuration describes.
   `_build_detector` passed the misalignment e_d = 0.015 as TNO's `polarization_drift`,
   which is an angle whose sine squared is the error, so TNO worked with 2.25e-4: its
