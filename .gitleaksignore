@@ -1,0 +1,9 @@
+# gitleaks findings that are not secrets. Each entry is ONE finding, by its full
+# fingerprint (commit:file:rule:line), never a whole file or a whole rule, and
+# each is argued for in the comment above it. tests/test_gitleaks_ignores_stay_few.py
+# holds this file to that.
+
+# RFC 9881 Appendix C publishes its example ML-DSA keys, copied as test vectors
+# (NOTICE). The base64 of the ML-DSA-87 key in the both format happens to contain
+# a run of the shape of a Square access token.
+56f6c376c18ff88bc60c74cdbb473f052451c72d:services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts:square-access-token:469

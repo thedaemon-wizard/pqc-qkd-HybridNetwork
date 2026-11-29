@@ -20,8 +20,10 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
   project's own FIPS 204 arithmetic. `x509.ts` checks ML-DSA certificates. All of it is held to the
   18 examples of RFC 9881 Appendix C: the three bad keys of C.4 each fail exactly the check the RFC
   says finds them. The examples are copied with their IETF Trust notice into
-  `vectors/rfc9881AppendixC.ts`, which `NOTICE` lists and only the tests import. Checklist rows
-  4.4f.1-4.4f.5.
+  `vectors/rfc9881AppendixC.ts`, which `NOTICE` lists and only the tests import. In one of them
+  gitleaks found base64 of the shape of a Square access token; `.gitleaksignore` excuses that one
+  finding by its full fingerprint, and `tests/test_gitleaks_ignores_stay_few.py` keeps such entries
+  single, argued for and few. Checklist rows 4.4f.1-4.4f.5.
 
 - `docs/lab-pki-tls-design.md`, a design that is not built yet, for two browser-only pages:
   `/pki`, certificates signed with ML-DSA (RFC 9881) and composite ML-DSA (RFC 10073), and
