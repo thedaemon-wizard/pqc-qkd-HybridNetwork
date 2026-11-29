@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "../components/Button";
+import CbomPanel from "../components/CbomPanel";
 import ExportToolbar from "../components/ExportToolbar";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
+import { pkiCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -110,6 +112,8 @@ export default function PkiLab() {
     ? checkBroken(chain, tampered)
     : checkChain(chain.root.cert, chain.leaf.cert, chain.madeAt), [chain, tampered]);
   const expected = brokenId ? expectedToFail(chain, brokenId) ?? [] : [];
+  // The chain as made: a breakage changes what is checked, not what the page made.
+  const cbom = useMemo(() => pkiCbom(chain, chain.madeAt), [chain]);
 
   /** Makes a chain; a later request supersedes one still being made. */
   async function remake(root: string, leaf: string) {
@@ -352,6 +356,8 @@ export default function PkiLab() {
         </div>
         {breaking && <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>Working: {breaking}.</p>}
       </Panel>
+
+      <CbomPanel what="the chain" file="pki-chain-cbom" bom={cbom} />
 
       <Panel title="Check a certificate file" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>

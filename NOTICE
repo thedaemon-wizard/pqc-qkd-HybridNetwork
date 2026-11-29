@@ -52,7 +52,7 @@ Code Components copied from IETF RFCs
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
-The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 14
+The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 15
 submodules are separate works under their own terms, and all of them are
 listed below.
 
@@ -60,6 +60,11 @@ Permissive:
   * arnika           — Apache-2.0        © 2024-2025 CANCOM Converged Services GmbH;
                                          © 2025-present individual contributors
                                            (see upstream git history)
+  * cyclonedx-specification
+                     — Apache-2.0        © OWASP Foundation
+      Read by the WebUI's unit tests only, which validate the CBOMs /pki and
+      /tls save against its JSON schema and Cryptography Registry; nothing of
+      it is built into an image or the page.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project

@@ -13,6 +13,20 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/pki` and `/tls` each offer what they made as a CycloneDX 1.7 CBOM: the algorithms, the root and end-entity
+  certificates with their public keys, and for `/tls` the TLS 1.3 protocol with its cipher suite, group and
+  signature scheme; and the libraries that implement each algorithm in the tab, at their installed versions, as
+  the `provides` of their dependency entries. A table on each page lists the algorithms as an inventory reads them
+  (primitive, NIST category, what was done with it, what did it), and "Save ... as a CycloneDX CBOM" saves the BOM as
+  a `.cdx.json` file of CycloneDX's media type. No private key, seed or secret is in it, and it names no date by
+  which anything is to be replaced. Names follow the specification's Cryptography Registry (RSA-PSS-SHA-256-MGF1-32-2048,
+  ECDSA-P-256-SHA-256, ML-DSA-65); RFC 10073's composites and RFC 10024's X25519MLKEM768, which it has no family for,
+  are combiners that depend on what they combine. The specification itself is a new submodule,
+  `submodules/cyclonedx-specification` at tag 1.7.2, and `src/lib/cbom/cbom.test.ts` validates every CBOM the pages
+  make against its JSON schema with ajv, as the specification's own tests do, after showing the validator accepts its
+  valid 1.7 examples and refuses its invalid ones; the CI `frontend` job checks the submodule out, and validates the same CBOMs again with the official CycloneDX CLI (v0.33.1, its binary's SHA-256 checked). A certificate carries no fingerprint: CycloneDX 1.7 defines one over the certificate without its signature, which no common tool computes, and the bytes it covers are still open for 2.0, so a certificate is identified by its issuer and serial number. The all-tabs gate
+  reads each saved CBOM back. Checklist rows 4.3.12, 4.4f.12 and 4.4g.6.
+
 - `/tls`, route 17 and the last in the sidebar: one TLS 1.3 handshake with both ends in the browser, labelled a
   simulation before anything is shown. Over X25519MLKEM768 (RFC 10024: a 1216-byte client share, a 1120-byte server
   share, a 64-byte shared secret, ML-KEM first) or x25519 alone, the server authenticated with an ML-DSA certificate

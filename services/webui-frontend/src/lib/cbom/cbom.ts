@@ -1,0 +1,490 @@
+/**
+ * CycloneDX 1.7 CBOMs of what /pki and /tls make in this tab: the algorithms, the
+ * two certificates and their public keys, and for /tls the TLS 1.3 handshake as a
+ * protocol, each a component of type "cryptographic-asset" with its
+ * cryptoProperties; and the libraries that implement each algorithm here, as the
+ * `provides` of their dependency entries.
+ *
+ * Only what the page made is in it. No private key, seed, shared secret or traffic
+ * secret: the one related-crypto-material type it uses is "public-key", it writes no
+ * `value`, and a public key appears as its identifier and SHA-256 fingerprint. It
+ * names no date by which an algorithm is to be replaced.
+ *
+ * Names follow the CycloneDX Cryptography Registry of the 1.7 specification
+ * (cryptography-defs.json), whose page says to "use the pattern to construct the
+ * component name": ML-DSA-65, RSA-PSS-SHA-256-MGF1-32-2048, ECDSA-P-256-SHA-256,
+ * HKDF-SHA-256. The registry has no family for RFC 10073's composites or for RFC
+ * 10024's X25519MLKEM768: each is primitive "combiner", as the specification's own
+ * example of a TLS hybrid design is, keeps the name its RFC gives it, and depends on
+ * the algorithms it combines.
+ *
+ * nistQuantumSecurityLevel is the category FIPS 204 (section 4) or FIPS 203 (section
+ * 8) gives the parameter set, and 0, which CycloneDX defines as "none of the
+ * categories are met", for RSA, ECDSA, EdDSA and X25519. The hashes, the MAC, the
+ * KDF, AES and the combiners carry none.
+ *
+ * A certificate carries no fingerprint. CycloneDX 1.7 defines it as a hash "of the
+ * certificate excluding it's signature", which is not what `openssl x509 -fingerprint`
+ * or any other common tool computes (they hash the whole DER); that wording stays in
+ * 1.x, a change to it being a breaking one, and which bytes the field covers is open
+ * for CycloneDX 2.0 (CycloneDX/specification#1081, after #1031). Until it is settled
+ * a value either way would be read wrongly by someone, so a certificate is identified
+ * by its issuer and serial number (the pair RFC 5280's serialNumber field makes unique), and its public key by
+ * the SHA-256 fingerprint of its SubjectPublicKeyInfo.
+ */
+import { sha256 } from "@noble/hashes/sha2.js";
+import { authorityKeyId, subjectKeyId, type Chain, type LabAlg } from "../pki/build";
+import { type CompositeAlg, type EcCurve, type Trad } from "../pki/composite";
+import { bitString, hex, seq } from "../pki/der";
+import { type MlDsaSet } from "../pki/mldsaKeys";
+import { ID_EDWARDS, OID, TRAD_OID } from "../pki/oids";
+import { CURVE_HASH } from "../pki/traditional";
+import { basicConstraints, commonName, keyUsage, rfc4514Name, type Certificate } from "../pki/x509";
+import type { HandshakeResult } from "../tls/handshake";
+
+export const SPEC_VERSION = "1.7";
+export const SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json";
+/** The media type CycloneDX registered for its JSON format. */
+export const MEDIA_TYPE = "application/vnd.cyclonedx+json";
+
+type Primitive = "signature" | "hash" | "xof" | "kdf" | "mac" | "kem" | "key-agree" | "ae" | "combiner";
+/** CycloneDX's cryptoFunctions, in the order its schema lists them. */
+const FUNCTIONS = ["generate", "keygen", "encrypt", "decrypt", "digest", "tag", "keyderive", "sign", "verify",
+  "encapsulate", "decapsulate"] as const;
+type Fn = (typeof FUNCTIONS)[number];
+
+/** Who performs an algorithm in this tab. */
+type Provider = "@noble/post-quantum" | "@noble/curves" | "@noble/hashes" | "web-crypto" | "page";
+
+interface Alg {
+  name: string;
+  primitive: Primitive;
+  family?: string;
+  parameterSetIdentifier?: string;
+  ellipticCurve?: string;
+  mode?: "gcm";
+  padding?: "pkcs1v15";
+  oid?: string;
+  nistQuantumSecurityLevel?: number;
+  description?: string;
+  /** What it is made of, each with the functions it performs for this one. */
+  parts?: { alg: Alg; fns: (own: Fn[]) => Fn[] }[];
+  by: Provider[];
+}
+
+export interface CdxHash { alg: "SHA-256"; content: string }
+export interface CdxRelated { type: string; ref: string }
+
+export interface CdxComponent {
+  type: "cryptographic-asset" | "library" | "platform" | "application";
+  "bom-ref": string;
+  name: string;
+  group?: string;
+  version?: string;
+  description?: string;
+  purl?: string;
+  licenses?: { license: { id: string } }[];
+  cryptoProperties?: {
+    assetType: "algorithm" | "certificate" | "protocol" | "related-crypto-material";
+    algorithmProperties?: {
+      primitive: Primitive;
+      algorithmFamily?: string;
+      parameterSetIdentifier?: string;
+      ellipticCurve?: string;
+      mode?: string;
+      padding?: string;
+      executionEnvironment?: "software-plain-ram";
+      cryptoFunctions?: Fn[];
+      nistQuantumSecurityLevel?: number;
+    };
+    certificateProperties?: {
+      serialNumber: string;
+      subjectName: string;
+      issuerName: string;
+      notValidBefore: string;
+      notValidAfter: string;
+      certificateFormat: "X.509";
+      certificateFileExtension: "pem";
+      certificateExtensions: { commonExtensionName: string; commonExtensionValue: string }[];
+      relatedCryptographicAssets: CdxRelated[];
+    };
+    relatedCryptoMaterialProperties?: {
+      type: "public-key";
+      id: string;
+      fingerprint: CdxHash;
+      relatedCryptographicAssets: CdxRelated[];
+    };
+    protocolProperties?: {
+      type: "tls";
+      version: "1.3";
+      cipherSuites: { name: string; algorithms: string[]; identifiers: string[]; tlsGroups: string[]; tlsSignatureSchemes: string[] }[];
+      relatedCryptographicAssets: CdxRelated[];
+    };
+    oid?: string;
+  };
+}
+
+export interface CdxDependency { ref: string; dependsOn?: string[]; provides?: string[] }
+
+export interface Cbom {
+  $schema: typeof SCHEMA;
+  bomFormat: "CycloneDX";
+  specVersion: typeof SPEC_VERSION;
+  serialNumber: string;
+  version: 1;
+  metadata: {
+    timestamp: string;
+    tools: { components: CdxComponent[] };
+    component: CdxComponent;
+  };
+  components: CdxComponent[];
+  dependencies: CdxDependency[];
+  compositions: { aggregate: "incomplete"; dependencies: string[] }[];
+}
+
+// -- The algorithms ---------------------------------------------------------------
+
+/** A hash inside a signature algorithm is used when the signature is made or checked, not when its key is. */
+const digest = (own: Fn[]): Fn[] => (own.some((f) => f === "sign" || f === "verify" || f === "tag" || f === "digest") ? ["digest"] : []);
+const same = (own: Fn[]) => own;
+
+const SHA2: Record<"SHA-256" | "SHA-384" | "SHA-512", Alg> = {
+  "SHA-256": { name: "SHA-256", primitive: "hash", family: "SHA-2", parameterSetIdentifier: "256", oid: TRAD_OID.sha256, by: ["@noble/hashes"] },
+  "SHA-384": { name: "SHA-384", primitive: "hash", family: "SHA-2", parameterSetIdentifier: "384", oid: TRAD_OID.sha384, by: ["@noble/hashes"] },
+  "SHA-512": { name: "SHA-512", primitive: "hash", family: "SHA-2", parameterSetIdentifier: "512", oid: TRAD_OID.sha512, by: ["@noble/hashes"] },
+};
+/** id-shake256 (2.16.840.1.101.3.4.2.12), under the hashAlgs arc of oids.ts. */
+const SHAKE256: Alg = { name: "SHAKE256", primitive: "xof", family: "SHA-3", parameterSetIdentifier: "256",
+  oid: "2.16.840.1.101.3.4.2.12", by: ["@noble/hashes"] };
+
+const PRE_HASH: Record<CompositeAlg["ph"], Alg> = { SHA256: SHA2["SHA-256"], SHA512: SHA2["SHA-512"], "SHAKE256/64": SHAKE256 };
+
+/** FIPS 204 section 4: ML-DSA-44, -65 and -87 are security categories 2, 3 and 5. */
+const ML_DSA_CATEGORY: Record<MlDsaSet["name"], number> = { "ML-DSA-44": 2, "ML-DSA-65": 3, "ML-DSA-87": 5 };
+
+function mlDsa(set: MlDsaSet): Alg {
+  return { name: set.name, primitive: "signature", family: "ML-DSA", parameterSetIdentifier: set.name.slice(-2), oid: set.oid,
+    nistQuantumSecurityLevel: ML_DSA_CATEGORY[set.name], description: "FIPS 204", by: ["@noble/post-quantum"] };
+}
+
+/** The registry's name of each curve (its "nist", "brainpool" and "other" lists) and its entry in ellipticCurvesEnum. */
+const CURVE: Record<EcCurve, { name: string; enum: string }> = {
+  "P-256": { name: "P-256", enum: "nist/P-256" },
+  "P-384": { name: "P-384", enum: "nist/P-384" },
+  "P-521": { name: "P-521", enum: "nist/P-521" },
+  brainpoolP256r1: { name: "brainpoolP256r1", enum: "brainpool/brainpoolP256r1" },
+  brainpoolP384r1: { name: "brainpoolP384r1", enum: "brainpool/brainpoolP384r1" },
+};
+const ECDSA_OID = { "SHA-256": TRAD_OID.ecdsaWithSHA256, "SHA-384": TRAD_OID.ecdsaWithSHA384, "SHA-512": TRAD_OID.ecdsaWithSHA512 } as const;
+const PKCS1_OID = { "SHA-256": TRAD_OID.sha256WithRSAEncryption, "SHA-384": TRAD_OID.sha384WithRSAEncryption } as const;
+
+/** A composite's traditional half (RFC 10073 section 6), named by the registry's pattern for its family. */
+function traditional(t: Trad): Alg {
+  const rsa = "the page's own RFC 8017 code verifies it; the browser's Web Crypto API makes the key and signs";
+  switch (t.kind) {
+    case "rsa-pss":
+      return { name: `RSA-PSS-${t.hash}-MGF1-${t.saltLength}-${t.bits}`, primitive: "signature", family: "RSASSA-PSS",
+        parameterSetIdentifier: `${t.bits}`, oid: TRAD_OID.rsassaPss, nistQuantumSecurityLevel: 0,
+        description: `RSASSA-PSS with ${t.hash}, MGF1 with ${t.hash} and a ${t.saltLength}-byte salt, a ${t.bits}-bit modulus; ${rsa}`,
+        parts: [{ alg: SHA2[t.hash], fns: digest }], by: ["web-crypto", "page"] };
+    case "rsa-pkcs1":
+      return { name: `RSA-PKCS1-1.5-${t.hash}-${t.bits}`, primitive: "signature", family: "RSASSA-PKCS1",
+        parameterSetIdentifier: `${t.bits}`, padding: "pkcs1v15", oid: PKCS1_OID[t.hash], nistQuantumSecurityLevel: 0,
+        description: `RSASSA-PKCS1-v1_5 with ${t.hash}, a ${t.bits}-bit modulus; ${rsa}`,
+        parts: [{ alg: SHA2[t.hash], fns: digest }], by: ["web-crypto", "page"] };
+    case "ecdsa": {
+      const h = CURVE_HASH[t.curve];
+      return { name: `ECDSA-${CURVE[t.curve].name}-${h}`, primitive: "signature", family: "ECDSA",
+        ellipticCurve: CURVE[t.curve].enum, oid: ECDSA_OID[h], nistQuantumSecurityLevel: 0,
+        parts: [{ alg: SHA2[h], fns: digest }], by: ["@noble/curves"] };
+    }
+    case "ed25519":
+      return { name: "Ed25519", primitive: "signature", family: "EdDSA", ellipticCurve: "other/Ed25519", oid: TRAD_OID.ed25519,
+        nistQuantumSecurityLevel: 0, by: ["@noble/curves"] };
+    case "ed448":
+      return { name: "Ed448", primitive: "signature", family: "EdDSA", ellipticCurve: "other/Ed448", oid: TRAD_OID.ed448,
+        nistQuantumSecurityLevel: 0, by: ["@noble/curves"] };
+  }
+}
+
+function composite(c: CompositeAlg): Alg {
+  const t = traditional(c.trad);
+  const ph = c.ph === "SHAKE256/64" ? "a 64-byte SHAKE256" : `a ${PRE_HASH[c.ph].name}`;
+  return { name: c.name, primitive: "combiner", oid: c.oid,
+    description: `RFC 10073: ${c.mldsa.name} and ${t.name}, each over the message representative M', `
+      + `which carries ${ph} pre-hash of the message; both must verify`,
+    parts: [{ alg: mlDsa(c.mldsa), fns: same }, { alg: t, fns: same }, { alg: PRE_HASH[c.ph], fns: digest }], by: ["page"] };
+}
+
+function labAlgorithm(a: LabAlg): Alg {
+  return a.kind === "ml-dsa" ? mlDsa(a.set) : composite(a.composite);
+}
+
+/** id-alg-ml-kem-768 (FIPS 203; RFC 9935 section 3). FIPS 203 section 8: security category 3. */
+const ML_KEM_768: Alg = { name: "ML-KEM-768", primitive: "kem", family: "ML-KEM", parameterSetIdentifier: "768",
+  oid: "2.16.840.1.101.3.4.4.2", nistQuantumSecurityLevel: 3, description: "FIPS 203", by: ["@noble/post-quantum"] };
+/** id-X25519 ::= { 1 3 101 110 } (RFC 8410 section 3); the registry's ECDH variant "x25519|x448", its curve Curve25519. */
+const X25519: Alg = { name: "x25519", primitive: "key-agree", family: "ECDH", ellipticCurve: "other/Curve25519",
+  oid: `${ID_EDWARDS}.110`, nistQuantumSecurityLevel: 0, description: "RFC 7748, with the all-zero check of RFC 9846 section 7.4.2",
+  by: ["@noble/curves"] };
+const X25519MLKEM768: Alg = { name: "X25519MLKEM768", primitive: "combiner",
+  description: "RFC 10024 section 4: the ML-KEM-768 encapsulation key and an X25519 share from the client, the ciphertext and "
+    + "an X25519 share from the server, and the 64-byte shared secret ML-KEM's then X25519's",
+  parts: [{ alg: ML_KEM_768, fns: same }, { alg: X25519, fns: () => ["keygen", "keyderive"] }], by: ["page"] };
+/** id-hmacWithSHA256 (RFC 8018 Appendix B.1.2). */
+const HMAC_SHA256: Alg = { name: "HMAC-SHA-256", primitive: "mac", family: "HMAC", oid: "1.2.840.113549.2.9",
+  parts: [{ alg: SHA2["SHA-256"], fns: digest }], by: ["@noble/hashes"] };
+/** id-alg-hkdf-with-sha256 (RFC 8619 section 2). */
+const HKDF_SHA256: Alg = { name: "HKDF-SHA-256", primitive: "kdf", family: "HKDF", oid: "1.2.840.113549.1.9.16.3.28",
+  description: "RFC 5869, as RFC 9846 section 7.1 uses it", parts: [{ alg: HMAC_SHA256, fns: () => ["tag"] }], by: ["@noble/hashes"] };
+/** id-aes128-GCM (RFC 5084 section 3.2). */
+const AES_128_GCM: Alg = { name: "AES-128-GCM", primitive: "ae", family: "AES", parameterSetIdentifier: "128", mode: "gcm",
+  oid: "2.16.840.1.101.3.4.1.6",
+  description: "Named by the cipher suite. Its keys and IVs are derived here (RFC 9846 section 7.3), but the record layer that "
+    + "would use them is left out, so it encrypts nothing in this tab", by: [] };
+
+/** The IANA names (TLS SignatureScheme registry, draft-ietf-tls-mldsa) of the ML-DSA schemes. */
+const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-DSA-65": "mldsa65", "ML-DSA-87": "mldsa87" };
+
+// -- Building one ------------------------------------------------------------------
+
+const LIBRARY_OF: Record<Exclude<Provider, "web-crypto" | "page">, string> = {
+  "@noble/post-quantum": "ML-DSA and ML-KEM", "@noble/curves": "ECDSA, EdDSA and X25519", "@noble/hashes": "SHA-2, SHA-3, HMAC and HKDF",
+};
+const WEB_CRYPTO_REF = "platform/web-crypto";
+
+const purl = (pkg: string, version: string) => `pkg:npm/${pkg.replace("@", "%40")}@${version}`;
+/** A date as CycloneDX's date-time, to the second, as X.509 keeps it. */
+export const dateTime = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+const colonHex = (b: Uint8Array) => hex(b).toUpperCase().match(/../g)!.join(":");
+
+class Inventory {
+  readonly components: CdxComponent[] = [];
+  private readonly algorithms = new Map<string, { component: CdxComponent; alg: Alg; fns: Set<Fn> }>();
+  private readonly dependsOn = new Map<string, string[]>();
+  private readonly provided = new Map<Provider, string[]>();
+
+  /** The reference of `a`, added once with what it is made of; `fns` add to what it does. */
+  algorithm(a: Alg, fns: Fn[]): string {
+    const ref = `algorithm/${a.name}`;
+    let entry = this.algorithms.get(ref);
+    if (!entry) {
+      const component: CdxComponent = { type: "cryptographic-asset", "bom-ref": ref, name: a.name,
+        ...(a.description ? { description: a.description } : {}),
+        cryptoProperties: { assetType: "algorithm", algorithmProperties: { primitive: a.primitive,
+          ...(a.family ? { algorithmFamily: a.family } : {}),
+          ...(a.parameterSetIdentifier ? { parameterSetIdentifier: a.parameterSetIdentifier } : {}),
+          ...(a.ellipticCurve ? { ellipticCurve: a.ellipticCurve } : {}),
+          ...(a.mode ? { mode: a.mode } : {}),
+          ...(a.padding ? { padding: a.padding } : {}),
+          ...(a.nistQuantumSecurityLevel !== undefined ? { nistQuantumSecurityLevel: a.nistQuantumSecurityLevel } : {}),
+        }, ...(a.oid ? { oid: a.oid } : {}) } };
+      entry = { component, alg: a, fns: new Set() };
+      this.algorithms.set(ref, entry);
+      this.components.push(component);
+      this.dependsOn.set(ref, []);
+      for (const p of a.by) this.provided.set(p, [...(this.provided.get(p) ?? []), ref]);
+    }
+    for (const f of fns) entry.fns.add(f);
+    const parts = (a.parts ?? []).map((p) => this.algorithm(p.alg, p.fns(fns)));
+    this.dependsOn.set(ref, [...new Set([...this.dependsOn.get(ref)!, ...parts])]);
+    return ref;
+  }
+
+  /** A certificate, its signature algorithm (the issuer's) and its subject's public key. */
+  certificate(which: "root" | "end-entity", cert: Certificate, signedWith: string, publicKey: string, issuer?: string): string {
+    const ref = `certificate/${which}`;
+    const ku = keyUsage(cert) ?? [];
+    const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign" };
+    const critical = (oid: string) => (cert.extensions.find((e) => e.oid === oid)?.critical ? "critical, " : "");
+    const bc = basicConstraints(cert);
+    const ski = subjectKeyId(cert);
+    const aki = authorityKeyId(cert);
+    const extensions = [
+      ...(bc ? [{ commonExtensionName: "basicConstraints", commonExtensionValue: `${critical(OID.basicConstraints)}CA:${bc.cA ? "TRUE" : "FALSE"}` }] : []),
+      ...(ku.length ? [{ commonExtensionName: "keyUsage",
+        commonExtensionValue: `${critical(OID.keyUsage)}${ku.map((u) => words[u] ?? u).join(", ")}` }] : []),
+      ...(ski ? [{ commonExtensionName: "subjectKeyIdentifier", commonExtensionValue: colonHex(ski) }] : []),
+      ...(aki ? [{ commonExtensionName: "authorityKeyIdentifier", commonExtensionValue: `keyid:${colonHex(aki)}` }] : []),
+    ];
+    this.components.push({ type: "cryptographic-asset", "bom-ref": ref, name: commonName(cert.subject) ?? which,
+      cryptoProperties: { assetType: "certificate", certificateProperties: {
+        serialNumber: cert.serial.toString(16).toUpperCase(),
+        subjectName: rfc4514Name(cert.subject),
+        issuerName: rfc4514Name(cert.issuer),
+        notValidBefore: dateTime(cert.notBefore),
+        notValidAfter: dateTime(cert.notAfter),
+        certificateFormat: "X.509",
+        certificateFileExtension: "pem",
+        certificateExtensions: extensions,
+        relatedCryptographicAssets: [{ type: "algorithm", ref: signedWith }, { type: "publicKey", ref: publicKey }],
+      } } });
+    // The end entity rests on the root that issued it.
+    this.dependsOn.set(ref, issuer ? [issuer] : []);
+    return ref;
+  }
+
+  publicKey(which: "root" | "end-entity", cert: Certificate, alg: string, algName: string): string {
+    const ref = `public-key/${which}`;
+    const spki = seq(cert.spkiAlgorithm.raw, bitString(cert.publicKey));
+    this.components.push({ type: "cryptographic-asset", "bom-ref": ref,
+      name: `${algName} public key of the ${which === "root" ? "root" : "end entity"}`,
+      cryptoProperties: { assetType: "related-crypto-material", relatedCryptoMaterialProperties: {
+        type: "public-key", id: hex(subjectKeyId(cert) ?? sha256(cert.publicKey).subarray(0, 20)),
+        fingerprint: { alg: "SHA-256", content: hex(sha256(spki)) },
+        // Not algorithmRef, which CycloneDX 1.7 deprecates for this list.
+        relatedCryptographicAssets: [{ type: "algorithm", ref: alg }],
+      }, oid: cert.spkiOid } });
+    this.dependsOn.set(ref, []);
+    return ref;
+  }
+
+  add(component: CdxComponent, dependsOn: string[]): void {
+    this.components.push(component);
+    this.dependsOn.set(component["bom-ref"], dependsOn);
+  }
+
+  /** The BOM, the algorithms' functions settled, the libraries and the page with what each provides. */
+  bom(subject: CdxComponent, at: Date, random: (n: number) => Uint8Array): Cbom {
+    for (const { component, alg, fns } of this.algorithms.values()) {
+      // What was performed in this tab, by software in the page's memory; an algorithm named but not run has neither.
+      if (!alg.by.length || !fns.size) continue;
+      const props = component.cryptoProperties!.algorithmProperties!;
+      props.executionEnvironment = "software-plain-ram";
+      props.cryptoFunctions = FUNCTIONS.filter((f) => fns.has(f));
+    }
+    const libraries: CdxComponent[] = [];
+    const deps: CdxDependency[] = [];
+    for (const pkg of Object.keys(LIBRARY_OF) as (keyof typeof LIBRARY_OF)[]) {
+      const provides = this.provided.get(pkg);
+      if (!provides) continue;
+      const version = __NOBLE_VERSIONS__[pkg];
+      const ref = purl(pkg, version);
+      libraries.push({ type: "library", "bom-ref": ref, group: "@noble", name: pkg.slice("@noble/".length), version,
+        description: `${LIBRARY_OF[pkg]}, as installed in this build`, purl: ref, licenses: [{ license: { id: "MIT" } }] });
+      deps.push({ ref, provides });
+    }
+    const webCrypto = this.provided.get("web-crypto");
+    if (webCrypto) {
+      libraries.push({ type: "platform", "bom-ref": WEB_CRYPTO_REF, name: "Web Crypto API",
+        description: "This browser's own: it made the RSA keys and signatures. Which browser, and its version, are not recorded" });
+      deps.push({ ref: WEB_CRYPTO_REF, provides: webCrypto });
+    }
+    const pageProvides = this.provided.get("page") ?? [];
+    return {
+      $schema: SCHEMA,
+      bomFormat: "CycloneDX",
+      specVersion: SPEC_VERSION,
+      serialNumber: uuidUrn(random),
+      version: 1,
+      metadata: {
+        timestamp: dateTime(at),
+        tools: { components: [{ type: "application", "bom-ref": "tool/cbom", name: "pqcqkd-webui-frontend CBOM writer",
+          description: "src/lib/cbom/cbom.ts, run in this browser" }] },
+        component: subject,
+      },
+      components: [...this.components, ...libraries],
+      dependencies: [
+        { ref: subject["bom-ref"], dependsOn: libraries.map((l) => l["bom-ref"]), ...(pageProvides.length ? { provides: pageProvides } : {}) },
+        ...[...this.dependsOn].map(([ref, on]) => (on.length ? { ref, dependsOn: on } : { ref })),
+        ...deps,
+      ],
+      // The libraries' own dependencies, and the page's other than its cryptography, are not listed.
+      compositions: [{ aggregate: "incomplete", dependencies: [subject["bom-ref"], ...libraries.map((l) => l["bom-ref"])] }],
+    };
+  }
+}
+
+/** A random (version 4) UUID as the urn:uuid: serial number CycloneDX asks for (RFC 9562 section 5.4). */
+export function uuidUrn(random: (n: number) => Uint8Array): string {
+  const b = random(16);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = hex(b);
+  return `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+/** The chain's algorithms, certificates and public keys; `leafSigns` when the end entity's key signs too (in /tls). */
+function addChain(inv: Inventory, chain: Chain, leafSigns: boolean) {
+  const rootAlg = inv.algorithm(labAlgorithm(chain.root.alg), ["keygen", "sign", "verify"]);
+  const leafAlg = inv.algorithm(labAlgorithm(chain.leaf.alg), leafSigns ? ["keygen", "sign", "verify"] : ["keygen"]);
+  // The key identifiers: the leftmost 160 bits of SHA-256 of the subjectPublicKey (RFC 7093 section 2, method 1).
+  inv.algorithm(SHA2["SHA-256"], ["digest"]);
+  const rootKey = inv.publicKey("root", chain.root.cert, rootAlg, chain.root.alg.name);
+  const leafKey = inv.publicKey("end-entity", chain.leaf.cert, leafAlg, chain.leaf.alg.name);
+  const root = inv.certificate("root", chain.root.cert, rootAlg, rootKey);
+  const leaf = inv.certificate("end-entity", chain.leaf.cert, rootAlg, leafKey, root);
+  return { rootAlg, leafAlg, root, leaf };
+}
+
+const SIMULATION = "A page of the pqc-qkd-hybrid WebUI, run in this browser tab: a simulation, not the running stack. "
+  + "Its keys were made here from fresh random bytes and kept nowhere.";
+
+/** The CBOM of a chain /pki made. */
+export function pkiCbom(chain: Chain, at = new Date(), random = browserRandom): Cbom {
+  const inv = new Inventory();
+  addChain(inv, chain, false);
+  return inv.bom({ type: "application", "bom-ref": "application/pki-lab", name: "PKI Lab (/pki)",
+    description: `${SIMULATION} It made a root of ${chain.root.alg.name} and an end entity of ${chain.leaf.alg.name} it signed; `
+      + "its own code puts composite signatures together (RFC 10073) and checks the chain" }, at, random);
+}
+
+/** The CBOM of a handshake /tls finished; it throws for one that stopped. */
+export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), random = browserRandom): Cbom {
+  if (run.alert || !run.client?.schedule) throw new Error("the handshake did not finish, so there is no handshake to describe");
+  const inv = new Inventory();
+  const group: Alg = run.group === "X25519MLKEM768" ? X25519MLKEM768 : X25519;
+  const groupRef = inv.algorithm(group, group === X25519 ? ["keygen", "keyderive"] : ["keygen", "encapsulate", "decapsulate"]);
+  const hkdf = inv.algorithm(HKDF_SHA256, ["keyderive"]);
+  const hmac = inv.algorithm(HMAC_SHA256, ["tag", "verify"]);
+  const sha = inv.algorithm(SHA2["SHA-256"], ["digest"]);
+  const aes = inv.algorithm(AES_128_GCM, []);
+  const leafAlg = chain.leaf.alg;
+  if (leafAlg.kind !== "ml-dsa") throw new Error("/tls signs its CertificateVerify with ML-DSA alone");
+  const c = addChain(inv, chain, true);
+  inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/tls-1.3", name: "TLS 1.3",
+    description: `One full handshake, both ends in this tab, over ${run.group}: the server's ${chain.leaf.alg.name} certificate and `
+      + "CertificateVerify, the key schedule of RFC 9846 section 7.1 and both Finished messages; the record layer is left out",
+    cryptoProperties: { assetType: "protocol", protocolProperties: { type: "tls", version: "1.3",
+      cipherSuites: [{ name: "TLS_AES_128_GCM_SHA256", algorithms: [aes, sha], identifiers: ["0x1301"],
+        tlsGroups: [run.group], tlsSignatureSchemes: [SCHEME[leafAlg.name]] }],
+      relatedCryptographicAssets: [
+        { type: "algorithm", ref: groupRef }, { type: "algorithm", ref: c.leafAlg }, { type: "algorithm", ref: hkdf },
+        { type: "algorithm", ref: hmac }, { type: "certificate", ref: c.leaf }, { type: "certificate", ref: c.root },
+      ] } } }, [groupRef, c.leafAlg, hkdf, hmac, sha, aes, c.leaf]);
+  return inv.bom({ type: "application", "bom-ref": "application/tls-lab", name: "TLS Lab (/tls)",
+    description: `${SIMULATION} Its own code runs the TLS 1.3 handshake and puts the X25519MLKEM768 shares and secret together`
+      + " (RFC 10024)" }, at, random);
+}
+
+/** The same BOM as saved: a new serial number, and the time it was saved. */
+export function stamped(bom: Cbom, at = new Date(), random = browserRandom): Cbom {
+  return { ...bom, serialNumber: uuidUrn(random), metadata: { ...bom.metadata, timestamp: dateTime(at) } };
+}
+
+/** One row per algorithm, for a page to show the inventory as a reader would read it. */
+export interface InventoryRow {
+  name: string;
+  primitive: string;
+  category: number | undefined;
+  functions: string[];
+  implementedBy: string[];
+}
+
+export function inventoryRows(bom: Cbom): InventoryRow[] {
+  const byRef = new Map(bom.components.map((c) => [c["bom-ref"], c]));
+  const providers = new Map<string, string[]>();
+  const label = (ref: string) => {
+    if (ref === bom.metadata.component["bom-ref"]) return "this page's own code";
+    const c = byRef.get(ref)!;
+    return c.type === "library" ? `${c.group}/${c.name} ${c.version}` : c.name;
+  };
+  for (const d of bom.dependencies) for (const p of d.provides ?? []) providers.set(p, [...(providers.get(p) ?? []), label(d.ref)]);
+  return bom.components.filter((c) => c.cryptoProperties?.assetType === "algorithm").map((c) => {
+    const a = c.cryptoProperties!.algorithmProperties!;
+    return { name: c.name, primitive: a.primitive, category: a.nistQuantumSecurityLevel, functions: a.cryptoFunctions ?? [],
+      implementedBy: providers.get(c["bom-ref"]) ?? [] };
+  });
+}

@@ -16,7 +16,8 @@ import PkiLab from "./PkiLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("PkiLab.tsx");
-const LIB = ["der.ts", "mldsaKeys.ts", "composite.ts", "traditional.ts", "x509.ts", "build.ts", "oids.ts"].map((f) => read(`../lib/pki/${f}`));
+const LIB = ["der.ts", "mldsaKeys.ts", "composite.ts", "traditional.ts", "x509.ts", "build.ts", "oids.ts"].map((f) => read(`../lib/pki/${f}`))
+  .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"));
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PkiLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ")
@@ -61,6 +62,23 @@ describe("what it shows", () => {
     const build = read("../lib/pki/build.ts");
     for (const m of build.matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)"/g)) expect(shown()).toContain(m[2]);
     expect(PAGE).toMatch(/Put it back/);
+  });
+});
+
+describe("the CBOM", () => {
+  it("offers the chain as a CycloneDX 1.7 CBOM, each algorithm with its category, what it did and what did it", () => {
+    const text = shown();
+    expect(text).toContain("The chain as a CBOM (CycloneDX 1.7)");
+    expect(text).toContain("Save the chain as a CycloneDX CBOM");
+    expect(text).toMatch(/ML-DSA-65 signature 3 keygen, sign, verify @noble\/post-quantum \d+\.\d+\.\d+/);
+    expect(text).toMatch(/ML-DSA-44 signature 2 keygen @noble\/post-quantum \d+\.\d+\.\d+/);
+    expect(text).toMatch(/SHA-256 hash — digest @noble\/hashes \d+\.\d+\.\d+/);
+  });
+
+  it("describes the chain as made, whatever is broken, and saves it as CycloneDX's media type", () => {
+    expect(PAGE).toMatch(/useMemo\(\(\) => pkiCbom\(chain, chain\.madeAt\), \[chain\]\)/);
+    const panel = read("../components/CbomPanel.tsx");
+    expect(panel).toMatch(/downloadTextAs\(file, "cdx\.json", `\$\{JSON\.stringify\(stamped\(bom\), null, 2\)\}\\n`, MEDIA_TYPE\)/);
   });
 });
 

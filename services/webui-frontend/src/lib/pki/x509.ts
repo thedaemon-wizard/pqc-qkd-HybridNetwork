@@ -96,6 +96,25 @@ export function nameText(name: DerNode): string {
   })).join(", ");
 }
 
+/**
+ * A Name as RFC 4514 writes it: the last RDN first, "," between RDNs and "+" inside
+ * one, and in a value the characters of section 2.4 escaped with "\" (", + , ; < > \
+ * anywhere, a leading space or "#" and a trailing space).
+ */
+export function rfc4514Name(name: DerNode): string {
+  const escape = (v: string) => v.replace(/["+,;<>\\]/g, (c) => `\\${c}`).replace(/^[ #]/, (c) => `\\${c}`).replace(/ $/, "\\ ");
+  return [...name.children].reverse().map((rdn) => rdn.children.map((atv) => {
+    const type = readOid(atv.children[0]);
+    return `${NAME_KEYS[type] ?? type}=${escape(new TextDecoder().decode(atv.children[1].value))}`;
+  }).join("+")).join(",");
+}
+
+/** The commonName of a Name, or undefined if it has none. */
+export function commonName(name: DerNode): string | undefined {
+  const atv = name.children.flatMap((rdn) => rdn.children).find((a) => readOid(a.children[0]) === OID.commonName);
+  return atv ? new TextDecoder().decode(atv.children[1].value) : undefined;
+}
+
 /** A named-bit BIT STRING (DER drops trailing zero bits, so unused bits may be non-zero). */
 function namedBits(node: DerNode): Set<number> {
   const v = expect(node, TAG.BIT_STRING, "BIT STRING").value;

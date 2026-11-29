@@ -17,7 +17,8 @@ import TlsLab from "./TlsLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("TlsLab.tsx");
-const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts"].map((f) => read(`../lib/tls/${f}`));
+const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts"].map((f) => read(`../lib/tls/${f}`))
+  .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"));
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TlsLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -64,6 +65,22 @@ describe("what it shows", () => {
       expect(shown()).toContain(m[2].replace(/'/g, "'"));
     }
     expect(PAGE).toMatch(/Put it back/);
+  });
+});
+
+describe("the CBOM", () => {
+  it("offers the finished handshake as a CycloneDX 1.7 CBOM: the group, its parts, the schedule's algorithms and the suite's", () => {
+    const text = shown();
+    expect(text).toContain("The handshake as a CBOM (CycloneDX 1.7)");
+    expect(text).toContain("Save the handshake as a CycloneDX CBOM");
+    expect(text).toMatch(/X25519MLKEM768 combiner — keygen, encapsulate, decapsulate this page's own code/);
+    expect(text).toMatch(/ML-KEM-768 kem 3 keygen, encapsulate, decapsulate @noble\/post-quantum \d+\.\d+\.\d+/);
+    expect(text).toMatch(/AES-128-GCM ae — nothing —/);
+    expect(text).toContain("the TLS 1.3 protocol with its cipher suite");
+  });
+
+  it("describes only a handshake that finished", () => {
+    expect(PAGE).toMatch(/useMemo\(\(\) => \(run\.alert \? undefined : tlsCbom\(run, chain\)\), \[run, chain\]\)/);
   });
 });
 

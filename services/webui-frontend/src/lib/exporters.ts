@@ -554,3 +554,8 @@ export function downloadText(name: string, ext: string, text: string): void {
   triggerDownload(new Blob([text], { type: "text/plain" }),
                   `${name}-${timestamp()}.${ext}`);
 }
+
+/** The same, as a file of another media type: a CycloneDX BOM is application/vnd.cyclonedx+json. */
+export function downloadTextAs(name: string, ext: string, text: string, type: string): void {
+  triggerDownload(new Blob([text], { type }), `${name}-${timestamp()}.${ext}`);
+}
