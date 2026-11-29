@@ -13,6 +13,20 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- Two designs that are not built yet, each for a browser-only page.
+  `docs/lab-enterprise-pki-design.md`: `/ca`, three tiers of CA with PKCS #10 requests and
+  path validation, revocation lists signed with ML-DSA, an ML-KEM certificate (RFC 9935)
+  issued by CMP with an encrypted certificate as proof of possession (RFC 9810, with
+  KEMRecipientInfo of RFC 9629 and the algorithms RFC 9936 requires), and a model of Merkle
+  Tree Certificates (draft-ietf-plants-merkle-tree-certs-08); checked against RFC 9935's and
+  RFC 9936's examples and against Bouncy Castle 1.87, OpenSSL 3.5, cfssl 1.7.2 and pkilint
+  0.13.4 built from source; EJBCA Community Edition left for a later step, with the reasons.
+  `docs/lab-triple-ratchet-design.md`: `/ratchet`, PQXDH, the Double Ratchet and the Sparse
+  Post-Quantum Ratchet with the ML-KEM Braid, combined as the Triple Ratchet, computed and
+  animated from Signal's public-domain specifications, with what they leave open or state
+  two ways and the choice the page makes; not wire-compatible with any client and not
+  affiliated with Signal. `docs/roadmap.md` points to both.
+
 - `/pki` and `/tls` each offer what they made as a CycloneDX 1.7 CBOM: the algorithms, the root and end-entity
   certificates with their public keys, and for `/tls` the TLS 1.3 protocol with its cipher suite, group and
   signature scheme; and the libraries that implement each algorithm in the tab, at their installed versions, as
