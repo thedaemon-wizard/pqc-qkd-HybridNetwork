@@ -6,13 +6,18 @@
  *   The two in fixtures/ were made with OpenSSL 3.5.8 on 2026-11-29; with
  *   OPENSSL_CHAIN_DIR set, the pair the TLS demo's image made in CI is checked too.
  * - With PKI_EXPORT_DIR set, the chains /pki makes are written there as PEM, for
- *   OpenSSL 3.5 in the TLS demo's image to verify (CI job `tls-demo`).
+ *   OpenSSL 3.5 in the TLS demo's image to verify (CI job `tls-demo`), and under ca/
+ *   the hierarchies /ca makes, a good one and four broken ones, with the tiers'
+ *   requests: OpenSSL must accept the good one and verify its requests, refuse three of
+ *   the broken ones for the reason /ca names, and accept the end entity that outlives
+ *   its issuer, which RFC 5280 does not forbid.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pemBlocks, toPem } from "./der";
 import { checkChain, makeMlDsaChain, SET_NAMES } from "./build";
+import { checkPath, HIERARCHY_TAMPERS, makeMlDsaHierarchy, TIERS } from "./hierarchy";
 import { readCertificate, type Certificate } from "./x509";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -45,5 +50,24 @@ describe("the chains /pki makes, for OpenSSL", () => {
       writeFileSync(`${stem}-root.pem`, toPem("CERTIFICATE", chain.root.der));
       writeFileSync(`${stem}-leaf.pem`, toPem("CERTIFICATE", chain.leaf.der));
     }
+  });
+});
+
+describe("the hierarchies /ca makes, for OpenSSL", () => {
+  const out = process.env.PKI_EXPORT_DIR;
+  const cases = [["good", undefined], ...HIERARCHY_TAMPERS.filter((t) => t.id !== "request-signature").map((t) => [t.id, t.id])] as const;
+
+  it.each(cases.map(([label, t]) => [label, t] as const))("%s: written with each tier's certificate and request", (label, t) => {
+    const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], undefined, undefined, t);
+    const failing = checkPath(h, new Date(h.madeAt.getTime() + 60_000)).flatMap((r) => r.checks.filter((c) => !c.ok));
+    expect(failing.length).toBe(t ? 1 : 0);
+    if (!out) return;
+    const dir = join(out, "ca");
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    h.tiers.forEach((tier, i) => {
+      const stem = join(dir, `${label}-${i}-${TIERS[i].replace(" ", "-")}`);
+      writeFileSync(`${stem}.pem`, toPem("CERTIFICATE", tier.der!));
+      if (tier.request) writeFileSync(`${stem}-request.pem`, toPem("CERTIFICATE REQUEST", tier.request));
+    });
   });
 });

@@ -38,6 +38,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/qkd-protocols": { title: "QKD Protocols", kind: "model" },
   "/pki": { title: "PKI Lab", kind: "simulation" },
   "/tls": { title: "TLS Lab", kind: "simulation" },
+  "/ca": { title: "CA Lab", kind: "simulation" },
 };
 
 /** What each kind means, as the guide says it. */
@@ -89,6 +90,8 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
   { id: "authentication", title: "Authentication, beside the four steps", links: [
     { to: "/pki", what: "certificates signed with ML-DSA and composite ML-DSA, made and broken in your browser; the lanes here "
       + "authenticate with pre-shared keys instead" },
+    { to: "/ca", what: "the same algorithms as an organisation's CA: three tiers, PKCS#10 requests and the path checked as RFC "
+      + "5280 section 6.1 processes one" },
   ] },
 ];
 

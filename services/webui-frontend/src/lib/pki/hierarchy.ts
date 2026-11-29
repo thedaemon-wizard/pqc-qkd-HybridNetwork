@@ -1,0 +1,271 @@
+/**
+ * A three-tier CA as an organisation runs one, made in the browser: a self-signed
+ * root, an intermediate (policy) CA with pathLenConstraint 1, an issuing CA with
+ * pathLenConstraint 0, and an end entity. Each subject below the root asks its
+ * issuer with a PKCS#10 request (csr.ts), signed with its own key; the issuer checks
+ * the request, copies its subject and key, and decides the rest: the serial, the
+ * validity (each inside its issuer's), basicConstraints, keyUsage and the key
+ * identifiers (RFC 7093 method 1, as build.ts makes them).
+ *
+ * The path is then checked as RFC 5280 section 6.1 processes one, the self-signed
+ * root being the trust anchor and the three certificates below it the path: each
+ * certificate's own checks (x509.ts) with its issuer's key, the names chaining and
+ * the key identifiers; and each CA certificate of the path, when it is prepared to
+ * issue the next (section 6.1.4, steps (k) to (n)), being a CA, within the path
+ * length the CAs above allow, and allowed to sign certificates. Validity inside the
+ * issuer's is a CA practice, not a rule of RFC 5280, and is named as one. Still not
+ * the whole algorithm: no policies and no name constraints.
+ */
+import {
+  authorityKeyId, keyIdentifier, keyUsageExt, KU, mlDsaParty, party, serial, subjectKeyId,
+  type MlDsaParty, type Party, type SetName,
+} from "./build";
+import { checkRequest, makeRequest, makeRequestNow, readRequest } from "./csr";
+import { bitString, boolean, context, equalBytes, integer, octetString, oid, seq, time } from "./der";
+import { OID } from "./oids";
+import { basicConstraints, checkCertificate, keyUsage, readCertificate, type CertCheck, type Certificate } from "./x509";
+
+export const TIERS = ["root", "intermediate", "issuing", "end entity"] as const;
+export type Tier = (typeof TIERS)[number];
+
+export const COMMON_NAME: Record<Tier, string> = {
+  root: "Lab root CA (simulated)", intermediate: "Lab intermediate CA (simulated)",
+  issuing: "Lab issuing CA (simulated)", "end entity": "Lab end entity (simulated)",
+};
+/** Days of validity from a minute before the hierarchy was made: each inside its issuer's. */
+export const VALIDITY_DAYS: Record<Tier, number> = { root: 365, intermediate: 270, issuing: 180, "end entity": 30 };
+/** The pathLenConstraint each CA below the root carries. */
+export const PATH_LEN: Partial<Record<Tier, number>> = { intermediate: 1, issuing: 0 };
+const DAY_MS = 86_400_000;
+
+export const CHECK = {
+  requestSignature: "signature verifies over the CertificationRequestInfo",
+  isCa: "is a CA",
+  pathLength: "path length allowed by the CAs above",
+  mayCertSign: "may sign certificates",
+  within: "valid within its issuer's period (a CA practice)",
+  notCa: "is not a CA",
+} as const;
+
+/** Each way the page breaks the hierarchy, and the tier whose checks must show it. */
+export const HIERARCHY_TAMPERS = [
+  { id: "request-signature", label: "Change one byte of the end entity's request signature", tier: "end entity" },
+  { id: "intermediate-not-ca", label: "Issue the intermediate without cA", tier: "intermediate" },
+  { id: "path-length", label: "Give the intermediate pathLenConstraint 0", tier: "issuing" },
+  { id: "beyond-issuer", label: "Let the end entity outlive the issuing CA", tier: "end entity" },
+  { id: "no-cert-sign", label: "Issue the issuing CA without keyCertSign", tier: "issuing" },
+] as const;
+export type HierarchyTamperId = (typeof HIERARCHY_TAMPERS)[number]["id"];
+
+/**
+ * The one check each breakage must fail. The request's signature is changed in its last
+ * byte, which for a composite is in the traditional part.
+ */
+export function expectedHierarchyFailure(h: Hierarchy, id: HierarchyTamperId): string {
+  switch (id) {
+    case "request-signature":
+      return h.tiers[3].party.alg.kind === "composite" ? "traditional part verifies over M'" : CHECK.requestSignature;
+    case "intermediate-not-ca": return CHECK.isCa;
+    case "path-length": return CHECK.pathLength;
+    case "beyond-issuer": return CHECK.within;
+    case "no-cert-sign": return CHECK.mayCertSign;
+  }
+}
+
+export interface TierCert {
+  tier: Tier;
+  party: Party;
+  /** The request it sent its issuer (none for the root), and the issuer's checks of it. */
+  request?: Uint8Array;
+  requestChecks?: CertCheck[];
+  /** Absent when the issuer refused the request. */
+  der?: Uint8Array;
+  cert?: Certificate;
+}
+
+export interface Hierarchy {
+  tiers: TierCert[];
+  madeAt: Date;
+  broken?: HierarchyTamperId;
+}
+
+interface Clock {
+  madeAt: Date;
+  notBefore: Date;
+  until: (tier: Tier) => Date;
+}
+
+function clockOf(at: Date): Clock {
+  const madeAt = new Date(Math.floor(at.getTime() / 1000) * 1000);
+  return { madeAt, notBefore: new Date(madeAt.getTime() - 60_000), until: (tier) => new Date(madeAt.getTime() + VALIDITY_DAYS[tier] * DAY_MS) };
+}
+
+/** What a tier's certificate carries as the page issues it, and as each breakage changes it. */
+function profile(tier: Tier, t?: HierarchyTamperId): { ca: boolean; pathLen?: number; usages: number[] } {
+  if (tier === "end entity") return { ca: false, usages: [KU.digitalSignature] };
+  const ca = !(tier === "intermediate" && t === "intermediate-not-ca");
+  const pathLen = tier === "intermediate" && t === "path-length" ? 0 : PATH_LEN[tier];
+  const usages = tier === "issuing" && t === "no-cert-sign" ? [KU.cRLSign] : [KU.keyCertSign, KU.cRLSign];
+  return { ca, ...(pathLen === undefined ? {} : { pathLen }), usages };
+}
+
+function tbsCertificate(o: { issuer: Party; subjectName: Uint8Array; spki: Uint8Array; subjectKey: Uint8Array;
+  notBefore: Date; notAfter: Date; ca: boolean; pathLen?: number; usages: number[]; selfSigned: boolean;
+  random: (n: number) => Uint8Array; }): Uint8Array {
+  const bc = o.ca ? seq(boolean(true), ...(o.pathLen === undefined ? [] : [integer(o.pathLen)])) : seq();
+  const extensions = [
+    seq(oid(OID.basicConstraints), boolean(true), octetString(bc)),
+    keyUsageExt(o.usages),
+    seq(oid(OID.subjectKeyIdentifier), octetString(octetString(keyIdentifier(o.subjectKey)))),
+    ...(o.selfSigned ? [] : [seq(oid(OID.authorityKeyIdentifier), octetString(seq(context(0, o.issuer.keyId, false))))]),
+  ];
+  return seq(context(0, integer(2)), integer(serial(o.random)), seq(oid(o.issuer.alg.oid)), o.issuer.name,
+    seq(time(o.notBefore), time(o.notAfter)), o.subjectName, o.spki, context(3, seq(...extensions)));
+}
+
+function signed(tbs: Uint8Array, issuer: Party, signature: Uint8Array): Uint8Array {
+  return seq(tbs, seq(oid(issuer.alg.oid)), bitString(signature));
+}
+
+function rootTbs(root: Party, c: Clock, t: HierarchyTamperId | undefined, random: (n: number) => Uint8Array): Uint8Array {
+  return tbsCertificate({ issuer: root, subjectName: root.name, spki: seq(seq(oid(root.alg.oid)), bitString(root.publicKey)),
+    subjectKey: root.publicKey, notBefore: c.notBefore, notAfter: c.until("root"), ...profile("root", t), selfSigned: true, random });
+}
+
+/** The issuer's side of one step: the request checked, and the TBSCertificate it would sign if the request passes. */
+function answer(issuer: Party, issuerCert: Certificate | undefined, tier: Tier, request: Uint8Array, c: Clock,
+  t: HierarchyTamperId | undefined, random: (n: number) => Uint8Array): { requestChecks: CertCheck[]; tbs?: Uint8Array } {
+  const req = readRequest(request);
+  const requestChecks = checkRequest(req);
+  if (!issuerCert || !requestChecks.every((x) => x.ok)) return { requestChecks };
+  const notAfter = tier === "end entity" && t === "beyond-issuer" ? new Date(c.until("issuing").getTime() + DAY_MS) : c.until(tier);
+  const tbs = tbsCertificate({ issuer, subjectName: req.subject.raw, spki: seq(req.spkiAlgorithm.raw, bitString(req.publicKey)),
+    subjectKey: req.publicKey, notBefore: c.notBefore, notAfter, ...profile(tier, t), selfSigned: false, random });
+  return { requestChecks, tbs };
+}
+
+function broken(request: Uint8Array, tier: Tier, t?: HierarchyTamperId): Uint8Array {
+  if (tier !== "end entity" || t !== "request-signature") return request;
+  const out = request.slice();
+  out[out.length - 1] ^= 0x01;
+  return out;
+}
+
+function withCert(entry: Omit<TierCert, "cert">): TierCert {
+  return entry.der ? { ...entry, cert: readCertificate(entry.der) } : entry;
+}
+
+const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+/** A hierarchy of any of the lab's 21 algorithms per tier, `algs` from the root down. */
+export async function makeHierarchy(algs: readonly string[], at = new Date(), random = browserRandom,
+  t?: HierarchyTamperId): Promise<Hierarchy> {
+  const parties: Party[] = [];
+  for (let i = 0; i < TIERS.length; i++) parties.push(await party(algs[i], COMMON_NAME[TIERS[i]], random));
+  const c = clockOf(at);
+  const rTbs = rootTbs(parties[0], c, t, random);
+  const tiers: TierCert[] = [withCert({ tier: "root", party: parties[0], der: signed(rTbs, parties[0], await parties[0].sign(rTbs)) })];
+  for (let i = 1; i < TIERS.length; i++) {
+    const tier = TIERS[i];
+    const request = broken(await makeRequest(parties[i]), tier, t);
+    const { requestChecks, tbs } = answer(parties[i - 1], tiers[i - 1].cert, tier, request, c, t, random);
+    const der = tbs ? signed(tbs, parties[i - 1], await parties[i - 1].sign(tbs)) : undefined;
+    tiers.push(withCert({ tier, party: parties[i], request, requestChecks, ...(der ? { der } : {}) }));
+  }
+  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}) };
+}
+
+/** The same for ML-DSA alone, at once: what the page shows before it can wait for anything. */
+export function makeMlDsaHierarchy(sets: readonly SetName[], at = new Date(), random = browserRandom,
+  t?: HierarchyTamperId): Hierarchy {
+  const parties: MlDsaParty[] = TIERS.map((tier, i) => mlDsaParty(sets[i], COMMON_NAME[tier], random));
+  const c = clockOf(at);
+  const rTbs = rootTbs(parties[0], c, t, random);
+  const tiers: TierCert[] = [withCert({ tier: "root", party: parties[0], der: signed(rTbs, parties[0], parties[0].signNow(rTbs)) })];
+  for (let i = 1; i < TIERS.length; i++) {
+    const tier = TIERS[i];
+    const request = broken(makeRequestNow(parties[i]), tier, t);
+    const { requestChecks, tbs } = answer(parties[i - 1], tiers[i - 1].cert, tier, request, c, t, random);
+    const der = tbs ? signed(tbs, parties[i - 1], parties[i - 1].signNow(tbs)) : undefined;
+    tiers.push(withCert({ tier, party: parties[i], request, requestChecks, ...(der ? { der } : {}) }));
+  }
+  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}) };
+}
+
+export interface TierReport {
+  tier: Tier;
+  /** The issuer's checks of the request (none for the root). */
+  request: CertCheck[];
+  /** The certificate's checks; empty when the request was refused. */
+  checks: CertCheck[];
+}
+
+function add(checks: CertCheck[], name: string, ok: boolean, detail: string) {
+  checks.push({ name, ok, detail });
+}
+
+/**
+ * The path checked at `at`. The root, the trust anchor, gets its own checks; the
+ * path below it, x1 (intermediate) to x3 (end entity), is processed as RFC 5280
+ * section 6.1 does, max_path_length starting at n = 3.
+ */
+export function checkPath(h: Hierarchy, at: Date): TierReport[] {
+  const reports: TierReport[] = [];
+  const root = h.tiers[0].cert!;
+  const rootChecks = checkCertificate(root, root.publicKey, at);
+  const self = equalBytes(root.issuer.raw, root.subject.raw);
+  add(rootChecks, "issuer is its own subject", self, self ? "self-issued: issuer and subject are the same bytes"
+    : "the issuer name is not its own subject name");
+  caProperties(rootChecks, root);
+  reports.push({ tier: "root", request: [], checks: rootChecks });
+
+  let maxPathLength = h.tiers.length - 1;
+  for (let i = 1; i < h.tiers.length; i++) {
+    const { tier, cert, requestChecks } = h.tiers[i];
+    const issuerTier = h.tiers[i - 1].tier;
+    const issuer = h.tiers[i - 1].cert;
+    if (!cert || !issuer) {
+      reports.push({ tier, request: requestChecks ?? [], checks: [] });
+      continue;
+    }
+    const checks = checkCertificate(cert, issuer.publicKey, at);
+    const named = equalBytes(cert.issuer.raw, issuer.subject.raw);
+    add(checks, "issuer is its issuer's subject", named, named ? `the issuer name equals the ${issuerTier} CA's subject, byte for byte`
+      : `the issuer name is not the ${issuerTier} CA's subject`);
+    const aki = authorityKeyId(cert);
+    const ski = subjectKeyId(issuer);
+    const linked = !!aki && !!ski && equalBytes(aki, ski);
+    add(checks, "authority key identifier is the issuer's", linked, linked ? `authorityKeyIdentifier equals the ${issuerTier} CA's subjectKeyIdentifier`
+      : !aki ? "no authorityKeyIdentifier" : `authorityKeyIdentifier is not the ${issuerTier} CA's subjectKeyIdentifier`);
+    const within = cert.notBefore >= issuer.notBefore && cert.notAfter <= issuer.notAfter;
+    add(checks, CHECK.within, within, `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}, its issuer's `
+      + `${issuer.notBefore.toISOString()} to ${issuer.notAfter.toISOString()}; a CA practice, not a rule of RFC 5280`);
+    if (tier === "end entity") {
+      const bc = basicConstraints(cert);
+      add(checks, CHECK.notCa, bc?.cA !== true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
+    } else {
+      // Preparation for the next certificate, section 6.1.4: (k) a CA, (l) and (m) the path length, (n) keyCertSign.
+      const bc = basicConstraints(cert);
+      add(checks, CHECK.isCa, bc?.cA === true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"} (RFC 5280 section 6.1.4 (k))`
+        : "no basicConstraints (RFC 5280 section 6.1.4 (k))");
+      const allowed = maxPathLength > 0;
+      add(checks, CHECK.pathLength, allowed, `max_path_length was ${maxPathLength} on reaching this CA`
+        + `${allowed ? ", so it may issue below it" : ", so no CA may follow it"} (RFC 5280 section 6.1.4 (l))`);
+      maxPathLength -= 1;
+      if (bc?.pathLen !== undefined && bc.pathLen < maxPathLength) maxPathLength = bc.pathLen; // (m)
+      const usages = keyUsage(cert) ?? [];
+      add(checks, CHECK.mayCertSign, usages.includes("keyCertSign"),
+        `keyUsage: ${usages.length ? usages.join(", ") : "none"} (RFC 5280 section 6.1.4 (n))`);
+    }
+    reports.push({ tier, request: requestChecks ?? [], checks });
+  }
+  return reports;
+}
+
+/** The root's own CA properties: a CA, and allowed to sign certificates. */
+function caProperties(checks: CertCheck[], cert: Certificate) {
+  const bc = basicConstraints(cert);
+  add(checks, CHECK.isCa, bc?.cA === true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
+  const usages = keyUsage(cert) ?? [];
+  add(checks, CHECK.mayCertSign, usages.includes("keyCertSign"), `keyUsage: ${usages.length ? usages.join(", ") : "none"}`);
+}

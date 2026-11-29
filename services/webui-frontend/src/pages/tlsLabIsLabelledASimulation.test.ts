@@ -107,8 +107,8 @@ describe("the wording", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
-    expect(APP).toMatch(/\{ to: "\/tls",\s+label: "TLS Lab" \},\n\];/);
+  it("is in the sidebar and the router", () => {
+    expect(APP).toMatch(/\{ to: "\/tls",\s+label: "TLS Lab" \},\n/);
     expect(APP).toMatch(/<Route path="\/tls" element=\{<TlsLab \/>\} \/>/);
   });
 });

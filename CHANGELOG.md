@@ -13,6 +13,18 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/ca`, route 18 and the last in the sidebar: a three-tier CA as an organisation runs one, labelled a simulation
+  before anything is shown, the first step of `docs/lab-enterprise-pki-design.md`. A self-signed root, an intermediate
+  CA with pathLenConstraint 1, an issuing CA with pathLenConstraint 0 and an end entity, each tier's algorithm any of
+  the 21 of `/pki`. Each subject below the root sends its issuer a PKCS#10 request (RFC 2986, `src/lib/pki/csr.ts`)
+  signed with its own key, which the issuer checks before it issues (`src/lib/pki/hierarchy.ts`); the path is then
+  checked as RFC 5280 section 6.1 processes one, steps (k) to (n) for each CA, and five ways of breaking it each fail
+  the one check they name. OpenSSL 3.5 in the TLS demo's image agrees, in a new step of the CI job `tls-demo`: it
+  accepts the good hierarchy and verifies its requests, refuses the three broken ones RFC 5280 forbids for the reason
+  `/ca` names, and accepts the end entity that outlives its issuer, which `/ca` shows as a CA practice, not an RFC 5280
+  rule. `x509.ts` gains `checkSignature` and `checkSubjectKey` for anything signed the way a certificate is. The
+  documents now count eighteen routes. Checklist rows 4.1.18 and 4.4h.1-4.4h.5.
+
 - Two designs that are not built yet, each for a browser-only page.
   `docs/lab-enterprise-pki-design.md`: `/ca`, three tiers of CA with PKCS #10 requests and
   path validation, revocation lists signed with ML-DSA, an ML-KEM certificate (RFC 9935)
