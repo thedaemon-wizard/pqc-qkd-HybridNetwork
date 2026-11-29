@@ -37,6 +37,7 @@ are kept short; the longer history of a pin is under
 | `@noble/post-quantum` (npm) | MIT | Paul Miller | 12 | v0.7.1 (2026-08-27; enforces the digest lengths that pre-hash XOF OIDs promise and hardens WebCrypto input validation); in-browser ML-KEM, ML-DSA and SLH-DSA for the client-side PQC validator. Self-audited; makes no constant-time claim. |
 | `@noble/hashes` (npm) | MIT | Paul Miller | 12 | v2.4.0; SHA-3 and HKDF. This is the package that actually performs the HKDF-SHA3-256 the README headlines for the client-side lane. |
 | `@noble/ciphers` (npm) | MIT | Paul Miller | 12 | v2.4.0; ChaCha20-Poly1305 for the in-browser AEAD. |
+| `@noble/curves` (npm) | MIT | Paul Miller | 12 | v2.4.0, pinned exactly; a direct dependency since 2026-11-29, installed before that through `@noble/post-quantum`. ECDSA over P-256, P-384, P-521, brainpoolP256r1 and brainpoolP384r1, and Ed25519 and Ed448, for the traditional halves of `/pki`'s composite ML-DSA (RFC 10073). Its README lists independent audits, the latest of 2.3.0 in August 2026, and says its field operations are not constant-time. |
 | `react` / `react-dom` (npm) | MIT | Meta and contributors | 12 | v18.3.1; WebUI runtime. |
 | `react-router-dom` (npm) | MIT | Remix Software Inc. | 12 | v7.18.4, with the `react-router` 7.18.4 (MIT) it re-exports; client-side routing in declarative mode (`<BrowserRouter>` in `main.tsx`). 7.18.0 fixed two moderate advisories that no 6.x release fixes: GHSA-wrjc-x8rr-h8h6, an open redirect through a backslash in a path passed to `<Link>` or `useNavigate` (`react-router` >= 6.0.0, < 7.18.0; a bypass of the earlier CVE-2025-68470 fix), and GHSA-337j-9hxr-rhxg, constructor injection through `deserializeErrors()` during SSR hydration (>= 6.4.0, < 7.18.0; framework and data modes only). Neither was reachable here: every navigation target is a string literal (the `nav` list in `App.tsx` and five `<Link to="...">` constants), nothing calls `useNavigate`, and there is no SSR. The upgrade retires both rather than relying on that reading. The older open-redirect advisories GHSA-jjmj-jmhj-qwj2 and GHSA-2j2x-hqr9-3h42 are fixed in earlier 7.x releases too. |
 | `plotly.js` (npm) | MIT | Plotly | 12 | v4.1.1; charting. **This row named `plotly.js-dist-min` 2.35.3 until 2026-09-25, which the site never shipped**: nothing imported it, and `react-plotly.js` loads `plotly.js/dist/plotly`, so npm resolved the undeclared peer to plotly.js 3.5.1 -- whose bundle embedded maplibre-gl 4.7.1 (GHSA-jrc7-96c5-q579, CRITICAL, fixed 6.4.1). plotly.js is now declared directly and the unused package removed; 4.1.1 bundles maplibre-gl 6.9.0 (BSD-3-Clause). **4.0.0 turned on a "send to cloud" modebar button by default** that uploads chart data to cloud.plotly.com; every chart here passes `PLOT_CONFIG` (`src/lib/plotConfig.ts`), which turns it off, and a test fails if one does not. The *library* is MIT; Plotly's commercial offerings are separate and not used. |
@@ -340,19 +341,22 @@ reason.
 ## Code Components copied from IETF RFCs
 
 Test vectors copied from RFCs for the PKI lab library
-(`services/webui-frontend/src/lib/pki/`). The base64 of each example is copied
-unchanged; the PEM armour lines are left out, so that secret scanners, which look
-for them, do not take an RFC's published example keys for leaked ones. Each file carries its RFC's
+(`services/webui-frontend/src/lib/pki/`). The base64 and hex of each example are
+copied unchanged; where an RFC prints PEM armour lines, they are left out, so that
+secret scanners, which look for them, do not take an RFC's published example keys
+for leaked ones. Each file carries its RFC's
 attribution, the IETF Trust copyright line and the full Revised BSD License text
 of the Trust Legal Provisions 5.0 (section 4.c, which section 4.e lets a Code
 Component carry in full), and only test files import it. The Trust's list of Code
-Components (version 3.0) names ASN.1 structures, which the RFC's examples are;
-that they are Code Components is this project's reading of the provisions, not
-legal advice.
+Components (version 3.0) names ASN.1 structures, JSON and tables of values, which
+these examples are (RFC 9881's encoded ASN.1, RFC 10073's Appendix E JSON and its
+Appendix D values); that they are Code Components is this project's reading of the
+provisions, not legal advice.
 
 | File | Source | Licence | What it holds |
 |---|---|---|---|
 | `services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts` | RFC 9881 (October 2025), Appendix C | Revised BSD (IETF Trust), (c) 2025 IETF Trust and the persons identified as authors of the code | The 18 examples: ML-DSA-44, -65 and -87 private keys in the seed, expanded and both formats (C.1), public keys (C.2), self-signed certificates (C.3), and the three inconsistent ML-DSA-44 keys (C.4) |
+| `services/webui-frontend/src/lib/pki/vectors/rfc10073Appendices.ts` | RFC 10073 (November 2026), Appendices D and E | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The two message representatives M' of Appendix D (id-MLDSA65-ECDSA-P256-SHA512, without and with a context), and the 21 test vectors of Appendix E: for each of the 18 composites and each ML-DSA parameter set alone, a public key, a self-signed certificate, a private key (raw and PKCS #8) and two signatures over one message, one with the appendix's context |
 
 ## Submodule currency, and how it was checked
 

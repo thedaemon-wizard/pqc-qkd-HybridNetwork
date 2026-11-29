@@ -13,6 +13,23 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/pki` signs with composite ML-DSA too (RFC 10073): each of the 18 composites, an ML-DSA and a
+  traditional signature over one message representative that must both verify, can be the root or the
+  end entity, beside ML-DSA alone. `src/lib/pki/composite.ts` builds M', splits keys and signatures into
+  their two parts, and verifies, signs and makes keys: ECDSA and EdDSA with `@noble/curves` 2.4.0, now a
+  direct dependency, and RSA verified by this project's own RFC 8017 arithmetic and signed and made through
+  WebCrypto, so a chain with a composite is made asynchronously. It is held to RFC 10073's examples: the two
+  message representatives of Appendix D byte for byte, and for each of the 18 the two signatures, the
+  self-signed certificate and a new signature with the private key of Appendix E, each half failing on its
+  own when it is changed. The checks report the two halves apart. The page breaks a chain ten ways, three of
+  them only a composite has: a changed traditional signature, and the signature stripped to either part and
+  checked as a plain signature, which RFC 10073 section 9.2.3 makes fail. For the last, `traditional.ts`
+  reads and checks the 13 traditional parts as plain RSA, ECDSA and EdDSA certificate signatures, with the
+  parameters RFC 4055, RFC 5758 and RFC 8410 give. A chain the page has just made that fails its own checks
+  is reported on the console, which the all-tabs gate counts as a failure. The examples are copied with
+  their IETF Trust notice into `vectors/rfc10073Appendices.ts`, which `NOTICE` lists and only the tests
+  import. Checklist rows 4.4f.7 and 4.4f.9-4.4f.11.
+
 - `/pki`, route 16 and the last in the sidebar: a PKI lab with ML-DSA alone, computed in the browser and
   labelled a simulation before anything is shown. It makes a self-signed root and an end-entity certificate
   the root signs, each with ML-DSA-44, -65 or -87 (RFC 9881), from fresh random seeds that are kept nowhere.

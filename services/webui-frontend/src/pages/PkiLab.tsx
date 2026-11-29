@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
@@ -8,25 +8,29 @@ import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
-  asn1Rows, authorityKeyId, checkChain, makeChain, OID_NAMES, SET_NAMES, subjectKeyId, TAMPERS, tamper,
-  type Chain, type CertReport, type SetName, type TamperId,
+  ALGORITHMS, ALGORITHM_BY_OID, asn1Rows, authorityKeyId, checkBroken, checkChain, expectedToFail, makeChain, makeMlDsaChain,
+  OID_NAMES, subjectKeyId, TAMPERS, tamper, type Chain, type CertReport, type TamperId, type Tampered,
 } from "../lib/pki/build";
 import { equalBytes, hex, pemBlocks, readOid, toPem } from "../lib/pki/der";
-import { ML_DSA } from "../lib/pki/mldsaKeys";
+import { traditionalName } from "../lib/pki/traditional";
 import {
-  basicConstraints, checkMlDsaCertificate, keyUsage, nameText, readCertificate, type Certificate, type CertCheck,
+  basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, type Certificate, type CertCheck,
 } from "../lib/pki/x509";
 
 /**
  * PKI Lab: a root and an end-entity certificate signed with ML-DSA (FIPS 204, in
- * X.509 as RFC 9881 has it), made and checked in the browser.
+ * X.509 as RFC 9881 has it) or with composite ML-DSA (RFC 10073: ML-DSA and a
+ * traditional signature that must both verify), made and checked in the browser.
  *
  * The page makes no request of its own (exports excepted, as on every page). The
- * banner says what it is before anything is shown. Composite ML-DSA (RFC 10073) is
- * the next step of docs/lab-pki-tls-design.md; this page has ML-DSA alone.
+ * banner says what it is before anything is shown. The first chain is ML-DSA alone,
+ * made before the first render; choosing an algorithm makes a new one, which for
+ * RSA waits on the browser's WebCrypto. A chain the page has just made that fails
+ * any of its own checks is a fault of this page, and is reported on the console.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
+const FIRST = { root: "ML-DSA-65", leaf: "ML-DSA-44" } as const;
 
 type Opened =
   | { file: string; cert: Certificate; withKey: "its own key" | "the root above"; checks: CertCheck[] }
@@ -37,26 +41,45 @@ function short(b: Uint8Array | undefined, n = 8): string {
   return b.length > n ? `${hex(b.subarray(0, n))}… (${b.length} bytes)` : hex(b);
 }
 
+function oidName(o: string): string {
+  return ALGORITHM_BY_OID[o]?.name ?? OID_NAMES[o] ?? o;
+}
+
 function algorithmName(algId: Certificate["outerAlgorithm"]): string {
   try {
-    const o = readOid(algId.children[0]);
-    return ML_DSA[o]?.name ?? OID_NAMES[o] ?? o;
+    return oidName(readOid(algId.children[0]));
   } catch {
     return "unreadable";
   }
 }
 
+/** A composite's key or signature as its two parts, ML-DSA first (RFC 10073 section 4). */
+function parts(oid: string, bytes: Uint8Array, mlBytes: (s: { pkBytes: number; sigBytes: number }) => number): string {
+  const a = ALGORITHM_BY_OID[oid];
+  if (a?.kind !== "composite") return `${bytes.length} bytes`;
+  const ml = mlBytes(a.set);
+  return bytes.length > ml ? `${bytes.length} bytes: ${ml} of ${a.set.name}, ${bytes.length - ml} of ${traditionalName(a.composite.trad)}`
+    : `${bytes.length} bytes, too few for its ${a.set.name} part`;
+}
+
 function describeCert(c: Certificate): [string, string][] {
   const bc = basicConstraints(c);
   const serial = c.serial.toString(16);
+  let signedWith = "";
+  try {
+    signedWith = readOid(c.outerAlgorithm.children[0]);
+  } catch {
+    signedWith = "";
+  }
   return [
     ["Subject", nameText(c.subject)],
     ["Issuer", nameText(c.issuer)],
     ["Serial", `0x${serial.length > 20 ? `${serial.slice(0, 20)}…` : serial}`],
     ["Valid", `${c.notBefore.toISOString()} to ${c.notAfter.toISOString()}`],
     ["Signed with", algorithmName(c.outerAlgorithm)],
-    ["Subject key", `${ML_DSA[c.spkiOid]?.name ?? c.spkiOid}, ${c.publicKey.length} bytes`],
-    ["Sizes", `certificate ${c.raw.length} B, TBSCertificate ${c.tbs.length} B, signature ${c.signature.length} B`],
+    ["Subject key", `${oidName(c.spkiOid)}, ${parts(c.spkiOid, c.publicKey, (s) => s.pkBytes)}`],
+    ["Signature", parts(signedWith, c.signature, (s) => s.sigBytes)],
+    ["Sizes", `certificate ${c.raw.length} B, TBSCertificate ${c.tbs.length} B`],
     ["keyUsage", keyUsage(c)?.join(", ") ?? "none"],
     ["basicConstraints", bc ? `cA ${bc.cA ? "TRUE" : "FALSE"}` : "none"],
     ["Subject key identifier", short(subjectKeyId(c))],
@@ -66,31 +89,69 @@ function describeCert(c: Certificate): [string, string][] {
 
 export default function PkiLab() {
   const narrow = useNarrowLayout();
-  const [rootSet, setRootSet] = useState<SetName>("ML-DSA-65");
-  const [leafSet, setLeafSet] = useState<SetName>("ML-DSA-44");
-  const [chain, setChain] = useState<Chain>(() => makeChain("ML-DSA-65", "ML-DSA-44"));
-  const [broken, setBroken] = useState<TamperId | null>(null);
+  const [rootAlg, setRootAlg] = useState<string>(FIRST.root);
+  const [leafAlg, setLeafAlg] = useState<string>(FIRST.leaf);
+  const [chain, setChain] = useState<Chain>(() => makeMlDsaChain(FIRST.root, FIRST.leaf));
+  const [making, setMaking] = useState<string | null>(null);
+  const [breaking, setBreaking] = useState<string | null>(null);
+  const [broken, setBroken] = useState<{ id: TamperId; of: Chain; t: Tampered } | null>(null);
   const [tree, setTree] = useState<"root" | "end entity" | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a ML-DSA-65 root and a ML-DSA-44 end entity`]);
+  const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made the root ${FIRST.root} and the end entity ${FIRST.leaf}`]);
+  const makeJob = useRef(0);
+  const breakJob = useRef(0);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
-  const tampered = useMemo(() => (broken ? tamper(chain, broken) : null), [chain, broken]);
+  // A breakage belongs to the chain it was made from; a newer chain shows unbroken.
+  const tampered = broken && broken.of === chain ? broken.t : null;
+  const brokenId = tampered ? broken!.id : null;
   const reports: CertReport[] = useMemo(() => tampered
-    ? checkChain(chain.root.cert, tampered.leaf, tampered.at, tampered.issuerKey)
+    ? checkBroken(chain, tampered)
     : checkChain(chain.root.cert, chain.leaf.cert, chain.madeAt), [chain, tampered]);
-  const expected = broken ? TAMPERS.find((t) => t.id === broken)!.expect as readonly string[] : [];
+  const expected = brokenId ? expectedToFail(chain, brokenId) ?? [] : [];
 
-  function remake() {
-    setChain(makeChain(rootSet, leafSet));
-    setBroken(null);
-    setTree(null);
-    note(`made a ${rootSet} root and a ${leafSet} end entity`);
+  /** Makes a chain; a later request supersedes one still being made. */
+  async function remake(root: string, leaf: string) {
+    const n = ++makeJob.current;
+    setMaking(`making the root ${root} and the end entity ${leaf}`);
+    try {
+      const c = await makeChain(root, leaf);
+      if (n !== makeJob.current) return;
+      setChain(c);
+      setBroken(null);
+      setTree(null);
+      note(`made the root ${root} and the end entity ${leaf}`);
+      const failing = checkChain(c.root.cert, c.leaf.cert, c.madeAt)
+        .flatMap((r) => r.checks.filter((x) => !x.ok).map((x) => `${r.which}: ${x.name}`));
+      if (failing.length) console.error(`PKI Lab: a chain it has just made fails its own checks: ${failing.join("; ")}`);
+    } catch (e) {
+      if (n === makeJob.current) note(`could not make the root ${root} and the end entity ${leaf}: ${(e as Error).message}`);
+    } finally {
+      if (n === makeJob.current) setMaking(null);
+    }
   }
 
-  function breakIt(id: TamperId) {
-    setBroken(id);
-    note(`broke it: ${TAMPERS.find((t) => t.id === id)!.label}`);
+  function choose(which: "root" | "leaf", name: string) {
+    if (which === "root") setRootAlg(name);
+    else setLeafAlg(name);
+    void remake(which === "root" ? name : rootAlg, which === "leaf" ? name : leafAlg);
+  }
+
+  async function breakIt(id: TamperId) {
+    const n = ++breakJob.current;
+    const of = chain;
+    const label = TAMPERS.find((t) => t.id === id)!.label;
+    setBreaking(label);
+    try {
+      const t = await tamper(of, id);
+      if (n !== breakJob.current) return;
+      setBroken({ id, of, t });
+      note(`broke it: ${label}`);
+    } catch (e) {
+      if (n === breakJob.current) note(`could not break it (${label}): ${(e as Error).message}`);
+    } finally {
+      if (n === breakJob.current) setBreaking(null);
+    }
   }
 
   async function openFile(e: ChangeEvent<HTMLInputElement>) {
@@ -104,7 +165,7 @@ export default function PkiLab() {
       const cert = readCertificate(der);
       const self = equalBytes(cert.issuer.raw, cert.subject.raw);
       const key = self ? cert.publicKey : chain.root.publicKey;
-      const checks = checkMlDsaCertificate(cert, key, new Date());
+      const checks = checkCertificate(cert, key, new Date());
       if (!self) {
         const aki = authorityKeyId(cert);
         const linked = !!aki && equalBytes(aki, chain.root.keyId);
@@ -125,15 +186,16 @@ export default function PkiLab() {
 
   function json() {
     const card = (p: Chain["root"]) => ({
-      parameter_set: p.set.name, subject: nameText(p.cert.subject), issuer: nameText(p.cert.issuer),
+      algorithm: p.alg.name, algorithm_oid: p.alg.oid, composite: p.alg.kind === "composite",
+      subject: nameText(p.cert.subject), issuer: nameText(p.cert.issuer),
       serial: p.cert.serial.toString(16), not_before: p.cert.notBefore.toISOString(), not_after: p.cert.notAfter.toISOString(),
-      certificate_bytes: p.der.length, signature_bytes: p.cert.signature.length,
+      certificate_bytes: p.der.length, public_key_bytes: p.publicKey.length, signature_bytes: p.cert.signature.length,
       subject_key_identifier: hex(subjectKeyId(p.cert) ?? new Uint8Array()),
       authority_key_identifier: hex(authorityKeyId(p.cert) ?? new Uint8Array()),
       pem: toPem("CERTIFICATE", p.der),
     });
     return { simulation: true, made_at: chain.madeAt.toISOString(), root: card(chain.root), end_entity: card(chain.leaf),
-      broken: broken ? { id: broken, what: tampered!.what, expected_to_fail: expected } : null, checks: reports };
+      broken: tampered ? { id: brokenId, what: tampered.what, expected_to_fail: expected } : null, checks: reports };
   }
 
   const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
@@ -154,30 +216,42 @@ export default function PkiLab() {
       </tbody>
     </table>
   );
-  const select = (label: string, value: SetName, set: (s: SetName) => void) => (
-    <label style={{ fontSize: 12, color: colors.textSec }}>{label}{" "}
-      <select aria-label={label} value={value} onChange={(e) => set(e.target.value as SetName)}>
-        {SET_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}
+  const select = (label: string, value: string, which: "root" | "leaf") => (
+    // A composite's name is long: the label and its select may shrink below their content, so a 320px screen
+    // clips the shown name instead of scrolling sideways.
+    <label style={{ fontSize: 12, color: colors.textSec, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4,
+                    minWidth: 0, maxWidth: "100%" }}>{label}
+      <select aria-label={label} value={value} style={{ minWidth: 0, maxWidth: "100%" }}
+              onChange={(e) => choose(which, e.target.value)}>
+        <optgroup label="ML-DSA alone (RFC 9881)">
+          {ALGORITHMS.filter((a) => a.kind === "ml-dsa").map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
+        </optgroup>
+        <optgroup label="Composite ML-DSA (RFC 10073)">
+          {ALGORITHMS.filter((a) => a.kind === "composite").map((a) => (
+            <option key={a.name} value={a.name}>{a.name.replace(/^id-/, "")}</option>
+          ))}
+        </optgroup>
       </select>
     </label>
   );
+  const compositeRoot = chain.root.alg.kind === "composite";
 
   return (
     <div>
       <PageHeader
-        title="PKI Lab (ML-DSA certificates)"
-        subtitle={<>A root and an end-entity certificate signed with ML-DSA (FIPS 204), in X.509 as RFC 9881
-          puts it, made and checked in this browser one check at a time. Composite ML-DSA (RFC 10073) is the next
-          step; the design is <code>docs/lab-pki-tls-design.md</code>.</>}
+        title="PKI Lab (ML-DSA and composite certificates)"
+        subtitle={<>A root and an end-entity certificate signed with ML-DSA (FIPS 204) in X.509 as RFC 9881 puts it, or
+          with composite ML-DSA, an ML-DSA and a traditional signature that must both verify (RFC 10073), made and
+          checked in this browser one check at a time. The design is <code>docs/lab-pki-tls-design.md</code>.</>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
-        <b>Simulation, not the running stack.</b> The keys and certificates are made in your browser from fresh
-        random seeds, and are not kept, sent or used by the testbed: its VPN lanes authenticate with pre-shared
-        keys. The checks are a minimal path validation (signature, names, key identifiers, validity,
-        basicConstraints, keyUsage), not the algorithm of RFC 5280 section 6: no revocation, no policies and no
+        <b>Simulation, not the running stack.</b> The keys and certificates are made in your browser, RSA keys by its
+        WebCrypto and the others from fresh random seeds, and are not kept, sent or used by the testbed: its VPN lanes
+        authenticate with pre-shared keys. The checks are a minimal path validation (signature, names, key identifiers,
+        validity, basicConstraints, keyUsage), not the algorithm of RFC 5280 section 6: no revocation, no policies and no
         name constraints. A file you open stays in this tab.
       </div>
 
@@ -188,13 +262,13 @@ export default function PkiLab() {
 
       <Panel title="Make a chain" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-          {select("Root algorithm", rootSet, setRootSet)}
-          {select("End-entity algorithm", leafSet, setLeafSet)}
-          <Button onClick={remake}>Make a new chain</Button>
-          <span style={{ fontSize: 12, color: colors.textMute }}>
-            This chain: a {chain.root.set.name} root over a {chain.leaf.set.name} end entity, made {chain.madeAt.toISOString()}.
-          </span>
+          {select("Root algorithm", rootAlg, "root")}
+          {select("End-entity algorithm", leafAlg, "leaf")}
+          <Button onClick={() => void remake(rootAlg, leafAlg)}>Make a new chain</Button>
         </div>
+        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          {making ? `Working: ${making}.` : `This chain: the root ${chain.root.alg.name} over the end entity ${chain.leaf.alg.name}, made ${chain.madeAt.toISOString()}.`}
+        </p>
       </Panel>
 
       <div id="pki-chain">
@@ -241,7 +315,7 @@ export default function PkiLab() {
           </Panel>
         )}
 
-        <Panel title={broken ? "Checks, with the end entity broken" : "Checks"} style={{ marginBottom: 12 }}>
+        <Panel title={brokenId ? "Checks, with the end entity broken" : "Checks"} style={{ marginBottom: 12 }}>
           {tampered && (
             <p style={{ fontSize: 12, color: colors.warn, marginTop: 0 }}>
               Broken: {tampered.what}. Expected to fail: {expected.join("; ")}.
@@ -259,20 +333,29 @@ export default function PkiLab() {
       <Panel title="Break it" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button changes the end entity, or what it is checked with, one way. The checks above then show which
-          check catches it; the root is left alone.
+          check catches it; the root is left alone. Three apply only to a composite root: a changed traditional
+          signature, and the signature stripped to either of its parts and checked as a plain signature, which RFC
+          10073 section 9.2.3 makes fail: each part was made over M&apos;, not over the TBSCertificate, the ML-DSA part
+          with the composite&apos;s Label as its context.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TAMPERS.map((t) => (
-            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}>{t.label}</Button>
+            <Button key={t.id} variant={brokenId === t.id ? "primary" : "secondary"} onClick={() => void breakIt(t.id)}
+                    disabled={t.compositeRoot && !compositeRoot}
+                    title={t.compositeRoot && !compositeRoot ? "Only a composite root's signature has this part" : undefined}>
+              {t.label}
+            </Button>
           ))}
-          <Button variant="ghost" onClick={() => { setBroken(null); note("put it back"); }} disabled={!broken}>Put it back</Button>
+          <Button variant="ghost" onClick={() => { setBroken(null); note("put it back"); }} disabled={!brokenId}>Put it back</Button>
         </div>
+        {breaking && <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>Working: {breaking}.</p>}
       </Panel>
 
       <Panel title="Check a certificate file" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
-          A DER or PEM certificate signed with ML-DSA. A self-signed one is checked with its own key, any other with the
-          root above. The file is read in this tab and goes nowhere.
+          A DER or PEM certificate signed with ML-DSA or with composite ML-DSA, such as the examples of RFC 9881 or
+          RFC 10073. A self-signed one is checked with its own key, any other with the root above. The file is read in
+          this tab and goes nowhere.
         </p>
         <input type="file" aria-label="Certificate file" accept=".pem,.crt,.cer,.der" onChange={openFile} />
         {opened && ("error" in opened ? (
@@ -300,7 +383,9 @@ export default function PkiLab() {
 
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The code behind these checks reads RFC 9881&apos;s own examples (Appendix C) exactly, and refuses its three
-        deliberately inconsistent keys, each with the check the RFC names: checklist rows 4.4f.1 to 4.4f.5.
+        deliberately inconsistent keys, each with the check the RFC names; it rebuilds RFC 10073&apos;s message
+        representatives (Appendix D) byte for byte, and verifies its examples (Appendix E) for each of the 18
+        composites, each half on its own: checklist rows 4.4f.1 to 4.4f.5 and 4.4f.9.
       </p>
     </div>
   );

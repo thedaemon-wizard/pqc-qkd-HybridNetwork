@@ -1,24 +1,31 @@
 /**
- * A two-certificate ML-DSA chain made in the browser, its checks, the ways /pki
- * breaks it, and the ASN.1 rows it draws.
+ * A two-certificate chain made in the browser, its checks, the ways /pki breaks
+ * it, and the ASN.1 rows it draws.
  *
  * The chain is a self-signed root and an end-entity certificate the root signs,
- * each with its own ML-DSA parameter set (RFC 9881). The keys are made from fresh
- * random seeds in the tab and are never kept or sent. The key identifiers use
- * RFC 7093 method 1: the leftmost 160 bits of the SHA-256 of the subjectPublicKey.
+ * each with its own algorithm: ML-DSA alone (RFC 9881), or one of the 18
+ * composites of RFC 10073, an ML-DSA and a traditional signature that must both
+ * verify. The keys are made in the tab and are never kept or sent: ML-DSA, ECDSA
+ * and EdDSA keys from fresh random seeds, RSA keys by the browser's WebCrypto,
+ * which only answers asynchronously, so `makeChain` does too. ML-DSA alone signs
+ * synchronously, so `makeMlDsaChain` can make the page's first chain before its
+ * first render. The key identifiers use RFC 7093 method 1: the leftmost 160 bits
+ * of the SHA-256 of the subjectPublicKey.
  *
  * Every check is one of `x509.ts`'s, or a chain check named here (the issuer's
  * name, the key identifiers, basicConstraints and keyUsage). It is not RFC 5280
  * path validation; see `x509.ts`.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
+import { COMPOSITES, generateComposite, signComposite, type CompositeAlg, type Trad } from "./composite";
 import {
   bitString, boolean, context, decode, equalBytes, expect, integer, octetString, oid, readBoolean, readInteger,
   readOid, readTime, seq, set, time, utf8String, hex, tlv, TAG, type DerNode,
 } from "./der";
 import { ML_DSA, type MlDsaSet } from "./mldsaKeys";
 import { OID } from "./oids";
-import { basicConstraints, checkMlDsaCertificate, keyUsage, readCertificate, type Certificate, type CertCheck } from "./x509";
+import { traditionalAlgorithmIdentifier, traditionalName } from "./traditional";
+import { basicConstraints, checkCertificate, keyUsage, readCertificate, type Certificate, type CertCheck } from "./x509";
 
 export const SET_NAMES = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
 export type SetName = (typeof SET_NAMES)[number];
@@ -27,16 +34,43 @@ export function setByName(name: SetName): MlDsaSet {
   return Object.values(ML_DSA).find((s) => s.name === name)!;
 }
 
+/** What a certificate here is signed with: ML-DSA alone, or a composite whose ML-DSA half is `set`. */
+export type LabAlg =
+  | { kind: "ml-dsa"; name: SetName; oid: string; set: MlDsaSet }
+  | { kind: "composite"; name: string; oid: string; set: MlDsaSet; composite: CompositeAlg };
+export type Kind = LabAlg["kind"];
+
+/** The three ML-DSA parameter sets, then the 18 composites in RFC 10073's order. */
+export const ALGORITHMS: readonly LabAlg[] = [
+  ...SET_NAMES.map((name): LabAlg => ({ kind: "ml-dsa", name, oid: setByName(name).oid, set: setByName(name) })),
+  ...COMPOSITES.map((c): LabAlg => ({ kind: "composite", name: c.name, oid: c.oid, set: c.mldsa, composite: c })),
+];
+export const ALGORITHM_BY_NAME: Record<string, LabAlg> = Object.fromEntries(ALGORITHMS.map((a) => [a.name, a]));
+export const ALGORITHM_BY_OID: Record<string, LabAlg> = Object.fromEntries(ALGORITHMS.map((a) => [a.oid, a]));
+
+export function algorithm(name: string): LabAlg {
+  const a = ALGORITHM_BY_NAME[name];
+  if (!a) throw new Error(`${name} is not an algorithm this lab signs with`);
+  return a;
+}
+
 /** keyUsage named bits (the keyUsage extension of RFC 5280 section 4.2.1). */
 const KU = { digitalSignature: 0, keyEncipherment: 2, keyCertSign: 5, cRLSign: 6 } as const;
 const DAY_MS = 86_400_000;
+const ROOT_CN = "Lab root (simulated)";
+const LEAF_CN = "Lab end entity (simulated)";
 
 export interface Party {
-  set: MlDsaSet;
+  alg: LabAlg;
   publicKey: Uint8Array;
-  secretKey: Uint8Array;
   name: Uint8Array;
   keyId: Uint8Array;
+  /** ML-DSA.Sign, or Composite-ML-DSA.Sign (RFC 10073 section 3.2), over a TBSCertificate, with an empty context. */
+  sign: (tbs: Uint8Array) => Promise<Uint8Array>;
+}
+
+interface MlDsaParty extends Party {
+  signNow: (tbs: Uint8Array) => Uint8Array;
 }
 
 export interface Chain {
@@ -57,10 +91,19 @@ export function keyIdentifier(publicKey: Uint8Array): Uint8Array {
   return sha256(publicKey).subarray(0, 20);
 }
 
-function party(setName: SetName, commonName: string, random: (n: number) => Uint8Array): Party {
-  const set = setByName(setName);
-  const { publicKey, secretKey } = set.impl.keygen(random(32));
-  return { set, publicKey, secretKey, name: name(commonName), keyId: keyIdentifier(publicKey) };
+function mlDsaParty(setName: SetName, commonName: string, random: (n: number) => Uint8Array): MlDsaParty {
+  const s = setByName(setName);
+  const { publicKey, secretKey } = s.impl.keygen(random(32));
+  const signNow = (tbs: Uint8Array) => s.impl.sign(tbs, secretKey);
+  return { alg: algorithm(setName), publicKey, name: name(commonName), keyId: keyIdentifier(publicKey),
+    signNow, sign: async (tbs) => signNow(tbs) };
+}
+
+async function party(algName: string, commonName: string, random: (n: number) => Uint8Array): Promise<Party> {
+  const alg = algorithm(algName);
+  if (alg.kind === "ml-dsa") return mlDsaParty(alg.name, commonName, random);
+  const { publicKey, priv } = await generateComposite(alg.composite, random);
+  return { alg, publicKey, name: name(commonName), keyId: keyIdentifier(publicKey), sign: (tbs) => signComposite(priv, tbs) };
 }
 
 function keyUsageExt(bits: number[]): Uint8Array {
@@ -87,9 +130,8 @@ export interface IssueOptions {
   random: (n: number) => Uint8Array;
 }
 
-/** One v3 certificate for `subject`, signed by `issuer` with ML-DSA and an empty context. */
-export function issue(o: IssueOptions): Uint8Array {
-  const alg = seq(oid(o.issuer.set.oid));
+/** The TBSCertificate of a v3 certificate for `subject`, naming `issuer`'s algorithm, without parameters. */
+function tbsCertificate(o: IssueOptions): Uint8Array {
   const extensions = [
     seq(oid(OID.basicConstraints), boolean(true), octetString(o.ca ? seq(boolean(true)) : seq())),
     keyUsageExt(o.usages),
@@ -98,36 +140,73 @@ export function issue(o: IssueOptions): Uint8Array {
   if (o.issuer !== o.subject) {
     extensions.push(seq(oid(OID.authorityKeyIdentifier), octetString(seq(context(0, o.issuer.keyId, false)))));
   }
-  const tbs = seq(
+  return seq(
     context(0, integer(2)),
     integer(serial(o.random)),
-    alg,
+    seq(oid(o.issuer.alg.oid)),
     o.issuer.name,
     seq(time(o.notBefore), time(o.notAfter)),
     o.subject.name,
-    seq(seq(oid(o.subject.set.oid)), bitString(o.subject.publicKey)),
+    seq(seq(oid(o.subject.alg.oid)), bitString(o.subject.publicKey)),
     context(3, seq(...extensions)),
   );
-  return seq(tbs, alg, bitString(o.issuer.set.impl.sign(tbs, o.issuer.secretKey)));
+}
+
+function signed(tbs: Uint8Array, issuer: Party, signature: Uint8Array): Uint8Array {
+  return seq(tbs, seq(oid(issuer.alg.oid)), bitString(signature));
+}
+
+/** One v3 certificate for `subject`, signed by `issuer`. */
+export async function issue(o: IssueOptions): Promise<Uint8Array> {
+  const tbs = tbsCertificate(o);
+  return signed(tbs, o.issuer, await o.issuer.sign(tbs));
 }
 
 const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-/** A root of `rootSet` and an end-entity certificate of `leafSet` it signs, valid from a minute ago. */
-export function makeChain(rootSet: SetName, leafSet: SetName, at = new Date(), random = browserRandom): Chain {
+interface Plan {
+  root: Party;
+  leaf: Party;
+  madeAt: Date;
+  rootTbs: Uint8Array;
+  leafTbs: Uint8Array;
+}
+
+/** The two TBSCertificates: a root for a year and an end entity for thirty days, both from a minute ago. */
+function plan(root: Party, leaf: Party, at: Date, random: (n: number) => Uint8Array): Plan {
   const madeAt = new Date(Math.floor(at.getTime() / 1000) * 1000);
   const notBefore = new Date(madeAt.getTime() - 60_000);
-  const root = party(rootSet, "Lab root (simulated)", random);
-  const leaf = party(leafSet, "Lab end entity (simulated)", random);
-  const rootDer = issue({ subject: root, issuer: root, notBefore, notAfter: new Date(madeAt.getTime() + 365 * DAY_MS),
+  const rootTbs = tbsCertificate({ subject: root, issuer: root, notBefore, notAfter: new Date(madeAt.getTime() + 365 * DAY_MS),
     ca: true, usages: [KU.keyCertSign, KU.cRLSign], random });
-  const leafDer = issue({ subject: leaf, issuer: root, notBefore, notAfter: new Date(madeAt.getTime() + 30 * DAY_MS),
+  const leafTbs = tbsCertificate({ subject: leaf, issuer: root, notBefore, notAfter: new Date(madeAt.getTime() + 30 * DAY_MS),
     ca: false, usages: [KU.digitalSignature], random });
+  return { root, leaf, madeAt, rootTbs, leafTbs };
+}
+
+function finish(p: Plan, rootSignature: Uint8Array, leafSignature: Uint8Array): Chain {
+  const rootDer = signed(p.rootTbs, p.root, rootSignature);
+  const leafDer = signed(p.leafTbs, p.root, leafSignature);
   return {
-    root: { ...root, der: rootDer, cert: readCertificate(rootDer) },
-    leaf: { ...leaf, der: leafDer, cert: readCertificate(leafDer) },
-    madeAt,
+    root: { ...p.root, der: rootDer, cert: readCertificate(rootDer) },
+    leaf: { ...p.leaf, der: leafDer, cert: readCertificate(leafDer) },
+    madeAt: p.madeAt,
   };
+}
+
+/** A root of `rootAlg` and an end-entity certificate of `leafAlg` it signs, each any of `ALGORITHMS`. */
+export async function makeChain(rootAlg: string, leafAlg: string, at = new Date(), random = browserRandom): Promise<Chain> {
+  const root = await party(rootAlg, ROOT_CN, random);
+  const leaf = await party(leafAlg, LEAF_CN, random);
+  const p = plan(root, leaf, at, random);
+  return finish(p, await root.sign(p.rootTbs), await root.sign(p.leafTbs));
+}
+
+/** The same for ML-DSA alone, at once: what the page shows before it can wait for anything. */
+export function makeMlDsaChain(rootSet: SetName, leafSet: SetName, at = new Date(), random = browserRandom): Chain {
+  const root = mlDsaParty(rootSet, ROOT_CN, random);
+  const leaf = mlDsaParty(leafSet, LEAF_CN, random);
+  const p = plan(root, leaf, at, random);
+  return finish(p, root.signNow(p.rootTbs), root.signNow(p.leafTbs));
 }
 
 function extension(cert: Certificate, id: string): Uint8Array | undefined {
@@ -152,11 +231,13 @@ export interface CertReport {
 
 /**
  * The root, checked with its own key, and `leaf`, checked with `issuerKey` (the
- * root's, unless a page swaps it), both at `at`.
+ * root's, unless a page swaps it), both at `at`. `issuerTrad` names the issuer key's
+ * algorithm when it is a plain traditional one (a composite root's traditional part).
  */
-export function checkChain(root: Certificate, leaf: Certificate, at: Date, issuerKey = root.publicKey): CertReport[] {
+export function checkChain(root: Certificate, leaf: Certificate, at: Date, issuerKey = root.publicKey,
+  issuerTrad?: Trad): CertReport[] {
   const add = (checks: CertCheck[], n: string, ok: boolean, detail: string) => checks.push({ name: n, ok, detail });
-  const rootChecks = checkMlDsaCertificate(root, root.publicKey, at);
+  const rootChecks = checkCertificate(root, root.publicKey, at);
   const selfIssued = equalBytes(root.issuer.raw, root.subject.raw);
   add(rootChecks, "issuer is its own subject", selfIssued, selfIssued ? "self-issued: issuer and subject are the same bytes"
     : "the issuer name is not its own subject name");
@@ -166,7 +247,7 @@ export function checkChain(root: Certificate, leaf: Certificate, at: Date, issue
   add(rootChecks, "may sign certificates", rootUsage.includes("keyCertSign"),
     `keyUsage: ${rootUsage.length ? rootUsage.join(", ") : "none"}`);
 
-  const leafChecks = checkMlDsaCertificate(leaf, issuerKey, at);
+  const leafChecks = checkCertificate(leaf, issuerKey, at, issuerTrad);
   const named = equalBytes(leaf.issuer.raw, root.subject.raw);
   add(leafChecks, "issuer is the root's subject", named, named ? "the issuer name equals the root's subject, byte for byte"
     : "the issuer name is not the root's subject");
@@ -183,62 +264,136 @@ export function checkChain(root: Certificate, leaf: Certificate, at: Date, issue
 
 // --- Breaking it -------------------------------------------------------------------------
 
+const SAME = "signature algorithm is the same inside and outside";
+const LENGTH = "signature has its parameter set's length";
+const SIGNATURE = "signature verifies over the TBSCertificate";
+const ML_PART = "ML-DSA part verifies over M'";
+const TRAD_PART = "traditional part verifies over M'";
+const AKI = "authority key identifier is the issuer key's";
+const USAGE: Record<Kind, string> = {
+  "ml-dsa": "key usage allowed for an ML-DSA key",
+  composite: "key usage allowed for a composite ML-DSA key",
+};
+
+/**
+ * Each way the page breaks the end entity, and the checks it is expected to fail,
+ * given whether the root (which signed it) and the end entity are ML-DSA alone or
+ * composites. `compositeRoot` marks the three that only a composite signature has.
+ */
 export const TAMPERS = [
-  { id: "tbs", label: "Change one byte of the end entity's TBSCertificate",
-    expect: ["signature verifies over the TBSCertificate"] },
-  { id: "signature", label: "Change one byte of its signature",
-    expect: ["signature verifies over the TBSCertificate"] },
-  { id: "other-key", label: "Check it with another root's key",
-    expect: ["signature verifies over the TBSCertificate", "authority key identifier is the issuer key's"] },
-  { id: "expired", label: "Check it a day after it expires",
-    expect: ["valid at the time asked"] },
-  { id: "algorithm", label: "Swap its outer signature algorithm",
-    expect: ["signature algorithm is the same inside and outside", "signature has its parameter set's length",
-      "signature verifies over the TBSCertificate"] },
-  { id: "usage", label: "Reissue it with keyEncipherment",
-    expect: ["key usage allowed for an ML-DSA key"] },
+  { id: "tbs", label: "Change one byte of the end entity's TBSCertificate", compositeRoot: false,
+    expect: (root: Kind) => (root === "composite" ? [ML_PART, TRAD_PART] : [SIGNATURE]) },
+  { id: "signature", label: "Change one byte of its ML-DSA signature", compositeRoot: false,
+    expect: (root: Kind) => (root === "composite" ? [ML_PART] : [SIGNATURE]) },
+  { id: "traditional", label: "Change one byte of its traditional signature", compositeRoot: true,
+    expect: () => [TRAD_PART] },
+  { id: "mix", label: "Swap in the ML-DSA part of the root's own signature", compositeRoot: false,
+    expect: (root: Kind) => (root === "composite" ? [ML_PART] : [SIGNATURE]) },
+  { id: "strip-ml-dsa", label: "Strip it to its ML-DSA part and check it as plain ML-DSA", compositeRoot: true,
+    expect: () => [SAME, SIGNATURE, AKI] },
+  { id: "strip-traditional", label: "Strip it to its traditional part and check it as a plain signature", compositeRoot: true,
+    expect: () => [SAME, SIGNATURE, AKI] },
+  { id: "other-key", label: "Check it with another root's key", compositeRoot: false,
+    expect: (root: Kind) => (root === "composite" ? [ML_PART, TRAD_PART, AKI] : [SIGNATURE, AKI]) },
+  { id: "expired", label: "Check it a day after it expires", compositeRoot: false,
+    expect: () => ["valid at the time asked"] },
+  { id: "algorithm", label: "Swap its outer signature algorithm", compositeRoot: false,
+    expect: (root: Kind) => (root === "composite" ? [SAME, ML_PART, TRAD_PART] : [SAME, LENGTH, SIGNATURE]) },
+  { id: "usage", label: "Reissue it with keyEncipherment", compositeRoot: false,
+    expect: (_root: Kind, leaf: Kind) => [USAGE[leaf]] },
 ] as const;
 export type TamperId = (typeof TAMPERS)[number]["id"];
+
+/** What `id` is expected to fail on `chain`, or null where it does not apply (a composite-only way on ML-DSA). */
+export function expectedToFail(chain: Chain, id: TamperId): string[] | null {
+  const t = TAMPERS.find((x) => x.id === id)!;
+  if (t.compositeRoot && chain.root.alg.kind !== "composite") return null;
+  return [...t.expect(chain.root.alg.kind, chain.leaf.alg.kind)];
+}
 
 export interface Tampered {
   leaf: Certificate;
   issuerKey: Uint8Array;
+  /** The algorithm of `issuerKey` when it is a composite root's traditional part alone. */
+  issuerTrad?: Trad;
   at: Date;
   what: string;
 }
 
+/** The chain's checks with its end entity broken as `t` has it: its certificate, key, key algorithm and time. */
+export function checkBroken(chain: Chain, t: Tampered): CertReport[] {
+  return checkChain(chain.root.cert, t.leaf, t.at, t.issuerKey, t.issuerTrad);
+}
+
 /** The end-entity certificate, or the inputs it is checked with, changed one way. */
-export function tamper(chain: Chain, id: TamperId, random = browserRandom): Tampered {
+export async function tamper(chain: Chain, id: TamperId, random = browserRandom): Promise<Tampered> {
   const at = new Date(chain.madeAt.getTime() + DAY_MS);
   const leafDer = chain.leaf.der.slice();
   const cert = chain.leaf.cert;
+  const root = chain.root.alg;
+  const rootKey = chain.root.publicKey;
+  // The signature value is the certificate's last element, so it ends its DER.
+  const signatureAt = leafDer.length - cert.signature.length;
+  if (expectedToFail(chain, id) === null) throw new Error(`${id} needs a composite root, and this one is ${root.name}`);
   switch (id) {
     case "tbs": {
       // The end entity's commonName appears once, in its subject (its issuer is the root's name).
       leafDer[indexOf(leafDer, new TextEncoder().encode("Lab end entity"))] ^= 0x01;
-      return { leaf: readCertificate(leafDer), issuerKey: chain.root.publicKey, at, what: "one bit of the subject's commonName" };
+      return { leaf: readCertificate(leafDer), issuerKey: rootKey, at, what: "one bit of the subject's commonName" };
     }
     case "signature":
-      leafDer[leafDer.length - 32] ^= 0x01;
-      return { leaf: readCertificate(leafDer), issuerKey: chain.root.publicKey, at, what: "one bit of the signature value" };
+      leafDer[signatureAt + 10] ^= 0x01;
+      return { leaf: readCertificate(leafDer), issuerKey: rootKey, at,
+        what: root.kind === "composite" ? `one bit of its ${root.set.name} part` : "one bit of the signature value" };
+    case "traditional": {
+      const c = root.kind === "composite" ? root.composite : undefined;
+      leafDer[leafDer.length - 3] ^= 0x01;
+      return { leaf: readCertificate(leafDer), issuerKey: rootKey, at, what: `one bit of its ${c ? traditionalName(c.trad) : ""} part` };
+    }
+    case "mix": {
+      // A genuine ML-DSA part, by the same key, but made over the root's own TBSCertificate.
+      leafDer.set(chain.root.cert.signature.subarray(0, root.set.sigBytes), signatureAt);
+      return { leaf: readCertificate(leafDer), issuerKey: rootKey, at,
+        what: `its first ${root.set.sigBytes} bytes of signature (its ${root.set.name} ${root.kind === "composite" ? "part" : "signature"}) `
+          + "taken from the root's own signature, made by the same key over another TBSCertificate" };
+    }
+    case "strip-ml-dsa": {
+      // RFC 10073 section 9.2.3: the ML-DSA part was made over M' with the Label as its context, so it does not
+      // verify as ML-DSA over the TBSCertificate, and the TBSCertificate still names the composite.
+      const stripped = seq(cert.tbs, seq(oid(root.set.oid)), bitString(cert.signature.subarray(0, root.set.sigBytes)));
+      return { leaf: readCertificate(stripped), issuerKey: rootKey.subarray(0, root.set.pkBytes), at,
+        what: `the signature cut to its ${root.set.sigBytes}-byte ${root.set.name} part, labelled ${root.set.name}, `
+          + `and checked with the root's ${root.set.name} key alone` };
+    }
+    case "strip-traditional": {
+      // The same section: the traditional part was made over M', so it does not verify over the TBSCertificate.
+      const c = (root as Extract<LabAlg, { kind: "composite" }>).composite;
+      const stripped = seq(cert.tbs, traditionalAlgorithmIdentifier(c.trad), bitString(cert.signature.subarray(root.set.sigBytes)));
+      return { leaf: readCertificate(stripped), issuerKey: rootKey.subarray(root.set.pkBytes), issuerTrad: c.trad, at,
+        what: `the signature cut to its ${traditionalName(c.trad)} part, labelled as that algorithm alone, `
+          + "and checked with the root's traditional key alone" };
+    }
     case "other-key": {
-      const other = setByName(chain.root.set.name).impl.keygen(random(32));
-      return { leaf: cert, issuerKey: other.publicKey, at, what: `a fresh ${chain.root.set.name} key in place of the root's` };
+      const other = await party(root.name, ROOT_CN, random);
+      return { leaf: cert, issuerKey: other.publicKey, at, what: `a fresh ${root.name} key in place of the root's` };
     }
     case "expired":
-      return { leaf: cert, issuerKey: chain.root.publicKey, at: new Date(cert.notAfter.getTime() + DAY_MS),
+      return { leaf: cert, issuerKey: rootKey, at: new Date(cert.notAfter.getTime() + DAY_MS),
         what: `the time ${new Date(cert.notAfter.getTime() + DAY_MS).toISOString()}` };
     case "algorithm": {
-      const other = Object.values(ML_DSA).find((s) => s.oid !== chain.root.set.oid && s.sigBytes !== chain.root.set.sigBytes)!;
+      // Another ML-DSA set, whose signatures are another length; or another composite with the same ML-DSA set,
+      // whose Label differs.
+      const other = root.kind === "composite"
+        ? ALGORITHMS.find((a) => a.kind === "composite" && a.set.oid === root.set.oid && a.oid !== root.oid)!
+        : ALGORITHMS.find((a) => a.kind === "ml-dsa" && a.set.sigBytes !== root.set.sigBytes)!;
       const swapped = seq(cert.tbs, seq(oid(other.oid)), bitString(cert.signature));
-      return { leaf: readCertificate(swapped), issuerKey: chain.root.publicKey, at,
-        what: `signatureAlgorithm ${other.name} while the TBSCertificate still says ${chain.root.set.name}` };
+      return { leaf: readCertificate(swapped), issuerKey: rootKey, at,
+        what: `signatureAlgorithm ${other.name} while the TBSCertificate still says ${root.name}` };
     }
     case "usage": {
-      const notBefore = cert.notBefore;
-      const reissued = issue({ subject: chain.leaf, issuer: chain.root, notBefore, notAfter: cert.notAfter, ca: false,
-        usages: [KU.digitalSignature, KU.keyEncipherment], random });
-      return { leaf: readCertificate(reissued), issuerKey: chain.root.publicKey, at,
+      const reissued = await issue({ subject: chain.leaf, issuer: chain.root, notBefore: cert.notBefore,
+        notAfter: cert.notAfter, ca: false, usages: [KU.digitalSignature, KU.keyEncipherment], random });
+      return { leaf: readCertificate(reissued), issuerKey: rootKey, at,
         what: "keyUsage digitalSignature and keyEncipherment, signed by the root" };
     }
   }
@@ -263,6 +418,7 @@ const UNIVERSAL: Record<number, string> = {
 
 export const OID_NAMES: Record<string, string> = {
   ...Object.fromEntries(Object.values(ML_DSA).map((s) => [s.oid, `id-ml-dsa-${s.name.slice(-2)}`])),
+  ...Object.fromEntries(COMPOSITES.map((c) => [c.oid, c.name])),
   ...Object.fromEntries(Object.entries(OID).map(([k, v]) => [v, k])),
 };
 

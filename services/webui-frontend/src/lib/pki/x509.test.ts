@@ -10,7 +10,7 @@ import {
 } from "./der";
 import { ML_DSA, readPrivateKeyInfo } from "./mldsaKeys";
 import { OID } from "./oids";
-import { basicConstraints, checkMlDsaCertificate, keyUsage, nameText, readCertificate, type Certificate } from "./x509";
+import { basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, type Certificate } from "./x509";
 import { CERTIFICATES, PRIVATE_KEYS, PUBLIC_KEYS, type MlDsaSetName } from "./vectors/rfc9881AppendixC";
 
 const SETS: MlDsaSetName[] = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
@@ -23,7 +23,7 @@ function indexOfBytes(hay: Uint8Array, needle: Uint8Array): number {
   }
   return -1;
 }
-const failed = (c: Certificate, key: Uint8Array, at = AT) => checkMlDsaCertificate(c, key, at).filter((x) => !x.ok).map((x) => x.name);
+const failed = (c: Certificate, key: Uint8Array, at = AT) => checkCertificate(c, key, at).filter((x) => !x.ok).map((x) => x.name);
 
 describe.each(SETS)("the %s certificate of RFC 9881 C.3", (name) => {
   const c = cert(name);

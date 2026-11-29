@@ -18,3 +18,32 @@ export const OID = {
   basicConstraints: `${ID_CE}.19`,
   authorityKeyIdentifier: `${ID_CE}.35`,
 } as const;
+
+/**
+ * The plain signature algorithms of the composites' traditional halves (RFC 10073
+ * Appendix B), built from their arcs as their RFCs define them:
+ * pkcs-1 ::= { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 1 } (RFC 8017 Appendix C),
+ * ecdsa-with-SHA2 ::= { iso(1) member-body(2) us(840) ansi-X9-62(10045) signatures(4) 3 } (RFC 5758 section 3.2),
+ * id-edwards ::= { iso(1) identified-organization(3) thawte(101) } (RFC 8410 section 3), and
+ * hashAlgs ::= { joint-iso-itu-t(2) country(16) us(840) organization(1) gov(101) csor(3) nistAlgorithm(4) 2 }.
+ */
+export const PKCS1 = "1.2.840.113549.1.1";
+export const ECDSA_WITH_SHA2 = "1.2.840.10045.4.3";
+export const ID_EDWARDS = "1.3.101";
+export const HASH_ALGS = "2.16.840.1.101.3.4.2";
+
+export const TRAD_OID = {
+  rsaEncryption: `${PKCS1}.1`,
+  mgf1: `${PKCS1}.8`,
+  rsassaPss: `${PKCS1}.10`,
+  sha256WithRSAEncryption: `${PKCS1}.11`,
+  sha384WithRSAEncryption: `${PKCS1}.12`,
+  ecdsaWithSHA256: `${ECDSA_WITH_SHA2}.2`,
+  ecdsaWithSHA384: `${ECDSA_WITH_SHA2}.3`,
+  ecdsaWithSHA512: `${ECDSA_WITH_SHA2}.4`,
+  ed25519: `${ID_EDWARDS}.112`,
+  ed448: `${ID_EDWARDS}.113`,
+  sha256: `${HASH_ALGS}.1`,
+  sha384: `${HASH_ALGS}.2`,
+  sha512: `${HASH_ALGS}.3`,
+} as const;
