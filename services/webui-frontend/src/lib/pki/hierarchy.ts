@@ -13,13 +13,19 @@
  * the key identifiers; and each CA certificate of the path, when it is prepared to
  * issue the next (section 6.1.4, steps (k) to (n)), being a CA, within the path
  * length the CAs above allow, and allowed to sign certificates. Validity inside the
- * issuer's is a CA practice, not a rule of RFC 5280, and is named as one. Still not
- * the whole algorithm: no policies and no name constraints.
+ * issuer's is a CA practice, not a rule of RFC 5280, and is named as one. The issuing
+ * CA then publishes a CRL (crl.ts), and the end entity's revocation is checked from it
+ * as section 6.3.3 checks a complete CRL. Still not the whole algorithm: no policies, no
+ * name constraints, and no CRLs from the root or the intermediate.
  */
 import {
   authorityKeyId, keyIdentifier, keyUsageExt, KU, mlDsaParty, party, serial, subjectKeyId,
   type MlDsaParty, type Party, type SetName,
 } from "./build";
+import {
+  checkRevocation, CRL_CHECK, CRL_LIFETIME_MS, crlCheckName, KEY_COMPROMISE, readCrl, signedCrl, SUPERSEDED, tbsCertList,
+  type CertList, type CrlContent, type RevokedEntry,
+} from "./crl";
 import { checkRequest, makeRequest, makeRequestNow, readRequest } from "./csr";
 import { bitString, boolean, context, equalBytes, integer, octetString, oid, seq, time } from "./der";
 import { OID } from "./oids";
@@ -63,21 +69,36 @@ export const HIERARCHY_TAMPERS = [
   { id: "path-length", label: "Give the intermediate pathLenConstraint 0", tier: "issuing" },
   { id: "beyond-issuer", label: "Let the end entity outlive the issuing CA", tier: "end entity" },
   { id: "no-cert-sign", label: "Issue the issuing CA without keyCertSign", tier: "issuing" },
+  { id: "revoked", label: "Revoke the end entity on the issuing CA's CRL", tier: "end entity" },
+  { id: "stale-crl", label: "Let the CRL's nextUpdate pass", tier: "end entity" },
+  { id: "crl-other-key", label: "Sign the CRL with another key", tier: "end entity" },
+  { id: "crl-number", label: "Publish a CRL whose number does not increase", tier: "end entity" },
+  { id: "no-crl-sign", label: "Issue the issuing CA without cRLSign", tier: "end entity" },
 ] as const;
 export type HierarchyTamperId = (typeof HIERARCHY_TAMPERS)[number]["id"];
 
 /**
- * The one check each breakage must fail. The request's signature is changed in its last
- * byte, which for a composite is in the traditional part.
+ * The checks each breakage must fail, and no others: one, except a CRL signed with
+ * another key by a composite CA, which fails both halves of the composite signature. The
+ * request's signature is changed in its last byte, which for a composite is in the
+ * traditional part.
  */
-export function expectedHierarchyFailure(h: Hierarchy, id: HierarchyTamperId): string {
+export function expectedHierarchyFailure(h: Hierarchy, id: HierarchyTamperId): string[] {
   switch (id) {
     case "request-signature":
-      return h.tiers[3].party.alg.kind === "composite" ? "traditional part verifies over M'" : CHECK.requestSignature;
-    case "intermediate-not-ca": return CHECK.isCa;
-    case "path-length": return CHECK.pathLength;
-    case "beyond-issuer": return CHECK.within;
-    case "no-cert-sign": return CHECK.mayCertSign;
+      return [h.tiers[3].party.alg.kind === "composite" ? "traditional part verifies over M'" : CHECK.requestSignature];
+    case "intermediate-not-ca": return [CHECK.isCa];
+    case "path-length": return [CHECK.pathLength];
+    case "beyond-issuer": return [CHECK.within];
+    case "no-cert-sign": return [CHECK.mayCertSign];
+    case "revoked": return [CRL_CHECK.notRevoked];
+    case "stale-crl": return [CRL_CHECK.current];
+    case "crl-other-key":
+      return h.tiers[2].party.alg.kind === "composite"
+        ? [crlCheckName("ML-DSA part verifies over M'"), crlCheckName("traditional part verifies over M'")]
+        : [crlCheckName("signature verifies over the TBSCertList")];
+    case "crl-number": return [CRL_CHECK.increases];
+    case "no-crl-sign": return [CRL_CHECK.mayCrlSign];
   }
 }
 
@@ -92,10 +113,19 @@ export interface TierCert {
   cert?: Certificate;
 }
 
+/** The issuing CA's CRL as published, and the CRL number the relying party saw before it. */
+export interface PublishedCrl {
+  der: Uint8Array;
+  list: CertList;
+  lastSeen: bigint;
+}
+
 export interface Hierarchy {
   tiers: TierCert[];
   madeAt: Date;
   broken?: HierarchyTamperId;
+  /** Absent only when the issuing CA was not issued. */
+  crl?: PublishedCrl;
 }
 
 interface Clock {
@@ -114,7 +144,8 @@ function profile(tier: Tier, t?: HierarchyTamperId): { ca: boolean; pathLen?: nu
   if (tier === "end entity") return { ca: false, usages: [KU.digitalSignature] };
   const ca = !(tier === "intermediate" && t === "intermediate-not-ca");
   const pathLen = tier === "intermediate" && t === "path-length" ? 0 : PATH_LEN[tier];
-  const usages = tier === "issuing" && t === "no-cert-sign" ? [KU.cRLSign] : [KU.keyCertSign, KU.cRLSign];
+  const usages = tier === "issuing" && t === "no-cert-sign" ? [KU.cRLSign]
+    : tier === "issuing" && t === "no-crl-sign" ? [KU.keyCertSign] : [KU.keyCertSign, KU.cRLSign];
   return { ca, ...(pathLen === undefined ? {} : { pathLen }), usages };
 }
 
@@ -164,6 +195,32 @@ function withCert(entry: Omit<TierCert, "cert">): TierCert {
   return entry.der ? { ...entry, cert: readCertificate(entry.der) } : entry;
 }
 
+/**
+ * What the issuing CA puts in its CRL, after issuing the end entity: one earlier end entity
+ * revoked as superseded, so that the list is never empty; the end entity itself too, for
+ * keyCompromise, when it is to be revoked. thisUpdate is when the hierarchy was made and
+ * nextUpdate a week later, or both past for a stale CRL. The relying party last saw CRL
+ * number 1, so number 2 increases it and a repeated 1 does not.
+ */
+function crlContent(issuing: Party, tiers: TierCert[], c: Clock, t: HierarchyTamperId | undefined,
+  random: (n: number) => Uint8Array): { content: CrlContent; lastSeen: bigint } {
+  const revoked: RevokedEntry[] = [{ serial: serial(random), revocationDate: c.notBefore, reason: SUPERSEDED }];
+  const endEntity = tiers[3]?.cert;
+  if (t === "revoked" && endEntity) revoked.push({ serial: endEntity.serial, revocationDate: c.madeAt, reason: KEY_COMPROMISE });
+  const stale = t === "stale-crl";
+  return {
+    content: { algOid: issuing.alg.oid, issuerName: issuing.name, issuerKeyId: issuing.keyId,
+      thisUpdate: stale ? c.notBefore : c.madeAt, nextUpdate: stale ? c.madeAt : new Date(c.madeAt.getTime() + CRL_LIFETIME_MS),
+      number: t === "crl-number" ? 1n : 2n, revoked },
+    lastSeen: 1n,
+  };
+}
+
+function published(content: CrlContent, signature: Uint8Array, lastSeen: bigint): PublishedCrl {
+  const der = signedCrl(tbsCertList(content), content.algOid, signature);
+  return { der, list: readCrl(der), lastSeen };
+}
+
 const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 /** A hierarchy of any of the lab's 21 algorithms per tier, `algs` from the root down. */
@@ -181,7 +238,13 @@ export async function makeHierarchy(algs: readonly string[], at = new Date(), ra
     const der = tbs ? signed(tbs, parties[i - 1], await parties[i - 1].sign(tbs)) : undefined;
     tiers.push(withCert({ tier, party: parties[i], request, requestChecks, ...(der ? { der } : {}) }));
   }
-  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}) };
+  let crl: PublishedCrl | undefined;
+  if (tiers[2].cert) {
+    const { content, lastSeen } = crlContent(parties[2], tiers, c, t, random);
+    const signer = t === "crl-other-key" ? await party(algs[2], "Another key", random) : parties[2];
+    crl = published(content, await signer.sign(tbsCertList(content)), lastSeen);
+  }
+  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}), ...(crl ? { crl } : {}) };
 }
 
 /** The same for ML-DSA alone, at once: what the page shows before it can wait for anything. */
@@ -198,7 +261,13 @@ export function makeMlDsaHierarchy(sets: readonly SetName[], at = new Date(), ra
     const der = tbs ? signed(tbs, parties[i - 1], parties[i - 1].signNow(tbs)) : undefined;
     tiers.push(withCert({ tier, party: parties[i], request, requestChecks, ...(der ? { der } : {}) }));
   }
-  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}) };
+  let crl: PublishedCrl | undefined;
+  if (tiers[2].cert) {
+    const { content, lastSeen } = crlContent(parties[2], tiers, c, t, random);
+    const signer = t === "crl-other-key" ? mlDsaParty(sets[2], "Another key", random) : parties[2];
+    crl = published(content, signer.signNow(tbsCertList(content)), lastSeen);
+  }
+  return { tiers, madeAt: c.madeAt, ...(t ? { broken: t } : {}), ...(crl ? { crl } : {}) };
 }
 
 export interface TierReport {
@@ -252,6 +321,8 @@ export function checkPath(h: Hierarchy, at: Date): TierReport[] {
     if (tier === "end entity") {
       const bc = basicConstraints(cert);
       add(checks, CHECK.notCa, bc?.cA !== true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
+      // Its revocation status, section 6.1.3 (a)(3), from the issuing CA's CRL as section 6.3 uses one.
+      if (h.crl) checks.push(...checkRevocation(h.crl.list, cert, issuer, at, h.crl.lastSeen));
     } else {
       // Preparation for the next certificate, section 6.1.4: (k) a CA, (l) and (m) the path length, (n) keyCertSign.
       const bc = basicConstraints(cert);

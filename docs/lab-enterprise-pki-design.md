@@ -72,6 +72,9 @@ advice on which algorithm to choose.
 - **Break it.** A revoked end entity; a CRL past its nextUpdate; a CRL signed by another
   key; a CRL number that does not increase; a CRL from a CA without cRLSign.
 - OCSP is not in this step.
+- **In the lab since 2026-11-29** (`src/lib/pki/crl.ts`, checklist row 4.4h.7): checked by
+  OpenSSL 3.5 for ML-DSA CRLs (CI `tls-demo`) and Bouncy Castle 1.87 for ML-DSA and
+  composite ones (CI `enterprise-pki`).
 
 ## 5. An ML-KEM certificate, by CMP with an encrypted certificate
 
@@ -175,7 +178,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
 ## 8. Order of work
 
 1. `/ca` with the three tiers, requests and path validation (section 3).
-2. Revocation lists (section 4).
+2. Revocation lists (section 4). Done 2026-11-29.
 3. The ML-KEM certificate by CMP (section 5), with RFC 9935's and RFC 9936's known answers.
 4. The model of Merkle Tree Certificates (section 6).
 

@@ -7,17 +7,19 @@
  *   OPENSSL_CHAIN_DIR set, the pair the TLS demo's image made in CI is checked too.
  * - With PKI_EXPORT_DIR set, the chains /pki makes are written there as PEM, for
  *   OpenSSL 3.5 in the TLS demo's image to verify (CI job `tls-demo`), and under ca/
- *   the hierarchies /ca makes, a good one and four broken ones, with the tiers'
- *   requests: OpenSSL must accept the good one and verify its requests, refuse three of
- *   the broken ones for the reason /ca names, and accept the end entity that outlives
- *   its issuer, which RFC 5280 does not forbid.
+ *   the hierarchies /ca makes, a good one and nine broken ones, with the tiers'
+ *   requests and the issuing CA's CRL: OpenSSL must accept the good one and verify its
+ *   requests, refuse seven of the broken ones for the reason /ca names (three in the path,
+ *   four in the CRL or the revocation it gives), and accept the end entity that outlives
+ *   its issuer, which RFC 5280 does not forbid, and the CRL whose number does not
+ *   increase, which only a relying party that remembers the last number can tell.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pemBlocks, toPem } from "./der";
 import { checkChain, makeMlDsaChain, SET_NAMES } from "./build";
-import { checkPath, HIERARCHY_TAMPERS, makeMlDsaHierarchy, TIERS } from "./hierarchy";
+import { checkPath, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeMlDsaHierarchy, TIERS } from "./hierarchy";
 import { readCertificate, type Certificate } from "./x509";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -60,7 +62,7 @@ describe("the hierarchies /ca makes, for OpenSSL", () => {
   it.each(cases.map(([label, t]) => [label, t] as const))("%s: written with each tier's certificate and request", (label, t) => {
     const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], undefined, undefined, t);
     const failing = checkPath(h, new Date(h.madeAt.getTime() + 60_000)).flatMap((r) => r.checks.filter((c) => !c.ok));
-    expect(failing.length).toBe(t ? 1 : 0);
+    expect(failing.map((c) => c.name)).toEqual(t ? expectedHierarchyFailure(h, t) : []);
     if (!out) return;
     const dir = join(out, "ca");
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
@@ -69,5 +71,6 @@ describe("the hierarchies /ca makes, for OpenSSL", () => {
       writeFileSync(`${stem}.pem`, toPem("CERTIFICATE", tier.der!));
       if (tier.request) writeFileSync(`${stem}-request.pem`, toPem("CERTIFICATE REQUEST", tier.request));
     });
+    writeFileSync(join(dir, `${label}-crl.pem`), toPem("X509 CRL", h.crl!.der));
   });
 });

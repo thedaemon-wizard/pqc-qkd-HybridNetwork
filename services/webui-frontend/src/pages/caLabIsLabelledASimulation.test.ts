@@ -1,7 +1,8 @@
 /**
  * /ca says what it is before anything is shown, makes no request of its own, loads
- * no RFC vectors, renders a hierarchy whose every check passes on its first render,
- * offers each way of breaking it, and claims nothing its code does not show.
+ * no RFC vectors, renders a hierarchy and the issuing CA's CRL whose every check passes
+ * on its first render, offers each way of breaking them, and claims nothing its code does
+ * not show.
  */
 import { describe, expect, it } from "vitest";
 
@@ -38,15 +39,19 @@ describe("the banner", () => {
     expect(banner).toMatch(/are not kept, sent or used by the testbed/);
     expect(banner).toMatch(/without policies or name constraints/);
     expect(banner).toMatch(/validity inside the issuer&apos;s is a CA practice, not an RFC 5280 rule/);
-    expect(banner).toMatch(/Revocation is not shown yet/);
+    expect(banner).toMatch(/The issuing CA&apos;s CRL is checked as RFC 5280 section 6\.3\.3 checks a complete CRL/);
+    expect(banner).toMatch(/without OCSP, delta CRLs or distribution points/);
+    expect(banner).toMatch(/whether a CRL number increases on the last one seen is this page&apos;s own check/);
   });
 });
 
 describe("what it shows", () => {
   it("renders the four tiers, issued from their requests, every check passing, on the server too", () => {
     const text = shown();
-    for (const h of ["Root CA (self-signed)", "Intermediate CA", "Issuing CA", "End entity", "The path, checked from the root down",
-      "Break it"]) expect(text).toContain(h);
+    for (const h of ["Root CA (self-signed)", "Intermediate CA", "Issuing CA", "End entity", "The issuing CA's CRL",
+      "The path, checked from the root down", "Break it"]) expect(text).toContain(h);
+    expect(text).toContain("CRL: current at the time asked");
+    expect(text).toContain("last CRL number seen 1");
     expect(text).toContain("passes");
     expect(text).not.toMatch(/\bfails\b|Not issued/);
     expect(text).toContain("pathLenConstraint 1");
@@ -121,8 +126,9 @@ describe("registration", () => {
 
 describe("on a phone", () => {
   it("lets the checks table scroll in its own named box", () => {
-    // The tier cards' table is two columns of short text; the checks table sits in a named region.
-    expect(PAGE.match(/<table/g)).toHaveLength(2);
+    // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
+    // the checks table sits in a named region.
+    expect(PAGE.match(/<table/g)).toHaveLength(3);
     expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(1);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });

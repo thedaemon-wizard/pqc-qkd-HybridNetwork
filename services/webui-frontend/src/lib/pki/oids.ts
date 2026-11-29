@@ -16,6 +16,8 @@ export const OID = {
   subjectKeyIdentifier: `${ID_CE}.14`,
   keyUsage: `${ID_CE}.15`,
   basicConstraints: `${ID_CE}.19`,
+  cRLNumber: `${ID_CE}.20`,
+  reasonCode: `${ID_CE}.21`,
   authorityKeyIdentifier: `${ID_CE}.35`,
 } as const;
 

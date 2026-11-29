@@ -6,11 +6,15 @@
  *   - every request (PKCS#10, RFC 2986) is checked with PKCS10CertificationRequest.isSignatureValid,
  *     against the key it carries;
  *   - the path from the root, taken as the trust anchor, to the end entity is validated by Bouncy
- *     Castle's PKIX CertPathValidator (RFC 5280 section 6.1), revocation off, a minute after the
- *     hierarchy was made.
- * A good hierarchy, and the one whose end entity outlives its issuer (RFC 5280 does not forbid it),
- * must be valid with every request verifying. intermediate-not-ca, path-length and no-cert-sign
- * must be refused at the tier /ca names, for the reason it names. request-signature must have an
+ *     Castle's PKIX CertPathValidator (RFC 5280 section 6.1) a minute after the hierarchy was made,
+ *     with the end entity's revocation checked from the issuing CA's CRL (<case>-crl.pem) by its
+ *     PKIXRevocationChecker, CRLs only and for the end entity only.
+ * A good hierarchy, the one whose end entity outlives its issuer (RFC 5280 does not forbid it) and
+ * the one whose CRL number does not increase (only a relying party that remembers the last number
+ * can tell) must be valid with every request verifying. intermediate-not-ca, path-length,
+ * no-cert-sign, revoked, stale-crl, crl-other-key and no-crl-sign must be refused at the tier /ca
+ * names, for the reason it names (the three of the path without revocation, as Bouncy Castle would
+ * otherwise look for the root's CRL first, see PATH_BREAKAGES). request-signature must have an
  * end-entity request that does not verify, and no end entity.
  * For each sample of RFC 10073 Appendix E, its self-signed certificate must verify, s over m,
  * sWithContext over m under the appendix's context, and neither under the other's context.
@@ -28,13 +32,18 @@ import java.security.PublicKey;
 import java.security.Security;
 import java.security.Signature;
 import java.security.cert.CertPathValidator;
+import java.security.cert.CertStore;
+import java.security.cert.CollectionCertStoreParameters;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.PKIXParameters;
+import java.security.cert.PKIXRevocationChecker;
 import java.security.cert.TrustAnchor;
+import java.security.cert.X509CRL;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,10 +61,23 @@ public final class CaAgrees {
     private static final Map<String, String> REFUSED = Map.of(
         "intermediate-not-ca", "Not a CA certificate",
         "path-length", "Max path length not greater than zero",
-        "no-cert-sign", "does not permit key signing");
+        "no-cert-sign", "does not permit key signing",
+        "revoked", "Certificate revocation after",
+        // A CRL past its nextUpdate is left out by Bouncy Castle's CRL selection for the time asked, so none is found.
+        "stale-crl", "No CRLs found for issuer",
+        "crl-other-key", "Cannot verify CRL",
+        "no-crl-sign", "does not permit CRL signing");
+
+    /**
+     * The breakages of the path itself, validated without revocation: with the revocation checker set to
+     * end entities only, Bouncy Castle counts an intermediate without cA as an end entity and first looks for
+     * the root's CRL, which /ca does not publish, so its reason would be that rather than the one /ca names.
+     */
+    private static final Set<String> PATH_BREAKAGES = Set.of("intermediate-not-ca", "path-length", "no-cert-sign");
 
     private static CertificateFactory x509;
     private static int problems = 0;
+    private static int crls = 0;
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
@@ -101,7 +123,8 @@ public final class CaAgrees {
             System.exit(1);
         }
         System.out.println("Bouncy Castle " + bc.getVersionStr() + " agrees with /ca on " + hierarchies + " hierarchies: "
-            + requests + " requests verify, " + refused + " broken ones are refused for the reason /ca names; "
+            + requests + " requests verify, " + refused + " broken ones are refused for the reason /ca names, "
+            + crls + " CRLs read; "
             + "RFC 10073 Appendix E: " + samples + " samples verify");
     }
 
@@ -135,15 +158,32 @@ public final class CaAgrees {
                 c[i] = certificate(dir.resolve(stem(name, i) + ".pem"));
             }
             PKIXParameters params = new PKIXParameters(Set.of(new TrustAnchor(c[0], null)));
-            params.setRevocationEnabled(false);
             params.setDate(new Date(madeAt + 60_000));
+            CertPathValidator validator = CertPathValidator.getInstance("PKIX", "BC");
+            Path crlFile = dir.resolve(name + "-crl.pem");
+            if (Files.exists(crlFile) && !PATH_BREAKAGES.contains(broken)) {
+                X509CRL crl;
+                try (InputStream in = Files.newInputStream(crlFile)) {
+                    crl = (X509CRL) x509.generateCRL(in);
+                }
+                params.addCertStore(CertStore.getInstance("Collection", new CollectionCertStoreParameters(List.of(crl)), "BC"));
+                PKIXRevocationChecker revocation = (PKIXRevocationChecker) validator.getRevocationChecker();
+                revocation.setOptions(EnumSet.of(PKIXRevocationChecker.Option.ONLY_END_ENTITY,
+                    PKIXRevocationChecker.Option.PREFER_CRLS, PKIXRevocationChecker.Option.NO_FALLBACK));
+                params.addCertPathChecker(revocation);
+                crls++;
+            } else {
+                params.setRevocationEnabled(false);
+            }
             String verdict;
             try {
-                CertPathValidator.getInstance("PKIX", "BC").validate(x509.generateCertPath(List.of(c[3], c[2], c[1])), params);
+                validator.validate(x509.generateCertPath(List.of(c[3], c[2], c[1])), params);
                 verdict = "valid";
             } catch (CertPathValidatorException ex) {
                 int index = ex.getIndex();
-                verdict = "refused at the " + (index >= 0 && index < 3 ? TIERS[3 - index] : "index " + index) + ": " + ex.getMessage();
+                String why = ex.getMessage() + (ex.getCause() != null && ex.getCause().getMessage() != null
+                    && !ex.getCause().getMessage().equals(ex.getMessage()) ? " (" + ex.getCause().getMessage() + ")" : "");
+                verdict = "refused at the " + (index >= 0 && index < 3 ? TIERS[3 - index] : "index " + index) + ": " + why;
             }
             String reason = REFUSED.get(broken);
             if (reason == null) {

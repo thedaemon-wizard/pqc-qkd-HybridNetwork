@@ -9,6 +9,7 @@ import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, subjectKeyId, type SetName } from "../lib/pki/build";
+import { CRL_CHECK, describeCrl } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
 import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
@@ -20,8 +21,9 @@ import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/p
  * CA Lab: a three-tier CA as an organisation runs one, made and checked in the
  * browser. Each subject below the root sends its issuer a PKCS#10 request signed with
  * its own key; the issuer checks it and issues; the path is then checked as RFC 5280
- * section 6.1 processes one, one rule at a time, and five ways of breaking it each
- * fail the one check they name.
+ * section 6.1 processes one, one rule at a time. The issuing CA publishes a CRL, and the
+ * end entity's revocation is checked from it as section 6.3.3 checks a complete CRL. Ten
+ * ways of breaking the hierarchy or its CRL each fail only the checks they name.
  *
  * The page makes no request of its own (exports excepted, as on every page). The
  * banner says what it is before anything is shown. The first hierarchy is ML-DSA alone,
@@ -39,6 +41,9 @@ const TIER_LABEL: Record<Tier, string> = {
   "end entity": "End-entity algorithm",
 };
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+/** Which object a check is of: the CRL's checks carry "CRL: ", and "not revoked" is the end entity's status from it. */
+const of = (name: string) => (name.startsWith("CRL: ") ? "CRL" : name === CRL_CHECK.notRevoked ? "revocation" : "certificate");
 
 function algName(cert: Certificate, which: "signature" | "key"): string {
   try {
@@ -118,7 +123,7 @@ export default function CaLab() {
 
   function rows() {
     return reports.flatMap((r) => [...r.request.map((c) => ({ tier: r.tier, of: "request", ...c })),
-      ...r.checks.map((c) => ({ tier: r.tier, of: "certificate", ...c }))]);
+      ...r.checks.map((c) => ({ tier: r.tier, of: of(c.name), ...c }))]);
   }
 
   function json() {
@@ -132,6 +137,12 @@ export default function CaLab() {
         certificate_pem: t.der ? toPem("CERTIFICATE", t.der) : null,
         request_pem: t.request ? toPem("CERTIFICATE REQUEST", t.request) : null,
       })),
+      crl: h.crl ? {
+        issuer: nameText(h.crl.list.issuer), number: h.crl.list.number?.toString() ?? null, last_number_seen: h.crl.lastSeen.toString(),
+        this_update: h.crl.list.thisUpdate.toISOString(), next_update: h.crl.list.nextUpdate?.toISOString() ?? null,
+        revoked: h.crl.list.revoked.map((r) => ({ serial: r.serial.toString(16), date: r.revocationDate.toISOString(), reason: r.reason ?? null })),
+        crl_pem: toPem("X509 CRL", h.crl.der),
+      } : null,
       checks: reports,
     };
   }
@@ -161,7 +172,8 @@ export default function CaLab() {
         title="CA Lab (a three-tier CA with certification requests)"
         subtitle={<>A root, an intermediate CA and an issuing CA, each signing the next, and an end entity: every subject
           below the root asks its issuer with a PKCS#10 request (RFC 2986) signed with its own key, ML-DSA (RFC 9881) or
-          composite ML-DSA (RFC 10073), and the path is checked as RFC 5280 section 6.1 processes one. Composites are
+          composite ML-DSA (RFC 10073), and the path is checked as RFC 5280 section 6.1 processes one, the end entity's
+          revocation from the issuing CA's CRL as section 6.3.3 checks one. Composites are
           the default at every tier; the first hierarchy, ML-DSA alone, is shown while they are made. The design is{" "}
           <code>docs/lab-enterprise-pki-design.md</code>. <E2eStepLink route="/ca" /></>}
       />
@@ -173,7 +185,9 @@ export default function CaLab() {
         its WebCrypto and the others from fresh random seeds, and are not kept, sent or used by the testbed. The checks
         follow RFC 5280 section 6.1 for the signatures, names, key identifiers, validity, basicConstraints, path length and
         keyUsage, without policies or name constraints; validity inside the issuer&apos;s is a CA practice, not an RFC 5280
-        rule, and is named as one. Revocation is not shown yet.
+        rule, and is named as one. The issuing CA&apos;s CRL is checked as RFC 5280 section 6.3.3 checks a complete CRL,
+        without OCSP, delta CRLs or distribution points; whether a CRL number increases on the last one seen is this
+        page&apos;s own check, from section 5.2.3.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -227,11 +241,28 @@ export default function CaLab() {
           ))}
         </div>
 
+        {h.crl && (
+          <Panel title="The issuing CA's CRL" style={{ marginBottom: 12 }}>
+            <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
+              <tbody>
+                {[...describeCrl(h.crl.list), ["last CRL number seen", h.crl.lastSeen.toString()] as [string, string]].map(([k, v]) => (
+                  <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <Button variant="ghost" onClick={() => downloadText("ca-issuing-crl", "pem", toPem("X509 CRL", h.crl!.der))}>
+                Save the issuing CA&apos;s CRL as PEM
+              </Button>
+            </div>
+          </Panel>
+        )}
+
         <Panel title={h.broken ? "The path, checked from the root down, with the hierarchy broken" : "The path, checked from the root down"}
                style={{ marginBottom: 12 }}>
           {h.broken && (
             <p style={{ fontSize: 12, color: colors.warn, marginTop: 0 }}>
-              Broken: {HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}. Expected to fail: {expected}, at the {expectedTier}.
+              Broken: {HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}. Expected to fail: {expected?.join(" and ")}, at the {expectedTier}.
             </p>
           )}
           <ScrollRegion aria-label="Checks of the path">
@@ -240,7 +271,7 @@ export default function CaLab() {
               <thead><tr>{["Tier", "Of", "Check", "Result", "Detail"].map((x) => <th key={x} style={head}>{x}</th>)}</tr></thead>
               <tbody>
                 {reports.flatMap((r) => [
-                  ...r.request.map((c) => ({ of: "request", c })), ...r.checks.map((c) => ({ of: "certificate", c })),
+                  ...r.request.map((c) => ({ of: "request", c })), ...r.checks.map((c) => ({ of: of(c.name), c })),
                 ].map(({ of, c }) => (
                   <tr key={`${r.tier}/${of}/${c.name}`}>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{r.tier}</td>
@@ -259,8 +290,9 @@ export default function CaLab() {
       <Panel title="Break it" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button makes the hierarchy again, with the same algorithms and one thing wrong; the checks above then show
-          the one check that catches it, at its tier. A request whose signature does not verify is refused, and nothing is
-          issued to it.
+          the check that catches it, at its tier (both halves of a composite signature, when the CRL is signed with another
+          key). A request whose signature does not verify is refused, and nothing is issued to it. The last five break the
+          issuing CA&apos;s CRL or what it says of the end entity.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {HIERARCHY_TAMPERS.map((t) => (
@@ -275,7 +307,7 @@ export default function CaLab() {
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The code behind this page is held by its tests to every check passing for ML-DSA alone and for each of the 18
         composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
-        each way of breaking it failing only the check it names: checklist rows 4.4h.1 to 4.4h.3.
+        each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7.
       </p>
     </div>
   );
