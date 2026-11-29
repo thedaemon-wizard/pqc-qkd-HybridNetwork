@@ -176,6 +176,21 @@ over X25519MLKEM768 authenticated with ML-DSA (checklist 4.4g). The OpenSSL 3.5 
 demo now authenticates with an ML-DSA chain too, and CI checks its chain and /pki's
 against each other both ways.
 
+## An enterprise PKI lab and a Triple Ratchet lab (designs 2026-11-29)
+
+Two more browser-only pages, not built yet:
+
+- `/ca`, which takes `/pki` to three tiers of CA with PKCS #10 requests, revocation
+  lists signed with ML-DSA, an ML-KEM certificate (RFC 9935) issued by CMP with an
+  encrypted certificate (RFC 9810, RFC 9629, RFC 9936), and a model of Merkle Tree
+  Certificates (draft-ietf-plants-merkle-tree-certs-08), checked against the RFCs'
+  examples and against Bouncy Castle, OpenSSL, cfssl and pkilint built from source:
+  [`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md).
+- `/ratchet`, another party's end-to-end architecture computed and animated, Alice to
+  Bob: PQXDH, the Double Ratchet and the Sparse Post-Quantum Ratchet with the ML-KEM
+  Braid, combined as the Triple Ratchet, from Signal's public-domain specifications:
+  [`lab-triple-ratchet-design.md`](lab-triple-ratchet-design.md).
+
 ## Decision record: the word "phase" appears in three unrelated schemes
 
 Recorded because a request to delete the Phase labels if they were not needed

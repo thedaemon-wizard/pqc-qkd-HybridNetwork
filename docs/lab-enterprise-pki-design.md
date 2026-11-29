@@ -1,0 +1,221 @@
+# Design: an enterprise PKI lab
+
+**Status: written 2026-11-29, not built.** It proposes one page for the web UI, `/ca`,
+which takes the certificates of [`/pki`](lab-pki-tls-design.md) from a root and one end
+entity to the shape an organisation runs: three tiers of CA, certification requests,
+revocation lists, an encryption certificate for an ML-KEM key, and a model of Merkle Tree
+Certificates. It says what the page would compute, what each result would be checked
+against, and what it would not claim. The order of work is in section 8 and the questions
+still open are in section 9.
+
+## 1. Why
+
+`/pki` makes a self-signed root and one end entity, signed with ML-DSA (RFC 9881) or
+composite ML-DSA (RFC 10073), and checks them one rule at a time. An organisation's PKI
+differs in five ways that the site does not show:
+
+- **Tiers.** A root kept offline, an intermediate (policy) CA and an issuing CA, each
+  constrained by basicConstraints, keyUsage and pathLenConstraint (RFC 5280).
+- **Requests.** Subjects send PKCS #10 certification requests (RFC 2986), signed with the
+  key they ask a certificate for, which is how a signature key proves possession.
+- **Revocation.** CAs publish certificate revocation lists (RFC 5280 section 5); with
+  ML-DSA the list's signatureAlgorithm is the explicit ML-DSA identifier with its
+  parameters absent and an empty context (RFC 9881 section 3), and HashML-DSA is not to be
+  used in certificates that sign CRLs (RFC 9881 section 8.3).
+- **Encryption certificates.** A certificate for an ML-KEM public key is RFC 9935 (keyUsage,
+  if present, keyEncipherment alone). A KEM key cannot sign a request, so RFC 9935 leaves
+  proof of possession to the enrolment protocol.
+- **Merkle Tree Certificates.** The PLANTS working group's draft replaces the CA's
+  signature on each certificate with an inclusion proof into a signed, cosigned issuance
+  log, which keeps large post-quantum signatures out of the TLS handshake
+  (draft-ietf-plants-merkle-tree-certs-08, 2026-11-02).
+
+## 2. Rules the page follows
+
+The rules of [`lab-pki-tls-design.md`](lab-pki-tls-design.md) section 2: a simulation in
+the visitor's browser, labelled as one before anything is shown; no backend endpoint and
+no request but the page's own assets; keys made in the tab and kept nowhere; every result
+says what it was checked against (a known answer from an RFC, an independent
+implementation, or self-consistency only); long work in a Web Worker; tests hold the
+known answers, the route joins the browser gates and gets rows in
+`VERIFICATION_CHECKLIST.md`. And, as on `/pki`: no statement that anything is compliant
+with a policy or a regulation, no date by which an algorithm is to be replaced, and no
+advice on which algorithm to choose.
+
+## 3. Three tiers, requests and path validation
+
+- **The hierarchy.** A root (ML-DSA-87 or a composite of ML-DSA-87), an intermediate CA
+  with pathLenConstraint 1, an issuing CA with pathLenConstraint 0, and end entities; each
+  tier's algorithm chosen on the page from the 21 that `/pki` offers. Validity periods
+  nest (each certificate inside its issuer's).
+- **Requests.** Each subject makes its key and a PKCS #10 request signed with it: ML-DSA
+  with an empty context, as in certificates, or a composite over its message
+  representative M' (RFC 10073). The issuing CA checks the request's signature, copies
+  the requested subject and key, and adds what it decides itself (serial, validity,
+  keyUsage, basicConstraints, the key identifiers of RFC 7093).
+- **Path validation.** The checks of `/pki` along a chain of four: signature, name
+  chaining, key identifiers, validity, basicConstraints with pathLenConstraint, and the
+  key usages RFC 9881 and RFC 10073 allow, each reported per certificate. Still not the
+  whole algorithm of RFC 5280 section 6: no policies and no name constraints.
+- **Break it.** A request whose signature does not verify; an intermediate without cA; a
+  pathLenConstraint the chain exceeds; an end entity valid beyond its issuer; an issuing
+  CA without keyCertSign. Each must fail only the check that names it.
+
+## 4. Revocation lists
+
+- The issuing CA keeps a list of revoked serial numbers with dates and reason codes, and
+  publishes a v2 CRL signed with its key: thisUpdate, nextUpdate, the CRL number and
+  authority key identifier extensions.
+- The path check gains a revocation step: the end entity's serial looked up in a CRL
+  whose signature verifies with the issuing CA's key, whose issuer is that CA and which is
+  current.
+- **Break it.** A revoked end entity; a CRL past its nextUpdate; a CRL signed by another
+  key; a CRL number that does not increase; a CRL from a CA without cRLSign.
+- OCSP is not in this step.
+
+## 5. An ML-KEM certificate, by CMP with an encrypted certificate
+
+RFC 9810 (CMP, July 2025) gives a KEM key three ways to prove possession and "encourages
+use of the indirect method because it requires no extra messages to be sent" (its section
+on KEM keys). The page runs that method end to end, both parties in the tab:
+
+1. **The request.** An end entity that already holds a signature certificate from section 3
+   makes an ML-KEM key of the strength the reader picks, ML-KEM-512, -768 or -1024, and
+   sends a certification request (`cr`) of protocol version
+   cmp2021(3): a CRMF CertReqMsg (RFC 4211) whose proof of possession is POPOPrivKey with
+   subsequentMessage encrCert, the message protected with its ML-DSA key (signature-based
+   protection).
+2. **The response.** The issuing CA makes the certificate (the ML-KEM key, keyUsage
+   keyEncipherment alone, RFC 9935) and returns it only encrypted: an EnvelopedData with
+   one KEMRecipientInfo (RFC 9629), its KEK derived by HKDF-SHA256 from the ML-KEM shared
+   secret over the DER of CMSORIforKEMOtherInfo, and used with the key wrap RFC 9936
+   requires of each strength: AES-128 key wrap for ML-KEM-512, AES-256 key wrap for
+   ML-KEM-768 and ML-KEM-1024. The content is encrypted with AES-CBC of the same key size,
+   since RFC 9481 requires the key wrap and the content encryption to share one.
+3. **The confirmation.** The end entity decapsulates, derives the KEK, unwraps the
+   content-encryption key, decrypts the certificate and sends certConf with its certHash.
+   No rule names the hash for a certificate signed with ML-DSA (RFC 9481 names one for
+   Ed25519 and Ed448 only), so the page states it in the hashAlg field that RFC 9810
+   provides for this case: SHA-512.
+4. **The acknowledgement.** The CA compares the hash, and only then is the certificate
+   released (RFC 9810: the CA "MUST NOT publish the certificate until the certConf message
+   arrives").
+
+**Break it.** A certConf with a wrong hash; a key that is not the requested one
+(decapsulation gives another secret and the unwrap fails); a changed byte in the wrapped
+key or in the ciphertext; a request whose protection does not verify. Each must stop the
+exchange where RFC 9810 or RFC 9629 says.
+
+## 6. Merkle Tree Certificates (a model)
+
+Following draft-ietf-plants-merkle-tree-certs-08, labelled with its version:
+
+- The CA appends entries to an issuance log (`MTCLogEntry`, carrying a TBSCertificate with
+  the hash of the subject's public key), hashes the log as a Merkle tree (SHA-256), and
+  signs checkpoints; cosigners sign subtrees (`CosignedSubtree`), here with ML-DSA-44.
+- A certificate is X.509 with the signature algorithm `id-alg-mtcProof`, whose signature
+  value is an `MTCProof`: an inclusion proof, and for a standalone certificate the
+  cosignatures, while a landmark-relative certificate carries only the proof to a landmark
+  subtree the relying party already trusts.
+- The relying party's configuration: the CA's identifier, the log's hash, the cosigners
+  and their keys, the cosigner policy, the trusted subtrees and the revoked ranges.
+- The page shows the sizes side by side: an ML-DSA-signed chain against a
+  landmark-relative certificate, in bytes the handshake would carry.
+
+The draft's own vectors cover the tree arithmetic only (subtree hashes, inclusion,
+consistency and covering proofs, its Appendix C); there are no certificate-level vectors.
+The model is a moving target: Bouncy Castle 1.87 notes that its implementation tracks -08
+with changes incompatible with its previous release, so every value the page shows carries
+the draft's version.
+
+## 7. Checked against what
+
+| What | Known answers | Independent implementation |
+|---|---|---|
+| ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5 reads the certificates |
+| KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, taken through the page's own path for ML-KEM-512: decapsulation, the KEK, the unwrap and the decryption (its example is an AuthEnvelopedData with AES-128-GCM, where CMP uses an EnvelopedData) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths |
+| CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages and makes its own for the page to read |
+| Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 issues an ML-DSA chain and CRL for the page to check |
+| Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
+| Certificate and CRL structure | none | pkilint 0.13.4: key sizes, parameters absent, the key usages each algorithm allows |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`) |
+
+What each tool cannot do is part of the record:
+
+- pkilint does not verify post-quantum signatures (it reports them as an unsupported
+  algorithm) and has no composite support.
+- cfssl signs ML-DSA certificates and CRLs, but not composites or ML-KEM certificates,
+  and makes its CRLs through Go's deprecated `CreateCRL`, which Go documents as not
+  producing an RFC 5280 conformant v2 CRL; where its CRL differs, the page says how.
+- OpenSSL 3.5 has no composite signatures, and we found no upstream test that signs a CRL
+  with ML-DSA (its CRL signing takes the same path as its certificate signing); the CI job
+  is where that is tried.
+
+### The tools, as submodules built from source
+
+| Tool | Pin | Licence | Build |
+|---|---|---|---|
+| Bouncy Castle (bc-java) | tag `r1rv87` (2026-11-11) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies |
+| pkilint | v0.13.4 (2026-11-11) | MIT | Python 3.10 or later, installed from the submodule |
+| cfssl | v1.7.2 (2026-11-19) | BSD-2-Clause | Go 1.27 |
+
+They run in a CI job of their own, `enterprise-pki`, beside `tls-demo`, which already
+builds OpenSSL 3.5. Its time is to be measured on the first pull request; dependencies are
+cached between runs.
+
+**EJBCA Community Edition is left for a later step.** Its release r9.6.3 (2026-09-15)
+supports ML-DSA and composite signatures, but its tree carries 167 prebuilt jars (139.5 MB
+of 189 MB, two of them Keyfactor libraries without a public source), its build needs JDK
+21, Ant, WildFly 39 and a database, and it documents neither a build time nor a container
+build from source. Its composites follow the draft (version 13) whose identifiers, labels
+and message representative are those of RFC 10073, but its interface offers 15 of the 18
+combinations, and it lists ML-KEM-512 and ML-KEM-1024, not ML-KEM-768. How it joins, built
+from source in a job of its own or otherwise, is decided when that step starts.
+
+## 8. Order of work
+
+1. `/ca` with the three tiers, requests and path validation (section 3).
+2. Revocation lists (section 4).
+3. The ML-KEM certificate by CMP (section 5), with RFC 9935's and RFC 9936's known answers.
+4. The model of Merkle Tree Certificates (section 6).
+
+Each of the three ML-KEM strengths is in the tests, the all-tabs gate and the checklist
+rows of step 3, not one of them standing for the others.
+5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
+   than at the end.
+6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
+
+Each step is its own pull request, with its tests and its checklist rows.
+
+## 9. Open questions
+
+- The default algorithm of each tier. Under consideration (2026-11-29): composites at every
+  tier, the form of a migration; as long as Bouncy Castle is the only second opinion for
+  composites, other ways of checking them independently are being looked for first.
+- Whether the request in section 5 may instead be protected with a shared secret
+  (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
+  certificate.
+- Whether OCSP follows revocation lists in a later step.
+
+## 10. Licensing of the known answers
+
+As in [`lab-pki-tls-design.md`](lab-pki-tls-design.md) section 6: RFC 9935's and RFC
+9936's examples, and the tree vectors of the Internet-Draft, are Code Components under
+the IETF Trust's Legal Provisions; a copied vector keeps its document's copyright notice
+and the Revised BSD License text, only tests import it, and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) lists it.
+
+## Sources (read 2026-11-29)
+
+- RFC 5280; RFC 2986; RFC 4211; RFC 9810 (July 2025), its sections on KEM keys, on POP
+  structures and on certificate confirmation; RFC 9481; RFC 9629; RFC 9881; RFC 9935;
+  RFC 9936 (March 2026); RFC 10073: <https://www.rfc-editor.org/>.
+- draft-ietf-plants-merkle-tree-certs-08 (2026-11-02):
+  <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
+- Bouncy Castle 1.87 release notes and README (tag `r1rv87`):
+  <https://github.com/bcgit/bc-java>.
+- pkilint v0.13.4: <https://github.com/digicert/pkilint>.
+- cfssl v1.7.2: <https://github.com/cloudflare/cfssl>.
+- EJBCA CE r9.6.3 and the EJBCA 9.6 documentation (installation prerequisites, post-quantum
+  keys and signatures): <https://github.com/Keyfactor/ejbca-ce>,
+  <https://docs.keyfactor.com/ejbca/9.6/post-quantum-cryptography-keys-and-signatures>.
