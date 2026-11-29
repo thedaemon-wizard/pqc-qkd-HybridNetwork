@@ -1,4 +1,4 @@
-"""Change one byte in each of three signatures of a copy of the enterprise-pki export.
+"""Change one byte in each of four signatures of a copy of the enterprise-pki export.
 
 The checker (CaAgrees.java) is only worth its green if it can go red. On a copy
 of the enterprise-pki/ directory that src/lib/pki/enterprisePkiExport.test.ts writes, this changes:
@@ -8,10 +8,12 @@ of the enterprise-pki/ directory that src/lib/pki/enterprisePkiExport.test.ts wr
 - the last byte of the intermediate's request in the rotation-4 hierarchy, in
   the traditional half of its composite signature;
 - the first byte of the Appendix E signature s of id-MLDSA65-ECDSA-P256-SHA512,
-  in its ML-DSA half.
+  in its ML-DSA half;
+- the last byte of the issuing CA's CRL in the rotation-6 hierarchy, in the
+  traditional (RSA-PSS) half of its composite signature.
 
-The checker must then report exactly those three disagreements (CI job
-enterprise-pki). Usage: python3 -I change_three_bytes.py <copy of enterprise-pki/>
+The checker must then report exactly those four disagreements (CI job
+enterprise-pki). Usage: python3 -I change_signature_bytes.py <copy of enterprise-pki/>
 """
 
 from __future__ import annotations
@@ -38,9 +40,10 @@ def main(directory: str) -> None:
     sig = bytearray(s.read_bytes())
     sig[0] ^= 1
     s.write_bytes(sig)
+    _flip_last_byte_of_pem(d / "hierarchies" / "rotation-6-crl.pem")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: change_three_bytes.py <copy of enterprise-pki/>")
+        sys.exit("usage: change_signature_bytes.py <copy of enterprise-pki/>")
     main(sys.argv[1])

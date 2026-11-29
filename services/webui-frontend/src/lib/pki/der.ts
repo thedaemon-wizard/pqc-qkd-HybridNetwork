@@ -22,6 +22,7 @@ export const TAG = {
   OCTET_STRING: 0x04,
   NULL: 0x05,
   OID: 0x06,
+  ENUMERATED: 0x0a,
   UTF8String: 0x0c,
   PrintableString: 0x13,
   IA5String: 0x16,
@@ -125,6 +126,12 @@ export function readInteger(node: DerNode): bigint {
   return x;
 }
 
+/** An ENUMERATED, read with INTEGER's rules (X.690 section 8.4). */
+export function readEnumerated(node: DerNode): number {
+  const e = expect(node, TAG.ENUMERATED, "ENUMERATED");
+  return Number(readInteger({ ...e, tag: TAG.INTEGER }));
+}
+
 export function readOid(node: DerNode): string {
   const v = expect(node, TAG.OID, "OBJECT IDENTIFIER").value;
   if (v.length === 0) throw new DerError("empty OBJECT IDENTIFIER", -1);
@@ -206,6 +213,8 @@ export const octetString = (b: Uint8Array) => tlv(TAG.OCTET_STRING, b);
 export const bitString = (b: Uint8Array) => tlv(TAG.BIT_STRING, concat(Uint8Array.of(0), b));
 export const utf8String = (s: string) => tlv(TAG.UTF8String, new TextEncoder().encode(s));
 export const boolean = (b: boolean) => tlv(TAG.BOOLEAN, Uint8Array.of(b ? 0xff : 0x00));
+/** An ENUMERATED with a small non-negative value (a CRLReason, RFC 5280 section 5.3.1). */
+export const enumerated = (n: number) => tlv(TAG.ENUMERATED, integer(n).subarray(2));
 /** A context-specific tag [n], constructed (EXPLICIT) or primitive (IMPLICIT on a primitive type). */
 export const context = (n: number, value: Uint8Array, constructed = true) =>
   tlv(0x80 | (constructed ? 0x20 : 0) | n, value);

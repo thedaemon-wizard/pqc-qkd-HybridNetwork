@@ -83,11 +83,12 @@ describe("the hierarchy, ML-DSA alone", () => {
     const a = await makeHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("same"));
     const b = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("same"));
     expect(a.tiers.map((t) => hex(t.cert!.tbs))).toEqual(b.tiers.map((t) => hex(t.cert!.tbs)));
+    expect(hex(a.crl!.list.tbs)).toBe(hex(b.crl!.list.tbs));
   });
 
-  it.each(HIERARCHY_TAMPERS.map((t) => [t.id, t] as const))("broken by %s, fails the one check it names, at its tier", (id, t) => {
+  it.each(HIERARCHY_TAMPERS.map((t) => [t.id, t] as const))("broken by %s, fails only the check it names, at its tier", (id, t) => {
     const broken = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded(`break ${id}`), id);
-    expect(failing(broken)).toEqual([`${t.tier}: ${expectedHierarchyFailure(broken, id)}`]);
+    expect(failing(broken)).toEqual(expectedHierarchyFailure(broken, id).map((n) => `${t.tier}: ${n}`));
     if (id === "request-signature") expect(broken.tiers[3].cert).toBeUndefined();
   });
 });
@@ -105,11 +106,11 @@ describe("the hierarchy with composites", () => {
     }
   }, 180_000);
 
-  it("the page's default, a composite at every tier, passes, and each way of breaking it fails the one check it names", async () => {
+  it("the page's default, a composite at every tier, passes, and each way of breaking it fails only the checks it names", async () => {
     expect(failing(await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded("default")))).toEqual([]);
     for (const t of HIERARCHY_TAMPERS) {
       const broken = await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded(`default ${t.id}`), t.id);
-      expect(failing(broken), t.id).toEqual([`${t.tier}: ${expectedHierarchyFailure(broken, t.id)}`]);
+      expect(failing(broken), t.id).toEqual(expectedHierarchyFailure(broken, t.id).map((n) => `${t.tier}: ${n}`));
     }
   }, 60_000);
 

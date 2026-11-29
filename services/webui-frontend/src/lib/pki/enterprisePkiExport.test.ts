@@ -4,12 +4,13 @@
  *
  * With PKI_EXPORT_DIR set, this writes under enterprise-pki/ what tools/enterprise-pki/CaAgrees.java
  * reads:
- * - hierarchies/<case>-<i>-<tier>.pem and -request.pem, and cases.tsv naming each case, how
+ * - hierarchies/<case>-<i>-<tier>.pem and -request.pem, <case>-crl.pem (the issuing CA's CRL),
+ *   and cases.tsv naming each case, how
  *   it was broken (if it was), the tier /ca names for that, when it was made, and the
  *   algorithm of each tier from the root down:
- *   - ML-DSA alone (ML-DSA-87, -65, -65, -44), good and broken in each of the five ways /ca
- *     breaks a hierarchy;
- *   - the page's default, a composite at every tier, the same six ways;
+ *   - ML-DSA alone (ML-DSA-87, -65, -65, -44), good and broken in each of the ten ways /ca
+ *     breaks a hierarchy or its CRL;
+ *   - the page's default, a composite at every tier, the same eleven ways;
  *   - nine hierarchies that rotate the eighteen composites through the tiers, so that every
  *     composite signs at least one certificate and one request;
  * - appendix-e/: the 21 samples of RFC 10073 Appendix E, each a self-signed certificate with
@@ -49,7 +50,7 @@ const failing = (h: Hierarchy) => checkPath(h, LATER).flatMap((r) =>
 /** /ca's own verdict first: nothing fails a good one, and a broken one fails the one check it names. */
 function expectOwnVerdict(h: Hierarchy, t?: HierarchyTamperId) {
   const tamper = HIERARCHY_TAMPERS.find((x) => x.id === t);
-  expect(failing(h)).toEqual(tamper ? [`${tamper.tier}: ${expectedHierarchyFailure(h, tamper.id)}`] : []);
+  expect(failing(h)).toEqual(tamper ? expectedHierarchyFailure(h, tamper.id).map((n) => `${tamper.tier}: ${n}`) : []);
 }
 
 function write(label: string, h: Hierarchy, algs: readonly string[]) {
@@ -58,6 +59,7 @@ function write(label: string, h: Hierarchy, algs: readonly string[]) {
     if (tier.der) writeFileSync(`${stem}.pem`, toPem("CERTIFICATE", tier.der));
     if (tier.request) writeFileSync(`${stem}-request.pem`, toPem("CERTIFICATE REQUEST", tier.request));
   });
+  if (h.crl) writeFileSync(join(DIR, "hierarchies", `${label}-crl.pem`), toPem("X509 CRL", h.crl.der));
   const tamper = HIERARCHY_TAMPERS.find((x) => x.id === h.broken);
   appendFileSync(join(DIR, "cases.tsv"),
     [label, h.broken ?? "-", tamper ? fileTier(tamper.tier) : "-", h.madeAt.getTime(), algs.join(",")].join("\t") + "\n");

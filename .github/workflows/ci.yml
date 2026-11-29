@@ -340,6 +340,27 @@ jobs:
             n=0; for q in /pki/ca/good-*-request.pem; do openssl req -verify -noout -in "$q" 2>&1 | grep -q "verify OK" || exit 1; n=$((n+1)); done
             [ "$n" -eq 3 ] && echo "OpenSSL agrees with /ca on the good hierarchy and four broken ones; $n requests verify"'
 
+      # The issuing CA's CRL of each of those hierarchies (written beside them, ca/<case>-crl.pem),
+      # ML-DSA-65 signed: OpenSSL verifies the good CRL's signature, accepts the good end entity
+      # with -crl_check, refuses the revoked one, the CRL past its nextUpdate, the CRL signed with
+      # another key and the CRL of a CA without cRLSign for the reason /ca names, and accepts the
+      # CRL whose number does not increase, which only a relying party that remembers the last
+      # number can tell (row 4.4h.7).
+      - name: The image's OpenSSL agrees with /ca on the issuing CA's CRL
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/pki:/pki:ro" pqcqkd/pqc-tls-demo-native:ci sh -c '
+            set -u
+            c() { openssl verify -crl_check -CRLfile /pki/ca/$1-crl.pem -CAfile /pki/ca/$1-0-root.pem \
+                    -untrusted /pki/ca/$1-1-intermediate.pem -untrusted /pki/ca/$1-2-issuing.pem /pki/ca/$1-3-end-entity.pem 2>&1; }
+            openssl crl -in /pki/ca/good-crl.pem -CAfile /pki/ca/good-2-issuing.pem -noout 2>&1 | grep -q "verify OK" || { echo "the good CRL does not verify"; exit 1; }
+            c good | grep -q ": OK$" || { echo "good: $(c good)"; exit 1; }
+            c crl-number | grep -q ": OK$" || { echo "crl-number: $(c crl-number)"; exit 1; }
+            c revoked | grep -q "certificate revoked" || { echo "revoked: $(c revoked)"; exit 1; }
+            c stale-crl | grep -q "CRL has expired" || { echo "stale-crl: $(c stale-crl)"; exit 1; }
+            c crl-other-key | grep -q "CRL signature failure" || { echo "crl-other-key: $(c crl-other-key)"; exit 1; }
+            c no-crl-sign | grep -q "key usage does not include CRL signing" || { echo "no-crl-sign: $(c no-crl-sign)"; exit 1; }
+            echo "OpenSSL agrees with /ca on the CRL: the good one verifies, four broken ones are refused, the repeated number is accepted"'
+
       - name: /pki's checks pass the chain the image's OpenSSL made
         working-directory: services/webui-frontend
         run: |
@@ -389,36 +410,39 @@ jobs:
         working-directory: services/webui-frontend
         run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
 
-      # 21 hierarchies: ML-DSA alone and the page's default, each good and broken five ways, and
-      # nine that rotate the eighteen composites; 61 requests (three each, less the two broken);
-      # 8 breakages refused as /ca names them (three path refusals and the unissued end entity, twice).
+      # 31 hierarchies: ML-DSA alone and the page's default, each good and broken ten ways, and
+      # nine that rotate the eighteen composites; 91 requests (three each, less the two broken);
+      # 16 breakages refused as /ca names them (three of the path, four of the CRL and the unissued
+      # end entity, twice); 23 CRLs read (the three path breakages are validated without revocation,
+      # as tools/enterprise-pki/CaAgrees.java explains, and the unissued end entity has no path).
       - name: Bouncy Castle agrees with /ca and verifies RFC 10073's samples
         run: |
           L=submodules/bc-java
           CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
           java -cp "$CP" tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc.txt" || { cat "$RUNNER_TEMP/bc.txt"; exit 1; }
           cat "$RUNNER_TEMP/bc.txt"
-          grep -qx "Bouncy Castle 1.87 agrees with /ca on 21 hierarchies: 61 requests verify, 8 broken ones are refused for the reason /ca names; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/bc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 31 hierarchies: 91 requests verify, 16 broken ones are refused for the reason /ca names, 23 CRLs read; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/bc.txt"
 
       # The checker is worth its green only if it can go red: one byte changed in the traditional
-      # half of a composite certificate signature, one in the traditional half of a composite
-      # request signature and one in the ML-DSA half of an Appendix E signature must give exactly
-      # those three disagreements.
+      # half of a composite certificate signature, of a composite request signature and of a
+      # composite CRL signature (RSA-PSS), and one in the ML-DSA half of an Appendix E signature,
+      # must give exactly those four disagreements.
       - name: The checker refuses a changed byte in either half of a composite signature
         run: |
           L=submodules/bc-java
           CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
           cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/bc-broken"
-          python3 -I tools/enterprise-pki/change_three_bytes.py "$RUNNER_TEMP/bc-broken"
+          python3 -I tools/enterprise-pki/change_signature_bytes.py "$RUNNER_TEMP/bc-broken"
           if java -cp "$CP" tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/bc-broken" > "$RUNNER_TEMP/bc-broken.txt"; then
-            echo "the checker accepted a copy with three signatures broken"; exit 1
+            echo "the checker accepted a copy with four signatures broken"; exit 1
           fi
           sed -n '/^FAIL /p' "$RUNNER_TEMP/bc-broken.txt" > "$RUNNER_TEMP/bc-fails.txt"
           printf '%s\n' \
-            "FAIL default-good: the path is refused at the issuing: Could not validate certificate signature." \
+            "FAIL default-good: the path is refused at the issuing: Could not validate certificate signature. (certificate does not verify with supplied key)" \
             "FAIL rotation-4: the intermediate request does not verify" \
+            "FAIL rotation-6: the path is refused at the end-entity: Cannot verify CRL. (CRL does not verify with supplied public key.)" \
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-expected.txt"
-          diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the three changed bytes are refused, and nothing else"
+          diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
   go:
     name: arnika VICI adapter — vet, build, test
