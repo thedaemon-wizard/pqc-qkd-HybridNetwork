@@ -154,6 +154,23 @@ nothing built here compiles the affected code:
 `services/pqc-tls-demo/Dockerfile.oqs-provider` passes any stateful-signature
 option to CMake. Bump to 0.17.0, with `liboqs-python`, when it is tagged.
 
+**GHSA-4v62-6gqr-8xw7** (published 2026-11-25, medium, no CVE yet): SLH-DSA
+verification reads the randomizer, the first 16, 24 or 32 bytes of the
+signature, before it checks the signature's length, so a signature shorter than
+that is read past its end and an application that verifies untrusted SLH-DSA
+signatures can crash. No verification bypass is claimed. It covers every liboqs
+that vendors slhdsa-c (`src/sig/slh_dsa/slh_dsa_c/`), the pinned 0.16.0 among
+them, and is fixed in 0.17.0 (`98e0db3` on `main`). Unlike LMS, this code is
+compiled here: `OQS_ENABLE_SIG_SLH_DSA` defaults to ON, and `pqc-validator`
+runs four SLH-DSA sets in its agility matrix. The matrix verifies only a
+signature it has just made with the same set, so the signature always has its
+full length and the short read is not reached, and no endpoint takes a
+signature from the caller (`/api/interop/mlkem` takes an ML-KEM key;
+`/api/agility` takes names from an allow-list). `pqc-tls-demo` is built by
+hand (`make pqc-tls-demo-both`), has no compose service and is not deployed.
+That is a reading of the code (checked 2026-11-29), not a test; the same bump
+to 0.17.0 closes it.
+
 This pin reaches neither VPN lane: Rosenpass compiles its own liboqs 0.8.0
 (see [rosenpass](#rosenpass)), and arnika's PQC-HPKE half uses the Go standard
 library.

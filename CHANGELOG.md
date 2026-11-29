@@ -137,6 +137,17 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
   waited for was reported on 2026-10-12. SeQUeNCe v1.3.1 and ns-3.49 are noted
   as available, the transitive certifi and fqdn versions are the ones the images
   carry, and the development host is AlmaLinux 9.8 with CUDA 13.5.
+- Upstream facts brought up to date again (read 2026-11-29). Composite ML-DSA for X.509
+  is RFC 10073, published on 2026-11-06, no longer a draft in the RFC Editor queue.
+  draft-ietf-tls-mlkem's hold in that queue was lifted on 2026-10-05; it,
+  draft-ietf-ipsecme-ikev2-mlkem and draft-ietf-ipsecme-ikev2-pqc-auth are all
+  "Awaiting First editor", with no RFC number. strongSwan merged its `ml-dsa` branch
+  (#2626) into master on 2026-11-10; no release carries it yet. qkdnetsim v3.1.5 is
+  noted beside v3.1.4 in `docs/roadmap.md`.
+- The liboqs notes record GHSA-4v62-6gqr-8xw7 (2026-11-25): SLH-DSA verification reads
+  past the end of a signature shorter than its randomizer, fixed only in 0.17.0. Unlike
+  LMS the code is compiled here, in `pqc-validator`, which verifies only signatures it
+  has just made, so the short read is not reached; the bump to 0.17.0 closes it.
 - `docs/roadmap.md` no longer gives constant time as a reason for using `@noble`:
   `@noble/post-quantum` does not claim it. It records two more open items, the
   IKE_AUTH PSK derived from `ARNIKA_PSK` and the VICI writer not confirming the
