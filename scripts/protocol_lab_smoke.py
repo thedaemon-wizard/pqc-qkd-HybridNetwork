@@ -67,6 +67,7 @@ RUN_PLAY_WAIT_MS = 4000
 PART_TRIES = 3
 SETTLE_S = 0.12
 PLANT_WAIT_S = 15.0  # how long the self-check waits, at most, for what it planted
+PLANT_TRIES = 2  # a planting the self-check misses is made once more before the run gives up
 # What a cited replay must show once stepped past its end, from its source.
 REPLAYS = {
     # Peev et al. 2009, section 5.1.2: the three published routes in turn, then none.
@@ -95,6 +96,56 @@ def supply_of(text: str | None) -> tuple[str, float, int, float] | None:
 
 class CannotRun(Exception):
     """The check could not run (exit 2), as opposed to a check that failed."""
+
+
+def planted_timer_js(tag: str) -> str:
+    """A 0 ms timer that throws `<tag> planted exception` and counts, in the page, that it ran.
+
+    The count lets a miss say which side failed: a page too busy to run the timer, or a
+    timer that ran and threw while no exception event came in.
+    """
+    return ("window.__plantedTimerRan = 0;"
+            f"setTimeout(() => {{ window.__plantedTimerRan += 1; throw new Error('{tag} planted exception'); }}, 0);")
+
+
+def why_unseen(page) -> str:
+    """Whether the page has run its planted timer, and how long it takes to answer an evaluation."""
+    started = time.monotonic()
+    try:
+        ran = page.js("window.__plantedTimerRan || 0")
+    except (CannotRun, RuntimeError) as e:
+        return f"the page did not answer an evaluation: {e}"
+    took = f"the page answered an evaluation in {time.monotonic() - started:.1f} s"
+    if not ran:
+        return f"its 0 ms timer had not run; {took}"
+    return f"its 0 ms timer had run and thrown, but no exception event came in; {took}"
+
+
+def plant_and_read(page, plant, need: dict[str, str]) -> tuple[list[str], list[str], str]:
+    """Plant, then read the page until each needle of `need` is in, for up to PLANT_WAIT_S.
+
+    A planting that is missed is made once more, PLANT_TRIES in all. On 2026-11-29 a run
+    against the deployed page did not see the planted exception for 15 s while the console
+    error and the CSP violation came in, and the next run saw all three. Each needle must
+    still be seen at least once, so a detector that never reports still stops the run.
+    Returns what was read, the needles never seen, and what each missed planting said.
+    """
+    found: list[str] = []
+    notes: list[str] = []
+    missing = list(need)
+    for _ in range(PLANT_TRIES):
+        plant()
+        deadline = time.monotonic() + PLANT_WAIT_S
+        while True:
+            time.sleep(0.2)
+            found += page.problems()
+            missing = [k for k, v in need.items() if not any(v in f for f in found)]
+            if not missing or time.monotonic() > deadline:
+                break
+        if not missing:
+            break
+        notes.append(f"{', '.join(missing)} not seen in {PLANT_WAIT_S:.0f} s ({why_unseen(page)})")
+    return found, missing, "; ".join(notes)
 
 
 def literal(path: Path, pattern: str) -> str:
@@ -310,6 +361,7 @@ class Page:
 
     def __init__(self, cdp: Chrome, url: str, lit: dict[str, str], served_here: bool):
         self.cdp, self.url, self.lit, self.served_here = cdp, url, lit, served_here
+        self.plant_note = ""  # what a missed self-check planting said (plant_and_read)
         t = cdp.send("Target.createTarget", {"url": "about:blank"})
         self.s = cdp.send("Target.attachToTarget", {"targetId": t["targetId"], "flatten": True})["sessionId"]
         for m in ("Page.enable", "Runtime.enable", "Log.enable"):
@@ -373,11 +425,9 @@ class Page:
     def self_check(self) -> list[str]:
         """Plant one of each failure the checks look for; all three must be seen.
 
-        Returns what else the page reported meanwhile, for the caller to fail on.
+        Returns what else the page reported meanwhile, for the caller to fail on, and keeps
+        in `plant_note` what a missed planting said.
         """
-        self.js("setTimeout(() => { throw new Error('protocol-lab-smoke planted exception'); }, 0);"
-                "console.error('protocol-lab-smoke planted console error');"
-                "new Image().src = 'https://protocol-lab-smoke.invalid/planted.png'; 0")
         need = {"exception": "planted exception", "console error": "planted console error",
                 "CSP violation": "protocol-lab-smoke.invalid"}
         # Read until all three have come in, for up to PLANT_WAIT_S. A fixed 0.4 s
@@ -386,17 +436,15 @@ class Page:
         # gate failing (exit 1) said it could not run (exit 2). The exception comes
         # from a timer, which waits for the page's main thread: the same day a run
         # against the deployed page, on a machine busy with other work, missed it
-        # after 5 s. The loop leaves as soon as all three are in.
-        found: list[str] = []
-        deadline = time.monotonic() + PLANT_WAIT_S
-        while True:
-            time.sleep(0.2)
-            found += self.problems()
-            missing = [k for k, v in need.items() if not any(v in f for f in found)]
-            if not missing or time.monotonic() > deadline:
-                break
+        # after 5 s. The loop leaves as soon as all three are in, and a miss is
+        # planted once more (plant_and_read).
+        found, missing, self.plant_note = plant_and_read(self, lambda: self.js(
+            planted_timer_js("protocol-lab-smoke")
+            + "console.error('protocol-lab-smoke planted console error');"
+            "new Image().src = 'https://protocol-lab-smoke.invalid/planted.png'; 0"), need)
         if missing:
-            raise CannotRun(f"a planted {', '.join(missing)} was not seen, so a real one would not be")
+            raise CannotRun(f"a planted {', '.join(missing)} was not seen, so a real one would not be: "
+                            f"{self.plant_note}")
         return [f for f in found if not any(v in f for v in need.values())]
 
 
@@ -800,6 +848,8 @@ def main() -> int:
             loaded = page.problems()
             loaded += page.self_check()
             print("planted exception, console error and CSP violation: all seen")
+            if page.plant_note:
+                print(f"  planted once more after a miss: {page.plant_note}")
             rep.check(f"{PAGE} loads and renders", loaded + band_problems(page, page.call("read")))
             cfgs = configs(page)
             page.call("choose", "Published network", cfgs[0][0])
