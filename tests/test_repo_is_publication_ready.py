@@ -306,12 +306,24 @@ _CREDENTIALS = (
     ("url with inline password", re.compile(r"://[^\s/@:]+:[^\s/@]{6,}@")),
 )
 
-_IPV4 = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b")
+# An address, not four numbers inside a longer dotted run. An object identifier
+# such as id-ml-dsa-44, 2.16.840.1.101.3.4.3.17, holds four-number runs that are
+# not addresses, and every OID of the PKI lab is one. `(?<!\d\.)` and
+# `(?!\.\d)` refuse a run that goes on past four numbers on either side; a
+# hostname that embeds an address (x.<address>.sslip.io) still matches, because
+# the character before its dot is a letter. A number over 255 is not an octet
+# (`_octets`).
+_IPV4 = re.compile(r"\b(?<!\d\.)\d{1,3}(\.\d{1,3}){3}\b(?!\.\d)")
 _IPV4_PRIVATE = re.compile(
     r"^(10\.|127\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|0\.|255\.|169\.254\.)")
 _IPV6 = re.compile(r"\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b", re.I)
 # ::1 loopback, fe80 link-local, fc00::/7 ULA, 2001:db8::/32 documentation.
 _IPV6_LOCAL = re.compile(r"^(::1$|fe80:|f[cd][0-9a-f]{2}:|2001:0?db8:)", re.I)
+
+
+def _octets(dotted: str) -> bool:
+    return all(int(p) <= 255 for p in dotted.split("."))
+
 
 # A line carrying this marker is exempt from the scan above. Split so that the
 # marker's own definition does not match itself.
@@ -345,6 +357,8 @@ def test_no_demo_host_identifiers_in_tracked_files():
                 continue
             for m in _IPV4.finditer(line):
                 ip = m.group()
+                if not _octets(ip):
+                    continue
                 # Documentation and compose legitimately carry RFC 1918 and
                 # loopback addresses for the local lab topology.
                 if _IPV4_PRIVATE.match(ip) or ip.startswith("0.0.0.0"):
@@ -379,6 +393,9 @@ def test_the_host_identifier_patterns_match_what_they_promise():
     """
     assert _DEMO_FQDN.search("see https://not-a-real-host.daemons.jp/api/config")  # PUBGUARD-ALLOW
     assert _IPV4.search("connect to 203.0.113.7")  # PUBGUARD-ALLOW
+    assert _IPV4.search("dial x.203.0.113.7.sslip.io")  # PUBGUARD-ALLOW
+    assert not _IPV4.search("id-ml-dsa-44 is 2.16.840.1.101.3.4.3.17")
+    assert not _octets("2.16.840.1")
     assert _IPV6.search("at 2606:4700:4700:0000:0000:0000:0000:1111")  # PUBGUARD-ALLOW
 
     for label, pat in _CREDENTIALS:

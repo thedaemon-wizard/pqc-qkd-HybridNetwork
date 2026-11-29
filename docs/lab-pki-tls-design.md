@@ -1,6 +1,8 @@
 # Design: a PKI lab and a TLS 1.3 lab (not built)
 
-**Status: design only, written 2026-11-29. Nothing in this file is implemented.**
+**Status: written 2026-11-29. No page is built yet.** The library under the first
+step of section 7 is: `services/webui-frontend/src/lib/pki/` reads DER, ML-DSA keys and
+ML-DSA certificates and is held to RFC 9881 Appendix C (checklist rows 4.4f.1-4.4f.5).
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -180,7 +182,8 @@ RFCs' own vectors are enough for the tests. A visitor can open one from disk ins
 ## 7. Order of work
 
 1. A DER encoder and decoder for the part of X.509 the page needs, in TypeScript, tested
-   against the RFC 9881 examples. No new dependency.
+   against the RFC 9881 examples. No new dependency. **Done 2026-11-29**, with the ML-DSA
+   key and certificate checks of step 2's library (`src/lib/pki/`).
 2. `/pki` with ML-DSA alone (RFC 9881 Appendix C), then the composites (RFC 10073
    Appendices D and E), then the tamper checks and opening a file.
 3. `/tls` with X25519 (RFC 8448 section 3), then `X25519MLKEM768`, then the aborts.

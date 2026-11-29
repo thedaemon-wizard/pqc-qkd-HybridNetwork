@@ -337,6 +337,23 @@ reason.
 | Dosan et al., *Secure Medical Data Transmission Using Quantum Key Distribution and Post-Quantum Cryptography in Real-World Fiber Networks*, arXiv:2608.18869v2 (2026) | CC BY 4.0 | Table I values (rates, QBERs, coincidence rates); aerial and buried lengths; campaign lengths; the 2022 route of about 75 km; the BBM92 protocol; node names; a short quoted phrase about the keystore; the wind correlation r = 0.78; the QuantShake algorithms and its 120 s interval. One length, the 19 km buried section, is a number read from a Fig. 1(a) label; it also follows from the text (70 - 51 km, section IV.B) | Figures: none is reproduced |
 | ETSI GS QKD 004 V2.1.1 (2020-08) | ETSI copyright, all rights reserved | Function, parameter and QoS field names, types, units and the numeric status codes 0-8, in `etsi004SpecV211.json` | Any description: every one is this project's paraphrase, and the PDF is not bundled |
 
+## Code Components copied from IETF RFCs
+
+Test vectors copied from RFCs for the PKI lab library
+(`services/webui-frontend/src/lib/pki/`). The base64 of each example is copied
+unchanged; the PEM armour lines are left out, so that secret scanners, which look
+for them, do not take an RFC's published example keys for leaked ones. Each file carries its RFC's
+attribution, the IETF Trust copyright line and the full Revised BSD License text
+of the Trust Legal Provisions 5.0 (section 4.c, which section 4.e lets a Code
+Component carry in full), and only test files import it. The Trust's list of Code
+Components (version 3.0) names ASN.1 structures, which the RFC's examples are;
+that they are Code Components is this project's reading of the provisions, not
+legal advice.
+
+| File | Source | Licence | What it holds |
+|---|---|---|---|
+| `services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts` | RFC 9881 (October 2025), Appendix C | Revised BSD (IETF Trust), (c) 2025 IETF Trust and the persons identified as authors of the code | The 18 examples: ML-DSA-44, -65 and -87 private keys in the seed, expanded and both formats (C.1), public keys (C.2), self-signed certificates (C.3), and the three inconsistent ML-DSA-44 keys (C.4) |
+
 ## Submodule currency, and how it was checked
 
 Verified 2026-09-25 by querying each upstream directly with

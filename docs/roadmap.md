@@ -169,8 +169,9 @@ Two browser-only pages, `/pki` (certificates signed with ML-DSA, RFC 9881, and
 with composite ML-DSA, RFC 10073) and `/tls` (the TLS 1.3 key schedule of
 RFC 9846 with the `X25519MLKEM768` group of RFC 10024), each checked against the
 RFCs' own known answers. The design, its scope, what it would not claim and the
-order of work are in [`lab-pki-tls-design.md`](lab-pki-tls-design.md). Nothing
-of it is built yet.
+order of work are in [`lab-pki-tls-design.md`](lab-pki-tls-design.md). No page
+is built yet; the library of its first step is (`services/webui-frontend/src/lib/pki/`,
+checklist 4.4f).
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 

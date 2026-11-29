@@ -13,6 +13,18 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `services/webui-frontend/src/lib/pki/`, the first step of the PKI lab, with no page yet. It has a
+  strict DER reader and writer (`der.ts`), and ML-DSA private keys in the seed, expanded and both
+  forms of RFC 9881 section 6 (`mldsaKeys.ts`). Each key is checked: the seed must regenerate the
+  expanded key, tr must be H(pk), and t0 must be the low bits of A*s1 + s2, the last two by this
+  project's own FIPS 204 arithmetic. `x509.ts` checks ML-DSA certificates. All of it is held to the
+  18 examples of RFC 9881 Appendix C: the three bad keys of C.4 each fail exactly the check the RFC
+  says finds them. The examples are copied with their IETF Trust notice into
+  `vectors/rfc9881AppendixC.ts`, which `NOTICE` lists and only the tests import. In one of them
+  gitleaks found base64 of the shape of a Square access token; `.gitleaksignore` excuses that one
+  finding by its full fingerprint, and `tests/test_gitleaks_ignores_stay_few.py` keeps such entries
+  single, argued for and few. Checklist rows 4.4f.1-4.4f.5.
+
 - `docs/lab-pki-tls-design.md`, a design that is not built yet, for two browser-only pages:
   `/pki`, certificates signed with ML-DSA (RFC 9881) and composite ML-DSA (RFC 10073), and
   `/tls`, the TLS 1.3 key schedule (RFC 9846) with `X25519MLKEM768` (RFC 10024). It names the
@@ -104,6 +116,12 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
   as `shared_export_delete`.
 
 ### Changed
+
+- The publication guard's address pattern (`tests/test_repo_is_publication_ready.py`) no longer
+  takes four numbers inside a longer dotted run for an IPv4 address (an object identifier such as
+  id-ml-dsa-44, `2.16.840.1.101.3.4.3.17`, holds several), nor a number over 255 for an octet. An
+  address standing alone, or inside a hostname such as `x.<address>.sslip.io`, is still caught,
+  and the test's own controls say both.
 
 - `tno-qkd-key-rate` is pinned to v2.0.5 (`7266c35e`, 2026-11-18). That release fixes
   two errors in TNO's finite-key estimator that overestimated finite BB84 rates; the

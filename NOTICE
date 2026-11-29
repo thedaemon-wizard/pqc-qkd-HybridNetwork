@@ -13,6 +13,19 @@ Non-software content
       obtained from arXiv, without modification. It is not covered by the
       Apache-2.0 grant in LICENSE.
 
+Code Components copied from IETF RFCs
+-------------------------------------
+
+  * services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts
+      The examples of RFC 9881, Appendix C (private keys, public keys and
+      certificates), as test vectors: the base64 of each copied unchanged,
+      the PEM armour lines left out.
+      Copyright (c) 2025 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
