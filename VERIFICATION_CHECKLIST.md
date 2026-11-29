@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-332 rows, of which **161 are machine-checked and 171 are not**. Worth knowing
+337 rows, of which **166 are machine-checked and 171 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,7 +28,7 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 28 | **28** | 0 |
 | 2 | IPsec lane | 18 | **10** | 8 |
 | 3 | WireGuard lane | 9 | 3 | **6** |
-| 4 | Browser, every page | **214** | 84 | **130** |
+| 4 | Browser, every page | **219** | 89 | **130** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
 | 7 | Documentation | 26 | **20** | 6 |
@@ -406,6 +406,19 @@ browser pass checks what a visitor sees.
 | 4.4e.5 | **Exports** | PNG is the round's SVG, and says inside itself that the round is idealised; CSV has one row per 5 km with a rate and an intensity for each protocol and the bound; JSON carries the parameters, the reach and the rounds in the table. **Measured on the deployed build 2026-11-06** (bundle `index-lYr_fJIL.js`, matching the origin per 4.8.18): PNG 1280 x 380, CSV 81 rows, JSON with parameters, reach and rounds, GIF 640 x 190 with 40 frames, WebM 262,787 B. |
 | 4.4e.6 | **No request of its own** | During a run, `performance.getEntriesByType('resource')` gains no `/api/` entry from this page's own code. **Measured on the deployed build 2026-11-06** (bundle `index-lYr_fJIL.js`, matching the origin per 4.8.18): only the shell's `/api/config`, before and after a run; no page errors. |
 | 4.4e.7 | **Every result carries its conditions** | In "The families compared", each distance names its fibre and key-length regime, and nothing says first, record, certified, compliant or immune. Fixed in `qkdProtocolsIsLabelledAModel.test.ts`. |
+
+### 4.4f PKI lab library (`services/webui-frontend/src/lib/pki/`, no page yet)
+
+The first step of [`docs/lab-pki-tls-design.md`](docs/lab-pki-tls-design.md): DER, ML-DSA keys and
+ML-DSA certificates, held to the examples of RFC 9881 Appendix C. No route uses it yet.
+
+| # | Check | Expected |
+|---|---|---|
+| 4.4f.1 | **DER is read strictly and written minimally** | `npx vitest run src/lib/pki/der.test.ts` (in `services/webui-frontend`) -> passes. Refused: the indefinite length, a long length form for a short length, a length with a leading zero octet, data after the element, the high-tag-number form, a redundant leading octet in an INTEGER or an OID, a BOOLEAN other than 00 or FF, and a key or signature BIT STRING with unused bits. Integers, OIDs, times (UTCTime through 2049, GeneralizedTime from 2050: RFC 5280's validity rule, in section 4.1.2) and lengths round-trip, and all 18 examples of RFC 9881 Appendix C are read whole and re-encode to the same bytes. |
+| 4.4f.2 | **RFC 9881's ML-DSA keys are read in all three forms, by arithmetic of this project's own** | `npx vitest run src/lib/pki/mldsaKeys.test.ts` -> passes. For ML-DSA-44, -65 and -87 the seed, expanded and both formats of C.1 hold one key. The public key derived from s1 and s2 by this project's FIPS 204 code (ExpandA, NTT, Power2Round in `mldsaKeys.ts`, not `@noble/post-quantum`'s internals) equals the one noble derives and the one C.2 prints, and the t0 it recomputes equals the key's. |
+| 4.4f.3 | **Each bad key of RFC 9881 C.4 fails exactly the check that finds it** | `npx vitest run src/lib/pki/mldsaKeys.test.ts` -> passes, its C.4 block. Key 1 (both formats, disagreeing) fails only "seed regenerates the expanded key" (RFC 9881 section 8.2); key 2 fails only "tr is H(pk)"; key 3 fails only "t0 is the low bits of A*s1 + s2", on 1 coefficient of 1024. |
+| 4.4f.4 | **RFC 9881's certificates verify, and each tampering is caught by its own check** | `npx vitest run src/lib/pki/x509.test.ts` -> passes. The three self-signed certificates of C.3 pass every check: the inner and outer algorithm the same (RFC 5280 section 4.1.1), ML-DSA without parameters (RFC 9881 section 2), the signature's length, ML-DSA.Verify over the TBSCertificate's bytes with an empty context (section 3), validity, the subject key, and the key usages section 5 allows. One changed byte in the TBSCertificate or in the signature, another key, or a time outside the validity fails only the matching check; an outer algorithm unlike the inner one, or one with parameters, is refused; a certificate built and signed here with keyEncipherment fails only the key-usage check. |
+| 4.4f.5 | **The copied vectors carry their notice and stay out of the page** | `.venv/bin/python -m pytest tests/test_rfc_vectors_carry_their_notice.py` -> passes. Every file under `src/lib/pki/vectors/` names the RFC it was derived from, carries the IETF Trust copyright line and the Revised BSD licence text, and is listed in `NOTICE` and `docs/THIRD_PARTY_NOTICES.md`; only test files import one, so no vector reaches the page's bundle. |
 
 ### 4.5 Export and animation
 
