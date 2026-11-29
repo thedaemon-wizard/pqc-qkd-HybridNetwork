@@ -17,7 +17,10 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and nothing at all, every checkbox ticked and cleared. A control
             that is disabled when it is reached is tried again after the others
             -- Pause once Run has been pressed -- and must look disabled while it
-            is: an opacity below 1 and the not-allowed cursor (4.3.9)
+            is: an opacity below 1 and the not-allowed cursor (4.3.9). A control
+            that only a select's value enables (ENABLE_WITH: on /pki, the three
+            ways of breaking a chain that only a composite root has) is used
+            after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
             /hil, a page that animates and polls nothing: nothing the tab
             started may still run there -- no interval, animation frame, timer
@@ -89,6 +92,12 @@ WINDOW_S = 1.0      # the window measured on QUIET after leaving
 SPEED_GAP_S = 0.04
 #: Controls that disable one another as a simulation runs: that is the run state, not a busy page.
 RUN_CONTROLS = {"Run", "Pause", "Resume", "Abort", "Step", "Reset", "Inject failure"}
+#: Selects whose value enables controls that start disabled, per tab: on /pki the three ways of
+#: breaking a chain that only a composite root has. After a tab's rounds, each select named here is
+#: set to its value, the controls that enabled are used as any other, and it is set back.
+ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
+    "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"),),
+}
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 NOT_PRESSED = r"^(?:Logs|PNG|JSON|CSV|WebM \(HQ\)|GIF|Download plot as a PNG)$"
 WRITES = r"^(?:re)?start$|^stop$|\b(?:delete|remove)\b"
@@ -744,6 +753,8 @@ def check_controls(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 progressed = True
             if not progressed:
                 break
+        enabled_by = enable_the_rest(t, href, done, bad)
+        actions += sum(enabled_by.values())
         t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
         time.sleep(1.0)
         bad += [f"after its controls: {p}" for p in t.problems()]
@@ -756,11 +767,45 @@ def check_controls(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             skipped[f"of the toolbar's recording selects (set on {shared[next(iter(once))]})"] = len(once)
         if skipped:
             detail += "; left alone: " + ", ".join(f"{n} {why}" for why, n in sorted(skipped.items()))
+        for what, n in enabled_by.items():
+            detail += f"; with {what}: {n} more actions"
         if never:
             detail += f"; never enabled: {', '.join(never)}"
         rep.check(href, bad, detail)
         total += actions
     print(f"  {total} actions in all")
+
+
+def enable_the_rest(t: Tabs, href: str, done: set[str], bad: list[str]) -> dict[str, int]:
+    """Set each select ENABLE_WITH names for `href`, use the controls that enabled, and set it back.
+
+    Returns the number of actions per setting, as "<select> = <value>". A select or an option that
+    is not there is a finding: the table would otherwise stop pressing what it was written for.
+    """
+    out: dict[str, int] = {}
+    for label, value in ENABLE_WITH.get(href, ()):
+        sel = next((c for c in t.call("controls") if c["kind"] == "select" and c["label"] == label), None)
+        if sel is None:
+            bad.append(f"{label!r}, which enables the rest of this tab's controls, is not on the page")
+            continue
+        if t.call("choose", sel["key"], value) != "ok":
+            bad.append(f"{label!r} has no option {value!r}")
+            continue
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+        bad += [f"{label!r} set to {value!r}: {p}" for p in t.problems()]
+        n = 0
+        for key in [c["key"] for c in t.call("controls")]:
+            c = None if key in done else t.call("control", key)
+            if not c or c["skip"] or c["disabled"] or c["kind"] == "select":
+                continue
+            k, found = exercise(t, href, c)
+            done.add(c["key"])
+            n += k
+            bad += [f"with {label!r} = {value!r}, {f}" for f in found]
+        out[f"{label} = {value}"] = n
+        t.call("choose", sel["key"], sel["value"])
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    return out
 
 
 # --- leave (4.3.10) -----------------------------------------------------------------------------------

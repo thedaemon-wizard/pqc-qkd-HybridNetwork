@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 
 import PkiLab from "./PkiLab";
 
@@ -17,7 +18,7 @@ const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("PkiLab.tsx");
 const LIB = ["der.ts", "mldsaKeys.ts", "composite.ts", "traditional.ts", "x509.ts", "build.ts", "oids.ts"].map((f) => read(`../lib/pki/${f}`));
 const APP = read("../App.tsx");
-const markup = () => renderToStaticMarkup(createElement(PkiLab));
+const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PkiLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ")
   .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 

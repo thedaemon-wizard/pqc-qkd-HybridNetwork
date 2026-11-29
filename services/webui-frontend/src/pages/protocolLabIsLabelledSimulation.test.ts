@@ -80,7 +80,7 @@ describe("the subtitle", () => {
     const subtitle = PAGE.slice(start, PAGE.indexOf("</>}", start)).replace(/\s+/g, " ");
     const named = subtitle.match(/running stack on ([^,.]*)/);
     expect(named, subtitle).not.toBeNull();
-    const routes = [...named![1].matchAll(/<code>(\/[\w-]*)<\/code>/g)].map((m) => m[1]);
+    const routes = [...named![1].matchAll(/<Link to="(\/[\w-]*)">|<code>(\/[\w-]*)<\/code>/g)].map((m) => m[1] ?? m[2]);
     const live = LIVE_STATE_PAGES.map((f) => APP.match(new RegExp(`<Route path="(/[\\w-]*)" element=\\{<${f} />\\}`))?.[1]);
     expect(live).not.toContain(undefined);
     expect(routes.length).toBeGreaterThan(0);
