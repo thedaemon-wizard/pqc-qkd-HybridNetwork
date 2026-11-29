@@ -15,9 +15,10 @@ import PkiLab from "./PkiLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("PkiLab.tsx");
-const LIB = ["der.ts", "mldsaKeys.ts", "x509.ts", "build.ts", "oids.ts"].map((f) => read(`../lib/pki/${f}`));
+const LIB = ["der.ts", "mldsaKeys.ts", "composite.ts", "traditional.ts", "x509.ts", "build.ts", "oids.ts"].map((f) => read(`../lib/pki/${f}`));
 const APP = read("../App.tsx");
-const shown = () => renderToStaticMarkup(createElement(PkiLab)).replace(/<[^>]+>/g, " ")
+const markup = () => renderToStaticMarkup(createElement(PkiLab));
+const shown = () => markup().replace(/<[^>]+>/g, " ")
   .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the banner", () => {
@@ -33,7 +34,7 @@ describe("the banner", () => {
   });
 
   it("says the keys are made here, kept nowhere, and used by nothing in the testbed", () => {
-    expect(banner).toMatch(/made in your browser from fresh random seeds, and are not kept, sent or used by the testbed/);
+    expect(banner).toMatch(/made in your browser, RSA keys by its WebCrypto and the others from fresh random seeds, and are not kept, sent or used by the testbed/);
     expect(banner).toMatch(/its VPN lanes authenticate with pre-shared keys/);
   });
 
@@ -56,9 +57,41 @@ describe("what it shows", () => {
   });
 
   it("offers each way of breaking it that build.ts tests, and a way back", () => {
-    const build = LIB[3];
+    const build = read("../lib/pki/build.ts");
     for (const m of build.matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)"/g)) expect(shown()).toContain(m[2]);
     expect(PAGE).toMatch(/Put it back/);
+  });
+});
+
+describe("the algorithms", () => {
+  it("offers, for the root and for the end entity, ML-DSA alone and each of RFC 10073's 18 composites, in two groups", () => {
+    const html = markup();
+    for (const label of ["Root algorithm", "End-entity algorithm"]) {
+      const at = html.indexOf(`aria-label="${label}"`);
+      const select = html.slice(at, html.indexOf("</select>", at));
+      expect(select.match(/<optgroup/g)).toHaveLength(2);
+      expect(select).toContain('label="ML-DSA alone (RFC 9881)"');
+      expect(select).toContain('label="Composite ML-DSA (RFC 10073)"');
+      expect(select.match(/<option /g)).toHaveLength(21);
+      expect(select).toContain('value="id-MLDSA87-ECDSA-P521-SHA512"');
+    }
+  });
+
+  it("makes a new chain when one is chosen, and starts with ML-DSA alone, made before the first render", () => {
+    expect(PAGE).toMatch(/onChange=\{\(e\) => choose\(which, e\.target\.value\)\}/);
+    expect(PAGE).toMatch(/useState<Chain>\(\(\) => makeMlDsaChain\(FIRST\.root, FIRST\.leaf\)\)/);
+  });
+
+  it("keeps the three ways only a composite has disabled on an ML-DSA root", () => {
+    const html = markup();
+    for (const label of ["Change one byte of its traditional signature", "Strip it to its ML-DSA part and check it as plain ML-DSA",
+      "Strip it to its traditional part and check it as a plain signature"]) {
+      expect(html).toMatch(new RegExp(`<button disabled=""[^>]*>${label}</button>`));
+    }
+  });
+
+  it("reports on the console a chain it has just made that fails its own checks", () => {
+    expect(PAGE).toMatch(/if \(failing\.length\) console\.error\(`PKI Lab: a chain it has just made fails its own checks/);
   });
 });
 

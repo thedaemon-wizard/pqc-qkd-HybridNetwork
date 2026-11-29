@@ -2,8 +2,9 @@
 
 **Status: written 2026-11-29.** Built the same day: the library of the first step of
 section 7 (`services/webui-frontend/src/lib/pki/`, held to RFC 9881 Appendix C, checklist
-rows 4.4f.1-4.4f.5) and `/pki` with ML-DSA alone (rows 4.4f.6-4.4f.8). Composite ML-DSA
-and `/tls` are not built yet.
+rows 4.4f.1-4.4f.5), `/pki` with ML-DSA alone (rows 4.4f.6-4.4f.8), and then with the
+composites, held to RFC 10073 Appendices D and E (rows 4.4f.9-4.4f.11). `/tls` is not
+built yet.
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -66,7 +67,12 @@ and RSA-PSS).
    must be rejected, and the page names the check that rejected it. The last case is
    the non-separability RFC 10073 section 9 describes: the traditional component signs
    a message representative that carries the composite's prefix and label, so it does
-   not verify as a plain traditional signature over the certificate.
+   not verify as a plain traditional signature over the certificate. As built, the page
+   also presents the ML-DSA part alone (section 9.2.3: it was made with the Label as its
+   context), and breaks either kind of chain the ways it breaks an ML-DSA one: a changed
+   TBSCertificate, another root's key, a day after expiry, a swapped outer algorithm
+   (for a composite, another composite with the same ML-DSA set, whose Label differs),
+   and keyEncipherment.
 5. **Opens a certificate file from the visitor's disk** (DER or PEM) and runs the same
    checks on it, in the tab.
 
@@ -101,7 +107,8 @@ The traditional components come from `@noble/curves` (ECDSA over P-256, P-384, P
 brainpoolP256r1 and brainpoolP384r1; Ed25519 and Ed448) and from WebCrypto (RSA-2048,
 -3072 and -4096 with PKCS #1 v1.5 or PSS). Between them they cover the traditional
 parts of all 18 algorithms of RFC 10073 section 6; each is confirmed against its
-Appendix E vector when it is built. Composite ML-KEM
+Appendix E vector (checklist row 4.4f.9). RSA is verified by the library's own RFC 8017
+arithmetic, which is synchronous, and signed and made through WebCrypto, which is not. Composite ML-KEM
 (draft-ietf-lamps-pq-composite-kem, in the RFC Editor queue on 2026-11-29) waits for
 its RFC.
 
@@ -186,9 +193,8 @@ RFCs' own vectors are enough for the tests. A visitor can open one from disk ins
    against the RFC 9881 examples. No new dependency. **Done 2026-11-29**, with the ML-DSA
    key and certificate checks of step 2's library (`src/lib/pki/`).
 2. `/pki` with ML-DSA alone (RFC 9881 Appendix C), then the composites (RFC 10073
-   Appendices D and E), then the tamper checks and opening a file. **The page with
-   ML-DSA alone, its tamper checks and opening a file are done (2026-11-29)**; the
-   composites are next.
+   Appendices D and E), then the tamper checks and opening a file. **Done (2026-11-29)**:
+   first ML-DSA alone with its tamper checks and opening a file, then the composites.
 3. `/tls` with X25519 (RFC 8448 section 3), then `X25519MLKEM768`, then the aborts.
 4. The browser gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the
    changelog.
@@ -198,10 +204,11 @@ Each step is its own pull request, with its tests.
 ## 8. Open questions
 
 - Copy the RFC vectors into the repository with their notices (section 6), or fetch them
-  when the tests run?
+  when the tests run? **Copied** (RFC 9881's and RFC 10073's, each with its notice).
 - Make `@noble/curves` a direct dependency, pinned to the 2.4.0 already installed
-  through `@noble/post-quantum`?
+  through `@noble/post-quantum`? **Done**, pinned to 2.4.0.
 - How long RSA-4096 key generation takes in a tab (to be measured), and whether the page
-  offers it or starts from a key it makes once.
+  offers it or starts from a key it makes once. **The page offers it**, and makes a new
+  key each time; the time is measured in checklist row 4.4f.11.
 - Whether an interoperability check against OpenSSL 3.5 for the hybrid schedule is
   feasible (section 4.2).

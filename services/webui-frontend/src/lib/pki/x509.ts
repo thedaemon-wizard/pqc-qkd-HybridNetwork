@@ -1,11 +1,12 @@
 /**
  * X.509 certificates (RFC 5280) and their ML-DSA signatures (RFC 9881).
  *
- * `readCertificate` takes a certificate apart without judging it; `checkMlDsaCertificate`
+ * `readCertificate` takes a certificate apart without judging it; `checkCertificate`
  * then runs one named check at a time, so a page can show which one a certificate
  * fails. The signature is verified over the TBSCertificate's bytes exactly as they
- * arrived (`der.ts` keeps them), with ML-DSA's context string left empty, as RFC 9881
- * section 3 requires.
+ * arrived (`der.ts` keeps them): with ML-DSA alone, its context string left empty as
+ * RFC 9881 section 3 requires; with a composite of RFC 10073, over its message
+ * representative M', each half reported on its own.
  *
  * This is not RFC 5280 path validation (section 6): names are compared byte for
  * byte, and there is no revocation, no policy and no name constraint processing.
@@ -13,8 +14,10 @@
 import {
   decode, equalBytes, expect, readBitStringBytes, readBoolean, readInteger, readOid, readTime, TAG, type DerNode,
 } from "./der";
+import { COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
 import { ML_DSA, readMlDsaAlgorithm, type MlDsaSet } from "./mldsaKeys";
 import { OID } from "./oids";
+import { isTraditionalSignatureOid, readTraditionalAlgorithm, traditionalName } from "./traditional";
 
 export interface Extension {
   oid: string;
@@ -126,20 +129,46 @@ export interface CertCheck {
   detail: string;
 }
 
-/** RFC 9881 section 5: the only key usages an ML-DSA subject key may carry. */
-const ML_DSA_USAGES = new Set(["digitalSignature", "nonRepudiation", "keyCertSign", "cRLSign"]);
-
 /**
- * The checks of one certificate signed with ML-DSA, verified with `issuerPublicKey`
- * (its own key for a self-signed certificate), at time `at`.
+ * The key usages a signing-only subject key may carry: RFC 9881 section 5 for ML-DSA
+ * and RFC 10073 section 5.2 for the composites say the same, at least one of these
+ * and none of the others.
  */
-export function checkMlDsaCertificate(cert: Certificate, issuerPublicKey: Uint8Array, at: Date): CertCheck[] {
+const SIGNING_USAGES = new Set(["digitalSignature", "nonRepudiation", "keyCertSign", "cRLSign"]);
+
+function usageCheck(cert: Certificate, name: string, rfc: string): CertCheck {
+  const usages = keyUsage(cert);
+  if (usages === undefined) return { name, ok: true, detail: "no keyUsage extension" };
+  const extra = usages.filter((u) => !SIGNING_USAGES.has(u));
+  if (extra.length) return { name, ok: false, detail: `keyUsage includes ${extra.join(", ")}, which ${rfc} does not allow` };
+  if (!usages.length) return { name, ok: false, detail: `keyUsage has no bit set; ${rfc} asks for at least one signing usage` };
+  return { name, ok: true, detail: `keyUsage: ${usages.join(", ")}` };
+}
+
+function oidOf(algorithm: DerNode): string | undefined {
+  try {
+    return readOid(algorithm.children[0]);
+  } catch {
+    return undefined;
+  }
+}
+
+function sameAlgorithm(cert: Certificate): CertCheck {
+  const same = equalBytes(cert.innerAlgorithm.raw, cert.outerAlgorithm.raw);
+  return { name: "signature algorithm is the same inside and outside", ok: same,
+    detail: same ? "TBSCertificate.signature equals signatureAlgorithm (RFC 5280 section 4.1.1)"
+      : "TBSCertificate.signature and signatureAlgorithm differ: RFC 5280 section 4.1.1 says they MUST be the same" };
+}
+
+function validity(cert: Certificate, at: Date): CertCheck {
+  return { name: "valid at the time asked", ok: cert.notBefore <= at && at <= cert.notAfter,
+    detail: `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}; asked ${at.toISOString()}` };
+}
+
+/** ML-DSA alone (RFC 9881): the algorithm, the signature's length, and ML-DSA.Verify over the TBSCertificate. */
+function mlDsaSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertCheck[] {
   const checks: CertCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
-  const same = equalBytes(cert.innerAlgorithm.raw, cert.outerAlgorithm.raw);
-  add("signature algorithm is the same inside and outside", same,
-    same ? "TBSCertificate.signature equals signatureAlgorithm (RFC 5280 section 4.1.1)"
-      : "TBSCertificate.signature and signatureAlgorithm differ: RFC 5280 section 4.1.1 says they MUST be the same");
   let set: MlDsaSet | undefined;
   try {
     set = readMlDsaAlgorithm(cert.outerAlgorithm);
@@ -147,42 +176,118 @@ export function checkMlDsaCertificate(cert: Certificate, issuerPublicKey: Uint8A
   } catch (e) {
     add("signature algorithm is ML-DSA, without parameters", false, (e as Error).message);
   }
-  if (set) {
-    const lengthOk = cert.signature.length === set.sigBytes;
-    add("signature has its parameter set's length", lengthOk,
-      `${cert.signature.length} bytes; ${set.name} signatures are ${set.sigBytes} (FIPS 204 Table 2)`);
-    let verified = false;
-    try {
-      verified = lengthOk && set.impl.verify(cert.signature, cert.tbs, issuerPublicKey);
-    } catch {
-      verified = false;
-    }
-    add("signature verifies over the TBSCertificate", verified,
-      verified ? `ML-DSA.Verify with the issuer's ${issuerPublicKey.length}-byte key and an empty context`
-        : "ML-DSA.Verify fails with the issuer's key over the TBSCertificate's bytes");
+  if (!set) return checks;
+  const lengthOk = cert.signature.length === set.sigBytes;
+  add("signature has its parameter set's length", lengthOk,
+    `${cert.signature.length} bytes; ${set.name} signatures are ${set.sigBytes} (FIPS 204 Table 2)`);
+  let verified = false;
+  try {
+    verified = lengthOk && set.impl.verify(cert.signature, cert.tbs, issuerPublicKey);
+  } catch {
+    verified = false;
   }
-  const inDate = cert.notBefore <= at && at <= cert.notAfter;
-  add("valid at the time asked", inDate,
-    `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}; asked ${at.toISOString()}`);
-  const subjectSet = ML_DSA[cert.spkiOid];
-  if (subjectSet) {
-    let algOk = true;
-    let algDetail = `${subjectSet.name} subject key of ${cert.publicKey.length} bytes`;
-    try {
-      readMlDsaAlgorithm(cert.spkiAlgorithm);
-    } catch (e) {
-      algOk = false;
-      algDetail = (e as Error).message;
-    }
-    const sizeOk = cert.publicKey.length === subjectSet.pkBytes;
-    add("subject key is a well-formed ML-DSA key", algOk && sizeOk,
-      sizeOk ? algDetail : `${cert.publicKey.length} bytes; ${subjectSet.name} public keys are ${subjectSet.pkBytes}`);
-    const usages = keyUsage(cert);
-    const extra = (usages ?? []).filter((u) => !ML_DSA_USAGES.has(u));
-    add("key usage allowed for an ML-DSA key", extra.length === 0,
-      usages === undefined ? "no keyUsage extension"
-        : extra.length === 0 ? `keyUsage: ${usages.join(", ")}`
-          : `keyUsage includes ${extra.join(", ")}, which RFC 9881 section 5 does not allow for ML-DSA`);
-  }
+  add("signature verifies over the TBSCertificate", verified,
+    verified ? `ML-DSA.Verify with the issuer's ${issuerPublicKey.length}-byte key and an empty context`
+      : "ML-DSA.Verify fails with the issuer's key over the TBSCertificate's bytes");
   return checks;
+}
+
+/**
+ * A plain RSA, ECDSA or EdDSA signature, as a composite's traditional part would be
+ * presented alone: the algorithm (an ECDSA one with its curve from `issuerTrad`) and
+ * its verification over the TBSCertificate.
+ */
+function traditionalSignature(cert: Certificate, issuerPublicKey: Uint8Array, issuerTrad?: Trad): CertCheck[] {
+  const name = "signature algorithm is a traditional one this page checks";
+  let sig;
+  try {
+    sig = readTraditionalAlgorithm(cert.outerAlgorithm, issuerTrad);
+  } catch (e) {
+    return [{ name, ok: false, detail: (e as Error).message }];
+  }
+  const ok = verifyTraditional(sig, issuerPublicKey, cert.tbs, cert.signature);
+  return [
+    { name, ok: true, detail: `${traditionalName(sig)}, its parameters as its RFC has them` },
+    { name: "signature verifies over the TBSCertificate", ok,
+      detail: ok ? `${traditionalName(sig)} with the issuer's ${issuerPublicKey.length}-byte key`
+        : `${traditionalName(sig)} fails with the issuer's key over the TBSCertificate's bytes` },
+  ];
+}
+
+/** Composite ML-DSA (RFC 10073): the algorithm, the split, and each half over M', reported apart. */
+function compositeSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertCheck[] {
+  const checks: CertCheck[] = [];
+  const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
+  const o = oidOf(cert.outerAlgorithm);
+  const alg = o ? COMPOSITE_BY_OID[o] : undefined;
+  if (!alg || cert.outerAlgorithm.children.length !== 1) {
+    add("signature algorithm is composite ML-DSA, without parameters", false, alg
+      ? `${alg.name}: the AlgorithmIdentifier has parameters, which RFC 10073 section 5.3 defines as absent`
+      : `${o ?? "an unreadable identifier"} is not one of the composites of RFC 10073 section 6`);
+    return checks;
+  }
+  add("signature algorithm is composite ML-DSA, without parameters", true, `${alg.name} (${alg.oid}), parameters absent`);
+  const v = verifyComposite(alg, issuerPublicKey, cert.tbs, cert.signature);
+  add("signature splits into its ML-DSA and traditional parts", v.splits,
+    v.splits ? `${alg.mldsa.sigBytes} bytes of ${alg.mldsa.name}, then ${cert.signature.length - alg.mldsa.sigBytes} of ${traditionalName(alg.trad)}`
+      : `${cert.signature.length} bytes cannot hold a ${alg.mldsa.name} signature and a traditional one`);
+  add("ML-DSA part verifies over M'", v.mldsa,
+    v.mldsa ? `${alg.mldsa.name} over M' = Prefix || Label || len(ctx) || ctx || ${alg.ph}(TBSCertificate), with ctx = Label`
+      : `${alg.mldsa.name} fails over M' with the issuer's key`);
+  add("traditional part verifies over M'", v.traditional,
+    v.traditional ? `${traditionalName(alg.trad)} over the same M'` : `${traditionalName(alg.trad)} fails over M' with the issuer's key`);
+  return checks;
+}
+
+/** The subject's ML-DSA key (RFC 9881): its algorithm and size, and the key usages it may carry. */
+function mlDsaSubject(cert: Certificate, set: MlDsaSet): CertCheck[] {
+  let algOk = true;
+  let algDetail = `${set.name} subject key of ${cert.publicKey.length} bytes`;
+  try {
+    readMlDsaAlgorithm(cert.spkiAlgorithm);
+  } catch (e) {
+    algOk = false;
+    algDetail = (e as Error).message;
+  }
+  const sizeOk = cert.publicKey.length === set.pkBytes;
+  return [
+    { name: "subject key is a well-formed ML-DSA key", ok: algOk && sizeOk,
+      detail: sizeOk ? algDetail : `${cert.publicKey.length} bytes; ${set.name} public keys are ${set.pkBytes}` },
+    usageCheck(cert, "key usage allowed for an ML-DSA key", "RFC 9881 section 5"),
+  ];
+}
+
+/** The subject's composite key (RFC 10073): no parameters, its two parts, and the key usages it may carry. */
+function compositeSubject(cert: Certificate, alg: CompositeAlg): CertCheck[] {
+  const params = cert.spkiAlgorithm.children.length === 1;
+  const splits = cert.publicKey.length > alg.mldsa.pkBytes;
+  return [
+    { name: "subject key splits into its ML-DSA and traditional parts", ok: splits && params,
+      detail: !params ? `${alg.name}: the AlgorithmIdentifier has parameters, which RFC 10073 section 5.3 defines as absent`
+        : splits ? `${alg.mldsa.pkBytes} bytes of ${alg.mldsa.name}, then ${cert.publicKey.length - alg.mldsa.pkBytes} of ${traditionalName(alg.trad)}`
+          : `${cert.publicKey.length} bytes cannot hold a ${alg.mldsa.name} key and a traditional one` },
+    usageCheck(cert, "key usage allowed for a composite ML-DSA key", "RFC 10073 section 5.2"),
+  ];
+}
+
+/**
+ * The checks of one certificate, verified with `issuerPublicKey` (its own key for a
+ * self-signed certificate), at time `at`. The signature is checked as its
+ * signatureAlgorithm names it: ML-DSA alone, a composite, or a plain traditional
+ * algorithm, whose ECDSA curve `issuerTrad` gives; the subject key as its
+ * SubjectPublicKeyInfo names it. A subject key of any other kind gets no key checks.
+ */
+export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array, at: Date, issuerTrad?: Trad): CertCheck[] {
+  const outer = oidOf(cert.outerAlgorithm);
+  const subjectComposite = COMPOSITE_BY_OID[cert.spkiOid];
+  const subjectMlDsa = ML_DSA[cert.spkiOid];
+  const signature = outer && COMPOSITE_BY_OID[outer] ? compositeSignature(cert, issuerPublicKey)
+    : outer && isTraditionalSignatureOid(outer) ? traditionalSignature(cert, issuerPublicKey, issuerTrad)
+      : mlDsaSignature(cert, issuerPublicKey);
+  return [
+    sameAlgorithm(cert),
+    ...signature,
+    validity(cert, at),
+    ...(subjectComposite ? compositeSubject(cert, subjectComposite) : subjectMlDsa ? mlDsaSubject(cert, subjectMlDsa) : []),
+  ];
 }
