@@ -27,7 +27,7 @@ export function setByName(name: SetName): MlDsaSet {
   return Object.values(ML_DSA).find((s) => s.name === name)!;
 }
 
-/** keyUsage named bits (RFC 5280 section 4.2.1.3). */
+/** keyUsage named bits (the keyUsage extension of RFC 5280 section 4.2.1). */
 const KU = { digitalSignature: 0, keyEncipherment: 2, keyCertSign: 5, cRLSign: 6 } as const;
 const DAY_MS = 86_400_000;
 
@@ -73,7 +73,7 @@ function keyUsageExt(bits: number[]): Uint8Array {
 
 function serial(random: (n: number) => Uint8Array): bigint {
   const b = random(16);
-  b[0] = (b[0] & 0x7f) | 0x01; // positive and non-zero (RFC 5280 section 4.1.2.2)
+  b[0] = (b[0] & 0x7f) | 0x01; // positive and non-zero, as RFC 5280 section 4.1.2 asks of serialNumber
   return BigInt(`0x${hex(b)}`);
 }
 
