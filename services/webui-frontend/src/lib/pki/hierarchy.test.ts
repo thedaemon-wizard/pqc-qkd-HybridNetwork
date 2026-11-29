@@ -9,7 +9,8 @@ import { ALGORITHMS, mlDsaParty, party } from "./build";
 import { checkRequest, makeRequest, makeRequestNow, readRequest } from "./csr";
 import { decode, hex } from "./der";
 import {
-  checkPath, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, PATH_LEN, TIERS, VALIDITY_DAYS,
+  checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, PATH_LEN, TIERS,
+  VALIDITY_DAYS,
   type Hierarchy,
 } from "./hierarchy";
 import { basicConstraints, keyUsage, nameText } from "./x509";
@@ -101,6 +102,14 @@ describe("the hierarchy with composites", () => {
       expect(failing(h), algs.join(" / ")).toEqual([]);
     }
   }, 180_000);
+
+  it("the page's default, a composite at every tier, passes, and each way of breaking it fails the one check it names", async () => {
+    expect(failing(await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded("default")))).toEqual([]);
+    for (const t of HIERARCHY_TAMPERS) {
+      const broken = await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded(`default ${t.id}`), t.id);
+      expect(failing(broken), t.id).toEqual([`${t.tier}: ${expectedHierarchyFailure(broken, t.id)}`]);
+    }
+  }, 60_000);
 
   it("broken in its request, a composite end entity fails the traditional half and is not issued", async () => {
     const h = await makeHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "id-MLDSA44-ECDSA-P256-SHA256"], AT, seeded("composite break"),

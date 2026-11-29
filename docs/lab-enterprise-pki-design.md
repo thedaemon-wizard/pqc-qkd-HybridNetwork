@@ -189,9 +189,16 @@ Each step is its own pull request, with its tests and its checklist rows.
 
 ## 9. Open questions
 
-- The default algorithm of each tier. Under consideration (2026-11-29): composites at every
-  tier, the form of a migration; as long as Bouncy Castle is the only second opinion for
-  composites, other ways of checking them independently are being looked for first.
+- ~~The default algorithm of each tier.~~ **Decided (2026-11-29): a composite at every tier**,
+  ECDSA ones (ML-DSA-87 with P-384 at the root, ML-DSA-65 with P-384 and with P-256 for the
+  two CAs, ML-DSA-44 with P-256 for the end entity), which every second opinion below covers.
+  Checked against, in this order as each becomes available: Bouncy Castle 1.87 built from
+  source (all 18 composites, chains, requests and CRLs); strongSwan's composite plugin
+  (`compsigs`, on its master branch since 2026-11-26, all 18) once a release carries it;
+  certval and its tool pittv3 built from source (15 of the 18, no brainpool or Ed448, no
+  requests), once released; and the LAMPS working group's reference implementation, at a
+  fixed commit and not copied, for its strict encodings, since Bouncy Castle and certval
+  accept non-canonical ones.
 - Whether the request in section 5 may instead be protected with a shared secret
   (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
   certificate.

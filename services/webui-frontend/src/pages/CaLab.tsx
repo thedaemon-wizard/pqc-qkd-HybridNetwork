@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
@@ -11,7 +11,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, subjectKeyId, type SetName } from "../lib/pki/build";
 import { hex, readOid, toPem } from "../lib/pki/der";
 import {
-  checkPath, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
+  checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
   type Hierarchy, type HierarchyTamperId, type Tier, type TierReport,
 } from "../lib/pki/hierarchy";
 import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
@@ -31,7 +31,9 @@ import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/p
  */
 
 const NARROW_TABLE_MIN_PX = 560;
+/** Made before the first render, at once: ML-DSA alone needs no WebCrypto. */
 const FIRST: readonly SetName[] = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"];
+
 const TIER_LABEL: Record<Tier, string> = {
   root: "Root algorithm", intermediate: "Intermediate CA algorithm", issuing: "Issuing CA algorithm",
   "end entity": "End-entity algorithm",
@@ -77,6 +79,11 @@ export default function CaLab() {
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a hierarchy of ${FIRST.join(", ")}`]);
   const job = useRef(0);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
+  // The composite default, once the ML-DSA hierarchy is on screen.
+  useEffect(() => {
+    setAlgs([...COMPOSITE_DEFAULT]);
+    void remake([...COMPOSITE_DEFAULT]);
+  }, []);
   const reports: TierReport[] = useMemo(() => checkPath(h, new Date(h.madeAt.getTime() + 60_000)), [h]);
   const expected = h.broken ? expectedHierarchyFailure(h, h.broken) : null;
   const expectedTier = h.broken ? HIERARCHY_TAMPERS.find((t) => t.id === h.broken)!.tier : null;
@@ -154,7 +161,8 @@ export default function CaLab() {
         title="CA Lab (a three-tier CA with certification requests)"
         subtitle={<>A root, an intermediate CA and an issuing CA, each signing the next, and an end entity: every subject
           below the root asks its issuer with a PKCS#10 request (RFC 2986) signed with its own key, ML-DSA (RFC 9881) or
-          composite ML-DSA (RFC 10073), and the path is checked as RFC 5280 section 6.1 processes one. The design is{" "}
+          composite ML-DSA (RFC 10073), and the path is checked as RFC 5280 section 6.1 processes one. Composites are
+          the default at every tier; the first hierarchy, ML-DSA alone, is shown while they are made. The design is{" "}
           <code>docs/lab-enterprise-pki-design.md</code>. <E2eStepLink route="/ca" /></>}
       />
 
