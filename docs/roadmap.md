@@ -717,8 +717,8 @@ Kept with their dates so the roadmap does not argue for work that exists.
   implementations ran a real round-trip) and which is weak (byte lengths,
   where both are reading the same FIPS table).
 
-- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Sixteen of
-  seventeen pages carry one (`/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
+- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Seventeen of
+  eighteen pages carry one (`/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
   including `/vpn`, which exports
   the per-node PPK, ESP-counter and SPI-pairing evidence for checklist rows 2.3
   and 2.11, `/topology`, and `/keyflow`, which exports its Sankey as PNG and

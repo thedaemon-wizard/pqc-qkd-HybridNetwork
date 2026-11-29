@@ -322,6 +322,24 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP/pki:/pki:ro" pqcqkd/pqc-tls-demo-native:ci sh -c \
             'n=0; for r in /pki/*-root.pem; do openssl verify -CAfile "$r" "${r%-root.pem}-leaf.pem" || exit 1; n=$((n+1)); done; echo "$n chains verified"; [ "$n" -eq 9 ]'
 
+      # The hierarchies /ca makes (written by the step above, under ca/): OpenSSL must accept
+      # the good one and verify the three requests' self-signatures, refuse three broken ones
+      # for the reason /ca's checks name, and accept the end entity that outlives its issuing
+      # CA, which RFC 5280 does not forbid and /ca names a CA practice (row 4.4h.4).
+      - name: The image's OpenSSL agrees with /ca on its hierarchies and requests
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/pki:/pki:ro" pqcqkd/pqc-tls-demo-native:ci sh -c '
+            set -u
+            v() { openssl verify -CAfile /pki/ca/$1-0-root.pem -untrusted /pki/ca/$1-1-intermediate.pem \
+                    -untrusted /pki/ca/$1-2-issuing.pem /pki/ca/$1-3-end-entity.pem 2>&1; }
+            v good | grep -q ": OK$" || { echo "the good hierarchy: $(v good)"; exit 1; }
+            v beyond-issuer | grep -q ": OK$" || { echo "beyond-issuer: $(v beyond-issuer)"; exit 1; }
+            v intermediate-not-ca | grep -q "invalid CA certificate" || { echo "intermediate-not-ca: $(v intermediate-not-ca)"; exit 1; }
+            v path-length | grep -q "path length constraint exceeded" || { echo "path-length: $(v path-length)"; exit 1; }
+            v no-cert-sign | grep -q "key usage does not include certificate signing" || { echo "no-cert-sign: $(v no-cert-sign)"; exit 1; }
+            n=0; for q in /pki/ca/good-*-request.pem; do openssl req -verify -noout -in "$q" 2>&1 | grep -q "verify OK" || exit 1; n=$((n+1)); done
+            [ "$n" -eq 3 ] && echo "OpenSSL agrees with /ca on the good hierarchy and four broken ones; $n requests verify"'
+
       - name: /pki's checks pass the chain the image's OpenSSL made
         working-directory: services/webui-frontend
         run: |

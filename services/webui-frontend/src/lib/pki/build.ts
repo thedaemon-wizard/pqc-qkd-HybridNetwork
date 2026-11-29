@@ -56,7 +56,7 @@ export function algorithm(name: string): LabAlg {
 }
 
 /** keyUsage named bits (the keyUsage extension of RFC 5280 section 4.2.1). */
-const KU = { digitalSignature: 0, keyEncipherment: 2, keyCertSign: 5, cRLSign: 6 } as const;
+export const KU = { digitalSignature: 0, keyEncipherment: 2, keyCertSign: 5, cRLSign: 6 } as const;
 const DAY_MS = 86_400_000;
 const ROOT_CN = "Lab root (simulated)";
 const LEAF_CN = "Lab end entity (simulated)";
@@ -72,7 +72,7 @@ export interface Party {
   signNow?: (message: Uint8Array) => Uint8Array;
 }
 
-interface MlDsaParty extends Party {
+export interface MlDsaParty extends Party {
   signNow: (message: Uint8Array) => Uint8Array;
 }
 
@@ -82,7 +82,8 @@ export interface Chain {
   madeAt: Date;
 }
 
-function name(commonName: string): Uint8Array {
+/** A Name of two RDNs: the lab's organizationName, then `commonName`. */
+export function name(commonName: string): Uint8Array {
   return seq(
     set(seq(oid(OID.organizationName), utf8String("PQC-QKD Hybrid PoC lab"))),
     set(seq(oid(OID.commonName), utf8String(commonName))),
@@ -94,7 +95,7 @@ export function keyIdentifier(publicKey: Uint8Array): Uint8Array {
   return sha256(publicKey).subarray(0, 20);
 }
 
-function mlDsaParty(setName: SetName, commonName: string, random: (n: number) => Uint8Array): MlDsaParty {
+export function mlDsaParty(setName: SetName, commonName: string, random: (n: number) => Uint8Array): MlDsaParty {
   const s = setByName(setName);
   const { publicKey, secretKey } = s.impl.keygen(random(32));
   const signNow = (tbs: Uint8Array) => s.impl.sign(tbs, secretKey);
@@ -102,14 +103,15 @@ function mlDsaParty(setName: SetName, commonName: string, random: (n: number) =>
     signNow, sign: async (tbs) => signNow(tbs) };
 }
 
-async function party(algName: string, commonName: string, random: (n: number) => Uint8Array): Promise<Party> {
+/** A key holder of `algName` (any of `ALGORITHMS`) named `commonName`, its keys made from `random` (RSA ones by WebCrypto). */
+export async function party(algName: string, commonName: string, random: (n: number) => Uint8Array): Promise<Party> {
   const alg = algorithm(algName);
   if (alg.kind === "ml-dsa") return mlDsaParty(alg.name, commonName, random);
   const { publicKey, priv } = await generateComposite(alg.composite, random);
   return { alg, publicKey, name: name(commonName), keyId: keyIdentifier(publicKey), sign: (tbs) => signComposite(priv, tbs) };
 }
 
-function keyUsageExt(bits: number[]): Uint8Array {
+export function keyUsageExt(bits: number[]): Uint8Array {
   const last = Math.max(...bits);
   const v = new Uint8Array(2 + (last >> 3));
   v[0] = 7 - (last & 7);
@@ -117,7 +119,7 @@ function keyUsageExt(bits: number[]): Uint8Array {
   return seq(oid(OID.keyUsage), boolean(true), octetString(tlv(TAG.BIT_STRING, v)));
 }
 
-function serial(random: (n: number) => Uint8Array): bigint {
+export function serial(random: (n: number) => Uint8Array): bigint {
   const b = random(16);
   b[0] = (b[0] & 0x7f) | 0x01; // positive and non-zero, as RFC 5280 section 4.1.2 asks of serialNumber
   return BigInt(`0x${hex(b)}`);

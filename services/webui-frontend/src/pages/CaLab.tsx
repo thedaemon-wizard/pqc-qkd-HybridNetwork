@@ -1,0 +1,274 @@
+import { useMemo, useRef, useState } from "react";
+import Button from "../components/Button";
+import E2eStepLink from "../components/E2eStepLink";
+import ExportToolbar from "../components/ExportToolbar";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import ScrollRegion from "../components/ScrollRegion";
+import { colors } from "../lib/commonStyles";
+import { downloadText } from "../lib/exporters";
+import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, subjectKeyId, type SetName } from "../lib/pki/build";
+import { hex, readOid, toPem } from "../lib/pki/der";
+import {
+  checkPath, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
+  type Hierarchy, type HierarchyTamperId, type Tier, type TierReport,
+} from "../lib/pki/hierarchy";
+import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
+
+/**
+ * CA Lab: a three-tier CA as an organisation runs one, made and checked in the
+ * browser. Each subject below the root sends its issuer a PKCS#10 request signed with
+ * its own key; the issuer checks it and issues; the path is then checked as RFC 5280
+ * section 6.1 processes one, one rule at a time, and five ways of breaking it each
+ * fail the one check they name.
+ *
+ * The page makes no request of its own (exports excepted, as on every page). The
+ * banner says what it is before anything is shown. The first hierarchy is ML-DSA alone,
+ * made before the first render; choosing an algorithm makes a new one, which for RSA
+ * waits on the browser's WebCrypto. A hierarchy the page has just made that fails any
+ * of its own checks is a fault of this page, and is reported on the console.
+ */
+
+const NARROW_TABLE_MIN_PX = 560;
+const FIRST: readonly SetName[] = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"];
+const TIER_LABEL: Record<Tier, string> = {
+  root: "Root algorithm", intermediate: "Intermediate CA algorithm", issuing: "Issuing CA algorithm",
+  "end entity": "End-entity algorithm",
+};
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+function algName(cert: Certificate, which: "signature" | "key"): string {
+  try {
+    const o = which === "key" ? cert.spkiOid : readOid(cert.outerAlgorithm.children[0]);
+    return ALGORITHM_BY_OID[o]?.name ?? o;
+  } catch {
+    return "unreadable";
+  }
+}
+
+function short(b: Uint8Array | undefined, n = 8): string {
+  return b ? (b.length > n ? `${hex(b.subarray(0, n))}… (${b.length} bytes)` : hex(b)) : "none";
+}
+
+function describe(c: Certificate): [string, string][] {
+  const bc = basicConstraints(c);
+  const serial = c.serial.toString(16);
+  return [
+    ["Subject", nameText(c.subject)],
+    ["Issuer", nameText(c.issuer)],
+    ["Serial", `0x${serial.length > 20 ? `${serial.slice(0, 20)}…` : serial}`],
+    ["Valid", `${c.notBefore.toISOString()} to ${c.notAfter.toISOString()}`],
+    ["Signed with", algName(c, "signature")],
+    ["Subject key", `${algName(c, "key")}, ${c.publicKey.length} bytes`],
+    ["basicConstraints", bc ? `cA ${bc.cA ? "TRUE" : "FALSE"}${bc.pathLen !== undefined ? `, pathLenConstraint ${bc.pathLen}` : ""}` : "none"],
+    ["keyUsage", keyUsage(c)?.join(", ") ?? "none"],
+    ["Subject key identifier", short(subjectKeyId(c))],
+    ["Authority key identifier", short(authorityKeyId(c))],
+    ["Sizes", `certificate ${c.raw.length} B, TBSCertificate ${c.tbs.length} B`],
+  ];
+}
+
+export default function CaLab() {
+  const narrow = useNarrowLayout();
+  const [algs, setAlgs] = useState<string[]>([...FIRST]);
+  const [h, setH] = useState<Hierarchy>(() => makeMlDsaHierarchy(FIRST, new Date(), random));
+  const [working, setWorking] = useState<string | null>(null);
+  const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a hierarchy of ${FIRST.join(", ")}`]);
+  const job = useRef(0);
+  const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
+  const reports: TierReport[] = useMemo(() => checkPath(h, new Date(h.madeAt.getTime() + 60_000)), [h]);
+  const expected = h.broken ? expectedHierarchyFailure(h, h.broken) : null;
+  const expectedTier = h.broken ? HIERARCHY_TAMPERS.find((t) => t.id === h.broken)!.tier : null;
+
+  /** Makes a hierarchy; a later request supersedes one still being made. */
+  async function remake(next: string[], t?: HierarchyTamperId) {
+    const n = ++job.current;
+    const what = t ? `breaking it: ${HIERARCHY_TAMPERS.find((x) => x.id === t)!.label}` : `making a hierarchy of ${next.join(", ")}`;
+    setWorking(what);
+    try {
+      const made = await makeHierarchy(next, new Date(), random, t);
+      if (n !== job.current) return;
+      setH(made);
+      note(t ? `made it again, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === t)!.label}` : `made a hierarchy of ${next.join(", ")}`);
+      if (!t) {
+        const failing = checkPath(made, new Date(made.madeAt.getTime() + 60_000))
+          .flatMap((r) => [...r.request, ...r.checks].filter((c) => !c.ok).map((c) => `${r.tier}: ${c.name}`));
+        if (failing.length) console.error(`CA Lab: a hierarchy it has just made fails its own checks: ${failing.join("; ")}`);
+      }
+    } catch (e) {
+      if (n === job.current) note(`could not make the hierarchy: ${(e as Error).message}`);
+    } finally {
+      if (n === job.current) setWorking(null);
+    }
+  }
+
+  function choose(i: number, name: string) {
+    const next = algs.map((a, k) => (k === i ? name : a));
+    setAlgs(next);
+    void remake(next);
+  }
+
+  function rows() {
+    return reports.flatMap((r) => [...r.request.map((c) => ({ tier: r.tier, of: "request", ...c })),
+      ...r.checks.map((c) => ({ tier: r.tier, of: "certificate", ...c }))]);
+  }
+
+  function json() {
+    return {
+      simulation: true, made_at: h.madeAt.toISOString(), broken: h.broken ?? null, expected_to_fail: expected,
+      tiers: h.tiers.map((t) => ({
+        tier: t.tier, algorithm: t.party.alg.name, issued: !!t.cert,
+        subject: t.cert ? nameText(t.cert.subject) : null, issuer: t.cert ? nameText(t.cert.issuer) : null,
+        serial: t.cert?.serial.toString(16) ?? null,
+        not_before: t.cert?.notBefore.toISOString() ?? null, not_after: t.cert?.notAfter.toISOString() ?? null,
+        certificate_pem: t.der ? toPem("CERTIFICATE", t.der) : null,
+        request_pem: t.request ? toPem("CERTIFICATE REQUEST", t.request) : null,
+      })),
+      checks: reports,
+    };
+  }
+
+  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
+  const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
+  const select = (i: number) => (
+    <label key={i} style={{ fontSize: 12, color: colors.textSec, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4,
+                            minWidth: 0, maxWidth: "100%" }}>{TIER_LABEL[TIERS[i]]}
+      <select aria-label={TIER_LABEL[TIERS[i]]} value={algs[i]} style={{ minWidth: 0, maxWidth: "100%" }}
+              onChange={(e) => choose(i, e.target.value)}>
+        <optgroup label="ML-DSA alone (RFC 9881)">
+          {ALGORITHMS.filter((a) => a.kind === "ml-dsa").map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
+        </optgroup>
+        <optgroup label="Composite ML-DSA (RFC 10073)">
+          {ALGORITHMS.filter((a) => a.kind === "composite").map((a) => (
+            <option key={a.name} value={a.name}>{a.name.replace(/^id-/, "")}</option>
+          ))}
+        </optgroup>
+      </select>
+    </label>
+  );
+
+  return (
+    <div>
+      <PageHeader
+        title="CA Lab (a three-tier CA with certification requests)"
+        subtitle={<>A root, an intermediate CA and an issuing CA, each signing the next, and an end entity: every subject
+          below the root asks its issuer with a PKCS#10 request (RFC 2986) signed with its own key, ML-DSA (RFC 9881) or
+          composite ML-DSA (RFC 10073), and the path is checked as RFC 5280 section 6.1 processes one. The design is{" "}
+          <code>docs/lab-enterprise-pki-design.md</code>. <E2eStepLink route="/ca" /></>}
+      />
+
+      <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
+                                 color: colors.textPri, borderRadius: 8, padding: "10px 12px",
+                                 fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        <b>Simulation, not the running stack.</b> The keys, requests and certificates are made in your browser, RSA keys by
+        its WebCrypto and the others from fresh random seeds, and are not kept, sent or used by the testbed. The checks
+        follow RFC 5280 section 6.1 for the signatures, names, key identifiers, validity, basicConstraints, path length and
+        keyUsage, without policies or name constraints; validity inside the issuer&apos;s is a CA practice, not an RFC 5280
+        rule, and is named as one. Revocation is not shown yet.
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <ExportToolbar name="ca" pngTargetSelector="#ca-hierarchy" logProvider={() => log.join("\n")}
+                       jsonProvider={json} csvProvider={rows} />
+      </div>
+
+      <Panel title="Make a hierarchy" style={{ marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          {TIERS.map((_, i) => select(i))}
+          <Button onClick={() => void remake(algs)}>Make a new hierarchy</Button>
+        </div>
+        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
+            + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
+        </p>
+      </Panel>
+
+      <div id="ca-hierarchy">
+        <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
+          {h.tiers.map((t) => (
+            <Panel key={t.tier} title={t.tier === "root" ? "Root CA (self-signed)" : t.tier === "end entity" ? "End entity"
+              : `${t.tier[0].toUpperCase()}${t.tier.slice(1)} CA`}>
+              {t.cert ? (
+                <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
+                  <tbody>
+                    {describe(t.cert).map(([k, v]) => (
+                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p style={{ fontSize: 12, color: colors.danger, margin: 0 }}>
+                  Not issued: its issuer refused the request, whose checks are below.
+                </p>
+              )}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                {t.der && (
+                  <Button variant="ghost" onClick={() => downloadText(`ca-${t.tier.replace(" ", "-")}`, "pem", toPem("CERTIFICATE", t.der!))}>
+                    Save the {t.tier} certificate as PEM
+                  </Button>
+                )}
+                {t.request && (
+                  <Button variant="ghost" onClick={() => downloadText(`ca-${t.tier.replace(" ", "-")}-request`, "pem",
+                    toPem("CERTIFICATE REQUEST", t.request!))}>
+                    Save the {t.tier}&apos;s request as PEM
+                  </Button>
+                )}
+              </div>
+            </Panel>
+          ))}
+        </div>
+
+        <Panel title={h.broken ? "The path, checked from the root down, with the hierarchy broken" : "The path, checked from the root down"}
+               style={{ marginBottom: 12 }}>
+          {h.broken && (
+            <p style={{ fontSize: 12, color: colors.warn, marginTop: 0 }}>
+              Broken: {HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}. Expected to fail: {expected}, at the {expectedTier}.
+            </p>
+          )}
+          <ScrollRegion aria-label="Checks of the path">
+            <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
+                            minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined }}>
+              <thead><tr>{["Tier", "Of", "Check", "Result", "Detail"].map((x) => <th key={x} style={head}>{x}</th>)}</tr></thead>
+              <tbody>
+                {reports.flatMap((r) => [
+                  ...r.request.map((c) => ({ of: "request", c })), ...r.checks.map((c) => ({ of: "certificate", c })),
+                ].map(({ of, c }) => (
+                  <tr key={`${r.tier}/${of}/${c.name}`}>
+                    <td style={{ ...cell, whiteSpace: "nowrap" }}>{r.tier}</td>
+                    <td style={cell}>{of}</td>
+                    <td style={cell}>{c.name}</td>
+                    <td style={{ ...cell, color: c.ok ? colors.success : colors.danger, whiteSpace: "nowrap" }}>{c.ok ? "passes" : "fails"}</td>
+                    <td style={{ ...cell, wordBreak: "break-word" }}>{c.detail}</td>
+                  </tr>
+                )))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+        </Panel>
+      </div>
+
+      <Panel title="Break it" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          Each button makes the hierarchy again, with the same algorithms and one thing wrong; the checks above then show
+          the one check that catches it, at its tier. A request whose signature does not verify is refused, and nothing is
+          issued to it.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {HIERARCHY_TAMPERS.map((t) => (
+            <Button key={t.id} variant={h.broken === t.id ? "primary" : "secondary"} onClick={() => void remake(algs, t.id)}>
+              {t.label}
+            </Button>
+          ))}
+          <Button variant="ghost" onClick={() => void remake(algs)} disabled={!h.broken}>Put it back</Button>
+        </div>
+      </Panel>
+
+      <p style={{ fontSize: 12, color: colors.textMute }}>
+        The code behind this page is held by its tests to every check passing for ML-DSA alone and for each of the 18
+        composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
+        each way of breaking it failing only the check it names: checklist rows 4.4h.1 to 4.4h.3.
+      </p>
+    </div>
+  );
+}

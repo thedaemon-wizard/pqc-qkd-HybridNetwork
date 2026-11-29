@@ -37,7 +37,7 @@ const render = (page: ComponentType) => renderToStaticMarkup(createElement(Memor
 
 describe("the table of pages", () => {
   it("has every route the app registers, each under its sidebar label", () => {
-    expect(Object.keys(ROUTES)).toHaveLength(17);
+    expect(Object.keys(ROUTES)).toHaveLength(18);
     expect(Object.keys(PAGES).sort()).toEqual(Object.keys(ROUTES).sort());
     for (const [route, p] of Object.entries(PAGES)) expect(p.title, route).toBe(NAV[route]);
   });
@@ -56,7 +56,7 @@ describe("the table of pages", () => {
       if (/<b>Simulation[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("simulation"); }
       if (/<b>Model[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("model"); }
     }
-    expect(banners).toBe(4); // /protocol-lab, /pki and /tls say Simulation, /qkd-protocols says Model
+    expect(banners).toBe(5); // /protocol-lab, /pki, /tls and /ca say Simulation, /qkd-protocols says Model
   });
 });
 

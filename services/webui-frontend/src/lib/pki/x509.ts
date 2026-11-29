@@ -184,8 +184,15 @@ function validity(cert: Certificate, at: Date): CertCheck {
     detail: `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}; asked ${at.toISOString()}` };
 }
 
+/** What a signature is checked over: a certificate's TBSCertificate, or a request's or a list's part. */
+export interface Signed {
+  outerAlgorithm: DerNode;
+  signature: Uint8Array;
+  tbs: Uint8Array;
+}
+
 /** ML-DSA alone (RFC 9881): the algorithm, the signature's length, and ML-DSA.Verify over the TBSCertificate. */
-function mlDsaSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertCheck[] {
+function mlDsaSignature(cert: Signed, issuerPublicKey: Uint8Array, over = "TBSCertificate"): CertCheck[] {
   const checks: CertCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   let set: MlDsaSet | undefined;
@@ -205,9 +212,9 @@ function mlDsaSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertChe
   } catch {
     verified = false;
   }
-  add("signature verifies over the TBSCertificate", verified,
+  add(`signature verifies over the ${over}`, verified,
     verified ? `ML-DSA.Verify with the issuer's ${issuerPublicKey.length}-byte key and an empty context`
-      : "ML-DSA.Verify fails with the issuer's key over the TBSCertificate's bytes");
+      : `ML-DSA.Verify fails with the issuer's key over the ${over}'s bytes`);
   return checks;
 }
 
@@ -216,7 +223,7 @@ function mlDsaSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertChe
  * presented alone: the algorithm (an ECDSA one with its curve from `issuerTrad`) and
  * its verification over the TBSCertificate.
  */
-function traditionalSignature(cert: Certificate, issuerPublicKey: Uint8Array, issuerTrad?: Trad): CertCheck[] {
+function traditionalSignature(cert: Signed, issuerPublicKey: Uint8Array, issuerTrad?: Trad, over = "TBSCertificate"): CertCheck[] {
   const name = "signature algorithm is a traditional one this page checks";
   let sig;
   try {
@@ -227,14 +234,14 @@ function traditionalSignature(cert: Certificate, issuerPublicKey: Uint8Array, is
   const ok = verifyTraditional(sig, issuerPublicKey, cert.tbs, cert.signature);
   return [
     { name, ok: true, detail: `${traditionalName(sig)}, its parameters as its RFC has them` },
-    { name: "signature verifies over the TBSCertificate", ok,
+    { name: `signature verifies over the ${over}`, ok,
       detail: ok ? `${traditionalName(sig)} with the issuer's ${issuerPublicKey.length}-byte key`
-        : `${traditionalName(sig)} fails with the issuer's key over the TBSCertificate's bytes` },
+        : `${traditionalName(sig)} fails with the issuer's key over the ${over}'s bytes` },
   ];
 }
 
 /** Composite ML-DSA (RFC 10073): the algorithm, the split, and each half over M', reported apart. */
-function compositeSignature(cert: Certificate, issuerPublicKey: Uint8Array): CertCheck[] {
+function compositeSignature(cert: Signed, issuerPublicKey: Uint8Array, over = "TBSCertificate"): CertCheck[] {
   const checks: CertCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
   const o = oidOf(cert.outerAlgorithm);
@@ -251,7 +258,7 @@ function compositeSignature(cert: Certificate, issuerPublicKey: Uint8Array): Cer
     v.splits ? `${alg.mldsa.sigBytes} bytes of ${alg.mldsa.name}, then ${cert.signature.length - alg.mldsa.sigBytes} of ${traditionalName(alg.trad)}`
       : `${cert.signature.length} bytes cannot hold a ${alg.mldsa.name} signature and a traditional one`);
   add("ML-DSA part verifies over M'", v.mldsa,
-    v.mldsa ? `${alg.mldsa.name} over M' = Prefix || Label || len(ctx) || ctx || ${alg.ph}(TBSCertificate), with ctx = Label`
+    v.mldsa ? `${alg.mldsa.name} over M' = Prefix || Label || len(ctx) || ctx || ${alg.ph}(${over}), with ctx = Label`
       : `${alg.mldsa.name} fails over M' with the issuer's key`);
   add("traditional part verifies over M'", v.traditional,
     v.traditional ? `${traditionalName(alg.trad)} over the same M'` : `${traditionalName(alg.trad)} fails over M' with the issuer's key`);
@@ -296,6 +303,34 @@ function compositeSubject(cert: Certificate, alg: CompositeAlg): CertCheck[] {
  * algorithm, whose ECDSA curve `issuerTrad` gives; the subject key as its
  * SubjectPublicKeyInfo names it. A subject key of any other kind gets no key checks.
  */
+/**
+ * The signature checks of anything signed the way a certificate is (a PKCS#10 request,
+ * a CRL), over its `tbs`, which `over` names in the checks: ML-DSA alone, a composite,
+ * or a plain traditional algorithm.
+ */
+export function checkSignature(signed: Signed, issuerPublicKey: Uint8Array, over: string, issuerTrad?: Trad): CertCheck[] {
+  const outer = oidOf(signed.outerAlgorithm);
+  return outer && COMPOSITE_BY_OID[outer] ? compositeSignature(signed, issuerPublicKey, over)
+    : outer && isTraditionalSignatureOid(outer) ? traditionalSignature(signed, issuerPublicKey, issuerTrad, over)
+      : mlDsaSignature(signed, issuerPublicKey, over);
+}
+
+/**
+ * The checks of a request's subject key, as its algorithm names it: ML-DSA alone (its
+ * parameters and size) or a composite (its parameters and its two parts). The key
+ * usages are a certificate's, so they are left out.
+ */
+export function checkSubjectKey(subject: { spkiOid: string; spkiAlgorithm: DerNode; publicKey: Uint8Array }): CertCheck[] {
+  const asCert = { ...subject, extensions: [] } as unknown as Certificate;
+  const keyOnly = (checks: CertCheck[]) => checks.filter((c) => !c.name.startsWith("key usage"));
+  const composite = COMPOSITE_BY_OID[subject.spkiOid];
+  if (composite) return keyOnly(compositeSubject(asCert, composite));
+  const set = ML_DSA[subject.spkiOid];
+  if (set) return keyOnly(mlDsaSubject(asCert, set));
+  return [{ name: "subject key is ML-DSA or a composite", ok: false,
+    detail: `${subject.spkiOid} is neither ML-DSA (RFC 9881) nor a composite of RFC 10073` }];
+}
+
 export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array, at: Date, issuerTrad?: Trad): CertCheck[] {
   const outer = oidOf(cert.outerAlgorithm);
   const subjectComposite = COMPOSITE_BY_OID[cert.spkiOid];
