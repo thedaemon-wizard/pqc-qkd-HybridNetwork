@@ -282,9 +282,9 @@ pqc-qkd-HybridNetwork/
 │   │                                  #   is the allow-list stack-status serves by
 │   ├── stack-status/                  # The only holder of the Docker socket: a fixed GET API
 │   │                                  #   on status-net (standard-library HTTP + Docker SDK)
-│   ├── webui-frontend/                # React/Vite dashboard, 15 routes incl. /e2e,
-│   │                                  #   /paper-flow, the /protocol-lab simulation and
-│   │                                  #   the /qkd-protocols model
+│   ├── webui-frontend/                # React/Vite dashboard, 16 routes incl. /e2e,
+│   │                                  #   /paper-flow, the /protocol-lab simulation,
+│   │                                  #   the /qkd-protocols model and the /pki lab
 │   ├── pqc-validator/                 # liboqs; @noble-vs-liboqs ML-KEM interop
 │   ├── pqc-tls-demo/                  # Two PQC TLS image builds (not compose services)
 │   ├── arnika-vici/                   # strongSwan VICI key writer for arnika (RFC 8784 PPK)

@@ -13,6 +13,16 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/pki`, route 16 and the last in the sidebar: a PKI lab with ML-DSA alone, computed in the browser and
+  labelled a simulation before anything is shown. It makes a self-signed root and an end-entity certificate
+  the root signs, each with ML-DSA-44, -65 or -87 (RFC 9881), from fresh random seeds that are kept nowhere.
+  It shows each certificate as a table and as an ASN.1 tree. It checks the root with its own key and the end
+  entity with the root's, one named check at a time, including RFC 7093 key identifiers and basicConstraints.
+  It breaks the end entity six ways, each failing only the checks it names, and checks a DER or PEM
+  certificate opened from disk in the tab. It makes no request of its own and saves certificates, never a key.
+  `src/lib/pki/build.ts` makes and breaks the chain. The page and the documents now count sixteen routes.
+  Checklist rows 4.1.16 and 4.4f.6-4.4f.8.
+
 - `services/webui-frontend/src/lib/pki/`, the first step of the PKI lab, with no page yet. It has a
   strict DER reader and writer (`der.ts`), and ML-DSA private keys in the seed, expanded and both
   forms of RFC 9881 section 6 (`mldsaKeys.ts`). Each key is checked: the seed must regenerate the

@@ -50,7 +50,7 @@ export interface DerNode {
 
 export class DerError extends Error {
   constructor(message: string, readonly offset: number) {
-    super(`DER at byte ${offset}: ${message}`);
+    super(offset >= 0 ? `DER at byte ${offset}: ${message}` : `DER: ${message}`);
     this.name = "DerError";
   }
 }
