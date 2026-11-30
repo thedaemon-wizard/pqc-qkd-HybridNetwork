@@ -5,6 +5,9 @@ import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import ReplayControls from "../components/replay/ReplayControls";
+import SequenceSvg from "../components/replay/SequenceSvg";
+import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { tlsCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
@@ -14,6 +17,7 @@ import { equalBytes, hex } from "../lib/pki/der";
 import { runHandshake, schedulesAgree, TLS_TAMPERS, type HandshakeResult, type TlsTamperId } from "../lib/tls/handshake";
 import { SIZES, type GroupName } from "../lib/tls/hybrid";
 import { trafficKeys } from "../lib/tls/keySchedule";
+import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
 
 /**
  * TLS Lab: one TLS 1.3 handshake with both ends in this tab, over x25519 or
@@ -24,6 +28,14 @@ import { trafficKeys } from "../lib/tls/keySchedule";
  */
 
 const NARROW_TABLE_MIN_PX = 560;
+/** The figure keeps its text legible on a phone by scrolling inside its own box. */
+const FIGURE_MIN_PX = 600;
+/** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
+const TLS_CI = {
+  title: "Checked in CI, not on this run",
+  lines: ["Unit tests: RFC 8448 section 3,", "reproduced byte for byte (4.4g.1)", "OpenSSL 3.5 (job tls-demo) checks",
+    "ML-DSA chains this code makes", "(row 4.4g.5)"],
+} as const;
 const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "x25519"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
@@ -56,6 +68,8 @@ export default function TlsLab() {
     again(group, t);
   }
 
+  const steps = useMemo(() => tlsSteps(run), [run]);
+  const replay = useReplay(steps);
   const agree = schedulesAgree(run);
   // A CBOM describes a handshake that finished; one that stopped has none to describe.
   const cbom = useMemo(() => (run.alert ? undefined : tlsCbom(run, chain)), [run, chain]);
@@ -106,7 +120,7 @@ export default function TlsLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="tls" pngTargetSelector="#tls-run" logProvider={() => log.join("\n")}
+        <ExportToolbar name="tls" pngTargetSelector="#tls-sequence" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={csvRows} />
       </div>
 
@@ -127,6 +141,21 @@ export default function TlsLab() {
       </Panel>
 
       <div id="tls-run">
+        <Panel title="The handshake, step by step" style={{ marginBottom: 12 }}>
+          <ReplayControls steps={steps} {...replay} what="the handshake" />
+          <ScrollRegion aria-label="The handshake, drawn">
+            <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+              <SequenceSvg id="tls-sequence" title={`The handshake over ${run.group}, step by step`} lanes={TLS_LANES}
+                           steps={steps} cursor={replay.state.cursor} sideTitle="Key schedule, at each end"
+                           sideRows={TLS_SCHEDULE_ROWS} ci={TLS_CI} />
+            </div>
+          </ScrollRegion>
+          <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+            Solid: what this tab computed on this run, with @noble/post-quantum (ML-KEM-768, ML-DSA), @noble/curves
+            (X25519) and @noble/hashes (HKDF, SHA-256). Dashed: what CI checks of the same code, on inputs fixed in its
+            tests, not on this run. A green cell is a secret that end has derived by the step shown.
+          </p>
+        </Panel>
         {run.alert && (
           <div role="alert" style={{ border: `1px solid ${colors.danger}`, borderRadius: 8, padding: "8px 12px",
                                      marginBottom: 12, fontSize: 13, color: colors.textPri }}>

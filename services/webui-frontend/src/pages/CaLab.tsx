@@ -191,7 +191,8 @@ export default function CaLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="ca" pngTargetSelector="#ca-hierarchy" logProvider={() => log.join("\n")}
+        {/* Not animated yet: its figure comes later (docs/lab-diagrams-design.md section 8). */}
+        <ExportToolbar name="ca" animated={false} pngTargetSelector="#ca-hierarchy" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={rows} />
       </div>
 

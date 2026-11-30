@@ -18,7 +18,9 @@ const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("TlsLab.tsx");
 const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts"].map((f) => read(`../lib/tls/${f}`))
-  .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"));
+  .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"))
+  .concat(["../lib/replay/replay.ts", "../lib/replay/tlsSteps.ts", "../components/replay/useReplay.ts",
+    "../components/replay/ReplayControls.tsx", "../components/replay/SequenceSvg.tsx"].map(read));
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TlsLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -68,6 +70,32 @@ describe("what it shows", () => {
   });
 });
 
+describe("the figure (docs/lab-diagrams-design.md section 3)", () => {
+  it("draws the finished handshake whole before anyone presses Play, as one named image", () => {
+    const html = markup();
+    expect(html).toMatch(/<svg id="tls-sequence"[^>]*role="img"[^>]*aria-label="The handshake over X25519MLKEM768, step by step"/);
+    expect(shown()).toContain("The handshake, step by step");
+    expect(shown()).toContain("Step 15 of 15: Both ends derive the main secret and the application traffic secrets; their "
+      + "schedules agree at every step.");
+    // Each end's shared secret, handshake traffic secret and main secret.
+    expect(html.match(/data-lit="true"/g)).toHaveLength(6);
+    expect(html.match(/data-lit="false"/g)).toBeNull();
+  });
+
+  it("says which parts are this run's and which are CI's, and that CI does not check this run", () => {
+    const text = shown();
+    expect(text).toContain("Checked in CI, not on this run");
+    expect(text).toContain("Solid: what this tab computed on this run");
+    expect(text).toContain("Dashed: what CI checks of the same code, on inputs fixed in its tests, not on this run.");
+  });
+
+  it("is what the PNG export captures, and the page keeps WebM and GIF, since the figure moves", () => {
+    expect(PAGE).toMatch(/pngTargetSelector="#tls-sequence"/);
+    expect(PAGE).toMatch(/useReplay\(steps\)/);
+    expect(PAGE).not.toMatch(/animated=\{false\}/);
+  });
+});
+
 describe("the CBOM", () => {
   it("offers the finished handshake as a CycloneDX 1.7 CBOM: the group, its parts, the schedule's algorithms and the suite's", () => {
     const text = shown();
@@ -114,7 +142,9 @@ describe("registration", () => {
 });
 
 describe("on a phone", () => {
-  it("lets every table scroll in its own named box", () => {
-    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length).toBe(PAGE.match(/<table/g)!.length);
+  it("lets every table, and the figure, scroll in its own named box", () => {
+    const boxes = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
+    expect(boxes).toBe(PAGE.match(/<table/g)!.length + PAGE.match(/<SequenceSvg/g)!.length);
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The handshake, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg/);
   });
 });

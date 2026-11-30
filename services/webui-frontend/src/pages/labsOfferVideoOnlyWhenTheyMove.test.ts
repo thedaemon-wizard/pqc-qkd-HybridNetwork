@@ -1,0 +1,32 @@
+/**
+ * The three labs offer WebM and GIF only where something moves (docs/lab-diagrams-design.md
+ * section 2, rule 6). The export toolbar offers them unless a page passes
+ * `animated={false}`; until 2026-11-30 none of `/pki`, `/tls` and `/ca` did, so each offered
+ * ten seconds of video of a page that does not move. A lab whose figure replays
+ * (`useReplay`) keeps them; one without a replay must pass `animated={false}`.
+ */
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const HERE = new URL(".", import.meta.url).pathname;
+const LABS = { "/pki": "PkiLab.tsx", "/tls": "TlsLab.tsx", "/ca": "CaLab.tsx" } as const;
+
+describe.each(Object.entries(LABS))("%s", (_route, file) => {
+  const page = readFileSync(join(HERE, file), "utf8");
+  const toolbar = page.slice(page.indexOf("<ExportToolbar"), page.indexOf("/>", page.indexOf("<ExportToolbar")));
+
+  it("mounts one export toolbar", () => {
+    expect(page.match(/<ExportToolbar/g)).toHaveLength(1);
+  });
+
+  it("offers WebM and GIF only if its figure replays", () => {
+    const replays = /useReplay\(/.test(page);
+    expect(/animated=\{false\}/.test(toolbar)).toBe(!replays);
+  });
+});
+
+it("/tls is the one that replays so far", () => {
+  const replaying = Object.values(LABS).filter((f) => /useReplay\(/.test(readFileSync(join(HERE, f), "utf8")));
+  expect(replaying).toEqual(["TlsLab.tsx"]);
+});
