@@ -18,7 +18,9 @@ import CaLab from "./CaLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("CaLab.tsx");
-const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`));
+const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
+  .concat(["../lib/replay/replay.ts", "../lib/replay/caSteps.ts", "../lib/replay/flow.ts", "../components/replay/useReplay.ts",
+    "../components/replay/ReplayControls.tsx", "../components/replay/FlowSvg.tsx"].map(read));
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -92,6 +94,32 @@ describe("the default", () => {
   });
 });
 
+describe("the figure (docs/lab-diagrams-design.md section 4)", () => {
+  it("draws the first hierarchy whole before anyone presses Play, as one named image", () => {
+    const html = markup();
+    expect(html).toMatch(/<svg id="ca-flow"[^>]*role="img"[^>]*aria-label="The hierarchy step by step"/);
+    expect(shown()).toContain("The hierarchy, step by step");
+    expect(shown()).toMatch(/Step (\d+) of \1: The relying party checks the end entity's certificate under the issuing CA's key, and its revocation on the CRL: all \d+ checks pass\./);
+    // Four tiers and the CRL lit, and a passing result beside every tier.
+    expect(html.match(/data-node="[^"]+" data-lit="true"/g)).toHaveLength(5);
+    expect(html.match(/data-slot="[^"]+" data-ok="true"/g)).toHaveLength(4);
+    expect(html).not.toMatch(/data-ok="false"/);
+  });
+
+  it("says which parts are this run's and which are CI's, and that CI does not check this run", () => {
+    const text = shown();
+    expect(text).toContain("Checked in CI, not on this run");
+    expect(text).toContain("Solid: what this tab made and checked on this run");
+    expect(text).toContain("Dashed: what CI checks of the same code, on hierarchies it makes from fixed seeds, not on this run.");
+  });
+
+  it("is what the PNG export captures, and the page offers WebM and GIF, since the figure moves", () => {
+    expect(PAGE).toMatch(/pngTargetSelector="#ca-flow"/);
+    expect(PAGE).toMatch(/useReplay\(steps\)/);
+    expect(PAGE).not.toMatch(/animated=\{false\}/);
+  });
+});
+
 describe("what it does not do", () => {
   it("makes no request", () => {
     for (const src of [PAGE, ...LIB]) {
@@ -125,11 +153,12 @@ describe("registration", () => {
 });
 
 describe("on a phone", () => {
-  it("lets the checks table scroll in its own named box", () => {
+  it("lets the checks table, and the figure, scroll in their own named boxes", () => {
     // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
-    // the checks table sits in a named region.
+    // the checks table and the figure sit in named regions.
     expect(PAGE.match(/<table/g)).toHaveLength(3);
-    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(1);
+    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(2);
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 });

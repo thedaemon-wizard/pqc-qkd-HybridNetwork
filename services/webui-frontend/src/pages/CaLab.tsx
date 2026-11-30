@@ -4,6 +4,9 @@ import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import FlowSvg from "../components/replay/FlowSvg";
+import ReplayControls from "../components/replay/ReplayControls";
+import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
@@ -16,6 +19,7 @@ import {
   type Hierarchy, type HierarchyTamperId, type Tier, type TierReport,
 } from "../lib/pki/hierarchy";
 import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
+import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from "../lib/replay/caSteps";
 
 /**
  * CA Lab: a three-tier CA as an organisation runs one, made and checked in the
@@ -33,6 +37,8 @@ import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/p
  */
 
 const NARROW_TABLE_MIN_PX = 560;
+/** The figure keeps its text legible on a phone by scrolling inside its own box. */
+const FIGURE_MIN_PX = 600;
 /** Made before the first render, at once: ML-DSA alone needs no WebCrypto. */
 const FIRST: readonly SetName[] = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"];
 
@@ -90,6 +96,9 @@ export default function CaLab() {
     void remake([...COMPOSITE_DEFAULT]);
   }, []);
   const reports: TierReport[] = useMemo(() => checkPath(h, new Date(h.madeAt.getTime() + 60_000)), [h]);
+  const steps = useMemo(() => caSteps(h, reports), [h, reports]);
+  const replay = useReplay(steps);
+  const figure = useMemo(() => ({ nodes: caNodes(h), edges: caEdges(h), slots: caSlots(h) }), [h]);
   const expected = h.broken ? expectedHierarchyFailure(h, h.broken) : null;
   const expectedTier = h.broken ? HIERARCHY_TAMPERS.find((t) => t.id === h.broken)!.tier : null;
 
@@ -191,8 +200,7 @@ export default function CaLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        {/* Not animated yet: its figure comes later (docs/lab-diagrams-design.md section 8). */}
-        <ExportToolbar name="ca" animated={false} pngTargetSelector="#ca-hierarchy" logProvider={() => log.join("\n")}
+        <ExportToolbar name="ca" pngTargetSelector="#ca-flow" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={rows} />
       </div>
 
@@ -204,6 +212,22 @@ export default function CaLab() {
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
             + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
+        </p>
+      </Panel>
+
+      <Panel title="The hierarchy, step by step" style={{ marginBottom: 12 }}>
+        <ReplayControls steps={steps} {...replay} what="the hierarchy" />
+        <ScrollRegion aria-label="The hierarchy, drawn">
+          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+            <FlowSvg id="ca-flow" title={`The hierarchy${h.broken ? ", broken," : ""} step by step`} width={CA_FIGURE.width}
+                     height={CA_FIGURE.height} nodes={figure.nodes} edges={figure.edges} slots={figure.slots} header={CA_HEADER}
+                     steps={steps} cursor={replay.state.cursor} ci={CA_CI} />
+          </div>
+        </ScrollRegion>
+        <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          Solid: what this tab made and checked on this run, with @noble/post-quantum (ML-DSA), @noble/curves (ECDSA, EdDSA),
+          the browser&apos;s WebCrypto (RSA) and @noble/hashes. Dashed: what CI checks of the same code, on hierarchies it
+          makes from fixed seeds, not on this run. A tier in red failed the check named beside it.
         </p>
       </Panel>
 

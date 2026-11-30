@@ -17,6 +17,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/ca` replays its hierarchy as a figure, step 3 of `docs/lab-diagrams-design.md`, with the parts `/tls`'s uses and a flow diagram (`src/components/replay/FlowSvg.tsx`, its layout types in `src/lib/replay/flow.ts`): the four tiers in a column, each request going up and each certificate coming down (a refused request issues none), the issuing CA's CRL, and the relying party's result for each tier from the root down, a tier in red with the first check it fails. The steps come from the hierarchy's record and its path checks (`src/lib/replay/caSteps.ts`). What the tab made is drawn solid; a dashed box says what CI checks of the same code, on hierarchies made from fixed seeds, not on this run. The figure is `/ca`'s PNG export, and `/ca` offers WebM and GIF again. Checklist row 4.4h.10.
 - `/tls` replays its handshake as a figure, step 2 of `docs/lab-diagrams-design.md`: the client and server lanes with each message the run sent (the key shares split into their ML-KEM and X25519 parts), the key schedule's cells at each end lit only where the run derived them, and a broken run stopped at the message whose check failed, with the side that stopped and its alert. Play, Pause, Step, Reset and a speed drive it, a line says the step reached, and the finished run is shown whole before anyone presses Play. What the tab computed is drawn solid; a dashed box says what CI checks of the same code, on inputs fixed in its tests, not on this run. The parts are shared for the next figures: the replay's reducer and steps (`src/lib/replay/`) and its hook, controls and sequence diagram (`src/components/replay/`). The figure is `/tls`'s PNG export. Checklist row 4.4g.7.
 
 - `docs/lab-diagrams-design.md`, a design that is not built yet: a figure for `/pki`, `/tls` and `/ca` that replays what the page computed, part by part, as `/e2e`'s does -- the TLS handshake as a sequence beside its key schedule, the CA's tiers with their requests, certificates, CRL and path validation, the CMP exchange of the ML-KEM certificate, and the chain with a composite's two halves -- with what runs in the page drawn solid and what CI checks drawn dashed, labelled as checking objects the same code makes from fixed seeds. It also notes that these three pages offer WebM and GIF although nothing on them moves yet. `docs/roadmap.md` now says what of `/ca` is built, lists what remains of the three labs, and names the candidates after `/ratchet` (OpenPGP with RFC 9980, the post-quantum cipher suites of MLS, and SSH with RFC 10042).
@@ -218,7 +219,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
-- `/pki` and `/ca` no longer offer WebM and GIF: nothing on them moves yet, so a capture was ten seconds of a still page. A test holds the three labs to offering them only where the figure replays. Checklist row 4.3.13.
+- `/pki` no longer offers WebM and GIF: nothing on it moves yet, so a capture was ten seconds of a still page. A test holds the three labs to offering them only where the figure replays. Checklist row 4.3.13.
 
 ### Changed
 
