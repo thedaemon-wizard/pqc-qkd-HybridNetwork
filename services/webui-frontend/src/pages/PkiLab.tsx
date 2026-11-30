@@ -262,7 +262,8 @@ export default function PkiLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="pki" pngTargetSelector="#pki-chain" logProvider={() => log.join("\n")}
+        {/* Not animated yet: its figure comes later (docs/lab-diagrams-design.md section 8). */}
+        <ExportToolbar name="pki" animated={false} pngTargetSelector="#pki-chain" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={csvRows} />
       </div>
 
