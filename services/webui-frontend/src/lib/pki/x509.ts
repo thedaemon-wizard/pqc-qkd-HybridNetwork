@@ -16,6 +16,7 @@ import {
 } from "./der";
 import { COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
 import { ML_DSA, readMlDsaAlgorithm, type MlDsaSet } from "./mldsaKeys";
+import { checkEncapsulationKey, ML_KEM, readMlKemAlgorithm, type MlKemSet } from "./mlkemKeys";
 import { OID } from "./oids";
 import { isTraditionalSignatureOid, readTraditionalAlgorithm, traditionalName } from "./traditional";
 
@@ -283,6 +284,32 @@ function mlDsaSubject(cert: Certificate, set: MlDsaSet): CertCheck[] {
   ];
 }
 
+/**
+ * The subject's ML-KEM key (RFC 9935): no parameters (section 3), the size of its set and
+ * the modulus check of FIPS 203 section 7.2, and, if keyUsage is present, keyEncipherment
+ * as its only bit (section 5).
+ */
+function mlKemSubject(cert: Certificate, set: MlKemSet): CertCheck[] {
+  let detail = "";
+  try {
+    readMlKemAlgorithm(cert.spkiAlgorithm);
+  } catch (e) {
+    detail = (e as Error).message;
+  }
+  const keyChecks = checkEncapsulationKey(set, cert.publicKey);
+  const failed = keyChecks.find((c) => !c.ok);
+  const usages = keyUsage(cert);
+  const usageOk = usages === undefined || (usages.length === 1 && usages[0] === "keyEncipherment");
+  return [
+    { name: "subject key is a well-formed ML-KEM key", ok: !detail && !failed,
+      detail: detail || failed?.detail || `${set.name} subject key of ${cert.publicKey.length} bytes; ${keyChecks.map((c) => c.detail).join("; ")}` },
+    { name: "key usage allowed for an ML-KEM key", ok: usageOk,
+      detail: usages === undefined ? "no keyUsage extension"
+        : usageOk ? "keyUsage: keyEncipherment"
+          : `keyUsage: ${usages.join(", ") || "no bit set"}; RFC 9935 section 5 says keyEncipherment MUST be the only one` },
+  ];
+}
+
 /** The subject's composite key (RFC 10073): no parameters, its two parts, and the key usages it may carry. */
 function compositeSubject(cert: Certificate, alg: CompositeAlg): CertCheck[] {
   const params = cert.spkiAlgorithm.children.length === 1;
@@ -327,14 +354,17 @@ export function checkSubjectKey(subject: { spkiOid: string; spkiAlgorithm: DerNo
   if (composite) return keyOnly(compositeSubject(asCert, composite));
   const set = ML_DSA[subject.spkiOid];
   if (set) return keyOnly(mlDsaSubject(asCert, set));
-  return [{ name: "subject key is ML-DSA or a composite", ok: false,
-    detail: `${subject.spkiOid} is neither ML-DSA (RFC 9881) nor a composite of RFC 10073` }];
+  const kem = ML_KEM[subject.spkiOid];
+  if (kem) return keyOnly(mlKemSubject(asCert, kem));
+  return [{ name: "subject key is ML-DSA, ML-KEM or a composite", ok: false,
+    detail: `${subject.spkiOid} is neither ML-DSA (RFC 9881), ML-KEM (RFC 9935) nor a composite of RFC 10073` }];
 }
 
 export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array, at: Date, issuerTrad?: Trad): CertCheck[] {
   const outer = oidOf(cert.outerAlgorithm);
   const subjectComposite = COMPOSITE_BY_OID[cert.spkiOid];
   const subjectMlDsa = ML_DSA[cert.spkiOid];
+  const subjectMlKem = ML_KEM[cert.spkiOid];
   const signature = outer && COMPOSITE_BY_OID[outer] ? compositeSignature(cert, issuerPublicKey)
     : outer && isTraditionalSignatureOid(outer) ? traditionalSignature(cert, issuerPublicKey, issuerTrad)
       : mlDsaSignature(cert, issuerPublicKey);
@@ -342,6 +372,7 @@ export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array,
     sameAlgorithm(cert),
     ...signature,
     validity(cert, at),
-    ...(subjectComposite ? compositeSubject(cert, subjectComposite) : subjectMlDsa ? mlDsaSubject(cert, subjectMlDsa) : []),
+    ...(subjectComposite ? compositeSubject(cert, subjectComposite) : subjectMlDsa ? mlDsaSubject(cert, subjectMlDsa)
+      : subjectMlKem ? mlKemSubject(cert, subjectMlKem) : []),
   ];
 }
