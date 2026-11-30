@@ -1,0 +1,131 @@
+/**
+ * The CMP exchange of an ML-KEM certificate by the indirect method (RFC 9810): for each of
+ * ML-KEM-512, -768 and -1024 the four messages go cr, cp, certConf, pkiconf between the end
+ * entity and its issuing CA, every check passes and the CA publishes the certificate; the
+ * messages are laid out and tagged as the CMP and CRMF modules say; and each way of
+ * breaking the exchange stops the party `CMP_TAMPERS` names, at the message it names, on
+ * the check that finds it, the certificate unpublished.
+ */
+import { describe, expect, it } from "vitest";
+import { sha512 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { CMP_CHECK, CMP_TAMPERS, readCertConf, readCp, readCr, readPkiMessage, runCmp, BODY, type CmpTamperId } from "./cmp";
+import { OPEN_STEP, readEnvelope } from "./cms";
+import { context, decode, hex, oid, seq } from "./der";
+import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy } from "./hierarchy";
+import { ML_KEM_BY_NAME, type MlKemSetName } from "./mlkemKeys";
+import { CMS_OID, TRAD_OID } from "./oids";
+import { keyUsage, readCertificate } from "./x509";
+
+function seeded(label: string) {
+  let n = 0;
+  return (len: number) => shake256(new TextEncoder().encode(`${label}/${n++}`), { dkLen: len });
+}
+const AT = new Date(Date.UTC(2026, 10, 30, 12));
+const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("cmp hierarchy"));
+const LATER = new Date(h.madeAt.getTime() + 60_000);
+const SETS: MlKemSetName[] = ["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"];
+const failing = (run: Awaited<ReturnType<typeof runCmp>>) => run.checks.filter((c) => !c.ok).map((c) => `${c.by} / ${c.on}: ${c.name}`);
+
+describe.each(SETS)("%s, end to end", (name) => {
+  const set = ML_KEM_BY_NAME[name];
+  const running = runCmp(h, set, seeded(`cmp/${name}`), LATER);
+
+  it("sends cr, cp, certConf and pkiconf between the end entity and the issuing CA, every check passing", async () => {
+    const run = await running;
+    expect(run.messages.map((m) => [m.name, m.from])).toEqual([
+      ["cr", "end entity"], ["cp", "issuing CA"], ["certConf", "end entity"], ["pkiconf", "issuing CA"]]);
+    expect(failing(run)).toEqual([]);
+    expect(run.stop).toBeUndefined();
+    expect(run.published).toBe(true);
+    expect(run.opened.map((s) => s.name)).toEqual(Object.values(OPEN_STEP));
+  });
+
+  it("issues the end entity a certificate for its ML-KEM key, keyEncipherment alone, from the issuing CA", async () => {
+    const run = await running;
+    const cert = readCertificate(run.certificate!);
+    const cr = readCr(readPkiMessage(run.messages[0].der).body);
+    expect(hex(cert.publicKey)).toBe(hex(decode(cr.spki!).children[1].value.subarray(1)));
+    expect(cert.spkiOid).toBe(set.oid);
+    expect(keyUsage(cert)).toEqual(["keyEncipherment"]);
+    expect(hex(cert.issuer.raw)).toBe(hex(h.tiers[2].cert!.subject.raw));
+    expect(hex(cert.subject.raw)).toBe(hex(h.tiers[3].cert!.subject.raw));
+  });
+
+  it("wraps with the key RFC 9936 makes mandatory for the set, and encrypts the certificate with AES-CBC of the same size", async () => {
+    const run = await running;
+    const env = readCp(readPkiMessage(run.messages[1].der).body).envelopedData!;
+    const e = readEnvelope(seq(oid(CMS_OID.envelopedData), context(0, env)));
+    const wide = name !== "ML-KEM-512";
+    expect([e.version, e.contentType, e.cipher, e.kemRecipients[0].wrapOid, e.kemRecipients[0].kekLength])
+      .toEqual([3n, CMS_OID.data, wide ? "aes256-cbc" : "aes128-cbc", wide ? CMS_OID.aes256Wrap : CMS_OID.aes128Wrap, wide ? 32 : 16]);
+    expect(e.kemRecipients[0].kemct.length).toBe(set.ctBytes);
+  });
+});
+
+describe("the messages, as the CMP and CRMF modules lay them out", () => {
+  const running = runCmp(h, ML_KEM_BY_NAME["ML-KEM-768"], seeded("cmp/layout"), LATER);
+
+  it("are cmp2021, share one transactionID, and chain each recipNonce to the nonce it answers", async () => {
+    const run = await running;
+    const read = run.messages.map((m) => readPkiMessage(m.der));
+    expect(read.map((m) => m.pvno)).toEqual([3n, 3n, 3n, 3n]);
+    expect(new Set(read.map((m) => hex(m.transactionID!))).size).toBe(1);
+    for (let i = 1; i < 4; i++) expect(hex(read[i].recipNonce!)).toBe(hex(read[i - 1].senderNonce!));
+    expect(read.map((m) => m.bodyType)).toEqual([BODY.cr, BODY.cp, BODY.certConf, BODY.pkiconf]);
+  });
+
+  it("asks for proof of possession by keyEncipherment, subsequentMessage encrCert: a2 03 81 01 00", async () => {
+    const run = await running;
+    const msg = readPkiMessage(run.messages[0].der).body.children[0];
+    expect(hex(msg.children[1].raw)).toBe("a203810100");
+    const template = msg.children[0].children[1];
+    expect(template.children.map((c) => c.tag)).toEqual([0xa5, 0xa6]); // subject [5], publicKey [6]
+  });
+
+  it("returns the certificate as encryptedCert [1] holding EncryptedKey's envelopedData [0], an EnvelopedData's contents", async () => {
+    const run = await running;
+    const keyPair = readPkiMessage(run.messages[1].der).body.children[0].children[0].children[2];
+    const encryptedCert = keyPair.children[0];
+    expect([encryptedCert.tag, encryptedCert.children[0].tag]).toEqual([0xa1, 0xa0]);
+    expect(encryptedCert.children[0].children[0].tag).toBe(0x02); // version 3, the first field of EnvelopedData
+  });
+
+  it("confirms with the certificate's SHA-512 hash and SHA-512 named in hashAlg, and is acknowledged with b3 02 05 00", async () => {
+    const run = await running;
+    const status = readCertConf(readPkiMessage(run.messages[2].der).body);
+    expect([status.hashAlg, status.certReqId, hex(status.certHash)]).toEqual([TRAD_OID.sha512, 0n, hex(sha512(run.certificate!))]);
+    const pkiconf = decode(run.messages[3].der).children[1];
+    expect(hex(pkiconf.raw)).toBe("b3020500");
+  });
+});
+
+describe("each way of breaking it", () => {
+  const expected: Record<CmpTamperId, string[]> = {
+    "cr-protection": [CMP_CHECK.protection],
+    "cp-protection": [CMP_CHECK.protection],
+    "kem-ciphertext": [OPEN_STEP.unwrap],
+    "wrapped-key": [OPEN_STEP.unwrap],
+    "other-key": [OPEN_STEP.unwrap],
+    "cert-hash": [CMP_CHECK.certHash],
+  };
+
+  it.each(CMP_TAMPERS.map((t) => [t.id, t] as const))("%s stops the party and message it names, unpublished", async (id, t) => {
+    const run = await runCmp(h, ML_KEM_BY_NAME["ML-KEM-512"], seeded(`cmp/broken/${id}`), LATER, id);
+    expect(run.stop).toMatchObject({ by: t.stops, on: t.on });
+    expect(run.checks.filter((c) => !c.ok).map((c) => c.name)).toEqual(expected[id]);
+    expect(run.published).toBe(false);
+    expect(run.messages.map((m) => m.name)).not.toContain("pkiconf");
+    expect(run.messages.at(-1)!.name).toBe(t.on);
+  });
+});
+
+describe("a hierarchy of the composite default", () => {
+  it("runs the exchange with composite protection on both sides", async () => {
+    const hc = await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded("cmp/composite"));
+    const run = await runCmp(hc, ML_KEM_BY_NAME["ML-KEM-1024"], seeded("cmp/composite/run"), new Date(hc.madeAt.getTime() + 60_000));
+    expect(failing(run)).toEqual([]);
+    expect(run.published).toBe(true);
+    expect(readPkiMessage(run.messages[0].der).protectionAlg!.children.length).toBe(1);
+  });
+});

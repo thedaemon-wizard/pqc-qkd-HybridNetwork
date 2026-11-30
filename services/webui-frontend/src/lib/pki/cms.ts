@@ -132,9 +132,18 @@ const contentInfo = (type: string, content: Uint8Array) => seq(oid(type), contex
  */
 export function envelopedData(recipientInfos: Uint8Array[], contentType: string, content: Uint8Array, cek: Uint8Array, iv: Uint8Array,
   cipher: "aes128-cbc" | "aes256-cbc" = "aes256-cbc"): Uint8Array {
+  return contentInfo(CMS_OID.envelopedData, bareEnvelopedData(recipientInfos, contentType, content, cek, iv, cipher));
+}
+
+/**
+ * The EnvelopedData itself, without the ContentInfo around it: what CMP carries in an
+ * EncryptedKey (RFC 9810 section 5.2.2), as its `[0]` choice.
+ */
+export function bareEnvelopedData(recipientInfos: Uint8Array[], contentType: string, content: Uint8Array, cek: Uint8Array, iv: Uint8Array,
+  cipher: "aes128-cbc" | "aes256-cbc" = "aes256-cbc"): Uint8Array {
   if (cek.length !== CEK_BYTES(cipher) || iv.length !== 16) throw new Error(`${cipher} takes a ${CEK_BYTES(cipher)}-byte key and a 16-byte IV`);
   const eci = seq(oid(contentType), seq(oid(CIPHER_OID[cipher]), octetString(iv)), tlv(0x80, cbc(cek, iv).encrypt(content)));
-  return contentInfo(CMS_OID.envelopedData, seq(integer(3), setOf(recipientInfos), eci));
+  return seq(integer(3), setOf(recipientInfos), eci);
 }
 
 /**
@@ -265,7 +274,22 @@ export interface KemKeyHolder {
  * Open an envelope with the recipient's key, one named step at a time, stopping at the
  * first that fails. `content` is there only if every step is ok.
  */
-export function openEnvelope(der: Uint8Array, holder: KemKeyHolder): { steps: OpenStep[]; content?: Uint8Array; contentType?: string; cek?: Uint8Array } {
+/** Open a bare EnvelopedData (as CMP carries one) as `openEnvelope` opens a ContentInfo. */
+export function openBareEnvelopedData(der: Uint8Array, holder: KemKeyHolder, opts: OpenOptions = {}) {
+  return openEnvelope(contentInfo(CMS_OID.envelopedData, der), holder, opts);
+}
+
+export interface OpenOptions {
+  /**
+   * Take the one KEMRecipientInfo without matching its rid. RFC 9810 section 5.2.8.3.2 lets
+   * an end entity ignore the rid of an encrypted certificate, since it names the
+   * certificate the end entity has not decrypted yet.
+   */
+  ignoreRid?: boolean;
+}
+
+export function openEnvelope(der: Uint8Array, holder: KemKeyHolder, opts: OpenOptions = {}):
+  { steps: OpenStep[]; content?: Uint8Array; contentType?: string; cek?: Uint8Array } {
   const steps: OpenStep[] = [];
   const step = (name: string, ok: boolean, detail: string) => {
     steps.push({ name, ok, detail });
@@ -284,9 +308,14 @@ export function openEnvelope(der: Uint8Array, holder: KemKeyHolder): { steps: Op
   if (!step(OPEN_STEP.form, versionOk,
     `${env.type === "enveloped" ? "EnvelopedData" : "AuthEnvelopedData"} version ${env.version}` +
       (versionOk ? "" : `; ${env.type === "enveloped" ? "RFC 5652 section 6.1 makes it 3 when a RecipientInfo is an ori" : "RFC 5083 fixes it at 0"}`))) return { steps };
-  const ri = env.kemRecipients.find((r) => r.keyId && equalBytes(r.keyId, holder.keyId));
-  if (!step(OPEN_STEP.recipient, !!ri, ri ? `rid ${hex(holder.keyId)}`
-    : `none of the ${env.kemRecipients.length} KEMRecipientInfo names key ${hex(holder.keyId)}`)) return { steps };
+  const ri = opts.ignoreRid
+    ? (env.kemRecipients.length === 1 ? env.kemRecipients[0] : undefined)
+    : env.kemRecipients.find((r) => r.keyId && equalBytes(r.keyId, holder.keyId));
+  const found = opts.ignoreRid
+    ? (ri ? "the one KEMRecipientInfo, its rid not used (RFC 9810 section 5.2.8.3.2)"
+      : `${env.kemRecipients.length} KEMRecipientInfo; without the rid, the end entity cannot tell which is its own`)
+    : (ri ? `rid ${hex(holder.keyId)}` : `none of the ${env.kemRecipients.length} KEMRecipientInfo names key ${hex(holder.keyId)}`);
+  if (!step(OPEN_STEP.recipient, !!ri, found)) return { steps };
   const r = ri!;
   const set = ML_KEM[r.kemOid];
   const kemOk = r.version === 0n && set === holder.set && !r.kemHasParameters;

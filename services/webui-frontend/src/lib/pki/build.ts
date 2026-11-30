@@ -125,8 +125,20 @@ export function serial(random: (n: number) => Uint8Array): bigint {
   return BigInt(`0x${hex(b)}`);
 }
 
+/**
+ * What a certificate says of its subject: its name, its key's algorithm, the key and the
+ * key's identifier. A Party is one; so is an ML-KEM key, which cannot sign and so is no
+ * Party (RFC 9935).
+ */
+export interface SubjectKey {
+  alg: { oid: string };
+  publicKey: Uint8Array;
+  name: Uint8Array;
+  keyId: Uint8Array;
+}
+
 export interface IssueOptions {
-  subject: Party;
+  subject: SubjectKey;
   issuer: Party;
   notBefore: Date;
   notAfter: Date;
