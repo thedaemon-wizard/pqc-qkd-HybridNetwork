@@ -178,18 +178,50 @@ against each other both ways.
 
 ## An enterprise PKI lab and a Triple Ratchet lab (designs 2026-11-29)
 
-Two more browser-only pages, not built yet:
+Two more browser-only pages:
 
 - `/ca`, which takes `/pki` to three tiers of CA with PKCS #10 requests, revocation
   lists signed with ML-DSA, an ML-KEM certificate (RFC 9935) issued by CMP with an
   encrypted certificate (RFC 9810, RFC 9629, RFC 9936), and a model of Merkle Tree
   Certificates (draft-ietf-plants-merkle-tree-certs-08), checked against the RFCs'
   examples and against Bouncy Castle, OpenSSL, cfssl and pkilint built from source:
-  [`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md).
+  [`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md). **Being built**: the
+  three tiers with their requests and path validation (step 1, which Bouncy Castle 1.87
+  checks in CI), the issuing CA's CRL (step 2), and step 3's parts, ML-KEM keys and
+  certificates and the KEMRecipientInfo, held to RFC 9935's and RFC 9936's examples.
 - `/ratchet`, another party's end-to-end architecture computed and animated, Alice to
   Bob: PQXDH, the Double Ratchet and the Sparse Post-Quantum Ratchet with the ML-KEM
   Braid, combined as the Triple Ratchet, from Signal's public-domain specifications:
-  [`lab-triple-ratchet-design.md`](lab-triple-ratchet-design.md).
+  [`lab-triple-ratchet-design.md`](lab-triple-ratchet-design.md). Not built yet.
+
+### What remains of the three labs
+
+- **Diagrams** for `/pki`, `/tls` and `/ca` that replay what each computed, part by part,
+  as `/e2e`'s figure does: [`lab-diagrams-design.md`](lab-diagrams-design.md).
+- **`/ca`**: the rest of step 3, the ML-KEM certificate by CMP with its encrypted
+  certificate, checked in CI by Bouncy Castle 1.87, by pkilint and cfssl built from
+  source, and by OpenSSL 3.5 reading the ML-KEM certificates; step 4, the model of Merkle
+  Tree Certificates; and a CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
+  EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,
+  certificate policies and cross-certification are candidates, decided after step 4.
+- **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the groups
+  `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Whether the hybrid schedule can be checked
+  against OpenSSL 3.5 is open, since a key log gives traffic secrets, not the shared
+  secret.
+- **`/pki`**: composite ML-KEM, once draft-ietf-lamps-pq-composite-kem is an RFC.
+
+### Candidates after `/ratchet` (not started)
+
+Other end-to-end protocols with post-quantum keys, each checked for known answers before
+it is chosen:
+
+- OpenPGP with post-quantum keys, RFC 9980: ML-KEM-768 with X25519 for encryption and
+  ML-DSA-65 with Ed25519 for signatures, with test vectors in its Appendix A. Bouncy
+  Castle 1.87 carries a test of them.
+- The post-quantum cipher suites of MLS, draft-ietf-mls-pq-ciphersuites (an
+  Internet-Draft).
+- The hybrid ML-KEM key exchange of SSH, RFC 10042: `mlkem768x25519-sha256`, which
+  OpenSSH 10.0 uses by default, and two more with NIST curves. It is close to `/tls`.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 

@@ -190,7 +190,9 @@ from source in a job of its own or otherwise, is decided when that step starts.
 4. The model of Merkle Tree Certificates (section 6).
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
-   hierarchies and requests, and the samples of RFC 10073 Appendix E.
+   hierarchies and requests, and the samples of RFC 10073 Appendix E. pkilint and cfssl
+   join it with step 3's check by Bouncy Castle; pkilint checks the ML-DSA and ML-KEM
+   structures first, and the composites once a release of it carries them.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.
@@ -212,6 +214,11 @@ Each step is its own pull request, with its tests and its checklist rows.
   (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
   certificate.
 - Whether OCSP follows revocation lists in a later step.
+- Name constraints, certificate policies and cross-certification, which an organisation's
+  CA uses, are not designed yet. Whether any of them, OCSP or PBMAC1 follows is decided
+  after the model of section 6.
+- How each step is drawn: [`lab-diagrams-design.md`](lab-diagrams-design.md) replays the
+  hierarchy and the CMP exchange part by part.
 
 ## 10. Licensing of the known answers
 
