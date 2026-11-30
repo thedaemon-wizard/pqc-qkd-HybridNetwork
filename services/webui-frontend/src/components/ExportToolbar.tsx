@@ -72,7 +72,7 @@ export interface ExportToolbarProps {
    * something a PNG does not. Default true. Pages whose content is a finished
    * result table (`/pqc`, `/verify`), a status page that changes only on its
    * poll (`/vpn`) or a static figure (`/`, `/topology`, `/keyflow`) pass
-   * false, and so do `/pki` and `/ca` until their figures replay
+   * false, and so does `/pki` until its figure replays
    * (docs/lab-diagrams-design.md); the WebM and GIF buttons and their three
    * selects are then not rendered: ten seconds of video of a table that does
    * not move is an artefact with nothing in it.

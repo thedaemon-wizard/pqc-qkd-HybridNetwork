@@ -1,7 +1,8 @@
 # Design: diagrams that replay what `/pki`, `/tls` and `/ca` compute
 
-**Status: written 2026-11-30.** Step 2 of section 8 is built: `/tls` replays its handshake with the parts of
-section 7 (checklist rows 4.3.13 and 4.4g.7), and `/pki` and `/ca` offer no WebM or GIF until theirs replay.
+**Status: written 2026-11-30.** Steps 2 and 3 of section 8 are built: `/tls` replays its handshake with the parts
+of section 7 (checklist rows 4.3.13 and 4.4g.7), `/ca` its hierarchy (row 4.4h.10), and `/pki` offers no WebM or GIF
+until its figure replays.
 It proposes one kind of figure for three pages
 that are built, [`/pki`, `/tls`](lab-pki-tls-design.md) and [`/ca`](lab-enterprise-pki-design.md),
 and for step 3 of the enterprise design, the ML-KEM certificate by CMP, which is being

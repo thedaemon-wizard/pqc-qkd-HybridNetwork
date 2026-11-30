@@ -26,7 +26,7 @@ describe.each(Object.entries(LABS))("%s", (_route, file) => {
   });
 });
 
-it("/tls is the one that replays so far", () => {
+it("/tls and /ca replay so far; /pki does not yet", () => {
   const replaying = Object.values(LABS).filter((f) => /useReplay\(/.test(readFileSync(join(HERE, f), "utf8")));
-  expect(replaying).toEqual(["TlsLab.tsx"]);
+  expect(replaying).toEqual(["TlsLab.tsx", "CaLab.tsx"]);
 });
