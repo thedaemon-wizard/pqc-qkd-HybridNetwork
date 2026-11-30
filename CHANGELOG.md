@@ -221,6 +221,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/tls` cites RFC 9846, which obsoletes RFC 8446 and renumbers its section 4, by RFC 9846's own section numbers: the transcript hash 4.1, supported_versions 4.3.1, Certificate 4.5.1, CertificateVerify 4.5.2 and Finished 4.5.3. It had cited RFC 8446's numbers (4.4.1, 4.2.1, 4.4.2, 4.4.3 and 4.4.4), two of them in alerts the page shows. A test holds every section the page code cites of RFC 9846 and RFC 10024 to one that exists and is about what it is cited for. Checklist row 4.4g.8.
 - `/pki` no longer offers WebM and GIF: nothing on it moves yet, so a capture was ten seconds of a still page. A test holds the three labs to offering them only where the figure replays. Checklist row 4.3.13.
 
 ### Changed

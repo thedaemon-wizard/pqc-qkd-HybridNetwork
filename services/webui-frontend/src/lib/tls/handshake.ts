@@ -132,7 +132,7 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
   if (tamper === "ct-length") answered = new Uint8Array([...answered.subarray(0, SIZES.ciphertext - 1), ...answered.subarray(SIZES.ciphertext)]);
   const serverHello = send("ServerHello", "server", writeServerHello({
     random: random(32), sessionId: ch.sessionId, cipherSuite: TLS_AES_128_GCM_SHA256,
-    // supported_versions in a ServerHello is the selected version alone (RFC 9846 section 4.2.1).
+    // supported_versions in a ServerHello is the selected version alone (RFC 9846 section 4.3.1).
     extensions: [{ type: EXTENSION.supportedVersions, data: Uint8Array.of(0x03, 0x04) }, serverKeyShare(code, answered)],
   }), answered);
   const ee = send("EncryptedExtensions", "server", encryptedExtensions());
@@ -170,7 +170,7 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
     detail: `${set?.name ?? "?"} (SignatureScheme 0x${cvRead.scheme.toString(16).padStart(4, "0")}) over 64 spaces, the context string, a zero byte and the transcript hash` });
   if (!signed) {
     result.checks = checks;
-    return stop("client", new TlsAlert("decrypt_error", "the server's CertificateVerify does not verify (RFC 9846 section 4.4.3)"));
+    return stop("client", new TlsAlert("decrypt_error", "the server's CertificateVerify does not verify (RFC 9846 section 4.5.2)"));
   }
   const clientDraft = keySchedule(client.sharedSecret, { clientHello, serverHello, serverFlight: [ee, cert, cv, serverFinished] });
   const finishedOk = equalBytes(readFinished(serverFinished),
@@ -178,7 +178,7 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
   checks.push({ name: "the server's Finished is right", ok: finishedOk,
     detail: "HMAC(finished_key, transcript hash) with the server's handshake traffic secret, as the client computed it" });
   result.checks = checks;
-  if (!finishedOk) return stop("client", new TlsAlert("decrypt_error", "the server's Finished is not the client's own (RFC 9846 section 4.4.4)"));
+  if (!finishedOk) return stop("client", new TlsAlert("decrypt_error", "the server's Finished is not the client's own (RFC 9846 section 4.5.3)"));
   const clientFinished = send("Finished", "client", handshakeMessage(HANDSHAKE.finished,
     verifyData(clientDraft.clientHandshakeTrafficSecret, clientDraft.transcriptHashToServerFinished)));
 
