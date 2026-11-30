@@ -1,0 +1,378 @@
+/**
+ * An ML-KEM certificate by CMP (RFC 9810), by the indirect method: the end entity proves it
+ * holds the ML-KEM private key by decrypting the certificate the CA returns encrypted to
+ * that key, and sending back its hash (docs/lab-enterprise-pki-design.md section 5).
+ *
+ * Four messages, each a PKIMessage of protocol version cmp2021(3), protected with the
+ * sender's signature over the DER of ProtectedPart { header, body }, the sender's
+ * certificate in extraCerts:
+ *
+ *   cr        the end entity's CertReqMsg (RFC 4211): a template with its name and its new
+ *             ML-KEM key, and proof of possession by keyEncipherment, subsequentMessage
+ *             encrCert (RFC 9810 sections 4.3.4 and 5.2.8.3.2);
+ *   cp        the issuing CA's CertRepMessage, the certificate inside an EnvelopedData whose
+ *             one KEMRecipientInfo (RFC 9629, RFC 9936) is for that key (section 5.3.4);
+ *   certConf  the end entity's CertStatus: the certificate's hash, with SHA-512 named in
+ *             hashAlg, since no rule names the hash of a certificate signed with ML-DSA
+ *             (section 5.3.18);
+ *   pkiconf   the CA's acknowledgement (section 5.3.17).
+ *
+ * The CA publishes the certificate only once the hash in certConf is the hash of the
+ * certificate it issued (section 5.2.8.3.2: it "MUST NOT publish the certificate until the
+ * certConf message arrives").
+ *
+ * Tagging, as the ASN.1 modules define it: the CMP module uses EXPLICIT TAGS (the PKIBody
+ * choices, the header's optional fields, CertOrEncCert, CertStatus's hashAlg); CRMF uses
+ * IMPLICIT TAGS (the CertTemplate's publicKey [6], and EncryptedKey's envelopedData [0],
+ * which CMP imports from it), except where a CHOICE is tagged (a Name, POPOPrivKey), which
+ * is then explicit.
+ */
+import { sha512 } from "@noble/hashes/sha2.js";
+import { issue, keyIdentifier, KU, type Party } from "./build";
+import {
+  bareEnvelopedData, CEK_BYTES, encodeKemRecipientInfo, kemRecipientInfo, MANDATORY_WRAP, openBareEnvelopedData, type OpenStep,
+} from "./cms";
+import {
+  bitString, context, decode, equalBytes, expect, integer, octetString, oid, readBitStringBytes, readInteger, readOid, seq, TAG, tlv,
+  type DerNode,
+} from "./der";
+import type { Hierarchy } from "./hierarchy";
+import { checkEncapsulationKey, mlKemSpki, readMlKemSpki, type MlKemSet } from "./mlkemKeys";
+import { CMS_OID, TRAD_OID } from "./oids";
+import { checkCertificate, checkSignature, readCertificate, type CertCheck } from "./x509";
+
+export const PVNO_CMP2021 = 3n;
+/** The PKIBody choices this exchange uses (RFC 9810 section 5.1.2). */
+export const BODY = { cr: 2, cp: 3, pkiconf: 19, certConf: 24 } as const;
+export type MessageName = keyof typeof BODY;
+const ENCR_CERT = 0;
+const ACCEPTED = 0n;
+
+// --- encoding -----------------------------------------------------------------------------
+
+/** GeneralizedTime, which messageTime is, whatever the year (RFC 9810 section 5.1.1). */
+function generalizedTime(d: Date): Uint8Array {
+  const p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return tlv(TAG.GeneralizedTime, new TextEncoder().encode(`${p(d.getUTCFullYear(), 4)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`
+    + `${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`));
+}
+
+export interface HeaderFields {
+  /** Names, as Name DER; each goes in a GeneralName's directoryName. */
+  sender: Uint8Array;
+  recipient: Uint8Array;
+  messageTime: Date;
+  /** The AlgorithmIdentifier of the protection's signature. */
+  protectionAlg: Uint8Array;
+  senderKID: Uint8Array;
+  transactionID: Uint8Array;
+  senderNonce: Uint8Array;
+  recipNonce?: Uint8Array;
+}
+
+export function encodeHeader(h: HeaderFields): Uint8Array {
+  return seq(
+    integer(PVNO_CMP2021),
+    context(4, h.sender), // GeneralName directoryName [4], explicit: Name is a CHOICE
+    context(4, h.recipient),
+    context(0, generalizedTime(h.messageTime)),
+    context(1, h.protectionAlg),
+    context(2, octetString(h.senderKID)),
+    context(4, octetString(h.transactionID)),
+    context(5, octetString(h.senderNonce)),
+    ...(h.recipNonce ? [context(6, octetString(h.recipNonce))] : []),
+  );
+}
+
+/** A PKIMessage: its header and body, protected with `signer`'s signature, `extraCerts` after them. */
+export async function protectedMessage(header: Uint8Array, body: Uint8Array, signer: Party, extraCerts: Uint8Array[]): Promise<Uint8Array> {
+  const signature = await signer.sign(seq(header, body));
+  return seq(header, body, context(0, bitString(signature)), context(1, seq(...extraCerts)));
+}
+
+/** cr: one CertReqMsg with certReqId 0, the subject's name and key, and POP by encrCert. */
+export function crBody(subject: Uint8Array, spki: Uint8Array): Uint8Array {
+  const template = seq(context(5, subject), tlv(0xa6, decode(spki).value)); // subject [5] (explicit), publicKey [6] (implicit)
+  const popo = context(2, tlv(0x81, Uint8Array.of(ENCR_CERT))); // keyEncipherment [2] POPOPrivKey { subsequentMessage [1] encrCert }
+  return context(BODY.cr, seq(seq(seq(integer(0), template), popo)));
+}
+
+/** cp: one CertResponse, accepted, the certificate as an EncryptedKey's envelopedData. */
+export function cpBody(certReqId: bigint, envelopedData: Uint8Array): Uint8Array {
+  const encryptedKey = tlv(0xa0, decode(envelopedData).value); // envelopedData [0], implicit (CRMF)
+  const certifiedKeyPair = seq(context(1, encryptedKey)); // certOrEncCert: encryptedCert [1]
+  return context(BODY.cp, seq(seq(seq(integer(certReqId), seq(integer(ACCEPTED)), certifiedKeyPair))));
+}
+
+/** certConf: one CertStatus with the certificate's hash and SHA-512 named in hashAlg. */
+export function certConfBody(certHash: Uint8Array, certReqId: bigint): Uint8Array {
+  return context(BODY.certConf, seq(seq(octetString(certHash), integer(certReqId), context(0, seq(oid(TRAD_OID.sha512))))));
+}
+
+export const pkiconfBody = () => context(BODY.pkiconf, tlv(TAG.NULL, new Uint8Array(0)));
+
+// --- reading ------------------------------------------------------------------------------
+
+export interface ReadMessage {
+  pvno: bigint;
+  sender: DerNode;
+  recipient: DerNode;
+  protectionAlg?: DerNode;
+  senderKID?: Uint8Array;
+  transactionID?: Uint8Array;
+  senderNonce?: Uint8Array;
+  recipNonce?: Uint8Array;
+  bodyType: number;
+  body: DerNode;
+  protection?: Uint8Array;
+  extraCerts: Uint8Array[];
+  /** The DER of ProtectedPart { header, body }, which the protection signs. */
+  protectedPart: Uint8Array;
+}
+
+export function readPkiMessage(der: Uint8Array): ReadMessage {
+  const [header, body, ...rest] = expect(decode(der), TAG.SEQUENCE, "PKIMessage").children;
+  const h = expect(header, TAG.SEQUENCE, "PKIHeader").children;
+  const out: ReadMessage = {
+    pvno: readInteger(h[0]), sender: h[1].children[0], recipient: h[2].children[0],
+    bodyType: body.tag & 0x1f, body: body.children[0], extraCerts: [], protectedPart: seq(header.raw, body.raw),
+  };
+  for (const f of h.slice(3)) {
+    const inner = f.children[0];
+    switch (f.tag) {
+      case 0xa1: out.protectionAlg = inner; break;
+      case 0xa2: out.senderKID = expect(inner, TAG.OCTET_STRING, "senderKID").value; break;
+      case 0xa4: out.transactionID = expect(inner, TAG.OCTET_STRING, "transactionID").value; break;
+      case 0xa5: out.senderNonce = expect(inner, TAG.OCTET_STRING, "senderNonce").value; break;
+      case 0xa6: out.recipNonce = expect(inner, TAG.OCTET_STRING, "recipNonce").value; break;
+      default: break;
+    }
+  }
+  for (const r of rest) {
+    if (r.tag === 0xa0) out.protection = readBitStringBytes(r.children[0]);
+    if (r.tag === 0xa1) out.extraCerts = r.children[0].children.map((c) => c.raw);
+  }
+  return out;
+}
+
+export interface ReadCr { certReqId: bigint; subject?: DerNode; spki?: Uint8Array; pop: "encrCert" | "challengeResp" | "other" }
+
+export function readCr(body: DerNode): ReadCr {
+  const msg = expect(body, TAG.SEQUENCE, "CertReqMessages").children[0];
+  const [certReq, popo] = expect(msg, TAG.SEQUENCE, "CertReqMsg").children;
+  const [id, template] = expect(certReq, TAG.SEQUENCE, "CertRequest").children;
+  const out: ReadCr = { certReqId: readInteger(id), pop: "other" };
+  for (const f of template.children) {
+    if (f.tag === 0xa5) out.subject = f.children[0];
+    if (f.tag === 0xa6) out.spki = tlv(TAG.SEQUENCE, f.value);
+  }
+  const chosen = popo?.tag === 0xa2 ? popo.children[0] : undefined;
+  if (chosen?.tag === 0x81) out.pop = chosen.value.length === 1 && chosen.value[0] === ENCR_CERT ? "encrCert" : "challengeResp";
+  return out;
+}
+
+export function readCp(body: DerNode): { certReqId: bigint; status: bigint; envelopedData?: Uint8Array } {
+  const [, response] = body.children.length === 2 ? body.children : [undefined, body.children[0]];
+  const [id, status, certifiedKeyPair] = expect(response!.children[0], TAG.SEQUENCE, "CertResponse").children;
+  const certOrEncCert = certifiedKeyPair?.children[0];
+  const encryptedKey = certOrEncCert?.tag === 0xa1 ? certOrEncCert.children[0] : undefined;
+  return { certReqId: readInteger(id), status: readInteger(status.children[0]),
+    envelopedData: encryptedKey?.tag === 0xa0 ? tlv(TAG.SEQUENCE, encryptedKey.value) : undefined };
+}
+
+export function readCertConf(body: DerNode): { certHash: Uint8Array; certReqId: bigint; hashAlg?: string } {
+  const [hash, id, ...rest] = expect(body.children[0], TAG.SEQUENCE, "CertStatus").children;
+  const alg = rest.find((r) => r.tag === 0xa0);
+  return { certHash: expect(hash, TAG.OCTET_STRING, "certHash").value, certReqId: readInteger(id),
+    hashAlg: alg ? readOid(alg.children[0].children[0]) : undefined };
+}
+
+// --- the exchange ---------------------------------------------------------------------------
+
+/** Each way the page breaks the exchange, the message it breaks and the party that must stop. */
+export const CMP_TAMPERS = [
+  { id: "cr-protection", label: "Change one byte of the request's protection", on: "cr", stops: "issuing CA" },
+  { id: "cp-protection", label: "Change one byte of the response's protection", on: "cp", stops: "end entity" },
+  { id: "kem-ciphertext", label: "Change one byte of the KEM ciphertext", on: "cp", stops: "end entity" },
+  { id: "wrapped-key", label: "Change one byte of the wrapped key", on: "cp", stops: "end entity" },
+  { id: "other-key", label: "Open the certificate with another ML-KEM key", on: "cp", stops: "end entity" },
+  { id: "cert-hash", label: "Change one byte of the certHash", on: "certConf", stops: "issuing CA" },
+] as const;
+export type CmpTamperId = (typeof CMP_TAMPERS)[number]["id"];
+
+export type CmpParty = "end entity" | "issuing CA";
+
+export interface CmpMessage { name: MessageName; from: CmpParty; der: Uint8Array }
+
+export interface CmpCheck extends CertCheck {
+  by: CmpParty;
+  on: MessageName;
+}
+
+export const CMP_CHECK = {
+  version: "the version is cmp2021",
+  protection: "the protection verifies with the sender's certificate",
+  senderIssued: "the sender's certificate is one this CA issued",
+  transaction: "the transactionID is the request's",
+  nonce: "recipNonce is the nonce this party sent",
+  template: "the template holds a name and a well-formed ML-KEM key",
+  pop: "proof of possession is by encrCert (the indirect method)",
+  accepted: "the request was accepted",
+  certificate: "the decrypted certificate passes its checks under the issuing CA's key",
+  sameKey: "the certificate holds the end entity's ML-KEM key",
+  hashAlg: "hashAlg names SHA-512",
+  certHash: "certHash is the hash of the certificate the CA issued",
+} as const;
+
+export interface CmpRun {
+  set: MlKemSet;
+  messages: CmpMessage[];
+  checks: CmpCheck[];
+  /** The end entity's steps opening the encrypted certificate. */
+  opened: OpenStep[];
+  /** The certificate the end entity recovered, if it did. */
+  certificate?: Uint8Array;
+  /** Whether the CA may publish the certificate: only after a good certConf. */
+  published: boolean;
+  stop?: { by: CmpParty; on: MessageName; why: string };
+  tamper?: CmpTamperId;
+}
+
+const flipLast = (b: Uint8Array) => { const o = Uint8Array.from(b); o[o.length - 1] ^= 0x01; return o; };
+const flipAt = (b: Uint8Array, i: number) => { const o = Uint8Array.from(b); o[i] ^= 0x01; return o; };
+
+/** The message with one bit of its protection changed. */
+function breakProtection(der: Uint8Array): Uint8Array {
+  const m = decode(der);
+  const [header, body, protection, extra] = m.children;
+  const bits = readBitStringBytes(protection.children[0]);
+  return seq(header.raw, body.raw, context(0, bitString(flipAt(bits, 10))), extra.raw);
+}
+
+/**
+ * The exchange for an ML-KEM key of `set`, between `h`'s end entity, which protects its
+ * messages with the signature certificate it already holds, and its issuing CA. Every
+ * check is recorded with who made it and on which message; the exchange stops where a
+ * check fails, as a party that cannot go on would.
+ */
+export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) => Uint8Array, at: Date, tamper?: CmpTamperId): Promise<CmpRun> {
+  const ee = h.tiers[3];
+  const ca = h.tiers[2];
+  if (!ee.cert || !ee.der || !ca.cert || !ca.der) throw new Error("CMP needs the end entity's and the issuing CA's certificates");
+  const run: CmpRun = { set, messages: [], checks: [], opened: [], published: false, ...(tamper ? { tamper } : {}) };
+  const check = (by: CmpParty, on: MessageName, name: string, ok: boolean, detail: string) => {
+    run.checks.push({ by, on, name, ok, detail });
+    return ok;
+  };
+  const stopped = (by: CmpParty, on: MessageName) => {
+    const failed = run.checks.filter((c) => c.by === by && c.on === on && !c.ok);
+    if (!failed.length) return false;
+    run.stop = { by, on, why: failed.map((c) => c.name).join("; ") };
+    return true;
+  };
+  /** The checks of a message's version, protection and nonces, as its recipient makes them. */
+  const received = (by: CmpParty, m: ReadMessage, name: MessageName, signer: { cert: NonNullable<typeof ee.cert> },
+    transactionID: Uint8Array, nonce?: Uint8Array) => {
+    check(by, name, CMP_CHECK.version, m.pvno === PVNO_CMP2021, `pvno ${m.pvno}`);
+    const sig = m.protectionAlg && m.protection
+      ? checkSignature({ outerAlgorithm: m.protectionAlg, signature: m.protection, tbs: m.protectedPart }, signer.cert.publicKey, "ProtectedPart")
+      : [{ name: "protection", ok: false, detail: "the message carries no protection" }];
+    const bad = sig.filter((c) => !c.ok);
+    check(by, name, CMP_CHECK.protection, !bad.length, bad.length ? bad.map((c) => `${c.name}: ${c.detail}`).join("; ")
+      : `${sig.length} signature checks pass over the ${m.protectedPart.length}-byte ProtectedPart`);
+    check(by, name, CMP_CHECK.transaction, !!m.transactionID && equalBytes(m.transactionID, transactionID), "transactionID");
+    if (nonce) check(by, name, CMP_CHECK.nonce, !!m.recipNonce && equalBytes(m.recipNonce, nonce), "recipNonce");
+  };
+
+  // --- cr: the end entity's request
+  const keys = set.impl.keygen(random(64));
+  const spki = mlKemSpki(set, keys.publicKey);
+  const transactionID = random(16);
+  const crNonce = random(16);
+  const eeHeader = (senderNonce: Uint8Array, recipNonce?: Uint8Array) => encodeHeader({ sender: ee.party.name, recipient: ca.party.name,
+    messageTime: at, protectionAlg: seq(oid(ee.party.alg.oid)), senderKID: ee.party.keyId, transactionID, senderNonce, recipNonce });
+  let cr = await protectedMessage(eeHeader(crNonce), crBody(ee.party.name, spki), ee.party, [ee.der]);
+  if (tamper === "cr-protection") cr = breakProtection(cr);
+  run.messages.push({ name: "cr", from: "end entity", der: cr });
+
+  const crRead = readPkiMessage(cr);
+  received("issuing CA", crRead, "cr", { cert: ee.cert }, transactionID);
+  const issuedByMe = checkCertificate(ee.cert, ca.cert.publicKey, at).filter((c) => !c.ok);
+  check("issuing CA", "cr", CMP_CHECK.senderIssued, !!crRead.extraCerts[0] && equalBytes(crRead.extraCerts[0], ee.der) && !issuedByMe.length,
+    issuedByMe.length ? issuedByMe.map((c) => c.name).join("; ") : "extraCerts holds the end entity's certificate, which verifies under this CA's key");
+  const req = readCr(crRead.body);
+  let keyOk = false;
+  try {
+    const read = readMlKemSpki(req.spki!);
+    keyOk = read.set === set && checkEncapsulationKey(set, read.publicKey).every((c) => c.ok) && !!req.subject;
+  } catch {
+    keyOk = false;
+  }
+  check("issuing CA", "cr", CMP_CHECK.template, keyOk, `${set.name} key of ${keys.publicKey.length} bytes, subject ${req.subject ? "present" : "absent"}`);
+  check("issuing CA", "cr", CMP_CHECK.pop, req.pop === "encrCert", `POPOPrivKey ${req.pop}`);
+  if (stopped("issuing CA", "cr")) return run;
+
+  // --- cp: the CA issues the certificate and returns it encrypted to the new key
+  const subject = { alg: { oid: set.oid }, publicKey: keys.publicKey, name: ee.party.name, keyId: keyIdentifier(keys.publicKey) };
+  const notAfter = new Date(Math.min(at.getTime() + 30 * 86_400_000, ca.cert.notAfter.getTime()));
+  const certificate = await issue({ subject, issuer: ca.party, notBefore: new Date(at.getTime() - 60_000), notAfter, ca: false,
+    usages: [KU.keyEncipherment], random });
+  const cipher = set.name === "ML-KEM-512" ? "aes128-cbc" : "aes256-cbc"; // the same key size as the wrap (RFC 9481)
+  const cek = random(CEK_BYTES(cipher));
+  const made = kemRecipientInfo({ set, publicKey: keys.publicKey, keyId: subject.keyId }, cek, { message: random(32) });
+  const wrap = MANDATORY_WRAP[set.name];
+  const recipientInfo = tamper === "kem-ciphertext" || tamper === "wrapped-key"
+    ? encodeKemRecipientInfo({ keyId: subject.keyId, set, kekLength: wrap.kekLength, wrapOid: wrap.oid,
+      kemct: tamper === "kem-ciphertext" ? flipAt(made.kemct, 100) : made.kemct,
+      encryptedKey: tamper === "wrapped-key" ? flipLast(made.encryptedKey) : made.encryptedKey })
+    : made.recipientInfo;
+  const enveloped = bareEnvelopedData([recipientInfo], CMS_OID.data, certificate, cek, random(16), cipher);
+  const cpNonce = random(16);
+  const caHeader = (senderNonce: Uint8Array, recipNonce: Uint8Array) => encodeHeader({ sender: ca.party.name, recipient: ee.party.name,
+    messageTime: at, protectionAlg: seq(oid(ca.party.alg.oid)), senderKID: ca.party.keyId, transactionID, senderNonce, recipNonce });
+  let cp = await protectedMessage(caHeader(cpNonce, crRead.senderNonce!), cpBody(req.certReqId, enveloped), ca.party, [ca.der]);
+  if (tamper === "cp-protection") cp = breakProtection(cp);
+  run.messages.push({ name: "cp", from: "issuing CA", der: cp });
+
+  // --- the end entity reads cp and opens the certificate
+  const cpRead = readPkiMessage(cp);
+  received("end entity", cpRead, "cp", { cert: ca.cert }, transactionID, crNonce);
+  const rep = readCp(cpRead.body);
+  check("end entity", "cp", CMP_CHECK.accepted, rep.status === ACCEPTED && !!rep.envelopedData, `status ${rep.status}`);
+  if (stopped("end entity", "cp")) return run;
+  const secretKey = tamper === "other-key" ? set.impl.keygen(random(64)).secretKey : keys.secretKey;
+  const opened = openBareEnvelopedData(rep.envelopedData!, { set, secretKey, keyId: subject.keyId }, { ignoreRid: true });
+  run.opened = opened.steps;
+  for (const s of opened.steps) check("end entity", "cp", s.name, s.ok, s.detail);
+  if (stopped("end entity", "cp")) return run;
+  run.certificate = opened.content!;
+  const cert = readCertificate(opened.content!);
+  const certChecks = checkCertificate(cert, ca.cert.publicKey, at).filter((c) => !c.ok);
+  check("end entity", "cp", CMP_CHECK.certificate, !certChecks.length,
+    certChecks.length ? certChecks.map((c) => c.name).join("; ") : "signature, validity, an ML-KEM subject key and keyEncipherment alone");
+  check("end entity", "cp", CMP_CHECK.sameKey, equalBytes(cert.publicKey, keys.publicKey), `${cert.publicKey.length}-byte ${set.name} key`);
+  if (stopped("end entity", "cp")) return run;
+
+  // --- certConf: the certificate's hash proves the end entity could decrypt it
+  let certHash = sha512(opened.content!);
+  if (tamper === "cert-hash") certHash = flipAt(certHash, 0);
+  const ccNonce = random(16);
+  const certConf = await protectedMessage(eeHeader(ccNonce, cpRead.senderNonce), certConfBody(certHash, req.certReqId), ee.party, [ee.der]);
+  run.messages.push({ name: "certConf", from: "end entity", der: certConf });
+  const ccRead = readPkiMessage(certConf);
+  received("issuing CA", ccRead, "certConf", { cert: ee.cert }, transactionID, cpNonce);
+  const status = readCertConf(ccRead.body);
+  check("issuing CA", "certConf", CMP_CHECK.hashAlg, status.hashAlg === TRAD_OID.sha512, `hashAlg ${status.hashAlg ?? "absent"}`);
+  check("issuing CA", "certConf", CMP_CHECK.certHash, equalBytes(status.certHash, sha512(certificate)),
+    equalBytes(status.certHash, sha512(certificate)) ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
+      : "the end entity did not prove it could decrypt the certificate; RFC 9810 section 5.2.8.3.2: the CA does not publish it");
+  if (stopped("issuing CA", "certConf")) return run;
+  run.published = true;
+
+  // --- pkiconf
+  const pkiconf = await protectedMessage(caHeader(random(16), ccRead.senderNonce!), pkiconfBody(), ca.party, [ca.der]);
+  run.messages.push({ name: "pkiconf", from: "issuing CA", der: pkiconf });
+  received("end entity", readPkiMessage(pkiconf), "pkiconf", { cert: ca.cert }, transactionID, ccNonce);
+  stopped("end entity", "pkiconf");
+  return run;
+}

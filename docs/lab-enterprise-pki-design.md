@@ -183,8 +183,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
 3. The ML-KEM certificate by CMP (section 5), with RFC 9935's and RFC 9936's known answers.
    Its parts first, 2026-11-30: ML-KEM keys and certificates (`src/lib/pki/mlkemKeys.ts`)
    and the KEMRecipientInfo with its two containers (`src/lib/pki/cms.ts`), each held to
-   the RFCs' examples (checklist rows 4.4h.8 and 4.4h.9); then the CMP messages and the
-   page, then Bouncy Castle's check of them. Each of the three ML-KEM strengths is in the
+   the RFCs' examples (checklist rows 4.4h.8 and 4.4h.9); then the CMP exchange
+   (`src/lib/pki/cmp.ts`, row 4.4h.11); then the page, then Bouncy Castle's check of them. Each of the three ML-KEM strengths is in the
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
 4. The model of Merkle Tree Certificates (section 6).
