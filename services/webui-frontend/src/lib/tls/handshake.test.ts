@@ -1,16 +1,22 @@
 /**
  * The handshake /tls runs. Its message encoders read and write RFC 8448's own
- * ClientHello and ServerHello back byte for byte; X25519MLKEM768 has the sizes of
- * RFC 10024 section 4 and both ends reach one schedule; and each way of breaking it
- * stops the end RFC 10024 or RFC 9846 says, with the alert it names.
+ * ClientHello and ServerHello back byte for byte; each hybrid of RFC 10024 section 4
+ * has its sizes and its order of parts (ML-KEM first in X25519MLKEM768, ECDH first in
+ * SecP256r1MLKEM768 and SecP384r1MLKEM1024) and both ends reach one schedule; the ECDH
+ * part refuses what RFC 9846 refuses; and each way of breaking it stops the end RFC 10024
+ * or RFC 9846 says, with the alert it names, where the group has the part it breaks.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { p256, p384 } from "@noble/curves/nist.js";
+import { ml_kem1024, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { hex } from "../pki/der";
 import { makeMlDsaChain } from "../pki/build";
-import { clientFinish, clientShare, encapsulationKeyCheck, serverRespond, SIZES, TlsAlert, x25519Shared } from "./hybrid";
-import { runHandshake, schedulesAgree, TLS_TAMPERS } from "./handshake";
+import {
+  clientFinish, clientShare, ecdhShared, encapsulationKeyCheck, GROUP_NAMES, GROUPS, HYBRIDS, partsOf, serverRespond, sizesOf, TlsAlert,
+  x25519Shared, type HybridName,
+} from "./hybrid";
+import { runHandshake, schedulesAgree, tamperApplies, TLS_TAMPERS } from "./handshake";
 import { readClientHello, readClientKeyShare, readServerHello, readServerKeyShare, writeClientHello, writeServerHello, EXTENSION, extension } from "./messages";
 import { RFC8448_SECTION3 as V } from "./vectors/rfc8448Section3";
 
@@ -44,17 +50,34 @@ describe("the messages, held to RFC 8448 Section 3", () => {
   });
 });
 
-describe("X25519MLKEM768 (RFC 10024 section 4)", () => {
-  const r = seeded("hybrid");
-  const keys = clientShare("X25519MLKEM768", r);
-  const server = serverRespond("X25519MLKEM768", keys.share, r);
-  const client = clientFinish(keys, server.share);
+describe("the groups' code points (IANA TLS Supported Groups, RFC 10024 section 7)", () => {
+  it("are x25519 0x001d, SecP256r1MLKEM768 0x11eb, X25519MLKEM768 0x11ec and SecP384r1MLKEM1024 0x11ed", () => {
+    expect(GROUPS).toEqual({ x25519: 0x001d, X25519MLKEM768: 0x11ec, SecP256r1MLKEM768: 0x11eb, SecP384r1MLKEM1024: 0x11ed });
+  });
+});
 
-  it("has a 1216-byte client share, a 1120-byte server share and a 64-byte shared secret, ML-KEM first", () => {
-    expect([keys.share.length, server.share.length, server.sharedSecret.length]).toEqual([1216, 1120, 64]);
-    expect(hex(keys.share.subarray(0, SIZES.encapsulationKey))).toBe(hex(keys.ek!));
-    expect(hex(keys.share.subarray(SIZES.encapsulationKey))).toBe(hex(keys.xPublic));
-    expect(hex(server.sharedSecret)).toBe(hex(new Uint8Array([...server.kemSharedSecret!, ...server.x25519SharedSecret])));
+const HYBRID_CASES: [HybridName, number, number, number, string][] = [
+  ["X25519MLKEM768", 1216, 1120, 64, "ML-KEM first"],
+  ["SecP256r1MLKEM768", 1249, 1153, 64, "ECDH first"],
+  ["SecP384r1MLKEM1024", 1665, 1665, 80, "ECDH first"],
+];
+
+describe.each(HYBRID_CASES)("%s (RFC 10024 section 4)", (group, clientBytes, serverBytes, secretBytes, order) => {
+  const h = HYBRIDS[group];
+  const r = seeded(`hybrid ${group}`);
+  const keys = clientShare(group, r);
+  const server = serverRespond(group, keys.share, r);
+  const client = clientFinish(keys, server.share);
+  const both = (kem: Uint8Array, ecdh: Uint8Array) => hex(new Uint8Array(h.kemFirst ? [...kem, ...ecdh] : [...ecdh, ...kem]));
+
+  it(`has a ${clientBytes}-byte client share, a ${serverBytes}-byte server share and a ${secretBytes}-byte shared secret, ${order}`, () => {
+    expect([keys.share.length, server.share.length, server.sharedSecret.length]).toEqual([clientBytes, serverBytes, secretBytes]);
+    expect(sizesOf(group)).toEqual({ clientShare: clientBytes, serverShare: serverBytes, sharedSecret: secretBytes });
+    expect(h.kemFirst).toBe(order === "ML-KEM first");
+    expect(hex(keys.share)).toBe(both(keys.ek!, keys.ecdhPublic));
+    expect(hex(server.share)).toBe(both(server.ciphertext!, server.share.subarray(h.kemFirst ? h.kem.ct : 0, h.kemFirst ? undefined : h.ecdh.share)));
+    expect(hex(server.sharedSecret)).toBe(both(server.kemSharedSecret!, server.ecdhSharedSecret));
+    expect(partsOf(group, "secret").map((p) => p.length).reduce((a, x) => a + x)).toBe(secretBytes);
   });
 
   it("gives both ends the same shared secret", () => {
@@ -65,17 +88,31 @@ describe("X25519MLKEM768 (RFC 10024 section 4)", () => {
     const bad = keys.ek!.slice();
     bad[0] = 0xff;
     bad[1] |= 0x0f;
-    expect(alertOf(() => encapsulationKeyCheck(bad))).toBe("illegal_parameter");
-    expect(() => ml_kem768.encapsulate(bad)).toThrow();
-    expect(alertOf(() => encapsulationKeyCheck(keys.ek!))).toBe("no alert");
+    expect(alertOf(() => encapsulationKeyCheck(bad, h.kem))).toBe("illegal_parameter");
+    expect(() => (h.kem.k === 3 ? ml_kem768 : ml_kem1024).encapsulate(bad)).toThrow();
+    expect(alertOf(() => encapsulationKeyCheck(keys.ek!, h.kem))).toBe("no alert");
+    expect(alertOf(() => encapsulationKeyCheck(keys.ek!.subarray(1), h.kem))).toBe("illegal_parameter");
   });
 
-  it("refuses an all-zero X25519 output", () => {
-    expect(alertOf(() => x25519Shared(keys.xPrivate, new Uint8Array(32)))).toBe("illegal_parameter");
-  });
+  if (h.ecdh.name === "X25519") {
+    it("refuses an all-zero X25519 output", () => {
+      expect(alertOf(() => x25519Shared(keys.ecdhPrivate, new Uint8Array(32)))).toBe("illegal_parameter");
+    });
+  } else {
+    it(`sends its ${h.ecdh.name} share in uncompressed form, and refuses one that is compressed, off the curve or of another length`, () => {
+      const curve = h.ecdh.name === "P-256" ? p256 : p384;
+      expect([keys.ecdhPublic.length, keys.ecdhPublic[0]]).toEqual([h.ecdh.share, 4]);
+      expect(() => curve.Point.fromBytes(keys.ecdhPublic).assertValidity()).not.toThrow();
+      const other = clientShare(group, seeded(`other ${group}`)).ecdhPublic;
+      expect(ecdhShared(h.ecdh, keys.ecdhPrivate, other)).toHaveLength(h.ecdh.secret);
+      const compressed = Uint8Array.from(other, (v, i) => (i === 0 ? 0x02 : v));
+      const offCurve = Uint8Array.from(other, (v, i) => (i === other.length - 1 ? v ^ 0x01 : v));
+      for (const bad of [compressed, offCurve, other.subarray(1)]) expect(alertOf(() => ecdhShared(h.ecdh, keys.ecdhPrivate, bad))).toBe("illegal_parameter");
+    });
+  }
 });
 
-describe.each(["x25519", "X25519MLKEM768"] as const)("a handshake over %s", (group) => {
+describe.each(GROUP_NAMES)("a handshake over %s", (group) => {
   const run = runHandshake(group, chain, seeded(`run ${group}`));
 
   it("completes with no alert, the client's checks of the server all passing", () => {
@@ -87,20 +124,21 @@ describe.each(["x25519", "X25519MLKEM768"] as const)("a handshake over %s", (gro
 
   it("gives both ends one schedule, from a shared secret of the group's size", () => {
     expect(schedulesAgree(run)).toBe(true);
-    expect(run.client!.sharedSecret.length).toBe(group === "x25519" ? 32 : 64);
+    expect(run.client!.sharedSecret.length).toBe(sizesOf(group).sharedSecret);
     expect(run.client!.schedule!.resumptionSecret).toBeDefined();
   });
 
-  it("puts the key share where it says, of the group's size", () => {
+  it("puts the key share where it says, of the group's size, its parts in the group's order", () => {
     const [ch, sh] = run.sent;
-    expect(ch.share!.length).toBe(group === "x25519" ? 32 : 1216);
-    expect(sh.share!.length).toBe(group === "x25519" ? 32 : 1120);
+    expect(ch.share!.length).toBe(sizesOf(group).clientShare);
+    expect(sh.share!.length).toBe(sizesOf(group).serverShare);
+    expect(ch.share!.parts).toEqual(partsOf(group, "client"));
     for (const s of [ch, sh]) expect(s.share!.offset).toBeGreaterThan(0);
   });
 
   it.each(TLS_TAMPERS.map((t) => [t.id, t] as const))("broken by %s, stops where it should", (id, t) => {
-    if (t.hybridOnly && group === "x25519") {
-      expect(() => runHandshake(group, chain, seeded("no"), id)).toThrow(/needs X25519MLKEM768/);
+    if (!tamperApplies(t, group)) {
+      expect(() => runHandshake(group, chain, seeded("no"), id)).toThrow(/has no such part/);
       return;
     }
     const broken = runHandshake(group, chain, seeded(`break ${id}`), id);

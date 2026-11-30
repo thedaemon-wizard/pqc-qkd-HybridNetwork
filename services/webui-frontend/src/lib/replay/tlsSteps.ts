@@ -13,6 +13,7 @@
  * after the checks is about the message whose check failed.
  */
 import type { HandshakeResult, Sent } from "../tls/handshake";
+import { ecdhOf, HYBRIDS, isHybrid, sizesOf } from "../tls/hybrid";
 import type { ReplayStep } from "./replay";
 
 export const TLS_LANES = [
@@ -45,8 +46,9 @@ const SAYS: Record<string, string> = {
 
 export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   const steps: ReplayStep[] = [];
-  const hybrid = run.group === "X25519MLKEM768";
-  const shared = hybrid ? 64 : 32;
+  const hybrid = isHybrid(run.group) ? HYBRIDS[run.group] : undefined;
+  const ecdh = ecdhOf(run.group).name;
+  const shared = sizesOf(run.group).sharedSecret;
   const stopped = (on: string, from: string): ReplayStep => {
     const a = run.alert!;
     return { label: `✕ ${a.alert}`, actor: a.from, lights: [],
@@ -54,8 +56,8 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
       failure: { message: on, from, by: a.from, alert: a.alert, why: a.why } };
   };
 
-  steps.push({ label: hybrid ? "ML-KEM-768 + X25519 keys" : "X25519 key", actor: "client", lights: [],
-    text: hybrid ? "The client makes an ML-KEM-768 key pair and an X25519 one." : "The client makes an X25519 key pair." });
+  steps.push({ label: hybrid ? `${hybrid.kem.name} + ${ecdh} keys` : "X25519 key", actor: "client", lights: [],
+    text: hybrid ? `The client makes an ${hybrid.kem.name} key pair and an ${ecdh} one.` : "The client makes an X25519 key pair." });
 
   const [clientHello, ...rest] = run.sent;
   steps.push({ label: "ClientHello", lights: [],
@@ -67,7 +69,7 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   }
 
   steps.push({ label: `shared secret, ${shared} B`, actor: "server", lights: ["shared:server"],
-    text: hybrid ? `The server encapsulates to the client's ML-KEM-768 key and computes X25519: a ${shared}-byte shared secret.`
+    text: hybrid ? `The server encapsulates to the client's ${hybrid.kem.name} key and computes ${ecdh}: a ${shared}-byte shared secret.`
       : "The server computes X25519: a 32-byte shared secret." });
 
   for (const s of rest.filter((m) => m.from === "server")) {
@@ -85,7 +87,7 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   }
 
   steps.push({ label: `shared secret, ${shared} B`, actor: "client", lights: ["shared:client"],
-    text: hybrid ? `The client decapsulates the ciphertext and computes X25519: a ${shared}-byte shared secret.`
+    text: hybrid ? `The client decapsulates the ciphertext and computes ${ecdh}: a ${shared}-byte shared secret.`
       : "The client computes X25519: a 32-byte shared secret." });
 
   for (const c of run.checks ?? []) {

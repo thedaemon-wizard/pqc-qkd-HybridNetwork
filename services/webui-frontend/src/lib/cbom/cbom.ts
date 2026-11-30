@@ -231,6 +231,24 @@ const X25519MLKEM768: Alg = { name: "X25519MLKEM768", primitive: "combiner",
   description: "RFC 10024 section 4: the ML-KEM-768 encapsulation key and an X25519 share from the client, the ciphertext and "
     + "an X25519 share from the server, and the 64-byte shared secret ML-KEM's then X25519's",
   parts: [{ alg: ML_KEM_768, fns: same }, { alg: X25519, fns: () => ["keygen", "keyderive"] }], by: ["page"] };
+/** id-alg-ml-kem-1024 (FIPS 203; RFC 9935 section 3). FIPS 203 section 8: security category 5. */
+const ML_KEM_1024: Alg = { name: "ML-KEM-1024", primitive: "kem", family: "ML-KEM", parameterSetIdentifier: "1024",
+  oid: "2.16.840.1.101.3.4.4.3", nistQuantumSecurityLevel: 5, description: "FIPS 203", by: ["@noble/post-quantum"] };
+/** id-ecDH (RFC 5480 section 2.1.2) on a NIST curve, ephemeral in TLS 1.3; the registry's ECDH variant "ECDH[E][-{ellipticCurve}]". */
+const ecdhe = (c: "P-256" | "P-384"): Alg => ({ name: `ECDHE-${c}`, primitive: "key-agree", family: "ECDH", ellipticCurve: CURVE[c].enum,
+  oid: "1.3.132.1.12", nistQuantumSecurityLevel: 0,
+  description: "RFC 9846 section 4.3.8 (ECDHE parameters: a share in uncompressed form, checked to be on the curve) and section "
+    + "7.4.2 (the shared secret is the x-coordinate)", by: ["@noble/curves"] });
+const ECDHE_P256 = ecdhe("P-256");
+const ECDHE_P384 = ecdhe("P-384");
+const SECP256R1MLKEM768: Alg = { name: "SecP256r1MLKEM768", primitive: "combiner",
+  description: "RFC 10024 section 4: a P-256 share and the ML-KEM-768 encapsulation key from the client, a P-256 share and the "
+    + "ciphertext from the server, and the 64-byte shared secret, the ECDH one's then ML-KEM's",
+  parts: [{ alg: ECDHE_P256, fns: () => ["keygen", "keyderive"] }, { alg: ML_KEM_768, fns: same }], by: ["page"] };
+const SECP384R1MLKEM1024: Alg = { name: "SecP384r1MLKEM1024", primitive: "combiner",
+  description: "RFC 10024 section 4: a P-384 share and the ML-KEM-1024 encapsulation key from the client, a P-384 share and the "
+    + "ciphertext from the server, and the 80-byte shared secret, the ECDH one's 48 bytes then ML-KEM's 32",
+  parts: [{ alg: ECDHE_P384, fns: () => ["keygen", "keyderive"] }, { alg: ML_KEM_1024, fns: same }], by: ["page"] };
 /** id-hmacWithSHA256 (RFC 8018 Appendix B.1.2). */
 const HMAC_SHA256: Alg = { name: "HMAC-SHA-256", primitive: "mac", family: "HMAC", oid: "1.2.840.113549.2.9",
   parts: [{ alg: SHA2["SHA-256"], fns: digest }], by: ["@noble/hashes"] };
@@ -435,7 +453,7 @@ export function pkiCbom(chain: Chain, at = new Date(), random = browserRandom): 
 export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), random = browserRandom): Cbom {
   if (run.alert || !run.client?.schedule) throw new Error("the handshake did not finish, so there is no handshake to describe");
   const inv = new Inventory();
-  const group: Alg = run.group === "X25519MLKEM768" ? X25519MLKEM768 : X25519;
+  const group: Alg = { x25519: X25519, X25519MLKEM768, SecP256r1MLKEM768: SECP256R1MLKEM768, SecP384r1MLKEM1024: SECP384R1MLKEM1024 }[run.group];
   const groupRef = inv.algorithm(group, group === X25519 ? ["keygen", "keyderive"] : ["keygen", "encapsulate", "decapsulate"]);
   const hkdf = inv.algorithm(HKDF_SHA256, ["keyderive"]);
   const hmac = inv.algorithm(HMAC_SHA256, ["tag", "verify"]);
@@ -455,8 +473,8 @@ export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), ran
         { type: "algorithm", ref: hmac }, { type: "certificate", ref: c.leaf }, { type: "certificate", ref: c.root },
       ] } } }, [groupRef, c.leafAlg, hkdf, hmac, sha, aes, c.leaf]);
   return inv.bom({ type: "application", "bom-ref": "application/tls-lab", name: "TLS Lab (/tls)",
-    description: `${SIMULATION} Its own code runs the TLS 1.3 handshake and puts the X25519MLKEM768 shares and secret together`
-      + " (RFC 10024)" }, at, random);
+    description: `${SIMULATION} Its own code runs the TLS 1.3 handshake and puts the shares and the secret of RFC 10024's `
+      + "hybrids together" }, at, random);
 }
 
 /** The same BOM as saved: a new serial number, and the time it was saved. */

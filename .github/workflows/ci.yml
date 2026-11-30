@@ -183,7 +183,7 @@ jobs:
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check
-      # (CBOM_EXPORT_DIR): each of the 32 must validate as 1.7, and one broken on
+      # (CBOM_EXPORT_DIR): each of the 34 must validate as 1.7, and one broken on
       # purpose must not (VERIFICATION_CHECKLIST row 4.4f.12). The binary is
       # downloaded here, never committed or shipped.
       - name: The CycloneDX CLI validates the CBOMs the tests made
@@ -205,7 +205,7 @@ jobs:
             n=$((n+1))
           done
           echo "$n CBOMs validated by the CycloneDX CLI"
-          test "$n" -eq 32
+          test "$n" -eq 34
           python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
             "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
           if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
@@ -314,6 +314,25 @@ jobs:
 
       - name: A handshake over X25519MLKEM768, the server authenticated with ML-DSA
         run: docker run --rm pqcqkd/pqc-tls-demo-native:ci check-handshake
+
+      # The page's own TLS code against the image's OpenSSL 3.5, for each hybrid of RFC 10024: a
+      # ClientHello that src/lib/tls makes goes to the image's server over TCP, and the client's
+      # handshake traffic secrets, which that code computes from the ServerHello (the shared secret's
+      # two parts in the group's order, then the key schedule), must be the ones the server writes to
+      # its key log (src/lib/tls/opensslKeylog.test.ts, row 4.4g.9). It must have run all three.
+      - name: The page's TLS code and OpenSSL reach the same handshake secrets over each hybrid
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/keylog"
+          docker run -d --name tls-keylog -p 127.0.0.1:4433:4433 -v "$RUNNER_TEMP/keylog:/keylog" pqcqkd/pqc-tls-demo-native:ci \
+            sh -c 'openssl s_server -tls1_3 -groups "$TLS_GROUPS" -accept 0.0.0.0:4433 -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -keylogfile /keylog/keys.txt -www'
+          for i in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/4433) 2>/dev/null && break; sleep 0.2; done
+          rc=0
+          NO_COLOR=1 TLS_INTEROP_PORT=4433 TLS_KEYLOG="$RUNNER_TEMP/keylog/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/keylog-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/keylog-test.txt"
+          docker rm -f tls-keylog >/dev/null
+          # Colours are stripped in case the reporter adds them anyway.
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
 
       - name: The image's OpenSSL verifies the chains /pki makes
         working-directory: services/webui-frontend

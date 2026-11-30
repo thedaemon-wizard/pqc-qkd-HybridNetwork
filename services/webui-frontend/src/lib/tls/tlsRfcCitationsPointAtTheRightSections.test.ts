@@ -35,6 +35,8 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "4": { title: "Handshake Protocol", names: /handshake/i },
     "4.1": { title: "The Transcript Hash", names: /transcript|hash of the handshake messages/i },
     "4.3.1": { title: "Supported Versions", names: /supported_versions|supported versions/i },
+    // Its subsection ECDHE Parameters is cited in words, "section 4.3.8, ECDHE parameters": a four-part number reads as an address.
+    "4.3.8": { title: "Key Share", names: /key share|ECDHE|uncompressed|on the curve/i },
     "4.5.1": { title: "Certificate", names: /\bCertificate\b(?!Verify)/ },
     "4.5.2": { title: "Certificate Verify", names: /CertificateVerify/ },
     "4.5.3": { title: "Finished", names: /Finished|finished_key/ },
@@ -44,10 +46,12 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "7.4.2": { title: "Elliptic Curve Diffie-Hellman", names: /x25519|Curve25519|ECDH|Diffie-Hellman|all-zero/i },
   },
   "10024": {
-    "4": { title: "Negotiated Groups", names: /X25519MLKEM768|ML-KEM|encapsulation key/ },
+    "4": { title: "Negotiated Groups", names: /X25519MLKEM768|ML-KEM|encapsulation key|share/ },
     "4.1": { title: "Client Share", names: /client share/i },
     "4.2": { title: "Server Share", names: /server share|ciphertext|decapsulation/i },
     "4.3": { title: "Shared Secret", names: /shared ?secret/i },
+    "5": { title: "Regulatory Context", names: /FIPS/ },
+    "7": { title: "IANA Considerations", names: /IANA|NamedGroup/ },
     "7.1": { title: "X25519MLKEM768", names: /X25519MLKEM768/ },
   },
 };

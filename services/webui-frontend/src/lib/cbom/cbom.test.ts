@@ -368,13 +368,14 @@ describe("the CBOM of a chain /pki made", () => {
 describe("the CBOM of a handshake /tls finished", () => {
   const seen: Uint8Array[] = [];
   const chain = makeMlDsaChain("ML-DSA-65", "ML-DSA-44", AT, seeded("tls chain", seen));
-  const runs = (["X25519MLKEM768", "x25519"] as const).map((g) => ({ g, run: runHandshake(g, chain, seeded(`run ${g}`, seen)) }));
+  const runs = (["X25519MLKEM768", "x25519", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"] as const)
+    .map((g) => ({ g, run: runHandshake(g, chain, seeded(`run ${g}`, seen)) }));
 
   it.each(runs.map((r) => [r.g, r] as const))("over %s passes the schema, and the checks a schema cannot make", (_, { run }) => {
     const bom = tlsCbom(run, chain, AT, seeded("serial"));
     exportBom(`tls ${run.group}`, bom);
     const schedule = run.client!.schedule!;
-    const secrets = [run.client!.sharedSecret, run.client!.x25519, ...(run.client!.kem ? [run.client!.kem] : []),
+    const secrets = [run.client!.sharedSecret, run.client!.ecdh, ...(run.client!.kem ? [run.client!.kem] : []),
       ...schedule.steps.map((s) => s.value), ...seen];
     expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, secrets)]).toEqual([]);
   });
@@ -397,6 +398,20 @@ describe("the CBOM of a handshake /tls finished", () => {
     expect(rows["AES-128-GCM"]).toMatchObject({ functions: [], implementedBy: [] });
     const x = tlsCbom(runs[1].run, chain, AT, seeded("serial"));
     expect(x.components.some((c) => c.name === "ML-KEM-768")).toBe(false);
+  });
+
+  it.each([
+    [2, "SecP256r1MLKEM768", ["algorithm/ECDHE-P-256", "algorithm/ML-KEM-768"], "ECDHE-P-256", "nist/P-256", "ML-KEM-768", 3],
+    [3, "SecP384r1MLKEM1024", ["algorithm/ECDHE-P-384", "algorithm/ML-KEM-1024"], "ECDHE-P-384", "nist/P-384", "ML-KEM-1024", 5],
+  ] as const)("names a NIST-curve hybrid by its parts, ECDH first: %s", (i, group, parts, ecdh, curve, kem, category) => {
+    const bom = tlsCbom(runs[i].run, chain, AT, seeded("serial"));
+    expect(bom.components.find((c) => c["bom-ref"] === "protocol/tls-1.3")!.cryptoProperties!.protocolProperties!.cipherSuites![0].tlsGroups)
+      .toEqual([group]);
+    expect(bom.dependencies.find((d) => d.ref === `algorithm/${group}`)!.dependsOn).toEqual(parts);
+    const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+    expect([rows[ecdh].category, rows[kem].category, rows[group].category]).toEqual([0, category, undefined]);
+    const props = bom.components.find((c) => c.name === ecdh)!.cryptoProperties!.algorithmProperties!;
+    expect([props.primitive, props.ellipticCurve]).toEqual(["key-agree", curve]);
   });
 
   it("is refused for a handshake that stopped", () => {

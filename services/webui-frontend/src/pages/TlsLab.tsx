@@ -14,14 +14,14 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
-import { runHandshake, schedulesAgree, TLS_TAMPERS, type HandshakeResult, type TlsTamperId } from "../lib/tls/handshake";
-import { SIZES, type GroupName } from "../lib/tls/hybrid";
+import { runHandshake, schedulesAgree, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeResult, type TlsTamperId } from "../lib/tls/handshake";
+import { partsOf, type GroupName } from "../lib/tls/hybrid";
 import { trafficKeys } from "../lib/tls/keySchedule";
 import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
 
 /**
- * TLS Lab: one TLS 1.3 handshake with both ends in this tab, over x25519 or
- * X25519MLKEM768 (RFC 10024), the server authenticated with an ML-DSA certificate
+ * TLS Lab: one TLS 1.3 handshake with both ends in this tab, over x25519 or one of
+ * the three hybrids of RFC 10024, the server authenticated with an ML-DSA certificate
  * from /pki's library, and the key schedule of RFC 9846 section 7.1 computed by
  * each end separately. The code behind it reproduces RFC 8448 Section 3 byte for
  * byte; the page does not load those vectors, it runs fresh keys.
@@ -33,10 +33,10 @@ const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const TLS_CI = {
   title: "Checked in CI, not on this run",
-  lines: ["Unit tests: RFC 8448 section 3,", "reproduced byte for byte (4.4g.1)", "OpenSSL 3.5 (job tls-demo) checks",
-    "ML-DSA chains this code makes", "(row 4.4g.5)"],
+  lines: ["Unit tests: RFC 8448 section 3,", "reproduced byte for byte (4.4g.1)", "OpenSSL 3.5 (job tls-demo): the same",
+    "handshake secrets for each hybrid", "(4.4g.9), and the ML-DSA chains", "this code makes (4.4g.5)"],
 } as const;
-const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "x25519"];
+const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
 
@@ -57,7 +57,7 @@ export default function TlsLab() {
   }
 
   function choose(g: GroupName) {
-    const t = broken && TLS_TAMPERS.find((x) => x.id === broken)!.hybridOnly && g !== "X25519MLKEM768" ? null : broken;
+    const t = broken && !tamperApplies(TLS_TAMPERS.find((x) => x.id === broken)!, g) ? null : broken;
     setGroup(g);
     setBroken(t);
     again(g, t);
@@ -81,7 +81,8 @@ export default function TlsLab() {
       simulation: true, group, broken, alert: run.alert ?? null,
       messages: run.sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null })),
       shared_secret: run.client ? { bytes: run.client.sharedSecret.length, same_on_both_ends: sameSecret,
-        ml_kem: run.client.kem ? hex(run.client.kem) : null, x25519: hex(run.client.x25519) } : null,
+        order: partsOf(run.group, "secret").map((p) => p.name), ml_kem: run.client.kem ? hex(run.client.kem) : null,
+        ecdh: hex(run.client.ecdh) } : null,
       schedule: schedule?.steps.map((s) => ({ name: s.name, how: s.how, value: hex(s.value) })) ?? null,
       both_ends_agree: agree, client_checks: run.checks ?? null,
     };
@@ -104,8 +105,9 @@ export default function TlsLab() {
   return (
     <div>
       <PageHeader
-        title="TLS Lab (the TLS 1.3 key schedule with X25519MLKEM768)"
-        subtitle={<>One TLS 1.3 handshake, both ends in this browser: X25519MLKEM768 of RFC 10024, or x25519 alone, the
+        title="TLS Lab (the TLS 1.3 key schedule with ML-KEM hybrids)"
+        subtitle={<>One TLS 1.3 handshake, both ends in this browser: one of the three hybrids of RFC 10024 (X25519MLKEM768,
+          SecP256r1MLKEM768, SecP384r1MLKEM1024), or x25519 alone, the
           server authenticated with an ML-DSA certificate made as /pki makes them, and the key schedule of RFC 9846
           section 7.1 computed by each end on its own. <E2eStepLink route="/tls" /></>}
       />
@@ -189,9 +191,10 @@ export default function TlsLab() {
             {run.client ? (
               <p style={{ fontSize: 12, color: colors.textSec, margin: 0, wordBreak: "break-all" }}>
                 {run.client.sharedSecret.length} bytes, {sameSecret ? "the same on both ends" : "different on the two ends"}
-                {run.client.kem ? <>: the ML-KEM-768 shared secret <code>{short(run.client.kem, 8)}</code> ({SIZES.sharedSecretPart} bytes), then
-                  the X25519 one <code>{short(run.client.x25519, 8)}</code> ({SIZES.sharedSecretPart} bytes), as RFC 10024 section 4.3 orders them</>
-                  : <>: the X25519 output <code>{short(run.client.x25519, 8)}</code></>}. It is the IKM of the
+                {run.client.kem ? <>: {partsOf(run.group, "secret").map((p, i) => (
+                  <span key={p.name}>{i ? ", then " : ""}the {p.name} <code>{short(p.name.startsWith("ML-KEM") ? run.client!.kem : run.client!.ecdh, 8)}</code> ({p.length} bytes)</span>
+                ))}, as RFC 10024 section 4.3 orders the parts of the shared secret for {run.group}</>
+                  : <>: the X25519 output <code>{short(run.client.ecdh, 8)}</code></>}. It is the IKM of the
                 Handshake Secret&apos;s HKDF-Extract.
               </p>
             ) : <p style={{ fontSize: 12, color: colors.textMute, margin: 0 }}>None: the handshake stopped before both ends had one.</p>}
@@ -254,13 +257,14 @@ export default function TlsLab() {
       <Panel title="Break it" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button runs the handshake again with one thing wrong; it must stop at the end and with the alert RFC 10024
-          or RFC 9846 names. The first three need X25519MLKEM768.
+          or RFC 9846 names. A button is off where the group has no such part: the first three need a hybrid, the X25519 one
+          x25519 or X25519MLKEM768, and the next two SecP256r1MLKEM768 or SecP384r1MLKEM1024.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TLS_TAMPERS.map((t) => (
             <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}
-                    disabled={t.hybridOnly && group !== "X25519MLKEM768"}
-                    title={t.hybridOnly && group !== "X25519MLKEM768" ? "Only X25519MLKEM768 has this part" : undefined}>
+                    disabled={!tamperApplies(t, group)}
+                    title={tamperApplies(t, group) ? undefined : TAMPER_FOR[t.for]}>
               {t.label}
             </Button>
           ))}
