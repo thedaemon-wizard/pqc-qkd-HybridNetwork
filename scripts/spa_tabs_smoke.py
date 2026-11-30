@@ -19,7 +19,8 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             -- Pause once Run has been pressed -- and must look disabled while it
             is: an opacity below 1 and the not-allowed cursor (4.3.9). A control
             that only a select's value enables (ENABLE_WITH: on /pki, the three
-            ways of breaking a chain that only a composite root has) is used
+            ways of breaking a chain that only a composite root has; on /tls,
+            the two ways of breaking a P-256 or P-384 share) is used
             after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
             /hil, a page that animates and polls nothing: nothing the tab
@@ -101,6 +102,8 @@ RUN_CONTROLS = {"Run", "Pause", "Resume", "Abort", "Step", "Reset", "Inject fail
 #: set to its value, the controls that enabled are used as any other, and it is set back.
 ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"),),
+    # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have.
+    "/tls": (("Group", "SecP256r1MLKEM768"),),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.

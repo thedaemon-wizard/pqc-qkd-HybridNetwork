@@ -80,7 +80,7 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
     { to: "/vpn", what: "the running lanes: on IPsec, IKEv2 with ML-KEM-768 and a PPK. On WireGuard, Rosenpass (Classic McEliece "
       + "460896 + Kyber512) keys the data tunnel" },
     { to: "/verify", what: "the crypto-agility matrix, run through liboqs" },
-    { to: "/tls", what: "a TLS 1.3 handshake over X25519MLKEM768 with an ML-DSA certificate, both ends in your browser, "
+    { to: "/tls", what: "a TLS 1.3 handshake over one of RFC 10024's ML-KEM hybrids with an ML-DSA certificate, both ends in your browser, "
       + "its key schedule reproducing RFC 8448" },
   ] },
   { id: "step-4", title: "Step 4 · Data Exchange", links: [

@@ -1,0 +1,89 @@
+/**
+ * The page's TLS code against OpenSSL (the CI job tls-demo, checklist row 4.4g.9): for each hybrid of RFC 10024, a
+ * ClientHello this code makes goes to `openssl s_server` over TCP, and the server's ServerHello comes back. The client's
+ * handshake traffic secrets, computed here from that ServerHello, must be the ones the server writes to its key log.
+ * This code computes them from the shared secret it puts together (the ML-KEM part decapsulated and the ECDH part
+ * computed, in the group's order) and from the hash of the two messages. They depend on every byte of the shared secret,
+ * so a part out of order, of the wrong length or computed differently would show. Nothing past the ServerHello is read:
+ * the handshake traffic secrets need only these two messages, so the record layer the page leaves out is not needed.
+ *
+ * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its -keylogfile) set.
+ */
+import { readFileSync } from "node:fs";
+import { connect } from "node:net";
+import { describe, expect, it } from "vitest";
+import { hex } from "../pki/der";
+import { clientFinish, clientShare, GROUPS, type HybridName } from "./hybrid";
+import { keySchedule } from "./keySchedule";
+import {
+  clientHelloExtensions, EXTENSION, extension, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256,
+  writeClientHello,
+} from "./messages";
+
+const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
+const KEYLOG = process.env.TLS_KEYLOG ?? "";
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+/** The random of a ServerHello that is a HelloRetryRequest: SHA-256 of "HelloRetryRequest" (RFC 9846 section 4.2.3). */
+const HELLO_RETRY = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
+const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+
+/** Sends the ClientHello in a handshake record and returns the ServerHello from the first record that comes back. */
+function exchange(clientHello: Uint8Array): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(PORT, "127.0.0.1");
+    let got = Buffer.alloc(0);
+    let finished = false;
+    const done = (error?: Error, serverHello?: Uint8Array) => {
+      if (finished) return;
+      finished = true;
+      socket.destroy();
+      if (error) reject(error);
+      else resolve(serverHello!);
+    };
+    socket.setTimeout(10_000, () => done(new Error("no ServerHello within 10 s")));
+    socket.on("error", (e) => done(e));
+    socket.on("connect", () => {
+      // A handshake record (22), legacy_record_version 0x0301 as a ClientHello's record may carry it.
+      socket.write(Buffer.concat([Buffer.from([0x16, 0x03, 0x01, clientHello.length >> 8, clientHello.length & 0xff]), clientHello]));
+    });
+    socket.on("data", (chunk: Buffer) => {
+      got = Buffer.concat([got, chunk]);
+      if (got.length < 5 || got.length < 5 + got.readUInt16BE(3)) return;
+      const payload = got.subarray(5, 5 + got.readUInt16BE(3));
+      if (got[0] === 0x15) return done(new Error(`the server sent an alert, level ${payload[0]}, description ${payload[1]}`));
+      if (got[0] !== 0x16 || payload[0] !== 2) return done(new Error(`not a ServerHello: record type ${got[0]}, message type ${payload[0]}`));
+      const length = (payload[1] << 16) | (payload[2] << 8) | payload[3];
+      done(undefined, Uint8Array.from(payload.subarray(0, 4 + length)));
+    });
+  });
+}
+
+/** The secret of a key log line `label client_random secret` (the SSLKEYLOGFILE format) for one client random. */
+function logged(label: string, clientRandom: Uint8Array): string | undefined {
+  const line = readFileSync(KEYLOG, "utf8").split("\n").find((l) => l.startsWith(`${label} ${hex(clientRandom)} `));
+  return line?.trim().split(" ")[2]?.toLowerCase();
+}
+
+describe.skipIf(!PORT || !KEYLOG)("the page's TLS code and OpenSSL reach the same handshake traffic secrets", () => {
+  it.each(HYBRID_GROUPS)("over %s", async (group) => {
+    const keys = clientShare(group, random);
+    const clientRandom = random(32);
+    const clientHello = writeClientHello({
+      random: clientRandom, sessionId: random(32), cipherSuites: [TLS_AES_128_GCM_SHA256],
+      extensions: clientHelloExtensions([GROUPS[group]], [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87],
+        [{ group: GROUPS[group], share: keys.share }]),
+    });
+    const serverHello = await exchange(clientHello);
+    const sh = readServerHello(serverHello);
+    expect(hex(sh.random)).not.toBe(HELLO_RETRY);
+    expect(sh.cipherSuite).toBe(TLS_AES_128_GCM_SHA256);
+    const share = readServerKeyShare(extension(sh.extensions, EXTENSION.keyShare)!);
+    expect(share.group).toBe(GROUPS[group]);
+    const { sharedSecret } = clientFinish(keys, share.share);
+    const schedule = keySchedule(sharedSecret, { clientHello, serverHello, serverFlight: [] });
+    // The server logs its handshake secrets once it has sent the ServerHello; give the file a moment.
+    for (let i = 0; i < 20 && !logged("SERVER_HANDSHAKE_TRAFFIC_SECRET", clientRandom); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(logged("CLIENT_HANDSHAKE_TRAFFIC_SECRET", clientRandom)).toBe(hex(schedule.clientHandshakeTrafficSecret));
+    expect(logged("SERVER_HANDSHAKE_TRAFFIC_SECRET", clientRandom)).toBe(hex(schedule.serverHandshakeTrafficSecret));
+  }, 30_000);
+});

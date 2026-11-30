@@ -2,13 +2,14 @@
  * The steps `/tls` replays, read from the run's own record (docs/lab-diagrams-design.md
  * section 3): a finished handshake over X25519MLKEM768 sends what RFC 10024 section 4
  * says in the order the run sent it, lights each end's secrets only where the run derived
- * them, and ends with both schedules agreeing; each of the six ways of breaking it ends
- * at the message whose check failed, with the side that stopped and the alert it sent.
+ * them, and ends with both schedules agreeing; the NIST-curve hybrids say their parts ECDH
+ * first; each way of breaking it ends at the message whose check failed, with the side that
+ * stopped and the alert it sent, in a group that has the part it breaks.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { makeMlDsaChain } from "../pki/build";
-import { runHandshake, TLS_TAMPERS, type TlsTamperId } from "../tls/handshake";
+import { runHandshake, tamperApplies, TLS_TAMPERS, type TlsTamperId } from "../tls/handshake";
 import type { GroupName } from "../tls/hybrid";
 import { tlsSteps } from "./tlsSteps";
 
@@ -59,18 +60,38 @@ describe("a finished handshake over x25519 alone", () => {
   });
 });
 
+describe.each([
+  ["SecP256r1MLKEM768", "ML-KEM-768 + P-256 keys", "1249 bytes, 65 of P-256, then 1184 of ML-KEM-768 encapsulation key",
+    "1153 bytes, 65 of P-256, then 1088 of ML-KEM-768 ciphertext", 64],
+  ["SecP384r1MLKEM1024", "ML-KEM-1024 + P-384 keys", "1665 bytes, 97 of P-384, then 1568 of ML-KEM-1024 encapsulation key",
+    "1665 bytes, 97 of P-384, then 1568 of ML-KEM-1024 ciphertext", 80],
+] as const)("a finished handshake over %s", (group, keys, client, server, shared) => {
+  const steps = stepsOf(group);
+
+  it("says its key pairs, its shares' parts ECDH first and the size of its shared secret, and finishes", () => {
+    expect(steps[0].label).toBe(keys);
+    expect(steps[1].text).toContain(client);
+    expect(steps[3].text).toContain(server);
+    expect(steps.filter((s) => s.label === `shared secret, ${shared} B`)).toHaveLength(2);
+    expect(steps.at(-1)!.label).toBe("both schedules agree");
+  });
+});
+
 describe("each way of breaking it ends where its check failed", () => {
   const expected: Record<TlsTamperId, { by: string; on: string; from: string; lit: string[] }> = {
     "ek-modulus": { by: "server", on: "ClientHello", from: "client", lit: [] },
     "ek-length": { by: "server", on: "ClientHello", from: "client", lit: [] },
     "x25519-zero": { by: "server", on: "ClientHello", from: "client", lit: [] },
+    "ecdh-form": { by: "server", on: "ClientHello", from: "client", lit: [] },
+    "ecdh-curve": { by: "server", on: "ClientHello", from: "client", lit: [] },
     "ct-length": { by: "client", on: "ServerHello", from: "server", lit: ["shared:server", "handshake:server"] },
     "certificate-verify": { by: "client", on: "CertificateVerify", from: "server", lit: ["shared:server", "handshake:server", "shared:client"] },
     finished: { by: "client", on: "Finished", from: "server", lit: ["shared:server", "handshake:server", "shared:client", "handshake:client"] },
   };
 
   it.each(TLS_TAMPERS.map((t) => [t.id, t] as const))("%s", (id, t) => {
-    const steps = stepsOf("X25519MLKEM768", id);
+    // In X25519MLKEM768 where it has the part, else in SecP256r1MLKEM768 (the P-256 share).
+    const steps = stepsOf(tamperApplies(t, "X25519MLKEM768") ? "X25519MLKEM768" : "SecP256r1MLKEM768", id);
     const last = steps.at(-1)!;
     const want = expected[id];
     expect(last.failure).toMatchObject({ by: want.by, message: want.on, from: want.from, alert: t.alert });

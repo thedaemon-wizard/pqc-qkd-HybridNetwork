@@ -204,10 +204,8 @@ Two more browser-only pages:
   Tree Certificates; and a CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
   EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,
   certificate policies and cross-certification are candidates, decided after step 4.
-- **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the groups
-  `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`. Whether the hybrid schedule can be checked
-  against OpenSSL 3.5 is open, since a key log gives traffic secrets, not the shared
-  secret.
+- **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the pure ML-KEM
+  groups of draft-ietf-tls-mlkem once it is an RFC.
 - **`/pki`**: composite ML-KEM, once draft-ietf-lamps-pq-composite-kem is an RFC.
 
 ### Candidates after `/ratchet` (not started)

@@ -159,17 +159,21 @@ there.
 - **RFC 10024 has no test vectors.** The hybrid run is checked by self-consistency (the
   client's and the server's sides, computed separately, reach the same secrets), by the
   sizes and order of RFC 10024 section 4, and by its components: ML-KEM-768 is already
-  cross-checked against liboqs on `/pqc`. An interoperability check against OpenSSL
-  3.5 (`services/pqc-tls-demo/Dockerfile.openssl35-native`) would need a handshake's
-  shared secret; a key log gives traffic secrets, not that, so whether it can be done is
-  open (section 8).
+  cross-checked against liboqs on `/pqc`. It is also checked against OpenSSL 3.5
+  (`services/pqc-tls-demo/Dockerfile.openssl35-native`, checklist row 4.4g.9). The page's
+  code sends a ClientHello to the image's server and reads its ServerHello. The handshake
+  traffic secrets it computes from that ServerHello must be the ones the server writes to
+  its key log. A key log gives traffic secrets, not the shared secret, but those secrets
+  depend on every byte of it: a part out of order, or of the wrong length, would show.
 
 ### 4.3 Not in scope
 
 Record protection, certificates inside the handshake (`/pki` covers certificates),
-PSK and 0-RTT, HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step),
-and `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the
-ECDHE share first (a later step).
+PSK and 0-RTT, and HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step).
+`SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the ECDHE
+share first, were added after the first steps, with the P-256 and P-384 checks of RFC 9846
+section 4.3.8 (ECDHE parameters). The pure ML-KEM groups of draft-ietf-tls-mlkem wait until
+it is an RFC.
 
 ## 5. Key management
 
@@ -226,4 +230,5 @@ Each step is its own pull request, with its tests.
   offers it or starts from a key it makes once. **The page offers it**, and makes a new
   key each time; the time is measured in checklist row 4.4f.11.
 - Whether an interoperability check against OpenSSL 3.5 for the hybrid schedule is
-  feasible (section 4.2).
+  feasible (section 4.2). **Done**: the handshake traffic secrets against the server's key
+  log, for each of the three hybrids (checklist row 4.4g.9).
