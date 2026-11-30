@@ -26,6 +26,28 @@ Code Components copied from IETF RFCs
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/rfc9935AppendixC.ts
+      The examples of RFC 9935, Appendix C (ML-KEM private keys in their
+      three formats, public keys, certificates and four inconsistent private
+      keys), as test vectors: the base64 of each copied unchanged, the PEM
+      armour lines left out.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/pki/vectors/rfc9936AppendixC.ts
+      The example of RFC 9936, Appendix C (an AuthEnvelopedData whose key
+      travels in a KEMRecipientInfo for ML-KEM-512, with the values between),
+      as test vectors: the base64 and hex copied unchanged, the PEM armour
+      lines left out.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/vectors/rfc10073Appendices.ts
       The two message representatives of RFC 10073, Appendix D, and its test
       vectors, Appendix E (for each of the 18 composite algorithms and each

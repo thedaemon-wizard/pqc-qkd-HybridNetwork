@@ -49,3 +49,31 @@ export const TRAD_OID = {
   sha384: `${HASH_ALGS}.2`,
   sha512: `${HASH_ALGS}.3`,
 } as const;
+
+/**
+ * The ML-KEM, AES and CMS identifiers of the ML-KEM certificate and its CMP delivery,
+ * built from their arcs as their RFCs define them:
+ * nistAlgorithms ::= { joint-iso-ccitt(2) country(16) us(840) organization(1) gov(101) csor(3) nistAlgorithm(4) },
+ * with aes 1 (RFC 3565, RFC 5084) and kems 4 (RFC 9935 section 3);
+ * pkcs-7 ::= { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 7 } (RFC 5652 section 14); and
+ * id-smime ::= { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) pkcs-9(9) 16 }, with
+ * ct 1, alg 3 and ori 13 (RFC 5083, RFC 8619, RFC 9629).
+ */
+export const NIST_AES = "2.16.840.1.101.3.4.1";
+export const NIST_KEMS = "2.16.840.1.101.3.4.4";
+export const PKCS7 = "1.2.840.113549.1.7";
+export const ID_SMIME = "1.2.840.113549.1.9.16";
+
+export const CMS_OID = {
+  data: `${PKCS7}.1`,
+  envelopedData: `${PKCS7}.3`,
+  authEnvelopedData: `${ID_SMIME}.1.23`,
+  hkdfWithSha256: `${ID_SMIME}.3.28`,
+  oriKem: `${ID_SMIME}.13.3`,
+  aes128Cbc: `${NIST_AES}.2`,
+  aes128Wrap: `${NIST_AES}.5`,
+  aes128Gcm: `${NIST_AES}.6`,
+  aes256Cbc: `${NIST_AES}.42`,
+  aes256Wrap: `${NIST_AES}.45`,
+  aes256Gcm: `${NIST_AES}.46`,
+} as const;
