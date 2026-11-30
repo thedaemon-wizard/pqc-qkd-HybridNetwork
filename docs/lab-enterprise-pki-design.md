@@ -184,7 +184,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
    Its parts first, 2026-11-30: ML-KEM keys and certificates (`src/lib/pki/mlkemKeys.ts`)
    and the KEMRecipientInfo with its two containers (`src/lib/pki/cms.ts`), each held to
    the RFCs' examples (checklist rows 4.4h.8 and 4.4h.9); then the CMP exchange
-   (`src/lib/pki/cmp.ts`, row 4.4h.11); then the page, then Bouncy Castle's check of them. Each of the three ML-KEM strengths is in the
+   (`src/lib/pki/cmp.ts`, row 4.4h.11); then the page (row 4.4h.12); then Bouncy Castle's check of
+   the messages, which nothing but this lab's tests reads yet. Each of the three ML-KEM strengths is in the
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
 4. The model of Merkle Tree Certificates (section 6).

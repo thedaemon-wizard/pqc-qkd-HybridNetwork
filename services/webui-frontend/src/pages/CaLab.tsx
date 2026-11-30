@@ -6,19 +6,23 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import FlowSvg from "../components/replay/FlowSvg";
 import ReplayControls from "../components/replay/ReplayControls";
+import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, subjectKeyId, type SetName } from "../lib/pki/build";
+import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
 import { CRL_CHECK, describeCrl } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
 import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
   type Hierarchy, type HierarchyTamperId, type Tier, type TierReport,
 } from "../lib/pki/hierarchy";
+import { ML_KEM_BY_NAME, ML_KEM_SETS, type MlKemSetName } from "../lib/pki/mlkemKeys";
 import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
+import { CMP_CI, CMP_LANES, CMP_ROWS, cmpSteps } from "../lib/replay/cmpSteps";
 import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from "../lib/replay/caSteps";
 
 /**
@@ -96,6 +100,41 @@ export default function CaLab() {
     void remake([...COMPOSITE_DEFAULT]);
   }, []);
   const reports: TierReport[] = useMemo(() => checkPath(h, new Date(h.madeAt.getTime() + 60_000)), [h]);
+  // The CMP exchange of an ML-KEM certificate, run on the hierarchy as it stands.
+  const [kemSet, setKemSet] = useState<MlKemSetName>("ML-KEM-768");
+  const [cmpTamper, setCmpTamper] = useState<CmpTamperId | null>(null);
+  const [cmpRuns, setCmpRuns] = useState(0);
+  const [cmp, setCmp] = useState<CmpRun | null>(null);
+  const [cmpWorking, setCmpWorking] = useState(true);
+  const [cmpError, setCmpError] = useState<string | null>(null);
+  const cmpJob = useRef(0);
+  useEffect(() => {
+    const n = ++cmpJob.current;
+    if (h.broken || !h.tiers[3].cert) {
+      setCmp(null);
+      setCmpWorking(false);
+      return;
+    }
+    setCmpWorking(true);
+    setCmpError(null);
+    runCmp(h, ML_KEM_BY_NAME[kemSet], random, new Date(h.madeAt.getTime() + 60_000), cmpTamper ?? undefined)
+      .then((r) => {
+        if (n !== cmpJob.current) return;
+        setCmp(r);
+        note(`ran CMP for an ${kemSet} certificate${cmpTamper ? `, broken: ${CMP_TAMPERS.find((t) => t.id === cmpTamper)!.label}` : ""}`
+          + (r.stop ? `; the ${r.stop.by} stopped at the ${r.stop.on}` : "; the CA published the certificate"));
+      })
+      .catch((e) => {
+        if (n !== cmpJob.current) return;
+        // Not the last run's result: nothing of this exchange is shown but why it did not run.
+        setCmp(null);
+        setCmpError((e as Error).message);
+        note(`could not run CMP: ${(e as Error).message}`);
+      })
+      .finally(() => { if (n === cmpJob.current) setCmpWorking(false); });
+  }, [h, kemSet, cmpTamper, cmpRuns]);
+  const cmpReplaySteps = useMemo(() => (cmp ? cmpSteps(cmp) : []), [cmp]);
+  const cmpReplay = useReplay(cmpReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
   const figure = useMemo(() => ({ nodes: caNodes(h), edges: caEdges(h), slots: caSlots(h) }), [h]);
@@ -153,6 +192,10 @@ export default function CaLab() {
         crl_pem: toPem("X509 CRL", h.crl.der),
       } : null,
       checks: reports,
+      cmp: cmp ? {
+        parameter_set: cmp.set.name, broken: cmp.tamper ?? null, published: cmp.published, stopped: cmp.stop ?? null,
+        messages: cmp.messages.map((m) => ({ name: m.name, from: m.from, bytes: m.der.length })), checks: cmp.checks,
+      } : null,
     };
   }
 
@@ -326,6 +369,78 @@ export default function CaLab() {
             </Button>
           ))}
           <Button variant="ghost" onClick={() => void remake(algs)} disabled={!h.broken}>Put it back</Button>
+        </div>
+      </Panel>
+
+      <Panel title="An ML-KEM certificate, by CMP" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          The end entity above asks its issuing CA for a certificate for a new ML-KEM key (RFC 9935), by the indirect method of
+          RFC 9810: the CA returns the certificate encrypted to that key, in a KEMRecipientInfo (RFC 9629, RFC 9936), and the
+          end entity proves it holds the key by sending back the certificate&apos;s hash. The CA publishes the certificate only
+          then. Both parties run in this tab, each message protected with its sender&apos;s signature.
+        </p>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+            ML-KEM parameter set
+            <select aria-label="ML-KEM parameter set" value={kemSet} disabled={!!h.broken}
+                    onChange={(e) => setKemSet(e.target.value as MlKemSetName)}>
+              {ML_KEM_SETS.map((k) => <option key={k.name} value={k.name}>{k.name}</option>)}
+            </select>
+          </label>
+          <Button onClick={() => setCmpRuns((n) => n + 1)} disabled={!!h.broken}>Run the exchange again</Button>
+        </div>
+        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
+          {h.broken ? "Put the hierarchy back to run CMP: the exchange needs the end entity's and the issuing CA's certificates, unbroken."
+            : cmpWorking ? "Working: running the exchange."
+              : cmpError ? `The exchange could not run: ${cmpError}.`
+              : cmp ? (cmp.stop ? `The ${cmp.stop.by} stopped at the ${cmp.stop.on}: ${cmp.stop.why}. The CA did not publish the certificate.`
+                : `The CA published the ${cmp.set.name} certificate after a good certConf: ${cmp.messages.length} messages, `
+                  + `${cmp.checks.length} checks, all passing.`) : ""}
+        </p>
+        {cmp && (
+          <>
+            <ReplayControls steps={cmpReplaySteps} {...cmpReplay} what="the exchange" />
+            <ScrollRegion aria-label="The exchange, drawn">
+              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+                <SequenceSvg id="ca-cmp" title={`The CMP exchange for an ${cmp.set.name} certificate, step by step`} lanes={CMP_LANES}
+                             steps={cmpReplaySteps} cursor={cmpReplay.state.cursor} sideTitle="At each party" sideRows={CMP_ROWS}
+                             ci={CMP_CI} />
+              </div>
+            </ScrollRegion>
+            <ScrollRegion aria-label="Checks of the exchange">
+              <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
+                              minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, marginTop: 8 }}>
+                <thead><tr>{["By", "On", "Check", "Result", "Detail"].map((x) => <th key={x} style={head}>{x}</th>)}</tr></thead>
+                <tbody>
+                  {cmp.checks.map((c, i) => (
+                    <tr key={`${i}/${c.by}/${c.on}/${c.name}`}>
+                      <td style={{ ...cell, whiteSpace: "nowrap" }}>{c.by}</td>
+                      <td style={cell}>{c.on}</td>
+                      <td style={cell}>{c.name}</td>
+                      <td style={{ ...cell, color: c.ok ? colors.success : colors.danger, whiteSpace: "nowrap" }}>{c.ok ? "passes" : "fails"}</td>
+                      <td style={{ ...cell, wordBreak: "break-word" }}>{c.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ScrollRegion>
+          </>
+        )}
+      </Panel>
+
+      <Panel title="Break the exchange" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          Each button runs the exchange again with one thing wrong. It must stop the party that cannot go on, at the message
+          it breaks, and the CA must not publish the certificate. A changed KEM ciphertext, a changed wrapped key and another
+          ML-KEM key all show as a key that does not unwrap: ML-KEM rejects implicitly, and decapsulation returns a secret either way, the wrong one when anything is wrong.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {CMP_TAMPERS.map((t) => (
+            <Button key={t.id} variant={cmpTamper === t.id ? "primary" : "secondary"} onClick={() => setCmpTamper(t.id)} disabled={!!h.broken}>
+              {t.label}
+            </Button>
+          ))}
+          <Button variant="ghost" onClick={() => setCmpTamper(null)} disabled={!cmpTamper}>Put the exchange back</Button>
         </div>
       </Panel>
 

@@ -20,7 +20,8 @@ const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("CaLab.tsx");
 const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
   .concat(["../lib/replay/replay.ts", "../lib/replay/caSteps.ts", "../lib/replay/flow.ts", "../components/replay/useReplay.ts",
-    "../components/replay/ReplayControls.tsx", "../components/replay/FlowSvg.tsx"].map(read));
+    "../components/replay/ReplayControls.tsx", "../components/replay/FlowSvg.tsx", "../lib/pki/cmp.ts", "../lib/pki/cms.ts",
+    "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx"].map(read));
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -120,6 +121,36 @@ describe("the figure (docs/lab-diagrams-design.md section 4)", () => {
   });
 });
 
+describe("the ML-KEM certificate by CMP", () => {
+  it("says what the exchange is and offers the three sets, a new run and each way of breaking it", () => {
+    const text = shown();
+    expect(text).toContain("An ML-KEM certificate, by CMP");
+    expect(text).toMatch(/by the indirect method of RFC 9810: the CA returns the certificate encrypted to that key/);
+    expect(text).toContain("The CA publishes the certificate only then.");
+    const html = markup();
+    expect(html).toMatch(/aria-label="ML-KEM parameter set"/);
+    for (const n of ["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"]) expect(html).toContain(`<option value="${n}"`);
+    for (const m of read("../lib/pki/cmp.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)"/g)) expect(text).toContain(m[2].replace(/'/g, "'"));
+    expect(text).toContain("Put the exchange back");
+  });
+
+  it("runs the exchange after the page draws, a later run superseding one still running, says so meanwhile, and says why it did not run", () => {
+    expect(shown()).toContain("Working: running the exchange.");
+    expect(PAGE).toMatch(/const n = \+\+cmpJob\.current;/);
+    expect(PAGE).toMatch(/if \(n !== cmpJob\.current\) return;/);
+    // A run that throws leaves nothing of an earlier run on show, only why this one did not run.
+    expect(PAGE).toMatch(/setCmp\(null\);\s*setCmpError\(\(e as Error\)\.message\);/);
+    expect(PAGE).toContain("`The exchange could not run: ${cmpError}.`");
+    expect(PAGE).toMatch(/runCmp\(h, ML_KEM_BY_NAME\[kemSet\], random, new Date\(h\.madeAt\.getTime\(\) \+ 60_000\), cmpTamper \?\? undefined\)/);
+  });
+
+  it("draws the exchange as a sequence, and says nothing but the unit tests checks it yet", () => {
+    expect(PAGE).toMatch(/<SequenceSvg id="ca-cmp"/);
+    const box = read("../lib/replay/cmpSteps.ts");
+    expect(box).toContain('"The CMP messages: not yet read", "by another implementation"');
+  });
+});
+
 describe("what it does not do", () => {
   it("makes no request", () => {
     for (const src of [PAGE, ...LIB]) {
@@ -153,11 +184,11 @@ describe("registration", () => {
 });
 
 describe("on a phone", () => {
-  it("lets the checks table, and the figure, scroll in their own named boxes", () => {
+  it("lets the checks tables, and the figures, scroll in their own named boxes", () => {
     // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
-    // the checks table and the figure sit in named regions.
-    expect(PAGE.match(/<table/g)).toHaveLength(3);
-    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(2);
+    // the two checks tables and the two figures sit in named regions.
+    expect(PAGE.match(/<table/g)).toHaveLength(4);
+    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(4);
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });

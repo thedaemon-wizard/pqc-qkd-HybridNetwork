@@ -21,6 +21,12 @@ const ROW = 30;
 const SIDE_X = 540;
 const SIDE_W = 210;
 const SIDE_ROW = 30;
+const COLUMN_GAP = 40;
+/** The first column's centre: far enough right of the longest row name, and the last column's name inside the panel. */
+const COLUMN_X = SIDE_X + SIDE_W - 64;
+/** The columns' names, one line each, staggered; then the first row. */
+const COLUMN_NAME_Y = [HEAD_Y + 34, HEAD_Y + 49] as const;
+const SIDE_FIRST_ROW = HEAD_Y + 62;
 const CI_LINE = 15;
 
 export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, sideTitle, sideRows, ci }: {
@@ -37,7 +43,7 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
   const cursor = shownUpTo(steps, asked);
   const laneX = (laneId: string | undefined) => LANE_X[Math.max(0, lanes.findIndex((l) => l.id === laneId))];
   const bodyEnd = FIRST_ROW_Y + steps.length * ROW;
-  const sideH = 46 + sideRows.length * SIDE_ROW;
+  const sideH = 52 + sideRows.length * SIDE_ROW;
   const ciTop = HEAD_Y + sideH + 16;
   const ciH = 26 + ci.lines.length * CI_LINE;
   const height = Math.max(bodyEnd + 10, ciTop + ciH + 14);
@@ -101,19 +107,20 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
 
       <rect x={SIDE_X} y={HEAD_Y} width={SIDE_W} height={sideH} rx={6} fill="none" stroke={colors.borderLt} />
       <text x={SIDE_X + 10} y={HEAD_Y + 18} fontSize={12} fontWeight={700} fill={colors.textPri}>{sideTitle}</text>
+      {/* The columns' names on two lines, so that two long names do not run into each other or the title. */}
       {lanes.map((l, c) => (
-        <text key={l.id} x={SIDE_X + SIDE_W - 52 + c * 30} y={HEAD_Y + 36} textAnchor="middle" fontSize={9}
+        <text key={l.id} x={COLUMN_X + c * COLUMN_GAP} y={COLUMN_NAME_Y[c]} textAnchor="middle" fontSize={9}
               fill={colors.textMute}>{l.label}</text>
       ))}
       {sideRows.map((r, k) => {
-        const y = HEAD_Y + 56 + k * SIDE_ROW;
+        const y = SIDE_FIRST_ROW + k * SIDE_ROW;
         return (
           <g key={r.id}>
             <text x={SIDE_X + 10} y={y + 4} fontSize={10.5} fill={colors.textSec}>{r.label}</text>
             {lanes.map((l, c) => {
               const on = lit.has(`${r.id}:${l.id}`);
               return (
-                <circle key={l.id} cx={SIDE_X + SIDE_W - 52 + c * 30} cy={y} r={7} data-cell={`${r.id}:${l.id}`} data-lit={on}
+                <circle key={l.id} cx={COLUMN_X + c * COLUMN_GAP} cy={y} r={7} data-cell={`${r.id}:${l.id}`} data-lit={on}
                         fill={on ? colors.success : "none"} stroke={on ? colors.success : colors.borderLt} strokeWidth={1.4} />
               );
             })}
