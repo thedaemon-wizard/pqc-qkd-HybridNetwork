@@ -120,7 +120,10 @@ its RFC.
 ### 3.5 Not in scope
 
 Revocation (CRLs, OCSP), name constraints, certificate policies, cross-certification
-and the running of a CA. The page does not advise which algorithm to use.
+and the running of a CA. The page does not advise which algorithm to use. `/ca` now
+runs a CA of three tiers and publishes a CRL
+([`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md)); the rest are candidates
+there.
 
 ## 4. `/tls`: the TLS 1.3 key schedule with `X25519MLKEM768`
 
@@ -203,7 +206,7 @@ RFCs' own vectors are enough for the tests. A visitor can open one from disk ins
 3. `/tls` with X25519 (RFC 8448 section 3), then `X25519MLKEM768`, then the aborts.
    **Done (2026-11-29).**
 4. The browser gates, the checklist rows, [`webui-pages.md`](webui-pages.md) and the
-   changelog.
+   changelog. **Done**, with each page's pull request.
 5. A CycloneDX 1.7 CBOM of what each page makes (`src/lib/cbom/cbom.ts`): the algorithms,
    named by the specification's Cryptography Registry, the certificates and their public
    keys, the TLS protocol for `/tls`, and the libraries that implement each algorithm; no
