@@ -12,9 +12,10 @@
  *             encrCert (RFC 9810 sections 4.3.4 and 5.2.8.3.2);
  *   cp        the issuing CA's CertRepMessage, the certificate inside an EnvelopedData whose
  *             one KEMRecipientInfo (RFC 9629, RFC 9936) is for that key (section 5.3.4);
- *   certConf  the end entity's CertStatus: the certificate's hash, with SHA-512 named in
- *             hashAlg, since no rule names the hash of a certificate signed with ML-DSA
- *             (section 5.3.18);
+ *   certConf  the end entity's CertStatus: the certificate's hash, computed with the hash
+ *             the certificate's signature algorithm names, a composite's pre-hash (RFC 10073),
+ *             without hashAlg; ML-DSA names none, so its certificate's hash is SHA-512, named
+ *             in hashAlg, as section 5.3.18 asks of a signature algorithm that names no hash;
  *   pkiconf   the CA's acknowledgement (section 5.3.17).
  *
  * The CA publishes the certificate only once the hash in certConf is the hash of the
@@ -27,8 +28,9 @@
  * which CMP imports from it), except where a CHOICE is tagged (a Name, POPOPrivKey), which
  * is then explicit.
  */
-import { sha512 } from "@noble/hashes/sha2.js";
-import { issue, keyIdentifier, KU, type Party } from "./build";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+import { shake256 } from "@noble/hashes/sha3.js";
+import { ALGORITHM_BY_OID, issue, keyIdentifier, KU, type Party } from "./build";
 import {
   bareEnvelopedData, CEK_BYTES, encodeKemRecipientInfo, kemRecipientInfo, MANDATORY_WRAP, openBareEnvelopedData, type OpenStep,
 } from "./cms";
@@ -104,9 +106,34 @@ export function cpBody(certReqId: bigint, envelopedData: Uint8Array): Uint8Array
   return context(BODY.cp, seq(seq(seq(integer(certReqId), seq(integer(ACCEPTED)), certifiedKeyPair))));
 }
 
-/** certConf: one CertStatus with the certificate's hash and SHA-512 named in hashAlg. */
-export function certConfBody(certHash: Uint8Array, certReqId: bigint): Uint8Array {
-  return context(BODY.certConf, seq(seq(octetString(certHash), integer(certReqId), context(0, seq(oid(TRAD_OID.sha512))))));
+/** certConf: one CertStatus with the certificate's hash, and hashAlg when the hash has to be named. */
+export function certConfBody(certHash: Uint8Array, certReqId: bigint, hashAlg?: string): Uint8Array {
+  return context(BODY.certConf, seq(seq(octetString(certHash), integer(certReqId), ...(hashAlg ? [context(0, seq(oid(hashAlg)))] : []))));
+}
+
+/** A hash certHash can be computed with: its name, its OID and the hash. SHAKE256 gives 64 bytes, as RFC 10073's pre-hash does. */
+export interface CertHash { name: "SHA-256" | "SHA-384" | "SHA-512" | "SHAKE256/64"; oid: string; hash: (m: Uint8Array) => Uint8Array }
+export const CERT_HASHES: readonly CertHash[] = [
+  { name: "SHA-256", oid: TRAD_OID.sha256, hash: sha256 },
+  { name: "SHA-384", oid: TRAD_OID.sha384, hash: sha384 },
+  { name: "SHA-512", oid: TRAD_OID.sha512, hash: sha512 },
+  { name: "SHAKE256/64", oid: TRAD_OID.shake256, hash: (m) => shake256(m, { dkLen: 64 }) },
+];
+const CERT_HASH_BY_OID: Record<string, CertHash> = Object.fromEntries(CERT_HASHES.map((h) => [h.oid, h]));
+const PRE_HASH: Record<string, CertHash["name"]> = { SHA256: "SHA-256", SHA384: "SHA-384", SHA512: "SHA-512", SHAKE256: "SHAKE256/64" };
+
+/**
+ * The hash of a certificate signed with `signatureOid`, for certConf (RFC 9810 section 5.3.18): "the same hash algorithm as
+ * used to create and verify the certificate signature", which for a composite is the pre-hash its name ends with (RFC 10073),
+ * sent without hashAlg. ML-DSA names no hash, the exceptional case for which hashAlg is there: SHA-512, named in hashAlg.
+ */
+export function certHashFor(signatureOid: string): { hash: CertHash; inHashAlg: boolean } {
+  const alg = ALGORITHM_BY_OID[signatureOid];
+  if (!alg) throw new Error(`no lab algorithm has OID ${signatureOid}`);
+  if (alg.kind === "ml-dsa") return { hash: CERT_HASH_BY_OID[TRAD_OID.sha512], inHashAlg: true };
+  const named = PRE_HASH[alg.name.split("-").at(-1)!];
+  if (!named) throw new Error(`${alg.name} does not end with the name of its pre-hash`);
+  return { hash: CERT_HASHES.find((h) => h.name === named)!, inHashAlg: false };
 }
 
 export const pkiconfBody = () => context(BODY.pkiconf, tlv(TAG.NULL, new Uint8Array(0)));
@@ -220,7 +247,7 @@ export const CMP_CHECK = {
   accepted: "the request was accepted",
   certificate: "the decrypted certificate passes its checks under the issuing CA's key",
   sameKey: "the certificate holds the end entity's ML-KEM key",
-  hashAlg: "hashAlg names SHA-512",
+  hashAlg: "the hash is named, by hashAlg or by the signature algorithm",
   certHash: "certHash is the hash of the certificate the CA issued",
 } as const;
 
@@ -234,6 +261,8 @@ export interface CmpRun {
   certificate?: Uint8Array;
   /** Whether the CA may publish the certificate: only after a good certConf. */
   published: boolean;
+  /** The end entity's ML-KEM seed (d and z), for the CI export of what /ca makes; the page neither shows nor saves it. */
+  keySeed: Uint8Array;
   stop?: { by: CmpParty; on: MessageName; why: string };
   tamper?: CmpTamperId;
 }
@@ -259,7 +288,8 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   const ee = h.tiers[3];
   const ca = h.tiers[2];
   if (!ee.cert || !ee.der || !ca.cert || !ca.der) throw new Error("CMP needs the end entity's and the issuing CA's certificates");
-  const run: CmpRun = { set, messages: [], checks: [], opened: [], published: false, ...(tamper ? { tamper } : {}) };
+  const keySeed = random(64);
+  const run: CmpRun = { set, messages: [], checks: [], opened: [], published: false, keySeed, ...(tamper ? { tamper } : {}) };
   const check = (by: CmpParty, on: MessageName, name: string, ok: boolean, detail: string) => {
     run.checks.push({ by, on, name, ok, detail });
     return ok;
@@ -285,7 +315,7 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   };
 
   // --- cr: the end entity's request
-  const keys = set.impl.keygen(random(64));
+  const keys = set.impl.keygen(keySeed);
   const spki = mlKemSpki(set, keys.publicKey);
   const transactionID = random(16);
   const crNonce = random(16);
@@ -354,17 +384,26 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   if (stopped("end entity", "cp")) return run;
 
   // --- certConf: the certificate's hash proves the end entity could decrypt it
-  let certHash = sha512(opened.content!);
+  const mine = certHashFor(readOid(cert.outerAlgorithm.children[0]));
+  let certHash = mine.hash.hash(opened.content!);
   if (tamper === "cert-hash") certHash = flipAt(certHash, 0);
   const ccNonce = random(16);
-  const certConf = await protectedMessage(eeHeader(ccNonce, cpRead.senderNonce), certConfBody(certHash, req.certReqId), ee.party, [ee.der]);
+  const certConf = await protectedMessage(eeHeader(ccNonce, cpRead.senderNonce),
+    certConfBody(certHash, req.certReqId, mine.inHashAlg ? mine.hash.oid : undefined), ee.party, [ee.der]);
   run.messages.push({ name: "certConf", from: "end entity", der: certConf });
   const ccRead = readPkiMessage(certConf);
   received("issuing CA", ccRead, "certConf", { cert: ee.cert }, transactionID, cpNonce);
   const status = readCertConf(ccRead.body);
-  check("issuing CA", "certConf", CMP_CHECK.hashAlg, status.hashAlg === TRAD_OID.sha512, `hashAlg ${status.hashAlg ?? "absent"}`);
-  check("issuing CA", "certConf", CMP_CHECK.certHash, equalBytes(status.certHash, sha512(certificate)),
-    equalBytes(status.certHash, sha512(certificate)) ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
+  // hashAlg when present, else the hash the certificate's signature algorithm (this CA's) names; ML-DSA names none.
+  const own = certHashFor(ca.party.alg.oid);
+  const used = status.hashAlg !== undefined ? CERT_HASH_BY_OID[status.hashAlg] : own.inHashAlg ? undefined : own.hash;
+  check("issuing CA", "certConf", CMP_CHECK.hashAlg, !!used, status.hashAlg !== undefined
+    ? (used ? `hashAlg names ${used.name}` : `hashAlg ${status.hashAlg} is not a hash this CA computes`)
+    : used ? `${used.name}, the pre-hash ${ca.party.alg.name} names; no hashAlg, as RFC 9810 section 5.3.18 asks`
+      : `no hashAlg, and ${ca.party.alg.name} names no hash for the certificate (RFC 9810 section 5.3.18)`);
+  const proved = !!used && equalBytes(status.certHash, used.hash(certificate));
+  check("issuing CA", "certConf", CMP_CHECK.certHash, proved,
+    proved ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
       : "the end entity did not prove it could decrypt the certificate; RFC 9810 section 5.2.8.3.2: the CA does not publish it");
   if (stopped("issuing CA", "certConf")) return run;
   run.published = true;

@@ -444,6 +444,36 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-expected.txt"
           diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
+      # 18 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
+      # ML-KEM-512, -768 and -1024 with four issuing CAs (ML-DSA-65, and composites whose pre-hash is
+      # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's six ways. Bouncy Castle
+      # verifies each protection, decrypts the certificate with the ML-KEM key and checks certConf's hash;
+      # tools/enterprise-pki/CmpAgrees.java says what it reads and where each broken one must stop.
+      - name: Bouncy Castle reads the CMP messages /ca makes
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          java -cp "$CP" tools/enterprise-pki/CmpAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/cmp.txt" || { cat "$RUNNER_TEMP/cmp.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cmp.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 18 CMP exchanges: 12 complete, 58 protections verify, 13 certificates decrypt with the ML-KEM key, 12 certHashes verify (3 named in hashAlg, 9 by the signature algorithm); 6 broken ones are refused where /ca stops them" "$RUNNER_TEMP/cmp.txt"
+
+      # The CMP checker is worth its green only if it can go red: a good exchange labelled broken, and a
+      # broken one labelled good, must give exactly those two disagreements.
+      - name: The CMP checker refuses two mislabelled exchanges
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/cmp-mislabelled"
+          sed -i -e 's/^ml-dsa-ML-KEM-512\t-\t/ml-dsa-ML-KEM-512\tcert-hash\t/' -e 's/^broken-wrapped-key\twrapped-key\t/broken-wrapped-key\t-\t/' "$RUNNER_TEMP/cmp-mislabelled/cmp/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/CmpAgrees.java "$RUNNER_TEMP/cmp-mislabelled" > "$RUNNER_TEMP/cmp-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled exchanges"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/cmp-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/cmp-mislabelled.txt")" = 2
+          grep -qx 'FAIL ml-dsa-ML-KEM-512: expected "certConf: certHash is not the hash of the certificate", got "complete"' "$RUNNER_TEMP/cmp-mislabelled.txt"
+          grep -q '^FAIL broken-wrapped-key: cp: the certificate does not decrypt' "$RUNNER_TEMP/cmp-mislabelled.txt"
+          echo "the two mislabelled exchanges are refused, and nothing else"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04

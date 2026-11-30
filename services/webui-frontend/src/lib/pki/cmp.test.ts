@@ -7,9 +7,10 @@
  * the check that finds it, the certificate unpublished.
  */
 import { describe, expect, it } from "vitest";
-import { sha512 } from "@noble/hashes/sha2.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { CMP_CHECK, CMP_TAMPERS, readCertConf, readCp, readCr, readPkiMessage, runCmp, BODY, type CmpTamperId } from "./cmp";
+import { ALGORITHMS } from "./build";
+import { CERT_HASHES, certHashFor, CMP_CHECK, CMP_TAMPERS, readCertConf, readCp, readCr, readPkiMessage, runCmp, BODY, type CmpTamperId } from "./cmp";
 import { OPEN_STEP, readEnvelope } from "./cms";
 import { context, decode, hex, oid, seq } from "./der";
 import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy } from "./hierarchy";
@@ -127,5 +128,35 @@ describe("a hierarchy of the composite default", () => {
     expect(failing(run)).toEqual([]);
     expect(run.published).toBe(true);
     expect(readPkiMessage(run.messages[0].der).protectionAlg!.children.length).toBe(1);
+  });
+});
+
+describe("the hash of certConf (RFC 9810 section 5.3.18)", () => {
+  it("is SHA-512 named in hashAlg for ML-DSA, which names no hash, and a composite's own pre-hash without hashAlg", () => {
+    for (const a of ALGORITHMS) {
+      const { hash, inHashAlg } = certHashFor(a.oid);
+      if (a.kind === "ml-dsa") expect([a.name, hash.name, inHashAlg]).toEqual([a.name, "SHA-512", true]);
+      else expect([a.name, hash.name, inHashAlg]).toEqual([a.name, { SHA256: "SHA-256", SHA512: "SHA-512", SHAKE256: "SHAKE256/64" }[a.name.split("-").at(-1)!], false]);
+    }
+    expect(CERT_HASHES.find((h) => h.name === "SHAKE256/64")!.hash(new Uint8Array(1)).length).toBe(64);
+  });
+
+  const issuedBy = async (issuing: string) => {
+    const algs = ["id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", issuing, "id-MLDSA44-ECDSA-P256-SHA256"];
+    const hc = await makeHierarchy(algs, AT, seeded(`cmp/hash/${issuing}`));
+    return runCmp(hc, ML_KEM_BY_NAME["ML-KEM-768"], seeded(`cmp/hash/${issuing}/run`), new Date(hc.madeAt.getTime() + 60_000));
+  };
+
+  it.each([
+    ["id-MLDSA44-ECDSA-P256-SHA256", (m: Uint8Array) => sha256(m)],
+    ["id-MLDSA87-Ed448-SHAKE256", (m: Uint8Array) => shake256(m, { dkLen: 64 })],
+    ["id-MLDSA65-ECDSA-P256-SHA512", (m: Uint8Array) => sha512(m)],
+  ] as const)("a certificate %s signed is confirmed with that hash and no hashAlg, and published", async (issuing, hash) => {
+    const run = await issuedBy(issuing);
+    expect(failing(run)).toEqual([]);
+    const status = readCertConf(readPkiMessage(run.messages[2].der).body);
+    expect([status.hashAlg, hex(status.certHash)]).toEqual([undefined, hex(hash(run.certificate!))]);
+    expect(run.checks.find((c) => c.name === CMP_CHECK.hashAlg)!.detail).toMatch(/no hashAlg, as RFC 9810 section 5\.3\.18 asks/);
+    expect(run.published).toBe(true);
   });
 });

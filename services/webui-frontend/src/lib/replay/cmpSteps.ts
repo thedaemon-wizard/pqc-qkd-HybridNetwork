@@ -23,7 +23,7 @@ export const CMP_LANES = [
 export const CMP_CI = {
   title: "Checked in CI, not on this run",
   lines: ["RFC 9936's KEMRecipientInfo,", "byte for byte (unit tests, 4.4h.9)", "RFC 9935's examples (4.4h.8)",
-    "The CMP messages: not yet read", "by another implementation"],
+    "Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"],
 } as const;
 
 export const CMP_ROWS = [
@@ -36,7 +36,7 @@ export const CMP_ROWS = [
 const SAYS: Record<MessageName, string> = {
   cr: "cr asks for a certificate for the new key, with proof of possession by encrCert, protected with the end entity's signature",
   cp: "cp returns the certificate encrypted to the new key, protected with the CA's signature",
-  certConf: "certConf returns the certificate's SHA-512 hash, protected with the end entity's signature",
+  certConf: "certConf returns the certificate's hash, with its signature's pre-hash (SHA-512 named in hashAlg for ML-DSA, which names none), protected with the end entity's signature",
   pkiconf: "pkiconf acknowledges it, protected with the CA's signature",
 };
 

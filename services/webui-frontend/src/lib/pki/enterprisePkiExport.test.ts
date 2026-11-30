@@ -15,7 +15,17 @@
  *     composite signs at least one certificate and one request;
  * - appendix-e/: the 21 samples of RFC 10073 Appendix E, each a self-signed certificate with
  *   a signature over the appendix's message without a context and one with its context, and
- *   samples.tsv naming them.
+ *   samples.tsv naming them;
+ * - cmp/: CMP exchanges of an ML-KEM certificate, as /ca runs them, for tools/enterprise-pki/CmpAgrees.java:
+ *   <case>-cr.der, -cp.der, -certConf.der and -pkiconf.der (the messages the exchange got to),
+ *   -ee-kem.der (the end entity's ML-KEM private key, its seed, RFC 9935), -certificate.pem (the
+ *   certificate the end entity recovered), -ee.pem and -ca.pem (the two parties' signature
+ *   certificates), and cases.tsv naming each case, how it was broken, its ML-KEM set, the issuing
+ *   CA's algorithm, where it stopped and its messages:
+ *   - each ML-KEM set with four issuing CAs: ML-DSA-65, which names no hash (certConf's hash is
+ *     SHA-512, named in hashAlg), and composites whose pre-hash is SHA-512 (the page's default),
+ *     SHA-256 and SHAKE256 (Ed448), certConf's hash with no hashAlg;
+ *   - ML-DSA alone, ML-KEM-768, broken in each of the six ways /ca breaks the exchange.
  * Each case is first checked by /ca itself, as hierarchy.test.ts does. Without PKI_EXPORT_DIR
  * the file is skipped: hierarchy.test.ts already makes and checks these hierarchies.
  */
@@ -24,11 +34,13 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ALGORITHMS } from "./build";
+import { CMP_TAMPERS, runCmp, type CmpRun } from "./cmp";
 import { fromBase64, toPem } from "./der";
 import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
   type Hierarchy, type HierarchyTamperId,
 } from "./hierarchy";
+import { ML_KEM_SETS, ML_KEM_BY_NAME, mlKemPrivateKeyInfo } from "./mlkemKeys";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 
 const OUT = process.env.PKI_EXPORT_DIR;
@@ -42,6 +54,32 @@ const fileTier = (tier: string) => tier.replace(" ", "-");
 function seeded(label: string) {
   let n = 0;
   return (len: number) => shake256(new TextEncoder().encode(`enterprise-pki/${label}/${n++}`), { dkLen: len });
+}
+
+/** The issuing CA of each CMP case, at tier 2 of a hierarchy whose other tiers are the page's default composites. */
+const CMP_ISSUERS: [string, string][] = [
+  ["ml-dsa", "ML-DSA-65"],
+  ["default", COMPOSITE_DEFAULT[2]],
+  ["sha256", "id-MLDSA44-ECDSA-P256-SHA256"],
+  ["ed448", "id-MLDSA87-Ed448-SHAKE256"],
+];
+
+async function cmpHierarchy(issuer: string): Promise<Hierarchy> {
+  if (issuer === "ML-DSA-65") return makeMlDsaHierarchy(ML_DSA, AT, seeded("cmp hierarchy ml-dsa"));
+  const algs = [...COMPOSITE_DEFAULT];
+  algs[2] = issuer;
+  return makeHierarchy(algs, AT, seeded(`cmp hierarchy ${issuer}`));
+}
+
+function writeCmp(label: string, h: Hierarchy, run: CmpRun) {
+  const d = join(DIR, "cmp");
+  for (const m of run.messages) writeFileSync(join(d, `${label}-${m.name}.der`), m.der);
+  writeFileSync(join(d, `${label}-ee-kem.der`), mlKemPrivateKeyInfo(run.set, "seed", run.keySeed));
+  if (run.certificate) writeFileSync(join(d, `${label}-certificate.pem`), toPem("CERTIFICATE", run.certificate));
+  writeFileSync(join(d, `${label}-ee.pem`), toPem("CERTIFICATE", h.tiers[3].der!));
+  writeFileSync(join(d, `${label}-ca.pem`), toPem("CERTIFICATE", h.tiers[2].der!));
+  appendFileSync(join(d, "cases.tsv"), [label, run.tamper ?? "-", run.set.name, h.tiers[2].party.alg.name,
+    run.stop ? `${run.stop.by}/${run.stop.on}` : "-", run.messages.map((m) => m.name).join(",")].join("\t") + "\n");
 }
 
 const failing = (h: Hierarchy) => checkPath(h, LATER).flatMap((r) =>
@@ -70,6 +108,7 @@ describe.skipIf(!OUT)("what /ca makes, and RFC 10073's samples, written out for 
     rmSync(DIR, { recursive: true, force: true });
     mkdirSync(join(DIR, "hierarchies"), { recursive: true });
     mkdirSync(join(DIR, "appendix-e"), { recursive: true });
+    mkdirSync(join(DIR, "cmp"), { recursive: true });
   });
 
   it.each(CASES)("ML-DSA alone, %s", (label, t) => {
@@ -112,4 +151,21 @@ describe.skipIf(!OUT)("what /ca makes, and RFC 10073's samples, written out for 
     }
     writeFileSync(join(e, "samples.tsv"), APPENDIX_E.tests.map((t) => t.tcId).join("\n") + "\n");
   });
+
+  it.each(CMP_ISSUERS)("CMP, issued by %s, each ML-KEM set: every check passes and the CA publishes", async (label, issuer) => {
+    const h = await cmpHierarchy(issuer);
+    expectOwnVerdict(h);
+    for (const set of ML_KEM_SETS) {
+      const run = await runCmp(h, set, seeded(`cmp ${label} ${set.name}`), new Date(h.madeAt.getTime() + 60_000));
+      expect([run.checks.filter((c) => !c.ok).map((c) => c.name), run.published]).toEqual([[], true]);
+      writeCmp(`${label}-${set.name}`, h, run);
+    }
+  }, 120_000);
+
+  it.each(CMP_TAMPERS.map((t) => [t.id, t] as const))("CMP broken: %s stops the party and message it names", async (id, t) => {
+    const h = await cmpHierarchy("ML-DSA-65");
+    const run = await runCmp(h, ML_KEM_BY_NAME["ML-KEM-768"], seeded(`cmp broken ${id}`), new Date(h.madeAt.getTime() + 60_000), id);
+    expect([run.stop?.by, run.stop?.on, run.published]).toEqual([t.stops, t.on, false]);
+    writeCmp(`broken-${id}`, h, run);
+  }, 60_000);
 });

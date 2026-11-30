@@ -198,9 +198,9 @@ Two more browser-only pages:
 
 - **Diagrams** for `/pki`, `/tls` and `/ca` that replay what each computed, part by part,
   as `/e2e`'s figure does: [`lab-diagrams-design.md`](lab-diagrams-design.md).
-- **`/ca`**: the rest of step 3, the ML-KEM certificate by CMP with its encrypted
-  certificate, checked in CI by Bouncy Castle 1.87, by pkilint and cfssl built from
-  source, and by OpenSSL 3.5 reading the ML-KEM certificates; step 4, the model of Merkle
+- **`/ca`**: the rest of step 3, which Bouncy Castle 1.87 already checks: pkilint and
+  cfssl built from source checking what the page makes, OpenSSL 3.5 reading the ML-KEM
+  certificates, and the page reading CMP messages Bouncy Castle makes; step 4, the model of Merkle
   Tree Certificates; and a CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
   EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,
   certificate policies and cross-certification are candidates, decided after step 4.

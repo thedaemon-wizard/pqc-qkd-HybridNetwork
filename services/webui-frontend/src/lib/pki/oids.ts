@@ -48,6 +48,8 @@ export const TRAD_OID = {
   sha256: `${HASH_ALGS}.1`,
   sha384: `${HASH_ALGS}.2`,
   sha512: `${HASH_ALGS}.3`,
+  /** id-shake256 (RFC 8702), whose output is 64 bytes when it hashes a certificate. */
+  shake256: `${HASH_ALGS}.12`,
 } as const;
 
 /**
