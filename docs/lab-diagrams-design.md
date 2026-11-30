@@ -86,7 +86,7 @@ Step 3 of the enterprise design is drawn with the same parts from the start:
   - `cr`, with proof of possession by `subsequentMessage` `encrCert`, protected with the
     end entity's ML-DSA signature;
   - `cp`, the certificate inside an EnvelopedData with one KEMRecipientInfo;
-  - `certConf`, its certHash computed with SHA-512, which is named in `hashAlg`;
+  - `certConf`, its certHash computed with the pre-hash the certificate's signature algorithm names, or, for ML-DSA, which names none, with SHA-512 named in `hashAlg` (RFC 9810 section 5.3.18);
   - `pkiconf`.
 - **Inside `cp`, and back on the end entity's side**, the steps
   `src/lib/pki/cms.ts` names: ML-KEM encapsulation, HKDF with SHA-256 over

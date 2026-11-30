@@ -144,10 +144,10 @@ describe("the ML-KEM certificate by CMP", () => {
     expect(PAGE).toMatch(/runCmp\(h, ML_KEM_BY_NAME\[kemSet\], random, new Date\(h\.madeAt\.getTime\(\) \+ 60_000\), cmpTamper \?\? undefined\)/);
   });
 
-  it("draws the exchange as a sequence, and says nothing but the unit tests checks it yet", () => {
+  it("draws the exchange as a sequence, and says what checks it in CI", () => {
     expect(PAGE).toMatch(/<SequenceSvg id="ca-cmp"/);
     const box = read("../lib/replay/cmpSteps.ts");
-    expect(box).toContain('"The CMP messages: not yet read", "by another implementation"');
+    expect(box).toContain('"Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"');
   });
 });
 
