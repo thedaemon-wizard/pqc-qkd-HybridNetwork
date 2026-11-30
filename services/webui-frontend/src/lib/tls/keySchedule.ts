@@ -1,6 +1,6 @@
 /**
  * The TLS 1.3 key schedule of RFC 9846 section 7.1, the traffic keys of section
- * 7.3 and the Finished value of section 4.4.4, over SHA-256 (the hash of
+ * 7.3 and the Finished value of section 4.5.3, over SHA-256 (the hash of
  * TLS_AES_128_GCM_SHA256, which RFC 8448's traces use). RFC 9846 obsoletes RFC
  * 8446 and renames two secrets, the master secret to the main secret and the
  * resumption master secret to the resumption secret; the labels are unchanged
@@ -32,7 +32,7 @@ export function hkdfExpandLabel(secret: Uint8Array, label: string, context: Uint
   return expand(sha256, secret, hkdfLabel(label, context, length), length);
 }
 
-/** The hash of the handshake messages, each with its type and length (RFC 9846 section 4.4.1). */
+/** The hash of the handshake messages, each with its type and length (RFC 9846 section 4.1). */
 export function transcriptHash(...messages: Uint8Array[]): Uint8Array {
   return sha256(concat(...messages));
 }
@@ -123,7 +123,7 @@ export function trafficKeys(secret: Uint8Array): { key: Uint8Array; iv: Uint8Arr
   return { key: hkdfExpandLabel(secret, "key", new Uint8Array(), KEY_LENGTH), iv: hkdfExpandLabel(secret, "iv", new Uint8Array(), IV_LENGTH) };
 }
 
-/** finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length) (RFC 9846 section 4.4.4). */
+/** finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length) (RFC 9846 section 4.5.3). */
 export function finishedKey(baseKey: Uint8Array): Uint8Array {
   return hkdfExpandLabel(baseKey, "finished", new Uint8Array(), HASH_LENGTH);
 }

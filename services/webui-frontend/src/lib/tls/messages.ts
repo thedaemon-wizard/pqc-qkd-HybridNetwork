@@ -159,7 +159,7 @@ export function clientHelloExtensions(groups: number[], schemes: number[], keySh
 
 export const encryptedExtensions = (exts: Extension[] = []) => handshakeMessage(HANDSHAKE.encryptedExtensions, writeExtensions(exts));
 
-/** Certificate: an empty certificate_request_context and each certificate with no extensions (RFC 9846 section 4.4.2). */
+/** Certificate: an empty certificate_request_context and each certificate with no extensions (RFC 9846 section 4.5.1). */
 export function certificateMessage(chain: Uint8Array[]): Uint8Array {
   return handshakeMessage(HANDSHAKE.certificate, concat(vec(1, new Uint8Array()),
     vec(3, concat(...chain.map((der) => concat(vec(3, der), vec(2, new Uint8Array())))))));
