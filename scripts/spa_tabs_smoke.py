@@ -447,6 +447,10 @@ class Tabs:
         self.s = self.cdp.send("Target.attachToTarget", {"targetId": self.target, "flatten": True})["sessionId"]
         for m in ("Page.enable", "Runtime.enable", "Log.enable"):
             self.cdp.send(m, session=self.s)
+        # The gate's own requests carry the probe mark, which the public site leaves out of its access log
+        # (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
+        self.cdp.send("Network.enable", session=self.s)
+        self.cdp.send("Network.setExtraHTTPHeaders", {"headers": {"X-Pqcqkd-Probe": "gate"}}, session=self.s)
         self.cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": self.source}, session=self.s)
 
     def reopen(self, path: str) -> None:

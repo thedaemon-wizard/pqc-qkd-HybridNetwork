@@ -248,6 +248,13 @@ reach the server, and nothing tells two loads by the same person, or a crawler, 
 line that still carries an address, a header or TLS details stops the counter
 (`tests/test_count_route_visits.py`).
 
+Requests that carry the header `X-Pqcqkd-Probe` are not logged at all (`log_skip`), so that
+checks of the page are not counted as people's loads. The browser gates send it
+(`scripts/spa_tabs_smoke.py`, `scripts/protocol_lab_smoke.py`, `scripts/webui_layout_sweep.mjs`),
+and the host's uptime check should too: give its request for the page
+`-H 'X-Pqcqkd-Probe: uptime'`, or it adds one load of `/` every five minutes. A check made by
+hand in an ordinary browser is counted like any other load.
+
 The cron line, as the deploying user (Monday 04:20, after the weekly rebuild):
 
 ```

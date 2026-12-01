@@ -66,7 +66,11 @@ import /etc/caddy/conf.d/*.caddy
 	# headers before a line is written, so each line keeps only the time, method, host, path,
 	# status, size and duration. It goes to a file in the caddy-data volume, not to stdout,
 	# so `docker logs caddy` and /api/logs never carry it. deploy/visits_weekly.sh counts it
-	# by route once a week and keeps only the counts.
+	# by route once a week and keeps only the counts. Requests carrying the probe mark are not
+	# logged at all: the uptime check's and the browser gates' own loads (scripts/*_smoke.py,
+	# scripts/webui_layout_sweep.mjs and the host's uptime ping send X-Pqcqkd-Probe).
+	@probe header X-Pqcqkd-Probe *
+	log_skip @probe
 	log access {
 		output file /data/access/pqcqkd.log {
 			roll_size 10MiB

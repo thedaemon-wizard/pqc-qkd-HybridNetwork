@@ -5,7 +5,8 @@ by route"). Its filter must delete the client's address and port, every request 
 cookies included), the TLS details, the user ID and the response headers before a line is written -- checked
 with Caddy itself on 2026-12-01: a line then keeps only the time, method, host, path, status, size and duration.
 The log goes to a file in the caddy-data volume, rolled at 10 MiB with two kept, and never to stdout or stderr,
-where `docker logs caddy` would carry it.
+where `docker logs caddy` would carry it. Requests that carry the probe mark (X-Pqcqkd-Probe) are not logged:
+the browser gates send it, so that their own loads of every route are not counted as page loads.
 """
 from __future__ import annotations
 
@@ -54,3 +55,14 @@ def test_it_goes_to_a_rolled_file_in_the_volume_never_to_stdout():
     assert re.search(r"output file /data/access/pqcqkd\.log \{", log)
     assert re.search(r"^\s*roll_size 10MiB\s*$", log, re.M) and re.search(r"^\s*roll_keep 2\s*$", log, re.M)
     assert not re.search(r"output\s+(stdout|stderr|net)\b", log)
+
+
+def test_probe_marked_requests_are_not_logged():
+    assert re.search(r"^\s*@probe header X-Pqcqkd-Probe \*\s*$", SITE, re.M)
+    assert re.search(r"^\s*log_skip @probe\s*$", SITE, re.M)
+
+
+def test_every_browser_gate_sends_the_probe_mark():
+    for gate in ("scripts/spa_tabs_smoke.py", "scripts/protocol_lab_smoke.py", "scripts/webui_layout_sweep.mjs"):
+        text = (REPO / gate).read_text(encoding="utf-8")
+        assert "Network.setExtraHTTPHeaders" in text and '"X-Pqcqkd-Probe": "gate"' in text, gate

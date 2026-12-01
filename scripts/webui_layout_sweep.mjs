@@ -91,6 +91,10 @@ const MEASURE = `(() => {
 
 await send("Page.enable");
 await send("Runtime.enable");
+// The sweep's own requests carry the probe mark, which the public site leaves out of its access log
+// (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
+await send("Network.enable");
+await send("Network.setExtraHTTPHeaders", { headers: { "X-Pqcqkd-Probe": "gate" } });
 const findings = [];
 let layouts = 0;
 for (const width of widths) {
