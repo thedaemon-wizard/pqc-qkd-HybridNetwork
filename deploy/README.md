@@ -228,6 +228,42 @@ should then print four lines ending in `no` (row 6.16 of the verification
 checklist). A cloud image that gives root's key a forced "log in as another
 user" command already denies a root shell; this refuses the login itself.
 
+## Counting page loads by route
+
+The public site writes one access log, so that the pages people arrive at can be counted
+(`deploy/Caddyfile`, the `log access` block). It holds no visitor data: Caddy's log filter
+deletes the client's address and port, every request header (the User-Agent and cookies
+included), the TLS details, the user ID and the response headers before a line is written,
+so each line keeps only the time, method, host, path, status, size and duration. The log
+goes to a file in the `caddy-data` volume (`/data/access/pqcqkd.log`, rolled at 10 MiB, two
+kept), not to stdout, so `docker logs caddy` and `/api/logs` never carry it
+(`tests/test_public_caddy_access_log.py`).
+
+Once a week, `deploy/visits_weekly.sh` counts the last seven days by route with
+`scripts/count_route_visits.py` and keeps the counts only, one file per run, under
+`~/arm-logs/visits/` on the host; they are not published. A route is a path of the
+single-page app with no file extension, outside `/assets/` and `/api/`, answered 200 or 304
+to a GET. These are page loads, not visitors: moving between tabs inside the page does not
+reach the server, and nothing tells two loads by the same person, or a crawler, apart. A log
+line that still carries an address, a header or TLS details stops the counter
+(`tests/test_count_route_visits.py`).
+
+Requests that carry the header `X-Pqcqkd-Probe` are not logged at all (`log_skip`), so that
+checks of the page are not counted as people's loads. The browser gates send it
+(`scripts/spa_tabs_smoke.py`, `scripts/protocol_lab_smoke.py`, `scripts/webui_layout_sweep.mjs`),
+and the host's uptime check should too: give its request for the page
+`-H 'X-Pqcqkd-Probe: uptime'`, or it adds one load of `/` every five minutes. A check made by
+hand in an ordinary browser is counted like any other load.
+
+The cron line, as the deploying user (Monday 04:20, after the weekly rebuild):
+
+```
+20 4 * * 1 $HOME/dev/pqc-qkd-hybrid/deploy/visits_weekly.sh
+```
+
+To stop counting, remove the `log access` block (and recreate caddy) and the cron line;
+`docker exec caddy rm -rf /data/access` removes what was logged.
+
 ## Why a virtual machine (not managed PaaS)
 
 The real WireGuard end-to-end tunnel needs the `wireguard` kernel module and

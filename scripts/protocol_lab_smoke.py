@@ -366,6 +366,10 @@ class Page:
         self.s = cdp.send("Target.attachToTarget", {"targetId": t["targetId"], "flatten": True})["sessionId"]
         for m in ("Page.enable", "Runtime.enable", "Log.enable"):
             cdp.send(m, session=self.s)
+        # The gate's own requests carry the probe mark, which the public site leaves out of its access log
+        # (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
+        cdp.send("Network.enable", session=self.s)
+        cdp.send("Network.setExtraHTTPHeaders", {"headers": {"X-Pqcqkd-Probe": "gate"}}, session=self.s)
         source = HELPER.replace("__CRASH__", json.dumps(lit["crash"])).replace("__BAND__", json.dumps(lit["band"]))
         cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": source}, session=self.s)
 
