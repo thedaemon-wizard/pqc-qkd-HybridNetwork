@@ -156,6 +156,13 @@ ways section 7.2 gives, the MTCProof, the serial number, the certificate, and th
 certificate, unsigned as RFC 9925 defines one. The draft has no known answers for these
 encodings; Bouncy Castle 1.87 and the working group's demo are to check them, in CI.
 
+Then the parties (rows 4.4h.23 to 4.4h.25): the landmark sequence and its publishing format
+(`mtcLandmarks.ts`), a CA that issues both kinds of certificate (`mtcCa.ts`), a relying party
+that runs section 7.2's twelve steps and accepts landmark subtrees as section 7.4 asks
+(`mtcVerify.ts`), and the server's choice between the two certificates for the IDs a relying
+party sends (`mtcSelect.ts`). How stale a relying party's landmark state may get before it
+sends the CA ID alone is the caller's value: the draft gives none.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |
@@ -224,8 +231,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
 4. The model of Merkle Tree Certificates (section 6). Its tree arithmetic is in (row 4.4h.20),
-   and its encodings (rows 4.4h.21 and 4.4h.22); the CA's log, the relying party's checks and
-   the page are not built yet.
+   its encodings (rows 4.4h.21 and 4.4h.22), and the CA, the relying party and the server's
+   choice (rows 4.4h.23 to 4.4h.25); the page is not built yet.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP
