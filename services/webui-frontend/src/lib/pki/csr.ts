@@ -17,7 +17,7 @@
  */
 import { type MlDsaParty, type Party } from "./build";
 import { bitString, context, decode, expect, integer, oid, readBitStringBytes, readInteger, readOid, seq, TAG, type DerNode } from "./der";
-import { checkSignature, checkSubjectKey, type CertCheck } from "./x509";
+import { checkSignature, checkSubjectKey, readExtensionList, type CertCheck, type Extension } from "./x509";
 
 export interface Request {
   /** The whole request, and its CertificationRequestInfo, as received. */
@@ -80,9 +80,56 @@ export function readRequest(der: Uint8Array): Request {
 /**
  * The checks an issuer makes of a request before it signs anything: its version, that
  * it is signed with the algorithm of the key it carries, that the signature verifies
- * with that key (proof of possession), and that the key is well formed.
+ * with that key (proof of possession), that its attributes are well formed, and that
+ * the key is well formed, with any key usage an extensionRequest asks for allowed for it.
  */
+/** PKCS #9 extensionRequest (RFC 2985 section 5.4.2): the extensions a subject asks its issuer for. */
+export const EXTENSION_REQUEST = "1.2.840.113549.1.9.14";
+
+/** The check of a request's attributes. */
+export const ATTRIBUTES_CHECK = "its attributes are well formed";
+
+/**
+ * A request's attributes as an issuer reads them: each an Attribute with a type and at least one value (RFC 2986
+ * section 4.1, values SIZE(1..MAX)); extensionRequest single-valued (RFC 2985 section 5.4.2) and there once, since
+ * with two an issuer cannot tell which extensions are asked for (no RFC forbids that in so many words). Returns the
+ * extensions an extensionRequest asks for, for the key-usage check.
+ */
+function readAttributes(req: Request): { check: CertCheck; requested?: Extension[] } {
+  const problems: string[] = [];
+  const count = new Map<string, number>();
+  let requested: Extension[] | undefined;
+  const named = (type: string) => (type === EXTENSION_REQUEST ? "extensionRequest" : type);
+  try {
+    for (const a of req.attributes.children) {
+      const parts = expect(a, TAG.SEQUENCE, "Attribute").children;
+      if (parts.length !== 2) {
+        problems.push(`an Attribute of ${parts.length} parts, not a type and its values`);
+        continue;
+      }
+      const type = readOid(parts[0]);
+      const values = expect(parts[1], TAG.SET, "the Attribute's values").children;
+      count.set(type, (count.get(type) ?? 0) + 1);
+      if (!values.length) problems.push(`${named(type)} has no value; RFC 2986 section 4.1 gives values SIZE(1..MAX)`);
+      if (type === EXTENSION_REQUEST && values.length > 1) problems.push(`extensionRequest has ${values.length} values; RFC 2985 section 5.4.2 makes it SINGLE VALUE`);
+      if (type === EXTENSION_REQUEST && values.length && !requested) requested = readExtensionList(values[0]);
+    }
+  } catch (e) {
+    problems.push((e as Error).message);
+  }
+  for (const [type, n] of count) {
+    if (n > 1) problems.push(`${named(type)} appears ${n} times, and an issuer cannot tell which to read`);
+  }
+  const n = req.attributes.children.length;
+  return {
+    check: { name: ATTRIBUTES_CHECK, ok: !problems.length, detail: problems.length ? problems.join("; ")
+      : n ? `${n} attribute${n === 1 ? "" : "s"}: ${[...count.keys()].map(named).join(", ")}` : "no attributes (the issuer decides the extensions)" },
+    ...(requested ? { requested } : {}),
+  };
+}
+
 export function checkRequest(req: Request): CertCheck[] {
+  const attributes = readAttributes(req);
   let signedWith = "";
   try {
     signedWith = readOid(req.outerAlgorithm.children[0]);
@@ -96,6 +143,7 @@ export function checkRequest(req: Request): CertCheck[] {
       detail: sameAlg ? `${signedWith}, the algorithm of the subject key it carries`
         : `signed with ${signedWith || "an unreadable algorithm"}, but its key is ${req.spkiOid}: it shows nothing about holding that key` },
     ...checkSignature(req, req.publicKey, "CertificationRequestInfo"),
-    ...checkSubjectKey(req),
+    attributes.check,
+    ...checkSubjectKey(req, attributes.requested),
   ];
 }

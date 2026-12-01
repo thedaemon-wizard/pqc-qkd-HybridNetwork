@@ -55,6 +55,10 @@ advice on which algorithm to choose.
   representative M' (RFC 10073). The issuing CA checks the request's signature, copies
   the requested subject and key, and adds what it decides itself (serial, validity,
   keyUsage, basicConstraints, the key identifiers of RFC 7093).
+  Since 2026-12-01 it also checks the request's attributes (well formed, an extensionRequest
+  single-valued and there once, any key usage it asks for allowed for the key), and a
+  composite key's traditional part against RFC 10073 section 4's encodings and as a key of
+  the algorithm the composite names, in requests and certificates alike (row 4.4h.18).
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
   chaining, key identifiers, validity, basicConstraints with pathLenConstraint, and the
   key usages RFC 9881 and RFC 10073 allow, each reported per certificate. Still not the
@@ -74,6 +78,8 @@ advice on which algorithm to choose.
 - **Break it.** A revoked end entity; a CRL past its nextUpdate; a CRL signed by another
   key; a CRL number that does not increase; a CRL from a CA without cRLSign.
 - OCSP is not in this step.
+- Since 2026-12-01 a CRL also fails if its CRL number or authority key identifier is
+  marked critical (RFC 5280 sections 5.2.3 and 5.2.1, row 4.4h.18).
 - **In the lab since 2026-11-29** (`src/lib/pki/crl.ts`, checklist row 4.4h.7): checked by
   OpenSSL 3.5 for ML-DSA CRLs (CI `tls-demo`) and Bouncy Castle 1.87 for ML-DSA and
   composite ones (CI `enterprise-pki`).

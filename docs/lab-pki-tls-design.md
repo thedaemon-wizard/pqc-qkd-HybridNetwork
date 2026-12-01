@@ -65,7 +65,8 @@ and RSA-PSS).
    signature split into its ML-DSA part and its traditional part.
 3. **Verifies the chain one check at a time**: the signature over the TBSCertificate,
    the issuer name against the issuer's subject, the validity period, and the issuer's
-   basicConstraints and keyUsage. This is a minimal path validation, not the algorithm
+   basicConstraints and keyUsage; a composite subject key's traditional part against
+   RFC 10073 section 4's encodings and as a key of its algorithm (since 2026-12-01). This is a minimal path validation, not the algorithm
    of RFC 5280 section 6, and the page says so.
 4. **Breaks it on request**: flip a bit in the ML-DSA part or in the traditional part,
    swap in a part from another signature, or present the traditional part alone. Each

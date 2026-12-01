@@ -219,6 +219,73 @@ export function verifyTraditional(trad: TradSignature, publicKey: Uint8Array, m:
   }
 }
 
+/** The bytes of a coordinate on each curve: an uncompressed point is 0x04 and two of them (X9.62). */
+const FIELD_BYTES: Record<EcCurve, number> = { "P-256": 32, "P-384": 48, "P-521": 66, brainpoolP256r1: 32, brainpoolP384r1: 48 };
+
+export interface TraditionalKeyChecks {
+  /** The encoding section 4 requires of the component. */
+  encoding: { ok: boolean; detail: string };
+  /** Whether the bytes are a key of the component's algorithm, as section 6 names it. */
+  key: { ok: boolean; detail: string };
+}
+
+/**
+ * A composite key's traditional part, checked against RFC 10073 section 4's encodings: RSAPublicKey (RFC 8017
+ * A.1.1) in DER, an uncompressed X9.62 point with its leading 0x04, or a key of RFC 8032 section 3's length. Then
+ * whether it is a key of the algorithm the composite names: for RSA a modulus of the size section 6 gives it and an
+ * exponent RFC 8017 section 3.1 allows; for ECDSA a point on the named curve; for EdDSA a point that decodes.
+ * Section 4 leaves well-formedness to the primitives, and section 6's RSA size is a parameter of each algorithm
+ * rather than a sentence with MUST; the lab checks both, and says which rule it applies.
+ */
+export function checkTraditionalKey(trad: Trad, key: Uint8Array): TraditionalKeyChecks {
+  const fail = (encoding: string): TraditionalKeyChecks =>
+    ({ encoding: { ok: false, detail: encoding }, key: { ok: false, detail: "not checked: the encoding is not section 4's" } });
+  if (trad.kind === "ecdsa") {
+    const want = 1 + 2 * FIELD_BYTES[trad.curve];
+    if (key.length !== want || key[0] !== 0x04) {
+      const form = key[0] === 0x02 || key[0] === 0x03 ? "a compressed point" : key[0] === 0x04 ? "an uncompressed point" : `a first byte 0x${(key[0] ?? 0).toString(16)}`;
+      return fail(`${key.length} bytes, ${form}; section 4 asks for an uncompressed ${trad.curve} point, 0x04 and ${want - 1} bytes (${want} in all)`);
+    }
+    const encoding = { ok: true, detail: `an uncompressed ${trad.curve} point, 0x04 and ${want - 1} bytes` };
+    try {
+      CURVES[trad.curve].Point.fromBytes(key);
+      return { encoding, key: { ok: true, detail: `a point on ${trad.curve}` } };
+    } catch {
+      return { encoding, key: { ok: false, detail: `not a point on ${trad.curve} (section 4 leaves this to the primitive; the lab checks it)` } };
+    }
+  }
+  if (trad.kind === "ed25519" || trad.kind === "ed448") {
+    const want = trad.kind === "ed25519" ? 32 : 57;
+    const name = trad.kind === "ed25519" ? "Ed25519" : "Ed448";
+    if (key.length !== want) return fail(`${key.length} bytes; an ${name} public key is ${want} (RFC 8032 section 3)`);
+    const encoding = { ok: true, detail: `a ${want}-byte ${name} public key (RFC 8032 section 3)` };
+    try {
+      (trad.kind === "ed25519" ? ed25519 : ed448).Point.fromBytes(key);
+      return { encoding, key: { ok: true, detail: `decodes to a point of ${name}` } };
+    } catch {
+      return { encoding, key: { ok: false, detail: `does not decode to a point of ${name} (RFC 8032 section 5.${trad.kind === "ed25519" ? "1" : "2"}.3)` } };
+    }
+  }
+  let rsa: RsaPublic;
+  try {
+    rsa = readRsaPublicKey(key);
+    if (!equalBytes(seq(integer(rsa.n), integer(rsa.e)), key)) throw new Error("not in DER");
+  } catch (e) {
+    return fail(`not an RSAPublicKey in DER (RFC 8017 A.1.1; section 4): ${(e as Error).message}`);
+  }
+  const encoding = { ok: true, detail: `an RSAPublicKey in DER, a ${rsa.bits}-bit modulus` };
+  const exponentOk = rsa.e >= 3n && rsa.e < rsa.n && (rsa.e & 1n) === 1n;
+  const sizeOk = rsa.bits === trad.bits;
+  return {
+    encoding,
+    key: {
+      ok: sizeOk && exponentOk,
+      detail: `${rsa.bits}-bit modulus${sizeOk ? "" : `; section 6 gives this algorithm an RSA size of ${trad.bits}`}, exponent ${rsa.e}`
+        + (exponentOk ? "" : "; RFC 8017 section 3.1 wants an odd exponent from 3 to n - 1"),
+    },
+  };
+}
+
 export interface CompositeVerdict {
   /** Whether the key and the signature split into their two parts at all. */
   splits: boolean;
