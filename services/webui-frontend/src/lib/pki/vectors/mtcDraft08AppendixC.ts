@@ -1,8 +1,8 @@
 /*
  * Test vectors from Appendix C of draft-ietf-plants-merkle-tree-certs-08, "Merkle Tree Certificates" (an
- * Internet-Draft of 2 November 2026, work in progress): the four accumulated hashes of Appendix C.1, and the
- * subtrees of Appendix C.2.1 and C.2.4, copied unchanged from the draft's text. This code was derived from IETF
- * Internet-Draft draft-ietf-plants-merkle-tree-certs-08. Please reproduce this note if possible.
+ * Internet-Draft of 2 November 2026, work in progress): the four accumulated hashes of Appendix C.1, the 12
+ * intervals of Appendix C.2.1 and the 15 ranges of C.2.4, copied unchanged from the draft's text. This code was
+ * derived from IETF Internet-Draft draft-ietf-plants-merkle-tree-certs-08. Please reproduce this note if possible.
  *
  * Copyright (c) 2026 IETF Trust and the persons identified as authors of the code.
  * All rights reserved.
@@ -77,9 +77,24 @@ export const INVALID_LARGE: readonly (readonly [bigint, bigint])[] = [
   [P(62), P(64) - 1n],
 ];
 
-/** Appendix C.2.4: a range and the two subtrees that cover it. */
+/**
+ * Appendix C.2.4: its 15 ranges, in trees bounded by 2^48 - 1, 2^63 - 1 and 2^64 - 1, each with the two subtrees that
+ * cover it. Taken from the draft's text by a script, not typed.
+ */
 export const COVERING_LARGE: readonly { range: readonly [bigint, bigint]; left: readonly [bigint, bigint]; right: readonly [bigint, bigint] }[] = [
   { range: [0x0n, 0x800000000000n], left: [0x0n, 0x400000000000n], right: [0x400000000000n, 0x800000000000n] },
   { range: [0x500000000000n, 0xd00000000000n], left: [0x400000000000n, 0x800000000000n], right: [0x800000000000n, 0xd00000000000n] },
   { range: [0x7fffffffffffn, 0x800000000001n], left: [0x7fffffffffffn, 0x800000000000n], right: [0x800000000000n, 0x800000000001n] },
+  { range: [0xfffffffffffen, 0xffffffffffffn], left: [0xfffffffffffen, 0xffffffffffffn], right: [0xffffffffffffn, 0xffffffffffffn] },
+  { range: [0xffffffffffffn, 0xffffffffffffn], left: [0xffffffffffffn, 0xffffffffffffn], right: [0xffffffffffffn, 0xffffffffffffn] },
+  { range: [0x0n, 0x4000000000000000n], left: [0x0n, 0x2000000000000000n], right: [0x2000000000000000n, 0x4000000000000000n] },
+  { range: [0x2800000000000000n, 0x6800000000000000n], left: [0x2000000000000000n, 0x4000000000000000n], right: [0x4000000000000000n, 0x6800000000000000n] },
+  { range: [0x3fffffffffffffffn, 0x4000000000000001n], left: [0x3fffffffffffffffn, 0x4000000000000000n], right: [0x4000000000000000n, 0x4000000000000001n] },
+  { range: [0x7ffffffffffffffen, 0x7fffffffffffffffn], left: [0x7ffffffffffffffen, 0x7fffffffffffffffn], right: [0x7fffffffffffffffn, 0x7fffffffffffffffn] },
+  { range: [0x7fffffffffffffffn, 0x7fffffffffffffffn], left: [0x7fffffffffffffffn, 0x7fffffffffffffffn], right: [0x7fffffffffffffffn, 0x7fffffffffffffffn] },
+  { range: [0x0n, 0x8000000000000000n], left: [0x0n, 0x4000000000000000n], right: [0x4000000000000000n, 0x8000000000000000n] },
+  { range: [0x5000000000000000n, 0xd000000000000000n], left: [0x4000000000000000n, 0x8000000000000000n], right: [0x8000000000000000n, 0xd000000000000000n] },
+  { range: [0x7fffffffffffffffn, 0x8000000000000001n], left: [0x7fffffffffffffffn, 0x8000000000000000n], right: [0x8000000000000000n, 0x8000000000000001n] },
+  { range: [0xfffffffffffffffen, 0xffffffffffffffffn], left: [0xfffffffffffffffen, 0xffffffffffffffffn], right: [0xffffffffffffffffn, 0xffffffffffffffffn] },
+  { range: [0xffffffffffffffffn, 0xffffffffffffffffn], left: [0xffffffffffffffffn, 0xffffffffffffffffn], right: [0xffffffffffffffffn, 0xffffffffffffffffn] },
 ];

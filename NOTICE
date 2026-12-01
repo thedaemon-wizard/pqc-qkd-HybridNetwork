@@ -62,8 +62,8 @@ Code Components copied from IETF RFCs and Internet-Drafts
 
   * services/webui-frontend/src/lib/pki/vectors/mtcDraft08AppendixC.ts
       Test vectors of the Internet-Draft draft-ietf-plants-merkle-tree-certs-08,
-      Appendix C (the four accumulated hashes of C.1, and the subtrees of C.2.1
-      and C.2.4), copied unchanged; a draft is work in progress, so the file
+      Appendix C (the four accumulated hashes of C.1, the 12 intervals of
+      C.2.1 and the 15 ranges of C.2.4), copied unchanged; a draft is work in progress, so the file
       is named after the version it was copied from.
       Copyright (c) 2026 IETF Trust and the persons identified as authors of
       the code. Licensed under the Revised BSD License of the IETF Trust Legal
