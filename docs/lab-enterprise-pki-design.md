@@ -215,6 +215,9 @@ from source in a job of its own or otherwise, is decided when that step starts.
    ML-KEM structures and reports the composites as unsupported, until a release of it carries
    them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16),
    and Bouncy Castle 1.87 began making CMP exchanges for the page's checks to read (row 4.4h.17).
+   A [negative corpus](../services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201/README.md)
+   followed the same day (row 4.4h.19): 60 artifacts each with one field broken, published with
+   what six tools and the lab's checks made of them.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.

@@ -1,0 +1,208 @@
+{
+ "g-root-mldsa65": [],
+ "g-ee-mldsa44": [],
+ "g-ee-comp-ec": [],
+ "g-ee-comp-ed25519": [],
+ "g-ee-comp-rsa2048": [],
+ "g-ee-comp-rsa3072": [],
+ "g-ee-mlkem768": [],
+ "g-root-comp-ec": [],
+ "g-ee-mldsa44-by-comp": [],
+ "c01-comp-ec-trad-short": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c02-comp-ec-extra-byte": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c03-comp-ec-mldsa44-part": [
+  "subject key splits into its ML-DSA and traditional parts",
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c04-comp-ec-no-trad": [
+  "subject key splits into its ML-DSA and traditional parts",
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c05-comp-ec-compressed": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c06-comp-ec-off-curve": [
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c07-comp-ec-p384-point": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c08-comp-ed25519-31": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c09-comp-rsa2048-oid-3072-key": [
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c10-comp-rsa3072-oid-2048-key": [
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c11-comp-rsa2048-oid-1024-key": [
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c12-comp-rsa-as-spki": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ],
+ "c13-comp-spki-params-null": [
+  "subject key splits into its ML-DSA and traditional parts"
+ ],
+ "c14-comp-ku-keyEncipherment": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c15-comp-ku-dataEncipherment": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c16-comp-ku-keyAgreement": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c17-comp-ku-encipherOnly": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c18-comp-ku-decipherOnly": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c19-comp-ku-keyAgreement-only": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c20-comp-ed25519-ku-keyEncipherment": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c21-comp-rsa-ku-keyEncipherment": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c22-comp-root-ku-keyEncipherment": [
+  "key usage allowed for a composite ML-DSA key"
+ ],
+ "c23-comp-sigalg-params-null": [
+  "signature algorithm is composite ML-DSA, without parameters"
+ ],
+ "c24-comp-sig-mldsa-part-only": [
+  "signature splits into its ML-DSA and traditional parts",
+  "ML-DSA part verifies over M'",
+  "traditional part verifies over M'"
+ ],
+ "d01-mldsa-spki-params-null": [
+  "subject key is a well-formed ML-DSA key"
+ ],
+ "d02-mldsa-sigalg-params-null": [
+  "signature algorithm is ML-DSA, without parameters"
+ ],
+ "d03-mldsa-pk-short": [
+  "subject key is a well-formed ML-DSA key"
+ ],
+ "d04-mldsa-pk-long": [
+  "subject key is a well-formed ML-DSA key"
+ ],
+ "d05-mldsa44-oid-65-key": [
+  "subject key is a well-formed ML-DSA key"
+ ],
+ "d06-mldsa-ku-keyEncipherment": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d07-mldsa-ku-dataEncipherment": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d08-mldsa-ku-keyAgreement": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d09-mldsa-ku-encipherOnly": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d10-mldsa-ku-decipherOnly": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d11-mldsa-ku-keyAgreement-only": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d12-mldsa-root-ku-keyEncipherment": [
+  "key usage allowed for an ML-DSA key"
+ ],
+ "d13-mldsa-sig-short": [
+  "signature has its parameter set's length",
+  "signature verifies over the TBSCertificate"
+ ],
+ "k01-mlkem-spki-params-null": [
+  "subject key is a well-formed ML-KEM key"
+ ],
+ "k02-mlkem-ek-short": [
+  "subject key is a well-formed ML-KEM key"
+ ],
+ "k03-mlkem-ek-long": [
+  "subject key is a well-formed ML-KEM key"
+ ],
+ "k04-mlkem768-oid-512-key": [
+  "subject key is a well-formed ML-KEM key"
+ ],
+ "k05-mlkem-ek-modulus": [
+  "subject key is a well-formed ML-KEM key"
+ ],
+ "k06-mlkem-ku-digitalSignature": [
+  "key usage allowed for an ML-KEM key"
+ ],
+ "k07-mlkem-ku-plus-dataEncipherment": [
+  "key usage allowed for an ML-KEM key"
+ ],
+ "k08-mlkem-ku-keyAgreement": [
+  "key usage allowed for an ML-KEM key"
+ ],
+ "k09-mlkem-ku-plus-digitalSignature": [
+  "key usage allowed for an ML-KEM key"
+ ],
+ "g-crl": [],
+ "r01-crl-v1-with-extensions": [
+  "CRL: is v2, with a CRL number and its issuer's key identifier"
+ ],
+ "r02-crl-version-v1-explicit": [
+  "CRL: is v2, with a CRL number and its issuer's key identifier"
+ ],
+ "r03-crl-version-3": [
+  "CRL: is v2, with a CRL number and its issuer's key identifier"
+ ],
+ "r04-crl-no-crlnumber": [
+  "CRL: is v2, with a CRL number and its issuer's key identifier"
+ ],
+ "r05-crl-crlnumber-critical": [
+  "CRL: its CRL number and key identifier are not marked critical"
+ ],
+ "r06-crl-sigalg-params-null": [
+  "CRL: signature algorithm is ML-DSA, without parameters"
+ ],
+ "r07-crl-no-nextupdate": [
+  "CRL: current at the time asked"
+ ],
+ "g-csr-mldsa44": [],
+ "g-csr-comp-ec": [],
+ "s01-csr-version-1": [
+  "version is v1"
+ ],
+ "s02-csr-no-attributes": [
+  "reader: a CertificationRequestInfo has 4 parts, this one 3"
+ ],
+ "s03-csr-attr-empty-values": [
+  "its attributes are well formed"
+ ],
+ "s04-csr-attr-duplicate-extreq": [
+  "its attributes are well formed"
+ ],
+ "s05-csr-extreq-ku-keyEncipherment": [
+  "the key usage it asks for is one its key may have"
+ ],
+ "s06-csr-spki-params-null": [
+  "subject key is a well-formed ML-DSA key"
+ ],
+ "s07-csr-comp-ec-compressed": [
+  "its traditional part is encoded as RFC 10073 section 4 asks",
+  "its traditional part is a key of the algorithm the composite names"
+ ]
+}
