@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
+import MtcSection from "../components/MtcSection";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -444,10 +445,14 @@ export default function CaLab() {
         </div>
       </Panel>
 
+      <MtcSection narrow={narrow} onLog={note} />
+
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The code behind this page is held by its tests to every check passing for ML-DSA alone and for each of the 18
         composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
-        each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7.
+        each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7. The Merkle
+        Tree Certificates model is held to its drafts&apos; examples and test vectors, and each way of breaking it to the step
+        that must stop it: rows 4.4h.20 to 4.4h.26.
       </p>
     </div>
   );

@@ -163,6 +163,12 @@ that runs section 7.2's twelve steps and accepts landmark subtrees as section 7.
 party sends (`mtcSelect.ts`). How stale a relying party's landmark state may get before it
 sends the CA ID alone is the caller's value: the draft gives none.
 
+The page's section (row 4.4h.26) runs it through a clock the reader moves: each move is a
+batch and a landmark, the relying party updates only when asked, and the section shows which
+certificate the server picks and the relying party's twelve steps for it. The sizes the
+plan called for are there as each certificate's size beside the other; the comparison with a
+signed chain is left to `/pki`, which shows those.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |
@@ -173,7 +179,7 @@ sends the CA ID alone is the caller's value: the draft gives none.
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
-| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`) |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-07's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns |
 
 What each tool cannot do is part of the record:
 
@@ -232,7 +238,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
    the others.
 4. The model of Merkle Tree Certificates (section 6). Its tree arithmetic is in (row 4.4h.20),
    its encodings (rows 4.4h.21 and 4.4h.22), and the CA, the relying party and the server's
-   choice (rows 4.4h.23 to 4.4h.25); the page is not built yet.
+   choice (rows 4.4h.23 to 4.4h.25), and the page's section (row 4.4h.26).
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP

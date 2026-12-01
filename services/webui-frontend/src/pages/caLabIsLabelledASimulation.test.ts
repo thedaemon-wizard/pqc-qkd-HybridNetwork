@@ -21,7 +21,10 @@ const PAGE = read("CaLab.tsx");
 const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
   .concat(["../lib/replay/replay.ts", "../lib/replay/caSteps.ts", "../lib/replay/flow.ts", "../components/replay/useReplay.ts",
     "../components/replay/ReplayControls.tsx", "../components/replay/FlowSvg.tsx", "../lib/pki/cmp.ts", "../lib/pki/cms.ts",
-    "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx"].map(read));
+    "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx",
+    "../components/MtcSection.tsx", "../lib/pki/mtcScenario.ts", "../lib/pki/mtcCa.ts", "../lib/pki/mtcCert.ts", "../lib/pki/mtcLandmarks.ts",
+    "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts"].map(read));
+const MTC = read("../components/MtcSection.tsx");
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -149,6 +152,43 @@ describe("the ML-KEM certificate by CMP", () => {
     const box = read("../lib/replay/cmpSteps.ts");
     expect(box).toContain('"Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"');
     expect(box).toContain('"These checks read the CMP messages", "Bouncy Castle makes (4.4h.17)"');
+  });
+});
+
+describe("the Merkle Tree Certificates section", () => {
+  it("says what it models, from which drafts, that they may change, and that its keys are kept nowhere", () => {
+    const text = shown();
+    expect(text).toContain("Merkle Tree Certificates, a model");
+    expect(text).toContain("draft-ietf-plants-merkle-tree-certs-08 and draft-ietf-tls-trust-anchor-ids-07, Internet-Drafts");
+    expect(text).toContain("that may still change");
+    expect(text).toContain("the keys are made in this tab and kept nowhere");
+  });
+
+  it("starts with the site's standalone certificate sent and every step of section 7.2 passing", () => {
+    const text = shown();
+    expect(text).toContain("standalone (sent)");
+    expect(text).toContain("It sends 32473.1: no trusted landmark: the CA ID alone.");
+    expect(text).toContain("12. the cosignatures satisfy the cosigner policy passes");
+    expect(text).toContain("now is inside its validity passes");
+    expect(text).toContain("None yet: the CA allocates one when the clock moves.");
+  });
+
+  it("offers the policies, the staleness limits, the clock, the update, a new CA, each way of breaking it and a way back", () => {
+    const html = markup();
+    expect(html.match(/<select aria-label="Cosigner policy"/g)).toHaveLength(1);
+    expect(html.match(/<select aria-label="Landmark state too old after"/g)).toHaveLength(1);
+    for (const v of ["ca", "caAndOne", "caAndBoth", "hour", "day", "week"]) expect(html).toContain(`<option value="${v}"`);
+    const text = shown();
+    for (const l of ["Move the clock an hour", "Move the clock a day", "Move the clock a week", "Update the relying party's landmarks",
+      "Begin again with a new CA", "Put the certificate back"]) expect(text).toContain(l);
+    for (const m of read("../lib/pki/mtcScenario.ts").matchAll(/\{ id: "([a-z]+)", label: "([^"]+)"/g)) expect(text).toContain(m[2]);
+  });
+
+  it("runs nothing on a timer, and saves certificates and the landmarks but never a key", () => {
+    expect(MTC).not.toMatch(/setInterval|setTimeout|requestAnimationFrame/);
+    expect(MTC).toMatch(/certificateWithProperties\(v\.choice\.chosen!\.properties, v\.sent!\)/);
+    expect(MTC).toMatch(/toPem\("CERTIFICATE", world\.caCertificate\)/);
+    expect(MTC).not.toMatch(/secretKey|PRIVATE/);
   });
 });
 
