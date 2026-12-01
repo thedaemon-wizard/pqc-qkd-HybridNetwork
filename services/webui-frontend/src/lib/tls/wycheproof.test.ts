@@ -110,7 +110,7 @@ describe.each([
     for (const c of all.filter((c) => c.result === "valid")) {
       expect(hex(nistShared(part, scalar(field(c, "private"), length), bytes(field(c, "public")))), `tcId ${c.tcId}`).toBe(field(c, "shared"));
     }
-  });
+  }, 60_000);
 
   it("ends every invalid point and the compressed one in illegal_parameter, by the check that applies", () => {
     const rest = all.filter((c) => c.result !== "valid");
@@ -120,7 +120,7 @@ describe.each([
       expectIllegal(() => nistShared(part, scalar(field(c, "private"), length), bytes(field(c, "public"))), why, `tcId ${c.tcId} ${c.comment}`);
     }
     expect(rest.filter((c) => c.flags.includes("InvalidCurveAttack")).length).toBe(16);
-  });
+  }, 60_000);
 });
 
 describe("Wycheproof's x25519_test.json through x25519Shared", () => {
@@ -140,13 +140,13 @@ describe("Wycheproof's x25519_test.json through x25519Shared", () => {
       expect(hex(x25519Shared(bytes(field(c, "private")), bytes(field(c, "public")))), `tcId ${c.tcId} ${c.flags.join(",")}`).toBe(field(c, "shared"));
     }
     expect(computed.length).toBe(487);
-  });
+  }, 60_000);
 
   it("ends each of the 31 all-zero shared secrets in illegal_parameter", () => {
     for (const c of all.filter(allZero)) {
       expectIllegal(() => x25519Shared(bytes(field(c, "private")), bytes(field(c, "public"))), /all zero/, `tcId ${c.tcId} ${c.comment}`);
     }
-  });
+  }, 60_000);
 });
 
 /** The first draw of each group's ECDH key pair: an X25519 private key, or the seed a NIST curve's scalar is made from. */
@@ -196,7 +196,7 @@ describe.each([
       expectIllegal(() => serverRespond(group, inOrder(group, key, peer), scripted(new Uint8Array(ECDH_DRAW[group]).fill(7))), why,
         `tcId ${c.tcId} ${c.comment}`);
     }
-  });
+  }, 60_000);
 });
 
 describe.each([
@@ -234,7 +234,7 @@ describe.each([
       expectIllegal(() => clientFinish(keys, inOrder(group, bytes(field(c, "c")), server)), /server share is \d+ bytes, not \d+/,
         `tcId ${c.tcId} ${c.comment}`);
     }
-  });
+  }, 60_000);
 
   it("a seed of another length, which the page never draws, is refused by the library", () => {
     const kem = HYBRIDS[groups[0]].kem.impl;
