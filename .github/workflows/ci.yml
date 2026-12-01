@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the sixteen submodules, shallowly -- not `submodules:
+      # Three of the seventeen submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -166,6 +166,14 @@ jobs:
       # skips: a schema check that is silent when the schema is missing is no check.
       - name: Check out the CycloneDX specification the CBOM tests validate against
         run: git submodule update --init --depth 1 submodules/cyclonedx-specification
+
+      # Project Wycheproof, shallowly (111 MB, nearly all of it test vectors): the unit
+      # tests run every case of seven of its files through /tls's key-share checks --
+      # P-256 and P-384 points, X25519, ML-KEM-768 and -1024 encapsulation and
+      # decapsulation (src/lib/tls/wycheproof.test.ts, VERIFICATION_CHECKLIST row
+      # 4.4g.10). Without it that file fails rather than skips, as the CBOM one does.
+      - name: Check out Wycheproof, whose vectors the key-share tests run
+        run: git submodule update --init --depth 1 submodules/wycheproof
 
       # `npm run build` was `vite build` alone for a long time, so type errors
       # accumulated unnoticed. tsc is part of the build now; this makes it a gate.

@@ -74,7 +74,7 @@ Code Components copied from IETF RFCs
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
-The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 16
+The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 17
 submodules are separate works under their own terms, and all of them are
 listed below.
 
@@ -91,6 +91,11 @@ Permissive:
       Read by the WebUI's unit tests only, which validate the CBOMs /pki and
       /tls save against its JSON schema and Cryptography Registry; nothing of
       it is built into an image or the page.
+  * wycheproof       — Apache-2.0        Project Wycheproof, community-managed by C2SP
+                                         (the repository names no copyright holder)
+      Read by the WebUI's unit tests only, which run its ECDH, X25519 and ML-KEM
+      test vectors through /tls's key-share checks; nothing of it is built into
+      an image or the page.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project

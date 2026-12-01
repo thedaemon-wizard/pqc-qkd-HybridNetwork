@@ -272,7 +272,8 @@ pqc-qkd-HybridNetwork/
 │   ├── qkd_kme_server/                # Rust ETSI 014 KME (vendored, not built)
 │   ├── qkd-pqc-paper-supplementary/   # Spooren et al. containerlab supplementary files
 │   ├── cyclonedx-specification/       # CycloneDX 1.7 schema and registry, read by the CBOM tests
-│   └── bc-java/                       # Bouncy Castle 1.87, built in CI to check /ca (not in an image)
+│   ├── bc-java/                       # Bouncy Castle 1.87, built in CI to check /ca (not in an image)
+│   └── wycheproof/                    # Project Wycheproof's test vectors, run through /tls's key-share checks
 ├── config/
 │   ├── qkd_params.yaml                # Single source of truth (hot-reloaded)
 │   └── qkd_keyrate_table.json         # Pre-computed SKR table (Lo-Ma 2005 + Lim 2014)
