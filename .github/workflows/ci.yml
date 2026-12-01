@@ -515,6 +515,40 @@ jobs:
           grep -q '^FAIL broken-wrapped-key: cp: the certificate does not decrypt' "$RUNNER_TEMP/cmp-mislabelled.txt"
           echo "the two mislabelled exchanges are refused, and nothing else"
 
+      # The Merkle Tree certificates of /ca's model (row 4.4h.27), written out after the step above, which
+      # clears enterprise-pki/ first: a CA with two witnesses, every entry of its log standalone, every entry
+      # a landmark covers landmark-relative (the relying party trusts landmark 1's subtrees, not the later
+      # ones), the site's certificate broken in each of the page's five ways, and one with its TBSCertificate's
+      # signature field naming another algorithm, which Bouncy Castle 1.87 is recorded to accept.
+      - name: The Merkle Tree certificates of /ca's model, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/mtcExport.test.ts
+
+      - name: Bouncy Castle agrees with /ca's Merkle Tree certificates
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          java -cp "$CP" tools/enterprise-pki/MtcAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/mtc.txt" || { cat "$RUNNER_TEMP/mtc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/mtc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted landmark subtree), 11 refused where /ca refuses them, and the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same; 1 known difference" "$RUNNER_TEMP/mtc.txt"
+
+      # The Merkle Tree checker is worth its green only if it can go red: a good certificate labelled
+      # refused, and a broken one labelled good, must give exactly those two disagreements.
+      - name: The Merkle Tree checker refuses two mislabelled certificates
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          mkdir -p "$RUNNER_TEMP/mtc-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc" "$RUNNER_TEMP/mtc-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/mtc-mislabelled/mtc/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/MtcAgrees.java "$RUNNER_TEMP/mtc-mislabelled" > "$RUNNER_TEMP/mtc-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/mtc-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/mtc-mislabelled.txt")" = 2
+          grep -qx 'FAIL standalone-0 (standalone): /ca says 12., Bouncy Castle ok' "$RUNNER_TEMP/mtc-mislabelled.txt"
+          grep -q '^FAIL broken-key (standalone): /ca says ok, Bouncy Castle SecurityException: ' "$RUNNER_TEMP/mtc-mislabelled.txt"
+          echo "the two mislabelled certificates are refused, and nothing else"
+
       # The other direction (row 4.4h.17): Bouncy Castle plays both parties of the same exchange
       # (tools/enterprise-pki/CmpMakes.java: ML-KEM-512, -768 and -1024 under an ML-DSA-65 issuing CA,
       # ML-KEM-768 under three composite ones, and three it breaks itself), and /ca's checks read what
