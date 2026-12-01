@@ -7,6 +7,10 @@ copied component must carry (sections 4.c and 4.e), and ask that it name the
 RFC it came from (section 4.d). This holds every file there to that, holds
 NOTICE and docs/THIRD_PARTY_NOTICES.md to listing it, and holds the page's own
 code to never importing one, so no vector is bundled into the site.
+
+An Internet-Draft is an IETF Document under the same provisions; a file copied
+from one names the draft with its version where section 4.d's note names an RFC
+(this project's reading), since a draft's text changes from one version to the next.
 """
 from __future__ import annotations
 
@@ -47,13 +51,16 @@ def test_there_are_vectors_to_check():
 @pytest.mark.parametrize("path", _vector_files(), ids=lambda p: p.name)
 def test_each_file_names_its_rfc_and_carries_the_licence(path: Path):
     text = _flat(path.read_text(encoding="utf-8"))
-    m = re.search(r"This code was derived from IETF RFC (\d+)\.", text)
-    assert m, f"{path.name} does not say which RFC it was derived from (TLP 5.0 section 4.d)"
+    m = re.search(r"This code was derived from IETF (?:RFC (\d+)|Internet-Draft (draft-[a-z0-9-]+-(\d{2})))\.", text)
+    assert m, f"{path.name} does not say which RFC or Internet-Draft it was derived from (TLP 5.0 section 4.d)"
     assert re.search(r"Copyright \(c\) \d{4} IETF Trust and the persons identified as authors of the code\.", text), \
         f"{path.name} lacks the IETF Trust copyright line of the Revised BSD License"
     missing = [c for c in BSD_CLAUSES if _flat(c) not in text]
     assert not missing, f"{path.name} lacks part of the Revised BSD License text: {missing}"
-    assert f"rfc{m.group(1)}" in path.stem.lower(), f"{path.name} says it is from RFC {m.group(1)}; name the file after it"
+    if m.group(1):
+        assert f"rfc{m.group(1)}" in path.stem.lower(), f"{path.name} says it is from RFC {m.group(1)}; name the file after it"
+    else:
+        assert f"draft{m.group(3)}" in path.stem.lower(), f"{path.name} says it is from {m.group(2)}; name the file after its version"
 
 
 @pytest.mark.parametrize("path", _vector_files(), ids=lambda p: p.name)
