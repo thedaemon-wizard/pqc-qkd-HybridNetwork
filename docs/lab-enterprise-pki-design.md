@@ -142,7 +142,7 @@ the draft's version.
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13); the page reading messages Bouncy Castle makes is still to do |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 issues an ML-DSA chain and CRL for the page to check |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
-| Certificate and CRL structure | none | pkilint 0.13.4: key sizes, parameters absent, the key usages each algorithm allows |
+| Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`) |
 
 What each tool cannot do is part of the record:
@@ -161,7 +161,7 @@ What each tool cannot do is part of the record:
 | Tool | Pin | Licence | Build |
 |---|---|---|---|
 | Bouncy Castle (bc-java) | tag `r1rv87`, release 1.87 (its release notes: 2026-11-11; the tagged commit `dd1e61c2`: 2026-11-12) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies. **In the job since 2026-11-29** (`submodules/bc-java`, checklist row 4.4h.6) |
-| pkilint | v0.13.4 (2026-11-11) | MIT | Python 3.10 or later, installed from the submodule |
+| pkilint | tag `v0.13.5`, its latest release (2026-11-30; the tagged commit `1e057c22`) | MIT | Python 3.10 or later, installed from the submodule into a virtual environment, its dependencies from PyPI. **In the job since 2026-12-01** (`submodules/pkilint`, checklist row 4.4h.15) |
 | cfssl | v1.7.2 (2026-11-19) | BSD-2-Clause | Go 1.27 |
 
 They run in a CI job of their own, `enterprise-pki`, beside `tls-demo`, which already
@@ -197,8 +197,9 @@ from source in a job of its own or otherwise, is decided when that step starts.
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP
    messages (row 4.4h.13). OpenSSL 3.5, in `tls-demo`, reads step 3's ML-KEM certificates and keys
-   (row 4.4h.14). pkilint and cfssl join it next; pkilint checks the ML-DSA and ML-KEM
-   structures first, and the composites once a release of it carries them.
+   (row 4.4h.14). pkilint 0.13.5 joined on 2026-12-01 (row 4.4h.15): it lints the ML-DSA and
+   ML-KEM structures and reports the composites as unsupported, until a release of it carries
+   them (proposed upstream as digicert/pkilint#224). cfssl joins it next.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.
@@ -243,7 +244,7 @@ and the Revised BSD License text, only tests import it, and
   <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
 - Bouncy Castle 1.87 release notes and README (tag `r1rv87`):
   <https://github.com/bcgit/bc-java>.
-- pkilint v0.13.4: <https://github.com/digicert/pkilint>.
+- pkilint v0.13.5: <https://github.com/digicert/pkilint>.
 - cfssl v1.7.2: <https://github.com/cloudflare/cfssl>.
 - EJBCA CE r9.6.3 and the EJBCA 9.6 documentation (installation prerequisites, post-quantum
   keys and signatures): <https://github.com/Keyfactor/ejbca-ce>,

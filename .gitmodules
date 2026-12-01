@@ -84,3 +84,7 @@
 	path = submodules/wycheproof
 	url = https://github.com/C2SP/wycheproof.git
 	shallow = true
+[submodule "submodules/pkilint"]
+	path = submodules/pkilint
+	url = https://github.com/digicert/pkilint.git
+	shallow = true

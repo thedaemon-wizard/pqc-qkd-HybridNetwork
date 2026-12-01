@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the seventeen submodules, shallowly -- not `submodules:
+      # Three of the eighteen submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -418,7 +418,7 @@ jobs:
   # /ca, not Bouncy Castle. This is the job docs/lab-enterprise-pki-design.md (section 7) grows with
   # each step of the lab, as each second opinion becomes available.
   enterprise-pki:
-    name: Enterprise PKI — Bouncy Castle 1.87 checks /ca and RFC 10073's samples
+    name: Enterprise PKI — Bouncy Castle 1.87 and pkilint 0.13.5 check /ca, and RFC 10073's samples
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -514,6 +514,40 @@ jobs:
           grep -qx 'FAIL ml-dsa-ML-KEM-512: expected "certConf: certHash is not the hash of the certificate", got "complete"' "$RUNNER_TEMP/cmp-mislabelled.txt"
           grep -q '^FAIL broken-wrapped-key: cp: the certificate does not decrypt' "$RUNNER_TEMP/cmp-mislabelled.txt"
           echo "the two mislabelled exchanges are refused, and nothing else"
+
+      # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
+      # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
+      # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports
+      # neither the composites of RFC 10073 as keys nor post-quantum signatures, and says so in
+      # NOTICEs; anything else above INFO fails, except the two broken hierarchies whose fault is
+      # in one certificate, which it must name as /ca does. Its dependencies come from PyPI.
+      - name: Check out pkilint at the v0.13.5 tag and install it from there
+        run: |
+          git submodule update --init --depth 1 submodules/pkilint
+          python3 -m venv "$RUNNER_TEMP/pkilint"
+          "$RUNNER_TEMP/pkilint/bin/pip" install --quiet ./submodules/pkilint
+          "$RUNNER_TEMP/pkilint/bin/python" -c "import importlib.metadata as m; v = m.version('pkilint'); print('pkilint', v); assert v == '0.13.5'"
+
+      - name: pkilint agrees with /ca on the structure of what it makes
+        run: |
+          "$RUNNER_TEMP/pkilint/bin/python" tools/enterprise-pki/pkilint_agrees.py "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/pkilint.txt" || { cat "$RUNNER_TEMP/pkilint.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pkilint.txt"
+          grep -qx "pkilint 0.13.5 agrees with /ca: 135 certificates, 31 CRLs and 104 issuer-subject pairs; 4 broken certificates named for the fault /ca names, and otherwise only what it does not support: 79 composite keys and every post-quantum signature" "$RUNNER_TEMP/pkilint.txt"
+
+      - name: The pkilint checker refuses two mislabelled cases
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/pkilint-mislabelled"
+          sed -i -e 's/^ml-dsa-no-cert-sign\tno-cert-sign\t/ml-dsa-no-cert-sign\t-\t/' \
+            -e 's/^\(default-good\t-\t-\t[0-9]*\t\)[^,]*,/\1ML-DSA-87,/' "$RUNNER_TEMP/pkilint-mislabelled/cases.tsv"
+          if "$RUNNER_TEMP/pkilint/bin/python" tools/enterprise-pki/pkilint_agrees.py "$RUNNER_TEMP/pkilint-mislabelled" > "$RUNNER_TEMP/pkilint-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled cases"; exit 1
+          fi
+          cat "$RUNNER_TEMP/pkilint-mislabelled.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-no-cert-sign 2-issuing: expected nothing, got ['ERROR pkix.ca_certificate_keycertsign_keyusage_not_set']" \
+            "FAIL default-good 0-root: expected ['NOTICE pkix.aki_absent_self_issued_and_unsupported_algorithm'], got ['NOTICE pkix.aki_absent_self_issued_and_unsupported_algorithm', 'NOTICE pkix.public_key_algorithm_unsupported']" \
+            > "$RUNNER_TEMP/pkilint-expected.txt"
+          diff "$RUNNER_TEMP/pkilint-expected.txt" "$RUNNER_TEMP/pkilint-mislabelled.txt" && echo "the two mislabelled cases are refused, and nothing else"
 
   go:
     name: arnika VICI adapter — vet, build, test
