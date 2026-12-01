@@ -60,5 +60,27 @@ import /etc/caddy/conf.d/*.caddy
 		X-Content-Type-Options "nosniff"
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-NXBs9U7GqLTA7rWCDe8D/D7eONdkrID4BR9gxz7B/pw='; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
+	# Aggregate route counts (deploy/README.md, "Counting page loads by route"): an access log
+	# with no visitor data in it. The filter deletes the client's address and port, every
+	# request header (the User-Agent included), the TLS details, the user ID and the response
+	# headers before a line is written, so each line keeps only the time, method, host, path,
+	# status, size and duration. It goes to a file in the caddy-data volume, not to stdout,
+	# so `docker logs caddy` and /api/logs never carry it. deploy/visits_weekly.sh counts it
+	# by route once a week and keeps only the counts.
+	log access {
+		output file /data/access/pqcqkd.log {
+			roll_size 10MiB
+			roll_keep 2
+		}
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>tls delete
+			user_id delete
+			resp_headers delete
+		}
+	}
 	reverse_proxy webui-frontend:80
 }
