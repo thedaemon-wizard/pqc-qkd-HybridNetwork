@@ -41,7 +41,7 @@ import {
 import type { Hierarchy } from "./hierarchy";
 import { checkEncapsulationKey, mlKemSpki, readMlKemSpki, type MlKemSet } from "./mlkemKeys";
 import { CMS_OID, TRAD_OID } from "./oids";
-import { checkCertificate, checkSignature, readCertificate, type CertCheck } from "./x509";
+import { checkCertificate, checkSignature, readCertificate, type CertCheck, type Certificate } from "./x509";
 
 export const PVNO_CMP2021 = 3n;
 /** The PKIBody choices this exchange uses (RFC 9810 section 5.1.2). */
@@ -237,6 +237,8 @@ export interface CmpCheck extends CertCheck {
 }
 
 export const CMP_CHECK = {
+  decodes: "the message, and what it carries, decode",
+  body: "the body is the message expected",
   version: "the version is cmp2021",
   protection: "the protection verifies with the sender's certificate",
   senderIssued: "the sender's certificate is one this CA issued",
@@ -267,6 +269,7 @@ export interface CmpRun {
   tamper?: CmpTamperId;
 }
 
+const EMPTY = new Uint8Array(0);
 const flipLast = (b: Uint8Array) => { const o = Uint8Array.from(b); o[o.length - 1] ^= 0x01; return o; };
 const flipAt = (b: Uint8Array, i: number) => { const o = Uint8Array.from(b); o[i] ^= 0x01; return o; };
 
@@ -277,6 +280,115 @@ function breakProtection(der: Uint8Array): Uint8Array {
   const bits = readBitStringBytes(protection.children[0]);
   return seq(header.raw, body.raw, context(0, bitString(flipAt(bits, 10))), extra.raw);
 }
+
+// --- what each party checks of the messages it receives ----------------------------------------
+//
+// runCmp, which makes an exchange, and checkCmpExchange, which reads one another implementation
+// made, both go through these: a party checks a message the same way whoever made it.
+
+/** Where a run keeps its checks and where it stopped. */
+type Ledger = Pick<CmpRun, "checks" | "stop">;
+
+function note(l: Ledger, by: CmpParty, on: MessageName, name: string, ok: boolean, detail: string): boolean {
+  l.checks.push({ by, on, name, ok, detail });
+  return ok;
+}
+
+/** Whether `by` found anything wrong with `on`; if so the exchange stops there, as a party that cannot go on would. */
+function stops(l: Ledger, by: CmpParty, on: MessageName): boolean {
+  const failed = l.checks.filter((c) => c.by === by && c.on === on && !c.ok);
+  if (!failed.length) return false;
+  l.stop = { by, on, why: failed.map((c) => c.name).join("; ") };
+  return true;
+}
+
+/** What every recipient checks: the body, the version, the protection with the sender's key, the transaction and the nonce it answers. */
+function received(l: Ledger, by: CmpParty, m: ReadMessage, name: MessageName, senderKey: Uint8Array, transactionID: Uint8Array,
+  nonce?: Uint8Array) {
+  note(l, by, name, CMP_CHECK.body, m.bodyType === BODY[name],
+    `PKIBody choice [${m.bodyType}]${m.bodyType === BODY[name] ? `, ${name}` : `; ${name} is [${BODY[name]}]`}`);
+  note(l, by, name, CMP_CHECK.version, m.pvno === PVNO_CMP2021, `pvno ${m.pvno}`);
+  const sig = m.protectionAlg && m.protection
+    ? checkSignature({ outerAlgorithm: m.protectionAlg, signature: m.protection, tbs: m.protectedPart }, senderKey, "ProtectedPart")
+    : [{ name: "protection", ok: false, detail: "the message carries no protection" }];
+  const bad = sig.filter((c) => !c.ok);
+  note(l, by, name, CMP_CHECK.protection, !bad.length, bad.length ? bad.map((c) => `${c.name}: ${c.detail}`).join("; ")
+    : `${sig.length} signature checks pass over the ${m.protectedPart.length}-byte ProtectedPart`);
+  note(l, by, name, CMP_CHECK.transaction, !!m.transactionID && equalBytes(m.transactionID, transactionID), "transactionID");
+  if (nonce) note(l, by, name, CMP_CHECK.nonce, !!m.recipNonce && equalBytes(m.recipNonce, nonce), "recipNonce");
+}
+
+/** The issuing CA reads cr: as any recipient, then the sender's certificate is one it issued, the template's ML-KEM key, and POP by encrCert. */
+function caReadsCr(l: Ledger, cr: ReadMessage, ee: { der: Uint8Array; cert: Certificate }, caKey: Uint8Array, set: MlKemSet,
+  transactionID: Uint8Array, at: Date): ReadCr {
+  received(l, "issuing CA", cr, "cr", ee.cert.publicKey, transactionID);
+  const issuedByMe = checkCertificate(ee.cert, caKey, at).filter((c) => !c.ok);
+  note(l, "issuing CA", "cr", CMP_CHECK.senderIssued, !!cr.extraCerts[0] && equalBytes(cr.extraCerts[0], ee.der) && !issuedByMe.length,
+    issuedByMe.length ? issuedByMe.map((c) => c.name).join("; ") : "extraCerts holds the end entity's certificate, which verifies under this CA's key");
+  const req = readCr(cr.body);
+  let key: Uint8Array | undefined;
+  let keyOk = false;
+  try {
+    const read = readMlKemSpki(req.spki!);
+    key = read.publicKey;
+    keyOk = read.set === set && checkEncapsulationKey(set, read.publicKey).every((c) => c.ok) && !!req.subject;
+  } catch {
+    keyOk = false;
+  }
+  note(l, "issuing CA", "cr", CMP_CHECK.template, keyOk, `${set.name} key of ${key?.length ?? 0} bytes, subject ${req.subject ? "present" : "absent"}`);
+  note(l, "issuing CA", "cr", CMP_CHECK.pop, req.pop === "encrCert", `POPOPrivKey ${req.pop}`);
+  return req;
+}
+
+/**
+ * The end entity reads cp: as any recipient, the request accepted, the certificate opened with its ML-KEM key (each step
+ * of openEnvelope, the rid not used, as RFC 9810 section 5.2.8.3.2 allows), then the certificate's own checks under the
+ * issuing CA's key and its key the one asked for, stopping after the first of these three groups with a failure.
+ * `certificate` is there once it opened; `cert` only when every check passed.
+ */
+function eeReadsCp(l: Ledger, cp: ReadMessage, caKey: Uint8Array, key: { set: MlKemSet; secretKey: Uint8Array; publicKey: Uint8Array },
+  transactionID: Uint8Array, nonce: Uint8Array, at: Date): { opened: OpenStep[]; certificate?: Uint8Array; cert?: Certificate } {
+  received(l, "end entity", cp, "cp", caKey, transactionID, nonce);
+  const rep = readCp(cp.body);
+  note(l, "end entity", "cp", CMP_CHECK.accepted, rep.status === ACCEPTED && !!rep.envelopedData, `status ${rep.status}`);
+  if (stops(l, "end entity", "cp")) return { opened: [] };
+  const opened = openBareEnvelopedData(rep.envelopedData!, { set: key.set, secretKey: key.secretKey, keyId: keyIdentifier(key.publicKey) },
+    { ignoreRid: true });
+  for (const s of opened.steps) note(l, "end entity", "cp", s.name, s.ok, s.detail);
+  if (stops(l, "end entity", "cp")) return { opened: opened.steps };
+  const certificate = opened.content!;
+  const cert = readCertificate(certificate);
+  const certChecks = checkCertificate(cert, caKey, at).filter((c) => !c.ok);
+  note(l, "end entity", "cp", CMP_CHECK.certificate, !certChecks.length,
+    certChecks.length ? certChecks.map((c) => c.name).join("; ") : "signature, validity, an ML-KEM subject key and keyEncipherment alone");
+  note(l, "end entity", "cp", CMP_CHECK.sameKey, equalBytes(cert.publicKey, key.publicKey), `${cert.publicKey.length}-byte ${key.set.name} key`);
+  if (stops(l, "end entity", "cp")) return { opened: opened.steps, certificate };
+  return { opened: opened.steps, certificate, cert };
+}
+
+/**
+ * The issuing CA reads certConf: as any recipient, then a hash it can name (hashAlg when present, else the hash the
+ * certificate's signature algorithm `signatureOid` names; ML-DSA names none), and certHash the hash of `issued`, the
+ * certificate it issued.
+ */
+function caReadsCertConf(l: Ledger, cc: ReadMessage, eeKey: Uint8Array, signatureOid: string, issued: Uint8Array,
+  transactionID: Uint8Array, nonce: Uint8Array) {
+  received(l, "issuing CA", cc, "certConf", eeKey, transactionID, nonce);
+  const status = readCertConf(cc.body);
+  const name = ALGORITHM_BY_OID[signatureOid]?.name ?? signatureOid;
+  const own = ALGORITHM_BY_OID[signatureOid] ? certHashFor(signatureOid) : undefined;
+  const used = status.hashAlg !== undefined ? CERT_HASH_BY_OID[status.hashAlg] : own && !own.inHashAlg ? own.hash : undefined;
+  note(l, "issuing CA", "certConf", CMP_CHECK.hashAlg, !!used, status.hashAlg !== undefined
+    ? (used ? `hashAlg names ${used.name}` : `hashAlg ${status.hashAlg} is not a hash this CA computes`)
+    : used ? `${used.name}, the pre-hash ${name} names; no hashAlg, as RFC 9810 section 5.3.18 asks`
+      : `no hashAlg, and ${name} names no hash for the certificate (RFC 9810 section 5.3.18)`);
+  const proved = !!used && equalBytes(status.certHash, used.hash(issued));
+  note(l, "issuing CA", "certConf", CMP_CHECK.certHash, proved,
+    proved ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
+      : "the end entity did not prove it could decrypt the certificate; RFC 9810 section 5.2.8.3.2: the CA does not publish it");
+}
+
+// --- the exchange -------------------------------------------------------------------------------
 
 /**
  * The exchange for an ML-KEM key of `set`, between `h`'s end entity, which protects its
@@ -290,29 +402,6 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   if (!ee.cert || !ee.der || !ca.cert || !ca.der) throw new Error("CMP needs the end entity's and the issuing CA's certificates");
   const keySeed = random(64);
   const run: CmpRun = { set, messages: [], checks: [], opened: [], published: false, keySeed, ...(tamper ? { tamper } : {}) };
-  const check = (by: CmpParty, on: MessageName, name: string, ok: boolean, detail: string) => {
-    run.checks.push({ by, on, name, ok, detail });
-    return ok;
-  };
-  const stopped = (by: CmpParty, on: MessageName) => {
-    const failed = run.checks.filter((c) => c.by === by && c.on === on && !c.ok);
-    if (!failed.length) return false;
-    run.stop = { by, on, why: failed.map((c) => c.name).join("; ") };
-    return true;
-  };
-  /** The checks of a message's version, protection and nonces, as its recipient makes them. */
-  const received = (by: CmpParty, m: ReadMessage, name: MessageName, signer: { cert: NonNullable<typeof ee.cert> },
-    transactionID: Uint8Array, nonce?: Uint8Array) => {
-    check(by, name, CMP_CHECK.version, m.pvno === PVNO_CMP2021, `pvno ${m.pvno}`);
-    const sig = m.protectionAlg && m.protection
-      ? checkSignature({ outerAlgorithm: m.protectionAlg, signature: m.protection, tbs: m.protectedPart }, signer.cert.publicKey, "ProtectedPart")
-      : [{ name: "protection", ok: false, detail: "the message carries no protection" }];
-    const bad = sig.filter((c) => !c.ok);
-    check(by, name, CMP_CHECK.protection, !bad.length, bad.length ? bad.map((c) => `${c.name}: ${c.detail}`).join("; ")
-      : `${sig.length} signature checks pass over the ${m.protectedPart.length}-byte ProtectedPart`);
-    check(by, name, CMP_CHECK.transaction, !!m.transactionID && equalBytes(m.transactionID, transactionID), "transactionID");
-    if (nonce) check(by, name, CMP_CHECK.nonce, !!m.recipNonce && equalBytes(m.recipNonce, nonce), "recipNonce");
-  };
 
   // --- cr: the end entity's request
   const keys = set.impl.keygen(keySeed);
@@ -324,23 +413,9 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   let cr = await protectedMessage(eeHeader(crNonce), crBody(ee.party.name, spki), ee.party, [ee.der]);
   if (tamper === "cr-protection") cr = breakProtection(cr);
   run.messages.push({ name: "cr", from: "end entity", der: cr });
-
   const crRead = readPkiMessage(cr);
-  received("issuing CA", crRead, "cr", { cert: ee.cert }, transactionID);
-  const issuedByMe = checkCertificate(ee.cert, ca.cert.publicKey, at).filter((c) => !c.ok);
-  check("issuing CA", "cr", CMP_CHECK.senderIssued, !!crRead.extraCerts[0] && equalBytes(crRead.extraCerts[0], ee.der) && !issuedByMe.length,
-    issuedByMe.length ? issuedByMe.map((c) => c.name).join("; ") : "extraCerts holds the end entity's certificate, which verifies under this CA's key");
-  const req = readCr(crRead.body);
-  let keyOk = false;
-  try {
-    const read = readMlKemSpki(req.spki!);
-    keyOk = read.set === set && checkEncapsulationKey(set, read.publicKey).every((c) => c.ok) && !!req.subject;
-  } catch {
-    keyOk = false;
-  }
-  check("issuing CA", "cr", CMP_CHECK.template, keyOk, `${set.name} key of ${keys.publicKey.length} bytes, subject ${req.subject ? "present" : "absent"}`);
-  check("issuing CA", "cr", CMP_CHECK.pop, req.pop === "encrCert", `POPOPrivKey ${req.pop}`);
-  if (stopped("issuing CA", "cr")) return run;
+  const req = caReadsCr(run, crRead, { der: ee.der, cert: ee.cert }, ca.cert.publicKey, set, transactionID, at);
+  if (stops(run, "issuing CA", "cr")) return run;
 
   // --- cp: the CA issues the certificate and returns it encrypted to the new key
   const subject = { alg: { oid: set.oid }, publicKey: keys.publicKey, name: ee.party.name, keyId: keyIdentifier(keys.publicKey) };
@@ -366,52 +441,87 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
 
   // --- the end entity reads cp and opens the certificate
   const cpRead = readPkiMessage(cp);
-  received("end entity", cpRead, "cp", { cert: ca.cert }, transactionID, crNonce);
-  const rep = readCp(cpRead.body);
-  check("end entity", "cp", CMP_CHECK.accepted, rep.status === ACCEPTED && !!rep.envelopedData, `status ${rep.status}`);
-  if (stopped("end entity", "cp")) return run;
   const secretKey = tamper === "other-key" ? set.impl.keygen(random(64)).secretKey : keys.secretKey;
-  const opened = openBareEnvelopedData(rep.envelopedData!, { set, secretKey, keyId: subject.keyId }, { ignoreRid: true });
-  run.opened = opened.steps;
-  for (const s of opened.steps) check("end entity", "cp", s.name, s.ok, s.detail);
-  if (stopped("end entity", "cp")) return run;
-  run.certificate = opened.content!;
-  const cert = readCertificate(opened.content!);
-  const certChecks = checkCertificate(cert, ca.cert.publicKey, at).filter((c) => !c.ok);
-  check("end entity", "cp", CMP_CHECK.certificate, !certChecks.length,
-    certChecks.length ? certChecks.map((c) => c.name).join("; ") : "signature, validity, an ML-KEM subject key and keyEncipherment alone");
-  check("end entity", "cp", CMP_CHECK.sameKey, equalBytes(cert.publicKey, keys.publicKey), `${cert.publicKey.length}-byte ${set.name} key`);
-  if (stopped("end entity", "cp")) return run;
+  const got = eeReadsCp(run, cpRead, ca.cert.publicKey, { set, secretKey, publicKey: keys.publicKey }, transactionID, crNonce, at);
+  run.opened = got.opened;
+  if (got.certificate) run.certificate = got.certificate;
+  if (run.stop) return run;
 
   // --- certConf: the certificate's hash proves the end entity could decrypt it
-  const mine = certHashFor(readOid(cert.outerAlgorithm.children[0]));
-  let certHash = mine.hash.hash(opened.content!);
+  const mine = certHashFor(readOid(got.cert!.outerAlgorithm.children[0]));
+  let certHash = mine.hash.hash(got.certificate!);
   if (tamper === "cert-hash") certHash = flipAt(certHash, 0);
   const ccNonce = random(16);
   const certConf = await protectedMessage(eeHeader(ccNonce, cpRead.senderNonce),
     certConfBody(certHash, req.certReqId, mine.inHashAlg ? mine.hash.oid : undefined), ee.party, [ee.der]);
   run.messages.push({ name: "certConf", from: "end entity", der: certConf });
   const ccRead = readPkiMessage(certConf);
-  received("issuing CA", ccRead, "certConf", { cert: ee.cert }, transactionID, cpNonce);
-  const status = readCertConf(ccRead.body);
-  // hashAlg when present, else the hash the certificate's signature algorithm (this CA's) names; ML-DSA names none.
-  const own = certHashFor(ca.party.alg.oid);
-  const used = status.hashAlg !== undefined ? CERT_HASH_BY_OID[status.hashAlg] : own.inHashAlg ? undefined : own.hash;
-  check("issuing CA", "certConf", CMP_CHECK.hashAlg, !!used, status.hashAlg !== undefined
-    ? (used ? `hashAlg names ${used.name}` : `hashAlg ${status.hashAlg} is not a hash this CA computes`)
-    : used ? `${used.name}, the pre-hash ${ca.party.alg.name} names; no hashAlg, as RFC 9810 section 5.3.18 asks`
-      : `no hashAlg, and ${ca.party.alg.name} names no hash for the certificate (RFC 9810 section 5.3.18)`);
-  const proved = !!used && equalBytes(status.certHash, used.hash(certificate));
-  check("issuing CA", "certConf", CMP_CHECK.certHash, proved,
-    proved ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
-      : "the end entity did not prove it could decrypt the certificate; RFC 9810 section 5.2.8.3.2: the CA does not publish it");
-  if (stopped("issuing CA", "certConf")) return run;
+  caReadsCertConf(run, ccRead, ee.cert.publicKey, ca.party.alg.oid, certificate, transactionID, cpNonce);
+  if (stops(run, "issuing CA", "certConf")) return run;
   run.published = true;
 
   // --- pkiconf
   const pkiconf = await protectedMessage(caHeader(random(16), ccRead.senderNonce!), pkiconfBody(), ca.party, [ca.der]);
   run.messages.push({ name: "pkiconf", from: "issuing CA", der: pkiconf });
-  received("end entity", readPkiMessage(pkiconf), "pkiconf", { cert: ca.cert }, transactionID, ccNonce);
-  stopped("end entity", "pkiconf");
+  received(run, "end entity", readPkiMessage(pkiconf), "pkiconf", ca.cert.publicKey, transactionID, ccNonce);
+  stops(run, "end entity", "pkiconf");
+  return run;
+}
+
+/** A CMP exchange of an ML-KEM certificate made elsewhere: what /ca's two parties would hold, and the messages sent. */
+export interface CmpExchange {
+  set: MlKemSet;
+  /** The issuing CA's certificate. */
+  ca: Uint8Array;
+  /** The end entity's signature certificate, which the CA issued and the end entity's messages carry in extraCerts. */
+  ee: Uint8Array;
+  /** The certificate the CA issued, which it checks certConf's hash against. */
+  issued: Uint8Array;
+  /** The end entity's ML-KEM key, as its 64-byte seed: d, then z (FIPS 203). */
+  keySeed: Uint8Array;
+  /** The messages that were sent, in order; an exchange that ended early has fewer. */
+  messages: CmpMessage[];
+}
+
+/**
+ * An exchange another implementation made, read with the checks /ca's own parties make of each other's messages: the
+ * issuing CA reads cr and certConf, the end entity cp and pkiconf, and the exchange stops where a check fails. The
+ * transaction is cr's, and each recipNonce must be the senderNonce of the message it answers. A message, or what it
+ * carries, that does not decode stops it too.
+ */
+export function checkCmpExchange(ex: CmpExchange, at: Date): CmpRun {
+  const run: CmpRun = { set: ex.set, messages: ex.messages, checks: [], opened: [], published: false, keySeed: ex.keySeed };
+  const keys = ex.set.impl.keygen(ex.keySeed);
+  const ca = readCertificate(ex.ca);
+  const ee = readCertificate(ex.ee);
+  const read: Partial<Record<MessageName, ReadMessage>> = {};
+  /** `by` reads message `name`, if it was sent: whether the exchange goes on. */
+  const reads = (name: MessageName, by: CmpParty, check: (m: ReadMessage) => void): boolean => {
+    const sent = ex.messages.find((m) => m.name === name);
+    if (!sent) return false;
+    try {
+      read[name] = readPkiMessage(sent.der);
+      check(read[name]!);
+    } catch (e) {
+      note(run, by, name, CMP_CHECK.decodes, false, (e as Error).message);
+    }
+    return !stops(run, by, name);
+  };
+  const tid = () => read.cr?.transactionID ?? EMPTY;
+
+  if (!reads("cr", "issuing CA", (m) => caReadsCr(run, m, { der: ex.ee, cert: ee }, ca.publicKey, ex.set, m.transactionID ?? EMPTY, at))) {
+    return run;
+  }
+  if (!reads("cp", "end entity", (m) => {
+    const got = eeReadsCp(run, m, ca.publicKey, { set: ex.set, secretKey: keys.secretKey, publicKey: keys.publicKey }, tid(),
+      read.cr!.senderNonce ?? EMPTY, at);
+    run.opened = got.opened;
+    if (got.certificate) run.certificate = got.certificate;
+  })) return run;
+  const signatureOid = readOid(readCertificate(ex.issued).outerAlgorithm.children[0]);
+  if (!reads("certConf", "issuing CA", (m) => caReadsCertConf(run, m, ee.publicKey, signatureOid, ex.issued, tid(),
+    read.cp!.senderNonce ?? EMPTY))) return run;
+  run.published = true;
+  reads("pkiconf", "end entity", (m) => received(run, "end entity", m, "pkiconf", ca.publicKey, tid(), read.certConf!.senderNonce ?? EMPTY));
   return run;
 }
