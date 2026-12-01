@@ -139,6 +139,15 @@ The model is a moving target: Bouncy Castle 1.87 notes that its implementation t
 with changes incompatible with its previous release, so every value the page shows carries
 the draft's version.
 
+The tree arithmetic came first, on 2026-12-01, without a page (row 4.4h.20):
+`src/lib/pki/mtcTree.ts` computes subtree hashes, inclusion and consistency proofs and the
+two subtrees that cover an interval, and evaluates and verifies proofs as a relying party
+does, with indices as bigint so that trees of up to 2^64 - 1 entries are exact. It
+reproduces the four accumulated hashes of Appendix C.1, rejects every proof truncated,
+extended or paired with a changed hash, as C.1.2 and C.1.3 ask, and gives the subtrees of
+C.2.1 and C.2.4. The large proofs of C.2.2 and C.2.3 are in separate files of the working
+group's repository and are not yet in the tests.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |
@@ -206,7 +215,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
    built from Bouncy Castle's ASN.1 classes, it passes. Each of the three ML-KEM strengths is in the
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
-4. The model of Merkle Tree Certificates (section 6).
+4. The model of Merkle Tree Certificates (section 6). Its tree arithmetic is in (row 4.4h.20);
+   the log, the certificates and the page are not built yet.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP

@@ -346,19 +346,19 @@ reason.
 | Dosan et al., *Secure Medical Data Transmission Using Quantum Key Distribution and Post-Quantum Cryptography in Real-World Fiber Networks*, arXiv:2608.18869v2 (2026) | CC BY 4.0 | Table I values (rates, QBERs, coincidence rates); aerial and buried lengths; campaign lengths; the 2022 route of about 75 km; the BBM92 protocol; node names; a short quoted phrase about the keystore; the wind correlation r = 0.78; the QuantShake algorithms and its 120 s interval. One length, the 19 km buried section, is a number read from a Fig. 1(a) label; it also follows from the text (70 - 51 km, section IV.B) | Figures: none is reproduced |
 | ETSI GS QKD 004 V2.1.1 (2020-08) | ETSI copyright, all rights reserved | Function, parameter and QoS field names, types, units and the numeric status codes 0-8, in `etsi004SpecV211.json` | Any description: every one is this project's paraphrase, and the PDF is not bundled |
 
-## Code Components copied from IETF RFCs
+## Code Components copied from IETF RFCs and Internet-Drafts
 
-Test vectors copied from RFCs for the PKI and TLS lab libraries
+Test vectors copied from RFCs, and from one Internet-Draft, for the PKI and TLS lab libraries
 (`services/webui-frontend/src/lib/pki/` and `src/lib/tls/`). The base64 and hex of each example are
 copied unchanged; where an RFC prints PEM armour lines, they are left out, so that
 secret scanners, which look for them, do not take an RFC's published example keys
-for leaked ones. Each file carries its RFC's
+for leaked ones. Each file carries its RFC's (or the draft's)
 attribution, the IETF Trust copyright line and the full Revised BSD License text
 of the Trust Legal Provisions 5.0 (section 4.c, which section 4.e lets a Code
 Component carry in full), and only test files import it. The Trust's list of Code
 Components (version 3.0) names ASN.1 structures, JSON and tables of values, which
 these examples are (RFC 9881's and RFC 9935's encoded ASN.1, RFC 9936's encoded ASN.1
-and values, RFC 10073's Appendix E JSON and its Appendix D values); that they are Code Components is this project's reading of the
+and values, RFC 10073's Appendix E JSON and its Appendix D values, the draft's hash values and ranges); that they are Code Components is this project's reading of the
 provisions, not legal advice.
 
 | File | Source | Licence | What it holds |
@@ -367,6 +367,7 @@ provisions, not legal advice.
 | `services/webui-frontend/src/lib/pki/vectors/rfc9935AppendixC.ts` | RFC 9935 (March 2026), Appendix C | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The 19 examples: ML-KEM-512, -768 and -1024 private keys in the seed, expanded and both formats (C.1), public keys (C.2), certificates signed with RFC 9881's ML-DSA keys (C.3), and the four inconsistent ML-KEM-512 keys (C.4.1) |
 | `services/webui-frontend/src/lib/pki/vectors/rfc9936AppendixC.ts` | RFC 9936 (March 2026), Appendix C | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The example: Bob's ML-KEM-512 public and private keys and key identifier, the shared secret and ciphertext, CMSORIforKEMOtherInfo, the key-encryption key, the content-encryption key and its wrapping, and the AuthEnvelopedData that carries "Hello, world!" |
 | `services/webui-frontend/src/lib/pki/vectors/rfc10073Appendices.ts` | RFC 10073 (November 2026), Appendices D and E | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The two message representatives M' of Appendix D (id-MLDSA65-ECDSA-P256-SHA512, without and with a context), and the 21 test vectors of Appendix E: for each of the 18 composites and each ML-DSA parameter set alone, a public key, a self-signed certificate, a private key (raw and PKCS #8) and two signatures over one message, one with the appendix's context |
+| `services/webui-frontend/src/lib/pki/vectors/mtcDraft08AppendixC.ts` | draft-ietf-plants-merkle-tree-certs-08 (2 November 2026, an Internet-Draft: work in progress), Appendix C | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The four accumulated SHA-256 values of Appendix C.1 (subtree hashes, inclusion proofs, consistency proofs and covering subtrees, for trees of up to 130 entries), the six valid and six invalid subtrees of C.2.1, and the three ranges of C.2.4 with the subtrees that cover them |
 | `services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts` | RFC 8448 (January 2019), Section 3 | Revised BSD (IETF Trust), (c) 2019 IETF Trust and the persons identified as authors of the code; RFC 8448 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The trace of the simple 1-RTT handshake: both X25519 key pairs, the ClientHello, ServerHello, EncryptedExtensions, Certificate, CertificateVerify and both Finished messages, and every secret, traffic key and IV it prints, 41 values |
 
 ## Submodule currency, and how it was checked

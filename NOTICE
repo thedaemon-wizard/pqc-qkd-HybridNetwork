@@ -13,8 +13,8 @@ Non-software content
       obtained from arXiv, without modification. It is not covered by the
       Apache-2.0 grant in LICENSE.
 
-Code Components copied from IETF RFCs
--------------------------------------
+Code Components copied from IETF RFCs and Internet-Drafts
+---------------------------------------------------------
 
   * services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts
       The examples of RFC 9881, Appendix C (private keys, public keys and
@@ -54,6 +54,17 @@ Code Components copied from IETF RFCs
       ML-DSA parameter set alone: a public key, a self-signed certificate, a
       private key and two signatures), as test vectors: the hex and base64
       copied unchanged.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/pki/vectors/mtcDraft08AppendixC.ts
+      Test vectors of the Internet-Draft draft-ietf-plants-merkle-tree-certs-08,
+      Appendix C (the four accumulated hashes of C.1, and the subtrees of C.2.1
+      and C.2.4), copied unchanged; a draft is work in progress, so the file
+      is named after the version it was copied from.
       Copyright (c) 2026 IETF Trust and the persons identified as authors of
       the code. Licensed under the Revised BSD License of the IETF Trust Legal
       Provisions 5.0, section 4.c, whose full text the file carries. Only the
