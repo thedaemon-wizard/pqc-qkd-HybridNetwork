@@ -4,9 +4,12 @@
  * entries; the lines are built here as the appendix describes them, and the checks it asks of a relying party are
  * run on every proof. Appendix C.2.1 and C.2.4 give subtrees of trees of up to 2^64 - 1 entries.
  *
- * Not here: the large inclusion and consistency proofs of Appendix C.2.2 and C.2.3, which the draft keeps in
- * separate files of its working group's repository.
+ * The large inclusion and consistency proofs of Appendix C.2.2 and C.2.3 are in files of the working group's
+ * repository, which this one does not copy: with MTC_LARGE_VECTORS_DIR naming the demo directory of that repository
+ * at a fixed version (the CI job enterprise-pki installs it from the Go module proxy), the last block reads them.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
@@ -207,5 +210,36 @@ describe("covering an interval with two subtrees, draft-08 section 4.5.1", () =>
 
   it.each(COVERING_LARGE.map((c) => [`[${c.range[0]}, ${c.range[1]})`, c] as const))("C.2.4: %s", (_, c) => {
     expect(findSubtrees(c.range[0], c.range[1])).toEqual([c.left, c.right]);
+  });
+});
+
+const LARGE = process.env.MTC_LARGE_VECTORS_DIR;
+const large = (name: string): Record<string, string>[] => (LARGE ? JSON.parse(readFileSync(join(LARGE, name), "utf8")) : []);
+const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+describe.skipIf(!LARGE)("C.2.2 and C.2.3: the large proofs, from the working group's repository", () => {
+  it("evaluates each large inclusion proof to its subtree hash, and refuses each one truncated or extended", () => {
+    const cases = large("large_inclusion_proofs.json");
+    expect(cases).toHaveLength(24);
+    for (const c of cases) {
+      const [start, end, index] = [BigInt(c.Start), BigInt(c.End), BigInt(c.Index)];
+      const proof = b64(c.Proof);
+      const evaluated = evaluateInclusionProof(start, end, index, b64(c.EntryHash), proof);
+      expect(evaluated.ok && sameHash(evaluated.hash, b64(c.SubtreeHash)), `${c.Index} in [${c.Start}, ${c.End})`).toBe(true);
+      if (proof.length > 0) expect(evaluateInclusionProof(start, end, index, b64(c.EntryHash), proof.slice(0, -32)).ok).toBe(false);
+      expect(evaluateInclusionProof(start, end, index, b64(c.EntryHash), longer(proof, ARBITRARY)).ok).toBe(false);
+    }
+  });
+
+  it("verifies each large consistency proof, and refuses each with a changed subtree or tree hash", () => {
+    const cases = large("large_consistency_proofs.json");
+    expect(cases).toHaveLength(21);
+    for (const c of cases) {
+      const [n, start, end] = [BigInt(c.TreeSize), BigInt(c.Start), BigInt(c.End)];
+      const proof = b64(c.Proof);
+      expect(verifyConsistencyProof(n, start, end, proof, b64(c.SubtreeHash), b64(c.TreeHash)), `[${c.Start}, ${c.End}) of ${c.TreeSize}`).toEqual({ ok: true });
+      expect(verifyConsistencyProof(n, start, end, proof, flip(b64(c.SubtreeHash)), b64(c.TreeHash)).ok).toBe(false);
+      if (start < end) expect(verifyConsistencyProof(n, start, end, proof, b64(c.SubtreeHash), flip(b64(c.TreeHash))).ok).toBe(false);
+    }
   });
 });

@@ -625,6 +625,44 @@ jobs:
           cat "$RUNNER_TEMP/cfssl-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cfssl-test.txt" | grep -qE "Tests +8 passed"
 
+      # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
+      # plants-07, wire-compatible with -08), installed at a fixed version from the Go module proxy, which
+      # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
+      # Merkle Tree certificates the step "The Merkle Tree certificates of /ca's model, written out" wrote,
+      # with /ca's relying party's policy, and /ca's tree code evaluates the large-tree proofs that
+      # draft-08 Appendix C.2.2 and C.2.3 point to, read from the module cache.
+      - name: Install the PLANTS demo at a fixed version
+        run: |
+          V=v0.0.0-20261129172406-da9221d8339f
+          GOBIN="$RUNNER_TEMP/plants" go install "github.com/ietf-plants-wg/merkle-tree-certs/demo@$V"
+          echo "MTC_DEMO_SRC=$(go env GOMODCACHE)/github.com/ietf-plants-wg/merkle-tree-certs@$V" >> "$GITHUB_ENV"
+
+      - name: The PLANTS demo agrees with /ca's Merkle Tree certificates
+        run: |
+          python3 -I tools/enterprise-pki/mtc_demo_agrees.py "$RUNNER_TEMP/plants/demo" "$RUNNER_TEMP/pki/enterprise-pki/mtc" "$RUNNER_TEMP/plants-work" > "$RUNNER_TEMP/plants.txt" || { cat "$RUNNER_TEMP/plants.txt"; exit 1; }
+          cat "$RUNNER_TEMP/plants.txt"
+          grep -qx "The PLANTS demo (plants-07) agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted subtree), 12 refused" "$RUNNER_TEMP/plants.txt"
+
+      # The demo checker is worth its green only if it can go red: the same two relabelled certificates as
+      # Bouncy Castle's must give exactly those two disagreements.
+      - name: The demo checker refuses two mislabelled certificates
+        run: |
+          mkdir -p "$RUNNER_TEMP/plants-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc/." "$RUNNER_TEMP/plants-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/plants-mislabelled/cases.tsv"
+          if python3 -I tools/enterprise-pki/mtc_demo_agrees.py "$RUNNER_TEMP/plants/demo" "$RUNNER_TEMP/plants-mislabelled" "$RUNNER_TEMP/plants-work2" > "$RUNNER_TEMP/plants-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/plants-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/plants-mislabelled.txt")" = 2
+          echo "the two mislabelled certificates are refused, and nothing else"
+
+      - name: /ca's tree code evaluates the large-tree proofs of Appendix C.2.2 and C.2.3
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 MTC_LARGE_VECTORS_DIR="$MTC_DEMO_SRC/demo" npx vitest run src/lib/pki/mtcTree.test.ts > "$RUNNER_TEMP/large.txt" 2>&1 || { cat "$RUNNER_TEMP/large.txt"; exit 1; }
+          cat "$RUNNER_TEMP/large.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/large.txt" | grep -qE "Tests +42 passed"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04
