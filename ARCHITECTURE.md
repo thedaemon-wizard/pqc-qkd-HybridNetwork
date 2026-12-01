@@ -274,6 +274,7 @@ pqc-qkd-HybridNetwork/
 │   ├── cyclonedx-specification/       # CycloneDX 1.7 schema and registry, read by the CBOM tests
 │   ├── bc-java/                       # Bouncy Castle 1.87, built in CI to check /ca (not in an image)
 │   ├── pkilint/                       # pkilint 0.13.5, installed in CI to lint what /ca makes (not in an image)
+│   ├── cfssl/                         # cfssl 1.7.2, built in CI to make an ML-DSA hierarchy /ca checks (not in an image)
 │   └── wycheproof/                    # Project Wycheproof's test vectors, run through /tls's key-share checks
 ├── config/
 │   ├── qkd_params.yaml                # Single source of truth (hot-reloaded)

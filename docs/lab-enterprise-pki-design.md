@@ -140,7 +140,7 @@ the draft's version.
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13); the page reading messages Bouncy Castle makes is still to do |
-| Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 issues an ML-DSA chain and CRL for the page to check |
+| Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`) |
@@ -151,7 +151,9 @@ What each tool cannot do is part of the record:
   algorithm) and has no composite support.
 - cfssl signs ML-DSA certificates and CRLs, but not composites or ML-KEM certificates,
   and makes its CRLs through Go's deprecated `CreateCRL`, which Go documents as not
-  producing an RFC 5280 conformant v2 CRL; where its CRL differs, the page says how.
+  producing an RFC 5280 conformant v2 CRL. Its 1.7.2 CRLs are v2 and carry the authority
+  key identifier, but no cRLNumber, which RFC 5280 section 5.2.3 says a conforming CRL
+  issuer MUST include; `/ca`'s form check names that (row 4.4h.16).
 - OpenSSL 3.5 has no composite signatures, and we found no upstream test that signs a CRL
   with ML-DSA (its CRL signing takes the same path as its certificate signing); the CI job
   is where that is tried.
@@ -162,7 +164,7 @@ What each tool cannot do is part of the record:
 |---|---|---|---|
 | Bouncy Castle (bc-java) | tag `r1rv87`, release 1.87 (its release notes: 2026-11-11; the tagged commit `dd1e61c2`: 2026-11-12) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies. **In the job since 2026-11-29** (`submodules/bc-java`, checklist row 4.4h.6) |
 | pkilint | tag `v0.13.5`, its latest release (2026-11-30; the tagged commit `1e057c22`) | MIT | Python 3.10 or later, installed from the submodule into a virtual environment, its dependencies from PyPI. **In the job since 2026-12-01** (`submodules/pkilint`, checklist row 4.4h.15) |
-| cfssl | v1.7.2 (2026-11-19) | BSD-2-Clause | Go 1.27 |
+| cfssl | tag `v1.7.2`, its latest release (2026-11-19; the tagged commit `e67926cc`, 2026-11-18) | BSD-2-Clause | Go 1.27, which it needs for ML-DSA (`crypto/mldsa`); only `cfssl` and `cfssljson`. **In the job since 2026-12-01** (`submodules/cfssl`, checklist row 4.4h.16) |
 
 They run in a CI job of their own, `enterprise-pki`, beside `tls-demo`, which already
 builds OpenSSL 3.5. Its time is to be measured on the first pull request; dependencies are
@@ -199,7 +201,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
    messages (row 4.4h.13). OpenSSL 3.5, in `tls-demo`, reads step 3's ML-KEM certificates and keys
    (row 4.4h.14). pkilint 0.13.5 joined on 2026-12-01 (row 4.4h.15): it lints the ML-DSA and
    ML-KEM structures and reports the composites as unsupported, until a release of it carries
-   them (proposed upstream as digicert/pkilint#224). cfssl joins it next.
+   them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16).
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.

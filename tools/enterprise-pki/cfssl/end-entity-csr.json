@@ -1,0 +1,1 @@
+{"CN": "ee.cfssl.pqcqkd.local", "hosts": ["ee.cfssl.pqcqkd.local"], "key": {"algo": "mldsa44"}, "names": [{"O": "PQC-QKD Hybrid PoC lab"}]}
