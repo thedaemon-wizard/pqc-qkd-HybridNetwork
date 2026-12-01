@@ -1,0 +1,1 @@
+{"CN": "cfssl lab root CA (simulated)", "key": {"algo": "mldsa87"}, "names": [{"O": "PQC-QKD Hybrid PoC lab"}], "ca": {"expiry": "87600h"}}
