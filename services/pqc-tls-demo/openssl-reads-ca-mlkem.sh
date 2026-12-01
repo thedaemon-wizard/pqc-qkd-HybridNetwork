@@ -24,13 +24,13 @@ for s in ML-KEM-512 ML-KEM-768 ML-KEM-1024; do
     || { echo "$s: the key usage is not keyEncipherment alone"; exit 1; }
   openssl x509 -in "$d/certificate.pem" -pubkey -noout > /tmp/cert.pub
   for f in seed expanded both; do
-    openssl pkey -in "$d/key-$f.pem" -pubout -out "/tmp/$f.pub" 2>/dev/null || { echo "$s: OpenSSL refuses the $f form"; exit 1; }
+    openssl pkey -inform DER -in "$d/key-$f.der" -pubout -out "/tmp/$f.pub" 2>/dev/null || { echo "$s: OpenSSL refuses the $f form"; exit 1; }
     cmp -s "/tmp/$f.pub" /tmp/cert.pub || { echo "$s: the $f form is not the certificate's key"; exit 1; }
   done
-  if openssl pkey -in "$d/key-inconsistent.pem" -noout 2>/tmp/err; then echo "$s: OpenSSL read the inconsistent key"; exit 1; fi
+  if openssl pkey -inform DER -in "$d/key-inconsistent.der" -noout 2>/tmp/err; then echo "$s: OpenSSL read the inconsistent key"; exit 1; fi
   grep -q "check_seed:invalid key" /tmp/err || { echo "$s: the inconsistent key was refused for another reason: $(head -c 200 /tmp/err)"; exit 1; }
   openssl pkeyutl -encap -inkey /tmp/cert.pub -pubin -out "$d/openssl-ct.bin" -secret "$d/openssl-ss.bin" || exit 1
-  openssl pkeyutl -decap -inkey "$d/key-seed.pem" -in "$d/openssl-ct.bin" -secret /tmp/ss.bin || exit 1
+  openssl pkeyutl -decap -keyform DER -inkey "$d/key-seed.der" -in "$d/openssl-ct.bin" -secret /tmp/ss.bin || exit 1
   cmp -s "$d/openssl-ss.bin" /tmp/ss.bin || { echo "$s: OpenSSL does not decapsulate its own ciphertext with the seed form"; exit 1; }
   # Written by root in the container; the page's test reads them as the runner's user.
   chmod 0644 "$d/openssl-ct.bin" "$d/openssl-ss.bin"

@@ -125,7 +125,8 @@ describe("the ML-KEM certificates /ca issues by CMP, for OpenSSL", () => {
     writeFileSync(join(dir, "certificate.pem"), toPem("CERTIFICATE", run.certificate!));
     // The hierarchy is made at a fixed time, so its path is checked at that time (openssl verify -attime), not at the run's.
     writeFileSync(join(dir, "at.txt"), `${Math.floor(KEM_AT.getTime() / 1000) + 120}\n`);
-    for (const [form, der] of Object.entries(keys)) writeFileSync(join(dir, `key-${form}.pem`), toPem("PRIVATE KEY", der));
+    // DER, as the enterprise-pki export writes its ML-KEM keys: OpenSSL reads it with -inform DER.
+    for (const [form, der] of Object.entries(keys)) writeFileSync(join(dir, `key-${form}.der`), der);
   }, 60_000);
 });
 
@@ -134,7 +135,7 @@ describe("what OpenSSL encapsulated to /ca's ML-KEM certificates, opened with th
 
   it.skipIf(!dir).each(ML_KEM_SETS.map((s) => [s.name, s] as const))("%s: the page decapsulates OpenSSL's ciphertext to OpenSSL's shared secret", (name, set) => {
     const d = join(dir!, name);
-    const key = readMlKemPrivateKeyInfo(pemBlocks(readFileSync(join(d, "key-seed.pem"), "utf8"), "PRIVATE KEY")[0]);
+    const key = readMlKemPrivateKeyInfo(new Uint8Array(readFileSync(join(d, "key-seed.der"))));
     const { secretKey } = checkMlKemPrivateKey(key);
     const ct = new Uint8Array(readFileSync(join(d, "openssl-ct.bin")));
     const ss = new Uint8Array(readFileSync(join(d, "openssl-ss.bin")));
