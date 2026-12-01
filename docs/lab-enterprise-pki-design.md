@@ -2,7 +2,7 @@
 
 **Status: written 2026-11-29; steps 1 and 2 of section 8 built 2026-11-29, and step 3's parts,
 with their known answers, 2026-11-30; step 3's exchange, its page and Bouncy Castle's check of
-it are built.** It proposes one page for the web UI, `/ca`,
+it are built, and, 2026-12-01, the page's check of the exchanges Bouncy Castle makes.** It proposes one page for the web UI, `/ca`,
 which takes the certificates of [`/pki`](lab-pki-tls-design.md) from a root and one end
 entity to the shape an organisation runs: three tiers of CA, certification requests,
 revocation lists, an encryption certificate for an ML-KEM key, and a model of Merkle Tree
@@ -139,7 +139,7 @@ the draft's version.
 |---|---|---|
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths |
-| CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13); the page reading messages Bouncy Castle makes is still to do |
+| CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
@@ -191,7 +191,13 @@ from source in a job of its own or otherwise, is decided when that step starts.
    the messages (row 4.4h.13). That check made certConf's hash follow RFC 9810 section 5.3.18: the
    pre-hash a composite names, without hashAlg, and SHA-512 named in hashAlg only for ML-DSA, which
    names none. Bouncy Castle's `CertificateStatus.isVerified` reads no hashAlg, so a certHash made
-   otherwise would disagree with it. Each of the three ML-KEM strengths is in the
+   otherwise would disagree with it. Then, 2026-12-01, the other direction (row 4.4h.17): Bouncy
+   Castle plays both parties (`tools/enterprise-pki/CmpMakes.java`) and the page's checks read
+   each message, through the same functions its own parties use (`checkCmpExchange`). Every
+   message passes but one kind: Bouncy Castle's `CertificateConfirmationContentBuilder` writes no
+   hashAlg, so its certConf for an ML-DSA certificate carries SHA-512 of it unnamed, and the CA,
+   which has no hash for ML-DSA without hashAlg, does not publish; with SHA-512 named in hashAlg,
+   built from Bouncy Castle's ASN.1 classes, it passes. Each of the three ML-KEM strengths is in the
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
 4. The model of Merkle Tree Certificates (section 6).
@@ -201,7 +207,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
    messages (row 4.4h.13). OpenSSL 3.5, in `tls-demo`, reads step 3's ML-KEM certificates and keys
    (row 4.4h.14). pkilint 0.13.5 joined on 2026-12-01 (row 4.4h.15): it lints the ML-DSA and
    ML-KEM structures and reports the composites as unsupported, until a release of it carries
-   them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16).
+   them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16),
+   and Bouncy Castle 1.87 began making CMP exchanges for the page's checks to read (row 4.4h.17).
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 
 Each step is its own pull request, with its tests and its checklist rows.

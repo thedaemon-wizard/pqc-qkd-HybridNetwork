@@ -515,6 +515,24 @@ jobs:
           grep -q '^FAIL broken-wrapped-key: cp: the certificate does not decrypt' "$RUNNER_TEMP/cmp-mislabelled.txt"
           echo "the two mislabelled exchanges are refused, and nothing else"
 
+      # The other direction (row 4.4h.17): Bouncy Castle plays both parties of the same exchange
+      # (tools/enterprise-pki/CmpMakes.java: ML-KEM-512, -768 and -1024 under an ML-DSA-65 issuing CA,
+      # ML-KEM-768 under three composite ones, and three it breaks itself), and /ca's checks read what
+      # it makes. Every message passes but one kind: Bouncy Castle's certConf builder writes no hashAlg,
+      # so for an ML-DSA certificate, whose signature algorithm names no hash, the CA has none to check
+      # certHash with (RFC 9810 section 5.3.18); the same certConf with SHA-512 named in hashAlg passes.
+      - name: /ca's checks read the CMP exchanges Bouncy Castle makes
+        working-directory: services/webui-frontend
+        run: |
+          L=../../submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          java -cp "$CP" ../../tools/enterprise-pki/CmpMakes.java "$RUNNER_TEMP/bc-cmp" > "$RUNNER_TEMP/bc-cmp.txt" || { cat "$RUNNER_TEMP/bc-cmp.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-cmp.txt"
+          grep -qx "Bouncy Castle 1.87 made 12 CMP exchanges of an ML-KEM certificate: 9 to pkiconf, and 3 broken before the sender signed, each read back by Bouncy Castle as its recipient would" "$RUNNER_TEMP/bc-cmp.txt"
+          NO_COLOR=1 BC_CMP_DIR="$RUNNER_TEMP/bc-cmp" npx vitest run src/lib/pki/cmpFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-test.txt" 2>&1 || { cat "$RUNNER_TEMP/bc-cmp-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-cmp-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +27 passed"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports

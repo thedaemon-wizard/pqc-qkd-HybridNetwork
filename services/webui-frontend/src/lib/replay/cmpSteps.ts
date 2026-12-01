@@ -23,7 +23,8 @@ export const CMP_LANES = [
 export const CMP_CI = {
   title: "Checked in CI, not on this run",
   lines: ["RFC 9936's KEMRecipientInfo,", "byte for byte (unit tests, 4.4h.9)", "RFC 9935's examples (4.4h.8)",
-    "Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"],
+    "Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)",
+    "These checks read the CMP messages", "Bouncy Castle makes (4.4h.17)"],
 } as const;
 
 export const CMP_ROWS = [

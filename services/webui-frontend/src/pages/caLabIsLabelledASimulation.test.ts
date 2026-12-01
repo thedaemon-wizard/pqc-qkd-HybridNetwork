@@ -148,6 +148,7 @@ describe("the ML-KEM certificate by CMP", () => {
     expect(PAGE).toMatch(/<SequenceSvg id="ca-cmp"/);
     const box = read("../lib/replay/cmpSteps.ts");
     expect(box).toContain('"Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"');
+    expect(box).toContain('"These checks read the CMP messages", "Bouncy Castle makes (4.4h.17)"');
   });
 });
 
