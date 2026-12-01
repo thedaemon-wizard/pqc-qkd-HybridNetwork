@@ -14,7 +14,7 @@
 import {
   decode, equalBytes, expect, readBitStringBytes, readBoolean, readInteger, readOid, readTime, TAG, type DerNode,
 } from "./der";
-import { COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
+import { checkTraditionalKey, COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
 import { ML_DSA, readMlDsaAlgorithm, type MlDsaSet } from "./mldsaKeys";
 import { checkEncapsulationKey, ML_KEM, readMlKemAlgorithm, type MlKemSet } from "./mlkemKeys";
 import { OID } from "./oids";
@@ -47,6 +47,15 @@ export interface Certificate {
   signature: Uint8Array;
 }
 
+/** Extensions ::= SEQUENCE OF Extension (RFC 5280 section 4.1), as a certificate or a request's extensionRequest carries them. */
+export function readExtensionList(node: DerNode): Extension[] {
+  return expect(node, TAG.SEQUENCE, "extensions").children.map((e) => {
+    const parts = expect(e, TAG.SEQUENCE, "Extension").children;
+    const critical = parts.length === 3 ? readBoolean(parts[1]) : false;
+    return { oid: readOid(parts[0]), critical, value: expect(parts[parts.length - 1], TAG.OCTET_STRING, "extnValue").value };
+  });
+}
+
 export function readCertificate(der: Uint8Array): Certificate {
   const top = expect(decode(der), TAG.SEQUENCE, "Certificate");
   if (top.children.length !== 3) throw new Error(`a Certificate has 3 parts, this one ${top.children.length}`);
@@ -67,12 +76,7 @@ export function readCertificate(der: Uint8Array): Certificate {
   const extensions: Extension[] = [];
   for (; i < tbs.length; i++) {
     if (tbs[i].tag !== 0xa3) continue; // [1] and [2] unique identifiers are not used here
-    for (const e of expect(tbs[i].children[0], TAG.SEQUENCE, "extensions").children) {
-      const parts = expect(e, TAG.SEQUENCE, "Extension").children;
-      const critical = parts.length === 3 ? readBoolean(parts[1]) : false;
-      extensions.push({ oid: readOid(parts[0]), critical,
-        value: expect(parts[parts.length - 1], TAG.OCTET_STRING, "extnValue").value });
-    }
+    extensions.push(...readExtensionList(tbs[i].children[0]));
   }
   const spkiAlgorithm = expect(spki.children[0], TAG.SEQUENCE, "SubjectPublicKeyInfo.algorithm");
   return {
@@ -314,14 +318,23 @@ function mlKemSubject(cert: Certificate, set: MlKemSet): CertCheck[] {
 function compositeSubject(cert: Certificate, alg: CompositeAlg): CertCheck[] {
   const params = cert.spkiAlgorithm.children.length === 1;
   const splits = cert.publicKey.length > alg.mldsa.pkBytes;
+  const trad = splits ? checkTraditionalKey(alg.trad, cert.publicKey.subarray(alg.mldsa.pkBytes)) : undefined;
   return [
     { name: "subject key splits into its ML-DSA and traditional parts", ok: splits && params,
       detail: !params ? `${alg.name}: the AlgorithmIdentifier has parameters, which RFC 10073 section 5.3 defines as absent`
         : splits ? `${alg.mldsa.pkBytes} bytes of ${alg.mldsa.name}, then ${cert.publicKey.length - alg.mldsa.pkBytes} of ${traditionalName(alg.trad)}`
           : `${cert.publicKey.length} bytes cannot hold a ${alg.mldsa.name} key and a traditional one` },
+    { name: COMPOSITE_KEY_CHECK.encoding, ok: !!trad?.encoding.ok, detail: trad ? trad.encoding.detail : "there is no traditional part" },
+    { name: COMPOSITE_KEY_CHECK.key, ok: !!trad?.key.ok, detail: trad ? trad.key.detail : "there is no traditional part" },
     usageCheck(cert, "key usage allowed for a composite ML-DSA key", "RFC 10073 section 5.2"),
   ];
 }
+
+/** The checks of a composite key's traditional part (RFC 10073 sections 4 and 6). */
+export const COMPOSITE_KEY_CHECK = {
+  encoding: "its traditional part is encoded as RFC 10073 section 4 asks",
+  key: "its traditional part is a key of the algorithm the composite names",
+} as const;
 
 /**
  * The checks of one certificate, verified with `issuerPublicKey` (its own key for a
@@ -347,9 +360,12 @@ export function checkSignature(signed: Signed, issuerPublicKey: Uint8Array, over
  * parameters and size) or a composite (its parameters and its two parts). The key
  * usages are a certificate's, so they are left out.
  */
-export function checkSubjectKey(subject: { spkiOid: string; spkiAlgorithm: DerNode; publicKey: Uint8Array }): CertCheck[] {
-  const asCert = { ...subject, extensions: [] } as unknown as Certificate;
-  const keyOnly = (checks: CertCheck[]) => checks.filter((c) => !c.name.startsWith("key usage"));
+export function checkSubjectKey(subject: { spkiOid: string; spkiAlgorithm: DerNode; publicKey: Uint8Array }, requested?: Extension[]): CertCheck[] {
+  const asCert = { ...subject, extensions: requested ?? [] } as unknown as Certificate;
+  // Without requested extensions the key usages are a certificate's, so they are left out; with them, the usage the
+  // request asks for is checked as a certificate's would be (RFC 9881 section 5, RFC 9935 section 5, RFC 10073 section 5.2).
+  const keyOnly = (checks: CertCheck[]) => checks.flatMap((c) => !c.name.startsWith("key usage") ? [c]
+    : requested && keyUsage(asCert) !== undefined ? [{ ...c, name: REQUESTED_USAGE_CHECK }] : []);
   const composite = COMPOSITE_BY_OID[subject.spkiOid];
   if (composite) return keyOnly(compositeSubject(asCert, composite));
   const set = ML_DSA[subject.spkiOid];
@@ -359,6 +375,9 @@ export function checkSubjectKey(subject: { spkiOid: string; spkiAlgorithm: DerNo
   return [{ name: "subject key is ML-DSA, ML-KEM or a composite", ok: false,
     detail: `${subject.spkiOid} is neither ML-DSA (RFC 9881), ML-KEM (RFC 9935) nor a composite of RFC 10073` }];
 }
+
+/** A request's check of the key usage its extensionRequest asks for. */
+export const REQUESTED_USAGE_CHECK = "the key usage it asks for is one its key may have";
 
 export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array, at: Date, issuerTrad?: Trad): CertCheck[] {
   const outer = oidOf(cert.outerAlgorithm);

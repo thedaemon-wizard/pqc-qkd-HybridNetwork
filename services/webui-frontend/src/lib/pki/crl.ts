@@ -124,6 +124,7 @@ export function readCrl(der: Uint8Array): CertList {
 /** The checks' names, all under "CRL: " so that they stand apart from the certificate's own. */
 export const CRL_CHECK = {
   form: "CRL: is v2, with a CRL number and its issuer's key identifier",
+  nonCritical: "CRL: its CRL number and key identifier are not marked critical",
   sameAlgorithm: "CRL: signature algorithm is the same inside and outside",
   issuer: "CRL: issued by the certificate's issuer",
   mayCrlSign: "CRL: its issuer may sign CRLs",
@@ -146,6 +147,11 @@ export function checkRevocation(crl: CertList, cert: Certificate, issuer: Certif
   add(CRL_CHECK.form, formOk, `version ${crl.version === 2 ? "v2" : `v${crl.version}`}, `
     + `${crl.number !== undefined ? `cRLNumber ${crl.number}` : "no cRLNumber"}, `
     + `${crl.authorityKeyId ? "authorityKeyIdentifier present" : "no authorityKeyIdentifier"} (RFC 5280 section 5.1.2 on the version, sections 5.2.1 and 5.2.3)`);
+  const critical = crl.extensions.filter((e) => e.critical && (e.oid === OID.cRLNumber || e.oid === OID.authorityKeyIdentifier))
+    .map((e) => (e.oid === OID.cRLNumber ? "cRLNumber" : "authorityKeyIdentifier"));
+  add(CRL_CHECK.nonCritical, !critical.length, critical.length
+    ? `${critical.join(" and ")} marked critical; RFC 5280 section 5.2.3 says a CRL issuer MUST mark the CRL number non-critical, and the key identifier's own definition, to which section 5.2.1 refers, says a CA MUST mark that extension non-critical`
+    : "neither cRLNumber nor authorityKeyIdentifier is marked critical (RFC 5280 sections 5.2.3 and 5.2.1)");
   const same = equalBytes(crl.innerAlgorithm.raw, crl.outerAlgorithm.raw);
   add(CRL_CHECK.sameAlgorithm, same, same ? "TBSCertList.signature equals signatureAlgorithm (RFC 5280 section 5.1.1, signatureAlgorithm)"
     : "TBSCertList.signature and signatureAlgorithm differ: RFC 5280 section 5.1.1 says they MUST be the same");
