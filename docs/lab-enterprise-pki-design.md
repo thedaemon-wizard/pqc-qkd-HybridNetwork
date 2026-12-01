@@ -137,7 +137,7 @@ the draft's version.
 
 | What | Known answers | Independent implementation |
 |---|---|---|
-| ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5 reads the certificates |
+| ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13); the page reading messages Bouncy Castle makes is still to do |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 issues an ML-DSA chain and CRL for the page to check |
@@ -196,7 +196,8 @@ from source in a job of its own or otherwise, is decided when that step starts.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP
-   messages (row 4.4h.13). pkilint and cfssl join it next; pkilint checks the ML-DSA and ML-KEM
+   messages (row 4.4h.13). OpenSSL 3.5, in `tls-demo`, reads step 3's ML-KEM certificates and keys
+   (row 4.4h.14). pkilint and cfssl join it next; pkilint checks the ML-DSA and ML-KEM
    structures first, and the composites once a release of it carries them.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs.
 

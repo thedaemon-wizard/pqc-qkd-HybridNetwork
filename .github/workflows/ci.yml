@@ -388,6 +388,20 @@ jobs:
             c no-crl-sign | grep -q "key usage does not include CRL signing" || { echo "no-crl-sign: $(c no-crl-sign)"; exit 1; }
             echo "OpenSSL agrees with /ca on the CRL: the good one verifies, four broken ones are refused, the repeated number is accepted"'
 
+      # The ML-KEM certificates /ca issues by CMP, written by the export above under ca-mlkem/:
+      # OpenSSL verifies each path, reads the key and its usage, reads the seed, expanded and
+      # both forms of RFC 9935 as the certificate's key, refuses a "both" key whose halves
+      # disagree, and encapsulates to the key; the page then opens OpenSSL's ciphertexts with
+      # its own key and must reach OpenSSL's shared secrets (row 4.4h.14).
+      - name: The image's OpenSSL reads the ML-KEM certificates and keys /ca issues by CMP, and the page opens what it encapsulates
+        working-directory: services/webui-frontend
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/pki:/pki" -v "$GITHUB_WORKSPACE/services/pqc-tls-demo/openssl-reads-ca-mlkem.sh:/check.sh:ro" \
+            pqcqkd/pqc-tls-demo-native:ci sh /check.sh
+          NO_COLOR=1 OPENSSL_KEM_DIR="$RUNNER_TEMP/pki/ca-mlkem" npx vitest run src/lib/pki/opensslInterop.test.ts -t "opened with the page's key" > "$RUNNER_TEMP/kem-test.txt" 2>&1 || { cat "$RUNNER_TEMP/kem-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/kem-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kem-test.txt" | grep -qE "Tests +3 passed"
+
       - name: /pki's checks pass the chain the image's OpenSSL made
         working-directory: services/webui-frontend
         run: |
