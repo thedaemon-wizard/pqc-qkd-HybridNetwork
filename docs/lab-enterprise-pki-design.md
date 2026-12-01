@@ -121,7 +121,7 @@ exchange where RFC 9810 or RFC 9629 says.
 
 Following draft-ietf-plants-merkle-tree-certs-08, labelled with its version:
 
-- The CA appends entries to an issuance log (`MTCLogEntry`, carrying a TBSCertificate with
+- The CA appends entries to an issuance log (`MTCLogEntry`, carrying a TBSCertificateLogEntry with
   the hash of the subject's public key), hashes the log as a Merkle tree (SHA-256), and
   signs checkpoints; cosigners sign subtrees (`CosignedSubtree`), here with ML-DSA-44.
 - A certificate is X.509 with the signature algorithm `id-alg-mtcProof`, whose signature
@@ -147,6 +147,14 @@ reproduces the four accumulated hashes of Appendix C.1, rejects every proof trun
 extended or paired with a changed hash, as C.1.2 and C.1.3 ask, and gives the subtrees of
 C.2.1 and C.2.4. The large proofs of C.2.2 and C.2.3 are in separate files of the working
 group's repository and are not yet in the tests.
+
+The encodings followed (rows 4.4h.21 and 4.4h.22): `src/lib/pki/tai.ts` holds the trust anchor
+IDs of draft-ietf-tls-trust-anchor-ids-07, their patterns and the CertificatePropertyList,
+held to that draft's examples and Appendix B; `src/lib/pki/mtcCert.ts` holds the IDs a CA ID
+reserves, the CosignedSubtree and its ML-DSA-44 cosignature, the log entry, the entry hash both
+ways section 7.2 gives, the MTCProof, the serial number, the certificate, and the CA
+certificate, unsigned as RFC 9925 defines one. The draft has no known answers for these
+encodings; Bouncy Castle 1.87 and the working group's demo are to check them, in CI.
 
 ## 7. Checked against what
 
@@ -215,8 +223,9 @@ from source in a job of its own or otherwise, is decided when that step starts.
    built from Bouncy Castle's ASN.1 classes, it passes. Each of the three ML-KEM strengths is in the
    tests, the all-tabs gate and the checklist rows of step 3, not one of them standing for
    the others.
-4. The model of Merkle Tree Certificates (section 6). Its tree arithmetic is in (row 4.4h.20);
-   the log, the certificates and the page are not built yet.
+4. The model of Merkle Tree Certificates (section 6). Its tree arithmetic is in (row 4.4h.20),
+   and its encodings (rows 4.4h.21 and 4.4h.22); the CA's log, the relying party's checks and
+   the page are not built yet.
 5. The submodules and the `enterprise-pki` job (section 7), grown with each step rather
    than at the end. It started on 2026-11-29 with Bouncy Castle 1.87 checking step 1's
    hierarchies and requests, and the samples of RFC 10073 Appendix E, and then step 3's CMP

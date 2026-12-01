@@ -71,6 +71,18 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/taiDraft07.ts
+      Known answers of the Internet-Draft draft-ietf-tls-trust-anchor-ids-07
+      (the example ID of section 4 and its name in section 4.1, the pattern
+      example of section 5.3.1, the CERTIFICATE PROPERTIES block of section
+      7.4's example, and the test vectors of Appendix B and B.1), copied
+      unchanged; the file is named after the version it was copied from.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts
       The trace of RFC 8448, Section 3 ("Simple 1-RTT Handshake"): its X25519
       key pairs, handshake messages, secrets, traffic keys and IVs and Finished
