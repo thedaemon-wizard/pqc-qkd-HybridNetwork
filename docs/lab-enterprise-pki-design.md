@@ -146,7 +146,8 @@ does, with indices as bigint so that trees of up to 2^64 - 1 entries are exact. 
 reproduces the four accumulated hashes of Appendix C.1, rejects every proof truncated,
 extended or paired with a changed hash, as C.1.2 and C.1.3 ask, and gives the subtrees of
 C.2.1 and C.2.4. The large proofs of C.2.2 and C.2.3 are in separate files of the working
-group's repository and are not yet in the tests.
+group's repository; CI reads them from the Go module cache, where the demo's install puts
+them, and the tree code evaluates every one (row 4.4h.28).
 
 The encodings followed (rows 4.4h.21 and 4.4h.22): `src/lib/pki/tai.ts` holds the trust anchor
 IDs of draft-ietf-tls-trust-anchor-ids-07, their patterns and the CertificatePropertyList,
@@ -179,7 +180,7 @@ signed chain is left to `/pki`, which shows those.
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
-| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-07's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-07's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
 
 What each tool cannot do is part of the record:
 
