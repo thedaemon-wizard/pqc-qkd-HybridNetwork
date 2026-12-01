@@ -656,6 +656,18 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/plants-mislabelled.txt")" = 2
           echo "the two mislabelled certificates are refused, and nothing else"
 
+      # The other direction: the demo issues from the configuration the export step wrote (the same CA ID and
+      # cosigners, test-only keys), and /ca's relying party verifies every certificate, with the certificate
+      # properties /ca computes for each kind.
+      - name: The PLANTS demo issues, and /ca's relying party verifies
+        run: |
+          D="$RUNNER_TEMP/pki/enterprise-pki/mtc-demo"
+          (cd "$D" && "$RUNNER_TEMP/plants/demo" generate -config config.json -out out > generate.txt 2>&1) || { cat "$D/generate.txt"; exit 1; }
+          cd services/webui-frontend
+          NO_COLOR=1 MTC_DEMO_DIR="$D" npx vitest run src/lib/pki/mtcFromDemo.test.ts > "$RUNNER_TEMP/from-demo.txt" 2>&1 || { cat "$RUNNER_TEMP/from-demo.txt"; exit 1; }
+          cat "$RUNNER_TEMP/from-demo.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/from-demo.txt" | grep -qE "Tests +1 passed"
+
       - name: /ca's tree code evaluates the large-tree proofs of Appendix C.2.2 and C.2.3
         working-directory: services/webui-frontend
         run: |

@@ -23,9 +23,15 @@ import { decode, hex, oid, seq } from "./der";
 import { decodeMtcProof, encodeCosignedSubtree, entryHash, ID_ML_DSA_44, landmarkGroupId, landmarkId, logId, mtcSerial } from "./mtcCert";
 import { advance, MTC_TAMPERS, newWorld, updateRelyingParty, view } from "./mtcScenario";
 import { findSubtrees } from "./mtcTree";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { bitString } from "./der";
 import { verifyMtcCertificate } from "./mtcVerify";
 
 const OUT = process.env.PKI_EXPORT_DIR;
+const hexBytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+/** The demo's CA cosigner and two witnesses, and the bytes their test-only ML-DSA-44 seeds repeat. */
+const DEMO_COSIGNERS = ["32473.1", "32473.900.1", "32473.900.2"] as const;
+const DEMO_SEEDS = [0x11, 0x12, 0x13] as const;
 
 /** Deterministic bytes: the same certificates on every run. */
 function seeded(): (n: number) => Uint8Array {
@@ -108,5 +114,34 @@ describe.skipIf(!OUT)("the Merkle Tree certificates, written out for Bouncy Cast
     write("broken-inner-algorithm", "standalone", seq(seq(...tbs.map((n) => n.raw)), top[1].raw, top[2].raw), "1.", "bc-accepts");
     writeFileSync(join(dir, "cases.tsv"), rows.join(""));
     expect(rows.filter((r) => r.includes("\tok\t")).length).toBe(20);
+  });
+
+  it("writes a configuration for the PLANTS demo's generate, with the same CA ID, cosigners and policy, and test-only keys", () => {
+    // The other direction (row 4.4h.28): the demo issues, /ca's relying party verifies (mtcFromDemo.test.ts).
+    const dir = join(OUT!, "enterprise-pki", "mtc-demo");
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const seeds = DEMO_SEEDS.map((b) => new Uint8Array(32).fill(b));
+    const pkcs8 = (seed: Uint8Array) => Uint8Array.from([...hexBytes("3034020100300b06096086480165030403110422" + "8020"), ...seed]);
+    const subject = (n: number) => btoa(String.fromCharCode(...seq(seq(oid(ID_ML_DSA_44)), bitString(ml_dsa44.keygen(new Uint8Array(32).fill(0x40 + n)).publicKey))));
+    const all = DEMO_COSIGNERS;
+    const entry = (name: string, n: number, checkpoints: string[], cosigners: readonly string[]) => ({
+      PublicKey: subject(n), NotBefore: "2026-12-01T00:00:00Z", NotAfter: "2026-12-08T00:00:00Z", DNSNames: [name],
+      KeyUsage: ["DigitalSignature"], Checkpoints: checkpoints,
+      Certificates: [{ Checkpoint: "standalone", Cosigners: cosigners }, { Checkpoint: "landmark" }],
+    });
+    const config = {
+      Version: "plants-07", ID: "32473.1", LogNumber: 1,
+      Cosigners: all.map((id, k) => ({ CosignerID: id, SignatureAlgorithm: "mldsa44", PrivateKey: btoa(String.fromCharCode(...pkcs8(seeds[k]))) })),
+      CACert: { NotBefore: "2026-12-01T00:00:00Z", NotAfter: "2027-12-01T00:00:00Z", IsCA: true, KeyUsage: ["CertSign"],
+        MinSerial: { Log: 1, Index: 0 }, MaxSerial: { Log: 1, Index: 281474976710655 } },
+      Entries: [
+        entry("a.example", 0, [], all), entry("b.example", 1, [], all), entry("c.example", 2, [], all), entry("site.example", 3, ["standalone"], all),
+        entry("e.example", 4, [], [all[0], all[1]]), entry("f.example", 5, [], [all[0], all[1]]), entry("g.example", 6, [], [all[0], all[2]]),
+        entry("h.example", 7, ["standalone", "landmark"], [all[0], all[2]]),
+      ],
+    };
+    writeFileSync(join(dir, "config.json"), JSON.stringify(config, null, 1));
+    expect(config.Entries).toHaveLength(8);
   });
 });
