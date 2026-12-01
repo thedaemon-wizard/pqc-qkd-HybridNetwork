@@ -80,3 +80,7 @@
 	path = submodules/bc-java
 	url = https://github.com/bcgit/bc-java.git
 	shallow = true
+[submodule "submodules/wycheproof"]
+	path = submodules/wycheproof
+	url = https://github.com/C2SP/wycheproof.git
+	shallow = true

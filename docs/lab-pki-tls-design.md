@@ -165,6 +165,12 @@ there.
   traffic secrets it computes from that ServerHello must be the ones the server writes to
   its key log. A key log gives traffic secrets, not the shared secret, but those secrets
   depend on every byte of it: a part out of order, or of the wrong length, would show.
+- Each check on a peer's share is held to Project Wycheproof (`submodules/wycheproof`,
+  checklist row 4.4g.10): every case of its P-256 and P-384 files with points in TLS's
+  encoding, its X25519 file and its ML-KEM-768 and ML-KEM-1024 encapsulation and
+  decapsulation files, each run through the function the page runs for that step. Where
+  Wycheproof leaves a primitive latitude ("acceptable"), the page is held to TLS 1.3: a
+  compressed point and an all-zero X25519 output end the handshake.
 
 ### 4.3 Not in scope
 
