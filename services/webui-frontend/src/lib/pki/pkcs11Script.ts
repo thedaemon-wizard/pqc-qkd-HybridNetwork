@@ -157,6 +157,12 @@ export function tokenParty(set: SetName, publicKey: Uint8Array, commonName: stri
  * (ML-DSA-65) and the end entity (ML-DSA-44) in the tab, as on the page, the issuing CA signing through the token.
  */
 export async function hierarchyWithTokenCa(d: TokenDriver, at: Date, random: (n: number) => Uint8Array<ArrayBuffer>): Promise<Hierarchy> {
+  return (await tokenCa(d, at, random)).hierarchy;
+}
+
+/** The same, with the private key's handle and what C_GetAttributeValue says of how the key is kept. */
+export async function tokenCa(d: TokenDriver, at: Date, random: (n: number) => Uint8Array<ArrayBuffer>): Promise<{ hierarchy: Hierarchy;
+  handle: number; kept: Partial<Record<AttributeName, boolean>> }> {
   const rv = await d.init(SO_PIN, USER_PIN, "Lab issuing CA (simulated)");
   if (rv !== "CKR_OK") throw new Error(`the token was not made ready: ${rv}`);
   const g = await d.generate("ML-DSA-65", KEY_ID, true);
@@ -169,5 +175,46 @@ export async function hierarchyWithTokenCa(d: TokenDriver, at: Date, random: (n:
   });
   const parties = [await party("ML-DSA-87", COMMON_NAME["root"], random), await party("ML-DSA-65", COMMON_NAME["intermediate"], random),
     issuing, await party("ML-DSA-44", COMMON_NAME["end entity"], random)];
-  return hierarchyOf(parties, at, random);
+  return { hierarchy: await hierarchyOf(parties, at, random), handle, kept: g.kept ?? {} };
+}
+
+/**
+ * The page's ways of asking the token for what it must refuse, once the hierarchy is made: each is one more request
+ * (two for the PIN, after logging out), and the token must answer with the return value PKCS#11 3.2's text gives.
+ */
+export const TOKEN_BREAKS = [
+  { id: "read-value", label: "Read the private key's value", expect: "CKR_ATTRIBUTE_SENSITIVE",
+    why: "a sensitive or unextractable key's CKA_VALUE cannot be revealed (section 4.2, footnote 7)" },
+  { id: "make-extractable", label: "Make the private key extractable", expect: "CKR_ATTRIBUTE_READ_ONLY",
+    why: "CKA_EXTRACTABLE cannot be changed once it is FALSE (section 4.2, footnote 12)" },
+  { id: "other-mechanism", label: "Sign with HashML-DSA and SHA-512", expect: "CKR_MECHANISM_INVALID",
+    why: "the key's CKA_ALLOWED_MECHANISMS names CKM_ML_DSA alone" },
+  { id: "no-sign", label: "Sign with a key that may not sign", expect: "CKR_KEY_FUNCTION_NOT_PERMITTED",
+    why: "that key's CKA_SIGN is FALSE (section 5.13.1)" },
+  { id: "wrong-pin", label: "Log out and log in with a wrong PIN", expect: "CKR_PIN_INCORRECT",
+    why: "the PIN is not the user's (section 5.6.8)" },
+  { id: "sign-logged-out", label: "Log out, then sign with the key's handle", expect: "CKR_KEY_HANDLE_INVALID",
+    why: "C_Logout makes the handles of private objects invalid (section 5.6.10); Kryoptic 1.5.5 answers CKR_GENERAL_ERROR here, pinned in CI" },
+] as const;
+export type TokenBreakId = (typeof TOKEN_BREAKS)[number]["id"];
+
+/** The answer to the break `id`, asked of the model token whose issuing CA's private key is `handle`. */
+export async function breakToken(d: ModelDriver, handle: number, id: TokenBreakId): Promise<Rv | string> {
+  switch (id) {
+    case "read-value": return (await d.get(handle, "CKA_VALUE")).rv;
+    case "make-extractable": return d.set(handle, "CKA_EXTRACTABLE", true);
+    case "other-mechanism": return (await d.sign(handle, "CKM_HASH_ML_DSA_SHA512", MESSAGE)).rv;
+    case "no-sign": {
+      const n = await d.generate("ML-DSA-44", "no-sign", false);
+      return (await d.sign(n.privateHandle ?? 0, "CKM_ML_DSA", MESSAGE)).rv;
+    }
+    case "wrong-pin": {
+      await d.logout();
+      return d.login("not-the-pin");
+    }
+    case "sign-logged-out": {
+      await d.logout();
+      return (await d.sign(handle, "CKM_ML_DSA", MESSAGE)).rv;
+    }
+  }
 }
