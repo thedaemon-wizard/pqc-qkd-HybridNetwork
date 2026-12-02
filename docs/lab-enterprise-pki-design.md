@@ -361,6 +361,15 @@ C_SignInit lists CKR_KEY_HANDLE_INVALID); logged in again, it signs with it, whe
 says the handle stays invalid. The hierarchy whose issuing CA signs inside Kryoptic passes every
 check `/ca` makes (row 4.4h.42).
 
+**ML-KEM in the token.** The model token also makes ML-KEM key pairs and answers C_EncapsulateKey
+and C_DecapsulateKey (sections 5.18.8, 5.18.9 and 6.68), the shared secret a generic secret the
+application reads. `/ca`'s CMP exchange by the indirect method then works with the end entity's
+ML-KEM key in the token: the token gives the encapsulation key for the request and decapsulates
+the certificate's envelope, and only the shared secret leaves it (row 4.4h.44). Kryoptic answers
+the 13 ML-KEM steps as the text does and decapsulates a real exchange's envelope (row 4.4h.45);
+steps whose answer the text leaves open, such as a public key given to C_DecapsulateKey, whose
+list of return values names an unwrapping key's, are left out of both.
+
 **What it is not.** A model of where a CA's key is used from, not of how any key is stored: the
 model's keys are in the tab's memory, and Kryoptic's in a file in the CI runner. Nothing is backed
 up, no partition is cloned, and no QKD key and no ETSI GS QKD interface is involved.

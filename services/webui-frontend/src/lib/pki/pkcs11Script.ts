@@ -10,18 +10,28 @@
 import { algorithm, keyIdentifier, name, party, type Party, type SetName } from "./build";
 import { COMMON_NAME, hierarchyOf, type Hierarchy } from "./hierarchy";
 import { mlDsaSet } from "./mldsaKeys";
-import { Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName, type ObjectClass, type Rv } from "./pkcs11Model";
+import { runCmp, type CmpRun } from "./cmp";
+import { ML_KEM_BY_NAME, type MlKemSetName } from "./mlkemKeys";
+import {
+  KEM_KEPT_ATTRIBUTES, KEPT_ATTRIBUTES, NEW_KEY_ATTRIBUTES, Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName,
+  type ObjectClass, type Rv,
+} from "./pkcs11Model";
 
 /** What a test asks of a token, the same way of either: the model here, Kryoptic through the Python tool. */
 export interface TokenDriver {
   /** C_Initialize, C_InitToken, C_OpenSession, the security officer's C_Login, C_InitPIN, C_Logout and the user's C_Login. */
   init(soPin: string, pin: string, label: string): Promise<Rv | string>;
-  generate(set: SetName, id: string, sign: boolean): Promise<{ rv: Rv | string; publicHandle?: number; privateHandle?: number;
+  /** A key pair; `use` is CKA_SIGN for ML-DSA, CKA_DECAPSULATE for ML-KEM. */
+  generate(set: SetName | MlKemSetName, id: string, use: boolean): Promise<{ rv: Rv | string; publicHandle?: number; privateHandle?: number;
     publicKey?: Uint8Array; kept?: Partial<Record<AttributeName, boolean>> }>;
   find(cls: ObjectClass, id: string): Promise<{ rv: Rv | string; handles: number[] }>;
   /** C_SignInit and, when it succeeds, C_Sign: the first return value that is not CKR_OK, or the signature. */
   sign(handle: number, mechanism: MechanismName, data: Uint8Array): Promise<{ rv: Rv | string; signature?: Uint8Array }>;
-  get(handle: number, attr: AttributeName): Promise<{ rv: Rv | string }>;
+  get(handle: number, attr: AttributeName): Promise<{ rv: Rv | string; value?: Uint8Array | boolean | number }>;
+  /** C_EncapsulateKey with CKM_ML_KEM: the ciphertext and the shared secret's handle. */
+  encapsulate(handle: number): Promise<{ rv: Rv | string; ciphertext?: Uint8Array; handle?: number }>;
+  /** C_DecapsulateKey with CKM_ML_KEM: the shared secret's handle. */
+  decapsulate(handle: number, ciphertext: Uint8Array): Promise<{ rv: Rv | string; handle?: number }>;
   set(handle: number, attr: AttributeName, value: AttributeValue): Promise<Rv | string>;
   login(pin: string): Promise<Rv | string>;
   logout(): Promise<Rv | string>;
@@ -37,12 +47,13 @@ export class ModelDriver implements TokenDriver {
     }
     return this.token.C_Login("CKU_USER", pin);
   }
-  async generate(set: SetName, id: string, sign: boolean) {
-    const g = this.token.C_GenerateKeyPair(set, id, { sign });
+  async generate(set: SetName | MlKemSetName, id: string, use: boolean) {
+    const kem = set.startsWith("ML-KEM");
+    const g = this.token.C_GenerateKeyPair(set, id, kem ? { decapsulate: use } : { sign: use });
     if (g.rv !== "CKR_OK") return { rv: g.rv };
     const publicKey = this.token.C_GetAttributeValue(g.publicHandle!, "CKA_VALUE").value as Uint8Array;
-    const kept = Object.fromEntries(["CKA_SENSITIVE", "CKA_EXTRACTABLE", "CKA_ALWAYS_SENSITIVE", "CKA_NEVER_EXTRACTABLE",
-      "CKA_LOCAL", "CKA_SIGN", "CKA_PRIVATE", "CKA_TOKEN"].map((a) => [a, this.token.C_GetAttributeValue(g.privateHandle!, a as AttributeName).value as boolean]));
+    const kept = Object.fromEntries((kem ? KEM_KEPT_ATTRIBUTES : KEPT_ATTRIBUTES)
+      .map((a) => [a, this.token.C_GetAttributeValue(g.privateHandle!, a).value as boolean]));
     return { rv: g.rv, publicHandle: g.publicHandle, privateHandle: g.privateHandle, publicKey, kept };
   }
   async find(cls: ObjectClass, id: string) {
@@ -53,7 +64,17 @@ export class ModelDriver implements TokenDriver {
     return rv === "CKR_OK" ? this.token.C_Sign(data) : { rv };
   }
   async get(handle: number, attr: AttributeName) {
-    return { rv: this.token.C_GetAttributeValue(handle, attr).rv };
+    const r = this.token.C_GetAttributeValue(handle, attr);
+    const v = r.value;
+    return { rv: r.rv, ...(v instanceof Uint8Array || typeof v === "boolean" || typeof v === "number" ? { value: v } : {}) };
+  }
+  async encapsulate(handle: number) {
+    const r = this.token.C_EncapsulateKey(handle);
+    return { rv: r.rv, ...(r.ciphertext ? { ciphertext: r.ciphertext, handle: r.secretHandle } : {}) };
+  }
+  async decapsulate(handle: number, ciphertext: Uint8Array) {
+    const r = this.token.C_DecapsulateKey(handle, ciphertext);
+    return { rv: r.rv, ...(r.secretHandle !== undefined ? { handle: r.secretHandle } : {}) };
   }
   async set(handle: number, attr: AttributeName, value: AttributeValue) {
     return this.token.C_SetAttributeValue(handle, attr, value);
@@ -217,4 +238,97 @@ export async function breakToken(d: ModelDriver, handle: number, id: TokenBreakI
       return (await d.sign(handle, "CKM_ML_DSA", MESSAGE)).rv;
     }
   }
+}
+
+// --- ML-KEM in the token: the end entity's key for CMP's indirect method -----------------------------------------------
+
+export type KemStepId =
+  | "kem-init" | "kem-generate" | "kem-generate-no-decapsulate" | "encapsulate" | "read-encapsulated" | "decapsulate"
+  | "read-decapsulated" | "kem-read-value" | "kem-read-seed" | "changed-ciphertext" | "short-ciphertext" | "no-decapsulate"
+  | "kem-sign";
+
+/**
+ * The ML-KEM steps, each with the answer PKCS#11 3.2's text gives (sections 5.18.8, 5.18.9 and 6.68). Left out: the
+ * steps whose answer the text leaves open, such as a public key given to C_DecapsulateKey, where its list of return
+ * values names an unwrapping key's.
+ */
+export const KEM_STEPS: readonly { id: KemStepId; label: string; expect: Rv }[] = [
+  { id: "kem-init", label: "a new token, the user's PIN set by the security officer, the user logged in", expect: "CKR_OK" },
+  { id: "kem-generate", label: "an ML-KEM-768 key pair made in the token, the private key sensitive and not extractable", expect: "CKR_OK" },
+  { id: "kem-generate-no-decapsulate", label: "an ML-KEM-512 key pair whose private key may not decapsulate (CKA_DECAPSULATE FALSE)", expect: "CKR_OK" },
+  { id: "encapsulate", label: "C_EncapsulateKey to the ML-KEM-768 public key", expect: "CKR_OK" },
+  { id: "read-encapsulated", label: "read the encapsulated secret's CKA_VALUE", expect: "CKR_OK" },
+  { id: "decapsulate", label: "C_DecapsulateKey of that ciphertext with the private key", expect: "CKR_OK" },
+  { id: "read-decapsulated", label: "read the decapsulated secret's CKA_VALUE", expect: "CKR_OK" },
+  { id: "kem-read-value", label: "read the private key's CKA_VALUE", expect: "CKR_ATTRIBUTE_SENSITIVE" },
+  { id: "kem-read-seed", label: "read the private key's CKA_SEED", expect: "CKR_ATTRIBUTE_SENSITIVE" },
+  { id: "changed-ciphertext", label: "decapsulate the ciphertext with one bit changed: ML-KEM rejects implicitly", expect: "CKR_OK" },
+  { id: "short-ciphertext", label: "decapsulate the ciphertext one byte short", expect: "CKR_WRAPPED_KEY_LEN_RANGE" },
+  { id: "no-decapsulate", label: "decapsulate with the key whose CKA_DECAPSULATE is FALSE", expect: "CKR_KEY_FUNCTION_NOT_PERMITTED" },
+  { id: "kem-sign", label: "sign with the ML-KEM private key, which allows CKM_ML_KEM alone", expect: "CKR_MECHANISM_INVALID" },
+];
+
+/**
+ * The token's answer to each ML-KEM step, the two shared secrets and the one from the changed ciphertext, how the
+ * private key is kept and what the new key's attributes are, for checking outside the token.
+ */
+export async function runKemScript(d: TokenDriver): Promise<{ results: { id: KemStepId; rv: Rv | string }[]; publicKey?: Uint8Array;
+  encapsulated?: Uint8Array; decapsulated?: Uint8Array; changed?: Uint8Array; kept?: Partial<Record<AttributeName, boolean>>;
+  newKey: Partial<Record<AttributeName, boolean>>; ciphertext?: Uint8Array }> {
+  const results: { id: KemStepId; rv: Rv | string }[] = [];
+  const note = (id: KemStepId, rv: Rv | string) => results.push({ id, rv });
+  const bytes = (v: unknown) => (v instanceof Uint8Array ? v : undefined);
+  note("kem-init", await d.init(SO_PIN, USER_PIN, "Lab end entity (simulated)"));
+  const g = await d.generate("ML-KEM-768", "end entity", true);
+  note("kem-generate", g.rv);
+  const n = await d.generate("ML-KEM-512", "no-decapsulate", false);
+  note("kem-generate-no-decapsulate", n.rv);
+  const e = await d.encapsulate(g.publicHandle ?? 0);
+  note("encapsulate", e.rv);
+  const ev = await d.get(e.handle ?? 0, "CKA_VALUE");
+  note("read-encapsulated", ev.rv);
+  const ct = e.ciphertext ?? new Uint8Array(0);
+  const dd = await d.decapsulate(g.privateHandle ?? 0, ct);
+  note("decapsulate", dd.rv);
+  const dv = await d.get(dd.handle ?? 0, "CKA_VALUE");
+  note("read-decapsulated", dv.rv);
+  const newKey: Partial<Record<AttributeName, boolean>> = {};
+  for (const a of NEW_KEY_ATTRIBUTES) {
+    const r = await d.get(dd.handle ?? 0, a);
+    if (typeof r.value === "boolean") newKey[a] = r.value;
+  }
+  note("kem-read-value", (await d.get(g.privateHandle ?? 0, "CKA_VALUE")).rv);
+  note("kem-read-seed", (await d.get(g.privateHandle ?? 0, "CKA_SEED")).rv);
+  const changedCt = Uint8Array.from(ct);
+  if (changedCt.length) changedCt[0] ^= 1;
+  const c = await d.decapsulate(g.privateHandle ?? 0, changedCt);
+  note("changed-ciphertext", c.rv);
+  const cv = c.handle !== undefined ? await d.get(c.handle, "CKA_VALUE") : { rv: c.rv };
+  note("short-ciphertext", (await d.decapsulate(g.privateHandle ?? 0, ct.subarray(0, Math.max(0, ct.length - 1)))).rv);
+  note("no-decapsulate", (await d.decapsulate(n.privateHandle ?? 0, ct)).rv);
+  note("kem-sign", (await d.sign(g.privateHandle ?? 0, "CKM_ML_DSA", MESSAGE)).rv);
+  return { results, newKey, ...(g.publicKey ? { publicKey: g.publicKey } : {}), ...(g.kept ? { kept: g.kept } : {}),
+    ...(e.ciphertext ? { ciphertext: e.ciphertext } : {}), ...(bytes(ev.value) ? { encapsulated: bytes(ev.value) } : {}),
+    ...(bytes(dv.value) ? { decapsulated: bytes(dv.value) } : {}), ...("value" in cv && bytes(cv.value) ? { changed: bytes(cv.value) } : {}) };
+}
+
+/**
+ * /ca's CMP exchange by the indirect method (RFC 9810) with the end entity's ML-KEM key made in the token: the token
+ * gives the encapsulation key for the request, and decapsulates the certificate's envelope when it comes back; the end
+ * entity reads the shared secret (C_GetAttributeValue on the new secret key) and takes the steps that follow.
+ */
+export async function cmpWithTokenKey(d: TokenDriver, h: Hierarchy, setName: MlKemSetName, random: (n: number) => Uint8Array,
+  at: Date): Promise<CmpRun> {
+  const rv = await d.init(SO_PIN, USER_PIN, "Lab end entity (simulated)");
+  if (rv !== "CKR_OK") throw new Error(`the token was not made ready: ${rv}`);
+  const g = await d.generate(setName, "end entity", true);
+  if (g.rv !== "CKR_OK" || g.privateHandle === undefined || g.publicKey === undefined) throw new Error(`no key pair in the token: ${g.rv}`);
+  const handle = g.privateHandle;
+  return runCmp(h, ML_KEM_BY_NAME[setName], random, at, undefined, { kemKey: { publicKey: g.publicKey, decapsulate: async (kemct) => {
+    const r = await d.decapsulate(handle, kemct);
+    if (r.rv !== "CKR_OK" || r.handle === undefined) throw new Error(`the token did not decapsulate: ${r.rv}`);
+    const v = await d.get(r.handle, "CKA_VALUE");
+    if (!(v.value instanceof Uint8Array)) throw new Error(`the shared secret could not be read: ${v.rv}`);
+    return v.value;
+  } } });
 }

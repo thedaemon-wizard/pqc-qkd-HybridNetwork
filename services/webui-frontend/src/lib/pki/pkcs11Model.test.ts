@@ -7,10 +7,15 @@
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { equalBytes } from "./der";
-import { checkPath } from "./hierarchy";
+import { runCmp } from "./cmp";
+import { checkPath, makeMlDsaHierarchy } from "./hierarchy";
 import { ML_DSA, verifyMlDsa } from "./mldsaKeys";
+import { ML_KEM_BY_NAME } from "./mlkemKeys";
 import { Pkcs11Token } from "./pkcs11Model";
-import { hierarchyWithTokenCa, KEY_ID, ModelDriver, runTokenScript, SIGNED_MESSAGE, TOKEN_STEPS, USER_PIN } from "./pkcs11Script";
+import {
+  cmpWithTokenKey, hierarchyWithTokenCa, KEM_STEPS, KEY_ID, ModelDriver, runKemScript, runTokenScript, SIGNED_MESSAGE, TOKEN_STEPS, USER_PIN,
+} from "./pkcs11Script";
+import { readCertificate } from "./x509";
 import { checkCertificate } from "./x509";
 
 function seeded(label: string) {
@@ -93,5 +98,50 @@ describe("an issuing CA whose ML-DSA-65 key is in the model token", () => {
     // certificate and the CRL.
     expect(token.calls.filter((c) => c.fn === "C_Sign" && c.rv === "CKR_OK")).toHaveLength(3);
     expect(token.calls.every((c) => c.rv === "CKR_OK")).toBe(true);
+  });
+});
+
+describe("ML-KEM in the model token (checklist row 4.4h.44)", () => {
+  it("answers each ML-KEM step as PKCS#11 3.2's text does; the two shared secrets are one, the changed ciphertext's another", async () => {
+    const run = await runKemScript(new ModelDriver(new Pkcs11Token(seeded("kem steps"))));
+    expect(run.results.map((r) => [r.id, r.rv])).toEqual(KEM_STEPS.map((s) => [s.id, s.expect]));
+    expect(run.ciphertext).toHaveLength(1088);
+    expect(run.encapsulated).toHaveLength(32);
+    expect(equalBytes(run.encapsulated!, run.decapsulated!)).toBe(true);
+    expect(run.changed).toHaveLength(32);
+    expect(equalBytes(run.changed!, run.encapsulated!)).toBe(false);
+    // The new key's attributes as sections 5.18.8 and 5.18.9 set them, the template asking it extractable and not sensitive.
+    expect(run.newKey).toEqual({ CKA_EXTRACTABLE: true, CKA_SENSITIVE: false, CKA_ALWAYS_SENSITIVE: false, CKA_NEVER_EXTRACTABLE: false,
+      CKA_LOCAL: false });
+    expect(run.kept).toEqual({ CKA_SENSITIVE: true, CKA_EXTRACTABLE: false, CKA_ALWAYS_SENSITIVE: true, CKA_NEVER_EXTRACTABLE: true,
+      CKA_LOCAL: true, CKA_DECAPSULATE: true, CKA_PRIVATE: true, CKA_TOKEN: true });
+  });
+
+  it("an end entity whose ML-KEM-768 key is in the token gets its certificate by CMP's indirect method, every check passing", async () => {
+    const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("cmp hierarchy"));
+    const token = new Pkcs11Token(seeded("cmp token"));
+    const run = await cmpWithTokenKey(new ModelDriver(token), h, "ML-KEM-768", seeded("cmp"), new Date(h.madeAt.getTime() + 60_000));
+    expect(run.stop).toBeUndefined();
+    expect(run.checks.filter((c) => !c.ok).map((c) => c.name)).toEqual([]);
+    expect(run.published).toBe(true);
+    // The certificate it opened holds the key the token made, and the token decapsulated once, the key never leaving it.
+    const publicKey = token.calls.find((c) => c.fn === "C_GenerateKeyPair") && readCertificate(run.certificate!).publicKey;
+    expect(publicKey).toHaveLength(1184);
+    expect(token.calls.filter((c) => c.fn === "C_DecapsulateKey").map((c) => c.rv)).toEqual(["CKR_OK"]);
+    expect(token.calls.some((c) => c.fn === "C_GetAttributeValue" && c.args.endsWith("CKA_VALUE") && c.rv === "CKR_ATTRIBUTE_SENSITIVE")).toBe(false);
+  });
+
+  it("with a token key that may not decapsulate, the end entity gets no shared secret and no certificate", async () => {
+    const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("cmp hierarchy 2"));
+    const token = new Pkcs11Token(seeded("cmp token 2"));
+    const d = new ModelDriver(token);
+    await d.init("so", USER_PIN, "t");
+    const g = await d.generate("ML-KEM-768", "end entity", false);
+    await expect(runCmp(h, ML_KEM_BY_NAME["ML-KEM-768"], seeded("cmp 2"), new Date(h.madeAt.getTime() + 60_000), undefined,
+      { kemKey: { publicKey: g.publicKey!, decapsulate: async (ct) => {
+        const r = await d.decapsulate(g.privateHandle!, ct);
+        if (r.rv !== "CKR_OK") throw new Error(`the token did not decapsulate: ${r.rv}`);
+        return new Uint8Array(32);
+      } } })).rejects.toThrow("the token did not decapsulate: CKR_KEY_FUNCTION_NOT_PERMITTED");
   });
 });

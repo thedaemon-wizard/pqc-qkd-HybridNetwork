@@ -263,11 +263,26 @@ export function readEnvelope(der: Uint8Array): ReadEnvelope {
     icvLength: gcmParams ? (params[1] ? Number(readInteger(params[1])) : 12) : undefined, encryptedContent, mac, aad };
 }
 
-/** The recipient's side: its key and the identifier it is named by. */
+/**
+ * The recipient's side: its key and the identifier it is named by. The key is either here (`secretKey`), or held
+ * elsewhere, in a token, which then does ML-KEM.Decaps for the recipient (`decapsulate`: the shared secret for a
+ * ciphertext); only the shared secret reaches the steps that follow.
+ */
 export interface KemKeyHolder {
   set: MlKemSet;
-  secretKey: Uint8Array;
+  secretKey?: Uint8Array;
+  decapsulate?: (kemct: Uint8Array) => Uint8Array;
   keyId: Uint8Array;
+}
+
+/** The kemct of the one KEMRecipientInfo of a bare EnvelopedData, for a recipient whose key decapsulates elsewhere first. */
+export function kemCiphertextOf(bareEnvelopedData: Uint8Array): Uint8Array | undefined {
+  try {
+    const env = readEnvelope(contentInfo(CMS_OID.envelopedData, bareEnvelopedData));
+    return env.kemRecipients.length === 1 ? env.kemRecipients[0].kemct : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -329,7 +344,9 @@ export function openEnvelope(der: Uint8Array, holder: KemKeyHolder, opts: OpenOp
   if (!step(OPEN_STEP.kekLength, wrapLength === r.kekLength, wrapLength
     ? `kekLength ${r.kekLength}; the wrap algorithm takes ${wrapLength}-byte keys (RFC 9936 section 2.2.1: implementations MUST confirm it)`
     : `${r.wrapOid} is not AES key wrap with a 128- or 256-bit key`)) return { steps };
-  const sharedSecret = holder.set.impl.decapsulate(r.kemct, Uint8Array.from(holder.secretKey));
+  if (!holder.decapsulate && !holder.secretKey) throw new Error("the recipient holds neither its decapsulation key nor a way to decapsulate");
+  const decaps = holder.decapsulate ?? ((ct: Uint8Array) => holder.set.impl.decapsulate(ct, Uint8Array.from(holder.secretKey!)));
+  const sharedSecret = decaps(r.kemct);
   const kek = deriveKek(sharedSecret, cmsOriForKemOtherInfo(r.wrapOid, r.kekLength, r.ukm), r.kekLength);
   let cek: Uint8Array;
   try {

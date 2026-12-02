@@ -7,21 +7,24 @@ key instead in a model of a PKCS#11 3.2 token, and this tool runs the same reque
 return value for every request, and certificates signed inside Kryoptic that pass /ca's checks (VERIFICATION_CHECKLIST
 row 4.4h.41). It is the only first-party code that speaks PKCS#11, with that model and that test.
 
-Standard library only: ctypes calls the module's C functions, in the order of `struct CK_FUNCTION_LIST` read from the
-PKCS#11 3.2 header passed with --header (the module's own, in the public domain), so no table of offsets is copied
-here. The token is a fresh one in a temporary directory, made with C_InitToken; nothing outlives the run.
+Standard library only: ctypes calls the module's C functions through the version 3.2 function list C_GetInterface
+gives, in the order of `struct CK_FUNCTION_LIST_3_2` read from the PKCS#11 3.2 header passed with --header (the
+module's own, in the public domain), so no table of offsets is copied here. The token is a fresh one in a temporary
+directory, made with C_InitToken; nothing outlives the run.
 
 One JSON request per line on stdin, one JSON answer per line on stdout. Every answer has "rv", the PKCS#11 return
 value by name; requests:
 
   {"op": "init", "so_pin": "...", "pin": "...", "label": "..."}   a new token, the user logged in
-  {"op": "generate", "id": "issuing", "set": "ML-DSA-65", "sign": true}
+  {"op": "generate", "id": "issuing", "set": "ML-DSA-65", "sign": true}    (or "set": "ML-KEM-768", "decapsulate": true)
                        a key pair, the private key sensitive, not extractable, CKM_ML_DSA its one allowed
                        mechanism; answers both handles, "public" (CKA_VALUE, hex) and the private key's attributes
   {"op": "find", "id": "issuing", "class": "private"}             answers the handle C_FindObjects gives now
   {"op": "sign", "handle": 2, "mechanism": "CKM_ML_DSA", "data": "<hex>"}
   {"op": "get", "handle": 2, "attribute": "CKA_VALUE"}
   {"op": "set", "handle": 2, "attribute": "CKA_EXTRACTABLE", "value": true}
+  {"op": "encapsulate", "handle": 1}                               C_EncapsulateKey: the ciphertext, the secret's handle
+  {"op": "decapsulate", "handle": 2, "ciphertext": "<hex>"}        C_DecapsulateKey: the shared secret's handle
   {"op": "logout"} / {"op": "login", "pin": "..."} / {"op": "finalize"}
 """
 from __future__ import annotations
@@ -48,12 +51,21 @@ CONST = {
     "CKM_ML_DSA_KEY_PAIR_GEN": 0x1C, "CKM_ML_DSA": 0x1D, "CKM_HASH_ML_DSA_SHA512": 0x26,
     "CKP_ML_DSA_44": 0x1, "CKP_ML_DSA_65": 0x2, "CKP_ML_DSA_87": 0x3,
     "CKU_SO": 0x0, "CKU_USER": 0x1, "CKF_RW_SESSION": 0x2, "CKF_SERIAL_SESSION": 0x4,
+    "CKA_ENCAPSULATE": 0x633, "CKA_DECAPSULATE": 0x634, "CKA_VALUE_LEN": 0x161, "CKO_SECRET_KEY": 0x4,
+    "CKK_GENERIC_SECRET": 0x10, "CKK_ML_KEM": 0x49, "CKM_ML_KEM_KEY_PAIR_GEN": 0xF, "CKM_ML_KEM": 0x17,
+    "CKP_ML_KEM_512": 0x1, "CKP_ML_KEM_768": 0x2, "CKP_ML_KEM_1024": 0x3,
 }
 BOOLEANS = {"CKA_TOKEN", "CKA_PRIVATE", "CKA_SENSITIVE", "CKA_SIGN", "CKA_VERIFY", "CKA_EXTRACTABLE", "CKA_LOCAL",
-            "CKA_NEVER_EXTRACTABLE", "CKA_ALWAYS_SENSITIVE"}
-PARAMETER_SETS = {"ML-DSA-44": "CKP_ML_DSA_44", "ML-DSA-65": "CKP_ML_DSA_65", "ML-DSA-87": "CKP_ML_DSA_87"}
+            "CKA_NEVER_EXTRACTABLE", "CKA_ALWAYS_SENSITIVE", "CKA_ENCAPSULATE", "CKA_DECAPSULATE"}
+PARAMETER_SETS = {"ML-DSA-44": "CKP_ML_DSA_44", "ML-DSA-65": "CKP_ML_DSA_65", "ML-DSA-87": "CKP_ML_DSA_87",
+                  "ML-KEM-512": "CKP_ML_KEM_512", "ML-KEM-768": "CKP_ML_KEM_768", "ML-KEM-1024": "CKP_ML_KEM_1024"}
 REPORTED = ["CKA_SENSITIVE", "CKA_EXTRACTABLE", "CKA_ALWAYS_SENSITIVE", "CKA_NEVER_EXTRACTABLE", "CKA_LOCAL",
             "CKA_SIGN", "CKA_PRIVATE", "CKA_TOKEN"]
+REPORTED_KEM = [a if a != "CKA_SIGN" else "CKA_DECAPSULATE" for a in REPORTED]
+# The shared secret C_EncapsulateKey and C_DecapsulateKey make: a generic secret the application may read (section
+# 6.68.5: the mechanism gives CKA_VALUE, the template the rest), as /ca's CMP then derives its key-encryption key.
+SECRET = [("CKA_CLASS", "CKO_SECRET_KEY"), ("CKA_KEY_TYPE", "CKK_GENERIC_SECRET"), ("CKA_TOKEN", False),
+          ("CKA_EXTRACTABLE", True), ("CKA_SENSITIVE", False)]
 
 
 class Attribute(ctypes.Structure):
@@ -66,6 +78,10 @@ class Mechanism(ctypes.Structure):
 
 class Version(ctypes.Structure):
     _fields_ = [("major", c_ubyte), ("minor", c_ubyte)]
+
+
+class Interface(ctypes.Structure):
+    _fields_ = [("pInterfaceName", ctypes.c_char_p), ("pFunctionList", c_void_p), ("flags", CK_ULONG)]
 
 
 ULONG_P, BYTES, ATTRS, MECH = POINTER(CK_ULONG), POINTER(c_ubyte), POINTER(Attribute), POINTER(Mechanism)
@@ -84,15 +100,17 @@ SIGNATURES = {
     "C_SignInit": [CK_ULONG, MECH, CK_ULONG], "C_Sign": [CK_ULONG, BYTES, CK_ULONG, BYTES, ULONG_P],
     "C_FindObjectsInit": [CK_ULONG, ATTRS, CK_ULONG], "C_FindObjects": [CK_ULONG, ULONG_P, CK_ULONG, ULONG_P],
     "C_FindObjectsFinal": [CK_ULONG],
+    "C_EncapsulateKey": [CK_ULONG, MECH, CK_ULONG, ATTRS, CK_ULONG, BYTES, ULONG_P, ULONG_P],
+    "C_DecapsulateKey": [CK_ULONG, MECH, CK_ULONG, ATTRS, CK_ULONG, BYTES, CK_ULONG, ULONG_P],
 }
 
 
 def read_header(path: str) -> tuple[list[str], dict[str, int]]:
-    """The member names of `struct CK_FUNCTION_LIST`, in order, and the header's CKR_ names and values."""
+    """The member names of `struct CK_FUNCTION_LIST_3_2`, in order, and the header's CKR_ names and values."""
     text = open(path, encoding="utf-8").read()
-    body = re.search(r"struct CK_FUNCTION_LIST \{(.*?)\};", text, re.S)
+    body = re.search(r"struct CK_FUNCTION_LIST_3_2 \{(.*?)\};", text, re.S)
     if not body:
-        raise SystemExit(f"{path}: no struct CK_FUNCTION_LIST")
+        raise SystemExit(f"{path}: no struct CK_FUNCTION_LIST_3_2")
     names = re.findall(r"CK_(C_\w+)\s+(C_\w+);", body.group(1))
     if not names or any(a != b for a, b in names):
         raise SystemExit(f"{path}: the function list is not CK_C_x C_x; members")
@@ -117,12 +135,16 @@ class Token:
         class FunctionList(ctypes.Structure):
             _fields_ = [("version", Version)] + [(n, c_void_p) for n in names]
 
-        get_list = lib.C_GetFunctionList
-        get_list.restype = CK_ULONG
-        get_list.argtypes = [POINTER(POINTER(FunctionList))]
-        table = POINTER(FunctionList)()
-        self.check("C_GetFunctionList", get_list(byref(table)))
-        self.table = table.contents
+        # C_GetInterface (section 5.4.6) for the "PKCS 11" interface at version 3.2, whose function list has
+        # C_EncapsulateKey and C_DecapsulateKey (section 5.18.8 and 5.18.9) after the 2.40 and 3.0 functions.
+        get_interface = lib.C_GetInterface
+        get_interface.restype = CK_ULONG
+        get_interface.argtypes = [ctypes.c_char_p, POINTER(Version), POINTER(POINTER(Interface)), CK_ULONG]
+        found = POINTER(Interface)()
+        self.check("C_GetInterface", get_interface(b"PKCS 11", byref(Version(3, 2)), byref(found), 0))
+        self.table = ctypes.cast(found.contents.pFunctionList, POINTER(FunctionList)).contents
+        if (self.table.version.major, self.table.version.minor) != (3, 2):
+            raise RuntimeError(f"C_GetInterface gave a version {self.table.version.major}.{self.table.version.minor} list")
         self.session = CK_ULONG(0)
         self.slot = CK_ULONG(0)
 
@@ -166,6 +188,8 @@ class Token:
         keep = []
         arr = (Attribute * len(pairs))()
         for i, (name, value) in enumerate(pairs):
+            if isinstance(value, str) and value in CONST:
+                value = CONST[value]
             if isinstance(value, bool):
                 buf = (c_ubyte * 1)(1 if value else 0)
             elif isinstance(value, int):
@@ -181,13 +205,16 @@ class Token:
             arr[i].ulValueLen = ctypes.sizeof(buf)
         return arr, keep
 
-    def generate(self, key_id: str, parameter_set: str, sign: bool) -> dict:
-        pub, keep1 = self.template([("CKA_TOKEN", True), ("CKA_VERIFY", True), ("CKA_ID", key_id.encode()),
-                                    ("CKA_LABEL", key_id), ("CKA_PARAMETER_SET", CONST[PARAMETER_SETS[parameter_set]])])
+    def generate(self, key_id: str, parameter_set: str, sign: bool, decapsulate: bool = True) -> dict:
+        kem = parameter_set.startswith("ML-KEM")
+        use, allowed = ("CKA_DECAPSULATE", "CKM_ML_KEM") if kem else ("CKA_SIGN", "CKM_ML_DSA")
+        pub, keep1 = self.template([("CKA_TOKEN", True), ("CKA_ENCAPSULATE" if kem else "CKA_VERIFY", True),
+                                    ("CKA_ID", key_id.encode()), ("CKA_LABEL", key_id),
+                                    ("CKA_PARAMETER_SET", CONST[PARAMETER_SETS[parameter_set]])])
         priv, keep2 = self.template([("CKA_TOKEN", True), ("CKA_PRIVATE", True), ("CKA_SENSITIVE", True),
-                                     ("CKA_EXTRACTABLE", False), ("CKA_SIGN", sign), ("CKA_ID", key_id.encode()),
-                                     ("CKA_LABEL", key_id), ("CKA_ALLOWED_MECHANISMS", [CONST["CKM_ML_DSA"]])])
-        mech = Mechanism(CONST["CKM_ML_DSA_KEY_PAIR_GEN"], None, 0)
+                                     ("CKA_EXTRACTABLE", False), (use, decapsulate if kem else sign), ("CKA_ID", key_id.encode()),
+                                     ("CKA_LABEL", key_id), ("CKA_ALLOWED_MECHANISMS", [CONST[allowed]])])
+        mech = Mechanism(CONST["CKM_ML_KEM_KEY_PAIR_GEN" if kem else "CKM_ML_DSA_KEY_PAIR_GEN"], None, 0)
         hpub, hpriv = CK_ULONG(0), CK_ULONG(0)
         rv = self.call("C_GenerateKeyPair", self.session, byref(mech), pub, CK_ULONG(len(pub)), priv,
                        CK_ULONG(len(priv)), byref(hpub), byref(hpriv))
@@ -195,7 +222,7 @@ class Token:
         if rv:
             return {"rv": self.name(rv)}
         value = self.attribute(hpub.value, "CKA_VALUE")
-        attrs = {a: self.attribute(hpriv.value, a) for a in REPORTED}
+        attrs = {a: self.attribute(hpriv.value, a) for a in (REPORTED_KEM if kem else REPORTED)}
         return {"rv": "CKR_OK", "public_handle": hpub.value, "private_handle": hpriv.value, "public": value["value"],
                 "attributes": {a: v.get("value", v["rv"]) for a, v in attrs.items()}}
 
@@ -239,6 +266,34 @@ class Token:
         rv = self.call("C_Sign", self.session, msg, CK_ULONG(len(data)), out, byref(size))
         return {"rv": self.name(rv), **({"signature": bytes(out)[: size.value].hex()} if rv == 0 else {})}
 
+    def encapsulate(self, handle: int) -> dict:
+        """C_EncapsulateKey with CKM_ML_KEM (section 5.18.8): the ciphertext, and the handle of the shared secret."""
+        mech = Mechanism(CONST["CKM_ML_KEM"], None, 0)
+        arr, keep = self.template(SECRET)
+        size, key = CK_ULONG(0), CK_ULONG(0)
+        rv = self.call("C_EncapsulateKey", self.session, byref(mech), CK_ULONG(handle), arr, CK_ULONG(len(SECRET)), None,
+                       byref(size), byref(key))
+        if rv:
+            return {"rv": self.name(rv)}
+        out = (c_ubyte * size.value)()
+        rv = self.call("C_EncapsulateKey", self.session, byref(mech), CK_ULONG(handle), arr, CK_ULONG(len(SECRET)), out,
+                       byref(size), byref(key))
+        del keep
+        if rv:
+            return {"rv": self.name(rv)}
+        return {"rv": "CKR_OK", "ciphertext": bytes(out)[: size.value].hex(), "handle": key.value}
+
+    def decapsulate(self, handle: int, ciphertext: bytes) -> dict:
+        """C_DecapsulateKey with CKM_ML_KEM (section 5.18.9): the handle of the shared secret."""
+        mech = Mechanism(CONST["CKM_ML_KEM"], None, 0)
+        arr, keep = self.template(SECRET)
+        ct = (c_ubyte * len(ciphertext)).from_buffer_copy(ciphertext) if ciphertext else (c_ubyte * 1)()
+        key = CK_ULONG(0)
+        rv = self.call("C_DecapsulateKey", self.session, byref(mech), CK_ULONG(handle), arr, CK_ULONG(len(SECRET)), ct,
+                       CK_ULONG(len(ciphertext)), byref(key))
+        del keep
+        return {"rv": self.name(rv), **({"handle": key.value} if rv == 0 else {})}
+
     def set_attribute(self, handle: int, name: str, value: object) -> dict:
         arr, keep = self.template([(name, value)])
         rv = self.call("C_SetAttributeValue", self.session, CK_ULONG(handle), arr, CK_ULONG(1))
@@ -250,7 +305,11 @@ class Token:
         if op == "init":
             return self.init(req["so_pin"], req["pin"], req.get("label", "lab issuing CA"))
         if op == "generate":
-            return self.generate(req["id"], req["set"], req.get("sign", True))
+            return self.generate(req["id"], req["set"], req.get("sign", True), req.get("decapsulate", True))
+        if op == "encapsulate":
+            return self.encapsulate(req["handle"])
+        if op == "decapsulate":
+            return self.decapsulate(req["handle"], bytes.fromhex(req["ciphertext"]))
         if op == "find":
             return self.find(req["id"], req["class"])
         if op == "sign":

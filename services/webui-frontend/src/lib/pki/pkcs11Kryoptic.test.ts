@@ -11,6 +11,10 @@
  * has logged in again, C_FindObjects giving that same handle. Its signatures verify outside it, its private key
  * reports what the model's does, and /ca's hierarchy whose issuing CA signs through it passes every check /ca makes.
  *
+ * The same for ML-KEM (checklist row 4.4h.45): Kryoptic answers the 13 ML-KEM steps as the text does, the shared secret it
+ * encapsulates is the one it decapsulates, and an end entity whose ML-KEM-768 key is in Kryoptic gets its certificate
+ * from /ca's issuing CA by CMP's indirect method, Kryoptic decapsulating the envelope's ciphertext.
+ *
  * Runs only with LAB_PKCS11_MODULE (libkryoptic_pkcs11.so) and LAB_PKCS11_HEADER (the pkcs11.h it was built with) set.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -18,11 +22,16 @@ import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { hex } from "./der";
-import { checkPath } from "./hierarchy";
+import { checkPath, makeMlDsaHierarchy } from "./hierarchy";
 import { ML_DSA, verifyMlDsa } from "./mldsaKeys";
 import { Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName, type ObjectClass } from "./pkcs11Model";
-import { hierarchyWithTokenCa, ModelDriver, runTokenScript, SIGNED_MESSAGE, TOKEN_STEPS, type StepId, type TokenDriver } from "./pkcs11Script";
+import {
+  cmpWithTokenKey, hierarchyWithTokenCa, KEM_STEPS, ModelDriver, runKemScript, runTokenScript, SIGNED_MESSAGE, TOKEN_STEPS, type StepId,
+  type TokenDriver,
+} from "./pkcs11Script";
+import { equalBytes } from "./der";
 import type { SetName } from "./build";
+import type { MlKemSetName } from "./mlkemKeys";
 
 const MODULE = process.env.LAB_PKCS11_MODULE ?? "";
 const HEADER = process.env.LAB_PKCS11_HEADER ?? "";
@@ -63,8 +72,8 @@ class KryopticDriver implements TokenDriver {
   async init(soPin: string, pin: string, label: string) {
     return (await this.ask({ op: "init", so_pin: soPin, pin, label })).rv as string;
   }
-  async generate(set: SetName, id: string, sign: boolean) {
-    const a = await this.ask({ op: "generate", id, set, sign });
+  async generate(set: SetName | MlKemSetName, id: string, use: boolean) {
+    const a = await this.ask({ op: "generate", id, set, ...(set.startsWith("ML-KEM") ? { decapsulate: use } : { sign: use }) });
     if (a.rv !== "CKR_OK") return { rv: a.rv as string };
     return { rv: a.rv as string, publicHandle: a.public_handle as number, privateHandle: a.private_handle as number,
       publicKey: fromHex(a.public as string), kept: a.attributes as Partial<Record<AttributeName, boolean>> };
@@ -78,7 +87,17 @@ class KryopticDriver implements TokenDriver {
     return { rv: a.rv as string, ...(typeof a.signature === "string" ? { signature: fromHex(a.signature) } : {}) };
   }
   async get(handle: number, attr: AttributeName) {
-    return { rv: (await this.ask({ op: "get", handle, attribute: attr })).rv as string };
+    const a = await this.ask({ op: "get", handle, attribute: attr });
+    const v = a.value;
+    return { rv: a.rv as string, ...(typeof v === "string" ? { value: fromHex(v) } : typeof v === "boolean" ? { value: v } : {}) };
+  }
+  async encapsulate(handle: number) {
+    const a = await this.ask({ op: "encapsulate", handle });
+    return { rv: a.rv as string, ...(typeof a.ciphertext === "string" ? { ciphertext: fromHex(a.ciphertext), handle: a.handle as number } : {}) };
+  }
+  async decapsulate(handle: number, ciphertext: Uint8Array) {
+    const a = await this.ask({ op: "decapsulate", handle, ciphertext: hex(ciphertext) });
+    return { rv: a.rv as string, ...(typeof a.handle === "number" ? { handle: a.handle } : {}) };
   }
   async set(handle: number, attr: AttributeName, value: AttributeValue) {
     return (await this.ask({ op: "set", handle, attribute: attr, value })).rv as string;
@@ -127,6 +146,37 @@ describe.skipIf(!MODULE || !HEADER)("Kryoptic 1.5.5 and /ca's model of a PKCS#11
       expect(checkPath(h, at).flatMap((r) => [...r.request, ...r.checks].filter((c) => !c.ok).map((c) => `${r.tier}: ${c.name}: ${c.detail}`))).toEqual([]);
       expect(h.tiers[2].cert!.spkiOid).toBe(ML_DSA_65.oid);
       expect(h.crl).toBeDefined();
+    } finally {
+      kryoptic.close();
+    }
+  }, 120_000);
+
+  it("answer each ML-KEM step alike, as PKCS#11 3.2's text does; Kryoptic's two shared secrets are one", async () => {
+    const kryoptic = new KryopticDriver();
+    try {
+      const k = await runKemScript(kryoptic);
+      const m = await runKemScript(new ModelDriver(new Pkcs11Token(seeded("kem model"))));
+      expect(k.results.map((r) => [r.id, r.rv])).toEqual(KEM_STEPS.map((s) => [s.id, s.expect]));
+      expect(m.results).toEqual(k.results);
+      expect(k.ciphertext).toHaveLength(1088);
+      expect(k.encapsulated).toHaveLength(32);
+      expect(equalBytes(k.encapsulated!, k.decapsulated!)).toBe(true);
+      expect(equalBytes(k.changed!, k.encapsulated!)).toBe(false);
+      expect(k.newKey).toEqual(m.newKey);
+      expect(k.kept).toEqual(m.kept);
+    } finally {
+      kryoptic.close();
+    }
+  }, 120_000);
+
+  it("an end entity whose ML-KEM-768 key is in Kryoptic gets its certificate by CMP's indirect method, every check passing", async () => {
+    const kryoptic = new KryopticDriver();
+    try {
+      const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], new Date(), seeded("cmp hierarchy"));
+      const run = await cmpWithTokenKey(kryoptic, h, "ML-KEM-768", seeded("cmp"), new Date(h.madeAt.getTime() + 60_000));
+      expect(run.stop).toBeUndefined();
+      expect(run.checks.filter((c) => !c.ok).map((c) => `${c.by} ${c.on}: ${c.name}: ${c.detail}`)).toEqual([]);
+      expect(run.published).toBe(true);
     } finally {
       kryoptic.close();
     }
