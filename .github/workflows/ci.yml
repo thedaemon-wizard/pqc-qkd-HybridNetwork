@@ -825,14 +825,16 @@ jobs:
       # /ca's model of a PKCS#11 3.2 token and Kryoptic answer the same steps alike, but for two pinned differences from
       # PKCS#11 3.2's text, both about a private key's handle after C_Logout; Kryoptic's signatures verify outside it;
       # and /ca's hierarchy whose issuing CA signs its request, the end entity's certificate and the CRL inside Kryoptic
-      # passes every check (tools/enterprise-pki/pkcs11_token.py calls Kryoptic's C functions).
+      # passes every check. The 13 ML-KEM steps get the text's answers, and an end entity whose ML-KEM-768 key is in
+      # Kryoptic gets its certificate by CMP's indirect method, Kryoptic decapsulating the envelope (row 4.4h.45).
+      # tools/enterprise-pki/pkcs11_token.py calls Kryoptic's C functions through its version 3.2 function list.
       - name: Kryoptic holds /ca's model of a PKCS#11 token to the same steps
         working-directory: services/webui-frontend
         run: |
           rc=0
           NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-4.1.1/lib" LAB_PKCS11_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" LAB_PKCS11_HEADER="$GITHUB_WORKSPACE/submodules/kryoptic/src/pkcs11/headers/3.2/pkcs11.h" npx vitest run src/lib/pki/pkcs11Kryoptic.test.ts > "$RUNNER_TEMP/kryoptic.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/kryoptic.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
 
       # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
       # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA

@@ -228,7 +228,8 @@ describe("the issuing CA's key in a PKCS#11 token", () => {
     expect(text).toContain("The token is a model in this tab, not a device, and its keys are kept nowhere");
     expect(text).toContain("PKCS#11 3.2 (OASIS Standard, 3 June 2026)");
     const script = read("../lib/pki/pkcs11Script.ts");
-    const breaks = [...script.slice(script.indexOf("export const TOKEN_BREAKS")).matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", expect:/g)];
+    const list = script.slice(script.indexOf("export const TOKEN_BREAKS"));
+    const breaks = [...list.slice(0, list.indexOf("] as const;")).matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", expect:/g)];
     expect(breaks).toHaveLength(6);
     for (const m of breaks) expect(text).toContain(m[2]);
     for (const l of ["Make the token and the hierarchy again", "Put the token back"]) expect(text).toContain(l);

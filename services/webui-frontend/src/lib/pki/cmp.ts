@@ -37,7 +37,8 @@ import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ALGORITHM_BY_OID, issue, keyIdentifier, KU, type Party } from "./build";
 import {
-  bareEnvelopedData, CEK_BYTES, encodeKemRecipientInfo, kemRecipientInfo, MANDATORY_WRAP, openBareEnvelopedData, type OpenStep,
+  bareEnvelopedData, CEK_BYTES, encodeKemRecipientInfo, kemCiphertextOf, kemRecipientInfo, MANDATORY_WRAP, openBareEnvelopedData,
+  type KemKeyHolder, type OpenStep,
 } from "./cms";
 import {
   bitString, context, decode, equalBytes, expect, integer, octetString, oid, readBitStringBytes, readInteger, readOid, seq, TAG, tlv,
@@ -401,14 +402,14 @@ function caReadsCr(l: Ledger, cr: ReadMessage, ee: { der: Uint8Array; cert: Cert
  * issuing CA's key and its key the one asked for, stopping after the first of these three groups with a failure.
  * `certificate` is there once it opened; `cert` only when every check passed.
  */
-function eeReadsCp(l: Ledger, cp: ReadMessage, ca: Certificate, key: { set: MlKemSet; secretKey: Uint8Array; publicKey: Uint8Array },
+function eeReadsCp(l: Ledger, cp: ReadMessage, ca: Certificate, key: Omit<KemKeyHolder, "keyId"> & { publicKey: Uint8Array },
   transactionID: Uint8Array, nonce: Uint8Array, at: Date): { opened: OpenStep[]; certificate?: Uint8Array; cert?: Certificate } {
   received(l, "end entity", cp, "cp", ca, transactionID, nonce);
   const rep = readCp(cp.body);
   note(l, "end entity", "cp", CMP_CHECK.accepted, rep.status === ACCEPTED && !!rep.envelopedData, `status ${rep.status}`);
   if (stops(l, "end entity", "cp")) return { opened: [] };
-  const opened = openBareEnvelopedData(rep.envelopedData!, { set: key.set, secretKey: key.secretKey, keyId: keyIdentifier(key.publicKey) },
-    { ignoreRid: true });
+  const opened = openBareEnvelopedData(rep.envelopedData!, { set: key.set, secretKey: key.secretKey, decapsulate: key.decapsulate,
+    keyId: keyIdentifier(key.publicKey) }, { ignoreRid: true });
   for (const s of opened.steps) note(l, "end entity", "cp", s.name, s.ok, s.detail);
   if (stops(l, "end entity", "cp")) return { opened: opened.steps };
   const certificate = opened.content!;
@@ -497,7 +498,17 @@ export async function caAnswersCr(h: Hierarchy, set: MlKemSet, der: Uint8Array, 
  * check is recorded with who made it and on which message; the exchange stops where a
  * check fails, as a party that cannot go on would.
  */
-export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) => Uint8Array, at: Date, tamper?: CmpTamperId): Promise<CmpRun> {
+/**
+ * An end entity's ML-KEM key held outside the tab's memory, in a token: its encapsulation key, which goes into the
+ * request, and ML-KEM.Decaps done there, which gives the end entity the shared secret for the certificate's envelope.
+ */
+export interface ExternalKemKey {
+  publicKey: Uint8Array;
+  decapsulate: (kemct: Uint8Array) => Uint8Array | Promise<Uint8Array>;
+}
+
+export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) => Uint8Array, at: Date, tamper?: CmpTamperId,
+  opts: { kemKey?: ExternalKemKey } = {}): Promise<CmpRun> {
   const ee = h.tiers[3];
   const ca = h.tiers[2];
   if (!ee.cert || !ee.der || !ca.cert || !ca.der) throw new Error("CMP needs the end entity's and the issuing CA's certificates");
@@ -505,7 +516,7 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   const run: CmpRun = { set, messages: [], checks: [], opened: [], published: false, keySeed, ...(tamper ? { tamper } : {}) };
 
   // --- cr: the end entity's request
-  const keys = set.impl.keygen(keySeed);
+  const keys: { publicKey: Uint8Array; secretKey?: Uint8Array } = opts.kemKey ? { publicKey: opts.kemKey.publicKey } : set.impl.keygen(keySeed);
   const spki = mlKemSpki(set, keys.publicKey);
   const transactionID = random(16);
   const crNonce = random(16);
@@ -551,8 +562,27 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
 
   // --- the end entity reads cp and opens the certificate
   const cpRead = readPkiMessage(cp);
-  const secretKey = tamper === "other-key" ? set.impl.keygen(random(64)).secretKey : keys.secretKey;
-  const got = eeReadsCp(run, cpRead, ca.cert, { set, secretKey, publicKey: keys.publicKey }, transactionID, crNonce, at);
+  let holder: Omit<KemKeyHolder, "keyId"> & { publicKey: Uint8Array };
+  if (tamper === "other-key") {
+    holder = { set, secretKey: set.impl.keygen(random(64)).secretKey, publicKey: keys.publicKey };
+  } else if (opts.kemKey) {
+    // The token decapsulates before the end entity reads cp, since it may answer later; the envelope's steps then
+    // take the shared secret it gave.
+    let kemct: Uint8Array | undefined;
+    try {
+      kemct = kemCiphertextOf(readCp(cpRead.body).envelopedData ?? new Uint8Array(0));
+    } catch {
+      kemct = undefined;
+    }
+    const shared = kemct ? await opts.kemKey.decapsulate(kemct) : undefined;
+    holder = { set, publicKey: keys.publicKey, decapsulate: () => {
+      if (!shared) throw new Error("the token was given no ciphertext to decapsulate");
+      return shared;
+    } };
+  } else {
+    holder = { set, secretKey: keys.secretKey, publicKey: keys.publicKey };
+  }
+  const got = eeReadsCp(run, cpRead, ca.cert, holder, transactionID, crNonce, at);
   run.opened = got.opened;
   if (got.certificate) run.certificate = got.certificate;
   if (run.stop) return run;
