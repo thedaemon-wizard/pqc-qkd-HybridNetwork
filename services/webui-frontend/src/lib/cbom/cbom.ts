@@ -1,7 +1,8 @@
 /**
- * CycloneDX 1.7 CBOMs of what /pki and /tls make in this tab: the algorithms, the
- * two certificates and their public keys, and for /tls the TLS 1.3 handshake as a
- * protocol, each a component of type "cryptographic-asset" with its
+ * CycloneDX 1.7 CBOMs of what /pki, /tls and /ca make in this tab: the algorithms, the
+ * certificates and their public keys, for /tls the TLS 1.3 handshake as a protocol,
+ * and for /ca the hierarchy's four certificates with the CMP and ACME exchanges it
+ * finished as protocols, each a component of type "cryptographic-asset" with its
  * cryptoProperties; and the libraries that implement each algorithm here, as the
  * `provides` of their dependency entries.
  *
@@ -35,26 +36,34 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { authorityKeyId, subjectKeyId, type Chain, type LabAlg } from "../pki/build";
 import { type CompositeAlg, type EcCurve, type Trad } from "../pki/composite";
-import { bitString, hex, seq } from "../pki/der";
+import { bitString, equalBytes, hex, seq } from "../pki/der";
 import { type MlDsaSet } from "../pki/mldsaKeys";
 import { ID_EDWARDS, OID, TRAD_OID } from "../pki/oids";
 import { CURVE_HASH } from "../pki/traditional";
-import { basicConstraints, commonName, keyUsage, rfc4514Name, type Certificate } from "../pki/x509";
+import { basicConstraints, commonName, keyUsage, readCertificate, rfc4514Name, type Certificate } from "../pki/x509";
 import type { HandshakeResult } from "../tls/handshake";
+import type { AcmeRun } from "../pki/acme";
+import { certHashFor, type CmpRun } from "../pki/cmp";
+import { MANDATORY_WRAP } from "../pki/cms";
+import type { Hierarchy } from "../pki/hierarchy";
+import { ES256, type AccountAlg } from "../pki/jose";
+import { ML_DSA } from "../pki/mldsaKeys";
+import type { MlKemSetName } from "../pki/mlkemKeys";
+import { CMS_OID } from "../pki/oids";
 
 export const SPEC_VERSION = "1.7";
 export const SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json";
 /** The media type CycloneDX registered for its JSON format. */
 export const MEDIA_TYPE = "application/vnd.cyclonedx+json";
 
-type Primitive = "signature" | "hash" | "xof" | "kdf" | "mac" | "kem" | "key-agree" | "ae" | "combiner";
+type Primitive = "signature" | "hash" | "xof" | "kdf" | "mac" | "kem" | "key-agree" | "ae" | "combiner" | "key-wrap" | "block-cipher";
 /** CycloneDX's cryptoFunctions, in the order its schema lists them. */
 const FUNCTIONS = ["generate", "keygen", "encrypt", "decrypt", "digest", "tag", "keyderive", "sign", "verify",
   "encapsulate", "decapsulate"] as const;
 type Fn = (typeof FUNCTIONS)[number];
 
 /** Who performs an algorithm in this tab. */
-type Provider = "@noble/post-quantum" | "@noble/curves" | "@noble/hashes" | "web-crypto" | "page";
+type Provider = "@noble/post-quantum" | "@noble/curves" | "@noble/hashes" | "@noble/ciphers" | "web-crypto" | "page";
 
 interface Alg {
   name: string;
@@ -62,8 +71,8 @@ interface Alg {
   family?: string;
   parameterSetIdentifier?: string;
   ellipticCurve?: string;
-  mode?: "gcm";
-  padding?: "pkcs1v15";
+  mode?: "gcm" | "cbc";
+  padding?: "pkcs1v15" | "pkcs7";
   oid?: string;
   nistQuantumSecurityLevel?: number;
   description?: string;
@@ -115,9 +124,10 @@ export interface CdxComponent {
       relatedCryptographicAssets: CdxRelated[];
     };
     protocolProperties?: {
-      type: "tls";
-      version: "1.3";
-      cipherSuites: { name: string; algorithms: string[]; identifiers: string[]; tlsGroups: string[]; tlsSignatureSchemes: string[] }[];
+      /** "tls" for /tls; "other" for CMP and ACME, which CycloneDX 1.7's list of protocols does not name. */
+      type: "tls" | "other";
+      version?: string;
+      cipherSuites?: { name: string; algorithms: string[]; identifiers: string[]; tlsGroups: string[]; tlsSignatureSchemes: string[] }[];
       relatedCryptographicAssets: CdxRelated[];
     };
     oid?: string;
@@ -234,6 +244,10 @@ const X25519MLKEM768: Alg = { name: "X25519MLKEM768", primitive: "combiner",
 /** id-alg-ml-kem-1024 (FIPS 203; RFC 9935 section 3). FIPS 203 section 8: security category 5. */
 const ML_KEM_1024: Alg = { name: "ML-KEM-1024", primitive: "kem", family: "ML-KEM", parameterSetIdentifier: "1024",
   oid: "2.16.840.1.101.3.4.4.3", nistQuantumSecurityLevel: 5, description: "FIPS 203", by: ["@noble/post-quantum"] };
+/** id-alg-ml-kem-512 (FIPS 203; RFC 9935 section 3). FIPS 203 section 8: security category 1. */
+const ML_KEM_512: Alg = { name: "ML-KEM-512", primitive: "kem", family: "ML-KEM", parameterSetIdentifier: "512",
+  oid: "2.16.840.1.101.3.4.4.1", nistQuantumSecurityLevel: 1, description: "FIPS 203", by: ["@noble/post-quantum"] };
+const ML_KEM: Record<MlKemSetName, Alg> = { "ML-KEM-512": ML_KEM_512, "ML-KEM-768": ML_KEM_768, "ML-KEM-1024": ML_KEM_1024 };
 /** id-ecDH (RFC 5480 section 2.1.2) on a NIST curve, ephemeral in TLS 1.3; the registry's ECDH variant "ECDH[E][-{ellipticCurve}]". */
 const ecdhe = (c: "P-256" | "P-384"): Alg => ({ name: `ECDHE-${c}`, primitive: "key-agree", family: "ECDH", ellipticCurve: CURVE[c].enum,
   oid: "1.3.132.1.12", nistQuantumSecurityLevel: 0,
@@ -261,6 +275,23 @@ const AES_128_GCM: Alg = { name: "AES-128-GCM", primitive: "ae", family: "AES", 
   description: "Named by the cipher suite. Its keys and IVs are derived here (RFC 9846 section 7.3), but the record layer that "
     + "would use them is left out, so it encrypts nothing in this tab", by: [] };
 
+/** HKDF with SHA-256 as a KEMRecipientInfo uses it (RFC 9629 section 5): the empty salt of RFC 9936 section 2.2.1. */
+const HKDF_SHA256_CMS: Alg = { ...HKDF_SHA256, description: "RFC 5869 with an empty salt, as RFC 9629 section 5 and RFC 9936 section 2.2.1 use it: "
+  + "the key-encryption key from the ML-KEM shared secret" };
+/** id-aes128-wrap and id-aes256-wrap (RFC 3565 section 2.3.2); the registry's key-wrap variant "AES[-(128|192|256)][-(KW|KWP)]". */
+const aesKw = (bits: 128 | 256): Alg => ({ name: `AES-${bits}-KW`, primitive: "key-wrap", family: "AES", parameterSetIdentifier: `${bits}`,
+  oid: bits === 128 ? CMS_OID.aes128Wrap : CMS_OID.aes256Wrap,
+  description: "RFC 3394 key wrap of the content-encryption key, the size RFC 9936 section 2.1 makes mandatory with the ML-KEM set",
+  by: ["@noble/ciphers"] });
+/** id-aes128-CBC and id-aes256-CBC (RFC 3565 section 4.1), padded as RFC 5652 section 6.3 asks. */
+const aesCbc = (bits: 128 | 256): Alg => ({ name: `AES-${bits}-CBC`, primitive: "block-cipher", family: "AES", parameterSetIdentifier: `${bits}`,
+  mode: "cbc", padding: "pkcs7", oid: bits === 128 ? CMS_OID.aes128Cbc : CMS_OID.aes256Cbc,
+  description: "The EnvelopedData's content encryption: the certificate the CA returns in its cp, the key the same size as the wrap's (RFC 9481)",
+  by: ["@noble/ciphers"] });
+/** The hash in certConf, by certHashFor's name (RFC 9810 section 5.3.18). */
+const CERT_HASH_ALG: Record<string, Alg> = { "SHA-256": SHA2["SHA-256"], "SHA-384": SHA2["SHA-384"], "SHA-512": SHA2["SHA-512"],
+  "SHAKE256/64": SHAKE256 };
+
 /** The IANA names (TLS SignatureScheme registry, draft-ietf-tls-mldsa) of the ML-DSA schemes. */
 const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-DSA-65": "mldsa65", "ML-DSA-87": "mldsa87" };
 
@@ -268,6 +299,7 @@ const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-D
 
 const LIBRARY_OF: Record<Exclude<Provider, "web-crypto" | "page">, string> = {
   "@noble/post-quantum": "ML-DSA and ML-KEM", "@noble/curves": "ECDSA, EdDSA and X25519", "@noble/hashes": "SHA-2, SHA-3, HMAC and HKDF",
+  "@noble/ciphers": "AES key wrap and AES-CBC",
 };
 const WEB_CRYPTO_REF = "platform/web-crypto";
 
@@ -310,10 +342,11 @@ class Inventory {
   }
 
   /** A certificate, its signature algorithm (the issuer's) and its subject's public key. */
-  certificate(which: "root" | "end-entity", cert: Certificate, signedWith: string, publicKey: string, issuer?: string): string {
+  certificate(which: string, cert: Certificate, signedWith: string, publicKey: string, issuer?: string): string {
     const ref = `certificate/${which}`;
     const ku = keyUsage(cert) ?? [];
-    const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign" };
+    const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign",
+      keyEncipherment: "Key Encipherment" };
     const critical = (oid: string) => (cert.extensions.find((e) => e.oid === oid)?.critical ? "critical, " : "");
     const bc = basicConstraints(cert);
     const ski = subjectKeyId(cert);
@@ -337,16 +370,16 @@ class Inventory {
         certificateExtensions: extensions,
         relatedCryptographicAssets: [{ type: "algorithm", ref: signedWith }, { type: "publicKey", ref: publicKey }],
       } } });
-    // The end entity rests on the root that issued it.
+    // A certificate rests on its issuer's.
     this.dependsOn.set(ref, issuer ? [issuer] : []);
     return ref;
   }
 
-  publicKey(which: "root" | "end-entity", cert: Certificate, alg: string, algName: string): string {
+  publicKey(which: string, cert: Certificate, alg: string, algName: string, label = which === "end-entity" ? "end entity" : which): string {
     const ref = `public-key/${which}`;
     const spki = seq(cert.spkiAlgorithm.raw, bitString(cert.publicKey));
     this.components.push({ type: "cryptographic-asset", "bom-ref": ref,
-      name: `${algName} public key of the ${which === "root" ? "root" : "end entity"}`,
+      name: `${algName} public key of the ${label}`,
       cryptoProperties: { assetType: "related-crypto-material", relatedCryptoMaterialProperties: {
         type: "public-key", id: hex(subjectKeyId(cert) ?? sha256(cert.publicKey).subarray(0, 20)),
         fingerprint: { alg: "SHA-256", content: hex(sha256(spki)) },
@@ -475,6 +508,99 @@ export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), ran
   return inv.bom({ type: "application", "bom-ref": "application/tls-lab", name: "TLS Lab (/tls)",
     description: `${SIMULATION} Its own code runs the TLS 1.3 handshake and puts the shares and the secret of RFC 10024's `
       + "hybrids together" }, at, random);
+}
+
+/** /ca's tiers as the CBOM names them: the reference's stem and how a public key's name says whose it is. */
+const CA_TIERS = [
+  { id: "root", label: "root" }, { id: "intermediate", label: "intermediate CA" },
+  { id: "issuing-ca", label: "issuing CA" }, { id: "end-entity", label: "end entity" },
+] as const;
+
+/** Each algorithm once, where two roles share one (an issuing CA and an end entity both ML-DSA-44, say). */
+const algorithmsOnce = (refs: string[]): CdxRelated[] => [...new Set(refs)].map((ref) => ({ type: "algorithm", ref }));
+
+/** What /ca finished besides its hierarchy: the last CMP and ACME runs, each only if it ended with a certificate. */
+export interface CaRuns {
+  cmp?: CmpRun | null;
+  acme?: { run: AcmeRun; alg: AccountAlg } | null;
+}
+
+/**
+ * The CBOM of what /ca made: its hierarchy of four tiers, whose issuing CA also signs the CRL; the CMP exchange,
+ * if the CA published the certificate it encrypted to the end entity's new ML-KEM key (RFC 9810, RFC 9629, RFC
+ * 9936); and the ACME exchange, if the client got its certificate (RFC 8555). A broken hierarchy has none, as a
+ * stopped handshake has none on /tls: it throws. A run whose certificate another issuing CA signed (the last run, made
+ * under a hierarchy since replaced) is left out. The page's token section and its Merkle tree certificate section
+ * keep their own keys and are not in it.
+ */
+export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random = browserRandom): Cbom {
+  if (h.broken || h.tiers.some((t) => !t.cert) || !h.crl) throw new Error("the hierarchy was broken, so there is no hierarchy to describe");
+  const inv = new Inventory();
+  // Each tier makes its key and signs: the root itself and the intermediate, each CA the tier below, the issuing CA
+  // its CRL and its CMP messages, each tier below the root its request, and the end entity its CMP messages too.
+  const algs = h.tiers.map((t) => inv.algorithm(labAlgorithm(t.party.alg), ["keygen", "sign", "verify"]));
+  // The key identifiers: the leftmost 160 bits of SHA-256 of the subjectPublicKey (RFC 7093 section 2, method 1).
+  inv.algorithm(SHA2["SHA-256"], ["digest"]);
+  const certs: string[] = [];
+  h.tiers.forEach((t, i) => {
+    const key = inv.publicKey(CA_TIERS[i].id, t.cert!, algs[i], t.party.alg.name, CA_TIERS[i].label);
+    certs.push(inv.certificate(CA_TIERS[i].id, t.cert!, algs[i ? i - 1 : 0], key, i ? certs[i - 1] : undefined));
+  });
+  const [, , issuingAlg, eeAlg] = algs;
+  const issuingCert = certs[2];
+  const made: string[] = [];
+  // A run belongs to this hierarchy when its certificate names this issuing CA's key: the page runs CMP and ACME again
+  // after a new hierarchy, and until they finish it still holds the last runs, made under the old one.
+  const issuingKeyId = subjectKeyId(h.tiers[2].cert!);
+  const fromThisCa = (cert: Certificate) => {
+    const aki = authorityKeyId(cert);
+    return !!aki && !!issuingKeyId && equalBytes(aki, issuingKeyId);
+  };
+
+  const cmp = runs.cmp;
+  const cmpCert = cmp && cmp.published && cmp.certificate && !cmp.stop ? readCertificate(cmp.certificate) : undefined;
+  if (cmp && cmpCert && fromThisCa(cmpCert)) {
+    const set = cmp.set.name;
+    const kem = inv.algorithm(ML_KEM[set], ["keygen", "encapsulate", "decapsulate"]);
+    const hkdf = inv.algorithm(HKDF_SHA256_CMS, ["keyderive"]);
+    const wrap = inv.algorithm(aesKw(MANDATORY_WRAP[set].kekLength === 16 ? 128 : 256), ["encrypt", "decrypt"]);
+    const content = inv.algorithm(aesCbc(set === "ML-KEM-512" ? 128 : 256), ["encrypt", "decrypt"]);
+    const hash = inv.algorithm(CERT_HASH_ALG[certHashFor(h.tiers[2].party.alg.oid).hash.name], ["digest"]);
+    const key = inv.publicKey("cmp-end-entity", cmpCert, kem, set, "end entity, by CMP");
+    const issued = inv.certificate("cmp-end-entity", cmpCert, issuingAlg, key, issuingCert);
+    inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/cmp", name: "CMP",
+      description: `RFC 9810 (cmp2021): the end entity's cr for an ${set} key, protected with its ${h.tiers[3].party.alg.name} key; the `
+        + `issuing CA's cp, protected with its ${h.tiers[2].party.alg.name} key, carrying the certificate in an EnvelopedData whose `
+        + "KEMRecipientInfo (RFC 9629) encapsulates to the new key; certConf with the certificate's hash; pkiconf",
+      cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other", version: "cmp2021",
+        relatedCryptographicAssets: [...algorithmsOnce([eeAlg, issuingAlg, kem, hkdf, wrap, content, hash]), { type: "certificate", ref: issued }],
+      } } }, [...new Set([eeAlg, issuingAlg, kem, hkdf, wrap, content, hash, issued])]);
+    made.push(`an ${set} certificate by CMP (RFC 9810), encrypted to the end entity's new key (RFC 9629, RFC 9936)`);
+  }
+
+  const acme = runs.acme;
+  const acmeCert = acme && acme.run.chain?.length && !acme.run.stop ? readCertificate(acme.run.chain[0]) : undefined;
+  if (acme && acmeCert && fromThisCa(acmeCert)) {
+    const account = acme.alg === ES256
+      ? inv.algorithm(traditional({ kind: "ecdsa", curve: "P-256" }), ["keygen", "sign", "verify"])
+      : inv.algorithm(mlDsa(Object.values(ML_DSA).find((s) => s.name === acme.alg)!), ["keygen", "sign", "verify"]);
+    const certAlg = inv.algorithm(mlDsa(ML_DSA[acmeCert.spkiOid]), ["keygen", "sign", "verify"]);
+    const key = inv.publicKey("acme-end-entity", acmeCert, certAlg, ML_DSA[acmeCert.spkiOid].name, "end entity, by ACME");
+    const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert);
+    inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/acme", name: "ACME",
+      description: `RFC 8555: requests signed as JWS (RFC 7515) with an ${acme.alg} account key`
+        + `${acme.alg === ES256 ? "" : " (an AKP key, RFC 9964)"}, http-01 with the key authorization (the token and the key's `
+        + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR; the server is a model",
+      cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
+        relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), { type: "certificate", ref: issued }],
+      } } }, [...new Set([account, certAlg, issuingAlg, issued])]);
+    made.push(`an ML-DSA-44 certificate by ACME (RFC 8555) with an ${acme.alg} account key`);
+  }
+
+  return inv.bom({ type: "application", "bom-ref": "application/ca-lab", name: "CA Lab (/ca)",
+    description: `${SIMULATION} It made a hierarchy of ${h.tiers.map((t) => t.party.alg.name).join(", ")} and the issuing CA's CRL`
+      + `${made.length ? `, and ${made.join(", and ")}` : ""}; its own code puts composite signatures together (RFC 10073) and checks `
+      + "each path. Its token section and its Merkle tree certificate section keep their own keys and are not in it" }, at, random);
 }
 
 /** The same BOM as saved: a new serial number, and the time it was saved. */

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "../components/Button";
+import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
 import TokenCaSection from "../components/TokenCaSection";
@@ -11,6 +12,7 @@ import ReplayControls from "../components/replay/ReplayControls";
 import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import { caCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -182,6 +184,9 @@ export default function CaLab() {
       .finally(() => { if (n === acmeJob.current) setAcmeWorking(false); });
   }, [h, acmeAlg, acmeTamper, acmeRuns]);
   const acmeReplaySteps = useMemo(() => (acme ? acmeSteps(acme.run, acme.alg) : []), [acme]);
+
+  // The CBOM of the hierarchy and of the CMP and ACME runs that ended with a certificate under it; a broken hierarchy has none.
+  const cbom = useMemo(() => (h.broken || !h.crl || h.tiers.some((t) => !t.cert) ? undefined : caCbom(h, { cmp, acme })), [h, cmp, acme]);
   const acmeReplay = useReplay(acmeReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
@@ -574,6 +579,9 @@ export default function CaLab() {
         </div>
       </Panel>
 
+      <CbomPanel what="the hierarchy and its exchanges" file="ca-cbom" bom={cbom}
+                 why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />
+
       <TokenCaSection narrow={narrow} onLog={note} />
 
       <MtcSection narrow={narrow} onLog={note} />
@@ -593,7 +601,8 @@ export default function CaLab() {
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
-        two differences pinned: rows 4.4h.41 to 4.4h.43.
+        two differences pinned: rows 4.4h.41 to 4.4h.43. The CBOM of the hierarchy and its exchanges passes the CycloneDX
+        1.7.2 schema and registry and carries no key but public ones: row 4.4h.46.
       </p>
     </div>
   );

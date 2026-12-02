@@ -1,5 +1,5 @@
 /**
- * The CBOMs /pki and /tls save, held to the CycloneDX 1.7 specification itself, from
+ * The CBOMs /pki, /tls and /ca save, held to the CycloneDX 1.7 specification itself, from
  * the pinned submodule submodules/cyclonedx-specification (tag 1.7.2):
  *
  * - its JSON schema, bom-1.7.schema.json with the three schemas it refers to,
@@ -26,6 +26,13 @@ import { ALGORITHMS, makeChain, makeMlDsaChain, SET_NAMES, type Chain } from "..
 import { decode, hex } from "../pki/der";
 import { runHandshake } from "../tls/handshake";
 import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
+import { caCbom } from "./cbom";
+import { AcmeServerModel, runAcme, type AcmeRun } from "../pki/acme";
+import { runCmp, type CmpRun } from "../pki/cmp";
+import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } from "../pki/hierarchy";
+import { ES256, type AccountAlg } from "../pki/jose";
+import { mlDsaParty } from "../pki/build";
+import { ML_KEM_BY_NAME, type MlKemSetName } from "../pki/mlkemKeys";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -417,6 +424,131 @@ describe("the CBOM of a handshake /tls finished", () => {
   it("is refused for a handshake that stopped", () => {
     const broken = runHandshake("X25519MLKEM768", chain, seeded("broken"), "finished");
     expect(() => tlsCbom(broken, chain, AT)).toThrow(/did not finish/);
+  });
+});
+
+describe("the CBOM of what /ca made", () => {
+  interface CaCase { label: string; h: Hierarchy; cmp: CmpRun; acme: { run: AcmeRun; alg: AccountAlg }; seen: Uint8Array[] }
+  const cases: CaCase[] = [];
+  const at = (h: Hierarchy) => new Date(h.madeAt.getTime() + 60_000);
+
+  async function acmeRun(h: Hierarchy, alg: AccountAlg, random: (n: number) => Uint8Array) {
+    const ca = h.tiers[2];
+    const wellKnown = new Map<string, string>();
+    const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der! }, random, at: at(h),
+      fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
+    const account = alg === ES256 ? { alg: ES256, d: random(32) } as const : { alg, seed: random(32) };
+    const run = await runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account, random, at: at(h),
+      serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random));
+    return { run, alg };
+  }
+
+  beforeAll(async () => {
+    const runs: [string, () => Promise<Hierarchy>, MlKemSetName, AccountAlg][] = [
+      ["ML-DSA", async () => makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("ca ml-dsa")), "ML-KEM-768", "ML-DSA-65"],
+      ["ML-DSA, ML-KEM-512", async () => makeMlDsaHierarchy(["ML-DSA-65", "ML-DSA-65", "ML-DSA-44", "ML-DSA-44"], AT, seeded("ca 512")), "ML-KEM-512", ES256],
+      ["composite", async () => makeHierarchy(COMPOSITE_DEFAULT, AT, seeded("ca composite")), "ML-KEM-1024", "ML-DSA-87"],
+      ["composite, an issuing CA with SHA-256", async () => makeHierarchy(["id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512",
+        "id-MLDSA44-ECDSA-P256-SHA256", "id-MLDSA44-ECDSA-P256-SHA256"], AT, seeded("ca composite 256")), "ML-KEM-768", ES256],
+    ];
+    for (const [label, make, set, alg] of runs) {
+      const seen: Uint8Array[] = [];
+      const random = seeded(`ca ${label}`, seen);
+      const h = await make();
+      const cmp = await runCmp(h, ML_KEM_BY_NAME[set], random, at(h));
+      seen.push(cmp.keySeed);
+      cases.push({ label, h, cmp, acme: await acmeRun(h, alg, random), seen });
+    }
+  }, 180_000);
+
+  it("ran both exchanges to their certificates, as the cases need", () => {
+    for (const c of cases) expect([c.cmp.published, c.cmp.stop, !!c.acme.run.chain, c.acme.run.stop], c.label).toEqual([true, undefined, true, undefined]);
+  });
+
+  it("passes the CycloneDX 1.7.2 schema, resolves every reference, names by the registry and carries no secret", () => {
+    for (const c of cases) {
+      const bom = caCbom(c.h, { cmp: c.cmp, acme: c.acme }, AT, seeded("serial"));
+      expect(schemaErrors(bom), c.label).toEqual([]);
+      expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, c.seen)], c.label).toEqual([]);
+      exportBom(`ca ${c.label}`, bom);
+    }
+  });
+
+  it("describes the four tiers' certificates, each resting on its issuer's, and the two exchanges' certificates under the issuing CA", () => {
+    const bom = caCbom(cases[0].h, { cmp: cases[0].cmp, acme: cases[0].acme }, AT, seeded("serial"));
+    const certs = bom.components.filter((x) => x.cryptoProperties?.assetType === "certificate").map((x) => x["bom-ref"]);
+    expect(certs).toEqual(["certificate/root", "certificate/intermediate", "certificate/issuing-ca", "certificate/end-entity",
+      "certificate/cmp-end-entity", "certificate/acme-end-entity"]);
+    const on = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!.dependsOn ?? [];
+    expect(certs.map(on)).toEqual([[], ["certificate/root"], ["certificate/intermediate"], ["certificate/issuing-ca"],
+      ["certificate/issuing-ca"], ["certificate/issuing-ca"]]);
+    const keyOf = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!.cryptoProperties!.certificateProperties!
+      .relatedCryptographicAssets.find((r) => r.type === "publicKey")!.ref;
+    expect(bom.components.find((x) => x["bom-ref"] === keyOf("certificate/cmp-end-entity"))!.name).toBe("ML-KEM-768 public key of the end entity, by CMP");
+    expect(bom.components.find((x) => x["bom-ref"] === "certificate/cmp-end-entity")!.cryptoProperties!.certificateProperties!
+      .certificateExtensions.find((e) => e.commonExtensionName === "keyUsage")!.commonExtensionValue).toContain("Key Encipherment");
+  });
+
+  it("gives CMP its KEM, KDF, key wrap and content cipher, the sizes RFC 9936 section 2.1 asks of each set, and the certConf hash", () => {
+    // The certConf hash: SHA-512 for an ML-DSA issuing CA, and for a composite the pre-hash its name ends with (RFC 10073).
+    const want: Record<string, string[]> = {
+      "ML-DSA": ["ML-KEM-768", "HKDF-SHA-256", "AES-256-KW", "AES-256-CBC", "SHA-512"],
+      "ML-DSA, ML-KEM-512": ["ML-KEM-512", "HKDF-SHA-256", "AES-128-KW", "AES-128-CBC", "SHA-512"],
+      composite: ["ML-KEM-1024", "HKDF-SHA-256", "AES-256-KW", "AES-256-CBC", "SHA-512"],
+      "composite, an issuing CA with SHA-256": ["ML-KEM-768", "HKDF-SHA-256", "AES-256-KW", "AES-256-CBC", "SHA-256"],
+    };
+    for (const c of cases) {
+      const bom = caCbom(c.h, { cmp: c.cmp }, AT, seeded("serial"));
+      const cmp = bom.components.find((x) => x["bom-ref"] === "protocol/cmp")!;
+      expect(cmp.cryptoProperties!.protocolProperties).toMatchObject({ type: "other", version: "cmp2021" });
+      // Less the signature algorithms of the end entity and the issuing CA, which protect the messages.
+      const signing = new Set([c.h.tiers[2].party.alg.name, c.h.tiers[3].party.alg.name]);
+      const names = cmp.cryptoProperties!.protocolProperties!.relatedCryptographicAssets.filter((r) => r.type === "algorithm")
+        .map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name).filter((n) => !signing.has(n));
+      expect(names, c.label).toEqual(want[c.label]);
+      const kem = bom.components.find((x) => x.name === want[c.label][0])!.cryptoProperties!.algorithmProperties!;
+      expect([kem.cryptoFunctions, kem.nistQuantumSecurityLevel]).toEqual([["keygen", "encapsulate", "decapsulate"],
+        { "ML-KEM-512": 1, "ML-KEM-768": 3, "ML-KEM-1024": 5 }[want[c.label][0]]]);
+    }
+  });
+
+  it("gives ACME the account key's algorithm, ES256 named as the registry names ECDSA, and the ML-DSA-44 key the CSR asked for", () => {
+    const bom = caCbom(cases[1].h, { acme: cases[1].acme }, AT, seeded("serial"));
+    const acme = bom.components.find((x) => x["bom-ref"] === "protocol/acme")!;
+    const names = acme.cryptoProperties!.protocolProperties!.relatedCryptographicAssets
+      .map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name);
+    expect(names.slice(0, 2)).toEqual(["ECDSA-P-256-SHA-256", "ML-DSA-44"]);
+    expect(bom.components.find((x) => x["bom-ref"] === "protocol/cmp")).toBeUndefined();
+  });
+
+  it("names the installed libraries, @noble/ciphers among them for the key wrap and AES-CBC", () => {
+    const bom = caCbom(cases[0].h, { cmp: cases[0].cmp }, AT, seeded("serial"));
+    const installed = (pkg: string) => JSON.parse(readFileSync(join(FRONTEND, "node_modules", pkg, "package.json"), "utf8")).version;
+    const ciphers = `pkg:npm/%40noble/ciphers@${installed("@noble/ciphers")}`;
+    expect(bom.components.filter((x) => x.type === "library").map((x) => x.purl)).toContain(ciphers);
+    expect(bom.dependencies.find((d) => d.ref === ciphers)!.provides!.sort()).toEqual(["algorithm/AES-256-CBC", "algorithm/AES-256-KW"]);
+  });
+
+  it("leaves out an exchange that did not end with a certificate, and says what it left out", () => {
+    const c = cases[0];
+    const stopped: CmpRun = { ...c.cmp, published: false, stop: { by: "issuing CA", on: "certConf", why: "a broken hash" } };
+    const bom = caCbom(c.h, { cmp: stopped, acme: { ...c.acme, run: { ...c.acme.run, chain: undefined } } }, AT, seeded("serial"));
+    expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "protocol")).toEqual([]);
+    expect(bom.metadata.component.description).toContain("token section and its Merkle tree certificate section keep their own keys and are not in it");
+    expect(bom.metadata.component.description).not.toContain("by CMP");
+  });
+
+  it("leaves out a run another issuing CA signed: the last run, made under a hierarchy since replaced", () => {
+    const [a, b] = cases;
+    const bom = caCbom(b.h, { cmp: a.cmp, acme: a.acme }, AT, seeded("serial"));
+    expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "protocol")).toEqual([]);
+    expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "certificate")).toHaveLength(4);
+    expect(schemaErrors(bom)).toEqual([]);
+  });
+
+  it("is refused for a broken hierarchy", async () => {
+    const h = await makeHierarchy(["ML-DSA-65", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("ca broken"), "intermediate-not-ca");
+    expect(() => caCbom(h)).toThrow("the hierarchy was broken");
   });
 });
 
