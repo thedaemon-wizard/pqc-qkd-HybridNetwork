@@ -504,6 +504,42 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-expected.txt"
           diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
+      # The LAMPS working group's reference code for composite ML-DSA, the code that made RFC 10073's
+      # Appendix E (src/generate_test_vectors.py of lamps-wg/draft-composite-sigs), fetched at a fixed
+      # commit and checked against its SHA-256, never copied here; its packages pinned with their hashes.
+      # Its ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's: a second
+      # implementation beside Bouncy Castle. Every signature of the 31 hierarchies, the 21 samples, and
+      # what it says of the negative corpus's composite certificates, as the script pins (row 4.4h.31).
+      - name: The LAMPS reference code agrees with /ca's composites and ML-DSA
+        env:
+          LAMPS_COMMIT: 7b2bf64dc4a7df710c19ca330adc15a4163100bb
+          LAMPS_SHA256: 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/lamps"
+          curl -fsSL -o "$RUNNER_TEMP/lamps/generate_test_vectors.py" "https://raw.githubusercontent.com/lamps-wg/draft-composite-sigs/$LAMPS_COMMIT/src/generate_test_vectors.py"
+          echo "$LAMPS_SHA256  $RUNNER_TEMP/lamps/generate_test_vectors.py" | sha256sum -c -
+          python3 -m venv "$RUNNER_TEMP/lamps-venv"
+          "$RUNNER_TEMP/lamps-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/enterprise-pki/lamps-requirements.txt
+          "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/lamps_composite_agrees.py "$RUNNER_TEMP/lamps" "$RUNNER_TEMP/pki/enterprise-pki" services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201 > "$RUNNER_TEMP/lamps.txt" || { cat "$RUNNER_TEMP/lamps.txt"; exit 1; }
+          cat "$RUNNER_TEMP/lamps.txt"
+          grep -qx "The LAMPS reference code (draft-ietf-lamps-pq-composite-sigs-09) agrees with /ca's composites and ML-DSA: 242 signatures verified, 4 refused where /ca broke them, 21 Appendix E samples, 24 corpus certificates as pinned (9 keys refused by loadPK)" "$RUNNER_TEMP/lamps.txt"
+
+      # The four bytes the step before Bouncy Castle's CMP step changed, read by the reference code:
+      # exactly those four disagreements, and nothing else.
+      - name: The LAMPS checker refuses the four changed signature bytes
+        run: |
+          if "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/lamps_composite_agrees.py "$RUNNER_TEMP/lamps" "$RUNNER_TEMP/bc-broken" services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201 > "$RUNNER_TEMP/lamps-broken.txt"; then
+            echo "the checker accepted a copy with four signatures broken"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/lamps-broken.txt" > "$RUNNER_TEMP/lamps-fails.txt"
+          printf '%s\n' \
+            "FAIL default-good issuing: the certificate's signature does not verify under its issuer's key" \
+            "FAIL rotation-4 intermediate request: verifies False, and /ca broke it: False" \
+            "FAIL rotation-6 CRL: verifies False, and /ca broke it: False" \
+            "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/lamps-expected.txt"
+          diff "$RUNNER_TEMP/lamps-expected.txt" "$RUNNER_TEMP/lamps-fails.txt" && echo "the four changed bytes are refused, and nothing else"
+
       # 18 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
       # ML-KEM-512, -768 and -1024 with four issuing CAs (ML-DSA-65, and composites whose pre-hash is
       # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's six ways. Bouncy Castle
