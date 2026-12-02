@@ -235,8 +235,9 @@ jobs:
           test -n "$commit" && test -n "$sha"
           curl -fsSL -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
           echo "$sha  $RUNNER_TEMP/limbo.json" | sha256sum -c -
-          LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts | tee "$RUNNER_TEMP/limbo.txt"
-          grep -Eq "Tests +4 passed" "$RUNNER_TEMP/limbo.txt"
+          NO_COLOR=1 LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts > "$RUNNER_TEMP/limbo.txt" 2>&1 || { cat "$RUNNER_TEMP/limbo.txt"; exit 1; }
+          cat "$RUNNER_TEMP/limbo.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/limbo.txt" | grep -qE "Tests +4 passed"
 
       - name: Build
         run: npx vite build
