@@ -168,8 +168,9 @@ there.
   client's and the server's sides, computed separately, reach the same secrets), by the
   sizes and order of RFC 10024 section 4, and by its components: ML-KEM-768 is already
   cross-checked against liboqs on `/pqc`. It is also checked against OpenSSL 3.5
-  (`services/pqc-tls-demo/Dockerfile.openssl35-native`, checklist row 4.4g.9). The page's
-  code sends a ClientHello to the image's server and reads its ServerHello. The handshake
+  (`services/pqc-tls-demo/Dockerfile.openssl35-native`, checklist row 4.4g.9) and against
+  Go 1.27's crypto/tls (`tools/tls/go_keylog_server.go`, row 4.4g.11). The page's
+  code sends a ClientHello to the server and reads its ServerHello. The handshake
   traffic secrets it computes from that ServerHello must be the ones the server writes to
   its key log. A key log gives traffic secrets, not the shared secret, but those secrets
   depend on every byte of it: a part out of order, or of the wrong length, would show.

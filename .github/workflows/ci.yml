@@ -752,6 +752,23 @@ jobs:
           fi
           test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
 
+      # Go's crypto/tls (the Go 1.27 above) as the TLS 1.3 server: the page's TLS code sends it a
+      # ClientHello for each hybrid of RFC 10024 and must reach the handshake traffic secrets Go
+      # writes to its key log, Go authenticating with an ML-DSA-65 certificate it makes for itself
+      # (VERIFICATION_CHECKLIST row 4.4g.11; the same test reads OpenSSL's in job tls-demo, row 4.4g.9).
+      - name: The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets
+        working-directory: services/webui-frontend
+        run: |
+          go build -o "$RUNNER_TEMP/go-keylog-server" ../../tools/tls/go_keylog_server.go
+          "$RUNNER_TEMP/go-keylog-server" 127.0.0.1:4434 "$RUNNER_TEMP/go-keys.txt" > "$RUNNER_TEMP/go-server.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/go-server.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Go TLS_INTEROP_PORT=4434 TLS_KEYLOG="$RUNNER_TEMP/go-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/go-keylog-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/go-keylog-test.txt"
+          kill "$server" || true
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
+
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
       # plants-07, wire-compatible with -08), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
