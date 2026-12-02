@@ -29,6 +29,7 @@ export default function CbomPanel({ what, file, bom, why }: CbomPanelProps) {
   const narrow = useNarrowLayout();
   const rows = bom ? inventoryRows(bom) : [];
   const count = (t: string) => bom?.components.filter((c) => c.cryptoProperties?.assetType === t).length ?? 0;
+  const protocols = bom?.components.filter((c) => c.cryptoProperties?.assetType === "protocol").map((c) => c.name) ?? [];
   const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const save = () => {
@@ -39,10 +40,11 @@ export default function CbomPanel({ what, file, bom, why }: CbomPanelProps) {
       <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
         A Cryptography Bill of Materials of {what}: each algorithm, named as the CycloneDX Cryptography Registry
         names it{count("certificate") ? `, the ${count("certificate")} certificates and their public keys` : ""}
-        {count("protocol") ? ", the TLS 1.3 protocol with its cipher suite" : ""}, and the libraries that
+        {protocols.length ? `, ${protocols.includes("TLS 1.3") ? "the TLS 1.3 protocol with its cipher suite"
+          : `the ${protocols.join(" and ")} exchange${protocols.length > 1 ? "s" : ""} as protocols`}` : ""}, and the libraries that
         implement each one in this tab. No private key, seed or secret is in it: a public key appears as its
         identifier and SHA-256 fingerprint. A certificate is identified by its issuer and serial number and carries
-        no fingerprint: CycloneDX 1.7 defines one over the certificate without its signature, which is not what
+        no fingerprint: CycloneDX 1.7 defines one over the certificate without its signature, which is not what{" "}
         <code>openssl x509 -fingerprint</code> computes, and which bytes it covers is still open for CycloneDX 2.0.
         The NIST category is the one FIPS 204 or FIPS 203 gives the parameter set; CycloneDX&apos;s 0, for
         none of the categories met, is given to RSA, ECDSA, EdDSA and X25519, and the rest carry none. The

@@ -21,12 +21,12 @@ const installed = (pkg: string): string => JSON.parse(readFileSync(
 const NOBLE_PQ_VERSION = installed("@noble/post-quantum");
 
 /**
- * The three @noble libraries a CBOM of /pki or /tls names as implementing its
+ * The four @noble libraries a CBOM of /pki, /tls or /ca names as implementing its
  * algorithms (src/lib/cbom/cbom.ts), read the same way and for the same reason:
  * the CBOM says which version did the work, so it is the installed one.
  */
 const NOBLE_VERSIONS = Object.fromEntries(
-  ["@noble/post-quantum", "@noble/curves", "@noble/hashes"].map((pkg) => [pkg, installed(pkg)]));
+  ["@noble/post-quantum", "@noble/curves", "@noble/hashes", "@noble/ciphers"].map((pkg) => [pkg, installed(pkg)]));
 
 export default defineConfig({
   plugins: [react()],
