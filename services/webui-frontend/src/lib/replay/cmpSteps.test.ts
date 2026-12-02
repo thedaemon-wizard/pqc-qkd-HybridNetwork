@@ -3,7 +3,8 @@
  * goes key, cr, its checks, the certificate issued, cp, its checks, certConf, its checks,
  * publication, pkiconf, its checks; the private key is lit at the end entity alone and
  * publication at the CA alone; and each way of breaking the exchange ends at the message
- * `CMP_TAMPERS` names, stopped by the party it names, lighting nothing the run did not reach.
+ * `CMP_TAMPERS` names, stopped by the party it names, lighting nothing the run did not reach;
+ * a request in cmp2000 is then answered by the CA's error, which the end entity checks.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
@@ -46,9 +47,12 @@ describe("a finished exchange", () => {
 describe.each(CMP_TAMPERS.map((t) => [t.id, t] as const))("broken: %s", (id, t) => {
   it("ends at the message it breaks, stopped by the party that must stop, unpublished", async () => {
     const steps = cmpSteps(await runCmp(h, ML_KEM_BY_NAME["ML-KEM-1024"], seeded(`cmp steps/${id}`), at, id));
-    const last = steps.at(-1)!;
-    expect(last.failure).toMatchObject({ message: t.on, by: t.stops });
+    const failed = steps.findIndex((s) => s.failure);
+    expect(steps[failed].failure).toMatchObject({ message: t.on, by: t.stops });
     expect(steps.filter((s) => s.failure)).toHaveLength(1);
+    // After the stop, nothing; or, for a request in a version the CA does not support, its error and the end entity's checks.
+    expect(steps.slice(failed + 1).map((s) => (s.message ? `${s.message.name} ${s.message.from} -> ${s.message.to}` : s.label)
+      .replace(/^✓ \d+ checks$/, "✓ n checks"))).toEqual(id === "version" ? ["error issuing CA -> end entity", "✓ n checks"] : []);
     expect(lit(steps)).not.toContain("published:issuing CA");
     if (t.on !== "certConf") expect(lit(steps)).not.toContain("certificate:end entity");
   });

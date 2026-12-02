@@ -6,6 +6,9 @@
  * For each exchange it reads the messages as the recipient of each would:
  *   cr        the protection verifies with the end entity's certificate, which is the one in extraCerts;
  *             the version is cmp2021; proof of possession is keyEncipherment, subsequentMessage encrCert;
+ *             a cr in another version is answered by the CA's error message instead (RFC 9810 section 7),
+ *             whose protection verifies with the issuing CA's certificate, in cmp2021, following the cr,
+ *             a rejection whose failInfo is unsupportedVersion alone;
  *   cp        the protection verifies with the issuing CA's certificate; transactionID and recipNonce
  *             follow the cr; the certificate, an EncryptedKey's envelopedData, decrypts with the end
  *             entity's ML-KEM private key (Bouncy Castle's CertificateResponse and JceKEMEnvelopedRecipient),
@@ -38,8 +41,12 @@ import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.cmp.CMPCertificate;
 import org.bouncycastle.asn1.cmp.CertConfirmContent;
 import org.bouncycastle.asn1.cmp.CertStatus;
+import org.bouncycastle.asn1.cmp.ErrorMsgContent;
 import org.bouncycastle.asn1.cmp.PKIBody;
+import org.bouncycastle.asn1.cmp.PKIFailureInfo;
 import org.bouncycastle.asn1.cmp.PKIHeader;
+import org.bouncycastle.asn1.cmp.PKIStatus;
+import org.bouncycastle.asn1.cmp.PKIStatusInfo;
 import org.bouncycastle.asn1.crmf.POPOPrivKey;
 import org.bouncycastle.asn1.crmf.SubsequentMessage;
 import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
@@ -70,7 +77,8 @@ public class CmpAgrees {
         "kem-ciphertext", "cp: the certificate does not decrypt",
         "wrapped-key", "cp: the certificate does not decrypt",
         "other-key", "cp: the certificate does not decrypt",
-        "cert-hash", "certConf: certHash is not the hash of the certificate");
+        "cert-hash", "certConf: certHash is not the hash of the certificate",
+        "version", "cr: the version is 2, which the CA answers with unsupportedVersion");
 
     private static final DefaultDigestAlgorithmIdentifierFinder FINDER = new DefaultDigestAlgorithmIdentifierFinder();
     private static DigestCalculatorProvider digests;
@@ -126,6 +134,7 @@ public class CmpAgrees {
         X509CertificateHolder ca = holder(dir.resolve(label + "-ca.pem"));
 
         ProtectedPKIMessage cr = read(dir, label, "cr");
+        if (cr.getHeader().getPvno().getValue().intValueExact() != PKIHeader.CMP_2021) return unsupported(dir, label, cr, ee, ca, messages);
         if (!protects(cr, ee)) return "cr: the protection does not verify";
         expect(label, "cr", cr.getBody().getType() == PKIBody.TYPE_CERT_REQ, "the body is cr");
         CertificateRequestMessage req = CertificateReqMessages.fromPKIBody(cr.getBody()).getRequests()[0];
@@ -197,8 +206,32 @@ public class CmpAgrees {
             + (verified ? "" : " (it computes the hash its finder gives for the signature algorithm, SHA-512, and does not read hashAlg)");
     }
 
+    /**
+     * A cr in a version other than cmp2021, which the issuing CA does not support: its protection still verifies, and the
+     * CA's error answers it, in cmp2021, a rejection whose failInfo is unsupportedVersion alone (RFC 9810 section 7).
+     */
+    private static String unsupported(Path dir, String label, ProtectedPKIMessage cr, X509CertificateHolder ee, X509CertificateHolder ca,
+        List<String> messages) throws Exception {
+        int pvno = cr.getHeader().getPvno().getValue().intValueExact();
+        expect(label, "cr", verifies(cr, ee), "the protection verifies, whatever the version");
+        if (!messages.contains("error")) return "cr: the version is " + pvno + ", and no error answers it";
+        ProtectedPKIMessage error = read(dir, label, "error");
+        if (!protects(error, ca)) return "error: the protection does not verify";
+        follows(label, "error", error, cr);
+        expect(label, "error", error.getBody().getType() == PKIBody.TYPE_ERROR, "the body is error");
+        PKIStatusInfo info = ErrorMsgContent.getInstance(error.getBody().getContent()).getPKIStatusInfo();
+        expect(label, "error", info.getStatus().intValue() == PKIStatus.REJECTION, "the status is rejection");
+        expect(label, "error", info.getFailInfo() != null && info.getFailInfo().intValue() == PKIFailureInfo.unsupportedVersion,
+            "the failInfo is unsupportedVersion, alone");
+        return "cr: the version is " + pvno + ", which the CA answers with unsupportedVersion in cmp2021";
+    }
+
     private static boolean protects(ProtectedPKIMessage m, X509CertificateHolder sender) throws Exception {
-        if (m.getHeader().getPvno().getValue().intValueExact() != PKIHeader.CMP_2021) return false;
+        return m.getHeader().getPvno().getValue().intValueExact() == PKIHeader.CMP_2021 && verifies(m, sender);
+    }
+
+    /** The protection verifies with `sender`'s certificate, the first in extraCerts, whatever the message's version. */
+    private static boolean verifies(ProtectedPKIMessage m, X509CertificateHolder sender) throws Exception {
         if (m.hasPasswordBasedMacProtection() || m.getCertificates().length == 0 || !m.getCertificates()[0].equals(sender)) return false;
         boolean ok = m.verify(new JcaContentVerifierProviderBuilder().setProvider("BC").build(sender));
         if (ok) protections++;

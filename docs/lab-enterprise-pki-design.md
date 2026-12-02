@@ -101,7 +101,10 @@ on KEM keys). The page runs that method end to end, both parties in the tab:
    sends a certification request (`cr`) of protocol version
    cmp2021(3): a CRMF CertReqMsg (RFC 4211) whose proof of possession is POPOPrivKey with
    subsequentMessage encrCert, the message protected with its ML-DSA key (signature-based
-   protection).
+   protection). A request in another version the CA answers with an error message,
+   unsupportedVersion, in cmp2021 (RFC 9810 section 7): the EnvelopedData of the response
+   and the hashAlg of the confirmation are cmp2021 syntax, and RFC 9483 section 3.1 asks for
+   cmp2021 whenever an EnvelopedData is expected.
 2. **The response.** The issuing CA makes the certificate (the ML-KEM key, keyUsage
    keyEncipherment alone, RFC 9935) and returns it only encrypted: an EnvelopedData with
    one KEMRecipientInfo (RFC 9629), its KEK derived by HKDF-SHA256 from the ML-KEM shared
@@ -118,10 +121,15 @@ on KEM keys). The page runs that method end to end, both parties in the tab:
    released (RFC 9810: the CA "MUST NOT publish the certificate until the certConf message
    arrives").
 
+The issuing CA signs its CMP messages with its own key, so its certificate asserts
+digitalSignature as well as keyCertSign and cRLSign, as RFC 9483 asks of the certificate
+that protects a CMP message (sections 1.2 and 3.5), and each party checks it of the other.
+
 **Break it.** A certConf with a wrong hash; a key that is not the requested one
 (decapsulation gives another secret and the unwrap fails); a changed byte in the wrapped
-key or in the ciphertext; a request whose protection does not verify. Each must stop the
-exchange where RFC 9810 or RFC 9629 says.
+key or in the ciphertext; a request whose protection does not verify; a request in cmp2000,
+which the CA answers with unsupportedVersion. Each must stop the exchange where RFC 9810 or
+RFC 9629 says.
 
 ## 6. Merkle Tree Certificates (a model)
 
@@ -182,7 +190,7 @@ signed chain is left to `/pki`, which shows those.
 |---|---|---|
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys); every case of Project Wycheproof's ML-KEM key generation, encapsulation and decapsulation files for the three sets, through the key checks and the CMS (row 4.4h.29) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths ; and OpenSSL 4.1.1's cms opens the envelopes of `/ca`'s CMP exchanges and RFC 9936's example, and refuses the two `/ca` breaks (row 4.4h.32) |
-| CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18) |
+| CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
