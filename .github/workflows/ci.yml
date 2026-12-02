@@ -694,6 +694,35 @@ jobs:
           cat "$RUNNER_TEMP/cmp-openssl.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
 
+      # Pebble 2.10.3, Let's Encrypt's ACME test server, from its own source at the v2.10.3 commit
+      # (submodules/pebble, MPL-2.0, its Go modules vendored), built with the Go 1.27 above: Go 1.27's
+      # crypto/mldsa gives it ML-DSA account keys and, with keyAlgorithm mldsa, an ML-DSA-65 CA, which an
+      # older Go would build without (VERIFICATION_CHECKLIST row 4.4h.39).
+      - name: Check out Pebble at v2.10.3 and build it
+        run: |
+          git submodule update --init --depth 1 submodules/pebble
+          test "$(git -C submodules/pebble rev-parse HEAD)" = 5caaab384f267491d407b1ecaf2286cb69078fc4
+          (cd submodules/pebble && go build -o "$RUNNER_TEMP/pebble" ./cmd/pebble)
+          go version
+
+      # Pebble serves /ca's ACME client on 127.0.0.1 (tools/enterprise-pki/pebble-config.json): its root
+      # must be ML-DSA-65, as OpenSSL 4.1.1 reads it, and every challenge is valid. For each account key,
+      # ML-DSA-44, -65, -87 and ES256, the client gets an ML-DSA-44 certificate for lab.example, and its six
+      # breakages are answered as pinned, two with another problem than RFC 8555 names.
+      - name: Pebble serves the page's ACME client with ML-DSA and ES256 account keys
+        working-directory: services/webui-frontend
+        run: |
+          CA="$GITHUB_WORKSPACE/submodules/pebble/test/certs/pebble.minica.pem"
+          (cd ../../submodules/pebble && PEBBLE_VA_ALWAYS_VALID=1 PEBBLE_VA_NOSLEEP=1 "$RUNNER_TEMP/pebble" -config "$GITHUB_WORKSPACE/tools/enterprise-pki/pebble-config.json" > "$RUNNER_TEMP/pebble.log" 2>&1 &)
+          for i in $(seq 1 40); do curl -sf --cacert "$CA" https://127.0.0.1:14000/dir > /dev/null && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/pebble.log"
+          curl -sS --cacert "$CA" https://127.0.0.1:15000/roots/0 > "$RUNNER_TEMP/pebble-root.pem"
+          "$RUNNER_TEMP/openssl41" x509 -in "$RUNNER_TEMP/pebble-root.pem" -noout -text | grep -q "Public Key Algorithm: ML-DSA-65"
+          rc=0
+          NO_COLOR=1 NODE_EXTRA_CA_CERTS="$CA" PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir PEBBLE_ROOTS=https://127.0.0.1:15000/roots/0 npx vitest run src/lib/pki/acmePebble.test.ts > "$RUNNER_TEMP/acme-pebble.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/acme-pebble.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +5 passed"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports

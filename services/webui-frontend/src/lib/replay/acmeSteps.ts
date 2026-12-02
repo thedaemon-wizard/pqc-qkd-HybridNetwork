@@ -23,7 +23,8 @@ export const ACME_LANES = [
 /** The dashed box: what checks the same code elsewhere. */
 export const ACME_CI = {
   title: "Checked in CI, not on this run",
-  lines: ["RFC 9964's ML-DSA JOSE examples,", "byte for byte (unit tests, 4.4h.35)", "RFC 7515's ES256 example (4.4h.36)"],
+  lines: ["RFC 9964's ML-DSA JOSE examples,", "byte for byte (unit tests, 4.4h.35)", "RFC 7515's ES256 example (4.4h.36)",
+    "Pebble 2.10.3 serves this client", "(job enterprise-pki, 4.4h.39)"],
 } as const;
 
 export const ACME_ROWS = [

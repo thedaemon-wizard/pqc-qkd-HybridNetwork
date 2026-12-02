@@ -211,10 +211,14 @@ export function maySignCertificates(cert: Certificate, rule: string): CertCheck 
       : `keyUsage: ${usages.length ? usages.join(", ") : "none"}${rule}` };
 }
 
-/** The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). */
+/**
+ * The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). A
+ * subjectAltName it reads (`altNamesOf`), and ACME's client matches its names against the identifier it ordered; it is
+ * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's are.
+ */
 const PROCESSED_EXTENSIONS: Record<string, string> = {
   [OID.authorityKeyIdentifier]: "authorityKeyIdentifier", [OID.subjectKeyIdentifier]: "subjectKeyIdentifier",
-  [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints",
+  [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints", [OID.subjectAltName]: "subjectAltName",
 };
 const extensionName = (o: string) => PROCESSED_EXTENSIONS[o] ?? o;
 

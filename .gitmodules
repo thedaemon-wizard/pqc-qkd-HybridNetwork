@@ -92,3 +92,7 @@
 	path = submodules/cfssl
 	url = https://github.com/cloudflare/cfssl.git
 	shallow = true
+[submodule "submodules/pebble"]
+	path = submodules/pebble
+	url = https://github.com/letsencrypt/pebble.git
+	shallow = true

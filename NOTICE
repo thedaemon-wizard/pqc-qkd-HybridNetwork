@@ -134,6 +134,10 @@ Permissive:
       Built only by the CI job enterprise-pki (cfssl and cfssljson), with its Go
       modules, to make an ML-DSA hierarchy and CRLs for /ca's checks; nothing of
       it is built into an image or the page.
+  * pebble           — MPL-2.0           the letsencrypt/pebble contributors
+      Built only by the CI job enterprise-pki, from its own source and vendored Go
+      modules, to serve /ca's ACME client; nothing of it is built into an image or
+      the page, and its source is not changed.
   * pkilint          — MIT               © 2020-2026 DigiCert, Inc.
       Installed only by the CI job enterprise-pki, with its dependencies from PyPI,
       to lint what /ca makes; nothing of it is built into an image or the page.

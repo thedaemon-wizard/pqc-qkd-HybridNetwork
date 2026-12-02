@@ -405,8 +405,8 @@ export interface AcmeClientOptions {
   pause?: () => Promise<void>;
   /** The server's checks, to put in the run, when the server is the model. */
   serverChecks?: () => AcmeCheck[];
-  /** When the client checks the certificate. */
-  at: Date;
+  /** When the client checks the certificate: a time, or a clock read when it checks (a live server issues as it goes). */
+  at: Date | (() => Date);
   tamper?: AcmeTamperId;
 }
 
@@ -499,7 +499,11 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     const order = json(orderRes);
 
     for (const authzUrl of order.authorizations as string[]) {
-      const authz = json(await post("authz", authzUrl, "", kid));
+      const authzRes = await post("authz", authzUrl, "", kid);
+      if (authzRes.status >= 400) fail("authz", authzRes);
+      const authz = json(authzRes);
+      // A server may hand out an authorization it validated for this account before (Pebble does so half the time).
+      if (authz.status === "valid") continue;
       const ch = (authz.challenges as Record<string, unknown>[]).find((c) => c.type === "http-01")!;
       const token = String(ch.token);
       // The key-authorization breakage serves the thumbprint of another key, made from SHA-256 of this one's secret part.
@@ -529,7 +533,7 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
 
     const ee: Certificate = readCertificate(chain[0]);
     const ca: Certificate = readCertificate(chain[1]);
-    const failed = checkCertificate(ee, ca.publicKey, o.at).filter((c) => !c.ok);
+    const failed = checkCertificate(ee, ca.publicKey, typeof o.at === "function" ? o.at() : o.at).filter((c) => !c.ok);
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: !failed.length, detail: failed.length ? failed.map((c) => c.name).join("; ") : `${chain.length} certificates` });
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.key, ok: equalBytes(ee.publicKey, certKey.publicKey), detail: `${ee.publicKey.length}-byte key` });
     const got = subjectAltNames(ee) ?? [];
