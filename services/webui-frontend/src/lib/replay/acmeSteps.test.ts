@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions } from "../pki/acme";
+import { ACME_TAMPERS, AcmeServerModel, PROBLEM, runAcme, type AcmeClientOptions } from "../pki/acme";
 import { mlDsaParty } from "../pki/build";
 import { makeMlDsaHierarchy } from "../pki/hierarchy";
 import { ACME_LANES, ACME_ROWS, acmeSteps } from "./acmeSteps";
@@ -20,11 +20,21 @@ const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"
 const at = new Date(h.madeAt.getTime() + 60_000);
 const lit = (steps: ReturnType<typeof acmeSteps>) => steps.flatMap((s) => s.lights);
 
-async function run(label: string, tamper?: AcmeClientOptions["tamper"]) {
+/** A run against the model; `refuse` new orders are first answered badNonce with a fresh nonce, as Pebble does at random. */
+async function run(label: string, tamper?: AcmeClientOptions["tamper"], refuse = 0) {
   const wellKnown = new Map<string, string>();
   const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: h.tiers[2].party, der: h.tiers[2].der! },
     random: seeded(`${label}/server`), at, fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
-  return runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account: { alg: "ML-DSA-65", seed: seeded(`${label}/account`)(32) },
+  let refused = 0;
+  const transport: AcmeClientOptions["transport"] = async (r) => {
+    if (r.method === "POST" && r.url.endsWith("/new-order") && refused < refuse) {
+      refused++;
+      const nonce = (await server.handle({ method: "HEAD", url: "https://acme.lab.example/new-nonce" })).headers["Replay-Nonce"];
+      return { status: 400, headers: { "Replay-Nonce": nonce }, body: JSON.stringify({ type: `${PROBLEM}badNonce`, detail: "a good nonce refused" }) };
+    }
+    return server.handle(r);
+  };
+  return runAcme({ transport, directoryUrl: server.directoryUrl, account: { alg: "ML-DSA-65", seed: seeded(`${label}/account`)(32) },
     random: seeded(`${label}/sign`), serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks, at,
     ...(tamper ? { tamper } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", seeded(`${label}/certificate key`)));
 }
@@ -60,5 +70,15 @@ describe.each(ACME_TAMPERS.map((t) => [t.id, t] as const))("broken: %s", (id, t)
       expect(steps.at(-1)!.failure).toMatchObject({ by: "server", alert: t.problem });
       expect(lit(steps)).not.toContain("certificate:client");
     }
+  });
+});
+
+describe("a server that refuses good nonces, as Pebble does at random", () => {
+  it("replays each refused nonce as sent again, the new order still broken, and the breakage as where it ends", async () => {
+    const steps = acmeSteps(await run("refused url", "url", 2), "ML-DSA-65");
+    const refused = steps.filter((s) => s.check?.ok === false);
+    expect(refused.map((s) => s.label)).toEqual(["✕ badNonce", "✕ badNonce", "✕ unauthorized"]);
+    expect(refused.map((s) => !!s.failure)).toEqual([false, false, true]);
+    expect(refused[0].text).toContain("The client sends it again with the nonce the answer carried.");
   });
 });

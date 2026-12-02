@@ -4,8 +4,8 @@
  * labelled with the resource and the status that came back; the server's own steps follow the
  * exchanges that change its state (the account registered, http-01 checked, the certificate
  * issued); and the client's checks of the chain end a finished run. A refused request ends the
- * run there, but a used nonce, which the client sends again with the fresh one (RFC 8555
- * section 6.5).
+ * run there, but a badNonce answer, after which the client sends the same request again with the
+ * fresh nonce (RFC 8555 section 6.5).
  *
  * The side panel lights a cell only where the run reached it: the account key at the client
  * alone (the server holds its public half in the account), the account and the authorization
@@ -53,12 +53,13 @@ export function acmeSteps(run: AcmeRun, accountAlg: string): ReplayStep[] {
   const steps: ReplayStep[] = [{ label: `${accountAlg} account key`, actor: "client", lights: ["key:client"],
     text: `The client holds its account key, ${accountAlg === "ES256" ? "an ES256 key (P-256, RFC 7518)" : `an ${accountAlg} key (an AKP key, RFC 9964)`}; it never leaves the client.` }];
 
-  for (const s of run.steps) {
+  for (const [i, s] of run.steps.entries()) {
     steps.push({ label: label(s), lights: [], message: { from: "client", to: "server", name: label(s), detail: `${s.sent ? `${s.sent} B, ` : ""}${s.status}` },
       text: `${SAYS[s.resource] ?? s.resource}; the server answers ${s.status}.` });
     if (s.problem) {
       const type = s.problem.type.replace(PROBLEM, "");
-      const retried = type === "badNonce" && run.nonceRetries > 0 && s === run.steps.find((x) => x.problem);
+      // Sent again when the next exchange is the same request: the client's answer to badNonce.
+      const retried = type === "badNonce" && run.steps[i + 1]?.resource === s.resource;
       steps.push({ label: `✕ ${type}`, actor: "server", lights: [], check: { name: type, ok: false },
         text: `The server refuses it: ${type}, ${s.problem.detail}.${retried ? " The client sends it again with the nonce the answer carried." : ""}`,
         ...(retried ? {} : { failure: { message: label(s), from: "client", by: "server", alert: type, why: s.problem.detail } }) });
