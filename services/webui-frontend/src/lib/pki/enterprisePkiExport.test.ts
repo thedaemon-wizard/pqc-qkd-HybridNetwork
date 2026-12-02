@@ -21,11 +21,14 @@
  *   -ee-kem.der (the end entity's ML-KEM private key, its seed, RFC 9935), -certificate.pem (the
  *   certificate the end entity recovered), -ee.pem and -ca.pem (the two parties' signature
  *   certificates), and cases.tsv naming each case, how it was broken, its ML-KEM set, the issuing
- *   CA's algorithm, where it stopped and its messages:
+ *   CA's algorithm, where it stopped and its messages; and -envelope.der, the certificate's EnvelopedData of the cp
+ *   as a CMS ContentInfo, for OpenSSL 4.1.1's cms (tools/enterprise-pki/openssl41_cms_agrees.py):
  *   - each ML-KEM set with four issuing CAs: ML-DSA-65, which names no hash (certConf's hash is
  *     SHA-512, named in hashAlg), and composites whose pre-hash is SHA-512 (the page's default),
  *     SHA-256 and SHAKE256 (Ed448), certConf's hash with no hashAlg;
  *   - ML-DSA alone, ML-KEM-768, broken in each of the six ways /ca breaks the exchange.
+ * - rfc9936/: RFC 9936 Appendix C's AuthEnvelopedData (cms.der), Bob's private key (bob-key.der) and what he reads
+ *   (plaintext.txt), for OpenSSL 4.1.1's cms.
  * Each case is first checked by /ca itself, as hierarchy.test.ts does. Without PKI_EXPORT_DIR
  * the file is skipped: hierarchy.test.ts already makes and checks these hierarchies.
  */
@@ -34,14 +37,16 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ALGORITHMS } from "./build";
-import { CMP_TAMPERS, runCmp, type CmpRun } from "./cmp";
-import { fromBase64, toPem } from "./der";
+import { CMP_TAMPERS, readCp, readPkiMessage, runCmp, type CmpRun } from "./cmp";
+import { context, fromBase64, oid, seq, toPem } from "./der";
 import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
   type Hierarchy, type HierarchyTamperId,
 } from "./hierarchy";
 import { ML_KEM_SETS, ML_KEM_BY_NAME, mlKemPrivateKeyInfo } from "./mlkemKeys";
+import { CMS_OID } from "./oids";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
+import { EXAMPLE as RFC9936_EXAMPLE } from "./vectors/rfc9936AppendixC";
 
 const OUT = process.env.PKI_EXPORT_DIR;
 const DIR = OUT ? join(OUT, "enterprise-pki") : "";
@@ -78,6 +83,10 @@ function writeCmp(label: string, h: Hierarchy, run: CmpRun) {
   if (run.certificate) writeFileSync(join(d, `${label}-certificate.pem`), toPem("CERTIFICATE", run.certificate));
   writeFileSync(join(d, `${label}-ee.pem`), toPem("CERTIFICATE", h.tiers[3].der!));
   writeFileSync(join(d, `${label}-ca.pem`), toPem("CERTIFICATE", h.tiers[2].der!));
+  // The certificate's EnvelopedData, as the cp carries it, in a CMS ContentInfo for tools that read CMS (row 4.4h.32).
+  const cp = run.messages.find((m) => m.name === "cp");
+  const envelope = cp && readCp(readPkiMessage(cp.der).body).envelopedData;
+  if (envelope) writeFileSync(join(d, `${label}-envelope.der`), seq(oid(CMS_OID.envelopedData), context(0, envelope)));
   appendFileSync(join(d, "cases.tsv"), [label, run.tamper ?? "-", run.set.name, h.tiers[2].party.alg.name,
     run.stop ? `${run.stop.by}/${run.stop.on}` : "-", run.messages.map((m) => m.name).join(",")].join("\t") + "\n");
 }
@@ -150,6 +159,14 @@ describe.skipIf(!OUT)("what /ca makes, and RFC 10073's samples, written out for 
       writeFileSync(join(e, `${t.tcId}.s-ctx`), fromBase64(t.sWithContext));
     }
     writeFileSync(join(e, "samples.tsv"), APPENDIX_E.tests.map((t) => t.tcId).join("\n") + "\n");
+  });
+
+  it("RFC 9936 Appendix C's example, Bob's key and what he reads", () => {
+    const r = join(DIR, "rfc9936");
+    mkdirSync(r, { recursive: true });
+    writeFileSync(join(r, "cms.der"), fromBase64(RFC9936_EXAMPLE.cms));
+    writeFileSync(join(r, "bob-key.der"), fromBase64(RFC9936_EXAMPLE.privateKey));
+    writeFileSync(join(r, "plaintext.txt"), RFC9936_EXAMPLE.plaintext);
   });
 
   it.each(CMP_ISSUERS)("CMP, issued by %s, each ML-KEM set: every check passes and the CA publishes", async (label, issuer) => {

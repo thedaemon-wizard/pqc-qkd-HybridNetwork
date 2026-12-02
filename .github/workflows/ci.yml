@@ -622,6 +622,59 @@ jobs:
           cat "$RUNNER_TEMP/bc-cmp-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +27 passed"
 
+      # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
+      # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from
+      # 3.6 on, which the 3.5 of the TLS demo does not. Nothing of it is copied here or shipped.
+      - name: Cache OpenSSL 4.1.1
+        id: openssl41
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-4.1.1
+          key: openssl-4.1.1-${{ runner.os }}-${{ env.ImageOS }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+
+      - name: Build OpenSSL 4.1.1 from its release tarball
+        if: steps.openssl41.outputs.cache-hit != 'true'
+        env:
+          OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-4.1.1" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # /ca's CMP exchanges deliver the ML-KEM certificate in an EnvelopedData whose recipient is
+      # a KEMRecipientInfo; the step that wrote them out also wrote each as a CMS ContentInfo.
+      # OpenSSL's cms opens each with the end entity's key to the certificate /ca recovered, and
+      # refuses the two of /ca's breakages that change the envelope; RFC 9936's own example opens
+      # (VERIFICATION_CHECKLIST row 4.4h.32).
+      - name: OpenSSL 4.1.1's cms opens what /ca encrypts to an ML-KEM key
+        run: |
+          printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/openssl-4.1.1/lib" exec "%s/openssl-4.1.1/bin/openssl" "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/openssl41"
+          chmod +x "$RUNNER_TEMP/openssl41"
+          "$RUNNER_TEMP/openssl41" version
+          python3 -I tools/enterprise-pki/openssl41_cms_agrees.py "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/openssl41-work" > "$RUNNER_TEMP/openssl41.txt" || { cat "$RUNNER_TEMP/openssl41.txt"; exit 1; }
+          cat "$RUNNER_TEMP/openssl41.txt"
+          grep -qx "OpenSSL 4.1.1's cms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key); RFC 9936 Appendix C opens to 'Hello, world!'" "$RUNNER_TEMP/openssl41.txt"
+
+      # Worth its green only if it can go red: a good exchange labelled as having its KEM
+      # ciphertext changed, and the changed wrapped key labelled as good, give exactly those two.
+      - name: The OpenSSL 4.1.1 checker refuses two mislabelled exchanges
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/openssl41-mislabelled"
+          sed -i -e 's/^ml-dsa-ML-KEM-512\t-\t/ml-dsa-ML-KEM-512\tkem-ciphertext\t/' -e 's/^broken-wrapped-key\twrapped-key\t/broken-wrapped-key\t-\t/' "$RUNNER_TEMP/openssl41-mislabelled/cmp/cases.tsv"
+          if python3 -I tools/enterprise-pki/openssl41_cms_agrees.py "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/openssl41-mislabelled" "$RUNNER_TEMP/openssl41-work2" > "$RUNNER_TEMP/openssl41-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled exchanges"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/openssl41-mislabelled.txt" > "$RUNNER_TEMP/openssl41-fails.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-ML-KEM-512: OpenSSL opens an envelope /ca broke (kem-ciphertext)" \
+            "FAIL broken-wrapped-key: OpenSSL does not open it: Provider routines, aes_wrap_cipher_internal, cipher operation failed" > "$RUNNER_TEMP/openssl41-expected.txt"
+          diff "$RUNNER_TEMP/openssl41-expected.txt" "$RUNNER_TEMP/openssl41-fails.txt" && echo "the two mislabelled exchanges are refused, and nothing else"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports
