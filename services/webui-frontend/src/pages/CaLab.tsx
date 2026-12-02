@@ -456,7 +456,8 @@ export default function CaLab() {
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
-        4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32.
+        4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. Go&apos;s crypto/x509 reads its ML-DSA
+        hierarchies: row 4.4h.33.
       </p>
     </div>
   );
