@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-413 rows, of which **239 are machine-checked and 174 are not**. Worth knowing
+414 rows, of which **240 are machine-checked and 174 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,7 +28,7 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 28 | **28** | 0 |
 | 2 | IPsec lane | 18 | **10** | 8 |
 | 3 | WireGuard lane | 9 | 3 | **6** |
-| 4 | Browser, every page | **295** | 162 | **133** |
+| 4 | Browser, every page | **296** | 163 | **133** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
 | 7 | Documentation | 26 | **20** | 6 |
@@ -522,6 +522,7 @@ first OCB, the AEAD mode RFC 9580 makes mandatory, which the page's AES library 
 | # | Check | Expected |
 |---|---|---|
 | 4.4i.1 | **OCB with AES (RFC 7253) reproduces RFC 9580's AEAD-OCB sample and agrees with OpenSSL's OCB** | `npx vitest run src/lib/pgp/ocb.test.ts` -> 8 passed. `ocbEncrypt` and `ocbDecrypt` (`src/lib/pgp/ocb.ts`), built on @noble/ciphers' AES block, decrypt RFC 9580 Appendix A.10's v6 SKESK session key with the HKDF output, nonce and data A.10.2 prints, and the v2 SEIPD's chunk to the Literal Data (Hello, world!) and Padding packets A.10.4 prints, authenticate the final tag over the data with the total length, and encrypt both back to the packets' own octets (`src/lib/pgp/vectors/rfc9580AppendixA10.ts`). Against OpenSSL's OCB through Node's crypto they give the same ciphertext and tag in 384 cases (AES-128, -192 and -256; nonces of 1, 7, 12 and 15 octets; plaintexts of 0 to 100 and data of 0 to 40 octets) and the same 8- and 12-octet tags. A changed bit of the ciphertext, the tag, the data or the nonce gives no plaintext. A doubling constant changed fails 6 of the 8, the tag length left out of the nonce fails 1 (tried 2026-12-02). RFC 7253's own sample results are not copied: it is an IRTF document whose copyright notice carries no Code Components licence. |
+| 4.4i.2 | **RFC 9980's samples A.3 and A.4 are reproduced with the page's libraries: fingerprints, keys, key shares, KEK, session key, the decrypted message and both signatures** | `npx vitest run src/lib/pgp/rfc9980.test.ts` -> 13 passed. With `src/lib/pgp/packets.ts` (armor, packet headers with partial lengths, v6 keys and fingerprints, the v6 PKESK and signature, Literal Data) and `src/lib/pgp/rfc9980.ts` (the composite KEMs 35 and 36 and signatures 30 and 31, multiKeyCombine, AES key wrap, the v2 SEIPD with HKDF-SHA256 and OCB), and no OpenPGP library, for ML-DSA-65+Ed25519 with ML-KEM-768+X25519 (A.3) and ML-DSA-87+Ed448 with ML-KEM-1024+X448 (A.4) (`src/lib/pgp/vectors/rfc9980AppendixA.ts`): the primary key's and the subkey's v6 fingerprints are the appendix's, in the secret key and the certificate; each public key is made from its secret key (EdDSA and the 32-octet ML-DSA seed, ECDH and the 64-octet ML-KEM seed); the PKESK decapsulates to the ML-KEM and ECDH key shares, the KEK and the session key the appendix prints; the v2 SEIPD decrypts to a one-pass signed "Testing\n" whose signature verifies, both halves; and the detached signature verifies, both halves, as a text document (CR LF). A changed ECDH or ML-KEM ciphertext gives another KEK and the wrapped key is refused; a wrong session key opens no chunk; a changed salt, EdDSA half or ML-DSA half fails that half, another message fails. The domain separator's length changed, or text not made CR LF, fails 4 of the 13 (tried 2026-12-02). |
 
 ### 4.5 Export and animation
 
