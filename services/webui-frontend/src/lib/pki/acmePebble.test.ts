@@ -7,8 +7,9 @@
  * For each account key, ML-DSA-44, -65, -87 (AKP, RFC 9964) and ES256, the client orders
  * lab.example, finalizes with an ML-DSA-44 CSR naming it, and gets a chain whose certificate
  * passes the client's checks under Pebble's intermediate, which in turn verifies under Pebble's
- * root. Pebble refuses some good nonces at random (PEBBLE_WFE_NONCEREJECT, 5% by default); the
- * client sends such a request again with the fresh nonce, as RFC 8555 section 6.5 asks.
+ * root. Pebble refuses some good nonces at random (PEBBLE_WFE_NONCEREJECT, 5% by default), before
+ * it reads the url; the client sends such a request again with the fresh nonce, as RFC 8555
+ * section 6.5 asks, a broken new order still broken, up to three times.
  *
  * The client's six breakages, sent to Pebble, are answered as pinned below: four as the
  * page's model answers them, and two with another problem than RFC 8555 names, a finding

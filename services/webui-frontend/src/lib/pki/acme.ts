@@ -353,6 +353,9 @@ export class AcmeServerModel {
 // --- the client ------------------------------------------------------------------------------------
 
 /** Each way the page breaks the exchange: what the client does wrong, and the problem the server must answer with. */
+/** How often the client sends a request again after a badNonce answer, each time with the fresh nonce it carried. */
+export const NONCE_RETRIES = 3;
+
 export const ACME_TAMPERS = [
   { id: "nonce", label: "Send a new order with a nonce already used", problem: "badNonce" },
   { id: "url", label: "Name another URL in the new order's header", problem: "unauthorized" },
@@ -456,10 +459,16 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     throw new Stopped(resource, String(p.type ?? `HTTP ${res.status}`).replace(PROBLEM, ""), String(p.detail ?? ""));
   };
 
-  /** A POST signed with the account key: `payload` JSON, or "" for POST-as-GET (RFC 8555 section 6.3). */
+  /**
+   * A POST signed with the account key: `payload` JSON, or "" for POST-as-GET (RFC 8555 section 6.3).
+   * A badNonce answer is followed by the same request with the fresh nonce it carried (section 6.5),
+   * up to NONCE_RETRIES times, since a server may refuse a good nonce (Pebble refuses some at random).
+   * A broken new order stays broken when it is sent again; only the used nonce is the first attempt's
+   * alone, the fresh one being the point of sending it again.
+   */
   const post = async (resource: string, url: string, payload: unknown, ref: "jwk" | string): Promise<AcmeResponse> => {
     for (let attempt = 0; ; attempt++) {
-      const broken = o.tamper && resource === "new-order" && attempt === 0 ? o.tamper : undefined;
+      const broken = o.tamper && resource === "new-order" && (o.tamper !== "nonce" || attempt === 0) ? o.tamper : undefined;
       const header: Record<string, unknown> = { nonce: broken === "nonce" ? usedNonce : nonce, url: broken === "url" ? o.directoryUrl : url,
         ...(ref === "jwk" ? { jwk } : { kid: ref }), ...(broken === "jwk-and-kid" ? { jwk } : {}) };
       usedNonce = nonce;
@@ -471,7 +480,7 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       }
       const res = await send(resource, { method: "POST", url, body: JSON.stringify(jws) });
       const p = res.status >= 400 ? parseObject(res.body) : undefined;
-      if (p?.type === `${PROBLEM}badNonce` && attempt === 0) {
+      if (p?.type === `${PROBLEM}badNonce` && attempt < NONCE_RETRIES) {
         run.nonceRetries++;
         continue;
       }

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ACME_CHECK, ACME_CLIENT_CHECK, ACME_TAMPERS, AcmeServerModel, PROBLEM, runAcme, type AcmeClientOptions, type AcmeResponse } from "./acme";
+import { ACME_CHECK, ACME_CLIENT_CHECK, ACME_TAMPERS, AcmeServerModel, NONCE_RETRIES, PROBLEM, runAcme, type AcmeClientOptions, type AcmeResponse } from "./acme";
 import { mlDsaParty } from "./build";
 import { equalBytes, seq } from "./der";
 import { makeMlDsaHierarchy } from "./hierarchy";
@@ -127,6 +127,48 @@ describe("each way of breaking the exchange", () => {
       const run = await runAcme(options, "lab.example", certKey);
       expect(failing(run.checks), t.id).toEqual([expected[t.id]]);
     }
+  });
+});
+
+/**
+ * A server may refuse a good nonce (RFC 8555 section 6.5), and Pebble does so at random
+ * (PEBBLE_WFE_NONCEREJECT, 5% by default) before it reads the url. This transport refuses the
+ * first `n` new orders with badNonce, each answer carrying a fresh nonce from the model.
+ */
+function refusingNewOrders(server: AcmeServerModel, n: number): AcmeClientOptions["transport"] {
+  let refused = 0;
+  return async (req) => {
+    if (req.method === "POST" && req.url === `${BASE}/new-order` && refused < n) {
+      refused++;
+      return { status: 400, headers: { "Replay-Nonce": await nonceOf(server), "Content-Type": "application/problem+json" },
+        body: JSON.stringify({ type: `${PROBLEM}badNonce`, detail: "a good nonce refused" }) };
+    }
+    return server.handle(req);
+  };
+}
+
+describe("a server that refuses good nonces", () => {
+  const BROKEN = ACME_TAMPERS.filter((t) => ["url", "signature", "jwk-and-kid"].includes(t.id));
+
+  it.each(BROKEN.flatMap((t) => [1, NONCE_RETRIES].map((n) => [t.id, n, t] as const)))(
+    "%s: refused %i time(s), the client sends the new order again still broken, and the server answers the breakage", async (id, n, t) => {
+      const { server, options, certKey } = setup(`refused ${id} ${n}`, "ML-DSA-65", id);
+      const run = await runAcme({ ...options, transport: refusingNewOrders(server, n) }, "lab.example", certKey);
+      expect(run.steps.filter((s) => s.resource === "new-order").map((s) => s.problem?.type.replace(PROBLEM, "")))
+        .toEqual([...Array<string>(n).fill("badNonce"), t.problem]);
+      expect([run.nonceRetries, run.stop?.problem, run.chain]).toEqual([n, t.problem, undefined]);
+    });
+
+  it("a good new order refused once goes on to its certificate", async () => {
+    const { server, options, certKey } = setup("refused good");
+    const run = await runAcme({ ...options, transport: refusingNewOrders(server, 1) }, "lab.example", certKey);
+    expect([run.nonceRetries, run.stop, failing(run.clientChecks)]).toEqual([1, undefined, []]);
+  });
+
+  it(`gives up after ${NONCE_RETRIES} times sent again, with the server's badNonce`, async () => {
+    const { server, options, certKey } = setup("refused always");
+    const run = await runAcme({ ...options, transport: refusingNewOrders(server, NONCE_RETRIES + 1) }, "lab.example", certKey);
+    expect([run.nonceRetries, run.stop?.resource, run.stop?.problem]).toEqual([NONCE_RETRIES, "new-order", "badNonce"]);
   });
 });
 
