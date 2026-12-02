@@ -484,9 +484,10 @@ arnika's original developers.
 
 **Their use case is not this one**, and the distinction matters before anything
 below is quoted: their subject is key-wrapping between a pair of hardware
-security modules, and this repository implements no HSM, no PKCS#11 and no
-partition cloning. The deliverable is cited here for what it records about
-arnika, which this project does use.
+security modules, and this repository implements no HSM and no partition
+cloning; its only PKCS#11 code is `/ca`'s model of a CA key in a token, for
+signing (threat model, section 7). The deliverable is cited here for what it
+records about arnika, which this project does use.
 
 The **project web page** for that use case is three paragraphs of summary and
 names none of the terms below. The site's news posts mention arnika, WireGuard

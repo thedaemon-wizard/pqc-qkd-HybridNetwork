@@ -35,14 +35,24 @@ def _tracked_docs():
     return [f for f in DOCS if f.exists()]
 
 
-def test_nothing_in_the_tree_implements_pkcs11():
-    """The premise. If this fails, the scope statement needs rewriting."""
-    # Excluding itself: this file names PKCS#11 in order to forbid it, and a
-    # guard that counts its own text as the offence can never go green. Third
-    # time this trap has appeared in this suite -- see the SELF note in
+# The one exception, chosen on 2026-12-02: /ca's model of an issuing CA whose ML-DSA key is in a token. It speaks
+# PKCS#11 to make a key pair inside a token and sign certificates and CRLs with it -- the model in the tab, and
+# Kryoptic, a software token, in CI. It backs no key up, clones no partition and carries nothing over a QKD link, so
+# the use case above is still not implemented. These files are the whole of it, and the scope statement names them.
+CA_KEY_MODEL = {
+    "services/webui-frontend/src/lib/pki/pkcs11Model.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11Model.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11Script.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11Kryoptic.test.ts",
+    "tools/enterprise-pki/pkcs11_token.py",
+}
+
+
+def _first_party_sources():
+    # Excluding itself: this file names PKCS#11 in order to bound it, and a guard that counts its own text as the
+    # offence can never go green. Third time this trap has appeared in this suite -- see the SELF note in
     # test_every_config_key_is_read_by_something.py.
     SELF = pathlib.Path(__file__).resolve()
-    hits = []
     for pat in ("*.py", "*.go", "*.ts", "*.tsx"):
         for f in REPO.rglob(pat):
             if f.resolve() == SELF:
@@ -51,12 +61,34 @@ def test_nothing_in_the_tree_implements_pkcs11():
                 continue
             if any(part.startswith(".") for part in f.parts):
                 continue
-            if re.search(r"pkcs.?11|SoftHSM", f.read_text(encoding="utf-8",
-                                                          errors="replace"), re.I):
-                hits.append(str(f.relative_to(REPO)))
-    assert hits == [], (
-        f"something now speaks PKCS#11 ({hits}) -- update docs/threat-model.md "
-        f"section 7, which states the tree contains none")
+            yield f, f.read_text(encoding="utf-8", errors="replace")
+
+
+def test_only_the_ca_key_model_speaks_pkcs11():
+    """The premise, with its one exception. If this fails, the scope statement needs rewriting."""
+    hits = {str(f.relative_to(REPO)) for f, text in _first_party_sources() if re.search(r"pkcs.?11", text, re.I)}
+    assert hits <= CA_KEY_MODEL, (
+        f"something besides /ca's CA-key model now speaks PKCS#11 ({sorted(hits - CA_KEY_MODEL)}) -- update "
+        f"docs/threat-model.md section 7, which names the only files that do")
+    assert hits == CA_KEY_MODEL, (
+        f"the CA-key model's files moved or stopped speaking PKCS#11 ({sorted(CA_KEY_MODEL - hits)}): keep this list "
+        f"and the scope statement true")
+
+
+def test_no_source_stands_up_softhsm():
+    """SoftHSM2 is the way not to close the gap (the scope statement says why); no source mentions it."""
+    hits = [str(f.relative_to(REPO)) for f, text in _first_party_sources() if re.search(r"SoftHSM", text, re.I)]
+    assert hits == [], f"these sources mention SoftHSM: {hits}"
+
+
+def test_the_scope_statement_names_the_ca_key_model():
+    """Section 7 must say which files speak PKCS#11, and that they back nothing up over QKD."""
+    txt = SCOPE.read_text(encoding="utf-8")
+    for f in CA_KEY_MODEL:
+        assert pathlib.PurePosixPath(f).name in txt, f"docs/threat-model.md section 7 no longer names {f}"
+    low = txt.lower()
+    for needed in ("backs no key up", "clones no partition", "nothing over a qkd link"):
+        assert needed in low, f"the scope statement no longer says the CA-key model {needed!r}"
 
 
 # A markdown link TARGET is not a sentence, and upstream filenames are not ours
