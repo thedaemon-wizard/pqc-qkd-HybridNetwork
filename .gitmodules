@@ -100,3 +100,7 @@
 	path = submodules/lego
 	url = https://github.com/go-acme/lego.git
 	shallow = true
+[submodule "submodules/kryoptic"]
+	path = submodules/kryoptic
+	url = https://github.com/latchset/kryoptic.git
+	shallow = true

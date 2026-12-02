@@ -1,0 +1,173 @@
+/**
+ * The requests /ca's key-in-a-token model is held to, one list for two tokens: the model (`pkcs11Model.ts`) in the tab
+ * and its unit tests, and Kryoptic 1.5.5 in the CI job enterprise-pki (`pkcs11Kryoptic.test.ts`, through
+ * `tools/enterprise-pki/pkcs11_token.py`). Each step names the request and the answer PKCS#11 3.2's text gives; the
+ * two tokens must agree step by step, except where a pinned difference says why not (checklist rows 4.4h.41, 4.4h.42).
+ *
+ * Then the issuing CA of /ca's hierarchy with its key in the token: the token signs the issuing CA's request, the end
+ * entity's certificate and the CRL, and the hierarchy passes /ca's checks as one whose keys are all in the tab does.
+ */
+import { algorithm, keyIdentifier, name, party, type Party, type SetName } from "./build";
+import { COMMON_NAME, hierarchyOf, type Hierarchy } from "./hierarchy";
+import { mlDsaSet } from "./mldsaKeys";
+import { Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName, type ObjectClass, type Rv } from "./pkcs11Model";
+
+/** What a test asks of a token, the same way of either: the model here, Kryoptic through the Python tool. */
+export interface TokenDriver {
+  /** C_Initialize, C_InitToken, C_OpenSession, the security officer's C_Login, C_InitPIN, C_Logout and the user's C_Login. */
+  init(soPin: string, pin: string, label: string): Promise<Rv | string>;
+  generate(set: SetName, id: string, sign: boolean): Promise<{ rv: Rv | string; publicHandle?: number; privateHandle?: number;
+    publicKey?: Uint8Array; kept?: Partial<Record<AttributeName, boolean>> }>;
+  find(cls: ObjectClass, id: string): Promise<{ rv: Rv | string; handles: number[] }>;
+  /** C_SignInit and, when it succeeds, C_Sign: the first return value that is not CKR_OK, or the signature. */
+  sign(handle: number, mechanism: MechanismName, data: Uint8Array): Promise<{ rv: Rv | string; signature?: Uint8Array }>;
+  get(handle: number, attr: AttributeName): Promise<{ rv: Rv | string }>;
+  set(handle: number, attr: AttributeName, value: AttributeValue): Promise<Rv | string>;
+  login(pin: string): Promise<Rv | string>;
+  logout(): Promise<Rv | string>;
+}
+
+/** The model as a driver. */
+export class ModelDriver implements TokenDriver {
+  constructor(readonly token: Pkcs11Token) {}
+  async init(soPin: string, pin: string, label: string) {
+    for (const rv of [this.token.C_Initialize(), this.token.C_InitToken(soPin, label), this.token.C_OpenSession(),
+      this.token.C_Login("CKU_SO", soPin), this.token.C_InitPIN(pin), this.token.C_Logout()]) {
+      if (rv !== "CKR_OK") return rv;
+    }
+    return this.token.C_Login("CKU_USER", pin);
+  }
+  async generate(set: SetName, id: string, sign: boolean) {
+    const g = this.token.C_GenerateKeyPair(set, id, { sign });
+    if (g.rv !== "CKR_OK") return { rv: g.rv };
+    const publicKey = this.token.C_GetAttributeValue(g.publicHandle!, "CKA_VALUE").value as Uint8Array;
+    const kept = Object.fromEntries(["CKA_SENSITIVE", "CKA_EXTRACTABLE", "CKA_ALWAYS_SENSITIVE", "CKA_NEVER_EXTRACTABLE",
+      "CKA_LOCAL", "CKA_SIGN", "CKA_PRIVATE", "CKA_TOKEN"].map((a) => [a, this.token.C_GetAttributeValue(g.privateHandle!, a as AttributeName).value as boolean]));
+    return { rv: g.rv, publicHandle: g.publicHandle, privateHandle: g.privateHandle, publicKey, kept };
+  }
+  async find(cls: ObjectClass, id: string) {
+    return this.token.C_FindObjects(cls, id);
+  }
+  async sign(handle: number, mechanism: MechanismName, data: Uint8Array) {
+    const rv = this.token.C_SignInit(handle, mechanism);
+    return rv === "CKR_OK" ? this.token.C_Sign(data) : { rv };
+  }
+  async get(handle: number, attr: AttributeName) {
+    return { rv: this.token.C_GetAttributeValue(handle, attr).rv };
+  }
+  async set(handle: number, attr: AttributeName, value: AttributeValue) {
+    return this.token.C_SetAttributeValue(handle, attr, value);
+  }
+  async login(pin: string) {
+    return this.token.C_Login("CKU_USER", pin);
+  }
+  async logout() {
+    return this.token.C_Logout();
+  }
+}
+
+export const SO_PIN = "lab-so-pin";
+export const USER_PIN = "lab-user-pin";
+export const KEY_ID = "issuing";
+const MESSAGE = new TextEncoder().encode("a TBSCertificate stands here");
+
+export type StepId =
+  | "init" | "generate" | "generate-no-sign" | "sign" | "read-value" | "read-seed" | "make-extractable" | "make-insensitive"
+  | "other-mechanism" | "no-sign" | "login-again" | "logout" | "sign-logged-out" | "find-logged-out" | "wrong-pin" | "login"
+  | "sign-old-handle" | "find" | "sign-new-handle";
+
+/** The steps, in order, each with the answer PKCS#11 3.2's text gives (and, for a find, how many handles). */
+export const TOKEN_STEPS: readonly { id: StepId; label: string; expect: Rv; handles?: number }[] = [
+  { id: "init", label: "a new token, the user's PIN set by the security officer, the user logged in", expect: "CKR_OK" },
+  { id: "generate", label: "an ML-DSA-65 key pair made in the token, the private key sensitive and not extractable", expect: "CKR_OK" },
+  { id: "generate-no-sign", label: "an ML-DSA-44 key pair whose private key may not sign (CKA_SIGN FALSE)", expect: "CKR_OK" },
+  { id: "sign", label: "sign with CKM_ML_DSA", expect: "CKR_OK" },
+  { id: "read-value", label: "read the private key's CKA_VALUE", expect: "CKR_ATTRIBUTE_SENSITIVE" },
+  { id: "read-seed", label: "read the private key's CKA_SEED", expect: "CKR_ATTRIBUTE_SENSITIVE" },
+  { id: "make-extractable", label: "set the private key's CKA_EXTRACTABLE to TRUE", expect: "CKR_ATTRIBUTE_READ_ONLY" },
+  { id: "make-insensitive", label: "set the private key's CKA_SENSITIVE to FALSE", expect: "CKR_ATTRIBUTE_READ_ONLY" },
+  { id: "other-mechanism", label: "sign with CKM_HASH_ML_DSA_SHA512, which CKA_ALLOWED_MECHANISMS leaves out", expect: "CKR_MECHANISM_INVALID" },
+  { id: "no-sign", label: "sign with the key whose CKA_SIGN is FALSE", expect: "CKR_KEY_FUNCTION_NOT_PERMITTED" },
+  { id: "login-again", label: "log in while logged in", expect: "CKR_USER_ALREADY_LOGGED_IN" },
+  { id: "logout", label: "log out", expect: "CKR_OK" },
+  { id: "sign-logged-out", label: "sign with the private key's handle after logging out", expect: "CKR_KEY_HANDLE_INVALID" },
+  { id: "find-logged-out", label: "look for the private key while logged out", expect: "CKR_OK", handles: 0 },
+  { id: "wrong-pin", label: "log in with a wrong PIN", expect: "CKR_PIN_INCORRECT" },
+  { id: "login", label: "log in", expect: "CKR_OK" },
+  { id: "sign-old-handle", label: "sign with the handle from before logging out", expect: "CKR_KEY_HANDLE_INVALID" },
+  { id: "find", label: "look for the private key again", expect: "CKR_OK", handles: 1 },
+  { id: "sign-new-handle", label: "sign with the handle C_FindObjects gave", expect: "CKR_OK" },
+];
+
+export interface StepResult {
+  id: StepId;
+  rv: Rv | string;
+  handles?: number;
+}
+
+/** The token's answer to each step, and the key it made and what it signed, for checking outside the token. */
+export async function runTokenScript(d: TokenDriver): Promise<{ results: StepResult[]; publicKey?: Uint8Array;
+  kept?: Partial<Record<AttributeName, boolean>>; signatures: Uint8Array[] }> {
+  const results: StepResult[] = [];
+  const signatures: Uint8Array[] = [];
+  const note = (id: StepId, rv: Rv | string, handles?: number) => results.push({ id, rv, ...(handles === undefined ? {} : { handles }) });
+  const signed = (id: StepId, s: { rv: Rv | string; signature?: Uint8Array }) => {
+    if (s.signature) signatures.push(s.signature);
+    note(id, s.rv);
+  };
+  note("init", await d.init(SO_PIN, USER_PIN, "Lab issuing CA (simulated)"));
+  const g = await d.generate("ML-DSA-65", KEY_ID, true);
+  note("generate", g.rv);
+  const n = await d.generate("ML-DSA-44", "no-sign", false);
+  note("generate-no-sign", n.rv);
+  const h = g.privateHandle ?? 0;
+  signed("sign", await d.sign(h, "CKM_ML_DSA", MESSAGE));
+  note("read-value", (await d.get(h, "CKA_VALUE")).rv);
+  note("read-seed", (await d.get(h, "CKA_SEED")).rv);
+  note("make-extractable", await d.set(h, "CKA_EXTRACTABLE", true));
+  note("make-insensitive", await d.set(h, "CKA_SENSITIVE", false));
+  note("other-mechanism", (await d.sign(h, "CKM_HASH_ML_DSA_SHA512", MESSAGE)).rv);
+  note("no-sign", (await d.sign(n.privateHandle ?? 0, "CKM_ML_DSA", MESSAGE)).rv);
+  note("login-again", await d.login(USER_PIN));
+  note("logout", await d.logout());
+  signed("sign-logged-out", await d.sign(h, "CKM_ML_DSA", MESSAGE));
+  const lost = await d.find("CKO_PRIVATE_KEY", KEY_ID);
+  note("find-logged-out", lost.rv, lost.handles.length);
+  note("wrong-pin", await d.login("not-the-pin"));
+  note("login", await d.login(USER_PIN));
+  signed("sign-old-handle", await d.sign(h, "CKM_ML_DSA", MESSAGE));
+  const found = await d.find("CKO_PRIVATE_KEY", KEY_ID);
+  note("find", found.rv, found.handles.length);
+  signed("sign-new-handle", await d.sign(found.handles[0] ?? 0, "CKM_ML_DSA", MESSAGE));
+  return { results, signatures, ...(g.publicKey ? { publicKey: g.publicKey } : {}), ...(g.kept ? { kept: g.kept } : {}) };
+}
+
+/** The message every step signs, for verifying the signatures outside the token. */
+export const SIGNED_MESSAGE = MESSAGE;
+
+/** A key holder whose ML-DSA key is in a token: its signatures are the token's (C_SignInit and C_Sign with CKM_ML_DSA). */
+export function tokenParty(set: SetName, publicKey: Uint8Array, commonName: string,
+  sign: (tbs: Uint8Array) => Promise<Uint8Array>): Party {
+  if (publicKey.length !== mlDsaSet(algorithm(set).oid).pkBytes) throw new Error(`${publicKey.length} bytes is not an ${set} public key`);
+  return { alg: algorithm(set), publicKey, name: name(commonName), keyId: keyIdentifier(publicKey), sign };
+}
+
+/**
+ * /ca's hierarchy with the issuing CA's ML-DSA-65 key made in the token: the root (ML-DSA-87), the intermediate
+ * (ML-DSA-65) and the end entity (ML-DSA-44) in the tab, as on the page, the issuing CA signing through the token.
+ */
+export async function hierarchyWithTokenCa(d: TokenDriver, at: Date, random: (n: number) => Uint8Array<ArrayBuffer>): Promise<Hierarchy> {
+  const rv = await d.init(SO_PIN, USER_PIN, "Lab issuing CA (simulated)");
+  if (rv !== "CKR_OK") throw new Error(`the token was not made ready: ${rv}`);
+  const g = await d.generate("ML-DSA-65", KEY_ID, true);
+  if (g.rv !== "CKR_OK" || g.privateHandle === undefined || g.publicKey === undefined) throw new Error(`no key pair in the token: ${g.rv}`);
+  const handle = g.privateHandle;
+  const issuing = tokenParty("ML-DSA-65", g.publicKey, COMMON_NAME["issuing"], async (tbs) => {
+    const s = await d.sign(handle, "CKM_ML_DSA", tbs);
+    if (s.rv !== "CKR_OK" || !s.signature) throw new Error(`the token did not sign: ${s.rv}`);
+    return s.signature;
+  });
+  const parties = [await party("ML-DSA-87", COMMON_NAME["root"], random), await party("ML-DSA-65", COMMON_NAME["intermediate"], random),
+    issuing, await party("ML-DSA-44", COMMON_NAME["end entity"], random)];
+  return hierarchyOf(parties, at, random);
+}

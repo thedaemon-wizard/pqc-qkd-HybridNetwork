@@ -235,6 +235,16 @@ export async function makeHierarchy(algs: readonly string[], at = new Date(), ra
   t?: HierarchyTamperId): Promise<Hierarchy> {
   const parties: Party[] = [];
   for (let i = 0; i < TIERS.length; i++) parties.push(await party(algs[i], COMMON_NAME[TIERS[i]], random));
+  return hierarchyOf(parties, at, random, t);
+}
+
+/**
+ * The same over key holders made elsewhere, one per tier from the root down: an issuing CA whose key is in a token
+ * signs its request, the end entity's certificate and the CRL through the token.
+ */
+export async function hierarchyOf(parties: readonly Party[], at = new Date(), random = browserRandom,
+  t?: HierarchyTamperId): Promise<Hierarchy> {
+  const algs = parties.map((p) => p.alg.name);
   const c = clockOf(at);
   const rTbs = rootTbs(parties[0], c, t, random);
   const tiers: TierCert[] = [withCert({ tier: "root", party: parties[0], der: signed(rTbs, parties[0], await parties[0].sign(rTbs)) })];

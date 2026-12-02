@@ -118,7 +118,7 @@ Code Components copied from IETF RFCs and Internet-Drafts
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
-The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 21
+The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 22
 submodules are separate works under their own terms, and all of them are
 listed below.
 
@@ -134,6 +134,12 @@ Permissive:
       Built only by the CI job enterprise-pki (cfssl and cfssljson), with its Go
       modules, to make an ML-DSA hierarchy and CRLs for /ca's checks; nothing of
       it is built into an image or the page.
+  * kryoptic         — Apache-2.0        © 2023-2026 Simo Sorce; Jakub Jelen and other
+                                         contributors (each source file's header)
+      Built only by the CI job enterprise-pki, from its own source with its crates
+      pinned by tools/enterprise-pki/kryoptic/Cargo.lock, as the PKCS#11 3.2 token
+      /ca's model of a CA key in a token is held to; nothing of it is built into an
+      image or the page, and its source is not changed.
   * lego             — MIT               © 2017-2024 Ludovic Fernandez; © 2015-2017 Sebastian Erhart
       Built only by the CI job enterprise-pki, from its own source with its Go
       modules, to get certificates from /ca's ACME server model; nothing of it is

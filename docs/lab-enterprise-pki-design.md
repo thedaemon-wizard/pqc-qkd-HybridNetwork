@@ -193,6 +193,7 @@ signed chain is left to `/pki`, which shows those.
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.8.2 signs with each (row 4.4h.40) |
 | ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), two of its answers to the breakages differing from RFC 8555's names; lego 5.8.2 gets certificates from the page's server model (row 4.4h.40); the page's client and server model read each other (rows 4.4h.37 and 4.4h.38) |
+| The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
@@ -339,6 +340,31 @@ the model's http-01 validation fetching the key authorization from lego's own ch
 lego's requests leave the subject empty, which showed the model issuing the subjectAltName not
 critical, where RFC 5280 section 4.2.1 (subject alternative name) requires it, and the checks
 not asking; both now do.
+
+## 12. The issuing CA's key in a token (PKCS#11 3.2)
+
+**What it shows.** `/ca`'s issuing CA keeps its ML-DSA key in the tab. A CA's key is usually kept
+behind an interface that makes and uses it without ever handing it out, and PKCS#11 3.2 (OASIS
+Standard, 3 June 2026) is that interface with ML-DSA in it (section 6.67). `src/lib/pki/pkcs11Model.ts`
+is a model of such a token, one slot and one session: the key pair is made inside it with
+CKM_ML_DSA_KEY_PAIR_GEN, the private key sensitive and not extractable with CKM_ML_DSA its one
+allowed mechanism, and every signature of the issuing CA's, on its own request, on the end entity's
+certificate and on the CRL, is a C_SignInit and a C_Sign. Each request gets the answer the
+standard's text gives, by name, and each call is recorded (row 4.4h.41).
+
+**Held to a real token.** Kryoptic 1.5.5, a PKCS#11 3.2 software token, is built in CI and asked
+the same 19 steps through its C interface (`tools/enterprise-pki/pkcs11_token.py`, standard library
+only). It agrees with the model at 17; at two, both about the private key's handle after C_Logout,
+it differs from the standard's text and the difference is pinned: logged out, it answers a
+signature with the old handle with CKR_GENERAL_ERROR (the handle is invalid, section 5.6.10, and
+C_SignInit lists CKR_KEY_HANDLE_INVALID); logged in again, it signs with it, where the standard
+says the handle stays invalid. The hierarchy whose issuing CA signs inside Kryoptic passes every
+check `/ca` makes (row 4.4h.42).
+
+**What it is not.** A model of where a CA's key is used from, not of how any key is stored: the
+model's keys are in the tab's memory, and Kryoptic's in a file in the CI runner. Nothing is backed
+up, no partition is cloned, no QKD key and no ETSI GS QKD interface is involved, and the page does
+not show it yet.
 
 ## Sources (read 2026-11-29)
 
