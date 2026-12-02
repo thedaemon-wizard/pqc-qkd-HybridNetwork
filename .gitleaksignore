@@ -7,3 +7,8 @@
 # (NOTICE). The base64 of the ML-DSA-87 key in the both format happens to contain
 # a run of the shape of a Square access token.
 56f6c376c18ff88bc60c74cdbb473f052451c72d:services/webui-frontend/src/lib/pki/vectors/rfc9881AppendixC.ts:square-access-token:469
+
+# RFC 7515 Appendix A.3 publishes its example JWS, signed with ES256 over a JSON payload, copied as a
+# test vector (NOTICE). A compact JWS whose header and payload are both JSON has the shape of a JWT,
+# which is what it is: the RFC's example, its key published beside it.
+33481a743673e57afba7d7ce8dfbc47ca3a70916:services/webui-frontend/src/lib/pki/vectors/rfc7515AppendixA3.ts:jwt:55

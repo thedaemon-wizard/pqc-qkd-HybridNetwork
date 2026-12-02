@@ -191,7 +191,8 @@ signed chain is left to `/pki`, which shows those.
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys); every case of Project Wycheproof's ML-KEM key generation, encapsulation and decapsulation files for the three sets, through the key checks and the CMS (row 4.4h.29) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths ; and OpenSSL 4.1.1's cms opens the envelopes of `/ca`'s CMP exchanges and RFC 9936's example, and refuses the two `/ca` breaks (row 4.4h.32) |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
-| JOSE for ML-DSA (for the ACME section to come) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35) | none yet; Pebble 2.10.3's ACME server, with ML-DSA account keys, is to read what the page's client signs |
+| JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39) |
+| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), two of its answers to the breakages differing from RFC 8555's names; the page's client and server model read each other (rows 4.4h.37 and 4.4h.38); lego next |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
@@ -301,6 +302,38 @@ As in [`lab-pki-tls-design.md`](lab-pki-tls-design.md) section 6: RFC 9935's and
 the IETF Trust's Legal Provisions; a copied vector keeps its document's copyright notice
 and the Revised BSD License text, only tests import it, and
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) lists it.
+
+## 11. An ML-DSA certificate, by ACME
+
+RFC 8555 (ACME) is how most web certificates are issued. The page runs it end to end in the
+tab, an ACME client and a model of a CA's ACME server in front of the issuing CA of section 3:
+
+1. **The account.** The client's account key is ML-DSA-44, -65 or -87, an AKP key (RFC 9964:
+   priv the 32-byte seed, signing with the empty context), or ES256 (RFC 7518), which RFC 8555
+   section 6.2 asks every server to implement. Every POST is a JWS in the flattened JSON
+   serialization whose protected header carries alg, nonce, url, and jwk for a new account or
+   kid otherwise; every answer carries a fresh Replay-Nonce.
+2. **The order and http-01.** The client orders a certificate for lab.example. The
+   authorization holds an http-01 challenge: the client puts the key authorization, the
+   challenge's token and its account key's JWK Thumbprint (RFC 7638; RFC 9964 section 6), at
+   its well-known path, here a map in the tab, and the server reads it there.
+3. **Finalize.** The client sends a CSR for a new ML-DSA-44 key whose extensionRequest asks for
+   subjectAltName lab.example, since the CSR names exactly the order's identifiers (RFC 8555
+   section 7.4). The issuing CA signs the certificate, keyUsage digitalSignature, the name
+   carried; the client gets the chain and checks it under the CA.
+
+**Break it.** A used nonce, another URL in the header, a changed signature, both jwk and kid,
+another account key's thumbprint at the well-known path, a CSR naming another identifier. The
+server answers each with the problem RFC 8555 names; the used nonce the client sends again
+with the fresh one, as RFC 8555 section 6.5 asks.
+
+**A model, not a server.** It validates at once, where a server validates later, holds
+everything in memory, and is on no network. In CI, Pebble 2.10.3, Let's Encrypt's test server,
+built with Go 1.27 for its ML-DSA account keys and an ML-DSA-65 CA, serves the page's client
+(row 4.4h.39): each account key gets a certificate, and of its answers to the six breakages two
+differ from the problems RFC 8555 names (a url mismatch is malformed where section 6.4 says
+unauthorized; a CSR missing the order's identifier is unauthorized where section 7.4 says
+badCSR). Next, lego, an ACME client with ML-DSA keys, is to read the model in turn.
 
 ## Sources (read 2026-11-29)
 

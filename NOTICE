@@ -60,6 +60,16 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/rfc7515AppendixA3.ts
+      The example of RFC 7515, Appendix A.3 (a JWS signed with ES256: the
+      P-256 key in JWK form and the JWS in the compact serialization), as a
+      test vector: the JSON and base64url copied unchanged.
+      Copyright (c) 2015 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/vectors/rfc9964AppendixA.ts
       The three JOSE examples of RFC 9964, Appendix A.1 (for ML-DSA-44, -65
       and -87: the seed, the AKP JWK made from it, a JWS signed with it, and
@@ -124,6 +134,10 @@ Permissive:
       Built only by the CI job enterprise-pki (cfssl and cfssljson), with its Go
       modules, to make an ML-DSA hierarchy and CRLs for /ca's checks; nothing of
       it is built into an image or the page.
+  * pebble           — MPL-2.0           the letsencrypt/pebble contributors
+      Built only by the CI job enterprise-pki, from its own source and vendored Go
+      modules, to serve /ca's ACME client; nothing of it is built into an image or
+      the page, and its source is not changed.
   * pkilint          — MIT               © 2020-2026 DigiCert, Inc.
       Installed only by the CI job enterprise-pki, with its dependencies from PyPI,
       to lint what /ca makes; nothing of it is built into an image or the page.

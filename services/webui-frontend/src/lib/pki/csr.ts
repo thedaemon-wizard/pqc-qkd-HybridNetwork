@@ -16,7 +16,7 @@
  * extensions.
  */
 import { type MlDsaParty, type Party } from "./build";
-import { bitString, context, decode, expect, integer, oid, readBitStringBytes, readInteger, readOid, seq, TAG, type DerNode } from "./der";
+import { bitString, context, decode, expect, integer, oid, readBitStringBytes, readInteger, readOid, seq, set, TAG, type DerNode } from "./der";
 import { checkSignature, checkSubjectKey, readExtensionList, type CertCheck, type Extension } from "./x509";
 
 export interface Request {
@@ -33,13 +33,16 @@ export interface Request {
   signature: Uint8Array;
 }
 
-/** The CertificationRequestInfo of `subject`: version 1, its name, its key (parameters absent), and no attributes. */
-export function requestInfo(subject: Party): Uint8Array {
+/**
+ * The CertificationRequestInfo of `subject`: version 1, its name, its key (parameters absent), and as attributes either
+ * none or one extensionRequest (RFC 2985 section 5.4.2) holding `extensions`.
+ */
+export function requestInfo(subject: Party, extensions: readonly Uint8Array[] = []): Uint8Array {
   return seq(
     integer(0),
     subject.name,
     seq(seq(oid(subject.alg.oid)), bitString(subject.publicKey)),
-    context(0, new Uint8Array()),
+    context(0, extensions.length ? seq(oid(EXTENSION_REQUEST), set(seq(...extensions))) : new Uint8Array()),
   );
 }
 
@@ -47,15 +50,15 @@ function signedRequest(info: Uint8Array, subject: Party, signature: Uint8Array):
   return seq(info, seq(oid(subject.alg.oid)), bitString(signature));
 }
 
-/** The request of `subject`, signed with its own key (RSA halves of a composite wait on WebCrypto). */
-export async function makeRequest(subject: Party): Promise<Uint8Array> {
-  const info = requestInfo(subject);
+/** The request of `subject`, signed with its own key (RSA halves of a composite wait on WebCrypto), asking for `extensions`. */
+export async function makeRequest(subject: Party, extensions: readonly Uint8Array[] = []): Promise<Uint8Array> {
+  const info = requestInfo(subject, extensions);
   return signedRequest(info, subject, await subject.sign(info));
 }
 
 /** The same at once, for ML-DSA alone. */
-export function makeRequestNow(subject: MlDsaParty): Uint8Array {
-  const info = requestInfo(subject);
+export function makeRequestNow(subject: MlDsaParty, extensions: readonly Uint8Array[] = []): Uint8Array {
+  const info = requestInfo(subject, extensions);
   return signedRequest(info, subject, subject.signNow(info));
 }
 
@@ -126,6 +129,12 @@ function readAttributes(req: Request): { check: CertCheck; requested?: Extension
       : n ? `${n} attribute${n === 1 ? "" : "s"}: ${[...count.keys()].map(named).join(", ")}` : "no attributes (the issuer decides the extensions)" },
     ...(requested ? { requested } : {}),
   };
+}
+
+/** The extensions `req`'s extensionRequest asks for, when its attributes are well formed; none otherwise. */
+export function requestedExtensions(req: Request): Extension[] {
+  const { check, requested } = readAttributes(req);
+  return check.ok ? requested ?? [] : [];
 }
 
 export function checkRequest(req: Request): CertCheck[] {

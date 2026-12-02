@@ -13,7 +13,8 @@ import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
-import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, subjectKeyId, type SetName } from "../lib/pki/build";
+import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
+import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, subjectKeyId, type SetName } from "../lib/pki/build";
 import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
 import { CRL_CHECK, describeCrl } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
@@ -23,6 +24,8 @@ import {
 } from "../lib/pki/hierarchy";
 import { ML_KEM_BY_NAME, ML_KEM_SETS, type MlKemSetName } from "../lib/pki/mlkemKeys";
 import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
+import { ACCOUNT_ALGS, ES256, type AccountAlg } from "../lib/pki/jose";
+import { ACME_CI, ACME_LANES, ACME_ROWS, acmeSteps } from "../lib/replay/acmeSteps";
 import { CMP_CI, CMP_LANES, CMP_ROWS, cmpSteps } from "../lib/replay/cmpSteps";
 import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from "../lib/replay/caSteps";
 
@@ -136,6 +139,49 @@ export default function CaLab() {
   }, [h, kemSet, cmpTamper, cmpRuns]);
   const cmpReplaySteps = useMemo(() => (cmp ? cmpSteps(cmp) : []), [cmp]);
   const cmpReplay = useReplay(cmpReplaySteps);
+  // The ACME exchange of an ML-DSA certificate, the issuing CA behind a model of an ACME server.
+  const [acmeAlg, setAcmeAlg] = useState<AccountAlg>("ML-DSA-65");
+  const [acmeTamper, setAcmeTamper] = useState<AcmeTamperId | null>(null);
+  const [acmeRuns, setAcmeRuns] = useState(0);
+  const [acme, setAcme] = useState<{ run: AcmeRun; alg: AccountAlg } | null>(null);
+  const [acmeWorking, setAcmeWorking] = useState(true);
+  const [acmeError, setAcmeError] = useState<string | null>(null);
+  const acmeJob = useRef(0);
+  useEffect(() => {
+    const n = ++acmeJob.current;
+    const ca = h.tiers[2];
+    if (h.broken || !ca.der) {
+      setAcme(null);
+      setAcmeWorking(false);
+      return;
+    }
+    setAcmeWorking(true);
+    setAcmeError(null);
+    const at = new Date(h.madeAt.getTime() + 60_000);
+    const wellKnown = new Map<string, string>();
+    const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der }, random, at,
+      fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
+    const alg = acmeAlg;
+    const account = alg === ES256 ? { alg: ES256, d: random(32) } as const : { alg, seed: random(32) };
+    runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account, random, at,
+      serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks,
+      ...(acmeTamper ? { tamper: acmeTamper } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random))
+      .then((r) => {
+        if (n !== acmeJob.current) return;
+        setAcme({ run: r, alg });
+        note(`ran ACME with an ${alg} account${acmeTamper ? `, broken: ${ACME_TAMPERS.find((t) => t.id === acmeTamper)!.label}` : ""}`
+          + (r.stop ? `; the server refused ${r.stop.resource}: ${r.stop.problem}` : "; the client got the certificate"));
+      })
+      .catch((e) => {
+        if (n !== acmeJob.current) return;
+        setAcme(null);
+        setAcmeError((e as Error).message);
+        note(`could not run ACME: ${(e as Error).message}`);
+      })
+      .finally(() => { if (n === acmeJob.current) setAcmeWorking(false); });
+  }, [h, acmeAlg, acmeTamper, acmeRuns]);
+  const acmeReplaySteps = useMemo(() => (acme ? acmeSteps(acme.run, acme.alg) : []), [acme]);
+  const acmeReplay = useReplay(acmeReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
   const figure = useMemo(() => ({ nodes: caNodes(h), edges: caEdges(h), slots: caSlots(h) }), [h]);
@@ -196,6 +242,12 @@ export default function CaLab() {
       cmp: cmp ? {
         parameter_set: cmp.set.name, broken: cmp.tamper ?? null, published: cmp.published, stopped: cmp.stop ?? null,
         messages: cmp.messages.map((m) => ({ name: m.name, from: m.from, bytes: m.der.length })), checks: cmp.checks,
+      } : null,
+      acme: acme ? {
+        account_alg: acme.alg, broken: acme.run.tamper ?? null, stopped: acme.run.stop ?? null, nonce_retries: acme.run.nonceRetries,
+        exchanges: acme.run.steps.map((x) => ({ resource: x.resource, method: x.method, status: x.status, sent: x.sent, received: x.received,
+          problem: x.problem ?? null })),
+        server_checks: acme.run.checks, client_checks: acme.run.clientChecks,
       } : null,
     };
   }
@@ -449,6 +501,78 @@ export default function CaLab() {
         </div>
       </Panel>
 
+      <Panel title="An ML-DSA certificate, by ACME" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          An ACME client (RFC 8555) asks a model of a CA&apos;s ACME server, in front of the issuing CA above, for a certificate for
+          lab.example and a new ML-DSA-44 key. Its account key is ML-DSA, an AKP key (RFC 9964), or ES256, which RFC 8555 asks every
+          server to implement. The client proves it controls the name with http-01: the server reads the key authorization, the
+          challenge&apos;s token and the account key&apos;s thumbprint, at the client&apos;s well-known path. Both run in this tab, and
+          the server is a model, not a server.
+        </p>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+            Account key
+            <select aria-label="ACME account key" value={acmeAlg} disabled={!!h.broken} onChange={(e) => setAcmeAlg(e.target.value as AccountAlg)}>
+              {ACCOUNT_ALGS.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+          <Button onClick={() => setAcmeRuns((n) => n + 1)} disabled={!!h.broken}>Run the ACME exchange again</Button>
+        </div>
+        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
+          {h.broken ? "Put the hierarchy back to run ACME: the server needs the issuing CA's certificate, unbroken."
+            : acmeWorking ? "Working: running the ACME exchange."
+              : acmeError ? `The ACME exchange could not run: ${acmeError}.`
+              : acme ? (acme.run.stop ? `The server refused the ${acme.run.stop.resource} request: ${acme.run.stop.problem}, ${acme.run.stop.detail}. No certificate reached the client.`
+                : `The client got the certificate for lab.example: ${acme.run.steps.length} HTTP exchanges, ${acme.run.checks.length} checks at the server `
+                  + `and ${acme.run.clientChecks.length} at the client, all passing${acme.run.nonceRetries ? "; a used nonce was refused once and sent again fresh" : ""}.`) : ""}
+        </p>
+        {acme && (
+          <>
+            <ReplayControls steps={acmeReplaySteps} {...acmeReplay} what="the ACME exchange" />
+            <ScrollRegion aria-label="The ACME exchange, drawn">
+              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+                <SequenceSvg id="ca-acme" title={`The ACME exchange with an ${acme.alg} account, step by step`} lanes={ACME_LANES}
+                             steps={acmeReplaySteps} cursor={acmeReplay.state.cursor} sideTitle="At each party" sideRows={ACME_ROWS} ci={ACME_CI} />
+              </div>
+            </ScrollRegion>
+            <ScrollRegion aria-label="Checks of the ACME exchange">
+              <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
+                              minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, marginTop: 8 }}>
+                <thead><tr>{["By", "On", "Check", "Result", "Detail"].map((x) => <th key={x} style={head}>{x}</th>)}</tr></thead>
+                <tbody>
+                  {[...acme.run.checks.map((c) => ({ by: "ACME server", ...c })), ...acme.run.clientChecks.map((c) => ({ by: "ACME client", on: "cert", ...c }))]
+                    .map((c, i) => (
+                      <tr key={`${i}/${c.by}/${c.on}/${c.name}`}>
+                        <td style={{ ...cell, whiteSpace: "nowrap" }}>{c.by}</td>
+                        <td style={cell}>{c.on}</td>
+                        <td style={cell}>{c.name}</td>
+                        <td style={{ ...cell, color: c.ok ? colors.success : colors.danger, whiteSpace: "nowrap" }}>{c.ok ? "passes" : "fails"}</td>
+                        <td style={{ ...cell, wordBreak: "break-word" }}>{c.detail}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </ScrollRegion>
+          </>
+        )}
+      </Panel>
+
+      <Panel title="Break the ACME exchange" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
+          Each button runs the exchange again with one thing wrong. The server must refuse it with the problem RFC 8555 names, and
+          nothing must reach the client. A nonce already used is refused, and the client sends the request again with the fresh
+          nonce the answer carried, as RFC 8555 asks of it.
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {ACME_TAMPERS.map((t) => (
+            <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
+              {t.label}
+            </Button>
+          ))}
+          <Button variant="ghost" onClick={() => setAcmeTamper(null)} disabled={!acmeTamper}>Put the ACME exchange back</Button>
+        </div>
+      </Panel>
+
       <MtcSection narrow={narrow} onLog={note} />
 
       <p style={{ fontSize: 12, color: colors.textMute }}>
@@ -462,7 +586,9 @@ export default function CaLab() {
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. Go&apos;s crypto/x509 reads its ML-DSA
         hierarchies: row 4.4h.33. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
-        section 7 asks for: row 4.4h.34.
+        section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
+        held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage, and Pebble 2.10.3 serves the client: rows
+        4.4h.35 to 4.4h.39.
       </p>
     </div>
   );

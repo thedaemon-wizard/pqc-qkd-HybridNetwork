@@ -15,6 +15,11 @@ import {
   signJws, verifyJws, type FlattenedJws, type JoseAlg,
 } from "./jose";
 import { RFC9964_JOSE } from "./vectors/rfc9964AppendixA";
+import { RFC7515_ES256 } from "./vectors/rfc7515AppendixA3";
+import { sha256 } from "@noble/hashes/sha2.js";
+import {
+  accountThumbprint, EC_CHECK, ecPrivateJwk, ecThumbprint, ES256, readAccountJwk, readEcJwk, signJwsEs256, verifyAccountJws,
+} from "./jose";
 
 function seeded(label: string) {
   let n = 0;
@@ -113,5 +118,47 @@ describe("a JWS the page signs, in the flattened JSON serialization ACME uses", 
     expect(hex(fromB64u("AAEC"))).toBe("000102");
     expect(b64u(Uint8Array.of(0xfb, 0xff))).toBe("-_8");
     for (const bad of ["AA==", "A+", "A/", "A A", "A", "AB"]) expect(() => fromB64u(bad), bad).toThrow();
+  });
+});
+
+describe("ES256 (RFC 7518 section 3.4), held to RFC 7515 Appendix A.3", () => {
+  const e = RFC7515_ES256;
+
+  it("makes x and y from d, and reads the key with every check passing", () => {
+    expect(ecPrivateJwk(fromB64u(e.jwk.d))).toEqual(e.jwk);
+    const read = readEcJwk(e.jwk);
+    expect([failing(read.checks), read.checks.map((c) => c.name)]).toEqual([[], Object.values(EC_CHECK)]);
+  });
+
+  it("verifies the RFC's JWS, and refuses it with a byte of its signature changed", () => {
+    const { key } = readAccountJwk(e.jwk);
+    const jws = parseCompact(e.jws);
+    expect([key?.alg, failing(verifyAccountJws(jws, key!).checks)]).toEqual([ES256, []]);
+    const sig = fromB64u(jws.signature);
+    sig[0] ^= 0x01;
+    expect(failing(verifyAccountJws({ ...jws, signature: b64u(sig) }, key!).checks)).toEqual([JWS_CHECK.signature]);
+  });
+
+  it("signs a JWS that verifies, its signature R || S of 64 bytes", () => {
+    const d = fromB64u(e.jwk.d);
+    const jws = signJwsEs256({ nonce: "n", url: "https://acme.example/new-account" }, new TextEncoder().encode("{}"), d);
+    const { key } = readAccountJwk(ecPrivateJwk(d));
+    expect([failing(verifyAccountJws(jws, key!).checks), fromB64u(jws.signature).length]).toEqual([[], 64]);
+  });
+
+  it("computes the JWK Thumbprint over crv, kty, x and y, in that order", () => {
+    const canonical = `{"crv":"P-256","kty":"EC","x":"${e.jwk.x}","y":"${e.jwk.y}"}`;
+    expect(ecThumbprint(e.jwk)).toBe(b64u(sha256(new TextEncoder().encode(canonical))));
+    expect(accountThumbprint(readAccountJwk(e.jwk).key!)).toBe(ecThumbprint(e.jwk));
+  });
+
+  it.each([
+    ["crv P-384", { ...e.jwk, crv: "P-384" }, [EC_CHECK.crv]],
+    ["x a byte short", { ...e.jwk, x: b64u(fromB64u(e.jwk.x).subarray(1)) }, [EC_CHECK.point, EC_CHECK.d]],
+    ["a point off the curve", { ...e.jwk, y: b64u(Uint8Array.from(fromB64u(e.jwk.y), (b, i) => (i === 31 ? b ^ 0x01 : b))) }, [EC_CHECK.point, EC_CHECK.d]],
+    ["d of another key", { ...e.jwk, d: b64u(sha256(new TextEncoder().encode("another key"))) }, [EC_CHECK.d]],
+  ] as const)("refuses the key with %s", (_, jwk, expected) => {
+    const read = readEcJwk(jwk);
+    expect([failing(read.checks), read.publicKey]).toEqual([expected, undefined]);
   });
 });

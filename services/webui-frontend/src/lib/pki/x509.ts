@@ -138,6 +138,21 @@ export function keyUsage(cert: Certificate): string[] | undefined {
   return ext ? [...namedBits(decode(ext.value))].map((b) => KEY_USAGE[b] ?? `bit ${b}`) : undefined;
 }
 
+/**
+ * The names of a subjectAltName extension's value (RFC 5280 section 4.2.1, subject alternative name): each dNSName
+ * [2] as its text, any other kind of GeneralName as its tag, "[n]".
+ */
+export function altNamesOf(extnValue: Uint8Array): string[] {
+  return expect(decode(extnValue), TAG.SEQUENCE, "GeneralNames").children
+    .map((g) => (g.tag === 0x82 ? new TextDecoder().decode(g.value) : `[${g.tag & 0x1f}]`));
+}
+
+/** A certificate's subjectAltName names, if it has the extension. */
+export function subjectAltNames(cert: Certificate): string[] | undefined {
+  const ext = cert.extensions.find((e) => e.oid === OID.subjectAltName);
+  return ext ? altNamesOf(ext.value) : undefined;
+}
+
 export function basicConstraints(cert: Certificate): { cA: boolean; pathLen?: number } | undefined {
   const ext = cert.extensions.find((e) => e.oid === OID.basicConstraints);
   if (!ext) return undefined;
@@ -196,10 +211,14 @@ export function maySignCertificates(cert: Certificate, rule: string): CertCheck 
       : `keyUsage: ${usages.length ? usages.join(", ") : "none"}${rule}` };
 }
 
-/** The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). */
+/**
+ * The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). A
+ * subjectAltName it reads (`altNamesOf`), and ACME's client matches its names against the identifier it ordered; it is
+ * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's are.
+ */
 const PROCESSED_EXTENSIONS: Record<string, string> = {
   [OID.authorityKeyIdentifier]: "authorityKeyIdentifier", [OID.subjectKeyIdentifier]: "subjectKeyIdentifier",
-  [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints",
+  [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints", [OID.subjectAltName]: "subjectAltName",
 };
 const extensionName = (o: string) => PROCESSED_EXTENSIONS[o] ?? o;
 
