@@ -8,12 +8,13 @@
  * `lego run --http` orders lab.example. With an ML-DSA account the certificate key is of the same set, with ES256 it
  * is ML-DSA-44 (the model issues for ML-DSA keys alone). Every check of the server's passes, each JWS carries the alg
  * of the account key, and the chain lego saves passes /ca's checks under the issuing CA. lego's requests leave the
- * subject empty, so the certificate carries its subjectAltName critical (RFC 5280 section 4.2.1, subject alternative name); the first run
- * against lego showed the model issuing it not critical, and /ca's checks not asking.
+ * subject empty, so the certificate carries its subjectAltName critical (RFC 5280 section 4.2.1, subject alternative
+ * name); the first run against lego showed the model issuing it not critical, and /ca's checks not asking.
  *
  * Runs only with LAB_LEGO (the lego command), LAB_LEGO_TLS (a directory holding cert.pem and key.pem, a TLS certificate
  * for 127.0.0.1 and its key) and LEGO_CA_CERTIFICATES (the certificate lego trusts for it, read by lego itself) set.
- * lego reads every LEGO_ variable of its environment as a flag (LEGO_TLS is its --tls), so it is given no other.
+ * lego also takes each of its flags from a LEGO_ variable (LEGO_TLS is its --tls), so it is given no LEGO_ variable but
+ * the two this file sets.
  */
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -33,7 +34,7 @@ import { checkCertificate, readCertificate, subjectAltNames } from "./x509";
 const LEGO = process.env.LAB_LEGO ?? "";
 const TLS = process.env.LAB_LEGO_TLS ?? "";
 const CA_FOR_LEGO = process.env.LEGO_CA_CERTIFICATES ?? "";
-/** lego's environment: this process's, without any LEGO_ variable but the CA it trusts, and its logs as text. */
+/** lego's environment: this process's without its LEGO_ variables, then the CA lego trusts and its logs as text. */
 const LEGO_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("LEGO_"))),
   LEGO_CA_CERTIFICATES: CA_FOR_LEGO, LEGO_LOG_FORMAT: "text" };
 

@@ -152,7 +152,7 @@ export interface IssueOptions {
 /**
  * A subjectAltName extension of dNSNames (RFC 5280 section 4.2.1, subject alternative name): each name a GeneralName
  * dNSName [2], an IA5String, its tag implicit. Not critical when the subject names the entity too; `critical` for a
- * certificate whose subject is empty, where RFC 5280 section 4.2.1 (subject alternative name) says the issuing CA MUST mark it critical.
+ * certificate whose subject is empty, where the same section says the issuing CA MUST mark it critical.
  */
 export function subjectAltNameExt(dnsNames: readonly string[], critical = false): Uint8Array {
   if (!dnsNames.length) throw new Error("a subjectAltName holds at least one name");

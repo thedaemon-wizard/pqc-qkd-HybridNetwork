@@ -328,7 +328,8 @@ export class AcmeServerModel {
       return this.problem("badCSR", 400, "the CSR's names are not the order's identifiers");
     }
     // A request may leave its subject empty and name the entity in its subjectAltName alone, as lego's do; the certificate
-    // then carries the subjectAltName critical, as RFC 5280 section 4.2.1 (subject alternative name) requires of the issuing CA.
+    // then carries the subjectAltName critical, as RFC 5280 section 4.2.1 (subject alternative name) requires of the
+    // issuing CA.
     const emptySubject = req.subject.children.length === 0;
     const subject = { alg: { oid: req.spkiOid }, publicKey: req.publicKey, name: req.subject.raw, keyId: keyIdentifier(req.publicKey) };
     const caCert = readCertificate(this.o.ca.der);
