@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MtcMade } from "../lib/cbom/cbom";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -32,13 +33,22 @@ const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, v
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
 
-export default function MtcSection({ narrow, onLog }: { narrow: boolean; onLog: (line: string) => void }) {
+export default function MtcSection({ narrow, onLog, onMade }: {
+  narrow: boolean; onLog: (line: string) => void;
+  /** The CA's certificate and the certificate the relying party accepted, for the page's CBOM; null while none is accepted. */
+  onMade?: (made: MtcMade | null) => void;
+}) {
   const [policy, setPolicy] = useState<PolicyId>("caAndOne");
   const [staleness, setStaleness] = useState<StalenessId>("day");
   const [tamper, setTamper] = useState<MtcTamperId | null>(null);
   const [world, setWorld] = useState<World>(() => newWorld("caAndOne", random));
   const [said, setSaid] = useState("The CA has issued the site's certificate and a first batch, standalone. No landmark yet.");
   const v = useMemo(() => view(world, staleness, tamper ?? undefined), [world, staleness, tamper]);
+  const made = useRef(onMade);
+  made.current = onMade;
+  useEffect(() => {
+    made.current?.(v.sent && v.verification?.ok ? { caCertificate: world.caCertificate, certificate: v.sent } : null);
+  }, [v, world.caCertificate]);
   const say = (line: string) => {
     setSaid(line);
     onLog(`Merkle Tree Certificates: ${line}`);

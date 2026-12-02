@@ -270,7 +270,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
    followed the same day (row 4.4h.19): 60 artifacts each with one field broken, published with
    what six tools and the lab's checks made of them.
 6. The CBOM of what the page makes, as `/pki` and `/tls` offer theirs: done for the hierarchy and its CMP and ACME
-   exchanges (row 4.4h.46); the PKCS#11 token and Merkle tree certificate sections are not in it.
+   exchanges (row 4.4h.46), and for the PKCS#11 token section's hierarchy and the Merkle tree certificates (row 4.4h.47).
 
 Each step is its own pull request, with its tests and its checklist rows.
 

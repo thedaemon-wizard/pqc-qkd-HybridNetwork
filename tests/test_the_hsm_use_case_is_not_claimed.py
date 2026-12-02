@@ -51,6 +51,8 @@ CA_KEY_MODEL = {
     "services/webui-frontend/src/components/TokenCaSection.tsx",
     "services/webui-frontend/src/lib/replay/tokenSteps.ts",
     "services/webui-frontend/src/lib/replay/tokenSteps.test.ts",
+    # and the CBOM test, which makes the token section's hierarchy to describe it
+    "services/webui-frontend/src/lib/cbom/cbom.test.ts",
 }
 
 

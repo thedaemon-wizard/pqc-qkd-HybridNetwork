@@ -191,8 +191,8 @@ jobs:
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check
-      # (CBOM_EXPORT_DIR): each of the 38 (/pki, /tls and /ca) must validate as 1.7, and one
-      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12 and 4.4h.46). The binary is
+      # (CBOM_EXPORT_DIR): each of the 39 (/pki, /tls and /ca) must validate as 1.7, and one
+      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46 and 4.4h.47). The binary is
       # downloaded here, never committed or shipped.
       - name: The CycloneDX CLI validates the CBOMs the tests made
         working-directory: services/webui-frontend
@@ -213,7 +213,7 @@ jobs:
             n=$((n+1))
           done
           echo "$n CBOMs validated by the CycloneDX CLI"
-          test "$n" -eq 38
+          test "$n" -eq 39
           python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
             "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
           if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
