@@ -28,7 +28,7 @@ import {
   bitString, concat, decode, equalBytes, expect, integer, octetString, oid, readBitStringBytes, readInteger, readOid, seq,
   tlv, TAG,
 } from "./der";
-import { ML_DSA, type MlDsaSet } from "./mldsaKeys";
+import { ML_DSA, verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { TRAD_OID } from "./oids";
 
 /** id-pkix alg: { iso(1) identified-organization(3) dod(6) internet(1) security(5) mechanisms(5) pkix(7) alg(6) }. */
@@ -205,11 +205,16 @@ export function rsaVerify(trad: RsaSignature, pub: RsaPublic, m: Uint8Array, s: 
 
 const CURVES = { "P-256": p256, "P-384": p384, "P-521": p521, brainpoolP256r1, brainpoolP384r1 } as const;
 
-/** Trad.Verify(tradPK, M', tradSig) with the encodings of RFC 10073 section 4. */
+/**
+ * Trad.Verify(tradPK, M', tradSig) with the encodings of RFC 10073 section 4. Ed25519 is verified as RFC 8032
+ * section 5.1.7 reads, its decoding that of section 5.1.3 (`zip215: false`): noble's default follows ZIP 215, which
+ * accepts encodings section 5.1.3 refuses, such as an R with y = 1 and the sign bit of x set (Wycheproof's
+ * ed25519_test.json, tcId 151; src/lib/pki/wycheproof.test.ts).
+ */
 export function verifyTraditional(trad: TradSignature, publicKey: Uint8Array, m: Uint8Array, sig: Uint8Array): boolean {
   try {
     switch (trad.kind) {
-      case "ed25519": return ed25519.verify(sig, m, publicKey);
+      case "ed25519": return ed25519.verify(sig, m, publicKey, { zip215: false });
       case "ed448": return ed448.verify(sig, m, publicKey);
       case "ecdsa": return CURVES[trad.curve].verify(sig, m, publicKey, { prehash: true, lowS: false, format: "der" });
       default: return rsaVerify(trad, readRsaPublicKey(publicKey), m, sig);
@@ -301,12 +306,7 @@ export function verifyComposite(alg: CompositeAlg, pk: Uint8Array, m: Uint8Array
   const sigs = split(sig, alg.mldsa.sigBytes);
   if (!keys || !sigs) return { splits: false, mldsa: false, traditional: false, ok: false };
   const mPrime = messageRepresentative(alg, m, ctx);
-  let mldsa = false;
-  try {
-    mldsa = alg.mldsa.impl.verify(sigs[0], mPrime, keys[0], { context: utf8(alg.label) });
-  } catch {
-    mldsa = false;
-  }
+  const mldsa = verifyMlDsa(alg.mldsa, keys[0], mPrime, sigs[0], utf8(alg.label));
   const traditional = verifyTraditional(alg.trad, keys[1], mPrime, sigs[1]);
   return { splits: true, mldsa, traditional, ok: mldsa && traditional };
 }
