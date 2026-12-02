@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the nineteen submodules, shallowly -- not `submodules:
+      # Three of the twenty-one submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -782,6 +782,31 @@ jobs:
           NO_COLOR=1 NODE_EXTRA_CA_CERTS="$CA" PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir PEBBLE_ROOTS=https://127.0.0.1:15000/roots/0 npx vitest run src/lib/pki/acmePebble.test.ts > "$RUNNER_TEMP/acme-pebble.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +5 passed"
+
+      # lego 5.8.2 (go-acme/lego), an ACME client, from its own source at the v5.8.2 commit (submodules/lego, MIT),
+      # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
+      # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
+      - name: Check out lego at v5.8.2 and build it
+        run: |
+          git submodule update --init --depth 1 submodules/lego
+          test "$(git -C submodules/lego rev-parse HEAD)" = 5e8034c93514ec772deae1fbf9aa1fa17df9cb70
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
+          "$RUNNER_TEMP/lego" --version
+
+      # lego against /ca's ACME server model, served over HTTPS on 127.0.0.1 with Pebble's test certificate for
+      # 127.0.0.1 (submodules/pebble/test/certs/localhost), which lego trusts through Pebble's minica. For each account
+      # key, ML-DSA-44, -65, -87 and ES256, lego registers and orders lab.example; the model's http-01 validation fetches
+      # the key authorization from lego's own challenge server; every check of the server's passes, and the chain lego
+      # saves passes /ca's checks, its subjectAltName critical since lego's requests leave the subject empty.
+      - name: lego gets ML-DSA certificates from /ca's ACME server model
+        working-directory: services/webui-frontend
+        run: |
+          certs="$GITHUB_WORKSPACE/submodules/pebble/test/certs"
+          rc=0
+          NO_COLOR=1 LAB_LEGO="$RUNNER_TEMP/lego" LAB_LEGO_TLS="$certs/localhost" LEGO_CA_CERTIFICATES="$certs/pebble.minica.pem" npx vitest run src/lib/pki/acmeLego.test.ts > "$RUNNER_TEMP/acme-lego.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/acme-lego.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-lego.txt" | grep -qE "Tests +4 passed"
 
       # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
       # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA

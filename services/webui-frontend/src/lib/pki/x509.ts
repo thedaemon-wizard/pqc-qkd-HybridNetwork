@@ -214,7 +214,8 @@ export function maySignCertificates(cert: Certificate, rule: string): CertCheck 
 /**
  * The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). A
  * subjectAltName it reads (`altNamesOf`), and ACME's client matches its names against the identifier it ordered; it is
- * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's are.
+ * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's are, which the marking check
+ * holds every certificate to.
  */
 const PROCESSED_EXTENSIONS: Record<string, string> = {
   [OID.authorityKeyIdentifier]: "authorityKeyIdentifier", [OID.subjectKeyIdentifier]: "subjectKeyIdentifier",
@@ -256,8 +257,15 @@ function profileChecks(cert: Certificate): CertCheck[] {
   if (bc?.cA && !find(OID.basicConstraints)?.critical) {
     wrong.push("basicConstraints is not critical in a CA certificate, and RFC 5280 section 4.2.1 (basic constraints) says a conforming CA MUST mark it critical there");
   }
+  const emptySubject = cert.subject.children.length === 0;
+  const san = find(OID.subjectAltName);
+  if (emptySubject && !san?.critical) {
+    wrong.push(san ? "the subject is empty and subjectAltName is not critical, and RFC 5280 section 4.2.1 (subject alternative name) says the issuing CA MUST mark it critical then"
+      : "the subject is empty and there is no subjectAltName, and RFC 5280 section 4.2.1 (subject alternative name) says the issuing CA MUST include one, marked critical, then");
+  }
   checks.push({ name: PROFILE_CHECK.marking, ok: !wrong.length, detail: wrong.length ? wrong.join("; ")
-    : "where present, authorityKeyIdentifier and subjectKeyIdentifier are not critical and a CA certificate's basicConstraints is (RFC 5280 section 4.2.1: the authority and subject key identifiers, basic constraints)" });
+    : "where present, authorityKeyIdentifier and subjectKeyIdentifier are not critical and a CA certificate's basicConstraints is (RFC 5280 section 4.2.1: the authority and subject key identifiers, basic constraints)"
+      + (emptySubject ? "; the subject is empty and subjectAltName is critical (section 4.2.1, subject alternative name)" : "") });
 
   const certSign = keyUsage(cert)?.includes("keyCertSign") ?? false;
   const consistent = !certSign || bc?.cA === true;

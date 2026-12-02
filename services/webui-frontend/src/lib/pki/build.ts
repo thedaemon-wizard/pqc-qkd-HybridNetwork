@@ -150,12 +150,14 @@ export interface IssueOptions {
 }
 
 /**
- * A subjectAltName extension of dNSNames (RFC 5280 section 4.2.1, subject alternative name), not critical since the
- * subject names the entity too: each name a GeneralName dNSName [2], an IA5String, its tag implicit.
+ * A subjectAltName extension of dNSNames (RFC 5280 section 4.2.1, subject alternative name): each name a GeneralName
+ * dNSName [2], an IA5String, its tag implicit. Not critical when the subject names the entity too; `critical` for a
+ * certificate whose subject is empty, where RFC 5280 section 4.2.1 (subject alternative name) says the issuing CA MUST mark it critical.
  */
-export function subjectAltNameExt(dnsNames: readonly string[]): Uint8Array {
+export function subjectAltNameExt(dnsNames: readonly string[], critical = false): Uint8Array {
   if (!dnsNames.length) throw new Error("a subjectAltName holds at least one name");
-  return seq(oid(OID.subjectAltName), octetString(seq(...dnsNames.map((n) => tlv(0x82, new TextEncoder().encode(n))))));
+  return seq(oid(OID.subjectAltName), ...(critical ? [boolean(true)] : []),
+    octetString(seq(...dnsNames.map((n) => tlv(0x82, new TextEncoder().encode(n))))));
 }
 
 /** The TBSCertificate of a v3 certificate for `subject`, naming `issuer`'s algorithm, without parameters. */

@@ -82,8 +82,11 @@ export interface AcmeServerOptions {
   ca: { party: Party; der: Uint8Array };
   random: (n: number) => Uint8Array;
   at: Date;
-  /** What the server's validation reads at http://<identifier>/.well-known/acme-challenge/<token>, if anything. */
-  fetchHttp01: (identifier: string, token: string) => string | undefined;
+  /**
+   * What the server's validation reads at http://<identifier>/.well-known/acme-challenge/<token>, if anything: from a map
+   * in the tab, or, in front of a real client, over HTTP from the client's own challenge server.
+   */
+  fetchHttp01: (identifier: string, token: string) => string | undefined | Promise<string | undefined>;
 }
 
 /** A model of a CA's ACME server (RFC 8555) over one issuing CA. Every check it makes is in `checks`. */
@@ -268,13 +271,13 @@ export class AcmeServerModel {
     return this.ok(200, { identifier: a!.identifier, status: a!.status, expires: a!.expires, challenges: [this.challengeObject(this.challenges.get(a!.challenge)!)] });
   }
 
-  private respondChallenge(url: string, v: Verified): AcmeResponse {
+  private async respondChallenge(url: string, v: Verified): Promise<AcmeResponse> {
     const c = this.challenges.get(url);
     const a = c && this.authzs.get(c.authz);
     if (!this.owns("chall", v, a?.account, url)) return this.problem("unauthorized", 403, "not a challenge of this account");
     if (c!.status === "pending") {
       const expected = `${c!.token}.${v.account!.thumbprint}`;
-      const got = this.o.fetchHttp01(a!.identifier.value, c!.token);
+      const got = await this.o.fetchHttp01(a!.identifier.value, c!.token);
       const valid = this.note("chall", ACME_CHECK.challenge, got === expected,
         got === undefined ? `nothing at http://${a!.identifier.value}/.well-known/acme-challenge/${c!.token}` : `${got.length} characters, ${got === expected ? "the same" : "not the same"}`);
       c!.status = valid ? "valid" : "invalid";
@@ -324,11 +327,14 @@ export class AcmeServerModel {
     if (!this.note("finalize", ACME_CHECK.csrNames, same, `the CSR names ${names.join(", ") || "nothing"}; the order ${want.join(", ")}`)) {
       return this.problem("badCSR", 400, "the CSR's names are not the order's identifiers");
     }
+    // A request may leave its subject empty and name the entity in its subjectAltName alone, as lego's do; the certificate
+    // then carries the subjectAltName critical, as RFC 5280 section 4.2.1 (subject alternative name) requires of the issuing CA.
+    const emptySubject = req.subject.children.length === 0;
     const subject = { alg: { oid: req.spkiOid }, publicKey: req.publicKey, name: req.subject.raw, keyId: keyIdentifier(req.publicKey) };
     const caCert = readCertificate(this.o.ca.der);
     const der = await issue({ subject, issuer: this.o.ca.party, notBefore: new Date(this.o.at.getTime() - 60_000),
       notAfter: new Date(Math.min(this.o.at.getTime() + 90 * DAY_MS, caCert.notAfter.getTime())), ca: false, usages: [KU.digitalSignature],
-      random: this.o.random, extensions: [subjectAltNameExt(names)] });
+      random: this.o.random, extensions: [subjectAltNameExt(names, emptySubject)] });
     const certUrl = `${this.o.base}/cert/${this.id()}`;
     this.certificates.set(certUrl, { account: o!.account, pem: toPem("CERTIFICATE", der) + toPem("CERTIFICATE", this.o.ca.der) });
     o!.status = "valid";
