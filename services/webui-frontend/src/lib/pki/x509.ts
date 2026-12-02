@@ -138,6 +138,21 @@ export function keyUsage(cert: Certificate): string[] | undefined {
   return ext ? [...namedBits(decode(ext.value))].map((b) => KEY_USAGE[b] ?? `bit ${b}`) : undefined;
 }
 
+/**
+ * The names of a subjectAltName extension's value (RFC 5280 section 4.2.1, subject alternative name): each dNSName
+ * [2] as its text, any other kind of GeneralName as its tag, "[n]".
+ */
+export function altNamesOf(extnValue: Uint8Array): string[] {
+  return expect(decode(extnValue), TAG.SEQUENCE, "GeneralNames").children
+    .map((g) => (g.tag === 0x82 ? new TextDecoder().decode(g.value) : `[${g.tag & 0x1f}]`));
+}
+
+/** A certificate's subjectAltName names, if it has the extension. */
+export function subjectAltNames(cert: Certificate): string[] | undefined {
+  const ext = cert.extensions.find((e) => e.oid === OID.subjectAltName);
+  return ext ? altNamesOf(ext.value) : undefined;
+}
+
 export function basicConstraints(cert: Certificate): { cA: boolean; pathLen?: number } | undefined {
   const ext = cert.extensions.find((e) => e.oid === OID.basicConstraints);
   if (!ext) return undefined;

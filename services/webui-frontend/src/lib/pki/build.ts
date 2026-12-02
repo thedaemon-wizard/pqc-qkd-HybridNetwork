@@ -145,6 +145,17 @@ export interface IssueOptions {
   ca: boolean;
   usages: number[];
   random: (n: number) => Uint8Array;
+  /** Extensions after the key identifiers, as DER Extensions: a subjectAltName an end entity asked for, say. */
+  extensions?: Uint8Array[];
+}
+
+/**
+ * A subjectAltName extension of dNSNames (RFC 5280 section 4.2.1, subject alternative name), not critical since the
+ * subject names the entity too: each name a GeneralName dNSName [2], an IA5String, its tag implicit.
+ */
+export function subjectAltNameExt(dnsNames: readonly string[]): Uint8Array {
+  if (!dnsNames.length) throw new Error("a subjectAltName holds at least one name");
+  return seq(oid(OID.subjectAltName), octetString(seq(...dnsNames.map((n) => tlv(0x82, new TextEncoder().encode(n))))));
 }
 
 /** The TBSCertificate of a v3 certificate for `subject`, naming `issuer`'s algorithm, without parameters. */
@@ -157,6 +168,7 @@ function tbsCertificate(o: IssueOptions): Uint8Array {
   if (o.issuer !== o.subject) {
     extensions.push(seq(oid(OID.authorityKeyIdentifier), octetString(seq(context(0, o.issuer.keyId, false)))));
   }
+  extensions.push(...(o.extensions ?? []));
   return seq(
     context(0, integer(2)),
     integer(serial(o.random)),
