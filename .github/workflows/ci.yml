@@ -220,6 +220,25 @@ jobs:
             echo "::error::the CycloneDX CLI accepted a BOM broken on purpose"; exit 1
           fi
 
+      # x509-limbo (C2SP/x509-limbo, Apache-2.0): its limbo.json, 41.8 MB of path-validation
+      # testcases, fetched from the commit src/lib/pki/limbo.test.ts names and checked against
+      # the SHA-256 it names, never committed. The cases whose result rests on what /ca checks
+      # run through its path checks; the rest are skipped with their reasons, and every count
+      # is pinned (VERIFICATION_CHECKLIST row 4.4h.30). Without LIMBO_JSON the unit tests above
+      # skip the file, so this step asserts that its four tests ran.
+      - name: x509-limbo's testcases through /ca's path checks
+        working-directory: services/webui-frontend
+        run: |
+          set -eu
+          commit=$(sed -n 's/^export const LIMBO_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
+          sha=$(sed -n 's/^export const LIMBO_SHA256 = "\([0-9a-f]\{64\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
+          test -n "$commit" && test -n "$sha"
+          curl -fsSL -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
+          echo "$sha  $RUNNER_TEMP/limbo.json" | sha256sum -c -
+          NO_COLOR=1 LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts > "$RUNNER_TEMP/limbo.txt" 2>&1 || { cat "$RUNNER_TEMP/limbo.txt"; exit 1; }
+          cat "$RUNNER_TEMP/limbo.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/limbo.txt" | grep -qE "Tests +4 passed"
+
       - name: Build
         run: npx vite build
         working-directory: services/webui-frontend

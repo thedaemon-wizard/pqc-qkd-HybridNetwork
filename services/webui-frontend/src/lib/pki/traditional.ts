@@ -12,7 +12,7 @@
  */
 import { type EcCurve, type Trad, type TradSignature } from "./composite";
 import { context, expect, integer, oid, readInteger, readOid, seq, tlv, TAG, type DerNode } from "./der";
-import { TRAD_OID } from "./oids";
+import { EC_OID, TRAD_OID } from "./oids";
 
 type Hash = "SHA-256" | "SHA-384" | "SHA-512";
 
@@ -87,6 +87,21 @@ function readPss(params: DerNode[]): TradSignature {
   }
   if (trailer && readInteger(trailer) !== 1n) throw new Error("RSASSA-PSS: the trailer field is not 1 (RFC 4055 section 3.1)");
   return { kind: "rsa-pss", hash, saltLength: Number(readInteger(salt)) };
+}
+
+const CURVE_BY_OID = Object.fromEntries((Object.entries(EC_OID) as [string, string][])
+  .filter(([k]) => k !== "ecPublicKey").map(([k, v]) => [v, k as EcCurve])) as Record<string, EcCurve>;
+
+/**
+ * An issuer's plain ECDSA key as the `issuer` an ECDSA signature by it takes its curve from: a SubjectPublicKeyInfo
+ * algorithm of id-ecPublicKey with the namedCurve of one of the composites' curves (RFC 5480 section 2.1.1). Undefined
+ * for any other key, an RSA, EdDSA, ML-DSA or composite one included, whose signatures name all they need themselves.
+ */
+export function ecdsaKey(spkiAlgorithm: DerNode): Trad | undefined {
+  const [algorithm, parameters] = spkiAlgorithm.children;
+  if (!algorithm || algorithm.tag !== TAG.OID || readOid(algorithm) !== EC_OID.ecPublicKey || parameters?.tag !== TAG.OID) return undefined;
+  const curve = CURVE_BY_OID[readOid(parameters)];
+  return curve ? { kind: "ecdsa", curve } : undefined;
 }
 
 /**

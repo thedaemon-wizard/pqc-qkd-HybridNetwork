@@ -26,7 +26,7 @@ import {
 import { ML_DSA, type MlDsaSet } from "./mldsaKeys";
 import { OID } from "./oids";
 import { traditionalAlgorithmIdentifier, traditionalName } from "./traditional";
-import { basicConstraints, checkCertificate, keyUsage, readCertificate, type Certificate, type CertCheck } from "./x509";
+import { basicConstraints, checkCertificate, keyUsage, maySignCertificates, readCertificate, type Certificate, type CertCheck } from "./x509";
 
 export const SET_NAMES = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
 export type SetName = (typeof SET_NAMES)[number];
@@ -260,9 +260,7 @@ export function checkChain(root: Certificate, leaf: Certificate, at: Date, issue
     : "the issuer name is not its own subject name");
   const bc = basicConstraints(root);
   add(rootChecks, "is a CA", bc?.cA === true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
-  const rootUsage = keyUsage(root) ?? [];
-  add(rootChecks, "may sign certificates", rootUsage.includes("keyCertSign"),
-    `keyUsage: ${rootUsage.length ? rootUsage.join(", ") : "none"}`);
+  rootChecks.push(maySignCertificates(root, ""));
 
   const leafChecks = checkCertificate(leaf, issuerKey, at, issuerTrad);
   const named = equalBytes(leaf.issuer.raw, root.subject.raw);

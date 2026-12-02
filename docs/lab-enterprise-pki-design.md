@@ -60,12 +60,18 @@ advice on which algorithm to choose.
   composite key's traditional part against RFC 10073 section 4's encodings and as a key of
   the algorithm the composite names, in requests and certificates alike (row 4.4h.18).
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
-  chaining, key identifiers, validity, basicConstraints with pathLenConstraint, and the
-  key usages RFC 9881 and RFC 10073 allow, each reported per certificate. Still not the
-  whole algorithm of RFC 5280 section 6: no policies and no name constraints.
+  chaining, key identifiers, validity, basicConstraints with pathLenConstraint, the
+  key usages RFC 9881 and RFC 10073 allow, and RFC 5280's profile rules (each extension
+  once and none critical that the lab cannot process, the criticality of the key
+  identifiers and of a CA's basicConstraints, keyCertSign only with cA, the serial
+  number's form), each reported per certificate. Still not the whole algorithm of RFC
+  5280 section 6: no policies and no name constraints. The same function checks any
+  path (`checkCertificatePath`), and x509-limbo's testcases that rest on these checks
+  run through it in CI (row 4.4h.30).
 - **Break it.** A request whose signature does not verify; an intermediate without cA; a
   pathLenConstraint the chain exceeds; an end entity valid beyond its issuer; an issuing
-  CA without keyCertSign. Each must fail only the check that names it.
+  CA without keyCertSign. Each must fail only the checks that name it: one, but two for
+  the intermediate without cA, which still asserts keyCertSign (RFC 5280 section 4.2.1, key usage).
 
 ## 4. Revocation lists
 
@@ -179,6 +185,7 @@ signed chain is left to `/pki`, which shows those.
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, the one tool here with all 18 composites |
+| Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-07's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
 

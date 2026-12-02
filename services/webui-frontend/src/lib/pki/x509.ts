@@ -184,8 +184,85 @@ function sameAlgorithm(cert: Certificate): CertCheck {
       : "TBSCertificate.signature and signatureAlgorithm differ: RFC 5280 section 4.1.1 says they MUST be the same" };
 }
 
+/**
+ * Whether a CA may sign certificates as RFC 5280 section 6.1.4 (n) has it: keyCertSign asserted if the keyUsage
+ * extension is present. Without the extension there is no bit to check (a conforming CA includes it, section 4.2.1 on key usage,
+ * but path validation does not require it). `rule` follows the detail.
+ */
+export function maySignCertificates(cert: Certificate, rule: string): CertCheck {
+  const usages = keyUsage(cert);
+  return { name: "may sign certificates", ok: usages === undefined || usages.includes("keyCertSign"),
+    detail: usages === undefined ? `no keyUsage extension, so there is no keyCertSign bit to check${rule}`
+      : `keyUsage: ${usages.length ? usages.join(", ") : "none"}${rule}` };
+}
+
+/** The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). */
+const PROCESSED_EXTENSIONS: Record<string, string> = {
+  [OID.authorityKeyIdentifier]: "authorityKeyIdentifier", [OID.subjectKeyIdentifier]: "subjectKeyIdentifier",
+  [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints",
+};
+const extensionName = (o: string) => PROCESSED_EXTENSIONS[o] ?? o;
+
+/** The checks every certificate gets on its extensions and its serial number, from RFC 5280's profile. */
+export const PROFILE_CHECK = {
+  extensions: "each extension appears once, and none critical that the lab cannot process",
+  marking: "its extensions are marked critical or not as RFC 5280 requires",
+  keyCertSign: "keyCertSign is asserted only with cA",
+  serial: "serial number is positive and at most 20 octets",
+} as const;
+
+/** The octets of a positive INTEGER's DER content, its sign bit included. */
+const integerOctets = (n: bigint) => Math.floor(n.toString(2).length / 8) + 1;
+
+function profileChecks(cert: Certificate): CertCheck[] {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const e of cert.extensions) (seen.has(e.oid) ? twice : seen).add(e.oid);
+  const unprocessed = cert.extensions.filter((e) => e.critical && !PROCESSED_EXTENSIONS[e.oid]).map((e) => e.oid);
+  const problems = [
+    twice.size ? `${[...twice].map(extensionName).join(", ")} more than once, which RFC 5280 section 4.2 says a certificate MUST NOT include` : "",
+    unprocessed.length ? `${unprocessed.join(", ")} critical, which the lab does not process: RFC 5280 section 4.2 says a certificate-using `
+      + "system MUST reject a certificate with a critical extension it does not recognize or cannot process" : "",
+  ].filter(Boolean);
+  const n = cert.extensions.length;
+  const checks: CertCheck[] = [{ name: PROFILE_CHECK.extensions, ok: !problems.length, detail: problems.length ? problems.join("; ")
+    : `${n} extension${n === 1 ? "" : "s"}, each once, and every critical one is one the lab processes (RFC 5280 section 4.2)` }];
+
+  const find = (o: string) => cert.extensions.find((e) => e.oid === o);
+  const bc = basicConstraints(cert);
+  const wrong: string[] = [];
+  for (const [o, what] of [[OID.authorityKeyIdentifier, "authority key identifier"], [OID.subjectKeyIdentifier, "subject key identifier"]] as const) {
+    if (find(o)?.critical) wrong.push(`${extensionName(o)} is critical, and RFC 5280 section 4.2.1 (${what}) says a conforming CA MUST mark it non-critical`);
+  }
+  if (bc?.cA && !find(OID.basicConstraints)?.critical) {
+    wrong.push("basicConstraints is not critical in a CA certificate, and RFC 5280 section 4.2.1 (basic constraints) says a conforming CA MUST mark it critical there");
+  }
+  checks.push({ name: PROFILE_CHECK.marking, ok: !wrong.length, detail: wrong.length ? wrong.join("; ")
+    : "where present, authorityKeyIdentifier and subjectKeyIdentifier are not critical and a CA certificate's basicConstraints is (RFC 5280 section 4.2.1: the authority and subject key identifiers, basic constraints)" });
+
+  const certSign = keyUsage(cert)?.includes("keyCertSign") ?? false;
+  const consistent = !certSign || bc?.cA === true;
+  checks.push({ name: PROFILE_CHECK.keyCertSign, ok: consistent,
+    detail: !certSign ? "keyCertSign is not asserted (RFC 5280 section 4.2.1, key usage)"
+      : consistent ? "keyCertSign with cA TRUE (RFC 5280 section 4.2.1, key usage)"
+        : "keyCertSign is asserted without cA TRUE in basicConstraints, and RFC 5280 section 4.2.1 (key usage) says the cA bit MUST then be asserted" });
+
+  const octets = cert.serial > 0n ? integerOctets(cert.serial) : 0;
+  checks.push({ name: PROFILE_CHECK.serial, ok: cert.serial > 0n && octets <= 20,
+    detail: cert.serial <= 0n ? `serial number ${cert.serial}, and RFC 5280 section 4.1.2 (serial number) says it MUST be a positive integer`
+      : octets > 20 ? `${octets} octets, and RFC 5280 section 4.1.2 (serial number) says a conforming CA MUST NOT use a serial number longer than 20`
+        : `a positive integer of ${octets} octet${octets === 1 ? "" : "s"} (RFC 5280 section 4.1.2, serial number)` });
+  return checks;
+}
+
+/**
+ * The validity at `at`, notBefore and notAfter both included (RFC 5280 section 4.1.2, validity). Their encodings name whole
+ * seconds (sections 4.1.2.5.1 and 4.1.2.5.2), so `at` is compared to the second: a time within notAfter's second is
+ * within the validity.
+ */
 function validity(cert: Certificate, at: Date): CertCheck {
-  return { name: "valid at the time asked", ok: cert.notBefore <= at && at <= cert.notAfter,
+  const second = new Date(Math.floor(at.getTime() / 1000) * 1000);
+  return { name: "valid at the time asked", ok: cert.notBefore <= second && second <= cert.notAfter,
     detail: `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}; asked ${at.toISOString()}` };
 }
 
@@ -386,6 +463,7 @@ export function checkCertificate(cert: Certificate, issuerPublicKey: Uint8Array,
     sameAlgorithm(cert),
     ...signature,
     validity(cert, at),
+    ...profileChecks(cert),
     ...(subjectComposite ? compositeSubject(cert, subjectComposite) : subjectMlDsa ? mlDsaSubject(cert, subjectMlDsa)
       : subjectMlKem ? mlKemSubject(cert, subjectMlKem) : []),
   ];
