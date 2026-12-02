@@ -621,7 +621,7 @@ jobs:
           grep -qx "Bouncy Castle 1.87 made 12 CMP exchanges of an ML-KEM certificate: 9 to pkiconf, and 3 broken before the sender signed, each read back by Bouncy Castle as its recipient would" "$RUNNER_TEMP/bc-cmp.txt"
           NO_COLOR=1 BC_CMP_DIR="$RUNNER_TEMP/bc-cmp" npx vitest run src/lib/pki/cmpFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-test.txt" 2>&1 || { cat "$RUNNER_TEMP/bc-cmp-test.txt"; exit 1; }
           cat "$RUNNER_TEMP/bc-cmp-test.txt"
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +27 passed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +28 passed"
 
       # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
       # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from
