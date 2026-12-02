@@ -78,9 +78,10 @@ describe("what it shows", () => {
   it("offers each tier's algorithm from all 21, and reports a hierarchy it made that fails its own checks", () => {
     const m = markup();
     expect(m.match(/<select aria-label="(?:Root|Intermediate CA|Issuing CA|End-entity) algorithm"/g)).toHaveLength(4);
-    // Each of the four offers all 21: ML-DSA alone and the 18 composites, first and last of each group.
-    for (const v of ["ML-DSA-44", "ML-DSA-87", "id-MLDSA44-RSA2048-PSS-SHA256", "id-MLDSA87-ECDSA-P521-SHA512"]) {
-      expect(m.match(new RegExp(`<option value="${v}"`, "g")), v).toHaveLength(4);
+    // Each of the four offers all 21: ML-DSA alone and the 18 composites, first and last of each group. ML-DSA alone is
+    // offered once more, as an ACME account key.
+    for (const [v, n] of [["ML-DSA-44", 5], ["ML-DSA-87", 5], ["id-MLDSA44-RSA2048-PSS-SHA256", 4], ["id-MLDSA87-ECDSA-P521-SHA512", 4]] as const) {
+      expect(m.match(new RegExp(`<option value="${v}"`, "g")), v).toHaveLength(n);
     }
     expect(PAGE).toMatch(/console\.error\(`CA Lab: a hierarchy it has just made fails its own checks/);
   });
@@ -152,6 +153,32 @@ describe("the ML-KEM certificate by CMP", () => {
     const box = read("../lib/replay/cmpSteps.ts");
     expect(box).toContain('"Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"');
     expect(box).toContain('"These checks read the CMP messages", "Bouncy Castle makes (4.4h.17)"');
+  });
+});
+
+describe("the ACME section", () => {
+  it("says what it runs and that the server is a model, offers ML-DSA and ES256 account keys, a new run and each breakage", () => {
+    const text = shown();
+    expect(text).toContain("An ACME client (RFC 8555) asks a model of a CA's ACME server");
+    expect(text).toContain("the server is a model, not a server");
+    expect(markup()).toMatch(/<select aria-label="ACME account key"/);
+    for (const a of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "ES256"]) expect(markup()).toContain(`<option value="${a}"`);
+    expect(text).toContain("Run the ACME exchange again");
+    for (const m of read("../lib/pki/acme.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", problem:/g)) expect(text).toContain(m[2]);
+    expect(text).toContain("Put the ACME exchange back");
+  });
+
+  it("runs the exchange after the page draws, a later run superseding one still running, and says why it did not run", () => {
+    expect(shown()).toContain("Working: running the ACME exchange.");
+    expect(PAGE).toMatch(/const n = \+\+acmeJob\.current;/);
+    expect(PAGE).toMatch(/if \(n !== acmeJob\.current\) return;/);
+    expect(PAGE).toMatch(/setAcme\(null\);\s*setAcmeError\(\(e as Error\)\.message\);/);
+    expect(PAGE).toContain("`The ACME exchange could not run: ${acmeError}.`");
+  });
+
+  it("draws the exchange as a sequence in a named region, and says what checks it in CI", () => {
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The ACME exchange, drawn">[\s\S]*?<SequenceSvg id="ca-acme"/);
+    expect(read("../lib/replay/acmeSteps.ts")).toContain('"RFC 7515\'s ES256 example (4.4h.36)"');
   });
 });
 
@@ -227,9 +254,9 @@ describe("registration", () => {
 describe("on a phone", () => {
   it("lets the checks tables, and the figures, scroll in their own named boxes", () => {
     // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
-    // the two checks tables and the two figures sit in named regions.
-    expect(PAGE.match(/<table/g)).toHaveLength(4);
-    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(4);
+    // the three checks tables and the three figures sit in named regions.
+    expect(PAGE.match(/<table/g)).toHaveLength(5);
+    expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(6);
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
