@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-412 rows, of which **238 are machine-checked and 174 are not**. Worth knowing
+413 rows, of which **239 are machine-checked and 174 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,7 +28,7 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 28 | **28** | 0 |
 | 2 | IPsec lane | 18 | **10** | 8 |
 | 3 | WireGuard lane | 9 | 3 | **6** |
-| 4 | Browser, every page | **294** | 161 | **133** |
+| 4 | Browser, every page | **295** | 162 | **133** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
 | 7 | Documentation | 26 | **20** | 6 |
@@ -513,6 +513,15 @@ processes one.
 | 4.4h.45 | **Kryoptic 1.5.5 answers the ML-KEM steps as the text does, and decapsulates the certificate's envelope of `/ca`'s CMP exchange** | CI `enterprise-pki`, the same Kryoptic as row 4.4h.42; `tools/enterprise-pki/pkcs11_token.py` now takes the version 3.2 function list from C_GetInterface (section 5.4.6) for C_EncapsulateKey and C_DecapsulateKey. `npx vitest run src/lib/pki/pkcs11Kryoptic.test.ts` -> 4 passed (2 of them row 4.4h.42's). Kryoptic gives the text's answer at each of the 13 ML-KEM steps, as the model does: its encapsulated and decapsulated secrets are one, the changed ciphertext's another, and its new key and private key report what the model's do. An end entity whose ML-KEM-768 key Kryoptic made gets its certificate by CMP's indirect method, Kryoptic decapsulating the envelope's ciphertext and the end entity reading the shared secret: every check passes. Run locally 2026-12-02 against Kryoptic built as for row 4.4h.42: 4 passed. |
 | 4.4h.46 | **The CBOM of `/ca`'s hierarchy and its exchanges is CycloneDX 1.7, by the specification's own schema and registry, and a broken hierarchy has none** | `npx vitest run src/lib/cbom/cbom.test.ts` -> passes, its `/ca` block (9 tests): for an ML-DSA hierarchy with ML-KEM-768 and ML-KEM-512, the composite default and a composite whose issuing CA is id-MLDSA44-ECDSA-P256-SHA256, each with a CMP run that published its certificate and an ACME run with an ML-DSA or ES256 account key, `caCbom` (`src/lib/cbom/cbom.ts`) passes the CycloneDX 1.7.2 schema, resolves every reference, puts every component in the graph once, uses nothing 1.7 deprecates, names each algorithm by its registry family's pattern and carries none of the run's random outputs or the end entity's ML-KEM seed. It describes the four tiers' certificates, each resting on its issuer's, and the CMP and ACME certificates under the issuing CA; CMP as a protocol (type other, version cmp2021) with its KEM, HKDF-SHA-256, the key wrap and AES-CBC sizes RFC 9936 section 2.1 asks of the set (AES-128 for ML-KEM-512, AES-256 otherwise) and the certConf hash (SHA-512 for an ML-DSA issuing CA, the composite's pre-hash otherwise: SHA-256 for id-MLDSA44-ECDSA-P256-SHA256); ACME as a protocol with the account key's algorithm (ES256 as ECDSA-P-256-SHA-256) and the ML-DSA-44 key of the CSR; @noble/ciphers at the installed version for the key wrap and AES-CBC. A run that ended without a certificate is left out and the application's description says what is not in it (the PKCS#11 token and Merkle tree certificate sections); a run another issuing CA signed, the page's last run under a hierarchy since replaced, is left out; a broken hierarchy throws. In CI the four `/ca` CBOMs are validated again by the official CycloneDX CLI with the other 34 (39, row 4.4h.47). `python3 scripts/spa_tabs_smoke.py` presses `/ca`'s "Save what this page made as a CycloneDX CBOM" in its exports phase (row 4.3.12). |
 | 4.4h.47 | **`/ca`'s CBOM also describes the token section's hierarchy and the Merkle tree certificate section's two certificates, and names a section left out** | `npx vitest run src/lib/cbom/cbom.test.ts` -> passes, its test of the two sections: with the hierarchy the token section makes (`tokenCa`, the issuing CA's ML-DSA-65 key in the model token) and the certificate the Merkle tree certificate section sends and its relying party accepts, the CBOM passes the CycloneDX 1.7.2 schema, the checks a schema cannot make and the registry, and carries none of the random outputs (the token's and the cosigners' seeds among them). The token section's four certificates go in under their own references (`certificate/token-...`), the issuing CA's public key named as held in the model token; the Merkle Tree CA's certificate, unsigned as RFC 9925 defines one, names its key and no signature algorithm; the site's certificate is signed with id-alg-mtcProof, a combiner of SHA-256 and ML-DSA-44 (draft-ietf-plants-merkle-tree-certs-08), and rests on the CA's. With both sections the description names nothing left out; without one it says "Not in it" and names it. The page passes each section's result up (`onMade` of `TokenCaSection` and `MtcSection`): the token's hierarchy once its run settles, the Merkle tree certificates only while the relying party accepts the one sent. In CI the CBOM is validated again by the official CycloneDX CLI (39 in all). |
+
+### 4.4i OpenPGP lab (`services/webui-frontend/src/lib/pgp/`)
+
+The parts of an OpenPGP lab for RFC 9980's post-quantum keys, built and held to known answers before any page:
+first OCB, the AEAD mode RFC 9580 makes mandatory, which the page's AES library does not have.
+
+| # | Check | Expected |
+|---|---|---|
+| 4.4i.1 | **OCB with AES (RFC 7253) reproduces RFC 9580's AEAD-OCB sample and agrees with OpenSSL's OCB** | `npx vitest run src/lib/pgp/ocb.test.ts` -> 8 passed. `ocbEncrypt` and `ocbDecrypt` (`src/lib/pgp/ocb.ts`), built on @noble/ciphers' AES block, decrypt RFC 9580 Appendix A.10's v6 SKESK session key with the HKDF output, nonce and data A.10.2 prints, and the v2 SEIPD's chunk to the Literal Data (Hello, world!) and Padding packets A.10.4 prints, authenticate the final tag over the data with the total length, and encrypt both back to the packets' own octets (`src/lib/pgp/vectors/rfc9580AppendixA10.ts`). Against OpenSSL's OCB through Node's crypto they give the same ciphertext and tag in 384 cases (AES-128, -192 and -256; nonces of 1, 7, 12 and 15 octets; plaintexts of 0 to 100 and data of 0 to 40 octets) and the same 8- and 12-octet tags. A changed bit of the ciphertext, the tag, the data or the nonce gives no plaintext. A doubling constant changed fails 6 of the 8, the tag length left out of the nonce fails 1 (tried 2026-12-02). RFC 7253's own sample results are not copied: it is an IRTF document whose copyright notice carries no Code Components licence. |
 
 ### 4.5 Export and animation
 
