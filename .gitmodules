@@ -96,3 +96,7 @@
 	path = submodules/pebble
 	url = https://github.com/letsencrypt/pebble.git
 	shallow = true
+[submodule "submodules/lego"]
+	path = submodules/lego
+	url = https://github.com/go-acme/lego.git
+	shallow = true

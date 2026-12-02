@@ -3,15 +3,17 @@
  * order's identifiers, as dNSNames): a request asks for a subjectAltName in its
  * extensionRequest (RFC 2985 section 5.4.2) and passes every check; its issuer reads the
  * names back and issues a certificate that carries them, not critical, which passes every
- * check under the issuer's key; and the extension is the DER RFC 5280 defines.
+ * check under the issuer's key; and the extension is the DER RFC 5280 defines. A certificate
+ * whose subject is empty must carry it critical (RFC 5280 section 4.2.1, subject alternative name), and the checks
+ * refuse one that does not, or that has none.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { issue, KU, mlDsaParty, subjectAltNameExt } from "./build";
 import { checkRequest, makeRequestNow, readRequest, requestedExtensions } from "./csr";
-import { hex } from "./der";
+import { hex, seq } from "./der";
 import { OID } from "./oids";
-import { altNamesOf, checkCertificate, readCertificate, subjectAltNames } from "./x509";
+import { altNamesOf, checkCertificate, PROFILE_CHECK, readCertificate, subjectAltNames } from "./x509";
 
 function seeded(label: string) {
   let n = 0;
@@ -28,6 +30,10 @@ describe("a subjectAltName of dNSNames, asked for and issued", () => {
   it("is the DER RFC 5280 defines: not critical, each name a dNSName [2]", () => {
     expect(hex(subjectAltNameExt(["a.example"]))).toBe(`3014${"0603551d11"}040d300b8209${hex(new TextEncoder().encode("a.example"))}`);
     expect(() => subjectAltNameExt([])).toThrow();
+  });
+
+  it("is the same DER with critical TRUE after the extnID when asked critical", () => {
+    expect(hex(subjectAltNameExt(["a.example"], true))).toBe(`3017${"0603551d11"}0101ff040d300b8209${hex(new TextEncoder().encode("a.example"))}`);
   });
 
   it("goes in the request's extensionRequest, which passes every check and reads back", () => {
@@ -48,5 +54,29 @@ describe("a subjectAltName of dNSNames, asked for and issued", () => {
     expect(subjectAltNames(cert)).toEqual(names);
     expect(cert.extensions.find((e) => e.oid === OID.subjectAltName)?.critical).toBe(false);
     expect(checkCertificate(cert, ca.publicKey, AT).filter((c) => !c.ok)).toEqual([]);
+  });
+
+  describe("in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name)", () => {
+    const nameless = { ...ee, name: seq() };
+    const issueTo = (extensions: Uint8Array[]) => issue({ subject: nameless, issuer: ca, notBefore: new Date(AT.getTime() - 60_000),
+      notAfter: new Date(AT.getTime() + 86_400_000), ca: false, usages: [KU.digitalSignature], random: seeded("nameless"), extensions });
+    const marking = async (extensions: Uint8Array[]) =>
+      checkCertificate(readCertificate(await issueTo(extensions)), ca.publicKey, AT).find((c) => c.name === PROFILE_CHECK.marking)!;
+
+    it("critical, it passes every check, and the marking check says why", async () => {
+      const cert = readCertificate(await issueTo([subjectAltNameExt(names, true)]));
+      expect(cert.subject.children).toHaveLength(0);
+      expect(checkCertificate(cert, ca.publicKey, AT).filter((c) => !c.ok)).toEqual([]);
+      expect((await marking([subjectAltNameExt(names, true)])).detail).toMatch(/; the subject is empty and subjectAltName is critical \(section 4\.2\.1, subject alternative name\)$/);
+    });
+
+    it("not critical, or absent, the marking check refuses it, and only that check", async () => {
+      for (const [extensions, why] of [[[subjectAltNameExt(names)], "subjectAltName is not critical"], [[], "there is no subjectAltName"]] as const) {
+        const cert = readCertificate(await issueTo([...extensions]));
+        expect(checkCertificate(cert, ca.publicKey, AT).filter((c) => !c.ok).map((c) => c.name)).toEqual([PROFILE_CHECK.marking]);
+        expect((await marking([...extensions])).detail).toBe(`the subject is empty and ${why}, and RFC 5280 section 4.2.1 (subject alternative name) says the issuing CA MUST ${
+          why.startsWith("there") ? "include one, marked critical, then" : "mark it critical then"}`);
+      }
+    });
   });
 });

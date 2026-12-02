@@ -11,11 +11,12 @@ import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ACME_CHECK, ACME_CLIENT_CHECK, ACME_TAMPERS, AcmeServerModel, PROBLEM, runAcme, type AcmeClientOptions, type AcmeResponse } from "./acme";
 import { mlDsaParty } from "./build";
-import { equalBytes } from "./der";
+import { equalBytes, seq } from "./der";
 import { makeMlDsaHierarchy } from "./hierarchy";
 import {
   accountThumbprint, ACCOUNT_ALGS, b64u, ES256, fromB64u, privateJwk, publicJwk, readAccountJwk, signJws, type AccountAlg, type JoseAlg,
 } from "./jose";
+import { OID } from "./oids";
 import { readCertificate, subjectAltNames } from "./x509";
 
 function seeded(label: string) {
@@ -70,6 +71,17 @@ describe("an ML-DSA certificate by ACME, end to end", () => {
     expect(subjectAltNames(ee)).toEqual(["lab.example"]);
     expect(equalBytes(ee.publicKey, certKey.publicKey)).toBe(true);
     expect(equalBytes(run.chain![1], h.tiers[2].der!)).toBe(true);
+    expect(ee.extensions.find((e) => e.oid === OID.subjectAltName)?.critical).toBe(false);
+  });
+
+  it("issues for a request whose subject is empty, as lego's are, with the subjectAltName critical (RFC 5280 section 4.2.1, subject alternative name)", async () => {
+    const { options, certKey } = setup("empty subject");
+    const run = await runAcme(options, "lab.example", { ...certKey, name: seq() });
+    expect([run.stop, failing(run.checks), failing(run.clientChecks)]).toEqual([undefined, [], []]);
+    const ee = readCertificate(run.chain![0]);
+    expect(ee.subject.children).toHaveLength(0);
+    expect(subjectAltNames(ee)).toEqual(["lab.example"]);
+    expect(ee.extensions.find((e) => e.oid === OID.subjectAltName)?.critical).toBe(true);
   });
 
   it("serves the key authorization of RFC 8555 section 8.1, the token and the account key's JWK Thumbprint", async () => {
