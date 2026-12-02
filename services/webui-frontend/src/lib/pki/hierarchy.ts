@@ -29,7 +29,8 @@ import {
 import { checkRequest, makeRequest, makeRequestNow, readRequest } from "./csr";
 import { bitString, boolean, context, equalBytes, integer, octetString, oid, seq, time } from "./der";
 import { OID } from "./oids";
-import { basicConstraints, checkCertificate, keyUsage, readCertificate, type CertCheck, type Certificate } from "./x509";
+import { ecdsaKey } from "./traditional";
+import { basicConstraints, checkCertificate, keyUsage, maySignCertificates, PROFILE_CHECK, readCertificate, type CertCheck, type Certificate } from "./x509";
 
 export const TIERS = ["root", "intermediate", "issuing", "end entity"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -78,8 +79,10 @@ export const HIERARCHY_TAMPERS = [
 export type HierarchyTamperId = (typeof HIERARCHY_TAMPERS)[number]["id"];
 
 /**
- * The checks each breakage must fail, and no others: one, except a CRL signed with
- * another key by a composite CA, which fails both halves of the composite signature. The
+ * The checks each breakage must fail, and no others, in the order they are reported: one,
+ * except a CRL signed with another key by a composite CA, which fails both halves of the
+ * composite signature, and an intermediate issued without cA, which still asserts
+ * keyCertSign and so breaks the key usage rule of RFC 5280 section 4.2.1 as well as section 6.1.4 (k). The
  * request's signature is changed in its last byte, which for a composite is in the
  * traditional part.
  */
@@ -87,7 +90,7 @@ export function expectedHierarchyFailure(h: Hierarchy, id: HierarchyTamperId): s
   switch (id) {
     case "request-signature":
       return [h.tiers[3].party.alg.kind === "composite" ? "traditional part verifies over M'" : CHECK.requestSignature];
-    case "intermediate-not-ca": return [CHECK.isCa];
+    case "intermediate-not-ca": return [PROFILE_CHECK.keyCertSign, CHECK.isCa];
     case "path-length": return [CHECK.pathLength];
     case "beyond-issuer": return [CHECK.within];
     case "no-cert-sign": return [CHECK.mayCertSign];
@@ -285,59 +288,99 @@ function add(checks: CertCheck[], name: string, ok: boolean, detail: string) {
 /**
  * The path checked at `at`. The root, the trust anchor, gets its own checks; the
  * path below it, x1 (intermediate) to x3 (end entity), is processed as RFC 5280
- * section 6.1 does, max_path_length starting at n = 3.
+ * section 6.1 does, max_path_length starting at n = 3. A tier whose request was
+ * refused, and every tier below it, has no certificate and no checks.
  */
 export function checkPath(h: Hierarchy, at: Date): TierReport[] {
-  const reports: TierReport[] = [];
-  const root = h.tiers[0].cert!;
-  const rootChecks = checkCertificate(root, root.publicKey, at);
+  const missing = h.tiers.findIndex((t) => !t.cert);
+  const present = h.tiers.slice(0, missing === -1 ? h.tiers.length : missing);
+  const checks = checkCertificatePath(present.map((t) => t.cert!), at, {
+    names: present.map((t) => (t.tier === "end entity" ? t.tier : `${t.tier} CA`)),
+    endsWithEndEntity: present.length === h.tiers.length,
+    pathLength: h.tiers.length - 1,
+    crls: h.crl ? [{ list: h.crl.list, lastSeen: h.crl.lastSeen }] : [],
+  });
+  return h.tiers.map((t, i) => ({ tier: t.tier, request: i === 0 ? [] : t.requestChecks ?? [], checks: checks[i] ?? [] }));
+}
+
+/** A CRL the relying party holds, and the CRL number it last saw from the same issuer, if any. */
+export interface HeldCrl {
+  list: CertList;
+  lastSeen?: bigint;
+}
+
+export interface PathCheckOptions {
+  /** What the details call each certificate, root first ("certificate 1" and so on by default). */
+  names?: readonly string[];
+  /** Whether the last certificate is the end entity, as it is unless the path stops at a CA (true by default). */
+  endsWithEndEntity?: boolean;
+  /** The n of RFC 5280 section 6.1, max_path_length's start: the certificates below the trust anchor by default. */
+  pathLength?: number;
+  /** The CRLs held, each applied to every certificate below the root that its issuer issued (section 6.1.3 (a)(3)). */
+  crls?: readonly HeldCrl[];
+}
+
+/**
+ * The checks of each certificate of `path`, root first, at `at`, as RFC 5280 section 6.1 processes a path. The root,
+ * the trust anchor, gets its own checks. Each certificate below it gets its own checks (x509.ts) with its issuer's key
+ * (an ECDSA signature taking its curve from that key), the names chaining, the key identifiers, and a validity inside
+ * its issuer's, which is a CA practice and named as one. Each CA below the root, prepared to issue the next
+ * certificate (section 6.1.4, steps (k) to (n)), must be a CA, within the path length the CAs above it allow (a
+ * self-issued one not counting, step (l)), and allowed to sign certificates; the end entity must not be a CA. Each
+ * certificate's revocation is checked from a CRL its issuer published, if one is held, as section 6.3.3 checks a
+ * complete CRL. Still not the whole algorithm: no policies and no name constraints.
+ */
+export function checkCertificatePath(path: readonly Certificate[], at: Date, opts: PathCheckOptions = {}): CertCheck[][] {
+  if (!path.length) return [];
+  const label = (i: number) => opts.names?.[i] ?? `certificate ${i + 1}`;
+  const endsWithEndEntity = opts.endsWithEndEntity ?? true;
+  const root = path[0];
+  const rootChecks = checkCertificate(root, root.publicKey, at, ecdsaKey(root.spkiAlgorithm));
   const self = equalBytes(root.issuer.raw, root.subject.raw);
   add(rootChecks, "issuer is its own subject", self, self ? "self-issued: issuer and subject are the same bytes"
     : "the issuer name is not its own subject name");
   caProperties(rootChecks, root);
-  reports.push({ tier: "root", request: [], checks: rootChecks });
+  const reports = [rootChecks];
 
-  let maxPathLength = h.tiers.length - 1;
-  for (let i = 1; i < h.tiers.length; i++) {
-    const { tier, cert, requestChecks } = h.tiers[i];
-    const issuerTier = h.tiers[i - 1].tier;
-    const issuer = h.tiers[i - 1].cert;
-    if (!cert || !issuer) {
-      reports.push({ tier, request: requestChecks ?? [], checks: [] });
-      continue;
-    }
-    const checks = checkCertificate(cert, issuer.publicKey, at);
+  let maxPathLength = opts.pathLength ?? path.length - 1;
+  for (let i = 1; i < path.length; i++) {
+    const cert = path[i];
+    const issuer = path[i - 1];
+    const issuerName = label(i - 1);
+    const checks = checkCertificate(cert, issuer.publicKey, at, ecdsaKey(issuer.spkiAlgorithm));
     const named = equalBytes(cert.issuer.raw, issuer.subject.raw);
-    add(checks, "issuer is its issuer's subject", named, named ? `the issuer name equals the ${issuerTier} CA's subject, byte for byte`
-      : `the issuer name is not the ${issuerTier} CA's subject`);
+    add(checks, "issuer is its issuer's subject", named, named ? `the issuer name equals the ${issuerName}'s subject, byte for byte`
+      : `the issuer name is not the ${issuerName}'s subject`);
     const aki = authorityKeyId(cert);
     const ski = subjectKeyId(issuer);
     const linked = !!aki && !!ski && equalBytes(aki, ski);
-    add(checks, "authority key identifier is the issuer's", linked, linked ? `authorityKeyIdentifier equals the ${issuerTier} CA's subjectKeyIdentifier`
-      : !aki ? "no authorityKeyIdentifier" : `authorityKeyIdentifier is not the ${issuerTier} CA's subjectKeyIdentifier`);
+    add(checks, "authority key identifier is the issuer's", linked, linked ? `authorityKeyIdentifier equals the ${issuerName}'s subjectKeyIdentifier`
+      : !aki ? "no authorityKeyIdentifier" : `authorityKeyIdentifier is not the ${issuerName}'s subjectKeyIdentifier`);
     const within = cert.notBefore >= issuer.notBefore && cert.notAfter <= issuer.notAfter;
     add(checks, CHECK.within, within, `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}, its issuer's `
       + `${issuer.notBefore.toISOString()} to ${issuer.notAfter.toISOString()}; a CA practice, not a rule of RFC 5280`);
-    if (tier === "end entity") {
-      const bc = basicConstraints(cert);
+    const bc = basicConstraints(cert);
+    if (endsWithEndEntity && i === path.length - 1) {
       add(checks, CHECK.notCa, bc?.cA !== true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
-      // Its revocation status, section 6.1.3 (a)(3), from the issuing CA's CRL as section 6.3 uses one.
-      if (h.crl) checks.push(...checkRevocation(h.crl.list, cert, issuer, at, h.crl.lastSeen));
     } else {
       // Preparation for the next certificate, section 6.1.4: (k) a CA, (l) and (m) the path length, (n) keyCertSign.
-      const bc = basicConstraints(cert);
       add(checks, CHECK.isCa, bc?.cA === true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"} (RFC 5280 section 6.1.4 (k))`
         : "no basicConstraints (RFC 5280 section 6.1.4 (k))");
-      const allowed = maxPathLength > 0;
-      add(checks, CHECK.pathLength, allowed, `max_path_length was ${maxPathLength} on reaching this CA`
-        + `${allowed ? ", so it may issue below it" : ", so no CA may follow it"} (RFC 5280 section 6.1.4 (l))`);
-      maxPathLength -= 1;
+      const selfIssued = equalBytes(cert.issuer.raw, cert.subject.raw);
+      const allowed = selfIssued || maxPathLength > 0;
+      add(checks, CHECK.pathLength, allowed, selfIssued
+        ? `self-issued, so it does not count against max_path_length, which stays ${maxPathLength} (RFC 5280 section 6.1.4 (l))`
+        : `max_path_length was ${maxPathLength} on reaching this CA`
+          + `${allowed ? ", so it may issue below it" : ", so no CA may follow it"} (RFC 5280 section 6.1.4 (l))`);
+      if (!selfIssued) maxPathLength -= 1;
       if (bc?.pathLen !== undefined && bc.pathLen < maxPathLength) maxPathLength = bc.pathLen; // (m)
-      const usages = keyUsage(cert) ?? [];
-      add(checks, CHECK.mayCertSign, usages.includes("keyCertSign"),
-        `keyUsage: ${usages.length ? usages.join(", ") : "none"} (RFC 5280 section 6.1.4 (n))`);
+      checks.push(maySignCertificates(cert, " (RFC 5280 section 6.1.4 (n))"));
     }
-    reports.push({ tier, request: requestChecks ?? [], checks });
+    // Its revocation status, section 6.1.3 (a)(3), from each CRL its issuer published, as section 6.3 uses one.
+    for (const crl of opts.crls ?? []) {
+      if (equalBytes(crl.list.issuer.raw, cert.issuer.raw)) checks.push(...checkRevocation(crl.list, cert, issuer, at, crl.lastSeen));
+    }
+    reports.push(checks);
   }
   return reports;
 }
@@ -346,6 +389,5 @@ export function checkPath(h: Hierarchy, at: Date): TierReport[] {
 function caProperties(checks: CertCheck[], cert: Certificate) {
   const bc = basicConstraints(cert);
   add(checks, CHECK.isCa, bc?.cA === true, bc ? `basicConstraints cA ${bc.cA ? "TRUE" : "FALSE"}` : "no basicConstraints");
-  const usages = keyUsage(cert) ?? [];
-  add(checks, CHECK.mayCertSign, usages.includes("keyCertSign"), `keyUsage: ${usages.length ? usages.join(", ") : "none"}`);
+  checks.push(maySignCertificates(cert, ""));
 }

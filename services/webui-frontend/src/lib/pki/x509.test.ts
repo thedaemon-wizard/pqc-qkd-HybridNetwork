@@ -103,10 +103,12 @@ describe("a certificate built here", () => {
     ku[0] = 7 - (last & 7); // unused bits after the last named bit, as DER requires
     for (const b of usageBits) ku[1 + (b >> 3)] |= 0x80 >> (b & 7);
     const alg = seq(oid(key.set.oid));
+    // A root: cA TRUE, as RFC 5280 section 4.2.1 (key usage) asks of a certificate asserting keyCertSign.
     const tbs = seq(context(0, integer(2)), integer(1), alg, name,
       seq(time(new Date(Date.UTC(2026, 0, 1))), time(new Date(Date.UTC(2030, 0, 1)))), name,
       seq(alg, bitString(publicKey)),
-      context(3, seq(seq(oid(OID.keyUsage), boolean(keyUsageCritical), octetString(tlv(0x03, ku))))));
+      context(3, seq(seq(oid(OID.basicConstraints), boolean(true), octetString(seq(boolean(true)))),
+        seq(oid(OID.keyUsage), boolean(keyUsageCritical), octetString(tlv(0x03, ku))))));
     return readCertificate(seq(tbs, alg, bitString(key.set.impl.sign(tbs, secretKey))));
   }
 

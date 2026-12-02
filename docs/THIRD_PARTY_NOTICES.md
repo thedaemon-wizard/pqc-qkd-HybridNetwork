@@ -327,6 +327,10 @@ profile.
 
 The PLANTS working group's Merkle Tree Certificates demo, `github.com/ietf-plants-wg/merkle-tree-certs/demo`, is installed only by the CI job `enterprise-pki`, with `go install` at the fixed pseudo-version `v0.0.0-20261129172406-da9221d8339f` (the repository's `main` at `da9221d8339f`, 2026-11-29), from the Go module proxy, whose module hash `h1:a+l1KvGTmH3aK8xRuHPjfq7dq+Mw5ha47eDl9PPpquY=` sum.golang.org records. Its repository's `LICENSE.md` points to its `CONTRIBUTING.md`, under which contributions are IETF Contributions (BCP 78 and BCP 79). Nothing of it is copied into this repository, built into an image or the bundle: `tools/enterprise-pki/mtc_demo_agrees.py` runs its `verify` on what `/ca`'s model makes, and `src/lib/pki/mtcTree.test.ts` reads its two large-proof files from the module cache (row 4.4h.28).
 
+## Data CI fetches without a submodule
+
+x509-limbo's `limbo.json` ([C2SP/x509-limbo](https://github.com/C2SP/x509-limbo), Apache-2.0, the repository's `LICENSE`), its path-validation testcases as one 41.8 MB file, is fetched only by the CI job `frontend`, from the commit `b12423782a88abead01141fa6582254e3eb49e74` (2026-11-17, the head of its `main` on 2026-12-02), and checked against the SHA-256 `src/lib/pki/limbo.test.ts` names before the test reads it (row 4.4h.30). Nothing of it is copied into this repository, built into an image or the bundle.
+
 ## Published data restated in the WebUI (facts only)
 
 `/qkd-protocols` restates results from the papers it cites, each beside its reference,

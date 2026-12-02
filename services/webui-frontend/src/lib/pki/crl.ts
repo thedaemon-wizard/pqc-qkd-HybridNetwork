@@ -16,6 +16,7 @@
 import { bitString, context, decode, enumerated, equalBytes, expect, integer, octetString, oid, readBitStringBytes,
   readBoolean, readEnumerated, readInteger, readOid, readTime, seq, TAG, time, type DerNode } from "./der";
 import { OID } from "./oids";
+import { ecdsaKey } from "./traditional";
 import { checkSignature, keyUsage, type CertCheck, type Certificate, type Extension, type Signed } from "./x509";
 
 /** CRLReason, RFC 5280 section 5.3.1 (7 is not used). */
@@ -31,6 +32,8 @@ export interface RevokedEntry {
   revocationDate: Date;
   /** The reasonCode entry extension; absent rather than unspecified, as section 5.3.1 asks. */
   reason?: number;
+  /** The identifiers of the entry's extensions marked critical, when it has any (read, never written here). */
+  criticalExtensions?: string[];
 }
 
 /** What the issuing CA puts in a CRL. */
@@ -104,8 +107,10 @@ export function readCrl(der: Uint8Array): CertList {
       const parts = expect(entry, TAG.SEQUENCE, "revokedCertificates entry").children;
       const exts = parts[2] ? readExtensions(parts[2]) : [];
       const reasonExt = exts.find((e) => e.oid === OID.reasonCode);
+      const critical = exts.filter((e) => e.critical).map((e) => e.oid);
       revoked.push({ serial: readInteger(parts[0]), revocationDate: readTime(parts[1]),
-        ...(reasonExt ? { reason: readEnumerated(decode(reasonExt.value)) } : {}) });
+        ...(reasonExt ? { reason: readEnumerated(decode(reasonExt.value)) } : {}),
+        ...(critical.length ? { criticalExtensions: critical } : {}) });
     }
   }
   const extensions = tbs[i]?.tag === 0xa0 ? readExtensions(tbs[i].children[0]) : [];
@@ -125,6 +130,7 @@ export function readCrl(der: Uint8Array): CertList {
 export const CRL_CHECK = {
   form: "CRL: is v2, with a CRL number and its issuer's key identifier",
   nonCritical: "CRL: its CRL number and key identifier are not marked critical",
+  processable: "CRL: no critical extension it cannot process, in the list or an entry",
   sameAlgorithm: "CRL: signature algorithm is the same inside and outside",
   issuer: "CRL: issued by the certificate's issuer",
   mayCrlSign: "CRL: its issuer may sign CRLs",
@@ -152,10 +158,17 @@ export function checkRevocation(crl: CertList, cert: Certificate, issuer: Certif
   add(CRL_CHECK.nonCritical, !critical.length, critical.length
     ? `${critical.join(" and ")} marked critical; RFC 5280 section 5.2.3 says a CRL issuer MUST mark the CRL number non-critical, and the key identifier's own definition, to which section 5.2.1 refers, says a CA MUST mark that extension non-critical`
     : "neither cRLNumber nor authorityKeyIdentifier is marked critical (RFC 5280 sections 5.2.3 and 5.2.1)");
+  const unprocessed = [
+    ...crl.extensions.filter((e) => e.critical && e.oid !== OID.cRLNumber && e.oid !== OID.authorityKeyIdentifier).map((e) => e.oid),
+    ...crl.revoked.flatMap((r) => (r.criticalExtensions ?? []).filter((o) => o !== OID.reasonCode).map((o) => `${o} on serial ${r.serial.toString(16)}`)),
+  ];
+  add(CRL_CHECK.processable, !unprocessed.length, unprocessed.length
+    ? `critical, and not processed here: ${unprocessed.join(", ")}. RFC 5280 sections 5.2 and 5.3 say a CRL with a critical extension, or a critical entry extension, that the application cannot process MUST NOT be used to determine the status of certificates`
+    : "every critical extension, of the list and of its entries, is one the lab processes: cRLNumber, authorityKeyIdentifier, reasonCode (RFC 5280 sections 5.2 and 5.3)");
   const same = equalBytes(crl.innerAlgorithm.raw, crl.outerAlgorithm.raw);
   add(CRL_CHECK.sameAlgorithm, same, same ? "TBSCertList.signature equals signatureAlgorithm (RFC 5280 section 5.1.1, signatureAlgorithm)"
     : "TBSCertList.signature and signatureAlgorithm differ: RFC 5280 section 5.1.1 says they MUST be the same");
-  for (const c of checkSignature(crl, issuer.publicKey, "TBSCertList")) checks.push({ ...c, name: crlCheckName(c.name) });
+  for (const c of checkSignature(crl, issuer.publicKey, "TBSCertList", ecdsaKey(issuer.spkiAlgorithm))) checks.push({ ...c, name: crlCheckName(c.name) });
   const ski = issuer.extensions.find((e) => e.oid === OID.subjectKeyIdentifier);
   const skiBytes = ski ? decode(ski.value).value : undefined;
   const named = equalBytes(crl.issuer.raw, cert.issuer.raw);

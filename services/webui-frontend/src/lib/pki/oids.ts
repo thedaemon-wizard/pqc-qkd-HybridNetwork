@@ -53,6 +53,27 @@ export const TRAD_OID = {
 } as const;
 
 /**
+ * A plain ECDSA subject key (RFC 5480 section 2.1.1) on one of the composites' curves, built from their arcs:
+ * ansi-X9-62 ::= { iso(1) member-body(2) us(840) 10045 }, with id-ecPublicKey { keyType(2) 1 } and
+ * secp256r1 { curves(3) prime(1) 7 }; secp384r1 and secp521r1 ::= { iso(1) identified-organization(3) certicom(132)
+ * curve(0) 34 and 35 } (RFC 5480 section 2.1.1, its named curves); and versionOne ::= { iso(1) identified-organization(3)
+ * teletrust(36) algorithm(3) signatureAlgorithm(3) ecSign(2) 8 ellipticCurve(1) 1 }, with brainpoolP256r1 7 and
+ * brainpoolP384r1 11 (RFC 5639 section 4.1).
+ */
+export const ANSI_X962 = "1.2.840.10045";
+export const CERTICOM = "1.3.132";
+export const BRAINPOOL_V1 = "1.3.36.3.3.2.8.1.1";
+
+export const EC_OID = {
+  ecPublicKey: `${ANSI_X962}.2.1`,
+  "P-256": `${ANSI_X962}.3.1.7`,
+  "P-384": `${CERTICOM}.0.34`,
+  "P-521": `${CERTICOM}.0.35`,
+  brainpoolP256r1: `${BRAINPOOL_V1}.7`,
+  brainpoolP384r1: `${BRAINPOOL_V1}.11`,
+} as const;
+
+/**
  * The ML-KEM, AES and CMS identifiers of the ML-KEM certificate and its CMP delivery,
  * built from their arcs as their RFCs define them:
  * nistAlgorithms ::= { joint-iso-ccitt(2) country(16) us(840) organization(1) gov(101) csor(3) nistAlgorithm(4) },
