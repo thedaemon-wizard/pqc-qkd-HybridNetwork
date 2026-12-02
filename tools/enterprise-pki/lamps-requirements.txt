@@ -1,0 +1,24 @@
+# The packages tools/enterprise-pki/lamps_composite_agrees.py runs the LAMPS working group's reference code with
+# (src/generate_test_vectors.py of lamps-wg/draft-composite-sigs, whose own requirements.txt names them without versions),
+# pinned here with their hashes: pip install --require-hashes --only-binary=:all: -r this file. Each was released at
+# least two weeks before 2026-12-02; cryptography's 51.0.0 of that day is not taken. cffi and pycparser are
+# cryptography's own requirements on CPython. CI only (job enterprise-pki); nothing of it is in an image or the page.
+cryptography==50.0.2 \
+    --hash=sha256:4061c0079120205fb760c58acab6443e217307dcf05e3702cf970e0689972856 \
+    --hash=sha256:9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079 \
+    --hash=sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5
+cffi==2.1.1 \
+    --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf \
+    --hash=sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
+    --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
+pyasn1==0.6.5 \
+    --hash=sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587 \
+    --hash=sha256:6b11616a6bcf3a40e635f082bb232fa57b5e0dd7f517bd7ddd69ec3794508a47
+pyasn1-alt-modules==0.4.10 \
+    --hash=sha256:7bd3ff93bcf575fb66e69f4828df5d6d9586fdde4f77d7a991a0d52bc3709cf9 \
+    --hash=sha256:57b546aaa3ddfc482d0e84c29e34638834a50e3d29e331644a729957a5a797e7
+dilithium-py==1.5.1 \
+    --hash=sha256:21ab0cbd56e959d22b9dca59bd8af0e2a6f73703b14ad71d483ecf70438c73d7 \
+    --hash=sha256:b86b734445d1dddf41179e901f82c92412a9c22cdec98075790de8882f0bf2c1

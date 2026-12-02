@@ -454,7 +454,8 @@ export default function CaLab() {
         Tree Certificates model is held to its drafts&apos; examples and test vectors, and each way of breaking it to the step
         that must stop it: rows 4.4h.20 to 4.4h.26. Its ML-KEM keys, certificate keys and encryption pass every case of
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
-        81 testcases they decide but four, each named with its reason: row 4.4h.30.
+        81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
+        code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31.
       </p>
     </div>
   );
