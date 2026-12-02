@@ -540,10 +540,11 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/lamps-expected.txt"
           diff "$RUNNER_TEMP/lamps-expected.txt" "$RUNNER_TEMP/lamps-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
-      # 18 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
+      # 19 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
       # ML-KEM-512, -768 and -1024 with four issuing CAs (ML-DSA-65, and composites whose pre-hash is
-      # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's six ways. Bouncy Castle
-      # verifies each protection, decrypts the certificate with the ML-KEM key and checks certConf's hash;
+      # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's seven ways. Bouncy Castle
+      # verifies each protection, decrypts the certificate with the ML-KEM key and checks certConf's hash,
+      # and reads the error the CA answers a request in cmp2000 with (RFC 9810 section 7);
       # tools/enterprise-pki/CmpAgrees.java says what it reads and where each broken one must stop.
       - name: Bouncy Castle reads the CMP messages /ca makes
         run: |
@@ -551,7 +552,7 @@ jobs:
           CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
           java -cp "$CP" tools/enterprise-pki/CmpAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/cmp.txt" || { cat "$RUNNER_TEMP/cmp.txt"; exit 1; }
           cat "$RUNNER_TEMP/cmp.txt"
-          grep -qx "Bouncy Castle 1.87 agrees with /ca on 18 CMP exchanges: 12 complete, 58 protections verify, 13 certificates decrypt with the ML-KEM key, 12 certHashes verify (3 named in hashAlg, 9 by the signature algorithm); 6 broken ones are refused where /ca stops them" "$RUNNER_TEMP/cmp.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 19 CMP exchanges: 12 complete, 60 protections verify, 13 certificates decrypt with the ML-KEM key, 12 certHashes verify (3 named in hashAlg, 9 by the signature algorithm); 7 broken ones are refused where /ca stops them" "$RUNNER_TEMP/cmp.txt"
 
       # The CMP checker is worth its green only if it can go red: a good exchange labelled broken, and a
       # broken one labelled good, must give exactly those two disagreements.
@@ -679,6 +680,19 @@ jobs:
             "FAIL ml-dsa-ML-KEM-512: OpenSSL opens an envelope /ca broke (kem-ciphertext)" \
             "FAIL broken-wrapped-key: OpenSSL does not open it: Provider routines, aes_wrap_cipher_internal, cipher operation failed" > "$RUNNER_TEMP/openssl41-expected.txt"
           diff "$RUNNER_TEMP/openssl41-expected.txt" "$RUNNER_TEMP/openssl41-fails.txt" && echo "the two mislabelled exchanges are refused, and nothing else"
+
+      # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
+      # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
+      # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810
+      # section 7 asks for, unsupportedVersion in cmp2021; OpenSSL verifies the error's protection,
+      # reports it and does not ask again. The same error with its protection changed, it refuses.
+      - name: OpenSSL 4.1.1's cmp client asks /ca's issuing CA in cmp2000 and gets unsupportedVersion
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 OPENSSL41="$RUNNER_TEMP/openssl41" npx vitest run src/lib/pki/cmpOpenssl.test.ts > "$RUNNER_TEMP/cmp-openssl.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/cmp-openssl.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
 
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject

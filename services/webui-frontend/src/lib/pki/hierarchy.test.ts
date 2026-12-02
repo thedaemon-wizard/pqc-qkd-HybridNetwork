@@ -72,7 +72,7 @@ describe("the hierarchy, ML-DSA alone", () => {
     const [root, inter, issuing, leaf] = h.tiers.map((t) => t.cert!);
     expect([basicConstraints(root), basicConstraints(inter), basicConstraints(issuing), basicConstraints(leaf)])
       .toEqual([{ cA: true }, { cA: true, pathLen: PATH_LEN.intermediate }, { cA: true, pathLen: PATH_LEN.issuing }, { cA: false }]);
-    expect(keyUsage(issuing)).toEqual(["keyCertSign", "cRLSign"]);
+    expect(keyUsage(issuing)).toEqual(["digitalSignature", "keyCertSign", "cRLSign"]);
     expect(keyUsage(leaf)).toEqual(["digitalSignature"]);
     const days = (c: typeof root) => Math.round((c.notAfter.getTime() - h.madeAt.getTime()) / 86_400_000);
     expect([days(root), days(inter), days(issuing), days(leaf)]).toEqual(TIERS.map((t) => VALIDITY_DAYS[t]));

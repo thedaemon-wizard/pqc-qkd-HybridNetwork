@@ -4,13 +4,17 @@
  * entity and its issuing CA, every check passes and the CA publishes the certificate; the
  * messages are laid out and tagged as the CMP and CRMF modules say; and each way of
  * breaking the exchange stops the party `CMP_TAMPERS` names, at the message it names, on
- * the check that finds it, the certificate unpublished.
+ * the check that finds it, the certificate unpublished. A request in cmp2000 is answered
+ * with the error RFC 9810 section 7 asks for: unsupportedVersion, in cmp2021, protected.
  */
 import { describe, expect, it } from "vitest";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ALGORITHMS } from "./build";
-import { CERT_HASHES, certHashFor, CMP_CHECK, CMP_TAMPERS, readCertConf, readCp, readCr, readPkiMessage, runCmp, BODY, type CmpTamperId } from "./cmp";
+import {
+  CERT_HASHES, certHashFor, CMP_CHECK, CMP_TAMPERS, errorBody, readCertConf, readCp, readCr, readError, readPkiMessage, runCmp, BODY,
+  UNSUPPORTED_VERSION, type CmpTamperId,
+} from "./cmp";
 import { OPEN_STEP, readEnvelope } from "./cms";
 import { context, decode, hex, oid, seq } from "./der";
 import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy } from "./hierarchy";
@@ -109,6 +113,7 @@ describe("each way of breaking it", () => {
     "wrapped-key": [OPEN_STEP.unwrap],
     "other-key": [OPEN_STEP.unwrap],
     "cert-hash": [CMP_CHECK.certHash],
+    "version": [CMP_CHECK.version],
   };
 
   it.each(CMP_TAMPERS.map((t) => [t.id, t] as const))("%s stops the party and message it names, unpublished", async (id, t) => {
@@ -117,7 +122,35 @@ describe("each way of breaking it", () => {
     expect(run.checks.filter((c) => !c.ok).map((c) => c.name)).toEqual(expected[id]);
     expect(run.published).toBe(false);
     expect(run.messages.map((m) => m.name)).not.toContain("pkiconf");
-    expect(run.messages.at(-1)!.name).toBe(t.on);
+    expect(run.messages.at(-1)!.name).toBe(id === "version" ? "error" : t.on);
+  });
+});
+
+describe("a request in cmp2000", () => {
+  const running = runCmp(h, ML_KEM_BY_NAME["ML-KEM-768"], seeded("cmp/version"), LATER, "version");
+
+  it("is answered with an error, unsupportedVersion, and the end entity's checks of it pass", async () => {
+    const run = await running;
+    expect(run.messages.map((m) => [m.name, m.from])).toEqual([["cr", "end entity"], ["error", "issuing CA"]]);
+    expect(run.stop).toEqual({ by: "issuing CA", on: "cr", why: CMP_CHECK.version });
+    expect(run.checks.find((c) => c.name === CMP_CHECK.version && c.on === "cr")!.detail).toBe("pvno 2, cmp2000");
+    const read = run.checks.filter((c) => c.on === "error");
+    expect([read.every((c) => c.ok && c.by === "end entity"), read.map((c) => c.name)]).toEqual([true, [CMP_CHECK.body,
+      CMP_CHECK.version, CMP_CHECK.protection, CMP_CHECK.signer, CMP_CHECK.transaction, CMP_CHECK.nonce, CMP_CHECK.unsupported]]);
+  });
+
+  it("in cmp2021, answering the request's transaction and nonce, its failInfo the one bit 22, DER 03 04 01 00 00 02", async () => {
+    const run = await running;
+    const cr = readPkiMessage(run.messages[0].der);
+    const error = readPkiMessage(run.messages[1].der);
+    expect([cr.pvno, error.pvno, error.bodyType]).toEqual([2n, 3n, BODY.error]);
+    expect([hex(error.transactionID!), hex(error.recipNonce!)]).toEqual([hex(cr.transactionID!), hex(cr.senderNonce!)]);
+    expect([hex(error.sender.raw), hex(error.recipient.raw)]).toEqual([hex(cr.recipient.raw), hex(cr.sender.raw)]);
+    expect(hex(error.extraCerts[0])).toBe(hex(h.tiers[2].der!));
+    expect(readError(error.body)).toEqual({ status: 2n, failInfo: [UNSUPPORTED_VERSION],
+      statusString: ["pvno 2 is not supported; this CA supports cmp2021 (pvno 3) alone"] });
+    expect(UNSUPPORTED_VERSION).toBe(22);
+    expect(hex(decode(errorBody(UNSUPPORTED_VERSION, "x")).children[0].children[0].children[2].raw)).toBe("030401000002");
   });
 });
 

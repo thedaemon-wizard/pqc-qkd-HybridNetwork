@@ -10,10 +10,10 @@ OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from 3.6 on, so the 3.5 of the T
 For each CMP exchange of cmp/cases.tsv that got to a cp, `openssl cms -decrypt` opens the certificate's EnvelopedData
 (-envelope.der: a KEMRecipientInfo with ML-KEM-512, -768 or -1024, HKDF with SHA-256 and AES key wrap, RFC 9936)
 with the end entity's ML-KEM private key in its seed form (-ee-kem.der, RFC 9935). Where the end entity recovered a
-certificate, what OpenSSL opens must be that certificate, byte for byte. Of /ca's six ways of breaking an exchange, a
+certificate, what OpenSSL opens must be that certificate, byte for byte. Of /ca's seven ways of breaking an exchange, a
 changed KEM ciphertext and a changed wrapped key must be refused (ML-KEM rejects implicitly, so the key unwrap fails);
-the others leave the envelope as it was (the protections, certConf's hash, and the end entity opening it with another
-key, which the export does not write), so OpenSSL opens it. Then RFC 9936 Appendix C's AuthEnvelopedData must open
+a request in cmp2000 gets no cp, so no envelope; the others leave the envelope as it was (the protections, certConf's
+hash, and the end entity opening it with another key, which the export does not write), so OpenSSL opens it. Then RFC 9936 Appendix C's AuthEnvelopedData must open
 with Bob's key to "Hello, world!".
 
 It prints one line per disagreement and a summary, and exits 1 on any disagreement or when there is nothing to check.

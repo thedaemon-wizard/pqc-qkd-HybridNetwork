@@ -147,8 +147,12 @@ function profile(tier: Tier, t?: HierarchyTamperId): { ca: boolean; pathLen?: nu
   if (tier === "end entity") return { ca: false, usages: [KU.digitalSignature] };
   const ca = !(tier === "intermediate" && t === "intermediate-not-ca");
   const pathLen = tier === "intermediate" && t === "path-length" ? 0 : PATH_LEN[tier];
-  const usages = tier === "issuing" && t === "no-cert-sign" ? [KU.cRLSign]
-    : tier === "issuing" && t === "no-crl-sign" ? [KU.keyCertSign] : [KU.keyCertSign, KU.cRLSign];
+  // The issuing CA also signs its CMP messages with its own key (lib/pki/cmp.ts), as a CA signs OCSP responses directly, so
+  // it asserts digitalSignature too: RFC 5280 keeps keyCertSign and cRLSign for certificates and CRLs, and RFC 9483 section
+  // 1.2 asks digitalSignature of a CMP protection certificate with keyUsage.
+  const signs = tier === "issuing" ? [KU.digitalSignature] : [];
+  const usages = tier === "issuing" && t === "no-cert-sign" ? [...signs, KU.cRLSign]
+    : tier === "issuing" && t === "no-crl-sign" ? [...signs, KU.keyCertSign] : [...signs, KU.keyCertSign, KU.cRLSign];
   return { ca, ...(pathLen === undefined ? {} : { pathLen }), usages };
 }
 

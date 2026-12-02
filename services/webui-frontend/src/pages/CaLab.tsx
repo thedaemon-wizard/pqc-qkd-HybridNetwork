@@ -394,7 +394,9 @@ export default function CaLab() {
           {h.broken ? "Put the hierarchy back to run CMP: the exchange needs the end entity's and the issuing CA's certificates, unbroken."
             : cmpWorking ? "Working: running the exchange."
               : cmpError ? `The exchange could not run: ${cmpError}.`
-              : cmp ? (cmp.stop ? `The ${cmp.stop.by} stopped at the ${cmp.stop.on}: ${cmp.stop.why}. The CA did not publish the certificate.`
+              : cmp ? (cmp.stop ? `The ${cmp.stop.by} stopped at the ${cmp.stop.on}: ${cmp.stop.why}.`
+                + `${cmp.messages.at(-1)?.name === "error" ? " It answered with an error message, unsupportedVersion (RFC 9810 section 7)." : ""}`
+                + " The CA did not publish the certificate."
                 : `The CA published the ${cmp.set.name} certificate after a good certConf: ${cmp.messages.length} messages, `
                   + `${cmp.checks.length} checks, all passing.`) : ""}
         </p>
@@ -434,6 +436,8 @@ export default function CaLab() {
           Each button runs the exchange again with one thing wrong. It must stop the party that cannot go on, at the message
           it breaks, and the CA must not publish the certificate. A changed KEM ciphertext, a changed wrapped key and another
           ML-KEM key all show as a key that does not unwrap: ML-KEM rejects implicitly, and decapsulation returns a secret either way, the wrong one when anything is wrong.
+          A request in cmp2000 gets an error message back, unsupportedVersion: the CA supports cmp2021 alone, the version
+          the encrypted certificate needs (RFC 9810 section 7).
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {CMP_TAMPERS.map((t) => (
@@ -457,7 +461,8 @@ export default function CaLab() {
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. Go&apos;s crypto/x509 reads its ML-DSA
-        hierarchies: row 4.4h.33.
+        hierarchies: row 4.4h.33. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
+        section 7 asks for: row 4.4h.34.
       </p>
     </div>
   );

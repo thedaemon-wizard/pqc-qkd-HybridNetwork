@@ -26,7 +26,7 @@
  *   - each ML-KEM set with four issuing CAs: ML-DSA-65, which names no hash (certConf's hash is
  *     SHA-512, named in hashAlg), and composites whose pre-hash is SHA-512 (the page's default),
  *     SHA-256 and SHAKE256 (Ed448), certConf's hash with no hashAlg;
- *   - ML-DSA alone, ML-KEM-768, broken in each of the six ways /ca breaks the exchange.
+ *   - ML-DSA alone, ML-KEM-768, broken in each of the seven ways /ca breaks the exchange.
  * - rfc9936/: RFC 9936 Appendix C's AuthEnvelopedData (cms.der), Bob's private key (bob-key.der) and what he reads
  *   (plaintext.txt), for OpenSSL 4.1.1's cms.
  * Each case is first checked by /ca itself, as hierarchy.test.ts does. Without PKI_EXPORT_DIR

@@ -22,6 +22,11 @@
  * certificate it issued (section 5.2.8.3.2: it "MUST NOT publish the certificate until the
  * certConf message arrives").
  *
+ * The CA supports cmp2021 alone: the EnvelopedData of cp and the hashAlg of certConf are
+ * cmp2021 syntax (section 7). A request in another version it answers with an error message
+ * (section 5.3.21) in cmp2021, its failInfo unsupportedVersion, as section 7 says it MUST;
+ * the client MAY then retry in that version, and the end entity here does not.
+ *
  * Tagging, as the ASN.1 modules define it: the CMP module uses EXPLICIT TAGS (the PKIBody
  * choices, the header's optional fields, CertOrEncCert, CertStatus's hashAlg); CRMF uses
  * IMPLICIT TAGS (the CertTemplate's publicKey [6], and EncryptedKey's envelopedData [0],
@@ -36,19 +41,29 @@ import {
 } from "./cms";
 import {
   bitString, context, decode, equalBytes, expect, integer, octetString, oid, readBitStringBytes, readInteger, readOid, seq, TAG, tlv,
-  type DerNode,
+  utf8String, type DerNode,
 } from "./der";
 import type { Hierarchy } from "./hierarchy";
 import { checkEncapsulationKey, mlKemSpki, readMlKemSpki, type MlKemSet } from "./mlkemKeys";
 import { CMS_OID, TRAD_OID } from "./oids";
-import { checkCertificate, checkSignature, readCertificate, type CertCheck, type Certificate } from "./x509";
+import { checkCertificate, checkSignature, keyUsage, readCertificate, type CertCheck, type Certificate } from "./x509";
 
 export const PVNO_CMP2021 = 3n;
-/** The PKIBody choices this exchange uses (RFC 9810 section 5.1.2). */
-export const BODY = { cr: 2, cp: 3, pkiconf: 19, certConf: 24 } as const;
+/** The version of RFC 4210, which knows no EnvelopedData and no hashAlg (RFC 9810 section 7). */
+export const PVNO_CMP2000 = 2n;
+/** The PKIBody choices this exchange uses (RFC 9810 section 5.1.2); error only answers a request in a version the CA does not support. */
+export const BODY = { cr: 2, cp: 3, pkiconf: 19, certConf: 24, error: 23 } as const;
 export type MessageName = keyof typeof BODY;
 const ENCR_CERT = 0;
 const ACCEPTED = 0n;
+const REJECTION = 2n;
+/** PKIFailureInfo's named bits (RFC 9810 section 5.2.3), by bit number. */
+export const FAIL_INFO = ["badAlg", "badMessageCheck", "badRequest", "badTime", "badCertId", "badDataFormat", "wrongAuthority",
+  "incorrectData", "missingTimeStamp", "badPOP", "certRevoked", "certConfirmed", "wrongIntegrity", "badRecipientNonce",
+  "timeNotAvailable", "unacceptedPolicy", "unacceptedExtension", "addInfoNotAvailable", "badSenderNonce", "badCertTemplate",
+  "signerNotTrusted", "transactionIdInUse", "unsupportedVersion", "notAuthorized", "systemUnavail", "systemFailure",
+  "duplicateCertReq"] as const;
+export const UNSUPPORTED_VERSION = FAIL_INFO.indexOf("unsupportedVersion");
 
 // --- encoding -----------------------------------------------------------------------------
 
@@ -70,11 +85,13 @@ export interface HeaderFields {
   transactionID: Uint8Array;
   senderNonce: Uint8Array;
   recipNonce?: Uint8Array;
+  /** cmp2021 unless given: only a request broken on purpose names another. */
+  pvno?: bigint;
 }
 
 export function encodeHeader(h: HeaderFields): Uint8Array {
   return seq(
-    integer(PVNO_CMP2021),
+    integer(h.pvno ?? PVNO_CMP2021),
     context(4, h.sender), // GeneralName directoryName [4], explicit: Name is a CHOICE
     context(4, h.recipient),
     context(0, generalizedTime(h.messageTime)),
@@ -137,6 +154,17 @@ export function certHashFor(signatureOid: string): { hash: CertHash; inHashAlg: 
 }
 
 export const pkiconfBody = () => context(BODY.pkiconf, tlv(TAG.NULL, new Uint8Array(0)));
+
+/**
+ * error: ErrorMsgContent, its PKIStatusInfo a rejection whose failInfo has the one named bit `bit` set, with `why` as
+ * its statusString (RFC 9810 section 5.3.21). The failInfo is a named BIT STRING, so DER drops its trailing zero bits.
+ */
+export function errorBody(bit: number, why: string): Uint8Array {
+  const bytes = new Uint8Array((bit >> 3) + 1);
+  bytes[bit >> 3] = 0x80 >> (bit & 7);
+  const failInfo = tlv(TAG.BIT_STRING, Uint8Array.of(7 - (bit & 7), ...bytes));
+  return context(BODY.error, seq(seq(integer(REJECTION), seq(utf8String(why)), failInfo)));
+}
 
 // --- reading ------------------------------------------------------------------------------
 
@@ -207,6 +235,23 @@ export function readCp(body: DerNode): { certReqId: bigint; status: bigint; enve
     envelopedData: encryptedKey?.tag === 0xa0 ? tlv(TAG.SEQUENCE, encryptedKey.value) : undefined };
 }
 
+/** An ErrorMsgContent: its status, the failInfo bits set, by number, and the statusString's lines. */
+export function readError(body: DerNode): { status: bigint; failInfo: number[]; statusString: string[] } {
+  const [info] = expect(body, TAG.SEQUENCE, "ErrorMsgContent").children;
+  const [status, ...rest] = expect(info, TAG.SEQUENCE, "PKIStatusInfo").children;
+  const text = rest.find((r) => r.tag === TAG.SEQUENCE);
+  const bits = rest.find((r) => r.tag === TAG.BIT_STRING);
+  const failInfo: number[] = [];
+  if (bits) {
+    const [unused, ...bytes] = bits.value;
+    bytes.forEach((b, i) => {
+      for (let j = 0; j < 8; j++) if (b & (0x80 >> j) && !(i === bytes.length - 1 && j >= 8 - unused)) failInfo.push(i * 8 + j);
+    });
+  }
+  return { status: readInteger(status), failInfo,
+    statusString: text ? text.children.map((c) => new TextDecoder().decode(expect(c, TAG.UTF8String, "PKIFreeText").value)) : [] };
+}
+
 export function readCertConf(body: DerNode): { certHash: Uint8Array; certReqId: bigint; hashAlg?: string } {
   const [hash, id, ...rest] = expect(body.children[0], TAG.SEQUENCE, "CertStatus").children;
   const alg = rest.find((r) => r.tag === 0xa0);
@@ -224,6 +269,7 @@ export const CMP_TAMPERS = [
   { id: "wrapped-key", label: "Change one byte of the wrapped key", on: "cp", stops: "end entity" },
   { id: "other-key", label: "Open the certificate with another ML-KEM key", on: "cp", stops: "end entity" },
   { id: "cert-hash", label: "Change one byte of the certHash", on: "certConf", stops: "issuing CA" },
+  { id: "version", label: "Send the request as cmp2000 (pvno 2)", on: "cr", stops: "issuing CA" },
 ] as const;
 export type CmpTamperId = (typeof CMP_TAMPERS)[number]["id"];
 
@@ -241,6 +287,7 @@ export const CMP_CHECK = {
   body: "the body is the message expected",
   version: "the version is cmp2021",
   protection: "the protection verifies with the sender's certificate",
+  signer: "the sender's certificate allows digitalSignature",
   senderIssued: "the sender's certificate is one this CA issued",
   transaction: "the transactionID is the request's",
   nonce: "recipNonce is the nonce this party sent",
@@ -251,6 +298,7 @@ export const CMP_CHECK = {
   sameKey: "the certificate holds the end entity's ML-KEM key",
   hashAlg: "the hash is named, by hashAlg or by the signature algorithm",
   certHash: "certHash is the hash of the certificate the CA issued",
+  unsupported: "the error is a rejection, unsupportedVersion",
 } as const;
 
 export interface CmpRun {
@@ -302,18 +350,25 @@ function stops(l: Ledger, by: CmpParty, on: MessageName): boolean {
   return true;
 }
 
-/** What every recipient checks: the body, the version, the protection with the sender's key, the transaction and the nonce it answers. */
-function received(l: Ledger, by: CmpParty, m: ReadMessage, name: MessageName, senderKey: Uint8Array, transactionID: Uint8Array,
+/**
+ * What every recipient checks: the body, the version, the protection with the key of the sender's certificate, which must
+ * allow digitalSignature if it has keyUsage (a CMP protection certificate, RFC 9483 section 3.5; RFC 5280 keeps keyCertSign
+ * and cRLSign for certificates and CRLs), the transaction and the nonce it answers.
+ */
+function received(l: Ledger, by: CmpParty, m: ReadMessage, name: MessageName, sender: Certificate, transactionID: Uint8Array,
   nonce?: Uint8Array) {
   note(l, by, name, CMP_CHECK.body, m.bodyType === BODY[name],
     `PKIBody choice [${m.bodyType}]${m.bodyType === BODY[name] ? `, ${name}` : `; ${name} is [${BODY[name]}]`}`);
-  note(l, by, name, CMP_CHECK.version, m.pvno === PVNO_CMP2021, `pvno ${m.pvno}`);
+  note(l, by, name, CMP_CHECK.version, m.pvno === PVNO_CMP2021, `pvno ${m.pvno}${m.pvno === PVNO_CMP2000 ? ", cmp2000" : ""}`);
   const sig = m.protectionAlg && m.protection
-    ? checkSignature({ outerAlgorithm: m.protectionAlg, signature: m.protection, tbs: m.protectedPart }, senderKey, "ProtectedPart")
+    ? checkSignature({ outerAlgorithm: m.protectionAlg, signature: m.protection, tbs: m.protectedPart }, sender.publicKey, "ProtectedPart")
     : [{ name: "protection", ok: false, detail: "the message carries no protection" }];
   const bad = sig.filter((c) => !c.ok);
   note(l, by, name, CMP_CHECK.protection, !bad.length, bad.length ? bad.map((c) => `${c.name}: ${c.detail}`).join("; ")
     : `${sig.length} signature checks pass over the ${m.protectedPart.length}-byte ProtectedPart`);
+  const usage = keyUsage(sender);
+  note(l, by, name, CMP_CHECK.signer, !usage || usage.includes("digitalSignature"),
+    usage ? `keyUsage ${usage.join(", ")}` : "no keyUsage extension");
   note(l, by, name, CMP_CHECK.transaction, !!m.transactionID && equalBytes(m.transactionID, transactionID), "transactionID");
   if (nonce) note(l, by, name, CMP_CHECK.nonce, !!m.recipNonce && equalBytes(m.recipNonce, nonce), "recipNonce");
 }
@@ -321,7 +376,7 @@ function received(l: Ledger, by: CmpParty, m: ReadMessage, name: MessageName, se
 /** The issuing CA reads cr: as any recipient, then the sender's certificate is one it issued, the template's ML-KEM key, and POP by encrCert. */
 function caReadsCr(l: Ledger, cr: ReadMessage, ee: { der: Uint8Array; cert: Certificate }, caKey: Uint8Array, set: MlKemSet,
   transactionID: Uint8Array, at: Date): ReadCr {
-  received(l, "issuing CA", cr, "cr", ee.cert.publicKey, transactionID);
+  received(l, "issuing CA", cr, "cr", ee.cert, transactionID);
   const issuedByMe = checkCertificate(ee.cert, caKey, at).filter((c) => !c.ok);
   note(l, "issuing CA", "cr", CMP_CHECK.senderIssued, !!cr.extraCerts[0] && equalBytes(cr.extraCerts[0], ee.der) && !issuedByMe.length,
     issuedByMe.length ? issuedByMe.map((c) => c.name).join("; ") : "extraCerts holds the end entity's certificate, which verifies under this CA's key");
@@ -346,9 +401,9 @@ function caReadsCr(l: Ledger, cr: ReadMessage, ee: { der: Uint8Array; cert: Cert
  * issuing CA's key and its key the one asked for, stopping after the first of these three groups with a failure.
  * `certificate` is there once it opened; `cert` only when every check passed.
  */
-function eeReadsCp(l: Ledger, cp: ReadMessage, caKey: Uint8Array, key: { set: MlKemSet; secretKey: Uint8Array; publicKey: Uint8Array },
+function eeReadsCp(l: Ledger, cp: ReadMessage, ca: Certificate, key: { set: MlKemSet; secretKey: Uint8Array; publicKey: Uint8Array },
   transactionID: Uint8Array, nonce: Uint8Array, at: Date): { opened: OpenStep[]; certificate?: Uint8Array; cert?: Certificate } {
-  received(l, "end entity", cp, "cp", caKey, transactionID, nonce);
+  received(l, "end entity", cp, "cp", ca, transactionID, nonce);
   const rep = readCp(cp.body);
   note(l, "end entity", "cp", CMP_CHECK.accepted, rep.status === ACCEPTED && !!rep.envelopedData, `status ${rep.status}`);
   if (stops(l, "end entity", "cp")) return { opened: [] };
@@ -358,7 +413,7 @@ function eeReadsCp(l: Ledger, cp: ReadMessage, caKey: Uint8Array, key: { set: Ml
   if (stops(l, "end entity", "cp")) return { opened: opened.steps };
   const certificate = opened.content!;
   const cert = readCertificate(certificate);
-  const certChecks = checkCertificate(cert, caKey, at).filter((c) => !c.ok);
+  const certChecks = checkCertificate(cert, ca.publicKey, at).filter((c) => !c.ok);
   note(l, "end entity", "cp", CMP_CHECK.certificate, !certChecks.length,
     certChecks.length ? certChecks.map((c) => c.name).join("; ") : "signature, validity, an ML-KEM subject key and keyEncipherment alone");
   note(l, "end entity", "cp", CMP_CHECK.sameKey, equalBytes(cert.publicKey, key.publicKey), `${cert.publicKey.length}-byte ${key.set.name} key`);
@@ -371,9 +426,9 @@ function eeReadsCp(l: Ledger, cp: ReadMessage, caKey: Uint8Array, key: { set: Ml
  * certificate's signature algorithm `signatureOid` names; ML-DSA names none), and certHash the hash of `issued`, the
  * certificate it issued.
  */
-function caReadsCertConf(l: Ledger, cc: ReadMessage, eeKey: Uint8Array, signatureOid: string, issued: Uint8Array,
+function caReadsCertConf(l: Ledger, cc: ReadMessage, ee: Certificate, signatureOid: string, issued: Uint8Array,
   transactionID: Uint8Array, nonce: Uint8Array) {
-  received(l, "issuing CA", cc, "certConf", eeKey, transactionID, nonce);
+  received(l, "issuing CA", cc, "certConf", ee, transactionID, nonce);
   const status = readCertConf(cc.body);
   const name = ALGORITHM_BY_OID[signatureOid]?.name ?? signatureOid;
   const own = ALGORITHM_BY_OID[signatureOid] ? certHashFor(signatureOid) : undefined;
@@ -386,6 +441,52 @@ function caReadsCertConf(l: Ledger, cc: ReadMessage, eeKey: Uint8Array, signatur
   note(l, "issuing CA", "certConf", CMP_CHECK.certHash, proved,
     proved ? "the end entity decrypted the certificate: proof of possession of the ML-KEM key"
       : "the end entity did not prove it could decrypt the certificate; RFC 9810 section 5.2.8.3.2: the CA does not publish it");
+}
+
+/**
+ * The end entity reads the error that answers its request: as any recipient, then a rejection whose failInfo is
+ * unsupportedVersion. It records no stop: the CA stopped the exchange, and the end entity, which RFC 9810 section 7
+ * lets retry in the version the error names, does not.
+ */
+function eeReadsError(l: Ledger, m: ReadMessage, ca: Certificate, transactionID: Uint8Array, nonce: Uint8Array) {
+  received(l, "end entity", m, "error", ca, transactionID, nonce);
+  const e = readError(m.body);
+  const named = e.failInfo.map((b) => FAIL_INFO[b] ?? `bit ${b}`).join(", ") || "none";
+  note(l, "end entity", "error", CMP_CHECK.unsupported, e.status === REJECTION && e.failInfo.join() === String(UNSUPPORTED_VERSION),
+    `status ${e.status} (rejection is 2), failInfo ${named}${e.statusString.length ? `, "${e.statusString.join(" ")}"` : ""}; `
+    + "it does not retry in cmp2021, which RFC 9810 section 7 allows");
+}
+
+/**
+ * The issuing CA's answer to a request in a version it does not support (RFC 9810 section 7): an error message whose
+ * failInfo is unsupportedVersion, in cmp2021, the lowest version it supports, answering the request's transaction and
+ * senderNonce, protected with its signature, its certificate in extraCerts.
+ */
+export async function unsupportedVersionError(ca: { party: Party; der: Uint8Array }, request: ReadMessage,
+  random: (n: number) => Uint8Array, at: Date): Promise<Uint8Array> {
+  const header = encodeHeader({ sender: ca.party.name, recipient: request.sender.raw, messageTime: at,
+    protectionAlg: seq(oid(ca.party.alg.oid)), senderKID: ca.party.keyId, transactionID: request.transactionID ?? EMPTY,
+    senderNonce: random(16), ...(request.senderNonce ? { recipNonce: request.senderNonce } : {}) });
+  const why = `pvno ${request.pvno} is not supported; this CA supports cmp2021 (pvno 3) alone`;
+  return protectedMessage(header, errorBody(UNSUPPORTED_VERSION, why), ca.party, [ca.der]);
+}
+
+/**
+ * The issuing CA of `h` answering a cr another implementation sent, for an ML-KEM key of `set` (the CI's exchange with
+ * OpenSSL's cmp client, checklist row 4.4h.34): its checks of the cr, as runCmp's CA makes them, the transaction the
+ * request's own, and, for a request in a version it does not support, the error message it answers with. A request that
+ * fails nothing else is answered by runCmp's cp; this endpoint does not serve that yet, and says so by answering nothing.
+ */
+export async function caAnswersCr(h: Hierarchy, set: MlKemSet, der: Uint8Array, random: (n: number) => Uint8Array, at: Date):
+  Promise<{ checks: CmpCheck[]; error?: Uint8Array }> {
+  const ee = h.tiers[3];
+  const ca = h.tiers[2];
+  if (!ee.cert || !ee.der || !ca.cert || !ca.der) throw new Error("CMP needs the end entity's and the issuing CA's certificates");
+  const l: Ledger = { checks: [] };
+  const request = readPkiMessage(der);
+  caReadsCr(l, request, { der: ee.der, cert: ee.cert }, ca.cert.publicKey, set, request.transactionID ?? EMPTY, at);
+  if (request.pvno === PVNO_CMP2021) return { checks: l.checks };
+  return { checks: l.checks, error: await unsupportedVersionError({ party: ca.party, der: ca.der }, request, random, at) };
 }
 
 // --- the exchange -------------------------------------------------------------------------------
@@ -408,14 +509,23 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   const spki = mlKemSpki(set, keys.publicKey);
   const transactionID = random(16);
   const crNonce = random(16);
-  const eeHeader = (senderNonce: Uint8Array, recipNonce?: Uint8Array) => encodeHeader({ sender: ee.party.name, recipient: ca.party.name,
-    messageTime: at, protectionAlg: seq(oid(ee.party.alg.oid)), senderKID: ee.party.keyId, transactionID, senderNonce, recipNonce });
-  let cr = await protectedMessage(eeHeader(crNonce), crBody(ee.party.name, spki), ee.party, [ee.der]);
+  const eeHeader = (senderNonce: Uint8Array, recipNonce?: Uint8Array, pvno?: bigint) => encodeHeader({ sender: ee.party.name,
+    recipient: ca.party.name, messageTime: at, protectionAlg: seq(oid(ee.party.alg.oid)), senderKID: ee.party.keyId, transactionID,
+    senderNonce, recipNonce, ...(pvno ? { pvno } : {}) });
+  let cr = await protectedMessage(eeHeader(crNonce, undefined, tamper === "version" ? PVNO_CMP2000 : undefined),
+    crBody(ee.party.name, spki), ee.party, [ee.der]);
   if (tamper === "cr-protection") cr = breakProtection(cr);
   run.messages.push({ name: "cr", from: "end entity", der: cr });
   const crRead = readPkiMessage(cr);
   const req = caReadsCr(run, crRead, { der: ee.der, cert: ee.cert }, ca.cert.publicKey, set, transactionID, at);
-  if (stops(run, "issuing CA", "cr")) return run;
+  if (stops(run, "issuing CA", "cr")) {
+    if (crRead.pvno !== PVNO_CMP2021) {
+      const error = await unsupportedVersionError({ party: ca.party, der: ca.der }, crRead, random, at);
+      run.messages.push({ name: "error", from: "issuing CA", der: error });
+      eeReadsError(run, readPkiMessage(error), ca.cert, transactionID, crNonce);
+    }
+    return run;
+  }
 
   // --- cp: the CA issues the certificate and returns it encrypted to the new key
   const subject = { alg: { oid: set.oid }, publicKey: keys.publicKey, name: ee.party.name, keyId: keyIdentifier(keys.publicKey) };
@@ -442,7 +552,7 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   // --- the end entity reads cp and opens the certificate
   const cpRead = readPkiMessage(cp);
   const secretKey = tamper === "other-key" ? set.impl.keygen(random(64)).secretKey : keys.secretKey;
-  const got = eeReadsCp(run, cpRead, ca.cert.publicKey, { set, secretKey, publicKey: keys.publicKey }, transactionID, crNonce, at);
+  const got = eeReadsCp(run, cpRead, ca.cert, { set, secretKey, publicKey: keys.publicKey }, transactionID, crNonce, at);
   run.opened = got.opened;
   if (got.certificate) run.certificate = got.certificate;
   if (run.stop) return run;
@@ -456,14 +566,14 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
     certConfBody(certHash, req.certReqId, mine.inHashAlg ? mine.hash.oid : undefined), ee.party, [ee.der]);
   run.messages.push({ name: "certConf", from: "end entity", der: certConf });
   const ccRead = readPkiMessage(certConf);
-  caReadsCertConf(run, ccRead, ee.cert.publicKey, ca.party.alg.oid, certificate, transactionID, cpNonce);
+  caReadsCertConf(run, ccRead, ee.cert, ca.party.alg.oid, certificate, transactionID, cpNonce);
   if (stops(run, "issuing CA", "certConf")) return run;
   run.published = true;
 
   // --- pkiconf
   const pkiconf = await protectedMessage(caHeader(random(16), ccRead.senderNonce!), pkiconfBody(), ca.party, [ca.der]);
   run.messages.push({ name: "pkiconf", from: "issuing CA", der: pkiconf });
-  received(run, "end entity", readPkiMessage(pkiconf), "pkiconf", ca.cert.publicKey, transactionID, ccNonce);
+  received(run, "end entity", readPkiMessage(pkiconf), "pkiconf", ca.cert, transactionID, ccNonce);
   stops(run, "end entity", "pkiconf");
   return run;
 }
@@ -510,18 +620,26 @@ export function checkCmpExchange(ex: CmpExchange, at: Date): CmpRun {
   const tid = () => read.cr?.transactionID ?? EMPTY;
 
   if (!reads("cr", "issuing CA", (m) => caReadsCr(run, m, { der: ex.ee, cert: ee }, ca.publicKey, ex.set, m.transactionID ?? EMPTY, at))) {
+    const error = ex.messages.find((m) => m.name === "error");
+    if (error) {
+      try {
+        eeReadsError(run, readPkiMessage(error.der), ca, tid(), read.cr?.senderNonce ?? EMPTY);
+      } catch (e) {
+        note(run, "end entity", "error", CMP_CHECK.decodes, false, (e as Error).message);
+      }
+    }
     return run;
   }
   if (!reads("cp", "end entity", (m) => {
-    const got = eeReadsCp(run, m, ca.publicKey, { set: ex.set, secretKey: keys.secretKey, publicKey: keys.publicKey }, tid(),
+    const got = eeReadsCp(run, m, ca, { set: ex.set, secretKey: keys.secretKey, publicKey: keys.publicKey }, tid(),
       read.cr!.senderNonce ?? EMPTY, at);
     run.opened = got.opened;
     if (got.certificate) run.certificate = got.certificate;
   })) return run;
   const signatureOid = readOid(readCertificate(ex.issued).outerAlgorithm.children[0]);
-  if (!reads("certConf", "issuing CA", (m) => caReadsCertConf(run, m, ee.publicKey, signatureOid, ex.issued, tid(),
+  if (!reads("certConf", "issuing CA", (m) => caReadsCertConf(run, m, ee, signatureOid, ex.issued, tid(),
     read.cp!.senderNonce ?? EMPTY))) return run;
   run.published = true;
-  reads("pkiconf", "end entity", (m) => received(run, "end entity", m, "pkiconf", ca.publicKey, tid(), read.certConf!.senderNonce ?? EMPTY));
+  reads("pkiconf", "end entity", (m) => received(run, "end entity", m, "pkiconf", ca, tid(), read.certConf!.senderNonce ?? EMPTY));
   return run;
 }
