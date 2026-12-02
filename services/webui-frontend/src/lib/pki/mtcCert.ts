@@ -17,8 +17,9 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { keyUsageExt, KU } from "./build";
+import { keyUsageExt, KU, setByName } from "./build";
 import { bitString, boolean, concat, context, decode, expect, integer, octetString, oid, readInteger, readOid, seq, set, TAG, time, utf8String, type DerNode } from "./der";
+import { verifyMlDsa } from "./mldsaKeys";
 import { HASH_SIZE, isValidSubtree, leafHash } from "./mtcTree";
 import { OID } from "./oids";
 import { ID_RDNA_TRUST_ANCHOR_ID, MAX_TAI_BYTES, PEN_PREFIX, Reader, readRelativeOid, RELATIVE_OID_TAG, taiChild, taiName, taiToDotted } from "./tai";
@@ -129,7 +130,7 @@ export function mlDsa44Cosigner(id: Uint8Array, seed: Uint8Array): Cosigner {
 }
 
 export function verifyCosignature(publicKey: Uint8Array, s: SubtreeSignatureInput, signature: Uint8Array): boolean {
-  return ml_dsa44.verify(signature, encodeCosignedSubtree(s), publicKey);
+  return verifyMlDsa(setByName("ML-DSA-44"), publicKey, encodeCosignedSubtree(s), signature);
 }
 
 // --- Log entries (section 5.2.1) and the entry hash (section 7.2) ----------------------------------------------------

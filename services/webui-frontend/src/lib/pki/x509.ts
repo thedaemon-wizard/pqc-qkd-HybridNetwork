@@ -15,7 +15,7 @@ import {
   decode, equalBytes, expect, readBitStringBytes, readBoolean, readInteger, readOid, readTime, TAG, type DerNode,
 } from "./der";
 import { checkTraditionalKey, COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
-import { ML_DSA, readMlDsaAlgorithm, type MlDsaSet } from "./mldsaKeys";
+import { ML_DSA, readMlDsaAlgorithm, verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { checkEncapsulationKey, ML_KEM, readMlKemAlgorithm, type MlKemSet } from "./mlkemKeys";
 import { OID } from "./oids";
 import { isTraditionalSignatureOid, readTraditionalAlgorithm, traditionalName } from "./traditional";
@@ -211,12 +211,7 @@ function mlDsaSignature(cert: Signed, issuerPublicKey: Uint8Array, over = "TBSCe
   const lengthOk = cert.signature.length === set.sigBytes;
   add("signature has its parameter set's length", lengthOk,
     `${cert.signature.length} bytes; ${set.name} signatures are ${set.sigBytes} (FIPS 204 Table 2)`);
-  let verified = false;
-  try {
-    verified = lengthOk && set.impl.verify(cert.signature, cert.tbs, issuerPublicKey);
-  } catch {
-    verified = false;
-  }
+  const verified = lengthOk && verifyMlDsa(set, issuerPublicKey, cert.tbs, cert.signature);
   add(`signature verifies over the ${over}`, verified,
     verified ? `ML-DSA.Verify with the issuer's ${issuerPublicKey.length}-byte key and an empty context`
       : `ML-DSA.Verify fails with the issuer's key over the ${over}'s bytes`);

@@ -394,7 +394,9 @@ export default function PkiLab() {
         The code behind these checks reads RFC 9881&apos;s own examples (Appendix C) exactly, and refuses its three
         deliberately inconsistent keys, each with the check the RFC names; it rebuilds RFC 10073&apos;s message
         representatives (Appendix D) byte for byte, and verifies its examples (Appendix E) for each of the 18
-        composites, each half on its own: checklist rows 4.4f.1 to 4.4f.5 and 4.4f.9.
+        composites, each half on its own: checklist rows 4.4f.1 to 4.4f.5 and 4.4f.9. Every ML-DSA verification, the
+        private keys in both forms and the traditional half of each composite also pass every case of Project
+        Wycheproof&apos;s files for them: rows 4.4f.13 to 4.4f.15.
       </p>
     </div>
   );

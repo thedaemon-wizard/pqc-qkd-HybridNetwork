@@ -62,6 +62,26 @@ export function readMlDsaAlgorithm(algId: DerNode): MlDsaSet {
   return set;
 }
 
+/** FIPS 204 Algorithms 2 and 3: a context string is at most 255 bytes. */
+export const MAX_CONTEXT_BYTES = 255;
+
+/**
+ * ML-DSA.Verify (FIPS 204 Algorithm 3) as every check of the lab calls it: a certificate's, a request's and a CRL's
+ * signature and a TLS CertificateVerify with the empty context (RFC 9881, draft-ietf-tls-mldsa), a composite's ML-DSA
+ * part with its label as the context (RFC 10073 section 3.3), and a Merkle Tree certificate's cosignature (empty
+ * context). The key's and the signature's lengths are checked first (FIPS 204 Table 2), a context longer than 255 bytes
+ * is a "no" as Algorithm 3 says, and so is anything the library throws on: it never throws.
+ */
+export function verifyMlDsa(set: MlDsaSet, publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array,
+  context: Uint8Array = new Uint8Array(0)): boolean {
+  if (publicKey.length !== set.pkBytes || signature.length !== set.sigBytes || context.length > MAX_CONTEXT_BYTES) return false;
+  try {
+    return set.impl.verify(signature, message, publicKey, { context });
+  } catch {
+    return false;
+  }
+}
+
 // --- FIPS 204 arithmetic ---------------------------------------------------------------
 
 const Q = 8380417;

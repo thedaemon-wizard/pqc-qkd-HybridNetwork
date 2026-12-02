@@ -106,6 +106,10 @@ section 4). Verification needs both.
   of RFC 9881 section 8.2, so the inconsistent seed and expanded keys of C.4 must be
   refused as malformed. It uses pure ML-DSA only: section 8.3 rules HashML-DSA out of
   X.509.
+- **Project Wycheproof** (`submodules/wycheproof`, rows 4.4f.13 and 4.4f.14): every case of
+  its ML-DSA `verify`, `sign_seed` and `sign_noseed` files for the three sets, each run
+  through the page's own functions. Every ML-DSA verification of the lab goes through one
+  function, `verifyMlDsa`, so these cases hold all of them.
 
 ### 3.4 Coverage
 
@@ -113,8 +117,11 @@ The traditional components come from `@noble/curves` (ECDSA over P-256, P-384, P
 brainpoolP256r1 and brainpoolP384r1; Ed25519 and Ed448) and from WebCrypto (RSA-2048,
 -3072 and -4096 with PKCS #1 v1.5 or PSS). Between them they cover the traditional
 parts of all 18 algorithms of RFC 10073 section 6; each is confirmed against its
-Appendix E vector (checklist row 4.4f.9). RSA is verified by the library's own RFC 8017
-arithmetic, which is synchronous, and signed and made through WebCrypto, which is not. Composite ML-KEM
+Appendix E vector (checklist row 4.4f.9) and to every case of its Project Wycheproof file
+(row 4.4f.15). That run found noble's Ed25519 verification accepting, by ZIP 215, an
+encoding RFC 8032 section 5.1.3 refuses; the lab passes `zip215: false`. RSA is verified by
+the library's own RFC 8017 arithmetic, which is synchronous, and signed and made through
+WebCrypto, which is not. Composite ML-KEM
 (draft-ietf-lamps-pq-composite-kem, in the RFC Editor queue on 2026-11-29) waits for
 its RFC.
 

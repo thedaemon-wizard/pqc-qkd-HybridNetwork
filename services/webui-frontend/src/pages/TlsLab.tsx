@@ -279,7 +279,8 @@ export default function TlsLab() {
         The code behind this page reproduces RFC 8448 Section 3 byte for byte, the X25519 secret, every secret of the
         schedule, the four keys and IVs and both Finished messages, and reads and writes its ClientHello and ServerHello
         back unchanged: checklist rows 4.4g.1 to 4.4g.3. RFC 10024 has no test vectors; the hybrid run is held to its sizes,
-        its order and the agreement of the two ends.
+        its order and the agreement of the two ends. Its checks on a peer&apos;s key share pass every case of seven Project
+        Wycheproof files: row 4.4g.10.
       </p>
     </div>
   );

@@ -452,7 +452,8 @@ export default function CaLab() {
         composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
         each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7. The Merkle
         Tree Certificates model is held to its drafts&apos; examples and test vectors, and each way of breaking it to the step
-        that must stop it: rows 4.4h.20 to 4.4h.26.
+        that must stop it: rows 4.4h.20 to 4.4h.26. Its ML-KEM keys, certificate keys and encryption pass every case of
+        Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29.
       </p>
     </div>
   );

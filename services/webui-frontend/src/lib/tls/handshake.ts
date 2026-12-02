@@ -11,7 +11,7 @@
  * Each way of breaking it names the end that must stop and the alert it sends.
  */
 import { checkChain, type Chain } from "../pki/build";
-import { ML_DSA } from "../pki/mldsaKeys";
+import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
 import { equalBytes } from "../pki/der";
 import { readCertificate } from "../pki/x509";
 import {
@@ -195,7 +195,7 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
   const cvRead = readCertificateVerify(cv);
   const set = ML_DSA[leaf.spkiOid];
   const signed = !!set && cvRead.scheme === scheme
-    && set.impl.verify(cvRead.signature, certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert)), leaf.publicKey);
+    && verifyMlDsa(set, leaf.publicKey, certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert)), cvRead.signature);
   checks.push({ name: "CertificateVerify verifies", ok: signed,
     detail: `${set?.name ?? "?"} (SignatureScheme 0x${cvRead.scheme.toString(16).padStart(4, "0")}) over 64 spaces, the context string, a zero byte and the transcript hash` });
   if (!signed) {

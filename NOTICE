@@ -123,9 +123,10 @@ Permissive:
       it is built into an image or the page.
   * wycheproof       — Apache-2.0        Project Wycheproof, community-managed by C2SP
                                          (the repository names no copyright holder)
-      Read by the WebUI's unit tests only, which run its ECDH, X25519 and ML-KEM
-      test vectors through /tls's key-share checks; nothing of it is built into
-      an image or the page.
+      Read by the WebUI's unit tests only, which run its ECDH, X25519, ML-KEM,
+      ML-DSA, EdDSA, ECDSA and RSA test vectors through /tls's key-share checks
+      and /pki's and /ca's checks; nothing of it is built into an image or the
+      page.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project
