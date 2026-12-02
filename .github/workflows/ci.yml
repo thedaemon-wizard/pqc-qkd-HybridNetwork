@@ -625,12 +625,17 @@ jobs:
       # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
       # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from
       # 3.6 on, which the 3.5 of the TLS demo does not. Nothing of it is copied here or shipped.
+      - name: The runner's system, for the OpenSSL 4.1.1 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
       - name: Cache OpenSSL 4.1.1
         id: openssl41
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/openssl-4.1.1
-          key: openssl-4.1.1-${{ runner.os }}-${{ env.ImageOS }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+          # A build links against the runner's C library, so the key names the system it was built on.
+          key: openssl-4.1.1-${{ steps.os.outputs.release }}-${{ runner.arch }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 
       - name: Build OpenSSL 4.1.1 from its release tarball
         if: steps.openssl41.outputs.cache-hit != 'true'
