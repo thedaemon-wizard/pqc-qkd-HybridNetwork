@@ -455,7 +455,8 @@ export default function CaLab() {
         that must stop it: rows 4.4h.20 to 4.4h.26. Its ML-KEM keys, certificate keys and encryption pass every case of
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
-        code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31.
+        code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
+        4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32.
       </p>
     </div>
   );
