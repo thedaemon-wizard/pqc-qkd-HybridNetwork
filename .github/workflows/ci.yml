@@ -622,6 +622,64 @@ jobs:
           cat "$RUNNER_TEMP/bc-cmp-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +27 passed"
 
+      # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
+      # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from
+      # 3.6 on, which the 3.5 of the TLS demo does not. Nothing of it is copied here or shipped.
+      - name: The runner's system, for the OpenSSL 4.1.1 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache OpenSSL 4.1.1
+        id: openssl41
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-4.1.1
+          # A build links against the runner's C library, so the key names the system it was built on.
+          key: openssl-4.1.1-${{ steps.os.outputs.release }}-${{ runner.arch }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+
+      - name: Build OpenSSL 4.1.1 from its release tarball
+        if: steps.openssl41.outputs.cache-hit != 'true'
+        env:
+          OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-4.1.1" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # /ca's CMP exchanges deliver the ML-KEM certificate in an EnvelopedData whose recipient is
+      # a KEMRecipientInfo; the step that wrote them out also wrote each as a CMS ContentInfo.
+      # OpenSSL's cms opens each with the end entity's key to the certificate /ca recovered, and
+      # refuses the two of /ca's breakages that change the envelope; RFC 9936's own example opens
+      # (VERIFICATION_CHECKLIST row 4.4h.32).
+      - name: OpenSSL 4.1.1's cms opens what /ca encrypts to an ML-KEM key
+        run: |
+          printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/openssl-4.1.1/lib" exec "%s/openssl-4.1.1/bin/openssl" "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/openssl41"
+          chmod +x "$RUNNER_TEMP/openssl41"
+          "$RUNNER_TEMP/openssl41" version
+          python3 -I tools/enterprise-pki/openssl41_cms_agrees.py "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/openssl41-work" > "$RUNNER_TEMP/openssl41.txt" || { cat "$RUNNER_TEMP/openssl41.txt"; exit 1; }
+          cat "$RUNNER_TEMP/openssl41.txt"
+          grep -qx "OpenSSL 4.1.1's cms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key); RFC 9936 Appendix C opens to 'Hello, world!'" "$RUNNER_TEMP/openssl41.txt"
+
+      # Worth its green only if it can go red: a good exchange labelled as having its KEM
+      # ciphertext changed, and the changed wrapped key labelled as good, give exactly those two.
+      - name: The OpenSSL 4.1.1 checker refuses two mislabelled exchanges
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/openssl41-mislabelled"
+          sed -i -e 's/^ml-dsa-ML-KEM-512\t-\t/ml-dsa-ML-KEM-512\tkem-ciphertext\t/' -e 's/^broken-wrapped-key\twrapped-key\t/broken-wrapped-key\t-\t/' "$RUNNER_TEMP/openssl41-mislabelled/cmp/cases.tsv"
+          if python3 -I tools/enterprise-pki/openssl41_cms_agrees.py "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/openssl41-mislabelled" "$RUNNER_TEMP/openssl41-work2" > "$RUNNER_TEMP/openssl41-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled exchanges"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/openssl41-mislabelled.txt" > "$RUNNER_TEMP/openssl41-fails.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-ML-KEM-512: OpenSSL opens an envelope /ca broke (kem-ciphertext)" \
+            "FAIL broken-wrapped-key: OpenSSL does not open it: Provider routines, aes_wrap_cipher_internal, cipher operation failed" > "$RUNNER_TEMP/openssl41-expected.txt"
+          diff "$RUNNER_TEMP/openssl41-expected.txt" "$RUNNER_TEMP/openssl41-fails.txt" && echo "the two mislabelled exchanges are refused, and nothing else"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports
@@ -679,6 +737,42 @@ jobs:
           NO_COLOR=1 CFSSL_DIR="$RUNNER_TEMP/cfssl" npx vitest run src/lib/pki/cfsslInterop.test.ts > "$RUNNER_TEMP/cfssl-test.txt" 2>&1 || { cat "$RUNNER_TEMP/cfssl-test.txt"; exit 1; }
           cat "$RUNNER_TEMP/cfssl-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cfssl-test.txt" | grep -qE "Tests +8 passed"
+
+      # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
+      # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA
+      # alone: the path, each signature, each request, the CRL's signature and freshness and the end
+      # entity's entry, as tools/enterprise-pki/go_x509_agrees.go pins them (row 4.4h.33). Then a copy
+      # whose good hierarchy carries the path-length one's two CAs must give exactly that one disagreement.
+      - name: Go's crypto/x509 reads /ca's ML-DSA hierarchies
+        run: |
+          go run tools/enterprise-pki/go_x509_agrees.go "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/go-x509.txt" || { cat "$RUNNER_TEMP/go-x509.txt"; exit 1; }
+          cat "$RUNNER_TEMP/go-x509.txt"
+          grep -qE "^Go's crypto/x509 \(1\.27\.[0-9]+\) says of /ca's 11 ML-DSA hierarchies what is pinned$" "$RUNNER_TEMP/go-x509.txt"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/go-x509-swapped"
+          h="$RUNNER_TEMP/go-x509-swapped/hierarchies"
+          cp "$h/ml-dsa-path-length-1-intermediate.pem" "$h/ml-dsa-good-1-intermediate.pem"
+          cp "$h/ml-dsa-path-length-2-issuing.pem" "$h/ml-dsa-good-2-issuing.pem"
+          if go run tools/enterprise-pki/go_x509_agrees.go "$RUNNER_TEMP/go-x509-swapped" > "$RUNNER_TEMP/go-x509-swapped.txt"; then
+            echo "the checker accepted a hierarchy whose CAs were swapped"; exit 1
+          fi
+          test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
+
+      # Go's crypto/tls (the Go 1.27 above) as the TLS 1.3 server: the page's TLS code sends it a
+      # ClientHello for each hybrid of RFC 10024 and must reach the handshake traffic secrets Go
+      # writes to its key log, Go authenticating with an ML-DSA-65 certificate it makes for itself
+      # (VERIFICATION_CHECKLIST row 4.4g.11; the same test reads OpenSSL's in job tls-demo, row 4.4g.9).
+      - name: The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets
+        working-directory: services/webui-frontend
+        run: |
+          go build -o "$RUNNER_TEMP/go-keylog-server" ../../tools/tls/go_keylog_server.go
+          "$RUNNER_TEMP/go-keylog-server" 127.0.0.1:4434 "$RUNNER_TEMP/go-keys.txt" > "$RUNNER_TEMP/go-server.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/go-server.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Go TLS_INTEROP_PORT=4434 TLS_KEYLOG="$RUNNER_TEMP/go-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/go-keylog-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/go-keylog-test.txt"
+          kill "$server" || true
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
 
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
       # plants-07, wire-compatible with -08), installed at a fixed version from the Go module proxy, which
