@@ -337,7 +337,8 @@ badCSR). lego 5.8.2, an ACME client with ML-DSA keys, reads the server model in 
 a Node HTTPS server (row 4.4h.40): each account key registers and gets an ML-DSA certificate,
 the model's http-01 validation fetching the key authorization from lego's own challenge server.
 lego's requests leave the subject empty, which showed the model issuing the subjectAltName not
-critical, where RFC 5280 section 4.2.1 (subject alternative name) requires it, and the checks not asking; both now do.
+critical, where RFC 5280 section 4.2.1 (subject alternative name) requires it, and the checks
+not asking; both now do.
 
 ## Sources (read 2026-11-29)
 
