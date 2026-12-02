@@ -1,13 +1,15 @@
 /**
- * The page's TLS code against OpenSSL (the CI job tls-demo, checklist row 4.4g.9): for each hybrid of RFC 10024, a
- * ClientHello this code makes goes to `openssl s_server` over TCP, and the server's ServerHello comes back. The client's
+ * The page's TLS code against another TLS 1.3 server: OpenSSL (the CI job tls-demo, checklist row 4.4g.9) and Go's crypto/tls
+ * (the CI job enterprise-pki, tools/tls/go_keylog_server.go, row 4.4g.11). For each hybrid of RFC 10024, a ClientHello
+ * this code makes goes to the server over TCP, and the server's ServerHello comes back. The client's
  * handshake traffic secrets, computed here from that ServerHello, must be the ones the server writes to its key log.
  * This code computes them from the shared secret it puts together (the ML-KEM part decapsulated and the ECDH part
  * computed, in the group's order) and from the hash of the two messages. They depend on every byte of the shared secret,
  * so a part out of order, of the wrong length or computed differently would show. Nothing past the ServerHello is read:
  * the handshake traffic secrets need only these two messages, so the record layer the page leaves out is not needed.
  *
- * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its -keylogfile) set.
+ * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its key log) set; TLS_PEER names the
+ * server in the test's title (OpenSSL by default).
  */
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -22,6 +24,7 @@ import {
 
 const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
+const PEER = process.env.TLS_PEER ?? "OpenSSL";
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** The random of a ServerHello that is a HelloRetryRequest: SHA-256 of "HelloRetryRequest" (RFC 9846 section 4.2.3). */
 const HELLO_RETRY = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
@@ -64,7 +67,7 @@ function logged(label: string, clientRandom: Uint8Array): string | undefined {
   return line?.trim().split(" ")[2]?.toLowerCase();
 }
 
-describe.skipIf(!PORT || !KEYLOG)("the page's TLS code and OpenSSL reach the same handshake traffic secrets", () => {
+describe.skipIf(!PORT || !KEYLOG)(`the page's TLS code and ${PEER} reach the same handshake traffic secrets`, () => {
   it.each(HYBRID_GROUPS)("over %s", async (group) => {
     const keys = clientShare(group, random);
     const clientRandom = random(32);
