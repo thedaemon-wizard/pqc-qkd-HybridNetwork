@@ -23,8 +23,10 @@ const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
     "../components/replay/ReplayControls.tsx", "../components/replay/FlowSvg.tsx", "../lib/pki/cmp.ts", "../lib/pki/cms.ts",
     "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx",
     "../components/MtcSection.tsx", "../lib/pki/mtcScenario.ts", "../lib/pki/mtcCa.ts", "../lib/pki/mtcCert.ts", "../lib/pki/mtcLandmarks.ts",
-    "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts"].map(read));
+    "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts",
+    "../components/TokenCaSection.tsx", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts"].map(read));
 const MTC = read("../components/MtcSection.tsx");
+const TOKEN = read("../components/TokenCaSection.tsx");
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -216,6 +218,31 @@ describe("the Merkle Tree Certificates section", () => {
     expect(MTC).toMatch(/certificateWithProperties\(v\.choice\.chosen!\.properties, v\.sent!\)/);
     expect(MTC).toMatch(/toPem\("CERTIFICATE", world\.caCertificate\)/);
     expect(MTC).not.toMatch(/secretKey|PRIVATE/);
+  });
+});
+
+describe("the issuing CA's key in a PKCS#11 token", () => {
+  it("says it is a model in the tab, names its standard, and offers each request the token must refuse and a way back", () => {
+    const text = shown();
+    expect(text).toContain("The issuing CA's key in a PKCS#11 token, a model");
+    expect(text).toContain("The token is a model in this tab, not a device, and its keys are kept nowhere");
+    expect(text).toContain("PKCS#11 3.2 (OASIS Standard, 3 June 2026)");
+    const script = read("../lib/pki/pkcs11Script.ts");
+    const breaks = [...script.slice(script.indexOf("export const TOKEN_BREAKS")).matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", expect:/g)];
+    expect(breaks).toHaveLength(6);
+    for (const m of breaks) expect(text).toContain(m[2]);
+    for (const l of ["Make the token and the hierarchy again", "Put the token back"]) expect(text).toContain(l);
+  });
+
+  it("runs nothing on a timer and saves nothing", () => {
+    expect(TOKEN).not.toMatch(/setInterval|setTimeout|requestAnimationFrame|download/);
+    expect(TOKEN).not.toMatch(/secretKey|PRIVATE/);
+  });
+
+  it("puts its figure and its two tables in named regions", () => {
+    expect(TOKEN.match(/<table/g)).toHaveLength(2);
+    expect(TOKEN.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(3);
+    expect(TOKEN).toMatch(/<ScrollRegion aria-label="The calls to the token, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg id="ca-token"/);
   });
 });
 

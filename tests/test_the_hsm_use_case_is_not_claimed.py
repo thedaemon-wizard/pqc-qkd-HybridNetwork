@@ -45,6 +45,12 @@ CA_KEY_MODEL = {
     "services/webui-frontend/src/lib/pki/pkcs11Script.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Kryoptic.test.ts",
     "tools/enterprise-pki/pkcs11_token.py",
+    # and /ca's page, which shows it
+    "services/webui-frontend/src/pages/CaLab.tsx",
+    "services/webui-frontend/src/pages/caLabIsLabelledASimulation.test.ts",
+    "services/webui-frontend/src/components/TokenCaSection.tsx",
+    "services/webui-frontend/src/lib/replay/tokenSteps.ts",
+    "services/webui-frontend/src/lib/replay/tokenSteps.test.ts",
 }
 
 
