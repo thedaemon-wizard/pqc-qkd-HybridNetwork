@@ -733,6 +733,25 @@ jobs:
           cat "$RUNNER_TEMP/cfssl-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cfssl-test.txt" | grep -qE "Tests +8 passed"
 
+      # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
+      # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA
+      # alone: the path, each signature, each request, the CRL's signature and freshness and the end
+      # entity's entry, as tools/enterprise-pki/go_x509_agrees.go pins them (row 4.4h.33). Then a copy
+      # whose good hierarchy carries the path-length one's two CAs must give exactly that one disagreement.
+      - name: Go's crypto/x509 reads /ca's ML-DSA hierarchies
+        run: |
+          go run tools/enterprise-pki/go_x509_agrees.go "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/go-x509.txt" || { cat "$RUNNER_TEMP/go-x509.txt"; exit 1; }
+          cat "$RUNNER_TEMP/go-x509.txt"
+          grep -qE "^Go's crypto/x509 \(1\.27\.[0-9]+\) says of /ca's 11 ML-DSA hierarchies what is pinned$" "$RUNNER_TEMP/go-x509.txt"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/go-x509-swapped"
+          h="$RUNNER_TEMP/go-x509-swapped/hierarchies"
+          cp "$h/ml-dsa-path-length-1-intermediate.pem" "$h/ml-dsa-good-1-intermediate.pem"
+          cp "$h/ml-dsa-path-length-2-issuing.pem" "$h/ml-dsa-good-2-issuing.pem"
+          if go run tools/enterprise-pki/go_x509_agrees.go "$RUNNER_TEMP/go-x509-swapped" > "$RUNNER_TEMP/go-x509-swapped.txt"; then
+            echo "the checker accepted a hierarchy whose CAs were swapped"; exit 1
+          fi
+          test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
+
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
       # plants-07, wire-compatible with -08), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
