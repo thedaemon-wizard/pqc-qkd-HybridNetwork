@@ -33,6 +33,9 @@ import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } 
 import { ES256, type AccountAlg } from "../pki/jose";
 import { mlDsaParty } from "../pki/build";
 import { ML_KEM_BY_NAME, type MlKemSetName } from "../pki/mlkemKeys";
+import { newWorld, view } from "../pki/mtcScenario";
+import { Pkcs11Token } from "../pki/pkcs11Model";
+import { ModelDriver, tokenCa } from "../pki/pkcs11Script";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -534,7 +537,7 @@ describe("the CBOM of what /ca made", () => {
     const stopped: CmpRun = { ...c.cmp, published: false, stop: { by: "issuing CA", on: "certConf", why: "a broken hash" } };
     const bom = caCbom(c.h, { cmp: stopped, acme: { ...c.acme, run: { ...c.acme.run, chain: undefined } } }, AT, seeded("serial"));
     expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "protocol")).toEqual([]);
-    expect(bom.metadata.component.description).toContain("token section and its Merkle tree certificate section keep their own keys and are not in it");
+    expect(bom.metadata.component.description).toContain("Not in it: the token section and the Merkle tree certificate section");
     expect(bom.metadata.component.description).not.toContain("by CMP");
   });
 
@@ -544,6 +547,36 @@ describe("the CBOM of what /ca made", () => {
     expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "protocol")).toEqual([]);
     expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "certificate")).toHaveLength(4);
     expect(schemaErrors(bom)).toEqual([]);
+  });
+
+  it("describes the token section's hierarchy and the Merkle tree certificates, and the sections it leaves out", async () => {
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca token and mtc", seen);
+    const token = (await tokenCa(new ModelDriver(new Pkcs11Token(random)), AT, random)).hierarchy;
+    const world = newWorld("caAndOne", random);
+    const v = view(world, "day");
+    expect([!!v.sent, v.verification?.ok]).toEqual([true, true]);
+    const mtc = { caCertificate: world.caCertificate, certificate: v.sent! };
+    const c = cases[0];
+    const bom = caCbom(c.h, { cmp: c.cmp, acme: c.acme, token, mtc }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
+    exportBom("ca with the token section and MTC", bom);
+    const byRef = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!;
+    expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "certificate").map((x) => x["bom-ref"]).slice(6)).toEqual([
+      "certificate/token-root", "certificate/token-intermediate", "certificate/token-issuing-ca", "certificate/token-end-entity",
+      "certificate/mtc-ca", "certificate/mtc-site"]);
+    expect(byRef("public-key/token-issuing-ca").name).toBe("ML-DSA-65 public key of the issuing CA, its private key in the model token");
+    // The CA's certificate is unsigned (RFC 9925): it names its key and no signature algorithm.
+    expect(byRef("certificate/mtc-ca").cryptoProperties!.certificateProperties!.relatedCryptographicAssets.map((r) => r.type)).toEqual(["publicKey"]);
+    // The site's certificate is signed with the MTC proof, a combiner of SHA-256 and ML-DSA-44, and rests on the CA's.
+    expect(byRef("certificate/mtc-site").cryptoProperties!.certificateProperties!.relatedCryptographicAssets[0]).toEqual(
+      { type: "algorithm", ref: "algorithm/id-alg-mtcProof" });
+    const on = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!.dependsOn ?? [];
+    expect([on("algorithm/id-alg-mtcProof"), on("certificate/mtc-site")]).toEqual([["algorithm/SHA-256", "algorithm/ML-DSA-44"], ["certificate/mtc-ca"]]);
+    expect(bom.metadata.component.description).not.toContain("Not in it");
+    // A section that finished nothing is named as left out.
+    expect(caCbom(c.h, { token }, AT, seeded("serial")).metadata.component.description).toContain("Not in it: the Merkle tree certificate section");
   });
 
   it("is refused for a broken hierarchy", async () => {

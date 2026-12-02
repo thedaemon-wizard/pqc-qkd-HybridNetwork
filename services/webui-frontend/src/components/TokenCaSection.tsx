@@ -6,7 +6,7 @@ import ReplayControls from "./replay/ReplayControls";
 import SequenceSvg from "./replay/SequenceSvg";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
-import { checkPath } from "../lib/pki/hierarchy";
+import { checkPath, type Hierarchy } from "../lib/pki/hierarchy";
 import { KEPT_ATTRIBUTES, Pkcs11Token, type AttributeName, type Pkcs11Call } from "../lib/pki/pkcs11Model";
 import { breakToken, ModelDriver, tokenCa, TOKEN_BREAKS, type TokenBreakId } from "../lib/pki/pkcs11Script";
 import { TOKEN_CI, TOKEN_LANES, TOKEN_ROWS, tokenSteps } from "../lib/replay/tokenSteps";
@@ -28,6 +28,8 @@ const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
 
 interface Run {
+  /** The hierarchy the token's key signed in. */
+  hierarchy: Hierarchy;
   calls: Pkcs11Call[];
   kept: Partial<Record<AttributeName, boolean>>;
   checks: number;
@@ -35,7 +37,11 @@ interface Run {
   refused?: { label: string; rv: string; expect: string; why: string };
 }
 
-export default function TokenCaSection({ narrow, onLog }: { narrow: boolean; onLog: (line: string) => void }) {
+export default function TokenCaSection({ narrow, onLog, onMade }: {
+  narrow: boolean; onLog: (line: string) => void;
+  /** The hierarchy whose issuing CA's key the token holds, for the page's CBOM; null when it could not be made. */
+  onMade?: (h: Hierarchy | null) => void;
+}) {
   const [runs, setRuns] = useState(0);
   const [asked, setAsked] = useState<TokenBreakId | null>(null);
   const [run, setRun] = useState<Run | null>(null);
@@ -44,6 +50,8 @@ export default function TokenCaSection({ narrow, onLog }: { narrow: boolean; onL
   const job = useRef(0);
   const log = useRef(onLog);
   log.current = onLog;
+  const made = useRef(onMade);
+  made.current = onMade;
 
   useEffect(() => {
     const n = ++job.current;
@@ -60,12 +68,13 @@ export default function TokenCaSection({ narrow, onLog }: { narrow: boolean; onL
         const b = TOKEN_BREAKS.find((x) => x.id === asked)!;
         refused = { label: b.label, rv: await breakToken(d, ca.handle, asked), expect: b.expect, why: b.why };
       }
-      return { calls: [...token.calls], kept: ca.kept, checks: all.length, failing: all.filter((c) => !c.ok).map((c) => c.name),
+      return { hierarchy: ca.hierarchy, calls: [...token.calls], kept: ca.kept, checks: all.length, failing: all.filter((c) => !c.ok).map((c) => c.name),
         ...(refused ? { refused } : {}) };
     })()
       .then((r) => {
         if (n !== job.current) return;
         setRun(r);
+        made.current?.(r.hierarchy);
         log.current(`the issuing CA's key in a PKCS#11 token (model): ${r.calls.length} calls to the token, `
           + `${r.failing.length ? `${r.failing.length} checks failing` : `all ${r.checks} checks of the hierarchy passing`}`
           + (r.refused ? `; then "${r.refused.label}": the token answered ${r.refused.rv}` : ""));
@@ -73,6 +82,7 @@ export default function TokenCaSection({ narrow, onLog }: { narrow: boolean; onL
       .catch((e: unknown) => {
         if (n !== job.current) return;
         setRun(null);
+        made.current?.(null);
         setError((e as Error).message);
         log.current(`could not make the issuing CA's key in the token: ${(e as Error).message}`);
       })

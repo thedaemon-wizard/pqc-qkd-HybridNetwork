@@ -2,7 +2,8 @@
  * CycloneDX 1.7 CBOMs of what /pki, /tls and /ca make in this tab: the algorithms, the
  * certificates and their public keys, for /tls the TLS 1.3 handshake as a protocol,
  * and for /ca the hierarchy's four certificates with the CMP and ACME exchanges it
- * finished as protocols, each a component of type "cryptographic-asset" with its
+ * finished as protocols, the token section's hierarchy and the Merkle tree certificate
+ * section's two certificates, each a component of type "cryptographic-asset" with its
  * cryptoProperties; and the libraries that implement each algorithm here, as the
  * `provides` of their dependency entries.
  *
@@ -45,6 +46,7 @@ import type { HandshakeResult } from "../tls/handshake";
 import type { AcmeRun } from "../pki/acme";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import { MANDATORY_WRAP } from "../pki/cms";
+import { ID_ALG_MTC_PROOF } from "../pki/mtcCert";
 import type { Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
 import { ML_DSA } from "../pki/mldsaKeys";
@@ -292,6 +294,16 @@ const aesCbc = (bits: 128 | 256): Alg => ({ name: `AES-${bits}-CBC`, primitive: 
 const CERT_HASH_ALG: Record<string, Alg> = { "SHA-256": SHA2["SHA-256"], "SHA-384": SHA2["SHA-384"], "SHA-512": SHA2["SHA-512"],
   "SHAKE256/64": SHAKE256 };
 
+/**
+ * id-alg-mtcProof (draft-ietf-plants-merkle-tree-certs-08 section 6.2): a Merkle Tree certificate's "signature" is an
+ * inclusion proof in its CA's tree (SHA-256, as RFC 9162 hashes one) with the cosignatures of the subtree the relying
+ * party asks for, ML-DSA-44 here. The registry has no family for it: a combiner, as RFC 10073's composites are.
+ */
+const MTC_PROOF: Alg = { name: "id-alg-mtcProof", primitive: "combiner", oid: ID_ALG_MTC_PROOF,
+  description: "draft-ietf-plants-merkle-tree-certs-08: an inclusion proof in the CA's Merkle tree (SHA-256) and the "
+    + "cosignatures of a subtree containing it, each ML-DSA-44; the page's model of a Merkle Tree CA makes and checks it",
+  parts: [{ alg: SHA2["SHA-256"], fns: () => ["digest"] }, { alg: mlDsa(ML_DSA["2.16.840.1.101.3.4.3.17"]), fns: same }], by: ["page"] };
+
 /** The IANA names (TLS SignatureScheme registry, draft-ietf-tls-mldsa) of the ML-DSA schemes. */
 const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-DSA-65": "mldsa65", "ML-DSA-87": "mldsa87" };
 
@@ -342,7 +354,7 @@ class Inventory {
   }
 
   /** A certificate, its signature algorithm (the issuer's) and its subject's public key. */
-  certificate(which: string, cert: Certificate, signedWith: string, publicKey: string, issuer?: string): string {
+  certificate(which: string, cert: Certificate, signedWith: string | undefined, publicKey: string, issuer?: string): string {
     const ref = `certificate/${which}`;
     const ku = keyUsage(cert) ?? [];
     const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign",
@@ -368,7 +380,8 @@ class Inventory {
         certificateFormat: "X.509",
         certificateFileExtension: "pem",
         certificateExtensions: extensions,
-        relatedCryptographicAssets: [{ type: "algorithm", ref: signedWith }, { type: "publicKey", ref: publicKey }],
+        // An unsigned certificate (RFC 9925) names no signature algorithm, there being no signature.
+        relatedCryptographicAssets: [...(signedWith ? [{ type: "algorithm", ref: signedWith }] : []), { type: "publicKey", ref: publicKey }],
       } } });
     // A certificate rests on its issuer's.
     this.dependsOn.set(ref, issuer ? [issuer] : []);
@@ -519,22 +532,33 @@ const CA_TIERS = [
 /** Each algorithm once, where two roles share one (an issuing CA and an end entity both ML-DSA-44, say). */
 const algorithmsOnce = (refs: string[]): CdxRelated[] => [...new Set(refs)].map((ref) => ({ type: "algorithm", ref }));
 
-/** What /ca finished besides its hierarchy: the last CMP and ACME runs, each only if it ended with a certificate. */
+/** The Merkle tree certificate section's CA certificate (unsigned, RFC 9925) and the certificate it sent and the relying party accepted. */
+export interface MtcMade { caCertificate: Uint8Array; certificate: Uint8Array }
+
+/**
+ * What /ca finished besides its hierarchy: the last CMP and ACME runs, each only if it ended with a certificate; the token
+ * section's hierarchy, whose issuing CA's key the model token holds; and the Merkle tree certificate section's certificates.
+ */
 export interface CaRuns {
   cmp?: CmpRun | null;
   acme?: { run: AcmeRun; alg: AccountAlg } | null;
+  token?: Hierarchy | null;
+  mtc?: MtcMade | null;
 }
+
+const whole = (h: Hierarchy) => !h.broken && !!h.crl && h.tiers.every((t) => t.cert);
 
 /**
  * The CBOM of what /ca made: its hierarchy of four tiers, whose issuing CA also signs the CRL; the CMP exchange,
  * if the CA published the certificate it encrypted to the end entity's new ML-KEM key (RFC 9810, RFC 9629, RFC
  * 9936); and the ACME exchange, if the client got its certificate (RFC 8555). A broken hierarchy has none, as a
  * stopped handshake has none on /tls: it throws. A run whose certificate another issuing CA signed (the last run, made
- * under a hierarchy since replaced) is left out. The page's token section and its Merkle tree certificate section
- * keep their own keys and are not in it.
+ * under a hierarchy since replaced) is left out. The token section's hierarchy goes in when it is whole, and the Merkle
+ * tree certificate section's certificates when the relying party accepted the one sent; the description names a
+ * section left out.
  */
 export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random = browserRandom): Cbom {
-  if (h.broken || h.tiers.some((t) => !t.cert) || !h.crl) throw new Error("the hierarchy was broken, so there is no hierarchy to describe");
+  if (!whole(h)) throw new Error("the hierarchy was broken, so there is no hierarchy to describe");
   const inv = new Inventory();
   // Each tier makes its key and signs: the root itself and the intermediate, each CA the tier below, the issuing CA
   // its CRL and its CMP messages, each tier below the root its request, and the end entity its CMP messages too.
@@ -597,10 +621,40 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     made.push(`an ML-DSA-44 certificate by ACME (RFC 8555) with an ${acme.alg} account key`);
   }
 
+  // The token section: a second hierarchy of four tiers, whose issuing CA signs through the model token's C_Sign.
+  const token = runs.token;
+  const tokenIn = !!token && whole(token);
+  if (token && tokenIn) {
+    const talgs = token.tiers.map((t) => inv.algorithm(labAlgorithm(t.party.alg), ["keygen", "sign", "verify"]));
+    const tcerts: string[] = [];
+    token.tiers.forEach((t, i) => {
+      const label = i === 2 ? "issuing CA, its private key in the model token" : `${CA_TIERS[i].label}, of the token section`;
+      const key = inv.publicKey(`token-${CA_TIERS[i].id}`, t.cert!, talgs[i], t.party.alg.name, label);
+      tcerts.push(inv.certificate(`token-${CA_TIERS[i].id}`, t.cert!, talgs[i ? i - 1 : 0], key, i ? tcerts[i - 1] : undefined));
+    });
+    made.push(`a second hierarchy whose issuing CA's ${token.tiers[2].party.alg.name} key the model token holds and signs with`);
+  }
+
+  // The Merkle tree certificate section: its CA's certificate, unsigned (RFC 9925), and the certificate the relying party accepted.
+  const mtc = runs.mtc;
+  if (mtc) {
+    const caCert = readCertificate(mtc.caCertificate);
+    const site = readCertificate(mtc.certificate);
+    const cosigner = inv.algorithm(mlDsa(ML_DSA[caCert.spkiOid]), ["keygen", "sign", "verify"]);
+    const proof = inv.algorithm(MTC_PROOF, ["sign", "verify"]);
+    const caKey = inv.publicKey("mtc-ca", caCert, cosigner, ML_DSA[caCert.spkiOid].name, "Merkle Tree CA's cosigner");
+    const caRef = inv.certificate("mtc-ca", caCert, undefined, caKey);
+    const siteAlg = inv.algorithm(mlDsa(ML_DSA[site.spkiOid]), ["keygen"]);
+    const siteKey = inv.publicKey("mtc-site", site, siteAlg, ML_DSA[site.spkiOid].name, "site, by a Merkle tree certificate");
+    inv.certificate("mtc-site", site, proof, siteKey, caRef);
+    made.push("a Merkle tree certificate (draft-ietf-plants-merkle-tree-certs-08) under its CA's unsigned certificate (RFC 9925)");
+  }
+  const left = [...(tokenIn ? [] : ["token section"]), ...(mtc ? [] : ["Merkle tree certificate section"])];
+
   return inv.bom({ type: "application", "bom-ref": "application/ca-lab", name: "CA Lab (/ca)",
     description: `${SIMULATION} It made a hierarchy of ${h.tiers.map((t) => t.party.alg.name).join(", ")} and the issuing CA's CRL`
       + `${made.length ? `, and ${made.join(", and ")}` : ""}; its own code puts composite signatures together (RFC 10073) and checks `
-      + "each path. Its token section and its Merkle tree certificate section keep their own keys and are not in it" }, at, random);
+      + `each path${left.length ? `. Not in it: the ${left.join(" and the ")}, which had finished nothing to describe` : ""}` }, at, random);
 }
 
 /** The same BOM as saved: a new serial number, and the time it was saved. */
