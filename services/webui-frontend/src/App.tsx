@@ -24,6 +24,7 @@ import QkdProtocols from "./pages/QkdProtocols";
 import PkiLab from "./pages/PkiLab";
 import TlsLab from "./pages/TlsLab";
 import CaLab from "./pages/CaLab";
+import PgpLab from "./pages/PgpLab";
 
 const nav = [
   { to: "/",            label: "Overview" },
@@ -46,6 +47,7 @@ const nav = [
   { to: "/pki",         label: "PKI Lab" },
   { to: "/tls",         label: "TLS Lab" },
   { to: "/ca",          label: "CA Lab" },
+  { to: "/pgp",         label: "OpenPGP Lab" },
 ];
 
 /** The site name, suffixed to each route's title. */
@@ -374,6 +376,7 @@ export default function App() {
           <Route path="/pki" element={<PkiLab />} />
           <Route path="/tls" element={<TlsLab />} />
           <Route path="/ca" element={<CaLab />} />
+          <Route path="/pgp" element={<PgpLab />} />
         </Routes>
         </ErrorBoundary>
       </main>

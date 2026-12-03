@@ -33,7 +33,7 @@ Reference papers:
 | [`docs/keyrate.md`](docs/keyrate.md) | The decoy-state BB84 key-rate model, derived, with the golden vector CI asserts against; and the MDI-QKD and BBM92 rates behind `/qkd-protocols` |
 | [`docs/vici-ppk.md`](docs/vici-ppk.md) | How the QKD key reaches strongSwan (RFC 8784 PPK + RFC 9370 hybrid key exchange), and why a plain IKEv2 PSK would not work |
 | [`docs/etsi004-binding.md`](docs/etsi004-binding.md) | The ETSI GS QKD 004 V2.1.1 endpoint and this project's HTTP binding for it |
-| [`docs/webui-pages.md`](docs/webui-pages.md) | The eighteen WebUI routes: what each computes in the browser and what it needs the backend for |
+| [`docs/webui-pages.md`](docs/webui-pages.md) | The nineteen WebUI routes: what each computes in the browser and what it needs the backend for |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The detailed design and the annotated repository layout |
 | [`docs/BUILD.md`](docs/BUILD.md) | Toolchains, per-service builds, configuration variables, the dev environment |
 | [`deploy/README.md`](deploy/README.md), [`docs/deployment-economics.md`](docs/deployment-economics.md) | Deploying, redeploying, and what each hosting option costs |
@@ -94,7 +94,7 @@ no quantum hardware anywhere in it.
 
 ```mermaid
 flowchart TB
-  ui["<b>WebUI</b>, 18 routes<br/>several computed in the browser"]
+  ui["<b>WebUI</b>, 19 routes<br/>several computed in the browser"]
   subgraph status["Read-only status"]
     direction LR
     api["<b>webui-backend</b><br/>FastAPI: /api/stack, /api/stats, /api/verify/*"] --> ss["<b>stack-status</b><br/>only holder of the Docker socket, GET only"]

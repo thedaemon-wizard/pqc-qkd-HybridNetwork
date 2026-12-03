@@ -39,6 +39,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/pki": { title: "PKI Lab", kind: "simulation" },
   "/tls": { title: "TLS Lab", kind: "simulation" },
   "/ca": { title: "CA Lab", kind: "simulation" },
+  "/pgp": { title: "OpenPGP Lab", kind: "simulation" },
 };
 
 /** What each kind means, as the guide says it. */
@@ -86,6 +87,8 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
   { id: "step-4", title: "Step 4 · Data Exchange", links: [
     { to: "/vpn", what: "the WireGuard tunnels that carry the data, and their latest handshakes" },
     { to: "/paper-flow", what: "the same exchange over several trusted-node hops, and how a failure cascades" },
+    { to: "/pgp", what: "one message rather than a tunnel: encrypted to an ML-KEM-768+X25519 key and signed with ML-DSA-65+Ed25519, "
+      + "as RFC 9980 defines them for OpenPGP, both ends in your browser" },
   ] },
   { id: "authentication", title: "Authentication, beside the four steps", links: [
     { to: "/pki", what: "certificates signed with ML-DSA and composite ML-DSA, made and broken in your browser; the lanes here "
