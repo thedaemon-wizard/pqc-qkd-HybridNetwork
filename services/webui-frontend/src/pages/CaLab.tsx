@@ -600,7 +600,9 @@ export default function CaLab() {
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
-        4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. Go&apos;s crypto/x509 reads its ML-DSA
+        4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. .NET 11 opens them too, and what it seals to this
+        page&apos;s ML-KEM certificates stops here only at the key derivation, as .NET uses HKDF with SHA-384 where this page
+        reads the mandatory HKDF with SHA-256: row 4.4h.51. Go&apos;s crypto/x509 reads its ML-DSA
         hierarchies: row 4.4h.33. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
         breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are

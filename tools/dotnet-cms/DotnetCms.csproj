@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    .NET 11 checks what /ca makes (CI job enterprise-pki, checklist row 4.4h.51): its EnvelopedCms opens /ca's
+    KEMRecipientInfo envelopes (RFC 9629, RFC 9936) with the end entity's ML-KEM key, and its CompositeMLDsa verifies
+    RFC 10073 Appendix E's samples. Run in the dotnet/sdk:11.0 container, whose OpenSSL (3.5) has ML-KEM and ML-DSA.
+    System.Security.Cryptography.Pkcs is a package, not part of the shared framework: pinned here and in
+    packages.lock.json, restored with locked mode.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- SYSLIB5006: composite ML-DSA and composite ML-KEM are experimental in .NET 11. -->
+    <NoWarn>$(NoWarn);SYSLIB5006</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+  </ItemGroup>
+</Project>

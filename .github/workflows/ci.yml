@@ -599,6 +599,60 @@ jobs:
           cat "$RUNNER_TEMP/pyca-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pyca-test.txt" | grep -qE "Tests +10 passed"
 
+      # .NET 11 (11.0.0, MIT) in the dotnet/sdk:11.0 container, pinned by digest (SDK 11.0.100; its OpenSSL 3.5 has ML-KEM
+      # and ML-DSA, which the runner's does not), with System.Security.Cryptography.Pkcs 11.0.0 restored in locked mode
+      # from tools/dotnet-cms/packages.lock.json (row 4.4h.51). Its EnvelopedCms opens /ca's envelopes as OpenSSL 4.1.1's
+      # cms does (13 to the certificate, 2 broken outside the envelope, 2 refused); it verifies RFC 10073 Appendix E's
+      # three ML-DSA samples with MLDsa and 13 of the 18 composites with CompositeMLDsa (experimental in .NET 11; on Linux
+      # it has no composite with Ed25519, Ed448 or a brainpool curve); and it seals a message to /ca's three ML-KEM
+      # certificates for the page to read. It must run before the Merkle Tree step clears enterprise-pki/.
+      - name: .NET 11 opens /ca's envelopes, verifies RFC 10073's samples and seals three for the page
+        run: |
+          mkdir -p "$RUNNER_TEMP/dotnet-cms" "$RUNNER_TEMP/dotnet-home" "$RUNNER_TEMP/dotnet-sealed"
+          cp tools/dotnet-cms/DotnetCms.csproj tools/dotnet-cms/Program.cs tools/dotnet-cms/packages.lock.json "$RUNNER_TEMP/dotnet-cms/"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/u -e DOTNET_CLI_HOME=/home/u -e DOTNET_NOLOGO=1 \
+            -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUGET_PACKAGES=/home/u/nuget -v "$RUNNER_TEMP/dotnet-home:/home/u" \
+            -v "$RUNNER_TEMP/dotnet-cms:/src" -v "$RUNNER_TEMP/pki:/pki:ro" -v "$RUNNER_TEMP/dotnet-sealed:/sealed" \
+            mcr.microsoft.com/dotnet/sdk@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 \
+            sh -c 'cd /src && dotnet restore --locked-mode -v q && dotnet build -c Release --no-restore -v q -o /home/u/out && dotnet /home/u/out/DotnetCms.dll /pki/enterprise-pki /sealed' \
+            > "$RUNNER_TEMP/dotnet.txt" 2>&1 || { cat "$RUNNER_TEMP/dotnet.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dotnet.txt"
+          grep -qx ".NET 11.0.0's EnvelopedCms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key)" "$RUNNER_TEMP/dotnet.txt"
+          grep -qx ".NET 11.0.0 verifies RFC 10073 Appendix E's samples with and without the context: 3 with MLDsa, 13 composites with CompositeMLDsa; 5 composites not supported on this platform: id-MLDSA44-Ed25519-SHA512, id-MLDSA65-ECDSA-brainpoolP256r1-SHA512, id-MLDSA65-Ed25519-SHA512, id-MLDSA87-ECDSA-brainpoolP384r1-SHA512, id-MLDSA87-Ed448-SHAKE256" "$RUNNER_TEMP/dotnet.txt"
+          grep -qx ".NET 11.0.0's EnvelopedCms sealed 3 messages to /ca's ML-KEM certificates" "$RUNNER_TEMP/dotnet.txt"
+
+      # The .NET checker is worth its green only if it can go red: a good exchange labelled with a broken wrapped key, the
+      # broken one labelled good, and one byte changed in a composite sample's signature must give exactly those three
+      # disagreements.
+      - name: The .NET checker refuses two mislabelled envelopes and a changed signature byte
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/dotnet-broken"
+          sed -i -e 's/^ml-dsa-ML-KEM-512\t-\t/ml-dsa-ML-KEM-512\twrapped-key\t/' -e 's/^broken-wrapped-key\twrapped-key\t/broken-wrapped-key\t-\t/' "$RUNNER_TEMP/dotnet-broken/cmp/cases.tsv"
+          python3 -I -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[-1] ^= 1; open(p, "wb").write(bytes(b))' "$RUNNER_TEMP/dotnet-broken/appendix-e/id-MLDSA65-ECDSA-P256-SHA512.s"
+          rc=0
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/u -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            -v "$RUNNER_TEMP/dotnet-home:/home/u" -v "$RUNNER_TEMP/dotnet-broken:/pki:ro" \
+            mcr.microsoft.com/dotnet/sdk@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 \
+            sh -c 'mkdir -p /tmp/sealed && dotnet /home/u/out/DotnetCms.dll /pki /tmp/sealed' > "$RUNNER_TEMP/dotnet-broken.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/dotnet-broken.txt"
+          [ "$rc" -eq 1 ] || { echo "the checker accepted a copy with two mislabelled envelopes and a changed signature"; exit 1; }
+          printf '%s\n' \
+            "FAIL ml-dsa-ML-KEM-512: opened, but /ca broke the envelope" \
+            "FAIL broken-wrapped-key: does not open: CryptographicException" \
+            "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s over m False, sWithContext under ctx True, one under the other's context False" > "$RUNNER_TEMP/dotnet-expected.txt"
+          grep '^FAIL ' "$RUNNER_TEMP/dotnet-broken.txt" > "$RUNNER_TEMP/dotnet-fails.txt"
+          diff "$RUNNER_TEMP/dotnet-expected.txt" "$RUNNER_TEMP/dotnet-fails.txt" && echo "the two mislabelled envelopes and the changed byte are refused, and nothing else"
+
+      # And the page reads what .NET 11 sealed: .NET uses HKDF with SHA-384 and AES-256 key wrap for every set (fixed in its
+      # code), where RFC 9936 section 2.1 makes HKDF with SHA-256 mandatory to implement and /ca reads only that, so /ca's
+      # opener stops at the kdf step alone; with HKDF-SHA384 in its place, the end entity's key opens each to .NET's message.
+      - name: The page reads what .NET 11 seals to /ca's ML-KEM certificates
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" DOTNET_SEALED_DIR="$RUNNER_TEMP/dotnet-sealed" npx vitest run src/lib/pki/cmsFromDotnet.test.ts > "$RUNNER_TEMP/dotnet-test.txt" 2>&1 || { cat "$RUNNER_TEMP/dotnet-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dotnet-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dotnet-test.txt" | grep -qE "Tests +6 passed"
+
       # 19 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
       # ML-KEM-512, -768 and -1024 with four issuing CAs (ML-DSA-65, and composites whose pre-hash is
       # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's seven ways. Bouncy Castle
