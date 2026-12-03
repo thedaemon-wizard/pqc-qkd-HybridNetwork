@@ -2,7 +2,8 @@
 
 **Status: written 2026-11-30.** Steps 2 to 4 of section 8 are built: `/tls` replays its handshake with the parts
 of section 7 (checklist rows 4.3.13 and 4.4g.7), `/ca` its hierarchy (row 4.4h.10) and its CMP exchange (row
-4.4h.12), and `/pki` offers no WebM or GIF until its figure replays.
+4.4h.12), and `/pki` offers no WebM or GIF until its figure replays. `/pgp` (RFC 9980), built after this
+design, replays its exchange between Alice and Bob with the same parts (row 4.4i.7).
 It proposes one kind of figure for three pages
 that are built, [`/pki`, `/tls`](lab-pki-tls-design.md) and [`/ca`](lab-enterprise-pki-design.md),
 and for step 3 of the enterprise design, the ML-KEM certificate by CMP, which is being

@@ -733,8 +733,11 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     for walk, seq in (("forward", menu), ("backward", menu[::-1])):
         t.go(seq[-1])
         failed = 0
+        prev = seq[-1]
         for href in seq:
-            before = t.call("at")["heading"]
+            # A walk of one tab (--tabs with one path) goes from the tab to itself: its heading cannot change.
+            before = t.call("at")["heading"] if href != prev else None
+            prev = href
             t.call("go", href)
             at = t.arrive(href, before)
             ok = rep.check(f"{walk}: {href}", t.problems() + arrival_problems(href, at, before, t.lit["crash"]), quiet=True)

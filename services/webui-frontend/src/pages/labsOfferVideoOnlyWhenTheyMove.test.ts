@@ -4,7 +4,7 @@
  * `animated={false}`; until 2026-11-30 none of `/pki`, `/tls` and `/ca` did, so each offered
  * ten seconds of video of a page that does not move. A lab whose figure replays
  * (`useReplay`) keeps them; one without a replay must pass `animated={false}`, as `/pgp`
- * does from its first version (2026-12-03).
+ * did from its first version (2026-12-03) until its figure replayed (2026-12-03, row 4.4i.7).
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ describe.each(Object.entries(LABS))("%s", (_route, file) => {
   });
 });
 
-it("/tls and /ca replay so far; /pki and /pgp do not yet", () => {
+it("/tls, /ca and /pgp replay so far; /pki does not yet", () => {
   const replaying = Object.values(LABS).filter((f) => /useReplay\(/.test(readFileSync(join(HERE, f), "utf8")));
-  expect(replaying).toEqual(["TlsLab.tsx", "CaLab.tsx"]);
+  expect(replaying).toEqual(["TlsLab.tsx", "CaLab.tsx", "PgpLab.tsx"]);
 });

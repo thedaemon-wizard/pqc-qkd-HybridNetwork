@@ -1,9 +1,10 @@
 /**
- * CycloneDX 1.7 CBOMs of what /pki, /tls and /ca make in this tab: the algorithms, the
+ * CycloneDX 1.7 CBOMs of what /pki, /tls, /ca and /pgp make in this tab: the algorithms, the
  * certificates and their public keys, for /tls the TLS 1.3 handshake as a protocol,
- * and for /ca the hierarchy's four certificates with the CMP and ACME exchanges it
+ * for /ca the hierarchy's four certificates with the CMP and ACME exchanges it
  * finished as protocols, the token section's hierarchy and the Merkle tree certificate
- * section's two certificates, each a component of type "cryptographic-asset" with its
+ * section's two certificates, and for /pgp the four OpenPGP keys and the message and
+ * detached signature as one protocol, each a component of type "cryptographic-asset" with its
  * cryptoProperties; and the libraries that implement each algorithm here, as the
  * `provides` of their dependency entries.
  *
@@ -15,10 +16,10 @@
  * Names follow the CycloneDX Cryptography Registry of the 1.7 specification
  * (cryptography-defs.json), whose page says to "use the pattern to construct the
  * component name": ML-DSA-65, RSA-PSS-SHA-256-MGF1-32-2048, ECDSA-P-256-SHA-256,
- * HKDF-SHA-256. The registry has no family for RFC 10073's composites or for RFC
- * 10024's X25519MLKEM768: each is primitive "combiner", as the specification's own
- * example of a TLS hybrid design is, keeps the name its RFC gives it, and depends on
- * the algorithms it combines.
+ * HKDF-SHA-256, AES-256-OCB. The registry has no family for RFC 10073's composites, for RFC
+ * 10024's X25519MLKEM768 or for RFC 9980's OpenPGP composites: each is primitive "combiner", as
+ * the specification's own example of a TLS hybrid design is, keeps the name its RFC gives it,
+ * and depends on the algorithms it combines.
  *
  * nistQuantumSecurityLevel is the category FIPS 204 (section 4) or FIPS 203 (section
  * 8) gives the parameter set, and 0, which CycloneDX defines as "none of the
@@ -53,6 +54,7 @@ import { ES256, type AccountAlg } from "../pki/jose";
 import { ML_DSA } from "../pki/mldsaKeys";
 import type { MlKemSetName } from "../pki/mlkemKeys";
 import { CMS_OID } from "../pki/oids";
+import type { PgpRun } from "../pgp/lab";
 
 export const SPEC_VERSION = "1.7";
 export const SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json";
@@ -74,7 +76,8 @@ interface Alg {
   family?: string;
   parameterSetIdentifier?: string;
   ellipticCurve?: string;
-  mode?: "gcm" | "cbc";
+  /** "other" for OCB, which CycloneDX 1.7's list of modes does not name. */
+  mode?: "gcm" | "cbc" | "other";
   padding?: "pkcs1v15" | "pkcs7";
   oid?: string;
   nistQuantumSecurityLevel?: number;
@@ -127,7 +130,7 @@ export interface CdxComponent {
       relatedCryptographicAssets: CdxRelated[];
     };
     protocolProperties?: {
-      /** "tls" for /tls; "other" for CMP and ACME, which CycloneDX 1.7's list of protocols does not name. */
+      /** "tls" for /tls; "other" for CMP, ACME and OpenPGP, which CycloneDX 1.7's list of protocols does not name. */
       type: "tls" | "other";
       version?: string;
       cipherSuites?: { name: string; algorithms: string[]; identifiers: string[]; tlsGroups: string[]; tlsSignatureSchemes: string[] }[];
@@ -312,7 +315,7 @@ const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-D
 
 const LIBRARY_OF: Record<Exclude<Provider, "web-crypto" | "page">, string> = {
   "@noble/post-quantum": "ML-DSA and ML-KEM", "@noble/curves": "ECDSA, EdDSA and X25519", "@noble/hashes": "SHA-2, SHA-3, HMAC and HKDF",
-  "@noble/ciphers": "AES key wrap and AES-CBC",
+  "@noble/ciphers": "AES: key wrap, CBC, and the block cipher under this page's OCB",
 };
 const WEB_CRYPTO_REF = "platform/web-crypto";
 
@@ -656,6 +659,87 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     description: `${SIMULATION} It made a hierarchy of ${h.tiers.map((t) => t.party.alg.name).join(", ")} and the issuing CA's CRL`
       + `${made.length ? `, and ${made.join(", and ")}` : ""}; its own code puts composite signatures together (RFC 10073) and checks `
       + `each path${left.length ? `. Not in it: the ${left.join(" and the ")}, which had finished nothing to describe` : ""}` }, at, random);
+}
+
+// -- /pgp ---------------------------------------------------------------------------
+
+/** id-sha3-256 (2.16.840.1.101.3.4.2.8, under the hashAlgs arc of oids.ts): multiKeyCombine's hash. */
+const SHA3_256: Alg = { name: "SHA3-256", primitive: "hash", family: "SHA-3", parameterSetIdentifier: "256",
+  oid: "2.16.840.1.101.3.4.2.8", by: ["@noble/hashes"] };
+/** The hash of a version 6 fingerprint (RFC 9580 section 5.5.4) and of the signature's data digest (hash algorithm 8). */
+const PGP_SHA256: Alg = { ...SHA2["SHA-256"], description: "SHA2-256: each version 6 key's fingerprint (RFC 9580 section 5.5.4) "
+  + "and the data digest both halves of a signature sign (hash algorithm 8)" };
+/** RFC 9980 section 5.2: public-key algorithm 30, Ed25519 and ML-DSA-65 over the same digest; valid only if both are. */
+const PGP_SIGNATURE: Alg = { name: "ML-DSA-65+Ed25519", primitive: "combiner",
+  description: "RFC 9980 section 5.2 (OpenPGP public-key algorithm 30): an Ed25519 and an ML-DSA-65 signature, with an empty "
+    + "context, of the same SHA2-256 data digest (RFC 9580 section 5.2.4); valid only if both halves are",
+  parts: [{ alg: mlDsa(ML_DSA["2.16.840.1.101.3.4.3.18"]), fns: same }, { alg: traditional({ kind: "ed25519" }), fns: same },
+    { alg: PGP_SHA256, fns: digest }], by: ["page"] };
+const X25519_PGP: Alg = { ...X25519, description: "RFC 7748: each subkey's X25519 key, and in each PKESK a fresh ephemeral one (RFC 9980 section 4.2)" };
+/** RFC 9980 section 4.2: public-key algorithm 35, ML-KEM-768 and X25519 combined into one key-encryption key. */
+const PGP_KEM: Alg = { name: "ML-KEM-768+X25519", primitive: "combiner",
+  description: "RFC 9980 section 4.2 (OpenPGP public-key algorithm 35): an ML-KEM-768 encapsulation and an X25519 exchange with "
+    + "an ephemeral key, combined into the key-encryption key by multiKeyCombine, SHA3-256 of both key shares, the X25519 "
+    + "ciphertext and public key, the algorithm ID and a domain separator (section 4.2.1)",
+  parts: [{ alg: ML_KEM_768, fns: same }, { alg: X25519_PGP, fns: () => ["keygen", "keyderive"] },
+    { alg: SHA3_256, fns: (own) => (own.includes("encapsulate") || own.includes("decapsulate") ? ["digest"] : []) }], by: ["page"] };
+const PGP_KW: Alg = { ...aesKw(256), description: "RFC 3394 key wrap of the session key with the key-encryption key (RFC 9980 "
+  + "section 4.2), whose integrity check refuses a key wrapped with another one" };
+/** AES-256 with OCB, as a version 2 SEIPD uses it; the registry's ae variant "AES[-(128|192|256)]-OCB[-{tagLength}]" (RFC 7253). */
+const PGP_OCB: Alg = { name: "AES-256-OCB", primitive: "ae", family: "AES", parameterSetIdentifier: "256", mode: "other",
+  description: "OCB (RFC 7253) as a version 2 SEIPD uses it (RFC 9580 section 5.13.2): chunks of 4,096 octets, each with a "
+    + "16-octet tag, then a final tag over the length. The page's own OCB, on @noble/ciphers' AES block cipher; CycloneDX "
+    + "1.7's list of modes has no OCB, so the mode is other", by: ["page", "@noble/ciphers"] };
+const PGP_HKDF: Alg = { ...HKDF_SHA256, description: "RFC 5869, as a version 2 SEIPD derives its message key and IV from the "
+  + "session key, salted with the packet's salt (RFC 9580 section 5.13.2)" };
+
+/**
+ * The CBOM of what /pgp made: Alice's and Bob's version 6 keys, each an ML-DSA-65+Ed25519 primary key and an
+ * ML-KEM-768+X25519 subkey (RFC 9980), Alice's message to Bob and her detached signature, as one protocol. A key
+ * appears as its key ID (the fingerprint's first eight octets, RFC 9580 section 5.5.4) and its fingerprint, SHA-256
+ * of the key packet. A run some way of breaking it changed has none, as a stopped handshake has none on /tls: it
+ * throws. Carol's key, made only to check a signature with the wrong key, is left out, and the description says so.
+ */
+export function pgpCbom(run: PgpRun, at = new Date(), random = browserRandom): Cbom {
+  if (run.tamper || run.stopped || !run.inner?.valid || !run.detachedCheck.valid) {
+    throw new Error("the run was broken, so there is no finished exchange to describe");
+  }
+  const inv = new Inventory();
+  const signature = inv.algorithm(PGP_SIGNATURE, ["keygen", "sign", "verify"]);
+  const kem = inv.algorithm(PGP_KEM, ["keygen", "encapsulate", "decapsulate"]);
+  const wrap = inv.algorithm(PGP_KW, ["encrypt", "decrypt"]);
+  const hkdf = inv.algorithm(PGP_HKDF, ["keyderive"]);
+  const ocb = inv.algorithm(PGP_OCB, ["encrypt", "decrypt"]);
+  const sha = inv.algorithm(PGP_SHA256, ["digest"]);
+  const keys: string[] = [];
+  for (const [who, key] of [["alice", run.alice], ["bob", run.bob]] as const) {
+    const name = who === "alice" ? "Alice" : "Bob";
+    for (const [part, half, alg, algName, label] of [
+      ["primary", key.primary, signature, PGP_SIGNATURE.name, `${name}'s primary key`],
+      ["subkey", key.sub, kem, PGP_KEM.name, `${name}'s subkey`],
+    ] as const) {
+      const ref = `public-key/${who}-${part}`;
+      inv.add({ type: "cryptographic-asset", "bom-ref": ref, name: `${algName} public key of ${label}`,
+        cryptoProperties: { assetType: "related-crypto-material", relatedCryptoMaterialProperties: {
+          type: "public-key", id: hex(half.fingerprint.subarray(0, 8)),
+          fingerprint: { alg: "SHA-256", content: hex(half.fingerprint) },
+          relatedCryptographicAssets: [{ type: "algorithm", ref: alg }],
+        } } }, []);
+      keys.push(ref);
+    }
+  }
+  inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/openpgp", name: "OpenPGP",
+    description: "RFC 9580 with RFC 9980's composites: Alice's version 6 PKESK to Bob's subkey and a version 2 SEIPD (AES-256, "
+      + "OCB, 4,096-octet chunks) holding a one-pass signature, the Literal Data and her signature; a detached text signature; "
+      + "each certificate's direct key and subkey binding signatures; Bob's read of the message and the check of both signatures",
+    cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
+      relatedCryptographicAssets: [...algorithmsOnce([signature, kem, wrap, hkdf, ocb, sha]), ...keys.map((ref) => ({ type: "publicKey", ref }))],
+    } } }, [signature, kem, wrap, hkdf, ocb, sha, ...keys]);
+  return inv.bom({ type: "application", "bom-ref": "application/pgp-lab", name: "OpenPGP Lab (/pgp)",
+    description: `${SIMULATION} It made Alice's and Bob's version 6 keys, each an ML-DSA-65+Ed25519 primary key and an `
+      + "ML-KEM-768+X25519 subkey, encrypted and signed Alice's text to Bob, signed it again apart, and read the message back "
+      + "as Bob; its own code puts RFC 9980's composites together and runs OCB. Not in it: Carol's key, made only to check a "
+      + "signature with the wrong key" }, at, random);
 }
 
 /** The same BOM as saved: a new serial number, and the time it was saved. */
