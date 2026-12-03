@@ -19,6 +19,13 @@ The specific way not to close it: SoftHSM2 emulates a PKCS#11 surface but has no
 HA partition cloning and no cross-instance replication -- the actual payload of
 the use case. Standing one up and calling the result "HSM backup over QKD" would
 manufacture the overstatement this file guards.
+
+Since 2026-12-03 (chosen that day) SoftHSMv2 does run, in CI only, as the
+second software token that /ca's model of an issuing CA's key is held to, for
+its signing and decapsulation steps alone, beside Kryoptic. It backs no key up,
+clones no partition and carries nothing over a QKD link, so it closes nothing
+above; the files that may name it are listed below, all of them part of the
+CA-key model.
 """
 from __future__ import annotations
 
@@ -37,13 +44,15 @@ def _tracked_docs():
 
 # The one exception, chosen on 2026-12-02: /ca's model of an issuing CA whose ML-DSA key is in a token. It speaks
 # PKCS#11 to make a key pair inside a token and sign certificates and CRLs with it -- the model in the tab, and
-# Kryoptic, a software token, in CI. It backs no key up, clones no partition and carries nothing over a QKD link, so
+# Kryoptic and (since 2026-12-03) SoftHSMv2, two software tokens, in CI. It backs no key up, clones no partition and carries nothing over a QKD link, so
 # the use case above is still not implemented. These files are the whole of it, and the scope statement names them.
 CA_KEY_MODEL = {
     "services/webui-frontend/src/lib/pki/pkcs11Model.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Model.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Script.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Kryoptic.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11SoftHsm.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11ProcessDriver.ts",
     "tools/enterprise-pki/pkcs11_token.py",
     # and /ca's page, which shows it
     "services/webui-frontend/src/pages/CaLab.tsx",
@@ -83,10 +92,27 @@ def test_only_the_ca_key_model_speaks_pkcs11():
         f"and the scope statement true")
 
 
-def test_no_source_stands_up_softhsm():
-    """SoftHSM2 is the way not to close the gap (the scope statement says why); no source mentions it."""
-    hits = [str(f.relative_to(REPO)) for f, text in _first_party_sources() if re.search(r"SoftHSM", text, re.I)]
-    assert hits == [], f"these sources mention SoftHSM: {hits}"
+# The files that may name SoftHSM: the second software token's test, the tool that drives both tokens, the driver the
+# two tests share, and /ca's page, whose footnote names the row. All of them are in CA_KEY_MODEL.
+SOFTHSM_SECOND_TOKEN = {
+    "services/webui-frontend/src/lib/pki/pkcs11SoftHsm.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11ProcessDriver.ts",
+    "tools/enterprise-pki/pkcs11_token.py",
+    "services/webui-frontend/src/pages/CaLab.tsx",
+}
+
+
+def test_softhsm_appears_only_as_the_ca_key_models_second_token():
+    """SoftHSM2 is the way not to close the gap (the scope statement says why): no source stands one up for it.
+
+    The one use is the second software token of /ca's CA-key model, in CI: only its files may name SoftHSM, and they
+    must stay inside the CA-key model, which backs no key up and carries nothing over a QKD link.
+    """
+    hits = {str(f.relative_to(REPO)) for f, text in _first_party_sources() if re.search(r"SoftHSM", text, re.I)}
+    assert hits <= SOFTHSM_SECOND_TOKEN, (
+        f"these sources name SoftHSM outside the CA-key model's second token: {sorted(hits - SOFTHSM_SECOND_TOKEN)}")
+    assert SOFTHSM_SECOND_TOKEN <= CA_KEY_MODEL, (
+        f"a file allowed to name SoftHSM is not part of the CA-key model: {sorted(SOFTHSM_SECOND_TOKEN - CA_KEY_MODEL)}")
 
 
 def test_the_scope_statement_names_the_ca_key_model():

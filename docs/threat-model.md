@@ -558,7 +558,7 @@ conventional VPN frameworks explicitly.
 | Component | QCI-CAT use case | Here |
 |---|---|---|
 | Hardware Security Modules | yes | **none** |
-| PKCS#11 interface | yes | **none for this use case.** Since 2026-12-02 one part of the tree speaks PKCS#11, for signing alone: `/ca`'s model of an issuing CA whose ML-DSA key is in a token (`services/webui-frontend/src/lib/pki/pkcs11Model.ts` and `pkcs11Script.ts`, their tests `pkcs11Model.test.ts` and `pkcs11Kryoptic.test.ts`, and `tools/enterprise-pki/pkcs11_token.py`, which calls Kryoptic, a PKCS#11 3.2 software token, in CI), and the page that shows it (`/ca`'s `CaLab.tsx` and `caLabIsLabelledASimulation.test.ts`, its section `TokenCaSection.tsx`, and the figure's `tokenSteps.ts` and `tokenSteps.test.ts`), and the CBOM test `cbom.test.ts`, which makes the token section's hierarchy to describe it. It makes key pairs inside the token, signs certificates and CRLs with one and decapsulates an end entity's certificate envelope with another; it backs no key up, clones no partition and carries nothing over a QKD link, so it does not imply the use case either, and `tests/test_the_hsm_use_case_is_not_claimed.py` holds the tree to those eleven files. The vendored strongSwan ships a pkcs11 plugin and this project does not build it (`configure.ac` makes it opt-in; `nodes/strongswan/Dockerfile` never enables it). An earlier version of this row offered a `grep` as proof and said it "returns nothing"; the grep matches 40 paths, two of them outside `submodules/` — this document and the test that guards the claim. There is no checkout state in which it returns nothing, because the row contained the string it said could not be found. |
+| PKCS#11 interface | yes | **none for this use case.** Since 2026-12-02 one part of the tree speaks PKCS#11, for signing alone: `/ca`'s model of an issuing CA whose ML-DSA key is in a token (`services/webui-frontend/src/lib/pki/pkcs11Model.ts` and `pkcs11Script.ts`, their tests `pkcs11Model.test.ts`, `pkcs11Kryoptic.test.ts` and `pkcs11SoftHsm.test.ts`, the driver the last two share, `pkcs11ProcessDriver.ts`, and `tools/enterprise-pki/pkcs11_token.py`, which calls a PKCS#11 3.2 software token in CI: Kryoptic, and since 2026-12-03 SoftHSMv2 as a second), and the page that shows it (`/ca`'s `CaLab.tsx` and `caLabIsLabelledASimulation.test.ts`, its section `TokenCaSection.tsx`, and the figure's `tokenSteps.ts` and `tokenSteps.test.ts`), and the CBOM test `cbom.test.ts`, which makes the token section's hierarchy to describe it. It makes key pairs inside the token, signs certificates and CRLs with one and decapsulates an end entity's certificate envelope with another; it backs no key up, clones no partition and carries nothing over a QKD link, so it does not imply the use case either, and `tests/test_the_hsm_use_case_is_not_claimed.py` holds the tree to those thirteen files, and SoftHSM's name to four of them. The vendored strongSwan ships a pkcs11 plugin and this project does not build it (`configure.ac` makes it opt-in; `nodes/strongswan/Dockerfile` never enables it). An earlier version of this row offered a `grep` as proof and said it "returns nothing"; the grep matches 40 paths, two of them outside `submodules/` — this document and the test that guards the claim. There is no checkout state in which it returns nothing, because the row contained the string it said could not be found. |
 | HA partition synchronisation / cloning | yes, the actual payload | **none** |
 | Real QKD hardware | yes | **no** — simulated, see `docs/LIMITATIONS.md` |
 
@@ -582,7 +582,12 @@ material crossed a QKD-protected link". The first does not imply the second.
 which would make a Demo App runnable, but it does not implement HA partition
 cloning and has no cross-instance replication — the very thing the use case is
 about. Standing one up and calling the result "HSM backup over QKD" would
-manufacture exactly the overstatement this document exists to prevent.
+manufacture exactly the overstatement this document exists to prevent. Since
+2026-12-03 SoftHSMv2 does run, in CI only, as the second software token that
+`/ca`'s model of an issuing CA's key is held to, beside Kryoptic, for that
+model's signing and decapsulation steps alone (VERIFICATION_CHECKLIST row
+4.4h.50). It backs no key up, clones no partition and carries nothing over a QKD
+link, so it does not close the gap either.
 
 **Licence position.** Nothing from qci-cat.at is reproduced here beyond short,
 attributed quotations from the public deliverable D6.1 in
