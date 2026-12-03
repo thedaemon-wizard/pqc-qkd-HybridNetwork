@@ -124,3 +124,7 @@
 	path = submodules/go-crypto
 	url = https://github.com/ProtonMail/go-crypto.git
 	shallow = true
+[submodule "submodules/softhsmv2"]
+	path = submodules/softhsmv2
+	url = https://github.com/softhsm/SoftHSMv2.git
+	shallow = true

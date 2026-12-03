@@ -972,6 +972,36 @@ jobs:
           cat "$RUNNER_TEMP/kryoptic.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
 
+      # SoftHSMv2 (softhsm/SoftHSMv2, BSD-2-Clause), a PKCS#11 software token, from its own source at its main branch's
+      # 8791ac1c (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
+      # and linked to the OpenSSL 4.1.1 built above. Its CMake build has no check for OpenSSL 4's removed engine API, which
+      # its configure script has, and its header tests OPENSSL_NO_ENGINES where OpenSSL defines OPENSSL_NO_ENGINE; so the
+      # configure script's own WITHOUT_OPENSSL_ENGINES is defined here, and its source is not changed (row 4.4h.50).
+      - name: Check out SoftHSMv2 at main's 8791ac1c and build it
+        run: |
+          git submodule update --init --depth 1 submodules/softhsmv2
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = 8791ac1c497eb7e106b6a07a96954aca1184b137
+          cmake -S submodules/softhsmv2 -B "$RUNNER_TEMP/softhsm-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_MLDSA=ON -DENABLE_MLKEM=ON \
+            -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1" \
+            -DCMAKE_CXX_FLAGS=-DWITHOUT_OPENSSL_ENGINES=1
+          cmake --build "$RUNNER_TEMP/softhsm-build" -j "$(nproc)"
+          ls -l "$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so"
+
+      # The second software token /ca's model is held to, for its signing and decapsulation steps alone (it backs no key
+      # up and nothing crosses a QKD link: docs/threat-model.md section 7). SoftHSMv2 answers the steps as PKCS#11 3.2's
+      # text does but for three pinned differences: CKR_OBJECT_HANDLE_INVALID for a private key's handle after C_Logout,
+      # twice, where C_SignInit's return values have CKR_KEY_HANDLE_INVALID (it keeps the old handle invalid after logging
+      # in again, as the text asks and Kryoptic does not), and CKR_GENERAL_ERROR for a ciphertext one byte short. Its
+      # signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it. The
+      # tool reads the function list from Kryoptic's OASIS header: SoftHSMv2's own declares it with macros.
+      - name: SoftHSMv2 holds /ca's model of a PKCS#11 token to the same steps
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-4.1.1/lib" LAB_PKCS11_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" LAB_PKCS11_HEADER="$GITHUB_WORKSPACE/submodules/kryoptic/src/pkcs11/headers/3.2/pkcs11.h" npx vitest run src/lib/pki/pkcs11SoftHsm.test.ts > "$RUNNER_TEMP/softhsm.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/softhsm.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/softhsm.txt" | grep -qE "Tests +4 passed"
+
       # mlkem-native v2.1.0 (pq-code-package/mlkem-native, Apache-2.0 OR ISC OR MIT), a C implementation of ML-KEM,
       # built from submodules/mlkem-native by tools/mlkem-native/build.sh with its randomized API compiled out. The
       # pages' ML-KEM (@noble/post-quantum through src/lib/pki/mlkemKeys.ts) must give the same keys, ciphertexts,

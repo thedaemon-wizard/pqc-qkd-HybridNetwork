@@ -126,10 +126,17 @@ class Token:
         names, ckr = read_header(header)
         self.ckr_name = {v: k for k, v in sorted(ckr.items(), reverse=True)}
         self.dir = directory
+        # A fresh token for whichever module this is: Kryoptic reads KRYOPTIC_CONF, SoftHSMv2 reads SOFTHSM2_CONF.
         conf = os.path.join(directory, "kryoptic.conf")
         with open(conf, "w", encoding="utf-8") as f:
             f.write(f'[[slots]]\nslot = 1\ndbtype = "sqlite"\ndbargs = "{os.path.join(directory, "token.sql")}"\n')
         os.environ["KRYOPTIC_CONF"] = conf
+        tokens = os.path.join(directory, "softhsm-tokens")
+        os.mkdir(tokens)
+        conf = os.path.join(directory, "softhsm2.conf")
+        with open(conf, "w", encoding="utf-8") as f:
+            f.write(f"directories.tokendir = {tokens}\nobjectstore.backend = file\nlog.level = ERROR\nslots.removable = false\n")
+        os.environ["SOFTHSM2_CONF"] = conf
         lib = ctypes.CDLL(module)
 
         class FunctionList(ctypes.Structure):

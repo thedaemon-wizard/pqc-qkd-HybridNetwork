@@ -17,25 +17,19 @@
  *
  * Runs only with LAB_PKCS11_MODULE (libkryoptic_pkcs11.so) and LAB_PKCS11_HEADER (the pkcs11.h it was built with) set.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { hex } from "./der";
 import { checkPath, makeMlDsaHierarchy } from "./hierarchy";
 import { ML_DSA, verifyMlDsa } from "./mldsaKeys";
-import { Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName, type ObjectClass } from "./pkcs11Model";
+import { Pkcs11Token } from "./pkcs11Model";
+import { Pkcs11ProcessDriver } from "./pkcs11ProcessDriver";
 import {
   cmpWithTokenKey, hierarchyWithTokenCa, KEM_STEPS, ModelDriver, runKemScript, runTokenScript, SIGNED_MESSAGE, TOKEN_STEPS, type StepId,
-  type TokenDriver,
 } from "./pkcs11Script";
 import { equalBytes } from "./der";
-import type { SetName } from "./build";
-import type { MlKemSetName } from "./mlkemKeys";
 
 const MODULE = process.env.LAB_PKCS11_MODULE ?? "";
 const HEADER = process.env.LAB_PKCS11_HEADER ?? "";
-const TOOL = "../../tools/enterprise-pki/pkcs11_token.py";
 const ML_DSA_65 = ML_DSA["2.16.840.1.101.3.4.3.18"];
 
 /** Where Kryoptic 1.5.5's answer is not the one PKCS#11 3.2's text gives, and why. */
@@ -46,69 +40,6 @@ const DIFFERENCES: Partial<Record<StepId, { rv: string; why: string }>> = {
     + "(section 5.6.10); Kryoptic signs with it, and C_FindObjects gives that same handle" },
 };
 
-const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (b) => parseInt(b, 16));
-
-/** Kryoptic as a driver: one process of the Python tool, a fresh token in a temporary directory. */
-class KryopticDriver implements TokenDriver {
-  private readonly proc: ChildProcessWithoutNullStreams;
-  private readonly waiting: ((line: string) => void)[] = [];
-
-  constructor() {
-    this.proc = spawn("python3", ["-I", TOOL, "--module", MODULE, "--header", HEADER], { stdio: ["pipe", "pipe", "pipe"] });
-    createInterface({ input: this.proc.stdout }).on("line", (line) => this.waiting.shift()?.(line));
-  }
-
-  private ask(req: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return new Promise((resolve) => {
-      this.waiting.push((line) => resolve(JSON.parse(line) as Record<string, unknown>));
-      this.proc.stdin.write(`${JSON.stringify(req)}\n`);
-    });
-  }
-
-  close() {
-    this.proc.stdin.end();
-  }
-
-  async init(soPin: string, pin: string, label: string) {
-    return (await this.ask({ op: "init", so_pin: soPin, pin, label })).rv as string;
-  }
-  async generate(set: SetName | MlKemSetName, id: string, use: boolean) {
-    const a = await this.ask({ op: "generate", id, set, ...(set.startsWith("ML-KEM") ? { decapsulate: use } : { sign: use }) });
-    if (a.rv !== "CKR_OK") return { rv: a.rv as string };
-    return { rv: a.rv as string, publicHandle: a.public_handle as number, privateHandle: a.private_handle as number,
-      publicKey: fromHex(a.public as string), kept: a.attributes as Partial<Record<AttributeName, boolean>> };
-  }
-  async find(cls: ObjectClass, id: string) {
-    const a = await this.ask({ op: "find", id, class: cls === "CKO_PRIVATE_KEY" ? "private" : "public" });
-    return { rv: a.rv as string, handles: (a.handles as number[] | undefined) ?? [] };
-  }
-  async sign(handle: number, mechanism: MechanismName, data: Uint8Array) {
-    const a = await this.ask({ op: "sign", handle, mechanism, data: hex(data) });
-    return { rv: a.rv as string, ...(typeof a.signature === "string" ? { signature: fromHex(a.signature) } : {}) };
-  }
-  async get(handle: number, attr: AttributeName) {
-    const a = await this.ask({ op: "get", handle, attribute: attr });
-    const v = a.value;
-    return { rv: a.rv as string, ...(typeof v === "string" ? { value: fromHex(v) } : typeof v === "boolean" ? { value: v } : {}) };
-  }
-  async encapsulate(handle: number) {
-    const a = await this.ask({ op: "encapsulate", handle });
-    return { rv: a.rv as string, ...(typeof a.ciphertext === "string" ? { ciphertext: fromHex(a.ciphertext), handle: a.handle as number } : {}) };
-  }
-  async decapsulate(handle: number, ciphertext: Uint8Array) {
-    const a = await this.ask({ op: "decapsulate", handle, ciphertext: hex(ciphertext) });
-    return { rv: a.rv as string, ...(typeof a.handle === "number" ? { handle: a.handle } : {}) };
-  }
-  async set(handle: number, attr: AttributeName, value: AttributeValue) {
-    return (await this.ask({ op: "set", handle, attribute: attr, value })).rv as string;
-  }
-  async login(pin: string) {
-    return (await this.ask({ op: "login", pin })).rv as string;
-  }
-  async logout() {
-    return (await this.ask({ op: "logout" })).rv as string;
-  }
-}
 
 function seeded(label: string) {
   let n = 0;
@@ -117,7 +48,7 @@ function seeded(label: string) {
 
 describe.skipIf(!MODULE || !HEADER)("Kryoptic 1.5.5 and /ca's model of a PKCS#11 3.2 token", () => {
   it("answer each step alike, but for the two pinned differences from PKCS#11 3.2's text", async () => {
-    const kryoptic = new KryopticDriver();
+    const kryoptic = new Pkcs11ProcessDriver(MODULE, HEADER);
     try {
       const k = await runTokenScript(kryoptic);
       const m = await runTokenScript(new ModelDriver(new Pkcs11Token(seeded("model"))));
@@ -139,7 +70,7 @@ describe.skipIf(!MODULE || !HEADER)("Kryoptic 1.5.5 and /ca's model of a PKCS#11
   }, 120_000);
 
   it("an issuing CA whose ML-DSA-65 key is in Kryoptic: the hierarchy passes every check /ca makes", async () => {
-    const kryoptic = new KryopticDriver();
+    const kryoptic = new Pkcs11ProcessDriver(MODULE, HEADER);
     try {
       const h = await hierarchyWithTokenCa(kryoptic, new Date(), seeded("hierarchy"));
       const at = new Date(h.madeAt.getTime() + 60_000);
@@ -152,7 +83,7 @@ describe.skipIf(!MODULE || !HEADER)("Kryoptic 1.5.5 and /ca's model of a PKCS#11
   }, 120_000);
 
   it("answer each ML-KEM step alike, as PKCS#11 3.2's text does; Kryoptic's two shared secrets are one", async () => {
-    const kryoptic = new KryopticDriver();
+    const kryoptic = new Pkcs11ProcessDriver(MODULE, HEADER);
     try {
       const k = await runKemScript(kryoptic);
       const m = await runKemScript(new ModelDriver(new Pkcs11Token(seeded("kem model"))));
@@ -170,7 +101,7 @@ describe.skipIf(!MODULE || !HEADER)("Kryoptic 1.5.5 and /ca's model of a PKCS#11
   }, 120_000);
 
   it("an end entity whose ML-KEM-768 key is in Kryoptic gets its certificate by CMP's indirect method, every check passing", async () => {
-    const kryoptic = new KryopticDriver();
+    const kryoptic = new Pkcs11ProcessDriver(MODULE, HEADER);
     try {
       const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], new Date(), seeded("cmp hierarchy"));
       const run = await cmpWithTokenKey(kryoptic, h, "ML-KEM-768", seeded("cmp"), new Date(h.madeAt.getTime() + 60_000));
