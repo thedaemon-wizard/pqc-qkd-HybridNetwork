@@ -1,5 +1,5 @@
 /*
- * The Merkle Tree certificates of /ca's model (draft-ietf-plants-merkle-tree-certs-08), read by Bouncy Castle 1.87
+ * The Merkle Tree certificates of /ca's model (draft-ietf-plants-merkle-tree-certs-09, whose encodings are -08's), read by Bouncy Castle 1.87
  * (bcprov, bcutil and bcpkix, built from source in the CI job enterprise-pki), whose org.bouncycastle.cert.plants
  * tracks -08. Run as a single file: java -cp <the three jars> MtcAgrees.java <PKI_EXPORT_DIR>/enterprise-pki, under which
  * src/lib/pki/mtcExport.test.ts writes mtc/.

@@ -1,5 +1,5 @@
 /**
- * Landmarks, draft-ietf-plants-merkle-tree-certs-08 section 6.4 (an Internet-Draft of 2 November 2026, work in
+ * Landmarks, draft-ietf-plants-merkle-tree-certs-09 section 6.4 (an Internet-Draft of 2 December 2026, work in
  * progress): the points of a log that relying parties trust ahead of time, so that a certificate can prove its entry
  * to one of them with no cosignature at all (a landmark-relative certificate).
  *
@@ -8,8 +8,10 @@
  *   active until it expires; landmark 0 never is.
  * - The recommended allocation (section 6.4.2): at most one landmark per interval, expiring the maximum certificate
  *   lifetime later.
- * - The publishing format of section 6.4.3, written and read strictly. The editors' copy after -08 moves this format
- *   to another document, so it is labelled with the draft's version wherever it is shown.
+ * - A format for publishing the active landmarks, written and read strictly. -08 section 6.4.3 defined it; -09 leaves
+ *   the format to serving protocols and points to C2SP's mtc-tlog, whose landmarks section has held the same rules
+ *   since 17 November 2026 (C2SP commit d35150e; the tag mtc-tlog/v0.1.0 that -09 cites names the URL and left the
+ *   format to the draft). It is labelled as -08's format wherever it is shown.
  * - The landmark a landmark-relative certificate is built from, and its subtree (section 6.4.4).
  *
  * When a landmark expires at exactly "now" the draft does not say whether it is still active; here a landmark is
@@ -24,7 +26,7 @@ export interface Landmark {
   expiry: bigint;
 }
 
-/** Tree sizes and the header are at most 2^48 - 1 (section 6.4.3). */
+/** Tree sizes and the header are at most 2^48 - 1 (-08 section 6.4.3). */
 export const MAX_TREE_SIZE = 2n ** 48n - 1n;
 
 export class LandmarkSequence {
@@ -88,7 +90,7 @@ export class LandmarkSequence {
     return new LandmarkSequence([...this.landmarks, { treeSize, expiry: now + maxLifetime }]);
   }
 
-  /** Section 6.4.3: the latest landmark's number, then the active landmarks and the newest expired one, newest first. */
+  /** -08 section 6.4.3: the latest landmark's number, then the active landmarks and the newest expired one, newest first. */
   format(now: bigint): string {
     const lines = [`${this.latest.number}`];
     for (let k = this.landmarks.length - 1; k >= 0; k--) {
@@ -111,7 +113,7 @@ export interface PublishedLandmarks {
 }
 
 /**
- * Section 6.4.3: reads a published landmark document, rejecting anything that does not strictly conform: a header and
+ * -08 section 6.4.3: reads a published landmark document, rejecting anything that does not strictly conform: a header and
  * lines of "tree_size expiry", each ending in a newline, tree sizes strictly decreasing, expiries never increasing,
  * no more than latest + 1 lines, values up to 2^48 - 1, and at least one expiry before `now`. The format lists the
  * active landmarks and one expired one, so lines after the first expired landmark are refused too (a decoder MAY

@@ -1,5 +1,5 @@
 /**
- * Trust anchor IDs, draft-ietf-tls-trust-anchor-ids-07 (an Internet-Draft of 2 November 2026, work in progress),
+ * Trust anchor IDs, draft-ietf-tls-trust-anchor-ids-08 (an Internet-Draft of 2 December 2026, work in progress),
  * which Merkle Tree Certificates use to name a CA, its logs, its landmarks and its cosigners.
  *
  * A trust anchor ID is a relative OID under 1.3.6.1.4.1 (section 4). It has three forms: the binary one TLS
@@ -13,9 +13,10 @@
  *   pattern contains an ID, which fails on an invalid ID or pattern rather than guessing;
  * - whether a candidate path matches the IDs a relying party sent (section 5.3), and the RequestedTrustAnchorList
  *   that carries them (section 5.1);
- * - the CertificatePropertyList (section 7) and its PEM form (section 7.4). Its trust_anchor_negotiation property
- *   (type 2) is as -07 defines it; the editors' copy after -07 returns that type to reserved, so a later version
- *   may read it differently.
+ * - the CertificatePropertyList (section 7) and its PEM form (section 7.3). -08 defines two properties and reserves
+ *   type 2, which -07 used for trust_anchor_negotiation: like any type it does not recognise, a reader keeps it aside
+ *   and acts on nothing in it (section 7: authenticating parties MUST ignore unrecognized types), once the list has
+ *   passed the checks every list must (sorted by type, no type twice).
  *
  * Known answers: the draft's own examples and Appendix B, in tai.test.ts (checklist row 4.4h.21).
  */
@@ -260,18 +261,22 @@ export function decodeRequestedTrustAnchors(data: Uint8Array): Uint8Array[] {
 
 // --- Certificate properties (section 7) ----------------------------------------------------------------------------
 
-export const PROPERTY = { trustAnchorId: 0, trustAnchorGroups: 1, trustAnchorNegotiation: 2 } as const;
+export const PROPERTY = { trustAnchorId: 0, trustAnchorGroups: 1 } as const;
+/** Section 7: "2 is reserved by older versions of this protocol" (-07's trust_anchor_negotiation). */
+export const RESERVED_PROPERTY_TYPE = 2;
 
 export interface CertificateProperty {
   type: number;
   data: Uint8Array;
 }
 
-/** What the three properties -07 defines say, with any others kept as they are. */
+/**
+ * What the two properties -08 defines say. Any other type, the reserved type 2 among them, is kept as it is in
+ * `others`: nothing here acts on it, as section 7 says of unrecognized types, and it is written back unchanged.
+ */
 export interface PathProperties {
   id?: Uint8Array;
   groups?: Uint8Array[];
-  negotiation?: boolean;
   others?: CertificateProperty[];
 }
 
@@ -283,7 +288,6 @@ export function encodeCertificateProperties(props: PathProperties): Uint8Array {
     if (props.groups.length === 0) throw new RangeError("TrustAnchorIDPatternList holds at least one pattern");
     list.push({ type: PROPERTY.trustAnchorGroups, data: u16vector(concat(...props.groups.map(u8vector))) });
   }
-  if (props.negotiation) list.push({ type: PROPERTY.trustAnchorNegotiation, data: new Uint8Array(0) });
   list.push(...(props.others ?? []));
   list.sort((a, b) => a.type - b.type);
   list.forEach((p, k) => {
@@ -315,9 +319,6 @@ export function decodeCertificateProperties(data: Uint8Array): PathProperties {
       while (!patterns.done()) groups.push(patterns.vector(1));
       if (groups.length === 0) throw new RangeError("trust_anchor_groups holds no pattern");
       out.groups = groups;
-    } else if (type === PROPERTY.trustAnchorNegotiation) {
-      if (value.length !== 0) throw new RangeError("trust_anchor_negotiation's data MUST be empty");
-      out.negotiation = true;
     } else {
       (out.others ??= []).push({ type, data: value });
     }

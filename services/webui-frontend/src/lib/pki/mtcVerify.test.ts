@@ -1,5 +1,5 @@
 /**
- * Issuing and verifying Merkle Tree certificates end to end, draft-ietf-plants-merkle-tree-certs-08 sections 6.3,
+ * Issuing and verifying Merkle Tree certificates end to end, draft-ietf-plants-merkle-tree-certs-09 sections 6.3,
  * 6.4.4 and 7.1 to 7.4 (checklist row 4.4h.24): a CA with two external cosigners issues standalone certificates and,
  * once a landmark is allocated, landmark-relative ones; a relying party configured from the CA certificate verifies
  * them by the twelve steps of section 7.2, accepts landmark subtrees as section 7.4 asks, and each way of breaking a

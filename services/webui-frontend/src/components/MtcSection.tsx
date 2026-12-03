@@ -5,7 +5,9 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
-import { toPem } from "../lib/pki/der";
+import { decode, toPem } from "../lib/pki/der";
+import { DRAFTS_DATE, MTC_DRAFT, TAI_DRAFT } from "../lib/pki/drafts";
+import { readTbsCertificate, tbsLogEntryPem } from "../lib/pki/mtcCert";
 import {
   advance, MTC_TAMPERS, newWorld, POLICIES, STALENESS, updateRelyingParty, view, withPolicy,
   type MtcTamperId, type PolicyId, type StalenessId, type World,
@@ -16,8 +18,8 @@ import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
 /**
  * /ca's Merkle Tree Certificates section: a CA that certifies by signing subtrees of its issuance log, a site's
  * certificate in its two forms, a relying party that trusts landmarks only once it has updated, and the server's choice
- * between the two for the trust anchor IDs it is sent (draft-ietf-plants-merkle-tree-certs-08 and
- * draft-ietf-tls-trust-anchor-ids-07). The clock moves only when the reader moves it: nothing here runs on a timer.
+ * between the two for the trust anchor IDs it is sent (the drafts lib/pki/drafts.ts names). The clock moves only when
+ * the reader moves it: nothing here runs on a timer.
  * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26.
  */
 
@@ -64,9 +66,9 @@ export default function MtcSection({ narrow, onLog, onMade }: {
           cosigners sign subtrees of the log. A standalone certificate carries its entry&apos;s inclusion proof and those
           cosignatures (three ML-DSA-44 signatures here). A landmark-relative certificate carries the proof alone, to a
           landmark subtree the relying party already trusts, and is sent only when the relying party says it trusts that
-          landmark. This follows draft-ietf-plants-merkle-tree-certs-08 and draft-ietf-tls-trust-anchor-ids-07, Internet-Drafts
-          of 2 November 2026 that may still change; the clock starts at 2026-12-01 and moves only when you move it, and the
-          keys are made in this tab and kept nowhere.
+          landmark. This follows {MTC_DRAFT} and {TAI_DRAFT}, Internet-Drafts of {DRAFTS_DATE} that may still change;
+          the clock starts at 2026-12-01 and moves only when you move it, and the keys are made in this tab and kept
+          nowhere.
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <label style={{ ...text, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
@@ -180,8 +182,13 @@ export default function MtcSection({ narrow, onLog, onMade }: {
           <Button variant="ghost" onClick={() => downloadText("ca-mtc-ca-certificate", "pem", toPem("CERTIFICATE", world.caCertificate))}>
             Save the CA certificate as PEM
           </Button>
+          {v.sent && (
+            <Button variant="ghost" onClick={() => downloadText("ca-mtc-log-entry", "pem", tbsLogEntryPem(readTbsCertificate(decode(v.sent!).children[0].raw).fields))}>
+              Save the site&apos;s log entry as PEM
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => downloadText("ca-mtc-landmarks", "txt", world.landmarks.format(world.now))}>
-            Save the landmarks in -08&apos;s format
+            Save the landmarks as text, in the format -08 defined
           </Button>
         </div>
       </Panel>

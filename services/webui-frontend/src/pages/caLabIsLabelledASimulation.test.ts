@@ -188,7 +188,7 @@ describe("the Merkle Tree Certificates section", () => {
   it("says what it models, from which drafts, that they may change, and that its keys are kept nowhere", () => {
     const text = shown();
     expect(text).toContain("Merkle Tree Certificates, a model");
-    expect(text).toContain("draft-ietf-plants-merkle-tree-certs-08 and draft-ietf-tls-trust-anchor-ids-07, Internet-Drafts");
+    expect(text).toContain("draft-ietf-plants-merkle-tree-certs-09 and draft-ietf-tls-trust-anchor-ids-08, Internet-Drafts of 2 December 2026");
     expect(text).toContain("that may still change");
     expect(text).toContain("the keys are made in this tab and kept nowhere");
   });
@@ -213,9 +213,11 @@ describe("the Merkle Tree Certificates section", () => {
     for (const m of read("../lib/pki/mtcScenario.ts").matchAll(/\{ id: "([a-z]+)", label: "([^"]+)"/g)) expect(text).toContain(m[2]);
   });
 
-  it("runs nothing on a timer, and saves certificates and the landmarks but never a key", () => {
+  it("runs nothing on a timer, and saves certificates, the site's log entry and the landmarks but never a key", () => {
     expect(MTC).not.toMatch(/setInterval|setTimeout|requestAnimationFrame/);
     expect(MTC).toMatch(/certificateWithProperties\(v\.choice\.chosen!\.properties, v\.sent!\)/);
+    expect(MTC).toMatch(/tbsLogEntryPem\(readTbsCertificate\(decode\(v\.sent!\)\.children\[0\]\.raw\)\.fields\)/);
+    expect(shown()).toContain("Save the site's log entry as PEM");
     expect(MTC).toMatch(/toPem\("CERTIFICATE", world\.caCertificate\)/);
     expect(MTC).not.toMatch(/secretKey|PRIVATE/);
   });

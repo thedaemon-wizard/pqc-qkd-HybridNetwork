@@ -1,12 +1,12 @@
 /**
- * The encodings of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-08 sections 5 and 6 (an
- * Internet-Draft of 2 November 2026, work in progress), with trust anchor IDs from tai.ts and the tree from
+ * The encodings of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-09 sections 5 and 6 (an
+ * Internet-Draft of 2 December 2026, work in progress), with trust anchor IDs from tai.ts and the tree from
  * mtcTree.ts:
  * - the IDs a CA ID reserves: its logs, landmarks and landmark groups (sections 5.1 and 5.2);
  * - the CosignedSubtree a cosigner signs, and its ML-DSA-44 cosignature (section 5.3.1);
  * - a log entry: the TBSCertificateLogEntry, which hashes the subject's key instead of carrying it, inside an
- *   MTCLogEntry (section 5.2.1), and the entry hash a relying party rebuilds from a certificate, both as section 7.2
- *   builds it and in its single pass;
+ *   MTCLogEntry (section 5.2.1), its textual encoding under the label section 5.2.2 defines (new in -09), and the
+ *   entry hash a relying party rebuilds from a certificate, both as section 7.2 builds it and in its single pass;
  * - the MTCProof a certificate carries as its signature (section 6.2), read strictly;
  * - the serial number (log_number << 48) | index, and the certificate around it (section 6.2);
  * - the CA's own certificate (section 5.5), unsigned as RFC 9925 defines one.
@@ -18,7 +18,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { keyUsageExt, KU, setByName } from "./build";
-import { bitString, boolean, concat, context, decode, expect, integer, octetString, oid, readInteger, readOid, seq, set, TAG, time, utf8String, type DerNode } from "./der";
+import { bitString, boolean, concat, context, decode, expect, integer, octetString, oid, readInteger, readOid, seq, set, TAG, time, toPem, utf8String, type DerNode } from "./der";
 import { verifyMlDsa } from "./mldsaKeys";
 import { HASH_SIZE, isValidSubtree, leafHash } from "./mtcTree";
 import { OID } from "./oids";
@@ -185,6 +185,21 @@ export function tbsLogEntryContents(f: EntryFields): Uint8Array {
   const spki = expect(decode(f.spki), TAG.SEQUENCE, "SubjectPublicKeyInfo");
   return concat(f.version ?? none, f.issuer, f.validity, f.subject, spki.children[0].raw, octetString(sha256(f.spki)),
     f.issuerUniqueId ?? none, f.subjectUniqueId ?? none, f.extensions ?? none);
+}
+
+/** Section 5.2.2: the label of a TBSCertificateLogEntry in the textual encoding of RFC 7468. */
+export const TBS_LOG_ENTRY_PEM_LABEL = "TBS CERTIFICATE LOG ENTRY";
+
+/**
+ * Section 5.2.2: a TBSCertificateLogEntry's DER with its identifier and length octets, which tbs_cert_entry_data
+ * leaves out, and the same under its PEM label.
+ */
+export function tbsLogEntryDer(f: EntryFields): Uint8Array {
+  return seq(tbsLogEntryContents(f));
+}
+
+export function tbsLogEntryPem(f: EntryFields): string {
+  return toPem(TBS_LOG_ENTRY_PEM_LABEL, tbsLogEntryDer(f));
 }
 
 /** An MTCLogEntry of type tbs_cert_entry, or null_entry when no fields are given. */

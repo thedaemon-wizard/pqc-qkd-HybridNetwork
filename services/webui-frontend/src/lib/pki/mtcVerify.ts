@@ -1,6 +1,6 @@
 /**
- * A relying party's checks on a Merkle Tree certificate, draft-ietf-plants-merkle-tree-certs-08 sections 7.1 to 7.5
- * (an Internet-Draft of 2 November 2026, work in progress).
+ * A relying party's checks on a Merkle Tree certificate, draft-ietf-plants-merkle-tree-certs-09 sections 7.1 to 7.5
+ * (an Internet-Draft of 2 December 2026, work in progress).
  *
  * The configuration of section 7.1: the CA ID, its cosigners with their keys, a cosigner policy, trusted subtrees and
  * revoked serial ranges, the CA's own part read from its CA certificate. The twelve steps of section 7.2 each become a
