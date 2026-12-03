@@ -33,7 +33,7 @@ const FIGURE_MIN_PX = 600;
 const PGP_CI = {
   title: "Checked in CI, not on this run",
   lines: ["Unit tests: RFC 9980 A.3 and A.4,", "reproduced from the RFC (4.4i.2);", "AES-OCB: RFC 9580 A.10 and",
-    "OpenSSL (4.4i.1); Bouncy Castle", "1.87 (job enterprise-pki) reads", "what this code makes (4.4i.6)"],
+    "OpenSSL (4.4i.1); Bouncy Castle", "1.87 and rPGP 0.21.1 read what", "this code makes (4.4i.6, 4.4i.9)"],
 } as const;
 const DEFAULT_TEXT = "Testing\n";
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -386,7 +386,9 @@ export default function PgpLab() {
         matches RFC 9580 Appendix A.10 and OpenSSL: row 4.4i.1. It reads back everything it writes: row 4.4i.3. This page&apos;s run,
         its ways of breaking it and the reading of pasted armor: rows 4.4i.4 and 4.4i.5. In CI, Bouncy Castle 1.87 reads the keys, the
         message and the signatures this code makes and refuses what it breaks, and the code reads a key, a message and a signature
-        Bouncy Castle makes: row 4.4i.6. The figure replays this run from its own record: row 4.4i.7. The CBOM of the keys, the
+        Bouncy Castle makes: row 4.4i.6. rPGP 0.21.1, an OpenPGP implementation in Rust, does the same both ways, and its own
+        message to Bob is signed with SHA3-256 and its detached signature is a text signature: row 4.4i.9. The figure replays this
+        run from its own record: row 4.4i.7. The CBOM of the keys, the
         message and the signatures passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row
         4.4i.8.
       </p>

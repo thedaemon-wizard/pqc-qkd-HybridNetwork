@@ -112,6 +112,10 @@
 	path = submodules/mldsa-native
 	url = https://github.com/pq-code-package/mldsa-native.git
 	shallow = true
+[submodule "submodules/rpgp"]
+	path = submodules/rpgp
+	url = https://github.com/rpgp/rpgp.git
+	shallow = true
 [submodule "submodules/botan"]
 	path = submodules/botan
 	url = https://github.com/randombit/botan.git
