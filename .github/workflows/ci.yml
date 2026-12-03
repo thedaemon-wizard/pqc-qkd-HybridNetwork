@@ -429,6 +429,14 @@ jobs:
           docker run --rm pqcqkd/pqc-tls-demo-native:ci cat /etc/ssl/demo/server.pem > "$RUNNER_TEMP/ossl/server.pem"
           OPENSSL_CHAIN_DIR="$RUNNER_TEMP/ossl" npx vitest run src/lib/pki/opensslInterop.test.ts
 
+      # tools/pq-client-census: nginx 1.31.10 (the official image, pinned by digest) logs, for each connection, the
+      # groups and signature schemes the client offers and the group it used; three kinds of client each meet a fresh
+      # server, and census.py must give the known totals: the runner's Google Chrome and OpenSSL 3.5 offer a
+      # post-quantum group and ML-DSA and use X25519MLKEM768, an OpenSSL told to offer classical algorithms only offers
+      # neither and uses X25519 (VERIFICATION_CHECKLIST row 1.30). The counting rules are tests/test_pq_client_census.py.
+      - name: The client census counts each client's post-quantum offers from nginx's log
+        run: sh tools/pq-client-census/ci.sh "nginx:1.31.10@sha256:a786635fd3c7b9a57ea089ab1c0713e510f3b548b65fe699ce3d59e4a926b37e" "$RUNNER_TEMP/pq-client-census"
+
   # Bouncy Castle 1.87, the one tool with all eighteen composites of RFC 10073 for certificates
   # and requests, checks what /ca makes (VERIFICATION_CHECKLIST row 4.4h.6). It is built from
   # its own source at the 1.87 tag (submodules/bc-java), not taken from Maven Central: its README
