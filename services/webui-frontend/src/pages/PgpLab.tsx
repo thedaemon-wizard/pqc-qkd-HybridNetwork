@@ -1,10 +1,15 @@
 import { useMemo, useState } from "react";
 import Button from "../components/Button";
+import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import ReplayControls from "../components/replay/ReplayControls";
+import SequenceSvg from "../components/replay/SequenceSvg";
+import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import { pgpCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { hex } from "../lib/pki/der";
@@ -12,6 +17,7 @@ import { PGP_TAMPERS, runPgp, type PgpTamperId } from "../lib/pgp/lab";
 import { readPastedCertificate, verifyPastedSignature, type PastedCertificate, type PastedSignatureCheck } from "../lib/pgp/paste";
 import { armor, makeCompositeKey } from "../lib/pgp/write";
 import type { CompositeVerification } from "../lib/pgp/rfc9980";
+import { PGP_LANES, PGP_ROWS, pgpSteps } from "../lib/replay/pgpSteps";
 
 /**
  * OpenPGP Lab: Alice's text encrypted to Bob's ML-KEM-768+X25519 subkey and signed with her ML-DSA-65+Ed25519
@@ -21,6 +27,14 @@ import type { CompositeVerification } from "../lib/pgp/rfc9980";
  */
 
 const NARROW_TABLE_MIN_PX = 560;
+/** The figure keeps its text legible on a phone by scrolling inside its own box. */
+const FIGURE_MIN_PX = 600;
+/** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
+const PGP_CI = {
+  title: "Checked in CI, not on this run",
+  lines: ["Unit tests: RFC 9980 A.3 and A.4,", "reproduced from the RFC (4.4i.2);", "AES-OCB: RFC 9580 A.10 and",
+    "OpenSSL (4.4i.1); Bouncy Castle", "1.87 (job enterprise-pki) reads", "what this code makes (4.4i.6)"],
+} as const;
 const DEFAULT_TEXT = "Testing\n";
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -54,6 +68,10 @@ export default function PgpLab() {
   const [signedText, setSignedText] = useState("");
   const [pasted, setPasted] = useState<{ cert: PastedCertificate; sig?: PastedSignatureCheck } | null>(null);
 
+  const steps = useMemo(() => pgpSteps(run), [run]);
+  const replay = useReplay(steps);
+  // A CBOM describes a run that finished: one some way of breaking it changed has none to describe.
+  const cbom = useMemo(() => (run.tamper || run.stopped || !run.inner?.valid || !run.detachedCheck.valid ? undefined : pgpCbom(run)), [run]);
   const aliceArmor = useMemo(() => armor("PUBLIC KEY BLOCK", run.aliceCertificate), [run]);
   const messageArmor = useMemo(() => armor("MESSAGE", run.message), [run]);
   const signatureArmor = useMemo(() => armor("SIGNATURE", run.detached), [run]);
@@ -149,7 +167,7 @@ export default function PgpLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="pgp" animated={false} pngTargetSelector="#pgp-read" logProvider={() => log.join("\n")}
+        <ExportToolbar name="pgp" pngTargetSelector="#pgp-sequence" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={csvRows} />
       </div>
 
@@ -185,6 +203,23 @@ export default function PgpLab() {
           The message is {run.message.length} octets: a version 6 PKESK to Bob&apos;s subkey (an X25519 ephemeral key, an ML-KEM-768
           ciphertext and the wrapped session key) and a version 2 SEIPD (AES-256, OCB) holding a one-pass signature, the literal data and
           Alice&apos;s signature. Carol&apos;s key is only there to check a signature with the wrong key.
+        </p>
+      </Panel>
+
+      <Panel title="The exchange, step by step" style={{ marginBottom: 12 }}>
+        <ReplayControls steps={steps} {...replay} what="the exchange" />
+        <ScrollRegion aria-label="The exchange, drawn">
+          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+            <SequenceSvg id="pgp-sequence" title="Alice's message to Bob and her detached signature, step by step" lanes={PGP_LANES}
+                         steps={steps} cursor={replay.state.cursor} sideTitle="What each end holds"
+                         sideRows={PGP_ROWS} ci={PGP_CI} />
+          </div>
+        </ScrollRegion>
+        <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          Solid: what this tab computed on this run, with @noble/post-quantum (ML-KEM-768, ML-DSA-65), @noble/curves (X25519,
+          Ed25519), @noble/hashes (SHA-256, SHA3-256, HKDF) and @noble/ciphers (AES key wrap, and the AES block cipher under the
+          page&apos;s own OCB). Dashed: what CI checks of the same code, on inputs fixed in its tests, not on this run. A green
+          cell is a key or a signature that end holds by the step shown: Bob&apos;s cells light only where his read got them.
         </p>
       </Panel>
 
@@ -248,6 +283,9 @@ export default function PgpLab() {
           </Panel>
         </div>
       </div>
+
+      <CbomPanel what="the keys, the message and the signatures" file="pgp-message-cbom" bom={cbom}
+                 why="A way of breaking the run is on, so there is no finished exchange to describe: put it back." />
 
       <Panel title="The armor, for another tool to read" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textMute, marginTop: 0 }}>
@@ -348,7 +386,9 @@ export default function PgpLab() {
         matches RFC 9580 Appendix A.10 and OpenSSL: row 4.4i.1. It reads back everything it writes: row 4.4i.3. This page&apos;s run,
         its ways of breaking it and the reading of pasted armor: rows 4.4i.4 and 4.4i.5. In CI, Bouncy Castle 1.87 reads the keys, the
         message and the signatures this code makes and refuses what it breaks, and the code reads a key, a message and a signature
-        Bouncy Castle makes: row 4.4i.6.
+        Bouncy Castle makes: row 4.4i.6. The figure replays this run from its own record: row 4.4i.7. The CBOM of the keys, the
+        message and the signatures passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row
+        4.4i.8.
       </p>
     </div>
   );

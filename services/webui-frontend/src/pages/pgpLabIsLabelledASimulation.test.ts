@@ -1,7 +1,7 @@
 /**
  * /pgp says what it is before anything is shown, makes no request of its own, loads none of RFC 9980's samples,
- * shows no secret key, reads Alice's message to its end on its first render, and claims nothing its code does not
- * show (checklist row 4.4i.4).
+ * shows no secret key, reads Alice's message to its end on its first render, draws that run as a figure it can
+ * replay and offers its CBOM, and claims nothing its code does not show (checklist rows 4.4i.4, 4.4i.7 and 4.4i.8).
  */
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +17,8 @@ import PgpLab from "./PgpLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("PgpLab.tsx");
-const LIB = ["lab.ts", "paste.ts", "write.ts", "rfc9980.ts", "packets.ts", "ocb.ts"].map((f) => read(`../lib/pgp/${f}`));
+const LIB = [...["lab.ts", "paste.ts", "write.ts", "rfc9980.ts", "packets.ts", "ocb.ts"].map((f) => read(`../lib/pgp/${f}`)),
+  read("../lib/replay/pgpSteps.ts")];
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PgpLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -84,9 +85,34 @@ describe("what it does not do", () => {
     for (const src of [PAGE, ...LIB]) expect(src).not.toMatch(/vectors\//);
   });
 
-  it("has no figure that moves yet, so it offers no WebM or GIF", () => {
-    expect(PAGE).not.toMatch(/useReplay\(/);
-    expect(PAGE).toMatch(/<ExportToolbar name="pgp" animated=\{false\}/);
+  it("replays its figure, so it offers WebM and GIF, and the figure is its PNG", () => {
+    expect(PAGE).toMatch(/useReplay\(/);
+    expect(PAGE).not.toMatch(/animated=\{false\}/);
+    expect(PAGE).toMatch(/<ExportToolbar name="pgp" pngTargetSelector="#pgp-sequence"/);
+    expect(PAGE).toMatch(/<SequenceSvg id="pgp-sequence"/);
+  });
+});
+
+describe("the figure and the CBOM", () => {
+  it("draws the run whole on the first render: every step shown, none of them failed, and the replay's line at the last", () => {
+    const html = markup();
+    const text = shown();
+    expect(text).toContain("The exchange, step by step");
+    // renderToStaticMarkup writes the apostrophe as &#x27;.
+    expect(html).toMatch(/<svg id="pgp-sequence"[^>]*role="img" aria-label="Alice&#x27;s message to Bob and her detached signature, step by step"/);
+    expect(text).toMatch(/Step 22 of 22: The signature: both halves\. It is valid: both halves pass\./);
+    expect(html.match(/data-step="/g)).toHaveLength(22);
+    expect(text).not.toContain("✕");
+  });
+
+  it("offers the CBOM of the keys, the message and the signatures, with its twelve algorithms", () => {
+    const text = shown();
+    expect(text).toContain("The keys, the message and the signatures as a CBOM (CycloneDX 1.7)");
+    expect(text).toContain("12 algorithms");
+    expect(text).toContain("the OpenPGP exchange as a protocol");
+    expect(text).toContain("Save the keys, the message and the signatures as a CycloneDX CBOM");
+    // No X.509 certificate in it, so the panel does not explain a certificate's fingerprint.
+    expect(text).not.toContain("openssl x509 -fingerprint");
   });
 });
 
@@ -112,6 +138,7 @@ describe("registration", () => {
 describe("on a phone", () => {
   it("lets every table scroll in its own named box", () => {
     const boxes = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
-    expect(boxes).toBe(PAGE.match(/<table/g)!.length);
+    // One box for each table, and one for the figure.
+    expect(boxes).toBe(PAGE.match(/<table/g)!.length + PAGE.match(/<SequenceSvg /g)!.length);
   });
 });

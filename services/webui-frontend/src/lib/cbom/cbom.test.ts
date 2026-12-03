@@ -1,5 +1,5 @@
 /**
- * The CBOMs /pki, /tls and /ca save, held to the CycloneDX 1.7 specification itself, from
+ * The CBOMs /pki, /tls, /ca and /pgp save, held to the CycloneDX 1.7 specification itself, from
  * the pinned submodule submodules/cyclonedx-specification (tag 1.7.2):
  *
  * - its JSON schema, bom-1.7.schema.json with the three schemas it refers to,
@@ -36,6 +36,9 @@ import { ML_KEM_BY_NAME, type MlKemSetName } from "../pki/mlkemKeys";
 import { newWorld, view } from "../pki/mtcScenario";
 import { Pkcs11Token } from "../pki/pkcs11Model";
 import { ModelDriver, tokenCa } from "../pki/pkcs11Script";
+import { PGP_TAMPERS, runPgp } from "../pgp/lab";
+import { makeCompositeKey } from "../pgp/write";
+import { pgpCbom } from "./cbom";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -582,6 +585,72 @@ describe("the CBOM of what /ca made", () => {
   it("is refused for a broken hierarchy", async () => {
     const h = await makeHierarchy(["ML-DSA-65", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("ca broken"), "intermediate-not-ca");
     expect(() => caCbom(h)).toThrow("the hierarchy was broken");
+  });
+});
+
+describe("the CBOM of what /pgp made", () => {
+  const seen: Uint8Array[] = [];
+  const created = Date.UTC(2026, 11, 3, 12) / 1000;
+  const keyRandom = seeded("pgp keys", seen);
+  const keys = { alice: makeCompositeKey(keyRandom, created), bob: makeCompositeKey(keyRandom, created), carol: makeCompositeKey(keyRandom, created) };
+  const run = runPgp(seeded("pgp run", seen), "Testing\n", created, null, keys);
+  const bom = pgpCbom(run, AT, seeded("serial"));
+  const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+  const dep = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!;
+
+  it("passes the CycloneDX 1.7.2 schema and the checks a schema cannot make, and carries no secret of the run", () => {
+    exportBom("pgp", bom);
+    const secrets = [...Object.values(run.sent).filter((v) => v.length !== run.sent.message.length), ...seen,
+      ...[keys.alice, keys.bob, keys.carol].flatMap((k) => [k.primary.secret, k.sub.secret])];
+    expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, secrets)]).toEqual([]);
+  });
+
+  it("names RFC 9980's two composites as combiners of their parts, and each other algorithm by the registry", () => {
+    expect(Object.keys(rows).sort()).toEqual(["AES-256-KW", "AES-256-OCB", "Ed25519", "HKDF-SHA-256", "HMAC-SHA-256", "ML-DSA-65",
+      "ML-DSA-65+Ed25519", "ML-KEM-768", "ML-KEM-768+X25519", "SHA-256", "SHA3-256", "x25519"]);
+    expect(dep("algorithm/ML-DSA-65+Ed25519").dependsOn).toEqual(["algorithm/ML-DSA-65", "algorithm/Ed25519", "algorithm/SHA-256"]);
+    expect(dep("algorithm/ML-KEM-768+X25519").dependsOn).toEqual(["algorithm/ML-KEM-768", "algorithm/x25519", "algorithm/SHA3-256"]);
+    expect(dep("algorithm/HKDF-SHA-256").dependsOn).toEqual(["algorithm/HMAC-SHA-256"]);
+    const ocb = bom.components.find((c) => c["bom-ref"] === "algorithm/AES-256-OCB")!.cryptoProperties!.algorithmProperties!;
+    expect(ocb).toMatchObject({ primitive: "ae", algorithmFamily: "AES", parameterSetIdentifier: "256", mode: "other" });
+  });
+
+  it("gives ML-DSA-65 and ML-KEM-768 category 3, Ed25519 and X25519 0, and says what was done in this tab and by whom", () => {
+    expect([rows["ML-DSA-65"].category, rows["ML-KEM-768"].category, rows["Ed25519"].category, rows["x25519"].category]).toEqual([3, 3, 0, 0]);
+    for (const n of ["ML-DSA-65+Ed25519", "ML-KEM-768+X25519", "SHA3-256", "AES-256-OCB", "AES-256-KW"]) expect(rows[n].category, n).toBeUndefined();
+    expect(rows["ML-DSA-65+Ed25519"].functions).toEqual(["keygen", "sign", "verify"]);
+    expect(rows["ML-KEM-768+X25519"].functions).toEqual(["keygen", "encapsulate", "decapsulate"]);
+    expect(rows["SHA3-256"].functions).toEqual(["digest"]);
+    expect(rows["AES-256-OCB"].functions).toEqual(["encrypt", "decrypt"]);
+    expect(rows["ML-DSA-65+Ed25519"].implementedBy).toEqual(["this page's own code"]);
+    const ciphers = `@noble/ciphers ${__NOBLE_VERSIONS__["@noble/ciphers"]}`;
+    expect(rows["AES-256-OCB"].implementedBy).toEqual(["this page's own code", ciphers]);
+    expect(rows["AES-256-KW"].implementedBy).toEqual([ciphers]);
+    expect(bom.components.filter((c) => c.type === "library").map((l) => l.name)).toEqual(["post-quantum", "curves", "hashes", "ciphers"]);
+  });
+
+  it("gives each of the four keys its key ID and its version 6 fingerprint, and puts them in the OpenPGP protocol", () => {
+    const material = bom.components.filter((c) => c.cryptoProperties?.assetType === "related-crypto-material");
+    expect(material.map((c) => c.name)).toEqual(["ML-DSA-65+Ed25519 public key of Alice's primary key", "ML-KEM-768+X25519 public key of Alice's subkey",
+      "ML-DSA-65+Ed25519 public key of Bob's primary key", "ML-KEM-768+X25519 public key of Bob's subkey"]);
+    const fingerprints = [run.alice.primary, run.alice.sub, run.bob.primary, run.bob.sub].map((h) => h.fingerprint);
+    material.forEach((c, i) => {
+      const m = c.cryptoProperties!.relatedCryptoMaterialProperties!;
+      // RFC 9580 section 5.5.4: a v6 fingerprint is SHA-256 of 0x9B, the four-octet length and the key packet's body.
+      expect(m.fingerprint).toEqual({ alg: "SHA-256", content: hex(fingerprints[i]) });
+      expect(m.id).toBe(hex(fingerprints[i].subarray(0, 8)));
+    });
+    expect(JSON.stringify(bom)).not.toContain(hex(keys.carol.primary.fingerprint));
+    const openpgp = bom.components.find((c) => c["bom-ref"] === "protocol/openpgp")!.cryptoProperties!.protocolProperties!;
+    expect(openpgp.type).toBe("other");
+    expect(openpgp.relatedCryptographicAssets.filter((r) => r.type === "publicKey").map((r) => r.ref))
+      .toEqual(["public-key/alice-primary", "public-key/alice-subkey", "public-key/bob-primary", "public-key/bob-subkey"]);
+    expect(bom.metadata.component.description).toContain("Not in it: Carol's key");
+  });
+
+  it.each(PGP_TAMPERS.map((t) => [t.id] as const))("is refused for a run broken by %s", (tamper) => {
+    expect(() => pgpCbom(runPgp(seeded(`pgp ${tamper}`), "Testing\n", created, tamper, keys), AT, seeded("serial")))
+      .toThrow("the run was broken");
   });
 });
 
