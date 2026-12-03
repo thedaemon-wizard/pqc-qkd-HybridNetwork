@@ -950,6 +950,58 @@ jobs:
           kill "$server" || true
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
 
+      # Botan 3.14.1 (randombit/botan, BSD-2-Clause), a third TLS 1.3 implementation, from its own source at the 3.14.1
+      # commit (submodules/botan): a minimized static build of its TLS 1.3 with the post-quantum hybrids (its module
+      # tls13_pqc), ML-KEM, X25519, P-256 and P-384, and tools/tls/botan_keylog_server.cpp linked to it (row 4.4g.14).
+      - name: Check out Botan at 3.14.1 and build its key log server
+        run: |
+          git submodule update --init --depth 1 submodules/botan
+          test "$(git -C submodules/botan rev-parse HEAD)" = 01af88c039fcfaedc418b1af4d6d3a139674e591
+          (cd submodules/botan && python3 configure.py --minimized-build \
+            --enable-modules=tls13,tls13_pqc,ml_kem,x25519,pcurves_secp256r1,pcurves_secp384r1,system_rng,auto_rng,hex \
+            --build-targets=static --disable-shared-library --without-documentation --with-build-dir="$RUNNER_TEMP/botan-build" \
+            && make -f "$RUNNER_TEMP/botan-build/Makefile" -j"$(nproc)" libs)
+          g++ --version | head -1
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/botan-build/build/include/public" tools/tls/botan_keylog_server.cpp \
+            "$RUNNER_TEMP/botan-build/libbotan-3.a" -pthread -o "$RUNNER_TEMP/botan-keylog-server"
+
+      # Botan as the TLS 1.3 server: the page's TLS code sends it a ClientHello for each hybrid of RFC 10024 and must reach
+      # the handshake traffic secrets Botan writes to its key log. Botan 3.14.1's TLS has no ML-DSA signature scheme
+      # (randombit/botan#4723 is open), so the ClientHello also offers ecdsa_secp256r1_sha256, Botan authenticates with an
+      # ECDSA P-256 certificate it makes for itself, and its flight ends without an error.
+      - name: The page's TLS code and Botan reach the same handshake traffic secrets
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/botan-keylog-server" 4435 "$RUNNER_TEMP/botan-keys.txt" > "$RUNNER_TEMP/botan-server.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/botan-server.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Botan TLS_ALSO_OFFER_ECDSA=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$RUNNER_TEMP/botan-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/botan-keylog-test.txt" 2>&1 || rc=$?
+          kill "$server" || true
+          cat "$RUNNER_TEMP/botan-keylog-test.txt" "$RUNNER_TEMP/botan-server.log"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed"
+          grep -qx "3.14.1, listening" "$RUNNER_TEMP/botan-server.log"
+          if grep -q "connection ended" "$RUNNER_TEMP/botan-server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
+
+      # Offered the ML-DSA schemes only, Botan 3.14.1 sends its ServerHello and logs the handshake secrets before it
+      # looks for a signature scheme, and then ends each connection: "Failed to agree on any signature algorithm". The
+      # secrets still agree, since they need only the two hello messages. If Botan's TLS gains ML-DSA, this step fails
+      # and the ECDSA offer above is no longer needed.
+      - name: Offered ML-DSA only, Botan sends its ServerHello and then finds no signature scheme
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/botan-keylog-server" 4436 "$RUNNER_TEMP/botan-keys-mldsa.txt" > "$RUNNER_TEMP/botan-server-mldsa.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/botan-server-mldsa.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Botan TLS_INTEROP_PORT=4436 TLS_KEYLOG="$RUNNER_TEMP/botan-keys-mldsa.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/botan-mldsa-test.txt" 2>&1 || rc=$?
+          sleep 1
+          kill "$server" || true
+          cat "$RUNNER_TEMP/botan-mldsa-test.txt" "$RUNNER_TEMP/botan-server-mldsa.log"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed"
+          test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
+          echo "Botan sent three ServerHellos and then found no signature scheme, three times"
+
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
       # plants-07, wire-compatible with -08 and -09), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
