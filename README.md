@@ -43,6 +43,7 @@ Reference papers:
 | [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), [`docs/roadmap.md`](docs/roadmap.md) | What is simulated rather than measured, known gaps, and future work |
 | [`docs/phases.md`](docs/phases.md), [`CHANGELOG.md`](CHANGELOG.md) | The phase-by-phase implementation record, and the release history it is summarised into |
 | [`docs/references.md`](docs/references.md) | Every paper, standard and dependency, with identifiers and licences |
+| [`docs/pqcmm-evidence-map.md`](docs/pqcmm-evidence-map.md) | Which checks are the kind of evidence five questions of the PKI Consortium's PQC Maturity Model 1.1.0 name; not an assessment, no level |
 | [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md), [`NOTICE`](NOTICE) | Submodules and packages: licences, pins, and what a redistributor must know |
 | [`VERIFICATION_CHECKLIST.md`](VERIFICATION_CHECKLIST.md) | What must be checked before a release, and how |
 
