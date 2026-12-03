@@ -285,7 +285,8 @@ export default function TlsLab() {
         its order and the agreement of the two ends. Its checks on a peer&apos;s key share pass every case of seven Project
         Wycheproof files: row 4.4g.10. OpenSSL 3.5 and Go&apos;s crypto/tls reach the same handshake secrets for each
         hybrid: rows 4.4g.9 and 4.4g.11. The comparison with the browser&apos;s own ML-KEM runs in Chrome in CI: row
-        4.4g.12.
+        4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets as the pages&apos; in CI:
+        row 4.4g.13.
       </p>
     </div>
   );
