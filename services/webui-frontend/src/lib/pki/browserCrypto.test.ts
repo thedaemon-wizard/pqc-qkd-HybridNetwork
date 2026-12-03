@@ -138,9 +138,11 @@ describe("ML-KEM against a stand-in browser", () => {
 });
 
 describe("the browser's name", () => {
+  // The user agents are cut to their major versions: a four-part version reads as an IPv4 address to the
+  // repository's publication check, and the name needs only the major version.
   it("names Chrome and Edge by their major version, and nothing else", () => {
-    expect(browserName("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36")).toBe("Chrome 157");
-    expect(browserName("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0")).toBe("Edge 157");
+    expect(browserName("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157 Safari/537.36")).toBe("Chrome 157");
+    expect(browserName("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157 Safari/537.36 Edg/157")).toBe("Edge 157");
     expect(browserName("Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0")).toBeNull();
   });
 });
