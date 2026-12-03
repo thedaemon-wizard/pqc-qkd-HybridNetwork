@@ -18,6 +18,10 @@
 //    A composite .NET reports as not supported on this platform is named, not failed: on Linux its CompositeMLDsa has
 //    no composite with Ed25519, Ed448 or a brainpool curve.
 //
+// 4. The three envelopes of may/, which /ca makes with KDFs and key wraps RFC 9936 section 2.1 lets an implementation
+//    support beside the mandatory ones: .NET must open the one with AES key wrap to its content (HKDF-SHA512), and it
+//    does not read AES key wrap with padding (RFC 5649), which its KEMRecipientInfo code does not list, so the two with it
+//    are named as not read rather than failed.
 // 3. For the three good exchanges whose issuing CA is ML-DSA-65 (ML-KEM-512, -768 and -1024), EnvelopedCms seals a short
 //    message to the end entity's ML-KEM certificate /ca issued (-certificate.pem), its recipient named by the subject
 //    key identifier, and writes <label>.der into SEALED_DIR, for src/lib/pki/cmsFromDotnet.test.ts to open with the end
@@ -152,6 +156,34 @@ foreach (string tcId in File.ReadAllLines(Path.Combine(appendix, "samples.tsv"))
     }
 }
 
+// --- 4. the envelopes /ca makes with the optional KDFs and wraps --------------------------------------------------
+int optionalOpen = 0;
+var optionalNotRead = new List<string>();
+string may = Path.Combine(dir, "may");
+foreach (string line in File.ReadAllLines(Path.Combine(may, "cases.tsv")).Where(l => l.Length > 0))
+{
+    string[] f = line.Split('\t');
+    string name = f[0], kdf = f[1], wrap = f[2];
+    bool padded = wrap is "2.16.840.1.101.3.4.1.8" or "2.16.840.1.101.3.4.1.48";
+    using MLKem key = MLKem.ImportPkcs8PrivateKey(File.ReadAllBytes(Path.Combine(may, $"{name}-key.der")));
+    var envelope = new EnvelopedCms();
+    envelope.Decode(File.ReadAllBytes(Path.Combine(may, $"{name}.der")));
+    try
+    {
+        envelope.Decrypt(envelope.RecipientInfos.OfType<KemRecipientInfo>().Single(), key);
+    }
+    catch (CryptographicException e)
+    {
+        Console.WriteLine($"  may/{name}: {e.Message}");
+        if (padded) optionalNotRead.Add($"{name} (HKDF-{kdf}, AES key wrap with padding)");
+        else Fail($"may/{name}", $"does not open: {nameof(CryptographicException)}");
+        continue;
+    }
+    if (padded) Fail($"may/{name}", "opens, though .NET was not expected to read AES key wrap with padding");
+    else if (envelope.ContentInfo.Content.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(may, $"{name}.txt")))) optionalOpen++;
+    else Fail($"may/{name}", "opens to other content");
+}
+
 // --- 3. sealed for the page ---------------------------------------------------------------------------------------
 int sealedCount = 0;
 Directory.CreateDirectory(sealedDir);
@@ -172,6 +204,8 @@ if (problems == 0)
     Console.WriteLine($"{version} verifies RFC 10073 Appendix E's samples with and without the context: {verifiedMlDsa} with MLDsa, "
         + $"{verifiedComposite} composites with CompositeMLDsa; {unsupported.Count} composites not supported on this platform"
         + (unsupported.Count > 0 ? ": " + string.Join(", ", unsupported) : ""));
+    Console.WriteLine($"{version}'s EnvelopedCms opens {optionalOpen} of the envelopes /ca made with an optional KDF and AES key wrap; "
+        + $"{optionalNotRead.Count} with AES key wrap with padding it does not read: {string.Join(", ", optionalNotRead)}");
     Console.WriteLine($"{version}'s EnvelopedCms sealed {sealedCount} messages to /ca's ML-KEM certificates");
 }
 return problems == 0 ? 0 : 1;
