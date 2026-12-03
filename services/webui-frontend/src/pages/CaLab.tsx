@@ -603,7 +603,7 @@ export default function CaLab() {
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. .NET 11 opens them too, and this page opens what
         .NET seals to its ML-KEM certificates with HKDF with SHA-384: row 4.4h.51. Beside RFC 9936&apos;s mandatory HKDF with
         SHA-256 and AES key wrap, it reads HKDF with SHA-384 and SHA-512 and AES key wrap with padding: row 4.4h.52. Go&apos;s crypto/x509 reads its ML-DSA
-        hierarchies: row 4.4h.33. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
+        hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
         breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
