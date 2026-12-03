@@ -108,7 +108,15 @@ ARNIKA_PSK_PLACEHOLDER='replace-me-run-openssl-rand-base64-32'
 # of the same parity now fail authentication as well. Left unset, arnika
 # defaults ARNIKA_ID to the port parsed from LISTEN_ADDRESS -- and both of our
 # nodes listen on :9999. Fail loudly rather than ship that.
-ARNIKA_ID="${ARNIKA_ID:?ARNIKA_ID must be set, and must differ in parity between the two peers}"
+# Since arnika #60 the roles are fixed by configuration, and ARNIKA_ID is no
+# longer read: the node given SERVER_ADDRESS (the peer's host:port) is the
+# PRIMARY and sends every exchange; the node given LISTEN_ADDRESS is the BACKUP
+# and only answers. arnika refuses both or neither, and so does this script.
+if [[ -n "${SERVER_ADDRESS:-}" && -n "${LISTEN_ADDRESS:-}" ]] || [[ -z "${SERVER_ADDRESS:-}" && -z "${LISTEN_ADDRESS:-}" ]]; then
+  echo "[entrypoint] ERROR: set exactly one of SERVER_ADDRESS (this node is the PRIMARY) and LISTEN_ADDRESS (the BACKUP)" >&2
+  exit 1
+fi
+if [[ -n "${SERVER_ADDRESS:-}" ]]; then ARNIKA_ROLE=primary; else ARNIKA_ROLE=backup; fi
 
 # The checks on the two values this node hands to arnika and must agree with
 # its peer on. One function, so that tests/test_entrypoints_validate_their_input.py
@@ -149,7 +157,6 @@ validate_arnika_input() {
 validate_arnika_input
 
 KMS_URL="${KMS_URL:?KMS_URL must be set}"
-SERVER_ADDRESS="${SERVER_ADDRESS:?SERVER_ADDRESS must be set to the peer arnika host:port}"
 MODE="${ARNIKA_MODE:-QkdAndPqcRequired}"
 
 # ---- Start alignment (WireGuard lane only) ------------------
@@ -551,13 +558,12 @@ fi
 
 # ---- 5) arnika (foreground) --------------------------------
 # These env vars map directly to arnika's config (see submodules/arnika/config/config.go)
-export LISTEN_ADDRESS="${LISTEN_ADDRESS:-0.0.0.0:9999}"
-export SERVER_ADDRESS
+if [[ "$ARNIKA_ROLE" == primary ]]; then export SERVER_ADDRESS; unset LISTEN_ADDRESS
+else export LISTEN_ADDRESS; unset SERVER_ADDRESS; fi
 export INTERVAL="$ARNIKA_INTERVAL"
 export MODE
 export PQC_ENABLED
 export KMS_URL
-export ARNIKA_ID
 export ARNIKA_PSK
 export WIREGUARD_INTERFACE="$WG_IFACE"
 export WIREGUARD_PEER_PUBLIC_KEY="$PEER_PUB"
@@ -610,13 +616,12 @@ for entry in ${ARNIKA_EXTRA_PEERS:-}; do
 
   upper_name="$(echo "$name" | tr '[:lower:]' '[:upper:]')"
   echo "[entrypoint] starting arnika for $name (listen :$port peer $hostport SAE=$upper_name)"
-  env LISTEN_ADDRESS="0.0.0.0:$port" \
-      SERVER_ADDRESS="$hostport" \
+  # This node is the PRIMARY of each extra leg: it sends to the neighbour's port.
+  env -u LISTEN_ADDRESS SERVER_ADDRESS="$hostport" \
       KMS_URL="${KMS_URL%/*}/$upper_name" \
       WIREGUARD_PEER_PUBLIC_KEY="$(tr -d '\n' < "$pub_file")" \
-      ARNIKA_ID="$ARNIKA_ID" \
       /usr/local/bin/arnika &
 done
 
-echo "[entrypoint] starting arnika (MODE=$MODE PQC_ENABLED=$PQC_ENABLED INTERVAL=$INTERVAL ID=$ARNIKA_ID KMS=$KMS_URL)"
+echo "[entrypoint] starting arnika (MODE=$MODE PQC_ENABLED=$PQC_ENABLED INTERVAL=$INTERVAL ROLE=$ARNIKA_ROLE KMS=$KMS_URL)"
 exec /usr/local/bin/arnika

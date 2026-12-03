@@ -202,11 +202,9 @@ services:
       # Alice's side both are BOB, which is why one base URL serves both.
       KMS_URL: http://bb84-kme-a:8080/api/v1/keys/BOB
       PEER_SAE_ID: BOB
-      LISTEN_ADDRESS: 0.0.0.0:9999
+      # arnika's roles are fixed by configuration (arnika #60): SERVER_ADDRESS
+      # alone makes alice the PRIMARY, which sends to bob's listening port.
       SERVER_ADDRESS: bob:9999
-      # Must differ from the peer's: arnika XORs this into the per-interval
-      # master election, so equal IDs make both nodes take the same role.
-      ARNIKA_ID: ${ARNIKA_ID_ALICE:-1}
       # Must be IDENTICAL on both peers: keys the AES-256-GCM + HMAC on every
       # arnika packet (key_ID and PQC-HPKE frames) and the role election. At
       # least 32 bytes; the entrypoint also refuses the .env.example placeholder.
@@ -271,9 +269,8 @@ services:
       # See the note on alice: the SAE ID in the path is always the PEER.
       KMS_URL: http://bb84-kme-b:8080/api/v1/keys/ALICE
       PEER_SAE_ID: ALICE
+      # LISTEN_ADDRESS alone makes bob the BACKUP: it listens and answers.
       LISTEN_ADDRESS: 0.0.0.0:9999
-      SERVER_ADDRESS: alice:9999
-      ARNIKA_ID: ${ARNIKA_ID_BOB:-2}
       ARNIKA_PSK: ${ARNIKA_PSK:?ARNIKA_PSK must be set in .env}
       # Rosenpass (keys wg1): binds bob's wg0 address and answers alice.
       RP_LISTEN_PORT: ${RP_LISTEN_PORT:-9997}

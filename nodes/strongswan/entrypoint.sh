@@ -109,8 +109,13 @@ validate_arnika_input
 
 # Also needed before rendering: the control-plane bypass shunt is built from
 # these. They are re-exported for arnika further down.
-LISTEN_ADDRESS="${LISTEN_ADDRESS:?LISTEN_ADDRESS must be set}"
-SERVER_ADDRESS="${SERVER_ADDRESS:?SERVER_ADDRESS must be set}"
+# arnika #60: exactly one of the two, which fixes the key writer's role (the
+# PRIMARY sends to SERVER_ADDRESS, the BACKUP listens on LISTEN_ADDRESS).
+if { [ -n "${SERVER_ADDRESS:-}" ] && [ -n "${LISTEN_ADDRESS:-}" ]; } || { [ -z "${SERVER_ADDRESS:-}" ] && [ -z "${LISTEN_ADDRESS:-}" ]; }; then
+    echo "[entrypoint] FATAL: set exactly one of SERVER_ADDRESS (PRIMARY) and LISTEN_ADDRESS (BACKUP)" >&2
+    exit 1
+fi
+if [ -n "${SERVER_ADDRESS:-}" ]; then ARNIKA_ROLE=primary; ARNIKA_ADDRESS="${SERVER_ADDRESS}"; else ARNIKA_ROLE=backup; ARNIKA_ADDRESS="${LISTEN_ADDRESS}"; fi
 
 # Which peer owns the shared IKE_SA. The two nodes must disagree: one
 # "initiator", one "responder". The same value gates both halves of SA
@@ -184,22 +189,16 @@ BOOTSTRAP_PPK=$(derive_bootstrap_secret "pqcqkd bootstrap ppk")
 # arnika's key_ID channel port, taken from the address arnika is actually told
 # to bind, so the bypass shunt and the daemon can never disagree. See the
 # "Control-plane bypass" comment in swanctl.conf.tmpl for why the shunt exists.
-CONTROL_PORT="${LISTEN_ADDRESS##*:}"
+# The one port of the control channel: the BACKUP listens on it, the PRIMARY
+# sends to it. The bypass shunt is built from it on both nodes.
+CONTROL_PORT="${ARNIKA_ADDRESS##*:}"
 case "${CONTROL_PORT}" in
     ''|*[!0-9]*)
-        echo "[entrypoint] FATAL: cannot read a port from LISTEN_ADDRESS='${LISTEN_ADDRESS:-}'" >&2
+        echo "[entrypoint] FATAL: cannot read a port from '${ARNIKA_ADDRESS:-}'" >&2
         echo "[entrypoint] Expected host:port, e.g. 0.0.0.0:9998." >&2
         exit 1
         ;;
 esac
-# SERVER_ADDRESS is where we send; a mismatch would leave half the channel
-# tunnelled and the deadlock only partly cured.
-if [ "${SERVER_ADDRESS##*:}" != "${CONTROL_PORT}" ]; then
-    echo "[entrypoint] FATAL: LISTEN_ADDRESS port (${CONTROL_PORT}) and" >&2
-    echo "[entrypoint] SERVER_ADDRESS port (${SERVER_ADDRESS##*:}) differ." >&2
-    echo "[entrypoint] The bypass shunt assumes both ends use one port." >&2
-    exit 1
-fi
 
 sed -e "s|__LOCAL_IP__|${LOCAL_IP}|g" \
     -e "s|__PEER_IP__|${PEER_IP}|g" \
@@ -300,7 +299,7 @@ export VICI_BOOTSTRAP_ID="${VICI_BOOTSTRAP_ID:?VICI_BOOTSTRAP_ID must be set}"
 export INTERVAL="${ARNIKA_INTERVAL:?ARNIKA_INTERVAL must be set}"
 export MODE="${ARNIKA_MODE:?ARNIKA_MODE must be set}"
 export KMS_URL="${KMS_URL:?KMS_URL must be set}"
-export LISTEN_ADDRESS SERVER_ADDRESS   # validated above, before rendering
+if [ "${ARNIKA_ROLE}" = primary ]; then export SERVER_ADDRESS; unset LISTEN_ADDRESS; else export LISTEN_ADDRESS; unset SERVER_ADDRESS; fi
 # The PQC half of the PPK; validated at the top (validate_arnika_input).
 export PQC_ENABLED
 
@@ -326,7 +325,6 @@ export LOG_LEVEL=info
 # the PSK must match and the IDs must differ in their lowest bit. The parity
 # also picks each direction's HMAC key (auth.DirectionFor), so same-parity
 # peers now fail authentication outright rather than only mis-electing.
-export ARNIKA_ID="${ARNIKA_ID:?ARNIKA_ID must be set, and must differ in parity between the two peers}"
 export ARNIKA_PSK   # validated above: set, >= MIN_ARNIKA_PSK_BYTES, not the placeholder
 
 # arnika's config parser requires these even for a non-WireGuard key writer.
@@ -335,7 +333,7 @@ export ARNIKA_PSK   # validated above: set, >= MIN_ARNIKA_PSK_BYTES, not the pla
 export WIREGUARD_INTERFACE="${WIREGUARD_INTERFACE:-unused-by-vici-writer}"
 export WIREGUARD_PEER_PUBLIC_KEY="${WIREGUARD_PEER_PUBLIC_KEY:-unused-by-vici-writer}"
 
-echo "[entrypoint] starting arnika VICI key-writer (MODE=${MODE} INTERVAL=${INTERVAL} ID=${ARNIKA_ID})"
+echo "[entrypoint] starting arnika VICI key-writer (MODE=${MODE} INTERVAL=${INTERVAL} ROLE=${ARNIKA_ROLE})"
 
 # Reap charon if arnika exits, so a dead key-writer cannot leave a tunnel
 # running on a stale key.
