@@ -35,6 +35,12 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             media type, a 1.7 BOM with algorithms in it, every reference it
             makes to a bom-ref in it, and no related material but public keys,
             none with a value (4.3.12)
+  crypto    on /pki and /tls, the button that compares the page's ML-DSA or
+            ML-KEM with the browser's own (the Web Cryptography API's
+            post-quantum algorithms, Chrome 155 and later): every check must
+            pass in this Chrome, which then has the algorithms, so a browser
+            without them fails the phase rather than skipping it (4.4f.16,
+            4.4g.12)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -999,7 +1005,44 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
     return 1
 
 
-PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports}
+# The tabs whose page compares its post-quantum code with the browser's own, and that button's label
+# (src/components/BrowserCryptoPanel.tsx, BROWSER_CRYPTO_BUTTON).
+BROWSER_CRYPTO = {"/pki": "Compare with this browser's own ML-DSA", "/tls": "Compare with this browser's own ML-KEM"}
+BROWSER_CRYPTO_S = 90
+
+
+def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("crypto: the page's ML-DSA and ML-KEM against this browser's own")
+    for href, label in BROWSER_CRYPTO.items():
+        if href not in menu:
+            continue
+        try:
+            t.go(href)
+            button = next((c for c in t.call("controls") if c["kind"] == "button" and c["text"] == label), None)
+            if not button:
+                rep.check(f"{href}: against the browser's own", [f"no button {label!r}: the label moved"])
+                continue
+            t.call("press", button["key"])
+            deadline = time.monotonic() + BROWSER_CRYPTO_S
+            result = None
+            while time.monotonic() < deadline:
+                result = t.js("(() => { const e = document.querySelector('[data-browser-crypto]');"
+                              " return e ? [e.getAttribute('data-browser-crypto'), e.textContent] : null; })()")
+                if result:
+                    break
+                time.sleep(0.25)
+            problems = t.problems()
+            if not result:
+                problems.append(f"no result after {BROWSER_CRYPTO_S} s")
+            elif result[0] != "pass":
+                problems.append(f"{result[0]}: {result[1]}")
+            rep.check(f"{href}: against the browser's own", problems, result[1] if result else "")
+        except Hung as e:
+            rep.check(f"{href}: against the browser's own", [f"the page stopped answering ({e})"])
+            t.reopen(href)
+
+
+PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto}
 
 
 def main() -> int:

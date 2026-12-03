@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import Button from "../components/Button";
+import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
@@ -275,13 +276,16 @@ export default function TlsLab() {
       <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
                  why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
 
+      <BrowserCryptoPanel kind="ml-kem" />
+
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The code behind this page reproduces RFC 8448 Section 3 byte for byte, the X25519 secret, every secret of the
         schedule, the four keys and IVs and both Finished messages, and reads and writes its ClientHello and ServerHello
         back unchanged: checklist rows 4.4g.1 to 4.4g.3. RFC 10024 has no test vectors; the hybrid run is held to its sizes,
         its order and the agreement of the two ends. Its checks on a peer&apos;s key share pass every case of seven Project
         Wycheproof files: row 4.4g.10. OpenSSL 3.5 and Go&apos;s crypto/tls reach the same handshake secrets for each
-        hybrid: rows 4.4g.9 and 4.4g.11.
+        hybrid: rows 4.4g.9 and 4.4g.11. The comparison with the browser&apos;s own ML-KEM runs in Chrome in CI: row
+        4.4g.12.
       </p>
     </div>
   );
