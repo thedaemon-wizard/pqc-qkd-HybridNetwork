@@ -4,6 +4,7 @@ import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
 import TokenCaSection from "../components/TokenCaSection";
+import TrustFreshnessPanel from "../components/TrustFreshnessPanel";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -588,6 +589,8 @@ export default function CaLab() {
 
       <MtcSection narrow={narrow} onLog={note} onMade={setMtcMade} />
 
+      <TrustFreshnessPanel narrow={narrow} />
+
       <CbomPanel what="what this page made" file="ca-cbom" bom={cbom}
                  why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />
 
@@ -596,7 +599,9 @@ export default function CaLab() {
         composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
         each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7. The Merkle
         Tree Certificates model is held to its drafts&apos; examples and test vectors, and each way of breaking it to the step
-        that must stop it: rows 4.4h.20 to 4.4h.26. Its ML-KEM keys, certificate keys and encryption pass every case of
+        that must stop it: rows 4.4h.20 to 4.4h.26. The relying-party freshness model below it is held to the properties
+        its tests name (uniform spread over one fetch period, the outage and the offline tail, no wrong verdict under
+        fail-closed past the maximum age, none at all for a landmark): row 4.4h.54. Its ML-KEM keys, certificate keys and encryption pass every case of
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
