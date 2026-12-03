@@ -41,7 +41,7 @@ the backend, not one.
 | `/vpn` | `GET /api/vpn/protocols` (5 s poll, served from a 5 s server-side sample cache), `GET /api/vpn/ppk-rotations?window_s=600` (30 s poll) | Degrades: no lane status and no rotation counts |
 | `/verify` | `POST /api/pqc/agility`, `GET /api/verify/keyrate`, `GET /api/verify/paper-budgets` | Degrades: no server evidence; the browser half of the agility cross-check still runs |
 
-**Nine routes need no backend call besides the optional export copy below.
+**Ten routes need no backend call besides the optional export copy below.
 Three more work without one, on bundled defaults or without their server
 cross-check. Six need the backend for their content.**
 

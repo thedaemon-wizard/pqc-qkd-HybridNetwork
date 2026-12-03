@@ -287,7 +287,7 @@ pqc-qkd-HybridNetwork/
 │   │                                  #   is the allow-list stack-status serves by
 │   ├── stack-status/                  # The only holder of the Docker socket: a fixed GET API
 │   │                                  #   on status-net (standard-library HTTP + Docker SDK)
-│   ├── webui-frontend/                # React/Vite dashboard, 18 routes incl. /e2e,
+│   ├── webui-frontend/                # React/Vite dashboard, 19 routes incl. /e2e,
 │   │                                  #   /paper-flow, the /protocol-lab simulation,
 │   │                                  #   the /qkd-protocols model and the /pki lab
 │   ├── pqc-validator/                 # liboqs; @noble-vs-liboqs ML-KEM interop
