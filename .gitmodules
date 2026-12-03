@@ -120,3 +120,7 @@
 	path = submodules/botan
 	url = https://github.com/randombit/botan.git
 	shallow = true
+[submodule "submodules/go-crypto"]
+	path = submodules/go-crypto
+	url = https://github.com/ProtonMail/go-crypto.git
+	shallow = true

@@ -387,7 +387,8 @@ export default function PgpLab() {
         its ways of breaking it and the reading of pasted armor: rows 4.4i.4 and 4.4i.5. In CI, Bouncy Castle 1.87 reads the keys, the
         message and the signatures this code makes and refuses what it breaks, and the code reads a key, a message and a signature
         Bouncy Castle makes: row 4.4i.6. rPGP 0.21.1, an OpenPGP implementation in Rust, does the same both ways, and its own
-        message to Bob is signed with SHA3-256 and its detached signature is a text signature: row 4.4i.9. The figure replays this
+        message to Bob is signed with SHA3-256 and its detached signature is a text signature: row 4.4i.9. go-crypto 1.5.2, an
+        OpenPGP library in Go whose post-quantum support is marked experimental, does the same: row 4.4i.10. The figure replays this
         run from its own record: row 4.4i.7. The CBOM of the keys, the
         message and the signatures passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row
         4.4i.8.
