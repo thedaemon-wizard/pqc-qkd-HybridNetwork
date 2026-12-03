@@ -225,9 +225,9 @@ it is chosen:
 
 `/pgp`: RFC 9980's composite keys for OpenPGP (ML-KEM-768+X25519 and ML-DSA-65+Ed25519 on RFC 9580's
 version 6 keys), a message made, read step by step and broken in the browser, and a box that reads another
-tool's certificate and signature. Its code reproduces RFC 9980's Appendices A.3 and A.4. What remains: a
-figure that replays the read, as `/tls` and `/ca` do; a CBOM of what the page makes; and another implementation
-reading what the page makes in CI (Bouncy Castle 1.87, which has RFC 9980's algorithms, is the first candidate).
+tool's certificate and signature. Its code reproduces RFC 9980's Appendices A.3 and A.4, and in CI Bouncy Castle
+1.87 reads what the code makes while the code reads what Bouncy Castle makes. What remains: a figure that replays
+the read, as `/tls` and `/ca` do, and a CBOM of what the page makes.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 

@@ -95,9 +95,10 @@ describe("the wording", () => {
     expect(shown()).not.toMatch(/\b(validated|certified|compliant|approved)\b/i);
   });
 
-  it("names its standards, and says no other implementation checks its output in CI yet", () => {
+  it("names its standards, and what another implementation checks of its code in CI", () => {
     for (const s of ["RFC 9980", "RFC 9580"]) expect(PAGE).toContain(s);
-    expect(shown()).toContain("No other OpenPGP implementation checks this page's output in CI yet.");
+    expect(shown()).toContain("In CI, Bouncy Castle 1.87 reads the keys, the message and the signatures this code makes and refuses what "
+      + "it breaks, and the code reads a key, a message and a signature Bouncy Castle makes: row 4.4i.6.");
   });
 });
 

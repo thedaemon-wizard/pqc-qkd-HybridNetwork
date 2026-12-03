@@ -159,9 +159,9 @@ Permissive:
                                          © 2025-present individual contributors
                                            (see upstream git history)
   * bc-java          — MIT               © The Legion of the Bouncy Castle Inc.
-      Built only by the CI job enterprise-pki (its provider, utility and PKIX jars),
-      whose checker verifies with it what /ca makes and the samples of RFC 10073;
-      nothing of it is built into an image or the page.
+      Built only by the CI job enterprise-pki (its provider, utility, PKIX and
+      OpenPGP jars), whose checkers verify with it what /ca and /pgp make and the
+      samples of RFC 10073; nothing of it is built into an image or the page.
   * cfssl            — BSD-2-Clause      © 2014 CloudFlare Inc.
       Built only by the CI job enterprise-pki (cfssl and cfssljson), with its Go
       modules, to make an ML-DSA hierarchy and CRLs for /ca's checks; nothing of

@@ -54,6 +54,11 @@ export interface PastedCertificate {
   /** The primary key's public material, when it is one this lab verifies with. */
   primaryMaterial?: Uint8Array;
   primaryFingerprint?: string;
+  /**
+   * Every version 6 key of algorithm 30 or 31, the primary key and any signing subkey, by fingerprint: a signature is
+   * checked with the one its issuer names. Many implementations sign with a subkey and certify with the primary.
+   */
+  signingKeys: { fingerprint: string; role: "primary" | "subkey"; material: Uint8Array }[];
 }
 
 export interface PastedSignatureCheck {
@@ -63,8 +68,8 @@ export interface PastedSignatureCheck {
   signatureType?: string;
   /** The issuer fingerprint subpacket, hex, if the signature carries one. */
   issuer?: string;
-  /** Whether the issuer is the certificate's primary key. */
-  issuerIsPrimary?: boolean;
+  /** Which key of the certificate the issuer is, if the signature names one. */
+  issuerKey?: "primary" | "subkey" | "not in the certificate";
   result?: CompositeVerification;
   refused?: string;
 }
@@ -118,9 +123,10 @@ const verifies = (algorithm: number) => algorithm in SIGNATURE_ALGORITHMS;
 /** A pasted certificate: its packets, keys and fingerprints, and its self-signatures checked where the lab can. */
 export function readPastedCertificate(text: string): PastedCertificate {
   const a = readArmor(text);
-  if ("refused" in a) return { packets: [], keys: [], selfSignatures: [], refused: a.refused };
+  if ("refused" in a) return { packets: [], keys: [], selfSignatures: [], signingKeys: [], refused: a.refused };
   const packets = listPackets(a.packets);
   const keys: PastedKey[] = [];
+  const signingKeys: PastedCertificate["signingKeys"] = [];
   const selfSignatures: SelfSignature[] = [];
   let primaryBody: Uint8Array | undefined;
   let primaryMaterial: Uint8Array | undefined;
@@ -139,6 +145,7 @@ export function readPastedCertificate(text: string): PastedCertificate {
       const k = readV6Key(p.body);
       const fingerprint = hex(fingerprintV6(k.publicBody));
       keys.push({ role, version: 6, algorithm: k.algorithm, algorithmName: ALGORITHM_NAMES[k.algorithm] ?? `algorithm ${k.algorithm}`, fingerprint });
+      if (verifies(k.algorithm)) signingKeys.push({ fingerprint, role, material: k.material });
       if (role === "primary") {
         primaryBody = k.publicBody;
         primaryMaterial = k.material;
@@ -165,14 +172,18 @@ export function readPastedCertificate(text: string): PastedCertificate {
       }
     }
   }
-  if (!keys.some((k) => k.role === "primary")) return { packets, keys, selfSignatures, refused: "No public key packet: this is not a certificate." };
-  return { packets, keys, selfSignatures, ...(primaryMaterial && verifies(primaryAlgorithm) ? { primaryMaterial, primaryFingerprint } : { primaryFingerprint }) };
+  if (!keys.some((k) => k.role === "primary")) {
+    return { packets, keys, selfSignatures, signingKeys, refused: "No public key packet: this is not a certificate." };
+  }
+  return { packets, keys, selfSignatures, signingKeys,
+    ...(primaryMaterial && verifies(primaryAlgorithm) ? { primaryMaterial, primaryFingerprint } : { primaryFingerprint }) };
 }
 
 /**
- * A pasted signature checked with a pasted certificate's primary key: a detached signature (armor of one Signature
- * packet) over `text`, or a one-pass signed message over its literal data. An encrypted message is refused: the
- * page holds no key to decrypt with.
+ * A pasted signature checked with the key of the pasted certificate its issuer names (the primary key, or a signing
+ * subkey; the primary key if it names none): a detached signature (armor of one Signature packet) over `text`, or a
+ * one-pass signed message over its literal data. An encrypted message is refused: the page holds no key to decrypt
+ * with. A signature whose issuer is not a key of the certificate is not checked.
  */
 export function verifyPastedSignature(certificate: PastedCertificate, signatureText: string, text: string): PastedSignatureCheck {
   const a = readArmor(signatureText);
@@ -195,16 +206,25 @@ export function verifyPastedSignature(certificate: PastedCertificate, signatureT
   const signatureType = `0x${sig.type.toString(16).padStart(2, "0").toUpperCase()}`;
   const issuerSub = hashedSubpackets(sig).find((s) => s.type === 33);
   const issuer = issuerSub && issuerSub.data[0] === 6 ? hex(issuerSub.data.subarray(1)) : undefined;
-  const base = { packets, kind, signatureType, ...(issuer ? { issuer, issuerIsPrimary: issuer === certificate.primaryFingerprint } : {}) } as const;
+  const named = issuer ? certificate.keys.find((k) => k.fingerprint === issuer) : undefined;
+  const issuerKey: PastedSignatureCheck["issuerKey"] = issuer
+    ? (named ? (named.role === "primary" ? "primary" : "subkey") : "not in the certificate") : undefined;
+  const base = { packets, kind, signatureType, ...(issuer ? { issuer, issuerKey } : {}) } as const;
   if (!verifies(sig.algorithm)) {
     return { ...base, refused: `Algorithm ${sig.algorithm} (${ALGORITHM_NAMES[sig.algorithm] ?? "unknown"}): this lab verifies RFC 9980's 30 and 31 only.` };
   }
-  if (!certificate.primaryMaterial) {
-    return { ...base, refused: certificate.refused ?? "The certificate has no version 6 primary key of algorithm 30 or 31 to check with." };
+  if (issuerKey === "not in the certificate") {
+    return { ...base, refused: `The issuer it names (${issuer!.slice(0, 16)}…) is not a key of this certificate: paste the signer's certificate.` };
+  }
+  const signer = issuer ? certificate.signingKeys.find((k) => k.fingerprint === issuer) : certificate.signingKeys.find((k) => k.role === "primary");
+  if (!signer) {
+    return { ...base, refused: certificate.refused ?? (issuer
+      ? "The key the issuer names is not a version 6 key of algorithm 30 or 31 to check with."
+      : "The certificate has no version 6 primary key of algorithm 30 or 31 to check with.") };
   }
   if (sig.type !== 0x00 && sig.type !== 0x01) {
     return { ...base, refused: `Signature type ${signatureType}: this lab checks signatures over a document (0x00 binary, 0x01 text) only.` };
   }
   const data = literal ? readLiteral(literal.body).data : new TextEncoder().encode(text);
-  return { ...base, result: verifyComposite(sig, certificate.primaryMaterial, data) };
+  return { ...base, result: verifyComposite(sig, signer.material, data) };
 }

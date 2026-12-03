@@ -463,8 +463,8 @@ jobs:
       - name: Build Bouncy Castle's provider, utility and PKIX jars
         working-directory: submodules/bc-java
         run: |
-          ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar -x test
-          ls -l prov/build/libs/bcprov-jdk18on-1.87.jar util/build/libs/bcutil-jdk18on-1.87.jar pkix/build/libs/bcpkix-jdk18on-1.87.jar
+          ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar :pg:jar -x test
+          ls -l prov/build/libs/bcprov-jdk18on-1.87.jar util/build/libs/bcutil-jdk18on-1.87.jar pkix/build/libs/bcpkix-jdk18on-1.87.jar pg/build/libs/bcpg-jdk18on-1.87.jar
 
       - name: The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out
         working-directory: services/webui-frontend
@@ -622,6 +622,44 @@ jobs:
           NO_COLOR=1 BC_CMP_DIR="$RUNNER_TEMP/bc-cmp" npx vitest run src/lib/pki/cmpFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-test.txt" 2>&1 || { cat "$RUNNER_TEMP/bc-cmp-test.txt"; exit 1; }
           cat "$RUNNER_TEMP/bc-cmp-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-test.txt" | grep -qE "Tests +28 passed"
+
+      # The OpenPGP lab (row 4.4i.6): Alice's, Bob's and Carol's RFC 9980 keys, Alice's message to Bob and
+      # her detached signature, and seven files broken as /pgp breaks them, written out; Bouncy Castle 1.87's
+      # OpenPGP (bcpg) reads them with its Bc and JCA operators, and makes a key, a message to Bob and a
+      # detached signature of its own, which the lab's code then reads.
+      - name: The OpenPGP lab's keys, message and signatures, written out
+        working-directory: services/webui-frontend
+        run: PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpExport.test.ts
+
+      - name: Bouncy Castle reads what the OpenPGP lab makes, and makes its own for the lab
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pg/build/libs/bcpg-jdk18on-1.87.jar"
+          java -cp "$CP" tools/enterprise-pki/PgpAgrees.java "$RUNNER_TEMP/pgp-export/pgp" "$RUNNER_TEMP/bc-pgp" > "$RUNNER_TEMP/pgp.txt" || { cat "$RUNNER_TEMP/pgp.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pgp.txt"
+          grep -qx "71 checks, 0 failed" "$RUNNER_TEMP/pgp.txt"
+
+      # The checker is worth its green only if it can go red: told a session key other than the one the
+      # page used, it must fail exactly the two session key checks.
+      - name: The OpenPGP checker fails on a session key the page did not use
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pg/build/libs/bcpg-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pgp-export" "$RUNNER_TEMP/pgp-wrong" && sed -i -E 's/("session_key": ")[0-9a-f]+/\10000000000000000000000000000000000000000000000000000000000000000/' "$RUNNER_TEMP/pgp-wrong/pgp/expect.json"
+          if java -cp "$CP" tools/enterprise-pki/PgpAgrees.java "$RUNNER_TEMP/pgp-wrong/pgp" "$RUNNER_TEMP/bc-pgp-wrong" > "$RUNNER_TEMP/pgp-wrong.txt"; then
+            echo "the checker accepted a session key the page did not use"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/pgp-wrong.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/pgp-wrong.txt")" = 2
+          test "$(grep -c '^FAIL the session key Bob unwraps is the one the page used' "$RUNNER_TEMP/pgp-wrong.txt")" = 2
+          echo "the two session key checks fail, and nothing else"
+
+      - name: The OpenPGP lab reads what Bouncy Castle makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 BC_PGP_DIR="$RUNNER_TEMP/bc-pgp" PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpFromBouncyCastle.test.ts > "$RUNNER_TEMP/pgp-from-bc.txt" 2>&1 || { cat "$RUNNER_TEMP/pgp-from-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pgp-from-bc.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
       # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
       # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from

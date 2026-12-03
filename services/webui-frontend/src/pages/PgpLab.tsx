@@ -334,7 +334,8 @@ export default function PgpLab() {
                 <b>The signature</b>{pasted.sig.kind ? ` (${pasted.sig.kind}${pasted.sig.signatureType ? `, type ${pasted.sig.signatureType}` : ""})` : ""}:
                 {" "}{pasted.sig.refused ?? (pasted.sig.result ? <>{result(pasted.sig.result.valid)} (the EdDSA half
                   {" "}{pasted.sig.result.eddsa ? "passes" : "fails"}, the ML-DSA half {pasted.sig.result.mldsa ? "passes" : "fails"})</> : "")}
-                {pasted.sig.issuer && <> The issuer it names is {pasted.sig.issuerIsPrimary ? "the certificate's primary key" : "another key"}.</>}
+                {pasted.sig.issuerKey && <> The issuer it names is {pasted.sig.issuerKey === "primary" ? "the certificate's primary key"
+                  : pasted.sig.issuerKey === "subkey" ? "a subkey of the certificate" : "not a key of the certificate"}.</>}
               </div>
             )}
           </div>
@@ -345,8 +346,9 @@ export default function PgpLab() {
         The code behind this page reproduces RFC 9980&apos;s Appendices A.3 and A.4 with no OpenPGP library (the fingerprints, both key
         shares, the KEK, the session key, the decrypted message and both halves of each signature): checklist row 4.4i.2. Its AES-OCB
         matches RFC 9580 Appendix A.10 and OpenSSL: row 4.4i.1. It reads back everything it writes: row 4.4i.3. This page&apos;s run,
-        its ways of breaking it and the reading of pasted armor: row 4.4i.4. No other OpenPGP implementation checks this page&apos;s output
-        in CI yet.
+        its ways of breaking it and the reading of pasted armor: rows 4.4i.4 and 4.4i.5. In CI, Bouncy Castle 1.87 reads the keys, the
+        message and the signatures this code makes and refuses what it breaks, and the code reads a key, a message and a signature
+        Bouncy Castle makes: row 4.4i.6.
       </p>
     </div>
   );
