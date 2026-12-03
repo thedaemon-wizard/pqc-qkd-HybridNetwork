@@ -11,8 +11,9 @@
  * pinned in DIFFERENCES and KEM_DIFFERENCES. After C_Logout it keeps the private key's old handle invalid, even once the
  * user has logged in again, as section 5.6.10 asks (Kryoptic signs with it); but it names that with
  * CKR_OBJECT_HANDLE_INVALID, where C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID. And it
- * answers a ciphertext one byte short with CKR_GENERAL_ERROR, where the model, and Kryoptic, give
- * CKR_WRAPPED_KEY_LEN_RANGE. Its signatures verify outside it, its keys report what the model's do, and /ca's
+ * answers a ciphertext one byte short with CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where
+ * the model, and Kryoptic, give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names, though
+ * section 5.1's definition of it still says only C_UnwrapKey returns it. Its signatures verify outside it, its keys report what the model's do, and /ca's
  * hierarchy and CMP exchange pass every check with its keys inside it.
  *
  * Runs only with LAB_PKCS11_MODULE (libsofthsm2.so) and LAB_PKCS11_HEADER (a PKCS#11 3.2 pkcs11.h in the OASIS form;
