@@ -548,6 +548,57 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/lamps-expected.txt"
           diff "$RUNNER_TEMP/lamps-expected.txt" "$RUNNER_TEMP/lamps-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
+      # pyca/cryptography 50.0.2, the wheel the LAMPS step above installs with its hash (lamps-requirements.txt),
+      # checks /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways: every request, the path
+      # by pyca's X.509 verifier (its Web PKI CA policy; the end entity's extensions as they are, as it has no
+      # subjectAltName) and, as pyca's verifier does not check revocation, the end entity's from the issuing CA's
+      # CRL with pyca's CRL API (row 4.4h.49). It must run before the Merkle Tree step clears enterprise-pki/.
+      # pyca has no composite ML-DSA: the twenty hierarchies with a composite stay with the two checkers above.
+      - name: pyca/cryptography agrees with /ca's ML-DSA hierarchies
+        run: |
+          "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/pyca_x509_agrees.py "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/pyca.txt" || { cat "$RUNNER_TEMP/pyca.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyca.txt"
+          grep -qx "pyca/cryptography 50.0.2 agrees with /ca on 11 ML-DSA hierarchies: 32 requests verify, 8 broken ones are refused for the reason /ca names, 7 CRLs read; 20 with composites are left to Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/pyca.txt"
+
+      # The pyca checker is worth its green only if it can go red: one byte changed in the good end entity's
+      # signature, and the hierarchy whose CRL number does not increase labelled stale, must give exactly those two
+      # disagreements.
+      - name: The pyca checker refuses a changed signature byte and a mislabelled CRL
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/pyca-broken"
+          python3 -I - "$RUNNER_TEMP/pyca-broken" <<'PY'
+          import base64, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          p = d / "hierarchies" / "ml-dsa-good-3-end-entity.pem"
+          lines = p.read_text().splitlines()
+          der = bytearray(base64.b64decode("".join(lines[1:-1])))
+          der[-1] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          p.write_text("\n".join([lines[0], *[b64[i:i + 64] for i in range(0, len(b64), 64)], lines[-1]]) + "\n")
+          t = d / "cases.tsv"
+          t.write_text(t.read_text().replace("ml-dsa-crl-number\tcrl-number\t", "ml-dsa-crl-number\tstale-crl\t", 1))
+          PY
+          if "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/pyca_x509_agrees.py "$RUNNER_TEMP/pyca-broken" > "$RUNNER_TEMP/pyca-broken.txt"; then
+            echo "the checker accepted a copy with a changed signature and a mislabelled CRL"; exit 1
+          fi
+          cat "$RUNNER_TEMP/pyca-broken.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-good: the path is refused: validation failed: candidates exhausted: signature does not match" \
+            "FAIL ml-dsa-crl-number: expected the CRL to refuse for \"the CRL's nextUpdate has passed\" alone, got []" > "$RUNNER_TEMP/pyca-expected.txt"
+          diff "$RUNNER_TEMP/pyca-expected.txt" "$RUNNER_TEMP/pyca-broken.txt" && echo "the changed byte and the mislabelled CRL are refused, and nothing else"
+
+      # The other direction: pyca/cryptography makes an ML-DSA hierarchy of /ca's shape, its three requests and two
+      # CRLs of its issuing CA (tools/enterprise-pki/pyca_hierarchy.py), and /ca's checks read them with the set
+      # made on 2026-12-03 that fixtures/pyca-50.0.2/ keeps (row 4.4h.49).
+      - name: The pages' checks read what pyca/cryptography makes
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/lamps-venv/bin/python" -I ../../tools/enterprise-pki/pyca_hierarchy.py "$RUNNER_TEMP/pyca"
+          NO_COLOR=1 PYCA_DIR="$RUNNER_TEMP/pyca" npx vitest run src/lib/pki/pycaInterop.test.ts > "$RUNNER_TEMP/pyca-test.txt" 2>&1 || { cat "$RUNNER_TEMP/pyca-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyca-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pyca-test.txt" | grep -qE "Tests +10 passed"
+
       # 19 CMP exchanges of an ML-KEM certificate as /ca runs them, written out by the step above:
       # ML-KEM-512, -768 and -1024 with four issuing CAs (ML-DSA-65, and composites whose pre-hash is
       # SHA-512, SHA-256 and SHAKE256), and ML-DSA alone broken in each of /ca's seven ways. Bouncy Castle
