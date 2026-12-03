@@ -104,3 +104,7 @@
 	path = submodules/kryoptic
 	url = https://github.com/latchset/kryoptic.git
 	shallow = true
+[submodule "submodules/mlkem-native"]
+	path = submodules/mlkem-native
+	url = https://github.com/pq-code-package/mlkem-native.git
+	shallow = true
