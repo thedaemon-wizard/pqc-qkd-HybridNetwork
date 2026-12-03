@@ -400,7 +400,8 @@ export default function PkiLab() {
         composites, each half on its own: checklist rows 4.4f.1 to 4.4f.5 and 4.4f.9. Every ML-DSA verification, the
         private keys in both forms and the traditional half of each composite also pass every case of Project
         Wycheproof&apos;s files for them: rows 4.4f.13 to 4.4f.15. The comparison with the browser&apos;s own ML-DSA
-        runs in Chrome in CI: row 4.4f.16.
+        runs in Chrome in CI: row 4.4f.16. mldsa-native, an ML-DSA written in C, gives the same keys and signatures as the
+        pages&apos; in CI: row 4.4f.17.
       </p>
     </div>
   );

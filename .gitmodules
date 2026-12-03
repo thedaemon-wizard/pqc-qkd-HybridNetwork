@@ -108,3 +108,7 @@
 	path = submodules/mlkem-native
 	url = https://github.com/pq-code-package/mlkem-native.git
 	shallow = true
+[submodule "submodules/mldsa-native"]
+	path = submodules/mldsa-native
+	url = https://github.com/pq-code-package/mldsa-native.git
+	shallow = true
