@@ -1039,6 +1039,22 @@ jobs:
           cat "$RUNNER_TEMP/large.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/large.txt" | grep -qE "Tests +42 passed"
 
+      # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
+      # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
+      # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
+      # in the job, so that no earlier step runs on Node 24.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: /ca's ACME JOSE and panva/jose agree on ML-DSA (RFC 9964)
+        working-directory: services/webui-frontend
+        run: |
+          node --version
+          NO_COLOR=1 PANVA_JOSE=1 npx vitest run src/lib/pki/joseFromPanva.test.ts > "$RUNNER_TEMP/jose.txt" 2>&1 || { cat "$RUNNER_TEMP/jose.txt"; exit 1; }
+          cat "$RUNNER_TEMP/jose.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +17 passed"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04
