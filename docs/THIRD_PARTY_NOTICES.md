@@ -338,6 +338,10 @@ OpenSSL 4.1.1 ([openssl/openssl](https://github.com/openssl/openssl), Apache-2.0
 
 x509-limbo's `limbo.json` ([C2SP/x509-limbo](https://github.com/C2SP/x509-limbo), Apache-2.0, the repository's `LICENSE`), its path-validation testcases as one 41.8 MB file, is fetched only by the CI job `frontend`, from the commit `b12423782a88abead01141fa6582254e3eb49e74` (2026-11-17, the head of its `main` on 2026-12-02), and checked against the SHA-256 `src/lib/pki/limbo.test.ts` names before the test reads it (row 4.4h.30). Nothing of it is copied into this repository, built into an image or the bundle.
 
+## A model copied unchanged
+
+`docs/pqcmm/pqcmm-model-1.1.0.yaml` is the PKI Consortium's PQC Maturity Model, version 1.1.0 ([pkic/pqcmm](https://github.com/pkic/pqcmm), release `v1.1.0`, 2026-11-30), copied unchanged: SHA-256 `c1fa85dd27b50a4a069da67bdfac2681a296d62c315f4aca62de6282284ed8c9`, as the release's `SHA256SUMS` gives it. MIT, "Copyright (c) 2022 PKI Consortium", its licence text in `docs/pqcmm/LICENSE`. [`pqcmm-evidence-map.md`](pqcmm-evidence-map.md) cites five of its questions, and `tests/test_pqcmm_evidence_map.py` holds the copy to that hash.
+
 ## Published data restated in the WebUI (facts only)
 
 `/qkd-protocols` restates results from the papers it cites, each beside its reference,
