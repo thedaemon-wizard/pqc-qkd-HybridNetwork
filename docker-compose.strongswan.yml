@@ -125,10 +125,8 @@ services:
       # enc_keys names the slave SAE, dec_keys the master. From Alice both are
       # BOB, which is why a single base URL serves both directions.
       KMS_URL: http://bb84-kme-a:8080/api/v1/keys/BOB
-      LISTEN_ADDRESS: 0.0.0.0:9998
+      # arnika #60: SERVER_ADDRESS alone makes alice-ipsec's key writer the PRIMARY.
       SERVER_ADDRESS: bob-ipsec:9998
-      # Must differ from the peer's -- arnika XORs it into the master election.
-      ARNIKA_ID: ${ARNIKA_ID_ALICE_IPSEC:-11}
       VICI_CREDENTIAL_PREFIX: qkd-bob
       # The two peers share one IKE_SA, so exactly one of them initiates it and
       # exactly one reauthenticates it after a key rotation. This single value
@@ -181,9 +179,8 @@ services:
       LOCAL_ID: bob@pqcqkd.local
       PEER_ID: alice@pqcqkd.local
       KMS_URL: http://bb84-kme-b:8080/api/v1/keys/ALICE
+      # LISTEN_ADDRESS alone makes bob-ipsec's key writer the BACKUP.
       LISTEN_ADDRESS: 0.0.0.0:9998
-      SERVER_ADDRESS: alice-ipsec:9998
-      ARNIKA_ID: ${ARNIKA_ID_BOB_IPSEC:-12}
       # See alice-ipsec. Must be the opposite role.
       VICI_IKE_ROLE: responder
       VICI_CREDENTIAL_PREFIX: qkd-alice
