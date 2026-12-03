@@ -116,3 +116,7 @@
 	path = submodules/rpgp
 	url = https://github.com/rpgp/rpgp.git
 	shallow = true
+[submodule "submodules/botan"]
+	path = submodules/botan
+	url = https://github.com/randombit/botan.git
+	shallow = true
