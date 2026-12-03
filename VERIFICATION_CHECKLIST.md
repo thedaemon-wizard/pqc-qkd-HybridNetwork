@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-417 rows, of which **243 are machine-checked and 174 are not**. Worth knowing
+418 rows, of which **244 are machine-checked and 174 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -31,7 +31,7 @@ before planning a release, because the manual share is not evenly spread:
 | 4 | Browser, every page | **299** | 166 | **133** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
-| 7 | Documentation | 26 | **20** | 6 |
+| 7 | Documentation | 27 | **21** | 6 |
 
 Section 4 is most of the checklist and still mostly manual. That is partly
 irreducible -- layout, legibility and whether a control does what its label
@@ -726,3 +726,4 @@ first OCB, the AEAD mode RFC 9580 makes mandatory, which the page's AES library 
 | 7.24 | **An exponent survives extraction from a PDF** | `.venv/bin/python -m pytest tests/test_d61_rekey_limit_keeps_its_exponent.py` -> passes. QCI-CAT deliverable D6.1 says WireGuard rekeys "after 120 seconds or after $`2^{60}`$ messages"; the exponent is a superscript, and plain-text extraction flattens it into the adjacent digit, `260`, which was quoted in two places as the message count and attributed to D6.1 -- understating the limit by about eighteen orders of magnitude while naming a primary source. Check any figure copied out of a PDF against the rendered page, not the extracted text. |
 | 7.25 | **A CI step reports pytest's own status, and the live-stack steps fail on a skip** | `.venv/bin/python -m pytest tests/test_ci_steps_keep_the_status_of_pytest.py` -> passes. The physics step of the `live-stack` job piped pytest into `tee` inside `sh -c` and then grepped for skips; a pipeline's status is its last command's, so a failing assertion there passed the step whenever nothing skipped (reproduced locally on 2026-11-10: `false \| tee` followed by an `if` exits 0). The contract step had no pipe but no skip check, so KMEs that never answered would have turned its sixteen tests into skips and the step green. Both now write pytest's output to a file, keep its status, fail on a skip and exit with that status. The test keeps a piped pytest out of every workflow (unless the step sets `pipefail`) and pins the contract step's skip check. |
 | 7.26 | **Every sentence that names the arnika pin names the current one** | `.venv/bin/python -m pytest tests/test_the_pin_is_named_as_it_is.py` -> passes. The re-pin of 2026-11-21 (`f4cf9ba` -> `0bb8401`) left three comments calling `f4cf9ba` the pin, "the head of the open, unmerged upstream PR #51", after #51 had merged: the headers of `docker-compose.yml` and `docker-compose.strongswan.yml` and section 7 of `docs/threat-model.md`. They were found by reading on 2026-11-25; nothing had failed. The test reads the present-tense forms the repository states the pin in ("pinned to", "the (arnika) pin is", "the (arnika) pin,", "at the pin," followed by a commit) in every tracked text file except `CHANGELOG.md` and `docs/measurements/`, and fails when one names a former pin or #51's merge commit, or, on a line about arnika (a table row by its first cell), any commit other than the pin in the index. Before the fix it failed on exactly the two compose headers; the threat model's wording was outside the forms and now uses one. When the pin moves again, the old one goes into the test's `PREVIOUS`. |
+| 7.27 | **The PQCMM evidence map cites only questions of the pinned model and rows of this checklist, and claims no level** | `.venv/bin/python -m pytest tests/test_pqcmm_evidence_map.py` -> 5 passed. `docs/pqcmm/pqcmm-model-1.1.0.yaml` hashes to the SHA-256 the release v1.1.0 of pkic/pqcmm gives in its `SHA256SUMS`, which `docs/pqcmm-evidence-map.md` names, and says it is version 1.1.0; the map names questions 1.5.1, 1.5.2, 2.3.1, 2.3.2 and 2.3.3, each among the model's 98; every row of this checklist it cites exists; it says it is not an assessment under PQCMM, states no level and has not been reviewed by the PKI Consortium, and uses neither "Level" with a number nor "certified", "compliant" or "validated"; the model keeps its MIT licence in `docs/pqcmm/LICENSE`. |

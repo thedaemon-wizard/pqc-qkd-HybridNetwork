@@ -13,6 +13,14 @@ Non-software content
       obtained from arXiv, without modification. It is not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * docs/pqcmm/pqcmm-model-1.1.0.yaml
+      The PKI Consortium's PQC Maturity Model, version 1.1.0, copied unchanged
+      from the release v1.1.0 of https://github.com/pkic/pqcmm (SHA-256
+      c1fa85dd27b50a4a069da67bdfac2681a296d62c315f4aca62de6282284ed8c9).
+      Copyright (c) 2022 PKI Consortium. Licensed under the MIT License, whose
+      text is docs/pqcmm/LICENSE. docs/pqcmm-evidence-map.md cites its
+      questions; it is not covered by the Apache-2.0 grant in LICENSE.
+
 Code Components copied from IETF RFCs and Internet-Drafts
 ---------------------------------------------------------
 
