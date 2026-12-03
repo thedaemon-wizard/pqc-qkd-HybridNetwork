@@ -74,7 +74,7 @@ describe("the lab's own certificate and messages, pasted", () => {
   it("names the issuer of a detached signature, and checks it", () => {
     const sig = armor("SIGNATURE", detachedSignature(alice, "Hello\n", seeded("detached"), CREATED));
     const r = verifyPastedSignature(cert, sig, "Hello\n");
-    expect(r).toMatchObject({ kind: "detached", signatureType: "0x01", issuer: hex(alice.primary.fingerprint), issuerIsPrimary: true,
+    expect(r).toMatchObject({ kind: "detached", signatureType: "0x01", issuer: hex(alice.primary.fingerprint), issuerKey: "primary",
       result: { valid: true } });
   });
 
@@ -87,10 +87,12 @@ describe("the lab's own certificate and messages, pasted", () => {
     expect(r).toMatchObject({ kind: "one-pass signed", result: { valid: true } });
   });
 
-  it("finds a signature by another key not by the certificate's key, and invalid", () => {
+  it("does not check a signature whose issuer is not a key of the certificate, and says so", () => {
     const other = makeCompositeKey(seeded("other"), CREATED);
     const r = verifyPastedSignature(cert, armor("SIGNATURE", detachedSignature(other, "Hello\n", seeded("other sig"), CREATED)), "Hello\n");
-    expect(r).toMatchObject({ issuerIsPrimary: false, result: { valid: false } });
+    expect(r).toMatchObject({ issuer: hex(other.primary.fingerprint), issuerKey: "not in the certificate" });
+    expect(r.refused).toMatch(/is not a key of this certificate/);
+    expect(r.result).toBeUndefined();
   });
 });
 
@@ -102,7 +104,8 @@ describe("what it says it does not read", () => {
     expect(cert.primaryMaterial).toBeUndefined();
     const alice = makeCompositeKey(seeded("v4"), CREATED);
     const r = verifyPastedSignature(cert, armor("SIGNATURE", detachedSignature(alice, "x", seeded("v4 sig"), CREATED)), "x");
-    expect(r.refused).toMatch(/no version 6 primary key of algorithm 30 or 31/);
+    // The signature names its issuer, a version 6 key that is not in this certificate.
+    expect(r.refused).toMatch(/is not a key of this certificate/);
   });
 
   it("text that is not armor, and armor that is not OpenPGP packets", () => {
