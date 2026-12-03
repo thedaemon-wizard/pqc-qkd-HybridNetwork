@@ -285,7 +285,9 @@ export default function TlsLab() {
         its order and the agreement of the two ends. Its checks on a peer&apos;s key share pass every case of seven Project
         Wycheproof files: row 4.4g.10. OpenSSL 3.5, Go&apos;s crypto/tls and Botan 3.14.1 reach the same handshake secrets
         for each hybrid: rows 4.4g.9, 4.4g.11 and 4.4g.14 (Botan&apos;s TLS does not sign with ML-DSA, so its certificate is
-        ECDSA; the handshake secrets do not depend on it). The comparison with the browser&apos;s own ML-KEM runs in Chrome in CI: row
+        ECDSA; the handshake secrets do not depend on it). With Erlang/OTP 29 the code goes further: it completes the
+        handshake, verifying Erlang&apos;s ML-DSA-65 CertificateVerify and Finished and opening its reply under the
+        application keys: row 4.4g.15. The comparison with the browser&apos;s own ML-KEM runs in Chrome in CI: row
         4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets as the pages&apos; in CI:
         row 4.4g.13.
       </p>
