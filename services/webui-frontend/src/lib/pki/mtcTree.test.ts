@@ -1,6 +1,6 @@
 /**
- * The subtree arithmetic of Merkle Tree Certificates against Appendix C of draft-ietf-plants-merkle-tree-certs-08
- * (checklist row 4.4h.20). Appendix C.1 gives one SHA-256 per algorithm over every output for trees of up to 130
+ * The subtree arithmetic of Merkle Tree Certificates against Appendix C of draft-ietf-plants-merkle-tree-certs-09,
+ * which is line for line -08's (checklist row 4.4h.20). Appendix C.1 gives one SHA-256 per algorithm over every output for trees of up to 130
  * entries; the lines are built here as the appendix describes them, and the checks it asks of a relying party are
  * run on every proof. Appendix C.2.1 and C.2.4 give subtrees of trees of up to 2^64 - 1 entries.
  *
@@ -27,7 +27,7 @@ import {
   verifyInclusionProof,
   type Hash,
 } from "./mtcTree";
-import { ACCUMULATED, COVERING_LARGE, INVALID_LARGE, VALID_LARGE } from "./vectors/mtcDraft08AppendixC";
+import { ACCUMULATED, COVERING_LARGE, INVALID_LARGE, VALID_LARGE } from "./vectors/mtcDraft09AppendixC";
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const enc = new TextEncoder();
@@ -63,7 +63,7 @@ describe("Merkle Tree Hash, RFC 9162 section 2.1.1", () => {
   });
 });
 
-describe("subtrees, draft-08 section 4.1", () => {
+describe("subtrees, draft-09 section 4.1", () => {
   it("BIT_CEIL is the smallest power of two at least x, and 1 for 0", () => {
     expect([0n, 1n, 2n, 3n, 4n, 5n, 8n, 9n].map(bitCeil)).toEqual([1n, 1n, 2n, 4n, 4n, 8n, 8n, 16n]);
     expect(bitCeil(2n ** 63n + 1n)).toBe(2n ** 64n);
@@ -97,7 +97,7 @@ describe("subtrees, draft-08 section 4.1", () => {
   });
 });
 
-describe("subtree inclusion proofs, draft-08 section 4.3", () => {
+describe("subtree inclusion proofs, draft-09 section 4.3", () => {
   it("4.3.1: the proof for entry 10 of [8, 13) is MTH({d[11]}), MTH(D[8:10]) and MTH({d[12]})", () => {
     expect(tree.inclusionProof(8, 13, 10).map(hex)).toEqual([tree.hash(11, 12), tree.hash(8, 10), tree.hash(12, 13)].map(hex));
   });
@@ -137,7 +137,7 @@ describe("subtree inclusion proofs, draft-08 section 4.3", () => {
   });
 });
 
-describe("subtree consistency proofs, draft-08 section 4.4", () => {
+describe("subtree consistency proofs, draft-09 section 4.4", () => {
   it("C.1.3: the accumulated consistency proofs, each of which verifies, and fails truncated, extended or with a hash changed", { timeout: 120_000 }, () => {
     const h = sha256.create();
     let proofs = 0;
@@ -180,7 +180,7 @@ describe("subtree consistency proofs, draft-08 section 4.4", () => {
   });
 });
 
-describe("covering an interval with two subtrees, draft-08 section 4.5.1", () => {
+describe("covering an interval with two subtrees, draft-09 section 4.5.1", () => {
   it("C.1.4: the accumulated covering subtrees", () => {
     const h = sha256.create();
     for (let end = 0; end <= MAX; end++) {

@@ -183,7 +183,7 @@ Two more browser-only pages:
 - `/ca`, which takes `/pki` to three tiers of CA with PKCS #10 requests, revocation
   lists signed with ML-DSA, an ML-KEM certificate (RFC 9935) issued by CMP with an
   encrypted certificate (RFC 9810, RFC 9629, RFC 9936), and a model of Merkle Tree
-  Certificates (draft-ietf-plants-merkle-tree-certs-08), checked against the RFCs'
+  Certificates (draft-ietf-plants-merkle-tree-certs-09), checked against the RFCs'
   examples and against Bouncy Castle, OpenSSL, cfssl and pkilint built from source:
   [`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md). **Being built**: the
   three tiers with their requests and path validation (step 1, which Bouncy Castle 1.87

@@ -1,6 +1,6 @@
 /**
- * The subtree arithmetic of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-08 section 4 (an
- * Internet-Draft of 2 November 2026: work in progress, which may change before it is an RFC).
+ * The subtree arithmetic of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-09 section 4 (an
+ * Internet-Draft of 2 December 2026: work in progress, which may change before it is an RFC).
  *
  * A Merkle Tree certificate is proven by the hash of a subtree [start, end) of a CA's issuance log, an inclusion
  * proof from the certificate's entry to that hash, and cosignatures on the subtree. This file holds the part that

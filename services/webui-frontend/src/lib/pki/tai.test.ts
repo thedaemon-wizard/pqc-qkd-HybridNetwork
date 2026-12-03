@@ -1,12 +1,13 @@
 /**
- * Trust anchor IDs, patterns and certificate properties against draft-ietf-tls-trust-anchor-ids-07: its examples
- * (sections 4, 4.1, 5.3.1 and 7.4) and the test vectors of Appendix B and B.1 (checklist row 4.4h.21).
+ * Trust anchor IDs, patterns and certificate properties against draft-ietf-tls-trust-anchor-ids-08: its examples
+ * (sections 4, 4.1, 5.3.1 and 7.3) and the test vectors of Appendix B and B.1 (checklist row 4.4h.21).
  */
 import { describe, expect, it } from "vitest";
 import { decode, fromBase64, hex } from "./der";
 import {
   decodeCertificateProperties,
   decodePattern,
+  RESERVED_PROPERTY_TYPE,
   decodeRequestedTrustAnchors,
   encodeCertificateProperties,
   encodePattern,
@@ -25,7 +26,7 @@ import {
   taiNameString,
   taiToDotted,
 } from "./tai";
-import { APPENDIX_B, APPENDIX_B1, EXAMPLE_ID, EXAMPLE_NAME, PATTERN_EXAMPLE, PROPERTIES_EXAMPLE } from "./vectors/taiDraft07";
+import { APPENDIX_B, APPENDIX_B1, EMPTY_PROPERTIES, EXAMPLE_ID, EXAMPLE_NAME, PATTERN_EXAMPLE, PROPERTIES_EXAMPLE } from "./vectors/taiDraft08";
 
 const fromHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
 
@@ -37,7 +38,7 @@ function noteComponent(c: string): bigint {
   return BigInt(c);
 }
 
-describe("trust anchor IDs, -07 section 4", () => {
+describe("trust anchor IDs, -08 section 4", () => {
   it("32473.1 is 81fd5901 in binary and 0d0481fd5901 in DER", () => {
     const bin = taiFromDotted(EXAMPLE_ID.dotted);
     expect(hex(bin)).toBe(EXAMPLE_ID.binary);
@@ -70,7 +71,7 @@ describe("trust anchor IDs, -07 section 4", () => {
   });
 });
 
-describe("trust anchor ID patterns, -07 section 5.3.1", () => {
+describe("trust anchor ID patterns, -08 section 5.3.1", () => {
   it("the example pattern has the byte string the section gives, and back", () => {
     const pairs = patternFromText(PATTERN_EXAMPLE.text);
     expect(hex(encodePattern(pairs))).toBe(PATTERN_EXAMPLE.bytes);
@@ -132,17 +133,36 @@ describe("matching a candidate path, -07 section 5.3", () => {
   });
 });
 
-describe("certificate properties, -07 section 7", () => {
-  it("section 7.4's example decodes to its ID, its two group patterns and the negotiation property, and re-encodes byte for byte", () => {
+describe("certificate properties, -08 section 7", () => {
+  it("section 7.3's example decodes to its ID and its two group patterns, nothing else, and re-encodes byte for byte", () => {
     const data = fromBase64(PROPERTIES_EXAMPLE.base64);
     const props = decodeCertificateProperties(data);
     expect(taiToDotted(props.id!)).toBe(PROPERTIES_EXAMPLE.id);
     expect(props.groups!.map((g) => patternToText(decodePattern(g) as never))).toEqual(PROPERTIES_EXAMPLE.groups);
-    expect(props.negotiation).toBe(true);
+    expect(props.others).toBeUndefined();
     expect(hex(encodeCertificateProperties(props))).toBe(hex(data));
   });
 
-  it("refuses unsorted or repeated types, a negotiation property with data, an empty pattern list and bytes left over", () => {
+  it("section 7.3's empty list: a path with no properties is AAA=, both ways", () => {
+    expect(decodeCertificateProperties(fromBase64(EMPTY_PROPERTIES))).toEqual({});
+    expect(hex(encodeCertificateProperties({}))).toBe(hex(fromBase64(EMPTY_PROPERTIES)));
+  });
+
+  it("keeps the reserved type 2 aside, with or without data, acts on nothing in it, and writes it back unchanged", () => {
+    const id = taiFromDotted("32473.1");
+    // -07's example: the same list with -07's trust_anchor_negotiation property (type 2, empty) at its end.
+    const older = fromHex(hex(fromBase64(PROPERTIES_EXAMPLE.base64)).replace(/^0026/, "002a") + "00020000");
+    const props = decodeCertificateProperties(older);
+    expect(RESERVED_PROPERTY_TYPE).toBe(2);
+    expect(taiToDotted(props.id!)).toBe(PROPERTIES_EXAMPLE.id);
+    expect(props.others).toEqual([{ type: 2, data: new Uint8Array(0) }]);
+    expect(hex(encodeCertificateProperties(props))).toBe(hex(older));
+    // With data, as a later document might give it: still kept, still not acted on, not refused.
+    const withData = encodeCertificateProperties({ id, others: [{ type: 2, data: fromHex("00") }] });
+    expect(decodeCertificateProperties(withData).others).toEqual([{ type: 2, data: fromHex("00") }]);
+  });
+
+  it("refuses unsorted or repeated types, an empty pattern list and bytes left over", () => {
     const id = taiFromDotted("32473.1");
     const prop = (type: number, data: string) => fromHex(type.toString(16).padStart(4, "0") + (data.length / 2).toString(16).padStart(4, "0") + data);
     const list = (...props: Uint8Array[]) => {
@@ -151,11 +171,10 @@ describe("certificate properties, -07 section 7", () => {
     };
     expect(() => decodeCertificateProperties(list(prop(2, ""), prop(0, hex(id))))).toThrow(/not sorted/);
     expect(() => decodeCertificateProperties(list(prop(0, hex(id)), prop(0, hex(id))))).toThrow(/twice/);
-    expect(() => decodeCertificateProperties(list(prop(2, "00")))).toThrow(/MUST be empty/);
     expect(() => decodeCertificateProperties(list(prop(1, "0000")))).toThrow(/no pattern/);
     expect(() => decodeCertificateProperties(Uint8Array.from([...list(prop(2, "")), 0]))).toThrow(/left after/);
     expect(() => decodeCertificateProperties(list(prop(0, "80")))).toThrow(/trust_anchor_id/);
-    // A type -07 does not define is kept, and does not stop the rest being read.
+    // A type -08 does not define is kept, and does not stop the rest being read.
     expect(decodeCertificateProperties(list(prop(0, hex(id)), prop(7, "abcd"))).others).toEqual([{ type: 7, data: fromHex("abcd") }]);
   });
 });

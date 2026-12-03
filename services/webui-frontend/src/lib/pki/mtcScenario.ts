@@ -1,8 +1,8 @@
 /**
  * What /ca's Merkle Tree Certificates section shows, computed without React so that its tests can run it: one CA
  * with one log, its CA cosigner and two witnesses (ML-DSA-44), a clock that moves only when the reader moves it, and a
- * relying party that updates its landmarks only when the reader says so (draft-ietf-plants-merkle-tree-certs-08 and
- * draft-ietf-tls-trust-anchor-ids-07, Internet-Drafts of 2 November 2026, work in progress).
+ * relying party that updates its landmarks only when the reader says so (draft-ietf-plants-merkle-tree-certs-09 and
+ * draft-ietf-tls-trust-anchor-ids-08, Internet-Drafts of 2 December 2026, work in progress).
  *
  * Each time the clock moves the CA issues a batch of entries as standalone certificates and allocates a landmark
  * (section 6.4.2, at most one an hour, each living a week). The site's certificate is the first entry's: the server holds it
