@@ -35,6 +35,19 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             media type, a 1.7 BOM with algorithms in it, every reference it
             makes to a bom-ref in it, and no related material but public keys,
             none with a value (4.3.12)
+  figures   on every tab, every drawn figure (an svg with role img) has a
+            name and a size, and each replay steps: three Steps change the
+            line that says where it is each time and redraw its figure, and
+            Reset brings the first line back (4.3.14)
+  scroll    every tab scrolled from its top to its end a screen at a time and
+            back: the end is reached, the height stays put once it is, and
+            nothing goes wrong on the way (4.3.15)
+  inputs    what a reader brings: RFC 9881's ML-DSA-44 certificate opened as a
+            file on /pki (the file input is given the file through DevTools,
+            no chooser opens) must pass every check, and RFC 9980's A.3
+            certificate and detached signature pasted on /pgp must verify,
+            both halves (4.3.16); the fixtures are the vectors files the unit
+            tests read
   crypto    on /pki and /tls, the button that compares the page's ML-DSA or
             ML-KEM with the browser's own (the Web Cryptography API's
             post-quantum algorithms, Chrome 155 and later): every check must
@@ -51,7 +64,7 @@ all, so a run that could not see a failure cannot pass.
 What it never presses: an export button outside the exports phase, the
 recordings (WebM and GIF, rows 4.5.x), the plot library's own download button,
 the "shared gallery" checkbox (its label is read from ExportToolbar.tsx), a file
-input, or a button whose label restarts, starts, stops, deletes or removes. And
+input (outside the inputs phase), or a button whose label restarts, starts, stops, deletes or removes. And
 no request other than GET or HEAD leaves the page: the helper answers each one
 403 itself, as the hardened demo answers the writes it refuses, and counts it.
 So the check never restarts a container, saves to the shared gallery or deletes
@@ -1005,6 +1018,205 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
     return 1
 
 
+FRONTEND = Path(__file__).resolve().parents[1] / "services" / "webui-frontend"
+REPLAY_STEP_TITLE = "Show the next step of "
+REPLAY_RESET_TITLE = "Reset the replay of "
+FIGURE_STEPS = 3
+SCROLL_STEPS_MAX = 60
+
+
+def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("figures: every drawn figure on every tab, and each replay stepped")
+    for href in menu:
+        try:
+            t.go(href)
+            figs = t.js("""(() => [...document.querySelectorAll('main svg[role="img"]')]
+                .filter((s) => s.getClientRects().length)
+                .map((s) => { const r = s.getBoundingClientRect();
+                              return { id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
+                                       w: Math.round(r.width), h: Math.round(r.height) }; }))()""")
+            bad = [f"a figure {f['id'] or '(no id)'} has no accessible name" for f in figs if not f["label"]]
+            bad += [f"the figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs if f["w"] < 40 or f["h"] < 10]
+            steps = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
+            replays = []
+            for step in steps:
+                what = step["title"][len(REPLAY_STEP_TITLE):]
+                # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
+                # the line is their live region, the figure the next drawn svg after them.
+                line = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
+                        " if (!b) return null; const box = b.closest('div').parentElement;"
+                        " const p = box.querySelector('p[aria-live]');"
+                        " let n = box.nextElementSibling, svg = null;"
+                        " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
+                        " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : ''];})()")
+                first = t.js(line)
+                if not first:
+                    bad.append(f"{what}: its Step button went away")
+                    continue
+                seen_lines, seen_figs = [first[0]], {first[1]}
+                for _ in range(FIGURE_STEPS):
+                    t.call("press", step["key"])
+                    t.call("settle")
+                    time.sleep(0.15)
+                    now = t.js(line)
+                    if not now:
+                        bad.append(f"{what}: its Step button went away after a step")
+                        break
+                    if now[0] == seen_lines[-1]:
+                        bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
+                    seen_lines.append(now[0])
+                    seen_figs.add(now[1])
+                if first[1] and len(seen_figs) < 2:
+                    bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
+                reset = next((c for c in t.call("controls") if c["kind"] == "button" and c["title"] == REPLAY_RESET_TITLE + what), None)
+                if reset and t.call("enabled", reset["key"]):
+                    t.call("press", reset["key"])
+                    t.call("settle")
+                    back = t.js(line)
+                    if back and back[0] != first[0]:
+                        bad.append(f"{what}: Reset did not bring back its first line ({back[0][:60]!r})")
+                replays.append(what)
+            bad += t.problems()
+            if figs or steps:
+                rep.check(f"{href}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
+        except Hung as e:
+            rep.check(f"{href}: figures", [f"the page stopped answering ({e})"])
+            t.reopen(href)
+
+
+def check_scroll(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("scroll: every tab from its top to its end and back")
+    for href in menu:
+        try:
+            t.go(href)
+            bad: list[str] = []
+            info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
+            steps = 0
+            while steps < SCROLL_STEPS_MAX:
+                at = t.js("(() => { window.scrollBy(0, Math.round(innerHeight * 0.9));"
+                          " return [Math.round(scrollY + innerHeight), document.scrollingElement.scrollHeight]; })()")
+                t.call("settle")
+                steps += 1
+                if at[0] >= at[1] - 2:
+                    break
+            end = t.js("(() => [document.scrollingElement.scrollHeight, Math.round(scrollY + innerHeight)])()")
+            if steps >= SCROLL_STEPS_MAX:
+                bad.append(f"the page kept growing: {SCROLL_STEPS_MAX} screens and no end ({info['h']} -> {end[0]} px)")
+            t.call("settle", 4)
+            again = t.js("document.scrollingElement.scrollHeight")
+            if abs(again - end[0]) > 4:
+                bad.append(f"its height moved after the end was reached: {end[0]} -> {again} px")
+            t.js("window.scrollTo(0, 0)")
+            t.call("settle")
+            if t.js("Math.round(scrollY)") != 0:
+                bad.append("it did not return to the top")
+            bad += t.problems()
+            rep.check(f"{href}: scroll", bad, f"{steps} screens, {end[0]} px", quiet=not bad)
+        except Hung as e:
+            rep.check(f"{href}: scroll", [f"the page stopped answering ({e})"])
+            t.reopen(href)
+
+
+def _armor(kind: str, b64: str) -> str:
+    lines = [b64[i:i + 64] for i in range(0, len(b64), 64)]
+    return f"-----BEGIN {kind}-----\n" + ("\n" if kind.startswith("PGP") else "") + "\n".join(lines) + f"\n-----END {kind}-----\n"
+
+
+def fixtures() -> dict[str, str]:
+    """RFC 9881's ML-DSA-44 certificate (C.3) and RFC 9980's A.3 certificate and detached signature, from the
+    vectors files the unit tests use, in the forms a reader would have them: a PEM file and pasted armor."""
+    c = (FRONTEND / "src/lib/pki/vectors/rfc9881AppendixC.ts").read_text(encoding="utf-8")
+    m = re.search(r'export const CERTIFICATES[^{]*\{\s*"ML-DSA-44": `([^`]+)`', c)
+    p = (FRONTEND / "src/lib/pgp/vectors/rfc9980AppendixA.ts").read_text(encoding="utf-8")
+    a3 = p[p.index('"A.3": {'):p.index('"A.4": {')]
+    cert = re.search(r"cert: wrap\(`([^`]+)`\)", a3)
+    sig = re.search(r"signature: wrap\(`([^`]+)`\)", a3)
+    if not (m and cert and sig):
+        raise plab.CannotRun("the inputs phase could not read its fixtures from the vectors files")
+    squash = lambda s: "".join(s.split())  # noqa: E731
+    return {
+        "pem": _armor("CERTIFICATE", squash(m.group(1))),
+        "pgpCert": _armor("PGP PUBLIC KEY BLOCK", squash(cert.group(1))),
+        "pgpSig": _armor("PGP SIGNATURE", squash(sig.group(1))),
+    }
+
+
+def check_inputs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("inputs: a certificate file opened on /pki, and another tool's armor pasted on /pgp")
+    fx = fixtures()
+    if "/pki" in menu:
+        try:
+            t.go("/pki")
+            with tempfile.TemporaryDirectory(prefix="spa-tabs-inputs-") as tmp:
+                path = Path(tmp) / "rfc9881-ml-dsa-44.pem"
+                path.write_text(fx["pem"], encoding="ascii")
+                # The page makes its first chain as it opens; give the file to the input once it has settled,
+                # through the element itself (an object id), which a later render cannot leave stale.
+                t.call("quiet", 3000, 10000, timeout=40)
+                found = t.cdp.send("Runtime.evaluate", {
+                    "expression": 'document.querySelector(\'input[type=file][aria-label="Certificate file"]\')'}, session=t.s)
+                obj = (found.get("result") or {}).get("objectId")
+                bad: list[str] = []
+                if not obj:
+                    bad.append("no file input labelled 'Certificate file'")
+                else:
+                    t.cdp.send("DOM.setFileInputFiles", {"files": [str(path)], "objectId": obj}, session=t.s)
+                    deadline, rows = time.monotonic() + 20, None
+                    while time.monotonic() < deadline:
+                        # The table names the file in its caption. (Its ScrollRegion is a named region only when it
+                        # overflows, so the caption, not the region's label, is what finds it at every width.)
+                        rows = t.js("""(() => { const cap = [...document.querySelectorAll('main table caption')]
+                                .find((c) => c.textContent.trim().startsWith('rfc9881-ml-dsa-44.pem'));
+                            if (!cap) return null;
+                            return { caption: cap.textContent.trim(),
+                                     results: [...cap.closest('table').querySelectorAll('tr td:nth-child(2)')].map((d) => d.textContent.trim()) }; })()""")
+                        if rows:
+                            break
+                        time.sleep(0.2)
+                    if not rows:
+                        seen = t.js("""(() => { const i = document.querySelector('input[type=file][aria-label="Certificate file"]');
+                            const t = i && i.parentElement ? i.parentElement.innerText : '';
+                            const p = t.slice(t.indexOf('goes nowhere.') + 13).trim().slice(0, 300);
+                            return { files: i && i.files ? i.files.length : -1, near: p }; })()""")
+                        bad.append(f"the opened file shows no checks after 20 s (the input holds {seen['files']} file(s); "
+                                   f"the panel says {seen['near']!r})")
+                    else:
+                        if not rows["caption"].startswith("rfc9881-ml-dsa-44.pem"):
+                            bad.append(f"the checks name another file: {rows['caption'][:80]!r}")
+                        if not rows["results"] or any(r != "passes" for r in rows["results"]):
+                            bad.append(f"RFC 9881's own certificate does not pass every check: {rows['results']}")
+                bad += t.problems()
+                rep.check("/pki: a certificate file", bad, f"{len(rows['results']) if rows else 0} checks pass on RFC 9881's ML-DSA-44 example")
+        except Hung as e:
+            rep.check("/pki: a certificate file", [f"the page stopped answering ({e})"])
+            t.reopen("/pki")
+    if "/pgp" in menu:
+        try:
+            t.go("/pgp")
+            cs = {c["label"]: c for c in t.call("controls") if c["kind"] == "text"}
+            bad = [f"no text box {n!r}" for n in ("Certificate to read", "Signature to check", "Signed text") if n not in cs]
+            if not bad:
+                t.call("type", cs["Certificate to read"]["key"], fx["pgpCert"])
+                t.call("type", cs["Signature to check"]["key"], fx["pgpSig"])
+                t.call("type", cs["Signed text"]["key"], "Testing\n")
+                read = next((c for c in t.call("controls") if c["kind"] == "button" and c["text"] == "Read and check"), None)
+                if not read:
+                    bad.append("no button 'Read and check'")
+                else:
+                    t.call("press", read["key"])
+                    t.call("quiet", 3000, 10000, timeout=40)
+                    text = t.js("document.querySelector('main').innerText")
+                    if "the EdDSA half passes, the ML-DSA half passes" not in text:
+                        bad.append("RFC 9980's detached signature over \"Testing\\n\" is not shown verifying, both halves")
+                    if "the EdDSA half fails" in text or "the ML-DSA half fails" in text:
+                        bad.append("a half fails on RFC 9980's own sample")
+            bad += t.problems()
+            rep.check("/pgp: another tool's armor", bad, "RFC 9980 A.3's certificate and detached signature pasted")
+        except Hung as e:
+            rep.check("/pgp: another tool's armor", [f"the page stopped answering ({e})"])
+            t.reopen("/pgp")
+
+
 # The tabs whose page compares its post-quantum code with the browser's own, and that button's label
 # (src/components/BrowserCryptoPanel.tsx, BROWSER_CRYPTO_BUTTON).
 BROWSER_CRYPTO = {"/pki": "Compare with this browser's own ML-DSA", "/tls": "Compare with this browser's own ML-KEM"}
@@ -1042,7 +1254,8 @@ def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
 
 
-PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto}
+PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
+          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs}
 
 
 def main() -> int:
