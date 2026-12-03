@@ -601,7 +601,8 @@ export default function CaLab() {
         81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. Go&apos;s crypto/x509 reads its ML-DSA
-        hierarchies: row 4.4h.33. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
+        hierarchies: row 4.4h.33. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
+        breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. panva/jose 6.2.19, a JavaScript JOSE library
