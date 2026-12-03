@@ -661,6 +661,45 @@ jobs:
           cat "$RUNNER_TEMP/pgp-from-bc.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
+      # rPGP 0.21.1 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
+      # the v0.21.1 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
+      # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
+      # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
+      # detached text signature for the lab to read.
+      - name: Check out rPGP at v0.21.1 and build its checker
+        run: |
+          git submodule update --init --depth 1 submodules/rpgp
+          test "$(git -C submodules/rpgp rev-parse HEAD)" = 56a40045e1d7516e5ec02244ea2884c92bece45f
+          cargo --version
+          cargo build --locked --release --manifest-path tools/rpgp/Cargo.toml --target-dir "$RUNNER_TEMP/rpgp-target"
+
+      - name: rPGP reads what the OpenPGP lab makes, and makes its own for the lab
+        run: |
+          "$RUNNER_TEMP/rpgp-target/release/rpgp-agrees" "$RUNNER_TEMP/pgp-export/pgp" "$RUNNER_TEMP/rpgp-pgp" > "$RUNNER_TEMP/rpgp.txt" || { cat "$RUNNER_TEMP/rpgp.txt"; exit 1; }
+          cat "$RUNNER_TEMP/rpgp.txt"
+          grep -qx "51 checks, 0 failed" "$RUNNER_TEMP/rpgp.txt"
+
+      # The same check of the checker as Bouncy Castle's: told a session key other than the one the page used, it
+      # must fail exactly its two session key checks.
+      - name: The rPGP checker fails on a session key the page did not use
+        run: |
+          cp -r "$RUNNER_TEMP/pgp-export" "$RUNNER_TEMP/pgp-wrong-rpgp" && sed -i -E 's/("session_key": ")[0-9a-f]+/\10000000000000000000000000000000000000000000000000000000000000000/' "$RUNNER_TEMP/pgp-wrong-rpgp/pgp/expect.json"
+          if "$RUNNER_TEMP/rpgp-target/release/rpgp-agrees" "$RUNNER_TEMP/pgp-wrong-rpgp/pgp" "$RUNNER_TEMP/rpgp-pgp-wrong" > "$RUNNER_TEMP/rpgp-wrong.txt"; then
+            echo "the checker accepted a session key the page did not use"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/rpgp-wrong.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/rpgp-wrong.txt")" = 2
+          test "$(grep -c '^FAIL the session key Bob.s subkey unwraps is the one the page used' "$RUNNER_TEMP/rpgp-wrong.txt")" = 1
+          test "$(grep -c "^FAIL the page's session key, given outright, decrypts the message" "$RUNNER_TEMP/rpgp-wrong.txt")" = 1
+          echo "the two session key checks fail, and nothing else"
+
+      - name: The OpenPGP lab reads what rPGP makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 RPGP_PGP_DIR="$RUNNER_TEMP/rpgp-pgp" PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpFromRpgp.test.ts > "$RUNNER_TEMP/pgp-from-rpgp.txt" 2>&1 || { cat "$RUNNER_TEMP/pgp-from-rpgp.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pgp-from-rpgp.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-rpgp.txt" | grep -qE "Tests +3 passed"
+
       # OpenSSL 4.1.1, built from its release tarball (checked against the SHA-256 its release
       # publishes) and cached by that hash: OpenSSL reads CMS's KEMRecipientInfo (RFC 9629) from
       # 3.6 on, which the 3.5 of the TLS demo does not. Nothing of it is copied here or shipped.

@@ -1,0 +1,20 @@
+# The checker of VERIFICATION_CHECKLIST row 4.4i.9: rPGP 0.21.1 (submodules/rpgp, MIT OR Apache-2.0, built from its
+# own source with its post-quantum feature) reads what the OpenPGP lab writes, and makes its own for the lab to read.
+# CI-only: the job enterprise-pki builds it with --locked against this directory's Cargo.lock; nothing of it is shipped.
+[package]
+name = "rpgp-agrees"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: no Cargo.toml above it is a workspace root.
+[workspace]
+
+[dependencies]
+pgp = { path = "../../submodules/rpgp", default-features = false, features = ["pqc"] }
+# rPGP 0.21.1's own rand, so that its RNG traits are the ones rPGP's functions take.
+rand = "0.8.6"
+hex = "0.4"
+serde_json = "1.0.47"

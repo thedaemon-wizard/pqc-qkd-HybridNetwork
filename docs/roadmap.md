@@ -226,7 +226,8 @@ it is chosen:
 `/pgp`: RFC 9980's composite keys for OpenPGP (ML-KEM-768+X25519 and ML-DSA-65+Ed25519 on RFC 9580's
 version 6 keys), a message made, read step by step and broken in the browser, and a box that reads another
 tool's certificate and signature. Its code reproduces RFC 9980's Appendices A.3 and A.4, and in CI Bouncy Castle
-1.87 reads what the code makes while the code reads what Bouncy Castle makes. Its figure replays the exchange, as
+1.87 and rPGP 0.21.1 each read what the code makes while the code reads what each makes (checklist rows 4.4i.6 and
+4.4i.9). Its figure replays the exchange, as
 `/tls` and `/ca` do, and it saves a CBOM of the keys, the message and the signatures (checklist rows 4.4i.7 and
 4.4i.8).
 
