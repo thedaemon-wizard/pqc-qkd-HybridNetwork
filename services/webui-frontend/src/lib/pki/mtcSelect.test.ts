@@ -1,6 +1,6 @@
 /**
- * Which Merkle Tree certificate a TLS server sends, draft-ietf-plants-merkle-tree-certs-08 section 8 with
- * draft-ietf-tls-trust-anchor-ids-07 (checklist row 4.4h.25): section 8.2.1's example of CA 32473.100, log 8 and
+ * Which Merkle Tree certificate a TLS server sends, draft-ietf-plants-merkle-tree-certs-09 section 8 with
+ * draft-ietf-tls-trust-anchor-ids-08 (checklist row 4.4h.25): section 8.2.1's example of CA 32473.100, log 8 and
  * landmark 42, the relying party's IDs as its landmark state ages, and the server's choice in each case.
  */
 import { describe, expect, it } from "vitest";
@@ -14,20 +14,23 @@ const relative = (l: number) => landmarkRelativeCandidate(ca, 8, l);
 const patternText = (p: Uint8Array) => patternToText(decodePattern(p) as never);
 
 describe("the candidates' properties, section 8.2.1", () => {
-  it("standalone: ID 32473.100, pattern 32473.100.2.{0-}.{0-}, no negotiation property", () => {
+  it("standalone: ID 32473.100, pattern 32473.100.2.{0-}.{0-}, no other property, and configured as a fallback too", () => {
     expect(taiToDotted(standalone.properties.id!)).toBe("32473.100");
     expect(standalone.properties.groups!.map(patternText)).toEqual(["32473.100.2.{0-}.{0-}"]);
-    expect(standalone.properties.negotiation).toBeUndefined();
+    expect(standalone.properties.others).toBeUndefined();
+    expect(standalone.fallback).toBe(true);
   });
 
-  it("landmark-relative from landmark 42 of log 8: ID 32473.100.1.8.42, pattern 32473.100.2.8.{42-}, and negotiation", () => {
+  it("landmark-relative from landmark 42 of log 8: ID 32473.100.1.8.42, pattern 32473.100.2.8.{42-}, never a fallback", () => {
     const r = relative(42);
     expect(taiToDotted(r.properties.id!)).toBe("32473.100.1.8.42");
     expect(r.properties.groups!.map(patternText)).toEqual(["32473.100.2.8.{42-}"]);
-    expect(r.properties.negotiation).toBe(true);
+    // TAI -08 drops -07's trust_anchor_negotiation property: the list holds the two properties and nothing else.
+    expect(r.properties.others).toBeUndefined();
+    expect(r.fallback).toBe(false);
   });
 
-  it("travels in TAI -07 section 7.4's PEM form: CERTIFICATE PROPERTIES, then the certificate", () => {
+  it("travels in TAI -08 section 7.3's PEM form: CERTIFICATE PROPERTIES, then the certificate", () => {
     const pem = certificateWithProperties(relative(42).properties, Uint8Array.of(0x30, 0x00));
     expect(pem.startsWith("-----BEGIN CERTIFICATE PROPERTIES-----\n")).toBe(true);
     const props = decodeCertificateProperties(pemBlocks(pem, "CERTIFICATE PROPERTIES")[0]);
@@ -81,6 +84,6 @@ describe("which certificate the server sends, sections 8.1 and 8.2", () => {
     expect(chooseCertificate([standalone, relative(42)], [taiFromDotted("2187.5")]).reason).toMatch(/fallback/);
     const none = chooseCertificate([relative(42)], null);
     expect(none.chosen).toBeNull();
-    expect(none.reason).toMatch(/negotiation property/);
+    expect(none.reason).toMatch(/no candidate is configured as a fallback/);
   });
 });

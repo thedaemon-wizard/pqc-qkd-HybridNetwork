@@ -1,8 +1,8 @@
 /**
- * Landmarks of draft-ietf-plants-merkle-tree-certs-08 section 6.4: the sequence's rules, its subtrees, which are
+ * Landmarks of draft-ietf-plants-merkle-tree-certs-09 section 6.4: the sequence's rules, its subtrees, which are
  * active, the recommended allocation and its bound (section 6.4.2's example: 169 landmarks, 338 subtrees, 10,816
  * bytes), the landmark and subtree a landmark-relative certificate uses (section 6.4.4), and the publishing format
- * of section 6.4.3 written and read strictly (checklist row 4.4h.23).
+ * -08 section 6.4.3 defined, which -09 leaves to C2SP's mtc-tlog, written and read strictly (checklist row 4.4h.23).
  */
 import { describe, expect, it } from "vitest";
 import { LandmarkSequence, parseLandmarks } from "./mtcLandmarks";
@@ -79,7 +79,7 @@ describe("allocating landmarks, section 6.4.2", () => {
   });
 });
 
-describe("publishing landmarks, section 6.4.3 (-08's format)", () => {
+describe("publishing landmarks in -08 section 6.4.3's format", () => {
   const s = seq([0, 0], [100, 1000], [200, 2000], [300, 3000], [400, 4000]);
 
   it("lists the latest number, then the active landmarks and the newest expired one, newest first", () => {

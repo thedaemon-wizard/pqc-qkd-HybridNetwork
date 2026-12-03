@@ -1,5 +1,5 @@
 /**
- * The encodings of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-08 sections 5 and 6, with RFC 9925
+ * The encodings of Merkle Tree Certificates, draft-ietf-plants-merkle-tree-certs-09 sections 5 and 6, with RFC 9925
  * for the CA certificate (checklist row 4.4h.22). The draft publishes no known answers for these structures, so they
  * are held to its text: its examples of IDs and names, the layout each structure is defined with, and the two ways
  * section 7.2 gives of computing an entry hash, which must agree.
@@ -9,7 +9,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_dsa44, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { keyUsageExt, KU, name } from "./build";
 import { OID } from "./oids";
-import { bitString, context, decode, hex, integer, oid, readOid, seq, time } from "./der";
+import { bitString, context, decode, hex, integer, oid, pemBlocks, readOid, seq, time } from "./der";
 import {
   compareCosignerIds,
   COSIGNED_SUBTREE_LABEL,
@@ -28,6 +28,9 @@ import {
   landmarkId,
   logId,
   mlDsa44Cosigner,
+  TBS_LOG_ENTRY_PEM_LABEL,
+  tbsLogEntryDer,
+  tbsLogEntryPem,
   MTC_MAX_SERIAL,
   MTC_MIN_SERIAL,
   mtcCaCertificate,
@@ -59,7 +62,7 @@ const fields: EntryFields = {
 };
 const ascii = (s: string) => new TextEncoder().encode(s);
 
-describe("IDs, draft-08 sections 5.1, 5.2, 5.3.1 and 8.2", () => {
+describe("IDs, draft-09 sections 5.1, 5.2, 5.3.1 and 8.2", () => {
   it("names a log, a landmark and a landmark group under the CA ID, as section 8.2's examples do", () => {
     const ca = taiFromDotted("32473.100");
     expect(taiToDotted(logId(ca, 1))).toBe("32473.100.0.1");
@@ -138,6 +141,22 @@ describe("log entries and the entry hash, sections 5.2.1 and 7.2", () => {
     // An ML-DSA-87 key is 2592 bytes; the entry stays small (section 5.2.1).
     const big = encodeLogEntry([], { ...fields, spki: spkiOf("2.16.840.1.101.3.4.3.19", ml_dsa87.keygen(seed(9)).publicKey) });
     expect(big.length).toBeLessThan(400);
+  });
+
+  it("section 5.2.2: a TBSCertificateLogEntry under the PEM label TBS CERTIFICATE LOG ENTRY is its DER with the identifier and length octets that tbs_cert_entry_data leaves out", () => {
+    const contents = tbsLogEntryContents(fields);
+    const pem = tbsLogEntryPem(fields);
+    expect(TBS_LOG_ENTRY_PEM_LABEL).toBe("TBS CERTIFICATE LOG ENTRY");
+    expect(pem.startsWith("-----BEGIN TBS CERTIFICATE LOG ENTRY-----\n")).toBe(true);
+    expect(pem.trimEnd().endsWith("-----END TBS CERTIFICATE LOG ENTRY-----")).toBe(true);
+    const der = pemBlocks(pem, TBS_LOG_ENTRY_PEM_LABEL)[0];
+    expect(hex(der)).toBe(hex(tbsLogEntryDer(fields)));
+    const node = decode(der);
+    expect(node.tag).toBe(0x30);
+    expect(hex(node.raw.subarray(node.raw.length - contents.length))).toBe(hex(contents));
+    expect(der.length - contents.length).toBe(contents.length < 128 ? 2 : contents.length < 256 ? 3 : 4);
+    // The log entry the CA hashes carries the contents only, after its extensions and type.
+    expect(hex(encodeLogEntry([], fields))).toBe("0000" + "0001" + hex(contents));
   });
 
   it("a null entry is the extensions and type 0; extensions are in ascending type, none twice", () => {

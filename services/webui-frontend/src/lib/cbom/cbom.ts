@@ -46,6 +46,7 @@ import type { HandshakeResult } from "../tls/handshake";
 import type { AcmeRun } from "../pki/acme";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import { MANDATORY_WRAP } from "../pki/cms";
+import { MTC_DRAFT } from "../pki/drafts";
 import { ID_ALG_MTC_PROOF } from "../pki/mtcCert";
 import type { Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
@@ -295,12 +296,12 @@ const CERT_HASH_ALG: Record<string, Alg> = { "SHA-256": SHA2["SHA-256"], "SHA-38
   "SHAKE256/64": SHAKE256 };
 
 /**
- * id-alg-mtcProof (draft-ietf-plants-merkle-tree-certs-08 section 6.2): a Merkle Tree certificate's "signature" is an
+ * id-alg-mtcProof (MTC_DRAFT section 6.2, lib/pki/drafts.ts): a Merkle Tree certificate's "signature" is an
  * inclusion proof in its CA's tree (SHA-256, as RFC 9162 hashes one) with the cosignatures of the subtree the relying
  * party asks for, ML-DSA-44 here. The registry has no family for it: a combiner, as RFC 10073's composites are.
  */
 const MTC_PROOF: Alg = { name: "id-alg-mtcProof", primitive: "combiner", oid: ID_ALG_MTC_PROOF,
-  description: "draft-ietf-plants-merkle-tree-certs-08: an inclusion proof in the CA's Merkle tree (SHA-256) and the "
+  description: `${MTC_DRAFT}: an inclusion proof in the CA's Merkle tree (SHA-256) and the `
     + "cosignatures of a subtree containing it, each ML-DSA-44; the page's model of a Merkle Tree CA makes and checks it",
   parts: [{ alg: SHA2["SHA-256"], fns: () => ["digest"] }, { alg: mlDsa(ML_DSA["2.16.840.1.101.3.4.3.17"]), fns: same }], by: ["page"] };
 
@@ -647,7 +648,7 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     const siteAlg = inv.algorithm(mlDsa(ML_DSA[site.spkiOid]), ["keygen"]);
     const siteKey = inv.publicKey("mtc-site", site, siteAlg, ML_DSA[site.spkiOid].name, "site, by a Merkle tree certificate");
     inv.certificate("mtc-site", site, proof, siteKey, caRef);
-    made.push("a Merkle tree certificate (draft-ietf-plants-merkle-tree-certs-08) under its CA's unsigned certificate (RFC 9925)");
+    made.push(`a Merkle tree certificate (${MTC_DRAFT}) under its CA's unsigned certificate (RFC 9925)`);
   }
   const left = [...(tokenIn ? [] : ["token section"]), ...(mtc ? [] : ["Merkle tree certificate section"])];
 

@@ -30,7 +30,7 @@ differs in five ways that the site does not show:
 - **Merkle Tree Certificates.** The PLANTS working group's draft replaces the CA's
   signature on each certificate with an inclusion proof into a signed, cosigned issuance
   log, which keeps large post-quantum signatures out of the TLS handshake
-  (draft-ietf-plants-merkle-tree-certs-08, 2026-11-02).
+  (draft-ietf-plants-merkle-tree-certs-09, 2026-12-02).
 
 ## 2. Rules the page follows
 
@@ -133,7 +133,7 @@ RFC 9629 says.
 
 ## 6. Merkle Tree Certificates (a model)
 
-Following draft-ietf-plants-merkle-tree-certs-08, labelled with its version:
+Following draft-ietf-plants-merkle-tree-certs-09, labelled with its version (it was built on -08; -09 changes none of the encodings below, drops the landmark publishing format to C2SP's mtc-tlog and adds a PEM label for a log entry, both taken up):
 
 - The CA appends entries to an issuance log (`MTCLogEntry`, carrying a TBSCertificateLogEntry with
   the hash of the subject's public key), hashes the log as a Merkle tree (SHA-256), and
@@ -164,7 +164,7 @@ group's repository; CI reads them from the Go module cache, where the demo's ins
 them, and the tree code evaluates every one (row 4.4h.28).
 
 The encodings followed (rows 4.4h.21 and 4.4h.22): `src/lib/pki/tai.ts` holds the trust anchor
-IDs of draft-ietf-tls-trust-anchor-ids-07, their patterns and the CertificatePropertyList,
+IDs of draft-ietf-tls-trust-anchor-ids-08, their patterns and the CertificatePropertyList,
 held to that draft's examples and Appendix B; `src/lib/pki/mtcCert.ts` holds the IDs a CA ID
 reserves, the CosignedSubtree and its ML-DSA-44 cosignature, the log entry, the entry hash both
 ways section 7.2 gives, the MTCProof, the serial number, the certificate, and the CA
@@ -198,7 +198,7 @@ signed chain is left to `/pki`, which shows those.
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
-| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-07's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
 
 What each tool cannot do is part of the record:
 
@@ -386,8 +386,13 @@ the standard says it must refuse, and the run ends on that call with its return 
 - RFC 5280; RFC 2986; RFC 4211; RFC 9810 (July 2025), its sections on KEM keys, on POP
   structures and on certificate confirmation; RFC 9481; RFC 9629; RFC 9881; RFC 9935;
   RFC 9936 (March 2026); RFC 10073: <https://www.rfc-editor.org/>.
-- draft-ietf-plants-merkle-tree-certs-08 (2026-11-02):
+- draft-ietf-plants-merkle-tree-certs-09 (2026-12-02):
   <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
+- draft-ietf-tls-trust-anchor-ids-08 (2026-12-02):
+  <https://datatracker.ietf.org/doc/draft-ietf-tls-trust-anchor-ids/>.
+- C2SP, "Merkle Tree Certificates With Tiled Transparency Logs" (mtc-tlog; its landmarks section,
+  commit d35150e of 2026-11-17, holds the landmark format -08 section 6.4.3 defined):
+  <https://c2sp.org/mtc-tlog>.
 - Bouncy Castle 1.87 release notes and README (tag `r1rv87`):
   <https://github.com/bcgit/bc-java>.
 - pkilint v0.13.5: <https://github.com/digicert/pkilint>.

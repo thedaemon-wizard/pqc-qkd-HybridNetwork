@@ -1,10 +1,11 @@
 /*
- * Known answers from draft-ietf-tls-trust-anchor-ids-07, "TLS Trust Anchor Identifiers" (an Internet-Draft of
- * 2 November 2026, work in progress): the example ID of section 4, its distinguished name in section 4.1, the
- * pattern example of section 5.3.1, the certificate properties of section 7.4's example (the CERTIFICATE PROPERTIES
- * block only; the example's two certificates are not copied) and the test vectors of Appendix B and B.1, copied
- * unchanged from the draft's text, Appendix B by a script. This code was derived from IETF Internet-Draft
- * draft-ietf-tls-trust-anchor-ids-07. Please reproduce this note if possible.
+ * Known answers from draft-ietf-tls-trust-anchor-ids-08, "TLS Trust Anchor Identifiers" (an Internet-Draft of
+ * 2 December 2026, work in progress): the example ID of section 4, its distinguished name in section 4.1, the
+ * pattern example of section 5.3.1, the certificate properties of section 7.3's example (the CERTIFICATE PROPERTIES
+ * block only; the example's two certificates are not copied) and of its empty list, and the test vectors of
+ * Appendix B and B.1, copied unchanged from the draft's text, Appendix B by a script. Appendix B and B.1 are line for
+ * line the same as -07's; the section 7.3 example is not, as -08 drops the property -07 numbered 2. This code was
+ * derived from IETF Internet-Draft draft-ietf-tls-trust-anchor-ids-08. Please reproduce this note if possible.
  *
  * Copyright (c) 2026 IETF Trust and the persons identified as authors of the code.
  * All rights reserved.
@@ -57,15 +58,17 @@ export const PATTERN_EXAMPLE = {
 } as const;
 
 /**
- * Section 7.4: the CertificatePropertyList of the example file, which encodes a trust_anchor_id property of 32473.1,
- * a trust_anchor_groups property with the patterns 2187.2.{100-200} and 32473.3.{42-}.{100-200}, and a
- * trust_anchor_negotiation property.
+ * Section 7.3: the CertificatePropertyList of the example file, which encodes a trust_anchor_id property of 32473.1
+ * and a trust_anchor_groups property with the patterns 2187.2.{100-200} and 32473.3.{42-}.{100-200}.
  */
 export const PROPERTIES_EXAMPLE = {
-  base64: "ACoAAAAEgf1ZAQABABoAGAmRC5ELAgJkgUgNgf1Zgf1ZAwMqgGSBSAACAAA=",
+  base64: "ACYAAAAEgf1ZAQABABoAGAmRC5ELAgJkgUgNgf1Zgf1ZAwMqgGSBSA==",
   id: "32473.1",
   groups: ["2187.2.{100-200}", "32473.3.{42-}.{100-200}"],
 } as const;
+
+/** Section 7.3: the PEM-encoded CertificatePropertyList of a path with no properties. */
+export const EMPTY_PROPERTIES = "AAA=";
 
 /** Appendix B: patterns and the IDs they do or do not contain, in hex, with the draft's note on each. */
 export const APPENDIX_B: readonly { pattern: string; patternText: string; contained: boolean; ids: readonly { hex: string; note: string }[] }[] = [

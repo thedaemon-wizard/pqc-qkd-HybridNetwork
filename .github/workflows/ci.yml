@@ -911,11 +911,11 @@ jobs:
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
 
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
-      # plants-07, wire-compatible with -08), installed at a fixed version from the Go module proxy, which
+      # plants-07, wire-compatible with -08 and -09), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
       # Merkle Tree certificates the step "The Merkle Tree certificates of /ca's model, written out" wrote,
       # with /ca's relying party's policy, and /ca's tree code evaluates the large-tree proofs that
-      # draft-08 Appendix C.2.2 and C.2.3 point to, read from the module cache.
+      # Appendix C.2.2 and C.2.3 point to (the same in -08 and -09), read from the module cache.
       - name: Install the PLANTS demo at a fixed version
         run: |
           V=v0.0.0-20261129172406-da9221d8339f

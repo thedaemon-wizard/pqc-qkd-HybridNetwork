@@ -1,8 +1,9 @@
 /*
- * Test vectors from Appendix C of draft-ietf-plants-merkle-tree-certs-08, "Merkle Tree Certificates" (an
- * Internet-Draft of 2 November 2026, work in progress): the four accumulated hashes of Appendix C.1, the 12
- * intervals of Appendix C.2.1 and the 15 ranges of C.2.4, copied unchanged from the draft's text. This code was
- * derived from IETF Internet-Draft draft-ietf-plants-merkle-tree-certs-08. Please reproduce this note if possible.
+ * Test vectors from Appendix C of draft-ietf-plants-merkle-tree-certs-09, "Merkle Tree Certificates" (an
+ * Internet-Draft of 2 December 2026, work in progress): the four accumulated hashes of Appendix C.1, the 12
+ * intervals of Appendix C.2.1 and the 15 ranges of C.2.4, copied unchanged from the draft's text. They were first
+ * copied from -08, whose Appendix C is line for line the same as -09's. This code was derived from IETF
+ * Internet-Draft draft-ietf-plants-merkle-tree-certs-09. Please reproduce this note if possible.
  *
  * Copyright (c) 2026 IETF Trust and the persons identified as authors of the code.
  * All rights reserved.
