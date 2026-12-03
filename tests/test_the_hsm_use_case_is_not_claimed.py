@@ -20,7 +20,7 @@ HA partition cloning and no cross-instance replication -- the actual payload of
 the use case. Standing one up and calling the result "HSM backup over QKD" would
 manufacture the overstatement this file guards.
 
-Since 2026-12-03 (the owner's choice) SoftHSMv2 does run, in CI only, as the
+Since 2026-12-03 (chosen that day) SoftHSMv2 does run, in CI only, as the
 second software token that /ca's model of an issuing CA's key is held to, for
 its signing and decapsulation steps alone, beside Kryoptic. It backs no key up,
 clones no partition and carries nothing over a QKD link, so it closes nothing
