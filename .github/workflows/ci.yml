@@ -1177,6 +1177,57 @@ jobs:
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"
 
+      # Erlang/OTP 29's ssl (OTP 29.1.3, ssl 11.7.9, Apache-2.0) in the official erlang:29-slim image, pinned by digest
+      # (Debian 13; its crypto application links the image's OpenSSL 3.5.9), a fourth TLS 1.3 server:
+      # tools/tls/erlang_keylog_server.escript accepts RFC 10024's three hybrids only and authenticates with an ML-DSA-65
+      # certificate the job's OpenSSL 4.1.1 makes for the run (its key never leaves the runner). The page's TLS code reaches
+      # the handshake traffic secrets Erlang logs for each hybrid (opensslKeylog.test.ts), and then completes a handshake
+      # with it (serverFlight.test.ts, row 4.4g.15): it opens Erlang's flight, finds the certificate it was given, verifies
+      # its ML-DSA-65 CertificateVerify and its Finished with the page's own functions, sends a Finished Erlang accepts and
+      # a line under its application traffic key, opens Erlang's echo under the server's, and every secret Erlang logged
+      # is the page's.
+      - name: The page's TLS code and Erlang/OTP 29 reach the same secrets and complete a handshake with ML-DSA-65
+        working-directory: services/webui-frontend
+        run: |
+          e="$RUNNER_TEMP/erlang-tls"
+          mkdir -p "$e"
+          printf '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = erlang-keylog-test\n' > "$e/req.cnf"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$e/key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$e/req.cnf" -new -x509 -key "$e/key.pem" -out "$e/cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$e/other-key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$e/req.cnf" -new -x509 -key "$e/other-key.pem" -out "$e/other-cert.pem" -days 1
+          docker run -d --name erlang-tls --network host --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE/tools/tls:/tools:ro" -v "$e:/work" \
+            erlang@sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072 \
+            escript /tools/erlang_keylog_server.escript 4437 /work/keys.txt /work/cert.pem /work/key.pem
+          for i in $(seq 1 60); do docker logs erlang-tls 2>&1 | grep -q listening && break; sleep 0.5; done
+          docker logs erlang-tls > "$e/server.log" 2>&1
+          cat "$e/server.log"
+          grep -qx "Erlang/OTP 29, ssl 11.7.9, listening" "$e/server.log"
+          NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$e/keylog-test.txt" 2>&1 || { cat "$e/keylog-test.txt"; exit 1; }
+          cat "$e/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$e/keylog-test.txt" | grep -qE "Tests +3 passed"
+          NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" TLS_SERVER_CERT="$e/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$e/flight-test.txt" 2>&1 || { cat "$e/flight-test.txt"; exit 1; }
+          cat "$e/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$e/flight-test.txt" | grep -qE "Tests +3 passed"
+
+      # Told a certificate Erlang was not given, the handshake check fails all three runs at the comparison of the
+      # certificate, and at nothing else: the checks that pass above are not passing anything.
+      - name: Told another certificate, the Erlang handshake check fails at the certificate and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          e="$RUNNER_TEMP/erlang-tls"
+          if NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" TLS_SERVER_CERT="$e/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$e/flight-other.txt" 2>&1; then
+            cat "$e/flight-other.txt"; echo "the check passed with a certificate Erlang was not given"; exit 1
+          fi
+          docker stop erlang-tls > /dev/null; docker rm erlang-tls > /dev/null
+          sed -E 's/\x1b\[[0-9;]*m//g' "$e/flight-other.txt" > "$e/flight-other-plain.txt"
+          cat "$e/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$e/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$e/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
+
       # go-crypto 1.5.2 (ProtonMail/go-crypto, BSD-3-Clause; its post-quantum support is marked experimental), a third
       # OpenPGP implementation of RFC 9980 after Bouncy Castle and rPGP, from its own source at the v1.5.2 commit
       # (submodules/go-crypto) through tools/go-crypto's go.mod replace, with the Go 1.27 above; its dependencies are
