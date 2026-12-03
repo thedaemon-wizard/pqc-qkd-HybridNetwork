@@ -7,7 +7,7 @@
  * containers, and each change to a message fails the step that names it.
  */
 import { describe, expect, it } from "vitest";
-import { aeskw } from "@noble/ciphers/aes.js";
+import { aeskw, aeskwp } from "@noble/ciphers/aes.js";
 import { sha1 } from "@noble/hashes/legacy.js";
 import { shake256 } from "@noble/hashes/sha3.js";
 import {
@@ -192,12 +192,19 @@ describe("each change to the envelope fails the step it names", () => {
   const reWrap = (kemriBody: string) => context(4, concat(oid(CMS_OID.oriKem), seq(bytes(kemriBody))));
   const kemriBody = () => hex(decode(encodeKemRecipientInfo(fields())).children[1].value);
 
-  it("a kdf other than HKDF with SHA-256, or with parameters", () => {
+  it("a kdf that is not HKDF with SHA-256, SHA-384 or SHA-512, or one with parameters", () => {
     const hkdf = hex(seq(oid(CMS_OID.hkdfWithSha256)));
-    const sha384 = hex(seq(oid(`${CMS_OID.hkdfWithSha256.slice(0, -2)}29`))); // id-alg-hkdf-with-sha384 (RFC 8619)
+    const notAKdf = hex(seq(oid(CMS_OID.data)));
     const withNull = hex(seq(oid(CMS_OID.hkdfWithSha256), Uint8Array.of(TAG.NULL, 0)));
-    expect(open(gcmWith(reWrap(kemriBody().replace(hkdf, sha384))))).toEqual([OPEN_STEP.kdf]);
+    const sha384WithNull = hex(seq(oid(CMS_OID.hkdfWithSha384), Uint8Array.of(TAG.NULL, 0)));
+    expect(open(gcmWith(reWrap(kemriBody().replace(hkdf, notAKdf))))).toEqual([OPEN_STEP.kdf]);
     expect(open(gcmWith(reWrap(kemriBody().replace(hkdf, withNull))))).toEqual([OPEN_STEP.kdf]);
+    expect(open(gcmWith(reWrap(kemriBody().replace(hkdf, sha384WithNull))))).toEqual([OPEN_STEP.kdf]);
+  });
+
+  it("a kdf of another hash than the originator used: the key-encryption key differs, so the key does not unwrap", () => {
+    const hkdf = hex(seq(oid(CMS_OID.hkdfWithSha256)));
+    expect(open(gcmWith(reWrap(kemriBody().replace(hkdf, hex(seq(oid(CMS_OID.hkdfWithSha384)))))))).toEqual([OPEN_STEP.unwrap]);
   });
 
   it("a KEMRecipientInfo of version 1", () => {
@@ -222,5 +229,60 @@ describe("each change to the envelope fails the step it names", () => {
     const opened = openEnvelope(flip(env, ivAt), r);
     expect(failing(opened.steps)).toEqual([]);
     expect(text(opened.content!)).not.toBe(text(content));
+  });
+});
+
+describe("the KDFs and key wraps RFC 9936 section 2.1 lets an implementation support beside the mandatory ones", () => {
+  // .NET 11 seals with HKDF with SHA-384 and AES key wrap; the CNSA 2.0 S/MIME profile (draft-becker-cnsa2-smime-profile-06,
+  // sections 7.2 and 7.3) asks for HKDF with SHA-384 or SHA-512 and AES-256 key wrap with padding (RFC 5649).
+  const WRAPS = [["AES-256 key wrap", CMS_OID.aes256Wrap], ["AES-256 key wrap with padding", CMS_OID.aes256WrapPad],
+    ["AES-128 key wrap with padding", CMS_OID.aes128WrapPad]] as const;
+  const cases = (["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"] as MlKemSetName[]).flatMap((name) =>
+    (["SHA-256", "SHA-384", "SHA-512"] as const).flatMap((kdf) => WRAPS.map(([wrap, wrapOid]) => [name, kdf, wrap, wrapOid] as const)));
+
+  it.each(cases)("%s, HKDF with %s, %s: it opens to the content, every step named", (name, kdf, _wrap, wrapOid) => {
+    const r = recipient(name, `may/${name}`);
+    const cek = fixed(`may/${name}/${kdf}/${wrapOid}`, 32);
+    const content = new TextEncoder().encode(`${name} ${kdf} ${wrapOid}`);
+    const made = kemRecipientInfo(r, cek, { kdf, wrapOid });
+    const env = envelopedData([made.recipientInfo], CMS_OID.data, content, cek, fixed("may/iv", 16));
+    const read = readEnvelope(env).kemRecipients[0];
+    const kdfOid = { "SHA-256": CMS_OID.hkdfWithSha256, "SHA-384": CMS_OID.hkdfWithSha384, "SHA-512": CMS_OID.hkdfWithSha512 }[kdf];
+    expect([hex(read.kdf.raw), read.wrapOid, read.kekLength]).toEqual([hex(seq(oid(kdfOid))), wrapOid, wrapOid === CMS_OID.aes128WrapPad ? 16 : 32]);
+    const opened = openEnvelope(env, r);
+    expect(failing(opened.steps)).toEqual([]);
+    expect(opened.steps.find((s) => s.name === OPEN_STEP.kdf)!.detail).toContain(`HKDF with ${kdf}`);
+    expect(text(opened.content!)).toBe(text(content));
+  });
+
+  it("the CNSA 2.0 S/MIME profile's choice, ML-KEM-1024 with HKDF-SHA384 and AES-256 key wrap with padding, wraps the key RFC 5649's way", () => {
+    const r = recipient("ML-KEM-1024", "cnsa");
+    const cek = fixed("cnsa", 32);
+    const made = kemRecipientInfo(r, cek, { kdf: "SHA-384", wrapOid: CMS_OID.aes256WrapPad });
+    // RFC 5649 pads to a multiple of 8 and prepends its 8-byte alternative IV: a 32-byte key wraps to 40 bytes,
+    // as RFC 3394's does, and unwraps only with the padded algorithm.
+    expect(made.encryptedKey).toHaveLength(40);
+    expect(hex(aeskwp(made.kek).decrypt(made.encryptedKey))).toBe(hex(cek));
+    expect(() => aeskw(made.kek).decrypt(made.encryptedKey)).toThrow();
+  });
+
+  it("the AES key wrap with padding the lab uses gives RFC 5649 section 6's two examples, both ways", () => {
+    const kek = bytes("5840df6e29b02af1ab493b705bf16ea1ae8338f4dcc176a8");
+    for (const [key, wrapped] of [["c37b7e6492584340bed12207808941155068f738", "138bdeaa9b8fa7fc61f97742e72248ee5ae6ae5360d1ae6a5f54f373fa543b6a"],
+      ["466f7250617369", "afbeb0f07dfbf5419200f2ccb50bb24f"]]) {
+      expect(hex(aeskwp(kek).encrypt(bytes(key)))).toBe(wrapped);
+      expect(hex(aeskwp(kek).decrypt(bytes(wrapped)))).toBe(key);
+    }
+  });
+
+  it("a padded wrap read as the unpadded one, or the other way round, does not unwrap", () => {
+    const r = recipient("ML-KEM-768", "swap");
+    const cek = fixed("swap", 32);
+    const made = kemRecipientInfo(r, cek, { kdf: "SHA-384", wrapOid: CMS_OID.aes256WrapPad });
+    // The wrap's OID is in the KDF's info, so naming the other algorithm also changes the key-encryption key.
+    const asUnpadded = encodeKemRecipientInfo({ keyId: r.keyId, set: r.set, kemct: made.kemct, kdf: "SHA-384", kekLength: 32,
+      wrapOid: CMS_OID.aes256Wrap, encryptedKey: made.encryptedKey });
+    expect(failing(openEnvelope(envelopedData([asUnpadded], CMS_OID.data, new Uint8Array(3), cek, fixed("iv", 16)), r).steps))
+      .toEqual([OPEN_STEP.unwrap]);
   });
 });

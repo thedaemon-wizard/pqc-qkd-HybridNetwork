@@ -14,7 +14,9 @@ certificate, what OpenSSL opens must be that certificate, byte for byte. Of /ca'
 changed KEM ciphertext and a changed wrapped key must be refused (ML-KEM rejects implicitly, so the key unwrap fails);
 a request in cmp2000 gets no cp, so no envelope; the others leave the envelope as it was (the protections, certConf's
 hash, and the end entity opening it with another key, which the export does not write), so OpenSSL opens it. Then RFC 9936 Appendix C's AuthEnvelopedData must open
-with Bob's key to "Hello, world!".
+with Bob's key to "Hello, world!". Then the three envelopes of may/, which /ca makes with KDFs and key wraps RFC 9936 section 2.1
+lets an implementation support beside the mandatory ones (HKDF with SHA-384 or SHA-512; AES key wrap with padding, RFC 5649),
+must each open with its recipient's key to the content beside it.
 
 It prints one line per disagreement and a summary, and exits 1 on any disagreement or when there is nothing to check.
 """
@@ -79,6 +81,19 @@ def main() -> int:
     if not ok or (work / "rfc9936.txt").read_bytes() != plaintext:
         failures.append(f"RFC 9936 Appendix C: OpenSSL does not open it to {plaintext!r}: {reason if not ok else 'other content'}")
 
+    may = pki / "may"
+    optional = 0
+    for line in (may / "cases.tsv").read_text().splitlines():
+        name, kdf, wrap = line.split("\t")
+        out = work / f"may-{name}.txt"
+        ok, reason = decrypt(openssl, may / f"{name}.der", may / f"{name}-key.der", out)
+        if not ok:
+            failures.append(f"may/{name} (HKDF-{kdf}, {wrap}): OpenSSL does not open it: {reason}")
+        elif out.read_bytes() != (may / f"{name}.txt").read_bytes():
+            failures.append(f"may/{name} (HKDF-{kdf}, {wrap}): OpenSSL opens it to other content")
+        else:
+            optional += 1
+
     for f in failures:
         print(f"FAIL {f}")
     if failures or not same:
@@ -87,7 +102,8 @@ def main() -> int:
     version = subprocess.run([openssl, "version"], capture_output=True, text=True).stdout.split()[1]
     print(f"OpenSSL {version}'s cms agrees with /ca's envelopes: {same} open to the certificate /ca's end entity recovered, {opened} more "
           f"open (broken outside the envelope), {refused} refused (a changed KEM ciphertext, a changed wrapped key); RFC 9936 Appendix C "
-          f"opens to {plaintext.decode()!r}")
+          f"opens to {plaintext.decode()!r}; {optional} /ca made with HKDF-SHA384 or HKDF-SHA512 and AES key wrap with or without padding "
+          f"open to their content")
     return 0
 
 

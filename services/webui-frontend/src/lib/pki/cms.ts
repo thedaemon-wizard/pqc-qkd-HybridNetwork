@@ -12,16 +12,18 @@
  * kekLength, ukm})) (RFC 9629 section 5), which with HKDF takes the empty string as its
  * salt (RFC 9936 section 2.2.1); the content-encryption key is wrapped with it (AES key
  * wrap, RFC 3394). RFC 9936 section 2.1 makes HKDF with SHA-256 mandatory, with AES-128
- * key wrap for ML-KEM-512 and AES-256 key wrap for ML-KEM-768 and ML-KEM-1024.
+ * key wrap for ML-KEM-512 and AES-256 key wrap for ML-KEM-768 and ML-KEM-1024, and lets
+ * implementations support others; the lab also reads HKDF with SHA-384 and SHA-512 (RFC 8619)
+ * and AES key wrap with padding (RFC 5649), which .NET 11 and the CNSA 2.0 S/MIME profile use.
  *
  * `openEnvelope` reads one back step by step, each step named, so a page can show the
  * one a changed message fails. Changing the KEM ciphertext does not make decapsulation
  * fail (ML-KEM rejects implicitly, returning a pseudorandom secret); it makes the key
  * unwrap fail, which is where the steps report it.
  */
-import { aeskw, cbc, gcm } from "@noble/ciphers/aes.js";
+import { aeskw, aeskwp, cbc, gcm } from "@noble/ciphers/aes.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import {
   concat, context, decode, equalBytes, expect, hex, integer, octetString, oid, readInteger, readOid, seq, TAG, tlv,
   type DerNode,
@@ -35,7 +37,19 @@ export const MANDATORY_WRAP: Record<MlKemSetName, { oid: string; kekLength: numb
   "ML-KEM-768": { oid: CMS_OID.aes256Wrap, kekLength: 32 },
   "ML-KEM-1024": { oid: CMS_OID.aes256Wrap, kekLength: 32 },
 };
-const WRAP_KEY_LENGTH: Record<string, number> = { [CMS_OID.aes128Wrap]: 16, [CMS_OID.aes256Wrap]: 32 };
+/** The key-encryption algorithms the lab reads, with their key lengths: AES key wrap (RFC 3394) and with padding (RFC 5649). */
+const WRAP_KEY_LENGTH: Record<string, number> = {
+  [CMS_OID.aes128Wrap]: 16, [CMS_OID.aes256Wrap]: 32, [CMS_OID.aes128WrapPad]: 16, [CMS_OID.aes256WrapPad]: 32,
+};
+const PADDED_WRAP = new Set<string>([CMS_OID.aes128WrapPad, CMS_OID.aes256WrapPad]);
+/** AES key wrap, or AES key wrap with padding, under `kek`, as `wrapOid` names it. */
+const keyWrap = (wrapOid: string, kek: Uint8Array) => (PADDED_WRAP.has(wrapOid) ? aeskwp(kek) : aeskw(kek));
+
+/** The KDFs the lab reads: HKDF with SHA-256 (mandatory, RFC 9936 section 2.1), SHA-384 and SHA-512 (RFC 8619). */
+export type KdfHash = "SHA-256" | "SHA-384" | "SHA-512";
+const KDF_OID: Record<KdfHash, string> = { "SHA-256": CMS_OID.hkdfWithSha256, "SHA-384": CMS_OID.hkdfWithSha384, "SHA-512": CMS_OID.hkdfWithSha512 };
+const KDF_BY_OID = Object.fromEntries(Object.entries(KDF_OID).map(([k, v]) => [v, k])) as Record<string, KdfHash>;
+const KDF_HASH = { "SHA-256": sha256, "SHA-384": sha384, "SHA-512": sha512 } as const;
 
 export type ContentCipher = "aes128-cbc" | "aes256-cbc" | "aes128-gcm" | "aes256-gcm";
 const CIPHER_OID: Record<ContentCipher, string> = {
@@ -49,9 +63,9 @@ export function cmsOriForKemOtherInfo(wrapOid: string, kekLength: number, ukm?: 
   return seq(seq(oid(wrapOid)), integer(kekLength), ...(ukm ? [context(0, octetString(ukm))] : []));
 }
 
-/** HKDF with SHA-256, salt the empty string (RFC 9936 section 2.2.1). */
-export function deriveKek(sharedSecret: Uint8Array, otherInfo: Uint8Array, kekLength: number): Uint8Array {
-  return hkdf(sha256, sharedSecret, new Uint8Array(0), otherInfo, kekLength);
+/** HKDF with SHA-256 (or the SHA-384 or SHA-512 `hash` names), salt the empty string (RFC 9936 section 2.2.1). */
+export function deriveKek(sharedSecret: Uint8Array, otherInfo: Uint8Array, kekLength: number, hash: KdfHash = "SHA-256"): Uint8Array {
+  return hkdf(KDF_HASH[hash], sharedSecret, new Uint8Array(0), otherInfo, kekLength);
 }
 
 /** A recipient: its ML-KEM key and the subject key identifier the rid names it by. */
@@ -75,15 +89,17 @@ export interface MadeRecipientInfo {
  * The RecipientInfo for `r`: encapsulate to its key (with `message` as the m of FIPS 203
  * Algorithm 17 if given, for repeatable tests), derive the key-encryption key, wrap `cek`.
  */
-export function kemRecipientInfo(r: KemRecipient, cek: Uint8Array, opts: { message?: Uint8Array; ukm?: Uint8Array; wrapOid?: string } = {}): MadeRecipientInfo {
+export function kemRecipientInfo(r: KemRecipient, cek: Uint8Array,
+  opts: { message?: Uint8Array; ukm?: Uint8Array; wrapOid?: string; kdf?: KdfHash } = {}): MadeRecipientInfo {
   const wrapOid = opts.wrapOid ?? MANDATORY_WRAP[r.set.name].oid;
+  const kdf = opts.kdf ?? "SHA-256";
   const kekLength = WRAP_KEY_LENGTH[wrapOid];
-  if (!kekLength) throw new Error(`${wrapOid} is not AES key wrap with a 128- or 256-bit key`);
+  if (!kekLength) throw new Error(`${wrapOid} is not AES key wrap, with or without padding, with a 128- or 256-bit key`);
   const { cipherText: kemct, sharedSecret } = r.set.impl.encapsulate(r.publicKey, opts.message);
   const otherInfo = cmsOriForKemOtherInfo(wrapOid, kekLength, opts.ukm);
-  const kek = deriveKek(sharedSecret, otherInfo, kekLength);
-  const encryptedKey = aeskw(kek).encrypt(cek);
-  const recipientInfo = encodeKemRecipientInfo({ keyId: r.keyId, set: r.set, kemct, kekLength, ukm: opts.ukm, wrapOid, encryptedKey });
+  const kek = deriveKek(sharedSecret, otherInfo, kekLength, kdf);
+  const encryptedKey = keyWrap(wrapOid, kek).encrypt(cek);
+  const recipientInfo = encodeKemRecipientInfo({ keyId: r.keyId, set: r.set, kemct, kdf, kekLength, ukm: opts.ukm, wrapOid, encryptedKey });
   return { recipientInfo, kemct, sharedSecret, otherInfo, kek, encryptedKey };
 }
 
@@ -92,6 +108,8 @@ export interface KemRecipientFields {
   keyId: Uint8Array;
   set: MlKemSet;
   kemct: Uint8Array;
+  /** HKDF's hash; SHA-256 when absent. */
+  kdf?: KdfHash;
   kekLength: number;
   ukm?: Uint8Array;
   wrapOid: string;
@@ -105,7 +123,7 @@ export function encodeKemRecipientInfo(f: KemRecipientFields): Uint8Array {
     tlv(0x80, f.keyId), // rid: subjectKeyIdentifier [0] IMPLICIT
     seq(oid(f.set.oid)),
     octetString(f.kemct),
-    seq(oid(CMS_OID.hkdfWithSha256)),
+    seq(oid(KDF_OID[f.kdf ?? "SHA-256"])),
     integer(f.kekLength),
     ...(f.ukm ? [context(0, octetString(f.ukm))] : []),
     seq(oid(f.wrapOid)),
@@ -173,7 +191,7 @@ export const OPEN_STEP = {
   recipient: "CMS: a KEMRecipientInfo names the key",
   kemri: "KEMRecipientInfo: version 0, its kem the key's set",
   kemct: "KEMRecipientInfo: kemct is a ciphertext of the set's size",
-  kdf: "KEMRecipientInfo: kdf is HKDF with SHA-256, without parameters",
+  kdf: "KEMRecipientInfo: kdf is HKDF with SHA-256, SHA-384 or SHA-512, without parameters",
   kekLength: "KEMRecipientInfo: kekLength is the wrap algorithm's key length",
   unwrap: "the content-encryption key unwraps",
   decrypt: "the content decrypts",
@@ -337,22 +355,24 @@ export function openEnvelope(der: Uint8Array, holder: KemKeyHolder, opts: OpenOp
   if (!step(OPEN_STEP.kemri, kemOk, `version ${r.version}, kem ${set?.name ?? r.kemOid}${r.kemHasParameters ? " with parameters" : ""}` +
     (kemOk ? "" : r.version !== 0n ? "; RFC 9936 section 2.1 says it MUST be 0" : set !== holder.set ? `; the key is ${holder.set.name}` : "; RFC 9935 section 3 says the parameters MUST be absent"))) return { steps };
   if (!step(OPEN_STEP.kemct, r.kemct.length === holder.set.ctBytes, `${r.kemct.length} bytes; ${holder.set.name} ciphertexts are ${holder.set.ctBytes}`)) return { steps };
-  const kdfOk = readOid(r.kdf.children[0]) === CMS_OID.hkdfWithSha256 && r.kdf.children.length === 1;
-  if (!step(OPEN_STEP.kdf, kdfOk, kdfOk ? "id-alg-hkdf-with-sha256 (RFC 8619)"
-    : `${readOid(r.kdf.children[0])}${r.kdf.children.length > 1 ? " with parameters" : ""}: the lab reads only HKDF with SHA-256, whose parameters RFC 8619 says MUST be absent`)) return { steps };
+  const kdfHash = KDF_BY_OID[readOid(r.kdf.children[0])];
+  const kdfOk = !!kdfHash && r.kdf.children.length === 1;
+  if (!step(OPEN_STEP.kdf, kdfOk, kdfOk
+    ? `HKDF with ${kdfHash} (RFC 8619)${kdfHash === "SHA-256" ? ", the one RFC 9936 section 2.1 makes mandatory" : ", which RFC 9936 section 2.1 lets an implementation support"}`
+    : `${readOid(r.kdf.children[0])}${r.kdf.children.length > 1 ? " with parameters" : ""}: the lab reads HKDF with SHA-256, SHA-384 or SHA-512, whose parameters RFC 8619 says MUST be absent`)) return { steps };
   const wrapLength = WRAP_KEY_LENGTH[r.wrapOid];
   if (!step(OPEN_STEP.kekLength, wrapLength === r.kekLength, wrapLength
     ? `kekLength ${r.kekLength}; the wrap algorithm takes ${wrapLength}-byte keys (RFC 9936 section 2.2.1: implementations MUST confirm it)`
-    : `${r.wrapOid} is not AES key wrap with a 128- or 256-bit key`)) return { steps };
+    : `${r.wrapOid} is not AES key wrap, with or without padding, with a 128- or 256-bit key`)) return { steps };
   if (!holder.decapsulate && !holder.secretKey) throw new Error("the recipient holds neither its decapsulation key nor a way to decapsulate");
   const decaps = holder.decapsulate ?? ((ct: Uint8Array) => holder.set.impl.decapsulate(ct, Uint8Array.from(holder.secretKey!)));
   const sharedSecret = decaps(r.kemct);
-  const kek = deriveKek(sharedSecret, cmsOriForKemOtherInfo(r.wrapOid, r.kekLength, r.ukm), r.kekLength);
+  const kek = deriveKek(sharedSecret, cmsOriForKemOtherInfo(r.wrapOid, r.kekLength, r.ukm), r.kekLength, kdfHash);
   let cek: Uint8Array;
   try {
-    cek = aeskw(kek).decrypt(r.encryptedKey);
+    cek = keyWrap(r.wrapOid, kek).decrypt(r.encryptedKey);
   } catch (e) {
-    step(OPEN_STEP.unwrap, false, `AES key unwrap fails its integrity check (${(e as Error).message}): the key-encryption key is not the one the originator used`);
+    step(OPEN_STEP.unwrap, false, `AES key unwrap${PADDED_WRAP.has(r.wrapOid) ? " with padding" : ""} fails its integrity check (${(e as Error).message}): the key-encryption key is not the one the originator used`);
     return { steps };
   }
   step(OPEN_STEP.unwrap, true, `a ${cek.length}-byte content-encryption key`);

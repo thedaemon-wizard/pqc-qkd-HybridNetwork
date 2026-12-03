@@ -619,6 +619,7 @@ jobs:
           cat "$RUNNER_TEMP/dotnet.txt"
           grep -qx ".NET 11.0.0's EnvelopedCms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key)" "$RUNNER_TEMP/dotnet.txt"
           grep -qx ".NET 11.0.0 verifies RFC 10073 Appendix E's samples with and without the context: 3 with MLDsa, 13 composites with CompositeMLDsa; 5 composites not supported on this platform: id-MLDSA44-Ed25519-SHA512, id-MLDSA65-ECDSA-brainpoolP256r1-SHA512, id-MLDSA65-Ed25519-SHA512, id-MLDSA87-ECDSA-brainpoolP384r1-SHA512, id-MLDSA87-Ed448-SHAKE256" "$RUNNER_TEMP/dotnet.txt"
+          grep -qx ".NET 11.0.0's EnvelopedCms opens 1 of the envelopes /ca made with an optional KDF and AES key wrap; 2 with AES key wrap with padding it does not read: ML-KEM-1024 (HKDF-SHA-384, AES key wrap with padding), ML-KEM-512 (HKDF-SHA-384, AES key wrap with padding)" "$RUNNER_TEMP/dotnet.txt"
           grep -qx ".NET 11.0.0's EnvelopedCms sealed 3 messages to /ca's ML-KEM certificates" "$RUNNER_TEMP/dotnet.txt"
 
       # The .NET checker is worth its green only if it can go red: a good exchange labelled with a broken wrapped key, the
@@ -644,8 +645,8 @@ jobs:
           diff "$RUNNER_TEMP/dotnet-expected.txt" "$RUNNER_TEMP/dotnet-fails.txt" && echo "the two mislabelled envelopes and the changed byte are refused, and nothing else"
 
       # And the page reads what .NET 11 sealed: .NET uses HKDF with SHA-384 and AES-256 key wrap for every set (fixed in its
-      # code), where RFC 9936 section 2.1 makes HKDF with SHA-256 mandatory to implement and /ca reads only that, so /ca's
-      # opener stops at the kdf step alone; with HKDF-SHA384 in its place, the end entity's key opens each to .NET's message.
+      # code); RFC 9936 section 2.1 makes HKDF with SHA-256 mandatory to implement and lets implementations support others,
+      # and /ca reads HKDF with SHA-384 and SHA-512 too, so every step passes and the end entity's key reads .NET's message.
       - name: The page reads what .NET 11 seals to /ca's ML-KEM certificates
         working-directory: services/webui-frontend
         run: |
@@ -854,7 +855,7 @@ jobs:
           "$RUNNER_TEMP/openssl41" version
           python3 -I tools/enterprise-pki/openssl41_cms_agrees.py "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/openssl41-work" > "$RUNNER_TEMP/openssl41.txt" || { cat "$RUNNER_TEMP/openssl41.txt"; exit 1; }
           cat "$RUNNER_TEMP/openssl41.txt"
-          grep -qx "OpenSSL 4.1.1's cms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key); RFC 9936 Appendix C opens to 'Hello, world!'" "$RUNNER_TEMP/openssl41.txt"
+          grep -qx "OpenSSL 4.1.1's cms agrees with /ca's envelopes: 13 open to the certificate /ca's end entity recovered, 2 more open (broken outside the envelope), 2 refused (a changed KEM ciphertext, a changed wrapped key); RFC 9936 Appendix C opens to 'Hello, world!'; 3 /ca made with HKDF-SHA384 or HKDF-SHA512 and AES key wrap with or without padding open to their content" "$RUNNER_TEMP/openssl41.txt"
 
       # Worth its green only if it can go red: a good exchange labelled as having its KEM
       # ciphertext changed, and the changed wrapped key labelled as good, give exactly those two.

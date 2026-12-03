@@ -29,6 +29,11 @@
  *   - ML-DSA alone, ML-KEM-768, broken in each of the seven ways /ca breaks the exchange.
  * - rfc9936/: RFC 9936 Appendix C's AuthEnvelopedData (cms.der), Bob's private key (bob-key.der) and what he reads
  *   (plaintext.txt), for OpenSSL 4.1.1's cms.
+ * - may/: three EnvelopedData /ca makes with the KDFs and key wraps RFC 9936 section 2.1 lets an implementation support
+ *   beside the mandatory ones -- ML-KEM-1024 with HKDF-SHA384 and AES-256 key wrap with padding (the CNSA 2.0 S/MIME
+ *   profile's choice), ML-KEM-768 with HKDF-SHA512 and AES-256 key wrap, ML-KEM-512 with HKDF-SHA384 and AES-128 key
+ *   wrap with padding -- each with its recipient's key (<set>-key.der, the seed form) and content (<set>.txt), and
+ *   cases.tsv naming the set, the KDF and the wrap, for OpenSSL 4.1.1's cms and .NET 11.
  * Each case is first checked by /ca itself, as hierarchy.test.ts does. Without PKI_EXPORT_DIR
  * the file is skipped: hierarchy.test.ts already makes and checks these hierarchies.
  */
@@ -43,8 +48,10 @@ import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
   type Hierarchy, type HierarchyTamperId,
 } from "./hierarchy";
-import { ML_KEM_SETS, ML_KEM_BY_NAME, mlKemPrivateKeyInfo } from "./mlkemKeys";
+import { ML_KEM_SETS, ML_KEM_BY_NAME, mlKemPrivateKeyInfo, type MlKemSetName } from "./mlkemKeys";
 import { CMS_OID } from "./oids";
+import { envelopedData, kemRecipientInfo, type KdfHash } from "./cms";
+import { sha1 } from "@noble/hashes/legacy.js";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { EXAMPLE as RFC9936_EXAMPLE } from "./vectors/rfc9936AppendixC";
 
@@ -159,6 +166,27 @@ describe.skipIf(!OUT)("what /ca makes, and RFC 10073's samples, written out for 
       writeFileSync(join(e, `${t.tcId}.s-ctx`), fromBase64(t.sWithContext));
     }
     writeFileSync(join(e, "samples.tsv"), APPENDIX_E.tests.map((t) => t.tcId).join("\n") + "\n");
+  });
+
+  it("three envelopes with the KDFs and key wraps RFC 9936 lets an implementation support, their keys and contents", () => {
+    const m = join(DIR, "may");
+    mkdirSync(m, { recursive: true });
+    const cases: [MlKemSetName, KdfHash, string][] = [
+      ["ML-KEM-1024", "SHA-384", CMS_OID.aes256WrapPad], ["ML-KEM-768", "SHA-512", CMS_OID.aes256Wrap], ["ML-KEM-512", "SHA-384", CMS_OID.aes128WrapPad],
+    ];
+    for (const [name, kdf, wrapOid] of cases) {
+      const set = ML_KEM_BY_NAME[name];
+      const random = seeded(`may ${name}`);
+      const seed = random(64);
+      const { publicKey } = set.impl.keygen(seed);
+      const cek = random(32);
+      const content = new TextEncoder().encode(`made by /ca for ${name} with HKDF-${kdf}`);
+      const { recipientInfo } = kemRecipientInfo({ set, publicKey, keyId: sha1(publicKey) }, cek, { kdf, wrapOid, message: random(32) });
+      writeFileSync(join(m, `${name}.der`), envelopedData([recipientInfo], CMS_OID.data, content, cek, random(16)));
+      writeFileSync(join(m, `${name}-key.der`), mlKemPrivateKeyInfo(set, "seed", seed));
+      writeFileSync(join(m, `${name}.txt`), content);
+      appendFileSync(join(m, "cases.tsv"), [name, kdf, wrapOid].join("\t") + "\n");
+    }
   });
 
   it("RFC 9936 Appendix C's example, Bob's key and what he reads", () => {
