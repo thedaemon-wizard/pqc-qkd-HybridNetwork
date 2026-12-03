@@ -24,7 +24,7 @@ const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
     "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx",
     "../components/MtcSection.tsx", "../lib/pki/mtcScenario.ts", "../lib/pki/mtcCa.ts", "../lib/pki/mtcCert.ts", "../lib/pki/mtcLandmarks.ts",
     "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts",
-    "../components/TokenCaSection.tsx", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts"].map(read));
+    "../components/TokenCaSection.tsx", "../components/TrustFreshnessPanel.tsx", "../lib/pki/trustFreshness.ts", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts"].map(read));
 const MTC = read("../components/MtcSection.tsx");
 const TOKEN = read("../components/TokenCaSection.tsx");
 const APP = read("../App.tsx");
