@@ -10,6 +10,11 @@
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its key log) set; TLS_PEER names the
  * server in the test's title (OpenSSL by default).
+ *
+ * Botan 3.14.1 (the CI job enterprise-pki, tools/tls/botan_keylog_server.cpp, row 4.4g.14) does not sign with ML-DSA in
+ * TLS, so with TLS_ALSO_OFFER_ECDSA=1 the ClientHello also offers ecdsa_secp256r1_sha256, after the ML-DSA schemes, and
+ * Botan authenticates with an ECDSA P-256 certificate. The signature scheme does not enter the handshake traffic
+ * secrets: they depend on the key exchange and the two hello messages only.
  */
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -29,6 +34,10 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** The random of a ServerHello that is a HelloRetryRequest: SHA-256 of "HelloRetryRequest" (RFC 9846 section 4.2.3). */
 const HELLO_RETRY = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
 const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+/** RFC 9846 section 4.2.3's ecdsa_secp256r1_sha256, offered only to a server that cannot sign with ML-DSA. */
+const ECDSA_SECP256R1_SHA256 = 0x0403;
+const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87,
+  ...(process.env.TLS_ALSO_OFFER_ECDSA === "1" ? [ECDSA_SECP256R1_SHA256] : [])];
 
 /** Sends the ClientHello in a handshake record and returns the ServerHello from the first record that comes back. */
 function exchange(clientHello: Uint8Array): Promise<Uint8Array> {
@@ -73,8 +82,7 @@ describe.skipIf(!PORT || !KEYLOG)(`the page's TLS code and ${PEER} reach the sam
     const clientRandom = random(32);
     const clientHello = writeClientHello({
       random: clientRandom, sessionId: random(32), cipherSuites: [TLS_AES_128_GCM_SHA256],
-      extensions: clientHelloExtensions([GROUPS[group]], [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87],
-        [{ group: GROUPS[group], share: keys.share }]),
+      extensions: clientHelloExtensions([GROUPS[group]], SCHEMES, [{ group: GROUPS[group], share: keys.share }]),
     });
     const serverHello = await exchange(clientHello);
     const sh = readServerHello(serverHello);
