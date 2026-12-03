@@ -158,3 +158,16 @@ describe("on a phone", () => {
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 });
+
+describe("the comparison with the browser's own ML-DSA (row 4.4f.16)", () => {
+  it("offers it for the three sets, says it runs in the tab and sends nothing, and names its row", () => {
+    const text = shown();
+    expect(text).toContain("The page's ML-DSA against this browser's own");
+    expect(text).toContain("Compare with this browser's own ML-DSA");
+    expect(text).toContain("ML-DSA-44, ML-DSA-65, ML-DSA-87");
+    expect(text).toContain("The keys are made in this tab and kept nowhere; nothing is sent.");
+    expect(text).toContain("row 4.4f.16");
+    // Nothing runs until the button is pressed: no result before it.
+    expect(markup()).not.toContain("data-browser-crypto");
+  });
+});

@@ -148,3 +148,16 @@ describe("on a phone", () => {
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The handshake, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg/);
   });
 });
+
+describe("the comparison with the browser's own ML-KEM (row 4.4g.12)", () => {
+  it("offers it for ML-KEM-768 and ML-KEM-1024, says it runs in the tab and sends nothing, and names its row", () => {
+    const text = shown();
+    expect(text).toContain("The page's ML-KEM against this browser's own");
+    expect(text).toContain("Compare with this browser's own ML-KEM");
+    expect(text).toContain("ML-KEM-768, ML-KEM-1024");
+    expect(text).toContain("the same implicit-rejection value");
+    expect(text).toContain("The keys are made in this tab and kept nowhere; nothing is sent.");
+    expect(text).toContain("4.4g.12");
+    expect(markup()).not.toContain("data-browser-crypto");
+  });
+});
