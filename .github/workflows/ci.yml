@@ -890,6 +890,22 @@ jobs:
           cat "$RUNNER_TEMP/mlkem-native.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mlkem-native.txt" | grep -qE "Tests +9 passed"
 
+      # mldsa-native v2.1.0 (pq-code-package/mldsa-native, Apache-2.0 OR ISC OR MIT), the same project's ML-DSA in C,
+      # built from submodules/mldsa-native by tools/mldsa-native/build.sh with its randomized API compiled out. The
+      # pages' ML-DSA (@noble/post-quantum through src/lib/pki/mldsaKeys.ts, and its own FIPS 204 arithmetic) must give
+      # the same keys and signatures, pure and over an external mu, for ML-DSA-44, -65 and -87, and both must refuse a
+      # changed signature or context and a key whose tr is not H(pk) (VERIFICATION_CHECKLIST row 4.4f.17).
+      - name: Check out mldsa-native
+        run: git submodule update --init --depth 1 submodules/mldsa-native
+      - name: mldsa-native and the pages agree on ML-DSA
+        working-directory: services/webui-frontend
+        run: |
+          sh ../../tools/mldsa-native/build.sh "$RUNNER_TEMP/mldsa-native-harness"
+          rc=0
+          NO_COLOR=1 MLDSA_NATIVE_BIN="$RUNNER_TEMP/mldsa-native-harness" npx vitest run src/lib/pki/mldsaNative.test.ts > "$RUNNER_TEMP/mldsa-native.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/mldsa-native.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mldsa-native.txt" | grep -qE "Tests +9 passed"
+
       # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
       # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA
       # alone: the path, each signature, each request, the CRL's signature and freshness and the end
