@@ -1041,6 +1041,43 @@ jobs:
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"
 
+      # go-crypto 1.5.2 (ProtonMail/go-crypto, BSD-3-Clause; its post-quantum support is marked experimental), a third
+      # OpenPGP implementation of RFC 9980 after Bouncy Castle and rPGP, from its own source at the v1.5.2 commit
+      # (submodules/go-crypto) through tools/go-crypto's go.mod replace, with the Go 1.27 above; its dependencies are
+      # pinned by tools/go-crypto/go.sum (row 4.4i.10). It reads the files the OpenPGP lab wrote for Bouncy Castle and
+      # makes its own key, message to Bob and detached text signature for the lab to read.
+      - name: Check out go-crypto at v1.5.2 and build its checker
+        run: |
+          git submodule update --init --depth 1 submodules/go-crypto
+          test "$(git -C submodules/go-crypto rev-parse HEAD)" = 7537b30ff8aaf643512ce8bb78f5f92c44ffa6b4
+          go version
+          (cd tools/go-crypto && go build -mod=readonly -o "$RUNNER_TEMP/gocrypto-agrees" .)
+
+      - name: go-crypto reads what the OpenPGP lab makes, and makes its own for the lab
+        run: |
+          "$RUNNER_TEMP/gocrypto-agrees" "$RUNNER_TEMP/pgp-export/pgp" "$RUNNER_TEMP/gocrypto-pgp" > "$RUNNER_TEMP/gocrypto.txt" || { cat "$RUNNER_TEMP/gocrypto.txt"; exit 1; }
+          cat "$RUNNER_TEMP/gocrypto.txt"
+          grep -qx "52 checks, 0 failed" "$RUNNER_TEMP/gocrypto.txt"
+
+      # Told a session key the page did not use, it must fail exactly its two session key checks.
+      - name: The go-crypto checker fails on a session key the page did not use
+        run: |
+          cp -r "$RUNNER_TEMP/pgp-export" "$RUNNER_TEMP/pgp-wrong-gocrypto" && sed -i -E 's/("session_key": ")[0-9a-f]+/\10000000000000000000000000000000000000000000000000000000000000000/' "$RUNNER_TEMP/pgp-wrong-gocrypto/pgp/expect.json"
+          if "$RUNNER_TEMP/gocrypto-agrees" "$RUNNER_TEMP/pgp-wrong-gocrypto/pgp" "$RUNNER_TEMP/gocrypto-pgp-wrong" > "$RUNNER_TEMP/gocrypto-wrong.txt"; then
+            echo "the checker accepted a session key the page did not use"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/gocrypto-wrong.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/gocrypto-wrong.txt")" = 2
+          test "$(grep -c "^FAIL the session key" "$RUNNER_TEMP/gocrypto-wrong.txt")" = 2
+          echo "the two session key checks fail, and nothing else"
+
+      - name: The OpenPGP lab reads what go-crypto makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 GOCRYPTO_PGP_DIR="$RUNNER_TEMP/gocrypto-pgp" PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpFromGoCrypto.test.ts > "$RUNNER_TEMP/pgp-from-gocrypto.txt" 2>&1 || { cat "$RUNNER_TEMP/pgp-from-gocrypto.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pgp-from-gocrypto.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-gocrypto.txt" | grep -qE "Tests +3 passed"
+
       # The PLANTS working group's demo (github.com/ietf-plants-wg/merkle-tree-certs, its demo/ directory,
       # plants-07, wire-compatible with -08 and -09), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
