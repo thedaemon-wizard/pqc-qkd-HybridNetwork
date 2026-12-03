@@ -604,7 +604,9 @@ export default function CaLab() {
         hierarchies: row 4.4h.33. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
-        5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The model of a PKCS#11 3.2 token holding the
+        5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. panva/jose 6.2.19, a JavaScript JOSE library
+        whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
+        code to read: row 4.4h.48. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
         two differences pinned: rows 4.4h.41 to 4.4h.43. The CBOM of what this page made, its hierarchy and exchanges, the
         token section&apos;s hierarchy and the Merkle tree certificates, passes the CycloneDX 1.7.2 schema and registry and
