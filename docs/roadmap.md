@@ -213,13 +213,21 @@ Two more browser-only pages:
 Other end-to-end protocols with post-quantum keys, each checked for known answers before
 it is chosen:
 
-- OpenPGP with post-quantum keys, RFC 9980: ML-KEM-768 with X25519 for encryption and
+- ~~OpenPGP with post-quantum keys, RFC 9980: ML-KEM-768 with X25519 for encryption and
   ML-DSA-65 with Ed25519 for signatures, with test vectors in its Appendix A. Bouncy
-  Castle 1.87 carries a test of them.
+  Castle 1.87 carries a test of them.~~ **Built** ahead of `/ratchet`, as `/pgp` (below).
 - The post-quantum cipher suites of MLS, draft-ietf-mls-pq-ciphersuites (an
   Internet-Draft).
 - The hybrid ML-KEM key exchange of SSH, RFC 10042: `mlkem768x25519-sha256`, which
   OpenSSH 10.0 uses by default, and two more with NIST curves. It is close to `/tls`.
+
+## An OpenPGP lab (2026-12-03)
+
+`/pgp`: RFC 9980's composite keys for OpenPGP (ML-KEM-768+X25519 and ML-DSA-65+Ed25519 on RFC 9580's
+version 6 keys), a message made, read step by step and broken in the browser, and a box that reads another
+tool's certificate and signature. Its code reproduces RFC 9980's Appendices A.3 and A.4. What remains: a
+figure that replays the read, as `/tls` and `/ca` do; a CBOM of what the page makes; and another implementation
+reading what the page makes in CI (Bouncy Castle 1.87, which has RFC 9980's algorithms, is the first candidate).
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 
@@ -747,8 +755,8 @@ Kept with their dates so the roadmap does not argue for work that exists.
   implementations ran a real round-trip) and which is weak (byte lengths,
   where both are reading the same FIPS table).
 
-- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Seventeen of
-  eighteen pages carry one (`/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
+- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Eighteen of
+  nineteen pages carry one (`/pgp` since 2026-12-03, `/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
   including `/vpn`, which exports
   the per-node PPK, ESP-counter and SPI-pairing evidence for checklist rows 2.3
   and 2.11, `/topology`, and `/keyflow`, which exports its Sankey as PNG and

@@ -273,8 +273,8 @@ describe("the wording", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
-    expect(APP).toMatch(/\{ to: "\/ca",\s+label: "CA Lab" \},\n\];/);
+  it("is in the sidebar and the router (/pgp follows it since 2026-12-03)", () => {
+    expect(APP).toMatch(/\{ to: "\/ca",\s+label: "CA Lab" \},\n/);
     expect(APP).toMatch(/<Route path="\/ca" element=\{<CaLab \/>\} \/>/);
   });
 });

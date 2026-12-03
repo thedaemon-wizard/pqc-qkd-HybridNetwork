@@ -153,7 +153,18 @@ const KEY_LENGTH: Record<number, number> = { 7: 16, 8: 24, 9: 32 };
  * chunk size octet) gives the message key and the IV; chunk i's nonce is the IV and i as eight octets, its data the
  * same five octets, and the final tag authenticates the total plaintext length. AEAD-OCB alone is read here.
  */
-export function decryptSeipdV2(body: Uint8Array, sessionKey: Uint8Array): Uint8Array | null {
+export interface SeipdV2Keys {
+  cipher: number;
+  chunkSize: number;
+  salt: Uint8Array;
+  /** The packet's header octet, version, cipher, AEAD mode and chunk size octet: HKDF's info and each chunk's data. */
+  ad: Uint8Array;
+  messageKey: Uint8Array;
+  iv: Uint8Array;
+}
+
+/** RFC 9580 section 5.13.2: a v2 SEIPD packet's parameters, and the message key and IV HKDF-SHA256 gives for `sessionKey`. */
+export function seipdV2Keys(body: Uint8Array, sessionKey: Uint8Array): SeipdV2Keys | null {
   const [version, cipher, aead, chunkOctet] = body;
   if (version !== 2) throw new Error(`a version ${version} SEIPD; only version 2 is read here`);
   if (aead !== 2) throw new Error(`AEAD mode ${aead}; only OCB (2) is read here`);
@@ -163,10 +174,14 @@ export function decryptSeipdV2(body: Uint8Array, sessionKey: Uint8Array): Uint8A
   const salt = body.subarray(4, 36);
   const ad = Uint8Array.of(0xc0 | 18, version, cipher, aead, chunkOctet);
   const okm = hkdf(sha256, sessionKey, salt, ad, keyLength + 15 - 8);
-  const key = okm.subarray(0, keyLength);
-  const iv = okm.subarray(keyLength);
+  return { cipher, chunkSize: 1 << (chunkOctet + 6), salt, ad, messageKey: okm.subarray(0, keyLength), iv: okm.subarray(keyLength) };
+}
+
+export function decryptSeipdV2(body: Uint8Array, sessionKey: Uint8Array): Uint8Array | null {
+  const keys = seipdV2Keys(body, sessionKey);
+  if (!keys) return null;
+  const { ad, messageKey: key, iv, chunkSize: chunk } = keys;
   const nonce = (i: number) => concat(iv, Uint8Array.of(0, 0, 0, 0), be32(i));
-  const chunk = 1 << (chunkOctet + 6);
   const data = body.subarray(36, body.length - 16);
   const plain: Uint8Array[] = [];
   let i = 0;
