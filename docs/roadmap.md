@@ -238,8 +238,10 @@ sends no DNS query, with seven ways of breaking it, the four algorithms' answer 
 octets, a replayed figure and a CBOM. Its code reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its
 erratum 4935 corrects it) and the draft, and in CI dnspython 2.9.2, BIND 9.21.28's dnssec-verify, ldns 1.9.2's
 ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone read the zones it makes, with no network (checklist rows 4.4j.1
-to 4.4j.7). What remains: NSEC3 (RFC 5155, with the guidance of RFC 9276); the page reading back a zone another tool
-signed; and miekg/dns v2, whose Go code also has ML-DSA-44, as a fifth implementation in CI.
+to 4.4j.7). Since then the zone can deny existence with NSEC3 (RFC 5155, at RFC 9276's parameters by default), with
+four ways of breaking it, and miekg/dns v0.6.153 (codeberg.org/miekg/dns, the library's version 2, whose Go code also has
+ML-DSA-44) is a fifth implementation in CI (rows 4.4j.8 and 4.4j.9). What remains: the page reading back a zone another
+tool signed.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 

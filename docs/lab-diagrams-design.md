@@ -4,7 +4,8 @@
 of section 7 (checklist rows 4.3.13 and 4.4g.7), `/ca` its hierarchy (row 4.4h.10) and its CMP exchange (row
 4.4h.12), and, since 2026-12-04, `/pki` its chain (rows 4.4f.18 to 4.4f.20), so it offers WebM and GIF again.
 `/pgp` (RFC 9980), built after this design, replays its exchange between Alice and Bob with the same parts (row
-4.4i.7), and `/dnssec` (RFC 4035) replays its validation of a zone from the DS the same way (row 4.4j.3).
+4.4i.7), and `/dnssec` (RFC 4035, and RFC 5155 for a zone signed with NSEC3) replays its validation of a zone from the
+DS the same way (rows 4.4j.3 and 4.4j.8).
 It proposes one kind of figure for three pages
 that are built, [`/pki`, `/tls`](lab-pki-tls-design.md) and [`/ca`](lab-enterprise-pki-design.md),
 and for step 3 of the enterprise design, the ML-KEM certificate by CMP, which is being

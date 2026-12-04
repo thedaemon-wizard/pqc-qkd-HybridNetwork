@@ -12,18 +12,23 @@ import ScrollRegion from "../components/ScrollRegion";
 import { dnssecCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { ALGORITHM_NUMBERS, ALGORITHMS, atOnce, isAlgorithmNumber, type AlgorithmNumber } from "../lib/dnssec/algorithms";
-import { DNSSEC_TAMPERS, OLD_ALGORITHM, runDnssec, SIZE_TABLE, type DnssecRun, type DnssecTamperId } from "../lib/dnssec/lab";
+import {
+  denialFor, DNSSEC_TAMPERS, ITERATIONS_ABOVE_LIMIT, OLD_ALGORITHM, runDnssec, sizeTable, type DnssecRun, type DnssecTamperId,
+} from "../lib/dnssec/lab";
 import { EDNS_PAYLOAD, RFC9715_MAXIMUM } from "../lib/dnssec/message";
-import { QUESTIONS, type ResponseId } from "../lib/dnssec/validate";
-import { dsLine, makeKeys, zoneFile, type ZoneKeys } from "../lib/dnssec/zone";
-import { rdataWire, toHex } from "../lib/dnssec/wire";
+import { NSEC3_ITERATIONS_LIMIT, QUESTIONS, type ResponseId } from "../lib/dnssec/validate";
+import {
+  dsLine, ITERATIONS_INPUT_MAX, makeKeys, NSEC, NSEC3_DEFAULT, zoneFile, type Denial, type ZoneKeys,
+} from "../lib/dnssec/zone";
+import { rdataWire, readSalt, saltText, toHex } from "../lib/dnssec/wire";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecSteps";
 
 /**
  * DNSSEC Lab: a small zone, lab.example., signed in this tab with DNSSEC algorithm 8 (RSASHA256), 13
- * (ECDSAP256SHA256), 15 (ED25519) or 18 (MLDSA44, from an Internet-Draft), and validated from its DS as a
- * validating resolver checks an answer (RFC 4035 section 5), one step at a time, with ways to break each part.
+ * (ECDSAP256SHA256), 15 (ED25519) or 18 (MLDSA44, from an Internet-Draft), denying existence with NSEC or with NSEC3
+ * (RFC 5155, its iterations, salt and Opt-Out flag the reader's), and validated from its DS as a validating resolver
+ * checks an answer (RFC 4035 section 5, RFC 5155 section 8), one step at a time, with ways to break each part.
  * The validator is the page's own code over the records the page made: no query is sent, to this zone or any
  * other. The code behind it reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its erratum 4935
  * corrects it) and draft-westerbaan-dnssec-mldsa-04; the page does not load them, it makes fresh keys.
@@ -38,7 +43,7 @@ const FIRST: AlgorithmNumber = 18;
 const DNSSEC_CI = {
   title: "Checked in CI, not on this run",
   lines: ["Unit tests: RFC 5702, 6605 and 8080", "(erratum 4935) and the ML-DSA", "draft's examples (4.4j.1); dnspython",
-    "2.9.2, BIND 9.21.28, ldns 1.9.2", "and jdnssec-tools 0.22.1 check the", "zones this code makes (4.4j.5, 4.4j.6)"],
+    "2.9.2, BIND 9.21.28, ldns 1.9.2,", "jdnssec-tools 0.22.1 and miekg/dns", "v0.6.153 check its NSEC and NSEC3", "zones (4.4j.5, 4.4j.6, 4.4j.9)"],
 } as const;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -48,6 +53,15 @@ const QUESTION_OF: Record<ResponseId, string> = {
   nxdomain: `${QUESTIONS.nxdomain.qname} ${QUESTIONS.nxdomain.qtype}`, nodata: `${QUESTIONS.nodata.qname} ${QUESTIONS.nodata.qtype}`,
 };
 const RESPONSE_IDS: ResponseId[] = ["dnskeys", "answer", "nxdomain", "nodata"];
+/** How a denial of existence is said in the log, the zone file's comment and the page's text. */
+const denialSaid = (d: Denial) => (d.kind === "nsec" ? "NSEC"
+  : `NSEC3 (SHA-1, ${d.iterations} iteration${d.iterations === 1 ? "" : "s"}, salt ${saltText(d.salt)}${d.optOut ? ", Opt-Out" : ""})`);
+/** The reader's NSEC3 iterations, or why the text is not a count the page signs with. */
+function readIterations(text: string): number | string {
+  if (!/^\d+$/.test(text.trim())) return "a whole number of iterations, from 0";
+  const n = Number(text);
+  return n <= ITERATIONS_INPUT_MAX ? n : `at most ${ITERATIONS_INPUT_MAX}, the largest of RFC 5155 section 10.3's table`;
+}
 
 export default function DnssecLab() {
   const narrow = useNarrowLayout();
@@ -58,40 +72,69 @@ export default function DnssecLab() {
   const [algorithm, setAlgorithm] = useState<AlgorithmNumber>(FIRST);
   const [keys, setKeys] = useState<ZoneKeys>(first.keys);
   const [broken, setBroken] = useState<DnssecTamperId | null>(null);
+  const [denial, setDenial] = useState<Denial>(NSEC);
+  // NSEC3's iterations and salt as typed, which the zone is signed with once they read as a count and as a salt.
+  const [iterationsText, setIterationsText] = useState("0");
+  const [saltInput, setSaltInput] = useState("");
   const [run, setRun] = useState<DnssecRun>(first.run);
   const [working, setWorking] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a KSK and a ZSK of algorithm ${FIRST}, `
-    + "signed lab.example. and validated it from its DS"]);
+    + "signed lab.example. with NSEC and validated it from its DS"]);
   const job = useRef(0);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
   const steps = useMemo(() => dnssecSteps(run), [run]);
   const replay = useReplay(steps);
-  // A CBOM describes a zone the validator found secure throughout: a broken one has none to describe.
+  // A CBOM describes a zone no step of the validator refused (an Opt-Out NSEC3's insecure NXDOMAIN among them, which it
+  // says): a broken one has none to describe.
   const cbom = useMemo(() => (run.tamper || run.validation.firstFailure ? undefined : dnssecCbom(run)), [run]);
   const zoneText = useMemo(() => zoneFile(run.published, `${run.origin} as the DNSSEC lab signed it in this tab, with algorithm `
-    + `${run.algorithm} (${ALGORITHMS[run.algorithm].mnemonic})${run.tamper ? `, broken: ${DNSSEC_TAMPERS.find((t) => t.id === run.tamper)!.label}` : ""}`
+    + `${run.algorithm} (${ALGORITHMS[run.algorithm].mnemonic}) and ${denialSaid(run.denial)}`
+    + `${run.tamper ? `, broken: ${DNSSEC_TAMPERS.find((t) => t.id === run.tamper)!.label}` : ""}`
     + "\nA model zone: no server serves it."), [run]);
   const dsText = useMemo(() => dsLine(run.origin, run.anchor), [run]);
+  // The sizes of the zone's denial of existence: a salt adds to NSEC3's answers, the iterations do not.
+  const sizes = useMemo(() => sizeTable(run.denial), [run.denial]);
+  const iterations = readIterations(iterationsText);
+  const salt = (() => {
+    try {
+      return readSalt(saltInput);
+    } catch (e) {
+      return (e as Error).message;
+    }
+  })();
 
   /** Signs and validates again; a later request supersedes one still waiting on WebCrypto. */
-  async function redo(what: string, next: { algorithm?: AlgorithmNumber; newKeys?: boolean; tamper?: DnssecTamperId | null }) {
+  async function redo(what: string, next: { algorithm?: AlgorithmNumber; newKeys?: boolean; tamper?: DnssecTamperId | null; denial?: Denial }) {
     const n = ++job.current;
     const alg = next.algorithm ?? algorithm;
-    const t = next.tamper === undefined ? broken : next.tamper;
+    const asked = next.tamper === undefined ? broken : next.tamper;
+    const d0 = next.denial ?? denial;
+    // A break of one denial signs the zone with it; choosing the other denial puts that break back.
+    const needs = DNSSEC_TAMPERS.find((x) => x.id === asked)?.denial;
+    const t = next.denial && needs && needs !== next.denial.kind ? null : asked;
+    const d = denialFor(t, d0);
     // RSA keys and signatures come from WebCrypto, later; the others' at once, with nothing to say while they are made.
     if (alg === 8 || (t === "ds-algorithm" && OLD_ALGORITHM[alg] === 8)) setWorking(`${what}: WebCrypto is making RSA keys or signatures`);
     try {
       const k = next.newKeys || alg !== keys.ksk.algorithm ? await makeKeys(alg, random) : keys;
-      const r = await runDnssec({ keys: k, now: nowSeconds(), tamper: t, random });
+      const r = await runDnssec({ keys: k, now: nowSeconds(), tamper: t, random, denial: d });
       if (n !== job.current) return;
       setAlgorithm(alg);
       setKeys(k);
       setBroken(t);
+      setDenial(d);
+      if (d.kind === "nsec3" && d !== d0) {
+        setIterationsText(String(d.iterations));
+        setSaltInput(d.salt.length ? saltText(d.salt) : "");
+      }
       setRun(r);
       const v = r.validation;
-      note(`${what}${t ? `, broken: ${DNSSEC_TAMPERS.find((x) => x.id === t)!.label}` : ""}; `
-        + (v.firstFailure ? `the validator refused it at ${v.firstFailure}` : "the validator found every answer secure"));
+      const insecure = RESPONSE_IDS.filter((id) => v.verdicts[id] === "insecure").map((id) => QUESTION_OF[id]);
+      note(`${what}, with ${denialSaid(r.denial)}${t ? `, broken: ${DNSSEC_TAMPERS.find((x) => x.id === t)!.label}` : ""}; `
+        + (v.firstFailure ? `the validator refused it at ${v.firstFailure}`
+          : insecure.length ? `the validator found ${insecure.join(" and ")} insecure and every other answer secure`
+            : "the validator found every answer secure"));
     } catch (e) {
       if (n === job.current) note(`could not ${what.toLowerCase()}: ${(e as Error).message}`);
     } finally {
@@ -99,17 +142,38 @@ export default function DnssecLab() {
     }
   }
 
+  /** Signs again with NSEC3's parameters as typed, once both read; until then the zone stays as it was. */
+  function setNsec3(change: { iterations?: string; salt?: string; optOut?: boolean }) {
+    const itText = change.iterations ?? iterationsText;
+    const saltTyped = change.salt ?? saltInput;
+    if (change.iterations !== undefined) setIterationsText(change.iterations);
+    if (change.salt !== undefined) setSaltInput(change.salt);
+    const it = readIterations(itText);
+    let s: Uint8Array;
+    try {
+      s = readSalt(saltTyped);
+    } catch {
+      return;
+    }
+    if (typeof it === "string" || denial.kind !== "nsec3") return;
+    void redo("signed the zone with NSEC3's new parameters", { denial: { ...denial, iterations: it, salt: s, optOut: change.optOut ?? denial.optOut } });
+  }
+
   function json() {
     const v = run.validation;
     return {
       model: true, algorithm: run.algorithm, mnemonic: ALGORITHMS[run.algorithm].mnemonic, broken: run.tamper,
+      denial_of_existence: run.denial.kind === "nsec3"
+        ? { kind: "NSEC3", hash: "SHA-1", iterations: run.denial.iterations, salt: saltText(run.denial.salt), opt_out: run.denial.optOut,
+          validator_iterations_limit: NSEC3_ITERATIONS_LIMIT }
+        : { kind: "NSEC" },
       validator_time: new Date(run.now * 1000).toISOString(),
       keys: { ksk: { key_tag: run.zone.kskTag, flags: run.zone.ksk.flags }, zsk: { key_tag: run.zone.zskTag, flags: run.zone.zsk.flags } },
       trust_anchor: dsText,
       steps: v.steps.map((s) => ({ step: s.name, how: s.how, ok: s.ok, note: s.note })),
       first_failure: v.firstFailure ?? null, stopped: v.stopped ?? null, verdicts: v.verdicts,
       response_octets: v.sizes, edns_payload: EDNS_PAYLOAD,
-      sizes_by_algorithm: SIZE_TABLE,
+      sizes_by_algorithm: sizes,
       zone_file: zoneText,
     };
   }
@@ -125,7 +189,9 @@ export default function DnssecLab() {
   const box = { width: "100%", boxSizing: "border-box" as const, fontFamily: "monospace", fontSize: 11, background: colors.panelDark,
     color: colors.textSec, border: `1px solid ${colors.border}`, borderRadius: 6, padding: 6 };
   const result = (ok: boolean) => <span style={{ color: ok ? colors.success : colors.danger }}>{ok ? "passes" : "fails"}</span>;
-  const verdict = (v: string) => <span style={{ color: v === "secure" ? colors.success : colors.danger }}>{v}</span>;
+  const verdict = (v: string) => (
+    <span style={{ color: v === "secure" ? colors.success : v === "insecure" ? colors.warn : colors.danger }}>{v}</span>);
+  const field = { fontSize: 12, color: colors.textSec, display: "flex", gap: 6, alignItems: "center" } as const;
   const over = (n: number) => (n > EDNS_PAYLOAD ? <span style={{ color: colors.warn }}>{n.toLocaleString("en-US")} (over {EDNS_PAYLOAD})</span>
     : <>{n.toLocaleString("en-US")}</>);
   const z = run.zone;
@@ -140,9 +206,9 @@ export default function DnssecLab() {
     <div>
       <PageHeader
         title="DNSSEC Lab (RSA, ECDSA, Ed25519 and ML-DSA-44)"
-        subtitle={<>A small zone, lab.example., signed in this tab with DNSSEC algorithm 8, 13, 15 or 18, and validated from its DS
-          as a validating resolver checks an answer (RFC 4035 section 5), one step at a time. Algorithm 18 is ML-DSA-44, which IANA
-          registered from an Internet-Draft. <E2eStepLink route="/dnssec" /></>}
+        subtitle={<>A small zone, lab.example., signed in this tab with DNSSEC algorithm 8, 13, 15 or 18, denying existence with NSEC or
+          NSEC3, and validated from its DS as a validating resolver checks an answer (RFC 4035 section 5), one step at a time.
+          Algorithm 18 is ML-DSA-44, which IANA registered from an Internet-Draft. <E2eStepLink route="/dnssec" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
@@ -170,9 +236,52 @@ export default function DnssecLab() {
               {ALGORITHM_NUMBERS.map((n) => <option key={n} value={n}>{n} · {ALGORITHMS[n].mnemonic}</option>)}
             </select>
           </label>
+          <label style={field}>
+            Denial of existence
+            <select aria-label="Denial of existence" value={denial.kind}
+                    onChange={(e) => {
+                      const nsec3: Denial = typeof iterations === "number" && typeof salt !== "string"
+                        ? { kind: "nsec3", iterations, salt, optOut: denial.kind === "nsec3" ? denial.optOut : false } : NSEC3_DEFAULT;
+                      void redo(`signed the zone with ${e.target.value === "nsec3" ? "NSEC3" : "NSEC"}`,
+                        { denial: e.target.value === "nsec3" ? nsec3 : NSEC });
+                    }}>
+              <option value="nsec">NSEC (RFC 4034)</option>
+              <option value="nsec3">NSEC3 (RFC 5155)</option>
+            </select>
+          </label>
           <Button onClick={() => void redo("signed the zone again and validated it", {})}>Sign and validate again</Button>
           <Button variant="secondary" onClick={() => void redo("made new keys and signed the zone", { newKeys: true })}>Make new keys</Button>
         </div>
+        {denial.kind === "nsec3" && (
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+            <label style={field}>
+              NSEC3 iterations
+              <input type="number" aria-label="NSEC3 iterations" min={0} max={ITERATIONS_INPUT_MAX} step={1} value={iterationsText}
+                     style={{ width: 80 }} onChange={(e) => setNsec3({ iterations: e.target.value })} />
+            </label>
+            <label style={field}>
+              Salt (hex, or - for none)
+              <input type="text" aria-label="NSEC3 salt" value={saltInput} maxLength={510} spellCheck={false}
+                     style={{ width: 140, fontFamily: "monospace" }} onChange={(e) => setNsec3({ salt: e.target.value })} />
+            </label>
+            <label style={field}>
+              <input type="checkbox" aria-label="NSEC3 Opt-Out flag" checked={denial.optOut}
+                     onChange={(e) => setNsec3({ optOut: e.target.checked })} />
+              Opt-Out flag
+            </label>
+          </div>
+        )}
+        {denial.kind === "nsec3" && (
+          <p style={{ fontSize: 12, color: typeof iterations === "string" || typeof salt === "string" ? colors.warn : colors.textMute, marginTop: 0 }}>
+            {typeof iterations === "string" ? `Iterations: ${iterations}; the zone is signed as before. ` : ""}
+            {typeof salt === "string" ? `Salt: ${salt}; the zone is signed as before. ` : ""}
+            The names are hashed with SHA-1, the salt appended and the hash taken again once per iteration (RFC 5155 section 5).
+            RFC 9276 section 3.1 says a zone MUST use 0 iterations and SHOULD use no salt, and recommends no Opt-Out for a small
+            zone: those are the defaults. Its section 3.2 lets a validator answer insecure or SERVFAIL for more than 0
+            iterations; this one answers SERVFAIL (bogus) above {NSEC3_ITERATIONS_LIMIT}, once the NSEC3&apos;s RRSIG holds.
+            The Opt-Out flag leaves the NXDOMAIN insecure, not secure (RFC 5155 section 9.2).
+          </p>
+        )}
         <p aria-live="polite" style={{ fontSize: 12, color: working ? colors.warn : colors.textMute, marginTop: 0 }}>
           {working ? `Working: ${working}.` : `This zone: algorithm ${a.number} (${a.mnemonic}, ${a.description}; ${a.specification}), its `
             + `signatures valid from ${new Date(z.inception * 1000).toISOString().slice(0, 16)}Z for 30 days, checked at the validator's time `
@@ -196,7 +305,9 @@ export default function DnssecLab() {
           {" "}{run.anchor.digestType} (SHA-256, RFC 4509), digest <code>{short(run.anchor.digest)}</code>
           {run.anchor.keyTag === z.kskTag && toHex(run.anchor.digest) === toHex(z.ds.digest) ? ", the KSK's" : ", which is not the KSK's"}.
           The zone holds an SOA, NS and TXT at its apex, an A record for ns1 and an A and an AAAA record for www (documentation addresses,
-          RFC 5737 and RFC 3849), the DNSKEY RRset, {run.published.filter((r) => r.rdata.type === "NSEC").length} NSEC records and
+          RFC 5737 and RFC 3849), the DNSKEY RRset, {run.denial.kind === "nsec3"
+            ? `an NSEC3PARAM, ${run.published.filter((r) => r.rdata.type === "NSEC3").length} NSEC3 records, at the hashes of its names,`
+            : `${run.published.filter((r) => r.rdata.type === "NSEC").length} NSEC records`} and
           {" "}{run.published.filter((r) => r.rdata.type === "RRSIG").length} RRSIGs. The KSK signs the DNSKEY RRset; the ZSK signs the rest.
         </p>
       </Panel>
@@ -256,7 +367,7 @@ export default function DnssecLab() {
               <tr>{["Algorithm", "DNSKEY", "RRSIG", "Keys answer", "www A", "NXDOMAIN", "No data"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
             </thead>
             <tbody>
-              {SIZE_TABLE.map((s) => (
+              {sizes.map((s) => (
                 <tr key={s.algorithm} style={{ background: s.algorithm === run.algorithm ? colors.active : undefined }}>
                   <td style={cell}>{s.algorithm} {ALGORITHMS[s.algorithm].mnemonic}{s.algorithm === run.algorithm ? " (this zone)" : ""}</td>
                   <td style={cell}>{s.dnskey}</td>
@@ -268,9 +379,11 @@ export default function DnssecLab() {
           </table>
         </ScrollRegion>
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
-          Octets. DNSKEY and RRSIG are each record&apos;s RDATA (an RRSIG signed by lab.example.); the four answers are the minimal ones an
-          authoritative server gives with the DO bit (the RRset and its RRSIGs, or the SOA and the NSEC records that prove a denial, with
-          theirs, and an OPT record), names compressed as RFC 1035 section 4.1.4 allows. {EDNS_PAYLOAD} is the UDP payload DNS Flag Day 2020
+          Octets, with {run.denial.kind === "nsec3" ? "NSEC3, as this zone denies existence" : "NSEC, as this zone denies existence"}.
+          DNSKEY and RRSIG are each record&apos;s RDATA (an RRSIG signed by lab.example.); the four answers are the minimal ones an
+          authoritative server gives with the DO bit (the RRset and its RRSIGs, or the SOA and the NSEC or NSEC3 records that prove a
+          denial, with theirs, and an OPT record), names compressed as RFC 1035 section 4.1.4 allows. With NSEC3 an NXDOMAIN carries up
+          to three NSEC3 records, each with its RRSIG (RFC 5155 section 7.2.2), and a salt adds its octets to each. {EDNS_PAYLOAD} is the UDP payload DNS Flag Day 2020
           proposed, the default of BIND 9, Knot and Unbound (RFC 9715 Appendices A and C; RFC 9715 recommends at most {RFC9715_MAXIMUM}).
           An answer over it does not fit one UDP response of that size: the server sets TC and the validator asks again over TCP. The
           other algorithms&apos; rows are the same records with their keys&apos; and signatures&apos; lengths (RSA: a 2048-bit modulus,
@@ -282,7 +395,13 @@ export default function DnssecLab() {
           Each button changes one thing, and the validator must refuse at the step RFC 4035 names: the A RRset&apos;s RRSIG with a byte
           changed, expired, not yet valid, or naming a key tag no DNSKEY has (its signature good); the DS the validator trusts, its
           digest changed or kept for a key of another algorithm (refused where the DS must match a DNSKEY, with nothing checked below);
-          or the NSEC that proves missing.lab.example. does not exist left out.
+          or the NSEC that proves missing.lab.example. does not exist left out. The last five break a denial of existence and sign the
+          zone with the one they break, NSEC or NSEC3, each refused at the step of RFC 5155 section 8 that uses what it breaks:
+          www.lab.example.&apos;s NSEC3 at a hash one bit off its own, the chain linked to it (nothing matches www for its no-data
+          answer); the NSEC3 covering missing.lab.example.&apos;s hash shortened to end just before it, a gap in the chain; the chain
+          signed with {ITERATIONS_ABOVE_LIMIT} iterations, more than every count RFC 9276 names (each NSEC3&apos;s RRSIG holds, and the
+          validator refuses it); or an NSEC3PARAM whose salt no NSEC3 has, which a validator never reads (RFC 5155 section 4) but a
+          server goes by, so it finds no chain to answer from.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {DNSSEC_TAMPERS.map((t) => (
@@ -298,8 +417,9 @@ export default function DnssecLab() {
 
       <Panel title="The zone file and the DS, for another tool to read" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textMute, marginTop: 0 }}>
-          The zone as the validator reads it, in presentation format (RFC 1035 section 5), every name fully qualified, and the DS it trusts.
-          No private key is in either. A zone checker can read them, for instance BIND&apos;s <code>dnssec-verify -x -o lab.example.</code>{" "}
+          The zone as the validator reads it, in presentation format (RFC 1035 section 5; RFC 5155 sections 3.3 and 4.3 for NSEC3 and
+          NSEC3PARAM), every name fully qualified, and the DS it trusts. No private key is in either. A zone checker can read them, for
+          instance BIND&apos;s <code>dnssec-verify -x -o lab.example.</code>{" "}
           or ldns&apos;s <code>ldns-verify-zone -k</code> with the DS in a file; CI runs both, and more, on zones this code makes.
         </p>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "3fr 1fr"), gap: 8 }}>
@@ -317,12 +437,15 @@ export default function DnssecLab() {
         with WebCrypto), RFC 6605 section 6.1 (ECDSAP256SHA256: the key, the DS and the signature checked), RFC 8080 section 6.1 as its
         Verified Erratum 4935 corrects it (ED25519: both signatures made again; the RFC&apos;s own were made over a Labels field of 3) and
         draft-westerbaan-dnssec-mldsa-04 section 6 (MLDSA44: the key from its seed, the key tag 59829, the DS and the deterministic
-        signature, byte for byte): checklist row 4.4j.1. Its wire forms, canonical order, key tags, DS digests and response sizes: row
-        4.4j.2. This page&apos;s run and its ways of breaking it: rows 4.4j.3 and 4.4j.4. In CI, dnspython 2.9.2 validates the zones this
-        code makes, for all four algorithms, step by step as this page does, and builds the same answers to the octet: row 4.4j.5.
-        BIND 9.21.28&apos;s dnssec-verify, ldns 1.9.2&apos;s ldns-verify-zone (not algorithm 18, which it does not have) and jdnssec-tools
-        0.22.1&apos;s verifyzone check the same zones with no network, each break refused or its difference pinned: row 4.4j.6. The CBOM
-        of the signed zone passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row 4.4j.7.
+        signature, byte for byte): checklist row 4.4j.1. Its wire forms, canonical order, key tags, DS digests, NSEC3&apos;s hashes in
+        base32hex (RFC 5155 section 5, RFC 4648 section 7) and response sizes: row 4.4j.2. This page&apos;s run and its ways of breaking
+        it: rows 4.4j.3 and 4.4j.4; with NSEC3 (RFC 5155, RFC 9276): row 4.4j.8. In CI, dnspython 2.9.2 validates the zones this code
+        makes, NSEC and NSEC3, for all four algorithms, step by step as this page does, and builds the same answers to the octet: row
+        4.4j.5. BIND 9.21.28&apos;s dnssec-verify, ldns 1.9.2&apos;s ldns-verify-zone (not algorithm 18, which it does not have) and
+        jdnssec-tools 0.22.1&apos;s verifyzone check the same zones with no network, each break refused or its difference pinned: row
+        4.4j.6. miekg/dns v0.6.153 (codeberg.org/miekg/dns, the library&apos;s maintained version 2), whose Go code has algorithm 18,
+        verifies every RRSIG and checks each NSEC and NSEC3 chain of the same zones, with no network: row 4.4j.9. The CBOM of the
+        signed zone passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row 4.4j.7.
       </p>
     </div>
   );

@@ -10,6 +10,9 @@
 #     job checks against the SHA-256 GitHub records for the asset. 0.22.1 added algorithm 18. LGPL-2.1, run as a
 #     separate program in CI only.
 #
+# The job also runs the miekg/dns checker in this image, with no network: tools/dnssec/miekg's binary, built on the
+# runner and mounted read-only (row 4.4j.9); it is not built into the image.
+#
 # Build context: this file, check_zones.sh, ldns-1.9.2.tar.gz and jdnssec-tools-0.22.1.jar. CI only: nothing of it is
 # in an image the stack runs or in the page.
 ARG BIND_IMAGE=internetsystemsconsortium/bind9@sha256:0fb42b0e9fd017d396d77ad5a9302dcf1087601a4792681906e8e0897df127b2

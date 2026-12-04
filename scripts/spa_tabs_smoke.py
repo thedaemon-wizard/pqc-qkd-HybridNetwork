@@ -20,7 +20,8 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             is: an opacity below 1 and the not-allowed cursor (4.3.9). A control
             that only a select's value enables (ENABLE_WITH: on /pki, the three
             ways of breaking a chain that only a composite root has; on /tls,
-            the two ways of breaking a P-256 or P-384 share) is used
+            the two ways of breaking a P-256 or P-384 share; on /dnssec,
+            NSEC3's iterations, salt and Opt-Out flag) is used
             after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
             /hil, a page that animates and polls nothing: nothing the tab
@@ -129,6 +130,8 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"),),
     # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have.
     "/tls": (("Group", "SecP256r1MLKEM768"),),
+    # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
+    "/dnssec": (("Denial of existence", "nsec3"),),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
