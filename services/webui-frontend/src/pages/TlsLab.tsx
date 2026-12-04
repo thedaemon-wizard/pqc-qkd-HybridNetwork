@@ -290,7 +290,9 @@ export default function TlsLab() {
         under the application keys: row 4.4g.15. It does the same with GnuTLS 3.8.14, whose ML-KEM and ML-DSA are
         leancrypto&apos;s rather than OpenSSL&apos;s: row 4.4g.16, and with the commit of Botan&apos;s master that adds
         ML-DSA to its TLS, ahead of Botan 3.15.0: row 4.4g.17, a pre-release check, to be moved to the 3.15.0 tag once
-        that is released. The comparison with the browser&apos;s own ML-KEM runs
+        that is released. NSS 3.134&apos;s selfserv, Mozilla&apos;s TLS code, completes it too, serving the TLS demo&apos;s
+        ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. The comparison with the browser&apos;s own
+        ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
         as the pages&apos; in CI: row 4.4g.13.
       </p>
