@@ -161,3 +161,12 @@ describe("the comparison with the browser's own ML-KEM (row 4.4g.12)", () => {
     expect(markup()).not.toContain("data-browser-crypto");
   });
 });
+
+describe("the check against Botan's master (row 4.4g.17)", () => {
+  it("is said to be a pre-release check, to be moved to Botan's 3.15.0 tag, beside the 3.14.1 one", () => {
+    const text = shown();
+    expect(text).toContain("Botan 3.14.1's TLS does not sign with ML-DSA");
+    expect(text).toContain("the commit of Botan's master that adds ML-DSA to its TLS, ahead of Botan 3.15.0: row 4.4g.17, "
+      + "a pre-release check, to be moved to the 3.15.0 tag once that is released.");
+  });
+});

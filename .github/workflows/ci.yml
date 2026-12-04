@@ -1223,8 +1223,9 @@ jobs:
 
       # Botan as the TLS 1.3 server: the page's TLS code sends it a ClientHello for each hybrid of RFC 10024 and must reach
       # the handshake traffic secrets Botan writes to its key log. Botan 3.14.1's TLS has no ML-DSA signature scheme
-      # (randombit/botan#4723 is open), so the ClientHello also offers ecdsa_secp256r1_sha256, Botan authenticates with an
-      # ECDSA P-256 certificate it makes for itself, and its flight ends without an error.
+      # (randombit/botan#4723 added one to master on 2026-12-04, for 3.15.0), so the ClientHello also offers
+      # ecdsa_secp256r1_sha256, Botan authenticates with an ECDSA P-256 certificate it makes for itself, and its flight ends
+      # without an error.
       - name: The page's TLS code and Botan reach the same handshake traffic secrets
         working-directory: services/webui-frontend
         run: |
@@ -1235,7 +1236,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=Botan TLS_ALSO_OFFER_ECDSA=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$RUNNER_TEMP/botan-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/botan-keylog-test.txt" 2>&1 || rc=$?
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-keylog-test.txt" "$RUNNER_TEMP/botan-server.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed" \
+            || { echo "the page's checks against Botan 3.14.1 did not all pass (hybrids with ECDSA)"; exit 1; }
           grep -qx "3.14.1, listening" "$RUNNER_TEMP/botan-server.log"
           if grep -q "connection ended" "$RUNNER_TEMP/botan-server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
 
@@ -1254,9 +1256,85 @@ jobs:
           sleep 1
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-mldsa-test.txt" "$RUNNER_TEMP/botan-server-mldsa.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed" \
+            || { echo "the page's checks against Botan 3.14.1 did not all pass (ML-DSA only)"; exit 1; }
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"
+
+      # Botan's master at db695112 (2026-12-04), the merge of randombit/botan#4723, which adds ML-DSA to its TLS 1.3
+      # (draft-ietf-tls-mldsa's mldsa44, mldsa65 and mldsa87) ahead of its 3.15.0 release. A pre-release check (row
+      # 4.4g.17), to be moved to the 3.15.0 tag once it is released: the one commit is fetched by its id into a directory
+      # of the runner, apart from submodules/botan, which stays on 3.14.1 for the two steps above. The build is 3.14.1's
+      # with ml_dsa added, and the same tools/tls/botan_keylog_server.cpp is linked to it. configure.py records the
+      # commit it builds from, which the server prints.
+      - name: Fetch Botan's master at db695112, before 3.15.0, and build its key log server
+        run: |
+          src="$RUNNER_TEMP/botan-master-src"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/randombit/botan.git db6951125517cbec24f853fa4194f0479e87911f
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = db6951125517cbec24f853fa4194f0479e87911f
+          (cd "$src" && python3 configure.py --minimized-build \
+            --enable-modules=tls13,tls13_pqc,ml_kem,ml_dsa,x25519,pcurves_secp256r1,pcurves_secp384r1,system_rng,auto_rng,hex \
+            --build-targets=static --disable-shared-library --without-documentation --with-build-dir="$RUNNER_TEMP/botan-master-build" \
+            && make -f "$RUNNER_TEMP/botan-master-build/Makefile" -j"$(nproc)" libs)
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/botan-master-build/build/include/public" tools/tls/botan_keylog_server.cpp \
+            "$RUNNER_TEMP/botan-master-build/libbotan-3.a" -pthread -o "$RUNNER_TEMP/botan-master-keylog-server"
+
+      # Botan's master as the TLS 1.3 server (row 4.4g.17, pre-release), serving an ML-DSA-65 certificate the job's OpenSSL
+      # 4.1.1 makes for the run (its key never leaves the runner), as Erlang and GnuTLS do below; the ClientHello offers
+      # the ML-DSA schemes only, where 3.14.1 above ends each connection. The page's TLS code reaches the handshake
+      # traffic secrets Botan logs for each hybrid (opensslKeylog.test.ts) and completes a handshake with it
+      # (serverFlight.test.ts): Botan's ML-DSA-65 CertificateVerify and its Finished verified with the page's own
+      # functions, a client Finished Botan accepts, and a line it sends back after "Botan heard: " under its application
+      # traffic key. Botan has logged all five secrets, the exporter secret among them, by its Finished, before the
+      # client's, each of them the page's, as GnuTLS has. Its first line names the commit its library was built from.
+      - name: "Pre-release: the page's TLS code and Botan's master reach the same secrets and complete a handshake with ML-DSA-65"
+        working-directory: services/webui-frontend
+        run: |
+          m="$RUNNER_TEMP/botan-master-tls"
+          mkdir -p "$m"
+          printf '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = botan-keylog-test\n' > "$m/req.cnf"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$m/key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$m/req.cnf" -new -x509 -key "$m/key.pem" -out "$m/cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$m/other-key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$m/req.cnf" -new -x509 -key "$m/other-key.pem" -out "$m/other-cert.pem" -days 1
+          "$RUNNER_TEMP/botan-master-keylog-server" 4439 "$m/keys.txt" "$m/cert.pem" "$m/key.pem" > "$m/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$m/server.log" && break; sleep 0.25; done
+          cat "$m/server.log"
+          grep -qx "Botan 3.15.0 (unreleased, revision git:db6951125517cbec24f853fa4194f0479e87911f)" "$m/server.log"
+          grep -qx "3.15.0, listening" "$m/server.log"
+          NO_COLOR=1 TLS_PEER=Botan TLS_INTEROP_PORT=4439 TLS_KEYLOG="$m/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$m/keylog-test.txt" 2>&1 || { cat "$m/keylog-test.txt"; exit 1; }
+          cat "$m/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$m/keylog-test.txt" | grep -qE "Tests +3 passed"
+          all="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          NO_COLOR=1 TLS_PEER=Botan TLS_LOGGED_BEFORE_CLIENT_FINISHED="$all" TLS_LOGGED_AT_END="$all" TLS_INTEROP_PORT=4439 TLS_KEYLOG="$m/keys.txt" TLS_SERVER_CERT="$m/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$m/flight-test.txt" 2>&1 || { cat "$m/flight-test.txt"; exit 1; }
+          cat "$m/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$m/flight-test.txt" | grep -qE "Tests +3 passed"
+          cat "$m/server.log"
+          if grep -q "connection ended" "$m/server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
+
+      # Told a certificate Botan was not given, the handshake check fails all three runs at the comparison of the
+      # certificate, and at nothing else.
+      - name: "Pre-release: told another certificate, the Botan handshake check fails at the certificate and nothing else"
+        working-directory: services/webui-frontend
+        run: |
+          m="$RUNNER_TEMP/botan-master-tls"
+          "$RUNNER_TEMP/botan-master-keylog-server" 4440 "$m/keys-other.txt" "$m/cert.pem" "$m/key.pem" > "$m/server-other.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$m/server-other.log" && break; sleep 0.25; done
+          if NO_COLOR=1 TLS_PEER=Botan TLS_INTEROP_PORT=4440 TLS_KEYLOG="$m/keys-other.txt" TLS_SERVER_CERT="$m/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$m/flight-other.txt" 2>&1; then
+            cat "$m/flight-other.txt"; echo "the check passed with a certificate Botan was not given"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$m/flight-other.txt" > "$m/flight-other-plain.txt"
+          cat "$m/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$m/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$m/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
 
       # Erlang/OTP 29's ssl (OTP 29.1.3, ssl 11.7.9, Apache-2.0) in the official erlang:29-slim image, pinned by digest
       # (Debian 13; its crypto application links the image's OpenSSL 3.5.9), a fourth TLS 1.3 server:
