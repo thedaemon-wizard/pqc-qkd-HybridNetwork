@@ -5,7 +5,8 @@
  * finished as protocols, the token section's hierarchy and the Merkle tree certificate
  * section's two certificates, for /pgp the four OpenPGP keys and the message and
  * detached signature as one protocol, and for /dnssec the zone's two keys and the signed zone
- * and its validation as one protocol, each a component of type "cryptographic-asset" with its
+ * and its validation as one protocol (with SHA-1 where the zone denies existence with NSEC3,
+ * as the hash of its hashed owner names), each a component of type "cryptographic-asset" with its
  * cryptoProperties; and the libraries that implement each algorithm here, as the
  * `provides` of their dependency entries.
  *
@@ -776,12 +777,22 @@ function dnssecAlgorithm(n: DnssecAlgorithmNumber): Alg {
 /** The digest of a DS record (RFC 4509, digest type 2). */
 const DS_SHA256: Alg = { ...SHA2["SHA-256"], description: "SHA-256: the DS digest of the key-signing key, over its owner name and "
   + "DNSKEY RDATA (RFC 4034 section 5.1.4, RFC 4509, digest type 2)" };
+/**
+ * SHA-1 in the one role it has here: NSEC3's hash of owner names (RFC 5155 section 5, hash algorithm 1, the only one it
+ * defines), with the zone's iterations and salt. It signs nothing and is no DS digest. id-sha1 (1.3.14.3.2.26).
+ */
+const nsec3Sha1 = (iterations: number, saltOctets: number): Alg => ({ name: "SHA-1", primitive: "hash", family: "SHA-1",
+  oid: "1.3.14.3.2.26", description: `SHA-1 as NSEC3's hash of owner names, NSEC3 hash algorithm 1 (RFC 5155 section 5): each name of `
+    + `the zone hashed with a salt of ${saltOctets} octet${saltOctets === 1 ? "" : "s"} and ${iterations} extra iteration${iterations === 1 ? "" : "s"}, `
+    + "the hashes the NSEC3 chain's owner names; not a signature and not the DS's digest", by: ["@noble/hashes"] });
 
 /**
- * The CBOM of what /dnssec made: the zone lab.example. signed with a KSK and a ZSK of one algorithm, the KSK's DS, and the
- * validator's checks of the DNSKEY RRset and of three answers, as one protocol. A key appears as its key tag (RFC 4034
- * Appendix B) and its SHA-256 DS digest (RFC 4509), the KSK's being the DS's. A run some way of breaking it changed, or one
- * the validator did not find secure throughout, has none, as a stopped handshake has none on /tls: it throws.
+ * The CBOM of what /dnssec made: the zone lab.example. signed with a KSK and a ZSK of one algorithm, the KSK's DS, its
+ * denial of existence (NSEC, or NSEC3 with SHA-1 as the hash of its owner names), and the validator's checks of the
+ * DNSKEY RRset and of three answers, as one protocol. A key appears as its key tag (RFC 4034 Appendix B) and its SHA-256 DS
+ * digest (RFC 4509), the KSK's being the DS's. A run some way of breaking it changed, or one in which a step of the
+ * validator failed, has none, as a stopped handshake has none on /tls: it throws. An NXDOMAIN an Opt-Out NSEC3 leaves
+ * insecure fails no step, and the protocol's description says so.
  */
 export function dnssecCbom(run: DnssecRun, at = new Date(), random = browserRandom): Cbom {
   if (run.tamper || run.validation.firstFailure) throw new Error("the run was broken, so there is no signed zone to describe");
@@ -790,6 +801,8 @@ export function dnssecCbom(run: DnssecRun, at = new Date(), random = browserRand
   const sha = inv.algorithm(DS_SHA256, ["digest"]);
   const signing = dnssecAlgorithm(run.algorithm);
   const alg = inv.algorithm(signing, ["keygen", "sign", "verify"]);
+  const d = run.denial;
+  const hashed = d.kind === "nsec3" ? [inv.algorithm(nsec3Sha1(d.iterations, d.salt.length), ["digest"])] : [];
   const z = run.zone;
   const keys = ([["ksk", z.ksk, z.kskTag, "the key-signing key (flags 257)"], ["zsk", z.zsk, z.zskTag, "the zone-signing key (flags 256)"]] as const)
     .map(([id, key, tag, label]) => {
@@ -802,17 +815,22 @@ export function dnssecCbom(run: DnssecRun, at = new Date(), random = browserRand
         } } }, []);
       return ref;
     });
+  const denial = d.kind === "nsec3"
+    ? `RFC 5155: an NSEC3PARAM at the apex and NSEC3 records through the names' SHA-1 hashes (salt ${d.salt.length ? `of ${d.salt.length} octets` : "empty"}, `
+      + `${d.iterations} iterations${d.optOut ? ", the Opt-Out flag set, so the NXDOMAIN is insecure (RFC 5155 section 9.2)" : ""})`
+    : "NSEC records through its names";
   inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/dnssec", name: "DNSSEC",
     description: `RFC 4033, RFC 4034 and RFC 4035: the zone ${run.origin} signed with its KSK over the DNSKEY RRset and its ZSK over `
-      + "every other RRset, NSEC records through its names, the KSK's DS (SHA-256) as the validator's trust anchor, and the "
+      + `every other RRset, ${denial}, the KSK's DS (SHA-256) as the validator's trust anchor, and the `
       + "validator's checks of the DNSKEY RRset, an answer, an NXDOMAIN and a no-data response, all in this tab; no query was sent",
     cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
-      relatedCryptographicAssets: [...algorithmsOnce([alg, sha]), ...keys.map((ref) => ({ type: "publicKey", ref }))],
-    } } }, [alg, sha, ...keys]);
+      relatedCryptographicAssets: [...algorithmsOnce([alg, sha, ...hashed]), ...keys.map((ref) => ({ type: "publicKey", ref }))],
+    } } }, [alg, sha, ...hashed, ...keys]);
   return inv.bom({ type: "application", "bom-ref": "application/dnssec-lab", name: "DNSSEC Lab (/dnssec)",
     description: "A page of the pqc-qkd-hybrid WebUI, run in this browser tab: a model, not a resolver. Its keys were made here "
       + `from fresh random bytes and kept nowhere. It signed the zone ${run.origin}, which no server serves, with algorithm `
-      + `${run.algorithm} and validated it from its DS; its own code writes the records and checks them as RFC 4035 section 5 does` },
+      + `${run.algorithm} and ${d.kind === "nsec3" ? "NSEC3" : "NSEC"}, and validated it from its DS; its own code writes the records and checks them as RFC 4035 `
+      + `section 5${d.kind === "nsec3" ? " and RFC 5155 section 8 do" : " does"}` },
   at, random);
 }
 

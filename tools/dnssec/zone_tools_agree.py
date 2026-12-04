@@ -2,19 +2,27 @@
 
 Reads what tools/dnssec/check_zones.sh printed (each tool's exit status and output for each case) and the cases.tsv the
 page's export wrote beside the zones, and holds each tool's result to what /dnssec's validator said, the break by the
-break:
+break, for the zones signed with NSEC and those signed with NSEC3 (RFC 5155) alike:
 
-  - a good zone, of any of the four algorithms, every tool must accept;
+  - a good zone, of any of the four algorithms, every tool must accept: with NSEC3 too, with a salt or the Opt-Out
+    flag (whose NXDOMAIN the page finds insecure, every step passing);
   - a zone a break changed (an A RRset's RRSIG with a byte changed, expired, not yet valid or naming a key tag no
-    DNSKEY has; the NSEC that proves missing.lab.example. does not exist left out) every tool must refuse, saying what
-    is pinned below;
+    DNSKEY has; the NSEC that proves missing.lab.example. does not exist left out; www.lab.example.'s NSEC3 at a hash
+    one bit off; a gap in the NSEC3 chain where missing.lab.example. hashes) every tool must refuse, saying what is
+    pinned below;
   - a DS a break changed (its digest, or the DS of a key of another algorithm) only ldns is given, as its trust anchor,
     and ldns must refuse; dnssec-verify and verifyzone check the zone alone, take no DS and must accept the unchanged
     zone, a known difference pinned with what each says.
 
-Two more known differences are pinned with the tools' own words: ldns 1.9.2 has no algorithm 18, so check_zones.sh
-does not run it on those zones; and jdnssec-tools 0.22.1's verifyzone, given the zone with the NSEC left out, stops
-with a NullPointerException in ZoneVerifier.processNSEC rather than a verdict (its exit status is still not 0).
+More known differences are pinned with the tools' own words: ldns 1.9.2 has no algorithm 18, so check_zones.sh does
+not run it on those zones; jdnssec-tools 0.22.1's verifyzone, given the zone with the NSEC left out, stops with a
+NullPointerException in ZoneVerifier.processNSEC rather than a verdict (its exit status is still not 0); the NSEC3
+chain signed with 501 iterations, which the page refuses (RFC 9276 section 3.1: a zone MUST use 0), only dnssec-verify
+refuses, its limit being 50, and ldns-verify-zone and verifyzone accept; and the NSEC3PARAM whose salt no NSEC3 has,
+against RFC 5155 section 4 (a zone with it MUST have a whole chain of its parameters), ldns-verify-zone accepts: it
+hashes the zone's names with the parameters of the first NSEC3 it reads (ldns_dnssec_zone_hashed_names_from_nsec3 in
+dnssec_zone.c), not the NSEC3PARAM's. ldns-verify-zone writes the owner name of an NSEC3 that points to the
+wrong next hashed owner name to stdout and the rest of its message to stderr, so the name is not in the line it pins.
 
     python -I tools/dnssec/zone_tools_agree.py <output of check_zones.sh> <DNSSEC_EXPORT_DIR>/dnssec/cases.tsv
 
@@ -42,6 +50,16 @@ EXPECT: dict[str, dict[str, tuple[str, list[str], str]]] = {
         "ds-digest": ("accepts", ["Zone fully signed:"], "dnssec-verify takes no DS"),
         "ds-algorithm": ("accepts", ["Zone fully signed:"], "dnssec-verify takes no DS"),
         "nsec-missing": ("refuses", ["No usable NSEC/NSEC3 chain for testing"], ""),
+        "nsec3-hash": ("refuses", ["Missing NSEC3 record for www.lab.example (MP2N9NEQCHDA8FJ7ERR34CK76UFSAK6R.lab.example)",
+                                   "Break in NSEC3 chain at: A1P7A8CB8OKNVNONREKUM03C3S1GIS27",
+                                   "DNSSEC completeness test failed (not found)."], ""),
+        "nsec3-gap": ("refuses", ["Break in NSEC3 chain at: MP2N9NEQCHDA8FJ7ERR34CK76UFSAK6R",
+                                  "Expected: U2VLLQKS6L304QFJA6VUPHCM65VP4QB2",
+                                  "DNSSEC completeness test failed (failure)."], ""),
+        # dnssec-verify finds no chain whose iterations it accepts (more than 50): it refuses, as the page does.
+        "nsec3-iterations": ("refuses", ["No usable NSEC/NSEC3 chain for testing"], ""),
+        "nsec3param": ("refuses", ["Missing NSEC3 record for lab.example (IGTIOS7IL8876I6E1USJCQ9OOIVN9QPS.lab.example)",
+                                   "DNSSEC completeness test failed (not found)."], ""),
     },
     "ldns": {
         "good": ("accepts", ["Zone is verified and complete"], ""),
@@ -52,6 +70,16 @@ EXPECT: dict[str, dict[str, tuple[str, list[str], str]]] = {
         "ds-digest": ("refuses", ["Error: No keys with the keytag and algorithm from the RRSIG found for lab.example.\tDNSKEY"], ""),
         "ds-algorithm": ("refuses", ["Error: No keys with the keytag and algorithm from the RRSIG found for lab.example.\tDNSKEY"], ""),
         "nsec-missing": ("refuses", ["Error: there is no NSEC(3) for lab.example."], ""),
+        # ldns stops reading the zone at an NSEC3 whose hashed name is no name of the zone.
+        "nsec3-hash": ("refuses", ["original of NSEC3 hashed name could not be found at line"], ""),
+        # The owner name goes to stdout, the message to stderr: "for  points", two spaces.
+        "nsec3-gap": ("refuses", ["Error: The NSEC3 record for  points to the wrong next hashed owner name",
+                                  "\tshould point to lab.example., whose hashed name is 04vb0r8r70oh5tl9a2uhnpg063f7bep5.",
+                                  "There were errors in the zone"], ""),
+        "nsec3-iterations": ("accepts", ["Zone is verified and complete"],
+                             "ldns-verify-zone applies no limit to NSEC3 iterations (RFC 9276 section 3.1: a zone MUST use 0)"),
+        "nsec3param": ("accepts", ["Zone is verified and complete"],
+                       "ldns-verify-zone does not hold the NSEC3 chain to the NSEC3PARAM (RFC 5155 section 4)"),
     },
     "jdnssec": {
         "good": ("accepts", ["zone verified."], ""),
@@ -67,6 +95,16 @@ EXPECT: dict[str, dict[str, tuple[str, list[str], str]]] = {
             ' because "<local3>" is null',
             "\tat com.verisignlabs.dnssec.security.ZoneVerifier.processNSEC(Unknown Source)"],
             "verifyzone stops with a NullPointerException rather than a verdict"),
+        "nsec3-hash": ("refuses", ["WARNING: Missing NSEC3 for mp2n9neqchda8fj7err34ck76ufsak6r.lab.example. corresponding to www.lab.example.",
+                                   "WARNING: NSEC3 RR for mp2n9neqchda8fj7err34ck76ufsak6q.lab.example. appears to be extra.",
+                                   "zone did not verify."], ""),
+        "nsec3-gap": ("refuses", ["WARNING: The last NSEC3 RR in the chain did not have an owner >= next: owner = "
+                                  "mp2n9neqchda8fj7err34ck76ufsak6r.lab.example. next = u2vllqks6l304qfja6vuphcm65vp4qb2",
+                                  "WARNING: The last NSEC3 RR in the chain did not link to the first NSEC3", "zone did not verify."], ""),
+        "nsec3-iterations": ("accepts", ["zone verified."],
+                             "verifyzone applies no limit to NSEC3 iterations (RFC 9276 section 3.1: a zone MUST use 0)"),
+        "nsec3param": ("refuses", ["WARNING: Missing NSEC3 for igtios7il8876i6e1usjcq9ooivn9qps.lab.example. corresponding to lab.example.",
+                                   "zone did not verify."], ""),
     },
 }
 
@@ -140,8 +178,10 @@ def main(output: str, cases: str) -> int:
     print(f"{len(rows)} zones, {runs} runs, {problems} failed")
     if problems:
         return 1
+    nsec3 = sum(1 for row in rows if row.get("denial") == "nsec3")
     print(f"BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone on {len(rows)} "
-          f"zones: {agree} results as /dnssec's, {differ} known differences as pinned, {skipped} not run (ldns has no algorithm 18)")
+          f"zones ({nsec3} with NSEC3): {agree} results as /dnssec's, {differ} known differences as pinned, {skipped} not run "
+          "(ldns has no algorithm 18)")
     return 0
 
 

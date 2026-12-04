@@ -44,7 +44,7 @@ import { dnssecCbom } from "./cbom";
 import { ALGORITHM_NUMBERS, ALGORITHMS as DNSSEC_ALGORITHMS, type AlgorithmNumber } from "../dnssec/algorithms";
 import { DNSSEC_TAMPERS, runDnssec, type DnssecRun } from "../dnssec/lab";
 import { dsDigest, rdataWire } from "../dnssec/wire";
-import { makeKeys as makeZoneKeys } from "../dnssec/zone";
+import { makeKeys as makeZoneKeys, NSEC3_DEFAULT, type Denial } from "../dnssec/zone";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -763,6 +763,45 @@ describe("the CBOM of what /dnssec made", () => {
   it.each(DNSSEC_TAMPERS.map((t) => [t.id] as const))("is refused for a zone broken by %s", async (tamper) => {
     const run = await runDnssec({ keys: runs.get(13)!.run.zone.keys, now: NOW, tamper, random: seeded(`dnssec ${tamper}`) });
     expect(() => dnssecCbom(run, AT, seeded("serial"))).toThrow("the run was broken");
+  });
+
+  it.each(ALGORITHM_NUMBERS.map((a) => [a] as const))(
+    "algorithm %i with NSEC3: passes the schema and the checks, and names SHA-1 in its one role, NSEC3's hash of owner names", async (a) => {
+      const { run: nsec } = runs.get(a)!;
+      const seen: Uint8Array[] = [];
+      const run = await runDnssec({ keys: nsec.zone.keys, now: NOW, random: seeded(`dnssec nsec3 ${a}`, seen), denial: NSEC3_DEFAULT });
+      const bom = dnssecCbom(run, AT, seeded("serial"));
+      exportBom(`dnssec_nsec3_${a}`, bom);
+      expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...runs.get(a)!.seen, ...seen])]).toEqual([]);
+      const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+      expect(Object.keys(rows).sort()).toEqual([NAME[a], "SHA-1", "SHA-256"].sort());
+      expect(rows["SHA-1"]).toMatchObject({ primitive: "hash", category: undefined, functions: ["digest"],
+        implementedBy: [`@noble/hashes ${__NOBLE_VERSIONS__["@noble/hashes"]}`] });
+      const sha1 = bom.components.find((c) => c.name === "SHA-1")!;
+      expect(sha1.cryptoProperties!.algorithmProperties!.algorithmFamily).toBe("SHA-1");
+      expect(sha1.cryptoProperties!.oid).toBe("1.3.14.3.2.26");
+      expect(sha1.description).toBe("SHA-1 as NSEC3's hash of owner names, NSEC3 hash algorithm 1 (RFC 5155 section 5): each name of the "
+        + "zone hashed with a salt of 0 octets and 0 extra iterations, the hashes the NSEC3 chain's owner names; not a signature and not "
+        + "the DS's digest");
+      // SHA-256 keeps its role as the DS's digest.
+      expect(bom.components.find((c) => c.name === "SHA-256")!.description).toContain("the DS digest of the key-signing key");
+      const dnssec = bom.components.find((c) => c["bom-ref"] === "protocol/dnssec")!;
+      expect(dnssec.cryptoProperties!.protocolProperties!.relatedCryptographicAssets.map((r) => r.ref)).toEqual([`algorithm/${NAME[a]}`,
+        "algorithm/SHA-256", "algorithm/SHA-1", "public-key/ksk", "public-key/zsk"]);
+      expect(dnssec.description).toContain("RFC 5155: an NSEC3PARAM at the apex and NSEC3 records through the names' SHA-1 hashes (salt empty, "
+        + "0 iterations)");
+      expect(bom.metadata.component.description).toContain(`with algorithm ${a} and NSEC3, and validated it from its DS`);
+    });
+
+  it("with NSEC3's Opt-Out flag, says the NXDOMAIN is insecure, and a salt's octets in SHA-1's role", async () => {
+    const denial: Denial = { kind: "nsec3", iterations: 0, salt: Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd), optOut: true };
+    const run = await runDnssec({ keys: runs.get(15)!.run.zone.keys, now: NOW, random: seeded("dnssec opt-out"), denial });
+    expect(run.validation.verdicts.nxdomain).toBe("insecure");
+    const bom = dnssecCbom(run, AT, seeded("serial"));
+    expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom)]).toEqual([]);
+    expect(bom.components.find((c) => c["bom-ref"] === "protocol/dnssec")!.description).toContain("(salt of 4 octets, 0 iterations, the "
+      + "Opt-Out flag set, so the NXDOMAIN is insecure (RFC 5155 section 9.2))");
+    expect(bom.components.find((c) => c.name === "SHA-1")!.description).toContain("with a salt of 4 octets and 0 extra iterations");
   });
 });
 

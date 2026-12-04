@@ -13,6 +13,13 @@
  *    wildcard at its closest encloser, each with an RRSIG that holds (section 5.4);
  * 5. www.lab.example. MX: no data, which the NSEC at www.lab.example. must prove by listing neither MX nor CNAME.
  *
+ * In a zone signed with NSEC3 (RFC 5155), steps 4 and 5 are those of its section 8: the NXDOMAIN needs a closest
+ * encloser proof, an NSEC3 matching the closest encloser and one covering the next closer name (section 8.3), and one
+ * covering the wildcard at the closest encloser (section 8.4); the no-data answer an NSEC3 matching www.lab.example.
+ * that lists neither MX nor CNAME (section 8.5). Each NSEC3 is used only once its RRSIG holds, with hash algorithm 1
+ * (section 8.1), flags 0 or 1 (section 8.2) and no more iterations than `NSEC3_ITERATIONS_LIMIT` (RFC 9276). Where the
+ * NSEC3 covering the next closer name has the Opt-Out flag, the NXDOMAIN is insecure, not secure (RFC 5155 section 9.2).
+ *
  * An RRSIG holds when its fields agree with the RRset and the key (section 5.3.1: owner and class, the signer's name the
  * zone's, the type covered, the Labels field no more than the owner's labels, the validity period around the
  * validator's time, a DNSKEY with its signer's name, algorithm and key tag and the Zone Key flag) and its signature
@@ -22,11 +29,21 @@
 import { ALGORITHMS, isAlgorithmNumber, verifySignature } from "./algorithms";
 import { responseSize, type Response } from "./message";
 import {
-  compareNames, DIGEST_SHA256, dsDigest, isAtOrBelow, keyTag, labelCount, labels, rdataWire, readTypeBitmaps, rrsigTime, signedData,
-  toHex, TYPE, typeBitmaps, typeName, ZONE_KEY_FLAG, type DnskeyRdata, type DsRdata, type NsecRdata, type Rr, type RrsigRdata,
-  type TypeName,
+  compareBytes, compareNames, DIGEST_SHA256, dsDigest, hashOfOwner, isAtOrBelow, keyTag, labelCount, labels, nsec3Hash,
+  NSEC3_SHA1, OPT_OUT_FLAG, parentOf, rdataWire, readTypeBitmaps, rrsigTime, saltText, signedData, toBase32Hex, toHex, TYPE, typeBitmaps,
+  typeName, ZONE_KEY_FLAG, type DnskeyRdata, type DsRdata, type Nsec3ParamRdata, type Nsec3Rdata, type NsecRdata, type Rr,
+  type RrsigRdata, type TypeName,
 } from "./wire";
 import { ORIGIN } from "./zone";
+
+/**
+ * The most NSEC3 iterations this validator accepts: 0. RFC 9276 section 3.1 says a zone MUST use 0; section 3.2 lets a
+ * validator answer insecure, or SERVFAIL, for any count above 0, once the NSEC3's RRSIG holds; and section 4 says the
+ * point above which a zone is insecure SHOULD be the one above which SERVFAIL begins. So above 0 this validator answers
+ * SERVFAIL (bogus here), and says the Extended DNS Error it would give, 27 (section 3.2). RFC 9276's Appendix A found
+ * 100 and 500 interoperable as those points when it was published; BIND 9.21.28's dnssec-signzone stops above 50.
+ */
+export const NSEC3_ITERATIONS_LIMIT = 0;
 
 /** The three questions the validator asks after the DNSKEY RRset, as its steps name them. */
 export const QUESTIONS = {
@@ -48,11 +65,18 @@ export const STEP = {
   nxWildcard: "NSEC: no wildcard",
   nodata: `${QUESTIONS.nodata.qname} MX`,
   nodataType: "NSEC: no MX at www",
+  nx3Encloser: "NSEC3: closest encloser",
+  nx3Name: "NSEC3: no such name",
+  nx3Wildcard: "NSEC3: no wildcard",
+  nodata3Type: "NSEC3: no MX at www",
 } as const;
 
 export type ResponseId = "dnskeys" | "answer" | "nxdomain" | "nodata";
 export type Responses = Record<ResponseId, Response>;
-export type Verdict = "secure" | "bogus";
+/** Secure, bogus, or, for an NXDOMAIN whose next closer name an Opt-Out NSEC3 covers, insecure (RFC 5155 section 9.2). */
+export type Verdict = "secure" | "insecure" | "bogus";
+/** Which records deny existence: the validator's steps are named for the one the zone was signed with. */
+export type DenialKind = "nsec" | "nsec3";
 
 export interface ValidationStep {
   name: string;
@@ -103,17 +127,58 @@ function commonAncestor(a: string, b: string): string {
   return n === 0 ? "." : `${la.slice(0, n).reverse().join(".")}.`;
 }
 
+const isNsec3 = (r: Rr): r is Rr & { rdata: Nsec3Rdata } => r.rdata.type === "NSEC3";
+
+/**
+ * Whether an NSEC3 covers `hash` (RFC 5155 section 1.3): the hash sorts after the NSEC3's own and before its next hashed
+ * owner name, or, for the last NSEC3 of the chain, whose next is the first, after its own or before the next.
+ */
+export function covers3(nsec3: Rr & { rdata: Nsec3Rdata }, hash: Uint8Array, zone: string): boolean {
+  const own = hashOfOwner(nsec3.owner, zone);
+  if (!own) return false;
+  const after = compareBytes(own, hash) < 0;
+  const before = compareBytes(hash, nsec3.rdata.next) < 0;
+  return compareBytes(nsec3.rdata.next, own) > 0 ? after && before : after || before;
+}
+
+/** Whether an NSEC3 matches `hash`: its owner name is the hash, as one label, prepended to the zone's name. */
+export const matches3 = (nsec3: Rr & { rdata: Nsec3Rdata }, hash: Uint8Array, zone: string) => {
+  const own = hashOfOwner(nsec3.owner, zone);
+  return !!own && compareBytes(own, hash) === 0;
+};
+
+/** The hash of `name` with the parameters an NSEC3 (or an NSEC3PARAM) names. */
+export const hashFor = (p: { salt: Uint8Array; iterations: number }, name: string) => nsec3Hash(name, p.salt, p.iterations);
+
+/** The name one label longer than `ancestor` on the way down to `qname`. */
+const childToward = (qname: string, ancestor: string) => {
+  const ls = labels(qname);
+  return `${ls.slice(ls.length - labels(ancestor).length - 1).join(".")}.`;
+};
+
+/** The zone's NSEC3PARAM at its apex with a Flags field of 0, the one a server goes by (RFC 5155 sections 4 and 7.3). */
+export const nsec3ParamIn = (records: readonly Rr[], origin: string) =>
+  records.find((r): r is Rr & { rdata: Nsec3ParamRdata } => r.owner === origin && r.rdata.type === "NSEC3PARAM" && r.rdata.flags === 0);
+
 /**
  * What an authoritative server for the zone answers to `qname` `qtype` with the DO bit (RFC 4035 section 3.1): the
  * RRset and its RRSIGs; or, for a name that exists without that type, the SOA and the NSEC at the name; or, for a name
  * that does not exist, NXDOMAIN with the SOA, the NSEC covering the name and the one covering the wildcard at its
  * closest encloser (section 3.1.3), each with its RRSIGs. Only the NSEC records the zone has can be sent.
+ *
+ * A zone with an NSEC3PARAM is served with NSEC3 instead (RFC 5155 section 7.2), from the chain whose hash algorithm,
+ * iterations and salt are the NSEC3PARAM's (sections 4 and 7.3), the names hashed with them: for a name that exists,
+ * the NSEC3 matching it (section 7.2.3), or, the chain having none, the one covering its hash; for one that does not,
+ * the NSEC3 matching its closest encloser, the one covering the next closer name and the one covering the wildcard at
+ * the closest encloser (sections 7.2.1 and 7.2.2), those it has. Its answers are only as good as its chain.
  */
 export function respond(records: readonly Rr[], origin: string, qname: string, qtype: TypeName): Response {
   const at = records.filter((r) => r.owner === qname);
   const set = at.filter((r) => r.rdata.type === qtype);
   if (set.length) return { qname, qtype, rcode: "NOERROR", answer: [...set, ...sigsAt(records, qname, qtype)], authority: [] };
   const soa = [...records.filter((r) => r.owner === origin && r.rdata.type === "SOA"), ...sigsAt(records, origin, "SOA")];
+  const param = nsec3ParamIn(records, origin);
+  if (param) return respond3(records, origin, qname, qtype, param.rdata, soa, at.length > 0);
   if (at.length) {
     return { qname, qtype, rcode: "NOERROR", answer: [], authority: [...soa, ...at.filter(isNsec), ...sigsAt(records, qname, "NSEC")] };
   }
@@ -125,6 +190,37 @@ export function respond(records: readonly Rr[], origin: string, qname: string, q
     .filter((n): n is Rr & { rdata: NsecRdata } => !!n);
   return { qname, qtype, rcode: "NXDOMAIN", answer: [],
     authority: [...soa, ...proofs.flatMap((n) => [n, ...sigsAt(records, n.owner, "NSEC")])] };
+}
+
+function respond3(records: readonly Rr[], origin: string, qname: string, qtype: TypeName, param: Nsec3ParamRdata, soa: Rr[],
+  hasRecords: boolean): Response {
+  const chain = param.hashAlgorithm !== NSEC3_SHA1 ? [] : records.filter(isNsec3).filter((n) => n.rdata.hashAlgorithm === param.hashAlgorithm
+    && n.rdata.iterations === param.iterations && toHex(n.rdata.salt) === toHex(param.salt));
+  const match = (name: string) => chain.find((n) => matches3(n, hashFor(param, name), origin));
+  const cover = (name: string) => chain.find((n) => covers3(n, hashFor(param, name), origin));
+  const send = (proofs: (Rr & { rdata: Nsec3Rdata } | undefined)[]) => [...new Set(proofs)]
+    .filter((n): n is Rr & { rdata: Nsec3Rdata } => !!n).flatMap((n) => [n, ...sigsAt(records, n.owner, "NSEC3")]);
+  // The names the zone has: each owner but the NSEC3s', and each empty non-terminal above one.
+  const names = new Set(records.filter((r) => !isNsec3(r) && !(isRrsig(r) && r.rdata.typeCovered === TYPE.NSEC3))
+    .flatMap((r) => [r.owner, ...ancestorsWithin(r.owner, origin)]));
+  if (hasRecords || names.has(qname)) {
+    return { qname, qtype, rcode: "NOERROR", answer: [], authority: [...soa, ...send([match(qname) ?? cover(qname)])] };
+  }
+  // The closest encloser: the longest ancestor of the name that the zone has.
+  let encloser = parentOf(qname);
+  while (!names.has(encloser) && encloser !== origin && encloser !== ".") encloser = parentOf(encloser);
+  return { qname, qtype, rcode: "NXDOMAIN", answer: [],
+    authority: [...soa, ...send([match(encloser), cover(childToward(qname, encloser)), cover(`*.${encloser}`)])] };
+}
+
+/** The names between `name` and `origin`, `origin` included and `name` not. */
+function ancestorsWithin(name: string, origin: string): string[] {
+  const out: string[] = [];
+  for (let n = name; compareNames(n, origin) !== 0 && n !== "."; ) {
+    n = parentOf(n);
+    out.push(n);
+  }
+  return out;
 }
 
 // -- The checks ---------------------------------------------------------------------------------------------------
@@ -184,7 +280,7 @@ const rrsigsIn = (section: readonly Rr[], owner: string, type: TypeName) =>
 function describe(r: Response): string {
   const count = (rrs: Rr[], t: TypeName) => rrs.filter((x) => x.rdata.type === t).length;
   const all = [...r.answer, ...r.authority];
-  const parts = (["DNSKEY", "A", "SOA", "NSEC", "RRSIG"] as TypeName[]).filter((t) => count(all, t)).map((t) => `${count(all, t)} ${t}`);
+  const parts = (["DNSKEY", "A", "SOA", "NSEC", "NSEC3", "RRSIG"] as TypeName[]).filter((t) => count(all, t)).map((t) => `${count(all, t)} ${t}`);
   const shape = r.rcode === "NXDOMAIN" ? "NXDOMAIN" : r.answer.length ? "NOERROR" : "NOERROR, no data";
   return `${shape}: ${parts.join(", ")}; ${responseSize(r).toLocaleString("en-US")} octets`;
 }
@@ -202,11 +298,158 @@ export function responsesOf(records: readonly Rr[], origin: string): Responses {
 export const sizesOf = (responses: Responses) =>
   Object.fromEntries(Object.entries(responses).map(([k, r]) => [k, responseSize(r)])) as Record<ResponseId, number>;
 
+// -- NSEC3 (RFC 5155 section 8) -------------------------------------------------------------------------------
+
+/** An NSEC3 of a response, and whether the validator may use it: if not, why. */
+interface Nsec3Read { nsec3: Rr & { rdata: Nsec3Rdata }; why?: string; note?: string }
+
+/** A hash as it is shown: the start of its base32hex. */
+const hashShown = (h: Uint8Array) => `${toBase32Hex(h).slice(0, 8)}…`;
+const labelShown = (owner: string) => `${labels(owner)[0].slice(0, 8)}…`;
+
+/**
+ * The NSEC3 records of a response, each read as RFC 5155 section 8 and RFC 9276 have a validator read it: ignored with an
+ * unknown hash algorithm (section 8.1) or a Flags field other than 0 or 1 (section 8.2); then its RRSIG must hold; then,
+ * the signature checked, as RFC 9276 section 3.2 asks, refused with more iterations than `NSEC3_ITERATIONS_LIMIT`.
+ */
+function readNsec3s(section: readonly Rr[], keys: readonly DnskeyRdata[], origin: string, now: number): Nsec3Read[] {
+  return section.filter(isNsec3).map((nsec3) => {
+    const r = nsec3.rdata;
+    if (r.hashAlgorithm !== NSEC3_SHA1) {
+      return { nsec3, why: `it names hash algorithm ${r.hashAlgorithm}, which RFC 5155 section 8.1 says to ignore, SHA-1 (1) being the only one` };
+    }
+    if (r.flags & ~OPT_OUT_FLAG) return { nsec3, why: `its Flags field is ${r.flags}, and RFC 5155 section 8.2 says to ignore any but 0 or 1` };
+    const c = checkRrsigs([nsec3], rrsigsIn(section, nsec3.owner, "NSEC3"), keys, origin, now);
+    if (!c.ok) return { nsec3, why: c.note };
+    if (r.iterations > NSEC3_ITERATIONS_LIMIT) {
+      return { nsec3, why: `its RRSIG holds, but it has ${r.iterations} iterations: RFC 9276 section 3.1 says a zone MUST use `
+        + `${NSEC3_ITERATIONS_LIMIT}, and above that this validator answers SERVFAIL, as section 3.2 lets it, with Extended DNS Error 27` };
+    }
+    return { nsec3, note: c.note };
+  });
+}
+
+/** Why no NSEC3 the validator may use proves `what`, from what the response held. */
+function noneProves(reads: readonly Nsec3Read[], what: string, searched: string): string {
+  if (!reads.length) return `no NSEC3 came back, so nothing proves ${what}`;
+  const refused = reads.filter((r) => r.why);
+  if (refused.length === reads.length) {
+    return `${reads.length} NSEC3 record${reads.length > 1 ? "s" : ""} came back and the validator may use none, so nothing proves ${what}: `
+      + `the one at ${labelShown(refused[0].nsec3.owner)}: ${refused[0].why}`;
+  }
+  return `no NSEC3 in the response ${searched}, so nothing proves ${what}`;
+}
+
+/** The steps of an NXDOMAIN and a no-data answer proved with NSEC3 (RFC 5155 sections 8.3 to 8.5). */
+function nsec3Steps(responses: Responses, keys: readonly DnskeyRdata[], origin: string, now: number, steps: ValidationStep[],
+  verdicts: Record<ResponseId, Verdict>): void {
+  // NXDOMAIN: the closest encloser proof and the wildcard at the closest encloser.
+  const nx = responses.nxdomain;
+  steps.push({ name: STEP.nxdomain, ok: nx.rcode === "NXDOMAIN", asks: "nxdomain",
+    how: `the validator asks ${nx.qname} ${nx.qtype}, a name the zone does not have`, note: describe(nx) });
+  const reads = readNsec3s(nx.authority, keys, origin, now);
+  const usable = reads.filter((r) => !r.why);
+  const matchOf = (name: string) => usable.find((r) => matches3(r.nsec3, hashFor(r.nsec3.rdata, name), origin));
+  const coverOf = (name: string) => usable.find((r) => covers3(r.nsec3, hashFor(r.nsec3.rdata, name), origin));
+  // Section 8.3: the longest ancestor of the name an NSEC3 matches. The name itself matched would say it exists.
+  let encloser: string | undefined;
+  for (let sname = nx.qname; ; sname = parentOf(sname)) {
+    if (matchOf(sname)) {
+      encloser = sname;
+      break;
+    }
+    if (compareNames(sname, origin) === 0 || sname === ".") break;
+  }
+  const apexHash = (r: Nsec3Read | undefined) => (r ? hashShown(hashFor(r.nsec3.rdata, origin)) : "");
+  let enclosure: RrsigCheck;
+  if (!encloser) {
+    enclosure = { ok: false, note: noneProves(reads, `an encloser of ${nx.qname}`,
+      `matches ${nx.qname} or an ancestor of it in the zone${usable.length ? ` (${origin} hashes to ${apexHash(usable[0])})` : ""}`) };
+  } else if (compareNames(encloser, nx.qname) === 0) {
+    enclosure = { ok: false, note: `an NSEC3 matches ${nx.qname} itself, which says the name exists: no NXDOMAIN can be proved (RFC 5155 section 8.3)` };
+  } else {
+    const m = matchOf(encloser)!;
+    const listed = readTypeBitmaps(typeBitmaps(m.nsec3.rdata.types));
+    const dname = listed.includes(39);
+    const ns = listed.includes(TYPE.NS) && !listed.includes(TYPE.SOA);
+    enclosure = dname || ns
+      ? { ok: false, note: `the NSEC3 matching ${encloser} lists ${dname ? "DNAME" : "NS without SOA"}, so it is not from this zone but a parent's `
+        + "(RFC 5155 section 8.3)" }
+      : { ok: true, note: `the NSEC3 at ${labelShown(m.nsec3.owner)} matches ${encloser}, the hash of the name with its salt `
+        + `${saltText(m.nsec3.rdata.salt)} and ${m.nsec3.rdata.iterations} iterations; it lists ${listed.map(typeName).join(" ")}, no DNAME and `
+        + `no NS without SOA, so it is this zone's (RFC 5155 section 8.3); and ${m.note}` };
+  }
+  steps.push({ name: STEP.nx3Encloser, ok: enclosure.ok,
+    how: `the longest ancestor of ${nx.qname} whose hash an NSEC3 in the response has as its owner, the name itself not matched, and `
+      + "that NSEC3 from this zone (no DNAME, no NS without SOA), with an RRSIG that holds and the parameters RFC 5155 section 8 and "
+      + "RFC 9276 let it use (RFC 5155 section 8.3)",
+    note: enclosure.note });
+  // The next closer name: one label below the closest encloser, here the name asked for.
+  const ce = encloser && compareNames(encloser, nx.qname) !== 0 ? encloser : origin;
+  const nextCloser = childToward(nx.qname, ce);
+  const coverStep = (name: string, what: string) => {
+    const c = coverOf(name);
+    if (!c) {
+      const h = usable.length ? ` (${name} hashes to ${hashShown(hashFor(usable[0].nsec3.rdata, name))})` : "";
+      return { ok: false, note: noneProves(reads, what, `covers the hash of ${name}${h}`), nsec3: undefined };
+    }
+    const r = c.nsec3.rdata;
+    return { ok: true, nsec3: c.nsec3, note: `the NSEC3 at ${labelShown(c.nsec3.owner)}, whose next hashed owner name is `
+      + `${hashShown(r.next)}, covers the hash of ${name}, ${hashShown(hashFor(r, name))}; and ${c.note}` };
+  };
+  const nameProof = coverStep(nextCloser, `${nextCloser} does not exist`);
+  const optOut = !!nameProof.nsec3 && (nameProof.nsec3.rdata.flags & OPT_OUT_FLAG) !== 0;
+  steps.push({ name: STEP.nx3Name, ok: nameProof.ok,
+    how: `an NSEC3 covering the hash of the next closer name, ${nextCloser}, one label below the closest encloser: its hash sorts after `
+      + "the NSEC3's own and before its next hashed owner name, so no name below the encloser leads to the one asked for, with an RRSIG "
+      + "that holds (RFC 5155 sections 8.3 and 8.4). If it has the Opt-Out flag, the answer is insecure (section 9.2)",
+    note: nameProof.ok && optOut ? `${nameProof.note}. It has the Opt-Out flag, so it does not deny an insecure delegation in its span: `
+      + "the NXDOMAIN is insecure, not secure, and the AD bit is not set (RFC 5155 section 9.2)" : nameProof.note });
+  const wildcard = `*.${ce}`;
+  const wildcardProof = coverStep(wildcard, `no wildcard at ${ce} could have answered`);
+  steps.push({ name: STEP.nx3Wildcard, ok: wildcardProof.ok,
+    how: `an NSEC3 covering the hash of ${wildcard}, the wildcard at the closest encloser, so that no wildcard could have answered, with `
+      + "an RRSIG that holds (RFC 5155 section 8.4)",
+    note: wildcardProof.note });
+  if (nx.rcode === "NXDOMAIN" && enclosure.ok && nameProof.ok && wildcardProof.ok) verdicts.nxdomain = optOut ? "insecure" : "secure";
+
+  // No data: the NSEC3 matching the name lists neither the type nor CNAME (section 8.5).
+  const nd = responses.nodata;
+  steps.push({ name: STEP.nodata, ok: nd.rcode === "NOERROR" && !nd.answer.length, asks: "nodata",
+    how: `the validator asks ${nd.qname} ${nd.qtype}, a type the name does not have`, note: describe(nd) });
+  const ndReads = readNsec3s(nd.authority, keys, origin, now);
+  const ndUsable = ndReads.filter((r) => !r.why);
+  const at = ndUsable.find((r) => matches3(r.nsec3, hashFor(r.nsec3.rdata, nd.qname), origin));
+  let typeCheck: RrsigCheck;
+  if (!at) {
+    const other = ndUsable[0];
+    // In full: a hash one bit off differs from it in its last digit.
+    typeCheck = { ok: false, note: other
+      ? `no NSEC3 in the response matches the hash of ${nd.qname}, ${toBase32Hex(hashFor(other.nsec3.rdata, nd.qname))}: the one that came back `
+        + `is at ${labels(other.nsec3.owner)[0]}${covers3(other.nsec3, hashFor(other.nsec3.rdata, nd.qname), origin)
+          ? ", which covers it, as if there were no such name" : ""}, so nothing proves ${nd.qname} has no ${nd.qtype}`
+      : noneProves(ndReads, `${nd.qname} has no ${nd.qtype}`, `matches ${nd.qname}`) };
+  } else {
+    const listed = readTypeBitmaps(typeBitmaps(at.nsec3.rdata.types));
+    const present = [TYPE[nd.qtype], 5].filter((t) => listed.includes(t)); // 5: CNAME
+    typeCheck = present.length ? { ok: false, note: `the NSEC3 matching ${nd.qname} lists ${present.map(typeName).join(" and ")}` }
+      : { ok: true, note: `the NSEC3 at ${labelShown(at.nsec3.owner)} matches ${nd.qname} and lists ${listed.map(typeName).join(" ")}, neither `
+        + `${nd.qtype} nor CNAME; and ${at.note}` };
+  }
+  steps.push({ name: STEP.nodata3Type, ok: typeCheck.ok,
+    how: `the NSEC3 whose owner is the hash of ${nd.qname} lists neither ${nd.qtype} nor CNAME in its type bit maps, with an RRSIG that `
+      + "holds (RFC 5155 section 8.5)",
+    note: typeCheck.note });
+  if (typeCheck.ok) verdicts.nodata = "secure";
+}
+
 /**
  * The validator's run over `records`, the zone as it is published, from the trust anchor `anchor`, at `now` (seconds).
- * The responses are the ones `respond` gives for each question.
+ * The responses are the ones `respond` gives for each question. `denial` names the steps of the negative answers for the
+ * records the zone was signed with: NSEC (RFC 4035 section 5.4) or NSEC3 (RFC 5155 section 8); the checks use only what
+ * each response holds.
  */
-export function validate(records: readonly Rr[], anchor: DsRdata, origin: string, now: number): Validation {
+export function validate(records: readonly Rr[], anchor: DsRdata, origin: string, now: number, denial: DenialKind = "nsec"): Validation {
   const responses = responsesOf(records, origin);
   const sizes = sizesOf(responses);
   const steps: ValidationStep[] = [];
@@ -266,6 +509,11 @@ export function validate(records: readonly Rr[], anchor: DsRdata, origin: string
       + "(RFC 4035 section 5.3)",
     note: aCheck.note });
   if (aCheck.ok) verdicts.answer = "secure";
+
+  if (denial === "nsec3") {
+    nsec3Steps(responses, keys, origin, now, steps, verdicts);
+    return done();
+  }
 
   // NXDOMAIN: an NSEC covering the name, and one covering the wildcard at the closest encloser (RFC 4035 section 5.4).
   const nx = responses.nxdomain;
