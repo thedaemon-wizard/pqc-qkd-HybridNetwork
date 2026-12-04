@@ -471,10 +471,10 @@ cloud services by **2033**, ahead of the **2035** goal in NSM-10. For this
 repository's category the algorithms advisory is specific: *"Traditional
 networking equipment (e.g., virtual private networks, routers): support and
 prefer CNSA 2.0 by 2026, and exclusively use CNSA 2.0 by 2030."* The FAQ
-(Ver. 2.1, December 2024) adds that CNSA 2.0 algorithms are mandated for use by
-31 December 2031, and that *"NSS owners should not use or research QKD at this
+(Ver. 2.1, December 2024, and Ver. 2.2, October 2026, which keeps those dates)
+adds that CNSA 2.0 algorithms are mandated for use by 31 December 2031, and that *"NSS owners should not use or research QKD at this
 time without consulting NSA directly."* Both read from Wayback copies of the
-NSA PDFs on 2026-09-25.
+NSA PDFs on 2026-09-25; Ver. 2.2 from a Wayback copy of 2026-12-02.
 
 **This repository's IKEv2 lane negotiates `ecp256-ke1_mlkem768`.** ML-KEM-768
 is NIST-approved and IETF-conformant, and it is **outside CNSA 2.0 scope**,
@@ -516,7 +516,7 @@ conclusion. Stated as a direction, not as done.
 |---|---|
 | CRQC probability 28–49 % in 10 years, 51–70 % in 15; optimistic 34 % (2024) to 49 % (2025), pessimistic 14 % to 28 %; panel 37 (2023) / 32 (2024) / 26 (2025) | Mosca and Piani, *Quantum Threat Timeline Report 2025*, Global Risk Institute / evolutionQ, 9 March 2026. Re-verified against the publishers 2026-08-28. [globalriskinstitute.org](https://globalriskinstitute.org/publication/quantum-threat-timeline-report-2025b/) · [evolutionq.com](https://www.evolutionq.com/publications/quantum-threat-timeline-research-report-2025) |
 | Mosca's inequality $`X + Y > Z`$ | M. Mosca, *Cybersecurity in an era with quantum computers: will we be ready?*, IEEE Security & Privacy 16(5), 2018 |
-| CNSA 2.0 algorithms and dates | NSA, *CNSA 2.0 FAQ*, Ver. 2.1, December 2024 ([Wayback 2026-09-13](http://web.archive.org/web/20260913123116/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)); NSA, *Announcing the CNSA 2.0 Algorithms* ([Wayback 2024-12-15](http://web.archive.org/web/20241215203633/https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF)). This row cited a news site until 2026-09-25; `media.defense.gov` refuses non-interactive fetches, the archived copies do not. |
+| CNSA 2.0 algorithms and dates | NSA, *CNSA 2.0 FAQ*, Ver. 2.2, October 2026, at the same address, its dates those of Ver. 2.1 ([Wayback 2026-12-02](http://web.archive.org/web/20261202031648/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)), and Ver. 2.1, December 2024 ([Wayback 2026-09-13](http://web.archive.org/web/20260913123116/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)); NSA, *Announcing the CNSA 2.0 Algorithms* ([Wayback 2024-12-15](http://web.archive.org/web/20241215203633/https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF)). This row cited a news site until 2026-09-25; `media.defense.gov` refuses non-interactive fetches, the archived copies do not. |
 | DoW items 2 and 3 | DoW CIO, *Preparing for Migration to Post Quantum Cryptography*, memorandum of 2025-11-18 ([PDF](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf)), read 2026-09-25 |
 | US federal dates | EO 14412 (2026-06-22), sections 4(b) and 6(c); OMB M-26-15 (2026-06-24) ([PDF](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf)) |
 | EU hybrid definition and QKD position | NIS Cooperation Group, *EU Roadmap on PQC -- Frequently Asked Questions*, 2026-04-15, sections 3.1, 5.6 and 6 ([PDF](https://ec.europa.eu/newsroom/dae/redirection/document/132120)) |
