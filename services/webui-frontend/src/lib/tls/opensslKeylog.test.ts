@@ -14,7 +14,9 @@
  * Botan 3.14.1 (the CI job enterprise-pki, tools/tls/botan_keylog_server.cpp, row 4.4g.14) does not sign with ML-DSA in
  * TLS, so with TLS_ALSO_OFFER_ECDSA=1 the ClientHello also offers ecdsa_secp256r1_sha256, after the ML-DSA schemes, and
  * Botan authenticates with an ECDSA P-256 certificate. The signature scheme does not enter the handshake traffic
- * secrets: they depend on the key exchange and the two hello messages only.
+ * secrets: they depend on the key exchange and the two hello messages only. The commit of Botan's master that adds
+ * ML-DSA to its TLS (the same job and server, row 4.4g.17, a pre-release check ahead of Botan 3.15.0) signs with an
+ * ML-DSA-65 certificate, so its run offers the ML-DSA schemes only, and serverFlight.test.ts completes the handshake.
  *
  * Erlang/OTP 29's ssl (the CI job enterprise-pki, tools/tls/erlang_keylog_server.escript, row 4.4g.15) signs with its
  * ML-DSA-65 certificate; with it, serverFlight.test.ts goes on past the ServerHello and completes the handshake.

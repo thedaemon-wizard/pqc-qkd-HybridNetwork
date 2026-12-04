@@ -1,7 +1,8 @@
 /**
  * The page's TLS code completes a TLS 1.3 handshake with another TLS 1.3 server: Erlang/OTP 29's ssl (the CI job
- * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15) and GnuTLS 3.8.14's gnutls-serv
- * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16).
+ * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
+ * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16) and the commit of Botan's master that adds ML-DSA
+ * to its TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
  * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
@@ -15,18 +16,18 @@
  *
  * The client then sends its Finished, which the server checks, and one line of application data under the client's
  * application traffic key; the server echoes it under its own, after TLS_ECHO_PREFIX ("<TLS_PEER> heard: " unless it is
- * set: Erlang's escript says who heard the line, and gnutls-serv's echo mode sends the bytes back as they came, so
- * its run sets it empty). Every secret the server wrote to its key log for the connection (the handshake and
- * application traffic secrets, and the exporter secret where a server logs it: GnuTLS does, Erlang/OTP 29 does not)
- * must be the one the page's key schedule reaches from the same messages, and the echo must open with the server's
- * application traffic key the page derived.
+ * set: Erlang's escript and the Botan server say who heard the line, and gnutls-serv's echo mode sends the bytes back
+ * as they came, so its run sets it empty). Every secret the server wrote to its key log for the connection (the
+ * handshake and application traffic secrets, and the exporter secret where a server logs it: GnuTLS and Botan do,
+ * Erlang/OTP 29 does not) must be the one the page's key schedule reaches from the same messages, and the echo must
+ * open with the server's application traffic key the page derived.
  *
  * Which secrets a server logs, and when, is pinned where TLS_LOGGED_BEFORE_CLIENT_FINISHED and TLS_LOGGED_AT_END name
  * them (labels, separated by spaces): the first set is read once the server's Finished has been checked and before the
  * client's Finished is sent, the second after the echo. Erlang/OTP 29 has logged the two handshake traffic secrets by
- * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14 has logged all five
- * before the client's Finished, which the application traffic secrets and the exporter secret do not depend on (RFC
- * 9846 section 7.1: their transcript ends with the server's Finished).
+ * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14 and Botan have logged
+ * all five before the client's Finished, which the application traffic secrets and the exporter secret do not depend
+ * on (RFC 9846 section 7.1: their transcript ends with the server's Finished).
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_SERVER_CERT (the
  * PEM certificate it serves) set; TLS_PEER names the server in the test's title.
