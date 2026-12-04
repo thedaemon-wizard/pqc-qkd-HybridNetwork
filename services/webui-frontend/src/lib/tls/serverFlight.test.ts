@@ -1,35 +1,40 @@
 /**
  * The page's TLS code completes a TLS 1.3 handshake with another TLS 1.3 server: Erlang/OTP 29's ssl (the CI job
- * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15) and GnuTLS 3.8.14's gnutls-serv
- * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16).
+ * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
+ * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16) and NSS 3.134's selfserv (the CI job nss, row 4.4g.17).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
  * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
  * of /tls computes the shared secret and the server's handshake traffic key, and with it this test opens the records that
  * follow (AES-128-GCM, RFC 9846 sections 5.2 and 5.3; the page leaves the record layer out, so the few lines that open
  * and seal a record are here). The messages inside are checked with the page's own functions, as runHandshake checks
- * the flight of its in-tab server: the Certificate holds the ML-DSA-65 certificate the server was given; its
- * CertificateVerify, with SignatureScheme mldsa65, verifies over the transcript hash (verifyMlDsa, section 4.5.2); the
- * Finished is the HMAC the client computes (section 4.5.3). A changed byte of the signature or of the signed content
- * must not verify, and a Finished over a shorter transcript must not match, so a check that passed anything would show.
+ * the flight of its in-tab server: the Certificate holds the certificates the server was given, as TLS_SERVER_CERT has
+ * them, its end entity first and of the ML-DSA set TLS_SERVER_SET names (ML-DSA-65 unless it is set: Erlang and GnuTLS
+ * serve one ML-DSA-65 certificate, selfserv the TLS demo's ML-DSA-44 end entity and the ML-DSA-65 root that signed it);
+ * its CertificateVerify, with that set's SignatureScheme, verifies over the transcript hash (verifyMlDsa, section
+ * 4.5.2); the Finished is the HMAC the client computes (section 4.5.3). A changed byte of the signature or of the signed
+ * content must not verify, and a Finished over a shorter transcript must not match, so a check that passed anything
+ * would show.
  *
  * The client then sends its Finished, which the server checks, and one line of application data under the client's
- * application traffic key; the server echoes it under its own, after TLS_ECHO_PREFIX ("<TLS_PEER> heard: " unless it is
- * set: Erlang's escript says who heard the line, and gnutls-serv's echo mode sends the bytes back as they came, so
- * its run sets it empty). Every secret the server wrote to its key log for the connection (the handshake and
- * application traffic secrets, and the exporter secret where a server logs it: GnuTLS does, Erlang/OTP 29 does not)
- * must be the one the page's key schedule reaches from the same messages, and the echo must open with the server's
- * application traffic key the page derived.
+ * application traffic key; the server answers under its own. With TLS_ECHO unset it echoes the line after
+ * TLS_ECHO_PREFIX ("<TLS_PEER> heard: " unless it is set: Erlang's escript says who heard the line, and gnutls-serv's
+ * echo mode sends the bytes back as they came, so its run sets it empty). With TLS_ECHO=selfserv the server is NSS's
+ * selfserv, which reads a request up to an empty line and answers with a fixed HTTP/1.0 header, the request as it came
+ * and "EOF" with three CRLFs (cmd/selfserv/selfserv.c), so the line goes with an empty line after it. Every secret the
+ * server wrote to its key log for the connection (the handshake and application traffic secrets, and the exporter
+ * secret where a server logs it: GnuTLS and NSS do, Erlang/OTP 29 does not) must be the one the page's key schedule
+ * reaches from the same messages, and the answer must open with the server's application traffic key the page derived.
  *
  * Which secrets a server logs, and when, is pinned where TLS_LOGGED_BEFORE_CLIENT_FINISHED and TLS_LOGGED_AT_END name
  * them (labels, separated by spaces): the first set is read once the server's Finished has been checked and before the
  * client's Finished is sent, the second after the echo. Erlang/OTP 29 has logged the two handshake traffic secrets by
- * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14 has logged all five
- * before the client's Finished, which the application traffic secrets and the exporter secret do not depend on (RFC
- * 9846 section 7.1: their transcript ends with the server's Finished).
+ * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14 and NSS 3.134 have
+ * logged all five before the client's Finished, which the application traffic secrets and the exporter secret do not
+ * depend on (RFC 9846 section 7.1: their transcript ends with the server's Finished).
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_SERVER_CERT (the
- * PEM certificate it serves) set; TLS_PEER names the server in the test's title.
+ * PEM certificates it serves, its end entity first) set; TLS_PEER names the server in the test's title.
  */
 import { gcm } from "@noble/ciphers/aes.js";
 import { readFileSync } from "node:fs";
@@ -49,8 +54,17 @@ const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
 const SERVER_CERT = process.env.TLS_SERVER_CERT ?? "";
 const PEER = process.env.TLS_PEER ?? "the server";
+/** The ML-DSA set of the server's end entity, whose SignatureScheme its CertificateVerify must use. */
+const SERVER_SET = process.env.TLS_SERVER_SET ?? "ML-DSA-65";
+const SCHEME_OF_SET: { [set: string]: number } = {
+  "ML-DSA-44": SIGNATURE_SCHEME.mldsa44, "ML-DSA-65": SIGNATURE_SCHEME.mldsa65, "ML-DSA-87": SIGNATURE_SCHEME.mldsa87,
+};
 /** What the server puts before the line it sends back. */
 const ECHO_PREFIX = process.env.TLS_ECHO_PREFIX ?? `${PEER} heard: `;
+/** selfserv's answer to a request that is not a GET: this header, the request as it came, then SELFSERV_END. */
+const SELFSERV_HEADER = "HTTP/1.0 200 OK\r\nServer: Generic Web Server\r\nDate: Tue, 26 Aug 1997 22:10:05 GMT\r\n"
+  + "Content-type: text/plain\r\n\r\n";
+const SELFSERV_END = "EOF\r\n\r\n\r\n";
 /** The labels the server is to have logged before the client's Finished, and by the end, where they are given. */
 const LOGGED_BEFORE_CLIENT_FINISHED = labelSet(process.env.TLS_LOGGED_BEFORE_CLIENT_FINISHED);
 const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
@@ -60,6 +74,10 @@ const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_S
 const RECORD = { changeCipherSpec: 20, alert: 21, handshake: 22, applicationData: 23 } as const;
 const NEW_SESSION_TICKET = 4;
 const LINE = "a line from the page's TLS code\n";
+/** What the client sends, and what the server must answer. selfserv reads a request up to an empty line. */
+const SELFSERV = process.env.TLS_ECHO === "selfserv";
+const REQUEST = SELFSERV ? `${LINE}\n` : LINE;
+const ANSWER = SELFSERV ? `${SELFSERV_HEADER}${REQUEST}${SELFSERV_END}` : `${ECHO_PREFIX}${LINE}`;
 /** The labels of the four traffic secrets in a key log (the SSLKEYLOGFILE format). */
 const TRAFFIC_SECRETS = [
   "CLIENT_HANDSHAKE_TRAFFIC_SECRET",
@@ -169,7 +187,7 @@ async function labelsOnceLogged(clientRandom: Uint8Array, expected: string[]): P
 }
 
 describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes a handshake with ${PEER} and checks it as the client`, () => {
-  it.each(HYBRID_GROUPS)("over %s: ML-DSA-65 CertificateVerify, both Finished, the application keys and every logged secret", async (group) => {
+  it.each(HYBRID_GROUPS)(`over %s: ${SERVER_SET} CertificateVerify, both Finished, the application keys and every logged secret`, async (group) => {
     const keys = clientShare(group, random);
     const clientRandom = random(32);
     const clientHello = writeClientHello({
@@ -210,17 +228,18 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
         HANDSHAKE.finished]);
       const [ee, cert, cv, fin] = flight;
 
-      // The Certificate holds the certificate the server was given, an ML-DSA-65 end entity.
+      // The Certificate holds the certificates the server was given, in their order: the end entity first, of the set
+      // expected. The end entity is compared first, so a certificate the server was not given fails on this line.
       const chain = readCertificateMessage(cert);
-      expect(chain.length).toBe(1);
       expect(equalBytes(chain[0], pemBlocks(readFileSync(SERVER_CERT, "utf8"), "CERTIFICATE")[0])).toBe(true);
+      expect(chain.map((c) => hex(c))).toEqual(pemBlocks(readFileSync(SERVER_CERT, "utf8"), "CERTIFICATE").map((c) => hex(c)));
       const leaf = readCertificate(chain[0]);
       const set = ML_DSA[leaf.spkiOid];
-      expect(set?.name).toBe("ML-DSA-65");
+      expect(set?.name).toBe(SERVER_SET);
 
-      // CertificateVerify: mldsa65 over 64 spaces, the context string, a zero byte and the transcript hash.
+      // CertificateVerify: the set's scheme over 64 spaces, the context string, a zero byte and the transcript hash.
       const cvRead = readCertificateVerify(cv);
-      expect(cvRead.scheme).toBe(SIGNATURE_SCHEME.mldsa65);
+      expect(cvRead.scheme).toBe(SCHEME_OF_SET[SERVER_SET]);
       const content = certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert));
       expect(verifyMlDsa(set, leaf.publicKey, content, cvRead.signature)).toBe(true);
       const changedSignature = cvRead.signature.slice();
@@ -246,21 +265,21 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
         verifyData(draft.clientHandshakeTrafficSecret, draft.transcriptHashToServerFinished));
       const schedule = keySchedule(sharedSecret, { clientHello, serverHello, serverFlight: [ee, cert, cv, fin], clientFinished });
       socket.write(sealRecord(trafficKeys(schedule.clientHandshakeTrafficSecret), 0, RECORD.handshake, clientFinished));
-      socket.write(sealRecord(trafficKeys(schedule.clientApplicationTrafficSecret), 0, RECORD.applicationData, new TextEncoder().encode(LINE)));
+      socket.write(sealRecord(trafficKeys(schedule.clientApplicationTrafficSecret), 0, RECORD.applicationData, new TextEncoder().encode(REQUEST)));
 
-      // The echo, under the server's application traffic key; a NewSessionTicket may come first.
+      // The answer, under the server's application traffic key, in one record or more; a NewSessionTicket may come first.
       const serverApplication = trafficKeys(schedule.serverApplicationTrafficSecret);
       let echo = "";
-      for (let seq = 0; !echo.endsWith("\n");) {
+      for (let seq = 0; echo.length < ANSWER.length;) {
         const inner = openRecord(serverApplication, seq++, await reader.next());
         if (inner.type === RECORD.handshake && inner.content[0] === NEW_SESSION_TICKET) continue;
         expect(inner.type).toBe(RECORD.applicationData);
         echo += new TextDecoder().decode(inner.content);
       }
-      expect(echo).toBe(`${ECHO_PREFIX}${LINE}`);
+      expect(echo).toBe(ANSWER);
 
       // Every secret the server logged for this connection is the page's: the four traffic secrets at least (Erlang/OTP
-      // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it (GnuTLS does).
+      // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it (GnuTLS and NSS do).
       if (LOGGED_AT_END) expect(await labelsOnceLogged(clientRandom, LOGGED_AT_END)).toEqual(LOGGED_AT_END);
       const ours: { [label: string]: Uint8Array } = {
         CLIENT_HANDSHAKE_TRAFFIC_SECRET: schedule.clientHandshakeTrafficSecret,

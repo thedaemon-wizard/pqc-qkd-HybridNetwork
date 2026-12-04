@@ -171,8 +171,8 @@ there.
   (`services/pqc-tls-demo/Dockerfile.openssl35-native`, checklist row 4.4g.9) and against
   Go 1.27's crypto/tls (`tools/tls/go_keylog_server.go`, row 4.4g.11), Botan 3.14.1
   (row 4.4g.14), Erlang/OTP 29's ssl (`tools/tls/erlang_keylog_server.escript`, row
-  4.4g.15) and GnuTLS 3.8.14's gnutls-serv (`tools/tls/gnutls_keylog_server.sh`, row
-  4.4g.16). The page's
+  4.4g.15), GnuTLS 3.8.14's gnutls-serv (`tools/tls/gnutls_keylog_server.sh`, row
+  4.4g.16) and NSS 3.134's selfserv (CI job `nss`, row 4.4g.17). The page's
   code sends a ClientHello to the server and reads its ServerHello. The handshake
   traffic secrets it computes from that ServerHello must be the ones the server writes to
   its key log. A key log gives traffic secrets, not the shared secret, but those secrets
@@ -187,7 +187,11 @@ there.
   is Nettle's, so the handshake is completed once against post-quantum arithmetic that
   is not OpenSSL's. The two also log differently, which the runs pin: GnuTLS logs the
   exporter secret as well, and has logged all its secrets before the client's Finished;
-  Erlang logs its application traffic secrets only once it has that Finished.
+  Erlang logs its application traffic secrets only once it has that Finished. NSS's
+  selfserv serves the TLS demo's chain, so the test also checks a CertificateVerify
+  with mldsa44 and a Certificate message of two certificates, the end entity and the
+  root; its ML-KEM and ML-DSA are libcrux's, in NSS's freebl, and it logs as GnuTLS
+  does.
 - Each check on a peer's share is held to Project Wycheproof (`submodules/wycheproof`,
   checklist row 4.4g.10): every case of its P-256 and P-384 files with points in TLS's
   encoding, its X25519 file and its ML-KEM-768 and ML-KEM-1024 encapsulation and

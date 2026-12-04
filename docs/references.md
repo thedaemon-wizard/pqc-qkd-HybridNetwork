@@ -460,6 +460,7 @@ Licences for everything vendored under `submodules/` are recorded in
 | [Rosenpass](https://github.com/rosenpass/rosenpass) | Post-quantum key exchange for WireGuard; keys the `wg1` data tunnel here | MIT / Apache-2.0 |
 | [liboqs](https://github.com/open-quantum-safe/liboqs) | PQC reference implementations | MIT |
 | [TNO-Quantum `qkd_key_rate`](https://github.com/TNO-Quantum/communication.qkd_key_rate) | Independent key-rate cross-check | Apache-2.0 |
+| [NSS](https://hg.mozilla.org/projects/nss) | Mozilla's TLS and certificate code, [3.134](https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_134.html) with NSPR 4.41, built only in CI (job `nss`): its selfserv is a TLS 1.3 server for `/tls`'s code over RFC 10024's hybrids with ML-DSA (checklist row 4.4g.17), and its classic verifier, libpkix and mozilla::pkix, which reads ML-DSA from 3.134 on, read `/ca`'s ML-DSA hierarchies (row 4.4h.65) | MPL-2.0 |
 
 Rosenpass was funded by NLnet **NGI Assure** (grant agreement No. 957073); that
 grant period **ended in 2024**. arnika v1.x is a result of the EU **EUROQCI /
