@@ -1,8 +1,13 @@
 /**
  * The DNSSEC lab's zone: a few records under lab.example. (a name RFC 2606 reserves, so it is no one's), a key-signing
  * key and a zone-signing key of one algorithm, the DNSKEY RRset signed by the KSK and every other RRset by the ZSK
- * (RFC 4035 section 2.2), an NSEC chain through the names in canonical order (RFC 4034 section 4, RFC 4035 section
- * 2.3), and the DS of the KSK (SHA-256, RFC 4509) that a parent would publish and a validator is configured with.
+ * (RFC 4035 section 2.2), the DS of the KSK (SHA-256, RFC 4509) that a parent would publish and a validator is
+ * configured with, and its denial of existence, one of two:
+ *
+ * - NSEC: a chain through the names in canonical order (RFC 4034 section 4, RFC 4035 section 2.3);
+ * - NSEC3 (RFC 5155): an NSEC3PARAM at the apex and a chain through the names' hashes in hash order (section 7.1),
+ *   SHA-1 with the iterations and salt the reader sets. RFC 9276 section 3.1 says a zone MUST use 0 iterations and
+ *   SHOULD use no salt, and does not recommend Opt-Out for a small zone: those are the defaults, and Opt-Out is off.
  *
  * The addresses are documentation ones that route nowhere: TEST-NET-1 (RFC 5737) and 2001:db8::/32 (RFC 3849).
  * No server serves the zone. Its file is written in presentation format, with fully qualified names, for another
@@ -10,8 +15,9 @@
  */
 import { after, all, generateKey, type AlgorithmNumber, type KeyPair, type MaybePromise, type Random } from "./algorithms";
 import {
-  canonicalRrset, compareNames, DNSKEY_PROTOCOL, dsOf, keyTag, labelCount, presentRr, rdataWire, SEP_FLAG, signedData, TYPE,
-  typeName, ZONE_KEY_FLAG, type DnskeyRdata, type DsRdata, type Rdata, type Rr, type RrsigRdata, type TypeName,
+  canonicalRrset, compareBytes, compareNames, DNSKEY_PROTOCOL, dsOf, hashedOwner, keyTag, labelCount, nsec3Hash, NSEC3_SHA1, OPT_OUT_FLAG,
+  parentOf, presentRr, rdataWire, SEP_FLAG, signedData, TYPE, typeName, ZONE_KEY_FLAG, type DnskeyRdata, type DsRdata,
+  type Nsec3ParamRdata, type Nsec3Rdata, type Rdata, type Rr, type RrsigRdata, type TypeName,
 } from "./wire";
 
 export const ORIGIN = "lab.example.";
@@ -25,6 +31,16 @@ const NS1_V4 = Uint8Array.of(192, 0, 2, 53);
 const WWW_V4 = Uint8Array.of(192, 0, 2, 80);
 const WWW_V6 = Uint8Array.of(0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80);
 export const ZONE_TXT = "a model zone, signed in a browser tab; no server serves it";
+
+/** NSEC3's parameters as the reader sets them (RFC 5155 section 3.1): the hash is always SHA-1. */
+export interface Nsec3Params { iterations: number; salt: Uint8Array; optOut: boolean }
+/** How the zone denies existence. */
+export type Denial = { kind: "nsec" } | ({ kind: "nsec3" } & Nsec3Params);
+export const NSEC: Denial = { kind: "nsec" };
+/** RFC 9276 section 3.1: SHA-1, no extra iterations, an empty salt; and no Opt-Out, which it does not recommend for a small zone. */
+export const NSEC3_DEFAULT: Denial = { kind: "nsec3", iterations: 0, salt: new Uint8Array(0), optOut: false };
+/** The most iterations the page lets a reader set: the largest of RFC 5155 section 10.3's table, for 4096-bit keys. */
+export const ITERATIONS_INPUT_MAX = 2500;
 
 export interface ZoneKeys { ksk: KeyPair; zsk: KeyPair }
 
@@ -82,6 +98,50 @@ export function nsecChain(records: readonly Rr[], origin: string): Rr[] {
   });
 }
 
+/** Every name the zone has: each owner, and each empty non-terminal between an owner and the apex (RFC 5155 section 7.1). */
+export function namesOf(records: readonly Rr[], origin: string): string[] {
+  const names = new Set<string>();
+  for (const r of records) {
+    for (let n = r.owner; compareNames(n, origin) !== 0 && n !== "."; n = parentOf(n)) names.add(n);
+    names.add(origin);
+  }
+  return [...names].sort(compareNames);
+}
+
+/** The NSEC3PARAM of `p` (RFC 5155 section 4): SHA-1, flags 0 (the Opt-Out flag is not used in it, section 4.1.2). */
+export const nsec3ParamOf = (p: Nsec3Params): Nsec3ParamRdata =>
+  ({ type: "NSEC3PARAM", hashAlgorithm: NSEC3_SHA1, flags: 0, iterations: p.iterations, salt: p.salt });
+
+/**
+ * The NSEC3 chain of `records` (RFC 5155 section 7.1): for each name of the zone (`namesOf`), an NSEC3 at the hash of
+ * the name with `p`'s salt and iterations, prepended to the apex as one label, listing the types at the original name
+ * with RRSIG where it has any (the NSEC3 type itself never, section 3.2.1), the next hashed owner name the next hash in
+ * hash order and the last's the first's, the Opt-Out flag as `p` says, and the TTL as the NSEC chain's (RFC 9077).
+ * `hashOf` is a way of breaking it (lab.ts): it must agree with `nsec3Hash` but for the name it changes.
+ */
+export function nsec3Chain(records: readonly Rr[], origin: string, p: Nsec3Params,
+  hashOf: (name: string) => Uint8Array = (name) => nsec3Hash(name, p.salt, p.iterations)): Rr[] {
+  const entries = namesOf(records, origin).map((name) => {
+    const types = [...new Set(records.filter((r) => r.owner === name).map((r) => TYPE[r.rdata.type]))];
+    return { name, hash: hashOf(name), types: types.length ? [...types, TYPE.RRSIG].sort((a, b) => a - b) : [] };
+  }).sort((a, b) => compareBytes(a.hash, b.hash));
+  entries.forEach((e, i) => {
+    // A collision: section 7.1 says to choose a new salt and sign again.
+    if (i && compareBytes(e.hash, entries[i - 1].hash) === 0) throw new Error(`${e.name} and ${entries[i - 1].name} have the same hash`);
+  });
+  return entries.map((e, i): Rr => ({ owner: hashedOwner(e.hash, origin), ttl: Math.min(SOA_TIMERS.minimum, TTL),
+    rdata: { type: "NSEC3", hashAlgorithm: NSEC3_SHA1, flags: p.optOut ? OPT_OUT_FLAG : 0, iterations: p.iterations, salt: p.salt,
+      next: entries[(i + 1) % entries.length].hash, types: e.types } satisfies Nsec3Rdata }));
+}
+
+/** The zone's data with its denial of existence: the NSEC chain, or the NSEC3PARAM and the NSEC3 chain. */
+export function withDenial(unsigned: readonly Rr[], origin: string, denial: Denial): Rr[] {
+  if (denial.kind === "nsec") return [...unsigned, ...nsecChain(unsigned, origin)];
+  // The NSEC3PARAM first, so that the apex's NSEC3 lists it.
+  const withParam = [...unsigned, { owner: origin, ttl: TTL, rdata: nsec3ParamOf(denial) }];
+  return [...withParam, ...nsec3Chain(withParam, origin, denial)];
+}
+
 export interface RrsigOptions {
   origin: string;
   inception: number;
@@ -114,33 +174,35 @@ export interface SignedZone {
   zskTag: number;
   /** The KSK's DS, SHA-256: what the parent publishes and the validator is configured with. */
   ds: DsRdata;
-  /** Every record the zone publishes: its data, the DNSKEY RRset, the NSEC chain and the RRSIGs. */
+  /** Every record the zone publishes: its data, the DNSKEY RRset, its denial of existence and the RRSIGs. */
   records: Rr[];
   inception: number;
   expiration: number;
+  denial: Denial;
 }
 
-export interface SignOptions { origin: string; inception: number; expiration: number; serial: number }
+export interface SignOptions { origin: string; inception: number; expiration: number; serial: number; denial?: Denial }
 
-/** The zone, signed: the DNSKEY RRset by the KSK, each other RRset (the NSECs too) by the ZSK. */
+/** The zone, signed: the DNSKEY RRset by the KSK, each other RRset (the NSECs or the NSEC3PARAM and NSEC3s too) by the ZSK. */
 export function signZone(keys: ZoneKeys, o: SignOptions): MaybePromise<SignedZone> {
   const ksk = dnskeyOf(keys.ksk, true);
   const zsk = dnskeyOf(keys.zsk, false);
   const kskTag = keyTag(rdataWire(ksk));
   const zskTag = keyTag(rdataWire(zsk));
+  const denial = o.denial ?? NSEC;
   const unsigned = [...zoneData(o.origin, o.serial), { owner: o.origin, ttl: TTL, rdata: ksk }, { owner: o.origin, ttl: TTL, rdata: zsk }];
-  const data = [...unsigned, ...nsecChain(unsigned, o.origin)];
+  const data = withDenial(unsigned, o.origin, denial);
   const signatures = rrsetsOf(data).map(([owner, type]) => (type === "DNSKEY"
     ? rrsigOver(rrset(data, owner, type), keys.ksk, ksk, o)
     : rrsigOver(rrset(data, owner, type), keys.zsk, zsk, o)));
   return after(all(signatures), (rrsigs) => ({
     origin: o.origin, algorithm: keys.ksk.algorithm, keys, ksk, zsk, kskTag, zskTag, ds: dsOf(o.origin, ksk),
-    records: ordered([...data, ...rrsigs]), inception: o.inception, expiration: o.expiration,
+    records: ordered([...data, ...rrsigs]), inception: o.inception, expiration: o.expiration, denial,
   }));
 }
 
 /** The order a zone file lists its types in at each name. */
-const TYPE_ORDER: TypeName[] = ["SOA", "NS", "A", "AAAA", "MX", "TXT", "DNSKEY", "DS", "NSEC"];
+const TYPE_ORDER: TypeName[] = ["SOA", "NS", "A", "AAAA", "MX", "TXT", "DNSKEY", "DS", "NSEC", "NSEC3PARAM", "NSEC3"];
 
 /** Records by owner in canonical order, then by type as `TYPE_ORDER` lists them, each RRset followed by its RRSIGs. */
 export function ordered(records: readonly Rr[]): Rr[] {

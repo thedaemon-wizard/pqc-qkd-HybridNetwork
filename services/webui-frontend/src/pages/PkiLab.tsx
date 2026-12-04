@@ -6,17 +6,21 @@ import ExportToolbar from "../components/ExportToolbar";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import ChainSvg from "../components/replay/ChainSvg";
+import ReplayControls from "../components/replay/ReplayControls";
+import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { pkiCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import {
   ALGORITHMS, ALGORITHM_BY_OID, asn1Rows, authorityKeyId, checkBroken, checkChain, expectedToFail, makeChain, makeMlDsaChain,
   OID_NAMES, subjectKeyId, TAMPERS, tamper, type Chain, type CertReport, type TamperId, type Tampered,
 } from "../lib/pki/build";
 import { equalBytes, hex, pemBlocks, readOid, toPem } from "../lib/pki/der";
 import { traditionalName } from "../lib/pki/traditional";
+import { pkiFigure, pkiSteps } from "../lib/replay/pkiSteps";
 import {
   basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, type Certificate, type CertCheck,
 } from "../lib/pki/x509";
@@ -31,6 +35,11 @@ import {
  * made before the first render; choosing an algorithm makes a new one, which for
  * RSA waits on the browser's WebCrypto. A chain the page has just made that fails
  * any of its own checks is a fault of this page, and is reported on the console.
+ *
+ * A figure replays the chain (docs/lab-diagrams-design.md section 6): the keys and the
+ * certificates made, then each check the tables list, outlining the parts it reads, and
+ * a broken end entity stopping at the first check it fails. It is the page's PNG, and the
+ * toolbar offers WebM and GIF of it.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -93,6 +102,7 @@ function describeCert(c: Certificate): [string, string][] {
 
 export default function PkiLab() {
   const narrow = useNarrowLayout();
+  const reduced = usePrefersReducedMotion();
   const [rootAlg, setRootAlg] = useState<string>(FIRST.root);
   const [leafAlg, setLeafAlg] = useState<string>(FIRST.leaf);
   const [chain, setChain] = useState<Chain>(() => makeMlDsaChain(FIRST.root, FIRST.leaf));
@@ -115,6 +125,12 @@ export default function PkiLab() {
   const expected = brokenId ? expectedToFail(chain, brokenId) ?? [] : [];
   // The chain as made: a breakage changes what is checked, not what the page made.
   const cbom = useMemo(() => pkiCbom(chain, chain.madeAt), [chain]);
+  // The figure replays what the tables show: the same chain, the same end entity as broken, the same checks.
+  const run = useMemo(() => ({ chain, reports, broken: tampered && brokenId ? { id: brokenId, t: tampered } : null }),
+    [chain, reports, tampered, brokenId]);
+  const steps = useMemo(() => pkiSteps(run), [run]);
+  const replay = useReplay(steps);
+  const figure = useMemo(() => pkiFigure(run, narrow), [run, narrow]);
 
   /** Makes a chain; a later request supersedes one still being made. */
   async function remake(root: string, leaf: string) {
@@ -263,8 +279,7 @@ export default function PkiLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        {/* Not animated yet: its figure comes later (docs/lab-diagrams-design.md section 8). */}
-        <ExportToolbar name="pki" animated={false} pngTargetSelector="#pki-chain" logProvider={() => log.join("\n")}
+        <ExportToolbar name="pki" pngTargetSelector="#pki-flow" logProvider={() => log.join("\n")}
                        jsonProvider={json} csvProvider={csvRows} />
       </div>
 
@@ -276,6 +291,19 @@ export default function PkiLab() {
         </div>
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           {making ? `Working: ${making}.` : `This chain: the root ${chain.root.alg.name} over the end entity ${chain.leaf.alg.name}, made ${chain.madeAt.toISOString()}.`}
+        </p>
+      </Panel>
+
+      <Panel title="The chain, step by step" style={{ marginBottom: 12 }}>
+        <ReplayControls steps={steps} {...replay} what="the chain" />
+        <ChainSvg id="pki-flow" title={`The chain${tampered ? ", broken," : ""} step by step`} figure={figure} steps={steps}
+                  cursor={replay.state.cursor} reducedMotion={reduced} />
+        <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          Solid: what this tab made and checked on this run, with @noble/post-quantum (ML-DSA), @noble/curves (ECDSA,
+          EdDSA), the browser&apos;s WebCrypto (RSA) and @noble/hashes. Dashed: what CI checks of the same code, on the
+          RFCs&apos; examples and on chains it makes from fixed seeds, not on this run. An outline marks what the step shown
+          reads, red where its check does not pass and amber where a way of breaking the chain changed it. A broken chain
+          stops at its first check that does not pass; the tables below list every check.
         </p>
       </Panel>
 

@@ -5,13 +5,22 @@
  * (SHA-256, digest type 2), the data an RRSIG signs (RFC 4034 section 3.1.8), and the presentation format of
  * RFC 1035 section 5 for a zone file another tool reads.
  *
+ * And for NSEC3 (RFC 5155): the hash of an owner name (section 5, SHA-1 with a salt and extra iterations), the
+ * base32hex its hashed owner names are written in (RFC 4648 section 7, unpadded, as section 3.3 and its Verified
+ * Erratum 3544 say), and the RDATA of NSEC3 and NSEC3PARAM (sections 3.2 and 4.2) with their presentation format
+ * (sections 3.3 and 4.3).
+ *
  * Only what the lab makes and RFC 5702's, RFC 6605's, RFC 8080's and draft-westerbaan-dnssec-mldsa's examples
  * use is written: names of letters, digits, hyphens and underscores (and a leading "*"), and the types A, NS,
- * SOA, MX, TXT, AAAA, DS, RRSIG, NSEC and DNSKEY. Anything else is refused with a reason rather than guessed at.
+ * SOA, MX, TXT, AAAA, DS, RRSIG, NSEC, DNSKEY, NSEC3 and NSEC3PARAM. Anything else is refused with a reason rather
+ * than guessed at.
  */
+import { sha1 } from "@noble/hashes/legacy.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
-export const TYPE = { A: 1, NS: 2, SOA: 6, MX: 15, TXT: 16, AAAA: 28, DS: 43, RRSIG: 46, NSEC: 47, DNSKEY: 48 } as const;
+export const TYPE = {
+  A: 1, NS: 2, SOA: 6, MX: 15, TXT: 16, AAAA: 28, DS: 43, RRSIG: 46, NSEC: 47, DNSKEY: 48, NSEC3: 50, NSEC3PARAM: 51,
+} as const;
 export type TypeName = keyof typeof TYPE;
 /** The class IN (RFC 1035 section 3.2.4), the only one the lab uses. */
 export const CLASS_IN = 1;
@@ -22,6 +31,10 @@ export const SEP_FLAG = 0x0001;
 export const DNSKEY_PROTOCOL = 3;
 /** The DS digest type of SHA-256 (RFC 4509). */
 export const DIGEST_SHA256 = 2;
+/** NSEC3's hash algorithm 1, SHA-1, the only one RFC 5155 defines (section 11) and IANA's registry has. */
+export const NSEC3_SHA1 = 1;
+/** The Opt-Out flag, the least significant bit of an NSEC3's Flags field (RFC 5155 section 3.1.2, its Opt-Out Flag). */
+export const OPT_OUT_FLAG = 0x01;
 
 const NAME_OF_TYPE: Record<number, TypeName> = Object.fromEntries(Object.entries(TYPE).map(([k, v]) => [v, k as TypeName]));
 /** A type's mnemonic, or TYPEnnn for one the lab does not name (RFC 3597 section 5). */
@@ -89,6 +102,85 @@ export function ancestor(name: string, count: number): string {
   return count === 0 ? "." : `${ls.slice(ls.length - count).join(".")}.`;
 }
 
+/** The name less its leftmost label; the root's parent is the root. */
+export const parentOf = (name: string) => ancestor(name, Math.max(labels(name).length - 1, 0));
+
+// -- NSEC3's hashed owner names (RFC 5155) ------------------------------------------------------------------------
+
+const BASE32HEX = "0123456789abcdefghijklmnopqrstuv";
+
+/**
+ * Base32 with the extended hex alphabet (RFC 4648 section 7), unpadded, in lower case: how RFC 5155 writes a hashed
+ * owner name (sections 3 and 3.3, with its Verified Erratum 3544). The alphabet keeps the order of the octets, so
+ * hashed owner names sort as their hashes do.
+ */
+export function toBase32Hex(b: Uint8Array): string {
+  let out = "";
+  let bits = 0;
+  let value = 0;
+  for (const v of b) {
+    value = (value << 8) | v;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32HEX[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    value &= (1 << bits) - 1;
+  }
+  return bits ? out + BASE32HEX[(value << (5 - bits)) & 31] : out;
+}
+
+/** The inverse of `toBase32Hex`, in either case; a character outside the alphabet, or bits left over, is refused. */
+export function fromBase32Hex(s: string): Uint8Array {
+  const out: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const c of s.toLowerCase()) {
+    const d = BASE32HEX.indexOf(c);
+    if (d < 0) throw new Error(`"${c}" is not a base32hex digit`);
+    value = (value << 5) | d;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+      value &= (1 << bits) - 1;
+    }
+  }
+  if (bits >= 5 || value !== 0) throw new Error(`${s} is not whole octets of base32hex`);
+  return Uint8Array.from(out);
+}
+
+/**
+ * RFC 5155 section 5: IH(salt, x, 0) = H(x || salt) and IH(salt, x, k) = H(IH(salt, x, k-1) || salt), H being SHA-1
+ * and x the owner name in canonical wire format (lower case, uncompressed, a wildcard's "*" kept).
+ */
+export function nsec3Hash(name: string, salt: Uint8Array, iterations: number): Uint8Array {
+  if (!Number.isInteger(iterations) || iterations < 0 || iterations > 0xffff) throw new Error(`${iterations} is not an Iterations field`);
+  let h = sha1(concat(nameWire(name), salt));
+  for (let k = 0; k < iterations; k++) h = sha1(concat(h, salt));
+  return h;
+}
+
+/** A hashed owner name: the hash in base32hex as one label, prepended to the zone's name (RFC 5155 section 3). */
+export const hashedOwner = (hash: Uint8Array, zone: string) => `${toBase32Hex(hash)}.${zone}`;
+
+/** The hash a hashed owner name in `zone` carries, or undefined for a name that is not one label of base32hex above it. */
+export function hashOfOwner(owner: string, zone: string): Uint8Array | undefined {
+  const ls = labels(owner);
+  if (ls.length !== labels(zone).length + 1 || compareNames(parentOf(owner), zone) !== 0) return undefined;
+  try {
+    return fromBase32Hex(ls[0]);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Octets compared as unsigned numbers, the shorter first where one is the other's start. */
+export function compareBytes(a: Uint8Array, b: Uint8Array): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+}
+
 // -- Records ------------------------------------------------------------------------------------------------------
 
 export interface DnskeyRdata { type: "DNSKEY"; flags: number; protocol: number; algorithm: number; publicKey: Uint8Array }
@@ -107,6 +199,18 @@ export interface RrsigRdata {
   signature: Uint8Array;
 }
 export interface NsecRdata { type: "NSEC"; next: string; types: number[] }
+/** RFC 5155 section 3.2: the Next Hashed Owner Name is the next hash in binary, without the zone's name. */
+export interface Nsec3Rdata {
+  type: "NSEC3";
+  hashAlgorithm: number;
+  flags: number;
+  iterations: number;
+  salt: Uint8Array;
+  next: Uint8Array;
+  types: number[];
+}
+/** RFC 5155 section 4.2: the NSEC3's first four fields, at the zone's apex. */
+export interface Nsec3ParamRdata { type: "NSEC3PARAM"; hashAlgorithm: number; flags: number; iterations: number; salt: Uint8Array }
 
 export type Rdata =
   | { type: "A"; address: Uint8Array }
@@ -118,7 +222,9 @@ export type Rdata =
   | DnskeyRdata
   | DsRdata
   | RrsigRdata
-  | NsecRdata;
+  | NsecRdata
+  | Nsec3Rdata
+  | Nsec3ParamRdata;
 
 export interface Rr { owner: string; ttl: number; rdata: Rdata }
 
@@ -140,6 +246,12 @@ function characterString(s: string): Uint8Array {
   const b = new TextEncoder().encode(s);
   if (b.length > 255) throw new Error("a TXT string is longer than 255 octets");
   return concat(Uint8Array.of(b.length), b);
+}
+
+/** The Salt Length and Salt fields of NSEC3 and NSEC3PARAM (RFC 5155 sections 3.2 and 4.2): 0 to 255 octets. */
+function saltField(salt: Uint8Array): Uint8Array {
+  if (salt.length > 255) throw new Error("a salt is longer than 255 octets");
+  return concat(Uint8Array.of(salt.length), salt);
 }
 
 /**
@@ -201,6 +313,11 @@ export function rdataWire(r: Rdata): Uint8Array {
     case "DS": return concat(u16(r.keyTag), Uint8Array.of(r.algorithm, r.digestType), r.digest);
     case "RRSIG": return concat(rrsigFields(r), r.signature);
     case "NSEC": return concat(nameWire(r.next), typeBitmaps(r.types));
+    case "NSEC3":
+      if (r.next.length < 1 || r.next.length > 255) throw new Error("an NSEC3's next hashed owner name is 1 to 255 octets");
+      return concat(Uint8Array.of(r.hashAlgorithm, r.flags), u16(r.iterations), saltField(r.salt), Uint8Array.of(r.next.length), r.next,
+        typeBitmaps(r.types));
+    case "NSEC3PARAM": return concat(Uint8Array.of(r.hashAlgorithm, r.flags), u16(r.iterations), saltField(r.salt));
   }
 }
 
@@ -208,11 +325,6 @@ export function rdataWire(r: Rdata): Uint8Array {
 export function rrWire(rr: Rr, ttl = rr.ttl): Uint8Array {
   const rdata = rdataWire(rr.rdata);
   return concat(nameWire(rr.owner), u16(TYPE[rr.rdata.type]), u16(CLASS_IN), u32(ttl), u16(rdata.length), rdata);
-}
-
-function compareBytes(a: Uint8Array, b: Uint8Array): number {
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
-  return a.length - b.length;
 }
 
 /** An RRset's records in canonical order (RFC 4034 section 6.3): by their RDATA in canonical form, duplicates removed. */
@@ -301,6 +413,18 @@ export function readRrsigTime(s: string): number {
 
 const quoted = (s: string) => `"${s.replace(/["\\]/g, (c) => `\\${c}`)}"`;
 
+/** A salt in presentation format (RFC 5155 sections 3.3 and 4.3): hexadecimal digits, or "-" for none. */
+export const saltText = (salt: Uint8Array) => (salt.length ? toHex(salt).toUpperCase() : "-");
+
+/** The inverse of `saltText`, in either case: "-" or nothing for no salt; an odd digit or more than 255 octets is refused. */
+export function readSalt(s: string): Uint8Array {
+  const t = s.trim();
+  if (t === "" || t === "-") return new Uint8Array(0);
+  if (!/^(?:[0-9a-fA-F]{2})+$/.test(t)) throw new Error("a salt is pairs of hexadecimal digits, or - for none");
+  if (t.length > 510) throw new Error("a salt is at most 255 octets");
+  return Uint8Array.from(t.match(/../g)!, (h) => parseInt(h, 16));
+}
+
 /** RDATA in presentation format (RFC 1035 section 5.1; RFC 4034 sections 2.2, 3.2, 4.2 and 5.3; RFC 3596 for AAAA). */
 export function presentRdata(r: Rdata): string {
   switch (r.type) {
@@ -316,6 +440,10 @@ export function presentRdata(r: Rdata): string {
       return `${typeName(r.typeCovered)} ${r.algorithm} ${r.labels} ${r.originalTtl} ${rrsigTime(r.expiration)} `
         + `${rrsigTime(r.inception)} ${r.keyTag} ${r.signer} ${toBase64(r.signature)}`;
     case "NSEC": return [r.next, ...[...r.types].sort((x, y) => x - y).map(typeName)].join(" ");
+    case "NSEC3":
+      return [r.hashAlgorithm, r.flags, r.iterations, saltText(r.salt), toBase32Hex(r.next).toUpperCase(),
+        ...[...r.types].sort((x, y) => x - y).map(typeName)].join(" ");
+    case "NSEC3PARAM": return `${r.hashAlgorithm} ${r.flags} ${r.iterations} ${saltText(r.salt)}`;
   }
 }
 

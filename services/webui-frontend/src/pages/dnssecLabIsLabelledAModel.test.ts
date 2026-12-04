@@ -2,7 +2,8 @@
  * /dnssec says what it is before anything is shown, makes no request of its own and no DNS query, loads none of the
  * RFCs' examples, shows no private key, validates its zone to the end on its first render (algorithm 18, whose keys
  * and signatures are made at once), draws that run as a figure it can replay, offers its CBOM, and claims nothing its
- * code does not show (checklist rows 4.4j.3, 4.4j.4 and 4.4j.7).
+ * code does not show (checklist rows 4.4j.3, 4.4j.4 and 4.4j.7); offers NSEC3 beside NSEC, with RFC 9276's parameters
+ * as its defaults and every way of breaking it (row 4.4j.8); and names the five tools CI checks its zones with.
  */
 import { describe, expect, it } from "vitest";
 
@@ -73,9 +74,22 @@ describe("what it shows", () => {
     expect(shown()).not.toMatch(/\bNaN\b|\bundefined\b|\bInfinity\b|\[object /);
   });
 
-  it("offers each way of breaking it that lab.ts tests, and a way back", () => {
-    for (const m of read("../lib/dnssec/lab.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)"/g)) expect(shown()).toContain(m[2]);
+  it("offers each way of breaking it that lab.ts tests, NSEC3's among them, and a way back", () => {
+    const labels = [...read("../lib/dnssec/lab.ts").matchAll(/\{ id: "([a-z0-9-]+)", label: "([^"]+)"/g)].map((m) => m[2]);
+    expect(labels).toHaveLength(11);
+    for (const label of labels) expect(shown()).toContain(label);
     expect(PAGE).toMatch(/Put it back/);
+  });
+
+  it("denies existence with NSEC at first, and offers NSEC3, whose parameters it asks for only once it is chosen", () => {
+    const html = markup();
+    expect(html).toMatch(/<select aria-label="Denial of existence">.*<option value="nsec" selected="">NSEC \(RFC 4034\)<\/option><option value="nsec3">NSEC3 \(RFC 5155\)<\/option><\/select>/);
+    expect(html).not.toMatch(/aria-label="NSEC3 iterations"|aria-label="NSEC3 salt"|aria-label="NSEC3 Opt-Out flag"/);
+    // The inputs, once NSEC3 is chosen: iterations from 0 to RFC 5155 section 10.3's largest, a salt, the Opt-Out flag.
+    expect(PAGE).toMatch(/<input type="number" aria-label="NSEC3 iterations" min=\{0\} max=\{ITERATIONS_INPUT_MAX\} step=\{1\}/);
+    expect(PAGE).toMatch(/<input type="text" aria-label="NSEC3 salt"/);
+    expect(PAGE).toMatch(/<input type="checkbox" aria-label="NSEC3 Opt-Out flag" checked=\{denial\.optOut\}/);
+    expect(PAGE).toMatch(/RFC 9276 section 3\.1 says a zone MUST use 0 iterations and SHOULD use no salt/);
   });
 
   it("gives the zone file and the DS for another tool, and no private key anywhere", () => {
@@ -133,9 +147,19 @@ describe("the wording", () => {
   });
 
   it("names its standards, says 18 is from an Internet-Draft, and claims no first", () => {
-    for (const s of ["RFC 4035", "RFC 5702", "RFC 6605", "RFC 8080", "RFC 9904", "draft-westerbaan-dnssec-mldsa-04"]) expect(PAGE).toContain(s);
+    for (const s of ["RFC 4035", "RFC 5702", "RFC 6605", "RFC 8080", "RFC 9904", "draft-westerbaan-dnssec-mldsa-04", "RFC 5155", "RFC 9276",
+      "RFC 4648"]) expect(PAGE).toContain(s);
     expect(shown()).toContain("Algorithm 18 is ML-DSA-44, which IANA registered from an Internet-Draft");
     expect(shown()).not.toMatch(/\bfirst (?:browser|lab|page|tool)|the only\b/i);
+  });
+});
+
+describe("the tools it names", () => {
+  it("names the five implementations CI checks its zones with, at their versions, in its text and in its figure", () => {
+    const text = shown();
+    for (const t of ["dnspython 2.9.2", "BIND 9.21.28", "ldns 1.9.2", "jdnssec-tools 0.22.1", "miekg/dns v0.6.153"]) expect(text).toContain(t);
+    expect(text).toContain("codeberg.org/miekg/dns");
+    expect(PAGE).toMatch(/"jdnssec-tools 0\.22\.1 and miekg\/dns", "v0\.6\.153 check its NSEC and NSEC3"/);
   });
 });
 

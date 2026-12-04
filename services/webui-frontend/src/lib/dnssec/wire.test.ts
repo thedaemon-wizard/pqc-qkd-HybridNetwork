@@ -3,14 +3,19 @@
  * Labels count (section 3.1.3), NSEC type bit maps (section 4.1.2), the canonical order of an RRset's records and the
  * data an RRSIG signs (sections 6.3 and 3.1.8, a wildcard's owner included), the key tag's carry (Appendix B and its
  * erratum 4552), the presentation format, and a response's octets with name compression (RFC 1035 section 4.1.4), the
- * signer's and next names left uncompressed (RFC 4034 sections 3.1.7 and 4.1.1). The examples of the four algorithms'
+ * signer's and next names left uncompressed (RFC 4034 sections 3.1.7 and 4.1.1). And NSEC3's (RFC 5155): base32hex
+ * (RFC 4648 section 7), held to JavaScript's own radix-32 digits, which are its alphabet; the hash of section 5, held to
+ * a second SHA-1, node's OpenSSL; and the NSEC3 and NSEC3PARAM RDATA of sections 3.2 and 4.2 with their presentation
+ * format, RFC 9276's recommended parameters written as its section 3.1 writes them. The examples of the four algorithms'
  * documents are row 4.4j.1 (knownAnswers.test.ts).
  */
 import { describe, expect, it } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
 import { EDNS_PAYLOAD, responseSize, responseWire, type Response } from "./message";
 import {
-  canonicalRrset, compareNames, concat, fromBase64, ipv4Text, ipv6Text, keyTag, labelCount, labels, nameWire, presentRdata, presentRr,
-  readRrsigTime, readTypeBitmaps, rrsigTime, signedData, toBase64, typeBitmaps, TYPE, u16, type Rr, type RrsigRdata,
+  canonicalRrset, compareNames, concat, fromBase32Hex, fromBase64, hashedOwner, hashOfOwner, ipv4Text, ipv6Text, keyTag, labelCount, labels,
+  nameWire, nsec3Hash, parentOf, presentRdata, presentRr, rdataWire, readRrsigTime, readSalt, readTypeBitmaps, rrsigTime, saltText,
+  signedData, toBase32Hex, toBase64, toHex, typeBitmaps, TYPE, u16, type Nsec3Rdata, type Rr, type RrsigRdata,
 } from "./wire";
 
 describe("names", () => {
@@ -56,6 +61,87 @@ describe("NSEC type bit maps", () => {
     expect(b.length).toBe(8 + 2 + 27);
     expect(b[b.length - 1]).toBe(0x20);
     expect(readTypeBitmaps(b)).toEqual([TYPE.A, TYPE.MX, TYPE.RRSIG, TYPE.NSEC, 1234]);
+  });
+});
+
+describe("NSEC3's hashed owner names (RFC 5155)", () => {
+  // JavaScript's radix-32 digits are base32hex's alphabet: the bits, padded on the right to whole digits, as one number.
+  const radix32 = (b: Uint8Array) => {
+    const digits = Math.ceil((b.length * 8) / 5);
+    if (!b.length) return "";
+    return (BigInt(`0x${toHex(b)}`) << BigInt(digits * 5 - b.length * 8)).toString(32).padStart(digits, "0");
+  };
+  // IH(salt, x, k) of section 5, with node's SHA-1 (OpenSSL), not @noble's.
+  const ih = (name: string, salt: Uint8Array, k: number) => {
+    let h = createHash("sha1").update(nameWire(name)).update(salt).digest();
+    for (let i = 0; i < k; i++) h = createHash("sha1").update(h).update(salt).digest();
+    return new Uint8Array(h);
+  };
+
+  it("writes base32hex unpadded and in lower case, and reads it back in either case, for every length up to 41 octets", () => {
+    for (let n = 0; n <= 41; n++) {
+      const b = new Uint8Array(randomBytes(n));
+      expect(toBase32Hex(b), `${n}`).toBe(radix32(b));
+      expect(fromBase32Hex(toBase32Hex(b).toUpperCase())).toEqual(b);
+    }
+    expect(() => fromBase32Hex("w0")).toThrow("not a base32hex digit");
+    // Three digits are 15 bits: one octet and seven bits over, which are not whole octets.
+    expect(() => fromBase32Hex("000")).toThrow("not whole octets");
+    expect(() => fromBase32Hex("01")).toThrow("not whole octets");
+  });
+
+  it("hashes a name as section 5 does, in canonical form, with the salt after each round, for any number of iterations", () => {
+    for (const [name, salt, k] of [["lab.example.", "", 0], ["WWW.Lab.Example.", "aabbccdd", 0], ["*.lab.example.", "", 1],
+      ["missing.lab.example.", "00ff", 12], ["lab.example.", "", 501]] as const) {
+      const s = readSalt(salt);
+      expect(toHex(nsec3Hash(name, s, k)), `${name} ${salt} ${k}`).toBe(toHex(ih(name.toLowerCase(), s, k)));
+    }
+    expect(() => nsec3Hash("lab.example.", new Uint8Array(0), 65536)).toThrow("not an Iterations field");
+    expect(() => nsec3Hash("lab.example.", new Uint8Array(0), -1)).toThrow("not an Iterations field");
+  });
+
+  it("puts the hash as one label above the zone, and reads it back only from there", () => {
+    const h = nsec3Hash("www.lab.example.", new Uint8Array(0), 0);
+    const owner = hashedOwner(h, "lab.example.");
+    expect(owner).toMatch(/^[0-9a-v]{32}\.lab\.example\.$/);
+    expect(hashOfOwner(owner, "lab.example.")).toEqual(h);
+    expect(hashOfOwner(owner, "example.")).toBeUndefined();
+    expect(hashOfOwner(`x.${owner}`, "lab.example.")).toBeUndefined();
+    expect(hashOfOwner("www.lab.example.", "lab.example.")).toBeUndefined();
+    expect(parentOf(owner)).toBe("lab.example.");
+    expect(parentOf("example.")).toBe(".");
+  });
+
+  it("orders hashed owner names as their hashes, base32hex keeping the octets' order", () => {
+    const hashes = Array.from({ length: 50 }, () => new Uint8Array(randomBytes(20)));
+    const byName = [...hashes].sort((x, y) => compareNames(hashedOwner(x, "lab.example."), hashedOwner(y, "lab.example.")));
+    const byOctets = [...hashes].sort((x, y) => toHex(x).localeCompare(toHex(y)));
+    expect(byName).toEqual(byOctets);
+  });
+
+  it("writes NSEC3 and NSEC3PARAM RDATA as sections 3.2 and 4.2 lay them out, and presents them as sections 3.3 and 4.3 do", () => {
+    const next = Uint8Array.from({ length: 20 }, (_, i) => i);
+    const nsec3: Nsec3Rdata = { type: "NSEC3", hashAlgorithm: 1, flags: 1, iterations: 12, salt: Uint8Array.of(0xaa, 0xbb), next,
+      types: [TYPE.RRSIG, TYPE.A] };
+    // Hash algorithm 1, flags 1, iterations 12, a salt of two octets, a next hash of 20, then the type bit maps.
+    expect(toHex(rdataWire(nsec3))).toBe(`0101000c02aabb14${toHex(next)}${toHex(typeBitmaps([TYPE.A, TYPE.RRSIG]))}`);
+    expect(presentRdata(nsec3)).toBe(`1 1 12 AABB ${toBase32Hex(next).toUpperCase()} A RRSIG`);
+    // RFC 9276 section 3.1's recommendation: SHA-1, no flags, no extra iterations, an empty salt written "-".
+    const param = { type: "NSEC3PARAM", hashAlgorithm: 1, flags: 0, iterations: 0, salt: new Uint8Array(0) } as const;
+    expect(presentRdata(param)).toBe("1 0 0 -");
+    expect([...rdataWire(param)]).toEqual([1, 0, 0, 0, 0]);
+    expect(() => rdataWire({ ...nsec3, salt: new Uint8Array(256) })).toThrow("longer than 255 octets");
+    expect(() => rdataWire({ ...nsec3, next: new Uint8Array(0) })).toThrow("1 to 255 octets");
+  });
+
+  it("reads a salt as hexadecimal digits in pairs, or - or nothing for none, and writes it back", () => {
+    expect(readSalt("-")).toEqual(new Uint8Array(0));
+    expect(readSalt("  ")).toEqual(new Uint8Array(0));
+    expect(readSalt("aAbB")).toEqual(Uint8Array.of(0xaa, 0xbb));
+    expect(saltText(readSalt("aabb"))).toBe("AABB");
+    expect(saltText(new Uint8Array(0))).toBe("-");
+    expect(readSalt("ab".repeat(255))).toHaveLength(255);
+    for (const bad of ["abc", "zz", "a b", "ab".repeat(256)]) expect(() => readSalt(bad), bad).toThrow();
   });
 });
 

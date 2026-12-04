@@ -20,7 +20,8 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             is: an opacity below 1 and the not-allowed cursor (4.3.9). A control
             that only a select's value enables (ENABLE_WITH: on /pki, the three
             ways of breaking a chain that only a composite root has; on /tls,
-            the two ways of breaking a P-256 or P-384 share) is used
+            the two ways of breaking a P-256 or P-384 share; on /dnssec,
+            NSEC3's iterations, salt and Opt-Out flag) is used
             after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
             /hil, a page that animates and polls nothing: nothing the tab
@@ -38,7 +39,13 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
   figures   on every tab, every drawn figure (an svg with role img) has a
             name and a size, and each replay steps: three Steps change the
             line that says where it is each time and redraw its figure, and
-            Reset brings the first line back (4.3.14)
+            Reset takes it back to before its first step (4.3.14). A figure
+            whose parts move ([data-moves]) must move with motion allowed and
+            not at all with "reduce motion" emulated, its replay still
+            stepping. A figure in SAYS_ITS_STEP (/pki's chain) must name in
+            its text alternative the step its line says, at every Step, and
+            on a 320 px screen (emulated) fit without scrolling sideways, its
+            own box included, no text drawn under 8 px
   scroll    every tab scrolled from its top to its end a screen at a time and
             back: the end is reached, the height stays put once it is, and
             nothing goes wrong on the way (4.3.15)
@@ -123,6 +130,8 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"),),
     # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have.
     "/tls": (("Group", "SecP256r1MLKEM768"),),
+    # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
+    "/dnssec": (("Denial of existence", "nsec3"),),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
@@ -144,6 +153,8 @@ def page_literals() -> dict[str, str]:
         "serverLog": plab.literal(toolbar, r':\s*"(Download rotating server log)"'),
         # What downloadCSV writes for a table with no rows yet.
         "emptyCsv": plab.literal(SRC / "lib/exporters.ts", r'new Blob\(\["([^"\\]+)\\n"\]'),
+        # The line a replay says once Reset has taken it to before its first step.
+        "beforeFirst": plab.literal(SRC / "lib/replay/replay.ts", r'if \(at < 0\) return "([^"]+)";'),
     }
 
 
@@ -1026,6 +1037,30 @@ REPLAY_STEP_TITLE = "Show the next step of "
 REPLAY_RESET_TITLE = "Reset the replay of "
 FIGURE_STEPS = 3
 SCROLL_STEPS_MAX = 60
+#: Figures (svg ids) whose text alternative names the step shown and that are drawn to fit a phone, without a box
+#: of their own to scroll in (row 4.3.14): /pki's chain (src/components/replay/ChainSvg.tsx, row 4.4f.19).
+SAYS_ITS_STEP = ("pki-flow",)
+PHONE_PX = 320
+PHONE_HEIGHT_PX = 812
+#: The smallest text a figure that fits a phone may draw there, in CSS px.
+PHONE_TEXT_MIN_PX = 8
+#: What moves in a figure, and how much: elements marked [data-moves], and how many have a transition that takes time.
+MOTION_JS = """(() => { const svg = document.getElementById(__ID__); if (!svg) return null;
+  const els = [...svg.querySelectorAll('[data-moves]')];
+  const takes = (el) => getComputedStyle(el).transitionDuration.split(',').some((d) => parseFloat(d) > 0);
+  return { parts: els.length, moving: els.filter(takes).length }; })()"""
+#: How a figure lies on the screen: the page's and its boxes' sideways scroll, where it is drawn, its smallest text.
+PHONE_JS = """(() => { const svg = document.getElementById(__ID__); if (!svg) return null;
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox && svg.viewBox.baseVal;
+  const scale = vb && vb.width ? r.width / vb.width : 1;
+  const sizes = [...svg.querySelectorAll('text')].filter((t) => t.textContent.trim())
+    .map((t) => parseFloat(getComputedStyle(t).fontSize) * scale);
+  const boxes = [];
+  for (let e = svg.parentElement; e && e.tagName !== 'BODY'; e = e.parentElement) {
+    if (e.scrollWidth - e.clientWidth > 1) boxes.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''} by ${e.scrollWidth - e.clientWidth}px`);
+  }
+  return { layout: svg.getAttribute('data-layout') || '', page: document.scrollingElement.scrollWidth, left: r.left, right: r.right,
+           width: Math.round(r.width), smallest: sizes.length ? Math.min(...sizes) : 0, boxes }; })()"""
 
 
 def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
@@ -1051,12 +1086,15 @@ def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                         " const p = box.querySelector('p[aria-live]');"
                         " let n = box.nextElementSibling, svg = null;"
                         " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
-                        " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : ''];})()")
+                        " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
+                        " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
                 first = t.js(line)
                 if not first:
                     bad.append(f"{what}: its Step button went away")
                     continue
-                seen_lines, seen_figs = [first[0]], {first[1]}
+                says = first[2] in SAYS_ITS_STEP
+                named = True
+                seen_lines, seen_figs, seen_names = [first[0]], {first[1]}, [first[3]]
                 for _ in range(FIGURE_STEPS):
                     t.call("press", step["key"])
                     t.call("settle")
@@ -1067,24 +1105,102 @@ def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                         break
                     if now[0] == seen_lines[-1]:
                         bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
+                    if says and (now[3] == seen_names[-1] or now[0] not in now[3]):
+                        named = False
+                        bad.append(f"{what}: the figure's text alternative does not say the step its line says ({now[3][:80]!r})")
                     seen_lines.append(now[0])
                     seen_figs.add(now[1])
+                    seen_names.append(now[3])
                 if first[1] and len(seen_figs) < 2:
                     bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
-                reset = next((c for c in t.call("controls") if c["kind"] == "button" and c["title"] == REPLAY_RESET_TITLE + what), None)
-                if reset and t.call("enabled", reset["key"]):
+                notes = ["names its step"] if says and named else []
+                if first[2]:
+                    bad += figure_motion(t, first[2], step, line, what, notes)
+                if says:
+                    bad += figure_on_a_phone(t, first[2], what, notes)
+                # Its title goes on ("... to before its first step"): until 2026-12-04 this looked for the title
+                # exactly, found no button, and so never pressed one.
+                reset = next((c for c in t.call("controls") if c["kind"] == "button"
+                              and c["title"].startswith(f"{REPLAY_RESET_TITLE}{what} ")), None)
+                if not reset:
+                    bad.append(f"{what}: no Reset button")
+                elif t.call("enabled", reset["key"]):
                     t.call("press", reset["key"])
                     t.call("settle")
                     back = t.js(line)
-                    if back and back[0] != first[0]:
-                        bad.append(f"{what}: Reset did not bring back its first line ({back[0][:60]!r})")
-                replays.append(what)
+                    if back and back[0] != t.lit["beforeFirst"]:
+                        bad.append(f"{what}: Reset did not take it back to before its first step ({back[0][:60]!r})")
+                replays.append(what + (f" ({'; '.join(notes)})" if notes else ""))
             bad += t.problems()
             if figs or steps:
                 rep.check(f"{href}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
         except Hung as e:
             rep.check(f"{href}: figures", [f"the page stopped answering ({e})"])
             t.reopen(href)
+
+
+def figure_motion(t: Tabs, svg_id: str, step: dict, line: str, what: str, notes: list[str]) -> list[str]:
+    """A figure whose parts move must move with motion allowed, and with "reduce motion" emulated move nothing while
+    its replay still steps. A figure with no such part has nothing to check."""
+    probe = MOTION_JS.replace("__ID__", json.dumps(svg_id))
+    allowed = t.js(probe)
+    if not allowed or not allowed["parts"]:
+        return []
+    bad = []
+    if not allowed["moving"]:
+        bad.append(f"{what}: none of its {allowed['parts']} moving parts moves with motion allowed")
+    t.cdp.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]}, session=t.s)
+    try:
+        t.call("settle", 4)
+        before = t.js(line)
+        t.call("press", step["key"])
+        t.call("settle")
+        time.sleep(0.15)
+        after = t.js(line)
+        reduced = t.js(probe)
+        if not after or not before or after[0] == before[0]:
+            bad.append(f"{what}: with reduce motion asked for, Step did not move the replay on")
+        if not reduced or reduced["moving"]:
+            bad.append(f"{what}: with reduce motion asked for, {reduced['moving'] if reduced else '?'} of its parts still move")
+        notes.append(f"{allowed['moving']} of {allowed['parts']} parts move, "
+                     + (f"{reduced['moving']}" if reduced and reduced["moving"] else "none") + " with reduce motion")
+    finally:
+        t.cdp.send("Emulation.setEmulatedMedia", {"features": []}, session=t.s)
+        t.call("settle", 4)
+    return bad
+
+
+def figure_on_a_phone(t: Tabs, svg_id: str, what: str, notes: list[str]) -> list[str]:
+    """On a 320 px screen (emulated), the figure draws its narrow layout, fits without the page or any box around it
+    scrolling sideways, and draws no text under PHONE_TEXT_MIN_PX."""
+    probe = PHONE_JS.replace("__ID__", json.dumps(svg_id))
+    t.cdp.send("Emulation.setDeviceMetricsOverride", {"width": PHONE_PX, "height": PHONE_HEIGHT_PX, "deviceScaleFactor": 1,
+                                                       "mobile": True}, session=t.s)
+    bad = []
+    try:
+        deadline = time.monotonic() + 5
+        at = t.js(probe)
+        while at and at["layout"] != "narrow" and time.monotonic() < deadline:
+            time.sleep(0.1)
+            at = t.js(probe)
+        t.call("settle", 4)
+        at = t.js(probe)
+        if not at:
+            return [f"{what}: its figure went away on a {PHONE_PX} px screen"]
+        if at["layout"] != "narrow":
+            bad.append(f"{what}: on a {PHONE_PX} px screen the figure keeps its {at['layout'] or 'only'} layout")
+        if at["page"] > PHONE_PX:
+            bad.append(f"{what}: on a {PHONE_PX} px screen the page scrolls sideways by {at['page'] - PHONE_PX}px")
+        if at["left"] < -0.5 or at["right"] > PHONE_PX + 0.5:
+            bad.append(f"{what}: on a {PHONE_PX} px screen the figure is drawn from {at['left']:.0f} to {at['right']:.0f} px")
+        bad += [f"{what}: on a {PHONE_PX} px screen {b} scrolls sideways" for b in at["boxes"]]
+        if at["smallest"] < PHONE_TEXT_MIN_PX:
+            bad.append(f"{what}: on a {PHONE_PX} px screen its smallest text is {at['smallest']:.1f} px")
+        notes.append(f"at {PHONE_PX} px, {at['layout'] or 'one'} layout {at['width']} px wide, smallest text {at['smallest']:.1f} px")
+    finally:
+        t.cdp.send("Emulation.clearDeviceMetricsOverride", {}, session=t.s)
+        t.call("settle", 4)
+    return bad
 
 
 def check_scroll(t: Tabs, rep: plab.Report, menu: list[str]) -> None:

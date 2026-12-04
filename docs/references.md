@@ -460,6 +460,7 @@ Licences for everything vendored under `submodules/` are recorded in
 | [Rosenpass](https://github.com/rosenpass/rosenpass) | Post-quantum key exchange for WireGuard; keys the `wg1` data tunnel here | MIT / Apache-2.0 |
 | [liboqs](https://github.com/open-quantum-safe/liboqs) | PQC reference implementations | MIT |
 | [TNO-Quantum `qkd_key_rate`](https://github.com/TNO-Quantum/communication.qkd_key_rate) | Independent key-rate cross-check | Apache-2.0 |
+| [NSS](https://hg.mozilla.org/projects/nss) | Mozilla's TLS and certificate code, [3.134](https://firefox-source-docs.mozilla.org/security/nss/releases/nss_3_134.html) with NSPR 4.41, built only in CI (job `nss`): its selfserv is a TLS 1.3 server for `/tls`'s code over RFC 10024's hybrids with ML-DSA (checklist row 4.4g.18), and its classic verifier, libpkix and mozilla::pkix, which reads ML-DSA from 3.134 on, read `/ca`'s ML-DSA hierarchies (row 4.4h.67) | MPL-2.0 |
 
 Rosenpass was funded by NLnet **NGI Assure** (grant agreement No. 957073); that
 grant period **ended in 2024**. arnika v1.x is a result of the EU **EUROQCI /
@@ -473,6 +474,14 @@ arnika have maintained it at **XBC Digital GmbH**, and the pin is that later
 work rather than the QCI-CAT v1.x line: `0bb8401`, arnika's `main` after PR #51
 merged on 2026-11-20. The Credits section of
 `submodules/arnika/README.md` records both.
+
+### Run in CI only, from a pinned image
+
+Checked 2026-12-04.
+
+| Project | Role | Licence |
+|---|---|---|
+| [OpenBao](https://github.com/openbao/openbao) | Its PKI and Transit secrets engines, whose ML-DSA came in its 2.7.0 (its [changelog at v2.7.3](https://github.com/openbao/openbao/blob/v2.7.3/CHANGELOG.md): openbao/openbao#3903 and openbao/openbao#3909; the [PKI](https://github.com/openbao/openbao/blob/v2.7.3/website/content/docs/api/secret/pki.mdx) and [Transit](https://github.com/openbao/openbao/blob/v2.7.3/website/content/docs/api/secret/transit.mdx) API pages at the same tag), checked against `/ca`'s ML-DSA by the CI job `openbao` (checklist rows 4.4h.65 and 4.4h.66), in its own image of 2.7.3 pinned by digest, as [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) records | MPL-2.0 |
 
 ### arnika v1.x's design document, and what it settles
 
