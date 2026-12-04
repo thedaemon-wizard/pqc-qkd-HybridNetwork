@@ -65,6 +65,39 @@ describe("what it shows", () => {
   });
 });
 
+describe("the figure (docs/lab-diagrams-design.md section 6, checklist row 4.4f.19)", () => {
+  it("draws the first chain whole before anyone presses Play, as one named image whose text alternative says the step", () => {
+    const html = markup();
+    expect(html).toMatch(new RegExp('<svg id="pki-flow"[^>]*role="img" aria-label="The chain step by step\\. Step 32 of 32: '
+      + "The end entity&#x27;s certificate, checked with the root&#x27;s key: is not a CA\\. It passes: basicConstraints cA FALSE\\.\""));
+    expect(shown()).toContain("The chain, step by step");
+    // The root's 14 checks and the end entity's 14, every one passed; every part made.
+    expect(html.match(/data-tick="[^"]+" data-state="pass"/g)).toHaveLength(28);
+    expect(html).not.toMatch(/data-state="(fail|not run|pending)"/);
+    expect(html).not.toMatch(/data-made="false"/);
+  });
+
+  it("says which parts are this run's and which are CI's, and that CI does not check this run", () => {
+    const text = shown();
+    expect(text).toContain("Checked in CI, not on this run");
+    expect(text).toContain("Solid: what this tab made and checked on this run");
+    expect(text).toContain("Dashed: what CI checks of the same code, on the RFCs' examples and on chains it makes from fixed seeds, not on this run.");
+  });
+
+  it("replays what the tables show, and is what the PNG export captures; the page offers WebM and GIF, since the figure moves", () => {
+    expect(PAGE).toMatch(/useMemo\(\(\) => \(\{ chain, reports, broken: tampered && brokenId \? \{ id: brokenId, t: tampered \} : null \}\)/);
+    expect(PAGE).toMatch(/const steps = useMemo\(\(\) => pkiSteps\(run\), \[run\]\);\n\s+const replay = useReplay\(steps\);/);
+    expect(PAGE).toMatch(/pngTargetSelector="#pki-flow"/);
+    expect(PAGE).not.toMatch(/animated=\{false\}/);
+  });
+
+  it("follows the reader's wish for less motion, and has a layout of its own below the shell's breakpoint", () => {
+    expect(PAGE).toMatch(/const reduced = usePrefersReducedMotion\(\);/);
+    expect(PAGE).toMatch(/reducedMotion=\{reduced\}/);
+    expect(PAGE).toMatch(/pkiFigure\(run, narrow\)/);
+  });
+});
+
 describe("the CBOM", () => {
   it("offers the chain as a CycloneDX 1.7 CBOM, each algorithm with its category, what it did and what did it", () => {
     const text = shown();
@@ -149,6 +182,11 @@ describe("registration", () => {
 });
 
 describe("on a phone", () => {
+  it("draws the figure to fit, so it needs no box of its own to scroll in", () => {
+    expect(PAGE).not.toMatch(/<ScrollRegion[^>]*>\s*<ChainSvg/);
+    expect(PAGE).toMatch(/<ReplayControls steps=\{steps\} \{\.\.\.replay\} what="the chain" \/>\n\s+<ChainSvg id="pki-flow"/);
+  });
+
   it("lets every wide table scroll in its own named box", () => {
     const tables = PAGE.match(/<table/g)!.length;
     const regions = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;

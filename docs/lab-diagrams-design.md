@@ -1,10 +1,10 @@
 # Design: diagrams that replay what `/pki`, `/tls` and `/ca` compute
 
-**Status: written 2026-11-30.** Steps 2 to 4 of section 8 are built: `/tls` replays its handshake with the parts
+**Status: written 2026-11-30.** Every step of section 8 is built: `/tls` replays its handshake with the parts
 of section 7 (checklist rows 4.3.13 and 4.4g.7), `/ca` its hierarchy (row 4.4h.10) and its CMP exchange (row
-4.4h.12), and `/pki` offers no WebM or GIF until its figure replays. `/pgp` (RFC 9980), built after this
-design, replays its exchange between Alice and Bob with the same parts (row 4.4i.7), and `/dnssec` (RFC 4035)
-replays its validation of a zone from the DS the same way (row 4.4j.3).
+4.4h.12), and, since 2026-12-04, `/pki` its chain (rows 4.4f.18 to 4.4f.20), so it offers WebM and GIF again.
+`/pgp` (RFC 9980), built after this design, replays its exchange between Alice and Bob with the same parts (row
+4.4i.7), and `/dnssec` (RFC 4035) replays its validation of a zone from the DS the same way (row 4.4j.3).
 It proposes one kind of figure for three pages
 that are built, [`/pki`, `/tls`](lab-pki-tls-design.md) and [`/ca`](lab-enterprise-pki-design.md),
 and for step 3 of the enterprise design, the ML-KEM certificate by CMP, which is being
@@ -97,10 +97,33 @@ Step 3 of the enterprise design is drawn with the same parts from the start:
 
 ## 6. `/pki`: the chain as a flow
 
+Built 2026-12-04: `src/lib/replay/pkiSteps.ts` and `src/components/replay/ChainSvg.tsx`
+(rows 4.4f.18 to 4.4f.20).
+
 - The root's key and its self-signature, then the end entity's key and the certificate
-  the root issues it, then the checks in the order the page runs them.
+  the root issues it, then the checks in the order the page runs them. Each certificate is
+  drawn field by field in RFC 5280's order: the TBSCertificate's fields in a frame, then the
+  signature algorithm and the signature outside it. A box holds the time the checks are
+  asked at, and the way of breaking the chain that checks it with another key draws that key.
+- Each check is a step of its own, under the name the page's table gives it. It outlines the
+  parts of the chain it reads (the signature, the issuer's key and the TBSCertificate; the
+  two names compared; the authority key identifier and the root's subject key identifier;
+  the validity and the time asked) and fills its tick under its certificate.
 - A composite runs in two lanes, the ML-DSA part and the traditional part. The signature
-  passes only if both pass, over RFC 10073's message representative M'.
+  passes only if both pass, over RFC 10073's message representative M'. Its key and its
+  signature are drawn in their two parts, a certificate a composite signs shows M', and each
+  part's check reads that part of the signature and of the issuer's key.
+- A way of breaking the chain is a step of its own, which marks in amber what it changed.
+  The checks then stop at the first one that fails, as a validator stops, in red, and that
+  step names the others the tables show failing; the ticks of the checks not reached are
+  drawn as not run.
+- Unlike the figures of sections 3 to 5, which scroll in a box of their own on a phone, it
+  has a narrow layout: below the shell's breakpoint the end entity's column goes under the
+  root's, 340 units wide, so that a 320 px screen draws it at about three quarters of its
+  size, no text under 8 px, with nothing to scroll sideways. Its text alternative is its
+  name and the step shown, so it changes with the step. Its pointer glides from part to part
+  and its outlines fade, by CSS transitions alone; with reduced motion asked for, nothing
+  moves and each step shows at once.
 
 ## 7. The parts, and how they are checked
 
@@ -114,7 +137,8 @@ Step 3 of the enterprise design is drawn with the same parts from the start:
   a broken run ends at the failing check.
 - **The gates.**
   - The every-tab gate presses Play, Step and Reset, and checks that leaving the tab
-    stops the timer.
+    stops the timer. It also holds a figure whose parts move to moving only while motion
+    is allowed, and `/pki`'s figure to naming its step and fitting a 320 px screen.
   - The layout sweep runs at 320, 375, 768 and 1280 px.
   - The CSP gate runs every route.
   - The exports give a PNG of the figure, and WebM and GIF only where the page replays.

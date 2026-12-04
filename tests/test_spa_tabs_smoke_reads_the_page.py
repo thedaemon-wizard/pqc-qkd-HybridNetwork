@@ -38,6 +38,7 @@ def test_the_literals_it_reads_are_in_the_source():
     assert lit["exportFailed"] == "export failed:"
     assert lit["serverLog"] == "Download rotating server log"
     assert lit["emptyCsv"] == "# empty"
+    assert lit["beforeFirst"] == "Before the first step: press Play or Step."
 
 
 def test_the_toolbar_has_the_three_recording_selects_it_sets_once():
@@ -71,6 +72,28 @@ def test_what_it_never_presses_matches_the_labels_it_must_not():
         assert writes.search(label), label
     for label in ("Run", "Step", "Reset", "Restart the round", "Optimize μ / ν (client-side)"):
         assert not never.match(label) and (not writes.search(label) or label.startswith("Restart ")), label
+
+
+def test_the_replays_it_steps_have_the_buttons_it_looks_for():
+    """`figures` finds a replay's Step and Reset by their titles. Reset's goes on after the replay's name, and was
+    looked for exactly until 2026-12-04, so no Reset was ever pressed: the titles are read here from the controls."""
+    smoke = _smoke()
+    controls = (SRC / "components" / "replay" / "ReplayControls.tsx").read_text(encoding="utf-8")
+    assert f"title={{`{smoke.REPLAY_STEP_TITLE}${{what}}`}}" in controls
+    assert f"title={{`{smoke.REPLAY_RESET_TITLE}${{what}} to before its first step`}}" in controls
+
+
+def test_the_figures_it_holds_to_their_step_are_drawn_and_move():
+    """`figures` holds each figure of SAYS_ITS_STEP to naming its step and fitting a phone, and every figure with
+    [data-moves] parts to stopping them under reduced motion. An id no page draws would hold nothing."""
+    smoke = _smoke()
+    pages = "\n".join(p.read_text(encoding="utf-8") for p in (SRC / "pages").glob("*.tsx"))
+    assert smoke.SAYS_ITS_STEP
+    for figure in smoke.SAYS_ITS_STEP:
+        assert f'id="{figure}"' in pages, f"no page draws the figure {figure}"
+    chain = (SRC / "components" / "replay" / "ChainSvg.tsx").read_text(encoding="utf-8")
+    assert 'data-moves="pointer"' in chain and 'data-moves="outline"' in chain
+    assert "data-layout=" in chain
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():

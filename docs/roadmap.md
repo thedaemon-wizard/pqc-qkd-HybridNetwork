@@ -198,9 +198,6 @@ Two more browser-only pages:
 
 ### What remains of the three labs
 
-- **A diagram for `/pki`** that replays what it computed, part by part, as `/e2e`'s figure does:
-  [`lab-diagrams-design.md`](lab-diagrams-design.md). `/tls`, `/ca` and `/pgp` replay theirs
-  (checklist rows 4.4g.7, 4.4h.10 and 4.4i.7).
 - **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint and cfssl check what the page
   makes, OpenSSL reads its ML-KEM certificates, the page reads the CMP messages Bouncy Castle
   makes, the model of Merkle Tree Certificates, and its CBOM (checklist section 4.4h).
