@@ -10,7 +10,7 @@
 import { algorithm, keyIdentifier, name, party, type Party, type SetName } from "./build";
 import { COMMON_NAME, hierarchyOf, type Hierarchy } from "./hierarchy";
 import { mlDsaSet } from "./mldsaKeys";
-import { runCmp, type CmpRun } from "./cmp";
+import { runCmp, type CmpRun, type CmpTamperId } from "./cmp";
 import { ML_KEM_BY_NAME, type MlKemSetName } from "./mlkemKeys";
 import {
   KEM_KEPT_ATTRIBUTES, KEPT_ATTRIBUTES, NEW_KEY_ATTRIBUTES, Pkcs11Token, type AttributeName, type AttributeValue, type MechanismName,
@@ -315,16 +315,17 @@ export async function runKemScript(d: TokenDriver): Promise<{ results: { id: Kem
 /**
  * /ca's CMP exchange by the indirect method (RFC 9810) with the end entity's ML-KEM key made in the token: the token
  * gives the encapsulation key for the request, and decapsulates the certificate's envelope when it comes back; the end
- * entity reads the shared secret (C_GetAttributeValue on the new secret key) and takes the steps that follow.
+ * entity reads the shared secret (C_GetAttributeValue on the new secret key) and takes the steps that follow. `tamper`
+ * breaks the exchange as the page's CMP section does.
  */
 export async function cmpWithTokenKey(d: TokenDriver, h: Hierarchy, setName: MlKemSetName, random: (n: number) => Uint8Array,
-  at: Date): Promise<CmpRun> {
+  at: Date, tamper?: CmpTamperId): Promise<CmpRun> {
   const rv = await d.init(SO_PIN, USER_PIN, "Lab end entity (simulated)");
   if (rv !== "CKR_OK") throw new Error(`the token was not made ready: ${rv}`);
   const g = await d.generate(setName, "end entity", true);
   if (g.rv !== "CKR_OK" || g.privateHandle === undefined || g.publicKey === undefined) throw new Error(`no key pair in the token: ${g.rv}`);
   const handle = g.privateHandle;
-  return runCmp(h, ML_KEM_BY_NAME[setName], random, at, undefined, { kemKey: { publicKey: g.publicKey, decapsulate: async (kemct) => {
+  return runCmp(h, ML_KEM_BY_NAME[setName], random, at, tamper, { kemKey: { publicKey: g.publicKey, decapsulate: async (kemct) => {
     const r = await d.decapsulate(handle, kemct);
     if (r.rv !== "CKR_OK" || r.handle === undefined) throw new Error(`the token did not decapsulate: ${r.rv}`);
     const v = await d.get(r.handle, "CKA_VALUE");

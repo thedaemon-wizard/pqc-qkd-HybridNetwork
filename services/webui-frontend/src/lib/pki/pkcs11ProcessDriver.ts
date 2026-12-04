@@ -2,7 +2,9 @@
  * A PKCS#11 3.2 module as a TokenDriver, for the CI-only tests that hold /ca's model of a token to a real one
  * (pkcs11Kryoptic.test.ts, Kryoptic, checklist rows 4.4h.42 and 4.4h.45; pkcs11SoftHsm.test.ts, the second software
  * token, row 4.4h.50): one process of tools/enterprise-pki/pkcs11_token.py, which calls the module's C functions,
- * with a fresh token in a temporary directory. Test support only: it needs Node, and no page imports it.
+ * with a fresh token in a temporary directory, or in `dir`, kept once the process has finished, for OpenSSL through
+ * pkcs11-provider to use the same token (pkcs11Provider.test.ts, rows 4.4h.62 to 4.4h.64). Test support only: it needs
+ * Node, and no page imports it.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -16,18 +18,39 @@ const TOOL = "../../tools/enterprise-pki/pkcs11_token.py";
 
 const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (b) => parseInt(b, 16));
 
-/** One process of the Python tool for `module`, whose function list is read from `header` (PKCS#11 3.2). */
+/**
+ * One process of the Python tool for `module`, whose function list is read from `header` (PKCS#11 3.2); the token in
+ * `opts.dir` (new or empty) when given, which outlives the process.
+ */
 export class Pkcs11ProcessDriver implements TokenDriver {
   private readonly proc: ChildProcessWithoutNullStreams;
   private readonly waiting: ((line: string) => void)[] = [];
+  private readonly exited: Promise<number | null>;
+  /** Why the tool is gone, once it is: every request then gets that as its answer rather than waiting for a line. */
+  private gone?: string;
+  private stderr = "";
 
-  constructor(module: string, header: string) {
-    this.proc = spawn("python3", ["-I", TOOL, "--module", module, "--header", header], { stdio: ["pipe", "pipe", "pipe"] });
+  constructor(module: string, header: string, opts: { dir?: string } = {}) {
+    this.proc = spawn("python3", ["-I", TOOL, "--module", module, "--header", header, ...(opts.dir ? ["--dir", opts.dir] : [])],
+      { stdio: ["pipe", "pipe", "pipe"] });
+    this.proc.stderr.on("data", (d: Buffer) => { this.stderr += d.toString(); });
+    // A request written after the tool has gone is answered below; the pipe's own error is not the news.
+    this.proc.stdin.on("error", () => undefined);
+    // "close", not "exit": by then every line the tool wrote has been read.
+    this.exited = new Promise((resolve) => this.proc.on("close", (code) => {
+      this.gone = JSON.stringify({ rv: "error", error: `pkcs11_token.py exited (${code}): ${this.stderr.trim().slice(-300)}` });
+      for (const answer of this.waiting.splice(0)) answer(this.gone);
+      resolve(code);
+    }));
     createInterface({ input: this.proc.stdout }).on("line", (line) => this.waiting.shift()?.(line));
   }
 
   private ask(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     return new Promise((resolve) => {
+      if (this.gone) {
+        resolve(JSON.parse(this.gone) as Record<string, unknown>);
+        return;
+      }
       this.waiting.push((line) => resolve(JSON.parse(line) as Record<string, unknown>));
       this.proc.stdin.write(`${JSON.stringify(req)}\n`);
     });
@@ -35,6 +58,14 @@ export class Pkcs11ProcessDriver implements TokenDriver {
 
   close() {
     this.proc.stdin.end();
+  }
+
+  /** C_CloseSession and C_Finalize, then the process's end: the token is the next consumer's. Its C_Finalize's answer. */
+  async finish(): Promise<string> {
+    const rv = (await this.ask({ op: "finalize" })).rv as string;
+    this.proc.stdin.end();
+    await this.exited;
+    return rv;
   }
 
   async init(soPin: string, pin: string, label: string) {
