@@ -1,6 +1,7 @@
 /**
  * The page's TLS code completes a TLS 1.3 handshake with another TLS 1.3 server: Erlang/OTP 29's ssl (the CI job
- * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15).
+ * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15) and GnuTLS 3.8.14's gnutls-serv
+ * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
  * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
@@ -13,10 +14,19 @@
  * must not verify, and a Finished over a shorter transcript must not match, so a check that passed anything would show.
  *
  * The client then sends its Finished, which the server checks, and one line of application data under the client's
- * application traffic key; the server echoes it under its own. Every secret the server wrote to its key log for the
- * connection (the handshake and application traffic secrets; Erlang/OTP 29 does not log the exporter secret, which is
- * compared too where a server logs it) must be the one the page's key schedule reaches from the same messages, and the
- * echo must open with the server's application traffic key the page derived.
+ * application traffic key; the server echoes it under its own, after TLS_ECHO_PREFIX ("<TLS_PEER> heard: " unless it is
+ * set: Erlang's escript says who heard the line, and gnutls-serv's echo mode sends the bytes back as they came, so
+ * its run sets it empty). Every secret the server wrote to its key log for the connection (the handshake and
+ * application traffic secrets, and the exporter secret where a server logs it: GnuTLS does, Erlang/OTP 29 does not)
+ * must be the one the page's key schedule reaches from the same messages, and the echo must open with the server's
+ * application traffic key the page derived.
+ *
+ * Which secrets a server logs, and when, is pinned where TLS_LOGGED_BEFORE_CLIENT_FINISHED and TLS_LOGGED_AT_END name
+ * them (labels, separated by spaces): the first set is read once the server's Finished has been checked and before the
+ * client's Finished is sent, the second after the echo. Erlang/OTP 29 has logged the two handshake traffic secrets by
+ * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14 has logged all five
+ * before the client's Finished, which the application traffic secrets and the exporter secret do not depend on (RFC
+ * 9846 section 7.1: their transcript ends with the server's Finished).
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_SERVER_CERT (the
  * PEM certificate it serves) set; TLS_PEER names the server in the test's title.
@@ -39,6 +49,11 @@ const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
 const SERVER_CERT = process.env.TLS_SERVER_CERT ?? "";
 const PEER = process.env.TLS_PEER ?? "the server";
+/** What the server puts before the line it sends back. */
+const ECHO_PREFIX = process.env.TLS_ECHO_PREFIX ?? `${PEER} heard: `;
+/** The labels the server is to have logged before the client's Finished, and by the end, where they are given. */
+const LOGGED_BEFORE_CLIENT_FINISHED = labelSet(process.env.TLS_LOGGED_BEFORE_CLIENT_FINISHED);
+const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87];
@@ -135,6 +150,24 @@ function logged(clientRandom: Uint8Array): Map<string, string> {
   return out;
 }
 
+/** Labels separated by spaces, sorted; undefined where the variable is not set. */
+function labelSet(labels: string | undefined): string[] | undefined {
+  return labels === undefined ? undefined : labels.split(" ").filter((label) => label !== "").sort();
+}
+
+/**
+ * The labels logged for one client random, sorted, once they are the expected ones or after 2 s: a server may write a
+ * secret to its key log just after it has sent the record that needed it.
+ */
+async function labelsOnceLogged(clientRandom: Uint8Array, expected: string[]): Promise<string[]> {
+  let labels = [...logged(clientRandom).keys()].sort();
+  for (let i = 0; i < 20 && labels.join(" ") !== expected.join(" "); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    labels = [...logged(clientRandom).keys()].sort();
+  }
+  return labels;
+}
+
 describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes a handshake with ${PEER} and checks it as the client`, () => {
   it.each(HYBRID_GROUPS)("over %s: ML-DSA-65 CertificateVerify, both Finished, the application keys and every logged secret", async (group) => {
     const keys = clientShare(group, random);
@@ -203,6 +236,11 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
       expect(equalBytes(readFinished(fin), verifyData(draft.serverHandshakeTrafficSecret, transcriptHash(clientHello, serverHello, ee, cert))))
         .toBe(false);
 
+      // What the server has logged by its Finished, before it can have the client's.
+      if (LOGGED_BEFORE_CLIENT_FINISHED) {
+        expect(await labelsOnceLogged(clientRandom, LOGGED_BEFORE_CLIENT_FINISHED)).toEqual(LOGGED_BEFORE_CLIENT_FINISHED);
+      }
+
       // The client's Finished, under the client's handshake traffic key, and a line under its application traffic key.
       const clientFinished = handshakeMessage(HANDSHAKE.finished,
         verifyData(draft.clientHandshakeTrafficSecret, draft.transcriptHashToServerFinished));
@@ -219,10 +257,11 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
         expect(inner.type).toBe(RECORD.applicationData);
         echo += new TextDecoder().decode(inner.content);
       }
-      expect(echo).toBe(`${PEER} heard: ${LINE}`);
+      expect(echo).toBe(`${ECHO_PREFIX}${LINE}`);
 
       // Every secret the server logged for this connection is the page's: the four traffic secrets at least (Erlang/OTP
-      // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it.
+      // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it (GnuTLS does).
+      if (LOGGED_AT_END) expect(await labelsOnceLogged(clientRandom, LOGGED_AT_END)).toEqual(LOGGED_AT_END);
       const ours: { [label: string]: Uint8Array } = {
         CLIENT_HANDSHAKE_TRAFFIC_SECRET: schedule.clientHandshakeTrafficSecret,
         SERVER_HANDSHAKE_TRAFFIC_SECRET: schedule.serverHandshakeTrafficSecret,
