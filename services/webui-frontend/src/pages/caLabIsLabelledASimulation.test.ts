@@ -326,3 +326,12 @@ describe("on a phone", () => {
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 });
+
+describe("NSS 3.134's verifiers (row 4.4h.67)", () => {
+  it("are named in the footnote, mozilla::pkix among them", () => {
+    const text = shown().replace(/\s+/g, " ");
+    expect(text).toContain("NSS 3.134's three verifiers, mozilla::pkix among them, read this page's ML-DSA hierarchies "
+      + "and refuse each breakage of the path, and NSS's request and CRL checks refuse the broken request, the CRL signed "
+      + "with another key and the CRL of a CA without cRLSign: row 4.4h.67.");
+  });
+});

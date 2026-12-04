@@ -170,3 +170,10 @@ describe("the check against Botan's master (row 4.4g.17)", () => {
       + "a pre-release check, to be moved to the 3.15.0 tag once that is released.");
   });
 });
+
+describe("the check against NSS 3.134 (row 4.4g.18)", () => {
+  it("names NSS's selfserv and the chain it serves", () => {
+    expect(shown()).toContain("NSS 3.134's selfserv, Mozilla's TLS code, completes it too, serving the TLS demo's "
+      + "ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18.");
+  });
+});

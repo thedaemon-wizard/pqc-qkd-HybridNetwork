@@ -624,7 +624,9 @@ export default function CaLab() {
         2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this
         code verify each other&apos;s ML-DSA-65 signatures, and Transit takes this code&apos;s key in the seed form alone: rows
-        4.4h.65 and 4.4h.66. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
+        4.4h.65 and 4.4h.66. NSS 3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
+        hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
+        the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. panva/jose 6.2.19, a JavaScript JOSE library
