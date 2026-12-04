@@ -18,6 +18,10 @@
  *
  * Erlang/OTP 29's ssl (the CI job enterprise-pki, tools/tls/erlang_keylog_server.escript, row 4.4g.15) signs with its
  * ML-DSA-65 certificate; with it, serverFlight.test.ts goes on past the ServerHello and completes the handshake.
+ *
+ * GnuTLS 3.8.14's gnutls-serv (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16) signs with ML-DSA-65 too,
+ * and serverFlight.test.ts completes the handshake with it as well. Its ML-KEM and ML-DSA are leancrypto's, built into
+ * libgnutls, and its ECDH is Nettle's, where Erlang's are the OpenSSL it links.
  */
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";

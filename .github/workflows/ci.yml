@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the twenty-two submodules, shallowly -- not `submodules:
+      # Three of the twenty-eight submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -1208,7 +1208,8 @@ jobs:
       # with it (serverFlight.test.ts, row 4.4g.15): it opens Erlang's flight, finds the certificate it was given, verifies
       # its ML-DSA-65 CertificateVerify and its Finished with the page's own functions, sends a Finished Erlang accepts and
       # a line under its application traffic key, opens Erlang's echo under the server's, and every secret Erlang logged
-      # is the page's.
+      # is the page's. Erlang has logged the two handshake traffic secrets by its Finished and the application traffic
+      # secrets only once it has the client's, with no exporter secret, which the run pins (row 4.4g.16 compares GnuTLS).
       - name: The page's TLS code and Erlang/OTP 29 reach the same secrets and complete a handshake with ML-DSA-65
         working-directory: services/webui-frontend
         run: |
@@ -1230,7 +1231,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$e/keylog-test.txt" 2>&1 || { cat "$e/keylog-test.txt"; exit 1; }
           cat "$e/keylog-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$e/keylog-test.txt" | grep -qE "Tests +3 passed"
-          NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" TLS_SERVER_CERT="$e/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$e/flight-test.txt" 2>&1 || { cat "$e/flight-test.txt"; exit 1; }
+          handshake="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET"
+          NO_COLOR=1 TLS_PEER=Erlang TLS_LOGGED_BEFORE_CLIENT_FINISHED="$handshake" TLS_LOGGED_AT_END="$handshake CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0" TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" TLS_SERVER_CERT="$e/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$e/flight-test.txt" 2>&1 || { cat "$e/flight-test.txt"; exit 1; }
           cat "$e/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$e/flight-test.txt" | grep -qE "Tests +3 passed"
 
@@ -1249,6 +1251,75 @@ jobs:
           grep -qE "Tests +3 failed \(3\)" "$e/flight-other-plain.txt"
           line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
           test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$e/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
+
+      # GnuTLS 3.8.14 (libgnutls LGPL-2.1-or-later, its gnutls-utils tools GPL-3.0-or-later), a fifth TLS 1.3 server and
+      # the only one here whose ML-KEM and ML-DSA are leancrypto's: Fedora's gnutls-3.8.14-1.fc44 builds leancrypto 1.6.0
+      # into libgnutls (the package provides bundled(leancrypto) = 1.6.0), takes its ECDH from Nettle and links no
+      # OpenSSL library. dnf installs exactly that build from Fedora's own repositories into the fedora:44
+      # image pinned by digest. 3.8.14-1.fc44 is in Fedora 44's updates-testing (its updates has 3.8.13-1.fc44), which is
+      # enabled for the three gnutls packages alone, so every other package comes from fedora and updates. CI only:
+      # nothing of it goes into this repository's images or the bundle (row 4.4g.16).
+      - name: Install GnuTLS 3.8.14 from Fedora 44 into the pinned Fedora image
+        run: |
+          docker build -t gnutls-keylog:3.8.14-1.fc44 - <<'EOF'
+          FROM fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+          RUN dnf -y --setopt=install_weak_deps=False --enablerepo=updates-testing \
+                --setopt=updates-testing.includepkgs=gnutls,gnutls-utils,gnutls-dane \
+                install gnutls-3.8.14-1.fc44 gnutls-utils-3.8.14-1.fc44 gnutls-dane-3.8.14-1.fc44
+          EOF
+          docker run --rm gnutls-keylog:3.8.14-1.fc44 rpm -q gnutls gnutls-utils gnutls-dane > "$RUNNER_TEMP/gnutls-rpms.txt"
+          cat "$RUNNER_TEMP/gnutls-rpms.txt"
+          printf '%s\n' gnutls-3.8.14-1.fc44.x86_64 gnutls-utils-3.8.14-1.fc44.x86_64 gnutls-dane-3.8.14-1.fc44.x86_64 | diff - "$RUNNER_TEMP/gnutls-rpms.txt"
+
+      # GnuTLS as the TLS 1.3 server: tools/tls/gnutls_keylog_server.sh checks its version, the leancrypto the package
+      # bundles and the names its priority string selects (TLS 1.3, RFC 10024's three hybrids, ML-DSA-65), then runs
+      # gnutls-serv in its echo mode with an ML-DSA-65 certificate the job's OpenSSL 4.1.1 makes for the run (its key
+      # never leaves the runner), its key log written through SSLKEYLOGFILE. gnutls-serv takes every address of its
+      # container, whose port is published on the runner's loopback address only. As with Erlang, the page's TLS code
+      # reaches the handshake traffic secrets GnuTLS logs (opensslKeylog.test.ts) and completes a handshake with it
+      # (serverFlight.test.ts); GnuTLS echoes the line as it came, and has logged all five secrets, the exporter secret
+      # among them, before the client's Finished, each of them the page's.
+      - name: The page's TLS code and GnuTLS 3.8.14 reach the same secrets and complete a handshake with ML-DSA-65
+        working-directory: services/webui-frontend
+        run: |
+          g="$RUNNER_TEMP/gnutls-tls"
+          mkdir -p "$g"
+          printf '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = gnutls-keylog-test\n' > "$g/req.cnf"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$g/key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$g/req.cnf" -new -x509 -key "$g/key.pem" -out "$g/cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
+          "$RUNNER_TEMP/openssl41" genpkey -algorithm ML-DSA-65 -out "$g/other-key.pem"
+          "$RUNNER_TEMP/openssl41" req -config "$g/req.cnf" -new -x509 -key "$g/other-key.pem" -out "$g/other-cert.pem" -days 1
+          docker run -d --name gnutls-tls -p 127.0.0.1:4438:4438 --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE/tools/tls:/tls:ro" -v "$g:/work" \
+            gnutls-keylog:3.8.14-1.fc44 sh /tls/gnutls_keylog_server.sh 4438 /work/keys.txt /work/cert.pem /work/key.pem
+          for i in $(seq 1 60); do docker logs gnutls-tls 2>&1 | grep -q '), listening$' && break; sleep 0.5; done
+          docker logs gnutls-tls > "$g/server.log" 2>&1
+          cat "$g/server.log"
+          grep -qx "GnuTLS 3.8.14 (leancrypto 1.6.0), listening" "$g/server.log"
+          NO_COLOR=1 TLS_PEER=GnuTLS TLS_INTEROP_PORT=4438 TLS_KEYLOG="$g/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$g/keylog-test.txt" 2>&1 || { cat "$g/keylog-test.txt"; exit 1; }
+          cat "$g/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$g/keylog-test.txt" | grep -qE "Tests +3 passed"
+          all="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          NO_COLOR=1 TLS_PEER=GnuTLS TLS_ECHO_PREFIX="" TLS_LOGGED_BEFORE_CLIENT_FINISHED="$all" TLS_LOGGED_AT_END="$all" TLS_INTEROP_PORT=4438 TLS_KEYLOG="$g/keys.txt" TLS_SERVER_CERT="$g/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$g/flight-test.txt" 2>&1 || { cat "$g/flight-test.txt"; exit 1; }
+          cat "$g/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$g/flight-test.txt" | grep -qE "Tests +3 passed"
+
+      # Told a certificate GnuTLS was not given, the handshake check fails all three runs at the comparison of the
+      # certificate, and at nothing else.
+      - name: Told another certificate, the GnuTLS handshake check fails at the certificate and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          g="$RUNNER_TEMP/gnutls-tls"
+          if NO_COLOR=1 TLS_PEER=GnuTLS TLS_ECHO_PREFIX="" TLS_INTEROP_PORT=4438 TLS_KEYLOG="$g/keys.txt" TLS_SERVER_CERT="$g/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$g/flight-other.txt" 2>&1; then
+            cat "$g/flight-other.txt"; echo "the check passed with a certificate GnuTLS was not given"; exit 1
+          fi
+          docker stop gnutls-tls > /dev/null; docker rm gnutls-tls > /dev/null
+          sed -E 's/\x1b\[[0-9;]*m//g' "$g/flight-other.txt" > "$g/flight-other-plain.txt"
+          cat "$g/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$g/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$g/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
           echo "the three runs failed at the certificate (line $line), and nowhere else"
 
       # go-crypto 1.5.2 (ProtonMail/go-crypto, BSD-3-Clause; its post-quantum support is marked experimental), a third

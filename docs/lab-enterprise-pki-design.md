@@ -385,7 +385,7 @@ only). It agrees with the model at 17; at two, both about the private key's hand
 it differs from the standard's text and the difference is pinned: logged out, it answers a
 signature with the old handle with CKR_GENERAL_ERROR (the handle is invalid, section 5.6.10, and
 C_SignInit lists CKR_KEY_HANDLE_INVALID); logged in again, it signs with it, where the standard
-says the handle stays invalid. The hierarchy whose issuing CA signs inside Kryoptic passes every
+says the handle stays invalid. On the second, Kryoptic's maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, so a token that keeps it does not really break the standard, and another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority. The hierarchy whose issuing CA signs inside Kryoptic passes every
 check `/ca` makes (row 4.4h.42).
 
 **ML-KEM in the token.** The model token also makes ML-KEM key pairs and answers C_EncapsulateKey
