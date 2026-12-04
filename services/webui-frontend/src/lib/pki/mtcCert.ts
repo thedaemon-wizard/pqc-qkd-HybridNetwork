@@ -3,7 +3,7 @@
  * Internet-Draft of 2 December 2026, work in progress), with trust anchor IDs from tai.ts and the tree from
  * mtcTree.ts:
  * - the IDs a CA ID reserves: its logs, landmarks and landmark groups (sections 5.1 and 5.2);
- * - the CosignedSubtree a cosigner signs, and its ML-DSA-44 cosignature (section 5.3.1);
+ * - the CosignedSubtree a cosigner signs, and its cosignature, ML-DSA-44, -65 or -87 (sections 5.3.1 and 5.3.3);
  * - a log entry: the TBSCertificateLogEntry, which hashes the subject's key instead of carrying it, inside an
  *   MTCLogEntry (section 5.2.1), its textual encoding under the label section 5.2.2 defines (new in -09), and the
  *   entry hash a relying party rebuilds from a certificate, both as section 7.2 builds it and in its single pass;
@@ -16,10 +16,9 @@
  * row 4.4h.22).
  */
 import { sha256 } from "@noble/hashes/sha2.js";
-import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { keyUsageExt, KU, setByName } from "./build";
+import { keyUsageExt, KU, setByName, type SetName } from "./build";
 import { bitString, boolean, concat, context, decode, expect, integer, octetString, oid, readInteger, readOid, seq, set, TAG, time, toPem, utf8String, type DerNode } from "./der";
-import { verifyMlDsa } from "./mldsaKeys";
+import { verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { HASH_SIZE, isValidSubtree, leafHash } from "./mtcTree";
 import { OID } from "./oids";
 import { ID_RDNA_TRUST_ANCHOR_ID, MAX_TAI_BYTES, PEN_PREFIX, Reader, readRelativeOid, RELATIVE_OID_TAG, taiChild, taiName, taiToDotted } from "./tai";
@@ -32,8 +31,11 @@ export const ID_PE_MTC_CA_SHA256 = "1.3.6.1.5.5.7.1.38";
 export const ID_ALG_UNSIGNED = "1.3.6.1.5.5.7.6.36";
 /** RFC 9925 section 3.2: id-rdna-unsigned, the attribute of its placeholder issuer. */
 export const ID_RDNA_UNSIGNED = "1.3.6.1.5.5.7.25.1";
-/** id-ml-dsa-44, the cosigners' algorithm here (RFC 9881). */
+/** id-ml-dsa-44 (RFC 9881): the cosigners' algorithm unless another is chosen, and the subjects' keys here. */
 export const ID_ML_DSA_44 = "2.16.840.1.101.3.4.3.17";
+/** The cosigners' algorithms this model offers: ML-DSA, pure, with the empty context, each of FIPS 204's three sets. */
+export const COSIGNER_SETS = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const satisfies readonly SetName[];
+export type CosignerSetName = (typeof COSIGNER_SETS)[number];
 
 /** mtcMinSerial and mtcMaxSerial (section 5.5). */
 export const MTC_MIN_SERIAL = 2n ** 48n;
@@ -117,20 +119,37 @@ export function encodeCosignedSubtree(s: SubtreeSignatureInput): Uint8Array {
   );
 }
 
-/** An ML-DSA-44 cosigner: its ID, its keys, and its signature over a CosignedSubtree (pure ML-DSA, empty context). */
-export interface Cosigner {
+/**
+ * What verifying a cosigner's signatures takes: its ID, its public key and its signature algorithm. Section 5.3.3: the
+ * key specifies the algorithm, and a relying party that accepts a cosigner is configured with all of it.
+ */
+export interface CosignerKey {
   id: Uint8Array;
   publicKey: Uint8Array;
+  set: MlDsaSet;
+}
+
+/** An ML-DSA cosigner: its ID, its keys, and its signature over a CosignedSubtree (pure ML-DSA, empty context). */
+export interface Cosigner extends CosignerKey {
   sign(message: Uint8Array): Uint8Array;
 }
 
-export function mlDsa44Cosigner(id: Uint8Array, seed: Uint8Array): Cosigner {
-  const { publicKey, secretKey } = ml_dsa44.keygen(seed);
-  return { id, publicKey, sign: (message) => ml_dsa44.sign(message, secretKey) };
+/**
+ * A cosigner of the ML-DSA set given. Section 5.3.3: to change its key or its algorithm, a cosigner operator deploys a
+ * new cosigner with a new ID, so a cosigner keeps one set for its life.
+ */
+export function mlDsaCosigner(set: MlDsaSet, id: Uint8Array, seed: Uint8Array): Cosigner {
+  const { publicKey, secretKey } = set.impl.keygen(seed);
+  return { id, publicKey, set, sign: (message) => set.impl.sign(message, secretKey) };
 }
 
-export function verifyCosignature(publicKey: Uint8Array, s: SubtreeSignatureInput, signature: Uint8Array): boolean {
-  return verifyMlDsa(setByName("ML-DSA-44"), publicKey, encodeCosignedSubtree(s), signature);
+export function mlDsa44Cosigner(id: Uint8Array, seed: Uint8Array): Cosigner {
+  return mlDsaCosigner(setByName("ML-DSA-44"), id, seed);
+}
+
+/** A cosignature over a CosignedSubtree, verified with the cosigner's key and set; a signature of another set's length fails. */
+export function verifyCosignature(key: Omit<CosignerKey, "id">, s: SubtreeSignatureInput, signature: Uint8Array): boolean {
+  return verifyMlDsa(key.set, key.publicKey, encodeCosignedSubtree(s), signature);
 }
 
 // --- Log entries (section 5.2.1) and the entry hash (section 7.2) ----------------------------------------------------
@@ -368,8 +387,10 @@ export function unsignedPlaceholderName(): Uint8Array {
 
 export interface CaCertificateInput {
   caId: Uint8Array;
-  /** The CA cosigner's ML-DSA-44 public key. */
+  /** The CA cosigner's public key. */
   cosignerPublicKey: Uint8Array;
+  /** The CA cosigner's ML-DSA set: its key's algorithm, and the extension's sigAlg. */
+  cosignerSet: MlDsaSet;
   minSerial: bigint;
   maxSerial: bigint;
   notBefore: Date;
@@ -377,10 +398,10 @@ export interface CaCertificateInput {
   serial?: bigint;
 }
 
-/** The MTCCertificationAuthority extension's value: the cosigner's algorithm and the serial range. */
-export function mtcCaExtensionValue(minSerial: bigint, maxSerial: bigint): Uint8Array {
+/** The MTCCertificationAuthority extension's value: the CA cosigner's signature algorithm (sigAlg) and the serial range. */
+export function mtcCaExtensionValue(sigAlg: MlDsaSet, minSerial: bigint, maxSerial: bigint): Uint8Array {
   for (const s of [minSerial, maxSerial]) if (s < MTC_MIN_SERIAL || s > MTC_MAX_SERIAL) throw new RangeError(`a serial bound is 2^48 to 2^64 - 1, not ${s}`);
-  return seq(seq(oid(ID_ML_DSA_44)), integer(minSerial), integer(maxSerial));
+  return seq(seq(oid(sigAlg.oid)), integer(minSerial), integer(maxSerial));
 }
 
 /**
@@ -391,8 +412,9 @@ export function mtcCaExtensionValue(minSerial: bigint, maxSerial: bigint): Uint8
 export function mtcCaCertificate(c: CaCertificateInput): Uint8Array {
   if (c.caId.length > MAX_TAI_BYTES) throw new RangeError("a CA ID is a trust anchor ID");
   const unsigned = seq(oid(ID_ALG_UNSIGNED));
+  if (c.cosignerPublicKey.length !== c.cosignerSet.pkBytes) throw new RangeError(`an ${c.cosignerSet.name} public key is ${c.cosignerSet.pkBytes} bytes`);
   const extensions = [
-    seq(oid(ID_PE_MTC_CA_SHA256), boolean(true), octetString(mtcCaExtensionValue(c.minSerial, c.maxSerial))),
+    seq(oid(ID_PE_MTC_CA_SHA256), boolean(true), octetString(mtcCaExtensionValue(c.cosignerSet, c.minSerial, c.maxSerial))),
     keyUsageExt([KU.keyCertSign]),
     seq(oid(OID.basicConstraints), boolean(true), octetString(seq(boolean(true)))),
     seq(oid(OID.subjectKeyIdentifier), octetString(octetString(c.caId))),
@@ -404,13 +426,17 @@ export function mtcCaCertificate(c: CaCertificateInput): Uint8Array {
     unsignedPlaceholderName(),
     seq(time(c.notBefore), time(c.notAfter)),
     taiName(c.caId),
-    seq(seq(oid(ID_ML_DSA_44)), bitString(c.cosignerPublicKey)),
+    seq(seq(oid(c.cosignerSet.oid)), bitString(c.cosignerPublicKey)),
     context(3, seq(...extensions)),
   );
   return seq(tbs, unsigned, bitString(new Uint8Array(0)));
 }
 
-/** What a relying party takes from a CA certificate (section 7.1): the CA ID, the cosigner's key and the serial range. */
+/**
+ * What a relying party takes from a CA certificate (section 7.1): the CA ID, the cosigner's key and the serial range,
+ * and the cosigner's algorithm: section 7.1 determines the CA cosigner from the subject public key and the Merkle Tree CA
+ * extension, whose sigAlg names it (section 5.5). The OID is the extension's.
+ */
 export interface MtcCa {
   caId: Uint8Array;
   cosignerPublicKey: Uint8Array;
@@ -441,7 +467,7 @@ export function readMtcCaCertificate(der: Uint8Array): MtcCa {
   return {
     caId,
     cosignerPublicKey: spki.children[1].value.subarray(1),
-    cosignerAlgorithm: readOid(spki.children[0].children[0]),
+    cosignerAlgorithm: readOid(expect(value[0], TAG.SEQUENCE, "sigAlg").children[0]),
     minSerial: readInteger(value[1]),
     maxSerial: readInteger(value[2]),
   };

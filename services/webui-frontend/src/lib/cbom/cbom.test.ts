@@ -582,6 +582,22 @@ describe("the CBOM of what /ca made", () => {
     expect(caCbom(c.h, { token }, AT, seeded("serial")).metadata.component.description).toContain("Not in it: the Merkle tree certificate section");
   });
 
+  it.each(["ML-DSA-65", "ML-DSA-87"] as const)("follows the Merkle tree certificate section's cosigners when they sign with %s (row 4.4h.55)", (set) => {
+    const seen: Uint8Array[] = [];
+    const world = newWorld("caAndOne", seeded(`mtc ${set}`, seen), set);
+    const v = view(world, "day");
+    expect([!!v.sent, v.verification?.ok]).toEqual([true, true]);
+    const c = cases[0];
+    const bom = caCbom(c.h, { mtc: { caCertificate: world.caCertificate, certificate: v.sent! } }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
+    const byRef = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!;
+    const on = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!.dependsOn ?? [];
+    expect(on("algorithm/id-alg-mtcProof")).toEqual(["algorithm/SHA-256", `algorithm/${set}`]);
+    expect(byRef("algorithm/id-alg-mtcProof").description).toContain(`each ${set}`);
+    expect(byRef("public-key/mtc-ca").name).toContain(set);
+  });
+
   it("is refused for a broken hierarchy", async () => {
     const h = await makeHierarchy(["ML-DSA-65", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], AT, seeded("ca broken"), "intermediate-not-ca");
     expect(() => caCbom(h)).toThrow("the hierarchy was broken");

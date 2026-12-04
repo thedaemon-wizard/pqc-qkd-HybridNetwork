@@ -17,7 +17,9 @@
  * state is older than its maximum age the CA ID alone (draft-ietf-plants-merkle-tree-certs section 8.2.1, as
  * mtcSelect.ts's idsToRequest does), and the server sends the standalone certificate it keeps as the fallback: the
  * handshake still completes, with the larger certificate. So for landmarks neither behaviour gives a wrong verdict or a
- * refusal; the cost of staleness is the share of handshakes that need the standalone certificate.
+ * refusal; the cost of staleness is the share of handshakes that need the standalone certificate, which carries the
+ * cosignatures a landmark-relative one does not: their size follows the cosigners' ML-DSA set the section above uses
+ * (standaloneCost).
  *
  * The population: each relying party fetches the trust state every `period` seconds, at its own phase, drawn
  * uniformly; a share of them is offline for a while around the change and comes back at a time drawn uniformly within
@@ -25,6 +27,8 @@
  * the relying party is online and the channel is up. The draws come from a seeded generator, so the same choices give
  * the same numbers. No clock is read and nothing is fetched.
  */
+
+import { setByName, type SetName } from "./build";
 
 export const HOUR = 3600;
 export const DAY = 24 * HOUR;
@@ -123,6 +127,16 @@ export interface FreshnessResult {
   staleAfterWeek: number;
   staleAtHorizon: number;
   series: FreshnessPoint[];
+}
+
+/**
+ * What a standalone certificate carries that a landmark-relative one does not: `count` cosignatures of the cosigners'
+ * ML-DSA set, each of FIPS 204's signature size for that set. In words, for the panel.
+ */
+export function standaloneCost(cosigners: SetName, count: number): { each: number; all: number; words: string } {
+  const each = setByName(cosigners).sigBytes;
+  const all = each * count;
+  return { each, all, words: `${count} ${cosigners} cosignatures of ${each.toLocaleString("en")} bytes each, ${all.toLocaleString("en")} bytes in all` };
 }
 
 /** A small seeded generator (mulberry32), so that the same choices always draw the same population. */

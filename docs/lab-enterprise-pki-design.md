@@ -137,7 +137,7 @@ Following draft-ietf-plants-merkle-tree-certs-09, labelled with its version (it 
 
 - The CA appends entries to an issuance log (`MTCLogEntry`, carrying a TBSCertificateLogEntry with
   the hash of the subject's public key), hashes the log as a Merkle tree (SHA-256), and
-  signs checkpoints; cosigners sign subtrees (`CosignedSubtree`), here with ML-DSA-44.
+  signs checkpoints; cosigners sign subtrees (`CosignedSubtree`), here with ML-DSA-44, -65 or -87.
 - A certificate is X.509 with the signature algorithm `id-alg-mtcProof`, whose signature
   value is an `MTCProof`: an inclusion proof, and for a standalone certificate the
   cosignatures, while a landmark-relative certificate carries only the proof to a landmark
@@ -184,6 +184,32 @@ certificate the server picks and the relying party's twelve steps for it. The si
 plan called for are there as each certificate's size beside the other; the comparison with a
 signed chain is left to `/pki`, which shows those.
 
+Four choices complete the section (rows 4.4h.55 to 4.4h.58):
+
+- The cosigners' algorithm is the reader's: ML-DSA-44 (the default), -65 or -87, for the CA
+  cosigner and both witnesses. The CA certificate names it in its key and in the Merkle Tree CA
+  extension's sigAlg, the relying party holds each cosigner with its set (section 5.3.3), and
+  the size table, the CBOM's id-alg-mtcProof and the freshness model's cost of a standalone
+  certificate follow. Changing it begins again with a new CA: section 5.3.3 makes a cosigner
+  that changes its algorithm a new cosigner. CI's second opinions stay on ML-DSA-44.
+- The point at which the relying party's landmark state is too old is a variable of the page,
+  as the draft gives no measure: by default, once no landmark it trusts is active, or a week
+  after its last update.
+- Recovery as draft-ietf-tls-trust-anchor-ids-08 section 5.6 writes it: the server lists the
+  trust anchor IDs it has in EncryptedExtensions when the ClientHello carries trust_anchors,
+  and after a connection error or an untrusted certificate the relying party asks, once, for
+  the first of them it trusts, not one whose path it rejected for another reason. To show it,
+  the relying party can ask for the CA's newest landmark group without having taken it, or for
+  an empty list, and the server can end the handshake when nothing matches.
+- A renewal's overlap, section 10.4: the site renews for the same key, the server keeps the old
+  certificate beside the new one until the old expires, and chooses landmark-relative before
+  standalone (section 8.2) and, of one kind, the newer, so that relying parties move to the new
+  certificate as they take its landmark.
+
+The drafts' revisions are named once (row 7.28), and their expiry with them: from
+5 June 2027, the day both expire, a test fails until newer revisions are looked for and taken
+up (row 7.29).
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |
@@ -198,7 +224,7 @@ signed chain is left to `/pki`, which shows those.
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
-| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
 
 What each tool cannot do is part of the record:
 

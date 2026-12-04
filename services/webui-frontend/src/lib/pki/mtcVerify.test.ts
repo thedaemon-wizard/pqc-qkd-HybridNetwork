@@ -31,11 +31,11 @@ const seed = (n: number) => new Uint8Array(32).fill(n);
 const caId = taiFromDotted("32473.1");
 const ca = mlDsa44Cosigner(caId, seed(1));
 const witnesses = [mlDsa44Cosigner(taiFromDotted("32473.900.1"), seed(2)), mlDsa44Cosigner(taiFromDotted("32473.900.2"), seed(3))];
-const caCert = mtcCaCertificate({ caId, cosignerPublicKey: ca.publicKey, minSerial: MTC_MIN_SERIAL, maxSerial: MTC_MAX_SERIAL,
+const caCert = mtcCaCertificate({ caId, cosignerPublicKey: ca.publicKey, cosignerSet: ca.set, minSerial: MTC_MIN_SERIAL, maxSerial: MTC_MAX_SERIAL,
   notBefore: new Date("2026-12-01T00:00:00Z"), notAfter: new Date("2027-12-01T00:00:00Z") });
 // The CA, and one of the two witnesses.
 const policy: CosignerPolicy = { atLeast: 2, of: [{ cosigner: caId }, { atLeast: 1, of: witnesses.map((w) => ({ cosigner: w.id })) }] };
-const rp = (): RelyingParty => relyingPartyFromCa(readMtcCaCertificate(caCert), { cosigners: witnesses.map((w) => [w.id, w.publicKey]), policy });
+const rp = (): RelyingParty => relyingPartyFromCa(readMtcCaCertificate(caCert), { cosigners: witnesses, policy });
 
 const fieldsFor = (i: number): EntryFields => ({
   version: context(0, integer(2)),

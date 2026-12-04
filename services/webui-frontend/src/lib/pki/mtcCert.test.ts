@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_dsa44, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
-import { keyUsageExt, KU, name } from "./build";
+import { keyUsageExt, KU, name, setByName } from "./build";
 import { OID } from "./oids";
 import { bitString, context, decode, hex, integer, oid, pemBlocks, readOid, seq, time } from "./der";
 import {
@@ -28,6 +28,7 @@ import {
   landmarkId,
   logId,
   mlDsa44Cosigner,
+  mlDsaCosigner,
   TBS_LOG_ENTRY_PEM_LABEL,
   tbsLogEntryDer,
   tbsLogEntryPem,
@@ -91,7 +92,7 @@ describe("IDs, draft-09 sections 5.1, 5.2, 5.3.1 and 8.2", () => {
   });
 });
 
-describe("CosignedSubtree and its ML-DSA-44 cosignature, section 5.3.1", () => {
+describe("CosignedSubtree and its ML-DSA cosignature, sections 5.3.1 and 5.3.3", () => {
   const tree = new MerkleTree(Array.from({ length: 13 }, (_, i) => ascii(`entry ${i}`)));
   const input = { cosignerId: caId, logId: logId(caId, 1), start: 8, end: 13, subtreeHash: tree.hash(8, 13) };
 
@@ -124,9 +125,18 @@ describe("CosignedSubtree and its ML-DSA-44 cosignature, section 5.3.1", () => {
     const cosigner = mlDsa44Cosigner(caId, seed(1));
     const signature = cosigner.sign(encodeCosignedSubtree(input));
     expect(signature.length).toBe(2420);
-    expect(verifyCosignature(cosigner.publicKey, input, signature)).toBe(true);
-    expect(verifyCosignature(cosigner.publicKey, { ...input, subtreeHash: tree.hash(0, 8) }, signature)).toBe(false);
-    expect(verifyCosignature(cosigner.publicKey, { ...input, logId: logId(caId, 2) }, signature)).toBe(false);
+    expect(verifyCosignature(cosigner, input, signature)).toBe(true);
+    expect(verifyCosignature(cosigner, { ...input, subtreeHash: tree.hash(0, 8) }, signature)).toBe(false);
+    expect(verifyCosignature(cosigner, { ...input, logId: logId(caId, 2) }, signature)).toBe(false);
+  });
+
+  it.each([["ML-DSA-65", 3309], ["ML-DSA-87", 4627]] as const)("an %s cosignature is %i bytes (FIPS 204), verifies with its set and not with another's", (set, bytes) => {
+    const cosigner = mlDsaCosigner(setByName(set), caId, seed(1));
+    const signature = cosigner.sign(encodeCosignedSubtree(input));
+    expect([cosigner.publicKey.length, signature.length]).toEqual([setByName(set).pkBytes, bytes]);
+    expect(verifyCosignature(cosigner, input, signature)).toBe(true);
+    expect(verifyCosignature({ ...cosigner, set: setByName("ML-DSA-44") }, input, signature)).toBe(false);
+    expect(verifyCosignature(cosigner, { ...input, subtreeHash: tree.hash(0, 8) }, signature)).toBe(false);
   });
 });
 
@@ -236,7 +246,7 @@ describe("serial numbers and the certificate, section 6.2", () => {
 
 describe("the CA certificate, section 5.5 and RFC 9925", () => {
   const cosigner = mlDsa44Cosigner(caId, seed(1));
-  const input = { caId, cosignerPublicKey: cosigner.publicKey, minSerial: MTC_MIN_SERIAL, maxSerial: MTC_MAX_SERIAL, notBefore: new Date("2026-12-01T00:00:00Z"), notAfter: new Date("2027-12-01T00:00:00Z") };
+  const input = { caId, cosignerPublicKey: cosigner.publicKey, cosignerSet: cosigner.set, minSerial: MTC_MIN_SERIAL, maxSerial: MTC_MAX_SERIAL, notBefore: new Date("2026-12-01T00:00:00Z"), notAfter: new Date("2027-12-01T00:00:00Z") };
 
   it("is unsigned as RFC 9925 says: id-alg-unsigned inside and out, a BIT STRING of length zero, the placeholder issuer", () => {
     const der = mtcCaCertificate(input);
@@ -281,5 +291,19 @@ describe("the CA certificate, section 5.5 and RFC 9925", () => {
     // The subject's RELATIVE-OID must be a trust anchor ID (section 7.1): a component with a redundant leading byte is not.
     expect(() => readMtcCaCertificate(mtcCaCertificate({ ...input, caId: Uint8Array.of(0x80, 0x01) }))).toThrow(/not minimally encoded/);
     expect(() => mtcCaCertificate({ ...input, caId: new Uint8Array(33).fill(1) })).toThrow(/trust anchor ID/);
+  });
+
+  it.each(["ML-DSA-65", "ML-DSA-87"] as const)("with an %s cosigner, names that set in its key and in the extension's sigAlg, and reads back with it", (setName) => {
+    const set = setByName(setName);
+    const other = mlDsaCosigner(set, caId, seed(2));
+    const der = mtcCaCertificate({ ...input, cosignerPublicKey: other.publicKey, cosignerSet: set });
+    const cert = readCertificate(der);
+    expect(cert.spkiOid).toBe(set.oid);
+    const ext = cert.extensions.find((e) => e.oid === ID_PE_MTC_CA_SHA256)!;
+    expect(readOid(decode(ext.value).children[0].children[0])).toBe(set.oid);
+    const ca = readMtcCaCertificate(der);
+    expect([ca.cosignerAlgorithm, hex(ca.cosignerPublicKey)]).toEqual([set.oid, hex(other.publicKey)]);
+    // A key of another set's length is refused rather than written under this set's name.
+    expect(() => mtcCaCertificate({ ...input, cosignerSet: set })).toThrow(new RegExp(`${setName} public key is ${set.pkBytes} bytes`));
   });
 });

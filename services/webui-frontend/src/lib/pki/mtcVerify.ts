@@ -9,9 +9,11 @@
  * it, as RFC 5280 section 6.1.3 does.
  *
  * Trusted subtrees are accepted as section 7.4 asks: each must be consistent with a reference checkpoint that the
- * cosigners the policy requires have signed. Cosigners here sign with ML-DSA-44, pure, with an empty context.
+ * cosigners the policy requires have signed. Cosigners here sign with ML-DSA (44, 65 or 87), pure, with an empty
+ * context; the relying party knows each one's set, the CA cosigner's from its CA certificate (section 7.1).
  */
 import { decode, readOid } from "./der";
+import { mlDsaSet } from "./mldsaKeys";
 import {
   decodeMtcProof,
   entryHashSinglePass,
@@ -20,6 +22,7 @@ import {
   readTbsCertificate,
   splitSerial,
   verifyCosignature,
+  type CosignerKey,
   type MtcCa,
   type MtcProof,
 } from "./mtcCert";
@@ -41,17 +44,21 @@ export interface TrustedSubtree {
 /** Section 7.1's configuration. */
 export interface RelyingParty {
   caId: Uint8Array;
-  /** Cosigner ID (hex) to ML-DSA-44 public key. */
-  cosigners: Map<string, Uint8Array>;
+  /** Cosigner ID (hex) to its public key and ML-DSA set (section 5.3.3). */
+  cosigners: Map<string, CosignerKey>;
   policy: CosignerPolicy;
   trustedSubtrees: TrustedSubtree[];
   /** Half-open ranges [from, to) of revoked serial numbers. */
   revoked: [bigint, bigint][];
 }
 
-/** Section 7.1: the configuration a CA certificate gives, with the CA's cosigner required and no trusted subtree yet. */
-export function relyingPartyFromCa(ca: MtcCa, more: { cosigners?: [Uint8Array, Uint8Array][]; policy?: CosignerPolicy } = {}): RelyingParty {
-  const cosigners = new Map<string, Uint8Array>([[hexOf(ca.caId), ca.cosignerPublicKey], ...(more.cosigners ?? []).map(([id, key]) => [hexOf(id), key] as [string, Uint8Array])]);
+/**
+ * Section 7.1: the configuration a CA certificate gives, with the CA's cosigner required and no trusted subtree yet.
+ * The CA cosigner's set is the one its certificate's Merkle Tree CA extension names; other cosigners come with theirs.
+ */
+export function relyingPartyFromCa(ca: MtcCa, more: { cosigners?: readonly CosignerKey[]; policy?: CosignerPolicy } = {}): RelyingParty {
+  const own: CosignerKey = { id: ca.caId, publicKey: ca.cosignerPublicKey, set: mlDsaSet(ca.cosignerAlgorithm) };
+  const cosigners = new Map<string, CosignerKey>([own, ...(more.cosigners ?? [])].map((c) => [hexOf(c.id), { id: c.id, publicKey: c.publicKey, set: c.set }]));
   return {
     caId: ca.caId,
     cosigners,
@@ -92,6 +99,8 @@ export interface Verification {
   steps: Step[];
   /** How the subtree was accepted, when it was. */
   by?: "trusted subtree" | "cosignatures";
+  /** The trusted subtree that accepted it, when one did. */
+  trusted?: TrustedSubtree;
   /** The cosigners whose signatures verified (dotted is up to the caller), as hex IDs. */
   signedBy?: string[];
 }
@@ -156,7 +165,7 @@ export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty):
   if (trusted) {
     if (!sameHash(trusted.hash, evaluated.hash)) return fail(STEPS.trusted, "the trusted subtree has another hash");
     pass(STEPS.trusted, `trusted subtree [${trusted.start}, ${trusted.end}) of log ${trusted.logNumber}`);
-    return { ok: true, steps, by: "trusted subtree" };
+    return { ok: true, steps, by: "trusted subtree", trusted };
   }
   pass(STEPS.trusted, "no trusted subtree is this one");
 
@@ -165,7 +174,8 @@ export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty):
     const key = rp.cosigners.get(hexOf(s.cosignerId));
     if (!key) continue; // unrecognized cosigners MUST be ignored
     const input = { cosignerId: s.cosignerId, logId: log, start: proof.start, end: proof.end, subtreeHash: evaluated.hash };
-    if (s.signature.length === 2420 && verifyCosignature(key, input, s.signature)) signed.add(hexOf(s.cosignerId));
+    // verifyMlDsa refuses a signature whose length is not the cosigner's set's (FIPS 204 Table 2).
+    if (verifyCosignature(key, input, s.signature)) signed.add(hexOf(s.cosignerId));
   }
   if (!policySatisfied(rp.policy, signed)) return fail(STEPS.cosigned, `${signed.size} recognized cosignatures verify, which the policy does not accept`);
   pass(STEPS.cosigned, `${signed.size} cosignatures verify and satisfy the policy`);

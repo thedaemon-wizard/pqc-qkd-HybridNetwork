@@ -81,8 +81,8 @@ describe("what it shows", () => {
     const m = markup();
     expect(m.match(/<select aria-label="(?:Root|Intermediate CA|Issuing CA|End-entity) algorithm"/g)).toHaveLength(4);
     // Each of the four offers all 21: ML-DSA alone and the 18 composites, first and last of each group. ML-DSA alone is
-    // offered once more, as an ACME account key.
-    for (const [v, n] of [["ML-DSA-44", 5], ["ML-DSA-87", 5], ["id-MLDSA44-RSA2048-PSS-SHA256", 4], ["id-MLDSA87-ECDSA-P521-SHA512", 4]] as const) {
+    // offered twice more, as an ACME account key and as the Merkle Tree CA's cosigners' set.
+    for (const [v, n] of [["ML-DSA-44", 6], ["ML-DSA-87", 6], ["id-MLDSA44-RSA2048-PSS-SHA256", 4], ["id-MLDSA87-ECDSA-P521-SHA512", 4]] as const) {
       expect(m.match(new RegExp(`<option value="${v}"`, "g")), v).toHaveLength(n);
     }
     expect(PAGE).toMatch(/console\.error\(`CA Lab: a hierarchy it has just made fails its own checks/);
@@ -202,20 +202,45 @@ describe("the Merkle Tree Certificates section", () => {
     expect(text).toContain("None yet: the CA allocates one when the clock moves.");
   });
 
-  it("offers the policies, the staleness limits, the clock, the update, a new CA, each way of breaking it and a way back", () => {
+  it("offers the cosigners' set, the policies, the staleness limits, the request, the server's answer to no match, the clock, the update, a renewal, a new CA, each way of breaking it and a way back", () => {
     const html = markup();
-    expect(html.match(/<select aria-label="Cosigner policy"/g)).toHaveLength(1);
-    expect(html.match(/<select aria-label="Landmark state too old after"/g)).toHaveLength(1);
-    for (const v of ["ca", "caAndOne", "caAndBoth", "hour", "day", "week"]) expect(html).toContain(`<option value="${v}"`);
+    for (const label of ["Cosigner algorithm", "Cosigner policy", "Landmark state too old when", "The relying party asks for",
+      "When nothing matches, the server"]) expect(html.match(new RegExp(`<select aria-label="${label}"`, "g")), label).toHaveLength(1);
+    for (const v of ["ca", "caAndOne", "caAndBoth", "landmarkOrWeek", "hour", "day", "week", "state", "newest", "empty", "fallback", "fail"]) {
+      expect(html).toContain(`<option value="${v}"`);
+    }
+    // The cosigners sign with ML-DSA-44 until the reader chooses -65 or -87 (row 4.4h.55), and the state is too old,
+    // by default, once no landmark it trusts is active or a week after its last update (row 4.4h.56).
+    expect(html).toMatch(/<select aria-label="Cosigner algorithm"[^>]*>(?:(?!<\/select>)[\s\S])*<option value="ML-DSA-44" selected=""/);
+    expect(html).toMatch(/<select aria-label="Landmark state too old when"[^>]*>(?:(?!<\/select>)[\s\S])*<option value="landmarkOrWeek" selected=""/);
     const text = shown();
+    expect(text).toContain("three ML-DSA-44 signatures here, 2,420 bytes each");
     for (const l of ["Move the clock an hour", "Move the clock a day", "Move the clock a week", "Update the relying party's landmarks",
-      "Begin again with a new CA", "Put the certificate back"]) expect(text).toContain(l);
+      "Renew the site's certificate", "Begin again with a new CA", "Put the certificate back"]) expect(text).toContain(l);
     for (const m of read("../lib/pki/mtcScenario.ts").matchAll(/\{ id: "([a-z]+)", label: "([^"]+)"/g)) expect(text).toContain(m[2]);
+  });
+
+  it("shows the site's certificates, the server's list of trust anchors and the recovery step, with nothing to recover on its first render", () => {
+    const text = shown();
+    expect(text).toContain("The site's certificates (section 10.4)");
+    expect(text).toContain("Recovery (draft-ietf-tls-trust-anchor-ids-08 section 5.6)");
+    expect(text).toContain("trust_anchors: 32473.1, in the server's order");
+    expect(text).toContain("It needs no recovery: the first connection succeeded.");
+    expect(MTC).toMatch(/<ScrollRegion aria-label="The site's certificates">/);
+    expect(MTC).toMatch(/<ScrollRegion aria-label="Recovery">/);
+  });
+
+  it("passes the cosigners' set to the freshness model, which counts the standalone certificate's bytes in it", () => {
+    expect(PAGE).toMatch(/<MtcSection [^>]*onCosigners=\{setMtcCosigners\}/);
+    expect(PAGE).toMatch(/<TrustFreshnessPanel narrow=\{narrow\} cosigners=\{mtcCosigners\} \/>/);
+    const panel = read("../components/TrustFreshnessPanel.tsx");
+    expect(panel).toMatch(/standaloneCost\(cosigners, COSIGNATURES\)\.words/);
+    expect(panel).not.toMatch(/2,?420|ML_DSA\[/);
   });
 
   it("runs nothing on a timer, and saves certificates, the site's log entry and the landmarks but never a key", () => {
     expect(MTC).not.toMatch(/setInterval|setTimeout|requestAnimationFrame/);
-    expect(MTC).toMatch(/certificateWithProperties\(v\.choice\.chosen!\.properties, v\.sent!\)/);
+    expect(MTC).toMatch(/certificateWithProperties\(v\.last\.choice\.chosen!\.properties, v\.sent!\)/);
     expect(MTC).toMatch(/tbsLogEntryPem\(readTbsCertificate\(decode\(v\.sent!\)\.children\[0\]\.raw\)\.fields\)/);
     expect(shown()).toContain("Save the site's log entry as PEM");
     expect(MTC).toMatch(/toPem\("CERTIFICATE", world\.caCertificate\)/);

@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import Panel from "./Panel";
 import { colors } from "../lib/commonStyles";
 import { MTC_DRAFT } from "../lib/pki/drafts";
-import { ML_DSA } from "../lib/pki/mldsaKeys";
+import { type CosignerSetName } from "../lib/pki/mtcCert";
+import { WITNESS_IDS } from "../lib/pki/mtcScenario";
 import {
   BEHAVIOURS, DAY, DEFAULT_CHOICE, FETCH_PERIODS, FRESH_EVENTS, HORIZON, HOUR, MAX_AGES, OFFLINE_LENGTHS, OFFLINE_SHARES,
-  OUTAGES, RELYING_PARTIES, simulateFreshness, STEP,
+  OUTAGES, RELYING_PARTIES, simulateFreshness, standaloneCost, STEP,
   type FreshnessChoice, type FreshnessPoint,
 } from "../lib/pki/trustFreshness";
 
@@ -13,10 +14,12 @@ import {
  * /ca's relying-party freshness dial, under the Merkle Tree Certificates section: how long a population of relying
  * parties takes to reflect a change at the source, and what that does to verifications under fail-open and
  * fail-closed. A model with the numbers the reader picks (lib/pki/trustFreshness.ts, checklist row 4.4h.54): nothing
- * is measured, nothing runs on a timer and nothing is fetched.
+ * is measured, nothing runs on a timer and nothing is fetched. What a standalone certificate costs is said in the
+ * cosigners' ML-DSA set the section above uses, which the page passes down (checklist row 4.4h.55).
  */
 
-const ML_DSA_44_SIGNATURE = ML_DSA["2.16.840.1.101.3.4.3.17"].sigBytes;
+/** The section's standalone certificate carries a cosignature from the CA cosigner and from each witness. */
+const COSIGNATURES = 1 + WITNESS_IDS.length;
 const text = { fontSize: 12, color: colors.textSec };
 const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 
@@ -80,7 +83,11 @@ function Chart({ series, lines, summary, narrow, note }: { series: FreshnessPoin
   );
 }
 
-export default function TrustFreshnessPanel({ narrow }: { narrow: boolean }) {
+export default function TrustFreshnessPanel({ narrow, cosigners = "ML-DSA-44" }: {
+  narrow: boolean;
+  /** The ML-DSA set the Merkle Tree Certificates section's cosigners sign with. */
+  cosigners?: CosignerSetName;
+}) {
   const [choice, setChoice] = useState<FreshnessChoice>(DEFAULT_CHOICE);
   const result = useMemo(() => simulateFreshness(choice), [choice]);
   const set = <K extends keyof FreshnessChoice>(k: K) => (e: { target: { value: string } }) =>
@@ -119,7 +126,7 @@ export default function TrustFreshnessPanel({ narrow }: { narrow: boolean }) {
       <p style={text}>
         {choice.event === "distrust"
           ? "Until a relying party fetches the change, a certificate from the distrusted CA still verifies there. Fail-closed ends that once the relying party's state is older than its maximum age, and from then until a fetch succeeds it cannot verify anything that depends on that state: the outage becomes unavailability."
-          : `A relying party that has not fetched the new landmark sends the IDs of an older one, or once its state is past its maximum age the CA ID alone (${MTC_DRAFT} section 8.2.1, as the model above does), and the server sends the standalone certificate it keeps as the fallback. That certificate carries the cosigners' ML-DSA-44 signatures (${ML_DSA_44_SIGNATURE.toLocaleString("en")} bytes each), which a landmark-relative one does not. The handshake still completes, so here neither behaviour gives a wrong verdict or a refusal: staleness costs bytes.`}
+          : `A relying party that has not fetched the new landmark sends the IDs of an older one, or once its state is past its maximum age the CA ID alone (${MTC_DRAFT} section 8.2.1, as the model above does), and the server sends the standalone certificate it keeps as the fallback. With the cosigners chosen above, that certificate carries ${standaloneCost(cosigners, COSIGNATURES).words}, which a landmark-relative one does not. The handshake still completes, so here neither behaviour gives a wrong verdict or a refusal: staleness costs bytes.`}
       </p>
       <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, marginTop: 4 }}>
         <tbody>

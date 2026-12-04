@@ -48,10 +48,10 @@ import type { AcmeRun } from "../pki/acme";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import { MANDATORY_WRAP } from "../pki/cms";
 import { MTC_DRAFT } from "../pki/drafts";
-import { ID_ALG_MTC_PROOF } from "../pki/mtcCert";
+import { ID_ALG_MTC_PROOF, readMtcCaCertificate } from "../pki/mtcCert";
 import type { Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
-import { ML_DSA } from "../pki/mldsaKeys";
+import { ML_DSA, mlDsaSet } from "../pki/mldsaKeys";
 import type { MlKemSetName } from "../pki/mlkemKeys";
 import { CMS_OID } from "../pki/oids";
 import type { PgpRun } from "../pgp/lab";
@@ -301,12 +301,13 @@ const CERT_HASH_ALG: Record<string, Alg> = { "SHA-256": SHA2["SHA-256"], "SHA-38
 /**
  * id-alg-mtcProof (MTC_DRAFT section 6.2, lib/pki/drafts.ts): a Merkle Tree certificate's "signature" is an
  * inclusion proof in its CA's tree (SHA-256, as RFC 9162 hashes one) with the cosignatures of the subtree the relying
- * party asks for, ML-DSA-44 here. The registry has no family for it: a combiner, as RFC 10073's composites are.
+ * party asks for, in the cosigners' ML-DSA set, which the section lets the reader choose and the CA certificate names
+ * (section 5.5). The registry has no family for it: a combiner, as RFC 10073's composites are.
  */
-const MTC_PROOF: Alg = { name: "id-alg-mtcProof", primitive: "combiner", oid: ID_ALG_MTC_PROOF,
+const mtcProof = (cosigners: MlDsaSet): Alg => ({ name: "id-alg-mtcProof", primitive: "combiner", oid: ID_ALG_MTC_PROOF,
   description: `${MTC_DRAFT}: an inclusion proof in the CA's Merkle tree (SHA-256) and the `
-    + "cosignatures of a subtree containing it, each ML-DSA-44; the page's model of a Merkle Tree CA makes and checks it",
-  parts: [{ alg: SHA2["SHA-256"], fns: () => ["digest"] }, { alg: mlDsa(ML_DSA["2.16.840.1.101.3.4.3.17"]), fns: same }], by: ["page"] };
+    + `cosignatures of a subtree containing it, each ${cosigners.name}; the page's model of a Merkle Tree CA makes and checks it`,
+  parts: [{ alg: SHA2["SHA-256"], fns: () => ["digest"] }, { alg: mlDsa(cosigners), fns: same }], by: ["page"] });
 
 /** The IANA names (TLS SignatureScheme registry, draft-ietf-tls-mldsa) of the ML-DSA schemes. */
 const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-DSA-65": "mldsa65", "ML-DSA-87": "mldsa87" };
@@ -645,7 +646,8 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     const caCert = readCertificate(mtc.caCertificate);
     const site = readCertificate(mtc.certificate);
     const cosigner = inv.algorithm(mlDsa(ML_DSA[caCert.spkiOid]), ["keygen", "sign", "verify"]);
-    const proof = inv.algorithm(MTC_PROOF, ["sign", "verify"]);
+    // The cosignatures' set, as the Merkle Tree CA extension's sigAlg names it (section 5.5).
+    const proof = inv.algorithm(mtcProof(mlDsaSet(readMtcCaCertificate(mtc.caCertificate).cosignerAlgorithm)), ["sign", "verify"]);
     const caKey = inv.publicKey("mtc-ca", caCert, cosigner, ML_DSA[caCert.spkiOid].name, "Merkle Tree CA's cosigner");
     const caRef = inv.certificate("mtc-ca", caCert, undefined, caKey);
     const siteAlg = inv.algorithm(mlDsa(ML_DSA[site.spkiOid]), ["keygen"]);

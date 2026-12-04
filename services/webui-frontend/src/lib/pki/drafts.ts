@@ -7,3 +7,9 @@ export const MTC_DRAFT = "draft-ietf-plants-merkle-tree-certs-09";
 export const TAI_DRAFT = "draft-ietf-tls-trust-anchor-ids-08";
 /** Both revisions were published on this day. */
 export const DRAFTS_DATE = "2 December 2026";
+/**
+ * Both revisions expire on this day: each header reads "Expires: 5 June 2027", 185 days after publication. From this
+ * day tests/test_followed_drafts_have_not_expired.py fails (checklist row 7.29), so that newer revisions, or an RFC, are
+ * looked for and taken up, and this date moved with them.
+ */
+export const DRAFTS_EXPIRE = "2027-06-05";
