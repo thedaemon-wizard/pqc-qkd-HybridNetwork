@@ -172,26 +172,30 @@ there.
   Go 1.27's crypto/tls (`tools/tls/go_keylog_server.go`, row 4.4g.11), Botan 3.14.1
   (`tools/tls/botan_keylog_server.cpp`, row 4.4g.14), Erlang/OTP 29's ssl
   (`tools/tls/erlang_keylog_server.escript`, row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
-  (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16) and, ahead of Botan 3.15.0, the
-  commit of Botan's master that adds ML-DSA to its TLS (the same server, row 4.4g.17, a
-  pre-release check to be moved to the 3.15.0 tag once that is released). The page's
+  (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16), NSS 3.134's selfserv (CI job `nss`,
+  row 4.4g.18) and, ahead of Botan 3.15.0, the commit of Botan's master that adds ML-DSA
+  to its TLS (the same server, row 4.4g.17, a pre-release check to be moved to the 3.15.0
+  tag once that is released). The page's
   code sends a ClientHello to the server and reads its ServerHello. The handshake
   traffic secrets it computes from that ServerHello must be the ones the server writes to
   its key log. A key log gives traffic secrets, not the shared secret, but those secrets
   depend on every byte of it: a part out of order, or of the wrong length, would show.
-  With Erlang, GnuTLS and Botan's master the test goes on past the ServerHello
-  (`serverFlight.test.ts`): it opens the server's protected flight, checks its ML-DSA-65
+  With Erlang, GnuTLS, NSS and Botan's master the test goes on past the ServerHello
+  (`serverFlight.test.ts`): it opens the server's protected flight, checks its ML-DSA
   CertificateVerify and Finished with the page's functions, sends a Finished the server
-  accepts and one line of application data, and opens the server's echo, so both
+  accepts and one line of application data, and opens the server's answer, so both
   application traffic keys are used as the server derived them. The few lines of record
   protection this needs are in the test; the page still leaves the record layer out.
   Erlang's ML-KEM and ML-DSA are the OpenSSL it links; GnuTLS's are leancrypto's, built
-  into Fedora's libgnutls, and its ECDH is Nettle's; Botan links no other cryptography
-  library, its primitives and its TLS being its own. So the handshake is completed twice
-  against post-quantum arithmetic that is not OpenSSL's, once in a pre-release build. The
-  servers also log differently, which the runs pin: GnuTLS and Botan log the exporter
-  secret as well, and have logged all their secrets before the client's Finished; Erlang
-  logs its application traffic secrets only once it has that Finished.
+  into Fedora's libgnutls, and its ECDH is Nettle's; NSS's are libcrux's, in its freebl;
+  Botan links no other cryptography library, its primitives and its TLS being its own. So
+  the handshake is completed three times against post-quantum arithmetic that is not
+  OpenSSL's, once in a pre-release build. The servers also log differently, which the runs
+  pin: GnuTLS, NSS and Botan log the exporter secret as well, and have logged all their
+  secrets before the client's Finished; Erlang logs its application traffic secrets only
+  once it has that Finished. NSS's selfserv serves the TLS demo's chain, so the test also
+  checks a CertificateVerify with mldsa44 and a Certificate message of two certificates,
+  the end entity and the root.
 - Each check on a peer's share is held to Project Wycheproof (`submodules/wycheproof`,
   checklist row 4.4g.10): every case of its P-256 and P-384 files with points in TLS's
   encoding, its X25519 file and its ML-KEM-768 and ML-KEM-1024 encapsulation and
