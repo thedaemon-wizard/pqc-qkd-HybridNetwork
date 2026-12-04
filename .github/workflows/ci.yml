@@ -1223,8 +1223,9 @@ jobs:
 
       # Botan as the TLS 1.3 server: the page's TLS code sends it a ClientHello for each hybrid of RFC 10024 and must reach
       # the handshake traffic secrets Botan writes to its key log. Botan 3.14.1's TLS has no ML-DSA signature scheme
-      # (randombit/botan#4723 is open), so the ClientHello also offers ecdsa_secp256r1_sha256, Botan authenticates with an
-      # ECDSA P-256 certificate it makes for itself, and its flight ends without an error.
+      # (randombit/botan#4723 added one to master on 2026-12-04, for 3.15.0), so the ClientHello also offers
+      # ecdsa_secp256r1_sha256, Botan authenticates with an ECDSA P-256 certificate it makes for itself, and its flight ends
+      # without an error.
       - name: The page's TLS code and Botan reach the same handshake traffic secrets
         working-directory: services/webui-frontend
         run: |
@@ -1235,7 +1236,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=Botan TLS_ALSO_OFFER_ECDSA=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$RUNNER_TEMP/botan-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/botan-keylog-test.txt" 2>&1 || rc=$?
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-keylog-test.txt" "$RUNNER_TEMP/botan-server.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed" \
+            || { echo "the page's checks against Botan 3.14.1 did not all pass (hybrids with ECDSA)"; exit 1; }
           grep -qx "3.14.1, listening" "$RUNNER_TEMP/botan-server.log"
           if grep -q "connection ended" "$RUNNER_TEMP/botan-server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
 
@@ -1254,7 +1256,8 @@ jobs:
           sleep 1
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-mldsa-test.txt" "$RUNNER_TEMP/botan-server-mldsa.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed" \
+            || { echo "the page's checks against Botan 3.14.1 did not all pass (ML-DSA only)"; exit 1; }
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"
 
