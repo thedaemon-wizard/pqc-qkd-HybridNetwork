@@ -1484,6 +1484,101 @@ jobs:
           cat "$RUNNER_TEMP/jose.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +17 passed"
 
+  # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
+  # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
+  # run as `bao server -dev`: in-memory storage, on the runner's loopback address only, with a root token the job makes
+  # for the run and never prints. Its PKI secrets engine makes an ML-DSA hierarchy of /ca's shape and CRLs of its
+  # issuing CA, which /ca's checks read (row 4.4h.65), and its Transit secrets engine and the page's ML-DSA verify each
+  # other's signatures, Transit taking the page's key (row 4.4h.66). OCSP is not tried: OpenBao's changelog says Go's
+  # OCSP cannot be used with an ML-DSA issuer. Nothing of OpenBao is copied into this repository, an image or the bundle.
+  openbao:
+    name: OpenBao 2.7.3 — its PKI and Transit engines and the page's ML-DSA, both ways
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBAO_DEV_ADDR: http://localhost:8200
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Start OpenBao 2.7.3's dev server from its pinned image
+        run: |
+          umask 077
+          python3 -I -c 'import secrets; print(secrets.token_hex(16))' > "$RUNNER_TEMP/openbao-token"
+          echo "::add-mask::$(cat "$RUNNER_TEMP/openbao-token")"
+          BAO_DEV_ROOT_TOKEN_ID="$(cat "$RUNNER_TEMP/openbao-token")" docker run -d --rm --name openbao --network host \
+            -e BAO_DEV_ROOT_TOKEN_ID -e BAO_DEV_LISTEN_ADDRESS=localhost:8200 \
+            ghcr.io/openbao/openbao@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9 server -dev -dev-no-store-token
+          for i in $(seq 1 60); do curl -sf "$OPENBAO_DEV_ADDR/v1/sys/seal-status" > "$RUNNER_TEMP/openbao-status.json" && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/openbao-status.json"; echo
+          python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); assert (s["version"], s["storage_type"], s["sealed"]) == ("2.7.3", "inmem", False), s' "$RUNNER_TEMP/openbao-status.json"
+          docker logs openbao 2>&1 | grep -E "^ +(Version|Version Sha|Go Version|Storage): "
+          docker logs openbao 2>&1 | grep -qx " *Version Sha: 0439ef5812538733afb277b4445a54706edc1db7"
+
+      # tools/enterprise-pki/openbao_hierarchy.py drives the PKI engine over its HTTP API: a root (ML-DSA-87), an
+      # intermediate CA (ML-DSA-65, pathLen 1) and an issuing CA (ML-DSA-65, pathLen 0), each made inside OpenBao, an end
+      # entity (ML-DSA-44) of a role whose key usage is DigitalSignature alone, another of a role left with OpenBao's
+      # default key usage, and the issuing CA's CRL before and after the end entity is revoked. Every check /ca makes of
+      # its own hierarchy, requests and CRLs passes, but RFC 9881 section 5's key usage rule for the second end entity.
+      - name: OpenBao's PKI engine makes an ML-DSA hierarchy of /ca's shape, and /ca's checks read it
+        working-directory: services/webui-frontend
+        run: |
+          OPENBAO_DEV_TOKEN="$(cat "$RUNNER_TEMP/openbao-token")" python3 -I ../../tools/enterprise-pki/openbao_hierarchy.py "$RUNNER_TEMP/openbao"
+          NO_COLOR=1 OPENBAO_DIR="$RUNNER_TEMP/openbao" npx vitest run src/lib/pki/openbaoInterop.test.ts > "$RUNNER_TEMP/openbao-pki.txt" 2>&1 || { cat "$RUNNER_TEMP/openbao-pki.txt"; exit 1; }
+          cat "$RUNNER_TEMP/openbao-pki.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/openbao-pki.txt" | grep -qE "Tests +12 passed"
+
+      # The checks are worth their green only if they can go red: one byte changed in the end entity's signature, and the
+      # CRL listing it put in place of the empty one, must fail exactly the path, the empty CRL and the next CRL.
+      - name: Told a changed signature byte and the CRLs swapped, /ca's checks fail there and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          b="$RUNNER_TEMP/openbao-broken"
+          cp -r "$RUNNER_TEMP/openbao" "$b"
+          python3 -I - "$b/3-end-entity.pem" <<'PY'
+          import base64, sys
+          p = sys.argv[1]
+          lines = open(p).read().splitlines()
+          der = bytearray(base64.b64decode("".join(lines[1:-1])))
+          der[-1] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          open(p, "w").write("\n".join([lines[0], *[b64[i:i + 64] for i in range(0, len(b64), 64)], lines[-1]]) + "\n")
+          PY
+          cp "$b/crl-revoked.pem" "$b/crl-empty.pem"
+          if NO_COLOR=1 OPENBAO_DIR="$b" npx vitest run src/lib/pki/openbaoInterop.test.ts > "$RUNNER_TEMP/openbao-broken.txt" 2>&1; then
+            cat "$RUNNER_TEMP/openbao-broken.txt"; echo "the checks passed a changed signature and swapped CRLs"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/openbao-broken.txt" > "$RUNNER_TEMP/openbao-broken-plain.txt"
+          cat "$RUNNER_TEMP/openbao-broken-plain.txt"
+          grep -qE "Tests +3 failed [|] 9 passed [(]12[)]" "$RUNNER_TEMP/openbao-broken-plain.txt"
+          grep -E "^ FAIL .*openbao-broken > " "$RUNNER_TEMP/openbao-broken-plain.txt" | sed 's/.*openbao-broken > //' > "$RUNNER_TEMP/openbao-fails.txt"
+          printf '%s\n' \
+            "passes every check /ca makes of its own path" \
+            "its CRL with no entry passes every check /ca makes of a CRL" \
+            "its next CRL, listing the end entity, fails only not revoked, as it must, its number increasing on the last" > "$RUNNER_TEMP/openbao-expected.txt"
+          diff "$RUNNER_TEMP/openbao-expected.txt" "$RUNNER_TEMP/openbao-fails.txt" && echo "the three checks failed, and nothing else"
+
+      # The Transit engine and the page's ML-DSA, both ways (src/lib/pki/openbaoTransit.test.ts): Transit's ML-DSA-65
+      # signature under the key it exports, the page's under its public key imported alone, and the page's private key
+      # imported, wrapped as Transit asks, in RFC 9881's seed form; the expandedKey and both forms it refuses, pinned.
+      - name: OpenBao's Transit engine and the page's ML-DSA verify each other's signatures
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 OPENBAO_DEV_TOKEN="$(cat "$RUNNER_TEMP/openbao-token")" npx vitest run src/lib/pki/openbaoTransit.test.ts > "$RUNNER_TEMP/openbao-transit.txt" 2>&1 || { cat "$RUNNER_TEMP/openbao-transit.txt"; exit 1; }
+          cat "$RUNNER_TEMP/openbao-transit.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/openbao-transit.txt" | grep -qE "Tests +4 passed"
+
+      - name: Stop OpenBao
+        if: always()
+        run: docker stop openbao > /dev/null 2>&1 || true
+
   # The DNSSEC lab (/dnssec, VERIFICATION_CHECKLIST rows 4.4j.5 and 4.4j.6): the zones its code makes, for each of its
   # four algorithms (8, 13, 15 and 18, ML-DSA-44), good and broken in each of its seven ways, read by four other
   # implementations, none of which can reach a network: dnspython 2.9.2, in a venv of wheels pinned with their hashes,
