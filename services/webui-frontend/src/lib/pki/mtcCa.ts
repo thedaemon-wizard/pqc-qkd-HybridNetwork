@@ -1,6 +1,7 @@
 /**
  * A Merkle Tree CA as a model, draft-ietf-plants-merkle-tree-certs-09 sections 5.2, 6.3 and 6.4.4 (an Internet-Draft
- * of 2 December 2026, work in progress): one issuance log, a CA cosigner and external cosigners, all ML-DSA-44.
+ * of 2 December 2026, work in progress): one issuance log, a CA cosigner and external cosigners, each ML-DSA of the set
+ * it was made with (44, 65 or 87).
  *
  * It appends log entries, signs checkpoints (with a timestamp, start 0), and issues:
  * - standalone certificates (section 6.3): the entries added since the last checkpoint are covered by two subtrees

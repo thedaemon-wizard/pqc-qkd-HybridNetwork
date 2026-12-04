@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { setByName } from "./build";
 import { decode, fromBase64, hex, pemBlocks } from "./der";
 import { mtcCaExtensionValue, readMtcCaCertificate, ID_PE_MTC_CA_SHA256 } from "./mtcCert";
 import { landmarkRelativeCandidate, standaloneCandidate } from "./mtcSelect";
@@ -30,10 +31,12 @@ describe.skipIf(!DIR)("certificates the PLANTS demo issues, verified by /ca's re
     const config = JSON.parse(readFileSync(join(DIR!, "config.json"), "utf8")) as {
       Cosigners: { CosignerID: string; PrivateKey: string }[];
     };
-    // The test-only seeds are the last 32 bytes of each PKCS#8 (RFC 9881's seed form).
+    // The test-only seeds are the last 32 bytes of each PKCS#8 (RFC 9881's seed form); the configuration names mldsa44.
+    const mlDsa44 = setByName("ML-DSA-44");
     const keys = config.Cosigners.map((c) => ({
       id: taiFromDotted(c.CosignerID),
       publicKey: ml_dsa44.keygen(fromBase64(c.PrivateKey).subarray(-32)).publicKey,
+      set: mlDsa44,
     }));
     const caDer = pemBlocks(readFileSync(join(DIR!, "out", "ca_cert.pem"), "utf8"), "CERTIFICATE")[0];
     const ca = readMtcCaCertificate(caDer);
@@ -42,10 +45,10 @@ describe.skipIf(!DIR)("certificates the PLANTS demo issues, verified by /ca's re
     expect([ca.minSerial, ca.maxSerial]).toEqual([2n ** 48n, 2n ** 49n - 1n]);
     // The demo's Merkle Tree CA extension is the one /ca would write for the same serial range.
     const ext = readCertificate(caDer).extensions.find((e) => e.oid === ID_PE_MTC_CA_SHA256)!;
-    expect(hex(ext.value)).toBe(hex(mtcCaExtensionValue(ca.minSerial, ca.maxSerial)));
+    expect(hex(ext.value)).toBe(hex(mtcCaExtensionValue(mlDsa44, ca.minSerial, ca.maxSerial)));
 
     const policy: CosignerPolicy = { atLeast: 2, of: [{ cosigner: ca.caId }, { atLeast: 1, of: keys.slice(1).map((k) => ({ cosigner: k.id })) }] };
-    const rp = relyingPartyFromCa(ca, { cosigners: keys.slice(1).map((k) => [k.id, k.publicKey]), policy });
+    const rp = relyingPartyFromCa(ca, { cosigners: keys.slice(1), policy });
     for (const m of readFileSync(join(DIR!, "generate.txt"), "utf8").matchAll(/Landmark subtree \[(\d+), (\d+)\) with hash (\S+)/g)) {
       rp.trustedSubtrees.push({ logNumber: 1, start: BigInt(m[1]), end: BigInt(m[2]), hash: fromBase64(m[3]) });
     }

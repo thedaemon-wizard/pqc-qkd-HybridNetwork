@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  DAY, DEFAULT_CHOICE, FETCH_PERIODS, HORIZON, HOUR, MAX_AGES, OUTAGES, simulateFreshness, STEP, WEEK, type FreshnessChoice,
+  DAY, DEFAULT_CHOICE, FETCH_PERIODS, HORIZON, HOUR, MAX_AGES, OUTAGES, simulateFreshness, standaloneCost, STEP, WEEK, type FreshnessChoice,
 } from "./trustFreshness";
 
 const choose = (over: Partial<FreshnessChoice>): FreshnessChoice => ({ ...DEFAULT_CHOICE, offlineShare: "none", outage: "none", ...over });
@@ -92,6 +92,13 @@ describe("a new landmark", () => {
       }
       expect(r.series[0].standalone).toBe(1);
     }
+  });
+
+  it("costs the standalone certificate's cosignatures, sized by the cosigners' set, not ML-DSA-44's alone (row 4.4h.55)", () => {
+    // FIPS 204 Table 2's signature sizes, three cosignatures as the section's CA and two witnesses make.
+    expect([standaloneCost("ML-DSA-44", 3), standaloneCost("ML-DSA-65", 3), standaloneCost("ML-DSA-87", 3)].map((c) => [c.each, c.all]))
+      .toEqual([[2420, 7260], [3309, 9927], [4627, 13881]]);
+    expect(standaloneCost("ML-DSA-87", 3).words).toBe("3 ML-DSA-87 cosignatures of 4,627 bytes each, 13,881 bytes in all");
   });
 });
 
