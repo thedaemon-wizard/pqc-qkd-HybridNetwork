@@ -10,7 +10,9 @@ row 4.4h.41). It is the only first-party code that speaks PKCS#11, with that mod
 Standard library only: ctypes calls the module's C functions through the version 3.2 function list C_GetInterface
 gives, in the order of `struct CK_FUNCTION_LIST_3_2` read from the PKCS#11 3.2 header passed with --header (the
 module's own, in the public domain), so no table of offsets is copied here. The token is a fresh one in a temporary
-directory, made with C_InitToken; nothing outlives the run.
+directory, made with C_InitToken; nothing outlives the run, unless --dir names a new or empty directory to keep the
+token in, for a second consumer of the same token once this one has finished: OpenSSL 4.1.1 through pkcs11-provider in
+the CI job enterprise-pki (`src/lib/pki/pkcs11Provider.test.ts`, checklist rows 4.4h.62 to 4.4h.64).
 
 One JSON request per line on stdin, one JSON answer per line on stdout. Every answer has "rv", the PKCS#11 return
 value by name; requests:
@@ -335,23 +337,33 @@ class Token:
         return {"rv": "unknown op", "op": op}
 
 
+def serve(token: Token) -> int:
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            out = token.answer(json.loads(line))
+        except Exception as e:  # noqa: BLE001 -- the answer names the failure; the caller decides
+            out = {"rv": "error", "error": str(e)}
+        sys.stdout.write(json.dumps(out) + "\n")
+        sys.stdout.flush()
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--module", required=True, help="the PKCS#11 module, e.g. libkryoptic_pkcs11.so")
     ap.add_argument("--header", required=True, help="the PKCS#11 3.2 pkcs11.h the module was built with")
+    ap.add_argument("--dir", help="a new or empty directory to make the token in and keep it in after the run (its "
+                                  "kryoptic.conf names it to Kryoptic); by default a temporary one, removed at the end")
     args = ap.parse_args()
+    if args.dir:
+        os.makedirs(args.dir, exist_ok=True)
+        if os.listdir(args.dir):
+            raise SystemExit(f"{args.dir}: not empty, and the token must be a fresh one")
+        return serve(Token(args.module, args.header, args.dir))
     with tempfile.TemporaryDirectory(prefix="pkcs11-token-") as directory:
-        token = Token(args.module, args.header, directory)
-        for line in sys.stdin:
-            if not line.strip():
-                continue
-            try:
-                out = token.answer(json.loads(line))
-            except Exception as e:  # noqa: BLE001 -- the answer names the failure; the caller decides
-                out = {"rv": "error", "error": str(e)}
-            sys.stdout.write(json.dumps(out) + "\n")
-            sys.stdout.flush()
-    return 0
+        return serve(Token(args.module, args.header, directory))
 
 
 if __name__ == "__main__":

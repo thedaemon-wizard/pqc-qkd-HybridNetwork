@@ -128,3 +128,7 @@
 	path = submodules/softhsmv2
 	url = https://github.com/softhsm/SoftHSMv2.git
 	shallow = true
+[submodule "submodules/pkcs11-provider"]
+	path = submodules/pkcs11-provider
+	url = https://github.com/openssl-projects/pkcs11-provider.git
+	shallow = true
