@@ -12,16 +12,23 @@
  *   now.txt, the landmarks in -08's format and the time they were written at;
  * - ids.tsv: the log ID, landmark ID and landmark group ID /ca computes for the CA, and the serial of an entry.
  * A sixth column of cases.tsv names a difference Bouncy Castle is recorded to have: "bc-accepts", a certificate /ca refuses
- * and Bouncy Castle 1.87 accepts (a TBSCertificate whose signature field names another algorithm).
+ * and Bouncy Castle 1.87 accepts (a TBSCertificate whose signature field names another algorithm, row 4.4h.27; an issuer
+ * naming the CA ID in a UTF8String, row 4.4h.60), and "bc-step-3", a certificate both refuse, Bouncy Castle at its step 3
+ * where /ca's relying party gets further (a serial number of 0, row 4.4h.60).
  * Each certificate is first checked by /ca's relying party, as mtcVerify.test.ts does. Without PKI_EXPORT_DIR the
  * file is skipped: mtcVerify.test.ts and mtcScenario.test.ts already make and check these.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decode, hex, oid, seq } from "./der";
-import { decodeMtcProof, encodeCosignedSubtree, entryHash, ID_ML_DSA_44, landmarkGroupId, landmarkId, logId, mtcSerial } from "./mtcCert";
-import { advance, MTC_TAMPERS, newWorld, updateRelyingParty, view } from "./mtcScenario";
+import { decode, hex, oid, seq, set, utf8String } from "./der";
+import { MtcIssuer } from "./mtcCa";
+import {
+  decodeMtcProof, encodeCosignedSubtree, entryHash, ID_ML_DSA_44, landmarkGroupId, landmarkId, logId, mtcCertificate, mtcSerial,
+  readTbsCertificate,
+} from "./mtcCert";
+import { advance, CA_ID, MTC_TAMPERS, newWorld, updateRelyingParty, view } from "./mtcScenario";
+import { ID_RDNA_TRUST_ANCHOR_ID } from "./tai";
 import { findSubtrees } from "./mtcTree";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { bitString } from "./der";
@@ -112,6 +119,21 @@ describe.skipIf(!OUT)("the Merkle Tree certificates, written out for Bouncy Cast
     const tbs = decode(top[0].raw).children;
     tbs[2] = decode(seq(oid(ID_ML_DSA_44)));
     write("broken-inner-algorithm", "standalone", seq(seq(...tbs.map((n) => n.raw)), top[1].raw, top[2].raw), "1.", "bc-accepts");
+    // Two more, read in Bouncy Castle 1.87's source (MerkleTreeCertificateValidator, row 4.4h.60). extractCaIdFromIssuer
+    // reads the CA ID from any ASN.1 string, as dotted decimal, and from an OCTET STRING, as the ID itself, where TAI -08
+    // section 4.1 makes the attribute a RELATIVE-OID: an entry whose issuer names 32473.1 in a UTF8String, logged and
+    // cosigned as any other, so that only the issuer's form is wrong, passes it, and /ca refuses it at step 6. It is the CA's
+    // log 2, so that no trusted subtree of log 1 is about it.
+    const siteFields = readTbsCertificate(top[0].raw).fields;
+    const log2 = new MtcIssuer(caId, 2, w.ca, w.witnesses);
+    const utf8Issuer = log2.append({ ...siteFields, issuer: seq(set(seq(oid(ID_RDNA_TRUST_ANCHOR_ID), utf8String(CA_ID)))) });
+    write("broken-issuer-utf8string", "standalone", log2.issueStandalone(w.now).certificates.get(utf8Issuer)!, "6.", "bc-accepts");
+    // validateCertificate refuses a serial number below 1 at its step 3, where section 7.2's step 3 refuses only a negative
+    // one or one above 2^64 - 1. /ca's relying party, holding [0, minSerial) revoked as one configured from a CA certificate
+    // does (section 7.1), refuses serial 0 at step 4; one holding no revoked range, at step 5, its log number being zero.
+    const serialZero = mtcCertificate(siteFields, 0n, top[2].value.subarray(1));
+    expect(verifyMtcCertificate(serialZero, { ...w.rp, revoked: [] }).steps.at(-1)!.step.split(" ")[0]).toBe("5.");
+    write("broken-serial-zero", "standalone", serialZero, "4.", "bc-step-3");
     writeFileSync(join(dir, "cases.tsv"), rows.join(""));
     expect(rows.filter((r) => r.includes("\tok\t")).length).toBe(20);
   });

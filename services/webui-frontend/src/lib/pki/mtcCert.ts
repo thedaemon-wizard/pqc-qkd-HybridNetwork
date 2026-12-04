@@ -31,7 +31,10 @@ export const ID_PE_MTC_CA_SHA256 = "1.3.6.1.5.5.7.1.38";
 export const ID_ALG_UNSIGNED = "1.3.6.1.5.5.7.6.36";
 /** RFC 9925 section 3.2: id-rdna-unsigned, the attribute of its placeholder issuer. */
 export const ID_RDNA_UNSIGNED = "1.3.6.1.5.5.7.25.1";
-/** id-ml-dsa-44 (RFC 9881): the cosigners' algorithm unless another is chosen, and the subjects' keys here. */
+/**
+ * id-ml-dsa-44 (RFC 9881): the cosigners' algorithm unless another is chosen, and the keys of the log's other subjects
+ * (on /ca the site's key is the end entity's, of any of the 21 algorithms; in CI's fixed worlds it is ML-DSA-44 too).
+ */
 export const ID_ML_DSA_44 = "2.16.840.1.101.3.4.3.17";
 /** The cosigners' algorithms this model offers: ML-DSA, pure, with the empty context, each of FIPS 204's three sets. */
 export const COSIGNER_SETS = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const satisfies readonly SetName[];

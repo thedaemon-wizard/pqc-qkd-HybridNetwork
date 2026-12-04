@@ -206,6 +206,24 @@ Four choices complete the section (rows 4.4h.55 to 4.4h.58):
   standalone (section 8.2) and, of one kind, the newer, so that relying parties move to the new
   certificate as they take its landmark.
 
+The site is the hierarchy's end entity (row 4.4h.59), as the owner chose on 2026-12-01: its
+certificates carry the end entity's key, whichever of the 21 algorithms it is, since a Merkle
+Tree certificate's subject key is only encoded, hashed into its log entry and shown. A renewal
+keeps that key; a new hierarchy, with a new end entity, starts the section again with its key,
+the reader's choices kept; and the CBOM names one public key for the end entity's two
+certificates. The table of sizes counts the key in every certificate, so the landmark-relative
+form saves the same bytes whatever it is, from ML-DSA-44's 1,334-byte SubjectPublicKeyInfo to the
+largest composite's (ML-DSA-87 with RSA-4096). The CI cross-checks keep their fixed ML-DSA-44
+site key: their worlds come from fixed seeds without a hierarchy.
+
+Each move of the clock adds one batch (row 4.4h.61). The section ran the move inside a React state
+updater, and the move adds to the CA's log, which the old and the new world share. StrictMode, in
+development, renders a component twice and replays its queued updates in the second render, so
+a press whose update was replayed logged its batch twice: in a Vite dev build, two clicks in one
+task moved the clock two hours and logged nine entries, not six (a lone press, whose update React
+computes once and early, logged three). It now runs in the click handler, once a press, as a
+renewal does; production builds call an updater once, and were not affected.
+
 The drafts' revisions are named once (row 7.28), and their expiry with them: from
 5 June 2027, the day both expire, a test fails until newer revisions are looked for and taken
 up (row 7.29).
@@ -224,7 +242,7 @@ up (row 7.29).
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
-| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
+| Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, reads a CA ID from a UTF8String as well as a RELATIVE-OID, refuses a serial number of 0 at its own step 3 (rows 4.4h.27 and 4.4h.60, below), and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties |
 
 What each tool cannot do is part of the record:
 
@@ -238,6 +256,20 @@ What each tool cannot do is part of the record:
 - OpenSSL 3.5 has no composite signatures, and we found no upstream test that signs a CRL
   with ML-DSA (its CRL signing takes the same path as its certificate signing); the CI job
   is where that is tried.
+- Bouncy Castle 1.87's Merkle Tree validator (`MerkleTreeCertificateValidator` in
+  `org.bouncycastle.cert.plants`) differs from the draft in three ways, each first read in its
+  source and then pinned by its verdicts in CI, the check failing if one goes away (rows 4.4h.27
+  and 4.4h.60). It reads only the outer signatureAlgorithm, so it accepts a TBSCertificate whose
+  signature field names another algorithm, which section 7.2 step 1 refuses. Its
+  `extractCaIdFromIssuer` takes the CA ID from any ASN.1 string, read as dotted decimal, and from
+  an OCTET STRING, read as the binary ID, besides the RELATIVE-OID that draft-ietf-tls-trust-anchor-ids-08
+  section 4.1 makes the attribute; so it accepts an issuer naming the CA ID in a UTF8String,
+  which the page refuses at step 6 (it reads the issuer only at its step 12, to build the log
+  ID). And its step 3 asks for a positive serial number, where the draft's step 3 refuses only
+  a negative one or one above 2^64 - 1: a serial of 0 stops there, where the page's relying
+  party stops it at step 4, [0, minSerial) being revoked for a relying party configured from a
+  CA certificate (section 7.1), or, with no revoked range, at step 5, its log number being zero.
+  The PLANTS demo refuses all three as the page does.
 
 ### The tools, as submodules built from source
 

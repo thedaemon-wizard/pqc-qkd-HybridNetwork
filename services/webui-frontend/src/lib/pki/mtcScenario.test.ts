@@ -3,14 +3,17 @@
  * and more, as the reader moves the clock and updates the relying party, and each way of breaking the standalone
  * certificate stopping at its step of section 7.2. Then the owner's choices of 2026-12-01: the cosigners' ML-DSA set
  * (row 4.4h.55), when the relying party's landmark state is too old (4.4h.56), the recovery of TAI -08 section 5.6
- * (4.4h.57) and the overlap of a renewal, section 10.4 (4.4h.58).
+ * (4.4h.57), the overlap of a renewal, section 10.4 (4.4h.58), and the site's key being /ca's end entity's, of any of
+ * the 21 algorithms (4.4h.59); and why a move of the clock must run once (4.4h.61).
  */
-import { describe, expect, it } from "vitest";
-import { setByName } from "./build";
-import { readMtcCaCertificate } from "./mtcCert";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { ALGORITHMS, party, setByName } from "./build";
+import { decode, hex, oid, seq } from "./der";
+import { readMtcCaCertificate, readTbsCertificate, tbsLogEntryDer } from "./mtcCert";
 import {
-  advance, DEFAULT_STALENESS, held, LIFETIME, MTC_TAMPERS, newWorld, POLICIES, renewSite, RENEW_AT, START, updateRelyingParty, view,
-  withPolicy, type PolicyId, type World,
+  advance, BATCH, DEFAULT_STALENESS, held, LIFETIME, MTC_TAMPERS, newWorld, POLICIES, renewSite, RENEW_AT, siteKeyOf, START,
+  updateRelyingParty, view, withPolicy, type PolicyId, type SiteKey, type World,
 } from "./mtcScenario";
 
 /** Deterministic bytes, so that a failure here is the same on every run. */
@@ -215,5 +218,102 @@ describe("a renewal's overlap, section 10.4 (row 4.4h.58)", () => {
     // Without a renewal, the expired certificate is still the one held.
     const alone = advance(updateRelyingParty(advance(newWorld("caAndOne", seeded()), 1)).world, 168);
     expect(held(alone).map((c) => c.number)).toEqual([1]);
+  });
+});
+
+describe("the site's key is /ca's end entity's, of any of the 21 algorithms (row 4.4h.59)", () => {
+  /** The SubjectPublicKeyInfo a certificate carries. */
+  const spkiOf = (cert: Uint8Array) => readTbsCertificate(decode(cert).children[0].raw).fields.spki;
+  const keys = new Map<string, SiteKey>();
+  beforeAll(async () => {
+    // An end entity of each algorithm /ca offers, made as the page makes one (its RSA keys by WebCrypto).
+    for (const a of ALGORITHMS) keys.set(a.name, siteKeyOf(await party(a.name, "Lab end entity (simulated)", seeded())));
+  }, 120_000);
+
+  /** Each form's bytes for a key, and what a renewal and a landmark make of it. */
+  const run = (key: SiteKey) => {
+    const w = newWorld("caAndOne", seeded(), undefined, key.spki);
+    const first = view(w, "day");
+    const updated = view(updateRelyingParty(advance(w, 1)).world, "day");
+    const renewed = renewSite(w);
+    return { w, first, updated, renewed };
+  };
+
+  it("offers all 21: ML-DSA alone and RFC 10073's 18 composites", () => {
+    expect([...keys.keys()]).toEqual(ALGORITHMS.map((a) => a.name));
+    expect(keys.size).toBe(21);
+  });
+
+  it.each(ALGORITHMS.map((a) => [a.name, a.oid]))("%s: carried byte for byte in both forms and the renewal, logged as its algorithm and hash, and verified", (name, algOid) => {
+    const key = keys.get(name)!;
+    const { first, updated, renewed } = run(key);
+    // The standalone certificate carries the key, and its cosignatures verify over an entry that hashes it (section 7.2).
+    const standalone = first.certificates.get(first.candidates[0])!;
+    expect(hex(spkiOf(standalone))).toBe(hex(key.spki));
+    expect([first.verification?.ok, first.verification?.by, first.validNow]).toEqual([true, "cosignatures", true]);
+    // Its log entry keeps the algorithm, without parameters, and SHA-256 of the SubjectPublicKeyInfo (section 5.2.1).
+    const entry = decode(tbsLogEntryDer(readTbsCertificate(decode(standalone).children[0].raw).fields)).children;
+    expect(hex(entry[4].raw)).toBe(hex(seq(oid(algOid))));
+    expect(hex(entry[5].value)).toBe(hex(sha256(key.spki)));
+    // Once a landmark covers it and the relying party takes it, the landmark-relative form carries it too, trusted at step 11.
+    const relative = updated.certificates.get(updated.choice.chosen!)!;
+    expect([updated.choice.chosen?.kind, updated.verification?.by]).toEqual(["landmark-relative", "trusted subtree"]);
+    expect(hex(spkiOf(relative))).toBe(hex(key.spki));
+    // A renewal is for the same key (section 10.4).
+    expect(renewed.site.map((c) => hex(spkiOf(c.standalone)))).toEqual([hex(key.spki), hex(key.spki)]);
+    expect(hex(renewed.siteSpki)).toBe(hex(key.spki));
+  });
+
+  it("the table of sizes: every size counts the key, and the landmark-relative form saves the same bytes whichever key it is", () => {
+    const sizes = ALGORITHMS.map((a) => {
+      const key = keys.get(a.name)!;
+      const { first, updated } = run(key);
+      const row = (v: typeof first, kind: string) => v.rows.find((r) => r.candidate.kind === kind)!;
+      const standalone = row(updated, "standalone");
+      // A row's size is its certificate's whole DER, the key in it.
+      expect(standalone.bytes).toBe(updated.certificates.get(standalone.candidate)!.length);
+      expect(row(first, "standalone").bytes).toBe(standalone.bytes);
+      return { name: a.name, spki: key.spki.length, standalone: standalone.bytes, relative: row(updated, "landmark-relative").bytes };
+    });
+    // From ML-DSA-44's 1,334-byte SubjectPublicKeyInfo to the largest composite's, ML-DSA-87 with RSA-4096.
+    const largest = sizes.reduce((a, b) => (b.spki > a.spki ? b : a));
+    expect([sizes[0].name, sizes[0].spki, largest.name]).toEqual(["ML-DSA-44", 1334, "id-MLDSA87-RSA4096-PSS-SHA512"]);
+    expect(largest.spki).toBeGreaterThan(3000);
+    // Less the key, each form is the same size for all 21; so the saving, the three cosignatures and the shorter proof, is too.
+    expect(new Set(sizes.map((x) => x.standalone - x.spki)).size).toBe(1);
+    expect(new Set(sizes.map((x) => x.relative - x.spki)).size).toBe(1);
+    expect(new Set(sizes.map((x) => x.standalone - x.relative)).size).toBe(1);
+    // The three 2,420-byte cosignatures with their IDs and lengths (7,285 bytes), less the one hash by which the landmark's
+    // inclusion proof, in [0, 4), is longer than the first batch's, in [0, 2), plus the two length octets of a long BIT STRING.
+    expect(sizes[0].standalone - sizes[0].relative).toBe(7285 - 32 + 2);
+  });
+
+  it("without a key, the site gets a fresh ML-DSA-44 one, as CI's fixed worlds do", () => {
+    const w = newWorld("caAndOne", seeded());
+    expect(hex(decode(w.siteSpki).children[0].raw)).toBe(hex(seq(oid("2.16.840.1.101.3.4.3.17"))));
+    expect(decode(w.siteSpki).children[1].value.length).toBe(1 + 1312);
+  });
+});
+
+describe("a move of the clock adds one batch, so it must run once a move (row 4.4h.61)", () => {
+  it("advance adds its batch to the log its world shares: applied twice to one world, as StrictMode may apply a state updater in development, it logs two", () => {
+    const w = newWorld("caAndOne", seeded());
+    expect(w.issuer.size).toBe(BigInt(1 + BATCH));
+    const once = advance(w, 1);
+    expect(once.issuer).toBe(w.issuer);
+    expect(once.issuer.size).toBe(BigInt(1 + 2 * BATCH));
+    // What MtcSection did before 2026-12-04, setWorld((w) => advance(w, hours)), when StrictMode replayed the update in its
+    // second render: the same base world twice.
+    const base = newWorld("caAndOne", seeded());
+    advance(base, 1);
+    const twice = advance(base, 1);
+    expect(twice.issuer.size).toBe(BigInt(1 + 3 * BATCH));
+    expect(twice.landmarks.latest.treeSize).toBe(BigInt(1 + 3 * BATCH));
+    // withPolicy, which the section does give a state updater, changes nothing it was given.
+    const p = newWorld("caAndOne", seeded());
+    const policy = p.rp.policy;
+    withPolicy(p, "ca");
+    withPolicy(p, "ca");
+    expect([p.issuer.size, p.rp.policy]).toEqual([BigInt(1 + BATCH), policy]);
   });
 });

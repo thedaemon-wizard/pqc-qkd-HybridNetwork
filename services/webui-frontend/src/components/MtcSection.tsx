@@ -6,13 +6,13 @@ import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { setByName } from "../lib/pki/build";
-import { decode, toPem } from "../lib/pki/der";
+import { decode, hex, toPem } from "../lib/pki/der";
 import { DRAFTS_DATE, MTC_DRAFT, TAI_DRAFT } from "../lib/pki/drafts";
 import { COSIGNER_SETS, readTbsCertificate, tbsLogEntryPem, type CosignerSetName } from "../lib/pki/mtcCert";
 import {
-  advance, DEFAULT_SETUP, DEFAULT_STALENESS, MTC_TAMPERS, newWorld, NO_MATCH, POLICIES, RENEW_AT, renewSite, REQUESTS, STALENESS,
-  updateRelyingParty, view, withPolicy,
-  type Attempt, type MtcTamperId, type NoMatchId, type PolicyId, type RequestId, type StalenessId, type World,
+  advance, DEFAULT_COSIGNERS, DEFAULT_SETUP, DEFAULT_STALENESS, MTC_TAMPERS, newWorld, NO_MATCH, POLICIES, RENEW_AT, renewSite, REQUESTS,
+  STALENESS, updateRelyingParty, view, withPolicy,
+  type Attempt, type MtcTamperId, type NoMatchId, type PolicyId, type RequestId, type SiteKey, type StalenessId, type World,
 } from "../lib/pki/mtcScenario";
 import { certificateWithProperties } from "../lib/pki/mtcSelect";
 import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
@@ -20,12 +20,15 @@ import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
 /**
  * /ca's Merkle Tree Certificates section: a CA that certifies by signing subtrees of its issuance log, a site's
  * certificate in its two forms, a relying party that trusts landmarks only once it has updated, and the server's choice
- * between the two for the trust anchor IDs it is sent (the drafts lib/pki/drafts.ts names). The reader picks the
+ * between the two for the trust anchor IDs it is sent (the drafts lib/pki/drafts.ts names). The site is the end entity of
+ * /ca's hierarchy: its certificates carry that end entity's key, whichever of the 21 algorithms it is, and a new end
+ * entity (the hierarchy made again) starts the section again with its key. The reader picks the
  * cosigners' ML-DSA set, when the relying party's landmark state is too old, what it asks for and what the server does
  * when nothing matches; a failed connection is followed by TAI -08 section 5.6's recovery, and the site may renew its
  * certificate, the old one held beside the new (section 10.4). The clock moves only when the reader moves it: nothing
  * here runs on a timer.
- * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26 and 4.4h.55 to 4.4h.58.
+ * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26, 4.4h.55 to 4.4h.59 and
+ * 4.4h.61.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -55,8 +58,11 @@ function outcomeText(a: Attempt): string {
 /** A share of a lifetime as a whole percentage, the sign kept on the number's line. */
 const percent = (share: number) => `${Math.round(share * 100)} %`;
 
-export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
-  narrow: boolean; onLog: (line: string) => void;
+export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigners }: {
+  narrow: boolean;
+  /** The key of the hierarchy's end entity, which the site's certificates carry, and its algorithm's name. */
+  endEntity: SiteKey;
+  onLog: (line: string) => void;
   /** The CA's certificate and the certificate the relying party accepted, for the page's CBOM; null while none is accepted. */
   onMade?: (made: MtcMade | null) => void;
   /** The cosigners' ML-DSA set, for the freshness model under the section. */
@@ -67,7 +73,7 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
   const [request, setRequest] = useState<RequestId>(DEFAULT_SETUP.request);
   const [noMatch, setNoMatch] = useState<NoMatchId>(DEFAULT_SETUP.noMatch);
   const [tamper, setTamper] = useState<MtcTamperId | null>(null);
-  const [world, setWorld] = useState<World>(() => newWorld("caAndOne", random));
+  const [world, setWorld] = useState<World>(() => newWorld("caAndOne", random, DEFAULT_COSIGNERS, endEntity.spki));
   const [said, setSaid] = useState("The CA has issued the site's certificate and a first batch, standalone. No landmark yet.");
   const v = useMemo(() => view(world, staleness, tamper ?? undefined, { request, noMatch }), [world, staleness, tamper, request, noMatch]);
   const made = useRef(onMade);
@@ -84,6 +90,17 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
     setSaid(line);
     onLog(`Merkle Tree Certificates: ${line}`);
   };
+  // A new end entity, the hierarchy made again, starts the section again for its key, with the reader's choices kept. The
+  // key the world was made for is kept beside it, so that the effect StrictMode runs twice on mount does nothing.
+  const key = useMemo(() => hex(endEntity.spki), [endEntity.spki]);
+  const madeFor = useRef(key);
+  useEffect(() => {
+    if (madeFor.current === key) return;
+    madeFor.current = key;
+    setWorld(newWorld(policy, random, world.cosigners, endEntity.spki));
+    setTamper(null);
+    say(`the hierarchy has a new end entity: a new CA has issued the site's certificate for its ${endEntity.algorithm} key, and a first batch, standalone.`);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const signature = setByName(world.cosigners).sigBytes;
   const several = v.site.filter((c) => c.held).length > 1;
   const newest = v.site[v.site.length - 1];
@@ -99,7 +116,10 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
           cosigners sign subtrees of the log. A standalone certificate carries its entry&apos;s inclusion proof and those
           cosignatures (three {world.cosigners} signatures here, {bytes(signature)} bytes each). A landmark-relative
           certificate carries the proof alone, to a landmark subtree the relying party already trusts, and is sent only when
-          the relying party says it trusts that landmark. This follows {MTC_DRAFT} and {TAI_DRAFT}, Internet-Drafts of {DRAFTS_DATE} that may still change;
+          the relying party says it trusts that landmark. The site is the hierarchy&apos;s end entity: its certificates carry
+          the end entity&apos;s {endEntity.algorithm} key, {bytes(endEntity.spki.length)} bytes of SubjectPublicKeyInfo in
+          every size below, and a new hierarchy starts this section again with its end entity&apos;s key.
+          This follows {MTC_DRAFT} and {TAI_DRAFT}, Internet-Drafts of {DRAFTS_DATE} that may still change;
           the clock starts at 2026-12-01 and moves only when you move it, and the keys are made in this tab and kept
           nowhere.
         </p>
@@ -108,7 +128,7 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
             The cosigners sign with
             <select aria-label="Cosigner algorithm" value={world.cosigners} style={{ maxWidth: "100%" }} onChange={(e) => {
               const set = e.target.value as CosignerSetName;
-              setWorld(newWorld(policy, random, set));
+              setWorld(newWorld(policy, random, set, endEntity.spki));
               setTamper(null);
               say(`a new CA whose cosigners sign with ${set} (a cosigner that changes its algorithm is a new cosigner, section 5.3.3) has issued the site's certificate and a first batch, standalone.`);
             }}>
@@ -148,7 +168,10 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {MOVES.map((m) => (
             <Button key={m.label} variant="secondary" onClick={() => {
-              setWorld((w) => advance(w, m.hours));
+              // advance adds a batch to the CA's log, so it runs here, once a press, as renewSite does below: not in a state
+              // updater, which StrictMode calls again in development when it replays the update in its second render (a
+              // press queued behind another logged its batch twice there until 2026-12-04).
+              setWorld(advance(world, m.hours));
               say(`the clock moved ${m.hours === 1 ? "an hour" : m.hours === 24 ? "a day" : "a week"}; the CA issued a batch and allocated a landmark.`);
             }}>{m.label}</Button>
           ))}
@@ -160,10 +183,10 @@ export default function MtcSection({ narrow, onLog, onMade, onCosigners }: {
           <Button variant="secondary" onClick={() => {
             setWorld(renewSite(world));
             setTamper(null);
-            say(`the site renewed its certificate ${percent(newest.lifetimeUsed)} of the way through the last one's lifetime: the CA logged a new entry for the same key and issued it standalone; the server keeps the old certificate until it expires (section 10.4).`);
+            say(`the site renewed its certificate ${percent(newest.lifetimeUsed)} of the way through the last one's lifetime: the CA logged a new entry for the same key, the end entity's, and issued it standalone; the server keeps the old certificate until it expires (section 10.4).`);
           }}>Renew the site&apos;s certificate</Button>
           <Button variant="ghost" onClick={() => {
-            setWorld(newWorld(policy, random, world.cosigners));
+            setWorld(newWorld(policy, random, world.cosigners, endEntity.spki));
             setTamper(null);
             say("a new CA, with new keys, has issued the site's certificate and a first batch, standalone.");
           }}>Begin again with a new CA</Button>

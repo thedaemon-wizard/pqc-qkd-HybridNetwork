@@ -688,8 +688,10 @@ jobs:
       # The Merkle Tree certificates of /ca's model (row 4.4h.27), written out after the step above, which
       # clears enterprise-pki/ first: a CA with two witnesses, every entry of its log standalone, every entry
       # a landmark covers landmark-relative (the relying party trusts landmark 1's subtrees, not the later
-      # ones), the site's certificate broken in each of the page's five ways, and one with its TBSCertificate's
-      # signature field naming another algorithm, which Bouncy Castle 1.87 is recorded to accept.
+      # ones), the site's certificate broken in each of the page's five ways, and three for the differences
+      # Bouncy Castle 1.87 is recorded to have (rows 4.4h.27 and 4.4h.60): it accepts a TBSCertificate whose
+      # signature field names another algorithm and an issuer naming the CA ID in a UTF8String, and refuses a
+      # serial number of 0 at its step 3, where /ca's relying party refuses it at step 4.
       - name: The Merkle Tree certificates of /ca's model, written out
         working-directory: services/webui-frontend
         run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/mtcExport.test.ts
@@ -700,7 +702,9 @@ jobs:
           CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
           java -cp "$CP" tools/enterprise-pki/MtcAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/mtc.txt" || { cat "$RUNNER_TEMP/mtc.txt"; exit 1; }
           cat "$RUNNER_TEMP/mtc.txt"
-          grep -qx "Bouncy Castle 1.87 agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted landmark subtree), 11 refused where /ca refuses them, and the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same; 1 known difference" "$RUNNER_TEMP/mtc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted landmark subtree), 11 refused where /ca refuses them, and the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same; 3 known differences" "$RUNNER_TEMP/mtc.txt"
+          grep -qx "known difference broken-issuer-utf8string: /ca refuses it at step 6., Bouncy Castle accepts it" "$RUNNER_TEMP/mtc.txt"
+          grep -qx "known difference broken-serial-zero: /ca refuses it at step 4., Bouncy Castle at its step 3 (SecurityException: Serial number must be positive)" "$RUNNER_TEMP/mtc.txt"
 
       # The Merkle Tree checker is worth its green only if it can go red: a good certificate labelled
       # refused, and a broken one labelled good, must give exactly those two disagreements.
@@ -1363,7 +1367,8 @@ jobs:
       # plants-07, wire-compatible with -08 and -09), installed at a fixed version from the Go module proxy, which
       # sum.golang.org checks; nothing of it is copied into this repository (row 4.4h.28). It verifies the
       # Merkle Tree certificates the step "The Merkle Tree certificates of /ca's model, written out" wrote,
-      # with /ca's relying party's policy, and /ca's tree code evaluates the large-tree proofs that
+      # with /ca's relying party's policy (refusing the three Bouncy Castle is recorded to differ on, as /ca
+      # does), and /ca's tree code evaluates the large-tree proofs that
       # Appendix C.2.2 and C.2.3 point to (the same in -08 and -09), read from the module cache.
       - name: Install the PLANTS demo at a fixed version
         run: |
@@ -1375,7 +1380,7 @@ jobs:
         run: |
           python3 -I tools/enterprise-pki/mtc_demo_agrees.py "$RUNNER_TEMP/plants/demo" "$RUNNER_TEMP/pki/enterprise-pki/mtc" "$RUNNER_TEMP/plants-work" > "$RUNNER_TEMP/plants.txt" || { cat "$RUNNER_TEMP/plants.txt"; exit 1; }
           cat "$RUNNER_TEMP/plants.txt"
-          grep -qx "The PLANTS demo (plants-07) agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted subtree), 12 refused" "$RUNNER_TEMP/plants.txt"
+          grep -qx "The PLANTS demo (plants-07) agrees with /ca's Merkle Tree certificates: 20 verified (7 by a trusted subtree), 14 refused" "$RUNNER_TEMP/plants.txt"
 
       # The demo checker is worth its green only if it can go red: the same two relabelled certificates as
       # Bouncy Castle's must give exactly those two disagreements.
