@@ -33,7 +33,8 @@ import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } 
 import { ES256, type AccountAlg } from "../pki/jose";
 import { mlDsaParty } from "../pki/build";
 import { ML_KEM_BY_NAME, type MlKemSetName } from "../pki/mlkemKeys";
-import { newWorld, view } from "../pki/mtcScenario";
+import { MTC_DRAFT } from "../pki/drafts";
+import { newWorld, siteKeyOf, view } from "../pki/mtcScenario";
 import { Pkcs11Token } from "../pki/pkcs11Model";
 import { ModelDriver, tokenCa } from "../pki/pkcs11Script";
 import { PGP_TAMPERS, runPgp } from "../pgp/lab";
@@ -556,11 +557,12 @@ describe("the CBOM of what /ca made", () => {
     const seen: Uint8Array[] = [];
     const random = seeded("ca token and mtc", seen);
     const token = (await tokenCa(new ModelDriver(new Pkcs11Token(random)), AT, random)).hierarchy;
-    const world = newWorld("caAndOne", random);
+    const c = cases[0];
+    // The section's site is the end entity, as the page passes it down (row 4.4h.59).
+    const world = newWorld("caAndOne", random, undefined, siteKeyOf(c.h.tiers[3].party).spki);
     const v = view(world, "day");
     expect([!!v.sent, v.verification?.ok]).toEqual([true, true]);
     const mtc = { caCertificate: world.caCertificate, certificate: v.sent! };
-    const c = cases[0];
     const bom = caCbom(c.h, { cmp: c.cmp, acme: c.acme, token, mtc }, AT, seeded("serial"));
     expect(schemaErrors(bom)).toEqual([]);
     expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
@@ -572,9 +574,11 @@ describe("the CBOM of what /ca made", () => {
     expect(byRef("public-key/token-issuing-ca").name).toBe("ML-DSA-65 public key of the issuing CA, its private key in the model token");
     // The CA's certificate is unsigned (RFC 9925): it names its key and no signature algorithm.
     expect(byRef("certificate/mtc-ca").cryptoProperties!.certificateProperties!.relatedCryptographicAssets.map((r) => r.type)).toEqual(["publicKey"]);
-    // The site's certificate is signed with the MTC proof, a combiner of SHA-256 and ML-DSA-44, and rests on the CA's.
-    expect(byRef("certificate/mtc-site").cryptoProperties!.certificateProperties!.relatedCryptographicAssets[0]).toEqual(
-      { type: "algorithm", ref: "algorithm/id-alg-mtcProof" });
+    // The site's certificate is signed with the MTC proof, a combiner of SHA-256 and ML-DSA-44, rests on the CA's, and
+    // names the end entity's public key: one key, two certificates.
+    expect(byRef("certificate/mtc-site").cryptoProperties!.certificateProperties!.relatedCryptographicAssets).toEqual([
+      { type: "algorithm", ref: "algorithm/id-alg-mtcProof" }, { type: "publicKey", ref: "public-key/end-entity" }]);
+    expect(bom.components.filter((x) => x["bom-ref"].startsWith("public-key/mtc-")).map((x) => x["bom-ref"])).toEqual(["public-key/mtc-ca"]);
     const on = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!.dependsOn ?? [];
     expect([on("algorithm/id-alg-mtcProof"), on("certificate/mtc-site")]).toEqual([["algorithm/SHA-256", "algorithm/ML-DSA-44"], ["certificate/mtc-ca"]]);
     expect(bom.metadata.component.description).not.toContain("Not in it");
@@ -584,10 +588,10 @@ describe("the CBOM of what /ca made", () => {
 
   it.each(["ML-DSA-65", "ML-DSA-87"] as const)("follows the Merkle tree certificate section's cosigners when they sign with %s (row 4.4h.55)", (set) => {
     const seen: Uint8Array[] = [];
-    const world = newWorld("caAndOne", seeded(`mtc ${set}`, seen), set);
+    const c = cases[0];
+    const world = newWorld("caAndOne", seeded(`mtc ${set}`, seen), set, siteKeyOf(c.h.tiers[3].party).spki);
     const v = view(world, "day");
     expect([!!v.sent, v.verification?.ok]).toEqual([true, true]);
-    const c = cases[0];
     const bom = caCbom(c.h, { mtc: { caCertificate: world.caCertificate, certificate: v.sent! } }, AT, seeded("serial"));
     expect(schemaErrors(bom)).toEqual([]);
     expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
@@ -596,6 +600,34 @@ describe("the CBOM of what /ca made", () => {
     expect(on("algorithm/id-alg-mtcProof")).toEqual(["algorithm/SHA-256", `algorithm/${set}`]);
     expect(byRef("algorithm/id-alg-mtcProof").description).toContain(`each ${set}`);
     expect(byRef("public-key/mtc-ca").name).toContain(set);
+  });
+
+  it("names the end entity's composite key as the Merkle tree certificate's subject key, and leaves out one for another key (row 4.4h.59)", () => {
+    // The composite default: an id-MLDSA44-ECDSA-P256-SHA256 end entity.
+    const c = cases[2];
+    const ee = c.h.tiers[3].party;
+    expect(ee.alg.name).toBe("id-MLDSA44-ECDSA-P256-SHA256");
+    const seen: Uint8Array[] = [];
+    const world = newWorld("caAndOne", seeded("mtc composite", seen), undefined, siteKeyOf(ee).spki);
+    const v = view(world, "day");
+    expect([!!v.sent, v.verification?.ok]).toEqual([true, true]);
+    const mtc = { caCertificate: world.caCertificate, certificate: v.sent! };
+    const bom = caCbom(c.h, { mtc }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
+    const byRef = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!;
+    const keyOf = (ref: string) => byRef(ref).cryptoProperties!.certificateProperties!.relatedCryptographicAssets.find((r) => r.type === "publicKey")!.ref;
+    expect([keyOf("certificate/end-entity"), keyOf("certificate/mtc-site")]).toEqual(["public-key/end-entity", "public-key/end-entity"]);
+    expect(byRef("public-key/end-entity").name).toBe("id-MLDSA44-ECDSA-P256-SHA256 public key of the end entity");
+    expect(byRef("public-key/end-entity").cryptoProperties!.relatedCryptoMaterialProperties!.relatedCryptographicAssets)
+      .toEqual([{ type: "algorithm", ref: "algorithm/id-MLDSA44-ECDSA-P256-SHA256" }]);
+    expect(bom.metadata.component.description).toContain(`a Merkle tree certificate (${MTC_DRAFT}) for the end entity's key`);
+    // A certificate for another key, the section's before a new hierarchy started it again, is left out and named.
+    const other = newWorld("caAndOne", seeded("mtc another key"), undefined, siteKeyOf(cases[0].h.tiers[3].party).spki);
+    const stale = caCbom(c.h, { mtc: { caCertificate: other.caCertificate, certificate: view(other, "day").sent! } }, AT, seeded("serial"));
+    expect(stale.components.filter((x) => x["bom-ref"].includes("mtc"))).toEqual([]);
+    expect(stale.metadata.component.description).toContain("Not in it: the token section and the Merkle tree certificate section");
+    expect(schemaErrors(stale)).toEqual([]);
   });
 
   it("is refused for a broken hierarchy", async () => {

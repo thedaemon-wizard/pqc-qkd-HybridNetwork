@@ -18,9 +18,16 @@
  *                        subtrees and the CA certificate's serial range, accepts it exactly when /ca's relying party
  *                        does. For a certificate both refuse, Bouncy Castle's reason is printed: its steps are not
  *                        named as /ca's are, so only the verdicts are compared.
- * One difference is recorded rather than failed on, and fails if it goes away: validateCertificate reads only the
- * outer signatureAlgorithm, so it accepts a TBSCertificate whose signature field names another algorithm, which
- * section 7.2 step 1 refuses.
+ * Three differences are recorded rather than failed on, each named in cases.tsv's sixth column, and each fails if it goes
+ * away (rows 4.4h.27 and 4.4h.60):
+ *   bc-accepts   Bouncy Castle accepts what /ca refuses. validateCertificate reads only the outer signatureAlgorithm,
+ *                so it accepts a TBSCertificate whose signature field names another algorithm, which section 7.2 step 1
+ *                refuses; and extractCaIdFromIssuer reads a CA ID from any ASN.1 string, as dotted decimal, and from an
+ *                OCTET STRING, where TAI -08 section 4.1 makes the attribute a RELATIVE-OID, so it accepts an issuer
+ *                naming the CA ID in a UTF8String, which /ca refuses at step 6.
+ *   bc-step-3    Both refuse, Bouncy Castle at its step 3: it asks for a positive serial number, where section 7.2's
+ *                step 3 refuses only a negative one or one above 2^64 - 1, so a serial of 0 goes on to step 4 (a revoked
+ *                range, [0, minSerial) for a relying party configured from a CA certificate) or step 5 (log number zero).
  */
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +61,8 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 public class MtcAgrees
 {
     private static final HexFormat HEX = HexFormat.of();
+    /** What validateCertificate says of a serial number below 1, at its step 3. */
+    private static final String BC_STEP_3 = "SecurityException: Serial number must be positive";
     private static int failures = 0;
 
     private static void fail(String what)
@@ -176,6 +185,20 @@ public class MtcAgrees
                 verdict = e.getClass().getSimpleName() + ": " + e.getMessage();
             }
             boolean bcAccepts = verdict.equals("ok");
+            if (f.length > 5 && f[5].equals("bc-step-3"))
+            {
+                // Refused by both, Bouncy Castle at its step 3, which asks for a positive serial: it must still be so.
+                if (verdict.equals(BC_STEP_3))
+                {
+                    known++;
+                    System.out.println("known difference " + label + ": /ca refuses it at step " + expected + ", Bouncy Castle at its step 3 (" + verdict + ")");
+                }
+                else
+                {
+                    fail(label + ": recorded as refused by Bouncy Castle at its step 3, which now gives " + verdict + ": update the record");
+                }
+                continue;
+            }
             if (f.length > 5 && f[5].equals("bc-accepts"))
             {
                 // A difference recorded, not a disagreement: it must still be there, or the record is out of date.
@@ -215,6 +238,6 @@ public class MtcAgrees
         }
         System.out.println("Bouncy Castle 1.87 agrees with /ca's Merkle Tree certificates: " + verified + " verified (" + bySubtree
             + " by a trusted landmark subtree), " + refused + " refused where /ca refuses them, and the CA certificate, IDs, landmarks,"
-            + " MTCProofs, entry hashes and cosigned subtrees the same; " + known + " known difference");
+            + " MTCProofs, entry hashes and cosigned subtrees the same; " + known + (known == 1 ? " known difference" : " known differences"));
     }
 }

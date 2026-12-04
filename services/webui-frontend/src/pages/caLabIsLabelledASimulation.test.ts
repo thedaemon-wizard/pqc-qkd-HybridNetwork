@@ -230,6 +230,16 @@ describe("the Merkle Tree Certificates section", () => {
     expect(MTC).toMatch(/<ScrollRegion aria-label="Recovery">/);
   });
 
+  it("is the end entity's: the page passes the end entity's key down, and the section says its certificates carry it (row 4.4h.59)", () => {
+    // On the server the page draws its first hierarchy, ML-DSA alone, whose end entity is ML-DSA-44.
+    expect(shown()).toContain("The site is the hierarchy's end entity: its certificates carry the end entity's ML-DSA-44 key, 1,334 bytes "
+      + "of SubjectPublicKeyInfo in every size below, and a new hierarchy starts this section again with its end entity's key.");
+    expect(PAGE).toMatch(/const endEntity = useMemo\(\(\) => siteKeyOf\(h\.tiers\[3\]\.party\), \[h\]\);/);
+    expect(PAGE).toMatch(/<MtcSection [^>]*endEntity=\{endEntity\}/);
+    // Every new world the section makes is for that key.
+    expect(MTC.match(/newWorld\(/g)).toHaveLength(MTC.match(/newWorld\([^)]*endEntity\.spki\)/g)!.length);
+  });
+
   it("passes the cosigners' set to the freshness model, which counts the standalone certificate's bytes in it", () => {
     expect(PAGE).toMatch(/<MtcSection [^>]*onCosigners=\{setMtcCosigners\}/);
     expect(PAGE).toMatch(/<TrustFreshnessPanel narrow=\{narrow\} cosigners=\{mtcCosigners\} \/>/);

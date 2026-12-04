@@ -28,7 +28,7 @@ import {
 } from "../lib/pki/hierarchy";
 import { ML_KEM_BY_NAME, ML_KEM_SETS, type MlKemSetName } from "../lib/pki/mlkemKeys";
 import { type CosignerSetName } from "../lib/pki/mtcCert";
-import { DEFAULT_COSIGNERS } from "../lib/pki/mtcScenario";
+import { DEFAULT_COSIGNERS, siteKeyOf } from "../lib/pki/mtcScenario";
 import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
 import { ACCOUNT_ALGS, ES256, type AccountAlg } from "../lib/pki/jose";
 import { ACME_CI, ACME_LANES, ACME_ROWS, acmeSteps } from "../lib/replay/acmeSteps";
@@ -193,6 +193,9 @@ export default function CaLab() {
   const [tokenH, setTokenH] = useState<Hierarchy | null>(null);
   const [mtcMade, setMtcMade] = useState<MtcMade | null>(null);
   const [mtcCosigners, setMtcCosigners] = useState<CosignerSetName>(DEFAULT_COSIGNERS);
+  // The Merkle tree certificate section's site is the end entity: its certificates carry the end entity's key, and a new
+  // hierarchy, with a new end entity, starts that section again (row 4.4h.59).
+  const endEntity = useMemo(() => siteKeyOf(h.tiers[3].party), [h]);
   // The CBOM of the hierarchy, of the CMP and ACME runs that ended with a certificate under it, and of the two sections;
   // a broken hierarchy has none.
   const cbom = useMemo(() => (h.broken || !h.crl || h.tiers.some((t) => !t.cert) ? undefined
@@ -591,7 +594,7 @@ export default function CaLab() {
 
       <TokenCaSection narrow={narrow} onLog={note} onMade={setTokenH} />
 
-      <MtcSection narrow={narrow} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
+      <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
 
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
 
@@ -605,7 +608,9 @@ export default function CaLab() {
         Tree Certificates model is held to its drafts&apos; examples and test vectors, and each way of breaking it to the step
         that must stop it: rows 4.4h.20 to 4.4h.26. Its cosigners&apos; three ML-DSA sets, the relying party&apos;s default for a
         landmark state too old, the recovery of the trust anchor IDs draft&apos;s section 5.6 and a renewal&apos;s overlap (section
-        10.4) are held by rows 4.4h.55 to 4.4h.58. The relying-party freshness model below it is held to the properties
+        10.4) are held by rows 4.4h.55 to 4.4h.58; its site&apos;s key being the end entity&apos;s, of any of the 21 algorithms,
+        by row 4.4h.59, and each move of its clock adding exactly one batch, by row 4.4h.61. Bouncy Castle 1.87 reads its
+        certificates, with three differences pinned: rows 4.4h.27 and 4.4h.60. The relying-party freshness model below it is held to the properties
         its tests name (uniform spread over one fetch period, the outage and the offline tail, no wrong verdict under
         fail-closed past the maximum age, none at all for a landmark): row 4.4h.54. Its ML-KEM keys, certificate keys and encryption pass every case of
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the

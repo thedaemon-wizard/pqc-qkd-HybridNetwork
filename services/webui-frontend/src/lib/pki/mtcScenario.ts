@@ -7,12 +7,17 @@
  *
  * Each time the clock moves the CA issues a batch of entries as standalone certificates and allocates a landmark
  * (section 6.4.2, at most one an hour, each living a week). The site's certificate is the first entry's: the server holds it
- * standalone and, once a landmark covers it, landmark-relative. The site may renew it (section 10.4): the CA logs a new
+ * standalone and, once a landmark covers it, landmark-relative. Its key is the one it is given, on /ca the end entity's
+ * (any of the 21 algorithms /ca offers: the subject key is only encoded, hashed into the entry and shown), or else a
+ * fresh ML-DSA-44 key, as in CI's fixed worlds. The site may renew it (section 10.4): the CA logs a new
  * entry for the same key and issues it at once, standalone, and the server holds the old certificate beside the new one
  * until the old one expires. For the IDs the relying party sends, the section shows which certificate the server picks
  * (section 8), what the relying party's twelve steps make of it (section 7.2), with its validity checked apart, as RFC
  * 5280 does, and, when that connection fails, the recovery of TAI -08 section 5.6: the client asks again, once, for an
  * ID from the list the server gave.
+ *
+ * advance and renewSite add to the CA's log, which the world they return shares with the one they were given: a caller
+ * runs each once per move, never inside a React state updater, which StrictMode may call twice in development.
  */
 import { keyUsageExt, KU, name, setByName } from "./build";
 import { bitString, context, decode, integer, oid, readTime, seq, time } from "./der";
@@ -137,7 +142,7 @@ export interface World {
   /** The relying party's accepted landmark state, and its trusted subtrees. */
   rpState: LandmarkState | null;
   rp: RelyingParty;
-  /** The site's SubjectPublicKeyInfo, the same in every certificate it renews. */
+  /** The site's SubjectPublicKeyInfo, the same in every certificate it renews: on /ca, the end entity's. */
   siteSpki: Uint8Array;
   /** The site's certificates, oldest first. */
   site: SiteCertificate[];
@@ -152,6 +157,20 @@ function policyOf(id: PolicyId, ca: Cosigner, witnesses: Cosigner[]): CosignerPo
 
 const subjectKey = (random: (n: number) => Uint8Array) => seq(seq(oid(ID_ML_DSA_44)), bitString(ml_dsa44.keygen(random(32)).publicKey));
 
+/** A key the site may be certified for: its SubjectPublicKeyInfo, and its algorithm's name, for the page to show. */
+export interface SiteKey {
+  spki: Uint8Array;
+  algorithm: string;
+}
+
+/**
+ * The site's key on /ca: the end entity's, encoded as its request carries it and its certificate copies it (the
+ * algorithm's OID without parameters, then the key, as RFC 9881 and RFC 10073 encode theirs).
+ */
+export function siteKeyOf(holder: { alg: { oid: string; name: string }; publicKey: Uint8Array }): SiteKey {
+  return { spki: seq(seq(oid(holder.alg.oid)), bitString(holder.publicKey)), algorithm: holder.alg.name };
+}
+
 function entryFields(caId: Uint8Array, label: string, from: bigint, spki: Uint8Array): EntryFields {
   return {
     version: context(0, integer(2)),
@@ -165,9 +184,11 @@ function entryFields(caId: Uint8Array, label: string, from: bigint, spki: Uint8A
 
 /**
  * A new world at START: the CA certificate, the site's entry and a first batch, issued standalone; no landmark yet. The
- * CA cosigner and the two witnesses sign with `cosigners`.
+ * CA cosigner and the two witnesses sign with `cosigners`. The site's entry carries `siteSpki`, a SubjectPublicKeyInfo of
+ * any algorithm (on /ca, the end entity's), or without one a fresh ML-DSA-44 key from `random`.
  */
-export function newWorld(policy: PolicyId, random: (n: number) => Uint8Array, cosigners: CosignerSetName = DEFAULT_COSIGNERS): World {
+export function newWorld(policy: PolicyId, random: (n: number) => Uint8Array, cosigners: CosignerSetName = DEFAULT_COSIGNERS,
+  siteSpki?: Uint8Array): World {
   const set = setByName(cosigners);
   const caId = taiFromDotted(CA_ID);
   const ca = mlDsaCosigner(set, caId, random(32));
@@ -175,20 +196,21 @@ export function newWorld(policy: PolicyId, random: (n: number) => Uint8Array, co
   const caCertificate = mtcCaCertificate({ caId, cosignerPublicKey: ca.publicKey, cosignerSet: set, minSerial: MTC_MIN_SERIAL,
     maxSerial: MTC_MAX_SERIAL, notBefore: toDate(START), notAfter: toDate(START + 365n * DAY) });
   const issuer = new MtcIssuer(caId, 1, ca, witnesses);
-  const siteSpki = subjectKey(random);
-  const siteIndex = issuer.append(entryFields(caId, "site.example", START, siteSpki));
+  const site = siteSpki ?? subjectKey(random);
+  const siteIndex = issuer.append(entryFields(caId, "site.example", START, site));
   for (let i = 0; i < BATCH; i++) issuer.append(entryFields(caId, `other-${i}.example`, START, subjectKey(random)));
   const first = issuer.issueStandalone(START);
   const rp = relyingPartyFromCa(readMtcCaCertificate(caCertificate), { cosigners: witnesses, policy: policyOf(policy, ca, witnesses) });
   return { now: START, issuer, cosigners, ca, witnesses, caCertificate, landmarks: new LandmarkSequence([{ treeSize: 0n, expiry: 0n }]),
-    policy, rpState: null, rp, siteSpki, random,
+    policy, rpState: null, rp, siteSpki: site, random,
     site: [{ number: 1, index: siteIndex, standalone: first.certificates.get(siteIndex)!, notBefore: START, notAfter: START + LIFETIME }] };
 }
 
 /**
  * Moves the clock on by whole hours. The CA then issues a batch of entries as standalone certificates and allocates a
  * landmark at the new tree size: one landmark per move, and a move is at least an hour, so never more than one an hour
- * (section 6.4.2).
+ * (section 6.4.2). The batch goes into the CA's log, which `w` and the world returned share: once per move, then, and
+ * not in a state updater (see the head of this file).
  */
 export function advance(w: World, hours: number): World {
   if (!(Number.isInteger(hours) && hours >= 1)) throw new RangeError("the clock moves by whole hours, at least one");
