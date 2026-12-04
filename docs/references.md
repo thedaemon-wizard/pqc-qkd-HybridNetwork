@@ -474,6 +474,14 @@ work rather than the QCI-CAT v1.x line: `0bb8401`, arnika's `main` after PR #51
 merged on 2026-11-20. The Credits section of
 `submodules/arnika/README.md` records both.
 
+### Run in CI only, from a pinned image
+
+Checked 2026-12-04.
+
+| Project | Role | Licence |
+|---|---|---|
+| [OpenBao](https://github.com/openbao/openbao) | Its PKI and Transit secrets engines, whose ML-DSA came in its 2.7.0 (its [changelog at v2.7.3](https://github.com/openbao/openbao/blob/v2.7.3/CHANGELOG.md): openbao/openbao#3903 and openbao/openbao#3909; the [PKI](https://github.com/openbao/openbao/blob/v2.7.3/website/content/docs/api/secret/pki.mdx) and [Transit](https://github.com/openbao/openbao/blob/v2.7.3/website/content/docs/api/secret/transit.mdx) API pages at the same tag), checked against `/ca`'s ML-DSA by the CI job `openbao` (checklist rows 4.4h.65 and 4.4h.66), in its own image of 2.7.3 pinned by digest, as [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) records | MPL-2.0 |
+
 ### arnika v1.x's design document, and what it settles
 
 [**QCI-CAT D6.1**](https://qci-cat.at/wp-content/uploads/2026/03/QCICAT-D6.1-Report-on-HSM-key-wrapping-via-QKD-based-VPN_v1.0-2025-02-27.pdf)
