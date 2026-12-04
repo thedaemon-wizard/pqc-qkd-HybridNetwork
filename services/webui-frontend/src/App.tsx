@@ -25,6 +25,7 @@ import PkiLab from "./pages/PkiLab";
 import TlsLab from "./pages/TlsLab";
 import CaLab from "./pages/CaLab";
 import PgpLab from "./pages/PgpLab";
+import DnssecLab from "./pages/DnssecLab";
 
 const nav = [
   { to: "/",            label: "Overview" },
@@ -48,6 +49,7 @@ const nav = [
   { to: "/tls",         label: "TLS Lab" },
   { to: "/ca",          label: "CA Lab" },
   { to: "/pgp",         label: "OpenPGP Lab" },
+  { to: "/dnssec",      label: "DNSSEC Lab" },
 ];
 
 /** The site name, suffixed to each route's title. */
@@ -377,6 +379,7 @@ export default function App() {
           <Route path="/tls" element={<TlsLab />} />
           <Route path="/ca" element={<CaLab />} />
           <Route path="/pgp" element={<PgpLab />} />
+          <Route path="/dnssec" element={<DnssecLab />} />
         </Routes>
         </ErrorBoundary>
       </main>
