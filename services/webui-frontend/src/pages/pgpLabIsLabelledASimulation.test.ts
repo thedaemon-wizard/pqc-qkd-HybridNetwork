@@ -129,8 +129,8 @@ describe("the wording", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
-    expect(APP).toMatch(/\{ to: "\/pgp",\s+label: "OpenPGP Lab" \},\n\];/);
+  it("is in the sidebar and the router (/dnssec follows it since 2026-12-04)", () => {
+    expect(APP).toMatch(/\{ to: "\/pgp",\s+label: "OpenPGP Lab" \},\n/);
     expect(APP).toMatch(/<Route path="\/pgp" element=\{<PgpLab \/>\} \/>/);
   });
 });

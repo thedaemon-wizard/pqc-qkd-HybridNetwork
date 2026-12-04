@@ -138,6 +138,50 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/dnssec/vectors/rfc5702Section6.ts
+      The RSA/SHA-256 example of RFC 5702, section 6.1 (the private key's
+      values, the DNSKEY, the A record and its RRSIG), as a test vector: the
+      base64 copied unchanged, the record's address as its four octets.
+      Copyright (c) 2009 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries (the RFC
+      calls it the Simplified BSD License, a name the Trust corrected in
+      2021). Only the tests import it; it is not part of the page and not
+      covered by the Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/dnssec/vectors/rfc6605Section6.ts
+      The P-256 example of RFC 6605, section 6.1 (the private key, the DNSKEY,
+      the DS, the A record and its RRSIG), as a test vector: the base64 and hex
+      copied unchanged, the record's address as its four octets.
+      Copyright (c) 2012 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries (the RFC
+      calls it the Simplified BSD License, a name the Trust corrected in
+      2021). Only the tests import it; it is not part of the page and not
+      covered by the Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/dnssec/vectors/rfc8080Section6.ts
+      The two Ed25519 examples of RFC 8080, section 6.1, as its Verified
+      Erratum 4935 corrects them (the seeds, DNSKEYs, DS records, the MX record
+      and its RRSIGs), with the signatures the RFC printed before the
+      erratum, as test vectors: the base64 and hex copied unchanged.
+      Copyright (c) 2017 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries (the RFC
+      calls it the Simplified BSD License, a name the Trust corrected in
+      2021). Only the tests import it; it is not part of the page and not
+      covered by the Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/dnssec/vectors/mldsaDraft04Section6.ts
+      The ML-DSA-44 example of draft-westerbaan-dnssec-mldsa-04, section 6 (the
+      seed, the DNSKEY, the DS, the MX record and its RRSIG), as a test vector:
+      the base64 and hex copied unchanged.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts
       The trace of RFC 8448, Section 3 ("Simple 1-RTT Handshake"): its X25519
       key pairs, handshake messages, secrets, traffic keys and IVs and Finished

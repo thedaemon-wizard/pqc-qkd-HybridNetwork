@@ -191,9 +191,9 @@ jobs:
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check
-      # (CBOM_EXPORT_DIR): each of the 40 (/pki, /tls, /ca and /pgp) must validate as 1.7, and one
-      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47 and 4.4i.8). The binary is
-      # downloaded here, never committed or shipped.
+      # (CBOM_EXPORT_DIR): each of the 44 (/pki, /tls, /ca, /pgp and /dnssec) must validate as 1.7, and one
+      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47, 4.4i.8 and 4.4j.7). The binary
+      # is downloaded here, never committed or shipped.
       - name: The CycloneDX CLI validates the CBOMs the tests made
         working-directory: services/webui-frontend
         env:
@@ -213,7 +213,7 @@ jobs:
             n=$((n+1))
           done
           echo "$n CBOMs validated by the CycloneDX CLI"
-          test "$n" -eq 40
+          test "$n" -eq 44
           python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
             "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
           if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
@@ -1483,6 +1483,115 @@ jobs:
           NO_COLOR=1 PANVA_JOSE=1 npx vitest run src/lib/pki/joseFromPanva.test.ts > "$RUNNER_TEMP/jose.txt" 2>&1 || { cat "$RUNNER_TEMP/jose.txt"; exit 1; }
           cat "$RUNNER_TEMP/jose.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +17 passed"
+
+  # The DNSSEC lab (/dnssec, VERIFICATION_CHECKLIST rows 4.4j.5 and 4.4j.6): the zones its code makes, for each of its
+  # four algorithms (8, 13, 15 and 18, ML-DSA-44), good and broken in each of its seven ways, read by four other
+  # implementations, none of which can reach a network: dnspython 2.9.2, in a venv of wheels pinned with their hashes,
+  # whose checker disables the socket module before it reads anything; and BIND 9.21.28's dnssec-verify, ldns 1.9.2's
+  # ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone, in one image run with `--network none`. The zones are under
+  # lab.example., a name RFC 2606 reserves: nothing is asked of anyone's domain. The tools are separate programs run here
+  # only; nothing of them is in an image the stack runs or in the page.
+  dnssec:
+    name: DNSSEC — dnspython 2.9.2, BIND 9.21.28, ldns 1.9.2 and jdnssec-tools 0.22.1 check /dnssec's zones
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # dnspython 2.9.2 wants Python 3.11 or later, and the pinned cffi wheel is CPython 3.12's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # 32 zones and their DS lines, with cases.tsv: what /dnssec's validator said of each (the step it refused it at, or
+      # secure), its time, and the octets of the four answers it computed. The times are fixed so that a tool that reads
+      # the clock agrees with one told the time until 2036 (src/lib/dnssec/dnssecExport.test.ts).
+      - name: The zones /dnssec makes, good and broken, written out
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 DNSSEC_EXPORT_DIR="$RUNNER_TEMP/dnssec-export" npx vitest run src/lib/dnssec/dnssecExport.test.ts > "$RUNNER_TEMP/dnssec-export.txt" 2>&1 || { cat "$RUNNER_TEMP/dnssec-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dnssec-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dnssec-export.txt" | grep -qE "Tests +1 passed"
+          test "$(ls "$RUNNER_TEMP"/dnssec-export/dnssec/*.zone | wc -l)" -eq 32
+
+      # dnspython's own code (dns.zone, dns.dnssec.make_ds, key_id and validate_rrsig, dns.name's canonical order and
+      # dns.message) takes each zone through the steps /dnssec's validator takes and must stop where it stops, for the
+      # reason pinned for each break; checks every RRset and the NSEC chain as a zone checker would; and builds the four
+      # answers, which must be as many octets as /dnssec computed (128). Its ML-DSA-44 is cryptography 50.0.2's.
+      - name: dnspython 2.9.2 agrees with /dnssec on every zone, every step and every answer's octets
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dnspython-venv"
+          "$RUNNER_TEMP/dnspython-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/dnssec/requirements.txt
+          "$RUNNER_TEMP/dnspython-venv/bin/python" -I tools/dnssec/dnspython_agrees.py "$RUNNER_TEMP/dnssec-export/dnssec" > "$RUNNER_TEMP/dnspython.txt" || { cat "$RUNNER_TEMP/dnspython.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dnspython.txt"
+          grep -qx "dnspython 2.9.2 agrees with /dnssec on 32 zones of algorithms 8, 13, 15, 18: 4 secure, 28 refused at the step /dnssec names, 128 response sizes the same" "$RUNNER_TEMP/dnspython.txt"
+
+      # The checker is worth its green only if it can go red: told that the good ECDSAP256SHA256 zone was refused at the A
+      # RRset's RRSIG, and that the ML-DSA-44 zone whose A RRSIG names a stray key tag is secure, it must fail exactly those two.
+      - name: The dnspython checker fails on two mislabelled zones
+        run: |
+          cp -r "$RUNNER_TEMP/dnssec-export" "$RUNNER_TEMP/dnssec-mislabelled"
+          sed -i -e "s/^13-good\t13\tgood\tsecure\t/13-good\t13\tgood\tThe A RRset's RRSIG\t/" \
+            -e "s/^18-key-tag\t18\tkey-tag\tThe A RRset's RRSIG\t/18-key-tag\t18\tkey-tag\tsecure\t/" "$RUNNER_TEMP/dnssec-mislabelled/dnssec/cases.tsv"
+          if "$RUNNER_TEMP/dnspython-venv/bin/python" -I tools/dnssec/dnspython_agrees.py "$RUNNER_TEMP/dnssec-mislabelled/dnssec" > "$RUNNER_TEMP/dnspython-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled zones"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/dnspython-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/dnspython-mislabelled.txt")" = 2
+          test "$(grep -c '^FAIL 13-good: /dnssec says The A RRset.s RRSIG, dnspython secure' "$RUNNER_TEMP/dnspython-mislabelled.txt")" = 1
+          test "$(grep -c '^FAIL 18-key-tag: /dnssec says secure, dnspython The A RRset.s RRSIG' "$RUNNER_TEMP/dnspython-mislabelled.txt")" = 1
+          echo "the two mislabelled zones are refused, and nothing else"
+
+      # The image of tools/dnssec/Dockerfile: ISC's BIND 9.21.28 image pinned by digest, ldns 1.9.2 built from its release
+      # tarball and jdnssec-tools 0.22.1's release jar, each checked here against the SHA-256 its publisher gives before it
+      # is copied in.
+      - name: Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)
+        env:
+          LDNS_SHA256: b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d
+          JDNSSEC_SHA256: 947a398cfda6ba41c3aeb2ff4453c1c2806d915bcc9d7a9cd2cd5abaf85cc836
+        run: |
+          set -eu
+          ctx="$RUNNER_TEMP/dnssec-tools"
+          mkdir -p "$ctx"
+          cp tools/dnssec/Dockerfile tools/dnssec/check_zones.sh "$ctx/"
+          curl -fsSL -o "$ctx/ldns-1.9.2.tar.gz" https://nlnetlabs.nl/downloads/ldns/ldns-1.9.2.tar.gz
+          echo "$LDNS_SHA256  $ctx/ldns-1.9.2.tar.gz" | sha256sum -c -
+          curl -fsSL -o "$ctx/jdnssec-tools-0.22.1.jar" https://github.com/dblacka/jdnssec-tools/releases/download/v0.22.1/jdnssec-tools-0.22.1.jar
+          echo "$JDNSSEC_SHA256  $ctx/jdnssec-tools-0.22.1.jar" | sha256sum -c -
+          docker build -q -t pqcqkd-dnssec-tools "$ctx"
+
+      # dnssec-verify and verifyzone check a zone alone and take no DS, so they accept a zone whose DS was broken: a known
+      # difference, pinned with what each says. ldns-verify-zone is given the DS as its trust anchor and refuses both. ldns
+      # has no algorithm 18. verifyzone stops with a NullPointerException on the zone whose NSEC was left out, pinned as
+      # it says it (tools/dnssec/zone_tools_agree.py).
+      - name: BIND, ldns and jdnssec-tools, with no network, hold each zone as /dnssec does or as pinned
+        run: |
+          docker run --rm --network none -v "$RUNNER_TEMP/dnssec-export/dnssec:/zones:ro" pqcqkd-dnssec-tools /zones > "$RUNNER_TEMP/zone-tools.txt" 2>&1 || { cat "$RUNNER_TEMP/zone-tools.txt"; exit 1; }
+          python3 -I tools/dnssec/zone_tools_agree.py "$RUNNER_TEMP/zone-tools.txt" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$RUNNER_TEMP/zone-tools-agree.txt" || { cat "$RUNNER_TEMP/zone-tools-agree.txt"; exit 1; }
+          cat "$RUNNER_TEMP/zone-tools-agree.txt"
+          grep -qx "BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone on 32 zones: 68 results as /dnssec's, 20 known differences as pinned, 8 not run (ldns has no algorithm 18)" "$RUNNER_TEMP/zone-tools-agree.txt"
+
+      # And it can go red: told that the good ECDSAP256SHA256 zone is one whose A RRSIG had a byte changed, it must fail
+      # that zone for each of the three tools, and nothing else.
+      - name: The zone tools' comparison fails on a mislabelled zone
+        run: |
+          cp -r "$RUNNER_TEMP/dnssec-export" "$RUNNER_TEMP/dnssec-mislabelled-zone"
+          sed -i "s/^13-good\t13\tgood\tsecure\t/13-good\t13\trrsig-byte\tThe A RRset's RRSIG\t/" "$RUNNER_TEMP/dnssec-mislabelled-zone/dnssec/cases.tsv"
+          if python3 -I tools/dnssec/zone_tools_agree.py "$RUNNER_TEMP/zone-tools.txt" "$RUNNER_TEMP/dnssec-mislabelled-zone/dnssec/cases.tsv" > "$RUNNER_TEMP/zone-tools-mislabelled.txt"; then
+            echo "the comparison accepted a mislabelled zone"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/zone-tools-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/zone-tools-mislabelled.txt")" = 3
+          test "$(grep -c '^FAIL 13-good \(bind\|ldns\|jdnssec\): expected it refuses, it accepts (exit 0)' "$RUNNER_TEMP/zone-tools-mislabelled.txt")" = 3
+          echo "the mislabelled zone is refused by each tool's comparison, and nothing else"
 
   go:
     name: arnika VICI adapter — vet, build, test

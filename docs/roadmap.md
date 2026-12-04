@@ -233,6 +233,17 @@ tool's certificate and signature. Its code reproduces RFC 9980's Appendices A.3 
 `/tls` and `/ca` do, and it saves a CBOM of the keys, the message and the signatures (checklist rows 4.4i.7 and
 4.4i.8).
 
+## A DNSSEC lab (2026-12-04)
+
+`/dnssec`: the zone lab.example. signed with DNSSEC algorithm 8, 13, 15 or 18 (ML-DSA-44, which IANA registered from
+draft-westerbaan-dnssec-mldsa, an Internet-Draft) and validated from its DS step by step, a model in the browser that
+sends no DNS query, with seven ways of breaking it, the four algorithms' answer sizes against DNS Flag Day 2020's 1232
+octets, a replayed figure and a CBOM. Its code reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its
+erratum 4935 corrects it) and the draft, and in CI dnspython 2.9.2, BIND 9.21.28's dnssec-verify, ldns 1.9.2's
+ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone read the zones it makes, with no network (checklist rows 4.4j.1
+to 4.4j.7). What remains: NSEC3 (RFC 5155, with the guidance of RFC 9276); the page reading back a zone another tool
+signed; and miekg/dns v2, whose Go code also has ML-DSA-44, as a fifth implementation in CI.
+
 ## Decision record: the word "phase" appears in three unrelated schemes
 
 Recorded because a request to delete the Phase labels if they were not needed
@@ -759,8 +770,8 @@ Kept with their dates so the roadmap does not argue for work that exists.
   implementations ran a real round-trip) and which is weak (byte lengths,
   where both are reading the same FIPS table).
 
-- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Eighteen of
-  nineteen pages carry one (`/pgp` since 2026-12-03, `/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
+- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Nineteen of
+  twenty pages carry one (`/dnssec` since 2026-12-04, `/pgp` since 2026-12-03, `/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
   including `/vpn`, which exports
   the per-node PPK, ESP-counter and SPI-pairing evidence for checklist rows 2.3
   and 2.11, `/topology`, and `/keyflow`, which exports its Sankey as PNG and

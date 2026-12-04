@@ -1,5 +1,5 @@
 /**
- * The CBOMs /pki, /tls, /ca and /pgp save, held to the CycloneDX 1.7 specification itself, from
+ * The CBOMs /pki, /tls, /ca, /pgp and /dnssec save, held to the CycloneDX 1.7 specification itself, from
  * the pinned submodule submodules/cyclonedx-specification (tag 1.7.2):
  *
  * - its JSON schema, bom-1.7.schema.json with the three schemas it refers to,
@@ -40,6 +40,11 @@ import { ModelDriver, tokenCa } from "../pki/pkcs11Script";
 import { PGP_TAMPERS, runPgp } from "../pgp/lab";
 import { makeCompositeKey } from "../pgp/write";
 import { pgpCbom } from "./cbom";
+import { dnssecCbom } from "./cbom";
+import { ALGORITHM_NUMBERS, ALGORITHMS as DNSSEC_ALGORITHMS, type AlgorithmNumber } from "../dnssec/algorithms";
+import { DNSSEC_TAMPERS, runDnssec, type DnssecRun } from "../dnssec/lab";
+import { dsDigest, rdataWire } from "../dnssec/wire";
+import { makeKeys as makeZoneKeys } from "../dnssec/zone";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -699,6 +704,65 @@ describe("the CBOM of what /pgp made", () => {
   it.each(PGP_TAMPERS.map((t) => [t.id] as const))("is refused for a run broken by %s", (tamper) => {
     expect(() => pgpCbom(runPgp(seeded(`pgp ${tamper}`), "Testing\n", created, tamper, keys), AT, seeded("serial")))
       .toThrow("the run was broken");
+  });
+});
+
+describe("the CBOM of what /dnssec made", () => {
+  const NOW = Date.UTC(2026, 11, 4, 12) / 1000;
+  const runs = new Map<AlgorithmNumber, { run: DnssecRun; seen: Uint8Array[] }>();
+  const NAME: Record<AlgorithmNumber, string> = { 8: "RSA-PKCS1-1.5-SHA-256-2048", 13: "ECDSA-P-256-SHA-256", 15: "Ed25519", 18: "ML-DSA-44" };
+
+  beforeAll(async () => {
+    for (const a of ALGORITHM_NUMBERS) {
+      const seen: Uint8Array[] = [];
+      const keys = await makeZoneKeys(a, seeded(`dnssec keys ${a}`, seen));
+      runs.set(a, { run: await runDnssec({ keys, now: NOW, random: seeded(`dnssec run ${a}`, seen) }), seen });
+    }
+  });
+
+  it.each(ALGORITHM_NUMBERS.map((a) => [a] as const))(
+    "algorithm %i: passes the CycloneDX 1.7.2 schema and the checks a schema cannot make, and carries no secret of the run", (a) => {
+      const { run, seen } = runs.get(a)!;
+      const bom = dnssecCbom(run, AT, seeded("serial"));
+      exportBom(`dnssec_${a}`, bom);
+      expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    });
+
+  it.each(ALGORITHM_NUMBERS.map((a) => [a] as const))(
+    "algorithm %i: names the signing algorithm by the registry, with its category, and SHA-256 as the DS's digest", (a) => {
+      const bom = dnssecCbom(runs.get(a)!.run, AT, seeded("serial"));
+      const rows = Object.fromEntries(inventoryRows(bom).map((r) => [r.name, r]));
+      expect(Object.keys(rows).sort()).toEqual([NAME[a], "SHA-256"].sort());
+      expect(rows[NAME[a]].category).toBe(a === 18 ? 2 : 0);
+      expect(rows[NAME[a]].functions).toEqual(["keygen", "sign", "verify"]);
+      expect(rows["SHA-256"].functions).toEqual(["digest"]);
+      const signing = bom.components.find((c) => c.name === NAME[a])!;
+      expect(signing.description).toContain(`DNSSEC algorithm ${a}, ${DNSSEC_ALGORITHMS[a].mnemonic}`);
+      expect(bom.components.find((c) => c.name === "SHA-256")!.description).toContain("the DS digest of the key-signing key");
+      expect(rows[NAME[a]].implementedBy).toEqual(a === 8 ? ["this page's own code", "Web Crypto API"]
+        : [a === 18 ? `@noble/post-quantum ${__NOBLE_VERSIONS__["@noble/post-quantum"]}` : `@noble/curves ${__NOBLE_VERSIONS__["@noble/curves"]}`]);
+    });
+
+  it("gives the KSK and the ZSK their key tags and SHA-256 DS digests, the KSK's the DS the validator trusts, in the DNSSEC protocol", () => {
+    const run = runs.get(18)!.run;
+    const bom = dnssecCbom(run, AT, seeded("serial"));
+    const material = bom.components.filter((c) => c.cryptoProperties?.assetType === "related-crypto-material");
+    expect(material.map((c) => c.name)).toEqual(["ML-DSA-44 public key of the key-signing key (flags 257) of lab.example.",
+      "ML-DSA-44 public key of the zone-signing key (flags 256) of lab.example."]);
+    const [ksk, zsk] = material.map((c) => c.cryptoProperties!.relatedCryptoMaterialProperties!);
+    expect([ksk.id, zsk.id]).toEqual([`${run.zone.kskTag}`, `${run.zone.zskTag}`]);
+    expect(ksk.fingerprint).toEqual({ alg: "SHA-256", content: hex(run.anchor.digest) });
+    expect(zsk.fingerprint.content).toBe(hex(dsDigest(run.origin, rdataWire(run.zone.zsk))));
+    const dnssec = bom.components.find((c) => c["bom-ref"] === "protocol/dnssec")!.cryptoProperties!.protocolProperties!;
+    expect(dnssec.type).toBe("other");
+    expect(dnssec.relatedCryptographicAssets.map((r) => r.ref)).toEqual(["algorithm/ML-DSA-44", "algorithm/SHA-256", "public-key/ksk",
+      "public-key/zsk"]);
+    expect(bom.metadata.component.description).toContain("a model, not a resolver");
+  });
+
+  it.each(DNSSEC_TAMPERS.map((t) => [t.id] as const))("is refused for a zone broken by %s", async (tamper) => {
+    const run = await runDnssec({ keys: runs.get(13)!.run.zone.keys, now: NOW, tamper, random: seeded(`dnssec ${tamper}`) });
+    expect(() => dnssecCbom(run, AT, seeded("serial"))).toThrow("the run was broken");
   });
 });
 

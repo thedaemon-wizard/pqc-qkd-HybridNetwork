@@ -40,6 +40,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/tls": { title: "TLS Lab", kind: "simulation" },
   "/ca": { title: "CA Lab", kind: "simulation" },
   "/pgp": { title: "OpenPGP Lab", kind: "simulation" },
+  "/dnssec": { title: "DNSSEC Lab", kind: "model" },
 };
 
 /** What each kind means, as the guide says it. */
@@ -95,6 +96,8 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
       + "authenticate with pre-shared keys instead" },
     { to: "/ca", what: "the same algorithms as an organisation's CA: three tiers, PKCS#10 requests and the path checked as RFC "
       + "5280 section 6.1 processes one" },
+    { to: "/dnssec", what: "signed DNS data rather than certificates: a zone signed with RSA, ECDSA, Ed25519 or ML-DSA-44 and its "
+      + "answers validated from its DS, a model in your browser that sends no query" },
   ] },
 ];
 

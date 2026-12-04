@@ -1,10 +1,11 @@
 /**
- * CycloneDX 1.7 CBOMs of what /pki, /tls, /ca and /pgp make in this tab: the algorithms, the
+ * CycloneDX 1.7 CBOMs of what /pki, /tls, /ca, /pgp and /dnssec make in this tab: the algorithms, the
  * certificates and their public keys, for /tls the TLS 1.3 handshake as a protocol,
  * for /ca the hierarchy's four certificates with the CMP and ACME exchanges it
  * finished as protocols, the token section's hierarchy and the Merkle tree certificate
- * section's two certificates, and for /pgp the four OpenPGP keys and the message and
- * detached signature as one protocol, each a component of type "cryptographic-asset" with its
+ * section's two certificates, for /pgp the four OpenPGP keys and the message and
+ * detached signature as one protocol, and for /dnssec the zone's two keys and the signed zone
+ * and its validation as one protocol, each a component of type "cryptographic-asset" with its
  * cryptoProperties; and the libraries that implement each algorithm here, as the
  * `provides` of their dependency entries.
  *
@@ -55,6 +56,12 @@ import { ML_DSA, mlDsaSet } from "../pki/mldsaKeys";
 import type { MlKemSetName } from "../pki/mlkemKeys";
 import { CMS_OID } from "../pki/oids";
 import type { PgpRun } from "../pgp/lab";
+import type { AlgorithmNumber as DnssecAlgorithmNumber } from "../dnssec/algorithms";
+import type { DnssecRun } from "../dnssec/lab";
+import { dsDigest, rdataWire, type DnskeyRdata } from "../dnssec/wire";
+
+/** A DNSKEY's SHA-256 DS digest (RFC 4509), its fingerprint in a CBOM. */
+const dsDigestOf = (owner: string, key: DnskeyRdata) => dsDigest(owner, rdataWire(key));
 
 export const SPEC_VERSION = "1.7";
 export const SCHEMA = "http://cyclonedx.org/schema/bom-1.7.schema.json";
@@ -749,6 +756,64 @@ export function pgpCbom(run: PgpRun, at = new Date(), random = browserRandom): C
       + "ML-KEM-768+X25519 subkey, encrypted and signed Alice's text to Bob, signed it again apart, and read the message back "
       + "as Bob; its own code puts RFC 9980's composites together and runs OCB. Not in it: Carol's key, made only to check a "
       + "signature with the wrong key" }, at, random);
+}
+
+// -- /dnssec ------------------------------------------------------------------------------------------------------
+
+/**
+ * The DNSSEC algorithm of a /dnssec run, named by the registry's pattern for its family: RSASHA256 as
+ * RSA-PKCS1-1.5-SHA-256-2048 (RFC 5702, a 2048-bit modulus), ECDSAP256SHA256 as ECDSA-P-256-SHA-256 (RFC 6605),
+ * ED25519 as Ed25519 (RFC 8080) and MLDSA44 as ML-DSA-44, pure, with an empty context (draft-westerbaan-dnssec-mldsa-04).
+ */
+function dnssecAlgorithm(n: DnssecAlgorithmNumber): Alg {
+  const said = { 8: "DNSSEC algorithm 8, RSASHA256 (RFC 5702)", 13: "DNSSEC algorithm 13, ECDSAP256SHA256 (RFC 6605)",
+    15: "DNSSEC algorithm 15, ED25519 (RFC 8080)", 18: "DNSSEC algorithm 18, MLDSA44 (draft-westerbaan-dnssec-mldsa-04, an "
+      + "Internet-Draft; IANA registered the number on 2026-08-10): pure ML-DSA-44 with an empty context" }[n];
+  const base = n === 18 ? mlDsa(ML_DSA["2.16.840.1.101.3.4.3.17"])
+    : traditional(n === 8 ? { kind: "rsa-pkcs1", bits: 2048, hash: "SHA-256" } : n === 13 ? { kind: "ecdsa", curve: "P-256" } : { kind: "ed25519" });
+  return { ...base, description: base.description ? `${said}; ${base.description}` : said };
+}
+/** The digest of a DS record (RFC 4509, digest type 2). */
+const DS_SHA256: Alg = { ...SHA2["SHA-256"], description: "SHA-256: the DS digest of the key-signing key, over its owner name and "
+  + "DNSKEY RDATA (RFC 4034 section 5.1.4, RFC 4509, digest type 2)" };
+
+/**
+ * The CBOM of what /dnssec made: the zone lab.example. signed with a KSK and a ZSK of one algorithm, the KSK's DS, and the
+ * validator's checks of the DNSKEY RRset and of three answers, as one protocol. A key appears as its key tag (RFC 4034
+ * Appendix B) and its SHA-256 DS digest (RFC 4509), the KSK's being the DS's. A run some way of breaking it changed, or one
+ * the validator did not find secure throughout, has none, as a stopped handshake has none on /tls: it throws.
+ */
+export function dnssecCbom(run: DnssecRun, at = new Date(), random = browserRandom): Cbom {
+  if (run.tamper || run.validation.firstFailure) throw new Error("the run was broken, so there is no signed zone to describe");
+  const inv = new Inventory();
+  // The DS's SHA-256 first, so that its description is the one the BOM keeps where the signing algorithm hashes with it too.
+  const sha = inv.algorithm(DS_SHA256, ["digest"]);
+  const signing = dnssecAlgorithm(run.algorithm);
+  const alg = inv.algorithm(signing, ["keygen", "sign", "verify"]);
+  const z = run.zone;
+  const keys = ([["ksk", z.ksk, z.kskTag, "the key-signing key (flags 257)"], ["zsk", z.zsk, z.zskTag, "the zone-signing key (flags 256)"]] as const)
+    .map(([id, key, tag, label]) => {
+      const ref = `public-key/${id}`;
+      inv.add({ type: "cryptographic-asset", "bom-ref": ref, name: `${signing.name} public key of ${label} of ${run.origin}`,
+        cryptoProperties: { assetType: "related-crypto-material", relatedCryptoMaterialProperties: {
+          type: "public-key", id: `${tag}`,
+          fingerprint: { alg: "SHA-256", content: hex(dsDigestOf(run.origin, key)) },
+          relatedCryptographicAssets: [{ type: "algorithm", ref: alg }],
+        } } }, []);
+      return ref;
+    });
+  inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/dnssec", name: "DNSSEC",
+    description: `RFC 4033, RFC 4034 and RFC 4035: the zone ${run.origin} signed with its KSK over the DNSKEY RRset and its ZSK over `
+      + "every other RRset, NSEC records through its names, the KSK's DS (SHA-256) as the validator's trust anchor, and the "
+      + "validator's checks of the DNSKEY RRset, an answer, an NXDOMAIN and a no-data response, all in this tab; no query was sent",
+    cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
+      relatedCryptographicAssets: [...algorithmsOnce([alg, sha]), ...keys.map((ref) => ({ type: "publicKey", ref }))],
+    } } }, [alg, sha, ...keys]);
+  return inv.bom({ type: "application", "bom-ref": "application/dnssec-lab", name: "DNSSEC Lab (/dnssec)",
+    description: "A page of the pqc-qkd-hybrid WebUI, run in this browser tab: a model, not a resolver. Its keys were made here "
+      + `from fresh random bytes and kept nowhere. It signed the zone ${run.origin}, which no server serves, with algorithm `
+      + `${run.algorithm} and validated it from its DS; its own code writes the records and checks them as RFC 4035 section 5 does` },
+  at, random);
 }
 
 /** The same BOM as saved: a new serial number, and the time it was saved. */
