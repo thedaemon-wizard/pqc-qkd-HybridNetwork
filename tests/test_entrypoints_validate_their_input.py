@@ -20,10 +20,13 @@ otherwise:
     anything else;
   * WireGuard entrypoint only, the start alignment sleeps to a wall-clock
     multiple of the interval and runs once, before every arnika start, with
-    nothing that waits in between. The pinned arnika counts its intervals per
-    process from its own start, so two ends that start a second or more apart
-    fail closed in some of the later one's BACKUP intervals ("Start alignment"
-    in the WireGuard entrypoint gives the inference and the local figures);
+    nothing that waits in between, and only on the PRIMARY. It was added when
+    arnika counted its intervals per process from its own start, so that two
+    ends started a second or more apart did not fail closed in the later one's
+    BACKUP intervals ("Start alignment" in the WireGuard entrypoint gives the
+    inference and the local figures). Since arnika #60 the PRIMARY runs each
+    interval's PQC-HPKE round from before the boundary, so a BACKUP that waited
+    for the boundary missed it; a BACKUP starts at once;
   * the IPsec entrypoint does NOT align: its lane is the one the before/after
     PPK measurement compares, so it keeps the start behaviour it had at v0.1.0,
     and nothing before its arnika start sleeps or waits except what v0.1.0
@@ -298,8 +301,12 @@ def test_the_alignment_runs_once_before_every_arnika_start(path):
     lines = code_lines(path)
     starts = _arnika_starts(lines)
     assert starts, f"{path.relative_to(ROOT)} no longer starts {ARNIKA_BIN}"
-    calls = [i for i, ln in enumerate(lines) if re.match(rf"{ALIGN} ", ln)]
-    assert len(calls) == 1, f"{path.relative_to(ROOT)} calls {ALIGN} {len(calls)} times at top level"
+    calls = [i for i, ln in enumerate(lines) if re.match(rf"\s*{ALIGN} ", ln)]
+    assert len(calls) == 1, f"{path.relative_to(ROOT)} calls {ALIGN} {len(calls)} times"
+    # Since arnika #60 only the PRIMARY waits; a BACKUP starts at once (see the entrypoint).
+    guard = [ln.strip() for ln in lines[:calls[0]] if ln.strip()][-1]
+    assert guard == 'if [[ "$ARNIKA_ROLE" == primary ]]; then', (
+        f"{path.relative_to(ROOT)}: {ALIGN} is not guarded by the PRIMARY role: {guard!r}")
     assert "ARNIKA_INTERVAL_S" in lines[calls[0]], "the alignment is not given the parsed interval"
     early = [i + 1 for i in starts if i < calls[0]]
     assert not early, f"{path.relative_to(ROOT)} starts arnika at line(s) {early}, before {ALIGN}"
