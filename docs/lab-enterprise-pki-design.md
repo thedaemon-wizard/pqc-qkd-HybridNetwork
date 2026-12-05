@@ -228,6 +228,40 @@ The drafts' revisions are named once (row 7.28), and their expiry with them: fro
 5 June 2027, the day both expire, a test fails until newer revisions are looked for and taken
 up (row 7.29).
 
+**Landmark Distribution Points** (rows 4.4h.71 and 4.4h.72, the owner's choice of 5 December
+2026: build it before 8 December, on -00). The LDP draft that `LDP_DRAFT` in drafts.ts names
+(27 November 2026, Informational) lets a relying party with no landmark updates verify a
+landmark-relative certificate: the certificate lists LDP base URIs in a non-critical
+extension, the relying party asks one with the certificate's subtree (`?st=&ed=`), and checks
+the answer, the active landmarks, a checkpoint cosigned at one timestamp and a chain of subtree
+consistency proofs, in section 6's nine steps, then caches the subtree (section 7).
+`lib/pki/mtcLdp.ts` has the extension, the request, the response in the TLS presentation
+language read strictly, and the verifier, around MTC's own verification (mtcVerify.ts, which
+now returns the subtree its inclusion proof gives); `lib/pki/mtcLdpScenario.ts` has the scene:
+the section's CA and witnesses, a site certificate naming `https://ldp.example/mtc`, the LDP as
+a function of the CA's log (nothing is fetched), and twelve ways to break the exchange, each
+refused at the step it names, or accepted where -00 leaves the point open.
+
+What the model decides because -00 does not: the extension's OID is "TBD", so the model uses
+`1.3.6.1.4.1.32473.68.1`, under the arc RFC 5612 reserves for documentation; -00 cites MTC -08,
+and the model follows the MTC revision drafts.ts names with -08's landmark list format, which
+-00 relies on; the server ignores query parameters other than `st` and `ed`, on which -00 is
+silent; and step 1 includes the certificate's validity period (RFC 5280 section 4.1.2), which
+step 9's "all ... certificate path ... checks" takes in. What it shows of -00's open points, from
+its issue tracker of 29 and 30 November 2026: the landmark list is not covered by the
+checkpoint's cosignatures, so an LDP that rewrites it decides step 5 (issue 4: the entry proven
+alone, a subtree no landmark has, is refused with the real list and accepted with a rewritten
+one); one timestamp for all of a checkpoint's cosignatures (issue 5: a witness that signed one
+second later does not count, so a policy needing it refuses); a URI read from a certificate
+nothing has authenticated yet (issue 6: a relying party may fetch only from locations it is
+configured with); and step 1, which can only check MTC fields before the proofs arrive (issue 7:
+a rewritten URI is followed, and only step 7 refuses it, since MTC's step 10 evaluates the
+inclusion proof without anything to compare it with).
+
+Nothing implements -00 yet that it could be checked against: its repository holds the text only
+(checked 5 December 2026), so the model is held by its own tests and by the MTC code it reuses,
+which rows 4.4h.27 to 4.4h.70 check against BC, PLANTS's demo, BoringSSL and Boulder.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |

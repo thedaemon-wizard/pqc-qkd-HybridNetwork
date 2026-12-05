@@ -3,6 +3,7 @@ import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
+import LdpSection from "../components/LdpSection";
 import TokenCaSection from "../components/TokenCaSection";
 import TrustFreshnessPanel from "../components/TrustFreshnessPanel";
 import ExportToolbar from "../components/ExportToolbar";
@@ -597,6 +598,8 @@ export default function CaLab() {
       <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
 
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
+
+      <LdpSection narrow={narrow} cosigners={mtcCosigners} />
 
       <CbomPanel what="what this page made" file="ca-cbom" bom={cbom}
                  why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />
