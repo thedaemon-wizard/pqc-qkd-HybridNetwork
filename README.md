@@ -16,7 +16,7 @@
 > [Rosenpass](https://github.com/rosenpass/rosenpass) (Rust) exchange carried
 > through it, and an end-to-end data tunnel keyed by Rosenpass.
 >
-> Version 0.2.0, released on 2026-10-03 (tag `v0.2.0`); see
+> Version 0.3.0, released on 2026-12-05 (tag `v0.3.0`); see
 > [Releases and citation](#releases-and-citation).
 
 Reference papers:

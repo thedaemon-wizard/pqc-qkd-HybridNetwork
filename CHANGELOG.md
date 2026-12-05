@@ -11,6 +11,10 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
+Two months of work since 0.2.0, merged as pull requests #135 to #255. The research proof of concept gains browser labs that show, step by step and without making a request of their own, how post-quantum certificates, TLS 1.3 handshakes and the parts of an enterprise PKI are built and checked: `/pki` (ML-DSA certificates of RFC 9881 and the composite ML-DSA of RFC 10073), `/tls` (the TLS 1.3 key schedule of RFC 9846 and the hybrid groups of RFC 10024), `/ca` (a hierarchy with requests and CRLs, CMP issuing ML-KEM certificates, ACME, a PKCS#11 3.2 token model and Merkle Tree Certificates), `/pgp` (OpenPGP of RFC 9980) and `/dnssec`. Every lab is labelled a simulation, and each run describes its cryptography as a CycloneDX 1.7 CBOM. CI checks the labs against independent implementations and test suites (OpenSSL, Bouncy Castle, Go, NSS, Botan, Erlang/OTP, GnuTLS, pyca/cryptography, .NET, OpenBao, two PKCS#11 tokens, pkilint, cfssl, Pebble and lego, rPGP and go-crypto, BIND, ldns and other DNSSEC tools, Wycheproof, x509-limbo, the LAMPS and PLANTS working groups' code and BoringSSL's Merkle Tree certificate data); each difference found is named in the checklist row that pins it. The WireGuard lane follows arnika at `0bb8401`, its `main` after the merge of arnika#51, and the public demo enforces a Content-Security-Policy and HSTS. The sections below list each change.
+
 ### Changed
 
 - `/ca`'s Merkle Tree Certificates section certifies the hierarchy's end entity (checklist row 4.4h.59): the site's certificates carry the end entity's key, whichever of the 21 algorithms it is, where the section had made an ML-DSA-44 key of its own. A renewal keeps it, a new hierarchy starts the section again with its end entity's key (the reader's choices kept), and the section says which key it is and how many bytes of each size below are its SubjectPublicKeyInfo. `newWorld` in `src/lib/pki/mtcScenario.ts` takes that SubjectPublicKeyInfo (`siteKeyOf` encodes the end entity's); without one, as in CI's fixed worlds, the site gets a fresh ML-DSA-44 key. `/ca`'s CBOM names one public key for the end entity's certificate and its Merkle tree certificate, and leaves out a Merkle tree certificate made for another key.
@@ -715,6 +719,7 @@ hardening of 2026-09-26.
   live simulator overrides made opt-in, allow-lists on the Docker-backed
   routes, a rate limit on mutating requests and bounded exports.
 
-[Unreleased]: https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork/tree/v0.1.0
