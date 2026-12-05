@@ -1,0 +1,116 @@
+{
+  "name": "v4b",
+  "about": "v4's design with the dark counts from 1.01 per second: TNO's linear program, solved by HiGHS at its default tolerance, reports the vacuum-decoy problem infeasible at exactly 1 per second (v4 stopped on it).",
+  "decoys": [
+    0.1,
+    0.0
+  ],
+  "dark_counts_per_second": [
+    1.01,
+    10000.0
+  ],
+  "grid_nodes": [
+    121,
+    41,
+    21,
+    21
+  ],
+  "computed_strides": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "splines": {
+    "B1": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "B2": [
+      1,
+      2,
+      2,
+      2
+    ],
+    "B3": [
+      1,
+      1,
+      2,
+      2
+    ],
+    "B4": [
+      1,
+      2,
+      2,
+      1
+    ],
+    "B5": [
+      1,
+      2,
+      1,
+      2
+    ],
+    "B6": [
+      2,
+      1,
+      1,
+      2
+    ],
+    "B7": [
+      2,
+      2,
+      1,
+      1
+    ],
+    "B8": [
+      2,
+      1,
+      2,
+      1
+    ]
+  },
+  "classifiers": [
+    "C1",
+    "C2",
+    "C3"
+  ],
+  "sets": {
+    "train_uniform": [
+      40000,
+      851
+    ],
+    "train_cliff": [
+      12000,
+      8511
+    ],
+    "val_uniform": [
+      4000,
+      852
+    ],
+    "val_cliff": [
+      1200,
+      8521
+    ],
+    "test_uniform": [
+      5000,
+      853
+    ]
+  },
+  "transmittance_seed": 8500,
+  "size_cap_bytes": 6291456,
+  "python_speed_factor": 200,
+  "criteria": {
+    "p95": 0.01,
+    "median": 0.002,
+    "no_key_accuracy": 0.99,
+    "missed": 0,
+    "speedup": 100,
+    "ts_vs_python": 1e-12
+  },
+  "judge": {
+    "points": 10000,
+    "runs": 5
+  }
+}

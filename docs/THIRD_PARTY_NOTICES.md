@@ -379,9 +379,10 @@ BoringSSL's Merkle Tree certificate test data (`crypto/x509/test/mtc` of [google
 ## Values computed with a dependency
 
 `services/webui-frontend/src/lib/sim/tno-spline/` holds values this project computed with `tno-qkd-key-rate`
-v2.0.5 (the submodule above, Apache-2.0, TNO) -- its asymptotic decoy-state BB84 rate at 307,461 grid nodes and at
-training, validation and test points -- and a spline and a network this project fitted to them: `header.json` and
-`coef.f64`, which `/physics` fetches, and `test-5000.f64`, which only the tests read. How they were made and judged is
+v2.0.5 (the submodule above, Apache-2.0, TNO) -- its asymptotic decoy-state BB84 rate at grid nodes (307,461 for the
+copy `v3b`, 600,281 for `v4b`) and at training, validation and test points -- and splines and networks this project
+fitted to them: each copy's `header.json` and `coef.f64`, which `/physics` fetches, and `test-5000.f64`, which the
+tests read and the page fetches only for the reader's re-check. How they were made and judged is
 [`tools/tno-spline`](../tools/tno-spline/README.md). No code of TNO's is copied or shipped: the page evaluates the two
 files with its own code (`src/lib/sim/tnoSpline.ts`) and names TNO's program, its version and its licence beside the
 result. TNO has not reviewed the copy.
