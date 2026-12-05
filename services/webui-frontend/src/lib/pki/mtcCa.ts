@@ -127,6 +127,11 @@ export class MtcIssuer {
     return { certificate: this.certificate(index, found.subtree, []), landmark: found.landmark.number, subtree: found.subtree };
   }
 
+  /** Section 4.4.1: the consistency proof from subtree [start, end) to the log's first `treeSize` entries, hashes joined. */
+  subtreeConsistencyProof(start: bigint, end: bigint, treeSize: bigint): Uint8Array {
+    return joinHashes(this.tree.consistencyProof(Number(start), Number(end), Number(treeSize)));
+  }
+
   /** Section 7.4: each active landmark subtree, its hash and its consistency proof to a checkpoint of `treeSize`. */
   landmarkSubtreesFor(landmarks: LandmarkSequence, now: bigint, treeSize: bigint) {
     return landmarks.active(now).flatMap((l) => landmarks.subtrees(l.number))
