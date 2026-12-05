@@ -13,3 +13,11 @@ export const DRAFTS_DATE = "2 December 2026";
  * looked for and taken up, and this date moved with them.
  */
 export const DRAFTS_EXPIRE = "2027-06-05";
+
+/**
+ * The Landmark Distribution Point draft /ca's MTC section models (mtcLdp.ts), its date and its expiry: "Expires: 31 May
+ * 2027", 185 days after publication. The same two gates hold it (checklist rows 7.28 and 7.29).
+ */
+export const LDP_DRAFT = "draft-ietf-plants-mtc-ldp-00";
+export const LDP_DRAFT_DATE = "27 November 2026";
+export const LDP_DRAFT_EXPIRE = "2027-05-31";

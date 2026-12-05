@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DRAFTS = ROOT / "services" / "webui-frontend" / "src" / "lib" / "pki" / "drafts.ts"
-NAMES = {"MTC_DRAFT": "draft-ietf-plants-merkle-tree-certs", "TAI_DRAFT": "draft-ietf-tls-trust-anchor-ids"}
+NAMES = {"MTC_DRAFT": "draft-ietf-plants-merkle-tree-certs", "TAI_DRAFT": "draft-ietf-tls-trust-anchor-ids",
+         "LDP_DRAFT": "draft-ietf-plants-mtc-ldp"}
 SKIP_DIRS = {".git", "node_modules", "submodules", "dist", ".venv", "venv", "__pycache__", ".pytest_cache"}
 SKIP_FILES = {"CHANGELOG.md"}
 TEXT_SUFFIXES = {

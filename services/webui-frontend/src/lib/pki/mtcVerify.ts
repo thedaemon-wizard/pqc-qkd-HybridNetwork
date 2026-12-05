@@ -103,6 +103,11 @@ export interface Verification {
   trusted?: TrustedSubtree;
   /** The cosigners whose signatures verified (dotted is up to the caller), as hex IDs. */
   signedBy?: string[];
+  /**
+   * The subtree the certificate's inclusion proof evaluates to, once step 10 has passed, whatever happens after it:
+   * what a relying party without that subtree asks a Landmark Distribution Point about (mtcLdp.ts).
+   */
+  subtree?: TrustedSubtree;
 }
 
 /**
@@ -111,7 +116,8 @@ export interface Verification {
  */
 export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty): Verification {
   const steps: Step[] = [];
-  const fail = (step: string, detail: string): Verification => ({ ok: false, steps: [...steps, { step, ok: false, detail }] });
+  let subtree: TrustedSubtree | undefined;
+  const fail = (step: string, detail: string): Verification => ({ ok: false, steps: [...steps, { step, ok: false, detail }], subtree });
   const pass = (step: string, detail: string) => steps.push({ step, ok: true, detail });
 
   const top = decode(certificate).children;
@@ -165,12 +171,13 @@ export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty):
   const evaluated = evaluateInclusionProof(proof.start, proof.end, index, entryHash, proof.inclusionProof);
   if (!evaluated.ok) return fail(STEPS.inclusion, evaluated.reason);
   pass(STEPS.inclusion, `entry ${index} in [${proof.start}, ${proof.end})`);
+  subtree = { logNumber: Number(logNumber), start: proof.start, end: proof.end, hash: evaluated.hash };
 
   const trusted = rp.trustedSubtrees.find((t) => BigInt(t.logNumber) === logNumber && t.start === proof.start && t.end === proof.end);
   if (trusted) {
     if (!sameHash(trusted.hash, evaluated.hash)) return fail(STEPS.trusted, "the trusted subtree has another hash");
     pass(STEPS.trusted, `trusted subtree [${trusted.start}, ${trusted.end}) of log ${trusted.logNumber}`);
-    return { ok: true, steps, by: "trusted subtree", trusted };
+    return { ok: true, steps, by: "trusted subtree", trusted, subtree };
   }
   pass(STEPS.trusted, "no trusted subtree is this one");
 
@@ -184,7 +191,7 @@ export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty):
   }
   if (!policySatisfied(rp.policy, signed)) return fail(STEPS.cosigned, `${signed.size} recognized cosignatures verify, which the policy does not accept`);
   pass(STEPS.cosigned, `${signed.size} cosignatures verify and satisfy the policy`);
-  return { ok: true, steps, by: "cosignatures", signedBy: [...signed] };
+  return { ok: true, steps, by: "cosignatures", signedBy: [...signed], subtree };
 }
 
 /** A checkpoint: a log's size and root hash, with cosignatures that carry a timestamp. */
