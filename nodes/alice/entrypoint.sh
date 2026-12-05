@@ -577,9 +577,21 @@ export KMS_RETRY_INTERVAL="${KMS_RETRY_INTERVAL:-10s}"
 # rotating. `debug` adds one line per rejected datagram (logging.go).
 export LOG_LEVEL=info
 
-# Every instance this node runs starts at the same boundary; see "Start
-# alignment" above. Nothing between here and the last start below waits.
-align_arnika_start "$ARNIKA_INTERVAL_S"
+# A PRIMARY's instances all start at the same boundary; see "Start alignment"
+# above. Nothing between here and the last start below waits.
+#
+# A BACKUP does not wait. Since arnika #60 the PRIMARY runs each interval's
+# PQC-HPKE round from one round timeout before that interval's boundary
+# (pqcNextRound in submodules/arnika/repositories/pqchpke/pqchpke.go), so a
+# BACKUP that waited for the boundary came up after that round had given up,
+# and both ends failed closed for the whole interval. Seen locally on
+# 2026-12-04: bob, restarted 10 s into an interval, started at the next
+# boundary, and both ends failed closed for that interval; the IPsec lane's
+# BACKUP, which does not wait, came back for the next round. A BACKUP runs no
+# extra legs (each extra leg is the PRIMARY's, below), so nothing else changes.
+if [[ "$ARNIKA_ROLE" == primary ]]; then
+  align_arnika_start "$ARNIKA_INTERVAL_S"
+fi
 
 # A second arnika per extra neighbour.
 #
