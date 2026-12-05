@@ -21,6 +21,7 @@ import { bitString, boolean, concat, context, decode, expect, integer, octetStri
 import { verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { HASH_SIZE, isValidSubtree, leafHash } from "./mtcTree";
 import { OID } from "./oids";
+import { basicConstraints, keyUsage, readCertificate } from "./x509";
 import { ID_RDNA_TRUST_ANCHOR_ID, MAX_TAI_BYTES, PEN_PREFIX, Reader, readRelativeOid, RELATIVE_OID_TAG, taiChild, taiName, taiToDotted } from "./tai";
 
 /** id-alg-mtcProof, { id-pkix algorithms(6) 67 } (section 6.2). */
@@ -467,11 +468,27 @@ export function readMtcCaCertificate(der: Uint8Array): MtcCa {
     throw new RangeError("the Merkle Tree CA extension is not marked critical");
   }
   const value = expect(decode(ext.children[ext.children.length - 1].value), TAG.SEQUENCE, "MTCCertificationAuthority").children;
+  const minSerial = readInteger(value[1]);
+  const maxSerial = readInteger(value[2]);
+  // Section 5.5: minSerial and maxSerial are INTEGER (mtcMinSerial..mtcMaxSerial), 2^48 to 2^64 - 1.
+  for (const [name, s] of [["minSerial", minSerial], ["maxSerial", maxSerial]] as const) {
+    if (s < MTC_MIN_SERIAL || s > MTC_MAX_SERIAL) throw new RangeError(`section 5.5: ${name} is 2^48 to 2^64 - 1, not ${s}`);
+  }
+  // Section 5.5: the key usage extension MUST be present and assert keyCertSign, and the basic constraints extension
+  // MUST be present with cA TRUE. (BoringSSL checks a trust anchor's keyUsage only if it is present, so it takes a CA
+  // certificate without one; mtcFromBoringssl.test.ts pins that difference.)
+  const cert = readCertificate(der);
+  const bc = basicConstraints(cert);
+  if (!bc) throw new RangeError("section 5.5: the basic constraints extension is missing");
+  if (!bc.cA) throw new RangeError("section 5.5: the basic constraints extension does not set cA");
+  const usages = keyUsage(cert);
+  if (!usages) throw new RangeError("section 5.5: the key usage extension is missing");
+  if (!usages.includes("keyCertSign")) throw new RangeError("section 5.5: the key usage extension does not assert keyCertSign");
   return {
     caId,
     cosignerPublicKey: spki.children[1].value.subarray(1),
     cosignerAlgorithm: readOid(expect(value[0], TAG.SEQUENCE, "sigAlg").children[0]),
-    minSerial: readInteger(value[1]),
-    maxSerial: readInteger(value[2]),
+    minSerial,
+    maxSerial,
   };
 }
