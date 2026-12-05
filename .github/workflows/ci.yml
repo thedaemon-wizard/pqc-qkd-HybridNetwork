@@ -1562,6 +1562,49 @@ jobs:
           cat "$RUNNER_TEMP/large.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/large.txt" | grep -qE "Tests +42 passed"
 
+      # BoringSSL the other way round (row 4.4h.69): tools/boringssl-mtc/verify_mtc.c, built against the crypto library
+      # of google/boringssl (Apache-2.0) at the commit src/lib/pki/mtcFromBoringssl.test.ts names, fetched by that
+      # commit and never committed, verifies /ca's Merkle Tree certificates with X509_verify_cert as BoringSSL's
+      # X509VerifyMTCTest does: the CA certificate trusted for server authentication, at the time they were written.
+      # Every verdict agrees but one named difference: its X509 API has no trusted subtrees, so it refuses the
+      # landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree. The verifier is
+      # cached by the system, the commit and its two source files.
+      - name: The BoringSSL commit, for the verifier's cache key
+        id: boringssl
+        run: echo "commit=$(sed -n 's/^export const BORINGSSL_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p' services/webui-frontend/src/lib/pki/mtcFromBoringssl.test.ts)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache BoringSSL's Merkle Tree verifier
+        id: boringssl-verifier
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/boringssl-verify/verify_mtc
+          key: boringssl-verify-mtc-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ steps.boringssl.outputs.commit }}-${{ hashFiles('tools/boringssl-mtc/verify_mtc.c', 'tools/boringssl-mtc/build.sh') }}
+
+      - name: Build BoringSSL's crypto library and the verifier
+        if: steps.boringssl-verifier.outputs.cache-hit != 'true'
+        run: BUILD_JOBS="$(nproc)" sh tools/boringssl-mtc/build.sh "$RUNNER_TEMP/boringssl-verify"
+
+      - name: BoringSSL's X509_verify_cert agrees with /ca's Merkle Tree certificates
+        run: |
+          python3 -I tools/boringssl-mtc/verify_agrees.py "$RUNNER_TEMP/boringssl-verify/verify_mtc" "$RUNNER_TEMP/pki/enterprise-pki/mtc" > "$RUNNER_TEMP/boringssl-verify.txt" || { cat "$RUNNER_TEMP/boringssl-verify.txt"; exit 1; }
+          cat "$RUNNER_TEMP/boringssl-verify.txt"
+          grep -qx "BoringSSL's X509_verify_cert agrees with /ca's Merkle Tree certificates: 13 verified, 14 refused where /ca refuses them; 7 known differences (landmark-relative, no trusted subtrees in its X509 API)" "$RUNNER_TEMP/boringssl-verify.txt"
+
+      # Worth its green only if it can go red: the same two relabelled certificates as Bouncy Castle's and the
+      # demo's must give exactly those two disagreements.
+      - name: The BoringSSL checker refuses two mislabelled certificates
+        run: |
+          mkdir -p "$RUNNER_TEMP/boringssl-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc/." "$RUNNER_TEMP/boringssl-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/boringssl-mislabelled/cases.tsv"
+          if python3 -I tools/boringssl-mtc/verify_agrees.py "$RUNNER_TEMP/boringssl-verify/verify_mtc" "$RUNNER_TEMP/boringssl-mislabelled" > "$RUNNER_TEMP/boringssl-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/boringssl-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/boringssl-mislabelled.txt")" = 2
+          grep -qx 'FAIL standalone-0 (standalone): /ca says 12., BoringSSL ok' "$RUNNER_TEMP/boringssl-mislabelled.txt"
+          grep -q '^FAIL broken-key (standalone): /ca says ok, BoringSSL ' "$RUNNER_TEMP/boringssl-mislabelled.txt"
+          echo "the two mislabelled certificates are refused, and nothing else"
+
       # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
