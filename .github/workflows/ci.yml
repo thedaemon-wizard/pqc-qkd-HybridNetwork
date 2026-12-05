@@ -1630,6 +1630,40 @@ jobs:
           grep -q '^FAIL broken-key (standalone): /ca says ok, BoringSSL ' "$RUNNER_TEMP/boringssl-mislabelled.txt"
           echo "the two mislabelled certificates are refused, and nothing else"
 
+      # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the code of its Merkle Tree certificate CA, the other
+      # way round too (row 4.4h.70): tools/boulder-mtc, this repository's own code built with the Go 1.27 above against
+      # Boulder's release v0.20261201.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
+      # /ca's Merkle Tree certificates with trees/mtx509.VerifyStandalone against the CA certificate. Every verdict
+      # agrees but one named difference: VerifyStandalone verifies standalone certificates only, so it refuses the
+      # landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree.
+      - name: Build Boulder's Merkle Tree verifier
+        working-directory: tools/boulder-mtc
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          grep -qx 'require github.com/letsencrypt/boulder v0.20261201.0' go.mod
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/boulder-mtc/verify" .
+
+      - name: Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates
+        run: |
+          python3 -I tools/boulder-mtc/verify_agrees.py "$RUNNER_TEMP/boulder-mtc/verify" "$RUNNER_TEMP/pki/enterprise-pki/mtc" > "$RUNNER_TEMP/boulder-mtc.txt" || { cat "$RUNNER_TEMP/boulder-mtc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/boulder-mtc.txt"
+          grep -qx "Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates: 13 verified, 14 refused where /ca refuses them; 7 known differences (landmark-relative, standalone certificates only)" "$RUNNER_TEMP/boulder-mtc.txt"
+
+      # Worth its green only if it can go red: the same two relabelled certificates as for BoringSSL must give exactly
+      # those two disagreements.
+      - name: The Boulder checker refuses two mislabelled certificates
+        run: |
+          mkdir -p "$RUNNER_TEMP/boulder-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc/." "$RUNNER_TEMP/boulder-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/boulder-mislabelled/cases.tsv"
+          if python3 -I tools/boulder-mtc/verify_agrees.py "$RUNNER_TEMP/boulder-mtc/verify" "$RUNNER_TEMP/boulder-mislabelled" > "$RUNNER_TEMP/boulder-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt")" = 2
+          grep -qx 'FAIL standalone-0 (standalone): /ca says 12., Boulder ok' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          grep -q '^FAIL broken-key (standalone): /ca says ok, Boulder ' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          echo "the two mislabelled certificates are refused, and nothing else"
+
       # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
