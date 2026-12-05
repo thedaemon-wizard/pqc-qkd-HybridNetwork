@@ -565,8 +565,8 @@ conclusion. Stated as a direction, not as done.
 
 `submodules/arnika`'s README states that arnika **v1.x** was developed within
 the EU EUROQCI / QCI-CAT programme for the use case **"HSM BACKUP USING QKD"**
-(<https://qci-cat.at/hsm-backup-using-qkd>). The pin, `0bb8401`, is later work
--- arnika's `main` after pull request arnika#51 was merged on 2026-11-20,
+(<https://qci-cat.at/hsm-backup-using-qkd>). The pin, `cd11bea`, is later work
+-- arnika's `main` after pull request arnika#60 was merged on 2026-12-01,
 post-v1.x work rather than the `v1.x` branch -- and upstream credits CANCOM Converged Services GmbH with the initial prototype
 and earlier versions, and says development has continued at XBC Digital GmbH
 since Q2 2026. Because this repository vendors arnika and cites that lineage, a

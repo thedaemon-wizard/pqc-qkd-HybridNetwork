@@ -19,9 +19,9 @@ Two contracts are honoured here, and they differ:
 
    `size` is in **bits** (GS QKD 004 uses bytes -- a common porting bug).
 
-2. The arnika client (submodules/arnika/repositories/kms.go:94-101) issues only
-   the GET forms, so those are kept for interoperability with the binary this
-   testbed actually runs.
+2. The arnika client (submodules/arnika/repositories/kms/kms.go:99-109, each
+   request a GET built at kms.go:126) issues only the GET forms, so those are
+   kept for interoperability with the binary this testbed actually runs.
 
 Edition 2 of GS QKD 014 (work item RGS/QKD-014ed2_KeyDeliv, stable draft) is a
 breaking change -- paths move to /kdapi/v2/, GET is removed, SAE IDs move from

@@ -24,9 +24,10 @@ otherwise:
     arnika counted its intervals per process from its own start, so that two
     ends started a second or more apart did not fail closed in the later one's
     BACKUP intervals ("Start alignment" in the WireGuard entrypoint gives the
-    inference and the local figures). Since arnika #60 the PRIMARY runs each
-    interval's PQC-HPKE round from before the boundary, so a BACKUP that waited
-    for the boundary missed it; a BACKUP starts at once;
+    inference and the local figures). Since arnika #60 the PRIMARY initiates
+    every PQC-HPKE round, in the round timeout before the round's boundary, so
+    a BACKUP that waited for the boundary missed that round; a BACKUP starts at
+    once;
   * the IPsec entrypoint does NOT align: its lane is the one the before/after
     PPK measurement compares, so it keeps the start behaviour it had at v0.1.0,
     and nothing before its arnika start sleeps or waits except what v0.1.0
@@ -361,13 +362,19 @@ def test_the_v010_waits_this_file_allows_are_the_ones_v010_had():
 
 # `path:first[-last]` citations of the pinned main.go in the entrypoints, and
 # what each cited range must contain. A pin bump that moves the code fails
-# here, so the comments that explain the alignment cannot go stale silently.
+# here, so the comments that explain the roles and the alignment cannot go
+# stale silently.
 MAIN_GO_CITATIONS = {
-    (132, 138): ("n := uint64(now.UnixNano() / int64(interval))",),
-    (277, 281): ("intervalAt(time.Now(), interval, served)", "cfg.IsPrimary(intervalCounter)"),
-    (302, 302): ("now.Truncate(time.Second).Add(time.Second)",),
-    (348, 353): ("time.Sleep(time.Until(intervalEnd))", "peerSentKeyID.Swap(false)", "if backup && !sawKeyID",
-                 '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, backupLog)"),
+    (158, 164): ("n := uint64(now.UnixNano() / int64(interval))",),
+    (227, 229): ('os.Getenv("ARNIKA_ID")', '"ARNIKA_ID is ignored'),
+    # the top of the PRIMARY's loop and of the BACKUP's watchdog; no role is elected
+    (333, 337): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
+    (409, 413): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
+    (338, 338): ("time.Sleep(time.Until(intervalEnd))",),
+    (414, 414): ("time.Sleep(time.Until(intervalEnd))",),
+    (359, 359): ("now.Truncate(time.Second).Add(time.Second)",),
+    (414, 418): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
+                 '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, logger)"),
 }
 
 
@@ -387,8 +394,9 @@ def test_the_main_go_lines_the_entrypoints_cite_still_say_that():
         missing = [s for s in MAIN_GO_CITATIONS[(first, last)] if s not in span]
         assert not missing, (
             f"main.go:{first}-{last} no longer contains {missing}. The arnika pin moved: re-read the "
-            "interval loop and update the 'Start alignment' comment in the WireGuard entrypoint and "
-            "the 'No start alignment in this lane' comment in the IPsec entrypoint.")
+            "PRIMARY's loop and the BACKUP's watchdog and update the role and 'Start alignment' "
+            "comments in the WireGuard entrypoint and the 'No start alignment in this lane' comment "
+            "in the IPsec entrypoint.")
 
 
 # ------------------------------------------------ peer name resolution --

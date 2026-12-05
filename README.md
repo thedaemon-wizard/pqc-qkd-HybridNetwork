@@ -60,7 +60,7 @@ The goal of this PoC is to reproduce the three-layer model from
 | Layer | Role | Implementation |
 |---|---|---|
 | End-to-End (PQC) | Post-quantum key exchange between alice and bob, carried inside the hop tunnel; its key protects the end-to-end data tunnel `wg1` | Rosenpass v0.2.3 (Classic McEliece 460896 + Kyber512), which writes `wg1`'s WireGuard preshared key through its own WireGuard output |
-| Transport | Fetches the QKD key over ETSI 014, agrees a PQC-HPKE key with its peer, fuses the two with HKDF-SHA3-256 and injects the result | **arnika (Go), pinned to `0bb8401`, upstream `main` after PR #51 merged on 2026-11-20, and not modified here; this project adds a strongSwan VICI key-writer adapter** |
+| Transport | Fetches the QKD key over ETSI 014, agrees a PQC-HPKE key with its peer, fuses the two with HKDF-SHA3-256 and injects the result | **arnika (Go), pinned to `cd11bea`, upstream `main` after PR #60 merged on 2026-12-01, and not modified here; this project adds a strongSwan VICI key-writer adapter** |
 | Hop (WireGuard) | Real encryption with ChaCha20-Poly1305 + Noise + PSK, keyed by arnika | WireGuard `wg0` (kernel module, or `wireguard-go` without one) |
 
 **PQC-HPKE** is arnika's own key agreement: HPKE in Base mode (RFC 9180) with
@@ -68,17 +68,19 @@ the KEM MLKEM1024-P384, the KDF HKDF-SHA384 and an export-only AEAD, run over
 the UDP socket the two arnika peers already share, one round per interval. The
 KEM is itself a hybrid of ML-KEM-1024 and P-384 ECDH, and its codepoint
 (0x0051) comes from draft-ietf-hpke-pq, which is **not yet an RFC**. The arnika
-pin (`0bb8401`) is a commit on upstream `main`: PR #51, which adds PQC-HPKE,
-was merged on 2026-11-20 as `c850db6`, and four pull requests that harden
-arnika's key_id exchange (#54 to #57) were merged after it in the same minute;
-`0bb8401` is the last of them. The pin before it was `f4cf9ba`, #51's head as
-of 2026-09-24, and the before/after measurement reported on #51 on 2026-10-12
-was made at `f4cf9ba`. Past `f4cf9ba`, `a2d1734` adds a `PqcOnly` mode and
-`000a72d` numbers the QKD intervals by the system clock instead of by each
+pin (`cd11bea`) is a commit on upstream `main`: PR #60, merged on 2026-12-01,
+makes each node's role fixed by its configuration (the node given
+`SERVER_ADDRESS` is the PRIMARY, the node given `LISTEN_ADDRESS` the BACKUP)
+instead of elected per interval. Before it, PR #51, which adds PQC-HPKE, was
+merged on 2026-11-20 as `c850db6`, and four pull requests that harden arnika's
+key_id exchange (#54 to #57) were merged after it in the same minute; the pin
+before this one was `0bb8401`, the last of them, and before that `f4cf9ba`,
+#51's head as of 2026-09-24, at which the before/after measurement reported on
+#51 on 2026-10-12 was made. Past `f4cf9ba`, `a2d1734` adds a `PqcOnly` mode
+and `000a72d` numbers the QKD intervals by the system clock instead of by each
 process's own ticker, so two nodes whose clocks agree also agree on the
-interval number and on the role election, whatever their start times. That is
-read from the code; how the new pin behaves on the public demo has not been
-measured yet. See
+interval number, whatever their start times. That is read from the code; how
+the new pin behaves on the public demo has not been measured yet. See
 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md#arnika).
 
 The QKD layer is supplied by a **pluggable BB84 physical simulator** wrapped
@@ -122,7 +124,8 @@ flowchart TB
   status -. "status and bounded logs" .-> ipsec
 ```
 
-One rotation on either lane. The PRIMARY alternates by interval. In the
+One rotation on either lane. The PRIMARY is fixed by configuration: the node
+given `SERVER_ADDRESS`, which is alice on both lanes. In the
 `QkdAndPqcRequired` mode this stack runs, a missing ACK, `key_ID` or PQC key
 installs a random key, so a failed rotation invalidates the tunnel rather than
 extending the previous key.
@@ -130,20 +133,21 @@ extending the previous key.
 ```mermaid
 sequenceDiagram
   participant KA as KME, PRIMARY's side
-  participant P as arnika, PRIMARY this interval
-  participant B as arnika, BACKUP this interval
+  participant P as arnika, PRIMARY (given SERVER_ADDRESS)
+  participant B as arnika, BACKUP (given LISTEN_ADDRESS)
   participant KB as KME, BACKUP's side
   participant T as Tunnel, both ends
-  Note over P,B: Role = HMAC of the interval number, XOR ARNIKA_ID
+  Note over P,B: Roles fixed by configuration, not elected
   P->>KA: enc_keys (ETSI GS QKD 014)
   KA-->>P: key and key_ID
-  Note over P: HKDF-SHA3-256(QKD key || latest PQC-HPKE key)
+  Note over P: checks a PSK can be built, before sending
   P->>B: key_ID, on the authenticated UDP channel
   B->>KB: dec_keys(key_ID)
   KB-->>B: the same key
   Note over B: HKDF-SHA3-256(QKD key || latest PQC-HPKE key)
   B->>T: install: WireGuard PSK, or PPK over VICI
-  B-->>P: ACK
+  B-->>P: ACK, naming the PQC-HPKE round B used
+  Note over P: HKDF-SHA3-256(QKD key || that round's PQC-HPKE key)
   P->>T: install, only after the ACK
   Note over T: IPsec lane: alice re-authenticates with the new PPK
 ```
@@ -233,7 +237,7 @@ flowchart LR
 |---|---|
 | KMS-free layered overlay | Implemented |
 | ETSI GS QKD 014 client/server contract | Implemented; contract tested in CI against two live KMEs |
-| arnika as key injector | Implemented; the pin is `0bb8401`, upstream `main` after PR #51 merged on 2026-11-20, not modified here, and this project adds a strongSwan VICI key-writer adapter |
+| arnika as key injector | Implemented; the pin is `cd11bea`, upstream `main` after PR #60 merged on 2026-12-01, not modified here, and this project adds a strongSwan VICI key-writer adapter |
 | Rosenpass PQC layer | Implemented with the real binary, as the paper layers it: the exchange runs through the `wg0` hop tunnel and its key becomes the preshared key of the `wg1` data tunnel |
 | Multi-hop trusted-node chain | Implemented under the `multihop` profile, both layers per leg; unlike the paper, the relay also terminates each leg's `wg1`. Checklist row 3.5 checks every leg |
 | Adaptive security levels (QuLore L1-L4) | Not implemented; see [`docs/roadmap.md`](docs/roadmap.md) |
@@ -269,8 +273,9 @@ offers as "Cite this repository".
   project (EU DIGITAL-2021-QCI-01, No. 101091642, and Austria's National
   Foundation for Research, Technology and Development), which covered
   arnika v1.x; maintained by XBC Digital GmbH since Q2 2026. The pinned
-  revision is later than the QCI-CAT-funded v1.x line: `0bb8401`, arnika's
-  `main` after pull request arnika#51, which adds the PQC-HPKE key agreement,
-  was merged on 2026-11-20.
+  revision is later than the QCI-CAT-funded v1.x line: `cd11bea`, arnika's
+  `main` after pull request arnika#60, which fixes each node's role by its
+  configuration, was merged on 2026-12-01, and after arnika#51, which adds the
+  PQC-HPKE key agreement, on 2026-11-20.
 - liboqs / oqs-provider: Open Quantum Safe project
 - Rosenpass: Rosenpass project contributors

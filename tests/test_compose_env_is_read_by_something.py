@@ -243,8 +243,9 @@ def test_every_example_variable_is_read_somewhere(var):
     # in a service `environment:` block, so a variable used only as
     # `${WG_ALICE_IP:-10.0.0.1}` on the VALUE side is invisible to it. The first
     # version of this check omitted COMPOSE_TEXT and reported twelve orphans,
-    # eleven of which were interpolations -- WG_*, ARNIKA_ID_*, WEBUI_*_PORT and
-    # COMPOSE_PROJECT_NAME are all genuinely consumed that way.
+    # eleven of which were interpolations -- WG_*, ARNIKA_ID_* (gone since the
+    # arnika pin fixed the roles), WEBUI_*_PORT and COMPOSE_PROJECT_NAME were
+    # all genuinely consumed that way.
     if var in COMPOSE_BUILTINS:
         return
     assert var in CORPUS or var in COMPOSE_TEXT, (

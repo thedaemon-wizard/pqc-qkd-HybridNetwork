@@ -32,11 +32,11 @@
 # does not exist in earlier toolchains and is gated behind a GOEXPERIMENT.
 # CGO_ENABLED / GOEXPERIMENT mirror upstream's own Makefile build vars.
 #
-# The pin is 0bb8401, arnika's main after upstream PR
-# arnika-project/arnika#51 merged on 2026-11-20 (.gitmodules says what it
-# contains). The layout moved in that PR: one package per adapter under
-# repositories/, and the wiring files are wire_*.go. The assertions below
-# name those paths.
+# The pin is cd11bea, arnika's main after upstream PR arnika-project/arnika#60
+# merged on 2026-12-01 (.gitmodules says what it contains). The layout the
+# assertions below name is the one arnika-project/arnika#51 (merged
+# 2026-11-20) introduced, unchanged since: one package per adapter under
+# repositories/, and the wiring files are wire_*.go.
 FROM golang:1.26-bookworm AS arnika-build
 WORKDIR /src
 # Vendored, license-vetted upstream (arnika-project/arnika, Apache-2.0).

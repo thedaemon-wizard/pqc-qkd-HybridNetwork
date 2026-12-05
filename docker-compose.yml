@@ -14,9 +14,10 @@
 #   wg1  data tunnel keyed by Rosenpass (Classic McEliece 460896 + Kyber512),
 #        carried inside wg0, with the Rosenpass exchange itself inside wg0
 # (nodes/alice/entrypoint.sh). arnika is built by nodes/alice/Dockerfile from
-# submodules/arnika, pinned to 0bb8401: arnika's main after upstream PR
-# arnika-project/arnika#51 was merged on 2026-11-20, with #54 to #57 after it
-# (.gitmodules says why and when it was re-pinned). PQC-HPKE is HPKE Base mode
+# submodules/arnika, pinned to cd11bea: arnika's main after upstream PR
+# arnika-project/arnika#60, which fixes each node's role by its configuration,
+# was merged on 2026-12-01 (.gitmodules says what it contains and how to
+# re-pin). PQC-HPKE is HPKE Base mode
 # (RFC 9180) with the hybrid KEM MLKEM1024-P384 (draft-ietf-hpke-pq, not yet an
 # RFC), HKDF-SHA384 and an export-only AEAD.
 # BB84-KME is a Python service implementing QuTiP + ETSI GS QKD 014 REST.
@@ -160,7 +161,7 @@ services:
     # No IPC_LOCK. arnika tries mlockall at startup, which on a Go binary locks
     # the runtime's whole heap arena reservation (about 1.2 GB per process by
     # arnika's own measurement, which hardening/hardening_linux.go recorded at
-    # f4cf9ba; at 0bb8401 its error message still says a finite limit is
+    # f4cf9ba; from 0bb8401 on its error message still says a finite limit is
     # charged against that reservation). Without the capability the lock fails,
     # arnika logs "process hardening incomplete" and carries on, which is the
     # intended best-effort behaviour.
@@ -206,8 +207,8 @@ services:
       # alone makes alice the PRIMARY, which sends to bob's listening port.
       SERVER_ADDRESS: bob:9999
       # Must be IDENTICAL on both peers: keys the AES-256-GCM + HMAC on every
-      # arnika packet (key_ID and PQC-HPKE frames) and the role election. At
-      # least 32 bytes; the entrypoint also refuses the .env.example placeholder.
+      # arnika packet (key_ID and PQC-HPKE frames). At least 32 bytes; the
+      # entrypoint also refuses the .env.example placeholder.
       ARNIKA_PSK: ${ARNIKA_PSK:?ARNIKA_PSK must be set in .env}
       # Rosenpass (real post-quantum exchange, keys wg1). It binds alice's wg0
       # address on this port and initiates to bob's wg0 address, so the

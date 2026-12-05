@@ -546,13 +546,16 @@ def test_the_topology_draws_both_alice_bob_tunnels():
 
 # ---- 5. the rotation counter after the move to slog --------------------
 # At 3a8cc13 the adapter's log.Printf line was the whole line. From f4cf9ba on
-# (0bb8401 is the pin) arnika installs an slog TextHandler as the default
+# (the pin is now cd11bea) arnika installs an slog TextHandler as the default
 # logger, which carries the standard `log` package's output as the quoted msg
-# of a key=value record.
+# of a key=value record. At f4cf9ba and 0bb8401 the record ends with the
+# node's arnika_id; at cd11bea with its fixed role (logging.go, setLogIdentity).
 _OLD_FORM = ("2026/09/25 06:48:38 [INFO] [VICI] PPK rotated "
              "(id=qkd-alice-7 ppk_id=ppk-qkd bytes=32)")
 _SLOG_FORM = ('time=2026-09-26T10:00:00.000Z level=INFO msg="[INFO] [VICI] PPK rotated '
               '(id=qkd-alice-8 ppk_id=ppk-qkd bytes=32)" arnika_id=11')
+_SLOG_ROLE_FORM = ('time=2026-12-05T10:00:00.000Z level=INFO msg="[INFO] [VICI] PPK rotated '
+                   '(id=qkd-alice-9 ppk_id=ppk-qkd bytes=32)" role=primary')
 # A new-format arnika line that is NOT a rotation, to show the pattern is not
 # merely matching any slog record.
 _SLOG_OTHER = ('time=2026-09-26T10:00:00.000Z level=INFO msg="round agreed a fresh '
@@ -562,6 +565,7 @@ _SLOG_OTHER = ('time=2026-09-26T10:00:00.000Z level=INFO msg="round agreed a fre
 @pytest.mark.parametrize("line,expected_id", [
     (_OLD_FORM, "qkd-alice-7"),
     (_SLOG_FORM, "qkd-alice-8"),
+    (_SLOG_ROLE_FORM, "qkd-alice-9"),
 ])
 def test_the_rotation_pattern_reads_both_log_formats(line, expected_id):
     assert _main._ROTATION_RE.findall(line) == [expected_id]
