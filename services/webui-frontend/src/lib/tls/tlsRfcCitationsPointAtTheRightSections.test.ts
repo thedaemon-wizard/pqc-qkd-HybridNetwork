@@ -34,9 +34,12 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
   "9846": {
     "4": { title: "Handshake Protocol", names: /handshake/i },
     "4.1": { title: "The Transcript Hash", names: /transcript|hash of the handshake messages/i },
+    "4.2.1": { title: "Cryptographic Negotiation", names: /handshake_failure|overlap|negotiat|HelloRetryRequest|no group/i },
+    "4.2.4": { title: "Hello Retry Request", names: /HelloRetryRequest|retry/i },
     "4.3.1": { title: "Supported Versions", names: /supported_versions|supported versions/i },
+    "4.3.7": { title: "Supported Groups", names: /supported_groups|supported groups/i },
     // Its subsection ECDHE Parameters is cited in words, "section 4.3.8, ECDHE parameters": a four-part number reads as an address.
-    "4.3.8": { title: "Key Share", names: /key share|ECDHE|uncompressed|on the curve/i },
+    "4.3.8": { title: "Key Share", names: /key.share|ECDHE|uncompressed|on the curve|HelloRetryRequest/i },
     "4.5.1": { title: "Certificate", names: /\bCertificate\b(?!Verify)/ },
     "4.5.2": { title: "Certificate Verify", names: /CertificateVerify/ },
     "4.5.3": { title: "Finished", names: /Finished|finished_key/ },

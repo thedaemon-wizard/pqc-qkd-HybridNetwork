@@ -4,6 +4,7 @@ import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
+import GroupChoicePanel from "../components/GroupChoicePanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ReplayControls from "../components/replay/ReplayControls";
@@ -272,6 +273,8 @@ export default function TlsLab() {
           <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
         </div>
       </Panel>
+
+      <GroupChoicePanel />
 
       <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
                  why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
