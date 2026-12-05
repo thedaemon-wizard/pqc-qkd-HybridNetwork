@@ -1,0 +1,157 @@
+/**
+ * Which key exchange group a TLS 1.3 server takes from a ClientHello, and whether it has to ask again.
+ *
+ * The rules are RFC 9846's. The client lists the groups it supports in "supported_groups", most preferred first
+ * (section 4.3.7), and sends key shares for some of them in "key_share", in the same order, with no group twice and
+ * none it did not list (section 4.3.8). A server whose groups do not overlap the client's aborts with a
+ * "handshake_failure" alert (section 4.2.1). A server that takes a group the client sent no share for answers with a
+ * HelloRetryRequest naming it (sections 4.2.1 and 4.2.4), at the cost of a round trip, and the client checks that the
+ * group it is asked for is one it listed and one it sent no share for, or aborts with "illegal_parameter" (section
+ * 4.3.8). How a server picks is its own choice: section 4.3.8 says one that respects the client's preferences SHOULD pick
+ * from "supported_groups" first, and that picking by the shares sent may give a less preferred group while saving the
+ * round trip. The three policies below are those readings, named for what they do, not for any product.
+ *
+ * The clients are what a library's source says it sends, at a version: nothing here is measured from a browser.
+ * The page's model only: no ClientHello leaves the browser.
+ */
+
+/** The NamedGroup code points of the groups here (IANA's TLS Supported Groups registry; RFC 10024 for the hybrids). */
+export const NAMED_GROUPS = {
+  secp256r1: 0x0017,
+  secp384r1: 0x0018,
+  x25519: 0x001d,
+  SecP256r1MLKEM768: 0x11eb,
+  X25519MLKEM768: 0x11ec,
+  SecP384r1MLKEM1024: 0x11ed,
+} as const;
+export type NamedGroupName = keyof typeof NAMED_GROUPS;
+export const NAMED_GROUP_NAMES = Object.keys(NAMED_GROUPS) as NamedGroupName[];
+
+/** What a ClientHello offers: "supported_groups", most preferred first, and the groups "key_share" carries shares for. */
+export interface ClientOffer {
+  supportedGroups: readonly NamedGroupName[];
+  keyShares: readonly NamedGroupName[];
+}
+
+/**
+ * A client as its library's source has it. `source` names the file and version the lists were read from.
+ */
+export interface ClientProfile extends ClientOffer {
+  id: string;
+  label: string;
+  source: string;
+}
+
+/**
+ * rustls 0.23.48 (2026-12-03): the aws-lc-rs provider's DEFAULT_KX_GROUPS lists X25519MLKEM768, then P-384 ahead of
+ * X25519 and P-256 (`rustls/src/crypto/aws_lc_rs/mod.rs` at `v/0.23.48`); the client's first share is the first of
+ * them, and for a hybrid it adds a second share for the hybrid's classical part when that group is configured on its
+ * own (`rustls/src/client/hs.rs`). The ring provider has no post-quantum group and lists P-384, X25519, P-256
+ * (`rustls/src/crypto/ring/mod.rs`). Both lists without a resumption hint, which would change the first share.
+ */
+export const CLIENTS: readonly ClientProfile[] = [
+  {
+    id: "rustls-aws-lc-rs",
+    label: "rustls 0.23.48, aws-lc-rs provider (default groups)",
+    supportedGroups: ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
+    keyShares: ["X25519MLKEM768", "x25519"],
+    source: "rustls v/0.23.48: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/hs.rs",
+  },
+  {
+    id: "rustls-ring",
+    label: "rustls 0.23.48, ring provider (default groups)",
+    supportedGroups: ["secp384r1", "x25519", "secp256r1"],
+    keyShares: ["secp384r1"],
+    source: "rustls v/0.23.48: rustls/src/crypto/ring/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/tls13.rs",
+  },
+];
+
+/** How the server picks among the key shares and supported_groups; each is a reading of RFC 9846 section 4.3.8, not any product's behaviour. */
+export type ServerPolicy = "client-order" | "server-order" | "share-first";
+export const SERVER_POLICIES: Record<ServerPolicy, string> = {
+  "client-order": "The client's order: the first group in supported_groups the server has, then a share or a retry",
+  "server-order": "The server's order: the first of its own groups the client listed, then a share or a retry",
+  "share-first": "A share first: the first share the client sent for a group the server has; if none, the client's order",
+};
+
+export interface ServerConfig {
+  groups: readonly NamedGroupName[];
+  policy: ServerPolicy;
+}
+
+export type Alert = "handshake_failure" | "illegal_parameter";
+
+export type Outcome =
+  | { kind: "server-hello"; group: NamedGroupName; flights: 1; why: string }
+  | { kind: "hello-retry"; group: NamedGroupName; flights: 2; why: string }
+  | { kind: "abort"; by: "server" | "client"; alert: Alert; why: string };
+
+/**
+ * What a server may refuse in an offer (RFC 9846 sections 4.3.7 and 4.3.8), or null if supported_groups and key_share
+ * keep the rules: a share for a group not listed, two shares for one group, shares out of the list's order, a group
+ * listed twice.
+ */
+export function offerFault(offer: ClientOffer): string | null {
+  const listed = offer.supportedGroups;
+  if (new Set(listed).size !== listed.length) return "supported_groups names a group twice (RFC 9846 section 4.3.7)";
+  if (listed.length === 0) return "supported_groups is empty (RFC 9846 section 4.3.7: at least one group)";
+  if (new Set(offer.keyShares).size !== offer.keyShares.length) {
+    return "key_share carries two shares for one group (RFC 9846 section 4.3.8)";
+  }
+  let last = -1;
+  for (const g of offer.keyShares) {
+    const at = listed.indexOf(g);
+    if (at < 0) return `key_share carries a share for ${g}, which supported_groups does not list (RFC 9846 section 4.3.8)`;
+    if (at < last) return "key_share is not in the order of supported_groups (RFC 9846 section 4.3.8)";
+    last = at;
+  }
+  return null;
+}
+
+/** The group the server takes, before it looks at whether a share came with it. */
+function pick(offer: ClientOffer, server: ServerConfig): NamedGroupName | undefined {
+  const has = (g: NamedGroupName) => server.groups.includes(g);
+  if (server.policy === "server-order") return server.groups.find((g) => offer.supportedGroups.includes(g));
+  if (server.policy === "share-first") {
+    const shared = offer.keyShares.find(has);
+    if (shared) return shared;
+  }
+  return offer.supportedGroups.find(has);
+}
+
+/**
+ * The server's answer to an offer, and the client's check of a HelloRetryRequest (RFC 9846 sections 4.2.1, 4.2.4 and
+ * 4.3.8). `askFor`, when given, replaces the group a HelloRetryRequest names, as a broken server would.
+ */
+export function choose(offer: ClientOffer, server: ServerConfig, askFor?: NamedGroupName): Outcome {
+  const fault = offerFault(offer);
+  if (fault) return { kind: "abort", by: "server", alert: "illegal_parameter", why: fault };
+  const group = pick(offer, server);
+  if (!group) {
+    return {
+      kind: "abort", by: "server", alert: "handshake_failure",
+      why: "no group of supported_groups is one the server has (RFC 9846 section 4.2.1)",
+    };
+  }
+  if (offer.keyShares.includes(group) && askFor === undefined) {
+    return { kind: "server-hello", group, flights: 1, why: `the client sent a share for ${group}` };
+  }
+  const asked = askFor ?? group;
+  // The client's check of the HelloRetryRequest (RFC 9846 section 4.3.8).
+  if (!offer.supportedGroups.includes(asked)) {
+    return {
+      kind: "abort", by: "client", alert: "illegal_parameter",
+      why: `the HelloRetryRequest asks for ${asked}, which the client did not list in supported_groups (RFC 9846 section 4.3.8)`,
+    };
+  }
+  if (offer.keyShares.includes(asked)) {
+    return {
+      kind: "abort", by: "client", alert: "illegal_parameter",
+      why: `the HelloRetryRequest asks for ${asked}, which the client already sent a share for (RFC 9846 section 4.3.8)`,
+    };
+  }
+  return {
+    kind: "hello-retry", group: asked, flights: 2,
+    why: `the client sent no share for ${asked}: a HelloRetryRequest names it, and the second ClientHello carries only that share (RFC 9846 section 4.2.4)`,
+  };
+}
