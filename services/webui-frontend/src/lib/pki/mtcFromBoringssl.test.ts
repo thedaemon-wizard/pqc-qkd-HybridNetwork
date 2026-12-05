@@ -85,7 +85,7 @@ const CASES: Case[] = [
   { cert: "cert_37_0.pem", boringssl: "refuses", where: `${X} InvalidEntryExtensions`, ours: { step: STEPS.proof } },
   { cert: "cert_2_0.pem", boringssl: "refuses", where: `${X} InvalidSerial (below minSerial)`, ours: { step: STEPS.revoked } },
   { cert: "cert_5036_0.pem", boringssl: "refuses", where: `${X} InvalidSerial (above maxSerial)`, ours: { step: STEPS.revoked } },
-  // RFC 5280 section 4.1.1.2: the outer signatureAlgorithm is not the TBSCertificate's. /ca took this certificate
+  // RFC 5280 section 4.1.1: the outer signatureAlgorithm is not the TBSCertificate's. /ca took this certificate
   // until this comparison (row 4.4h.68); its step 1 now compares the two.
   { cert: "cert_33_8.pem", boringssl: "refuses", where: `${X} MismatchedSignatureAlgorithm (outer)`, ours: { step: STEPS.algorithm } },
   { cert: "cert_33_9.pem", boringssl: "refuses", where: `${X} MismatchedSignatureAlgorithm (inner)`, ours: { step: STEPS.algorithm } },
