@@ -42,10 +42,12 @@ export const COMMON_NAME: Record<Tier, string> = {
 /**
  * The page's default from the root down: a composite of RFC 10073 at every tier, ECDSA ones, which every tool the lab
  * is checked against covers (Bouncy Castle, strongSwan's composite plugin, and certval, which lacks the brainpool and
- * Ed448 ones), and whose keys need no RSA key generation.
+ * Ed448 ones), and whose keys need no RSA key generation. No CA key has a P-256 part: Chrome intends to stop trusting
+ * CA keys on ECDSA P-256 in the Web PKI from 2027-03-15 (Chrome Security Team, 2026-12-03). Composites are not in the
+ * Web PKI, but the lab's default CA tiers follow the same rule; only the end entity keeps P-256.
  */
 export const COMPOSITE_DEFAULT: readonly string[] = [
-  "id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P256-SHA512", "id-MLDSA44-ECDSA-P256-SHA256",
+  "id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA44-ECDSA-P256-SHA256",
 ];
 
 /** Days of validity from a minute before the hierarchy was made: each inside its issuer's. */

@@ -18,6 +18,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- `/ca`'s default issuing CA is a composite of ML-DSA-65 with ECDSA P-384 (`id-MLDSA65-ECDSA-P384-SHA512`), where it was ML-DSA-65 with P-256, so that no CA key in the default hierarchy has a P-256 part: Chrome intends to stop trusting CA keys on ECDSA P-256 in the Web PKI from 2027-03-15 (Chrome Security Team, 2026-12-03). Composites are not in the Web PKI; the end entity keeps ML-DSA-44 with P-256, and all 18 composites can still be chosen at every tier.
 - The public Caddy gives every certificate it obtains an ECDSA P-384 key (`key_type p384` in the global options of `deploy/Caddyfile`, checklist row 4.8.28), for this site and any site a host imports. Chrome intends to stop trusting CA keys on ECDSA P-256 from 2027-03-15 and strongly encourages operators to move their own server keys off P-256 too (Chrome Security Team, 2026-12-03). The CAs above this site's certificate were already P-384; its own key was P-256, and changes at Caddy's next renewal.
 
 ### Fixed

@@ -340,8 +340,11 @@ Each step is its own pull request, with its tests and its checklist rows.
 ## 9. Open questions
 
 - ~~The default algorithm of each tier.~~ **Decided (2026-11-29): a composite at every tier**,
-  ECDSA ones (ML-DSA-87 with P-384 at the root, ML-DSA-65 with P-384 and with P-256 for the
-  two CAs, ML-DSA-44 with P-256 for the end entity), which every second opinion below covers.
+  ECDSA ones (ML-DSA-87 with P-384 at the root, ML-DSA-65 with P-384 for the two CAs, ML-DSA-44
+  with P-256 for the end entity), which every second opinion below covers. Until 2026-12-05 the
+  issuing CA's was ML-DSA-65 with P-256; it moved to P-384 so that no default CA key has a P-256
+  part, as Chrome intends for the Web PKI's CA keys from 2027-03-15 (Chrome Security Team,
+  2026-12-03), though composites are not in the Web PKI.
   Checked against, in this order as each becomes available: Bouncy Castle 1.87 built from
   source (all 18 composites, chains, requests and CRLs; in the `enterprise-pki` job since
   2026-11-29 for chains and requests, CRLs with step 2); strongSwan's composite plugin
