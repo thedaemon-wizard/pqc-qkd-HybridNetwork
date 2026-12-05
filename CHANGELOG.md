@@ -11,6 +11,10 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `/tls`'s group choice panel scrolled the page sideways by 30 px at 320 px wide (the public layout sweep after its deploy, checklist row 4.4g.19): its retry options are shorter and each select's label may shrink.
+
 ### Added
 
 - BoringSSL's own verifier checks `/ca`'s Merkle Tree certificates in the CI job `enterprise-pki` (checklist row 4.4h.69), the other way round from row 4.4h.68: `tools/boringssl-mtc/verify_mtc.c`, linked against BoringSSL's crypto library built at the same commit (`tools/boringssl-mtc/build.sh`, only its `crypto` target, fetched by that commit and never committed, cached by the runner's system, the commit and the two files), verifies each certificate with `X509_verify_cert` as BoringSSL's X509VerifyMTCTest does, and `tools/boringssl-mtc/verify_agrees.py` compares each verdict with `/ca`'s relying party's: 13 verified, 14 refused where `/ca` refuses them, and one named difference for 7 landmark-relative certificates, which `/ca` accepts by a trusted landmark subtree and BoringSSL refuses, since its X509 API has no trusted subtrees. BoringSSL refuses the two certificates Bouncy Castle 1.87 accepts (row 4.4h.27), each refusal with a reason that fits the step at which `/ca` stops. The checker refuses two mislabelled certificates, and `tests/test_boringssl_mtc_verify_agrees.py` holds the comparison with a stand-in verifier.

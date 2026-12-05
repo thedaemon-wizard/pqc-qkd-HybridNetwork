@@ -44,9 +44,9 @@ export const SERVERS: readonly { id: string; label: string; groups: NamedGroupNa
 
 /** What the HelloRetryRequest names: the group the server took, or a broken server's other choice. */
 const RETRY = {
-  chosen: "the group the server took (as RFC 9846 says)",
-  "sent-share": "a group the client already sent a share for (broken)",
-  unlisted: "a group the client did not list (broken)",
+  chosen: "the group the server took",
+  "sent-share": "an already shared group (broken)",
+  unlisted: "an unlisted group (broken)",
 } as const;
 type Retry = keyof typeof RETRY;
 
@@ -75,7 +75,9 @@ export default function GroupChoicePanel() {
   const server = SERVERS.find((s) => s.id === serverId)!;
   const askFor = retryGroup(client, retry);
   const outcome = choose(client, { groups: server.groups, policy }, askFor);
-  const label = { fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" } as const;
+  // A label may shrink below its select's widest option (minWidth 0), so a narrow screen cuts the select, not the page.
+  const label = { fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap",
+    minWidth: 0, maxWidth: "100%" } as const;
   const cell = { padding: "4px 8px", borderBottom: `1px solid ${colors.border}`, fontSize: 12, color: colors.textSec,
     verticalAlign: "top" } as const;
   const head = { ...cell, color: colors.textPri, textAlign: "left" } as const;
