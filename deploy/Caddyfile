@@ -16,6 +16,13 @@
 # ============================================================
 {
 	email {$ACME_EMAIL:admin@localhost}
+	# Every certificate this Caddy obtains gets an ECDSA P-384 key, for this site and
+	# for any site imported below. Chrome intends to stop trusting CA keys on ECDSA
+	# P-256 from 2027-03-15, and strongly encourages site operators to move their own
+	# server keys off P-256 as well (Chrome Security Team, "Keeping HTTPS Connections
+	# Safe in Chrome", 2026-12-03); the CAs above this site's certificate were already
+	# P-384 then. A certificate in place keeps its key until Caddy renews it.
+	key_type p384
 }
 
 # Extra sites contributed by the operator of this host, e.g. a second
