@@ -311,31 +311,35 @@ whichever node is the IKE initiator, its `load-shared` is followed by the
 queued reauthentication.
 
 The order is new with the `f4cf9ba` pin (arnika#51, commit `3e02741`) and
-unchanged at `0bb8401`: the BACKUP installs its key before it ACKs the
-`key_id` (`transport/server.go`, `RunKeyIDWorker`), and the PRIMARY installs
-only after the ACK arrives (`main.go`, the `SendKeyID` call and the
-`writePSK` after it). At `3a8cc13`, the pin before `f4cf9ba`, the BACKUP
+unchanged at `0bb8401` and at the pin, `cd11bea`: the BACKUP installs its key
+before it ACKs the `key_id` (`transport/server.go`, `RunKeyIDWorker`), and the
+PRIMARY installs only after the ACK arrives (`main.go`, the `SendKeyID` call
+and the `writePSK` after it). At `cd11bea` the ACK also names the PQC-HPKE
+round the BACKUP derived its key from, and the PRIMARY derives its own from
+that round (`main.go:400-404`). At `3a8cc13`, the pin before `f4cf9ba`, the BACKUP
 ACKed on receipt, before its `dec_keys` request, so the PRIMARY installed
 first and the BACKUP one KME round trip later -- the order behind the race
 measured below. Without an ACK, under `QkdAndPqcRequired`, the PRIMARY now
 installs a random key instead.
 
-Which node is PRIMARY is drawn afresh every interval: the pinned arnika takes
-an HMAC-SHA256 of the interval number, keyed with `ARNIKA_PSK`, and XORs it
-with `ARNIKA_ID` (`IsPrimary` in `submodules/arnika/config/config.go`), so the
-two nodes' IDs must differ in parity. At `0bb8401` the interval number is the
-Unix time divided by the interval (`intervalAt`, `main.go:132-138`), so the
-two elections are complementary whenever the two nodes' clocks agree,
-whatever their start times; that is read from the code, not measured. At
-`f4cf9ba` and earlier it was each process's own count since it started, so
-the elections were complementary only while the two counts agreed, which is
-why a pair is recreated together, a rule this deployment keeps. An open
-arnika PR, [#60](https://github.com/arnika-project/arnika/pull/60)
-(2026-11-20), proposes a fixed PRIMARY chosen in the configuration instead of
-the per-interval draw. This lane's entrypoint deliberately starts arnika
-without waiting for an interval boundary, as at v0.1.0; only the WireGuard
-lane's does, and at `0bb8401` that wait no longer decides where the
-boundaries fall
+Which node is PRIMARY was drawn afresh every interval up to `0bb8401`: arnika
+took an HMAC-SHA256 of the interval number, keyed with `ARNIKA_PSK`, and XORed
+it with `ARNIKA_ID`, so the two nodes' IDs had to differ in parity. At
+`0bb8401` the interval number was the Unix time divided by the interval, so
+the two elections were complementary whenever the two nodes' clocks agreed,
+whatever their start times. At `f4cf9ba` and earlier it was each process's
+own count since it started, so the elections were complementary only while
+the two counts agreed, which is why a pair is recreated together, a rule this
+deployment keeps. Since arnika
+[#60](https://github.com/arnika-project/arnika/pull/60), merged on 2026-12-01
+and in the pin, `cd11bea`, the role is fixed by configuration (`IsPrimary` in
+`submodules/arnika/config/config.go`): `alice-ipsec`, given `SERVER_ADDRESS`,
+is the PRIMARY of every interval, and `bob-ipsec`, given `LISTEN_ADDRESS`, the
+BACKUP. Both still number their intervals by the clock (`intervalAt`,
+`main.go:158-164`); that is read from the code, not measured. This lane's
+entrypoint deliberately starts arnika without waiting for an interval
+boundary, as at v0.1.0; only the WireGuard lane's does, on its PRIMARY only,
+and from `0bb8401` on that wait no longer decides where the boundaries fall
 ([`BUILD.md` 7.3](BUILD.md#73-starting-arnika-on-the-interval-boundary)).
 arnika v1.x instead made whichever peer
 received a `key_id` first the backup; the QCI-CAT design document describes
@@ -366,8 +370,8 @@ So the identity is stable and the material behind it rotates.
 ## 6. Upstreaming
 
 The adapter is written against upstream arnika's key-writer port
-(`services/keywriter.go` at the `0bb8401` pin; the port is the same at
-`f4cf9ba`):
+(`services/keywriter.go` at the `cd11bea` pin; the port is the same at
+`0bb8401` and `f4cf9ba`):
 
 ```go
 type keyWriterRepository interface {
@@ -423,20 +427,23 @@ reflected back** inside the timestamp window; this section raised that as a
 question for upstream.
 
 **The pin answers the reflection half of it**, from `f4cf9ba` on and still at
-`0bb8401`. `auth/auth.go` now derives a separate HMAC key per direction,
-labelled by the sender's `ARNIKA_ID` parity (`DirectionFor`,
-`deriveHMACKey`), so a packet reflected to its sender fails verification
-there. That binds the direction, not the parties or the session: any node
-holding the same `ARNIKA_PSK` with an `ARNIKA_ID` of the opposite parity is
+`cd11bea`. `auth/auth.go` derives a separate HMAC key per direction
+(`DirectionFor`, `deriveHMACKey`), so a packet reflected to its sender fails
+verification there. Up to `0bb8401` the direction was labelled by the
+sender's `ARNIKA_ID` parity; since #60 it is labelled by the sender's role,
+`primary` or `backup`. That binds the direction, not the parties or the
+session: any node holding the same `ARNIKA_PSK` in the opposite role is
 accepted, which CM2's identity-bound MAC would not allow. The server accepts
 `PacketData` and, since #51, `PacketPQC`; a `D`→`A` type confusion is still
-not possible, and the timestamp window still bounds replay. At `0bb8401` the
-transport hardening of #54 to #57 adds to that: the listener drops a packet
-stamped before it started and a different `key_id` stamped earlier than the
-newest one, and it recognises a copy of a datagram it has already processed
-by its HMAC tag, answering a copied DATA packet without processing it again
-and dropping a copied PQC frame (`transport/server.go`, `Serve`). None of
-this has been exercised against live nodes with packet injection here.
+not possible, and the timestamp window still bounds replay. From `0bb8401` on
+the transport hardening of #54 to #57 adds to that: the listener drops a
+packet stamped before it started and a different `key_id` stamped earlier
+than the newest one, and it recognises a copy of a datagram it has already
+processed by its HMAC tag, answering a copied DATA packet without processing
+it again and dropping a copied PQC frame (`transport/server.go`, `Serve`).
+Since #60 it also drops DATA stamped before the current wall-clock interval
+(`transport/server.go:161-164`). None of this has been exercised against live
+nodes with packet injection here.
 
 **Key-ID binding to the ciphertext.** arXiv:2607.06602 binds the ETSI `key_ID`
 into the AES-GCM AAD, so the identifier cannot be swapped independently of the
@@ -590,7 +597,8 @@ The arnika pin moved from `3a8cc13` to `f4cf9ba`, the head of PR #51 as of
 2026-09-24, then open. (The PR moved on to `e37d043` of 2026-11-05 and
 merged on 2026-11-20 as `c850db6`, with the same code; on 2026-11-21 the pin
 moved again, to `0bb8401`, arnika's `main` after #51 and the transport
-hardening of #54 to #57. Past `f4cf9ba`, `da00e6d` of 2026-09-30 removes
+hardening of #54 to #57, and later to `cd11bea`, `main` after #60, which
+fixes the roles by configuration. Past `f4cf9ba`, `da00e6d` of 2026-09-30 removes
 comments and refactors some non-test code, behaviour-identical by our reading
 of its diff, and `000a72d` of 2026-11-05 numbers the QKD intervals by the
 system clock instead of by each process's own ticker, which `f4cf9ba` does
@@ -599,7 +607,7 @@ repository's VICI writer unchanged, saw no interval-number mismatch and two
 races of the install order described here; the counts are on
 [#51](https://github.com/arnika-project/arnika/pull/51#issuecomment-6759071117).
 This section records the analysis of `f4cf9ba` made on 2026-09-26; where
-`0bb8401` differs, the item says so.)
+`0bb8401` or `cd11bea` differs, the item says so.)
 Its commit `3e02741` (2026-09-24) makes the BACKUP install before it ACKs and
 the PRIMARY install only after the ACK (section 5). Read against this lane,
 that **moves** the exposed intervals; it does not remove them. This is from
@@ -620,7 +628,10 @@ reading the code, and nothing below has been measured yet:
 
 So `3e02741` is expected to move the window from alice-PRIMARY to alice-BACKUP
 intervals, at a rate not yet known. Describing it as a fix for the mismatch
-would get ahead of the evidence.
+would get ahead of the evidence. At `cd11bea` the roles are fixed, and
+`alice-ipsec` is the PRIMARY of every interval (`docker-compose.strongswan.yml`),
+so every interval is of the first kind; that is read from the code and not
+measured.
 
 The `f4cf9ba` pin brings three further sources of `AUTH_FAILED` on this lane,
 each visible in the logs:
@@ -635,12 +646,13 @@ each visible in the logs:
   #57: a PRIMARY whose KMS answers with less than `ARNIKA_PEER_TIMEOUT` left
   in the interval logs
   `the KMS answered too late in the interval, skipping it` and installs a
-  random key too (`main.go:312-317`).
+  random key too (`main.go:364-372` at the pin, `cd11bea`).
 - **Start offsets, drift and single-node restarts.** At `f4cf9ba` each
   arnika process counted its intervals from its own start (`main.go:327-333`
   at `f4cf9ba`), the election hashed that count, and from that pin on a
   BACKUP interval that ends without a `key_id` fails closed
-  (`main.go:409-418` at `f4cf9ba`, `main.go:348-353` at `0bb8401`). Two
+  (`main.go:409-418` at `f4cf9ba`, `main.go:348-353` at `0bb8401`,
+  `main.go:414-418` at `cd11bea`). Two
   processes started at different moments therefore disagreed about which
   interval a `key_id` belongs to. From reading the code: for each tick, let
   $`d`$ be the BACKUP's boundary minus the PRIMARY's and $`t_{\mathrm{KMS}}`$
@@ -655,7 +667,7 @@ each visible in the logs:
   means at its BACKUP-to-PRIMARY transitions. That is an inference, not a
   measurement
   ([`BUILD.md` 7.3](BUILD.md#73-starting-arnika-on-the-interval-boundary),
-  which also says what changes at `0bb8401`).
+  which also says what changes from `0bb8401` on).
   Observed in one unaligned local two-node run of this lane on 2026-09-26,
   about 6 minutes long, with bob's arnika started about 0.25 s after
   alice's: the offset went from about 255 ms to about 217 ms over 12
@@ -677,27 +689,36 @@ each visible in the logs:
   offset wandered by milliseconds per interval, as in the run above. A node
   restarted alone started its count again at 0 while its peer's did not, the
   two elections stopped being complementary, and in each interval where both
-  came out BACKUP both ends failed closed. At `0bb8401` the interval number
-  is the Unix time divided by the interval (`intervalAt`, `main.go:132-138`,
-  taken at the top of the loop, `main.go:277-281`), so the start alignment no
-  longer decides where the boundaries fall; while the two clocks agree, the
-  two ends agree on the number and on the election, and a node restarted
-  alone rejoins its peer's numbering. That is read from the code, not
-  measured. The operating rule stays: recreate both nodes of a pair
-  together. Neither the WireGuard lane's alignment nor the rule is a
+  came out BACKUP both ends failed closed. From `0bb8401` on the interval
+  number is the Unix time divided by the interval (at the pin, `cd11bea`:
+  `intervalAt`, `main.go:158-164`, taken at the top of the PRIMARY's loop,
+  `main.go:333-337`, and of the BACKUP's watchdog, `main.go:409-413`), so the
+  start alignment no longer decides where the boundaries fall; while the two
+  clocks agree, the two ends agree on the number, and a node restarted alone
+  rejoins its peer's numbering. At `0bb8401` that also kept the two
+  elections complementary; at `cd11bea` nothing is elected, the roles being
+  fixed by configuration. That is read from the code, not measured. The
+  operating rule stays: recreate both nodes of a pair together. Neither the
+  WireGuard lane's alignment nor the rule is a
   mitigation of the race above, and neither is claimed to change it.
-- **The PQC-HPKE read gap.** Each peer reads the latest published PQC-HPKE key
-  when it builds its PSK: the PRIMARY before it sends the `key_id`
-  (`main.go:319` at `0bb8401`, `main.go:369` at `f4cf9ba`), the BACKUP after
-  its `dec_keys` request (`main.go:266-274` at `0bb8401`, `main.go:316-324`
-  at `f4cf9ba`).
-  The two reads are therefore apart by the `key_id` delivery plus a KME round
-  trip, and a round that publishes between them gives the peers different
-  keys until the next rotation. Upstream's `docs/pqc-hpke.md` puts the
-  probability at the read gap over the round interval and calls closing it an
-  open design question. The symptom is the same `MAC mismatched`; comparing
-  the two nodes' `msg="round agreed a fresh PQC key" round=N` lines is what
-  separates it from the race.
+- **The PQC-HPKE read gap.** Up to `0bb8401` each peer read the latest
+  published PQC-HPKE key when it built its PSK: the PRIMARY before it sent the
+  `key_id` (`main.go:319` at `0bb8401`, `main.go:369` at `f4cf9ba`), the
+  BACKUP after its `dec_keys` request (`main.go:266-274` at `0bb8401`,
+  `main.go:316-324` at `f4cf9ba`).
+  The two reads were therefore apart by the `key_id` delivery plus a KME round
+  trip, and a round that published between them gave the peers different
+  keys until the next rotation. At `cd11bea` this is closed for these
+  rotations: the BACKUP names the round it derived from in its ACK
+  (`transport/server.go:294-300`), the PRIMARY derives from that same round
+  (`main.go:400-404`), and under `QkdAndPqcRequired`, which every node here
+  runs, a round it no longer holds fails its build rather than giving it
+  another key; read from the code, not measured. At `f4cf9ba` upstream's
+  `docs/pqc-hpke.md` put the probability at the read gap over the round
+  interval and called closing it an open design question. The symptom is the
+  same `MAC mismatched`; comparing the two nodes'
+  `msg="round agreed a fresh PQC key" round=N` lines is what separates it from
+  the race.
 
 **The before/after measurement is done** (arm A from 2026-09-25T10:55Z to
 2026-10-02T10:55Z, arm B from 2026-10-03T07:04:06Z to 2026-10-10T07:04:06Z,
@@ -901,7 +922,7 @@ more flexible hybrid formatting, and SP 800-133 Rev. 3 is in draft -- so this
 analysis is against the current revisions ([`references.md`](references.md),
 NIST table).
 
-**What arnika does**, from `submodules/arnika/kdf/kdf.go` at the `0bb8401`
+**What arnika does**, from `submodules/arnika/kdf/kdf.go` at the `cd11bea`
 pin (lines 17-26, inside `DeriveKey`):
 
 ```go
@@ -920,7 +941,8 @@ secret.Do(func() {
 i.e. `HKDF-SHA3-256(QKD ‖ PQC)` with a nil salt and no info string, read to
 32 bytes. The file was byte-identical at `f4cf9ba` and at `3a8cc13`; the
 merged #51 (its commit `da00e6d`) only renamed the reader, which was `hkdf`,
-and dropped comments, so the derivation is the same at all three pins. What
+and dropped comments, and #60 left the file as it was, so the derivation is
+the same at all four pins. What
 changed with #51 is the second input, not the combiner: `PQC` is now the
 32-byte export of arnika's own PQC-HPKE round, not the Rosenpass output file.
 
@@ -934,7 +956,7 @@ changed with #51 is the second input, not the combiner: `PQC` is now the
   salt nor FixedInfo" — the salt half of that carries no weight.
 - **FixedInfo is genuinely absent.** No domain separator, no protocol or party
   binding. That is a real gap against the approved forms §4.6.2 describes, and
-  it is the one to state. It is unchanged by #51 and at `0bb8401`, because the
+  it is the one to state. It is unchanged by #51 and #60, because the
   HKDF call in `kdf/kdf.go` is. (The PQC-HPKE round binds a context string and
   the round number into its own HPKE key schedule, but that is inside the PQC
   input, not FixedInfo in the combiner.)

@@ -71,8 +71,9 @@ def test_counts_failures_and_applications_not_only_attempts(client):
     assert set(body["counts"]) == {"count", "auth_failed", "ppk_applied"}
 
 
-# The same three rotations as the pinned arnika (0bb8401, as f4cf9ba before it)
-# writes them. It logs through log/slog, and the VICI adapter's log.Printf
+# The same three rotations as arnika writes them at f4cf9ba and 0bb8401 (at the
+# pin, cd11bea, each record ends with role= instead of arnika_id=, which the
+# counters do not read). It logs through log/slog, and the VICI adapter's log.Printf
 # reaches the slog handler through the standard library's bridge, so each
 # adapter line arrives as the msg="..." value of a key=value record. The
 # counters must not depend on which arnika wrote the log: the before/after

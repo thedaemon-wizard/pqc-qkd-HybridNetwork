@@ -98,14 +98,15 @@ validate_arnika_input
 # drops the depends_on on the WireGuard nodes, which changes when compose
 # starts these nodes, so the offset is measured in each arm. Whatever the
 # pinned arnika's fail-closed path for an interval without a key_id
-# (submodules/arnika/main.go:348-353) does under that start offset is a
+# (submodules/arnika/main.go:414-418) does under that start offset is a
 # finding to measure, not something to hide with a start change made in one
 # arm only. At f4cf9ba the start offset set where each end's intervals fell
-# and then drifted. At the pin since 2026-11-21 (0bb8401) arnika numbers its
-# intervals by the wall clock (main.go:132-138, :277-281), so the start offset
-# no longer moves the boundaries and the two ends' offset is their clocks'
-# offset plus scheduling delay; that is read from the code, and the race
-# report's offsets are what to check it against.
+# and then drifted. From 0bb8401 on arnika numbers its intervals by the wall
+# clock (main.go:158-164, at the top of the PRIMARY's loop, main.go:333-337,
+# and of the BACKUP's watchdog, main.go:409-413), so the start offset no
+# longer moves the boundaries and the two ends' offset is their clocks' offset
+# plus scheduling delay; that is read from the code, and the race report's
+# offsets are what to check it against.
 
 # Also needed before rendering: the control-plane bypass shunt is built from
 # these. They are re-exported for arnika further down.
@@ -152,11 +153,10 @@ mkdir -p /etc/swanctl/conf.d
 # because the VICI adapter rotates only the PPK, never the IKEv2 PSK.
 #
 # Derive them from ARNIKA_PSK, which is already mandatory and already identical
-# on both peers (it keys arnika's PRIMARY/BACKUP election and authenticates and
-# encrypts its UDP peer channel: the key_ID frames and, since the PQC-HPKE
-# reader, the HPKE key-agreement frames). Two separate `info` strings keep the
-# two derived values independent, so recovering one tells you nothing about
-# the other.
+# on both peers (it authenticates and encrypts arnika's UDP peer channel: the
+# key_ID frames and, since the PQC-HPKE reader, the HPKE key-agreement frames).
+# Two separate `info` strings keep the two derived values independent, so
+# recovering one tells you nothing about the other.
 #
 # These are BOOTSTRAP values and are NOT QKD material: they exist only so the
 # first IKE_AUTH can complete. arnika replaces the PPK with
@@ -320,11 +320,11 @@ case "${LOG_LEVEL:-info}" in
 esac
 export LOG_LEVEL=info
 
-# See nodes/alice/entrypoint.sh for why these two cannot be defaulted: arnika
-# elects PRIMARY/BACKUP from HMAC-SHA256(ARNIKA_PSK, interval) XOR ARNIKA_ID, so
-# the PSK must match and the IDs must differ in their lowest bit. The parity
-# also picks each direction's HMAC key (auth.DirectionFor), so same-parity
-# peers now fail authentication outright rather than only mis-electing.
+# See nodes/alice/entrypoint.sh for why the role and ARNIKA_PSK cannot be
+# defaulted: ARNIKA_PSK keys every arnika packet, so the two peers must hold
+# the same one, and since arnika #60 the role is fixed by which of
+# SERVER_ADDRESS and LISTEN_ADDRESS is set (above), and it also picks each
+# direction's HMAC key (auth.DirectionFor).
 export ARNIKA_PSK   # validated above: set, >= MIN_ARNIKA_PSK_BYTES, not the placeholder
 
 # arnika's config parser requires these even for a non-WireGuard key writer.

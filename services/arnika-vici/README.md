@@ -16,18 +16,23 @@ key file is mounted.
 
 ## The pinned arnika
 
-`submodules/arnika` is pinned to `0bb8401`, arnika's `main` after upstream PR
-#51 (PQC-HPKE, RFC 9180) merged on 2026-11-20 as `c850db6` and after the four
-PRs #54 to #57 that harden its key_id exchange, merged after it in the same
-minute. `c850db6` carries the code of `e37d043`, #51's last head
-(2026-11-05). It was re-pinned on 2026-11-21 from `f4cf9ba`, #51's head as
-of 2026-09-24, at which the 168 h after-arm of the before/after measurement
-(checklist row 2.17) ran; it was reported on #51 on 2026-10-12.
-Past `f4cf9ba`, `a2d1734` adds a `PqcOnly` mode and `000a72d` numbers the QKD
-intervals by the system clock instead of by each process's own ticker; the
-environment variables arnika reads, its KDF and the port below are
-unchanged, and the adapter builds, vets and passes its tests against
-`0bb8401`. "Upstream" in this file means `0bb8401`.
+`submodules/arnika` is pinned to `cd11bea`, arnika's `main` after upstream PR
+#60 merged on 2026-12-01, which makes the PRIMARY a fixed role chosen by the
+configuration: the node given `SERVER_ADDRESS` is the PRIMARY, the node given
+`LISTEN_ADDRESS` the BACKUP, and `ARNIKA_ID` is no longer read. Here
+`alice-ipsec` is the PRIMARY and `bob-ipsec` the BACKUP
+(`docker-compose.strongswan.yml`). Before #60, `main` took PR #51 (PQC-HPKE,
+RFC 9180), merged on 2026-11-20 as `c850db6`, and the four PRs #54 to #57
+that harden its key_id exchange, merged after it in the same minute.
+`c850db6` carries the code of `e37d043`, #51's last head (2026-11-05). The
+pin before `cd11bea` was `0bb8401`, `main` after #57, from 2026-11-21; it was
+re-pinned then from `f4cf9ba`, #51's head as of 2026-09-24, at which the
+168 h after-arm of the before/after measurement (checklist row 2.17) ran; it
+was reported on #51 on 2026-10-12. Past `f4cf9ba`, `a2d1734` adds a
+`PqcOnly` mode and `000a72d` numbers the QKD intervals by the system clock
+instead of by each process's own ticker. The KDF and the port below are
+unchanged at `cd11bea`, and the adapter builds and vets against it.
+"Upstream" in this file means `cd11bea`.
 
 ## The port: one method
 
@@ -37,7 +42,7 @@ type keyWriterRepository interface {
 }
 ```
 
-That is the whole contract, at `0bb8401` as at `f4cf9ba`
+That is the whole contract, at `cd11bea` as at `0bb8401` and `f4cf9ba`
 (`services/keywriter.go`). Three things moved out of the adapter with it:
 
 - **Invalidation.** `KeyWriterService.InvalidateTunnel` generates 32 random
@@ -229,9 +234,10 @@ starts because arnika's own checks are either later or looser:
 The adapter logs through the standard `log` package. arnika installs a
 `log/slog` text handler with `slog.SetDefault`, which routes those lines into
 the handler at INFO. A rotation line then has the form
-`time=<RFC 3339> level=INFO msg="[INFO] [VICI] PPK rotated (id=... ppk_id=... bytes=32)" arnika_id=<ARNIKA_ID>`,
-where `arnika_id` is the attribute arnika adds to every record once its
-identity is set (`setLogIdentity`, `logging.go`). The format strings are
+`time=<RFC 3339> level=INFO msg="[INFO] [VICI] PPK rotated (id=... ppk_id=... bytes=32)" role=<primary|backup>`,
+where `role` is the attribute arnika adds to every record once its
+configuration is parsed (`setLogIdentity`, `logging.go:43-44`); up to
+`0bb8401` that attribute was `arnika_id=<ARNIKA_ID>`. The format strings are
 unchanged, so the WebUI's rotation counter and the CI `ipsec` job's greps still
 match. Two consequences:
 
@@ -361,25 +367,28 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   described in §4.6.2 (SP 800-56C or SP 800-133). The gaps are analysed in one
   place,
   [`docs/vici-ppk.md`, "Appendix: SP 800-227"](../../docs/vici-ppk.md#appendix-sp-800-227-and-this-projects-key-combiner),
-  rather than in a second copy here that could drift from it. At `0bb8401`, as
-  at `f4cf9ba`, the first gap is unchanged: `kdf/kdf.go` still calls HKDF with
+  rather than in a second copy here that could drift from it. At `cd11bea`, as
+  at `0bb8401` and `f4cf9ba`, the first gap is unchanged: `kdf/kdf.go` still calls HKDF with
   no FixedInfo. The second gap's premise has changed: the PQC input is no
   longer a Rosenpass key (Classic McEliece 460896 + Kyber512) but an HPKE
   export from the MLKEM1024-P384 hybrid KEM. Whether that export satisfies
   §4.6.2's approved-KEM premise has not been re-analysed yet, so nothing here
   claims that it does. The adapter stays bit-compatible with upstream's KDF;
   changing it is a wire-format break for upstream to decide on.
-- **The intermittent PPK mismatch is not resolved by this pin.** From
-  `f4cf9ba` on, and still at `0bb8401`, the PRIMARY writes its key only after
+- **The intermittent PPK mismatch is not shown resolved by this pin.** From
+  `f4cf9ba` on, and still at `cd11bea`, the PRIMARY writes its key only after
   the BACKUP acknowledges the key_id. Reading the code suggested that moves the
   exposed intervals from those where alice (the IKE initiator) is PRIMARY to
   those where she is BACKUP, rather than removing them. The 168-hour
   before/after measurement at `f4cf9ba`, reported on arnika#51 on 2026-10-12,
   found that: the race moved from intervals where alice is PRIMARY to those
-  where she is BACKUP. `0bb8401` keeps that order, and has not run on the
-  public demo yet. The adapter cannot see the arnika role or the key_id
-  through `SetPSK([]byte)`; `VICI_REAUTH_RETRY_AFTER` (above) needs neither,
-  because it checks the outcome rather than predicting it.
+  where she is BACKUP. `0bb8401` kept that order. At `cd11bea` the roles are
+  fixed and `alice-ipsec` is the PRIMARY of every interval, so every interval
+  is of the kind where bob loads first; that is read from the code, and
+  `cd11bea` has not run on the public demo yet. The adapter cannot see the
+  arnika role or the key_id through `SetPSK([]byte)`;
+  `VICI_REAUTH_RETRY_AFTER` (above) needs neither, because it checks the
+  outcome rather than predicting it.
 - **Observation (2026-09-26, at `f4cf9ba`): fail-closed writes at role
   changes.** This comes from one unaligned local two-node run of the IPsec
   lane, about 6 minutes long, and is not a measurement. alice's arnika started
@@ -387,12 +396,13 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   start (below); that start gap is where the run's offset came from. At
   `f4cf9ba` each process counted intervals from its own start
   (`main.go:327-333` at `f4cf9ba`), and a BACKUP interval that ended without a
-  key_id failed closed (`main.go:409-418` at `f4cf9ba`). At `0bb8401` the
-  interval number is the Unix time divided by the interval (`intervalAt`,
-  `main.go:132-138`, taken at the top of the loop, `:277-281`), and each
-  interval ends by sleeping to its end before the same fail-closed check
-  (`:348-353`), so a start gap no longer sets the offset; that is read from
-  the code, not measured. In the 2026-09-26 run every key_id alice sent as
+  key_id failed closed (`main.go:409-418` at `f4cf9ba`). From `0bb8401` on
+  the interval number is the Unix time divided by the interval (at the pin,
+  `cd11bea`: `intervalAt`, `main.go:158-164`, taken at the top of the
+  PRIMARY's loop, `main.go:333-337`, and of the BACKUP's watchdog,
+  `main.go:409-413`), and each interval ends by sleeping to its end before the
+  same fail-closed check (`main.go:414-418`), so a start gap no longer sets the
+  offset; that is read from the code, not measured. In the 2026-09-26 run every key_id alice sent as
   PRIMARY reached bob 0.13 to 0.15 s before bob's own boundary of that tick
   and was counted in bob's previous interval: bob received such early key_ids
   in intervals 2-8, 10 and 11. bob invalidated only at the ends of intervals 8
@@ -409,9 +419,9 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   timing, and whatever the fail-closed path of `f4cf9ba` did under it is part
   of what the measurement recorded. Only the WireGuard lane's entrypoint
   aligns its start, which restored the synchronisation that lane got from
-  waiting for the first Rosenpass key; that lane is not the measured one. At
-  `0bb8401` the start alignment no longer decides where the boundaries fall,
-  because arnika numbers its intervals by the clock itself. The reasons, the
+  waiting for the first Rosenpass key; that lane is not the measured one. From
+  `0bb8401` on the start alignment no longer decides where the boundaries
+  fall, because arnika numbers its intervals by the clock itself. The reasons, the
   WireGuard lane's own unaligned runs and the operating rule are in
   [`docs/BUILD.md` 7.3](../../docs/BUILD.md#73-starting-arnika-on-the-interval-boundary).
   Neither lane's start timing is a mitigation of the rotation race above.
@@ -421,8 +431,8 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   `scripts/ppk_race_report.py` prints it. Per tick, let $`d`$ be the BACKUP's
   boundary minus the PRIMARY's boundary: the offset itself when alice is
   PRIMARY, and the offset with its sign flipped when bob is. The PRIMARY sends
-  its key_id at the next whole second after its own KMS fetch (`main.go:302`
-  at `0bb8401`, `main.go:349` at `f4cf9ba`), and the send also waits for the
+  its key_id at the next whole second after its own KMS fetch (`main.go:359`;
+  `main.go:302` at `0bb8401`, `main.go:349` at `f4cf9ba`), and the send also waits for the
   PSK build. At `f4cf9ba`, for $`d`$ below about a second, the chance that
   the PRIMARY's key_id arrives before the BACKUP's boundary ("early") was
   roughly $`\min(1, \max(0, d - t_{\mathrm{KMS}}) / 1\,\mathrm{s})`$, with
@@ -430,14 +440,15 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   fraction of a second at which the fetch ends is spread evenly. An early
   key_id is counted in the BACKUP's previous interval. The BACKUP fails closed
   at the end of the current interval only if the next interval's key_id is not
-  early too, which in practice means at its BACKUP-to-PRIMARY transitions. At
+  early too, which in practice meant at its BACKUP-to-PRIMARY transitions;
+  at `cd11bea` the roles are fixed, so there are none. At
   `f4cf9ba` an aligned start would have fixed the offset at the start only:
   each ticker re-based after its own processing (`ticker.Reset` at the top of
   the loop, `main.go:327-333` at `f4cf9ba`), so the offset wandered by
   milliseconds per interval. In the run above it went from about 255 ms to
-  about 217 ms over 12 intervals and reached about 265 ms in between. At
-  `0bb8401` each end's boundaries are the multiples of the interval on its own
-  clock, so the offset is the two clocks' offset plus scheduling delay and
+  about 217 ms over 12 intervals and reached about 265 ms in between. From
+  `0bb8401` on each end's boundaries are the multiples of the interval on its
+  own clock, so the offset is the two clocks' offset plus scheduling delay and
   does not accumulate. With an interval of whole seconds those boundaries fall
   on whole seconds, a PRIMARY whose fetch ends within the second sends about a
   second after its boundary, and its key_id is early only where $`d`$ exceeds
@@ -455,11 +466,11 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   At `f4cf9ba` the interval numbers differed after only one node of a pair
   restarted, or after two starts more than half an interval apart. The
   per-interval roles then stopped being complementary, and in an interval
-  where both ends were BACKUP both failed closed. At `0bb8401` the number
-  comes from the clock, so while the two clocks agree a node restarted alone
-  rejoins its peer's numbering and the start times no longer separate the
-  counts (read from the code, not measured); both nodes of a pair are still
-  recreated together.
+  where both ends were BACKUP both failed closed. From `0bb8401` on the
+  number comes from the clock, so while the two clocks agree a node restarted
+  alone rejoins its peer's numbering and the start times no longer separate
+  the counts, and at `cd11bea` the roles do not depend on it at all (read from
+  the code, not measured); both nodes of a pair are still recreated together.
   None of this addresses the intermittent mismatch above, and nothing here
   says these writes caused it. Each of these writes logs `PPK rotated` like a
   rotation. `scripts/ppk_race_report.py` counts it as an invalidation write

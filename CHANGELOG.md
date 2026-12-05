@@ -25,6 +25,26 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 - `/tls`'s group choice panel scrolled the page sideways by 30 px at 320 px wide (the public layout sweep after its deploy, checklist row 4.4g.19): its retry options are shorter and each select's label may shrink.
 
+### Changed
+
+- arnika is pinned to `cd11bea`, its `main` after upstream PR #60 merged on
+  2026-12-01, which makes the PRIMARY a fixed role chosen by the configuration
+  instead of an election per interval. The pin was `0bb8401`. alice,
+  alice-ipsec and alice's instance on the charlie leg are given
+  `SERVER_ADDRESS` and are the PRIMARY; bob, bob-ipsec and charlie are given
+  `LISTEN_ADDRESS` and are the BACKUP; `ARNIKA_ID` is gone from the compose and
+  example env files, and `tests/test_arnika_peers_have_fixed_roles.py` replaces
+  the parity test. #60 also changes the HMAC direction labels and the ACK
+  payload, so both nodes of a pair move together, and the ACK names the
+  PQC-HPKE round the BACKUP derived its key from, which the PRIMARY then uses.
+  The WireGuard entrypoint waits for the interval boundary on a PRIMARY only
+  and starts a BACKUP at once, because the PRIMARY now initiates every PQC-HPKE
+  round, in the round timeout before the round's boundary. The line citations
+  into arnika, the notices, the
+  statements of the pin and `scripts/ppk_race_report.py`'s notes follow the new
+  pin; its parser already reads the `role=` every record now carries in place
+  of `arnika_id=`.
+
 ## [0.3.0] - 2026-12-05
 
 Two months of work since 0.2.0, merged as pull requests #135 to #255. The research proof of concept gains browser labs that show, step by step and without making a request of their own, how post-quantum certificates, TLS 1.3 handshakes and the parts of an enterprise PKI are built and checked: `/pki` (ML-DSA certificates of RFC 9881 and the composite ML-DSA of RFC 10073), `/tls` (the TLS 1.3 key schedule of RFC 9846 and the hybrid groups of RFC 10024), `/ca` (a hierarchy with requests and CRLs, CMP issuing ML-KEM certificates, ACME, a PKCS#11 3.2 token model and Merkle Tree Certificates), `/pgp` (OpenPGP of RFC 9980) and `/dnssec`. Every lab is labelled a simulation, and each run describes its cryptography as a CycloneDX 1.7 CBOM. CI checks the labs against independent implementations and test suites (OpenSSL, Bouncy Castle, Go, NSS, Botan, Erlang/OTP, GnuTLS, pyca/cryptography, .NET, OpenBao, two PKCS#11 tokens, pkilint, cfssl, Pebble and lego, rPGP and go-crypto, BIND, ldns and other DNSSEC tools, Wycheproof, x509-limbo, the LAMPS and PLANTS working groups' code and BoringSSL's Merkle Tree certificate data); each difference found is named in the checklist row that pins it. The WireGuard lane follows arnika at `0bb8401`, its `main` after the merge of arnika#51, and the public demo enforces a Content-Security-Policy and HSTS. The sections below list each change.
