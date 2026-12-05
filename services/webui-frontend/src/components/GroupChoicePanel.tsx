@@ -10,7 +10,7 @@ import ScrollRegion from "./ScrollRegion";
 /**
  * /tls: which key exchange group a TLS 1.3 server takes from a ClientHello, and whether it has to send a
  * HelloRetryRequest (src/lib/tls/groupChoice.ts, RFC 9846). The clients are rustls 0.23.48's defaults as its source has
- * them, and one that sends no share; the servers are a few lists of groups; the policies are readings of RFC 9846, not
+ * them and as it writes them (row 4.4g.20), and one that sends no share; the servers are a few lists of groups; the policies are readings of RFC 9846, not
  * products. Nothing is sent: this is the page's model of the choice, apart from the handshake above.
  */
 
@@ -92,7 +92,8 @@ export default function GroupChoicePanel() {
         it aborts (RFC 9846 sections 4.2.1 and 4.2.4). How a server picks is up to it: RFC 9846 section 4.3.8 says one that
         respects the client&apos;s preferences SHOULD pick from supported_groups first, and that picking by the key shares
         sent can give a less preferred group but saves the round trip. The clients are rustls 0.23.48&apos;s defaults, as
-        its source lists them; the servers and policies are examples, not products. Nothing is sent.
+        its source lists them and as it writes them (checklist row 4.4g.20); the servers and policies are examples, not
+        products. Nothing is sent.
       </p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <label style={label}>
@@ -155,7 +156,8 @@ export default function GroupChoicePanel() {
       <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
         Mozilla wrote on 2026-12-03 that Firefox will keep preferring X25519MLKEM768 and put P-384 ahead of X25519 and
         P-256 where the hybrid is not available; it did not list the key shares Firefox will send, so Firefox is not one of
-        the clients here. rustls 0.23.48 (2026-12-03) made the same change to its defaults, and its source gives both lists.
+        the clients here. rustls 0.23.48 (2026-12-03) made the same change to its defaults, and the ClientHellos it writes
+        carry both lists.
       </p>
     </Panel>
   );

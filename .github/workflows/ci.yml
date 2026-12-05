@@ -377,6 +377,31 @@ jobs:
           # Colours are stripped in case the reporter adds them anyway.
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
 
+      # rustls 0.23.48 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
+      # the ClientHello it makes with each crypto provider's default groups: tools/rustls-hello, this repository's own
+      # code, its crates pinned by its Cargo.lock and built --locked; nothing of it is shipped. The page's own ClientHello
+      # reader then reads both, and the groups in supported_groups and key_share, and the shares' lengths, must be those
+      # src/lib/tls/groupChoice.ts gives its two rustls clients (groupChoiceMatchesRustls.test.ts, row 4.4g.20). The
+      # negative control swaps the two providers' names, and both comparisons must then fail.
+      - name: rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients
+        working-directory: services/webui-frontend
+        run: |
+          cargo --version
+          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.48"'
+          cargo build --locked --release --manifest-path ../../tools/rustls-hello/Cargo.toml --target-dir "$RUNNER_TEMP/rustls-hello-target"
+          "$RUNNER_TEMP/rustls-hello-target/release/rustls-hello" > "$RUNNER_TEMP/rustls-hello.json"
+          rc=0
+          NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/rustls-hello-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +2 passed"
+          jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
+            cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
+            echo "the swapped control passed: the check cannot tell the two providers apart"
+            exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +2 failed"
+
       - name: The image's OpenSSL verifies the chains /pki makes
         working-directory: services/webui-frontend
         run: |
