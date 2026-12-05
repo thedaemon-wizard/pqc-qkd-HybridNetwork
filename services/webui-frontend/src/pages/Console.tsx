@@ -31,16 +31,17 @@ const NAMES = [
  * render and the export read the same state, so both are fixed by cleaning it
  * on arrival.
  *
- * The current pin (0bb8401, arnika's main after PR #51 merged on 2026-11-20),
- * like f4cf9ba before it, logs through slog as key=value lines, with the role
- * as an attribute:
+ * The current pin (cd11bea, arnika's main after PR #60 merged on 2026-12-01),
+ * like 0bb8401 and f4cf9ba before it, logs through slog as key=value lines.
+ * Since #60 every record carries the node's fixed role, and arnika_id is gone:
  *
- *   time=... level=INFO msg="sending the key_id to the peer" arnika_id=1 role=primary key_id=<uuid> peer=...
+ *   time=... level=INFO msg="sending the key_id to the peer" role=primary key_id=<uuid> peer=...
  *
- * and colours a record only when stderr is a terminal (logging.go there), so
- * its lines normally carry no escapes and pass through unchanged. They arrive
- * on the container's stderr, not its stdout: that slog handler writes to
- * os.Stderr (logging.go:28 and :41 there), and the route returns both streams. When they do
+ * It colours a record only when stderr is a terminal, magenta for the PRIMARY
+ * and cyan for the BACKUP (logging.go there), so its lines normally carry no
+ * escapes and pass through unchanged. They arrive on the container's stderr,
+ * not its stdout: both of its slog handlers write to os.Stderr (logging.go:30
+ * and :43 there), and the route returns both streams. When they do
  * -- a container run with a TTY -- the escape wraps the whole record, and this
  * strips it the same way. Kept for both reasons: a node rolled back to 3a8cc13
  * still writes the old form.
