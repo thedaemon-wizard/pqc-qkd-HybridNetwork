@@ -293,6 +293,28 @@ describe("the CA certificate, section 5.5 and RFC 9925", () => {
     expect(() => mtcCaCertificate({ ...input, caId: new Uint8Array(33).fill(1) })).toThrow(/trust anchor ID/);
   });
 
+  it("is refused when it fails what section 5.5 asks of a CA certificate: the serial range, basic constraints with cA, key usage with keyCertSign", () => {
+    const der = mtcCaCertificate(input);
+    const swap = (from: string, to: string) => {
+      const h = hex(der);
+      expect(h.split(from).length - 1, from).toBe(1);
+      return Uint8Array.from(h.replace(from, to).match(/../g)!.map((b) => parseInt(b, 16)));
+    };
+    expect(readMtcCaCertificate(der).minSerial).toBe(MTC_MIN_SERIAL);
+    // minSerial 2^48 is INTEGER 01 00 .. 00; 81 00 .. 00 is negative, below the range.
+    expect(() => readMtcCaCertificate(swap("020701000000000000", "020781000000000000"))).toThrow(/section 5\.5: minSerial/);
+    // maxSerial 2^64 - 1 is INTEGER 00 FF .. FF; 01 FF .. FF is past it.
+    expect(() => readMtcCaCertificate(swap("020900ffffffffffffffff", "020901ffffffffffffffff"))).toThrow(/section 5\.5: maxSerial/);
+    // basicConstraints (id-ce 19) renamed cRLNumber (id-ce 20): none is left.
+    expect(() => readMtcCaCertificate(swap("0603551d130101ff", "0603551d140101ff"))).toThrow(/basic constraints extension is missing/);
+    // cA FALSE.
+    expect(() => readMtcCaCertificate(swap("040530030101ff", "04053003010100"))).toThrow(/does not set cA/);
+    // keyUsage (id-ce 15) renamed privateKeyUsagePeriod (id-ce 16): none is left.
+    expect(() => readMtcCaCertificate(swap("0603551d0f0101ff", "0603551d100101ff"))).toThrow(/key usage extension is missing/);
+    // digitalSignature instead of keyCertSign.
+    expect(() => readMtcCaCertificate(swap("040403020204", "040403020780"))).toThrow(/does not assert keyCertSign/);
+  });
+
   it.each(["ML-DSA-65", "ML-DSA-87"] as const)("with an %s cosigner, names that set in its key and in the extension's sigAlg, and reads back with it", (setName) => {
     const set = setByName(setName);
     const other = mlDsaCosigner(set, caId, seed(2));

@@ -168,18 +168,26 @@ export function readBoolean(node: DerNode): boolean {
   return v[0] === 0xff;
 }
 
+/**
+ * A UTC date from its fields. Date.UTC reads a year from 0 to 99 as 1900 to 1999, so the year is set apart: a
+ * GeneralizedTime of year 0000, the "widest validity" a certificate can name, stays year 0.
+ */
+function utcDate(year: number, month: number, day: number, hours: number, minutes: number, seconds: number): Date {
+  const d = new Date(Date.UTC(2000, month - 1, day, hours, minutes, seconds));
+  d.setUTCFullYear(year, month - 1, day);
+  return d;
+}
+
 /** UTCTime or GeneralizedTime in the forms RFC 5280 allows for a certificate's validity (section 4.1.2): seconds, and Z. */
 export function readTime(node: DerNode): Date {
   const s = new TextDecoder().decode(node.value);
   let m: RegExpMatchArray | null;
   if (node.tag === TAG.UTCTime && (m = s.match(/^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/))) {
     const yy = Number(m[1]);
-    return new Date(Date.UTC(yy < 50 ? 2000 + yy : 1900 + yy, Number(m[2]) - 1, Number(m[3]),
-      Number(m[4]), Number(m[5]), Number(m[6])));
+    return utcDate(yy < 50 ? 2000 + yy : 1900 + yy, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
   }
   if (node.tag === TAG.GeneralizedTime && (m = s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/))) {
-    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]),
-      Number(m[4]), Number(m[5]), Number(m[6])));
+    return utcDate(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
   }
   throw new DerError(`not a time RFC 5280 allows: ${JSON.stringify(s)}`, -1);
 }

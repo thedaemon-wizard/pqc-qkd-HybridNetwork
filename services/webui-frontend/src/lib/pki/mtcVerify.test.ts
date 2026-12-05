@@ -129,6 +129,11 @@ describe("each way of breaking a certificate fails at the step of section 7.2 th
       const top = decode(good).children;
       return seq(seq(...tbs.map((n) => n.raw)), top[1].raw, top[2].raw);
     }, STEPS.algorithm, rp],
+    // RFC 5280 section 4.1.1, as BoringSSL's cert_33_8.pem has it (checklist row 4.4h.68).
+    ["the certificate's signatureAlgorithm names another algorithm than its TBSCertificate's signature", () => {
+      const top = decode(good).children;
+      return seq(top[0].raw, seq(oid(ID_ML_DSA_44)), top[2].raw);
+    }, STEPS.algorithm, rp],
     ["a byte after the MTCProof", () => withProof(good, (p) => concat(encodeMtcProof(p), Uint8Array.of(0))), STEPS.proof, rp],
     ["cosignatures out of order", () => withProof(good, (p) => encodeMtcProof({ ...p, signatures: [...p.signatures].reverse() }, { keepOrder: true })), STEPS.proof, rp],
     ["a serial past the CA's maxSerial", () => withFields(good, (f) => f, 2n ** 64n), STEPS.serial, rp],

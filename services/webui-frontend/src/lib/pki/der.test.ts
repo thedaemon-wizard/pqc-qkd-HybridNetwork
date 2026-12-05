@@ -69,6 +69,16 @@ describe("times (RFC 5280, validity)", () => {
     expect(readTime(decode(bytes(0x17, 13, ...new TextEncoder().encode("490101000000Z")))).getUTCFullYear()).toBe(2049);
   });
 
+  it("reads a GeneralizedTime of year 0000 to 0099 as that year, not 1900 to 1999, and writes it back the same", () => {
+    // The "widest validity" a CA certificate can name starts at 00000101000000Z (BoringSSL's ca_widest_validity, row 4.4h.68).
+    for (const [text, year] of [["00000101000000Z", 0], ["00991231235959Z", 99], ["99991231235959Z", 9999]] as const) {
+      const node = decode(bytes(0x18, 15, ...new TextEncoder().encode(text)));
+      const d = readTime(node);
+      expect(d.getUTCFullYear(), text).toBe(year);
+      expect(new TextDecoder().decode(decode(time(d)).value), text).toBe(text);
+    }
+  });
+
   it("refuses a time without seconds or Z", () => {
     expect(() => readTime(decode(bytes(0x17, 11, ...new TextEncoder().encode("5001010000Z"))))).toThrow(DerError);
   });

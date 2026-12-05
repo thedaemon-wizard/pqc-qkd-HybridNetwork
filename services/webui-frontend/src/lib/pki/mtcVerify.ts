@@ -12,7 +12,7 @@
  * cosigners the policy requires have signed. Cosigners here sign with ML-DSA (44, 65 or 87), pure, with an empty
  * context; the relying party knows each one's set, the CA cosigner's from its CA certificate (section 7.1).
  */
-import { decode, readOid } from "./der";
+import { decode, equalBytes, readOid } from "./der";
 import { mlDsaSet } from "./mldsaKeys";
 import {
   decodeMtcProof,
@@ -120,7 +120,12 @@ export function verifyMtcCertificate(certificate: Uint8Array, rp: RelyingParty):
   if (!(sigAlg.length === 1 && readOid(sigAlg[0]) === ID_ALG_MTC_PROOF)) {
     return fail(STEPS.algorithm, sigAlg.length === 1 ? `it is ${readOid(sigAlg[0])}` : "it has parameters");
   }
-  pass(STEPS.algorithm, "id-alg-mtcProof, no parameters");
+  // RFC 5280 section 4.1.1: the certificate's signatureAlgorithm MUST be the TBSCertificate's signature field. A
+  // certificate that names another algorithm outside is refused here, as BoringSSL's test cert_33_8.pem expects.
+  if (!equalBytes(top[1].raw, tbs.signature.raw)) {
+    return fail(STEPS.algorithm, "the certificate's signatureAlgorithm is not its TBSCertificate's signature (RFC 5280 section 4.1.1)");
+  }
+  pass(STEPS.algorithm, "id-alg-mtcProof, no parameters, inside and out");
 
   let proof: MtcProof;
   const value = top[2].value;

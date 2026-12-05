@@ -239,6 +239,22 @@ jobs:
           cat "$RUNNER_TEMP/limbo.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/limbo.txt" | grep -qE "Tests +4 passed"
 
+      # BoringSSL's Merkle Tree certificate test data (google/boringssl, Apache-2.0): its
+      # crypto/x509/test/mtc at the commit src/lib/pki/mtcFromBoringssl.test.ts names, fetched
+      # file by file and each checked against tools/boringssl-mtc/files.sha256, never committed
+      # (the demo configurations, which carry test-only private keys, are not fetched). Every
+      # certificate runs through /ca's relying party and gets BoringSSL's verdict but two named
+      # ones (VERIFICATION_CHECKLIST row 4.4h.68). Without BORINGSSL_MTC_DIR the unit tests above
+      # skip the file, so this step asserts that its 44 tests ran.
+      - name: BoringSSL's Merkle Tree certificate test data through /ca's relying party
+        working-directory: services/webui-frontend
+        run: |
+          set -eu
+          sh ../../tools/boringssl-mtc/fetch.sh "$RUNNER_TEMP/boringssl-mtc"
+          NO_COLOR=1 BORINGSSL_MTC_DIR="$RUNNER_TEMP/boringssl-mtc" npx vitest run src/lib/pki/mtcFromBoringssl.test.ts > "$RUNNER_TEMP/boringssl-mtc.txt" 2>&1 || { cat "$RUNNER_TEMP/boringssl-mtc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/boringssl-mtc.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boringssl-mtc.txt" | grep -qE "Tests +44 passed"
+
       - name: Build
         run: npx vite build
         working-directory: services/webui-frontend
