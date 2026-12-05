@@ -262,6 +262,21 @@ Nothing implements -00 yet that it could be checked against: its repository hold
 (checked 5 December 2026), so the model is held by its own tests and by the MTC code it reuses,
 which rows 4.4h.27 to 4.4h.70 check against BC, PLANTS's demo, BoringSSL and Boulder.
 
+**The checkpoint as a C2SP signed note** (rows 4.4h.73 and 4.4h.74, the owner's choice of 6 December
+2026). c2sp.org/mtc-tlog v0.1.0, the profile MTC -09 points to for serving a log, asks each issuance
+log to serve its checkpoint as a signed note carrying its CA cosigner's signature: the text of
+c2sp.org/tlog-checkpoint (the log origin, `oid/1.3.6.1.4.1.` and the log ID, the tree size, the root
+hash), a blank line, and one line per cosigner of c2sp.org/signed-note, whose ML-DSA-44 checkpoint
+cosignature (type 0x06, c2sp.org/tlog-cosignature) is the timestamp and an ML-DSA-44 signature over
+the same CosignedSubtree MTC's cosigners sign. `lib/pki/mtcNote.ts` writes that note from the
+section's world and reads one with the rules of golang.org/x/mod/sumdb/note, the reader Go 1.27's go
+command checks sum.golang.org with; the panel shows the note, the three verifier keys and the verdict,
+and eight buttons break it. Only ML-DSA-44 has a note signature type, so cosigners on ML-DSA-65 or -87
+have no note. CI holds the reader to x/mod's and torchwood's own verifiers on every note, has
+torchwood verify the subtree cosignatures the site's standalone certificates carry, and has the page
+verify notes each of them signs. One difference is recorded rather than hidden: x/mod reads a signature
+line whose base64 is not canonical, which signed-note asks a decoder to refuse, and the page refuses it.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |

@@ -1664,6 +1664,54 @@ jobs:
           grep -q '^FAIL broken-key (standalone): /ca says ok, Boulder ' "$RUNNER_TEMP/boulder-mislabelled.txt"
           echo "the two mislabelled certificates are refused, and nothing else"
 
+      # golang.org/x/mod/sumdb/note at dd05bf97a6a5 (2026-12-03: ML-DSA-44 checkpoint cosignatures; the reader Go 1.27's go
+      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.10.0, both BSD-3-Clause, built with the
+      # Go 1.27 above (tools/c2sp-note: its go.mod and go.sum pin every module; nothing of it is shipped), read /ca's issuance
+      # log checkpoint as a C2SP signed note, the form c2sp.org/mtc-tlog asks an issuance log to serve (row 4.4h.73). Each
+      # note's verdict agrees with /ca's reader, by x/mod's verifiers and by torchwood's, but one named difference: a
+      # signature line whose base64 sets a spare bit, which /ca refuses as c2sp.org/signed-note asks of a decoder and x/mod
+      # reads with Go's default base64. torchwood verifies the subtree cosignatures the site's standalone certificates carry;
+      # the other way round, /ca's reader verifies a note each of them signs over the same checkpoint.
+      - name: The checkpoint notes of /ca's model, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/mtcNoteExport.test.ts
+
+      - name: Build the C2SP signed-note checker
+        working-directory: tools/c2sp-note
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          grep -qx '	golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5' go.mod
+          grep -qx '	filippo.io/torchwood v0.10.0' go.mod
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/c2sp-note/c2sp-note" .
+
+      - name: x/mod and torchwood agree with /ca's checkpoint notes
+        run: |
+          "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" > "$RUNNER_TEMP/c2sp-note.txt" || { cat "$RUNNER_TEMP/c2sp-note.txt"; exit 1; }
+          cat "$RUNNER_TEMP/c2sp-note.txt"
+          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.10.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
+          grep -q '^known difference lenient-base64 (lenient-base64): /ca says "malformed note", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-note.txt"
+
+      # Worth its green only if it can go red: two notes relabelled must give exactly those two disagreements.
+      - name: The signed-note checker refuses two mislabelled notes
+        run: |
+          mkdir -p "$RUNNER_TEMP/c2sp-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc-note/." "$RUNNER_TEMP/c2sp-mislabelled/"
+          sed -i -e 's/^\(checkpoint\tcheckpoint\.note\t\).*/\1invalid signature/' -e 's/^\(broken-size\tbroken-size\.note\t\).*/\1ok:x/' "$RUNNER_TEMP/c2sp-mislabelled/cases.tsv"
+          if "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/c2sp-mislabelled" > "$RUNNER_TEMP/c2sp-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled notes"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/c2sp-mislabelled.txt")" = 2
+          grep -q '^FAIL checkpoint: /ca says "invalid signature", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          grep -qx 'FAIL broken-size: /ca says "ok:x", x/mod and torchwood "invalid signature"' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          echo "the two mislabelled notes are refused, and nothing else"
+
+      - name: /ca's reader verifies notes x/mod and torchwood sign
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/c2sp-note/c2sp-note" sign "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" "$RUNNER_TEMP/c2sp-from-go"
+          NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
+          grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
+
       # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
