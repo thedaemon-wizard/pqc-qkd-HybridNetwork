@@ -106,7 +106,7 @@ async def lifespan(app: FastAPI):
 
 # The release this backend ships in (CHANGELOG.md), kept equal to the frontend's
 # package.json version.
-app = FastAPI(title="PQC-QKD WebUI Backend", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="PQC-QKD WebUI Backend", version="0.3.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

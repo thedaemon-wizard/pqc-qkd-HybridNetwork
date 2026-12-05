@@ -1234,3 +1234,22 @@ nothing checked it against anything.
 - Exports read back from their blobs in headless Chrome, on both pages. The numbers are
   in checklist rows 4.4c.11 and 4.4e.5.
 
+## 2026-12-05 — Release 0.3.0
+
+Release 0.3.0 gathers pull requests #135 to #255, merged from 2026-10-12 to
+2026-12-05; the 0.3.0 section of `CHANGELOG.md` lists each change. From
+2026-11-06 on, the verification of each change is recorded in its pull request
+and in the checklist row it names, and is not repeated here.
+
+The release pull request changes only the version, in the places
+`tests/test_the_release_version_is_one_number.py` holds together
+(`CITATION.cff`, the frontend's `package.json` and lockfile, the webui-backend's
+FastAPI version and the newest heading of `CHANGELOG.md`) and in the README.
+The annotated tag `v0.3.0` is on its merge commit, with a GitHub Release that
+attaches no binaries; the tag message, the tagger identities and the Release
+body are scanned as checklist row 6.15 says.
+
+The public demo already ran `main` at the merge of #255 (webui-frontend
+rebuilt on 2026-12-05). The release commit changes no page; the webui-backend's
+version string reaches the host with the next weekly rebuild.
+
