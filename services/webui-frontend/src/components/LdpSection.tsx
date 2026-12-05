@@ -111,7 +111,11 @@ export default function LdpSection({ narrow, cosigners }: { narrow: boolean; cos
     if (!fault && r.verification.ok && !r.verification.withoutLdp) setCached(r.verification.rp);
   };
 
-  const select = { fontSize: 12, background: colors.panelDark, color: colors.textPri, border: `1px solid ${colors.border}`, padding: "2px 4px", maxWidth: "100%" };
+  // A select is as wide as its longest option ("two proofs, ..." is about 380px), and a flex item no narrower than its
+  // content: at 320px the label kept the select whole and widened the page to 408px. The label wraps and may shrink, and
+  // the select shrinks to it, as /ca's tier selects do.
+  const field = { ...text, display: "flex", flexWrap: "wrap" as const, alignItems: "center", gap: 4, minWidth: 0, maxWidth: "100%" };
+  const select = { fontSize: 12, background: colors.panelDark, color: colors.textPri, border: `1px solid ${colors.border}`, padding: "2px 4px", minWidth: 0, maxWidth: "100%" };
   return (
     <>
       <Panel title="Landmark Distribution Points, a model" style={{ marginBottom: 12 }}>
@@ -125,17 +129,17 @@ export default function LdpSection({ narrow, cosigners }: { narrow: boolean; cos
           CA&apos;s log: no request leaves the browser, and the keys are made here and kept nowhere.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", marginBottom: 8 }}>
-          <label style={text}>Cosigner policy{" "}
+          <label style={field}>Cosigner policy
             <select value={policy} onChange={(e) => setPolicy(e.target.value as PolicyId)} style={select}>
               {(Object.keys(POLICIES) as PolicyId[]).map((p) => <option key={p} value={p}>{POLICIES[p].label}</option>)}
             </select>
           </label>
-          <label style={text}>The LDP answers with{" "}
+          <label style={field}>The LDP answers with
             <select value={chain} onChange={(e) => setChain(e.target.value as ChainShape)} style={select}>
               {(Object.keys(CHAINS) as ChainShape[]).map((c) => <option key={c} value={c}>{CHAINS[c]}</option>)}
             </select>
           </label>
-          <label style={text}>Oldest checkpoint taken{" "}
+          <label style={field}>Oldest checkpoint taken
             <select value={maxAge} onChange={(e) => setMaxAge(e.target.value as MaxAgeId)} style={select}>
               {(Object.keys(MAX_AGES) as MaxAgeId[]).map((a) => <option key={a} value={a}>{MAX_AGES[a].label}</option>)}
             </select>

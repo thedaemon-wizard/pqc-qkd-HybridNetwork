@@ -30,6 +30,22 @@ describe("before any verification", () => {
   });
 });
 
+describe("at 320px", () => {
+  // The public sweep found the section's widest select (about 380px) widening /ca to 408px at 320px on 2026-12-06,
+  // before anything was pressed: the label held the select whole. Each label now wraps and may shrink, and each select
+  // shrinks to its label, as /ca's tier selects do; the step table already scrolls inside its own box.
+  const html = renderToStaticMarkup(createElement(LdpSection, { narrow: true, cosigners: "ML-DSA-44" }));
+  const labels = [...html.matchAll(/<label style="([^"]*)">((?:(?!<\/label>).)*?<select[^>]*style="([^"]*)")/gs)];
+
+  it("every select's label wraps and may shrink, and every select shrinks to it", () => {
+    expect(labels).toHaveLength(3);
+    for (const [, label, , select] of labels) {
+      for (const p of ["display:flex", "flex-wrap:wrap", "min-width:0", "max-width:100%"]) expect(label).toContain(p);
+      for (const p of ["min-width:0", "max-width:100%"]) expect(select).toContain(p);
+    }
+  });
+});
+
 describe("a verification, shown", () => {
   it("accepted: the request, nine steps passing, the landmark list and the checkpoint", () => {
     const text = shown(renderToStaticMarkup(createElement(LdpRunView, { r: run(w, { chain: "viaLandmark", maxAge: "day" }), narrow: true })));
