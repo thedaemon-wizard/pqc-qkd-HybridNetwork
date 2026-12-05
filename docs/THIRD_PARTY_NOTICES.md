@@ -17,7 +17,7 @@ are kept short; the longer history of a pin is under
 | `qkdnetsim` | GPL-2.0-only (SPDX headers; `LICENSE` is the GPL v2 text) | QKDNetSim project (Mehic et al.) | 8 | pinned to `1cda34cb` (2026-05-03), 4 commits behind `v3.1.4` (`e6330fe6`, 2026-09-21) and 7 behind `v3.1.5` (`51ddeb07`, 2026-11-11). Not bumped: no qkdnetsim binary is executed here. Compiled together with ns-3 (below) by `services/qkdnetsim-kme/Dockerfile`. See [qkdnetsim](#qkdnetsim). |
 | `openQKDsecurity` | MIT | Lütkenhaus group / U. Waterloo | 8 (offline) | pinned to `f952c355`, the tag **v2.2.0** (2026-06-17). Vendored for the roadmap; nothing shipped is produced from it. |
 | `strawberryfields` | Apache-2.0 | Xanadu | 8 | pinned to `162125d8`, the final `master` commit, 8 commits past the last tag `v0.23.0-post1`. **Archived on GitHub** (read-only; last push 2026-01-16) and the Xanadu cloud is decommissioned. Local simulation still runs and backs the `cvqkd` backend. |
-| `tno-qkd-key-rate` | Apache-2.0 | TNO (Netherlands Org. for Applied Scientific Research) | 8 | pinned to `7266c35e`, the tag **v2.0.5** (2026-11-18); `tno` backend and key-rate cross-check. v2.0.5 fixes two errors in `BB84FiniteKeyRateEstimate` that overestimated finite BB84 rates; nothing here calls that class (`tno_backend.py` uses `BB84AsymptoticKeyRateEstimate`, then `BB84FullyAsymptoticKeyRateEstimate`), and on the shipped configuration the backend's rates and optimal intensities at 13 distances from 0 to 300 km are identical under v2.0.4 and v2.0.5 (compared 2026-11-25 in the `bb84-kme` image). |
+| `tno-qkd-key-rate` | Apache-2.0 | TNO (Netherlands Org. for Applied Scientific Research) | 8 | pinned to `7266c35e`, the tag **v2.0.5** (2026-11-18); `tno` backend and key-rate cross-check, and the values `/physics`'s TNO copy was made from ([below](#values-computed-with-a-dependency)). v2.0.5 fixes two errors in `BB84FiniteKeyRateEstimate` that overestimated finite BB84 rates; nothing here calls that class (`tno_backend.py` uses `BB84AsymptoticKeyRateEstimate`, then `BB84FullyAsymptoticKeyRateEstimate`), and on the shipped configuration the backend's rates and optimal intensities at 13 distances from 0 to 300 km are identical under v2.0.4 and v2.0.5 (compared 2026-11-25 in the `bb84-kme` image). |
 | `strongswan` | **GPL-2.0-or-later** (+ OpenSSL/LGPL linking exception; des/md4/md5 plugins differ) | strongSwan project | 9 | pinned to `b43f6bfe`, the annotated tag **6.1.0** (tagged 2026-09-06, released 2026-09-07), moved up from 6.0.7 for [`50177b40`](https://github.com/strongswan/strongswan/commit/50177b4004d1fec4299cd7bed4a3c7fb0f4208d7), which enforces `ppk_required` on the initiator (see [`vici-ppk.md`](vici-ppk.md)). 6.1.0 is also this lane's **security floor**: it fixes CVE-2026-78133 (6.0.0 and later, reachable here because the lane accepts multiple key exchanges) and CVE-2026-78127 (4.1.2 and later). Built into the `alice-ipsec` / `bob-ipsec` image only. See [strongswan](#strongswan). |
 | `qkd-pqc-paper-supplementary` | **NONE — no licence file of any kind** | aparcar / Spooren et al. | 9 | pinned to `712e4b36`. Reference only: not redistributed, not built into any image, and not to be vendored into a derived work without the authors' permission. |
 | `wgephemeralpeer` | GPL-3.0 | Mullvad VPN | 11 | pinned to `0080bf8d` (2026-05-08), 45 commits past the latest release v1.0.6 (2025-02-03), which is an ancestor of the pin rather than a newer release. Vendored as a benchmark reference; not built or integrated. |
@@ -373,6 +373,16 @@ BoringSSL's Merkle Tree certificate test data (`crypto/x509/test/mtc` of [google
 ## A model copied unchanged
 
 `docs/pqcmm/pqcmm-model-1.1.0.yaml` is the PKI Consortium's PQC Maturity Model, version 1.1.0 ([pkic/pqcmm](https://github.com/pkic/pqcmm), release `v1.1.0`, 2026-11-30), copied unchanged: SHA-256 `c1fa85dd27b50a4a069da67bdfac2681a296d62c315f4aca62de6282284ed8c9`, as the release's `SHA256SUMS` gives it. MIT, "Copyright (c) 2022 PKI Consortium", its licence text in `docs/pqcmm/LICENSE`. [`pqcmm-evidence-map.md`](pqcmm-evidence-map.md) cites five of its questions, and `tests/test_pqcmm_evidence_map.py` holds the copy to that hash.
+
+## Values computed with a dependency
+
+`services/webui-frontend/src/lib/sim/tno-spline/` holds values this project computed with `tno-qkd-key-rate`
+v2.0.5 (the submodule above, Apache-2.0, TNO) -- its asymptotic decoy-state BB84 rate at 307,461 grid nodes and at
+training, validation and test points -- and a spline and a network this project fitted to them: `header.json` and
+`coef.f64`, which `/physics` fetches, and `test-5000.f64`, which only the tests read. How they were made and judged is
+[`tools/tno-spline`](../tools/tno-spline/README.md). No code of TNO's is copied or shipped: the page evaluates the two
+files with its own code (`src/lib/sim/tnoSpline.ts`) and names TNO's program, its version and its licence beside the
+result. TNO has not reviewed the copy.
 
 ## Published data restated in the WebUI (facts only)
 
