@@ -2571,6 +2571,7 @@ jobs:
                 tests/test_sequence_backend_actually_uses_sequence.py \
                 tests/test_skr_is_not_a_sifting_ratio.py \
                 tests/test_tno_asymptotic_rates_are_pinned.py \
+                tests/test_tno_spline_matches_tno.py \
                 -v -p no:cacheprovider -o cache_dir=/tmp/pytest-cache \
                 > /tmp/out 2>&1 || rc=$?
               cat /tmp/out
