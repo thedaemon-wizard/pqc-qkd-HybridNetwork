@@ -11,7 +11,9 @@
  * from "supported_groups" first, and that picking by the shares sent may give a less preferred group while saving the
  * round trip. The three policies below are those readings, named for what they do, not for any product.
  *
- * The clients are what a library's source says it sends, at a version: nothing here is measured from a browser.
+ * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
+ * 0.23.48 writes a ClientHello with each provider's defaults and the page's own reader reads it back (checklist row
+ * 4.4g.20, groupChoiceMatchesRustls.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 
@@ -47,7 +49,8 @@ export interface ClientProfile extends ClientOffer {
  * X25519 and P-256 (`rustls/src/crypto/aws_lc_rs/mod.rs` at `v/0.23.48`); the client's first share is the first of
  * them, and for a hybrid it adds a second share for the hybrid's classical part when that group is configured on its
  * own (`rustls/src/client/hs.rs`). The ring provider has no post-quantum group and lists P-384, X25519, P-256
- * (`rustls/src/crypto/ring/mod.rs`). Both lists without a resumption hint, which would change the first share.
+ * (`rustls/src/crypto/ring/mod.rs`); 0.23.48 marks that provider deprecated, for having no post-quantum group. Both
+ * lists without a resumption hint, which would change the first share.
  */
 export const CLIENTS: readonly ClientProfile[] = [
   {
