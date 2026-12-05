@@ -46,7 +46,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # `gz` is the measurement reports' `--json` output under docs/measurements/;
 # tests/test_measurement_reports_are_clean.py decompresses and checks those.
-BINARY = re.compile(r"\.(pdf|png|jpg|jpeg|gif|webm|mp4|ico|woff2?|zip|whl|so|gz)$", re.I)
+# `f64` is /physics's copy of TNO's key rate, little-endian float64 arrays read as
+# text into thousands of "lines" of arbitrary code points; tests/test_tno_spline_matches_tno.py
+# and tnoSpline.test.ts pin them by SHA-256 instead.
+BINARY = re.compile(r"\.(pdf|png|jpg|jpeg|gif|webm|mp4|ico|woff2?|zip|whl|so|gz|f64)$", re.I)
 
 JAPANESE = re.compile(r"[぀-ヿ一-鿿]")
 # Every endpoint as an escape, not a literal. The previous form spelled three
