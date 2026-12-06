@@ -711,11 +711,11 @@ export default function CaLab() {
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
-        5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
+        5.9.0 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
-        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.8.2
+        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.9.0
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.2.19, a JavaScript JOSE library
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
