@@ -1,0 +1,3 @@
+# XiPKI 6.7.1 asks for KeyPairGenerator "ML-DSA" and "ML-KEM" without a provider (KeyUtil.java:264, :280) and then
+# passes Bouncy Castle's parameter specs; JDKs that ship ML-DSA and ML-KEM in SUN/SunJCE pick those and fail.
+jdk.security.provider.preferred=KeyPairGenerator.ML-DSA:BC,KeyPairGenerator.ML-KEM:BC

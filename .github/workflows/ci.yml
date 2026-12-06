@@ -1228,6 +1228,56 @@ jobs:
           cat "$RUNNER_TEMP/cfssl-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cfssl-test.txt" | grep -qE "Tests +8 passed"
 
+      # XiPKI 6.7.1 (xipki/xipki, Apache-2.0), an open-source CA, from its release tarball checked against the SHA-256
+      # GitHub and Maven Central publish for it; CI only, nothing of it is shipped. tools/enterprise-pki/xipki starts its CA
+      # engine (CaManagerImpl, the class its ca.war starts, which is not a documented interface: pinned to 6.7.1) in one
+      # Java process with an embedded H2 database and no network, on the Temurin 25 set up above, and has it make seven
+      # hierarchies of /ca's shape -- ML-DSA alone, then six of RFC 10073's composites, the first in /ca's default order and
+      # five passing the 15 composites XiPKI signs with through the three CA tiers -- each issuing CA's two CRLs, one end
+      # entity of each of the 18 key types it accepts, and two ML-KEM-768 end entities whose keys the CA makes (row 4.4h.88).
+      - name: Fetch XiPKI 6.7.1 (the release tarball, SHA-256 pinned)
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/xipki.tgz" https://github.com/xipki/xipki/releases/download/v6.7.1/xipki-setup-6.7.1.tar.gz
+          echo "fb85ddb99f055b4d1de5fc285113a82c1313fc48799cea652b6b224f1e682384  $RUNNER_TEMP/xipki.tgz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/xipki.tgz" -C "$RUNNER_TEMP"
+
+      - name: XiPKI 6.7.1's CA engine makes hierarchies of /ca's shape, and /ca's checks read them
+        working-directory: services/webui-frontend
+        run: |
+          all=MLDSA44,MLDSA65,MLDSA87,MLDSA44-RSA2048,MLDSA44-ED25519,MLDSA44-P256,MLDSA65-RSA3072,MLDSA65-RSA4096,MLDSA65-P256,MLDSA65-P384,MLDSA65-BP256,MLDSA65-ED25519,MLDSA87-P384,MLDSA87-BP384,MLDSA87-ED448,MLDSA87-RSA3072,MLDSA87-RSA4096,MLDSA87-P521
+          sh ../../tools/enterprise-pki/xipki/xipki_hierarchy.sh "$RUNNER_TEMP/xipki-setup-6.7.1" "$RUNNER_TEMP/xipki" \
+            mldsa:MLDSA87,MLDSA65,MLDSA65,MLDSA44 comp1:MLDSA87-P384,MLDSA65-P384,MLDSA65-P384,MLDSA44-P256 \
+            comp2:MLDSA87-ED448,MLDSA65-RSA4096,MLDSA65-RSA3072,MLDSA44-RSA2048 comp3:MLDSA87-RSA4096,MLDSA65-BP256,MLDSA65-ED25519,MLDSA44-ED25519 \
+            comp4:MLDSA87-BP384,MLDSA87-P521,MLDSA87-RSA3072,MLDSA65-P384 comp5:MLDSA44-P256,MLDSA44-RSA2048,MLDSA44-ED25519,MLDSA65-P256 \
+            comp6:MLDSA65-P256,MLDSA65-P256,MLDSA65-P256,MLDSA44-P256 "--sweep=comp1:$all" --kem=mldsa:kem768,tlskem768 \
+            > "$RUNNER_TEMP/xipki-run.txt" 2>&1 || { cat "$RUNNER_TEMP/xipki-run.txt"; exit 1; }
+          cat "$RUNNER_TEMP/xipki-run.txt"
+          grep -qx "XiPKI 6.7.1 made 7 hierarchies, 14 CRLs, 18 sweep and 2 ML-KEM certificates" "$RUNNER_TEMP/xipki-run.txt"
+          NO_COLOR=1 XIPKI_DIR="$RUNNER_TEMP/xipki" npx vitest run src/lib/pki/xipkiInterop.test.ts > "$RUNNER_TEMP/xipki-test.txt" 2>&1 || { cat "$RUNNER_TEMP/xipki-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/xipki-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/xipki-test.txt" | grep -qE "Tests +98 passed"
+
+      # Bouncy Castle 1.87, as built above, verifies every signature XiPKI made: 62. Then, with one byte of the issuing CA
+      # certificate's signature changed in the ML-DSA hierarchy and in comp1 (a composite: its traditional half ends the
+      # value), it refuses exactly those two.
+      - name: Bouncy Castle 1.87 verifies XiPKI's signatures, and refuses two changed ones
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          java -cp "$CP" tools/enterprise-pki/xipki/BcVerify.java "$RUNNER_TEMP/xipki" > "$RUNNER_TEMP/xipki-bc.txt" 2>&1 || { cat "$RUNNER_TEMP/xipki-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/xipki-bc.txt"
+          grep -qx "BC 1.87: 62 valid, 0 invalid" "$RUNNER_TEMP/xipki-bc.txt"
+          n="$RUNNER_TEMP/xipki-changed"
+          mkdir -p "$n"
+          cp -r "$RUNNER_TEMP/xipki/mldsa" "$RUNNER_TEMP/xipki/comp1" "$n/"
+          for d in mldsa comp1; do python3 tools/enterprise-pki/xipki/change_last_byte.py "$n/$d/2-issuing.pem"; done
+          if java -cp "$CP" tools/enterprise-pki/xipki/BcVerify.java "$n" > "$RUNNER_TEMP/xipki-bc-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/xipki-bc-changed.txt"; echo "Bouncy Castle passed a changed signature"; exit 1
+          fi
+          cat "$RUNNER_TEMP/xipki-bc-changed.txt"
+          grep -qx "BC 1.87: 30 valid, 2 invalid" "$RUNNER_TEMP/xipki-bc-changed.txt"
+          test "$(grep -c '2-issuing=false' "$RUNNER_TEMP/xipki-bc-changed.txt")" -eq 2
+
       # zlint, from its own source at the v3.7.4-rc1 tag (submodules/zlint, Apache-2.0), built with
       # the Go 1.27 set up for cfssl above: its x509 parser (zcrypto) reads ML-DSA keys through
       # Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS 140-3 module
