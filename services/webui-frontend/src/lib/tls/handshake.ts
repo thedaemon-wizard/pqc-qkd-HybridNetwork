@@ -109,8 +109,42 @@ function locate(message: Uint8Array, share: Uint8Array): number {
   return -1;
 }
 
+/**
+ * A second key share of x25519 the client may offer beside a hybrid's, and whether the page's server checks it.
+ *
+ * - `alsoX25519: "independent"`: an x25519 share from a key of its own, as RFC 9846 section 4.3.8 asks of each key share.
+ * - `alsoX25519: "reused"` (X25519MLKEM768 only): the x25519 share is the X25519 part of the hybrid's share, the same
+ *   key, as rustls's aws-lc-rs client sends it (checklist row 4.4g.22). RFC 9954 allows a component's share to be
+ *   reused within one ClientHello; RFC 9846 section 4.3.8 says each key share's key_exchange MUST be generated
+ *   independently, and that a server MAY check for violations and abort with illegal_parameter.
+ * - `serverChecksIndependence`: the page's server makes that check, and stops if the x25519 share is the hybrid's
+ *   X25519 part. Without it the server takes the hybrid, as a server that prefers it would, and the handshake finishes.
+ */
+export interface HandshakeOptions {
+  alsoX25519?: "independent" | "reused";
+  serverChecksIndependence?: boolean;
+}
+
+/** Whether `run` can offer a second x25519 share in this way beside `group`'s: beside a hybrid, and reused only beside X25519MLKEM768. */
+export function secondShareApplies(group: GroupName, how: NonNullable<HandshakeOptions["alsoX25519"]>): boolean {
+  return isHybrid(group) && (how === "independent" || group === "X25519MLKEM768");
+}
+
+/** The x25519 entries of a ClientHello's key_share whose bytes are the X25519 part of an X25519MLKEM768 entry in it. */
+export function reusedX25519Entries(entries: { group: number; share: Uint8Array }[]): number {
+  const hybrid = entries.find((e) => e.group === GROUPS.X25519MLKEM768);
+  if (!hybrid) return 0;
+  const part = hybrid.share.subarray(hybrid.share.length - 32);
+  return entries.filter((e) => e.group === GROUPS.x25519 && equalBytes(e.share, part)).length;
+}
+
 /** Run one handshake of `group`, the server authenticated by `chain`'s end entity (ML-DSA alone), broken as `tamper` says. */
-export function runHandshake(group: GroupName, chain: Chain, random: (n: number) => Uint8Array, tamper?: TlsTamperId): HandshakeResult {
+export function runHandshake(group: GroupName, chain: Chain, random: (n: number) => Uint8Array, tamper?: TlsTamperId,
+  options: HandshakeOptions = {}): HandshakeResult {
+  if (options.alsoX25519 && !secondShareApplies(group, options.alsoX25519)) {
+    throw new Error(options.alsoX25519 === "reused" ? `only X25519MLKEM768 has an X25519 part to reuse, not ${group}`
+      : `a second x25519 share goes beside a hybrid, not beside ${group}`);
+  }
   const t = TLS_TAMPERS.find((x) => x.id === tamper);
   if (t && !tamperApplies(t, group)) throw new Error(`${t.label}: ${group} has no such part`);
   const leafSet = chain.leaf.alg.set;
@@ -143,16 +177,26 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
   // 2 is the first byte of a compressed point; the share keeps its length, so only its form is wrong.
   if (tamper === "ecdh-form") offered = Uint8Array.from(offered, (v, i) => (i === mine.ecdh.at ? 0x02 : v));
   if (tamper === "ecdh-curve") offered = Uint8Array.from(offered, (v, i) => (i === mine.ecdh.at + mine.ecdh.length - 1 ? v ^ 0x01 : v));
+  const shares = [{ group: code, share: offered }];
+  // The second share. Reused, it is the same bytes as the hybrid's X25519 part, the last 32 bytes of its client share (RFC 10024 section 4.1),
+  // so a tamper of that part shows in both.
+  if (options.alsoX25519 === "reused") shares.push({ group: GROUPS.x25519, share: offered.slice(offered.length - 32) });
+  if (options.alsoX25519 === "independent") shares.push({ group: GROUPS.x25519, share: clientShare("x25519", random).share });
   const clientHello = send("ClientHello", "client", writeClientHello({
     random: random(32), sessionId: random(32), cipherSuites: [TLS_AES_128_GCM_SHA256],
-    extensions: clientHelloExtensions([code], [scheme], [{ group: code, share: offered }]),
+    extensions: clientHelloExtensions(shares.map((e) => e.group), [scheme], shares),
   }), offered);
 
   // --- The server reads it, answers, and authenticates
   const ch = readClientHello(clientHello);
-  const ks = readClientKeyShare(extension(ch.extensions, EXTENSION.keyShare)!).find((e) => e.group === code)!;
+  const entries = readClientKeyShare(extension(ch.extensions, EXTENSION.keyShare)!);
+  const ks = entries.find((e) => e.group === code)!;
   let server;
   try {
+    if (options.serverChecksIndependence && reusedX25519Entries(entries) > 0) {
+      throw new TlsAlert("illegal_parameter", "the x25519 key share is the X25519 part of the X25519MLKEM768 key share: each key "
+        + "share MUST be generated independently, and a server MAY check that and abort (RFC 9846 section 4.3.8)");
+    }
     server = serverRespond(group, ks.share, random);
   } catch (e) {
     return stop("server", e);

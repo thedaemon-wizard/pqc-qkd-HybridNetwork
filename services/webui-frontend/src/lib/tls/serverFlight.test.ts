@@ -3,7 +3,8 @@
  * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
  * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0) and
- * NSS 3.134's selfserv (the CI job nss, row 4.4g.18).
+ * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), and s2n-tls 1.7.15's s2nd with AWS-LC 5.15.0 (the CI job
+ * tls-demo, row 4.4g.26).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
  * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
@@ -79,8 +80,21 @@ const NEW_SESSION_TICKET = 4;
 const LINE = "a line from the page's TLS code\n";
 /** What the client sends, and what the server must answer. selfserv reads a request up to an empty line. */
 const SELFSERV = process.env.TLS_ECHO === "selfserv";
+/**
+ * With TLS_ECHO=s2nd the server is s2n-tls's s2nd in its HTTPS mode (-w, bin/https.c), which reads nothing and, once the
+ * handshake is done, answers with "HTTP/1.1 200 OK", a Content-Length and a page that names the key exchange group and
+ * the cipher it negotiated: the answer is complete when the body is that long, and must name the group the run offered.
+ */
+const S2ND = process.env.TLS_ECHO === "s2nd";
 const REQUEST = SELFSERV ? `${LINE}\n` : LINE;
 const ANSWER = SELFSERV ? `${SELFSERV_HEADER}${REQUEST}${SELFSERV_END}` : `${ECHO_PREFIX}${LINE}`;
+/** Whether the answer read so far is all of it. */
+function complete(echo: string): boolean {
+  if (!S2ND) return echo.length >= ANSWER.length;
+  const end = echo.indexOf("\r\n\r\n");
+  const length = /\r\nContent-Length: (\d+)\r\n/.exec(echo.slice(0, end + 2));
+  return end >= 0 && !!length && new TextEncoder().encode(echo.slice(end + 4)).length >= Number(length[1]);
+}
 /** The labels of the four traffic secrets in a key log (the SSLKEYLOGFILE format). */
 const TRAFFIC_SECRETS = [
   "CLIENT_HANDSHAKE_TRAFFIC_SECRET",
@@ -273,13 +287,19 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
       // The answer, under the server's application traffic key, in one record or more; a NewSessionTicket may come first.
       const serverApplication = trafficKeys(schedule.serverApplicationTrafficSecret);
       let echo = "";
-      for (let seq = 0; echo.length < ANSWER.length;) {
+      for (let seq = 0; !complete(echo);) {
         const inner = openRecord(serverApplication, seq++, await reader.next());
         if (inner.type === RECORD.handshake && inner.content[0] === NEW_SESSION_TICKET) continue;
         expect(inner.type).toBe(RECORD.applicationData);
         echo += new TextDecoder().decode(inner.content);
       }
-      expect(echo).toBe(ANSWER);
+      if (S2ND) {
+        expect(echo).toMatch(/^HTTP\/1\.1 200 OK\r\nContent-Length: \d+\r\n\r\n/);
+        expect(echo).toContain(`Key Exchange Group: ${group}\n`);
+        expect(echo).toContain("Cipher negotiated: TLS_AES_128_GCM_SHA256\n");
+      } else {
+        expect(echo).toBe(ANSWER);
+      }
 
       // Every secret the server logged for this connection is the page's: the four traffic secrets at least (Erlang/OTP
       // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it (GnuTLS and NSS do).

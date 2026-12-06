@@ -9,6 +9,9 @@ import {
 } from "./groupChoice";
 
 const AWS = CLIENTS.find((c) => c.id === "rustls-aws-lc-rs")!;
+const RUSTLS = CLIENTS.filter((c) => c.id.startsWith("rustls-"));
+const S2N_CF = CLIENTS.find((c) => c.id === "s2n-tls-cloudfront-2019")!;
+const S2N_PQ = CLIENTS.find((c) => c.id === "s2n-tls-default-pq")!;
 const RING = CLIENTS.find((c) => c.id === "rustls-ring")!;
 const POLICIES: ServerPolicy[] = ["client-order", "server-order", "share-first"];
 const server = (groups: NamedGroupName[], policy: ServerPolicy) => ({ groups, policy });
@@ -16,7 +19,7 @@ const server = (groups: NamedGroupName[], policy: ServerPolicy) => ({ groups, po
 describe("the code points", () => {
   it("are IANA's, the hybrids RFC 10024's, the pure ML-KEM groups draft-ietf-tls-mlkem's", () => {
     expect(NAMED_GROUPS).toEqual({
-      secp256r1: 0x0017, secp384r1: 0x0018, x25519: 0x001d,
+      secp256r1: 0x0017, secp384r1: 0x0018, secp521r1: 0x0019, x25519: 0x001d,
       SecP256r1MLKEM768: 0x11eb, X25519MLKEM768: 0x11ec, SecP384r1MLKEM1024: 0x11ed,
       MLKEM768: 0x0201, MLKEM1024: 0x0202,
     });
@@ -72,18 +75,22 @@ describe("a server with P-384 and X25519 but no hybrid: the policy decides betwe
 });
 
 describe("no overlap, and broken offers and retries", () => {
-  it("a server with only SecP384r1MLKEM1024 has nothing in common with either client: handshake_failure", () => {
-    for (const c of CLIENTS) {
+  it("a server with only SecP384r1MLKEM1024 has nothing in common with either rustls client: handshake_failure", () => {
+    for (const c of RUSTLS) {
       expect(choose(c, server(["SecP384r1MLKEM1024"], "client-order"))).toMatchObject({ kind: "abort", by: "server", alert: "handshake_failure" });
     }
+    // s2n-tls's default_pq lists it with no share for it, so that server asks again; CloudFront-TLS-1-2-2019-no-sha1 does not list it.
+    expect(choose(S2N_PQ, server(["SecP384r1MLKEM1024"], "client-order"))).toMatchObject({ kind: "hello-retry", group: "SecP384r1MLKEM1024", flights: 2 });
+    expect(choose(S2N_CF, server(["SecP384r1MLKEM1024"], "client-order"))).toMatchObject({ kind: "abort", by: "server", alert: "handshake_failure" });
   });
 
-  it("a server only with P-256 asks every client again", () => {
-    for (const c of CLIENTS) {
+  it("a server only with P-256 asks every client again but s2n-tls's default_pq, which sent a P-256 share", () => {
+    for (const c of CLIENTS.filter((x) => x !== S2N_PQ)) {
       for (const policy of POLICIES) {
-        expect(choose(c, server(["secp256r1"], policy))).toMatchObject({ kind: "hello-retry", group: "secp256r1", flights: 2 });
+        expect(choose(c, server(["secp256r1"], policy)), c.id).toMatchObject({ kind: "hello-retry", group: "secp256r1", flights: 2 });
       }
     }
+    for (const policy of POLICIES) expect(choose(S2N_PQ, server(["secp256r1"], policy))).toMatchObject({ kind: "server-hello", group: "secp256r1" });
   });
 
   it("an empty key_share is allowed, and costs the retry", () => {

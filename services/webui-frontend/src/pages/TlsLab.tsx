@@ -16,7 +16,10 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
-import { runHandshake, schedulesAgree, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeResult, type TlsTamperId } from "../lib/tls/handshake";
+import {
+  runHandshake, schedulesAgree, secondShareApplies, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeOptions, type HandshakeResult,
+  type TlsTamperId,
+} from "../lib/tls/handshake";
 import { partsOf, type GroupName } from "../lib/tls/hybrid";
 import { trafficKeys } from "../lib/tls/keySchedule";
 import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
@@ -40,6 +43,11 @@ const TLS_CI = {
 } as const;
 const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
+/** The second key share the client may offer beside a hybrid's (row 4.4g.23). */
+const SECOND_SHARE: Record<SecondShare, string> = {
+  none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key, as rustls's aws-lc-rs client sends it",
+};
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
 
 export default function TlsLab() {
@@ -47,27 +55,43 @@ export default function TlsLab() {
   const chain = useMemo(() => makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), []);
   const [group, setGroup] = useState<GroupName>("X25519MLKEM768");
   const [broken, setBroken] = useState<TlsTamperId | null>(null);
+  const [second, setSecond] = useState<SecondShare>("none");
+  const [checks, setChecks] = useState(false);
   const [run, setRun] = useState<HandshakeResult>(() => runHandshake("X25519MLKEM768", chain, random));
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} ran a handshake over X25519MLKEM768`]);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
-  function again(g = group, t: TlsTamperId | null = broken) {
-    const r = runHandshake(g, chain, random, t ?? undefined);
+  function again(g = group, t: TlsTamperId | null = broken, sec: SecondShare = second, chk = checks) {
+    const options: HandshakeOptions = { serverChecksIndependence: chk, ...(sec === "none" ? {} : { alsoX25519: sec }) };
+    const r = runHandshake(g, chain, random, t ?? undefined, options);
     setRun(r);
     note(`ran a handshake over ${g}${t ? `, broken: ${TLS_TAMPERS.find((x) => x.id === t)!.label}` : ""}`
+      + (sec === "none" ? "" : `, also offering x25519 (${SECOND_SHARE[sec]})`) + (chk ? ", the server checking the shares are independent" : "")
       + (r.alert ? `; the ${r.alert.from} sent ${r.alert.alert}` : "; both ends finished"));
   }
 
   function choose(g: GroupName) {
     const t = broken && !tamperApplies(TLS_TAMPERS.find((x) => x.id === broken)!, g) ? null : broken;
+    const sec = second !== "none" && !secondShareApplies(g, second) ? "none" : second;
     setGroup(g);
     setBroken(t);
-    again(g, t);
+    setSecond(sec);
+    again(g, t, sec);
   }
 
   function breakIt(t: TlsTamperId | null) {
     setBroken(t);
     again(group, t);
+  }
+
+  function offerSecond(sec: SecondShare) {
+    setSecond(sec);
+    again(group, broken, sec);
+  }
+
+  function serverChecks(chk: boolean) {
+    setChecks(chk);
+    again(group, broken, second, chk);
   }
 
   const steps = useMemo(() => tlsSteps(run), [run]);
@@ -80,7 +104,8 @@ export default function TlsLab() {
 
   function json() {
     return {
-      simulation: true, group, broken, alert: run.alert ?? null,
+      simulation: true, group, broken, also_x25519: second === "none" ? null : second, server_checks_independence: checks,
+      alert: run.alert ?? null,
       messages: run.sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null })),
       shared_secret: run.client ? { bytes: run.client.sharedSecret.length, same_on_both_ends: sameSecret,
         order: partsOf(run.group, "secret").map((p) => p.name), ml_kem: run.client.kem ? hex(run.client.kem) : null,
@@ -136,8 +161,26 @@ export default function TlsLab() {
               {GROUP_NAMES.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
           </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+            Also offer x25519
+            <select aria-label="Also offer x25519" value={second} onChange={(e) => offerSecond(e.target.value as SecondShare)}>
+              {(Object.keys(SECOND_SHARE) as SecondShare[]).map((k) => (
+                <option key={k} value={k} disabled={k !== "none" && !secondShareApplies(group, k)}>{SECOND_SHARE[k]}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center" }}>
+            <input type="checkbox" checked={checks} onChange={(e) => serverChecks(e.target.checked)} />
+            The server checks the key shares are independent
+          </label>
           <Button onClick={() => again()}>Run it again</Button>
         </div>
+        <p style={{ fontSize: 12, color: colors.textMute }}>
+          A second x25519 share beside a hybrid&apos;s: RFC 9954 allows a client to reuse a component&apos;s share within one
+          ClientHello, and rustls&apos;s aws-lc-rs client sends the X25519 part of its X25519MLKEM768 share as its x25519 share
+          (row 4.4g.22). RFC 9846 section 4.3.8 says each key share MUST be generated independently, and lets a server check
+          that and abort with illegal_parameter. The page&apos;s server takes the hybrid; with the check on, it stops instead.
+        </p>
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           The server&apos;s certificate: a {chain.leaf.alg.name} end entity under a {chain.root.alg.name} root the client
           trusts. Its CertificateVerify uses the ML-DSA SignatureScheme of draft-ietf-tls-mldsa.
