@@ -195,6 +195,13 @@ Four choices complete the section (rows 4.4h.55 to 4.4h.58):
 - The point at which the relying party's landmark state is too old is a variable of the page,
   as the draft gives no measure: by default, once no landmark it trusts is active, or a week
   after its last update.
+- Beside Chrome's Quantum-resistant Root Program Policy v1.0.0 (2026-12-04, the owner's choice
+  of 6 December 2026): its section 2.4.3's cosigner and Subscriber certificate profiles, row by
+  row, as "meets" or "differs" with how. The model keeps its own certificates: the cosigner
+  certificate asserts keyCertSign alone, as MTC -09 section 5.5 asks (the policy adds cRLSign),
+  and the log entries carry keyUsage alone (the policy asks for extKeyUsage with
+  id-kp-serverAuth and for certificatePolicies); changing them would change the bytes BC,
+  BoringSSL and PLANTS's demo read in CI. The page makes no claim of conformance (row 4.4h.85).
 - Recovery as draft-ietf-tls-trust-anchor-ids-08 section 5.6 writes it: the server lists the
   trust anchor IDs it has in EncryptedExtensions when the ClientHello carries trust_anchors,
   and after a connection error or an untrusted certificate the relying party asks, once, for
