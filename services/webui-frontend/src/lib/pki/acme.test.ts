@@ -5,12 +5,17 @@
  * chain that passes the client's checks under /ca's issuing CA, every check of the server's
  * passing on the way. Each way of breaking the exchange is answered with the problem RFC 8555
  * names for it (a used nonce once, after which the client asks again with the fresh one), and
- * the server refuses what else RFC 8555 makes it refuse.
+ * the server refuses what else RFC 8555 makes it refuse. After the certificate, the account rolls
+ * over to a new key (section 7.3.5) and the certificate is revoked (section 7.6), by the account or
+ * by the certificate's own key, and the issuing CA's CRL lists it (checklist row 4.4h.75).
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ACME_CHECK, ACME_CLIENT_CHECK, ACME_TAMPERS, AcmeServerModel, NONCE_RETRIES, PROBLEM, runAcme, type AcmeClientOptions, type AcmeResponse } from "./acme";
+import {
+  ACME_CHECK, ACME_CLIENT_CHECK, ACME_TAMPERS, AcmeServerModel, derivedAccountKey, NONCE_RETRIES, PROBLEM, runAcme, type AcmeClientOptions, type AcmeResponse,
+} from "./acme";
 import { mlDsaParty } from "./build";
+import { CRL_CHECK, KEY_COMPROMISE, readCrl, REASON, SUPERSEDED, checkRevocation } from "./crl";
 import { equalBytes, seq } from "./der";
 import { makeMlDsaHierarchy } from "./hierarchy";
 import {
@@ -28,7 +33,7 @@ const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"
 const LATER = new Date(h.madeAt.getTime() + 60_000);
 const BASE = "https://acme.lab.example";
 
-function setup(label: string, alg: AccountAlg = "ML-DSA-65", tamper?: AcmeClientOptions["tamper"]) {
+function setup(label: string, alg: AccountAlg = "ML-DSA-65", tamper?: AcmeClientOptions["tamper"], then?: AcmeClientOptions["then"]) {
   const wellKnown = new Map<string, string>();
   const server = new AcmeServerModel({ base: BASE, ca: { party: h.tiers[2].party, der: h.tiers[2].der! }, random: seeded(`${label}/server`),
     at: LATER, fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
@@ -36,7 +41,7 @@ function setup(label: string, alg: AccountAlg = "ML-DSA-65", tamper?: AcmeClient
     transport: (req) => server.handle(req), directoryUrl: server.directoryUrl,
     account: alg === ES256 ? { alg, d: seeded(`${label}/account`)(32) } : { alg, seed: seeded(`${label}/account`)(32) },
     random: seeded(`${label}/sign`), serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks,
-    at: LATER, ...(tamper ? { tamper } : {}),
+    at: LATER, ...(tamper ? { tamper } : {}), ...(then ? { then } : {}),
   };
   return { server, options, certKey: mlDsaParty("ML-DSA-44", "lab.example", seeded(`${label}/certificate key`)) };
 }
@@ -60,7 +65,7 @@ describe("an ML-DSA certificate by ACME, end to end", () => {
     expect(run.steps.map((s) => [s.resource, s.status])).toEqual([["directory", 200], ["new-nonce", 200], ["new-account", 201],
       ["new-order", 201], ["authz", 200], ["chall", 200], ["authz", 200], ["order", 200], ["finalize", 200], ["order", 200], ["cert", 200]]);
     expect([failing(run.checks), failing(run.clientChecks)]).toEqual([[], []]);
-    expect(run.clientChecks.map((c) => c.name)).toEqual(Object.values(ACME_CLIENT_CHECK));
+    expect(run.clientChecks.map((c) => c.name)).toEqual([ACME_CLIENT_CHECK.chain, ACME_CLIENT_CHECK.key, ACME_CLIENT_CHECK.names]);
     expect(run.checks.filter((c) => c.on === "chall").map((c) => c.name)).toContain(ACME_CHECK.challenge);
   });
 
@@ -112,15 +117,35 @@ describe("each way of breaking the exchange", () => {
       expect([run.nonceRetries, run.stop, failing(run.clientChecks)]).toEqual([1, undefined, []]);
       expect(run.steps.filter((s) => s.resource === "new-order").map((s) => s.status)).toEqual([400, 201]);
     } else {
-      expect(run.stop?.problem).toBe(t.problem);
-      expect(run.chain).toBeUndefined();
+      expect([run.stop?.resource, run.stop?.problem]).toEqual([t.at, t.problem]);
+      if (t.at === "revoke-cert" || t.at === "key-change") {
+        // Broken after the certificate: the client has it, and the broken step changed nothing.
+        expect([run.chain?.length, failing(run.clientChecks)]).toEqual([2, []]);
+        expect(run.rolledOver).toBeUndefined();
+        expect(run.revoked).toBe(id === "revoke-twice" ? "account" : undefined);
+      } else {
+        expect(run.chain).toBeUndefined();
+      }
     }
+  });
+
+  it("a key change to a key another account holds is 409, with that account's URL in Location (section 7.3.5)", async () => {
+    const { options, certKey } = setup("conflict location", "ML-DSA-65", "rollover-taken");
+    const run = await runAcme(options, "lab.example", certKey);
+    const accounts = run.steps.filter((s) => s.resource === "new-account" && s.status === 201);
+    expect(accounts).toHaveLength(2);
+    const conflict = run.steps.find((s) => s.resource === "key-change")!;
+    expect([conflict.status, conflict.problem?.type]).toEqual([409, `${PROBLEM}conflict`]);
+    expect(run.stop?.detail).toMatch(/^another account holds the new key; Location https:\/\/acme\.lab\.example\/acct\//);
+    expect(run.stop?.detail).not.toContain(run.accountUrl!);
   });
 
   it("each refusal is the server's own check failing, one per breakage", async () => {
     const expected: Record<string, string> = {
       nonce: ACME_CHECK.nonce, url: ACME_CHECK.url, signature: ACME_CHECK.signature, "jwk-and-kid": ACME_CHECK.keyRef,
-      "key-authorization": ACME_CHECK.challenge, "csr-name": ACME_CHECK.csrNames,
+      "key-authorization": ACME_CHECK.challenge, "csr-name": ACME_CHECK.csrNames, "revoke-twice": ACME_CHECK.notRevoked,
+      "revoke-reason": ACME_CHECK.reason, "revoke-stranger": ACME_CHECK.mayRevoke, "rollover-taken": ACME_CHECK.newKeyFree,
+      "rollover-url": ACME_CHECK.innerUrl, "rollover-oldkey": ACME_CHECK.keyChange,
     };
     for (const t of ACME_TAMPERS) {
       const { options, certKey } = setup(`check ${t.id}`, "ML-DSA-65", t.id);
@@ -224,5 +249,112 @@ describe("what else the server refuses", () => {
     const ip = await postAs(server, `${BASE}/new-order`, { nonce: await nonceOf(server), url: `${BASE}/new-order`, kid: acct },
       { identifiers: [{ type: "ip", value: "lab" }] }, "ML-DSA-65", seed);
     expect([ip.status, body(ip).type]).toEqual([400, `${PROBLEM}unsupportedIdentifier`]);
+  });
+});
+
+describe("after the certificate: the key change (section 7.3.5) and the revocation (section 7.6)", () => {
+  const ca = readCertificate(h.tiers[2].der!);
+
+  it("rolls the account over to a new key, which the server then takes and the old one not, and revokes with the account", async () => {
+    const base = setup("lifecycle account");
+    const next = derivedAccountKey(base.options.account, "lifecycle next");
+    const { server, options, certKey } = setup("lifecycle account", "ML-DSA-65", undefined, { rollover: next, revoke: { with: "account", reason: SUPERSEDED } });
+    const run = await runAcme(options, "lab.example", certKey);
+    expect(run.stop).toBeUndefined();
+    expect(run.steps.slice(-4).map((s) => [s.resource, s.status, s.refusalExpected ?? false])).toEqual([
+      ["key-change", 200, false], ["acct", 200, false], ["acct", 400, true], ["revoke-cert", 200, false]]);
+    expect(failing(run.clientChecks)).toEqual([]);
+    expect(run.clientChecks.map((c) => c.name)).toEqual(Object.values(ACME_CLIENT_CHECK));
+    // The one check of the server's that fails is the refusal the client asked for: the account asked with its old key.
+    expect(run.checks.filter((c) => !c.ok).map((c) => [c.on, c.name])).toEqual([["acct", ACME_CHECK.signature]]);
+    expect(run.checks.filter((c) => c.on === "key-change").map((c) => [c.name, c.ok])).toEqual([
+      [ACME_CHECK.flattened, true], [ACME_CHECK.alg, true], [ACME_CHECK.nonce, true], [ACME_CHECK.url, true], [ACME_CHECK.keyRef, true],
+      [ACME_CHECK.account, true], [ACME_CHECK.signature, true], [ACME_CHECK.innerJws, true], [ACME_CHECK.innerSignature, true],
+      [ACME_CHECK.keyChangeObject, true], [ACME_CHECK.innerUrl, true], [ACME_CHECK.keyChange, true], [ACME_CHECK.newKeyFree, true]]);
+    const n = next as { alg: JoseAlg; seed: Uint8Array };
+    expect(run.rolledOver).toBe(accountThumbprint(readAccountJwk(privateJwk(n.alg, n.seed)).key!));
+    expect([run.revoked, run.checks.find((c) => c.name === ACME_CHECK.mayRevoke)?.detail]).toEqual(["account", "the account that ordered it"]);
+
+    // The issuing CA's CRL lists the certificate with the reason given; its other checks pass.
+    const crl = readCrl(await server.crl(LATER));
+    const ee = readCertificate(run.chain![0]);
+    const checks = checkRevocation(crl, ee, ca, LATER);
+    expect(failing(checks)).toEqual([CRL_CHECK.notRevoked]);
+    expect(checks.find((c) => c.name === CRL_CHECK.notRevoked)?.detail).toContain(`reason ${REASON[SUPERSEDED]}`);
+    expect(crl.number).toBe(1n);
+    expect(readCrl(await server.crl(LATER)).number).toBe(2n);
+  });
+
+  it("revokes with the certificate's own key, its JWS carrying the key in jwk (section 7.6)", async () => {
+    const { server, options, certKey } = setup("lifecycle certificate key", "ES256", undefined, { revoke: { with: "certificate", reason: KEY_COMPROMISE } });
+    const run = await runAcme(options, "lab.example", certKey);
+    expect([run.stop, run.revoked, failing(run.checks), failing(run.clientChecks)]).toEqual([undefined, "certificate", [], []]);
+    const revoke = run.checks.filter((c) => c.on === "revoke-cert");
+    expect(revoke.find((c) => c.name === ACME_CHECK.keyRef)?.detail).toBe("jwk");
+    expect(revoke.find((c) => c.name === ACME_CHECK.key)?.detail).toBe("an ML-DSA-44 key");
+    expect(revoke.find((c) => c.name === ACME_CHECK.mayRevoke)?.detail).toBe("the certificate's own key");
+    const entry = readCrl(await server.crl(LATER)).revoked;
+    expect(entry.map((e) => [e.serial, e.reason])).toEqual([[readCertificate(run.chain![0]).serial, KEY_COMPROMISE]]);
+  });
+
+  it("lets an account that holds valid authorizations for all the certificate's names revoke it, and not one without", async () => {
+    const first = setup("by authz");
+    const run1 = await runAcme(first.options, "lab.example", first.certKey);
+    // A second account on the same server orders the same name and proves control of it.
+    const seed2 = seeded("by authz/second")(32);
+    const run2 = await runAcme({ ...first.options, account: { alg: "ML-DSA-65", seed: seed2 } }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", seeded("by authz/second key")));
+    expect([run1.stop, run2.stop]).toEqual([undefined, undefined]);
+    const seed3 = seeded("by authz/third")(32);
+    const third = await postAs(first.server, `${BASE}/new-account`, { nonce: await nonceOf(first.server), url: `${BASE}/new-account`,
+      jwk: publicJwk("ML-DSA-65", fromB64u(privateJwk("ML-DSA-65", seed3).pub)) }, {}, "ML-DSA-65", seed3);
+    const certificate = b64u(run1.chain![0]);
+    const refused = await postAs(first.server, `${BASE}/revoke-cert`, { nonce: await nonceOf(first.server), url: `${BASE}/revoke-cert`,
+      kid: third.headers.Location }, { certificate }, "ML-DSA-65", seed3);
+    expect([refused.status, body(refused).type]).toEqual([403, `${PROBLEM}unauthorized`]);
+    const r = await postAs(first.server, `${BASE}/revoke-cert`, { nonce: await nonceOf(first.server), url: `${BASE}/revoke-cert`,
+      kid: run2.accountUrl }, { certificate }, "ML-DSA-65", seed2);
+    expect(r.status).toBe(200);
+    expect(first.server.checks.filter((c) => c.name === ACME_CHECK.mayRevoke).map((c) => [c.ok, c.detail.split(",")[0]]))
+      .toEqual([[false, `account ${third.headers.Location}`], [true, "an account with valid authorizations for its names"]]);
+  });
+
+  it("refuses a certificate it did not issue, and a key that is neither the account's nor the certificate's", async () => {
+    const { server, options, certKey } = setup("revoke refusals");
+    const run = await runAcme(options, "lab.example", certKey);
+    const strange = await postAs(server, `${BASE}/revoke-cert`, { nonce: await nonceOf(server), url: `${BASE}/revoke-cert`, kid: run.accountUrl },
+      { certificate: b64u(h.tiers[3].der!) }, "ML-DSA-65", (options.account as { seed: Uint8Array }).seed);
+    expect([strange.status, body(strange).type]).toEqual([404, `${PROBLEM}malformed`]);
+    const other = seeded("revoke refusals/other")(32);
+    const byJwk = await postAs(server, `${BASE}/revoke-cert`, { nonce: await nonceOf(server), url: `${BASE}/revoke-cert`,
+      jwk: publicJwk("ML-DSA-44", fromB64u(privateJwk("ML-DSA-44", other).pub)) }, { certificate: b64u(run.chain![0]) }, "ML-DSA-44", other);
+    expect([byJwk.status, body(byJwk).type]).toEqual([403, `${PROBLEM}unauthorized`]);
+  });
+
+  it("answers onlyReturnExisting with the key's account, and a key without one with accountDoesNotExist, making none (section 7.3.1)", async () => {
+    const { server } = setup("only return existing");
+    const seed = seeded("only return existing/account")(32);
+    const jwk = publicJwk("ML-DSA-65", fromB64u(privateJwk("ML-DSA-65", seed).pub));
+    const ask = async (payload: unknown) => postAs(server, `${BASE}/new-account`, { nonce: await nonceOf(server), url: `${BASE}/new-account`, jwk }, payload, "ML-DSA-65", seed);
+    const none = await ask({ onlyReturnExisting: true });
+    expect([none.status, body(none).type, none.headers.Location]).toEqual([400, `${PROBLEM}accountDoesNotExist`, undefined]);
+    const made = await ask({ termsOfServiceAgreed: true });
+    expect(made.status).toBe(201);
+    const found = await ask({ onlyReturnExisting: true });
+    expect([found.status, found.headers.Location]).toEqual([200, made.headers.Location]);
+  });
+
+  it("does not refuse an inner JWS that carries a nonce, which the client MUST leave out: like section 7.3.5's steps, Pebble and Boulder", async () => {
+    const { server, options, certKey } = setup("inner nonce");
+    const run = await runAcme(options, "lab.example", certKey);
+    const seed = (options.account as { seed: Uint8Array }).seed;
+    const next = seeded("inner nonce/next")(32);
+    const nextJwk = publicJwk("ML-DSA-65", fromB64u(privateJwk("ML-DSA-65", next).pub));
+    const oldJwk = publicJwk("ML-DSA-65", fromB64u(privateJwk("ML-DSA-65", seed).pub));
+    const inner = signJws({ jwk: nextJwk, url: `${BASE}/key-change`, nonce: "an inner nonce" },
+      new TextEncoder().encode(JSON.stringify({ account: run.accountUrl, oldKey: oldJwk })), "ML-DSA-65", next);
+    const r = await postAs(server, `${BASE}/key-change`, { nonce: await nonceOf(server), url: `${BASE}/key-change`, kid: run.accountUrl }, inner, "ML-DSA-65", seed);
+    expect(r.status).toBe(200);
+    const asNew = await postAs(server, run.accountUrl!, { nonce: await nonceOf(server), url: run.accountUrl, kid: run.accountUrl }, "", "ML-DSA-65", next);
+    expect([asNew.status, asNew.headers.Location]).toEqual([200, run.accountUrl]);
   });
 });

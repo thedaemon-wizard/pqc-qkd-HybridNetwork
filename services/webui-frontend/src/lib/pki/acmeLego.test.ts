@@ -11,6 +11,11 @@
  * subject empty, so the certificate carries its subjectAltName critical (RFC 5280 section 4.2.1, subject alternative
  * name); the first run against lego showed the model issuing it not critical, and /ca's checks not asking.
  *
+ * Then `lego accounts keyrollover` rolls the account over to a new key of its type (RFC 8555 section 7.3.5), and `lego
+ * certificates revoke` revokes the certificate with the new key, with a reason or with lego's default, 0 (section 7.6);
+ * revoking it again is refused with alreadyRevoked, and the issuing CA's CRL lists it, with no reasonCode for 0 (RFC
+ * 5280 section 5.3.1): checklist row 4.4h.77.
+ *
  * Runs only with LAB_LEGO (the lego command), LAB_LEGO_TLS (a directory holding cert.pem and key.pem, a TLS certificate
  * for 127.0.0.1 and its key) and LEGO_CA_CERTIFICATES (the certificate lego trusts for it, read by lego itself) set.
  * lego also takes each of its flags from a LEGO_ variable (LEGO_TLS is its --tls), so it is given no LEGO_ variable but
@@ -26,6 +31,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ACME_CHECK, AcmeServerModel, type AcmeCheck, type AcmeRequest } from "./acme";
+import { readCrl } from "./crl";
 import { equalBytes, pemBlocks } from "./der";
 import { makeMlDsaHierarchy } from "./hierarchy";
 import { OID } from "./oids";
@@ -45,18 +51,20 @@ function seeded(label: string) {
 
 /** lego's key types, and the OID of the certificate key it makes of each ML-DSA one (RFC 9881). */
 const ML_DSA_OID: Record<string, string> = { MLDSA44: "2.16.840.1.101.3.4.3.17", MLDSA65: "2.16.840.1.101.3.4.3.18", MLDSA87: "2.16.840.1.101.3.4.3.19" };
+/** Each run's revocation reason: a code given with --reason, or none, lego's default, 0 (unspecified). */
 const RUNS = [
-  { account: "MLDSA44", alg: "ML-DSA-44", certificate: "MLDSA44" },
-  { account: "MLDSA65", alg: "ML-DSA-65", certificate: "MLDSA65" },
-  { account: "MLDSA87", alg: "ML-DSA-87", certificate: "MLDSA87" },
-  { account: "EC256", alg: "ES256", certificate: "MLDSA44" },
+  { account: "MLDSA44", alg: "ML-DSA-44", certificate: "MLDSA44", reason: 1 },
+  { account: "MLDSA65", alg: "ML-DSA-65", certificate: "MLDSA65", reason: undefined },
+  { account: "MLDSA87", alg: "ML-DSA-87", certificate: "MLDSA87", reason: 4 },
+  { account: "EC256", alg: "ES256", certificate: "MLDSA44", reason: 5 },
 ] as const;
 
-/** The answer of the `lego` command run with `args`: its exit code and what it printed. */
-function lego(args: string[]): Promise<{ code: number; out: string }> {
+/** The answer of the `lego` command run with `args`, `input` on its standard input: its exit code and what it printed. */
+function lego(args: string[], input = ""): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
-    execFile(LEGO, args, { timeout: 90_000, env: LEGO_ENV },
+    const child = execFile(LEGO, args, { timeout: 90_000, env: LEGO_ENV },
       (error, stdout, stderr) => resolve({ code: error ? (typeof error.code === "number" ? error.code : -1) : 0, out: `${stdout}${stderr}` }));
+    child.stdin?.end(input);
   });
 }
 
@@ -115,7 +123,8 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
     base = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
     model = new AcmeServerModel({ base, ca: { party: ca.party, der: ca.der! }, random: (n) => crypto.getRandomValues(new Uint8Array(n)),
       at: new Date(), fetchHttp01: fetchFrom(challengePort) });
-    const common = ["--server", model.directoryUrl, "--accept-tos", "--account-id", `lab-${run.account}`, "--path", dir];
+    const account = ["--server", model.directoryUrl, "--account-id", `lab-${run.account}`, "--path", dir];
+    const common = [...account, "--accept-tos"];
     const register = await lego(["accounts", "register", ...common, "--key-type", run.account]);
     const obtain = register.code ? undefined
       : await lego(["run", ...common, "--key-type", run.certificate, "--domains", "lab.example", "--http", "--http.address", `127.0.0.1:${challengePort}`]);
@@ -125,7 +134,17 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
     } catch {
       chain = [];
     }
-    return { checks: model.checks as AcmeCheck[], register, obtain, chain, ca };
+    const before = model.checks.length;
+    // keyrollover asks "Do you want to proceed? Y/n" on its standard input. revoke keeps the certificate's files
+    // (--keep), so that the second revoke reads them.
+    const rollover = obtain?.code !== 0 ? undefined : await lego(["accounts", "keyrollover", ...account, "--key-type", run.account], "Y\n");
+    const revoke = ["certificates", "revoke", ...account, "--key-type", run.account, "--cert.name", "lab.example", "--keep",
+      ...(run.reason === undefined ? [] : ["--reason", String(run.reason)])];
+    const revoked = rollover?.code !== 0 ? undefined : await lego(revoke);
+    const again = revoked?.code !== 0 ? undefined : await lego(revoke);
+    const crl = revoked?.code !== 0 ? undefined : readCrl(await model.crl(new Date()));
+    return { checks: model.checks.slice(0, before) as AcmeCheck[], after: model.checks.slice(before) as AcmeCheck[], register, obtain, chain, ca,
+      rollover, revoked, again, crl };
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });
@@ -133,7 +152,7 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
 }
 
 describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.8.2 gets certificates from /ca's ACME server model", () => {
-  it.each(RUNS.map((r) => [r.alg, r.certificate, r] as const))("with an %s account key: an %s certificate for lab.example, http-01 fetched from lego", async (_alg, _cert, run) => {
+  it.each(RUNS.map((r) => [r.alg, r.certificate, r] as const))("with an %s account key: an %s certificate for lab.example, http-01 fetched from lego; then a key rollover and a revocation", async (_alg, _cert, run) => {
     const got = await obtainWithLego(run);
     expect(got.register.code, got.register.out).toBe(0);
     expect(got.obtain?.code, got.obtain?.out).toBe(0);
@@ -156,5 +175,20 @@ describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.8.2 gets certificates fro
     expect(ee.subject.children).toHaveLength(0);
     expect(ee.extensions.find((e) => e.oid === OID.subjectAltName)?.critical).toBe(true);
     expect(checkCertificate(ee, got.ca.party.publicKey, new Date()).filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual([]);
+
+    // The key change: lego's inner JWS passes each of section 7.3.5's steps.
+    expect(got.rollover?.code, got.rollover?.out).toBe(0);
+    const kc = got.after.filter((c) => c.on === "key-change");
+    expect(kc.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual([]);
+    expect(kc.map((c) => c.name)).toEqual(expect.arrayContaining([ACME_CHECK.innerJws, ACME_CHECK.innerSignature, ACME_CHECK.keyChangeObject,
+      ACME_CHECK.innerUrl, ACME_CHECK.keyChange, ACME_CHECK.newKeyFree]));
+    // The revocation, signed with the new key, then again, refused as already revoked: the one check that fails.
+    expect(got.revoked?.code, got.revoked?.out).toBe(0);
+    expect(got.again?.code, got.again?.out).not.toBe(0);
+    expect(got.again?.out).toContain("urn:ietf:params:acme:error:alreadyRevoked");
+    expect(got.after.filter((c) => !c.ok).map((c) => [c.on, c.name])).toEqual([["revoke-cert", ACME_CHECK.notRevoked]]);
+    expect(got.after.filter((c) => c.name === ACME_CHECK.mayRevoke).map((c) => c.detail)).toEqual(["the account that ordered it"]);
+    // The issuing CA's CRL: the certificate's serial, with the reason given, and no reasonCode for lego's default, 0.
+    expect(got.crl?.revoked.map((r) => [r.serial, r.reason])).toEqual([[ee.serial, run.reason]]);
   }, 180_000);
 });

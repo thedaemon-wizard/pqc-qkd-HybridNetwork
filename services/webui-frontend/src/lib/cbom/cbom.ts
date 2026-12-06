@@ -47,6 +47,7 @@ import { CURVE_HASH } from "../pki/traditional";
 import { basicConstraints, commonName, keyUsage, readCertificate, rfc4514Name, type Certificate } from "../pki/x509";
 import type { HandshakeResult } from "../tls/handshake";
 import type { AcmeRun } from "../pki/acme";
+import { REASON } from "../pki/crl";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import { MANDATORY_WRAP } from "../pki/cms";
 import { MTC_DRAFT } from "../pki/drafts";
@@ -130,6 +131,8 @@ export interface CdxComponent {
       certificateFileExtension: "pem";
       certificateExtensions: { commonExtensionName: string; commonExtensionValue: string }[];
       relatedCryptographicAssets: CdxRelated[];
+      /** CycloneDX 1.7's lifecycle state, here only "revoked", with the reason. */
+      certificateState?: { state: "revoked"; reason: string }[];
     };
     relatedCryptoMaterialProperties?: {
       type: "public-key";
@@ -367,7 +370,8 @@ class Inventory {
   }
 
   /** A certificate, its signature algorithm (the issuer's) and its subject's public key. */
-  certificate(which: string, cert: Certificate, signedWith: string | undefined, publicKey: string, issuer?: string): string {
+  certificate(which: string, cert: Certificate, signedWith: string | undefined, publicKey: string, issuer?: string,
+    revoked?: string): string {
     const ref = `certificate/${which}`;
     const ku = keyUsage(cert) ?? [];
     const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign",
@@ -395,6 +399,7 @@ class Inventory {
         certificateExtensions: extensions,
         // An unsigned certificate (RFC 9925) names no signature algorithm, there being no signature.
         relatedCryptographicAssets: [...(signedWith ? [{ type: "algorithm", ref: signedWith }] : []), { type: "publicKey", ref: publicKey }],
+        ...(revoked ? { certificateState: [{ state: "revoked" as const, reason: revoked }] } : {}),
       } } });
     // A certificate rests on its issuer's.
     this.dependsOn.set(ref, issuer ? [issuer] : []);
@@ -627,11 +632,16 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
       : inv.algorithm(mlDsa(Object.values(ML_DSA).find((s) => s.name === acme.alg)!), ["keygen", "sign", "verify"]);
     const certAlg = inv.algorithm(mlDsa(ML_DSA[acmeCert.spkiOid]), ["keygen", "sign", "verify"]);
     const key = inv.publicKey("acme-end-entity", acmeCert, certAlg, ML_DSA[acmeCert.spkiOid].name, "end entity, by ACME");
-    const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert);
+    const r = acme.run.revoked;
+    const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert, r && `revoked by ACME (RFC 8555 section 7.6), `
+      + `the request signed with ${r === "certificate" ? "the certificate's own key" : "the account key"}`
+      + `${acme.run.revokedReason === undefined ? "" : `, reason ${REASON[acme.run.revokedReason] ?? acme.run.revokedReason} (RFC 5280 section 5.3.1)`}`);
     inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/acme", name: "ACME",
       description: `RFC 8555: requests signed as JWS (RFC 7515) with an ${acme.alg} account key`
         + `${acme.alg === ES256 ? "" : " (an AKP key, RFC 9964)"}, http-01 with the key authorization (the token and the key's `
-        + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR; the server is a model",
+        + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR"
+        + `${acme.run.rolledOver ? "; then the account key changed to another of its algorithm (section 7.3.5)" : ""}`
+        + `${r ? "; then the certificate revoked (section 7.6)" : ""}; the server is a model`,
       cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
         relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), { type: "certificate", ref: issued }],
       } } }, [...new Set([account, certAlg, issuingAlg, issued])]);

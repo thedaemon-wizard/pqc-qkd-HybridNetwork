@@ -16,18 +16,21 @@
  */
 import { issue, keyIdentifier, KU, subjectAltNameExt, type MlDsaParty, type Party } from "./build";
 import { checkRequest, makeRequestNow, readRequest, requestedExtensions } from "./csr";
+import { CRL_LIFETIME_MS, signedCrl, tbsCertList } from "./crl";
 import { equalBytes, pemBlocks, toPem } from "./der";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
-  ACCOUNT_ALGS, accountJwk, accountThumbprint, b64u, ecPrivateJwk, ES256, fromB64u, privateJwk, readAccountJwk, signJws, signJwsEs256,
-  verifyAccountJws, type AccountKey, type AkpJwk, type EcJwk, type FlattenedJws, type JoseAlg, type JoseCheck,
+  ACCOUNT_ALGS, accountJwk, accountThumbprint, b64u, ecPrivateJwk, ES256, fromB64u, privateJwk, publicJwk, readAccountJwk, signingInput, signJws,
+  signJwsEs256, verifyAccountJws, type AccountKey, type AkpJwk, type EcJwk, type FlattenedJws, type JoseAlg, type JoseCheck,
 } from "./jose";
 import { altNamesOf, checkCertificate, readCertificate, subjectAltNames, type Certificate } from "./x509";
 import { OID } from "./oids";
 
 export const PROBLEM = "urn:ietf:params:acme:error:";
 export type ProblemType = "badNonce" | "badSignatureAlgorithm" | "malformed" | "unauthorized" | "accountDoesNotExist" | "badPublicKey"
-  | "badCSR" | "orderNotReady" | "incorrectResponse" | "unsupportedIdentifier";
+  | "badCSR" | "orderNotReady" | "incorrectResponse" | "unsupportedIdentifier" | "alreadyRevoked" | "badRevocationReason"
+  // Not a type RFC 8555 defines: Boulder's answer, with 409 and Location, when another account holds a key change's new key.
+  | "conflict";
 
 export interface AcmeRequest { method: "GET" | "HEAD" | "POST"; url: string; body?: string }
 export interface AcmeResponse { status: number; headers: Record<string, string>; body: string }
@@ -41,6 +44,7 @@ export const ACME_CHECK = {
   nonce: "the nonce is one this server gave out and has not taken back",
   url: "url is the URL of the request",
   keyRef: "jwk or kid, as the resource asks",
+  onlyReturnExisting: "onlyReturnExisting: the key already has an account (section 7.3.1)",
   key: "jwk is a key of the header's alg, with its key type's checks passing",
   account: "kid is an account of this server, its key's alg the header's",
   signature: "the signature verifies with the key",
@@ -50,7 +54,20 @@ export const ACME_CHECK = {
   ready: "the order is ready",
   csr: "the CSR passes its checks",
   csrNames: "the CSR's subjectAltName names exactly the order's identifiers",
+  issued: "the certificate is one this server issued",
+  reason: "the reason is one this server allows (RFC 5280 section 5.3.1 codes 0, 1, 3, 4 or 5)",
+  notRevoked: "the certificate is not revoked already",
+  mayRevoke: "the signer may revoke it: the account that ordered it, an account with valid authorizations for all its names, or its own key",
+  innerJws: "the payload is a flattened JWS whose protected header has jwk (section 7.3.5, steps 2 and 3)",
+  innerSignature: "the inner JWS verifies with the key in its jwk (step 4)",
+  keyChangeObject: "the inner payload is a keyChange object: account and oldKey (step 5)",
+  innerUrl: "the inner JWS's url is the outer one's (step 6)",
+  keyChange: "the keyChange object names this account and its current key as oldKey (steps 7 and 8)",
+  newKeyFree: "no account holds the new key yet (step 9)",
 } as const;
+
+/** The reason codes this server's policy allows (RFC 8555 section 7.6 lets a server allow a subset), Let's Encrypt's. */
+export const ALLOWED_REASONS = [0, 1, 3, 4, 5] as const;
 
 const DAY_MS = 86_400_000;
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -67,6 +84,8 @@ function parseObject(s: string): Record<string, unknown> | undefined {
 
 type Identifier = { type: "dns"; value: string };
 interface Account { url: string; jwk: AkpJwk | EcJwk; key: AccountKey; thumbprint: string }
+/** A certificate the server issued: who ordered it, its DER, its names, and, once revoked, when and why. */
+interface Issued { account: string; pem: string; der: Uint8Array; names: string[]; serial: bigint; revoked?: { at: Date; reason?: number } }
 interface Challenge { url: string; token: string; authz: string; status: "pending" | "valid" | "invalid"; error?: Record<string, unknown> }
 interface Authz { url: string; account: string; identifier: Identifier; status: "pending" | "valid" | "invalid"; challenge: string; expires: string }
 interface Order {
@@ -98,7 +117,8 @@ export class AcmeServerModel {
   private readonly orders = new Map<string, Order>();
   private readonly authzs = new Map<string, Authz>();
   private readonly challenges = new Map<string, Challenge>();
-  private readonly certificates = new Map<string, { account: string; pem: string }>();
+  private readonly certificates = new Map<string, Issued>();
+  private crlNumber = 0n;
 
   constructor(private readonly o: AcmeServerOptions) {}
 
@@ -126,8 +146,8 @@ export class AcmeServerModel {
     return { status, headers: { "Replay-Nonce": this.nonce(), "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) };
   }
 
-  private problem(type: ProblemType, status: number, detail: string, extra: Record<string, unknown> = {}): AcmeResponse {
-    return { status, headers: { "Replay-Nonce": this.nonce(), "Content-Type": "application/problem+json" },
+  private problem(type: ProblemType, status: number, detail: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): AcmeResponse {
+    return { status, headers: { "Replay-Nonce": this.nonce(), "Content-Type": "application/problem+json", ...headers },
       body: JSON.stringify({ type: PROBLEM + type, detail, status, ...extra }) };
   }
 
@@ -145,13 +165,16 @@ export class AcmeServerModel {
       return { status: req.method === "HEAD" ? 200 : 204, headers: { "Replay-Nonce": this.nonce(), "Cache-Control": "no-store" }, body: "" };
     }
     const kind = path.split("/")[0];
-    if (req.method !== "POST" || !["new-account", "new-order", "authz", "chall", "order", "finalize", "cert"].includes(kind)) {
+    if (req.method !== "POST" || !["new-account", "new-order", "authz", "chall", "order", "finalize", "cert", "acct", "revoke-cert", "key-change"].includes(kind)) {
       return this.problem("malformed", 404, `nothing to ${req.method} at ${req.url}`);
     }
-    const v = this.verify(req, kind, kind === "new-account");
+    const v = this.verify(req, kind, kind === "new-account" ? "jwk" : kind === "revoke-cert" ? "either" : "kid");
     if ("problem" in v) return v.problem;
     switch (kind) {
       case "new-account": return this.newAccount(v);
+      case "acct": return this.getAccount(req.url, v);
+      case "revoke-cert": return this.revokeCert(v);
+      case "key-change": return this.keyChange(req.url, v);
       case "new-order": return this.newOrder(v);
       case "authz": return this.getAuthz(req.url, v);
       case "chall": return this.respondChallenge(req.url, v);
@@ -162,7 +185,7 @@ export class AcmeServerModel {
   }
 
   /** RFC 8555 sections 6.2 to 6.5, in order: the serialization, alg, the nonce, url, jwk or kid, the key, the signature. */
-  private verify(req: AcmeRequest, on: string, wantsJwk: boolean): Verified | { problem: AcmeResponse } {
+  private verify(req: AcmeRequest, on: string, ref: "jwk" | "kid" | "either"): Verified | { problem: AcmeResponse } {
     const jws = parseObject(req.body ?? "");
     const flat = !!jws && typeof jws.protected === "string" && typeof jws.payload === "string" && typeof jws.signature === "string"
       && !("header" in jws) && !("signatures" in jws);
@@ -189,6 +212,8 @@ export class AcmeServerModel {
     }
     const hasJwk = "jwk" in h;
     const hasKid = "kid" in h;
+    // revokeCert takes either: kid for an account, or jwk for the certificate's own key (section 7.6).
+    const wantsJwk = ref === "jwk" || (ref === "either" && hasJwk);
     if (!this.note(on, ACME_CHECK.keyRef, wantsJwk ? hasJwk && !hasKid : hasKid && !hasJwk,
       `${hasJwk ? "jwk" : ""}${hasJwk && hasKid ? " and " : ""}${hasKid ? "kid" : ""}${!hasJwk && !hasKid ? "neither" : ""}`)) {
       return { problem: this.problem("malformed", 400, wantsJwk ? "a new account is signed with the key in jwk, and has no kid" : "this resource takes kid, and no jwk") };
@@ -225,10 +250,18 @@ export class AcmeServerModel {
     return { status: "valid", orders: `${a.url}/orders` };
   }
 
+  /**
+   * Section 7.3: the key's account if it has one (200 and its URL), else a new one (201); with onlyReturnExisting true, a
+   * key without an account is refused with accountDoesNotExist and no account is made (sections 7.3 and 7.3.1).
+   */
   private newAccount(v: Verified): AcmeResponse {
     const jwk = accountJwk(v.key);
     const thumbprint = accountThumbprint(v.key);
     const existing = this.byThumbprint.get(thumbprint);
+    if (parseObject(text(v.payload))?.onlyReturnExisting === true
+      && !this.note("new-account", ACME_CHECK.onlyReturnExisting, !!existing, existing ? `account ${existing}` : "no account holds this key")) {
+      return this.problem("accountDoesNotExist", 400, "no account holds this key, and onlyReturnExisting asks for one that does");
+    }
     if (existing) return this.ok(200, this.accountObject(this.accounts.get(existing)!), { Location: existing });
     const url = `${this.o.base}/acct/${this.id()}`;
     const a: Account = { url, jwk, key: v.key, thumbprint };
@@ -337,7 +370,8 @@ export class AcmeServerModel {
       notAfter: new Date(Math.min(this.o.at.getTime() + 90 * DAY_MS, caCert.notAfter.getTime())), ca: false, usages: [KU.digitalSignature],
       random: this.o.random, extensions: [subjectAltNameExt(names, emptySubject)] });
     const certUrl = `${this.o.base}/cert/${this.id()}`;
-    this.certificates.set(certUrl, { account: o!.account, pem: toPem("CERTIFICATE", der) + toPem("CERTIFICATE", this.o.ca.der) });
+    this.certificates.set(certUrl, { account: o!.account, pem: toPem("CERTIFICATE", der) + toPem("CERTIFICATE", this.o.ca.der), der, names,
+      serial: readCertificate(der).serial });
     o!.status = "valid";
     o!.certificate = certUrl;
     return this.ok(200, this.orderObject(o!), { Location: o!.url });
@@ -348,21 +382,139 @@ export class AcmeServerModel {
     if (!this.owns("cert", v, c?.account, url)) return this.problem("unauthorized", 403, "not a certificate of this account");
     return { status: 200, headers: { "Replay-Nonce": this.nonce(), "Content-Type": "application/pem-certificate-chain" }, body: c!.pem };
   }
+
+  /** POST-as-GET of an account (section 7.3.2): the account's own object, for its own key only. */
+  private getAccount(url: string, v: Verified): AcmeResponse {
+    if (!this.owns("acct", v, this.accounts.has(url) ? url : undefined, url)) return this.problem("unauthorized", 403, "not this account");
+    return this.ok(200, this.accountObject(v.account!), { Location: url });
+  }
+
+  /**
+   * Section 7.6: the payload's certificate, base64url DER, and an optional reason; signed by an account (kid) or by the
+   * certificate's own key (jwk). The server allows the account that ordered it, an account holding valid authorizations
+   * for all its names, and its own key; a reason outside its policy is badRevocationReason, a second revocation
+   * alreadyRevoked.
+   */
+  private revokeCert(v: Verified): AcmeResponse {
+    const payload = parseObject(text(v.payload));
+    let der: Uint8Array | undefined;
+    try {
+      der = typeof payload?.certificate === "string" ? fromB64u(payload.certificate) : undefined;
+    } catch {
+      der = undefined;
+    }
+    const c = der ? [...this.certificates.values()].find((x) => equalBytes(x.der, der!)) : undefined;
+    if (!this.note("revoke-cert", ACME_CHECK.issued, !!c, c ? `serial ${c.serial.toString(16)}` : "no certificate of this server")) {
+      return this.problem("malformed", 404, "the certificate is not one this server issued");
+    }
+    const reason = payload!.reason;
+    const allowed = reason === undefined || (Number.isInteger(reason) && (ALLOWED_REASONS as readonly unknown[]).includes(reason));
+    if (!this.note("revoke-cert", ACME_CHECK.reason, allowed, reason === undefined ? "no reason given" : `reason ${JSON.stringify(reason)}`)) {
+      return this.problem("badRevocationReason", 400, `the reason codes this server allows are ${ALLOWED_REASONS.join(", ")}`);
+    }
+    if (!this.note("revoke-cert", ACME_CHECK.notRevoked, !c!.revoked, c!.revoked ? `revoked at ${c!.revoked.at.toISOString()}` : "not revoked")) {
+      return this.problem("alreadyRevoked", 400, "the certificate is already revoked");
+    }
+    const byOrder = !!v.account && v.account.url === c!.account;
+    const byAuthz = !!v.account && c!.names.every((n) => [...this.authzs.values()].some((a) => a.account === v.account!.url
+      && a.status === "valid" && a.identifier.value === n));
+    const byKey = !v.account && equalBytes(v.key.publicKey, readCertificate(c!.der).publicKey);
+    const may = byOrder || byAuthz || byKey;
+    if (!this.note("revoke-cert", ACME_CHECK.mayRevoke, may, byOrder ? "the account that ordered it" : byAuthz ? "an account with valid authorizations for its names"
+      : byKey ? "the certificate's own key" : v.account ? `account ${v.account.url}, which neither ordered it nor holds authorizations for its names` : "a key that is not the certificate's")) {
+      return this.problem("unauthorized", 403, "this key may not revoke the certificate");
+    }
+    // RFC 5280 section 5.3.1: an unspecified (0) reason leaves the CRL entry without a reasonCode.
+    c!.revoked = { at: this.o.at, ...(reason === undefined || reason === 0 ? {} : { reason: reason as number }) };
+    return { status: 200, headers: { "Replay-Nonce": this.nonce(), Link: `<${this.directoryUrl}>;rel="index"` }, body: "" };
+  }
+
+  /**
+   * Section 7.3.5's nine steps, in order: the outer JWS was checked as any request of the account (step 1); the inner
+   * one, its payload, must carry jwk and verify with it, and name this account and its current key, with the outer url;
+   * and no other account may hold the new key. Like the steps, and like Pebble and Boulder, this does not refuse an inner
+   * JWS that carries a nonce or kid, which the client MUST leave out.
+   */
+  private keyChange(url: string, v: Verified): AcmeResponse {
+    const inner = parseObject(text(v.payload));
+    const flat = !!inner && typeof inner.protected === "string" && typeof inner.payload === "string" && typeof inner.signature === "string"
+      && !("header" in inner) && !("signatures" in inner);
+    let h: Record<string, unknown> | undefined;
+    try {
+      h = flat ? parseObject(text(fromB64u(inner!.protected as string))) : undefined;
+    } catch {
+      h = undefined;
+    }
+    if (!this.note("key-change", ACME_CHECK.innerJws, !!h && "jwk" in h, !h ? "not a flattened JWS" : "jwk" in h ? "jwk present" : "no jwk")) {
+      return this.problem("malformed", 400, "the payload is not an inner JWS with jwk");
+    }
+    const newKey = readAccountJwk(h!.jwk).key;
+    const verified = newKey && newKey.alg === h!.alg ? verifyAccountJws(inner as unknown as FlattenedJws, newKey) : undefined;
+    if (!this.note("key-change", ACME_CHECK.innerSignature, !!verified && verified.checks.every((c) => c.ok),
+      !newKey ? "jwk is not an account key" : newKey.alg !== h!.alg ? `alg ${JSON.stringify(h!.alg)} is not the jwk's` : verified!.checks.find((c) => c.name.startsWith("the signature"))!.detail)) {
+      return this.problem("malformed", 400, "the inner JWS does not verify with the key in its jwk");
+    }
+    const kc = parseObject(text(verified!.payload!));
+    const old = readAccountJwk(kc?.oldKey).key;
+    if (!this.note("key-change", ACME_CHECK.keyChangeObject, typeof kc?.account === "string" && !!old, kc ? "account and oldKey" : "not a JSON object")) {
+      return this.problem("malformed", 400, "the inner payload is not a keyChange object");
+    }
+    if (!this.note("key-change", ACME_CHECK.innerUrl, h!.url === url, `inner url ${JSON.stringify(h!.url)}`)) {
+      return this.problem("malformed", 400, "the inner JWS's url is not the outer one's");
+    }
+    const same = kc!.account === v.account!.url && accountThumbprint(old!) === v.account!.thumbprint;
+    if (!this.note("key-change", ACME_CHECK.keyChange, same, kc!.account !== v.account!.url ? `account ${JSON.stringify(kc!.account)}` : same ? "this account, its key" : "oldKey is not the account's key")) {
+      return this.problem("malformed", 400, "the keyChange object does not name this account and its current key");
+    }
+    const thumbprint = accountThumbprint(newKey!);
+    const holder = this.byThumbprint.get(thumbprint);
+    if (!this.note("key-change", ACME_CHECK.newKeyFree, !holder, holder ? `account ${holder} holds it` : "free")) {
+      // 409 and the holder's URL in Location, as the section says the server SHOULD; the problem type is Boulder's.
+      return this.problem("conflict", 409, "another account holds the new key", {}, { Location: holder! });
+    }
+    const a = v.account!;
+    this.byThumbprint.delete(a.thumbprint);
+    a.key = newKey!;
+    a.jwk = accountJwk(newKey!);
+    a.thumbprint = thumbprint;
+    this.byThumbprint.set(thumbprint, a.url);
+    return this.ok(200, this.accountObject(a), { Location: a.url });
+  }
+
+  /** The issuing CA's CRL of what this server revoked, numbered from 1 (RFC 5280 section 5): a v2 list with reasons. */
+  async crl(at: Date): Promise<Uint8Array> {
+    const p = this.o.ca.party;
+    const revoked = [...this.certificates.values()].filter((c) => c.revoked).map((c) => ({ serial: c.serial, revocationDate: c.revoked!.at,
+      ...(c.revoked!.reason === undefined ? {} : { reason: c.revoked!.reason }) }));
+    this.crlNumber += 1n;
+    const tbs = tbsCertList({ algOid: p.alg.oid, issuerName: p.name, issuerKeyId: p.keyId, thisUpdate: at,
+      nextUpdate: new Date(at.getTime() + CRL_LIFETIME_MS), number: this.crlNumber, revoked });
+    return signedCrl(tbs, p.alg.oid, await p.sign(tbs));
+  }
 }
 
 // --- the client ------------------------------------------------------------------------------------
 
-/** Each way the page breaks the exchange: what the client does wrong, and the problem the server must answer with. */
 /** How often the client sends a request again after a badNonce answer, each time with the fresh nonce it carried. */
 export const NONCE_RETRIES = 3;
 
+/**
+ * Each way the page breaks the exchange: what the client does wrong, the request the server refuses (`at`), and the
+ * problem it must answer with. The last six break a step after the certificate, which they bring with them.
+ */
 export const ACME_TAMPERS = [
-  { id: "nonce", label: "Send a new order with a nonce already used", problem: "badNonce" },
-  { id: "url", label: "Name another URL in the new order's header", problem: "unauthorized" },
-  { id: "signature", label: "Change one byte of the new order's signature", problem: "malformed" },
-  { id: "jwk-and-kid", label: "Put both jwk and kid in the new order's header", problem: "malformed" },
-  { id: "key-authorization", label: "Serve the key authorization of another account key", problem: "incorrectResponse" },
-  { id: "csr-name", label: "Ask in the CSR for a name the order does not hold", problem: "badCSR" },
+  { id: "nonce", label: "Send a new order with a nonce already used", at: "new-order", problem: "badNonce" },
+  { id: "url", label: "Name another URL in the new order's header", at: "new-order", problem: "unauthorized" },
+  { id: "signature", label: "Change one byte of the new order's signature", at: "new-order", problem: "malformed" },
+  { id: "jwk-and-kid", label: "Put both jwk and kid in the new order's header", at: "new-order", problem: "malformed" },
+  { id: "key-authorization", label: "Serve the key authorization of another account key", at: "chall", problem: "incorrectResponse" },
+  { id: "csr-name", label: "Ask in the CSR for a name the order does not hold", at: "finalize", problem: "badCSR" },
+  { id: "revoke-twice", label: "Revoke the certificate a second time", at: "revoke-cert", problem: "alreadyRevoked" },
+  { id: "revoke-reason", label: "Revoke it with reason 7, a code RFC 5280 leaves unused", at: "revoke-cert", problem: "badRevocationReason" },
+  { id: "revoke-stranger", label: "Revoke it with another account, which never ordered it", at: "revoke-cert", problem: "unauthorized" },
+  { id: "rollover-taken", label: "Roll the account over to a key another account already holds", at: "key-change", problem: "conflict" },
+  { id: "rollover-url", label: "Name another URL in the key change's inner JWS", at: "key-change", problem: "malformed" },
+  { id: "rollover-oldkey", label: "Name another key as oldKey", at: "key-change", problem: "malformed" },
 ] as const;
 export type AcmeTamperId = (typeof ACME_TAMPERS)[number]["id"];
 
@@ -377,12 +529,16 @@ export interface AcmeStep {
   received: number;
   /** The problem the server answered with, if any. */
   problem?: { type: string; detail: string };
+  /** A request the client sent to see it refused: the account, asked with its old key after the key change. */
+  refusalExpected?: true;
 }
 
 export const ACME_CLIENT_CHECK = {
   chain: "the certificate verifies under the issuing CA's key, with the CA's checks",
   key: "the certificate holds the key the CSR asked for",
   names: "its subjectAltName is the identifier ordered",
+  newKey: "after the key change, the account answers a request signed with the new key",
+  oldKey: "after the key change, a request signed with the old key is refused",
 } as const;
 
 export interface AcmeRun {
@@ -400,6 +556,12 @@ export interface AcmeRun {
   tamper?: AcmeTamperId;
   /** How often the client sent a request again with the fresh nonce of a badNonce answer (RFC 8555 section 6.5). */
   nonceRetries: number;
+  /** The new account key's thumbprint, once the account was rolled over to it (section 7.3.5). */
+  rolledOver?: string;
+  /** Whether the certificate was revoked (section 7.6), and by which key. */
+  revoked?: "account" | "certificate";
+  /** The reason code the revocation carried, if any (RFC 5280 section 5.3.1). */
+  revokedReason?: number;
 }
 
 export interface AcmeClientOptions {
@@ -418,6 +580,19 @@ export interface AcmeClientOptions {
   /** When the client checks the certificate: a time, or a clock read when it checks (a live server issues as it goes). */
   at: Date | (() => Date);
   tamper?: AcmeTamperId;
+  /**
+   * After the certificate: roll the account over to another key (section 7.3.5), then revoke the certificate with the
+   * account's key or with the certificate's own (section 7.6), with a reason if given. A breakage of either step brings
+   * the step with it: a rollover to a key made from the account key's secret part, a revocation with the account key.
+   */
+  then?: { rollover?: AcmeClientOptions["account"]; revoke?: { with: "account" | "certificate"; reason?: number } };
+}
+
+/** A second account key of the same algorithm, made from SHA-256 of `label` and the key's secret part. */
+export function derivedAccountKey(a: AcmeClientOptions["account"], label: string): AcmeClientOptions["account"] {
+  const secret = a.alg === ES256 ? a.d : a.seed;
+  const d = sha256(new Uint8Array([...utf8(label), ...secret]));
+  return a.alg === ES256 ? { alg: ES256, d } : { alg: a.alg, seed: d };
 }
 
 class Stopped extends Error {
@@ -433,13 +608,28 @@ class Stopped extends Error {
  */
 export async function runAcme(o: AcmeClientOptions, identifier: string, certKey: MlDsaParty): Promise<AcmeRun> {
   const run: AcmeRun = { steps: [], checks: [], clientChecks: [], nonceRetries: 0, ...(o.tamper ? { tamper: o.tamper } : {}) };
-  const account = o.account;
+  let account = o.account;
   const keyOf = (a: AcmeClientOptions["account"]): AccountKey => readAccountJwk(a.alg === ES256 ? ecPrivateJwk(a.d) : privateJwk(a.alg, a.seed)).key!;
-  const jwk = accountJwk(keyOf(account));
-  const thumbprint = accountThumbprint(keyOf(account));
+  /** Another account key of the same algorithm, for the breakages: another account's, or another key named as oldKey. */
+  const otherOf = (a: AcmeClientOptions["account"]) => derivedAccountKey(a, "other");
+  const then = { ...(o.tamper?.startsWith("rollover-") ? { rollover: derivedAccountKey(o.account, "rollover") } : {}),
+    ...(o.tamper?.startsWith("revoke-") ? { revoke: { with: "account" as const } } : {}), ...o.then };
+  let jwk: AkpJwk | EcJwk = accountJwk(keyOf(account));
+  let thumbprint = accountThumbprint(keyOf(account));
   run.thumbprint = thumbprint;
-  const sign = (header: Record<string, unknown>, payload: Uint8Array) => account.alg === ES256
-    ? signJwsEs256(header, payload, account.d) : signJws(header, payload, account.alg, account.seed, o.random);
+  type Signer = { jwk: AkpJwk | EcJwk; sign: (header: Record<string, unknown>, payload: Uint8Array) => FlattenedJws };
+  const signerOf = (a: AcmeClientOptions["account"]): Signer => ({ jwk: accountJwk(keyOf(a)), sign: (header, payload) => a.alg === ES256
+    ? signJwsEs256(header, payload, a.d) : signJws(header, payload, a.alg, a.seed, o.random) });
+  /** The certificate's own key (section 7.6): an ML-DSA key whose JWK is an AKP key (RFC 9964). */
+  const certSigner = (k: MlDsaParty): Signer => {
+    const alg = k.alg.name as JoseAlg;
+    const pub = publicJwk(alg, k.publicKey);
+    return { jwk: pub, sign: (header, payload) => {
+      const protectedB64 = b64u(utf8(JSON.stringify({ ...header, alg })));
+      const payloadB64 = b64u(payload);
+      return { protected: protectedB64, payload: payloadB64, signature: b64u(k.signNow(signingInput({ protected: protectedB64, payload: payloadB64 }))) };
+    } };
+  };
   let nonce = "";
   let usedNonce = "";
 
@@ -466,13 +656,13 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
    * A broken new order stays broken when it is sent again; only the used nonce is the first attempt's
    * alone, the fresh one being the point of sending it again.
    */
-  const post = async (resource: string, url: string, payload: unknown, ref: "jwk" | string): Promise<AcmeResponse> => {
+  const post = async (resource: string, url: string, payload: unknown, ref: "jwk" | string, as: Signer = signerOf(account)): Promise<AcmeResponse> => {
     for (let attempt = 0; ; attempt++) {
       const broken = o.tamper && resource === "new-order" && (o.tamper !== "nonce" || attempt === 0) ? o.tamper : undefined;
       const header: Record<string, unknown> = { nonce: broken === "nonce" ? usedNonce : nonce, url: broken === "url" ? o.directoryUrl : url,
-        ...(ref === "jwk" ? { jwk } : { kid: ref }), ...(broken === "jwk-and-kid" ? { jwk } : {}) };
+        ...(ref === "jwk" ? { jwk: as.jwk } : { kid: ref }), ...(broken === "jwk-and-kid" ? { jwk: as.jwk } : {}) };
       usedNonce = nonce;
-      const jws = sign(header, payload === "" ? new Uint8Array(0) : utf8(JSON.stringify(payload)));
+      const jws = as.sign(header, payload === "" ? new Uint8Array(0) : utf8(JSON.stringify(payload)));
       if (broken === "signature") {
         const sig = fromB64u(jws.signature);
         sig[10] ^= 0x01;
@@ -523,8 +713,7 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       const ch = (authz.challenges as Record<string, unknown>[]).find((c) => c.type === "http-01")!;
       const token = String(ch.token);
       // The key-authorization breakage serves the thumbprint of another key, made from SHA-256 of this one's secret part.
-      const other = o.tamper === "key-authorization" ? accountThumbprint(keyOf(account.alg === ES256
-        ? { alg: ES256, d: sha256(account.d) } : { alg: account.alg, seed: sha256(account.seed) })) : thumbprint;
+      const other = o.tamper === "key-authorization" ? accountThumbprint(keyOf(otherOf(account))) : thumbprint;
       run.keyAuthorization = `${token}.${thumbprint}`;
       o.serveHttp01(String((authz.identifier as Identifier).value), token, `${token}.${other}`);
       const chRes = await post("chall", String(ch.url), {}, kid);
@@ -554,6 +743,61 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.key, ok: equalBytes(ee.publicKey, certKey.publicKey), detail: `${ee.publicKey.length}-byte key` });
     const got = subjectAltNames(ee) ?? [];
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.names, ok: got.join() === identifier, detail: got.join(", ") || "none" });
+
+    if (then.rollover) {
+      // Section 7.3.5: the inner JWS, signed by the new key, carries jwk and the outer url and no nonce; its payload names
+      // the account and its current key. The outer one is the usual request of the account, signed by the old key.
+      const next = then.rollover;
+      const nextSigner = signerOf(next);
+      if (o.tamper === "rollover-taken") {
+        const taken = await post("new-account", String(dir.newAccount), { termsOfServiceAgreed: true }, "jwk", nextSigner);
+        if (taken.status >= 400) fail("new-account", taken);
+      }
+      const innerHeader = { jwk: nextSigner.jwk, url: o.tamper === "rollover-url" ? String(dir.newOrder) : String(dir.keyChange) };
+      const oldKey = o.tamper === "rollover-oldkey" ? accountJwk(keyOf(otherOf(account))) : jwk;
+      const inner = nextSigner.sign(innerHeader, utf8(JSON.stringify({ account: kid, oldKey })));
+      const kc = await post("key-change", String(dir.keyChange), inner, kid);
+      if (kc.status === 409) {
+        throw new Stopped("key-change", "conflict", `${String(parseObject(kc.body)?.detail ?? "409 Conflict")}; Location ${kc.headers.Location ?? "absent"}`);
+      }
+      if (kc.status >= 400) fail("key-change", kc);
+      const old = account;
+      account = next;
+      jwk = nextSigner.jwk;
+      thumbprint = accountThumbprint(keyOf(next));
+      run.rolledOver = thumbprint;
+      const fresh = await post("acct", kid, "", kid);
+      run.clientChecks.push({ name: ACME_CLIENT_CHECK.newKey, ok: fresh.status === 200, detail: `HTTP ${fresh.status}` });
+      const stale = await post("acct", kid, "", kid, signerOf(old));
+      run.steps[run.steps.length - 1].refusalExpected = true;
+      run.clientChecks.push({ name: ACME_CLIENT_CHECK.oldKey, ok: stale.status >= 400, detail: stale.status >= 400
+        ? `HTTP ${stale.status}, ${String(parseObject(stale.body)?.type ?? "").replace(PROBLEM, "") || "no problem type"}` : `HTTP ${stale.status}` });
+    }
+
+    if (then.revoke) {
+      // Section 7.6: the certificate in base64url DER, and the reason if any, signed by the account or the certificate's key.
+      const r: { with: "account" | "certificate"; reason?: number } = then.revoke;
+      const reason = o.tamper === "revoke-reason" ? 7 : r.reason;
+      const body = { certificate: b64u(chain[0]), ...(reason === undefined ? {} : { reason }) };
+      let res: AcmeResponse;
+      if (o.tamper === "revoke-stranger") {
+        const stranger = signerOf(otherOf(account));
+        const acct2 = await post("new-account", String(dir.newAccount), { termsOfServiceAgreed: true }, "jwk", stranger);
+        if (acct2.status >= 400) fail("new-account", acct2);
+        res = await post("revoke-cert", String(dir.revokeCert), body, acct2.headers.Location, stranger);
+      } else if (r.with === "certificate") {
+        res = await post("revoke-cert", String(dir.revokeCert), body, "jwk", certSigner(certKey));
+      } else {
+        res = await post("revoke-cert", String(dir.revokeCert), body, kid);
+      }
+      if (res.status >= 400) fail("revoke-cert", res);
+      run.revoked = r.with;
+      if (reason !== undefined) run.revokedReason = reason;
+      if (o.tamper === "revoke-twice") {
+        const again = await post("revoke-cert", String(dir.revokeCert), body, kid);
+        if (again.status >= 400) fail("revoke-cert", again);
+      }
+    }
   } catch (e) {
     if (!(e instanceof Stopped)) throw e;
     run.stop = { resource: e.resource, problem: e.problem, detail: e.detail };
