@@ -917,6 +917,41 @@ jobs:
             "FAIL broken-wrapped-key: OpenSSL does not open it: Provider routines, aes_wrap_cipher_internal, cipher operation failed" > "$RUNNER_TEMP/openssl41-expected.txt"
           diff "$RUNNER_TEMP/openssl41-expected.txt" "$RUNNER_TEMP/openssl41-fails.txt" && echo "the two mislabelled exchanges are refused, and nothing else"
 
+      # /ca's OCSP with ML-DSA (src/lib/pki/ocsp.ts) and OpenSSL 4.1.1's ocsp, both ways (VERIFICATION_CHECKLIST row
+      # 4.4h.80): OpenSSL verifies the page's answers, the CA's own and its delegate's, and refuses one with a byte of its
+      # signature changed; as the CA's delegate (the page issued its certificate and wrote its ML-DSA key in the seed form)
+      # it answers the page's requests and makes one of its own, which the page reads, pinning where OpenSSL's defaults
+      # differ from RFC 9919 and RFC 9654; and it verifies the page's answer to its own request.
+      - name: OpenSSL 4.1.1's ocsp and /ca's OCSP with ML-DSA, both ways
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/ocspExport.test.ts > "$RUNNER_TEMP/ocsp-export.txt" 2>&1) || { cat "$RUNNER_TEMP/ocsp-export.txt"; exit 1; }
+          D="$RUNNER_TEMP/pki/enterprise-pki/ocsp"
+          python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py answer "$RUNNER_TEMP/openssl41" "$D" > "$RUNNER_TEMP/ocsp-openssl.txt" || { cat "$RUNNER_TEMP/ocsp-openssl.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-openssl.txt"
+          grep -qx "OpenSSL 4.1.1's ocsp verifies 2 of /ca's ML-DSA answers, the CA's own and its delegate's, with the status /ca gave, and refuses 1 with a byte of its signature changed; as the CA's delegate it answers /ca's 5 requests and makes one of its own" "$RUNNER_TEMP/ocsp-openssl.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromOpenssl.test.ts > "$RUNNER_TEMP/ocsp-from-openssl.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/ocsp-from-openssl.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-openssl.txt" | grep -qE "Tests +6 passed"
+          python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py verify-page-answer "$RUNNER_TEMP/openssl41" "$D" > "$RUNNER_TEMP/ocsp-page-answer.txt" || { cat "$RUNNER_TEMP/ocsp-page-answer.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-page-answer.txt"
+          grep -qx "OpenSSL 4.1.1's ocsp verifies /ca's answer, as the CA's delegate, to its own request: its SHA-1 CertID and 16-octet nonce echoed, the end entity good" "$RUNNER_TEMP/ocsp-page-answer.txt"
+
+      # Worth its green only if it can go red: the CA's good answer labelled refused, and the changed one labelled good,
+      # give exactly those two.
+      - name: The OpenSSL 4.1.1 OCSP checker refuses two mislabelled answers
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/ocsp" "$RUNNER_TEMP/ocsp-mislabelled"
+          sed -i -e 's/^resp-good-ca.der\treq-good.der\tgood$/resp-good-ca.der\treq-good.der\trefused/' -e 's/^resp-good-changed.der\treq-good.der\trefused$/resp-good-changed.der\treq-good.der\tgood/' "$RUNNER_TEMP/ocsp-mislabelled/cases.tsv"
+          if python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py answer "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/ocsp-mislabelled" > "$RUNNER_TEMP/ocsp-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled answers"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/ocsp-mislabelled.txt" > "$RUNNER_TEMP/ocsp-fails.txt"
+          printf '%s\n' \
+            "FAIL resp-good-ca.der: OpenSSL makes it 'good', the page says 'refused'" \
+            "FAIL resp-good-changed.der: OpenSSL makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-expected.txt"
+          diff "$RUNNER_TEMP/ocsp-expected.txt" "$RUNNER_TEMP/ocsp-fails.txt" && echo "the two mislabelled answers are refused, and nothing else"
+
       # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
       # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
       # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810

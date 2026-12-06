@@ -3,6 +3,7 @@ import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
+import OcspSection from "../components/OcspSection";
 import LdpSection from "../components/LdpSection";
 import TokenCaSection from "../components/TokenCaSection";
 import TrustFreshnessPanel from "../components/TrustFreshnessPanel";
@@ -425,6 +426,8 @@ export default function CaLab() {
             </div>
           </Panel>
         )}
+
+        <OcspSection h={h} narrow={narrow} onLog={note} />
 
         <Panel title={h.broken ? "The path, checked from the root down, with the hierarchy broken" : "The path, checked from the root down"}
                style={{ marginBottom: 12 }}>
