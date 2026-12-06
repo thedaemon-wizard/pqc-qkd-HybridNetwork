@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "../components/Button";
 import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
+import CmsSignedPanel from "../components/CmsSignedPanel";
 import ExportToolbar from "../components/ExportToolbar";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
@@ -40,6 +41,9 @@ import {
  * certificates made, then each check the tables list, outlining the parts it reads, and
  * a broken end entity stopping at the first check it fails. It is the page's PNG, and the
  * toolbar offers WebM and GIF of it.
+ *
+ * With a composite end entity, a section signs a message as a CMS SignedData with its key, as RFC 10082
+ * profiles Composite ML-DSA in the CMS, and checks it against its certificate (CmsSignedPanel).
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -389,6 +393,10 @@ export default function PkiLab() {
 
       <CbomPanel what="the chain" file="pki-chain-cbom" bom={cbom} />
 
+      <CmsSignedPanel
+        signer={chain.leaf.alg.kind === "composite" ? { alg: chain.leaf.alg.composite, sign: chain.leaf.sign } : null}
+        cert={chain.leaf.cert} narrow={narrow} note={note} />
+
       <Panel title="Check a certificate file" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           A DER or PEM certificate signed with ML-DSA or with composite ML-DSA, such as the examples of RFC 9881 or
@@ -429,7 +437,9 @@ export default function PkiLab() {
         private keys in both forms and the traditional half of each composite also pass every case of Project
         Wycheproof&apos;s files for them: rows 4.4f.13 to 4.4f.15. The comparison with the browser&apos;s own ML-DSA
         runs in Chrome in CI: row 4.4f.16. mldsa-native, an ML-DSA written in C, gives the same keys and signatures as the
-        pages&apos; in CI: row 4.4f.17.
+        pages&apos; in CI: row 4.4f.17. The CMS signing section verifies RFC 10082&apos;s example (Appendix B) with RFC
+        10073&apos;s certificate for it, and signs and verifies with each of the 18 composites&apos; example keys: row 4.4f.21; Bouncy Castle 1.87 verifies
+        the page&apos;s and makes its own with the same keys, which the page checks, in CI: row 4.4f.22.
       </p>
     </div>
   );

@@ -68,6 +68,18 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/rfc10082AppendixB.ts
+      The example of RFC 10082, Appendix B (a SignedData with one
+      id-MLDSA65-ECDSA-P256-SHA512 signer and signed attributes, which
+      verifies with RFC 10073 Appendix E's certificate for that algorithm), as
+      a test vector: the base64 copied unchanged, the PEM armour lines left
+      out.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/vectors/rfc7515AppendixA3.ts
       The example of RFC 7515, Appendix A.3 (a JWS signed with ES256: the
       P-256 key in JWK form and the JWS in the compact serialization), as a

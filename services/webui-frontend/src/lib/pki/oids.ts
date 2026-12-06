@@ -89,8 +89,23 @@ export const NIST_KEMS = "2.16.840.1.101.3.4.4";
 export const PKCS7 = "1.2.840.113549.1.7";
 export const ID_SMIME = "1.2.840.113549.1.9.16";
 
+/**
+ * The signed attributes a SignedData carries (RFC 5652 section 11), under
+ * pkcs-9 ::= { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 9 }.
+ */
+export const PKCS9 = "1.2.840.113549.1.9";
+
+export const CMS_ATTR_OID = {
+  contentType: `${PKCS9}.3`,
+  messageDigest: `${PKCS9}.4`,
+  signingTime: `${PKCS9}.5`,
+  /** id-aa-CMSAlgorithmProtection (RFC 6211 section 2). */
+  cmsAlgorithmProtection: `${PKCS9}.52`,
+} as const;
+
 export const CMS_OID = {
   data: `${PKCS7}.1`,
+  signedData: `${PKCS7}.2`,
   envelopedData: `${PKCS7}.3`,
   authEnvelopedData: `${ID_SMIME}.1.23`,
   hkdfWithSha256: `${ID_SMIME}.3.28`,
