@@ -24,10 +24,11 @@ describe("the first render", () => {
     expect(text).toContain("HelloRetryRequest for secp384r1, then a second ClientHello");
   });
 
-  it("puts the three policies side by side: only a share first saves the round trip there", () => {
+  it("puts the policies side by side: only a share first saves the round trip there", () => {
     const text = shown();
     expect(text).toMatch(/A share first: [^|]*? x25519 1 the client sent a share for x25519/);
-    expect(text.match(/secp384r1 2 the client sent no share for secp384r1/g)).toHaveLength(2);
+    // The client's order, the server's order, and OpenSSL 3.5's tuples with each group a tuple of its own.
+    expect(text.match(/secp384r1 2 the client sent no share for secp384r1/g)).toHaveLength(3);
   });
 
   it("names Firefox as Mozilla's post does, and does not model it", () => {
@@ -38,8 +39,8 @@ describe("the first render", () => {
 
 describe("every server and client gives an outcome a reader can follow", () => {
   it("has a sentence for each pair and policy", () => {
-    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of ["client-order", "server-order", "share-first"] as const) {
-      expect(describeOutcome(choose(c, { groups: s.groups, policy }))).toMatch(/^(ServerHello with|HelloRetryRequest for|The server aborts)/);
+    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of ["client-order", "server-order", "share-first", "openssl-tuples"] as const) {
+      expect(describeOutcome(choose(c, { groups: s.groups, policy, tuples: s.tuples }))).toMatch(/^(ServerHello with|HelloRetryRequest for|The server aborts)/);
     }
   });
 });
