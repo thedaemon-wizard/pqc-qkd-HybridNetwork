@@ -15,6 +15,7 @@ import {
   STALENESS, updateRelyingParty, view, withPolicy,
   type Attempt, type MtcTamperId, type NoMatchId, type PolicyId, type RequestId, type SiteKey, type StalenessId, type World,
 } from "../lib/pki/mtcScenario";
+import { cqrpProfile } from "../lib/pki/mtcCqrp";
 import { certificateWithProperties } from "../lib/pki/mtcSelect";
 import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
 
@@ -105,6 +106,7 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
   const signature = setByName(world.cosigners).sigBytes;
   const several = v.site.filter((c) => c.held).length > 1;
   const newest = v.site[v.site.length - 1];
+  const cqrp = useMemo(() => cqrpProfile(world.caCertificate, world.site[world.site.length - 1].standalone), [world]);
   const table = { borderCollapse: "collapse" as const, ...text, width: "100%", minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };
   const field = { ...text, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: narrow ? "100%" : 220, maxWidth: "100%" };
   const [first, retry] = v.attempts;
@@ -232,6 +234,29 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
                   <td style={cell}>{minute(c.notAfter)}</td>
                   <td style={cell}>{percent(c.lifetimeUsed)}</td>
                   <td style={{ ...cell, color: c.held ? colors.success : colors.textMute }}>{c.held ? "yes" : "no: it has expired"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
+
+        <h4 style={{ fontSize: 13, color: colors.textPri, margin: "12px 0 4px" }}>Beside Chrome&apos;s Quantum-resistant Root Program Policy v1.0.0</h4>
+        <p style={{ ...text, margin: "0 0 4px" }}>
+          The policy of 4 December 2026 says what Chrome asks of an MTC CA trusted by default: in its section 2.4.3, the cosigner
+          certificate&apos;s key and key usage, and a Subscriber TLS server certificate&apos;s key and extensions. This CA is a model in
+          no root program, so each row says where this run meets the policy and where the model differs, not whether it
+          conforms. The policy also asks CAs to take up new MTC lint rules within 60 days of their release.
+        </p>
+        <ScrollRegion aria-label="Beside Chrome's quantum-resistant root program policy">
+          <table style={table}>
+            <thead><tr>{["Certificate", "The policy asks for", "This run", ""].map((x, k) => <th key={k} style={head}>{x}</th>)}</tr></thead>
+            <tbody>
+              {cqrp.map((r) => (
+                <tr key={r.rule}>
+                  <td style={cell}>{r.of}</td>
+                  <td style={cell}>{r.rule}</td>
+                  <td style={cell}>{r.detail}</td>
+                  <td style={{ ...cell, color: r.ok ? colors.success : colors.warn }}>{r.ok ? "meets" : "differs"}</td>
                 </tr>
               ))}
             </tbody>
