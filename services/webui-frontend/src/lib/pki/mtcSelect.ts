@@ -85,7 +85,8 @@ export interface LandmarkState {
   logNumber: number;
   landmark: number;
   updatedAt: bigint;
-  /** That landmark's expiry: from then on none of the landmarks it trusts is active, since expiries never fall (section 6.4.1). */
+  /** That landmark's expiry: once it is before now, none of the landmarks it trusts is active, since expiries never fall
+   *  (section 6.4.1; expired as mtc-tlog v0.2.0 counts it, see mtcLandmarks.ts). */
   expiry: bigint;
 }
 
@@ -104,7 +105,7 @@ export interface StaleRule {
  */
 export function idsToRequest(caId: Uint8Array, state: LandmarkState | null, now: bigint, rule: StaleRule): { ids: Uint8Array[]; why: string } {
   if (!state) return { ids: [caId], why: "no trusted landmark: the CA ID alone" };
-  if (rule.orNoActiveLandmark && now >= state.expiry) {
+  if (rule.orNoActiveLandmark && now > state.expiry) {
     return { ids: [caId], why: `landmark ${state.landmark}, the latest it trusts, expired ${now - state.expiry} s ago, so none it trusts is active: the CA ID alone` };
   }
   if (now - state.updatedAt > rule.seconds) return { ids: [caId], why: `landmark state ${now - state.updatedAt} s old, past ${rule.seconds} s: the CA ID alone` };

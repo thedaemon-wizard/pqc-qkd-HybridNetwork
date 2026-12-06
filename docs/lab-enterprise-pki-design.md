@@ -263,7 +263,8 @@ Nothing implements -00 yet that it could be checked against: its repository hold
 which rows 4.4h.27 to 4.4h.70 check against BC, PLANTS's demo, BoringSSL and Boulder.
 
 **The checkpoint as a C2SP signed note** (rows 4.4h.73 and 4.4h.74, the owner's choice of 6 December
-2026). c2sp.org/mtc-tlog v0.1.0, the profile MTC -09 points to for serving a log, asks each issuance
+2026). c2sp.org/mtc-tlog (v0.1.0, and v0.2.0 of 4 December 2026, which changed only its landmarks
+section), the profile MTC -09 points to for serving a log, asks each issuance
 log to serve its checkpoint as a signed note carrying its CA cosigner's signature: the text of
 c2sp.org/tlog-checkpoint (the log origin, `oid/1.3.6.1.4.1.` and the log ID, the tree size, the root
 hash), a blank line, and one line per cosigner of c2sp.org/signed-note, whose ML-DSA-44 checkpoint
@@ -599,7 +600,9 @@ no network. The page asks only about the hierarchy's end entity.
 - draft-ietf-tls-trust-anchor-ids-08 (2026-12-02):
   <https://datatracker.ietf.org/doc/draft-ietf-tls-trust-anchor-ids/>.
 - C2SP, "Merkle Tree Certificates With Tiled Transparency Logs" (mtc-tlog; its landmarks section,
-  commit d35150e of 2026-11-17, holds the landmark format -08 section 6.4.3 defined):
+  commit d35150e of 2026-11-17, holds the landmark format -08 section 6.4.3 defined, and the tag
+  mtc-tlog/v0.2.0 of 2026-12-04, which Chrome's quantum-resistant root program policy v1.0.0 cites,
+  writes it out with an example, read and written back by the tests; CC BY 4.0):
   <https://c2sp.org/mtc-tlog>.
 - Bouncy Castle 1.87 release notes and README (tag `r1rv87`):
   <https://github.com/bcgit/bc-java>.

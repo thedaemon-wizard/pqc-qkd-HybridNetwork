@@ -110,26 +110,32 @@ describe("when the relying party's landmark state is too old (row 4.4h.56)", () 
     expect([v.choice.chosen?.kind, v.verification?.ok, v.validNow]).toEqual(["landmark-relative", true, true]);
   });
 
-  it("once none is active it sends the CA ID alone; the certificate has expired too, and recovery does not pick the anchor it rejected", () => {
-    const v = view(advance(updated(), 168), DEFAULT_STALENESS);
+  it("in landmark 1's last second (169 h) it still sends its landmark group, under either rule: the site's certificate has expired, and the retry with the CA ID fails too", () => {
+    // Active through its expiry: mtc-tlog v0.2.0 counts a landmark expired once its expiry is before now.
+    for (const rule of [DEFAULT_STALENESS, "week"] as const) {
+      const v = view(advance(updated(), 168), rule);
+      expect(v.requested.ids).toEqual(["32473.1.2.1.1"]);
+      expect([v.choice.chosen?.kind, v.validNow]).toEqual(["landmark-relative", false]);
+      expect(v.attempts[0].outcome).toMatchObject({ kind: "rejected", why: "it is outside its validity" });
+      // The landmark-relative certificate chained to landmark 1's group: the CA ID is the other ID it trusts.
+      expect(v.recovery?.retryWith).toBe("32473.1");
+      expect(v.attempts).toHaveLength(2);
+      expect(v.attempts[1].outcome.kind).toBe("rejected");
+    }
+  });
+
+  it("an hour later none it trusts is active: by default it sends the CA ID alone, and recovery does not pick the anchor it rejected", () => {
+    const v = view(advance(updated(), 169), DEFAULT_STALENESS);
     expect(v.requested.ids).toEqual(["32473.1"]);
-    expect(v.requested.why).toMatch(/none it trusts is active/);
+    expect(v.requested.why).toMatch(/expired 3600 s ago, so none it trusts is active/);
     expect([v.choice.chosen?.kind, v.verification?.ok, v.validNow]).toEqual(["standalone", true, false]);
     expect(v.attempts[0].outcome).toMatchObject({ kind: "rejected", why: "it is outside its validity" });
     expect(v.attempts[0].available).toEqual(["32473.1.1.1.1", "32473.1"]);
     expect(v.trusted).toEqual(["32473.1"]);
     expect(v.attempts).toHaveLength(1);
     expect(v.recovery).toEqual({ retryWith: null, why: expect.stringMatching(/the only ID there that it trusts, 32473\.1, is the trust anchor of the path it rejected/) });
-  });
-
-  it("against the week alone, at the same moment it still sends its group: the landmark-relative certificate is rejected and the retry with the CA ID fails too", () => {
-    const v = view(advance(updated(), 168), "week");
-    expect(v.requested.ids).toEqual(["32473.1.2.1.1"]);
-    expect(v.attempts[0].outcome).toMatchObject({ kind: "rejected" });
-    // The landmark-relative certificate chained to landmark 1, which is not active any more: the CA ID is what it trusts.
-    expect(v.recovery?.retryWith).toBe("32473.1");
-    expect(v.attempts).toHaveLength(2);
-    expect(v.attempts[1].outcome.kind).toBe("rejected");
+    // The week alone reaches the same request at the same moment, a week and an hour after the update.
+    expect(view(advance(updated(), 169), "week").requested.why).toMatch(/past 604800 s/);
   });
 });
 

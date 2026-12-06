@@ -1,5 +1,6 @@
 /**
- * /ca's issuance log checkpoint as a signed note, the form c2sp.org/mtc-tlog v0.1.0 asks each issuance log to serve
+ * /ca's issuance log checkpoint as a signed note, the form c2sp.org/mtc-tlog asks each issuance log to serve (v0.1.0,
+ * and v0.2.0 of 4 December 2026, which changed only its landmarks section)
  * ("a checkpoint that includes a signature from its CA cosigner, formatted as a note signature"):
  *
  * - c2sp.org/tlog-checkpoint v1.1.0: the note text is the log origin, the tree size in ASCII decimal and the root hash in

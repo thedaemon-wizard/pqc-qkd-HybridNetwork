@@ -123,6 +123,16 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/c2spMtcTlogV020.ts
+      The example landmarks document of C2SP's "Merkle Tree Certificates With
+      Tiled Transparency Logs" (c2sp.org/mtc-tlog), version v0.2.0 (the tag
+      mtc-tlog/v0.2.0, 2026-12-04), section "Landmarks", and the time it is
+      published at, copied unchanged.
+      C2SP specifications are licensed under the Creative Commons Attribution
+      4.0 International License (CC BY 4.0); the file names its source. Only
+      the tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pgp/vectors/rfc9580AppendixA10.ts
       The AEAD-OCB sample of RFC 9580, Appendix A.10 (the v6 SKESK packet,
       the HKDF output, nonce and data that decrypt its session key, and the
