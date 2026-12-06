@@ -1201,6 +1201,29 @@ jobs:
           cat "$RUNNER_TEMP/acme-lego.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-lego.txt" | grep -qE "Tests +4 passed"
 
+      # eggsampler/acme v3.9.0 (MIT), the ACME client library that gained ML-DSA account keys in that release
+      # (eggsampler/acme#34), as tools/eggsampler-acme, this repository's own code with the library a Go module
+      # dependency pinned by its go.mod and go.sum, built with the Go 1.27 set up for cfssl above (its ML-DSA needs
+      # crypto/mldsa) and refused if built against a FIPS 140-3 module. For each account key, ML-DSA-44, -65, -87 and
+      # ES256, it gets an ML-DSA certificate for lab.example from /ca's ACME server model, served as for lego above and
+      # answering its own http-01 challenge, then changes the account's key and revokes the certificate, twice, the
+      # second refused with alreadyRevoked; the CRL lists it (row 4.4h.87).
+      - name: Build the eggsampler/acme client
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd tools/eggsampler-acme && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/eggsampler-acme" .)
+          if go version -m "$RUNNER_TEMP/eggsampler-acme" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+          go version -m "$RUNNER_TEMP/eggsampler-acme" | grep -E "github.com/eggsampler/acme/v3[[:space:]]+v3\.9\.0[[:space:]]"
+
+      - name: eggsampler/acme gets ML-DSA certificates from /ca's ACME server model
+        working-directory: services/webui-frontend
+        run: |
+          certs="$GITHUB_WORKSPACE/submodules/pebble/test/certs"
+          rc=0
+          NO_COLOR=1 LAB_EGGSAMPLER="$RUNNER_TEMP/eggsampler-acme" LAB_EGGSAMPLER_TLS="$certs/localhost" LAB_EGGSAMPLER_CA="$certs/pebble.minica.pem" npx vitest run src/lib/pki/acmeEggsampler.test.ts > "$RUNNER_TEMP/acme-eggsampler.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/acme-eggsampler.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-eggsampler.txt" | grep -qE "Tests +4 passed"
+
       # Kryoptic 1.5.5 (latchset/kryoptic, Apache-2.0), a PKCS#11 3.2 software token, from its own source at the v1.5.5
       # commit (submodules/kryoptic) with its post-quantum mechanisms (pqc), linked to the OpenSSL 4.1.1 built above
       # (ossl400), which has ML-DSA where the runner's own OpenSSL does not. Kryoptic commits no Cargo.lock, so its crates

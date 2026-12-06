@@ -551,6 +551,36 @@
   "notes": []
  },
  {
+  "id": "ca-eggsampler-acme",
+  "implementation": "eggsampler/acme",
+  "version": "3.9.0 (the Go module github.com/eggsampler/acme/v3 v3.9.0)",
+  "version_source": "tools/eggsampler-acme/go.mod and go.sum pin github.com/eggsampler/acme/v3 v3.9.0; ci.yml job enterprise-pki, step \"Build the eggsampler/acme client\", builds it with Go 1.27 and reads the module version from the binary; docs/THIRD_PARTY_NOTICES.md, the paragraph on github.com/eggsampler/acme/v3",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on github.com/eggsampler/acme/v3",
+  "lab": "/ca",
+  "topic": "ACME (RFC 8555) with ML-DSA and ES256 account keys (RFC 9964): issuance, key change and revocation",
+  "direction": "they read ours",
+  "what_is_checked": "For ML-DSA-44, -65, -87 and ES256 account keys, the client registers, orders, answers http-01 from its own server and finalizes at /ca's ACME server model, every check of the server's passing and the chain passing /ca's checks; then it changes the account key and revokes the certificate, a second revocation refused with alreadyRevoked, and the CRL lists it.",
+  "checklist_rows": [
+   "4.4h.87"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build the eggsampler/acme client"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "eggsampler/acme gets ML-DSA certificates from /ca's ACME server model"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "It sends a revocation reason always, 0 included; the model writes no reasonCode for 0 (RFC 5280 section 5.3.1)."
+  ]
+ },
+ {
   "id": "ca-erlang-public-key",
   "implementation": "Erlang/OTP",
   "version": "OTP 29.1.3 (ssl 11.7.9, public_key 1.21.9), the official erlang:29-slim image pinned by digest sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072; its crypto links the image's OpenSSL 3.5.9",
