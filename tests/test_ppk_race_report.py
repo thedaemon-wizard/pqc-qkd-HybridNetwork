@@ -7,7 +7,11 @@ IPsec lane before and after the pin moved from arnika 3a8cc13 to upstream PR
 be exercised against both, or the comparison measures the parser.
 
 The fixtures below are synthetic, built from the message strings of the two
-arnika trees and of charon, and each scenario isolates one class:
+arnika trees and of charon, and each scenario isolates one class. Their slog
+records have the shape f4cf9ba and 0bb8401 write, arnika_id= on every record
+and role= on the role's own lines; a Log made with `fixed_role` writes the
+shape of cd11bea, the pin, where the role is fixed by configuration and every
+record carries it and none carries arnika_id.
 
   C1  an invalidation wrote a random PPK (on alice, and separately on bob),
       including f4cf9ba's two fail-closed paths that the report names: a
@@ -70,7 +74,7 @@ R = _load()
 # ------------------------------------------------------------------ fixtures --
 
 BASE = "2026-09-26T12:00:"      # fixtures start at 12:00:00; t is seconds after it
-ALICE_ID, BOB_ID = 11, 12        # the ARNIKA_ID defaults of the IPsec lane
+ALICE_ID, BOB_ID = 11, 12        # the IPsec lane's ARNIKA_ID defaults up to 0bb8401
 ALICE_PREFIX, BOB_PREFIX = "qkd-bob", "qkd-alice"   # VICI_CREDENTIAL_PREFIX
 PPK_ID = "ppk-qkd@pqcqkd.local"
 IDENTITIES = ("alice@pqcqkd.local", "bob@pqcqkd.local")
@@ -105,10 +109,21 @@ def _pin_time(t: float) -> str:
 
 
 class Log:
-    """One container's `docker logs -t` text, in either arnika format."""
+    """One container's `docker logs -t` text, in either arnika format.
 
-    def __init__(self, fmt: str, arnika_id: int):
-        self.fmt, self.id, self.rows = fmt, arnika_id, []
+    `fixed_role` writes the slog records of cd11bea: the default logger adds
+    the node's configured role to every record (logging.go, setLogIdentity),
+    and no record carries arnika_id. Without it, the records are those of
+    f4cf9ba and 0bb8401: arnika_id on every record, role on the role's own.
+    """
+
+    def __init__(self, fmt: str, arnika_id: int, fixed_role: str | None = None):
+        assert fixed_role is None or fmt == "slog"
+        self.fmt, self.id, self.fixed_role, self.rows = fmt, arnika_id, fixed_role, []
+
+    def _identity(self) -> str:
+        """The attribute the default logger adds to every record."""
+        return f"role={self.fixed_role}" if self.fixed_role else f"arnika_id={self.id}"
 
     def _raw(self, t: float, text: str) -> None:
         self.rows.append(f"{_docker_stamp(t)} {text}")
@@ -116,8 +131,10 @@ class Log:
     def _arnika(self, t: float, level: str, role: str | None, slog_msg: str,
                 pin_tag: str, pin_text: str, **attrs) -> None:
         if self.fmt == "slog":
-            parts = [f"time={_slog_time(t)} level={level} msg=\"{slog_msg}\" arnika_id={self.id}"]
-            if role:
+            parts = [f"time={_slog_time(t)} level={level} msg=\"{slog_msg}\" {self._identity()}"]
+            if self.fixed_role:
+                assert role in (None, self.fixed_role), f"a {self.fixed_role} logs as {role}"
+            elif role:
                 parts.append(f"role={role}")
             parts += [f"{k}={v}" for k, v in attrs.items()]
             self._raw(t, " ".join(parts))
@@ -131,7 +148,7 @@ class Log:
         if self.fmt == "slog":
             quoted = text.replace('"', '\\"')
             self._raw(t, f"time={_slog_time(t)} level=INFO msg=\"[INFO] [VICI] {quoted}\" "
-                         f"arnika_id={self.id}")
+                         f"{self._identity()}")
         else:
             self._raw(t, f"{_pin_time(t)} [INFO] [VICI] {text}")
 
@@ -237,7 +254,9 @@ class Log:
                      mode="QkdAndPqcRequired")
         self.invalidates(t + 0.00202, "backup")
 
-    # -- interval boundaries, as the main loop logs them (main.go:277-303 at 0bb8401)
+    # -- interval boundaries, as the main loop logs them (main.go:277-303 at 0bb8401;
+    # at cd11bea the PRIMARY logs the same two lines at main.go:343 and main.go:358,
+    # and the BACKUP's watchdog its line at main.go:413)
     def primary_boundary(self, t, interval, fetch):
         """A PRIMARY interval opens with the KMS request; its number follows
         the fetch."""
@@ -261,7 +280,7 @@ class Log:
     def round_agreed(self, t, rnd, as_):
         if self.fmt == "slog":
             self._raw(t, f"time={_slog_time(t)} level=INFO msg=\"round agreed a fresh PQC key\" "
-                         f"arnika_id={self.id} component=pqc-hpke round={rnd} as={as_}")
+                         f"{self._identity()} component=pqc-hpke round={rnd} as={as_}")
 
     # -- charon
     def auth_failed_initiator(self, t):
@@ -279,10 +298,15 @@ class Log:
         return "\n".join(self.rows) + "\n"
 
 
-def _pair(fmt: str, first_round: bool = True) -> tuple[Log, Log]:
+def _pair(fmt: str, first_round: bool = True, fixed_roles: bool = False) -> tuple[Log, Log]:
     """Both nodes start together; in the slog format a PQC round is agreed
-    before the first rotation, as it must be under QkdAndPqcRequired."""
-    alice, bob = Log(fmt, ALICE_ID), Log(fmt, BOB_ID)
+    before the first rotation, as it must be under QkdAndPqcRequired. With
+    `fixed_roles`, cd11bea's records: alice-ipsec, given SERVER_ADDRESS in
+    docker-compose.strongswan.yml, is the PRIMARY, and bob-ipsec the BACKUP."""
+    if fixed_roles:
+        alice, bob = Log(fmt, ALICE_ID, "primary"), Log(fmt, BOB_ID, "backup")
+    else:
+        alice, bob = Log(fmt, ALICE_ID), Log(fmt, BOB_ID)
     alice.started(0.0)
     bob.started(0.0)
     if first_round:
@@ -292,9 +316,9 @@ def _pair(fmt: str, first_round: bool = True) -> tuple[Log, Log]:
 
 
 def _healthy(alice: Log, bob: Log, t: float, n: int, alice_primary: bool, key: str) -> None:
-    """One clean interval. Timing follows the tree the format belongs to: at the
-    pin both ends write as soon as they hold the key; at f4cf9ba the PRIMARY
-    writes only after the BACKUP's ACK, so the BACKUP loads first."""
+    """One clean interval. Timing follows the tree the format belongs to: at
+    3a8cc13 both ends write as soon as they hold the key; from f4cf9ba on the
+    PRIMARY writes only after the BACKUP's ACK, so the BACKUP loads first."""
     if alice_primary:
         alice.primary_sends(t, key)
         bob.backup_receives(t + 0.001, key)
@@ -1039,7 +1063,7 @@ def test_a_primary_interval_without_a_number_is_left_out_not_guessed():
 
 
 def _clock_number(t: float) -> int:
-    """The number 0bb8401 gives the interval starting t seconds after 12:00:00."""
+    """The number arnika gives, from 0bb8401 on, to the interval starting t seconds after 12:00:00."""
     return R.parse_time(_docker_stamp(t)) // (int(INTERVAL_S) * 10**9)
 
 
@@ -1049,7 +1073,7 @@ def _primary(node) -> list:
 
 def test_a_retried_kms_request_keeps_its_interval_from_0bb8401():
     """From 0bb8401 a failed KMS request is retried inside its interval
-    (main.go:288-299): the interval opened with the first request, and the
+    (main.go:345-356): the interval opened with the first request, and the
     fetch time spans the retry. Nothing is an unnumbered interval."""
     alice, _ = _pair("slog")
     start = 60.0  # 12:01:00, a whole number of 30 s intervals since the epoch
@@ -1103,6 +1127,69 @@ def test_per_process_numbers_keep_the_f4cf9ba_reading():
     alice.kms_request_fails(start + 10.0)
     alice.backup_waits(start + INTERVAL_S, 8)
     assert R.parse_node("alice", alice.text()).unnumbered_primary == 2
+
+
+# ------------------------------------------------- cd11bea: roles fixed by configuration --
+
+def test_with_cd11bea_fixed_roles_every_generation_is_in_alices_primary_cell():
+    """cd11bea's records carry the node's fixed role on every line, the
+    adapter's and the PQC round's included, and no arnika_id. alice-ipsec is
+    the PRIMARY of every interval, so rotations, a race and a fail-closed
+    write are counted and classified as before, and alice's only in the alice
+    PRIMARY cell."""
+    alice, bob = _pair("slog", fixed_roles=True)
+    for n in range(1, 7):
+        _healthy(alice, bob, 1.0 + 3 * n, n, alice_primary=True, key=_key(n))
+    # the race, were bob still to answer before its own load
+    alice.primary_sends(30.0, _key(7))
+    bob.backup_receives(30.001, _key(7))
+    alice.rotated(30.002, ALICE_PREFIX, 7)
+    bob.mismatch_responder(30.003)
+    alice.auth_failed_initiator(30.0035)
+    bob.responder_loaded(30.004, BOB_PREFIX, 7)
+    # a BACKUP interval that ended without a key_id
+    bob.no_key_id(33.0, 9)
+    bob.responder_loaded(33.001, BOB_PREFIX, 8)
+    assert "arnika_id=" not in alice.text() + bob.text()
+    assert re.search(r'msg="\[INFO\] \[VICI\] PPK rotated [^"]*" role=primary$', alice.text(), re.M)
+    assert re.search(r'msg="round agreed a fresh PQC key" role=backup ', bob.text())
+    rep = _report(alice, bob)
+    assert rep["format"] == {"alice": "slog", "bob": "slog"}
+    assert rep["cells"]["alice PRIMARY"]["R"] == 7
+    assert rep["cells"]["alice BACKUP"]["R"] == 0
+    assert _classes(rep) == [("alice PRIMARY", "C3")]
+    assert rep["invalidation_writes"] == {"alice": 0, "bob": 1}
+    assert rep["invalidation_triggers"]["bob"] == {**NO_TRIGGER, "no key_id from the peer": 1}
+    assert {g.role for g in R.parse_node("bob", bob.text()).generations} == {"backup"}
+
+
+def test_with_cd11bea_fixed_roles_early_key_ids_leave_no_interval_without_one():
+    """Both ends number their intervals by the clock and sleep to each end, so
+    the boundaries are the multiples of the interval and alice sends about a
+    second after hers. With bob's clock 1.2 s behind, every key_id reaches bob
+    before his own boundary of that tick and counts in his previous interval.
+    The roles never change, so the next interval's key_id is early too, and
+    no BACKUP interval ends without one; read from cd11bea's code, not seen in
+    a log."""
+    alice, bob = _pair("slog", fixed_roles=True)
+    start, lag, ticks = 60.0, 1.2, 6
+    n = _clock_number(start)
+    for i in range(ticks):
+        t = start + INTERVAL_S * i
+        alice.boundary(t, n + i, "primary", KMS_FETCH_S)
+        bob.boundary(t + lag, n + i, "backup")
+        send = float(int(t + KMS_FETCH_S) + 1)
+        alice.sends_key_id(send, _key(30 + i))
+        bob.backup_receives(send + 0.001, _key(30 + i))
+    rep = _report(alice, bob)
+    b = rep["boundaries"]
+    assert b["ticks"] == ticks and b["interval_mismatch"]["ticks"] == 0
+    assert b["same_role"] == {"both_primary": 0, "both_backup": 0}
+    assert all((r["alice"]["role"], r["bob"]["role"]) == ("primary", "backup") for r in b["per_tick"])
+    assert all(r["d_ms"] == pytest.approx(lag * 1000, abs=0.01) for r in b["per_tick"])
+    assert b["early_key_ids"] == {"alice": {"early": 0, "matched": 0}, "bob": {"early": ticks, "matched": ticks}}
+    assert b["nodes"]["bob"]["no_key_id_invalidations"] == 0
+    assert rep["invalidation_writes"] == {"alice": 0, "bob": 0}
 
 
 def test_a_node_without_boundary_lines_is_warned_about():
@@ -1331,19 +1418,27 @@ def test_the_pinned_arnika_still_writes_the_lines_the_report_keys_on():
                 "failed to retrieve a QKD key", "failed to retrieve the QKD key for the peer's key_id",
                 "failed to retrieve the PQC key"):
         assert f'"{msg}"' in src, f"the pinned arnika no longer logs {msg!r}"
-    assert 'With("role", "primary")' in src and 'With("role", "backup")' in src
+    # The report reads role=primary|backup. Up to 0bb8401 main.go attached it
+    # per interval, with `.With("role", "primary")` and `.With("role",
+    # "backup")`. At cd11bea the role is fixed by configuration, and the
+    # default logger attaches it to every record (logging.go, setLogIdentity).
+    assert 'slog.String("role", cfg.Role())' in src, "the default logger no longer names the role"
+    role = re.search(r"func \(c \*Config\) Role\(\) string \{(.*?)\n\}", src, re.S)
+    assert role and 'return "primary"' in role.group(1) and 'return "backup"' in role.group(1), (
+        "the role is no longer named primary or backup")
     assert '"key_id", key.ID' in src, "the PRIMARY no longer logs the key_id attribute"
     assert '"round", round' in src, "the PQC round is no longer logged as round=N"
     # The two boundary lines carry their interval's number, and the fail-closed
     # line the number of the interval that just ended: at f4cf9ba that was
-    # `intervalCounter-1` after the ticker had fired; at 0bb8401 it is
+    # `intervalCounter-1` after the ticker had fired; from 0bb8401 on it is
     # `intervalCounter` after sleeping to that interval's end and before the
-    # loop numbers the next one.
+    # loop numbers the next one, which at cd11bea is the BACKUP's watchdog.
     for msg in ("waiting for a key_id from the peer", "serving this interval"):
         assert f'"{msg}", "interval", intervalCounter)' in src, f"{msg!r} no longer carries interval=N"
-    ended = src.find("time.Sleep(time.Until(intervalEnd))")
     failed = src.find('"no key_id from the peer", "interval", intervalCounter)')
-    assert 0 <= ended < failed and "intervalAt(" not in src[ended:failed], (
+    ended = src.rfind("time.Sleep(time.Until(intervalEnd))", 0, max(failed, 0))
+    numbered = src.rfind("intervalAt(", 0, max(ended, 0))
+    assert 0 <= numbered < ended < failed and "intervalAt(" not in src[ended:failed], (
         "`no key_id from the peer` no longer names the interval that just ended")
 
 
@@ -1353,17 +1448,21 @@ def test_the_pinned_arnika_still_writes_the_lines_the_report_keys_on():
 # trigger bookkeeping cannot go stale silently. The 3a8cc13 range the report
 # also cites is not checked: that tree is not checked out.
 MAIN_GO_CITATIONS = {
-    (66, 74): ('"no QKD key received"', '"no QKD key, falling back to the PQC key"'),
-    (102, 105): ('"no key material available for a PSK"',),
-    (123, 125): ("logger.Error(reason, attrs...)",
+    (92, 100): ('"no QKD key received"', '"no QKD key, falling back to the PQC key"'),
+    (128, 131): ('"no key material available for a PSK"',),
+    (149, 151): ("logger.Error(reason, attrs...)",
                  '"configuring a random PSK to invalidate the WireGuard session"'),
-    (132, 138): ("n := uint64(now.UnixNano() / int64(interval))",),
-    (277, 281): ("intervalAt(time.Now(), interval, served)", "cfg.IsPrimary(intervalCounter)"),
-    (288, 299): ("for err != nil {", '"failed to retrieve a QKD key"', "time.Sleep(cfg.KMSRetryInterval)",
+    (158, 164): ("n := uint64(now.UnixNano() / int64(interval))",),
+    # the top of the PRIMARY's loop and of the BACKUP's watchdog; no role is elected
+    (333, 337): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
+    (409, 413): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
+    (345, 356): ("for err != nil {", '"failed to retrieve a QKD key"', "time.Sleep(cfg.KMSRetryInterval)",
                  '"requesting a new QKD key"'),
-    (302, 302): ("now.Truncate(time.Second).Add(time.Second)",),
-    (348, 353): ("time.Sleep(time.Until(intervalEnd))", "peerSentKeyID.Swap(false)", "if backup && !sawKeyID",
-                 '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, backupLog)"),
+    (359, 359): ("now.Truncate(time.Second).Add(time.Second)",),
+    (374, 380): ("probe, _ := buildPSK(", "if probe == nil {", "return"),
+    (400, 404): ("roundPQC(pqc, pqcRound)", "writePSK(keyWriter, psk, true, cfg, logger)"),
+    (414, 418): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
+                 '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, logger)"),
 }
 README = ROOT / "services" / "arnika-vici" / "README.md"
 

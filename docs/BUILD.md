@@ -183,8 +183,7 @@ it. Every variable in this table is referenced by a compose file.
 |---|---|---|---|
 | `ARNIKA_MODE` | `QkdAndPqcRequired` | One of 5 modes: `QkdAndPqcRequired` / `AtLeastQkdRequired` / `AtLeastPqcRequired` / `EitherQkdOrPqcRequired` / `PqcOnly` (since the `0bb8401` pin: no QKD key, and `KMS_URL` is ignored). Both peers of a pair must use the same one; `QkdAndPqcRequired` installs a random key when either half is missing | `submodules/arnika/config/config.go` |
 | `ARNIKA_INTERVAL` | `30s` | PSK rotation period. arnika's own default is `10s`, and upstream recommends aligning with WireGuard's 120 s rekey; on the WireGuard lane that rekey bounds the key epoch whatever this is set to ([`threat-model.md` §2.1](threat-model.md)). The WireGuard entrypoint also reads it, to start arnika on an interval boundary (7.3), so it must be a Go duration in whole hours, minutes and seconds (`30s`, `2m`, `1m30s`, `1h`). That entrypoint refuses anything else, including `500ms` or `1.5s`, which arnika itself accepts but a whole-second boundary cannot honour | `submodules/arnika/config/config.go` |
-| `ARNIKA_ID_*` | `1` / `2` (`4` for charlie) | Per-node ID in the primary election; peers must differ in **parity** | `.env.example` |
-| `ARNIKA_PSK` | none | Keys the arnika peer channel (including the PQC-HPKE frames) and the election; must be identical on both peers, at least 32 bytes, and not the `.env.example` placeholder, or the node entrypoints refuse to start. Generate it with `openssl rand -base64 32` | `.env.example` |
+| `ARNIKA_PSK` | none | Keys the arnika peer channel (including the PQC-HPKE frames); must be identical on both peers, at least 32 bytes, and not the `.env.example` placeholder, or the node entrypoints refuse to start. Generate it with `openssl rand -base64 32` | `.env.example` |
 | `KMS_HTTP_TIMEOUT` | `10s` | ETSI 014 HTTP timeout | arnika config |
 | `WEBUI_BACKEND_PORT` | `8000` | Backend port (host) | docker-compose |
 | `WEBUI_FRONTEND_PORT` | `5173` | Frontend nginx port (host) | docker-compose |
@@ -272,32 +271,42 @@ entrypoint sets it.
 
 ### 7.3 Starting arnika on the interval boundary
 
-Only the WireGuard lane does this. `nodes/alice/entrypoint.sh` waits once,
-before it starts any of its arnika instances (one per `wg0` neighbour), until
-the next wall-clock multiple of `ARNIKA_INTERVAL`.
+Only the WireGuard lane does this, and only on a PRIMARY.
+`nodes/alice/entrypoint.sh`, on a node whose arnika is the PRIMARY (given
+`SERVER_ADDRESS`; alice), waits once, before it starts any of its arnika
+instances (one per `wg0` neighbour, each the PRIMARY of its leg), until the
+next wall-clock multiple of `ARNIKA_INTERVAL`. On a BACKUP (given
+`LISTEN_ADDRESS`; bob and charlie) it starts arnika at once: since arnika #60
+the PRIMARY initiates every PQC-HPKE round, in the round timeout before the
+round's boundary, so a BACKUP that waited for the boundary came up after that
+round had given up, and both ends failed closed for the interval (seen
+locally on 2026-12-04, with bob restarted 10 s into an interval).
 `nodes/strongswan/entrypoint.sh` starts the IPsec lane's arnika without that
 wait, on purpose.
 
-**At the pin since 2026-11-21 (`0bb8401`) the wait no longer decides where
-the boundaries fall.** arnika numbers each interval by the Unix time divided
-by the interval (`intervalAt`, `main.go:132-138`, taken at the top of its
-loop, `main.go:277-281`) and ends it by sleeping to that interval's end
-(`main.go:348`), so on either lane its boundaries are the wall-clock
-multiples of `ARNIKA_INTERVAL` whenever it starts. Two processes then agree
-on the interval number, and so on the role election that hashes it, whenever
-their clocks agree, whatever their start times, and a process restarted alone
-rejoins its peer's numbering. Started on a boundary, arnika's first interval
-is a whole one rather than the rest of the current one. All of this is read
-from the code, not measured; how the pin behaves on the public demo is to be
-observed after deployment. The rest of this section explains why the wait was
-added at `f4cf9ba`, and records what was observed there.
+**From `0bb8401` on the wait no longer decides where the boundaries fall.**
+arnika numbers each interval by the Unix time divided by the interval (at the
+pin, `cd11bea`: `intervalAt`, `main.go:158-164`, taken at the top of the
+PRIMARY's loop, `main.go:333-337`, and of the BACKUP's watchdog,
+`main.go:409-413`) and ends it by sleeping to that interval's end
+(`main.go:338` and `main.go:414`), so on either lane its boundaries are the
+wall-clock multiples of `ARNIKA_INTERVAL` whenever it starts. Two processes
+then agree on the interval number whenever their clocks agree, whatever their
+start times, and a process restarted alone rejoins its peer's numbering. At
+`0bb8401` the role election hashed that number; since arnika #60 the role is
+fixed by configuration and nothing is elected. Started on a boundary, the
+PRIMARY's first interval is a whole one rather than the rest of the current
+one. All of this is read from the code, not measured; how the pin behaves on
+the public demo is to be observed after deployment. The rest of this section
+explains why the wait was added at `f4cf9ba`, and records what was observed
+there.
 
 **Why the wait was added, at `f4cf9ba`.** Because of two properties of arnika
 at that pin. Each process counted intervals from its own start
 (`main.go:327-333` at `f4cf9ba`), and the role election was an HMAC of that
 count. And under `QkdAndPqcRequired` a BACKUP whose interval ends with no
 `key_id` from its peer logs `no key_id from the peer` and installs a random
-key (`main.go:409-418` at `f4cf9ba`, `main.go:348-353` at `0bb8401`), where
+key (`main.go:409-418` at `f4cf9ba`, `main.go:414-418` at `cd11bea`), where
 `3a8cc13`, the pin before, kept the superseded key installed and logged
 nothing. Until release 0.2.0 the WireGuard entrypoint started arnika only
 once Rosenpass's first key existed, which happened on both nodes almost at
@@ -336,8 +345,8 @@ that interval did, so each node's boundaries moved later by its own
 processing time, and the offset between the two ends of a pair wandered by
 milliseconds per interval. The offset matters because of when the PRIMARY
 sends its `key_id`: at the next whole second after its own boundary plus its
-KMS fetch (`main.go:302` at `0bb8401`, `main.go:348-351` at `f4cf9ba`), and
-only once it has built its PSK (`main.go:319` at `0bb8401`, `main.go:369` at
+KMS fetch (`main.go:359` at `cd11bea`, `main.go:348-351` at `f4cf9ba`), and
+only once it has built its PSK (`main.go:374-380` at `cd11bea`, `main.go:369` at
 `f4cf9ba`). For each tick, let $`d`$ be the BACKUP's boundary minus the
 PRIMARY's, and $`t_{\mathrm{KMS}}`$ the PRIMARY's KMS fetch time. At
 `f4cf9ba`, for $`d`$ below about a second, the chance that the PRIMARY's
@@ -352,13 +361,16 @@ while it stays BACKUP, the next early `key_id` fills the interval the
 previous one left empty. All of this is an inference from the code, not a
 measurement. At `f4cf9ba` it concerned both lanes: the IPsec lane from its
 start offset on, and the WireGuard lane once drift had moved its offset past
-the fetch time. At `0bb8401` the two ends' boundaries are the multiples of
-the interval on their own clocks, so $`d`$ is the two clocks' offset plus
+the fetch time. From `0bb8401` on the two ends' boundaries are the multiples
+of the interval on their own clocks, so $`d`$ is the two clocks' offset plus
 scheduling delay, whatever the start offset, and does not accumulate. With an
 interval of whole seconds, as the default `30s` is, the boundaries also fall
 on whole seconds, so a PRIMARY whose fetch ends within the second sends about
 a second after its boundary, and its `key_id` is early only where $`d`$
-exceeds about a second; that too is read from the code, not measured.
+exceeds about a second. At `cd11bea` the roles are fixed, so a BACKUP never
+turns PRIMARY, and early `key_id`s leave one of its intervals without a
+`key_id` only where the next interval's is missing or arrives after its
+boundary. That too is read from the code, not measured.
 
 The one local observation of it, at `f4cf9ba`, is an unaligned run of the
 IPsec lane on 2026-09-26, about 6 minutes long, with bob's arnika started
@@ -382,10 +394,11 @@ Two more cases that neither lane's start timing covered at `f4cf9ba`:
   containers that arrive $`s`$ seconds apart do so with a probability of about
   $`s / T`$ for an interval of $`T`$ seconds.
 
-Both were inferences from the code, not measurements. At `0bb8401` neither
-separates the two counts while the two clocks agree: a restarted node and a
-straddled start take their interval number from the clock, as the peer does.
-That is read from the code and not measured; what is left to observe is in
+Both were inferences from the code, not measurements. From `0bb8401` on
+neither separates the two counts while the two clocks agree: a restarted node
+and a straddled start take their interval number from the clock, as the peer
+does. At `cd11bea` the roles do not depend on the count at all. That is read
+from the code and not measured; what is left to observe is in
 [`roadmap.md`](roadmap.md), "Follow-ups from adopting arnika #51". Neither
 lane's start timing is a mitigation of the IPsec lane's PPK ordering race,
 and nothing claimed about that race depends on it
@@ -394,10 +407,12 @@ and nothing claimed about that race depends on it
 **What the measurement records.** A boundary is the line each arnika logs as
 an interval starts: `waiting for a key_id from the peer` on a BACKUP, and
 `requesting a new QKD key` on a PRIMARY, whose interval number comes from the
-`serving this interval` line after its KMS fetch (at `f4cf9ba` and at
-`0bb8401`). At `0bb8401` a PRIMARY whose KMS request fails asks again within
-the same interval and logs `requesting a new QKD key` before each retry
-(`main.go:288-299`), so its boundary is the first such line of the interval.
+`serving this interval` line after its KMS fetch (at `f4cf9ba`, `0bb8401`
+and `cd11bea`). From `0bb8401` on a PRIMARY whose KMS request fails asks again
+within the same interval and logs `requesting a new QKD key` before each retry
+(`main.go:345-356` at the pin, `cd11bea`), so its boundary is the first such
+line of the interval. At `cd11bea` alice and alice-ipsec are PRIMARY, and bob
+and bob-ipsec BACKUP, in every interval.
 For the IPsec pair, `scripts/ppk_race_report.py` reads the two nodes' logs and
 prints, beside the `no key_id from the peer` invalidations: the offset
 between the two ends' boundaries (its size, trend and change from tick to

@@ -13,7 +13,7 @@
 | its endpoint, so every wg1 packet is carried inside wg0             |
 +---------------------------------------------------------------------+
 | Layer 2 — Transport orchestration                                   |
-| arnika (Go; submodules/arnika at 0bb8401, main with #51 merged)     |
+| arnika (Go; submodules/arnika at cd11bea, main with #60 merged)     |
 | - ETSI 014 client (plain HTTP; mTLS not implemented)                |
 | - PQC-HPKE round with its peer over arnika's own UDP socket:        |
 |   HPKE Base mode (RFC 9180), MLKEM1024-P384, HKDF-SHA384            |
@@ -83,34 +83,34 @@ Networks:
 start every wg0 and wg1 peer is created with a random placeholder PSK that
       only its own node knows, so no handshake completes on either
       interface until arnika (wg0) or Rosenpass (wg1) has installed the same
-      key on both ends; the WireGuard entrypoint starts arnika at the next
-      wall-clock multiple of ARNIKA_INTERVAL, which is also where arnika's
-      own intervals begin, since it numbers them by the clock (below the
-      diagram)
+      key on both ends; the WireGuard entrypoint starts the PRIMARY's arnika
+      at the next wall-clock multiple of ARNIKA_INTERVAL, which is also where
+      arnika's own intervals begin, since it numbers them by the clock, and
+      the BACKUP's at once (below the diagram)
 each  the two arnika peers run one PQC-HPKE round on their existing UDP
 round socket, every PQC_ROUND_INTERVAL (arnika's default is the rotation
-      interval, 30 s here): the round's initiator sends a fresh
-      MLKEM1024-P384 public key, the responder encapsulates and both export
-      32 bytes; confirmation tags go both ways, and each side publishes the
-      round's key only once the peer's tag matches
+      interval, 30 s here): the round's initiator, always the PRIMARY, sends
+      a fresh MLKEM1024-P384 public key, the responder encapsulates and both
+      export 32 bytes; confirmation tags go both ways, and each side
+      publishes the round's key only once the peer's tag matches
 T+0   bb84-kme-a runs a key-production round with the configured simulator
       backend (`simulator.backend` in config/qkd_params.yaml; simqn by default)
 T+0.1 reconciliation produces a 256-bit secret key, base64-encoded
 T+0.1 KME-a stores key by UUID and POSTs /internal/sync to KME-b
-T+0.2 the PRIMARY arnika for this interval (re-elected every interval: bit 0
-      of the first byte of HMAC-SHA256(ARNIKA_PSK, interval) XOR ARNIKA_ID,
-      `config.go` IsPrimary) polls
+T+0.2 the PRIMARY arnika (fixed by configuration: the node given
+      SERVER_ADDRESS, alice; `config.go` IsPrimary) polls
       /api/v1/keys/<peer SAE>/enc_keys?number=1&size=256
-T+0.2 it receives {keys: [{key_ID, key}]}, builds its PSK =
-      HKDF-SHA3-256(qkd || latest published PQC-HPKE key), and sends key_ID
-      to the peer's :9999 over UDP, AES-256-GCM encrypted and HMAC-SHA256
-      signed under keys derived from ARNIKA_PSK (the HMAC key also from the
-      sender's ARNIKA_ID parity), with a timestamp window and a cache of the
-      datagrams already processed against replay
-T+0.3 the BACKUP arnika receives key_ID, calls .../dec_keys?key_ID=...,
-      builds the same PSK, writes it as the wg0 peer's preshared key via
-      netlink, and only then ACKs
-T+0.3 the PRIMARY writes its PSK only after that ACK. In QkdAndPqcRequired a
+T+0.2 it receives {keys: [{key_ID, key}]}, checks that it can build its PSK,
+      and sends key_ID to the BACKUP's :9999 over UDP, AES-256-GCM encrypted
+      and HMAC-SHA256 signed under keys derived from ARNIKA_PSK (the HMAC key
+      also from the sender's role), with a timestamp window and a cache of
+      the datagrams already processed against replay
+T+0.3 the BACKUP arnika (bob, given LISTEN_ADDRESS) receives key_ID, calls
+      .../dec_keys?key_ID=..., builds its PSK = HKDF-SHA3-256(qkd || latest
+      published PQC-HPKE key), writes it as the wg0 peer's preshared key via
+      netlink, and only then ACKs, naming the PQC-HPKE round it used
+T+0.3 the PRIMARY builds its PSK from that round's key and writes it only
+      after that ACK. In QkdAndPqcRequired a
       missing ACK, a missing key_id, a missing PQC key or a KMS answer that
       leaves less than ARNIKA_PEER_TIMEOUT of the interval installs a random
       PSK instead, so a failed rotation invalidates wg0 rather than extending
@@ -128,23 +128,26 @@ apart Rosenpass in alice and bob exchanges keys between the wg0 addresses
 ```
 
 Two properties of the pinned arnika, both from reading its code and neither
-measured here: both peers read "the latest published" PQC-HPKE key when they
-build their PSK -- the PRIMARY before it sends the key_ID, the BACKUP after
-its `dec_keys` request -- so a round that publishes between the two reads
-gives them different PSKs until the next rekey (upstream's `docs/pqc-hpke.md` states
-this read gap as an open design question); and because the BACKUP installs
-before it ACKs and the PRIMARY after, the two nodes no longer install at the
-same moment. What the second means for the IPsec lane is in
+measured here: the two peers derive their PSKs from the same PQC-HPKE round,
+because the BACKUP names the round it used in its ACK
+(`transport/server.go:294-300`) and the PRIMARY derives from that round
+(`main.go:400-404`), where up to `0bb8401` each read "the latest published"
+key and a round published between the two reads gave them different PSKs
+until the next rekey; and because the BACKUP installs before it ACKs and the
+PRIMARY after, the two nodes do not install at the same moment. What the
+second means for the IPsec lane is in
 [`docs/vici-ppk.md`](docs/vici-ppk.md#2026-09-26-arnika-51-head-what-changes-for-the-rotation-race).
 
 Since #51 a BACKUP whose interval ends without a `key_id` fails closed, so
-the two ends have to agree on where the intervals fall and on their numbers,
-which the role election hashes. At the pin arnika numbers each interval by
-the system clock, the Unix time divided by the interval (`intervalAt`,
-`main.go:132-138`, called at the top of its loop, `:277-281`), and sleeps to
-that interval's end (`:348`). Two processes whose clocks agree therefore
-agree on the interval number, and so on the election, whatever their start
-times; that is read from the code, not measured here. At `f4cf9ba`, the pin
+the two ends have to agree on where the intervals fall and on their numbers.
+At the pin arnika numbers each interval by the system clock, the Unix time
+divided by the interval (`intervalAt`, `main.go:158-164`, called at the top of
+the PRIMARY's loop, `main.go:333-337`, and of the BACKUP's watchdog,
+`main.go:409-413`), and sleeps to that interval's end (`main.go:338` and
+`main.go:414`). Two processes whose clocks agree therefore agree on the
+interval number whatever their start times, and since arnika #60 no role is
+elected from it: the PRIMARY and the BACKUP are fixed by configuration. That
+is read from the code, not measured here. At `f4cf9ba`, the pin
 until 2026-11-21, each process instead counted the ticks of its own ticker
 from its own start (`main.go:327-333` there), and the ticker re-based after
 its own processing. When the BACKUP's boundary lagged the PRIMARY's by more
@@ -162,12 +165,15 @@ about 217 ms over 12 intervals (observations, not a measurement). So the
 WireGuard entrypoint holds arnika back to the next wall-clock multiple of the
 interval, which restored the start synchronisation that lane had while arnika
 waited for the first Rosenpass key; at the pin the wait no longer decides
-where the intervals fall. The IPsec entrypoint deliberately does not wait:
-the before/after measurement compares that lane, so its two arms run the same
-entrypoint start behaviour, and the start offset itself is measured in each
-arm. The two nodes of a pair are still recreated together; at `f4cf9ba` a
-node restarted alone came back with a different count from its peer's, and
-the elections stopped being complementary
+where the intervals fall, and only a PRIMARY waits, since a BACKUP that waited
+for the boundary would come up after that boundary's PQC-HPKE round had given
+up. The IPsec entrypoint deliberately does not wait: the before/after
+measurement compares that lane, so its two arms run the same entrypoint start
+behaviour, and the start offset itself is measured in each arm. The two nodes
+of a pair are still recreated together: at `f4cf9ba` a node restarted alone
+came back with a different count from its peer's, and the elections stopped
+being complementary; and since #60 changed the HMAC direction labels and the
+ACK payload, the two must run the same arnika
 ([`docs/BUILD.md`](docs/BUILD.md#73-starting-arnika-on-the-interval-boundary)).
 
 ## 4. The IPsec lane
@@ -177,7 +183,8 @@ second consumer of the same KMEs, not a second output of the WireGuard lane's
 arnika:
 
 - `alice-ipsec` and `bob-ipsec` run **their own** arnika instances
-  (`ARNIKA_ID` 11 and 12, UDP `:9998`) against the same KMEs, and agree their
+  (`alice-ipsec` the PRIMARY, `bob-ipsec` the BACKUP listening on UDP
+  `:9998`) against the same KMEs, and agree their
   own PQC-HPKE keys over that socket. Nothing on this lane reads Rosenpass
   output, and no Rosenpass runs in these containers.
 - Their arnika is built with the VICI key writer
@@ -205,34 +212,39 @@ The mechanism, the rotation sequence and the open issues are in
 
 These are the points we depend on; changing them in upstream arnika would require
 contract updates here. Line numbers are at the pinned submodule commit,
-`0bb8401`, arnika's `main` after PR #51 merged on 2026-11-20 (as `c850db6`)
-and the four pull requests #54 to #57 that harden its key_id exchange after it.
-They differ from the numbers at the previous pin, `f4cf9ba` (#51's head as of
-2026-09-24): #51's later commit `da00e6d` dropped comments, and two others
-changed `main.go`'s behaviour (`a2d1734` adds a `PqcOnly` mode, `000a72d`
-numbers the QKD intervals by the system clock); #54 to #57 rework
-`transport/server.go`, and #57 also adds a branch to `main.go`'s PRIMARY path
-that skips an interval when the KMS answers too late in it.
+`cd11bea`, arnika's `main` after PR #60 merged on 2026-12-01. They differ from
+the numbers at the previous pin, `0bb8401` (`main` after PR #51, merged on
+2026-11-20 as `c850db6`, and the four pull requests #54 to #57 that harden its
+key_id exchange): #60 replaces `main.go`'s per-interval election with fixed
+roles, splitting its loop into `runPrimary`, `rotateAsPrimary`, `runBackup`
+and `runBackupWatchdog`, and reworks `config/config.go`, `auth/auth.go`,
+`transport/server.go`, `repositories/kms/kms.go` and
+`repositories/pqchpke/pqchpke.go`. At `f4cf9ba` (#51's head as of
+2026-09-24), the pin before `0bb8401`, the numbers differed again: #51's later
+commit `da00e6d` dropped comments, `a2d1734` added a `PqcOnly` mode,
+`000a72d` numbered the QKD intervals by the system clock, and #57 added a
+branch to the PRIMARY's path that skips an interval when the KMS answers too
+late in it.
 
 | Symbol | File:Lines | Why we depend |
 |---|---|---|
-| `setPSK()`, `buildPSK()`, `writePSK()` | `submodules/arnika/main.go:42-45`, `:48-107`, `:109-121` | Drive the rotation; `writePSK` logs `msg="PSK configured on WireGuard interface"` (`:118`), the line the smoke tests grep |
-| `kms.Repository.GetNewKey()` | `submodules/arnika/repositories/kms/kms.go:93-95` | Defines `enc_keys?number=1&size=256` URL |
-| `kms.Repository.GetKeyByID()` | `submodules/arnika/repositories/kms/kms.go:97-103` | Defines `dec_keys?key_ID=...` URL (`:101`) |
-| `type kmsKey struct` | `submodules/arnika/repositories/kms/kms.go:43-46` | JSON field names `key_ID` + `key` — exactly what our Python KME emits |
-| `DeriveKey()` | `submodules/arnika/kdf/kdf.go:14-33` | HKDF-SHA3-256 contract shown in the `/keyflow` Sankey (the Manim scene in `animations/` is not rendered or shipped); the same derivation as at the earlier pins `f4cf9ba` and `3a8cc13`, whose copies of the file are byte-identical; the pin's copy differs from theirs only in a renamed local variable and dropped comments |
+| `setPSK()`, `buildPSK()`, `writePSK()` | `submodules/arnika/main.go:48-52`, `:74-133`, `:135-147` | Drive the rotation; `writePSK` logs `msg="PSK configured on WireGuard interface"` (`:144`), the line the smoke tests grep |
+| `kms.Repository.GetNewKey()` | `submodules/arnika/repositories/kms/kms.go:99-101` | Defines `enc_keys?number=1&size=256` URL |
+| `kms.Repository.GetKeyByID()` | `submodules/arnika/repositories/kms/kms.go:103-109` | Defines `dec_keys?key_ID=...` URL (`:107`) |
+| `type kmsKey struct` | `submodules/arnika/repositories/kms/kms.go:44-47` | JSON field names `key_ID` + `key` — exactly what our Python KME emits |
+| `DeriveKey()` | `submodules/arnika/kdf/kdf.go:14-33` | HKDF-SHA3-256 contract shown in the `/keyflow` Sankey (the Manim scene in `animations/` is not rendered or shipped); the same derivation as at the earlier pins `0bb8401`, `f4cf9ba` and `3a8cc13`: the file is the same at `0bb8401` as at the pin, the copies at `f4cf9ba` and `3a8cc13` are byte-identical, and the pin's differs from theirs only in a renamed local variable and dropped comments |
 | `pqcSuite()` | `submodules/arnika/repositories/pqchpke/pqchpke.go:152-154` | The PQC half: MLKEM1024-P384, HKDF-SHA384, export-only |
 | `keyWriterRepository` | `submodules/arnika/services/keywriter.go:12-14` | The one-method port (`SetPSK(psk []byte) error`) the VICI adapter implements |
-| `RunKeyIDWorker()` | `submodules/arnika/transport/server.go:365-381` | The BACKUP installs its key before it ACKs; the PRIMARY writes after the ACK (`main.go:319-343`) |
-| `IsPrimary()` | `submodules/arnika/config/config.go:90-100` | Per-interval PRIMARY/BACKUP election, still per interval at the pin (the open upstream PR #60, not merged, proposes a fixed PRIMARY chosen in the configuration instead); why the two `ARNIKA_ID`s must differ in parity (since #51 the parity also picks each direction's HMAC key) |
-| Operational modes | `submodules/arnika/config/config.go:40`, validated at `:249-254` | 5 modes (`PqcOnly` is new since `f4cf9ba`); every node of this deployment runs `QkdAndPqcRequired`, and both peers must use the same one. The WebUI does not select a mode |
+| `RunKeyIDWorker()` | `submodules/arnika/transport/server.go:369-387` | The BACKUP installs its key before it ACKs, and the ACK names the PQC-HPKE round it used (`transport/server.go:294-300`); the PRIMARY sends the key_ID and writes after the ACK, from that round (`main.go:381-404`) |
+| `IsPrimary()` | `submodules/arnika/config/config.go:85-88` | The role, fixed by configuration since PR #60: `SERVER_ADDRESS` makes the PRIMARY, `LISTEN_ADDRESS` the BACKUP, and `Parse` refuses both or neither (`:172-176`); why each pair's compose services set exactly one each (`tests/test_arnika_peers_have_fixed_roles.py`). The role also picks each direction's HMAC key (`auth/auth.go`, `DirectionFor`); up to `0bb8401` the role was elected per interval and the ARNIKA_ID parity picked that key |
+| Operational modes | `submodules/arnika/config/config.go:36`, validated at `:237-242` | 5 modes (`PqcOnly` is new since `f4cf9ba`); every node of this deployment runs `QkdAndPqcRequired`, and both peers must use the same one. The WebUI does not select a mode |
 
 ## 6. Why this matches the paper
 
 | Paper claim | Implementation correspondence |
 |---|---|
 | WireGuard PSK rotated periodically per hop | `ARNIKA_INTERVAL` (default 30s in PoC, 120s in paper) |
-| ETSI GS QKD 014 between KME and Arnika | `services/bb84-kme/app/etsi014.py` mounts `/api/v1/keys/{SAE}/...`, which is the `KMS_URL` base arnika is configured with; arnika appends `/enc_keys?number=1&size=256` (`repositories/kms/kms.go:94`) or `/dec_keys?key_ID=...` (`kms.go:101`) and issues the request at `kms.go:113` (`r.conn.Get(r.baseURL + path)`) |
+| ETSI GS QKD 014 between KME and Arnika | `services/bb84-kme/app/etsi014.py` mounts `/api/v1/keys/{SAE}/...`, which is the `KMS_URL` base arnika is configured with; arnika appends `/enc_keys?number=1&size=256` (`repositories/kms/kms.go:100`) or `/dec_keys?key_ID=...` (`kms.go:107`), builds a GET for `r.baseURL+path` at `kms.go:126` and issues it at `kms.go:129` (`r.conn.Do(req)`) |
 | PQC E2E via Rosenpass, carried over the QKD-secured hop tunnel (4.2) | Rosenpass in alice and bob exchanges between the two `wg0` addresses, the lower address initiating and the other answering, and writes the preshared key of `wg1`, the end-to-end data tunnel whose packets travel inside `wg0`. It does not feed arnika: arnika's PQC half is its own PQC-HPKE round, fused with the QKD key via HKDF (`kdf/kdf.go`) into `wg0`'s key, which the paper's hop key does not include |
 | Layered composability (compromise of one layer ≠ catastrophe) | Three Docker networks isolate planes; data in `wg1` is encrypted under `wg1`'s session keys, which mix in Rosenpass's key, and then again under `wg0`'s, which mix in arnika's; mode `QkdAndPqcRequired` makes `wg0` require both the QKD and the PQC-HPKE key |
 | Setup time scales with slowest QKD hop, not cumulative | **Not measured.** `benchmarks/handshake_timer.py` samples ONE container's handshake age over time (`--container`, `--duration`; output `epoch,handshake_age_s`). It varies no chain length and has no hop dimension, so nothing in it could distinguish scaling-with-slowest-hop from scaling-cumulatively. No handshake-age series has been captured, so `tools/compare_to_paper.py` reports this project's side as `"ours": {"n": 0}` with a note saying why. |
@@ -257,7 +269,7 @@ pqc-qkd-HybridNetwork/
 ├── .github/workflows/ci.yml           # CI
 ├── references/                        # Reference papers (only where the licence permits)
 ├── submodules/                        # Git submodules, pinned and unmodified
-│   ├── arnika/                        # Go; built into the node images (main with PR #51 merged, 0bb8401)
+│   ├── arnika/                        # Go; built into the node images (main with PR #60 merged, cd11bea)
 │   ├── rosenpass/                     # PQC handshake daemon keying wg1, built into the node image
 │   ├── strongswan/                    # IKEv2 daemon, built into the IPsec image
 │   ├── wgephemeralpeer/               # Mullvad ephemeral-peer reference (not built)

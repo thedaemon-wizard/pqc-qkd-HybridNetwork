@@ -366,11 +366,14 @@ function ArchPanel() {
       </p>
       <p style={{ fontSize: 11, color: "#6b7796", margin: "6px 0 0", lineHeight: 1.5 }}>
         Note: PQC-HPKE comes from arnika pull request #51, merged on 2026-11-20 as the
-        commit <code>c850db6</code>. The arnika pin is <code>0bb8401</code>, arnika&apos;s
-        main after that merge and four pull requests (#54 to #57) that harden its key_id
-        exchange. Since the previous pin, <code>f4cf9ba</code> of 2026-09-24, arnika also
-        has a PqcOnly mode and numbers its QKD intervals by the system clock. The
-        before/after measurement of the previous pin was reported on 2026-10-12.
+        commit <code>c850db6</code>. The arnika pin is <code>cd11bea</code>, arnika&apos;s
+        main after pull request #60, merged on 2026-12-01, which fixes the two roles by
+        configuration: the node given its peer&apos;s address is the PRIMARY and sends every
+        exchange, the other only answers. The pin before it, <code>0bb8401</code>, was #51&apos;s
+        merge and four pull requests (#54 to #57) that harden its key_id exchange. Since
+        the pin before that, <code>f4cf9ba</code> of 2026-09-24, arnika also has a PqcOnly
+        mode and numbers its QKD intervals by the system clock. The before/after
+        measurement, at <code>f4cf9ba</code>, was reported on 2026-10-12.
       </p>
     </div>
   );

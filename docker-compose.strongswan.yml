@@ -10,8 +10,9 @@
 # HPKE with the peer (KEM MLKEM1024-P384, codepoint 0x0051 from
 # draft-ietf-hpke-pq, not yet an RFC), on the same authenticated UDP channel
 # as the key_ID, so these nodes mount no key file and depend on no WireGuard
-# node. The arnika pin, 0bb8401, is arnika's main after upstream PR #51 was
-# merged on 2026-11-20; see .gitmodules.
+# node. The arnika pin, cd11bea, is arnika's main after upstream PR #60, which
+# fixes each node's role by its configuration, was merged on 2026-12-01; see
+# .gitmodules.
 #
 # Apply with:
 #   docker compose -f docker-compose.yml -f docker-compose.strongswan.yml \
@@ -74,16 +75,21 @@ x-ipsec-crypto: &ipsec-crypto
   # unchanged -- but it does not obviously fail to apply either.
   #
   # D6.1's master/backup rule (the peer that receives a key_id first becomes
-  # the backup) is NOT what the pinned arnika runs. The pin re-elects the role
-  # every interval from HMAC-SHA256(ARNIKA_PSK, interval number) XOR ARNIKA_ID
-  # (IsPrimary in submodules/arnika/config/config.go), so at 30s the role is
-  # re-elected four times as often as at 120s. What survived the change is the
-  # exchange itself: the PRIMARY fetches enc_keys and sends the key_id, and the
-  # BACKUP resolves it through dec_keys. At the previous pin (3a8cc13) that
-  # exchange was where the mismatch had been localised. At this pin the PRIMARY
-  # writes its key only after the BACKUP acknowledges the key_id; reading the
-  # code suggests that moves the exposed intervals from alice-PRIMARY to
-  # alice-BACKUP rather than removing them. That is not measured yet.
+  # the backup) is NOT what the pinned arnika runs. Up to 0bb8401 arnika
+  # re-elected the role every interval from HMAC-SHA256(ARNIKA_PSK, interval
+  # number) XOR ARNIKA_ID, so at 30s the role was re-elected four times as
+  # often as at 120s. Since arnika #60 the role is fixed by configuration
+  # (IsPrimary in submodules/arnika/config/config.go): alice-ipsec, given
+  # SERVER_ADDRESS below, is the PRIMARY of every interval and bob-ipsec the
+  # BACKUP. What survived both changes is the exchange itself: the PRIMARY
+  # fetches enc_keys and sends the key_id, and the BACKUP resolves it through
+  # dec_keys. At 3a8cc13 that exchange was where the mismatch had been
+  # localised. From f4cf9ba on the PRIMARY writes its key only after the
+  # BACKUP acknowledges the key_id, which the 168 h measurement at f4cf9ba
+  # found moved the race from alice-PRIMARY to alice-BACKUP intervals
+  # (docs/measurements/2026-10-ppk-before-after/). With alice-ipsec the PRIMARY
+  # of every interval, bob-ipsec loads each key before alice-ipsec does; that
+  # is read from the code and not measured yet.
   #
   # Moving this lane to a CNSA 2.0 profile is not a change of one variable
   # either. NSA's IKEv2 profile keeps CNSA 1.0 key establishment (ECDH P-384)
@@ -125,15 +131,14 @@ services:
       # enc_keys names the slave SAE, dec_keys the master. From Alice both are
       # BOB, which is why a single base URL serves both directions.
       KMS_URL: http://bb84-kme-a:8080/api/v1/keys/BOB
-      LISTEN_ADDRESS: 0.0.0.0:9998
+      # arnika #60: SERVER_ADDRESS alone makes alice-ipsec's key writer the PRIMARY.
       SERVER_ADDRESS: bob-ipsec:9998
-      # Must differ from the peer's -- arnika XORs it into the master election.
-      ARNIKA_ID: ${ARNIKA_ID_ALICE_IPSEC:-11}
       VICI_CREDENTIAL_PREFIX: qkd-bob
       # The two peers share one IKE_SA, so exactly one of them initiates it and
       # exactly one reauthenticates it after a key rotation. This single value
-      # decides both. It is unrelated to arnika's PRIMARY/BACKUP election, which
-      # alternates every interval and decides who *generates* the key.
+      # decides both. It is separate from arnika's PRIMARY/BACKUP role, which
+      # decides who *generates* the key and, since arnika #60, is fixed by
+      # SERVER_ADDRESS above; alice-ipsec holds both.
       VICI_IKE_ROLE: initiator
     # Only the KME. The PQC half no longer comes from a Rosenpass key file
     # written by the WireGuard node, so there is no volume to share with it
@@ -181,9 +186,8 @@ services:
       LOCAL_ID: bob@pqcqkd.local
       PEER_ID: alice@pqcqkd.local
       KMS_URL: http://bb84-kme-b:8080/api/v1/keys/ALICE
+      # LISTEN_ADDRESS alone makes bob-ipsec's key writer the BACKUP.
       LISTEN_ADDRESS: 0.0.0.0:9998
-      SERVER_ADDRESS: alice-ipsec:9998
-      ARNIKA_ID: ${ARNIKA_ID_BOB_IPSEC:-12}
       # See alice-ipsec. Must be the opposite role.
       VICI_IKE_ROLE: responder
       VICI_CREDENTIAL_PREFIX: qkd-alice

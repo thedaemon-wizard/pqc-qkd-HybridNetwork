@@ -8,7 +8,7 @@ are kept short; the longer history of a pin is under
 
 | Submodule | License | Project | Phase | Activity (verified 2026-09-25) |
 |---|---|---|---|---|
-| `arnika` | Apache-2.0 | [arnika-project/arnika](https://github.com/arnika-project/arnika) — initial prototype and v1.x developed at CANCOM Converged Services GmbH under EU EUROQCI / QCI-CAT (DIGITAL-2021-QCI-01, No. 101091642, co-funded by Austria's National Foundation for Research, Technology and Development; the project ran from 2023-01-01 to 2026-03-31); maintained at XBC Digital GmbH since Q2 2026 | 0–7, 9 | pinned to `0bb8401` (2026-11-20), a `main` commit: arnika's `main` after PR #51 (`pqc-hpke`) was merged as `c850db6` and the four pull requests #54 to #57, which harden its key_id exchange, were merged after it. Post-v1.x work, not the `v1.x` branch. `c850db6` carries the same code as `e37d043`, #51's last head (2026-11-05); only the README differs. The previous pin was `f4cf9ba`, #51's head as of 2026-09-24, at which the before/after measurement was made. Three fixes reported from this project are in it (#42, #44, #49). Checked 2026-11-21. See [arnika](#arnika). |
+| `arnika` | Apache-2.0 | [arnika-project/arnika](https://github.com/arnika-project/arnika) — initial prototype and v1.x developed at CANCOM Converged Services GmbH under EU EUROQCI / QCI-CAT (DIGITAL-2021-QCI-01, No. 101091642, co-funded by Austria's National Foundation for Research, Technology and Development; the project ran from 2023-01-01 to 2026-03-31); maintained at XBC Digital GmbH since Q2 2026 | 0–7, 9 | pinned to `cd11bea` (2026-12-01), a `main` commit: arnika's `main` after PR #60 was merged, which makes the PRIMARY a fixed role chosen by the configuration (`SERVER_ADDRESS` on the PRIMARY, `LISTEN_ADDRESS` on the BACKUP; `ARNIKA_ID` is no longer read) and changes the HMAC direction labels and the ACK payload, so the two peers of a pair move to it together. Before it, `main` took PR #51 (`pqc-hpke`), merged as `c850db6`, and the four pull requests #54 to #57, which harden its key_id exchange. Post-v1.x work, not the `v1.x` branch. The previous pin was `0bb8401`, `main` after #57, and before it `f4cf9ba`, #51's head as of 2026-09-24, at which the before/after measurement was made. Three fixes reported from this project are in it (#42, #44, #49). Checked 2026-12-05. See [arnika](#arnika). |
 | `liboqs` | MIT (LICENSE text; GitHub auto-detector shows NOASSERTION) | Open Quantum Safe project | 0–7 | pinned to `5a1a854b`, the tag **0.16.0** (2026-07-09), built into the `pqc-validator` and `pqc-tls-demo` images. It is not the liboqs in the Rosenpass exchange (see `oqs-sys` below), and arnika uses none. Inside the affected range of GHSA-wh5q-mpc8-67wf, whose code is not compiled here. See [liboqs](#liboqs). |
 | `oqs-provider` | **MIT** | Open Quantum Safe project | 0–7 | pinned to `7e9d095a`, the tag **0.12.0** (2026-10-08), the latest release. It carries the four memory-safety fixes the previous pin `5fd81fb` lacked; reached only through `make pqc-tls-demo-both`. See [oqs-provider](#oqs-provider). |
 | `rosenpass` | MIT / Apache-2.0 (dual) | Rosenpass project contributors | 0–7 | pinned to `512fe426`, the tag **v0.2.3** (2026-08-03); built from source into the `node-alice` image, where it performs the real post-quantum key exchange that keys the `wg1` data tunnel (since release 0.2.0; it no longer feeds arnika). Its KEM code is liboqs 0.8.0, statically linked through `oqs-sys` 0.8.0, not the liboqs pin. See [rosenpass](#rosenpass). |
@@ -88,7 +88,7 @@ fix that the image actually compiles: `nodes/alice/Dockerfile` asserts both
 `nodes/strongswan/Dockerfile` asserts the sentinel only, because the netlink
 peer lookup #42 fixed is not compiled into the VICI build. A future bump to a
 revision lacking either fix fails the build rather than shipping silently.
-Since the `f4cf9ba` pin, and still at `0bb8401`, the checks read
+Since the `f4cf9ba` pin, and still at `cd11bea`, the checks read
 `repositories/wgnetlink/netlink.go` and `repositories/kms/kms.go`, where #51
 moved them, and the sentinel is
 `ErrUnavailable` in package `kms`: #51 renamed `ErrKMSUnavailable` when it gave
@@ -140,6 +140,29 @@ package. The 168 h after-arm of the before/after measurement, which the move
 to `f4cf9ba` had to wait for, was reported on #51 on 2026-10-12; that
 measurement is of `f4cf9ba`, and how `0bb8401` behaves on the public demo has
 not been measured yet. See [`roadmap.md`](roadmap.md).
+
+**#60 fixes the roles, and the pin is `cd11bea`.** #60 (opened 2026-11-20,
+merged on 2026-12-01 as `cd11bea`) replaces the per-interval election of the
+PRIMARY, an HMAC of the interval number XORed with `ARNIKA_ID`, by a role
+fixed in the configuration: a node given `SERVER_ADDRESS` is the PRIMARY,
+opens no fixed port and starts every key_id exchange and every PQC-HPKE
+round; a node given `LISTEN_ADDRESS` is the BACKUP and only answers; arnika
+refuses both or neither, and ignores `ARNIKA_ID` with a warning. The HMAC
+direction labels are now the two roles, and the ACK carries the PQC-HPKE
+round the BACKUP derived its PSK from, from which the PRIMARY then derives
+its own; so the two peers of a pair are upgraded together. It also caps a
+KMS request with its retries at `INTERVAL`, and rejects a non-positive
+`RATE_WINDOW` or `KMS_HTTP_TIMEOUT`, a `MAX_CLOCK_SKEW` below 1 s, a negative
+`KMS_BACKOFF_MAX_RETRIES` and a partial set of KMS certificates. #59, merged
+before it, bumps the Go modules of arnika's end-to-end test only. Unchanged
+from `0bb8401`: the KDF, the key-writer port, the layout
+`services/arnika-vici/build.sh` relies on, and every message
+`scripts/ppk_race_report.py` reads; every record now carries the node's role
+instead of its `ARNIKA_ID`. This repository gives the PRIMARY role to `alice`,
+`alice-ipsec` and alice's second instance on the charlie leg, and the BACKUP
+role to `bob`, `bob-ipsec` and `charlie`
+(`tests/test_arnika_peers_have_fixed_roles.py`). How `cd11bea` behaves on the
+public demo has not been measured yet.
 
 **NOT post-v1.0.1.** `v1.0.1` (`ef5a5c6`) lives only on the `v1.x` branch and
 the two have **diverged**, so the pin does not contain what GitHub labels the
@@ -545,8 +568,8 @@ canonical one above -- it caught that on the first run of this section.)
   final `master` commit, 8 commits ahead of the last tag `v0.23.0-post1`.
   Nothing newer exists.
 
-- **arnika**, pin `0bb8401`, arnika's `main` after PR #51 and #54 to #57 were
-  merged on 2026-11-20, not a release. The `v1.0.1` tag is a **divergent
+- **arnika**, pin `cd11bea`, arnika's `main` after PR #60 was merged on
+  2026-12-01, not a release. The `v1.0.1` tag is a **divergent
   line**, not a newer release. Its advisory, GHSA-rc6v-5rmx-w5mv, named three
   areas; at the pin, `repositories/kms/kms.go` sets no `InsecureSkipVerify`
   and its comment there names the advisory, the ACK path in

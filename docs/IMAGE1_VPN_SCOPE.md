@@ -28,7 +28,7 @@ in [`roadmap.md`](roadmap.md) on the three "phase" schemes.
 | Image element | On `/e2e` (`e2eSim.ts`, `QuantumSecureE2E.tsx`) | Running counterpart, outside `/e2e` |
 |---|---|---|
 | Site A / Site B boundary | `ArchSvg`, centre divider line | Two containers on one host; see [`LIMITATIONS.md`](LIMITATIONS.md) |
-| **KEY-CONTROL function** "ARNIKA" | Step 2 draws the QKD surrogate; step 3 runs the HKDF | `submodules/arnika` (Go, not modified here; pinned to `0bb8401`, upstream `main` after PR #51 merged on 2026-11-20) in `alice`/`bob` |
+| **KEY-CONTROL function** "ARNIKA" | Step 2 draws the QKD surrogate; step 3 runs the HKDF | `submodules/arnika` (Go, not modified here; pinned to `cd11bea`, upstream `main` after PR #60 merged on 2026-12-01) in `alice`/`bob` |
 | **PQC function** "ROSENPASS" | Step 3: `pqcSecret = randomBytes(32)` in modes B and C; nothing is exchanged | No single component since release 0.2.0. The PQC key arnika mixes in (label B) now comes from arnika itself, a PQC-HPKE round with its peer (HPKE, MLKEM1024-P384). Rosenpass still runs in `alice`/`bob` (Classic McEliece 460896 + Kyber512), but it keys the separate `wg1` data tunnel, which is the reference paper's layering rather than this figure's |
 | **VPN function** "WIREGUARD" | Step 4: ChaCha20-Poly1305 over 64 ping-sized payloads keyed by the derived value | Kernel WireGuard in `alice`/`bob`, or `wireguard-go` when the kernel module is absent: `wg0`, keyed by arnika, and `wg1` inside it, keyed by Rosenpass |
 | **KMS Keystore [ETSI 014]** | A key-pool counter: step 1 adds one key, step 2 draws one in modes A and C | `services/bb84-kme/app/etsi014.py` |
@@ -47,7 +47,7 @@ in [`roadmap.md`](roadmap.md) on the three "phase" schemes.
 comparison of `kms.go` against `etsi014.py` is not well-formed -- the first is
 an HTTP *client*, the second a FastAPI *server*, and no code path compares
 them. What arnika depends on is the field names: its `kmsKey` and
-`kmsResponse` structs (`submodules/arnika/repositories/kms/kms.go:43-50`) read
+`kmsResponse` structs (`submodules/arnika/repositories/kms/kms.go:44-51`) read
 `key_ID`, `key` and `keys`, `etsi014.py` (`KeyDTO`, `KeysResponse`) emits
 exactly those, and the CI job `live-stack` drives the real endpoints with
 `tests/test_etsi014_contract.py`.
@@ -93,10 +93,10 @@ secrets into the WireGuard PSK channel. The closest alternative is
 
 | | `arnika` (this PoC) | `mullvad/wgephemeralpeer` |
 |---|---|---|
-| Origin | Originally CANCOM Converged Services GmbH (v1.x under EU EUROQCI / QCI-CAT); maintained at XBC Digital GmbH since Q2 2026. The pin is a `main` commit, after PR #51 merged on 2026-11-20; `main` has diverged from `v1.x` | Mullvad VPN |
+| Origin | Originally CANCOM Converged Services GmbH (v1.x under EU EUROQCI / QCI-CAT); maintained at XBC Digital GmbH since Q2 2026. The pin is a `main` commit, after PR #60 merged on 2026-12-01; `main` has diverged from `v1.x` | Mullvad VPN |
 | Language | Go | Go |
 | License | Apache-2.0 | GPL-3.0 |
-| Pinned revision | `0bb8401` (2026-11-20) | `0080bf8` (2026-05-08) |
+| Pinned revision | `cd11bea` (2026-12-01) | `0080bf8` (2026-05-08) |
 | Key sources | QKD (ETSI 014) ‖ PQC (its own HPKE round with the peer, MLKEM1024-P384) | PQC handshake: Classic McEliece 460896 Round3 + ML-KEM-1024 (default `-kem cme-mlkem`; the Kyber1024 variants are listed as obsolete) |
 | KDF | HKDF-SHA3-256 (`submodules/arnika/kdf/kdf.go:14-33`) | embedded in `mullvad-upgrade-tunnel` |
 | WireGuard hook | `wgctrl` netlink, write `preshared-key` | `PostUp = mullvad-upgrade-tunnel -wg-interface %i` |

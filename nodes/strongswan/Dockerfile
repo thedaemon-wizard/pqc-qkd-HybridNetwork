@@ -84,7 +84,7 @@ FROM golang:1.26-bookworm AS arnika-build
 COPY submodules/arnika /src/arnika
 COPY services/arnika-vici /src/arnika-vici
 
-# The pin is 0bb8401, arnika's main after PR #51 merged on 2026-11-20;
+# The pin is cd11bea, arnika's main after PR #60 merged on 2026-12-01;
 # .gitmodules says what it contains and how to re-pin.
 #
 # Two assertions on the pinned tree, both run BEFORE build.sh, because build.sh
