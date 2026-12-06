@@ -14,7 +14,7 @@
 import {
   decode, equalBytes, expect, readBitStringBytes, readBoolean, readInteger, readOid, readTime, TAG, type DerNode,
 } from "./der";
-import { checkTraditionalKey, COMPOSITE_BY_OID, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
+import { checkTraditionalKey, COMPOSITE_BY_OID, smallEcdsaScalar, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
 import { ML_DSA, readMlDsaAlgorithm, verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { checkEncapsulationKey, ML_KEM, readMlKemAlgorithm, type MlKemSet } from "./mlkemKeys";
 import { OID } from "./oids";
@@ -425,14 +425,29 @@ function compositeSubject(cert: Certificate, alg: CompositeAlg): CertCheck[] {
           : `${cert.publicKey.length} bytes cannot hold a ${alg.mldsa.name} key and a traditional one` },
     { name: COMPOSITE_KEY_CHECK.encoding, ok: !!trad?.encoding.ok, detail: trad ? trad.encoding.detail : "there is no traditional part" },
     { name: COMPOSITE_KEY_CHECK.key, ok: !!trad?.key.ok, detail: trad ? trad.key.detail : "there is no traditional part" },
+    ...(alg.trad.kind === "ecdsa" && trad?.key.ok ? [smallScalarCheck(alg.trad.curve, cert.publicKey.subarray(alg.mldsa.pkBytes))] : []),
     usageCheck(cert, "key usage allowed for a composite ML-DSA key", "RFC 10073 section 5.2"),
   ];
+}
+
+/**
+ * The check of an ECDSA part's private scalar, made only once the part is a point on its curve: the CA/B Forum's draft
+ * cabforum/servercert#683 (an open pull request, not adopted) would have CAs refuse, from 2027-03-15, any ECDSA key
+ * whose private scalar is below 256, Subscriber and CA keys alike. Here it is a check of every composite key with an
+ * ECDSA part, in requests and in certificates, labelled as a draft's.
+ */
+function smallScalarCheck(curve: Parameters<typeof smallEcdsaScalar>[0], point: Uint8Array): CertCheck {
+  const k = smallEcdsaScalar(curve, point);
+  return { name: COMPOSITE_KEY_CHECK.smallScalar, ok: k === null,
+    detail: k === null ? `not k·G for any k from 1 to 255 on ${curve} (cabforum/servercert#683, a draft: CAs MUST check it from 2027-03-15 if it is adopted)`
+      : `it is ${k}·G on ${curve}: its private scalar is ${k}, which cabforum/servercert#683 (a draft) would have a CA refuse from 2027-03-15` };
 }
 
 /** The checks of a composite key's traditional part (RFC 10073 sections 4 and 6). */
 export const COMPOSITE_KEY_CHECK = {
   encoding: "its traditional part is encoded as RFC 10073 section 4 asks",
   key: "its traditional part is a key of the algorithm the composite names",
+  smallScalar: "its ECDSA part's private scalar is not below 256 (a CA/B Forum draft)",
 } as const;
 
 /**

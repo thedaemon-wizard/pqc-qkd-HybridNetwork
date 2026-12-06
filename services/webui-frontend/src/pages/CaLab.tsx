@@ -21,7 +21,7 @@ import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
-import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, subjectKeyId, type SetName } from "../lib/pki/build";
+import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, pairsWithP256, subjectKeyId, type SetName } from "../lib/pki/build";
 import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
 import { checkRevocation, CRL_CHECK, describeCrl, KEY_COMPROMISE, readCrl, SUPERSEDED, type CertList } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
@@ -356,6 +356,13 @@ export default function CaLab() {
           {TIERS.map((_, i) => select(i))}
           <Button onClick={() => void remake(algs)}>Make a new hierarchy</Button>
         </div>
+        {algs.slice(0, 3).some(pairsWithP256) && (
+          <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
+            A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
+            Chrome intends to stop trusting CA keys using ECDSA P-256 as of 15 March 2027 (Google, 3 December 2026); its root
+            program takes no composite keys, so this is a note, not a check. The default hierarchy&apos;s CAs use P-384.
+          </p>
+        )}
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
             + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
