@@ -8,6 +8,8 @@
  *   certificate, <name>-bare.p7s without signed attributes, and <name>-content.p7s, <name>-mldsa.p7s and
  *   <name>-traditional.p7s, the first with one bit changed in the content, the ML-DSA half or the traditional half;
  * - rfc10082-appendix-b.p7s, RFC 10082's own example, which verifies with id-MLDSA65-ECDSA-P256-SHA512.pem;
+ * - ski.p7s, signed by the end entity of a /pki chain made now (id-MLDSA65-ECDSA-P256-SHA512 under ML-DSA-65) and
+ *   naming it by its subjectKeyIdentifier, SignedData and SignerInfo version 3, with that end entity's ski-leaf.pem;
  * - cases.tsv: each SignedData, the certificate to check it with, and whether it verifies.
  * Without PKI_EXPORT_DIR the file is skipped.
  */
@@ -17,7 +19,8 @@ import { describe, expect, it } from "vitest";
 import {
   compositeSignedData, signerOf, verifyCompositeSignedData, withContentChanged, withSignatureHalfChanged,
 } from "./cmsSigned";
-import { COMPOSITES, readCompositePrivateKey } from "./composite";
+import { makeChain } from "./build";
+import { COMPOSITES, COMPOSITE_BY_NAME, readCompositePrivateKey } from "./composite";
 import { fromBase64, toPem } from "./der";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { SIGNED_DATA, SIGNER_TCID } from "./vectors/rfc10082AppendixB";
@@ -60,7 +63,14 @@ describe.skipIf(!OUT)("/pki's CMS SignedData with Composite ML-DSA, written out"
     expect(verifyCompositeSignedData(appendixB, readCertificate(fromBase64(APPENDIX_E.tests.find((x) => x.tcId === SIGNER_TCID)!.x5c))).ok).toBe(true);
     write("rfc10082-appendix-b.p7s", appendixB);
     cases.push(`rfc10082-appendix-b.p7s\t${SIGNER_TCID}.pem\tverifies`);
+    const chain = await makeChain("ML-DSA-65", "id-MLDSA65-ECDSA-P256-SHA512");
+    const ski = await compositeSignedData({ alg: COMPOSITE_BY_NAME["id-MLDSA65-ECDSA-P256-SHA512"], sign: chain.leaf.sign }, chain.leaf.cert, CONTENT,
+      { signedAttributes: { signingTime: new Date() }, sid: "subjectKeyIdentifier" });
+    expect(verifyCompositeSignedData(ski, chain.leaf.cert).ok).toBe(true);
+    write("ski.p7s", ski);
+    write("ski-leaf.pem", toPem("CERTIFICATE", chain.leaf.der));
+    cases.push("ski.p7s\tski-leaf.pem\tverifies");
     write("cases.tsv", `${cases.join("\n")}\n`);
-    expect(cases).toHaveLength(COMPOSITES.length * 5 + 1);
+    expect(cases).toHaveLength(COMPOSITES.length * 5 + 2);
   }, 120_000);
 });
