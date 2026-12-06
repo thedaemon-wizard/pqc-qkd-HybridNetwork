@@ -133,6 +133,39 @@
   ]
  },
  {
+  "id": "pki-bouncy-castle-cms-composite",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/pki",
+  "topic": "CMS SignedData with Composite ML-DSA (RFC 10082), CMSAlgorithmProtection (RFC 6211)",
+  "direction": "both",
+  "what_is_checked": "Bouncy Castle verifies /pki's SignedData for each of the 18 composites, with and without signed attributes, RFC 10082's own example and one naming its signer by subjectKeyIdentifier, and refuses one bit changed in the content or either half of the signature and an algorithm substituted in CMSAlgorithmProtection (93 cases agree); it signs with each composite's RFC 10073 Appendix E key, and each of its 18 SignedData, in DER, passes every check of /pki's.",
+  "checklist_rows": [
+   "4.4f.22"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 and /pki's CMS SignedData with Composite ML-DSA, both ways"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The Bouncy Castle CMS checker refuses two mislabelled SignedData"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Bouncy Castle's CMSSignedData.getEncoded() writes BER with indefinite lengths, which the CMS allows outside the signed attributes and /pki, reading DER only, refuses; the comparison uses Bouncy Castle's DER encoding, and a test pins the refusal.",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
   "version": "11.0.0 (SDK 11.0.100) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112, with System.Security.Cryptography.Pkcs 11.0.0; the container's OpenSSL 3.5.5",
