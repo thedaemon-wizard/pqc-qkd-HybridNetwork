@@ -3103,6 +3103,18 @@ jobs:
           echo "::error::no IKE_SA established within 300s of a restart"
           exit 1
 
+      # A PPK-less pair shaped after ANSSI-PA-120 where strongSwan 6.1.0 can be, in this lane's image (tools/ipsec-pa120,
+      # VERIFICATION_CHECKLIST row 2.18): ECDSA P-256 certificates from a CA the run makes and throws away, groups 19
+      # and 28 with ML-KEM-768 and -1024, fragmentation on; the initiator rekeys its IKE SA every 50 s and its Child SA
+      # every 20 s, the responder only after an hour, so that the two do not rekey at once. Every rekey must carry the
+      # hybrid exchange (an IKE_FOLLOWUP_KE) with no collision; group 28 with ML-KEM-1024 alone must be accepted; and a
+      # responder without ML-KEM must leave the initiator with NO_PROPOSAL_CHOSEN, the run that shows the checks can
+      # fail. A comparison beside the lane, not a claim of conformance; nothing of it is deployed.
+      - name: A PPK-less pair shaped after ANSSI-PA-120, beside the lane
+        run: |
+          python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --out "$RUNNER_TEMP/pa120" | tee "$RUNNER_TEMP/pa120.txt"
+          grep -qx "PA-120-shaped pair: 3 of 3 runs as they should" "$RUNNER_TEMP/pa120.txt"
+
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -3111,4 +3123,7 @@ jobs:
             docker logs --tail 200 "$node" 2>&1 || true
             docker exec "$node" swanctl --list-sas 2>&1 || true
             docker exec "$node" ip xfrm policy 2>&1 || true
+          done
+          for f in "$RUNNER_TEMP"/pa120/*.log; do
+            [ -f "$f" ] && { echo "===== $(basename "$f") ====="; tail -n 80 "$f"; }
           done
