@@ -1,0 +1,2355 @@
+[
+ {
+  "id": "pki-mldsa-native",
+  "implementation": "mldsa-native",
+  "version": "v2.1.0 (commit c9999d77599a9f0f0281ad745ad59a83f177b22c)",
+  "version_source": "submodules/mldsa-native gitlink c9999d77, where the tag v2.1.0 points; ci.yml job enterprise-pki comment \"mldsa-native v2.1.0\"; docs/THIRD_PARTY_NOTICES.md row `mldsa-native`",
+  "licence": "Apache-2.0 OR ISC OR MIT (the library)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `mldsa-native`",
+  "lab": "/pki",
+  "topic": "ML-DSA keys and signatures (FIPS 204)",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87 and 20 seeds, mldsa-native and the pages' ML-DSA (verifyMlDsa, which every lab's check calls) make the same keys and signatures, pure and over an external mu, verify each other's, and both refuse a changed signature, another context and a key whose tr is not H(pk).",
+  "checklist_rows": [
+   "4.4f.17"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out mldsa-native"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "mldsa-native and the pages agree on ML-DSA"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Built by tools/mldsa-native/build.sh with its randomized API compiled out, so no random number generator is linked."
+  ]
+ },
+ {
+  "id": "pki-openssl-3.5-chains",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the checklist's local runs used 3.5.8 (rows 4.4g.5, 4.4h.4, 4.4h.7 and the fixtures openssl-3.5.8-*.pem) and 3.5.9, Debian 13 (row 4.4h.14)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/pki",
+  "topic": "ML-DSA certificate chains (RFC 9881)",
+  "direction": "both",
+  "what_is_checked": "The TLS demo image's OpenSSL verifies the nine ML-DSA chains /pki makes, and /pki's checks pass the ML-DSA-65 root and ML-DSA-44 server chain that OpenSSL made, and a chain OpenSSL 3.5.8 made on 2026-11-29 that the repository keeps as a fixture.",
+  "checklist_rows": [
+   "4.4g.5"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL verifies the chains /pki makes"
+   },
+   {
+    "job": "tls-demo",
+    "step": "/pki's checks pass the chain the image's OpenSSL made"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "OpenSSL writes SHA-1 key identifiers (RFC 5280's method) where the page writes SHA-256 ones (RFC 7093's); /pki compares a certificate's authority key identifier with the root's own subject key identifier when it is checked with the root's key, so both pass.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The same job's check-handshake (OpenSSL client and server, X25519MLKEM768 with this ML-DSA chain) runs no code of the page."
+  ]
+ },
+ {
+  "id": "pki-webcrypto-chrome-mldsa",
+  "implementation": "WebCrypto in Chrome",
+  "version": "not pinned: the GitHub runner image's Google Chrome (ubuntu-24.04); the checklist records Chrome 157.0.8103.78, headless, on 2026-12-03, and says the algorithms are in Chrome from version 155",
+  "version_source": "ci.yml job frontend, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
+  "licence": null,
+  "licence_source": "not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/pki",
+  "topic": "ML-DSA through the Web Cryptography API (WICG \"Modern Algorithms in the Web Cryptography API\")",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87 the browser's key pair and @noble/post-quantum's key from the browser's exported seed have the same public key, each side's signature verifies on the other (under a context with it and not without it), and a changed message fails in both: 15 of 15 checks.",
+  "checklist_rows": [
+   "4.4f.16"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Every tab survives its controls, stops what it started and exports"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Chrome's Web Cryptography API has BoringSSL inside (row 4.4f.16).",
+   "The unit test browserCrypto.test.ts runs against a stand-in built on @noble/post-quantum, since Node 22 has neither algorithm; the comparison with the browser itself is the smoke script's crypto phase, which fails unless the browser's result is a pass."
+  ]
+ },
+ {
+  "id": "pki-wycheproof",
+  "implementation": "Wycheproof",
+  "version": "commit c0cfeee0654850a5f407628a00381e6e685227cd (head of main on 2026-11-29; Wycheproof publishes no release tags)",
+  "version_source": "submodules/wycheproof gitlink c0cfeee0; ci.yml job frontend, step \"Check out Wycheproof, whose vectors the key-share tests run\"; docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "lab": "/pki",
+  "topic": "ML-DSA verification and signing vectors; the traditional halves of RFC 10073's composites",
+  "direction": "we read theirs",
+  "what_is_checked": "Every case of Wycheproof's ML-DSA-44, -65 and -87 verify files and every external-signing case of their sign_seed and sign_noseed files, and every case of the 13 files for the composites' traditional algorithms (Ed25519, Ed448, ECDSA on five curves, RSASSA-PSS and RSASSA-PKCS1-v1_5), runs through the functions /pki and /ca check with and gets Wycheproof's verdict.",
+  "checklist_rows": [
+   "4.4f.13",
+   "4.4f.14",
+   "4.4f.15"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Check out Wycheproof, whose vectors the key-share tests run"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The first run found one difference, fixed in the lab: noble's Ed25519 verification follows ZIP 215 by default and accepted Wycheproof's tcId 151, which RFC 8032 section 5.1.3 refuses; verifyTraditional now passes zip215: false (row 4.4f.15).",
+   "The cases Wycheproof flags Internal sign mu with Sign_internal are counted and left out: the lab only calls the external ML-DSA.Verify (row 4.4f.14)."
+  ]
+ },
+ {
+  "id": "ca-dotnet-cms",
+  "implementation": ".NET",
+  "version": "11.0.0 (SDK 11.0.100) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112, with System.Security.Cryptography.Pkcs 11.0.0; the container's OpenSSL 3.5.5",
+  "version_source": "ci.yml job enterprise-pki (mcr.microsoft.com/dotnet/sdk@sha256:df45bb83…); tools/dotnet-cms/packages.lock.json, restored in locked mode; docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
+  "licence": "MIT (dotnet/runtime; System.Security.Cryptography.Pkcs 11.0.0)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
+  "lab": "/ca",
+  "topic": "CMS EnvelopedData with KEMRecipientInfo and ML-KEM (RFC 9629, RFC 9936); RFC 10073's composite samples",
+  "direction": "both",
+  "what_is_checked": ".NET's EnvelopedCms opens /ca's ML-KEM envelopes as OpenSSL 4.1.1 does (13 open to the certificate /ca recovered, 2 broken outside the envelope open, 2 broken inside are refused), MLDsa and CompositeMLDsa verify 16 of RFC 10073 Appendix E's 21 samples, and /ca's opener reads what .NET seals to /ca's three ML-KEM certificates.",
+  "checklist_rows": [
+   "4.4h.51",
+   "4.4h.52"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": ".NET 11 opens /ca's envelopes, verifies RFC 10073's samples and seals three for the page"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The .NET checker refuses two mislabelled envelopes and a changed signature byte"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The page reads what .NET 11 seals to /ca's ML-KEM certificates"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": ".NET seals with HKDF-SHA384 and AES-256 key wrap for every ML-KEM set, fixed in its code, where RFC 9936 section 2.1 makes HKDF-SHA256 mandatory to implement (and AES-128 key wrap for ML-KEM-512); /ca reads HKDF-SHA384 and -SHA512 too, so it opens what .NET seals. The review of dotnet/runtime#133046 gives the CNSA 2.0 S/MIME profile as the reason.",
+    "upstream": "dotnet/runtime#133046"
+   },
+   {
+    "summary": "Its KEMRecipientInfo code lists no AES key wrap with padding (RFC 5649): the two /ca envelopes that use it are named, not failed, and its error then reads \"Unknown algorithm '{0}'.\" with the placeholder unfilled.",
+    "upstream": "dotnet/runtime#138680"
+   },
+   {
+    "summary": "EnvelopedCms does not read AuthEnvelopedData, so RFC 9936 Appendix C's example is not read.",
+    "upstream": null
+   },
+   {
+    "summary": "CompositeMLDsa is experimental in .NET 11 (SYSLIB5006) and on Linux has no composite with Ed25519, Ed448 or a brainpool curve: 5 of RFC 10073's 18 composites are named as not supported.",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-boringssl-mtc-test-data",
+  "implementation": "BoringSSL",
+  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (crypto/x509/test/mtc, 56 files)",
+  "version_source": "services/webui-frontend/src/lib/pki/mtcFromBoringssl.test.ts BORINGSSL_COMMIT; each file checked against tools/boringssl-mtc/files.sha256; docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates: BoringSSL's own test data (made with the PLANTS demo)",
+  "direction": "we read theirs",
+  "what_is_checked": "Each of the 23 certificates and 14 CA certificates of BoringSSL's MTC test data is read as /ca's relying party is configured from a CA certificate and verified by draft section 7.2, getting the verdict BoringSSL's own tests give but for two named, and the two large-tree proof files evaluate.",
+  "checklist_rows": [
+   "4.4h.68"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "BoringSSL's Merkle Tree certificate test data through /ca's relying party"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A CA certificate without the key usage extension: BoringSSL takes it (it checks a trust anchor's keyUsage only if present), and /ca refuses it, as section 5.5 says the extension MUST be present.",
+    "upstream": null
+   },
+   {
+    "summary": "An ECDSA-with-SHA1 CA cosigner: BoringSSL's X509_verify_cert takes it while X509_V_FLAG_ALLOW_SHA1 is on, its default, and /ca refuses it, its cosigners being ML-DSA only.",
+    "upstream": null
+   },
+   {
+    "summary": "/ca's CA certificate encoder gives the demo's version, serial, signature, issuer, validity, subject, key, Merkle Tree CA extension and basic constraints byte for byte, and differs where section 5.5 leaves a choice: the order of the extensions, a subject key identifier and, in the widest-validity file, cRLSign.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The first run found three gaps in /ca, now fixed and held by their own tests: step 1 did not compare signatureAlgorithm with the TBSCertificate's signature; the CA certificate reader took a minSerial below 2^48 and a certificate without basic constraints, with cA FALSE or without keyCertSign; the DER time reader read GeneralizedTime years 0000 to 0099 as 1900 to 1999."
+  ]
+ },
+ {
+  "id": "ca-boringssl-x509-verify-cert",
+  "implementation": "BoringSSL",
+  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (its crypto target)",
+  "version_source": "the BORINGSSL_COMMIT constant of src/lib/pki/mtcFromBoringssl.test.ts, which ci.yml job enterprise-pki reads in step \"The BoringSSL commit, for the verifier's cache key\"; tools/boringssl-mtc/build.sh checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, BoringSSL paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, BoringSSL's crypto library paragraph",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates: BoringSSL's X509_verify_cert",
+  "direction": "they read ours",
+  "what_is_checked": "BoringSSL's X509_verify_cert, trusting /ca's MTC CA certificate for server authentication at the time the export was written, gives /ca's Merkle Tree certificates /ca's verdicts (13 verified, 14 refused, each reason fitting the step where /ca stops), refusing the two Bouncy Castle 1.87 accepts.",
+  "checklist_rows": [
+   "4.4h.69"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The Merkle Tree certificates of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Build BoringSSL's crypto library and the verifier"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "BoringSSL's X509_verify_cert agrees with /ca's Merkle Tree certificates"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The BoringSSL checker refuses two mislabelled certificates"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its X509 API has no way to be given trusted subtrees, so it refuses the 7 landmark-relative certificates /ca accepts by a trusted landmark subtree; the difference is named per certificate, and one it verified would be a disagreement.",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-boulder-mtc",
+  "implementation": "Boulder",
+  "version": "v0.20261201.0 (its trees/mtx509 package)",
+  "version_source": "tools/boulder-mtc/go.mod: require github.com/letsencrypt/boulder v0.20261201.0, with go.sum; docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates (draft-ietf-plants-merkle-tree-certs)",
+  "direction": "they read ours",
+  "what_is_checked": "Boulder's mtx509.VerifyStandalone, called by this repository's tools/boulder-mtc with /ca's CA certificate, gives each of /ca's Merkle Tree certificates /ca's relying party's verdict (13 verified, 14 refused, the two Bouncy Castle 1.87 accepts among the refused).",
+  "checklist_rows": [
+   "4.4h.70"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The Merkle Tree certificates of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Build Boulder's Merkle Tree verifier"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The Boulder checker refuses two mislabelled certificates"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "VerifyStandalone verifies standalone certificates only, so it refuses the 7 landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree; the difference is named per certificate, and one it verified would be a disagreement.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Boulder's MTC CA service (mtca/mtca.go) signs with ML-DSA-44 only, the set of /ca's default CA cosigner."
+  ]
+ },
+ {
+  "id": "ca-bouncy-castle-hierarchies",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "Certificate hierarchies, requests and CRLs with ML-DSA and composite ML-DSA (RFC 10073)",
+  "direction": "they read ours",
+  "what_is_checked": "Bouncy Castle's PKIX CertPathValidator, its revocation checker and its PKCS#10 code reach /ca's verdicts on 31 hierarchies (ML-DSA alone and the composite default, each good and broken ten ways, and nine that rotate all 18 composites through the tiers), their 91 requests and 23 CRLs, refusing each breakage at the tier /ca names, and verify RFC 10073 Appendix E's 21 samples.",
+  "checklist_rows": [
+   "4.4h.6",
+   "4.4h.7"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle agrees with /ca and verifies RFC 10073's samples"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The checker refuses a changed byte in either half of a composite signature"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It finds the CRL whose number does not increase valid; only a relying party that remembers the last number can tell, and /ca refuses it once it has seen one.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "A CRL past its nextUpdate is left out of Bouncy Castle's selection, so it refuses the stale CRL as \"No CRLs found for issuer\".",
+   "The three path breakages are checked without revocation: with its checker set to end entities only, Bouncy Castle counts an intermediate without cA as one and first looks for the root's CRL, which /ca does not publish."
+  ]
+ },
+ {
+  "id": "ca-bouncy-castle-cmp",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): an ML-KEM certificate issued by the indirect method",
+  "direction": "both",
+  "what_is_checked": "Bouncy Castle reads /ca's 19 CMP exchanges, verifying each protection, decrypting the certificate with the ML-KEM key and checking certHash, and refuses each broken one where /ca stops it; /ca's checks read the 12 exchanges Bouncy Castle makes playing both parties.",
+  "checklist_rows": [
+   "4.4h.13",
+   "4.4h.17"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle reads the CMP messages /ca makes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The CMP checker refuses two mislabelled exchanges"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's checks read the CMP exchanges Bouncy Castle makes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its CertificateConfirmationContentBuilder writes no hashAlg: for an ML-DSA certificate, whose signature algorithm names no hash, its certConf carries SHA-512 without hashAlg, and /ca's CA stops at certConf (RFC 9810 section 5.3.18); the same certConf with SHA-512 named in hashAlg passes.",
+    "upstream": null
+   },
+   {
+    "summary": "CertificateStatus.isVerified does not read hashAlg: a certHash made with SHA-256 and named so in hashAlg, for an ML-DSA certificate, is not verified (the checker prints this without failing on it).",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-bouncy-castle-mtc",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates (its org.bouncycastle.cert.plants package, which tracks draft -08)",
+  "direction": "they read ours",
+  "what_is_checked": "Bouncy Castle's MerkleTreeCertificateValidator, with the policy \"the CA and one of the two witnesses\", accepts exactly what /ca's relying party accepts among /ca's Merkle Tree certificates (20 verified, 7 of them by a trusted landmark subtree; 11 refused), three recorded differences aside, and its CA ID, landmarks, MTCProofs, entry hashes and cosigned subtrees are /ca's.",
+  "checklist_rows": [
+   "4.4h.27",
+   "4.4h.60"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The Merkle Tree certificates of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle agrees with /ca's Merkle Tree certificates"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The Merkle Tree checker refuses two mislabelled certificates"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its validator reads only the outer signatureAlgorithm, so it accepts a TBSCertificate whose signature field names ML-DSA-44, which /ca refuses at section 7.2 step 1.",
+    "upstream": "bcgit/bc-java#2589"
+   },
+   {
+    "summary": "It accepts an issuer naming the CA ID in a UTF8String (its extractCaIdFromIssuer also reads any ASN1String as dotted decimal), where TAI -08 section 4.1 makes the value a RELATIVE-OID; /ca refuses it at step 6.",
+    "upstream": null
+   },
+   {
+    "summary": "It refuses a serial number of 0 at its own step 3 (\"Serial number must be positive\"), where -09's section 7.2 step 3 refuses only one below zero or above 2^64 - 1; /ca refuses it at step 4.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Each recorded difference fails the CI step if it goes away.",
+   "Its refusal reasons differ where its steps do: another issuer and a changed key or validity as an unsatisfied cosigner requirement, cosignatures out of order when decoding, a proof a hash short as an invalid inclusion proof.",
+   "The CI cross-checks stay on ML-DSA-44 cosigners (row 4.4h.55)."
+  ]
+ },
+ {
+  "id": "ca-bouncy-castle-ocsp",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "OCSP (RFC 6960, RFC 9919's profile, RFC 9654's nonce) with ML-DSA and composite ML-DSA",
+  "direction": "both",
+  "what_is_checked": "Bouncy Castle reads /ca's OCSP request, verifies its ML-DSA answers and, on the composite default hierarchy, its id-MLDSA65-ECDSA-P384-SHA512 answer, refusing a byte changed in either part, and as the CA's delegate answers /ca's two requests, both answers passing every check of /ca's client.",
+  "checklist_rows": [
+   "4.4h.82"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's ocsp and /ca's OCSP with ML-DSA, both ways"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 and /ca's OCSP, both ways, composite ML-DSA included"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The Bouncy Castle OCSP checker refuses two mislabelled composite answers"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its first run refused the page's CertID: Bouncy Castle compares CertIDs whole, and the page wrote the hash identifier with NULL parameters, which RFC 5754 section 2 says MUST be absent; the page now writes them absent and answers in the request's own encoding (row 4.4h.79)."
+  ]
+ },
+ {
+  "id": "ca-cfssl",
+  "implementation": "cfssl",
+  "version": "v1.7.2 (commit e67926cc38c87f38a7c11a2d77d6d46b72163b3b), built with Go 1.27",
+  "version_source": "submodules/cfssl gitlink e67926cc, where the tag v1.7.2 points; ci.yml job enterprise-pki, step \"Check out cfssl at the v1.7.2 tag and build it\"; docs/THIRD_PARTY_NOTICES.md row `cfssl`; fixtures src/lib/pki/fixtures/cfssl-1.7.2/ (made 2026-12-01)",
+  "licence": "BSD-2-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `cfssl`",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate hierarchy and CRLs",
+  "direction": "we read theirs",
+  "what_is_checked": "cfssl makes an ML-DSA hierarchy of /ca's shape (an ML-DSA-87 root, two ML-DSA-65 CAs, an ML-DSA-44 end entity) and two CRLs of its issuing CA, and /ca's checks pass the path and name the CRLs' one difference.",
+  "checklist_rows": [
+   "4.4h.16"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out cfssl at the v1.7.2 tag and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's checks read the hierarchy and CRLs cfssl makes"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its CRLs have no cRLNumber (cfssl makes them with Go's deprecated Certificate.CreateCRL), which RFC 5280 section 5.2.3 makes a MUST: each fails only /ca's check \"CRL: is v2, with a CRL number and its issuer's key identifier\".",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-erlang-public-key",
+  "implementation": "Erlang/OTP",
+  "version": "OTP 29.1.3 (ssl 11.7.9, public_key 1.21.9), the official erlang:29-slim image pinned by digest sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072; its crypto links the image's OpenSSL 3.5.9",
+  "version_source": "ci.yml job enterprise-pki (erlang@sha256:548fb8fa…; the pinned output line names OTP 29.1.3 and public_key 1.21.9); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths, requests and CRLs (public_key)",
+  "direction": "they read ours",
+  "what_is_checked": "Erlang's public_key validates the paths of /ca's eleven ML-DSA hierarchies (pkix_path_validation), checks each signature, request and the issuing CA's CRL, and refuses each breakage of the path, as pinned.",
+  "checklist_rows": [
+   "4.4h.53"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Erlang/OTP 29's public_key reads /ca's ML-DSA hierarchies"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the CRL whose number does not increase, as Go, Bouncy Castle and OpenSSL do.",
+    "upstream": null
+   },
+   {
+    "summary": "It passes the CRL of an issuing CA without cRLSign: pkix_crl_verify checks the signature alone, and pkix_crls_validate, which looks for cRLSign, judges the CRL against the clock and takes no time, so it is not used.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "public_key reads ML-DSA but no composite, so only the eleven ML-DSA-alone hierarchies are read."
+  ]
+ },
+ {
+  "id": "ca-go-crypto-x509",
+  "implementation": "Go crypto/x509",
+  "version": "Go 1.27 (actions/setup-go go-version \"1.27\", the latest 1.27.x; patch level not pinned)",
+  "version_source": "ci.yml job enterprise-pki, actions/setup-go go-version \"1.27\"; the step's pinned output \"Go's crypto/x509 (1.27.x) says of /ca's 11 ML-DSA hierarchies what is pinned\"; row 4.4h.33 records a local run with Go 1.27.4",
+  "licence": null,
+  "licence_source": "Go's standard library is not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths, requests and CRLs",
+  "direction": "they read ours",
+  "what_is_checked": "Go's crypto/x509 verifies the paths of /ca's eleven ML-DSA hierarchies, each signature, request and the issuing CA's CRL, and refuses each breakage where Go looks, as pinned.",
+  "checklist_rows": [
+   "4.4h.33"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Go's crypto/x509 reads /ca's ML-DSA hierarchies"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the CRL whose number does not increase, which only a relying party that remembers the last one can tell, as Bouncy Castle and OpenSSL do.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Go reads no composite and no ML-KEM key, so only the eleven ML-DSA-alone hierarchies are read; Certificate.Verify does no revocation, so the CRL's signature, currency and the end entity's entry are checked separately.",
+   "Go built with the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA; a local run needs GOFIPS140=latest, CI's Go does not."
+  ]
+ },
+ {
+  "id": "ca-golang-x-mod-note",
+  "implementation": "golang.org/x/mod",
+  "version": "v0.43.1-0.20261203225801-dd05bf97a6a5 (commit dd05bf97a6a5 of 2026-12-03; its sumdb/note)",
+  "version_source": "tools/c2sp-note/go.mod, with go.sum; docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
+  "lab": "/ca",
+  "topic": "Issuance log checkpoints as C2SP signed notes with ML-DSA-44 cosignatures",
+  "direction": "both",
+  "what_is_checked": "x/mod's note.Open with x/mod's ML-DSA-44 verifiers agrees with /ca's reader on 9 checkpoint notes, good and broken (2 accepted, 7 refused), with 1 known difference, and /ca's reader verifies a note x/mod signs over the same checkpoint and refuses it with a byte changed.",
+  "checklist_rows": [
+   "4.4h.73"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The checkpoint notes of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Build the C2SP signed-note checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca's checkpoint notes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The signed-note checker refuses two mislabelled notes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A signature line whose base64 sets a spare bit: /ca refuses it, as c2sp.org/signed-note asks of a decoder (RFC 4648 section 3.5), and x/mod reads it with Go's default base64 (named in CI, failing if it goes away).",
+    "upstream": "golang/go#83742"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-kryoptic",
+  "implementation": "Kryoptic",
+  "version": "v1.5.5 (commit ac719d5680d0968417a4e72a850bda458d11a116), built with --features pqc,ossl400 against OpenSSL 4.1.1, its crates pinned by tools/enterprise-pki/kryoptic/Cargo.lock",
+  "version_source": "submodules/kryoptic gitlink ac719d56; ci.yml job enterprise-pki, step \"Check out Kryoptic at v1.5.5 and build it\"; docs/THIRD_PARTY_NOTICES.md row `kryoptic`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `kryoptic`",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 software token holding the issuing CA's ML-DSA key and an end entity's ML-KEM key",
+  "direction": "both",
+  "what_is_checked": "Kryoptic answers 17 of the 19 ML-DSA steps and all 13 ML-KEM steps of /ca's model token as the model and PKCS#11 3.2's text do, the other two pinned, its signatures verify outside it, /ca's hierarchy whose issuing CA signs inside it passes every check, and it decapsulates the envelope of /ca's CMP exchange.",
+  "checklist_rows": [
+   "4.4h.42",
+   "4.4h.45"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out Kryoptic at v1.5.5 and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Kryoptic holds /ca's model of a PKCS#11 token to the same steps"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "With the user logged out, a signature with the private key's old handle gets CKR_GENERAL_ERROR, where the handle is invalid (section 5.6.10) and C_SignInit lists CKR_KEY_HANDLE_INVALID (section 5.13.1).",
+    "upstream": "latchset/kryoptic#618"
+   },
+   {
+    "summary": "Once the user logs in again, Kryoptic signs with that old handle, which the standard says stays invalid, and C_FindObjects gives the same handle. Its maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority.",
+    "upstream": "latchset/kryoptic#618"
+   }
+  ],
+  "notes": [
+   "Both differences are from PKCS#11 3.2's text; Kryoptic and the model agree at the other 17 ML-DSA steps and all 13 ML-KEM steps.",
+   "latchset/kryoptic#625, a pull request, says it fixes latchset/kryoptic#618."
+  ]
+ },
+ {
+  "id": "ca-lamps-reference",
+  "implementation": "LAMPS reference implementation",
+  "version": "src/generate_test_vectors.py of lamps-wg/draft-composite-sigs at commit 7b2bf64dc4a7df710c19ca330adc15a4163100bb (draft-ietf-lamps-pq-composite-sigs-09), SHA-256 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f; run with cryptography 50.0.2, dilithium-py 1.5.1, pyasn1 0.6.5, pyasn1-alt-modules 0.4.10, cffi 2.1.1 and pycparser 3.12",
+  "version_source": "ci.yml job enterprise-pki, step \"The LAMPS reference code agrees with /ca's composites and ML-DSA\" (LAMPS_COMMIT, LAMPS_SHA256); tools/enterprise-pki/lamps-requirements.txt (hash-pinned); docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
+  "licence": "no licence file at the repository root (GitHub reports none; a LICENSE.md under .github/workflows/ says public domain); treated as an IETF Contribution (BCP 78 and BCP 79). The packages: cryptography Apache-2.0 or BSD-3-Clause, dilithium-py MIT, pyasn1 BSD-2-Clause, pyasn1-alt-modules BSD, cffi MIT-0, pycparser BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
+  "lab": "/ca",
+  "topic": "Composite ML-DSA (RFC 10073) and ML-DSA signatures",
+  "direction": "they read ours",
+  "what_is_checked": "The LAMPS working group's reference code verifies every signature of /ca's 31 hierarchies (242), refuses the 4 /ca broke, verifies RFC 10073 Appendix E's 21 samples and gives the negative corpus's 24 composite certificates the verdicts pinned.",
+  "checklist_rows": [
+   "4.4h.31"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The LAMPS reference code agrees with /ca's composites and ML-DSA"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The LAMPS checker refuses the four changed signature bytes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Of the negative corpus's 24 composite certificates, its loadPK refuses the 9 whose keys are not in RFC 10073 section 4's encoding (c01 to c08, c12) and takes the rest, which /ca refuses for what the reference code does not check (an RSA size, NULL parameters, key usages); every signature verifies but c24's, cut to its ML-DSA part.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its ML-DSA is dilithium-py's, its composite construction the working group's own and its traditional halves pyca/cryptography's: none of them the lab's, Bouncy Castle's or the OpenSSL command line's."
+  ]
+ },
+ {
+  "id": "ca-lego",
+  "implementation": "lego",
+  "version": "v5.8.2 (commit 5e8034c93514ec772deae1fbf9aa1fa17df9cb70), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 5e8034c9; ci.yml job enterprise-pki, step \"Check out lego at v5.8.2 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "lab": "/ca",
+  "topic": "ACME (RFC 8555) with ML-DSA keys: issuance, key change and revocation at /ca's ACME server model",
+  "direction": "both",
+  "what_is_checked": "lego registers ML-DSA-44, -65, -87 and ES256 accounts at /ca's ACME server model, orders lab.example with http-01 fetched from lego's own challenge server, saves a chain that passes /ca's checks, rolls its account key over and revokes the certificate with the new key, the second revocation refused with alreadyRevoked.",
+  "checklist_rows": [
+   "4.4h.40",
+   "4.4h.77"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out lego at v5.8.2 and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "lego gets ML-DSA certificates from /ca's ACME server model"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its first runs found two faults in the model, now fixed: it issued subjectAltName not critical for lego's empty subject (RFC 5280 section 4.2.1 makes it critical then), and wrote reasonCode 0 for lego's default reason (RFC 5280 section 5.3.1)."
+  ]
+ },
+ {
+  "id": "ca-nss-x509",
+  "implementation": "NSS",
+  "version": "3.134 with NSPR 4.41 (release tarball nss-3.134-with-nspr-4.41.tar.gz, SHA-256 d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f, also checked against the release's SHA256SUMS)",
+  "version_source": "ci.yml job nss, step \"Build NSS 3.134 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths (its classic verifier, libpkix and mozilla::pkix), requests and CRLs",
+  "direction": "they read ours",
+  "what_is_checked": "NSS's three verifiers read /ca's eleven ML-DSA hierarchies and refuse each breakage of the path, and its request and CRL checks refuse the broken request, the CRL signed with another key and the CRL of a CA without cRLSign.",
+  "checklist_rows": [
+   "4.4h.67"
+  ],
+  "ci_job": "nss",
+  "ci_steps": [
+   {
+    "job": "nss",
+    "step": "Build NSS 3.134 with NSPR 4.41 from the release tarball"
+   },
+   {
+    "job": "nss",
+    "step": "The hierarchies /ca makes, written out"
+   },
+   {
+    "job": "nss",
+    "step": "Build the NSS checker that asks mozilla::pkix and NSS's request and CRL checks"
+   },
+   {
+    "job": "nss",
+    "step": "NSS's three verifiers read /ca's ML-DSA hierarchies"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the CRL whose number does not increase, as Go, Erlang, Bouncy Castle and OpenSSL do.",
+    "upstream": null
+   },
+   {
+    "summary": "With the stale CRL, the CRL signed with another key or the CRL without cRLSign stored, its classic verifier and libpkix pass the end entity, which none of those CRLs lists; mozilla::pkix leaves revocation to its TrustDomain, which here finds nothing revoked.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "NSS reads ML-DSA but no composite, so only the eleven ML-DSA-alone hierarchies are read."
+  ]
+ },
+ {
+  "id": "ca-openbao-pki",
+  "implementation": "OpenBao",
+  "version": "2.7.3 (ghcr.io/openbao/openbao image pinned by digest sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9; Version Sha 0439ef5812538733afb277b4445a54706edc1db7, the v2.7.3 commit, built with Go 1.27.4)",
+  "version_source": "ci.yml job openbao, step \"Start OpenBao 2.7.3's dev server from its pinned image\" (the server must report version 2.7.3, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.3 paragraph; row 4.4h.65 for the Go version; fixtures src/lib/pki/fixtures/openbao-2.7.3/ (made 2026-12-04)",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.3 paragraph",
+  "lab": "/ca",
+  "topic": "PKI secrets engine: an ML-DSA hierarchy, its requests and CRLs",
+  "direction": "we read theirs",
+  "what_is_checked": "OpenBao's PKI engine makes an ML-DSA hierarchy of /ca's shape, its CA requests and the issuing CA's CRLs before and after a revocation, and /ca's checks pass the path, the requests and the CRLs but for the one difference named.",
+  "checklist_rows": [
+   "4.4h.65"
+  ],
+  "ci_job": "openbao",
+  "ci_steps": [
+   {
+    "job": "openbao",
+    "step": "Start OpenBao 2.7.3's dev server from its pinned image"
+   },
+   {
+    "job": "openbao",
+    "step": "OpenBao's PKI engine makes an ML-DSA hierarchy of /ca's shape, and /ca's checks read it"
+   },
+   {
+    "job": "openbao",
+    "step": "Told a changed signature byte and the CRLs swapped, /ca's checks fail there and nowhere else"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A role's default key_usage (DigitalSignature, KeyAgreement and KeyEncipherment) goes into the ML-DSA end entity as it is, where RFC 9881 section 5 says keyEncipherment and keyAgreement MUST NOT be set; with that end entity the path fails /ca's \"key usage allowed for an ML-DSA key\" alone.",
+    "upstream": "openbao/openbao#4646"
+   }
+  ],
+  "notes": [
+   "OCSP is not tried: OpenBao's 2.7.0 changelog says it cannot be used with an ML-DSA issuer (Go's OCSP has no ML-DSA)."
+  ]
+ },
+ {
+  "id": "ca-openbao-transit",
+  "implementation": "OpenBao",
+  "version": "2.7.3 (ghcr.io/openbao/openbao image pinned by digest sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9; Version Sha 0439ef5812538733afb277b4445a54706edc1db7, the v2.7.3 commit, built with Go 1.27.4)",
+  "version_source": "ci.yml job openbao, step \"Start OpenBao 2.7.3's dev server from its pinned image\" (the server must report version 2.7.3, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.3 paragraph; row 4.4h.65 for the Go version",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.3 paragraph",
+  "lab": "/ca",
+  "topic": "Transit secrets engine: ML-DSA-65 signatures and key import (RFC 9881's private key forms)",
+  "direction": "both",
+  "what_is_checked": "OpenBao's Transit engine and the page's ML-DSA verify each other's ML-DSA-65 signatures and refuse them with a byte changed, and Transit imports the page's private key in RFC 9881's seed form and signs what the page then verifies.",
+  "checklist_rows": [
+   "4.4h.66"
+  ],
+  "ci_job": "openbao",
+  "ci_steps": [
+   {
+    "job": "openbao",
+    "step": "OpenBao's Transit engine and the page's ML-DSA verify each other's signatures"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Transit refuses the page's private key in RFC 9881's expandedKey and both forms with HTTP 500 and Go 1.27 crypto/x509's messages (ParsePKCS8PrivateKey reads only the seed form), where RFC 9881 section 6 lets any of the three forms be used and RECOMMENDS the seed.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Transit has no ML-DSA context string; its signing of an external mu (prehashed with mldsa-mu) is not tried."
+  ]
+ },
+ {
+  "id": "ca-openssl-3.5-hierarchies",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the checklist's local runs used 3.5.8 (rows 4.4g.5, 4.4h.4, 4.4h.7 and the fixtures openssl-3.5.8-*.pem) and 3.5.9, Debian 13 (row 4.4h.14)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate hierarchies and requests",
+  "direction": "they read ours",
+  "what_is_checked": "The TLS demo image's OpenSSL accepts /ca's good ML-DSA hierarchy and the end entity that outlives its issuer, verifies the three requests' self-signatures, and refuses the intermediate without cA, the exceeded pathLenConstraint and the issuing CA without keyCertSign.",
+  "checklist_rows": [
+   "4.4h.4"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL verifies the chains /pki makes"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL agrees with /ca on its hierarchies and requests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "OpenSSL names the intermediate whose pathLenConstraint is exceeded, where /ca names the issuing CA that exceeds it (local run with 3.5.8, 2026-11-29).",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The export under ca/ is written by opensslInterop.test.ts in the step \"The image's OpenSSL verifies the chains /pki makes\"."
+  ]
+ },
+ {
+  "id": "ca-openssl-3.5-mlkem-certificates",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the checklist's local runs used 3.5.8 (rows 4.4g.5, 4.4h.4, 4.4h.7 and the fixtures openssl-3.5.8-*.pem) and 3.5.9, Debian 13 (row 4.4h.14)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/ca",
+  "topic": "ML-KEM certificates and keys (RFC 9935) issued by CMP",
+  "direction": "both",
+  "what_is_checked": "The image's OpenSSL verifies the path of each ML-KEM-512, -768 and -1024 certificate /ca issues by CMP, reads its key and keyEncipherment-only usage, reads the seed, expanded and both forms as the certificate's key and refuses an inconsistent both form, and the page decapsulates what OpenSSL encapsulates to OpenSSL's shared secrets.",
+  "checklist_rows": [
+   "4.4h.14"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL verifies the chains /pki makes"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL reads the ML-KEM certificates and keys /ca issues by CMP, and the page opens what it encapsulates"
+   }
+  ],
+  "known_differences": [],
+  "notes": []
+ },
+ {
+  "id": "ca-openssl-3.5-crl",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the checklist's local runs used 3.5.8 (rows 4.4g.5, 4.4h.4, 4.4h.7 and the fixtures openssl-3.5.8-*.pem) and 3.5.9, Debian 13 (row 4.4h.14)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/ca",
+  "topic": "The issuing CA's CRL (RFC 5280 section 5 and 6.3.3)",
+  "direction": "both",
+  "what_is_checked": "The image's OpenSSL verifies the good ML-DSA-65 CRL's signature and, with -crl_check, accepts the good end entity and refuses the revoked one, the stale CRL, the CRL signed with another key and the CRL of a CA without cRLSign; /ca's CRL checks read a CRL OpenSSL 3.5.8 made, kept as a fixture.",
+  "checklist_rows": [
+   "4.4h.7"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL verifies the chains /pki makes"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The image's OpenSSL agrees with /ca on the issuing CA's CRL"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It accepts the CRL whose number does not increase, which only a relying party that remembers the last number can tell (pinned in the step); /ca refuses it once it has seen one.",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-openssl-4.1.1-cmp",
+  "implementation": "OpenSSL",
+  "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",
+  "version_source": "ci.yml job enterprise-pki, step \"Build OpenSSL 4.1.1 from its release tarball\" (OPENSSL_SHA256); docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): openssl cmp as client of /ca's issuing CA",
+  "direction": "both",
+  "what_is_checked": "openssl cmp asks /ca's issuing CA, served on the runner's loopback address, for an ML-KEM-768 certificate by the indirect method; the CA's checks pass all but the version, it answers unsupportedVersion in cmp2021, and OpenSSL verifies that error's protection and refuses the same error with its protection changed.",
+  "checklist_rows": [
+   "4.4h.34"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's cmp client asks /ca's issuing CA in cmp2000 and gets unsupportedVersion"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It sends its request in cmp2000 (pvno 2) though the certificate comes back in an EnvelopedData, where RFC 9483 section 3.1 says pvno MUST be 3 when EnvelopedData is supported and expected (RFC 9810 section 7); were OpenSSL to ask in cmp2021 the test would fail.",
+    "upstream": null
+   },
+   {
+    "summary": "After unsupportedVersion it does not ask again in that version, which section 7 allows.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its first run found that OpenSSL wants digitalSignature in the keyUsage of the certificate that protects a CMP message (RFC 9483 sections 1.2 and 3.5), which /ca's issuing CA did not assert; it now does.",
+   "OpenSSL's cmp client cannot replay /ca's exchanges from files (with -rspin it makes its own requests), so only this live exchange is run (row 4.4h.32)."
+  ]
+ },
+ {
+  "id": "ca-openssl-4.1.1-cms",
+  "implementation": "OpenSSL",
+  "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",
+  "version_source": "ci.yml job enterprise-pki, step \"Build OpenSSL 4.1.1 from its release tarball\" (OPENSSL_SHA256); docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "lab": "/ca",
+  "topic": "CMS EnvelopedData with KEMRecipientInfo and ML-KEM (RFC 9629, RFC 9936)",
+  "direction": "they read ours",
+  "what_is_checked": "openssl cms opens the certificate EnvelopedData of /ca's CMP exchanges with the end entity's ML-KEM key to the certificate /ca recovered, refuses the two envelopes /ca breaks, opens RFC 9936 Appendix C's example, and opens the three envelopes /ca makes with HKDF-SHA384 or -SHA512 and AES key wrap with or without padding.",
+  "checklist_rows": [
+   "4.4h.32",
+   "4.4h.52"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's cms opens what /ca encrypts to an ML-KEM key"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenSSL 4.1.1 checker refuses two mislabelled exchanges"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSL reads CMS's KEMRecipientInfo from 3.6 on, so the TLS demo's 3.5 cannot make this check (3.5.8 says \"no matching recipient\" to RFC 9936's example)."
+  ]
+ },
+ {
+  "id": "ca-openssl-4.1.1-ocsp",
+  "implementation": "OpenSSL",
+  "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",
+  "version_source": "ci.yml job enterprise-pki, step \"Build OpenSSL 4.1.1 from its release tarball\" (OPENSSL_SHA256); docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "lab": "/ca",
+  "topic": "OCSP (RFC 6960, RFC 9919's profile, RFC 9654's nonce) with ML-DSA",
+  "direction": "both",
+  "what_is_checked": "openssl ocsp verifies /ca's ML-DSA answers, the CA's own and its delegate's, and refuses one with a changed byte; as the CA's delegate it answers /ca's requests, whose answers in RFC 9919's form pass /ca's checks, and makes one of its own, which /ca answers and OpenSSL verifies.",
+  "checklist_rows": [
+   "4.4h.80"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's ocsp and /ca's OCSP with ML-DSA, both ways"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenSSL 4.1.1 OCSP checker refuses two mislabelled answers"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Without -resp_key_id and -ndays its answer names the responder byName and leaves out nextUpdate, which RFC 9919 section 3.2.4 requires.",
+    "upstream": null
+   },
+   {
+    "summary": "It answers successful, echoing the nonce, a request whose nonce is 0 or 129 octets, where RFC 9654 says a responder MUST refuse it with malformedRequest.",
+    "upstream": "openssl/openssl#33181"
+   },
+   {
+    "summary": "Its own request carries a 16-octet nonce, where RFC 9654 says a requester uses at least 32.",
+    "upstream": "openssl/openssl#33181"
+   },
+   {
+    "summary": "Its own request hashes the CertID with SHA-1, where RFC 9919 section 3.1.1 asks for SHA-256, with the hash identifier's parameters NULL, which RFC 3370 section 2.1 says SHOULD be absent for SHA-1.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "openssl/openssl#33181 covers both nonce points and has been open since 2026-10-10 (row 4.4h.80).",
+   "OpenSSL 4.1.1 has no composite ML-DSA, so only an ML-DSA hierarchy is used; Bouncy Castle covers the composite (row 4.4h.82)."
+  ]
+ },
+ {
+  "id": "ca-panva-jose",
+  "implementation": "panva/jose",
+  "version": "6.2.19 (npm dev dependency pinned exactly), run on Node 24",
+  "version_source": "services/webui-frontend/package.json \"jose\": \"6.2.19\" and package-lock.json node_modules/jose 6.2.19; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `jose` (npm)",
+  "lab": "/ca",
+  "topic": "JOSE for ML-DSA (RFC 9964): ACME account keys (AKP) and JWS",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87, jose verifies the page's flattened JWS with ACME's protected header, taking the key from its jwk, gives the page's JWK thumbprint, imports the page's seed-only private JWK and signs what the page verifies, and both refuse a changed signature byte and a header naming ML-DSA-44 over an ML-DSA-65 signature.",
+  "checklist_rows": [
+   "4.4h.48"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's ACME JOSE and panva/jose agree on ML-DSA (RFC 9964)"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "jose's ML-DSA is the runtime's Web Cryptography API, Node 24's (the checklist's local run: node:24-slim, Node 24.23.0, OpenSSL 3.5.9); the Node 22 of the rest of the job has no ML-DSA.",
+   "jose also verifies RFC 9964 Appendix A.1's three examples. It is not imported by any page."
+  ]
+ },
+ {
+  "id": "ca-pebble",
+  "implementation": "Pebble",
+  "version": "v2.10.3 (commit 5caaab384f267491d407b1ecaf2286cb69078fc4), built with Go 1.27 from its vendored modules",
+  "version_source": "submodules/pebble gitlink 5caaab38, where the tags v2.10.2 and v2.10.3 both point; ci.yml job enterprise-pki, step \"Check out Pebble at v2.10.3 and build it\"; docs/THIRD_PARTY_NOTICES.md row `pebble`",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `pebble`",
+  "lab": "/ca",
+  "topic": "ACME (RFC 8555) against Let's Encrypt's test server with an ML-DSA CA: issuance, key change, revocation",
+  "direction": "both",
+  "what_is_checked": "Pebble, with an ML-DSA-65 root and intermediate, serves the page's ACME client with ML-DSA-44, -65, -87 and ES256 account keys and issues ML-DSA-44 certificates whose chains pass the client's checks, rolls an account over and revokes by the account and by the certificate's own ML-DSA key, and answers the client's twelve breakages as pinned.",
+  "checklist_rows": [
+   "4.4h.39",
+   "4.4h.76"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out Pebble at v2.10.3 and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pebble serves the page's ACME client with ML-DSA and ES256 account keys"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A JWS whose protected url is not the URL it was sent to is answered malformed, where RFC 8555 section 6.4 says the server MUST reject it as unauthorized.",
+    "upstream": "letsencrypt/pebble#582"
+   },
+   {
+    "summary": "A CSR missing the order's identifier is answered unauthorized, where RFC 8555 section 7.4 says the server SHOULD use badCSR.",
+    "upstream": "letsencrypt/pebble#581"
+   },
+   {
+    "summary": "A key change to a key another account holds gets 200 with an empty body and the account keeps its old key, where RFC 8555 section 7.3.5 says the server SHOULD answer 409 with that account's URL (its in-memory store returns the error as a value, which the handler's errors.As does not match); a one-line fix with a test is letsencrypt/pebble#583.",
+    "upstream": "letsencrypt/pebble#583"
+   }
+  ],
+  "notes": [
+   "Pebble refuses some good nonces at random (5%), before it reads the url; the client sends the request again with the fresh nonce, up to three times.",
+   "PEBBLE_VA_ALWAYS_VALID=1: Pebble validates no challenge here, so another account key's thumbprint is issued.",
+   "Running against Pebble made the client check the certificate at the time it checks and skip an authorization already valid, and the lab process subjectAltName, critical in Pebble's certificates."
+  ]
+ },
+ {
+  "id": "ca-pkcs11-provider",
+  "implementation": "pkcs11-provider",
+  "version": "v1.3.0 (commit b55b94344af87a058fd84d6e15390760a5585b1d), built with meson against OpenSSL 4.1.1; the token is Kryoptic v1.5.5",
+  "version_source": "submodules/pkcs11-provider gitlink b55b9434; ci.yml job enterprise-pki, step \"Check out pkcs11-provider at v1.3.0 and build it\" (meson must find libcrypto 4.1.1); docs/THIRD_PARTY_NOTICES.md row `pkcs11-provider`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `pkcs11-provider`",
+  "lab": "/ca",
+  "topic": "OpenSSL 4.1.1 using /ca's PKCS#11 token in Kryoptic through pkcs11: URIs (RFC 7512)",
+  "direction": "both",
+  "what_is_checked": "OpenSSL 4.1.1, through pkcs11-provider, signs inside Kryoptic with /ca's issuing CA key a request, an end entity certificate and two CRLs that /ca's checks pass, opens /ca's CMP envelope with the end entity's ML-KEM key in the token to the certificate the page's token path recovered, and gets the model's answers to /ca's refusals.",
+  "checklist_rows": [
+   "4.4h.62",
+   "4.4h.63",
+   "4.4h.64"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out Kryoptic at v1.5.5 and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out pkcs11-provider at v1.3.0 and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1, through pkcs11-provider, signs and decapsulates with /ca's token in Kryoptic"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Told the other key of each token, OpenSSL signs nothing as the issuing CA and opens no envelope, and nothing else fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "pkcs11-provider (pkcs11-module-cache-keys, on by default) copies the key into a session object (C_CopyObject) and signs and decapsulates with the copy, then destroys it, where /ca's model uses the key's own handle; with pkcs11-module-cache-keys = false there is no copy.",
+    "upstream": null
+   },
+   {
+    "summary": "What OpenSSL reports of the token's refusals is pinned: CKR_KEY_FUNCTION_NOT_PERMITTED on signing only as \"EVP_DigestSign, provider signature failure\", CKR_WRAPPED_KEY_LEN_RANGE by number only (\"reason(274)\"), and CKR_PIN_INCORRECT as \"Could not find or decode private key from\" the key's URI.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Not reachable through OpenSSL and so not asked: another mechanism (pkcs11-provider 1.3.0 signs ML-DSA with CKM_ML_DSA alone), the attribute changes and the handles after C_Logout (row 4.4h.64)."
+  ]
+ },
+ {
+  "id": "ca-pkilint",
+  "implementation": "pkilint",
+  "version": "0.13.5 (tag v0.13.5, commit 1e057c22e31edaab87c92302d0948b0489036c52)",
+  "version_source": "submodules/pkilint gitlink 1e057c22, where the tag v0.13.5 points; ci.yml job enterprise-pki asserts importlib.metadata.version('pkilint') == '0.13.5'; docs/THIRD_PARTY_NOTICES.md row `pkilint`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `pkilint`",
+  "lab": "/ca",
+  "topic": "X.509 structure lint of certificates, CRLs and issuer-subject pairs",
+  "direction": "they read ours",
+  "what_is_checked": "pkilint's lint_pkix_cert, lint_crl and lint_pkix_signer_signee_cert_chain report nothing at NOTICE and above on /ca's 135 certificates, 31 CRLs and 104 issuer-subject pairs but what it does not support, and name the faults of the two breakages that lie in a single certificate as /ca names them.",
+  "checklist_rows": [
+   "4.4h.15"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out pkilint at the v0.13.5 tag and install it from there"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "pkilint agrees with /ca on the structure of what it makes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The pkilint checker refuses two mislabelled cases"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It supports neither RFC 10073's composites as keys nor post-quantum signatures, and says so in NOTICEs (79 composite keys and every post-quantum signature); support for the composites is proposed upstream (docs/lab-enterprise-pki-design.md).",
+    "upstream": "digicert/pkilint#224"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-plants-demo",
+  "implementation": "PLANTS demo",
+  "version": "github.com/ietf-plants-wg/merkle-tree-certs/demo v0.0.0-20261129172406-da9221d8339f (main at da9221d8339f, 2026-11-29; plants-07), module hash h1:a+l1KvGTmH3aK8xRuHPjfq7dq+Mw5ha47eDl9PPpquY=",
+  "version_source": "ci.yml job enterprise-pki, step \"Install the PLANTS demo at a fixed version\" (go install from the Go module proxy); docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "licence": "no licence of its own stated: its LICENSE.md points to CONTRIBUTING.md, under which contributions are IETF Contributions (BCP 78 and BCP 79)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, PLANTS demo paragraph",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates (the PLANTS working group's demo)",
+  "direction": "both",
+  "what_is_checked": "The demo's verify gives /ca's Merkle Tree certificates /ca's verdicts (20 verified, 7 by a trusted subtree; 14 refused), /ca's relying party verifies the 16 certificates the demo issues from /ca's configuration with the certificate properties /ca computes, and /ca's tree code evaluates the demo's large-tree proofs of Appendix C.2.2 and C.2.3.",
+  "checklist_rows": [
+   "4.4h.28"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The Merkle Tree certificates of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Install the PLANTS demo at a fixed version"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The PLANTS demo agrees with /ca's Merkle Tree certificates"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The demo checker refuses two mislabelled certificates"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The PLANTS demo issues, and /ca's relying party verifies"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's tree code evaluates the large-tree proofs of Appendix C.2.2 and C.2.3"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Written for TAI -07, the demo also writes -07's type 2 (empty) beside each landmark-relative certificate in its CERTIFICATE PROPERTIES block; -08 reserves that type and /ca's reader sets it aside, and nothing else may be there.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "plants-07 is wire-compatible with -08 and -09, whose encodings are -08's.",
+   "The CI cross-checks stay on ML-DSA-44 cosigners (row 4.4h.55).",
+   "Go built with the FIPS 140-3 module v1.0.0 has no ML-DSA, so a local run needs GOFIPS140=latest; CI's Go does not."
+  ]
+ },
+ {
+  "id": "ca-pyca-cryptography",
+  "implementation": "pyca/cryptography",
+  "version": "50.0.2 (the wheel pinned with its hash; its own OpenSSL is 4.0.3)",
+  "version_source": "tools/enterprise-pki/lamps-requirements.txt (cryptography==50.0.2 with hashes); ci.yml job enterprise-pki pinned output line; docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph; fixtures src/lib/pki/fixtures/pyca-50.0.2/ (made 2026-12-03)",
+  "licence": "Apache-2.0 or BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph (the cryptography package)",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths, requests and CRLs",
+  "direction": "both",
+  "what_is_checked": "pyca's X.509 verifier and CRL API reach /ca's verdicts on its eleven ML-DSA hierarchies (32 requests verify, 8 breakages refused for the reason /ca names, 7 CRLs read), and /ca's checks pass the ML-DSA hierarchy, requests and CRLs pyca makes.",
+  "checklist_rows": [
+   "4.4h.49"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "pyca/cryptography agrees with /ca's ML-DSA hierarchies"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The pyca checker refuses a changed signature byte and a mislabelled CRL"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The pages' checks read what pyca/cryptography makes"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It finds the CRL whose number does not increase valid, as Bouncy Castle does.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "pyca has no composite ML-DSA: the 20 hierarchies with a composite are left to Bouncy Castle and the LAMPS reference code.",
+   "Its verifier does not check revocation, so the checker reads the end entity's status from the CRL with pyca's CRL API; the path is checked with its Web PKI CA policy and the end entity's extensions taken as they are, since it has no subjectAltName."
+  ]
+ },
+ {
+  "id": "ca-softhsmv2",
+  "implementation": "SoftHSMv2",
+  "version": "main at 8791ac1c497eb7e106b6a07a96954aca1184b137 (2026-11-25; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
+  "version_source": "submodules/softhsmv2 gitlink 8791ac1c; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's 8791ac1c and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "licence": "BSD-2-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 software token: a second token for /ca's model",
+  "direction": "both",
+  "what_is_checked": "SoftHSMv2 answers /ca's 19 ML-DSA and 13 ML-KEM token steps as PKCS#11 3.2's text does but for three pinned differences, its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
+  "checklist_rows": [
+   "4.4h.50"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out SoftHSMv2 at main's 8791ac1c and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "SoftHSMv2 holds /ca's model of a PKCS#11 token to the same steps"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "At two steps a private key's handle after C_Logout is refused with CKR_OBJECT_HANDLE_INVALID, while C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID; unlike Kryoptic it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
+    "upstream": null
+   },
+   {
+    "summary": "A ciphertext one byte short gets CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where the model and Kryoptic give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The same three differences show with SoftHSMv2 built against OpenSSL 3.5.8, so they are SoftHSMv2's.",
+   "Its CMake build does not check for OpenSSL 4's removed engine API, and its header tests OPENSSL_NO_ENGINES where OpenSSL defines OPENSSL_NO_ENGINE, so the job defines WITHOUT_OPENSSL_ENGINES; its source is not changed.",
+   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented.",
+   "Its CMake build with OpenSSL 4 was reported upstream: softhsm/SoftHSMv2#954 (a pull request) and #955."
+  ]
+ },
+ {
+  "id": "ca-torchwood",
+  "implementation": "torchwood",
+  "version": "v0.10.0 (filippo.io/torchwood)",
+  "version_source": "tools/c2sp-note/go.mod, with go.sum; docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
+  "lab": "/ca",
+  "topic": "Issuance log checkpoints (C2SP signed notes) and the subtree cosignatures of standalone certificates",
+  "direction": "both",
+  "what_is_checked": "torchwood's ML-DSA-44 verifiers, under x/mod's note parsing, agree with /ca's reader on the same 9 checkpoint notes, its VerifySubtree verifies the 3 subtree cosignatures the site's standalone certificates carry and refuses each with a byte changed, and /ca's reader verifies a note torchwood signs.",
+  "checklist_rows": [
+   "4.4h.73"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The checkpoint notes of /ca's model, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Build the C2SP signed-note checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca's checkpoint notes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The signed-note checker refuses two mislabelled notes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "The base64 signature line with a spare bit set, which /ca refuses, is read with torchwood's verifiers too, since the note parsing is x/mod's.",
+    "upstream": "golang/go#83742"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "ca-wycheproof",
+  "implementation": "Wycheproof",
+  "version": "commit c0cfeee0654850a5f407628a00381e6e685227cd (head of main on 2026-11-29; Wycheproof publishes no release tags)",
+  "version_source": "submodules/wycheproof gitlink c0cfeee0; ci.yml job frontend, step \"Check out Wycheproof, whose vectors the key-share tests run\"; docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "lab": "/ca",
+  "topic": "ML-KEM keys, certificate keys and CMS KEMRecipientInfo (RFC 9935, RFC 9936)",
+  "direction": "we read theirs",
+  "what_is_checked": "Every case of Wycheproof's ML-KEM-512, -768 and -1024 keygen, encapsulation, decapsulation and semi-expanded decapsulation files runs through /ca's key readers and checks, its KEMRecipientInfo encapsulation and its EnvelopedData opener, and gets Wycheproof's result, implicit rejection included.",
+  "checklist_rows": [
+   "4.4h.29"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Check out Wycheproof, whose vectors the key-share tests run"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": []
+ },
+ {
+  "id": "ca-x509-limbo",
+  "implementation": "x509-limbo",
+  "version": "limbo.json at commit b12423782a88abead01141fa6582254e3eb49e74 (2026-11-17), SHA-256 56799cefd65fc9e0bdb9cb0f97fce6734533b45df3de4fc17fdc7b7b79654fca",
+  "version_source": "src/lib/pki/limbo.test.ts LIMBO_COMMIT and LIMBO_SHA256, read by ci.yml job frontend, step \"x509-limbo's testcases through /ca's path checks\"; docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
+  "lab": "/ca",
+  "topic": "Certificate path validation (RFC 5280 section 6.1) and CRLs",
+  "direction": "we read theirs",
+  "what_is_checked": "The 81 of x509-limbo's 9,807 testcases whose result rests on what /ca checks run through checkCertificatePath, the function /ca checks its own hierarchy with: 77 agree (24 SUCCESS, 53 FAILURE at the check of the rule each tests) and 4 differ for named reasons; the other 9,726 are skipped with their reasons.",
+  "checklist_rows": [
+   "4.4h.30"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "x509-limbo's testcases through /ca's path checks"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A CRL listing one serial twice: the case cites the CA/Browser Forum, not RFC 5280.",
+    "upstream": null
+   },
+   {
+    "summary": "Two leaves with cA TRUE: the lab holds its end entity to not being a CA.",
+    "upstream": null
+   },
+   {
+    "summary": "A trusted intermediate as the anchor: the lab's anchor is a self-signed root, checked as a certificate, where RFC 5280 section 6.1.1 (d) takes only a name and a key.",
+    "upstream": null
+   },
+   {
+    "summary": "Two testcases (rfc5280::ica-ku-keycertsign, rfc5280::intermediate-ca-missing-basic-constraints) carry no intermediate, so every validator fails them for the missing path; the fix, C2SP/x509-limbo#637, was not merged at this commit.",
+    "upstream": "C2SP/x509-limbo#634"
+   }
+  ],
+  "notes": [
+   "The first run found 13 more differences, fixed in the lab: an unprocessable critical extension in a certificate or a CRL, an extension twice, a critical authorityKeyIdentifier, a CA's basicConstraints not critical, keyCertSign without cA, a serial of zero or of 23 octets, a time within notAfter's second, and a CA without keyUsage."
+  ]
+ },
+ {
+  "id": "tls-botan-3.14.1",
+  "implementation": "Botan",
+  "version": "3.14.1 (commit 01af88c039fcfaedc418b1af4d6d3a139674e591), a minimized static build",
+  "version_source": "submodules/botan gitlink 01af88c0; ci.yml job enterprise-pki, step \"Check out Botan at 3.14.1 and build its key log server\" (the server must print \"3.14.1, listening\"); docs/THIRD_PARTY_NOTICES.md row `botan`",
+  "licence": "BSD-2-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `botan`",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule over RFC 10024's three hybrids",
+  "direction": "both",
+  "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs through Botan's own key-log callback, with no connection ending in an error once the ClientHello also offers ecdsa_secp256r1_sha256.",
+  "checklist_rows": [
+   "4.4g.14"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out Botan at 3.14.1 and build its key log server"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and Botan reach the same handshake traffic secrets"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Offered ML-DSA only, Botan sends its ServerHello and then finds no signature scheme"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Botan 3.14.1's TLS has no ML-DSA signature scheme, so it authenticates with an ECDSA P-256 certificate; offered ML-DSA's schemes only, it sends its ServerHello and logs the handshake secrets, then ends each connection with \"Failed to agree on any signature algorithm\" (pinned: the step fails if Botan's TLS gains ML-DSA). randombit/botan#4723 adds the schemes on master, for 3.15.0.",
+    "upstream": "randombit/botan#4723"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "tls-botan-master",
+  "implementation": "Botan",
+  "version": "master at db6951125517cbec24f853fa4194f0479e87911f (2026-12-04), which reports itself as \"Botan 3.15.0 (unreleased, revision git:db6951125517cbec24f853fa4194f0479e87911f)\": a pre-release",
+  "version_source": "ci.yml job enterprise-pki, step \"Fetch Botan's master at db695112, before 3.15.0, and build its key log server\" (git fetch of that commit id; the server's first line pinned); docs/THIRD_PARTY_NOTICES.md, Botan's master paragraph",
+  "licence": "BSD-2-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Botan's master paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake with an ML-DSA-65 server certificate (draft-ietf-tls-mldsa), over RFC 10024's hybrids",
+  "direction": "both",
+  "what_is_checked": "Botan's master, which adds ML-DSA to its TLS 1.3, reaches the page's handshake traffic secrets for each hybrid, and the page's code completes a handshake with it as the client, verifying its ML-DSA-65 CertificateVerify and Finished, sending a Finished Botan accepts and exchanging a line under the application traffic keys; all five secrets Botan logs are the page's.",
+  "checklist_rows": [
+   "4.4g.17"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Fetch Botan's master at db695112, before 3.15.0, and build its key log server"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: the page's TLS code and Botan's master reach the same secrets and complete a handshake with ML-DSA-65"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: told another certificate, the Botan handshake check fails at the certificate and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "A pre-release check, to be moved to Botan's 3.15.0 tag once it is released; submodules/botan stays on 3.14.1.",
+   "Botan links no other cryptography library: its TLS 1.3, ML-KEM, ML-DSA, X25519, P-256, P-384, AES-GCM and SHA-256 are its own.",
+   "Botan logs five secrets, the exporter secret among them, all before the client's Finished, as GnuTLS does."
+  ]
+ },
+ {
+  "id": "tls-erlang-ssl",
+  "implementation": "Erlang/OTP",
+  "version": "OTP 29.1.3 (ssl 11.7.9, public_key 1.21.9), the official erlang:29-slim image pinned by digest sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072; its crypto links the image's OpenSSL 3.5.9",
+  "version_source": "ci.yml job enterprise-pki (erlang@sha256:548fb8fa…; the pinned output line names OTP 29.1.3 and public_key 1.21.9); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule and a full handshake with an ML-DSA-65 server certificate, over RFC 10024's hybrids",
+  "direction": "both",
+  "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets Erlang's ssl logs, and completes a TLS 1.3 handshake with it as the client: it opens Erlang's flight, verifies its ML-DSA-65 CertificateVerify and Finished, sends a Finished Erlang accepts and exchanges a line under the application traffic keys.",
+  "checklist_rows": [
+   "4.4g.15"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and Erlang/OTP 29 reach the same secrets and complete a handshake with ML-DSA-65"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Told another certificate, the Erlang handshake check fails at the certificate and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Pinned in the run: Erlang logs no exporter secret, and its application traffic secrets only once it has the client's Finished (GnuTLS, NSS and Botan's master log all five before it).",
+   "Erlang's ssl is its own TLS 1.3 code; its ML-KEM, ML-DSA, ECDH and AES-GCM are the OpenSSL 3.5.9 it links. Its ML-DSA-65 certificate is made for the run by the job's OpenSSL 4.1.1."
+  ]
+ },
+ {
+  "id": "tls-gnutls",
+  "implementation": "GnuTLS",
+  "version": "3.8.14: Fedora's gnutls-3.8.14-1.fc44, gnutls-utils-3.8.14-1.fc44 and gnutls-dane-3.8.14-1.fc44 (from Fedora 44's updates-testing), with leancrypto 1.6.0 bundled, in fedora:44 pinned by digest sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e",
+  "version_source": "ci.yml job enterprise-pki, step \"Install GnuTLS 3.8.14 from Fedora 44 into the pinned Fedora image\" (rpm -q must name exactly those packages; the server must print \"GnuTLS 3.8.14 (leancrypto 1.6.0), listening\"); docs/THIRD_PARTY_NOTICES.md, GnuTLS 3.8.14 paragraph",
+  "licence": "LGPL-2.1-or-later (libgnutls) and GPL-3.0-or-later (gnutls-serv, gnutls-cli); leancrypto's own files are LICENSE.bsd (BSD 3-Clause) and LICENSE.gplv2 (GPL v2), with CC0 or Apache-2.0 for code derived from the CRYSTALS reference code",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, GnuTLS 3.8.14 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule and a full handshake with an ML-DSA-65 server certificate, over RFC 10024's hybrids",
+  "direction": "both",
+  "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets gnutls-serv logs and completes a TLS 1.3 handshake with it as the client, verifying its ML-DSA-65 CertificateVerify and Finished and exchanging a line under the application traffic keys; all five secrets GnuTLS logs are the page's.",
+  "checklist_rows": [
+   "4.4g.16"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Install GnuTLS 3.8.14 from Fedora 44 into the pinned Fedora image"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and GnuTLS 3.8.14 reach the same secrets and complete a handshake with ML-DSA-65"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Told another certificate, the GnuTLS handshake check fails at the certificate and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its ML-KEM and ML-DSA are leancrypto's and its X25519, P-256 and P-384 Nettle's; on a processor with AES-NI and SSSE3 its AES-GCM and SHA-256 come from the CRYPTOGAMS assembly OpenSSL also carries.",
+   "GnuTLS logs five secrets, the exporter secret among them, all before the client's Finished.",
+   "gnutls-serv has no option for its address and listens on every address of its container, whose port is published on the runner's loopback address only.",
+   "Fedora's package does not declare leancrypto's licence."
+  ]
+ },
+ {
+  "id": "tls-go-crypto-tls",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27 (actions/setup-go go-version \"1.27\", the latest 1.27.x; patch level not pinned)",
+  "version_source": "ci.yml job enterprise-pki, actions/setup-go go-version \"1.27\"; row 4.4g.11 records a local run with Go 1.27.4",
+  "licence": null,
+  "licence_source": "Go's standard library is not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule over RFC 10024's three hybrids",
+  "direction": "both",
+  "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs; Go serves an ML-DSA-65 certificate it makes for itself and the ClientHello offers ML-DSA's signature schemes.",
+  "checklist_rows": [
+   "4.4g.11"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Go built with the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a local run needs GOFIPS140=latest; CI's Go does not."
+  ]
+ },
+ {
+  "id": "tls-mlkem-native",
+  "implementation": "mlkem-native",
+  "version": "v2.1.0 (commit 4d69d6b0358e678e3a694ea1bb8404a41770f68e)",
+  "version_source": "submodules/mlkem-native gitlink 4d69d6b0, where the tag v2.1.0 points; ci.yml job enterprise-pki comment \"mlkem-native v2.1.0\"; docs/THIRD_PARTY_NOTICES.md row `mlkem-native`",
+  "licence": "Apache-2.0 OR ISC OR MIT (the library)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `mlkem-native`",
+  "lab": "/tls",
+  "topic": "ML-KEM keys, ciphertexts, shared secrets and implicit rejection (FIPS 203)",
+  "direction": "both",
+  "what_is_checked": "For ML-KEM-512, -768 and -1024 and 20 seeds, mlkem-native and the pages' ML-KEM (src/lib/pki/mlkemKeys.ts, as /tls, /ca and /pgp use it) make the same keys, ciphertexts and shared secrets, decapsulate each other's ciphertexts, give the same implicit-rejection value for a changed ciphertext, and both refuse FIPS 203 section 7's bad keys.",
+  "checklist_rows": [
+   "4.4g.13"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Check out mlkem-native"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "mlkem-native and the pages agree on ML-KEM"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Built by tools/mlkem-native/build.sh with its randomized API compiled out, so no random number generator is linked."
+  ]
+ },
+ {
+  "id": "tls-nss",
+  "implementation": "NSS",
+  "version": "3.134 with NSPR 4.41 (release tarball nss-3.134-with-nspr-4.41.tar.gz, SHA-256 d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f, also checked against the release's SHA256SUMS)",
+  "version_source": "ci.yml job nss, step \"Build NSS 3.134 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule and a full handshake with an ML-DSA-44 server certificate, over RFC 10024's hybrids",
+  "direction": "both",
+  "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets NSS's selfserv logs and completes a TLS 1.3 handshake with it as the client under the TLS demo's ML-DSA-44 end entity and root, verifying its CertificateVerify (mldsa44) and Finished and reading selfserv's reply under the application traffic key.",
+  "checklist_rows": [
+   "4.4g.18"
+  ],
+  "ci_job": "nss",
+  "ci_steps": [
+   {
+    "job": "nss",
+    "step": "Build NSS 3.134 with NSPR 4.41 from the release tarball"
+   },
+   {
+    "job": "nss",
+    "step": "Build the TLS demo's image, whose ML-DSA chain NSS serves"
+   },
+   {
+    "job": "nss",
+    "step": "Import the TLS demo's ML-DSA chain into an NSS database with pk12util"
+   },
+   {
+    "job": "nss",
+    "step": "The page's TLS code and NSS 3.134 reach the same secrets and complete a handshake with ML-DSA-44"
+   },
+   {
+    "job": "nss",
+    "step": "Told another certificate, the NSS handshake check fails at the certificate and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "NSS's TLS 1.3 code is its own; its ML-KEM and ML-DSA are libcrux's, vendored into its freebl.",
+   "NSS logs five secrets, the exporter secret among them, all before the client's Finished.",
+   "selfserv has no option for its address."
+  ]
+ },
+ {
+  "id": "tls-openssl-3.5-key-schedule",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the checklist's local runs used 3.5.8 (rows 4.4g.5, 4.4h.4, 4.4h.7 and the fixtures openssl-3.5.8-*.pem) and 3.5.9, Debian 13 (row 4.4h.14)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule over RFC 10024's three hybrids",
+  "direction": "both",
+  "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs (openssl s_server with -keylogfile in the TLS demo image).",
+  "checklist_rows": [
+   "4.4g.9"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and OpenSSL reach the same handshake secrets over each hybrid"
+   }
+  ],
+  "known_differences": [],
+  "notes": []
+ },
+ {
+  "id": "tls-rustls",
+  "implementation": "rustls",
+  "version": "0.23.48 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
+  "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.48 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "licence": "Apache-2.0 OR ISC OR MIT (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state; ring: Apache-2.0 AND ISC)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "lab": "/tls",
+  "topic": "ClientHello supported_groups and key shares (the group-choice model of RFC 9846 and RFC 10024)",
+  "direction": "we read theirs",
+  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its two rustls clients; swapping the providers' names makes both comparisons fail.",
+  "checklist_rows": [
+   "4.4g.20"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.48.",
+   "rustls 0.23.48 marks its ring provider deprecated (\"no support for post-quantum algorithms\").",
+   "tools/rustls-hello is this repository's own code; nothing of rustls is shipped."
+  ]
+ },
+ {
+  "id": "tls-webcrypto-chrome-mlkem",
+  "implementation": "WebCrypto in Chrome",
+  "version": "not pinned: the GitHub runner image's Google Chrome (ubuntu-24.04); the checklist records Chrome 157.0.8103.78, headless, on 2026-12-03, and says the algorithms are in Chrome from version 155",
+  "version_source": "ci.yml job frontend, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
+  "licence": null,
+  "licence_source": "not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/tls",
+  "topic": "ML-KEM-768 and ML-KEM-1024 through the Web Cryptography API",
+  "direction": "both",
+  "what_is_checked": "For ML-KEM-768 and -1024 the browser's key pair and @noble/post-quantum's key from the browser's 64-byte seed have the same public key, each side decapsulates the other's ciphertext to its shared secret, an imported key works both ways, and a ciphertext with one bit flipped gives both the same implicit-rejection value: 10 of 10 checks.",
+  "checklist_rows": [
+   "4.4g.12"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Every tab survives its controls, stops what it started and exports"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "ML-KEM-512, which /tls does not use, is not in Chrome's set.",
+   "The unit test browserCrypto.test.ts runs against a stand-in on Node 22, which has neither algorithm."
+  ]
+ },
+ {
+  "id": "tls-wycheproof",
+  "implementation": "Wycheproof",
+  "version": "commit c0cfeee0654850a5f407628a00381e6e685227cd (head of main on 2026-11-29; Wycheproof publishes no release tags)",
+  "version_source": "submodules/wycheproof gitlink c0cfeee0; ci.yml job frontend, step \"Check out Wycheproof, whose vectors the key-share tests run\"; docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `wycheproof`",
+  "lab": "/tls",
+  "topic": "Key-share checks: ECDH on P-256 and P-384, X25519, ML-KEM-768 and -1024 encapsulation and decapsulation",
+  "direction": "we read theirs",
+  "what_is_checked": "Every case of seven Wycheproof files (P-256 and P-384 ECDH points, X25519, ML-KEM-768 and -1024 encapsulation and decapsulation) runs through the functions /tls runs for each key-share step and gets Wycheproof's result, each invalid one ending at the check that should stop it.",
+  "checklist_rows": [
+   "4.4g.10"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Check out Wycheproof, whose vectors the key-share tests run"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": []
+ },
+ {
+  "id": "pgp-bouncy-castle",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77); its OpenPGP jar bcpg",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/pgp",
+  "topic": "OpenPGP with RFC 9980's post-quantum keys (ML-DSA-65+Ed25519, ML-KEM-768+X25519)",
+  "direction": "both",
+  "what_is_checked": "Bouncy Castle's OpenPGP, with its Bc and JCA operators, reads the lab's certificates, secret keys, message and detached signature and refuses each of the seven broken files (71 checks), and the lab's code reads the key, the message to Bob and the detached signature Bouncy Castle makes.",
+  "checklist_rows": [
+   "4.4i.6"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab's keys, message and signatures, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle reads what the OpenPGP lab makes, and makes its own for the lab"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP checker fails on a session key the page did not use"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab reads what Bouncy Castle makes"
+   }
+  ],
+  "known_differences": [],
+  "notes": []
+ },
+ {
+  "id": "pgp-go-crypto",
+  "implementation": "go-crypto",
+  "version": "v1.5.2 (commit 7537b30ff8aaf643512ce8bb78f5f92c44ffa6b4), through a replace in tools/go-crypto/go.mod; built with Go 1.27",
+  "version_source": "submodules/go-crypto gitlink 7537b30f, where the tag v1.5.2 points; tools/go-crypto/go.mod require v1.5.2 with a replace to the submodule; ci.yml job enterprise-pki, step \"Check out go-crypto at v1.5.2 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `go-crypto`",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `go-crypto`",
+  "lab": "/pgp",
+  "topic": "OpenPGP with RFC 9980's post-quantum keys",
+  "direction": "both",
+  "what_is_checked": "go-crypto reads the lab's certificates, secret keys, message and detached signature and refuses each broken file (52 checks), and the lab's code reads the version 6 key, the message to Bob and the detached text signature go-crypto makes.",
+  "checklist_rows": [
+   "4.4i.10"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab's keys, message and signatures, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out go-crypto at v1.5.2 and build its checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "go-crypto reads what the OpenPGP lab makes, and makes its own for the lab"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The go-crypto checker fails on a session key the page did not use"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab reads what go-crypto makes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It signs the message with SHA2-256, the first hash of its own key's preferences, not the configured SHA3-256 (openpgp/v2 write.go); the page verifies that SHA2-256 signature.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "go-crypto marks its post-quantum OpenPGP experimental."
+  ]
+ },
+ {
+  "id": "pgp-openssl-node-ocb",
+  "implementation": "OpenSSL (through Node.js crypto)",
+  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 22 (ci.yml job frontend, actions/setup-node node-version \"22\")",
+  "version_source": "ci.yml job frontend, actions/setup-node node-version \"22\" and step \"Unit tests\" (npm test, vitest run); src/lib/pgp/ocb.test.ts uses node:crypto createCipheriv with aes-*-ocb",
+  "licence": null,
+  "licence_source": "Node.js and its bundled OpenSSL are not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/pgp",
+  "topic": "AES-OCB (RFC 7253), the AEAD mode RFC 9580 makes mandatory",
+  "direction": "both",
+  "what_is_checked": "The lab's ocbEncrypt and ocbDecrypt, built on @noble/ciphers' AES block, give the same ciphertext and tag as OpenSSL's OCB through Node's crypto in 384 cases (AES-128, -192 and -256, nonces of 1, 7, 12 and 15 octets) and the same 8- and 12-octet tags.",
+  "checklist_rows": [
+   "4.4i.1"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "A comparison of outputs from the same inputs, not of files either side wrote."
+  ]
+ },
+ {
+  "id": "pgp-rpgp",
+  "implementation": "rPGP",
+  "version": "0.21.1 (commit 56a40045e1d7516e5ec02244ea2884c92bece45f, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.21.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
+  "version_source": "submodules/rpgp gitlink 56a40045; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.21.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "licence": "MIT OR Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "lab": "/pgp",
+  "topic": "OpenPGP with RFC 9980's post-quantum keys",
+  "direction": "both",
+  "what_is_checked": "rPGP reads the lab's certificates, secret keys, message and detached signature and refuses each broken file (51 checks), and the lab's code reads the version 6 key, the SHA3-256-signed message to Bob in a version 2 SEIPD and the detached text signature rPGP makes.",
+  "checklist_rows": [
+   "4.4i.9"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab's keys, message and signatures, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out rPGP at v0.21.1 and build its checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "rPGP reads what the OpenPGP lab makes, and makes its own for the lab"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The rPGP checker fails on a session key the page did not use"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The OpenPGP lab reads what rPGP makes"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "rPGP pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-06."
+  ]
+ },
+ {
+  "id": "dnssec-bind",
+  "implementation": "BIND",
+  "version": "9.21.28 (dnssec-verify), ISC's internetsystemsconsortium/bind9 image pinned by digest sha256:0fb42b0e9fd017d396d77ad5a9302dcf1087601a4792681906e8e0897df127b2 (Alpine 3.24, OpenSSL 3.5)",
+  "version_source": "tools/dnssec/Dockerfile ARG BIND_IMAGE; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "lab": "/dnssec",
+  "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
+  "direction": "they read ours",
+  "what_is_checked": "BIND's dnssec-verify, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "checklist_rows": [
+   "4.4j.6"
+  ],
+  "ci_job": "dnssec",
+  "ci_steps": [
+   {
+    "job": "dnssec",
+    "step": "The zones /dnssec makes, good and broken, written out"
+   },
+   {
+    "job": "dnssec",
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+   },
+   {
+    "job": "dnssec",
+    "step": "BIND, ldns and jdnssec-tools, with no network, hold each zone as /dnssec does or as pinned"
+   },
+   {
+    "job": "dnssec",
+    "step": "The zone tools' comparison fails on a mislabelled zone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "dnssec-verify checks a zone alone and takes no DS, so it accepts a zone whose DS was broken (its digest, or its key tag and algorithm), which /dnssec refuses.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It alone of the three refuses the NSEC3 chain of 501 iterations, as /dnssec does (\"No usable NSEC/NSEC3 chain for testing\"; its limit is 50)."
+  ]
+ },
+ {
+  "id": "dnssec-dnspython",
+  "implementation": "dnspython",
+  "version": "2.9.2, with cryptography 50.0.2, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
+  "version_source": "tools/dnssec/requirements.txt; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
+  "licence": "ISC (cryptography: Apache-2.0 OR BSD-3-Clause; cffi: MIT; pycparser: BSD-3-Clause)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
+  "lab": "/dnssec",
+  "topic": "DNSSEC validation (RFC 4035 section 5; RFC 5155 section 8) and answer sizes",
+  "direction": "they read ours",
+  "what_is_checked": "dnspython takes each of the 84 zones /dnssec's code makes (NSEC and NSEC3, algorithms 8, 13, 15 and 18) through the steps /dnssec's validator takes, stopping where it stops for the reason pinned per break, with the page's four verdicts, checks every RRset and chain, hashes each name with its own nsec3_hash, and builds the four answers to the same number of octets (336).",
+  "checklist_rows": [
+   "4.4j.2",
+   "4.4j.5"
+  ],
+  "ci_job": "dnssec",
+  "ci_steps": [
+   {
+    "job": "dnssec",
+    "step": "The zones /dnssec makes, good and broken, written out"
+   },
+   {
+    "job": "dnssec",
+    "step": "dnspython 2.9.2 agrees with /dnssec on every zone, every step and every answer's octets"
+   },
+   {
+    "job": "dnssec",
+    "step": "The dnspython checker fails on three mislabelled zones"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its ML-DSA-44 is cryptography 50.0.2's; the checker disables the socket module before it imports dnspython."
+  ]
+ },
+ {
+  "id": "dnssec-jdnssec-tools",
+  "implementation": "jdnssec-tools",
+  "version": "0.22.1 (verifyzone), release jar jdnssec-tools-0.22.1.jar, SHA-256 947a398cfda6ba41c3aeb2ff4453c1c2806d915bcc9d7a9cd2cd5abaf85cc836, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "licence": "LGPL-2.1; bundled: Bouncy Castle 1.86 (MIT), dnsjava 3.7.1 (BSD), Apache Commons CLI 1.11.0 (Apache-2.0), SLF4J 1.7.36 (MIT)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "lab": "/dnssec",
+  "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
+  "direction": "they read ours",
+  "what_is_checked": "jdnssec-tools' verifyzone, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "checklist_rows": [
+   "4.4j.6"
+  ],
+  "ci_job": "dnssec",
+  "ci_steps": [
+   {
+    "job": "dnssec",
+    "step": "The zones /dnssec makes, good and broken, written out"
+   },
+   {
+    "job": "dnssec",
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+   },
+   {
+    "job": "dnssec",
+    "step": "BIND, ldns and jdnssec-tools, with no network, hold each zone as /dnssec does or as pinned"
+   },
+   {
+    "job": "dnssec",
+    "step": "The zone tools' comparison fails on a mislabelled zone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "verifyzone takes no DS, so it accepts a zone whose DS was broken, which /dnssec refuses.",
+    "upstream": null
+   },
+   {
+    "summary": "Given the zone without its NSEC, it stops with a NullPointerException in ZoneVerifier.processNSEC (exit 1) rather than a verdict.",
+    "upstream": "dblacka/jdnssec-tools#25"
+   },
+   {
+    "summary": "It accepts the NSEC3 chain of 501 iterations, where RFC 9276 section 3.1 says a zone MUST use 0.",
+    "upstream": null
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "dnssec-ldns",
+  "implementation": "ldns",
+  "version": "1.9.2 (ldns-verify-zone), built in the BIND image from the release tarball ldns-1.9.2.tar.gz, SHA-256 b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "lab": "/dnssec",
+  "topic": "Zone verification against the DS (ldns-verify-zone -k), NSEC and NSEC3 zones",
+  "direction": "they read ours",
+  "what_is_checked": "ldns-verify-zone, given the DS and no network, accepts every good zone of algorithms 8, 13 and 15 /dnssec's code makes and refuses each break it can see, both DS breaks included, in its own words, as pinned.",
+  "checklist_rows": [
+   "4.4j.6"
+  ],
+  "ci_job": "dnssec",
+  "ci_steps": [
+   {
+    "job": "dnssec",
+    "step": "The zones /dnssec makes, good and broken, written out"
+   },
+   {
+    "job": "dnssec",
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+   },
+   {
+    "job": "dnssec",
+    "step": "BIND, ldns and jdnssec-tools, with no network, hold each zone as /dnssec does or as pinned"
+   },
+   {
+    "job": "dnssec",
+    "step": "The zone tools' comparison fails on a mislabelled zone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "ldns 1.9.2 has no algorithm 18, so it is not run on those 21 zones.",
+    "upstream": null
+   },
+   {
+    "summary": "It accepts the NSEC3 chain of 501 iterations, where RFC 9276 section 3.1 says a zone MUST use 0.",
+    "upstream": null
+   },
+   {
+    "summary": "It accepts the NSEC3PARAM whose salt no NSEC3 has: it hashes the zone's names with the parameters of the first NSEC3 it reads (ldns_dnssec_zone_hashed_names_from_nsec3), not the NSEC3PARAM's, which RFC 5155 section 4 says a whole chain MUST match.",
+    "upstream": null
+   },
+   {
+    "summary": "It writes the owner name of an NSEC3 that points to the wrong next hashed owner name to stdout and the rest of that message to stderr, so the line pinned reads \"The NSEC3 record for  points to\" with no name.",
+    "upstream": null
+   },
+   {
+    "summary": "It took an RRSIG whose inception was in 2050 for an expired one (its time checks are in 32-bit signed arithmetic), so the exported times are all before 2038.",
+    "upstream": "NLnetLabs/ldns#289"
+   }
+  ],
+  "notes": []
+ },
+ {
+  "id": "dnssec-miekg-dns",
+  "implementation": "miekg/dns",
+  "version": "v0.6.153 (codeberg.org/miekg/dns, the library's version 2), module hash h1:CNL6Ib5UPHcRIhKXiTWXbN7q8W9FLtQRaabFDx8Pgg0=, built with Go 1.27",
+  "version_source": "tools/dnssec/miekg/go.mod and go.sum; ci.yml job dnssec, step \"Build the miekg/dns checker\" (asserts Go 1.27 and v0.6.153 in the binary); docs/THIRD_PARTY_NOTICES.md, miekg/dns paragraph",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, miekg/dns paragraph",
+  "lab": "/dnssec",
+  "topic": "RRSIG verification (algorithm 18 among them) and NSEC and NSEC3 chains",
+  "direction": "they read ours",
+  "what_is_checked": "A checker on miekg/dns verifies every RRSIG of the 84 zones /dnssec's code makes and checks each NSEC and NSEC3 chain with no network, its first finding being the page's verdict for the reason pinned for each break (16 accepted, 68 refused).",
+  "checklist_rows": [
+   "4.4j.9"
+  ],
+  "ci_job": "dnssec",
+  "ci_steps": [
+   {
+    "job": "dnssec",
+    "step": "Build the miekg/dns checker"
+   },
+   {
+    "job": "dnssec",
+    "step": "miekg/dns, with no network, holds each zone as /dnssec does"
+   },
+   {
+    "job": "dnssec",
+    "step": "The miekg/dns checker fails on two mislabelled zones"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its algorithm 18 is Go 1.27's crypto/mldsa; version 1 of the library (github.com/miekg/dns) has no algorithm 18."
+  ]
+ },
+ {
+  "id": "dnssec-openssl-node-sha1",
+  "implementation": "OpenSSL (through Node.js crypto)",
+  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 22 (ci.yml job frontend, actions/setup-node node-version \"22\")",
+  "version_source": "ci.yml job frontend, actions/setup-node node-version \"22\" and step \"Unit tests\"; src/lib/dnssec/wire.test.ts uses node:crypto createHash(\"sha1\")",
+  "licence": null,
+  "licence_source": "Node.js and its bundled OpenSSL are not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/dnssec",
+  "topic": "NSEC3 owner-name hash (RFC 5155 section 5, iterated SHA-1)",
+  "direction": "both",
+  "what_is_checked": "The lab's NSEC3 hash gives the same value as SHA-1 iterated with Node's crypto (OpenSSL's) for 0, 1, 12 and 501 iterations, with a salt and without, an upper-case name and a wildcard among them.",
+  "checklist_rows": [
+   "4.4j.2"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "A comparison of outputs from the same inputs, not of files either side wrote."
+  ]
+ },
+ {
+  "id": "cbom-ajv-cyclonedx-schema",
+  "implementation": "ajv (with the CycloneDX 1.7.2 schema)",
+  "version": "ajv 8.20.0 and ajv-formats 3.0.1; the CycloneDX specification at tag 1.7.2 (commit 349314a9d7671d7d2ca5b711a725f49a73979da6)",
+  "version_source": "services/webui-frontend/package-lock.json; submodules/cyclonedx-specification gitlink 349314a9, where the tag 1.7.2 points; ci.yml job frontend, step \"Check out the CycloneDX specification the CBOM tests validate against\"; docs/THIRD_PARTY_NOTICES.md rows `ajv`, `ajv-formats` and `cyclonedx-specification`",
+  "licence": "MIT (ajv, ajv-formats); Apache-2.0 (the CycloneDX specification)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `ajv`, `ajv-formats` and `cyclonedx-specification`",
+  "lab": "CBOM",
+  "topic": "CycloneDX 1.7 CBOMs of /pki, /tls, /ca, /pgp and /dnssec: the JSON schema and the Cryptography Registry",
+  "direction": "they read ours",
+  "what_is_checked": "ajv, configured as the specification's own tests configure it and first shown to accept its 61 valid and refuse its 29 invalid 1.7 examples, validates each lab's CBOM against the 1.7.2 schema, and each algorithm's name must match a pattern of its family in the Cryptography Registry.",
+  "checklist_rows": [
+   "4.4f.12",
+   "4.4g.6",
+   "4.4h.46",
+   "4.4h.47",
+   "4.4h.83",
+   "4.4i.8",
+   "4.4j.7"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "Check out the CycloneDX specification the CBOM tests validate against"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "A certificate in these CBOMs carries no fingerprint: CycloneDX 1.7 defines it over the certificate without its signature, which no common tool computes, and which bytes it covers is open for 2.0 in CycloneDX/specification#1081 (row 4.4f.12).",
+   "RFC 10073's and RFC 9980's composites, which the registry has no family for, are written as combiners."
+  ]
+ },
+ {
+  "id": "cbom-cyclonedx-cli",
+  "implementation": "CycloneDX CLI",
+  "version": "v0.33.1 (release binary cyclonedx-linux-x64, SHA-256 bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746)",
+  "version_source": "ci.yml job frontend, step \"The CycloneDX CLI validates the CBOMs the tests made\" (CDX_CLI, CDX_CLI_SHA256); docs/THIRD_PARTY_NOTICES.md row `cyclonedx-cli`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `cyclonedx-cli`",
+  "lab": "CBOM",
+  "topic": "CycloneDX 1.7 CBOM validation by a second (.NET) implementation of the schema",
+  "direction": "they read ours",
+  "what_is_checked": "The official CycloneDX CLI validates as 1.7 each of the 48 CBOMs the unit tests write out for /pki, /tls, /ca, /pgp and /dnssec, and refuses one broken on purpose.",
+  "checklist_rows": [
+   "4.4f.12",
+   "4.4h.46",
+   "4.4h.47",
+   "4.4i.8",
+   "4.4j.7"
+  ],
+  "ci_job": "frontend",
+  "ci_steps": [
+   {
+    "job": "frontend",
+    "step": "The CycloneDX CLI validates the CBOMs the tests made"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The step fails unless exactly 48 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
+  ]
+ }
+]

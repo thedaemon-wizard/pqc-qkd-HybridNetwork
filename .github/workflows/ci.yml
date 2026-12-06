@@ -159,7 +159,7 @@ jobs:
         working-directory: services/webui-frontend
 
       # The CycloneDX specification, shallowly (11 MB): the unit tests validate the
-      # CBOMs /pki and /tls save against its JSON schema (tag 1.7.2) and name their
+      # CBOMs /pki, /tls, /ca, /pgp and /dnssec save against its JSON schema (tag 1.7.2) and name their
       # algorithms by its Cryptography Registry, after showing the validator accepts
       # its valid 1.7 examples and refuses its invalid ones (src/lib/cbom/cbom.test.ts,
       # VERIFICATION_CHECKLIST row 4.4f.12). Without it that file fails rather than
@@ -171,7 +171,9 @@ jobs:
       # tests run every case of seven of its files through /tls's key-share checks --
       # P-256 and P-384 points, X25519, ML-KEM-768 and -1024 encapsulation and
       # decapsulation (src/lib/tls/wycheproof.test.ts, VERIFICATION_CHECKLIST row
-      # 4.4g.10). Without it that file fails rather than skips, as the CBOM one does.
+      # 4.4g.10) -- and of 34 more through /pki's and /ca's checks (ML-DSA, ML-KEM and
+      # the composites' traditional halves: src/lib/pki/wycheproof.test.ts). Without it
+      # those files fail rather than skip, as the CBOM one does.
       - name: Check out Wycheproof, whose vectors the key-share tests run
         run: git submodule update --init --depth 1 submodules/wycheproof
 
