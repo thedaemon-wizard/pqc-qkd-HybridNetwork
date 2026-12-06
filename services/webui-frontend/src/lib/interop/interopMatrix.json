@@ -783,8 +783,8 @@
  {
   "id": "ca-lego",
   "implementation": "lego",
-  "version": "v5.8.2 (commit 5e8034c93514ec772deae1fbf9aa1fa17df9cb70), built with Go 1.27",
-  "version_source": "submodules/lego gitlink 5e8034c9; ci.yml job enterprise-pki, step \"Check out lego at v5.8.2 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "version": "v5.9.0 (commit 5b9a7d653a4a9955048b994813062bcdc712ed8a), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 5b9a7d65; ci.yml job enterprise-pki, step \"Check out lego at v5.9.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
@@ -799,7 +799,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out lego at v5.8.2 and build it"
+    "step": "Check out lego at v5.9.0 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -1178,8 +1178,8 @@
  {
   "id": "ca-panva-jose",
   "implementation": "panva/jose",
-  "version": "6.2.19 (npm dev dependency pinned exactly), run on Node 24",
-  "version_source": "services/webui-frontend/package.json \"jose\": \"6.2.19\" and package-lock.json node_modules/jose 6.2.19; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
+  "version": "6.3.0 (npm dev dependency pinned exactly), run on Node 24",
+  "version_source": "services/webui-frontend/package.json \"jose\": \"6.3.0\" and package-lock.json node_modules/jose 6.3.0; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `jose` (npm)",
   "lab": "/ca",

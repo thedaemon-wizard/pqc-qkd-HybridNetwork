@@ -1302,13 +1302,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.8.2 (go-acme/lego), an ACME client, from its own source at the v5.8.2 commit (submodules/lego, MIT),
+      # lego 5.9.0 (go-acme/lego), an ACME client, from its own source at the v5.9.0 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.8.2 and build it
+      - name: Check out lego at v5.9.0 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 5e8034c93514ec772deae1fbf9aa1fa17df9cb70
+          test "$(git -C submodules/lego rev-parse HEAD)" = 5b9a7d653a4a9955048b994813062bcdc712ed8a
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
@@ -2043,7 +2043,7 @@ jobs:
           NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
           grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
 
-      # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
+      # panva/jose 6.3.0 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
       # in the job, so that no earlier step runs on Node 24.
@@ -2057,7 +2057,7 @@ jobs:
           node --version
           NO_COLOR=1 PANVA_JOSE=1 npx vitest run src/lib/pki/joseFromPanva.test.ts > "$RUNNER_TEMP/jose.txt" 2>&1 || { cat "$RUNNER_TEMP/jose.txt"; exit 1; }
           cat "$RUNNER_TEMP/jose.txt"
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +17 passed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +20 passed"
 
       - name: What each server here did with a reused x25519 share and with x25519 offered twice (row 4.4g.24)
         if: ${{ !cancelled() }}
