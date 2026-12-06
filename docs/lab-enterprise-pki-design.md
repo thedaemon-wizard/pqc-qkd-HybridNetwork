@@ -83,7 +83,7 @@ advice on which algorithm to choose.
   current.
 - **Break it.** A revoked end entity; a CRL past its nextUpdate; a CRL signed by another
   key; a CRL number that does not increase; a CRL from a CA without cRLSign.
-- OCSP is not in this step.
+- OCSP was not in this step; section 13 adds it (2026-12-06).
 - Since 2026-12-01 a CRL also fails if its CRL number or authority key identifier is
   marked critical (RFC 5280 sections 5.2.3 and 5.2.1, row 4.4h.18).
 - **In the lab since 2026-11-29** (`src/lib/pki/crl.ts`, checklist row 4.4h.7): checked by
@@ -286,6 +286,7 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.8.2 signs with each (row 4.4h.40) |
 | ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.8.2 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75) |
+| OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80) |
 | The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
@@ -531,11 +532,51 @@ token alone, the signatures at the CA's software. Six buttons each ask the token
 the standard says it must refuse, and the run ends on that call with its return value (row
 4.4h.43).
 
+## 13. Certificate status by OCSP (RFC 6960), signed with ML-DSA
+
+**What it shows.** A CRL (section 4) lists every revoked serial; OCSP answers about one
+certificate. The page's client asks the issuing CA's responder about the end entity's
+certificate, and the answer carries the status the issuing CA's CRL gives: revoked, with its
+date and reason, when the CRL lists the end entity, good otherwise, and unknown for a serial the
+CA has no record of (`src/lib/pki/ocsp.ts`, `src/lib/pki/ocspScenario.ts`).
+
+- **The request** follows RFC 9919 (July 2026, which obsoletes RFC 5019): one certificate, its
+  CertID the SHA-256 of the issuer's name and key, and a nonce of 32 octets, the least RFC 9654
+  (August 2024, which obsoletes RFC 8954) lets a requester use.
+- **The answer** is a BasicOCSPResponse signed with ML-DSA (RFC 9881, whose section 8.3 rules
+  HashML-DSA out of OCSP too), by the CA itself or by a delegated responder whose certificate the
+  CA issued with id-kp-OCSPSigning and id-pkix-ocsp-nocheck and which the answer carries in certs.
+  Its ResponderID is byKey, as RFC 9919 asks of a newer responder; thisUpdate, nextUpdate (a day
+  later; RFC 9919 makes it required) and producedAt are GeneralizedTime in Zulu with seconds.
+- **The responder refuses** a nonce of 0 or over 128 octets with malformedRequest (RFC 9654) and a
+  CertID whose hashes are not its CA's with unauthorized (RFC 9919 section 3.2.3); it echoes a
+  nonce of 16 to 32 octets and answers others without one, as RFC 9654 allows.
+- **The client checks** RFC 6960 section 3.2's six requirements in order, the signer's authority
+  of the Authorized Responders section, under 4.2.2 (the CA, or a certificate the CA issued with id-kp-OCSPSigning, verifying
+  under its key and valid now), and the nonce.
+
+**Break it.** A byte of the answer's signature; another request's nonce; a delegate without
+id-kp-OCSPSigning; a delegate the intermediate CA issued; an answer read after its nextUpdate; a
+129-octet nonce; a CertID of the intermediate's key. Each fails first the check it names.
+
+**Checked against OpenSSL 4.1.1** (row 4.4h.80). OpenSSL verifies the page's answers and
+refuses one changed; as the CA's delegate, with the key the page made from a seed and wrote in
+RFC 9881's seed form (the CA's own key never leaves the page), it answers the page's requests;
+and it verifies the page's answer to its own request. Its defaults differ from the profile, and
+the CI records how: its answers name the responder byName and leave out nextUpdate unless asked
+(`-resp_key_id`, `-ndays`), it answers a nonce of 0 or 129 octets that a responder must refuse,
+and its own request hashes the CertID with SHA-1 and carries a 16-octet nonce.
+
+**What it is not.** A model of a responder, in the tab: it signs at once, keeps nothing and is on
+no network. The page asks only about the hierarchy's end entity.
+
 ## Sources (read 2026-11-29)
 
 - RFC 5280; RFC 2986; RFC 4211; RFC 9810 (July 2025), its sections on KEM keys, on POP
   structures and on certificate confirmation; RFC 9481; RFC 9629; RFC 9881; RFC 9935;
   RFC 9936 (March 2026); RFC 10073: <https://www.rfc-editor.org/>.
+- For section 13 (read 2026-12-06): RFC 6960; RFC 9654 (August 2024, obsoletes RFC 8954); RFC
+  9919 (July 2026, obsoletes RFC 5019): <https://www.rfc-editor.org/>.
 - draft-ietf-plants-merkle-tree-certs-09 (2026-12-02):
   <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
 - draft-ietf-tls-trust-anchor-ids-08 (2026-12-02):

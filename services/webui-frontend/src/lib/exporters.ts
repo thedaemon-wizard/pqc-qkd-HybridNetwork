@@ -559,3 +559,8 @@ export function downloadText(name: string, ext: string, text: string): void {
 export function downloadTextAs(name: string, ext: string, text: string, type: string): void {
   triggerDownload(new Blob([text], { type }), `${name}-${timestamp()}.${ext}`);
 }
+
+/** Bytes, a DER message, as a file of `type`: an OCSP request is application/ocsp-request (RFC 6960 Appendix C). */
+export function downloadBytes(name: string, ext: string, bytes: Uint8Array, type: string): void {
+  triggerDownload(new Blob([bytes.slice()], { type }), `${name}-${timestamp()}.${ext}`);
+}
