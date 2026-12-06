@@ -306,13 +306,17 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
-| Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does |
+| Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does. zlint 3.7.4-rc1 (row 4.4h.86): its RFC 5280 and RFC 9881 lints over every certificate and CRL `/ca` makes, RFC 9881's three ML-DSA lints applying and passing on each ML-DSA key and signature; it names the same two faults, the second as a pathLenConstraint without keyCertSign |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, reads a CA ID from a UTF8String as well as a RELATIVE-OID, refuses a serial number of 0 at its own step 3 (rows 4.4h.27 and 4.4h.60, below), and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties; and BoringSSL's own test data (row 4.4h.68): 37 certificate cases made by the same demo, each verdict BoringSSL's tests give but two named (a CA certificate without key usage, which section 5.5 rules out and BoringSSL takes; an ECDSA-with-SHA1 CA cosigner, outside the page's ML-DSA), three gaps of the page's it found fixed (the outer signature algorithm, section 5.5's CA certificate rules, the year 0000), and its large-tree proof files; and BoringSSL's own verifier, built at the same commit (row 4.4h.69): its X509_verify_cert verifies the page's standalone certificates and refuses those the page refuses, and refuses the landmark-relative ones the page accepts, since its X509 API has no trusted subtrees; and the code of Let's Encrypt's Merkle Tree certificate CA, Boulder's trees/mtx509 at its release v0.20261201.0 (row 4.4h.70): its VerifyStandalone verifies the page's standalone certificates against the CA certificate and refuses those the page refuses, and refuses the landmark-relative ones, since it verifies standalone certificates only |
 
 What each tool cannot do is part of the record:
 
 - pkilint does not verify post-quantum signatures (it reports them as an unsupported
   algorithm) and has no composite support.
+- zlint verifies no composite signature, so it does not take a root with a composite key as
+  self-signed and asks it for an authority key identifier (zmap/zlint#1132), and v3.7.4-rc1
+  does not let its OCSP lints be chosen by source (zmap/zlint#1138). Built by a Go whose FIPS
+  140-3 module has no ML-DSA (Red Hat's Go 1.27 by default), it reads no ML-DSA certificate.
 - cfssl signs ML-DSA certificates and CRLs, but not composites or ML-KEM certificates,
   and makes its CRLs through Go's deprecated `CreateCRL`, which Go documents as not
   producing an RFC 5280 conformant v2 CRL. Its 1.7.2 CRLs are v2 and carry the authority
@@ -348,6 +352,7 @@ What each tool cannot do is part of the record:
 | Bouncy Castle (bc-java) | tag `r1rv87`, release 1.87 (its release notes: 2026-11-11; the tagged commit `dd1e61c2`: 2026-11-12) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies. **In the job since 2026-11-29** (`submodules/bc-java`, checklist row 4.4h.6) |
 | pkilint | tag `v0.13.5`, its latest release (2026-11-30; the tagged commit `1e057c22`) | MIT | Python 3.10 or later, installed from the submodule into a virtual environment, its dependencies from PyPI. **In the job since 2026-12-01** (`submodules/pkilint`, checklist row 4.4h.15) |
 | cfssl | tag `v1.7.2`, its latest release (2026-11-19; the tagged commit `e67926cc`, 2026-11-18) | BSD-2-Clause | Go 1.27, which it needs for ML-DSA (`crypto/mldsa`); only `cfssl` and `cfssljson`. **In the job since 2026-12-01** (`submodules/cfssl`, checklist row 4.4h.16) |
+| zlint | tag `v3.7.4-rc1`, a release candidate (2026-12-05; the tagged commit `8ee844c3`), the first with RFC 9881's lints; its latest final release is v3.7.3 | Apache-2.0 | Go 1.27, whose `crypto/mldsa` its x509 parser (zcrypto) reads ML-DSA keys with; only `cmd/zlint`, its Go modules from the module proxy. **In the job since 2026-12-06** (`submodules/zlint`, checklist row 4.4h.86) |
 
 They run in a CI job of their own, `enterprise-pki`, beside `tls-demo`, which already
 builds OpenSSL 3.5. Its time is to be measured on the first pull request; dependencies are
@@ -394,6 +399,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
    ML-KEM structures and reports the composites as unsupported, until a release of it carries
    them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16),
    and Bouncy Castle 1.87 began making CMP exchanges for the page's checks to read (row 4.4h.17).
+   zlint 3.7.4-rc1 joined on 2026-12-06 (row 4.4h.86), the first zlint with RFC 9881's lints.
    A [negative corpus](../services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201/README.md)
    followed the same day (row 4.4h.19): 60 artifacts each with one field broken, published with
    what six tools and the lab's checks made of them.
@@ -622,6 +628,7 @@ no network. The page asks only about the hierarchy's end entity.
   <https://github.com/bcgit/bc-java>.
 - pkilint v0.13.5: <https://github.com/digicert/pkilint>.
 - cfssl v1.7.2: <https://github.com/cloudflare/cfssl>.
+- zlint v3.7.4-rc1: <https://github.com/zmap/zlint>.
 - EJBCA CE r9.6.3 and the EJBCA 9.6 documentation (installation prerequisites, post-quantum
   keys and signatures): <https://github.com/Keyfactor/ejbca-ce>,
   <https://docs.keyfactor.com/ejbca/9.6/post-quantum-cryptography-keys-and-signatures>.

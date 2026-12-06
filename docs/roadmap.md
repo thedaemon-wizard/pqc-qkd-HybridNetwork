@@ -185,7 +185,7 @@ Two more browser-only pages:
   lists signed with ML-DSA, an ML-KEM certificate (RFC 9935) issued by CMP with an
   encrypted certificate (RFC 9810, RFC 9629, RFC 9936), and a model of Merkle Tree
   Certificates (draft-ietf-plants-merkle-tree-certs-09), checked against the RFCs'
-  examples and against Bouncy Castle, OpenSSL, cfssl and pkilint built from source:
+  examples and against Bouncy Castle, OpenSSL, cfssl, pkilint and zlint built from source:
   [`lab-enterprise-pki-design.md`](lab-enterprise-pki-design.md). **Built** (as of
   2026-12-04): the three tiers with their requests and path validation (step 1, which
   Bouncy Castle 1.87 checks in CI), the issuing CA's CRL (step 2), ML-KEM keys and
@@ -198,7 +198,7 @@ Two more browser-only pages:
 
 ### What remains of the three labs
 
-- **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint and cfssl check what the page
+- **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint, zlint and cfssl check what the page
   makes, OpenSSL reads its ML-KEM certificates, the page reads the CMP messages Bouncy Castle
   makes, the model of Merkle Tree Certificates, and its CBOM (checklist section 4.4h).
   EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,

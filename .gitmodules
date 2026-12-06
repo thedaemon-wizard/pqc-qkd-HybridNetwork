@@ -132,3 +132,7 @@
 	path = submodules/pkcs11-provider
 	url = https://github.com/openssl-projects/pkcs11-provider.git
 	shallow = true
+[submodule "submodules/zlint"]
+	path = submodules/zlint
+	url = https://github.com/zmap/zlint.git
+	shallow = true
