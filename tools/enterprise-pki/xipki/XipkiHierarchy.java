@@ -249,8 +249,8 @@ public class XipkiHierarchy {
 
   static CaEntry caEntry(String name, String spec, byte[] p12) throws Exception {
     BaseCaInfo b = new BaseCaInfo("pkcs12", new Permissions(Set.of("all")));
-    String signerConf = "algo=" + spec + ",password=" + PWD + ",keystore=base64:"
-        + Base64.getEncoder().encodeToString(p12);
+    String signerConf = new ConfPairs().putPair("algo", spec).putPair("password", PWD)
+        .putPair("keystore", "base64:" + Base64.getEncoder().encodeToString(p12)).getEncoded();
     CaEntry e = new CaEntry(b, new NameId(null, name), signerConf);
     b.setSnSize(20);
     b.setNextCrlNo(1);
