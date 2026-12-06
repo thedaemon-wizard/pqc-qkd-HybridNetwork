@@ -17,7 +17,7 @@ import { commonName, readCertificate } from "../lib/pki/x509";
  * profile of RFC 9919 with the nonce of RFC 9654; the answer, signed with ML-DSA by the CA itself or by a delegate it
  * issued, carries the status the issuing CA's CRL above gives; the client checks it. The responder is a function of
  * this page (lib/pki/ocspScenario.ts): nothing is fetched. Checklist rows 4.4h.79 (the model), 4.4h.80 (OpenSSL 4.1.1
- * in CI) and 4.4h.81 (on the demo).
+ * in CI), 4.4h.81 (on the demo), 4.4h.82 (Bouncy Castle 1.87 in CI) and 4.4h.83 (the CBOM).
  */
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -68,7 +68,11 @@ export function ocspFacts(r: OcspRun): [string, string][] {
   return rows;
 }
 
-export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow: boolean; onLog: (line: string) => void }) {
+export default function OcspSection({ h, narrow, onLog, onMade }: {
+  h: Hierarchy; narrow: boolean; onLog: (line: string) => void;
+  /** The run as it ends, for the page's CBOM (null while there is none). */
+  onMade?: (r: OcspRun | null) => void;
+}) {
   const [signer, setSigner] = useState<OcspSignerId>("ca");
   const [tamper, setTamper] = useState<OcspTamperId | null>(null);
   const [runs, setRuns] = useState(0);
@@ -82,6 +86,7 @@ export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow
     const n = ++job.current;
     if (!ready) {
       setRun(null);
+      onMade?.(null);
       setWorking(false);
       return;
     }
@@ -91,16 +96,18 @@ export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow
       .then((r) => {
         if (n !== job.current) return;
         setRun(r);
+        onMade?.(r);
         const o = ocspOutcome(r);
         onLog(`asked the OCSP responder about the end entity${tamper ? `, broken: ${OCSP_TAMPERS.find((t) => t.id === tamper)!.label}` : ""}: ${o.text}`);
       })
       .catch((e) => {
         if (n !== job.current) return;
         setRun(null);
+        onMade?.(null);
         setError((e as Error).message);
       })
       .finally(() => { if (n === job.current) setWorking(false); });
-    // onLog is the page's logger, the same function for the page's life, and so not a dependency.
+    // onLog and onMade are the page's, the same functions for the page's life, and so not dependencies.
   }, [h, signer, tamper, runs, ready]);
 
   const outcome = run ? ocspOutcome(run) : null;
@@ -165,7 +172,9 @@ export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow
           In CI, on an ML-DSA hierarchy (OpenSSL 4.1.1 has no composite ML-DSA), OpenSSL 4.1.1&apos;s ocsp verifies this code&apos;s
           answers, the CA&apos;s own and its delegate&apos;s, and refuses one
           with a byte of its signature changed; as the CA&apos;s delegate it answers this code&apos;s requests, which this code
-          checks; and it verifies this code&apos;s answer to its own request (row 4.4h.80). OpenSSL&apos;s defaults differ from
+          checks; and it verifies this code&apos;s answer to its own request (row 4.4h.80). Bouncy Castle 1.87 does the same both
+          ways, and verifies the composite answers of the default hierarchy, which OpenSSL cannot read (row 4.4h.82).
+          OpenSSL&apos;s defaults differ from
           RFC 9919 and RFC 9654, recorded there: its answers name the responder byName and leave out nextUpdate unless asked
           (-resp_key_id, -ndays), it answers a nonce of 0 or 129 octets, which a responder must refuse, and its own requests hash
           the CertID with SHA-1 and carry a 16-octet nonce.

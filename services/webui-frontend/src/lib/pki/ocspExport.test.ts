@@ -10,7 +10,11 @@
  *   nonces RFC 9654 says a responder MUST refuse, req-nonce0.der (0 octets) and req-nonce129.der (129 octets);
  * - the page's answers: resp-good-ca.der (the CA itself) and resp-revoked-delegate.der (the delegate), each checked by
  *   the page first, and resp-good-changed.der, the first with a byte of its signature changed, which OpenSSL must refuse;
- *   cases.tsv names what OpenSSL must make of each.
+ *   cases.tsv names what OpenSSL must make of each;
+ * - under composite/, the page's default hierarchy, whose issuing CA is the composite id-MLDSA65-ECDSA-P384-SHA512
+ *   (RFC 10073), which OpenSSL 4.1.1 does not have and Bouncy Castle 1.87 does (row 4.4h.82): the hierarchy, the end
+ *   entity, the request, the CA's own answer, and that answer with a byte changed in the ML-DSA part of its signature
+ *   and in the ECDSA part, with their cases.tsv.
  * Without PKI_EXPORT_DIR the file is skipped.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -19,8 +23,8 @@ import { describe, expect, it } from "vitest";
 import { issue, KU, mlDsaParty } from "./build";
 import { KEY_COMPROMISE } from "./crl";
 import { integer, octetString, oid, seq, tlv, toPem } from "./der";
-import { makeMlDsaHierarchy } from "./hierarchy";
-import { certIdFor, checkOcspResponse, delegateCertificate, NONCE, ocspRequest, respond, type CertStatus } from "./ocsp";
+import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy } from "./hierarchy";
+import { certIdFor, checkOcspResponse, delegateCertificate, NONCE, ocspRequest, readOcspResponse, respond, type CertStatus } from "./ocsp";
 import { commonName, readCertificate } from "./x509";
 
 const OUT = process.env.PKI_EXPORT_DIR;
@@ -92,5 +96,41 @@ describe.skipIf(!OUT)("/ca's OCSP, written out", () => {
     // What OpenSSL must make of each of the page's answers: the status it reads, or refused.
     write("cases.tsv", "resp-good-ca.der\treq-good.der\tgood\nresp-revoked-delegate.der\treq-revoked.der\trevoked keyCompromise\n"
       + "resp-good-changed.der\treq-good.der\trefused\n");
+
+    // The page's default hierarchy, its issuing CA a composite (RFC 10073): the CA's own answer, and two changed.
+    const cdir = join(dir, "composite");
+    mkdirSync(cdir, { recursive: true });
+    const cwrite = (f: string, b: Uint8Array | string) => writeFileSync(join(cdir, f), b);
+    const ch = await makeHierarchy(COMPOSITE_DEFAULT, new Date(), random);
+    const [croot, cint, cca, cee] = ch.tiers;
+    cwrite("root.pem", toPem("CERTIFICATE", croot.der!));
+    cwrite("untrusted.pem", toPem("CERTIFICATE", cint.der!) + toPem("CERTIFICATE", cca.der!));
+    cwrite("issuing.pem", toPem("CERTIFICATE", cca.der!));
+    cwrite("good.pem", toPem("CERTIFICATE", cee.der!));
+    const ccaCert = readCertificate(cca.der!);
+    const cgoodId = certIdFor(readCertificate(cee.der!), ccaCert);
+    const creq = ocspRequest(cgoodId, nonce);
+    cwrite("req-good.der", creq);
+    const cat = new Date();
+    const cresp = await respond(creq, { ca: ccaCert, signer: { party: cca.party }, statusOf: () => ({ kind: "good" }), at: cat });
+    expect(checkOcspResponse(cresp, { certId: cgoodId, nonce, ca: ccaCert, at: cat }).checks.filter((c) => !c.ok)).toEqual([]);
+    cwrite("resp-good-ca.der", cresp);
+    // The composite signature is the ML-DSA-65 signature (3309 bytes), then the ECDSA one (RFC 10073 section 4.2).
+    const sig = readOcspResponse(cresp).basic!.signature;
+    const at0 = indexOf(cresp, sig);
+    const changedAt = (k: number) => { const c = cresp.slice(); c[at0 + k] ^= 0x01; return c; };
+    cwrite("resp-good-changed-mldsa.der", changedAt(100));
+    cwrite("resp-good-changed-ecdsa.der", changedAt(sig.length - 10));
+    cwrite("cases.tsv", "resp-good-ca.der\treq-good.der\tgood\nresp-good-changed-mldsa.der\treq-good.der\trefused\n"
+      + "resp-good-changed-ecdsa.der\treq-good.der\trefused\n");
   });
 });
+
+function indexOf(hay: Uint8Array, needle: Uint8Array): number {
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    let j = 0;
+    while (j < needle.length && hay[i + j] === needle[j]) j++;
+    if (j === needle.length) return i;
+  }
+  throw new Error("not found");
+}

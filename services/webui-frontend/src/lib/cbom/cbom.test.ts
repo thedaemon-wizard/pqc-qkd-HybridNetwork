@@ -28,6 +28,7 @@ import { runHandshake } from "../tls/handshake";
 import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
 import { caCbom } from "./cbom";
 import { AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun } from "../pki/acme";
+import { runOcsp } from "../pki/ocspScenario";
 import { runCmp, type CmpRun } from "../pki/cmp";
 import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
@@ -550,6 +551,29 @@ describe("the CBOM of what /ca made", () => {
     // A run that only got its certificate leaves the state out.
     const plain = caCbom(h, { acme: cases[0].acme }, AT, seeded("serial"));
     expect(plain.components.find((x) => x["bom-ref"] === "certificate/acme-end-entity")!.cryptoProperties!.certificateProperties!.certificateState).toBeUndefined();
+  });
+
+  it("adds the OCSP exchange, a delegate's certificate with id-kp-OCSPSigning and nocheck, and leaves out a broken one", async () => {
+    const h = cases[0].h;
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca ocsp", seen);
+    const when = new Date(h.madeAt.getTime() + 60_000);
+    const ocsp = await runOcsp(h, "delegate", random, when);
+    expect(ocsp.checks.filter((c) => !c.ok)).toEqual([]);
+    const bom = caCbom(h, { ocsp }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    const proto = bom.components.find((x) => x["bom-ref"] === "protocol/ocsp")!;
+    expect(proto.cryptoProperties!.protocolProperties!.relatedCryptographicAssets
+      .map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name)).toEqual(["ML-DSA-65", "SHA-256", "SHA-1", "Lab OCSP responder (simulated)"]);
+    const ext = bom.components.find((x) => x["bom-ref"] === "certificate/ocsp-responder")!.cryptoProperties!.certificateProperties!.certificateExtensions;
+    expect(ext).toEqual(expect.arrayContaining([{ commonExtensionName: "extendedKeyUsage", commonExtensionValue: "OCSP Signing" },
+      { customExtensionName: "id-pkix-ocsp-nocheck", customExtensionValue: "NULL" }]));
+    const byCa = caCbom(h, { ocsp: await runOcsp(h, "ca", random, when) }, AT, seeded("serial"));
+    expect(byCa.components.find((x) => x["bom-ref"] === "certificate/ocsp-responder")).toBeUndefined();
+    expect(byCa.components.find((x) => x["bom-ref"] === "protocol/ocsp")!.description).toContain("the answer signed by the issuing CA");
+    const broken = caCbom(h, { ocsp: await runOcsp(h, "delegate", random, when, "signature") }, AT, seeded("serial"));
+    expect(broken.components.find((x) => x["bom-ref"] === "protocol/ocsp")).toBeUndefined();
   });
 
   it("names the installed libraries, @noble/ciphers among them for the key wrap and AES-CBC", () => {

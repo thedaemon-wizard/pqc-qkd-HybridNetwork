@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { mlDsaParty } from "./build";
 import { KEY_COMPROMISE } from "./crl";
-import { decode, equalBytes, hex } from "./der";
+import { context, decode, equalBytes, hex, integer, octetString, seq } from "./der";
 import { makeMlDsaHierarchy } from "./hierarchy";
 import {
   certIdFor, checkOcspResponse, delegateCertificate, keyHash, NONCE, nonceExtension, OCSP_CHECK, OCSP_LIFETIME_MS, OCSP_OID, ocspRequest,
@@ -52,6 +52,20 @@ describe("a request and the issuing CA's answer", () => {
     expect(req.certIds[0].hashOid).toBe("2.16.840.1.101.3.4.2.1");
     expect(req.certIds[0].issuerNameHash).toHaveLength(32);
     expect(req.certIds[0].serial).toBe(ee.cert!.serial);
+  });
+
+  it("writes the CertID's hash identifier with its parameters absent (RFC 9919 section 3.1.1, RFC 5754 section 2)", () => {
+    const certId = decode(ocspRequest(id, nonce)).children[0].children[0].children[0].children[0];
+    const alg = certId.children[0];
+    expect([alg.children.length, hex(alg.raw)]).toEqual([1, "300b0609608648016503040201"]);
+  });
+
+  it("answers a CertID in the request's own encoding, its hash parameters NULL as OpenSSL writes them", async () => {
+    const withNull = fromHex("300d06096086480165030402010500");
+    const der = await respond(ocspRequestFromCertId(certIdDer(withNull), nonce), options());
+    const answered = readOcspResponse(der).basic!.responses[0].certId.raw!;
+    expect(hex(decode(answered).children[0].raw)).toBe(hex(withNull));
+    expect(failing(checkOcspResponse(der, { certId: id, nonce, ca: ca.cert!, at: LATER }).checks)).toEqual([]);
   });
 
   it("is answered by the CA itself: signed with its ML-DSA key, byKey, every check passing, the certificate good", async () => {
@@ -196,3 +210,13 @@ describe("the encodings", () => {
     for (const t of times) expect(t).toMatch(/^\d{14}Z$/);
   });
 });
+
+/** The page's CertID for the end entity with its hash AlgorithmIdentifier replaced by `alg`. */
+function certIdDer(alg: Uint8Array): Uint8Array {
+  return seq(alg, octetString(id.issuerNameHash), octetString(id.issuerKeyHash), integer(id.serial));
+}
+
+/** An OCSPRequest of one Request around `certId`'s DER, with a nonce: what ocspRequest makes, but from given bytes. */
+function ocspRequestFromCertId(certId: Uint8Array, n: Uint8Array): Uint8Array {
+  return seq(seq(seq(seq(certId)), context(2, seq(nonceExtension(n)))));
+}

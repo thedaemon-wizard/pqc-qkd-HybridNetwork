@@ -952,6 +952,41 @@ jobs:
             "FAIL resp-good-changed.der: OpenSSL makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-expected.txt"
           diff "$RUNNER_TEMP/ocsp-expected.txt" "$RUNNER_TEMP/ocsp-fails.txt" && echo "the two mislabelled answers are refused, and nothing else"
 
+      # Bouncy Castle 1.87 and /ca's OCSP, both ways (VERIFICATION_CHECKLIST row 4.4h.82), in the directory the OpenSSL step
+      # wrote: it reads the page's request, verifies the page's ML-DSA answers and, under composite/, the answers of the
+      # page's default hierarchy, whose issuing CA signs with the composite id-MLDSA65-ECDSA-P384-SHA512 that OpenSSL 4.1.1
+      # does not have, a byte changed in either part refused; and as the CA's delegate it answers the page's two requests,
+      # which the page reads with its own checks.
+      - name: Bouncy Castle 1.87 and /ca's OCSP, both ways, composite ML-DSA included
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          D="$RUNNER_TEMP/pki/enterprise-pki/ocsp"
+          java -cp "$CP" tools/enterprise-pki/OcspAgrees.java "$D" > "$RUNNER_TEMP/ocsp-bc.txt" || { cat "$RUNNER_TEMP/ocsp-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-bc.txt"
+          grep -qx "Bouncy Castle 1.87 reads /ca's OCSP request (a SHA-256 CertID, a 32-octet nonce) and agrees with /ca on 3 ML-DSA answers and 3 composite ones (id-MLDSA65-ECDSA-P384-SHA512, a byte changed in either part refused); as the CA's delegate it answers /ca's 2 requests" "$RUNNER_TEMP/ocsp-bc.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromBc.test.ts > "$RUNNER_TEMP/ocsp-from-bc.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/ocsp-from-bc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-bc.txt" | grep -qE "Tests +2 passed"
+
+      # Worth its green only if it can go red: the composite good answer labelled refused, and the one changed in its
+      # ML-DSA part labelled good, give exactly those two.
+      - name: The Bouncy Castle OCSP checker refuses two mislabelled composite answers
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/ocsp" "$RUNNER_TEMP/ocsp-bc-mislabelled"
+          sed -i -e 's/^resp-good-ca.der\treq-good.der\tgood$/resp-good-ca.der\treq-good.der\trefused/' -e 's/^resp-good-changed-mldsa.der\treq-good.der\trefused$/resp-good-changed-mldsa.der\treq-good.der\tgood/' "$RUNNER_TEMP/ocsp-bc-mislabelled/composite/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/OcspAgrees.java "$RUNNER_TEMP/ocsp-bc-mislabelled" > "$RUNNER_TEMP/ocsp-bc-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled answers"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/ocsp-bc-mislabelled.txt" > "$RUNNER_TEMP/ocsp-bc-fails.txt"
+          printf '%s\n' \
+            "FAIL composite/resp-good-ca.der: Bouncy Castle makes it 'good', the page says 'refused'" \
+            "FAIL composite/resp-good-changed-mldsa.der: Bouncy Castle makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-bc-expected.txt"
+          diff "$RUNNER_TEMP/ocsp-bc-expected.txt" "$RUNNER_TEMP/ocsp-bc-fails.txt" && echo "the two mislabelled composite answers are refused, and nothing else"
+
       # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
       # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
       # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810

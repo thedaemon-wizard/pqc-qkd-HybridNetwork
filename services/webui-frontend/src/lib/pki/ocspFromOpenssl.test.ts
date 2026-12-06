@@ -8,8 +8,9 @@
  *   responder byName and carries no nextUpdate, which RFC 9919 section 3.2.4 requires; it answers successful, echoing
  *   the nonce, a request whose nonce is 0 octets or 129, where RFC 9654 section 2.1 says a responder MUST refuse it with
  *   malformedRequest; its own request hashes the CertID with SHA-1, where RFC 9919 section 3.1.1 says SHA-256, and
- *   carries a 16-octet nonce, where RFC 9654 says a requester uses at least 32. The two nonce points are
- *   openssl/openssl#33181, open since 2026-10-10.
+ *   carries a 16-octet nonce, where RFC 9654 says a requester uses at least 32 (the two nonce points are
+ *   openssl/openssl#33181, open since 2026-10-10), its hash identifier with NULL parameters, which RFC 3370 says
+ *   SHOULD be absent for SHA-1. The page answers a CertID in the request's own encoding, NULL parameters included.
  * - The page answers OpenSSL's request as the same delegate (its key read back from delegate.key), the SHA-1 CertID
  *   and the 16-octet nonce echoed, which the checker then has OpenSSL verify.
  * Without OCSP_DIR the file is skipped.
@@ -59,6 +60,9 @@ describe.skipIf(!DIR)("OpenSSL 4.1.1's OCSP, read by the page", () => {
   it("asks with a SHA-1 CertID and a 16-octet nonce (pinned: RFC 9919 section 3.1.1, SHA-256; RFC 9654, at least 32)", () => {
     const q = readOcspRequest(der("ossl-req.der"));
     expect([q.certIds.length, q.certIds[0].hashOid, q.nonce?.length, q.singleExtensions]).toEqual([1, OCSP_OID.sha1, 16, 0]);
+    // Its hash identifier carries NULL parameters, where RFC 3370 section 2.1 says implementations SHOULD generate SHA-1
+    // identifiers with them absent (and MUST accept both).
+    expect(decode(q.certIds[0].raw!).children[0].children.map((c) => c.tag)).toEqual([0x06, 0x05]);
   });
 
   it("is answered by the page as the same delegate, its SHA-1 CertID and 16-octet nonce echoed, for OpenSSL to verify", async () => {
