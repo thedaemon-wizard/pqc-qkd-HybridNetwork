@@ -11,8 +11,8 @@
  *   eContent's octets. Composite-ML-DSA.Sign does its own pre-hash of that input (RFC 10073 section 3.2), and the
  *   context string is empty (section 3.3).
  *
- * The signer is named by issuerAndSerialNumber, so SignedData and SignerInfo are both version 1 (RFC 5652
- * sections 5.1 and 5.3). Checklist rows 4.4f.21 to 4.4f.23.
+ * The signer is named by issuerAndSerialNumber, SignedData and SignerInfo both version 1, or by its certificate's
+ * subjectKeyIdentifier, both version 3 (RFC 5652 sections 5.1 and 5.3). Checklist rows 4.4f.21 to 4.4f.23.
  */
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { shake256 } from "@noble/hashes/sha3.js";
@@ -24,7 +24,7 @@ import {
   concat, context, decode, equalBytes, expect, integer, octetString, oid, readInteger, readOid, readTime, seq, TAG, time, tlv,
   type DerNode,
 } from "./der";
-import { CMS_ATTR_OID, CMS_OID, TRAD_OID } from "./oids";
+import { CMS_ATTR_OID, CMS_OID, OID, TRAD_OID } from "./oids";
 import { type CertCheck, type Certificate } from "./x509";
 
 /** The CMS digest of a composite: RFC 10082 Table 1, read from the composite's own pre-hash. */
@@ -58,6 +58,8 @@ export interface SignedDataOptions {
   nullParameters?: boolean;
   /** Leave the message-digest attribute out (section 3.3 says it MUST be there). */
   omitMessageDigest?: boolean;
+  /** Name the signer by its certificate's subjectKeyIdentifier instead of issuerAndSerialNumber (RFC 5652 section 5.3). */
+  sid?: "issuerAndSerialNumber" | "subjectKeyIdentifier";
 }
 
 /** Who signs: a composite and Composite-ML-DSA.Sign with its private key (the context string is the signer's). */
@@ -78,6 +80,12 @@ const attribute = (type: string, value: Uint8Array) => seq(oid(type), setOf([val
 /** The signer's certificate as issuerAndSerialNumber (RFC 5652 section 10.2.4). */
 const issuerAndSerialNumber = (cert: Certificate) => seq(cert.issuer.raw, integer(cert.serial));
 
+/** The certificate's subjectKeyIdentifier extension (RFC 5280 section 4.2.1, its subject key identifier), if it has one. */
+function subjectKeyIdOf(cert: Certificate): Uint8Array | undefined {
+  const e = cert.extensions.find((x) => x.oid === OID.subjectKeyIdentifier);
+  return e ? expect(decode(e.value), TAG.OCTET_STRING, "SubjectKeyIdentifier").value : undefined;
+}
+
 /** A ContentInfo holding a SignedData over `content` (id-data), signed by `signer` whose certificate is `cert`. */
 export async function compositeSignedData(signer: CompositeSigner, cert: Certificate, content: Uint8Array,
   opts: SignedDataOptions = {}): Promise<Uint8Array> {
@@ -94,16 +102,19 @@ export async function compositeSignedData(signer: CompositeSigner, cert: Certifi
   }
   const toSign = signedAttrsSet ?? content;
   const signature = await signer.sign(toSign);
+  const bySki = opts.sid === "subjectKeyIdentifier";
+  const ski = bySki ? subjectKeyIdOf(cert) : undefined;
+  if (bySki && !ski) throw new Error("the certificate has no subjectKeyIdentifier to name the signer by");
   const signerInfo = seq(
-    integer(1),
-    issuerAndSerialNumber(cert),
+    integer(bySki ? 3 : 1),
+    ski ? tlv(0x80, ski) : issuerAndSerialNumber(cert),
     algorithmId(used.oid, nullParams),
     ...(signedAttrsSet ? [tlv(0xa0, signedAttrsSet.subarray(headerLength(signedAttrsSet)))] : []),
     algorithmId(signer.alg.oid, nullParams),
     octetString(signature),
   );
   const signedData = seq(
-    integer(1),
+    integer(bySki ? 3 : 1),
     setOf(opts.omitFromDigestAlgorithms ? [] : [algorithmId(used.oid, nullParams)]),
     seq(oid(CMS_OID.data), context(0, octetString(content))),
     ...(opts.includeCertificate ? [tlv(0xa0, cert.raw)] : []),
@@ -170,15 +181,22 @@ export function verifyCompositeSignedData(der: Uint8Array, cert: Certificate): S
   const si = expect(infos[0], TAG.SEQUENCE, "SignerInfo").children;
   const siVersion = Number(readInteger(si[0]));
   const sid = si[1];
-  const sidIsIssuerSerial = sid.tag === TAG.SEQUENCE;
-  checks.push(check("the versions are the ones RFC 5652 sets", version === 1 && siVersion === 1 && sidIsIssuerSerial,
-    `SignedData version ${version}, SignerInfo version ${siVersion}, sid ${sidIsIssuerSerial ? "issuerAndSerialNumber" : "subjectKeyIdentifier"}` +
-    " (RFC 5652 sections 5.1 and 5.3: 1 and 1 with issuerAndSerialNumber and id-data)"));
-  const namesThisCertificate = sidIsIssuerSerial
-    && equalBytes(sid.children[0].raw, cert.issuer.raw) && readInteger(sid.children[1]) === cert.serial;
+  const sidKind = sid.tag === TAG.SEQUENCE ? "issuerAndSerialNumber" : sid.tag === 0x80 ? "subjectKeyIdentifier" : "an unknown form";
+  // RFC 5652 section 5.3: SignerInfo version 1 with issuerAndSerialNumber, 3 with subjectKeyIdentifier; section 5.1:
+  // SignedData version 3 if any SignerInfo is version 3 or the content is not id-data, else 1 (no attribute
+  // certificates or other formats here).
+  const wantSi = sidKind === "subjectKeyIdentifier" ? 3 : 1;
+  const wantSd = wantSi === 3 || eContentType !== CMS_OID.data ? 3 : 1;
+  checks.push(check("the versions are the ones RFC 5652 sets", sidKind !== "an unknown form" && version === wantSd && siVersion === wantSi,
+    `SignedData version ${version}, SignerInfo version ${siVersion}, sid ${sidKind}` +
+    ` (RFC 5652 sections 5.1 and 5.3: ${wantSd} and ${wantSi} for this sid and content type)`));
+  const ski = subjectKeyIdOf(cert);
+  const namesThisCertificate = sidKind === "issuerAndSerialNumber"
+    ? equalBytes(sid.children[0].raw, cert.issuer.raw) && readInteger(sid.children[1]) === cert.serial
+    : sidKind === "subjectKeyIdentifier" && !!ski && equalBytes(sid.value, ski);
   checks.push(check("the signer is this certificate", namesThisCertificate,
-    namesThisCertificate ? "issuerAndSerialNumber matches the certificate's issuer and serial number"
-      : "issuerAndSerialNumber does not name this certificate"));
+    namesThisCertificate ? `${sidKind} matches the certificate's ${sidKind === "issuerAndSerialNumber" ? "issuer and serial number" : "subjectKeyIdentifier"}`
+      : `${sidKind} does not name this certificate`));
   let i = 2;
   const digestAlg = readAlgorithm(si[i++], "SignerInfo.digestAlgorithm");
   const signedAttrs = si[i]?.tag === 0xa0 ? si[i++] : undefined;

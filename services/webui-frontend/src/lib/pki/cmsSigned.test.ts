@@ -14,6 +14,7 @@ import { decode, fromBase64, type DerNode } from "./der";
 import { TRAD_OID } from "./oids";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { CONTENT, SIGNED_DATA, SIGNER_TCID } from "./vectors/rfc10082AppendixB";
+import { makeChain } from "./build";
 import { readCertificate } from "./x509";
 
 const CASE = Object.fromEntries(APPENDIX_E.tests.map((t) => [t.tcId, t]));
@@ -142,5 +143,22 @@ describe("made differently from RFC 10082, caught by the check it breaks", () =>
     const r = verifyCompositeSignedData(der, certOf(NAME));
     expect(r.ok).toBe(true);
     expect(r.notes.join(" ")).toMatch(/SHOULD/);
+  });
+});
+
+describe("the signer named by its subjectKeyIdentifier (RFC 5652 section 5.3)", () => {
+  it("versions 3 and 3, verified against the /pki chain's end entity, refused against its root", async () => {
+    const chain = await makeChain("ML-DSA-65", "id-MLDSA65-ECDSA-P256-SHA512");
+    const alg = COMPOSITE_BY_NAME["id-MLDSA65-ECDSA-P256-SHA512"];
+    const der = await compositeSignedData({ alg, sign: chain.leaf.sign }, chain.leaf.cert, TEXT, { sid: "subjectKeyIdentifier" });
+    const r = verifyCompositeSignedData(der, chain.leaf.cert);
+    expect(failing(r)).toEqual([]);
+    expect(r.checks.find((c) => c.name === "the versions are the ones RFC 5652 sets")!.detail).toMatch(/version 3, SignerInfo version 3, sid subjectKeyIdentifier/);
+    expect(failing(verifyCompositeSignedData(der, chain.root.cert))).toEqual(expect.arrayContaining(["the signer is this certificate"]));
+  }, 30_000);
+
+  it("refuses to name a signer whose certificate has no subjectKeyIdentifier", async () => {
+    const NAME = "id-MLDSA65-ECDSA-P256-SHA512";
+    await expect(compositeSignedData(await privOf(NAME), certOf(NAME), TEXT, { sid: "subjectKeyIdentifier" })).rejects.toThrow(/no subjectKeyIdentifier/);
   });
 });
