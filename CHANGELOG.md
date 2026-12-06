@@ -38,6 +38,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- CI installs GnuTLS 3.8.14 from Fedora 44's updates, which it reached on 2026-12-06, instead of updates-testing, which dropped it the same day and left the step with nothing to install; dnf is asked again up to three times, since a mirror can lag the push (row 4.4g.16).
 - `/ca`'s landmarks counted as expired from their expiry on, so a landmark whose expiry equals its certificates' notAfter (which MTC -09 allows) stopped covering them in their last valid second, and a landmarks document written at that second named no landmark expired before the current time, which mtc-tlog v0.2.0 requires. A landmark is now active through its expiry and expired once its expiry is before now; the relying party's "no landmark it trusts is active" clause follows (checklist rows 4.4h.23 and 4.4h.56).
 - `docs/webui-pages.md`: two sentences added to `/ca`'s paragraph (Landmark Distribution Points, then the log's checkpoint as a signed note) had been put inside "the trust anchor IDs draft's section 5.6", splitting it; each now follows the part of the page it describes.
 - `/ca`'s OCSP requests wrote the CertID's SHA-256 identifier with NULL parameters, where RFC 5754 section 2, to which RFC 9919 refers, says implementations MUST generate them absent; Bouncy Castle, which compares CertIDs whole, did not take them. They are absent now, and the responder answers a CertID in the request's own encoding (checklist rows 4.4h.79 and 4.4h.82).
