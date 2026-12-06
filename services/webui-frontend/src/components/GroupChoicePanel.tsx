@@ -2,7 +2,8 @@ import { useState } from "react";
 import { colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import {
-  CLIENTS, NAMED_GROUPS, SERVER_POLICIES, choose, type ClientOffer, type NamedGroupName, type Outcome, type ServerPolicy,
+  CLIENTS, NAMED_GROUPS, NCSC_SERVER_GROUPS, SERVER_POLICIES, choose, parseOpenSslGroupList, type ClientOffer, type NamedGroupName,
+  type Outcome, type ServerPolicy,
 } from "../lib/tls/groupChoice";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -30,16 +31,19 @@ const SHORT_CLIENT: Record<string, string> = {
 };
 const SHORT_POLICY: Record<ServerPolicy, string> = {
   "client-order": "The client's order", "server-order": "The server's order", "share-first": "A share first",
+  "openssl-tuples": "OpenSSL 3.5's tuples",
 };
 const SELECT_STYLE = { maxWidth: "100%" } as const;
 
 /** Server group lists, most preferred first: the order is what the server's own order policy follows. */
-export const SERVERS: readonly { id: string; label: string; groups: NamedGroupName[] }[] = [
+const NCSC = parseOpenSslGroupList(NCSC_SERVER_GROUPS).tuples;
+export const SERVERS: readonly { id: string; label: string; groups: NamedGroupName[]; tuples?: NamedGroupName[][] }[] = [
   { id: "hybrid", label: "X25519MLKEM768, then x25519 and P-256", groups: ["X25519MLKEM768", "x25519", "secp256r1"] },
   { id: "p384-x25519", label: "P-384, then x25519 (no hybrid)", groups: ["secp384r1", "x25519"] },
   { id: "x25519-p384", label: "x25519, then P-384 (no hybrid)", groups: ["x25519", "secp384r1"] },
   { id: "p256", label: "P-256 only", groups: ["secp256r1"] },
   { id: "mlkem1024", label: "SecP384r1MLKEM1024 only", groups: ["SecP384r1MLKEM1024"] },
+  { id: "ncsc", label: "NCSC's OpenSSL list: three tuples (choose OpenSSL 3.5's tuples)", groups: NCSC.flat(), tuples: NCSC },
 ];
 
 /** What the HelloRetryRequest names: the group the server took, or a broken server's other choice. */
@@ -74,7 +78,7 @@ export default function GroupChoicePanel() {
   const client = CLIENT_CHOICES.find((c) => c.id === clientId)!;
   const server = SERVERS.find((s) => s.id === serverId)!;
   const askFor = retryGroup(client, retry);
-  const outcome = choose(client, { groups: server.groups, policy }, askFor);
+  const outcome = choose(client, { groups: server.groups, policy, tuples: server.tuples }, askFor);
   // A label may shrink below its select's widest option (minWidth 0), so a narrow screen cuts the select, not the page.
   const label = { fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap",
     minWidth: 0, maxWidth: "100%" } as const;
@@ -140,7 +144,7 @@ export default function GroupChoicePanel() {
           <thead><tr>{["Server's policy", "Group", "Flights from the client", "Why"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
           <tbody>
             {(Object.keys(SERVER_POLICIES) as ServerPolicy[]).map((p) => {
-              const o = choose(client, { groups: server.groups, policy: p }, askFor);
+              const o = choose(client, { groups: server.groups, policy: p, tuples: server.tuples }, askFor);
               return (
                 <tr key={p}>
                   <td style={cell}>{SERVER_POLICIES[p]}</td>

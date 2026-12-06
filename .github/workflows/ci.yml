@@ -159,7 +159,7 @@ jobs:
         working-directory: services/webui-frontend
 
       # The CycloneDX specification, shallowly (11 MB): the unit tests validate the
-      # CBOMs /pki and /tls save against its JSON schema (tag 1.7.2) and name their
+      # CBOMs /pki, /tls, /ca, /pgp and /dnssec save against its JSON schema (tag 1.7.2) and name their
       # algorithms by its Cryptography Registry, after showing the validator accepts
       # its valid 1.7 examples and refuses its invalid ones (src/lib/cbom/cbom.test.ts,
       # VERIFICATION_CHECKLIST row 4.4f.12). Without it that file fails rather than
@@ -171,7 +171,9 @@ jobs:
       # tests run every case of seven of its files through /tls's key-share checks --
       # P-256 and P-384 points, X25519, ML-KEM-768 and -1024 encapsulation and
       # decapsulation (src/lib/tls/wycheproof.test.ts, VERIFICATION_CHECKLIST row
-      # 4.4g.10). Without it that file fails rather than skips, as the CBOM one does.
+      # 4.4g.10) -- and of 34 more through /pki's and /ca's checks (ML-DSA, ML-KEM and
+      # the composites' traditional halves: src/lib/pki/wycheproof.test.ts). Without it
+      # those files fail rather than skip, as the CBOM one does.
       - name: Check out Wycheproof, whose vectors the key-share tests run
         run: git submodule update --init --depth 1 submodules/wycheproof
 
@@ -1548,16 +1550,19 @@ jobs:
       # the only one here whose ML-KEM and ML-DSA are leancrypto's: Fedora's gnutls-3.8.14-1.fc44 builds leancrypto 1.6.0
       # into libgnutls (the package provides bundled(leancrypto) = 1.6.0), takes its ECDH from Nettle and links no
       # OpenSSL library. dnf installs exactly that build from Fedora's own repositories into the fedora:44
-      # image pinned by digest. 3.8.14-1.fc44 is in Fedora 44's updates-testing (its updates has 3.8.13-1.fc44), which is
-      # enabled for the three gnutls packages alone, so every other package comes from fedora and updates. CI only:
+      # image pinned by digest. 3.8.14-1.fc44 reached Fedora 44's updates on 2026-12-06 (FEDORA-2026-93612be914; it was
+      # in updates-testing before), so it comes from fedora and updates like every other package. A mirror can lag a
+      # push by hours, so dnf is asked again, its metadata cleared, up to three times before the step fails. CI only:
       # nothing of it goes into this repository's images or the bundle (row 4.4g.16).
       - name: Install GnuTLS 3.8.14 from Fedora 44 into the pinned Fedora image
         run: |
           docker build -t gnutls-keylog:3.8.14-1.fc44 - <<'EOF'
           FROM fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
-          RUN dnf -y --setopt=install_weak_deps=False --enablerepo=updates-testing \
-                --setopt=updates-testing.includepkgs=gnutls,gnutls-utils,gnutls-dane \
-                install gnutls-3.8.14-1.fc44 gnutls-utils-3.8.14-1.fc44 gnutls-dane-3.8.14-1.fc44
+          RUN for i in 1 2 3; do \
+                dnf -y --setopt=install_weak_deps=False \
+                  install gnutls-3.8.14-1.fc44 gnutls-utils-3.8.14-1.fc44 gnutls-dane-3.8.14-1.fc44 && exit 0; \
+                dnf clean all; sleep 20; \
+              done; exit 1
           EOF
           docker run --rm gnutls-keylog:3.8.14-1.fc44 rpm -q gnutls gnutls-utils gnutls-dane > "$RUNNER_TEMP/gnutls-rpms.txt"
           cat "$RUNNER_TEMP/gnutls-rpms.txt"
@@ -3138,6 +3143,18 @@ jobs:
           echo "::error::no IKE_SA established within 300s of a restart"
           exit 1
 
+      # A PPK-less pair shaped after ANSSI-PA-120 where strongSwan 6.1.0 can be, in this lane's image (tools/ipsec-pa120,
+      # VERIFICATION_CHECKLIST row 2.18): ECDSA P-256 certificates from a CA the run makes and throws away, groups 19
+      # and 28 with ML-KEM-768 and -1024, fragmentation on; the initiator rekeys its IKE SA every 50 s and its Child SA
+      # every 20 s, the responder only after an hour, so that the two do not rekey at once. Every rekey must carry the
+      # hybrid exchange (an IKE_FOLLOWUP_KE) with no collision; group 28 with ML-KEM-1024 alone must be accepted; and a
+      # responder without ML-KEM must leave the initiator with NO_PROPOSAL_CHOSEN, the run that shows the checks can
+      # fail. A comparison beside the lane, not a claim of conformance; nothing of it is deployed.
+      - name: A PPK-less pair shaped after ANSSI-PA-120, beside the lane
+        run: |
+          python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --out "$RUNNER_TEMP/pa120" | tee "$RUNNER_TEMP/pa120.txt"
+          grep -qx "PA-120-shaped pair: 3 of 3 runs as they should" "$RUNNER_TEMP/pa120.txt"
+
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -3146,4 +3163,7 @@ jobs:
             docker logs --tail 200 "$node" 2>&1 || true
             docker exec "$node" swanctl --list-sas 2>&1 || true
             docker exec "$node" ip xfrm policy 2>&1 || true
+          done
+          for f in "$RUNNER_TEMP"/pa120/*.log; do
+            [ -f "$f" ] && { echo "===== $(basename "$f") ====="; tail -n 80 "$f"; }
           done
