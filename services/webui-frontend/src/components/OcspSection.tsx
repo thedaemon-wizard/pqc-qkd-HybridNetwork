@@ -5,7 +5,8 @@ import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { downloadBytes } from "../lib/exporters";
 import { REASON } from "../lib/pki/crl";
-import { hex } from "../lib/pki/der";
+import { ALGORITHM_BY_OID } from "../lib/pki/build";
+import { hex, readOid } from "../lib/pki/der";
 import type { Hierarchy } from "../lib/pki/hierarchy";
 import { OCSP_LIFETIME_MS, RESPONSE_STATUS, type CertStatus } from "../lib/pki/ocsp";
 import { OCSP_SIGNERS, OCSP_TAMPERS, runOcsp, type OcspRun, type OcspSignerId, type OcspTamperId } from "../lib/pki/ocspScenario";
@@ -57,7 +58,7 @@ export function ocspFacts(r: OcspRun): [string, string][] {
     ["Answer", `${r.response.length} bytes, a BasicOCSPResponse`],
     ["ResponderID", b.responderId.byKey ? `byKey ${hex(b.responderId.byKey)} (SHA-1 of the signer's key)` : "byName"],
     ["Signed by", r.delegate ? `a delegate, ${commonName(readCertificate(r.delegate).subject) ?? "unnamed"}, its certificate in certs` : "the issuing CA"],
-    ["Signature", `${b.signature.length} bytes`],
+    ["Signature", `${ALGORITHM_BY_OID[readOid(b.outerAlgorithm.children[0])]?.name ?? readOid(b.outerAlgorithm.children[0])}, ${b.signature.length} bytes`],
     ["producedAt", b.producedAt.toISOString()],
     ["certStatus", single ? statusText(single.status) : "none"],
     ["thisUpdate", single ? single.thisUpdate.toISOString() : "none"],
@@ -110,8 +111,9 @@ export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow
           The client asks the issuing CA&apos;s OCSP responder about the end entity&apos;s certificate (RFC 6960), as the profile of
           RFC 9919 asks: one certificate, its CertID the SHA-256 of the issuer&apos;s name and key, and a 32-octet nonce (RFC 9654).
           The answer carries the status the issuing CA&apos;s CRL above gives, revoked if it lists the end entity and good
-          otherwise; it is signed with ML-DSA (RFC 9881), by the CA itself or by a delegated responder whose certificate the CA
-          issued with id-kp-OCSPSigning and id-pkix-ocsp-nocheck, and names its signer byKey. The client checks it as RFC 6960
+          otherwise. The CA signs it itself with its own algorithm above, by default the composite id-MLDSA65-ECDSA-P384-SHA512
+          (RFC 10073) or ML-DSA alone (RFC 9881), or a delegated responder signs it with ML-DSA-65, its certificate issued by the
+          CA with id-kp-OCSPSigning and id-pkix-ocsp-nocheck; the answer names its signer byKey. The client checks it as RFC 6960
           section 3.2 asks, and that only the CA or such a delegate signed it (Authorized Responders, under section 4.2.2). The responder is a model in
           this tab, and its answers hold {OCSP_LIFETIME_MS / 3_600_000} hours.
         </p>
@@ -160,7 +162,8 @@ export default function OcspSection({ h, narrow, onLog }: { h: Hierarchy; narrow
           </>
         )}
         <p style={{ ...text, marginBottom: 0 }}>
-          In CI, OpenSSL 4.1.1&apos;s ocsp verifies this code&apos;s answers, the CA&apos;s own and its delegate&apos;s, and refuses one
+          In CI, on an ML-DSA hierarchy (OpenSSL 4.1.1 has no composite ML-DSA), OpenSSL 4.1.1&apos;s ocsp verifies this code&apos;s
+          answers, the CA&apos;s own and its delegate&apos;s, and refuses one
           with a byte of its signature changed; as the CA&apos;s delegate it answers this code&apos;s requests, which this code
           checks; and it verifies this code&apos;s answer to its own request (row 4.4h.80). OpenSSL&apos;s defaults differ from
           RFC 9919 and RFC 9654, recorded there: its answers name the responder byName and leave out nextUpdate unless asked

@@ -2,7 +2,8 @@
  * `/ca`'s OCSP exchange (lib/pki/ocsp.ts) on its hierarchy: the client asks the issuing CA's responder about the end
  * entity's certificate, a CertID hashed with SHA-256 and a 32-octet nonce (RFC 9919, RFC 9654); the responder answers
  * with the status the issuing CA's CRL gives (revoked if it lists the serial, good otherwise), signed by the CA itself
- * or by a delegate the CA issued; and the client checks the answer (RFC 6960 section 3.2 and its rule for authorized responders (under section 4.2.2)). Each way of
+ * with its own algorithm (ML-DSA, or the composite of the page's default hierarchy, RFC 10073) or by an ML-DSA-65
+ * delegate the CA issued; and the client checks the answer (RFC 6960 section 3.2 and its rule for authorized responders (under section 4.2.2)). Each way of
  * breaking it names the check that must catch it. Checklist rows 4.4h.79 and 4.4h.81.
  */
 import { mlDsaParty, type Party } from "./build";

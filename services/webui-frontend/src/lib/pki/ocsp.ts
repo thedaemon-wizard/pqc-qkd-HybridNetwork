@@ -354,7 +354,9 @@ export function checkOcspResponse(der: Uint8Array, o: CheckOptions): { checks: C
   const delegate = b.certs.length ? readCertificate(b.certs[0]) : undefined;
   const signerKey = delegate ? delegate.publicKey : o.ca.publicKey;
   const sig = checkSignature({ outerAlgorithm: b.outerAlgorithm, signature: b.signature, tbs: b.tbs }, signerKey, "ResponseData");
-  add(OCSP_CHECK.signature, sig.every((c) => c.ok), sig.map((c) => c.detail).join("; "));
+  // The signature's own checks (its algorithm, its length, ML-DSA.Verify): the ones that fail, or else all of them.
+  const sigFailed = sig.filter((c) => !c.ok);
+  add(OCSP_CHECK.signature, !sigFailed.length, (sigFailed.length ? sigFailed : sig).map((c) => c.detail).join("; "));
   const signerName = delegate ? delegate.subject.raw : o.ca.subject.raw;
   const idOk = b.responderId.byKey ? equalBytes(b.responderId.byKey, keyHash(signerKey))
     : !!b.responderId.byName && equalBytes(b.responderId.byName.raw, signerName);

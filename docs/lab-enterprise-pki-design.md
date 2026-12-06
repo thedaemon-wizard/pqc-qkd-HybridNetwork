@@ -543,9 +543,11 @@ CA has no record of (`src/lib/pki/ocsp.ts`, `src/lib/pki/ocspScenario.ts`).
 - **The request** follows RFC 9919 (July 2026, which obsoletes RFC 5019): one certificate, its
   CertID the SHA-256 of the issuer's name and key, and a nonce of 32 octets, the least RFC 9654
   (August 2024, which obsoletes RFC 8954) lets a requester use.
-- **The answer** is a BasicOCSPResponse signed with ML-DSA (RFC 9881, whose section 8.3 rules
-  HashML-DSA out of OCSP too), by the CA itself or by a delegated responder whose certificate the
-  CA issued with id-kp-OCSPSigning and id-pkix-ocsp-nocheck and which the answer carries in certs.
+- **The answer** is a BasicOCSPResponse signed by the CA itself with its own key (on the page's
+  default hierarchy the composite id-MLDSA65-ECDSA-P384-SHA512 of RFC 10073, or ML-DSA alone,
+  RFC 9881, whose section 8.3 rules HashML-DSA out of OCSP too), or by a delegated responder with
+  ML-DSA-65, whose certificate the CA issued with id-kp-OCSPSigning and id-pkix-ocsp-nocheck and
+  which the answer carries in certs.
   Its ResponderID is byKey, as RFC 9919 asks of a newer responder; thisUpdate, nextUpdate (a day
   later; RFC 9919 makes it required) and producedAt are GeneralizedTime in Zulu with seconds.
 - **The responder refuses** a nonce of 0 or over 128 octets with malformedRequest (RFC 9654) and a
@@ -559,7 +561,8 @@ CA has no record of (`src/lib/pki/ocsp.ts`, `src/lib/pki/ocspScenario.ts`).
 id-kp-OCSPSigning; a delegate the intermediate CA issued; an answer read after its nextUpdate; a
 129-octet nonce; a CertID of the intermediate's key. Each fails first the check it names.
 
-**Checked against OpenSSL 4.1.1** (row 4.4h.80). OpenSSL verifies the page's answers and
+**Checked against OpenSSL 4.1.1** (row 4.4h.80), on an ML-DSA hierarchy, since OpenSSL 4.1.1 has
+no composite ML-DSA. OpenSSL verifies the page's answers and
 refuses one changed; as the CA's delegate, with the key the page made from a seed and wrote in
 RFC 9881's seed form (the CA's own key never leaves the page), it answers the page's requests;
 and it verifies the page's answer to its own request. Its defaults differ from the profile, and

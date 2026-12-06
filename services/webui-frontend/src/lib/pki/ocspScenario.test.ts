@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { makeMlDsaHierarchy } from "./hierarchy";
+import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy } from "./hierarchy";
+import { readOid } from "./der";
 import { OCSP_CHECK, RESPONSE_STATUS } from "./ocsp";
 import { OCSP_SIGNERS, OCSP_TAMPERS, runOcsp } from "./ocspScenario";
 
@@ -57,5 +58,21 @@ describe("each way of breaking it", () => {
       const r = await runOcsp(h, "delegate", seeded(`only ${t.id}`), LATER, t.id);
       expect(failing(r.checks), t.id).toEqual(expected[t.id]);
     }
+  });
+});
+
+describe("on /ca's default hierarchy, whose issuing CA is a composite (RFC 10073)", () => {
+  it("the CA signs with id-MLDSA65-ECDSA-P384-SHA512 and every check passes; a changed signature byte is caught", async () => {
+    const composite = await makeHierarchy(COMPOSITE_DEFAULT, AT, seeded("composite hierarchy"));
+    const r = await runOcsp(composite, "ca", seeded("composite"), LATER);
+    expect([failing(r.checks), r.status]).toEqual([[], { kind: "good" }]);
+    expect(readOid(r.readResponse.basic!.outerAlgorithm.children[0])).toBe(composite.tiers[2].party.alg.oid);
+    expect(composite.tiers[2].party.alg.name).toBe("id-MLDSA65-ECDSA-P384-SHA512");
+    const broken = await runOcsp(composite, "ca", seeded("composite broken"), LATER, "signature");
+    expect(failing(broken.checks)).toEqual([OCSP_CHECK.signature]);
+    // The delegate signs with ML-DSA-65 whatever the CA's algorithm.
+    const delegated = await runOcsp(composite, "delegate", seeded("composite delegate"), LATER);
+    expect(failing(delegated.checks)).toEqual([]);
+    expect(readOid(delegated.readResponse.basic!.outerAlgorithm.children[0])).toBe("2.16.840.1.101.3.4.3.18");
   });
 });
