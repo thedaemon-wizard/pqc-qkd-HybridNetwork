@@ -1656,7 +1656,8 @@
   "direction": "both",
   "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs through Botan's own key-log callback, with no connection ending in an error once the ClientHello also offers ecdsa_secp256r1_sha256.",
   "checklist_rows": [
-   "4.4g.14"
+   "4.4g.14",
+   "4.4g.24"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1671,6 +1672,10 @@
    {
     "job": "enterprise-pki",
     "step": "Offered ML-DSA only, Botan sends its ServerHello and then finds no signature scheme"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Botan 3.14.1 takes a reused x25519 share and refuses x25519 offered twice"
    }
   ],
   "known_differences": [
@@ -1679,7 +1684,9 @@
     "upstream": "randombit/botan#4723"
    }
   ],
-  "notes": []
+  "notes": [
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
+  ]
  },
  {
   "id": "tls-botan-master",
@@ -1693,7 +1700,8 @@
   "direction": "both",
   "what_is_checked": "Botan's master, which adds ML-DSA to its TLS 1.3, reaches the page's handshake traffic secrets for each hybrid, and the page's code completes a handshake with it as the client, verifying its ML-DSA-65 CertificateVerify and Finished, sending a Finished Botan accepts and exchanging a line under the application traffic keys; all five secrets Botan logs are the page's.",
   "checklist_rows": [
-   "4.4g.17"
+   "4.4g.17",
+   "4.4g.24"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1714,7 +1722,8 @@
   "notes": [
    "A pre-release check, to be moved to Botan's 3.15.0 tag once it is released; submodules/botan stays on 3.14.1.",
    "Botan links no other cryptography library: its TLS 1.3, ML-KEM, ML-DSA, X25519, P-256, P-384, AES-GCM and SHA-256 are its own.",
-   "Botan logs five secrets, the exporter secret among them, all before the client's Finished, as GnuTLS does."
+   "Botan logs five secrets, the exporter secret among them, all before the client's Finished, as GnuTLS does.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
   ]
  },
  {
@@ -1729,7 +1738,8 @@
   "direction": "both",
   "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets Erlang's ssl logs, and completes a TLS 1.3 handshake with it as the client: it opens Erlang's flight, verifies its ML-DSA-65 CertificateVerify and Finished, sends a Finished Erlang accepts and exchanges a line under the application traffic keys.",
   "checklist_rows": [
-   "4.4g.15"
+   "4.4g.15",
+   "4.4g.24"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1745,7 +1755,8 @@
   "known_differences": [],
   "notes": [
    "Pinned in the run: Erlang logs no exporter secret, and its application traffic secrets only once it has the client's Finished (GnuTLS, NSS and Botan's master log all five before it).",
-   "Erlang's ssl is its own TLS 1.3 code; its ML-KEM, ML-DSA, ECDH and AES-GCM are the OpenSSL 3.5.9 it links. Its ML-DSA-65 certificate is made for the run by the job's OpenSSL 4.1.1."
+   "Erlang's ssl is its own TLS 1.3 code; its ML-KEM, ML-DSA, ECDH and AES-GCM are the OpenSSL 3.5.9 it links. Its ML-DSA-65 certificate is made for the run by the job's OpenSSL 4.1.1.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
   ]
  },
  {
@@ -1760,7 +1771,8 @@
   "direction": "both",
   "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets gnutls-serv logs and completes a TLS 1.3 handshake with it as the client, verifying its ML-DSA-65 CertificateVerify and Finished and exchanging a line under the application traffic keys; all five secrets GnuTLS logs are the page's.",
   "checklist_rows": [
-   "4.4g.16"
+   "4.4g.16",
+   "4.4g.24"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1782,7 +1794,8 @@
    "Its ML-KEM and ML-DSA are leancrypto's and its X25519, P-256 and P-384 Nettle's; on a processor with AES-NI and SSSE3 its AES-GCM and SHA-256 come from the CRYPTOGAMS assembly OpenSSL also carries.",
    "GnuTLS logs five secrets, the exporter secret among them, all before the client's Finished.",
    "gnutls-serv has no option for its address and listens on every address of its container, whose port is published on the runner's loopback address only.",
-   "Fedora's package does not declare leancrypto's licence."
+   "Fedora's package does not declare leancrypto's licence.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
   ]
  },
  {
@@ -1797,7 +1810,8 @@
   "direction": "both",
   "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs; Go serves an ML-DSA-65 certificate it makes for itself and the ClientHello offers ML-DSA's signature schemes.",
   "checklist_rows": [
-   "4.4g.11"
+   "4.4g.11",
+   "4.4g.24"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1808,7 +1822,8 @@
   ],
   "known_differences": [],
   "notes": [
-   "Go built with the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a local run needs GOFIPS140=latest; CI's Go does not."
+   "Go built with the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a local run needs GOFIPS140=latest; CI's Go does not.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
   ]
  },
  {
@@ -1853,7 +1868,8 @@
   "direction": "both",
   "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets NSS's selfserv logs and completes a TLS 1.3 handshake with it as the client under the TLS demo's ML-DSA-44 end entity and root, verifying its CertificateVerify (mldsa44) and Finished and reading selfserv's reply under the application traffic key.",
   "checklist_rows": [
-   "4.4g.18"
+   "4.4g.18",
+   "4.4g.24"
   ],
   "ci_job": "nss",
   "ci_steps": [
@@ -1882,7 +1898,8 @@
   "notes": [
    "NSS's TLS 1.3 code is its own; its ML-KEM and ML-DSA are libcrux's, vendored into its freebl.",
    "NSS logs five secrets, the exporter secret among them, all before the client's Finished.",
-   "selfserv has no option for its address."
+   "selfserv has no option for its address.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
   ]
  },
  {
@@ -1897,7 +1914,8 @@
   "direction": "both",
   "what_is_checked": "For X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 the page's TLS code sends a ClientHello, reads the server's ServerHello, and the client and server handshake traffic secrets it computes are the ones the server logs (openssl s_server with -keylogfile in the TLS demo image).",
   "checklist_rows": [
-   "4.4g.9"
+   "4.4g.9",
+   "4.4g.24"
   ],
   "ci_job": "tls-demo",
   "ci_steps": [
@@ -1911,7 +1929,9 @@
    }
   ],
   "known_differences": [],
-  "notes": []
+  "notes": [
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
+  ]
  },
  {
   "id": "tls-rustls",
@@ -1922,25 +1942,66 @@
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "lab": "/tls",
   "topic": "ClientHello supported_groups and key shares (the group-choice model of RFC 9846 and RFC 10024)",
-  "direction": "we read theirs",
-  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its two rustls clients; swapping the providers' names makes both comparisons fail.",
+  "direction": "both",
+  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its two rustls clients; swapping the providers' names makes both comparisons fail. As a server (tools/rustls-hello/src/bin/rustls-server.rs, the aws-lc-rs provider's default groups), rustls takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, its key log agreeing, and refuses one that offers x25519 twice (OfferedDuplicateKeyShares, illegal_parameter).",
   "checklist_rows": [
    "4.4g.20",
-   "4.4g.22"
+   "4.4g.22",
+   "4.4g.24"
   ],
   "ci_job": "tls-demo",
   "ci_steps": [
    {
     "job": "tls-demo",
     "step": "rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients"
+   },
+   {
+    "job": "tls-demo",
+    "step": "rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice"
    }
   ],
   "known_differences": [],
   "notes": [
    "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.48.",
    "rustls 0.23.48 marks its ring provider deprecated (\"no support for post-quantum algorithms\").",
-   "tools/rustls-hello is this repository's own code; nothing of rustls is shipped.",
+   "tools/rustls-hello (the ClientHello writer and the server) is this repository's own code; nothing of rustls is shipped.",
    "The aws-lc-rs provider's x25519 share reuses its X25519MLKEM768 share's X25519 key, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not (row 4.4g.22)."
+  ]
+ },
+ {
+  "id": "tls-s2n-tls",
+  "implementation": "s2n-tls",
+  "version": "1.7.15 (commit 814e7df1ecdbeb5b0e392747c68936c801447641), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
+  "version_source": "submodules/s2n-tls gitlink 814e7df1; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
+  "licence": "Apache-2.0 (AWS-LC: Apache-2.0 OR ISC for its own files, its BoringSSL and OpenSSL parts under their original terms)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `s2n-tls` and its AWS-LC paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake with an ML-DSA-65 server certificate over RFC 10024's hybrids, and the ClientHello's groups and key shares",
+  "direction": "both",
+  "what_is_checked": "s2nc's ClientHellos under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq, read by the page's own reader, carry the groups, key shares, share lengths and X25519 reuse /tls's group-choice model gives its two s2n-tls clients, and swapping the policies' names makes both comparisons fail. s2nd under default_pq, with an ML-DSA-65 certificate, reaches the page's handshake traffic secrets for each hybrid, and the page's code completes a handshake with it, verifying its ML-DSA-65 CertificateVerify and Finished and reading its answer, which names the group, under the application traffic key; every secret it logs is the page's. It takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, and from one that offers x25519 twice.",
+  "checklist_rows": [
+   "4.4g.24",
+   "4.4g.25",
+   "4.4g.26"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65"
+   }
+  ],
+  "known_differences": [
+   "Under CloudFront-TLS-1-2-2019-no-sha1 the x25519 share is the X25519 part of the X25519MLKEM768 share (since s2n-tls 1.7.14), which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; under default_pq the second share is P-256, so nothing is reused."
+  ],
+  "notes": [
+   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c).",
+   "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
+   "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
   ]
  },
  {

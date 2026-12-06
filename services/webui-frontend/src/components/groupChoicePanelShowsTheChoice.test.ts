@@ -35,7 +35,7 @@ describe("the first render", () => {
     const text = shown();
     expect(text).toContain("Its x25519 share is the X25519 part of its X25519MLKEM768 share, the same key");
     expect(text).toContain("RFC 9846 section 4.3.8 still says each key share MUST be generated independently");
-    expect(CLIENTS.filter((c) => c.reusesHybridClassicalKey).map((c) => c.id)).toEqual(["rustls-aws-lc-rs"]);
+    expect(CLIENTS.filter((c) => c.reusesHybridClassicalKey).map((c) => c.id)).toEqual(["rustls-aws-lc-rs", "s2n-tls-cloudfront-2019"]);
   });
 
   it("names Firefox as Mozilla's post does, and does not model it", () => {

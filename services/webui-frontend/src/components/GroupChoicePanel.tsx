@@ -135,7 +135,8 @@ export default function GroupChoicePanel() {
           <li>
             Its x25519 share is the X25519 part of its X25519MLKEM768 share, the same key. RFC 9954 allows a component&apos;s
             share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says each key share MUST be generated
-            independently, and lets a server check that and abort. CI reads it from rustls&apos;s own ClientHello (row 4.4g.22).
+            independently, and lets a server check that and abort. CI reads it from the client&apos;s own ClientHello
+            ({client.id.startsWith("s2n") ? "s2n-tls, row 4.4g.25" : "rustls, row 4.4g.22"}).
           </li>
         )}
         <li>The server&apos;s policy: {SERVER_POLICIES[policy]}</li>
