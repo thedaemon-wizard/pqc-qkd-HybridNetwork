@@ -40,13 +40,16 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { authorityKeyId, subjectKeyId, type Chain, type LabAlg } from "../pki/build";
 import { type CompositeAlg, type EcCurve, type Trad } from "../pki/composite";
-import { bitString, equalBytes, hex, seq } from "../pki/der";
+import { bitString, decode as decodeDer, equalBytes, hex, readOid, seq } from "../pki/der";
 import { type MlDsaSet } from "../pki/mldsaKeys";
 import { ID_EDWARDS, OID, TRAD_OID } from "../pki/oids";
 import { CURVE_HASH } from "../pki/traditional";
 import { basicConstraints, commonName, keyUsage, readCertificate, rfc4514Name, type Certificate } from "../pki/x509";
 import type { HandshakeResult } from "../tls/handshake";
 import type { AcmeRun } from "../pki/acme";
+import { OCSP_OID } from "../pki/ocsp";
+import type { OcspRun } from "../pki/ocspScenario";
+import { REASON } from "../pki/crl";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import { MANDATORY_WRAP } from "../pki/cms";
 import { MTC_DRAFT } from "../pki/drafts";
@@ -128,8 +131,11 @@ export interface CdxComponent {
       notValidAfter: string;
       certificateFormat: "X.509";
       certificateFileExtension: "pem";
-      certificateExtensions: { commonExtensionName: string; commonExtensionValue: string }[];
+      /** CycloneDX 1.7's common extensions (a name of its list and a value) or custom ones (a name, and a value if any). */
+      certificateExtensions: { commonExtensionName?: string; commonExtensionValue?: string; customExtensionName?: string; customExtensionValue?: string }[];
       relatedCryptographicAssets: CdxRelated[];
+      /** CycloneDX 1.7's lifecycle state, here only "revoked", with the reason. */
+      certificateState?: { state: "revoked"; reason: string }[];
     };
     relatedCryptoMaterialProperties?: {
       type: "public-key";
@@ -367,7 +373,8 @@ class Inventory {
   }
 
   /** A certificate, its signature algorithm (the issuer's) and its subject's public key. */
-  certificate(which: string, cert: Certificate, signedWith: string | undefined, publicKey: string, issuer?: string): string {
+  certificate(which: string, cert: Certificate, signedWith: string | undefined, publicKey: string, issuer?: string,
+    revoked?: string): string {
     const ref = `certificate/${which}`;
     const ku = keyUsage(cert) ?? [];
     const words: Record<string, string> = { digitalSignature: "Digital Signature", keyCertSign: "Certificate Sign", cRLSign: "CRL Sign",
@@ -382,6 +389,9 @@ class Inventory {
         commonExtensionValue: `${critical(OID.keyUsage)}${ku.map((u) => words[u] ?? u).join(", ")}` }] : []),
       ...(ski ? [{ commonExtensionName: "subjectKeyIdentifier", commonExtensionValue: colonHex(ski) }] : []),
       ...(aki ? [{ commonExtensionName: "authorityKeyIdentifier", commonExtensionValue: `keyid:${colonHex(aki)}` }] : []),
+      ...extendedKeyUsageOf(cert),
+      // id-pkix-ocsp-nocheck (RFC 6960, Authorized Responders), which CycloneDX 1.7 names no common extension for.
+      ...(cert.extensions.some((e) => e.oid === OCSP_OID.nocheck) ? [{ customExtensionName: "id-pkix-ocsp-nocheck", customExtensionValue: "NULL" }] : []),
     ];
     this.components.push({ type: "cryptographic-asset", "bom-ref": ref, name: commonName(cert.subject) ?? which,
       cryptoProperties: { assetType: "certificate", certificateProperties: {
@@ -395,6 +405,7 @@ class Inventory {
         certificateExtensions: extensions,
         // An unsigned certificate (RFC 9925) names no signature algorithm, there being no signature.
         relatedCryptographicAssets: [...(signedWith ? [{ type: "algorithm", ref: signedWith }] : []), { type: "publicKey", ref: publicKey }],
+        ...(revoked ? { certificateState: [{ state: "revoked" as const, reason: revoked }] } : {}),
       } } });
     // A certificate rests on its issuer's.
     this.dependsOn.set(ref, issuer ? [issuer] : []);
@@ -560,7 +571,25 @@ export interface CaRuns {
   acme?: { run: AcmeRun; alg: AccountAlg } | null;
   token?: Hierarchy | null;
   mtc?: MtcMade | null;
+  ocsp?: OcspRun | null;
 }
+
+/** extendedKeyUsage, as CycloneDX 1.7's common extension, its purposes by the names OpenSSL prints. */
+function extendedKeyUsageOf(cert: Certificate): { commonExtensionName: string; commonExtensionValue: string }[] {
+  const e = cert.extensions.find((x) => x.oid === OCSP_OID.extKeyUsage);
+  if (!e) return [];
+  const names: Record<string, string> = { [OCSP_OID.ocspSigning]: "OCSP Signing" };
+  const purposes = decodeDer(e.value).children.map((c) => names[readOid(c)] ?? readOid(c));
+  return [{ commonExtensionName: "extendedKeyUsage", commonExtensionValue: `${e.critical ? "critical, " : ""}${purposes.join(", ")}` }];
+}
+
+/**
+ * SHA-1 in the one role it has in OCSP here: the ResponderID's KeyHash, the hash of the signer's public key (RFC 6960
+ * section 4.2.1, byKey). It signs nothing. id-sha1 (1.3.14.3.2.26).
+ */
+const OCSP_KEYHASH_SHA1: Alg = { name: "SHA-1", primitive: "hash", family: "SHA-1", oid: OCSP_OID.sha1,
+  description: "SHA-1 as OCSP's KeyHash: the ResponderID byKey names the signer by the SHA-1 of its public key (RFC 6960 section 4.2.1)",
+  by: ["@noble/hashes"] };
 
 const whole = (h: Hierarchy) => !h.broken && !!h.crl && h.tiers.every((t) => t.cert);
 
@@ -627,15 +656,47 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
       : inv.algorithm(mlDsa(Object.values(ML_DSA).find((s) => s.name === acme.alg)!), ["keygen", "sign", "verify"]);
     const certAlg = inv.algorithm(mlDsa(ML_DSA[acmeCert.spkiOid]), ["keygen", "sign", "verify"]);
     const key = inv.publicKey("acme-end-entity", acmeCert, certAlg, ML_DSA[acmeCert.spkiOid].name, "end entity, by ACME");
-    const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert);
+    const r = acme.run.revoked;
+    const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert, r && `revoked by ACME (RFC 8555 section 7.6), `
+      + `the request signed with ${r === "certificate" ? "the certificate's own key" : "the account key"}`
+      + `${acme.run.revokedReason === undefined ? "" : `, reason ${REASON[acme.run.revokedReason] ?? acme.run.revokedReason} (RFC 5280 section 5.3.1)`}`);
     inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/acme", name: "ACME",
       description: `RFC 8555: requests signed as JWS (RFC 7515) with an ${acme.alg} account key`
         + `${acme.alg === ES256 ? "" : " (an AKP key, RFC 9964)"}, http-01 with the key authorization (the token and the key's `
-        + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR; the server is a model",
+        + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR"
+        + `${acme.run.rolledOver ? "; then the account key changed to another of its algorithm (section 7.3.5)" : ""}`
+        + `${r ? "; then the certificate revoked (section 7.6)" : ""}; the server is a model`,
       cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
         relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), { type: "certificate", ref: issued }],
       } } }, [...new Set([account, certAlg, issuingAlg, issued])]);
     made.push(`an ML-DSA-44 certificate by ACME (RFC 8555) with an ${acme.alg} account key`);
+  }
+
+  // The OCSP exchange about the end entity, when it ran unbroken and the client took the answer: the delegate's key and
+  // certificate when a delegate signed, and the protocol with its signature algorithm, SHA-256 (the CertID) and SHA-1
+  // (the ResponderID's KeyHash). It belongs to this hierarchy when its CertID hashes this issuing CA's key.
+  const ocsp = runs.ocsp;
+  const ocspCertId = ocsp?.readRequest.certIds[0];
+  if (ocsp && !ocsp.tamper && ocsp.readResponse.basic && ocsp.checks.every((c) => c.ok) && ocspCertId
+    && equalBytes(ocspCertId.issuerKeyHash, sha256(h.tiers[2].cert!.publicKey))) {
+    const hashAlg = inv.algorithm(SHA2["SHA-256"], ["digest"]);
+    const keyHashAlg = inv.algorithm(OCSP_KEYHASH_SHA1, ["digest"]);
+    let signerAlg = issuingAlg;
+    let signerCert = issuingCert;
+    if (ocsp.delegate) {
+      const d = readCertificate(ocsp.delegate);
+      signerAlg = inv.algorithm(mlDsa(ML_DSA[d.spkiOid]), ["keygen", "sign", "verify"]);
+      const key = inv.publicKey("ocsp-responder", d, signerAlg, ML_DSA[d.spkiOid].name, "delegated OCSP responder");
+      signerCert = inv.certificate("ocsp-responder", d, issuingAlg, key, issuingCert);
+    }
+    inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/ocsp", name: "OCSP",
+      description: "RFC 6960 in RFC 9919's profile: a request for the end entity, its CertID hashed with SHA-256 and a 32-octet nonce "
+        + `(RFC 9654); the answer signed by ${ocsp.delegate ? "a delegated responder (id-kp-OCSPSigning, id-pkix-ocsp-nocheck)" : "the issuing CA"}, `
+        + "ResponderID byKey (the SHA-1 of the signer's key); the responder is a model",
+      cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
+        relatedCryptographicAssets: [...algorithmsOnce([signerAlg, hashAlg, keyHashAlg]), { type: "certificate", ref: signerCert }],
+      } } }, [...new Set([signerAlg, hashAlg, keyHashAlg, signerCert])]);
+    made.push(`an OCSP answer about the end entity (RFC 6960), signed by ${ocsp.delegate ? "a delegated responder" : "the issuing CA"}`);
   }
 
   // The token section: a second hierarchy of four tiers, whose issuing CA signs through the model token's C_Sign.

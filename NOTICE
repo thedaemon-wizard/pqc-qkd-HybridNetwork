@@ -78,6 +78,15 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/rfc9654Section2.ts
+      The example of RFC 9654, section 2.1 (an encoded OCSP Nonce extension
+      with a 32-octet nonce), as a test vector: the hex copied unchanged.
+      Copyright (c) 2024 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/vectors/rfc9964AppendixA.ts
       The three JOSE examples of RFC 9964, Appendix A.1 (for ML-DSA-44, -65
       and -87: the seed, the AKP JWK made from it, a JWS signed with it, and
@@ -112,6 +121,16 @@ Code Components copied from IETF RFCs and Internet-Drafts
       the code. Licensed under the Revised BSD License of the IETF Trust Legal
       Provisions 5.0, section 4.c, whose full text the file carries. Only the
       tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
+  * services/webui-frontend/src/lib/pki/vectors/c2spMtcTlogV020.ts
+      The example landmarks document of C2SP's "Merkle Tree Certificates With
+      Tiled Transparency Logs" (c2sp.org/mtc-tlog), version v0.2.0 (the tag
+      mtc-tlog/v0.2.0, 2026-12-04), section "Landmarks", and the time it is
+      published at, copied unchanged.
+      C2SP specifications are licensed under the Creative Commons Attribution
+      4.0 International License (CC BY 4.0); the file names its source. Only
+      the tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
   * services/webui-frontend/src/lib/pgp/vectors/rfc9580AppendixA10.ts

@@ -27,7 +27,8 @@ import { decode, hex } from "../pki/der";
 import { runHandshake } from "../tls/handshake";
 import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
 import { caCbom } from "./cbom";
-import { AcmeServerModel, runAcme, type AcmeRun } from "../pki/acme";
+import { AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun } from "../pki/acme";
+import { runOcsp } from "../pki/ocspScenario";
 import { runCmp, type CmpRun } from "../pki/cmp";
 import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
@@ -444,14 +445,14 @@ describe("the CBOM of what /ca made", () => {
   const cases: CaCase[] = [];
   const at = (h: Hierarchy) => new Date(h.madeAt.getTime() + 60_000);
 
-  async function acmeRun(h: Hierarchy, alg: AccountAlg, random: (n: number) => Uint8Array) {
+  async function acmeRun(h: Hierarchy, alg: AccountAlg, random: (n: number) => Uint8Array, then?: AcmeClientOptions["then"]) {
     const ca = h.tiers[2];
     const wellKnown = new Map<string, string>();
     const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der! }, random, at: at(h),
       fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
     const account = alg === ES256 ? { alg: ES256, d: random(32) } as const : { alg, seed: random(32) };
     const run = await runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account, random, at: at(h),
-      serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random));
+      serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), ...(then ? { then } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random));
     return { run, alg };
   }
 
@@ -531,6 +532,48 @@ describe("the CBOM of what /ca made", () => {
       .map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name);
     expect(names.slice(0, 2)).toEqual(["ECDSA-P-256-SHA-256", "ML-DSA-44"]);
     expect(bom.components.find((x) => x["bom-ref"] === "protocol/cmp")).toBeUndefined();
+  });
+
+  it("marks the ACME certificate revoked, CycloneDX 1.7's certificateState, when the run rolled the account over and revoked it", async () => {
+    const h = cases[0].h;
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca revoked", seen);
+    const acme = await acmeRun(h, "ML-DSA-65", random, { rollover: { alg: "ML-DSA-65", seed: random(32) }, revoke: { with: "account", reason: 4 } });
+    expect([acme.run.stop, acme.run.revoked, !!acme.run.rolledOver]).toEqual([undefined, "account", true]);
+    const bom = caCbom(h, { acme }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    const cert = bom.components.find((x) => x["bom-ref"] === "certificate/acme-end-entity")!.cryptoProperties!.certificateProperties!;
+    expect(cert.certificateState).toEqual([{ state: "revoked",
+      reason: "revoked by ACME (RFC 8555 section 7.6), the request signed with the account key, reason superseded (RFC 5280 section 5.3.1)" }]);
+    expect(bom.components.find((x) => x["bom-ref"] === "protocol/acme")!.description)
+      .toContain("; then the account key changed to another of its algorithm (section 7.3.5); then the certificate revoked (section 7.6); the server is a model");
+    // A run that only got its certificate leaves the state out.
+    const plain = caCbom(h, { acme: cases[0].acme }, AT, seeded("serial"));
+    expect(plain.components.find((x) => x["bom-ref"] === "certificate/acme-end-entity")!.cryptoProperties!.certificateProperties!.certificateState).toBeUndefined();
+  });
+
+  it("adds the OCSP exchange, a delegate's certificate with id-kp-OCSPSigning and nocheck, and leaves out a broken one", async () => {
+    const h = cases[0].h;
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca ocsp", seen);
+    const when = new Date(h.madeAt.getTime() + 60_000);
+    const ocsp = await runOcsp(h, "delegate", random, when);
+    expect(ocsp.checks.filter((c) => !c.ok)).toEqual([]);
+    const bom = caCbom(h, { ocsp }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    const proto = bom.components.find((x) => x["bom-ref"] === "protocol/ocsp")!;
+    expect(proto.cryptoProperties!.protocolProperties!.relatedCryptographicAssets
+      .map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name)).toEqual(["ML-DSA-65", "SHA-256", "SHA-1", "Lab OCSP responder (simulated)"]);
+    const ext = bom.components.find((x) => x["bom-ref"] === "certificate/ocsp-responder")!.cryptoProperties!.certificateProperties!.certificateExtensions;
+    expect(ext).toEqual(expect.arrayContaining([{ commonExtensionName: "extendedKeyUsage", commonExtensionValue: "OCSP Signing" },
+      { customExtensionName: "id-pkix-ocsp-nocheck", customExtensionValue: "NULL" }]));
+    const byCa = caCbom(h, { ocsp: await runOcsp(h, "ca", random, when) }, AT, seeded("serial"));
+    expect(byCa.components.find((x) => x["bom-ref"] === "certificate/ocsp-responder")).toBeUndefined();
+    expect(byCa.components.find((x) => x["bom-ref"] === "protocol/ocsp")!.description).toContain("the answer signed by the issuing CA");
+    const broken = caCbom(h, { ocsp: await runOcsp(h, "delegate", random, when, "signature") }, AT, seeded("serial"));
+    expect(broken.components.find((x) => x["bom-ref"] === "protocol/ocsp")).toBeUndefined();
   });
 
   it("names the installed libraries, @noble/ciphers among them for the key wrap and AES-CBC", () => {

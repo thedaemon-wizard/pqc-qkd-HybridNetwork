@@ -407,6 +407,32 @@ used it falls with it to a store-now-decrypt-later attacker, so classical
 forward secrecy survives and post-quantum forward secrecy does not. That is the
 case for rotating the PPK (§2.1). QKD appears nowhere in it.
 
+**For restricted data, from France, against this lane's PPK.** ANSSI-PA-120
+(version 1.0, 2026-11-17; in French; Licence Ouverte v2.0) is ANSSI's guide to
+IPsec with post-quantum cryptography for Diffusion Restreinte data. Its rule 25
+forbids using a pre-shared key to ensure the confidentiality of IKEv2
+exchanges, naming RFC 8784 and RFC 9867, and its strongSwan annex says not to
+configure `secrets.ppk`. This lane requires a PPK at both ends, so it is **not
+an IPsec PQC DR configuration in ANSSI's sense**; FT-117's acceptance of a PPK
+as a temporary measure is the general case, not the DR one. Beside the guide's
+other rules, the lane as `docker-compose.strongswan.yml` and
+`nodes/strongswan/swanctl.conf.tmpl` configure it (a reading, not a claim of
+conformance either way):
+
+| PA-120 rule | What it asks | This lane |
+|---|---|---|
+| 20 | IKEv2 message fragmentation (RFC 7383) | `fragmentation = yes` |
+| 21, 22 | A hybrid key exchange by RFC 9370 and RFC 9242: Diffie-Hellman in IKE_SA_INIT, then a post-quantum KEM in IKE_INTERMEDIATE, both before IKE_AUTH | `ecp256-ke1_mlkem768`: ECP-256 in IKE_SA_INIT, ML-KEM-768 as the first additional key exchange |
+| 23 | Every CREATE_CHILD_SA hybrid, for IKE SA rekeys and Child SAs alike (Diffie-Hellman in CREATE_CHILD_SA, then the KEM in IKE_FOLLOWUP_KE) | Child SAs: the ESP proposals carry `ecp256-ke1_mlkem768`. The IKE SA is never rekeyed (`rekey_time = 0`): RFC 8784's PPK applies to an initial IKE SA only, so the adapter reauthenticates over VICI after each key rotation |
+| 24 | Freshly generated keys for every key exchange | Not checked here |
+| 25 | No pre-shared key for the confidentiality of IKEv2 exchanges (RFC 8784, RFC 9867) | **Differs**: an RFC 8784 PPK is required at both ends; that is this lane's purpose |
+| 32 | Propose groups 19 and 28, ML-KEM-768 and ML-KEM-1024, combining at least one classical with at least one post-quantum | Proposes group 19 with ML-KEM-768, combined; not group 28 (brainpoolP256r1) or ML-KEM-1024 |
+| 34, 35 | Propose ECDSA with P-256 and brainpoolP256r1 for authentication; a post-quantum signature only combined with a classical one; a pre-shared key for authentication only as an option | Pre-shared-key authentication alone (`auth = psk`) |
+
+The guide's note 3.3.c adds that once ML-DSA comes to IKEv2, its next version
+would make post-quantum authentication mandatory, and still combined with a
+classical signature.
+
 **Against, from the EU, more explicitly than the roadmap itself.** The NIS
 Cooperation Group's roadmap never mentions QKD; its FAQ does. It defines a
 hybrid as a post-quantum algorithm combined with a quantum-vulnerable one and

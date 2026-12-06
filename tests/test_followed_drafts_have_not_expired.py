@@ -62,3 +62,24 @@ def test_the_drafts_followed_have_not_expired():
         f"{' and '.join(followed())}, which /ca's Merkle Tree Certificates section follows, expired on {expires}. "
         "Check the IETF datatracker for newer revisions (or an RFC), take them up as checklist row 7.28 describes, "
         "and move DRAFTS_EXPIRE in services/webui-frontend/src/lib/pki/drafts.ts to the day the new revisions expire.")
+
+
+def ldp_dates() -> tuple[str, dt.date, dt.date]:
+    """The Landmark Distribution Point draft /ca models (mtcLdp.ts): its name, date and expiry, from drafts.ts."""
+    t = _text()
+    name = re.search(r'export const LDP_DRAFT = "([a-z0-9-]+)";', t)
+    date = re.search(r'export const LDP_DRAFT_DATE = "(\d{1,2}) (\w+) (\d{4})";', t)
+    exp = re.search(r'export const LDP_DRAFT_EXPIRE = "(\d{4})-(\d{2})-(\d{2})";', t)
+    assert name and date and exp, "drafts.ts does not declare LDP_DRAFT, LDP_DRAFT_DATE and LDP_DRAFT_EXPIRE"
+    return (name.group(1), dt.date(int(date.group(3)), MONTHS.index(date.group(2)) + 1, int(date.group(1))),
+            dt.date(int(exp.group(1)), int(exp.group(2)), int(exp.group(3))))
+
+
+def test_the_ldp_draft_expires_at_most_six_months_after_its_date_and_has_not_yet():
+    name, published_on, expires = ldp_dates()
+    assert 0 < (expires - published_on).days <= 186, f"LDP_DRAFT_EXPIRE is {(expires - published_on).days} days after LDP_DRAFT_DATE"
+    today = dt.datetime.now(dt.UTC).date()
+    assert not expired(today, expires), (
+        f"{name}, which /ca's Landmark Distribution Point section follows, expired on {expires}. Check the IETF "
+        "datatracker for a newer revision, take it up as checklist row 7.28 describes, and move LDP_DRAFT_DATE and "
+        "LDP_DRAFT_EXPIRE in services/webui-frontend/src/lib/pki/drafts.ts.")

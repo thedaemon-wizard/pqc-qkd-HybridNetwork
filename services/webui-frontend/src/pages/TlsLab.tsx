@@ -297,7 +297,9 @@ export default function TlsLab() {
         ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. The comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
-        as the pages&apos; in CI: row 4.4g.13.
+        as the pages&apos; in CI: row 4.4g.13. The two rustls clients of the group choice are what rustls 0.23.48
+        writes: in CI it writes a ClientHello with each provider&apos;s default groups and the page&apos;s own reader
+        reads them back: row 4.4g.20.
       </p>
     </div>
   );

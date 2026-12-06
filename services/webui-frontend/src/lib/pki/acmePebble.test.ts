@@ -11,12 +11,20 @@
  * it reads the url; the client sends such a request again with the fresh nonce, as RFC 8555
  * section 6.5 asks, a broken new order still broken, up to three times.
  *
- * The client's six breakages, sent to Pebble, are answered as pinned below: four as the
- * page's model answers them, and two with another problem than RFC 8555 names, a finding
- * about Pebble 2.10.3: a url that is not the request's is malformed where section 6.4 says the
- * server MUST reject it as unauthorized, and a CSR missing the order's identifier is
- * unauthorized where section 7.4 says the server SHOULD use badCSR. Pebble validates no
- * challenge here, so another account key's thumbprint at the well-known path goes unseen.
+ * After the certificate, the account rolls over to a new key (section 7.3.5) and the certificate
+ * is revoked (section 7.6), by the account or by the certificate's own ML-DSA key, and Pebble's
+ * management endpoint reports it revoked with the reason given (checklist row 4.4h.76).
+ *
+ * The client's twelve breakages, sent to Pebble, are answered as pinned below: nine as the
+ * page's model answers them, and three not, findings about Pebble 2.10.3: a url that is not the
+ * request's is malformed where section 6.4 says the server MUST reject it as unauthorized, a CSR
+ * missing the order's identifier is unauthorized where section 7.4 says the server SHOULD use
+ * badCSR, and a key change to a key another account holds is answered 200 with an empty body,
+ * the account keeping its old key, where section 7.3.5 says the server SHOULD answer 409 with
+ * that account's URL (its store returns the error as a value, which the handler's errors.As,
+ * asking for a pointer, does not match, so it writes nothing; letsencrypt/pebble#583 proposes
+ * the one-line fix with a test). Pebble validates no challenge here, so another account key's
+ * thumbprint at the well-known path goes unseen.
  *
  * Runs only with PEBBLE_DIRECTORY set (Pebble's directory URL) and Node trusting Pebble's
  * minica (NODE_EXTRA_CA_CERTS); PEBBLE_ROOTS names its management endpoint for the root.
@@ -24,9 +32,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ACME_TAMPERS, runAcme, type AcmeRequest, type AcmeResponse, type AcmeTamperId } from "./acme";
+import { ACME_CLIENT_CHECK, ACME_TAMPERS, runAcme, type AcmeClientOptions, type AcmeRequest, type AcmeResponse, type AcmeTamperId } from "./acme";
 import { mlDsaParty } from "./build";
 import { pemBlocks } from "./der";
+import { KEY_COMPROMISE, SUPERSEDED } from "./crl";
 import { ACCOUNT_ALGS, ES256 } from "./jose";
 import { checkCertificate, readCertificate, subjectAltNames } from "./x509";
 
@@ -79,6 +88,12 @@ describe.skipIf(!DIRECTORY)("Pebble 2.10.3 serves the page's ACME client", () =>
       "jwk-and-kid": "malformed",
       "key-authorization": "issued", // PEBBLE_VA_ALWAYS_VALID: Pebble reads no well-known path
       "csr-name": "unauthorized", // RFC 8555 section 7.4: the server SHOULD use badCSR
+      "revoke-twice": "alreadyRevoked",
+      "revoke-reason": "badRevocationReason",
+      "revoke-stranger": "unauthorized",
+      "rollover-taken": "issued", // RFC 8555 section 7.3.5: the server SHOULD answer 409; Pebble answers 200 and keeps the old key
+      "rollover-url": "malformed",
+      "rollover-oldkey": "malformed",
     };
     for (const t of ACME_TAMPERS) {
       const run = await runAcme({ transport, directoryUrl: DIRECTORY, account: { alg: "ML-DSA-65", seed: seeded(`${t.id}/account`)(32) },
@@ -86,6 +101,36 @@ describe.skipIf(!DIRECTORY)("Pebble 2.10.3 serves the page's ACME client", () =>
         mlDsaParty("ML-DSA-44", "lab.example", seeded(`${t.id}/certificate key`)));
       expect(run.stop ? run.stop.problem : run.chain ? "issued" : "neither", t.id).toBe(expected[t.id]);
       if (t.id === "nonce") expect(run.steps.find((x) => x.resource === "new-order" && x.problem)?.problem?.type).toBe("urn:ietf:params:acme:error:badNonce");
+      if (t.id !== "rollover-taken" && run.stop) expect(run.stop.resource, t.id).toBe(t.at);
+      if (t.id === "rollover-taken") {
+        // 200 with an empty body: the client takes the account as rolled over, and then finds that it is not. Pebble
+        // refuses some good nonces at random, and the client sends such a request again with the fresh nonce (RFC 8555
+        // section 6.5), so a badNonce answer before the 200 is left out here.
+        const kc = run.steps.filter((x) => x.resource === "key-change" && x.problem?.type !== "urn:ietf:params:acme:error:badNonce");
+        expect(kc.map((x) => [x.status, x.received])).toEqual([[200, 0]]);
+        expect(run.clientChecks.filter((c) => !c.ok).map((c) => c.name)).toEqual([ACME_CLIENT_CHECK.newKey, ACME_CLIENT_CHECK.oldKey]);
+      }
     }
-  }, 300_000);
+  }, 600_000);
+
+  const LIFECYCLES: [string, AcmeClientOptions["account"]["alg"], { with: "account" | "certificate"; reason: number }, boolean][] = [
+    ["rolls an ML-DSA-65 account over to a new key, then revokes with the account, reason superseded", "ML-DSA-65", { with: "account", reason: SUPERSEDED }, true],
+    ["revokes with the certificate's own ML-DSA-44 key, from an ES256 account, reason keyCompromise", "ES256", { with: "certificate", reason: KEY_COMPROMISE }, false],
+  ];
+  it.each(LIFECYCLES)("%s; Pebble's management endpoint reports it revoked", async (name, alg, revoke, rollover) => {
+    const account = alg === ES256 ? { alg, d: seeded(`${name}/account`)(32) } as const : { alg, seed: seeded(`${name}/account`)(32) };
+    const next = alg === ES256 ? { alg, d: seeded(`${name}/next`)(32) } as const : { alg, seed: seeded(`${name}/next`)(32) };
+    const run = await runAcme({ transport, directoryUrl: DIRECTORY, account, serveHttp01: () => {}, at: () => new Date(),
+      pause: () => new Promise((r) => setTimeout(r, 500)), then: { revoke, ...(rollover ? { rollover: next } : {}) } }, "lab.example",
+      mlDsaParty("ML-DSA-44", "lab.example", seeded(`${name}/certificate key`)));
+    expect(run.stop, JSON.stringify(run.stop)).toBeUndefined();
+    expect(run.clientChecks.filter((c) => !c.ok)).toEqual([]);
+    expect(run.clientChecks.length).toBe(rollover ? 5 : 3);
+    expect([run.revoked, !!run.rolledOver]).toEqual([revoke.with, rollover]);
+    if (ROOTS) {
+      const serial = readCertificate(run.chain![0]).serial.toString(16);
+      const status = await (await fetch(`${new URL(ROOTS).origin}/cert-status-by-serial/${serial}`)).json() as Record<string, unknown>;
+      expect([status.Status, status.Serial, status.Reason]).toEqual(["Revoked", serial, revoke.reason]);
+    }
+  }, 120_000);
 });

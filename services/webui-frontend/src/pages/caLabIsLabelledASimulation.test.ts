@@ -24,7 +24,8 @@ const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
     "../lib/pki/mlkemKeys.ts", "../lib/replay/cmpSteps.ts", "../components/replay/SequenceSvg.tsx",
     "../components/MtcSection.tsx", "../lib/pki/mtcScenario.ts", "../lib/pki/mtcCa.ts", "../lib/pki/mtcCert.ts", "../lib/pki/mtcLandmarks.ts",
     "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts",
-    "../components/TokenCaSection.tsx", "../components/TrustFreshnessPanel.tsx", "../lib/pki/trustFreshness.ts", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts"].map(read));
+    "../components/TokenCaSection.tsx", "../components/TrustFreshnessPanel.tsx", "../lib/pki/trustFreshness.ts", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts",
+    "../components/LdpSection.tsx", "../lib/pki/mtcLdp.ts", "../lib/pki/mtcLdpScenario.ts"].map(read));
 const MTC = read("../components/MtcSection.tsx");
 const TOKEN = read("../components/TokenCaSection.tsx");
 const APP = read("../App.tsx");
@@ -318,9 +319,9 @@ describe("registration", () => {
 
 describe("on a phone", () => {
   it("lets the checks tables, and the figures, scroll in their own named boxes", () => {
-    // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
-    // the three checks tables and the three figures sit in named regions.
-    expect(PAGE.match(/<table/g)).toHaveLength(5);
+    // The tier cards' table and the two CRLs' (the hierarchy's, and the ACME server's after a revocation) are two columns
+    // of short text, which break inside their cells; the three checks tables and the three figures sit in named regions.
+    expect(PAGE.match(/<table/g)).toHaveLength(6);
     expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(6);
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);

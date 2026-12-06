@@ -11,6 +11,10 @@ code to never importing one, so no vector is bundled into the site.
 An Internet-Draft is an IETF Document under the same provisions; a file copied
 from one names the draft with its version where section 4.d's note names an RFC
 (this project's reading), since a draft's text changes from one version to the next.
+
+A file copied from a C2SP specification (c2sp.org), which C2SP licenses under
+CC BY 4.0, names the specification and its version, says so with the licence's
+link instead of the Revised BSD text, and is named after both.
 """
 from __future__ import annotations
 
@@ -34,6 +38,10 @@ BSD_CLAUSES = (
 )
 
 
+C2SP_LICENCE = "C2SP specifications are licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0"
+CC_BY_4 = "https://creativecommons.org/licenses/by/4.0/"
+
+
 def _vector_files() -> list[Path]:
     return sorted(p for d in VECTOR_DIRS for p in d.glob("*.ts"))
 
@@ -51,6 +59,13 @@ def test_there_are_vectors_to_check():
 @pytest.mark.parametrize("path", _vector_files(), ids=lambda p: p.name)
 def test_each_file_names_its_rfc_and_carries_the_licence(path: Path):
     text = _flat(path.read_text(encoding="utf-8"))
+    c2sp = re.search(r"\(c2sp\.org/([a-z0-9-]+)\), version v(\d+)\.(\d+)\.(\d+)", text)
+    if c2sp:
+        assert C2SP_LICENCE in text and CC_BY_4 in text, f"{path.name} lacks C2SP's CC BY 4.0 statement or the licence's link"
+        stem = path.stem.lower()
+        assert "c2sp" in stem and c2sp.group(1).replace("-", "") in stem, f"{path.name} is from c2sp.org/{c2sp.group(1)}; name the file after it"
+        assert f"v{c2sp.group(2)}{c2sp.group(3)}{c2sp.group(4)}" in stem, f"{path.name} says it is from version v{'.'.join(c2sp.groups()[1:])}; name the file after it"
+        return
     m = re.search(r"This code was derived from IETF (?:RFC (\d+)|Internet-Draft (draft-[a-z0-9-]+-(\d{2})))\.", text)
     assert m, f"{path.name} does not say which RFC or Internet-Draft it was derived from (TLP 5.0 section 4.d)"
     assert re.search(r"Copyright \(c\) \d{4} IETF Trust and the persons identified as authors of the code\.", text), \

@@ -62,13 +62,14 @@ describe("what the relying party sends, section 8.2.1", () => {
 
   it("with the page's default rule, too stale once no landmark it trusts is active, or more than a week after its update", () => {
     const rule = { seconds: 604_800n, orNoActiveLandmark: true };
-    // Landmark 42 is active until its expiry, which comes before a week has passed since the update.
-    expect(idsToRequest(ca, state, state.expiry - 1n, rule).ids.map(taiToDotted)).toEqual(["32473.100.2.8.42"]);
-    const expired = idsToRequest(ca, state, state.expiry, rule);
+    // Landmark 42 is active through its expiry (mtc-tlog v0.2.0: expired once the expiry is before now), which comes
+    // before a week has passed since the update.
+    expect(idsToRequest(ca, state, state.expiry, rule).ids.map(taiToDotted)).toEqual(["32473.100.2.8.42"]);
+    const expired = idsToRequest(ca, state, state.expiry + 1n, rule);
     expect(expired.ids.map(taiToDotted)).toEqual(["32473.100"]);
-    expect(expired.why).toMatch(/none it trusts is active/);
+    expect(expired.why).toMatch(/expired 1 s ago, so none it trusts is active/);
     // Without that clause the same moment is not too stale: a week has not passed since the update.
-    expect(idsToRequest(ca, state, state.expiry, { seconds: 604_800n }).ids.map(taiToDotted)).toEqual(["32473.100.2.8.42"]);
+    expect(idsToRequest(ca, state, state.expiry + 1n, { seconds: 604_800n }).ids.map(taiToDotted)).toEqual(["32473.100.2.8.42"]);
     // The week alone, for a landmark that would outlive it: stale once more than a week has passed.
     const longLived = { ...state, expiry: state.updatedAt + 30n * 86_400n };
     expect(idsToRequest(ca, longLived, state.updatedAt + 604_800n, rule).ids.map(taiToDotted)).toEqual(["32473.100.2.8.42"]);

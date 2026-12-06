@@ -23,3 +23,5 @@
 *.gz    -text
 *.woff  -text
 *.woff2 -text
+# Little-endian float64 arrays (the /physics TNO copy's coefficients and its test points).
+*.f64   -text

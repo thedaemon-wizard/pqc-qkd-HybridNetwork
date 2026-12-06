@@ -238,7 +238,8 @@ export function readsOf(name: string, ctx: ReadContext): string[] | null {
     case "subject key is a well-formed ML-DSA key":
     case "subject key splits into its ML-DSA and traditional parts": return [`${c}.spki`];
     case COMPOSITE_KEY_CHECK.encoding:
-    case COMPOSITE_KEY_CHECK.key: return [`${c}.spki.trad`];
+    case COMPOSITE_KEY_CHECK.key:
+    case COMPOSITE_KEY_CHECK.smallScalar: return [`${c}.spki.trad`];
     case "key usage allowed for an ML-DSA key":
     case "key usage allowed for a composite ML-DSA key": return [`${c}.ku`, `${c}.spki`];
     case "issuer is its own subject": return ["root.issuer", "root.subject"];

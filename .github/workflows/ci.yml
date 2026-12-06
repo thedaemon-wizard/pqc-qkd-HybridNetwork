@@ -377,6 +377,31 @@ jobs:
           # Colours are stripped in case the reporter adds them anyway.
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
 
+      # rustls 0.23.48 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
+      # the ClientHello it makes with each crypto provider's default groups: tools/rustls-hello, this repository's own
+      # code, its crates pinned by its Cargo.lock and built --locked; nothing of it is shipped. The page's own ClientHello
+      # reader then reads both, and the groups in supported_groups and key_share, and the shares' lengths, must be those
+      # src/lib/tls/groupChoice.ts gives its two rustls clients (groupChoiceMatchesRustls.test.ts, row 4.4g.20). The
+      # negative control swaps the two providers' names, and both comparisons must then fail.
+      - name: rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients
+        working-directory: services/webui-frontend
+        run: |
+          cargo --version
+          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.48"'
+          cargo build --locked --release --manifest-path ../../tools/rustls-hello/Cargo.toml --target-dir "$RUNNER_TEMP/rustls-hello-target"
+          "$RUNNER_TEMP/rustls-hello-target/release/rustls-hello" > "$RUNNER_TEMP/rustls-hello.json"
+          rc=0
+          NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/rustls-hello-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +2 passed"
+          jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
+            cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
+            echo "the swapped control passed: the check cannot tell the two providers apart"
+            exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +2 failed"
+
       - name: The image's OpenSSL verifies the chains /pki makes
         working-directory: services/webui-frontend
         run: |
@@ -892,6 +917,76 @@ jobs:
             "FAIL broken-wrapped-key: OpenSSL does not open it: Provider routines, aes_wrap_cipher_internal, cipher operation failed" > "$RUNNER_TEMP/openssl41-expected.txt"
           diff "$RUNNER_TEMP/openssl41-expected.txt" "$RUNNER_TEMP/openssl41-fails.txt" && echo "the two mislabelled exchanges are refused, and nothing else"
 
+      # /ca's OCSP with ML-DSA (src/lib/pki/ocsp.ts) and OpenSSL 4.1.1's ocsp, both ways (VERIFICATION_CHECKLIST row
+      # 4.4h.80): OpenSSL verifies the page's answers, the CA's own and its delegate's, and refuses one with a byte of its
+      # signature changed; as the CA's delegate (the page issued its certificate and wrote its ML-DSA key in the seed form)
+      # it answers the page's requests and makes one of its own, which the page reads, pinning where OpenSSL's defaults
+      # differ from RFC 9919 and RFC 9654; and it verifies the page's answer to its own request.
+      - name: OpenSSL 4.1.1's ocsp and /ca's OCSP with ML-DSA, both ways
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/ocspExport.test.ts > "$RUNNER_TEMP/ocsp-export.txt" 2>&1) || { cat "$RUNNER_TEMP/ocsp-export.txt"; exit 1; }
+          D="$RUNNER_TEMP/pki/enterprise-pki/ocsp"
+          python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py answer "$RUNNER_TEMP/openssl41" "$D" > "$RUNNER_TEMP/ocsp-openssl.txt" || { cat "$RUNNER_TEMP/ocsp-openssl.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-openssl.txt"
+          grep -qx "OpenSSL 4.1.1's ocsp verifies 2 of /ca's ML-DSA answers, the CA's own and its delegate's, with the status /ca gave, and refuses 1 with a byte of its signature changed; as the CA's delegate it answers /ca's 5 requests and makes one of its own" "$RUNNER_TEMP/ocsp-openssl.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromOpenssl.test.ts > "$RUNNER_TEMP/ocsp-from-openssl.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/ocsp-from-openssl.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-openssl.txt" | grep -qE "Tests +6 passed"
+          python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py verify-page-answer "$RUNNER_TEMP/openssl41" "$D" > "$RUNNER_TEMP/ocsp-page-answer.txt" || { cat "$RUNNER_TEMP/ocsp-page-answer.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-page-answer.txt"
+          grep -qx "OpenSSL 4.1.1's ocsp verifies /ca's answer, as the CA's delegate, to its own request: its SHA-1 CertID and 16-octet nonce echoed, the end entity good" "$RUNNER_TEMP/ocsp-page-answer.txt"
+
+      # Worth its green only if it can go red: the CA's good answer labelled refused, and the changed one labelled good,
+      # give exactly those two.
+      - name: The OpenSSL 4.1.1 OCSP checker refuses two mislabelled answers
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/ocsp" "$RUNNER_TEMP/ocsp-mislabelled"
+          sed -i -e 's/^resp-good-ca.der\treq-good.der\tgood$/resp-good-ca.der\treq-good.der\trefused/' -e 's/^resp-good-changed.der\treq-good.der\trefused$/resp-good-changed.der\treq-good.der\tgood/' "$RUNNER_TEMP/ocsp-mislabelled/cases.tsv"
+          if python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py answer "$RUNNER_TEMP/openssl41" "$RUNNER_TEMP/ocsp-mislabelled" > "$RUNNER_TEMP/ocsp-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled answers"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/ocsp-mislabelled.txt" > "$RUNNER_TEMP/ocsp-fails.txt"
+          printf '%s\n' \
+            "FAIL resp-good-ca.der: OpenSSL makes it 'good', the page says 'refused'" \
+            "FAIL resp-good-changed.der: OpenSSL makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-expected.txt"
+          diff "$RUNNER_TEMP/ocsp-expected.txt" "$RUNNER_TEMP/ocsp-fails.txt" && echo "the two mislabelled answers are refused, and nothing else"
+
+      # Bouncy Castle 1.87 and /ca's OCSP, both ways (VERIFICATION_CHECKLIST row 4.4h.82), in the directory the OpenSSL step
+      # wrote: it reads the page's request, verifies the page's ML-DSA answers and, under composite/, the answers of the
+      # page's default hierarchy, whose issuing CA signs with the composite id-MLDSA65-ECDSA-P384-SHA512 that OpenSSL 4.1.1
+      # does not have, a byte changed in either part refused; and as the CA's delegate it answers the page's two requests,
+      # which the page reads with its own checks.
+      - name: Bouncy Castle 1.87 and /ca's OCSP, both ways, composite ML-DSA included
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          D="$RUNNER_TEMP/pki/enterprise-pki/ocsp"
+          java -cp "$CP" tools/enterprise-pki/OcspAgrees.java "$D" > "$RUNNER_TEMP/ocsp-bc.txt" || { cat "$RUNNER_TEMP/ocsp-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ocsp-bc.txt"
+          grep -qx "Bouncy Castle 1.87 reads /ca's OCSP request (a SHA-256 CertID, a 32-octet nonce) and agrees with /ca on 3 ML-DSA answers and 3 composite ones (id-MLDSA65-ECDSA-P384-SHA512, a byte changed in either part refused); as the CA's delegate it answers /ca's 2 requests" "$RUNNER_TEMP/ocsp-bc.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromBc.test.ts > "$RUNNER_TEMP/ocsp-from-bc.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/ocsp-from-bc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-bc.txt" | grep -qE "Tests +2 passed"
+
+      # Worth its green only if it can go red: the composite good answer labelled refused, and the one changed in its
+      # ML-DSA part labelled good, give exactly those two.
+      - name: The Bouncy Castle OCSP checker refuses two mislabelled composite answers
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/ocsp" "$RUNNER_TEMP/ocsp-bc-mislabelled"
+          sed -i -e 's/^resp-good-ca.der\treq-good.der\tgood$/resp-good-ca.der\treq-good.der\trefused/' -e 's/^resp-good-changed-mldsa.der\treq-good.der\trefused$/resp-good-changed-mldsa.der\treq-good.der\tgood/' "$RUNNER_TEMP/ocsp-bc-mislabelled/composite/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/OcspAgrees.java "$RUNNER_TEMP/ocsp-bc-mislabelled" > "$RUNNER_TEMP/ocsp-bc-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled answers"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/ocsp-bc-mislabelled.txt" > "$RUNNER_TEMP/ocsp-bc-fails.txt"
+          printf '%s\n' \
+            "FAIL composite/resp-good-ca.der: Bouncy Castle makes it 'good', the page says 'refused'" \
+            "FAIL composite/resp-good-changed-mldsa.der: Bouncy Castle makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-bc-expected.txt"
+          diff "$RUNNER_TEMP/ocsp-bc-expected.txt" "$RUNNER_TEMP/ocsp-bc-fails.txt" && echo "the two mislabelled composite answers are refused, and nothing else"
+
       # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
       # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
       # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810
@@ -978,8 +1073,10 @@ jobs:
 
       # Pebble serves /ca's ACME client on 127.0.0.1 (tools/enterprise-pki/pebble-config.json): its root
       # must be ML-DSA-65, as OpenSSL 4.1.1 reads it, and every challenge is valid. For each account key,
-      # ML-DSA-44, -65, -87 and ES256, the client gets an ML-DSA-44 certificate for lab.example, and its six
-      # breakages are answered as pinned, two with another problem than RFC 8555 names.
+      # ML-DSA-44, -65, -87 and ES256, the client gets an ML-DSA-44 certificate for lab.example, and its twelve
+      # breakages are answered as pinned, three not as RFC 8555 asks (rows 4.4h.39 and 4.4h.76). Then an account
+      # rolls over to a new key and revokes with it, and a certificate is revoked with its own ML-DSA key; Pebble's
+      # management endpoint reports each serial revoked with the reason given.
       - name: Pebble serves the page's ACME client with ML-DSA and ES256 account keys
         working-directory: services/webui-frontend
         run: |
@@ -992,7 +1089,7 @@ jobs:
           rc=0
           NO_COLOR=1 NODE_EXTRA_CA_CERTS="$CA" PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir PEBBLE_ROOTS=https://127.0.0.1:15000/roots/0 npx vitest run src/lib/pki/acmePebble.test.ts > "$RUNNER_TEMP/acme-pebble.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-pebble.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +5 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
       # lego 5.8.2 (go-acme/lego), an ACME client, from its own source at the v5.8.2 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
@@ -1009,7 +1106,9 @@ jobs:
       # 127.0.0.1 (submodules/pebble/test/certs/localhost), which lego trusts through Pebble's minica. For each account
       # key, ML-DSA-44, -65, -87 and ES256, lego registers and orders lab.example; the model's http-01 validation fetches
       # the key authorization from lego's own challenge server; every check of the server's passes, and the chain lego
-      # saves passes /ca's checks, its subjectAltName critical since lego's requests leave the subject empty.
+      # saves passes /ca's checks, its subjectAltName critical since lego's requests leave the subject empty. Then
+      # `lego accounts keyrollover` changes the account's key and `lego certificates revoke` revokes the certificate
+      # with the new key, twice, the second refused with alreadyRevoked; the CRL lists it (rows 4.4h.40 and 4.4h.77).
       - name: lego gets ML-DSA certificates from /ca's ACME server model
         working-directory: services/webui-frontend
         run: |
@@ -1604,6 +1703,88 @@ jobs:
           grep -qx 'FAIL standalone-0 (standalone): /ca says 12., BoringSSL ok' "$RUNNER_TEMP/boringssl-mislabelled.txt"
           grep -q '^FAIL broken-key (standalone): /ca says ok, BoringSSL ' "$RUNNER_TEMP/boringssl-mislabelled.txt"
           echo "the two mislabelled certificates are refused, and nothing else"
+
+      # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the code of its Merkle Tree certificate CA, the other
+      # way round too (row 4.4h.70): tools/boulder-mtc, this repository's own code built with the Go 1.27 above against
+      # Boulder's release v0.20261201.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
+      # /ca's Merkle Tree certificates with trees/mtx509.VerifyStandalone against the CA certificate. Every verdict
+      # agrees but one named difference: VerifyStandalone verifies standalone certificates only, so it refuses the
+      # landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree.
+      - name: Build Boulder's Merkle Tree verifier
+        working-directory: tools/boulder-mtc
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          grep -qx 'require github.com/letsencrypt/boulder v0.20261201.0' go.mod
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/boulder-mtc/verify" .
+
+      - name: Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates
+        run: |
+          python3 -I tools/boulder-mtc/verify_agrees.py "$RUNNER_TEMP/boulder-mtc/verify" "$RUNNER_TEMP/pki/enterprise-pki/mtc" > "$RUNNER_TEMP/boulder-mtc.txt" || { cat "$RUNNER_TEMP/boulder-mtc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/boulder-mtc.txt"
+          grep -qx "Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates: 13 verified, 14 refused where /ca refuses them; 7 known differences (landmark-relative, standalone certificates only)" "$RUNNER_TEMP/boulder-mtc.txt"
+
+      # Worth its green only if it can go red: the same two relabelled certificates as for BoringSSL must give exactly
+      # those two disagreements.
+      - name: The Boulder checker refuses two mislabelled certificates
+        run: |
+          mkdir -p "$RUNNER_TEMP/boulder-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc/." "$RUNNER_TEMP/boulder-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/boulder-mislabelled/cases.tsv"
+          if python3 -I tools/boulder-mtc/verify_agrees.py "$RUNNER_TEMP/boulder-mtc/verify" "$RUNNER_TEMP/boulder-mislabelled" > "$RUNNER_TEMP/boulder-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt")" = 2
+          grep -qx 'FAIL standalone-0 (standalone): /ca says 12., Boulder ok' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          grep -q '^FAIL broken-key (standalone): /ca says ok, Boulder ' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          echo "the two mislabelled certificates are refused, and nothing else"
+
+      # golang.org/x/mod/sumdb/note at dd05bf97a6a5 (2026-12-03: ML-DSA-44 checkpoint cosignatures; the reader Go 1.27's go
+      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.10.0, both BSD-3-Clause, built with the
+      # Go 1.27 above (tools/c2sp-note: its go.mod and go.sum pin every module; nothing of it is shipped), read /ca's issuance
+      # log checkpoint as a C2SP signed note, the form c2sp.org/mtc-tlog asks an issuance log to serve (row 4.4h.73). Each
+      # note's verdict agrees with /ca's reader, by x/mod's verifiers and by torchwood's, but one named difference: a
+      # signature line whose base64 sets a spare bit, which /ca refuses as c2sp.org/signed-note asks of a decoder and x/mod
+      # reads with Go's default base64. torchwood verifies the subtree cosignatures the site's standalone certificates carry;
+      # the other way round, /ca's reader verifies a note each of them signs over the same checkpoint.
+      - name: The checkpoint notes of /ca's model, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/mtcNoteExport.test.ts
+
+      - name: Build the C2SP signed-note checker
+        working-directory: tools/c2sp-note
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          grep -qx '	golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5' go.mod
+          grep -qx '	filippo.io/torchwood v0.10.0' go.mod
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/c2sp-note/c2sp-note" .
+
+      - name: x/mod and torchwood agree with /ca's checkpoint notes
+        run: |
+          "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" > "$RUNNER_TEMP/c2sp-note.txt" || { cat "$RUNNER_TEMP/c2sp-note.txt"; exit 1; }
+          cat "$RUNNER_TEMP/c2sp-note.txt"
+          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.10.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
+          grep -q '^known difference lenient-base64 (lenient-base64): /ca says "malformed note", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-note.txt"
+
+      # Worth its green only if it can go red: two notes relabelled must give exactly those two disagreements.
+      - name: The signed-note checker refuses two mislabelled notes
+        run: |
+          mkdir -p "$RUNNER_TEMP/c2sp-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/mtc-note/." "$RUNNER_TEMP/c2sp-mislabelled/"
+          sed -i -e 's/^\(checkpoint\tcheckpoint\.note\t\).*/\1invalid signature/' -e 's/^\(broken-size\tbroken-size\.note\t\).*/\1ok:x/' "$RUNNER_TEMP/c2sp-mislabelled/cases.tsv"
+          if "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/c2sp-mislabelled" > "$RUNNER_TEMP/c2sp-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled notes"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/c2sp-mislabelled.txt")" = 2
+          grep -q '^FAIL checkpoint: /ca says "invalid signature", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          grep -qx 'FAIL broken-size: /ca says "ok:x", x/mod and torchwood "invalid signature"' "$RUNNER_TEMP/c2sp-mislabelled.txt"
+          echo "the two mislabelled notes are refused, and nothing else"
+
+      - name: /ca's reader verifies notes x/mod and torchwood sign
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/c2sp-note/c2sp-note" sign "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" "$RUNNER_TEMP/c2sp-from-go"
+          NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
+          grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
 
       # panva/jose 6.2.19 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
@@ -2512,6 +2693,7 @@ jobs:
                 tests/test_sequence_backend_actually_uses_sequence.py \
                 tests/test_skr_is_not_a_sifting_ratio.py \
                 tests/test_tno_asymptotic_rates_are_pinned.py \
+                tests/test_tno_spline_matches_tno.py \
                 -v -p no:cacheprovider -o cache_dir=/tmp/pytest-cache \
                 > /tmp/out 2>&1 || rc=$?
               cat /tmp/out

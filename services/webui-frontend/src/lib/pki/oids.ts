@@ -20,6 +20,7 @@ export const OID = {
   cRLNumber: `${ID_CE}.20`,
   reasonCode: `${ID_CE}.21`,
   authorityKeyIdentifier: `${ID_CE}.35`,
+  extKeyUsage: `${ID_CE}.37`,
 } as const;
 
 /**

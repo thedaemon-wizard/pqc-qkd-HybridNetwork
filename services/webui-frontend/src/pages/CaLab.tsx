@@ -3,6 +3,9 @@ import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
+import OcspSection from "../components/OcspSection";
+import type { OcspRun } from "../lib/pki/ocspScenario";
+import LdpSection from "../components/LdpSection";
 import TokenCaSection from "../components/TokenCaSection";
 import TrustFreshnessPanel from "../components/TrustFreshnessPanel";
 import ExportToolbar from "../components/ExportToolbar";
@@ -17,10 +20,10 @@ import { caCbom, type MtcMade } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
-import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
-import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, subjectKeyId, type SetName } from "../lib/pki/build";
+import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
+import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, pairsWithP256, subjectKeyId, type SetName } from "../lib/pki/build";
 import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
-import { CRL_CHECK, describeCrl } from "../lib/pki/crl";
+import { checkRevocation, CRL_CHECK, describeCrl, KEY_COMPROMISE, readCrl, SUPERSEDED, type CertList } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
 import {
   checkPath, COMPOSITE_DEFAULT, expectedHierarchyFailure, HIERARCHY_TAMPERS, makeHierarchy, makeMlDsaHierarchy, TIERS,
@@ -29,9 +32,9 @@ import {
 import { ML_KEM_BY_NAME, ML_KEM_SETS, type MlKemSetName } from "../lib/pki/mlkemKeys";
 import { type CosignerSetName } from "../lib/pki/mtcCert";
 import { DEFAULT_COSIGNERS, siteKeyOf } from "../lib/pki/mtcScenario";
-import { basicConstraints, keyUsage, nameText, type Certificate } from "../lib/pki/x509";
+import { basicConstraints, keyUsage, nameText, readCertificate, type CertCheck, type Certificate } from "../lib/pki/x509";
 import { ACCOUNT_ALGS, ES256, type AccountAlg } from "../lib/pki/jose";
-import { ACME_CI, ACME_LANES, ACME_ROWS, acmeSteps } from "../lib/replay/acmeSteps";
+import { ACME_CI, ACME_LANES, ACME_ROWS, acmeOutcome, acmeSteps } from "../lib/replay/acmeSteps";
 import { CMP_CI, CMP_LANES, CMP_ROWS, cmpSteps } from "../lib/replay/cmpSteps";
 import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from "../lib/replay/caSteps";
 
@@ -61,6 +64,14 @@ const TIER_LABEL: Record<Tier, string> = {
   "end entity": "End-entity algorithm",
 };
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+
+/** What the ACME client does once it has its certificate (RFC 8555 sections 7.3.5 and 7.6). */
+const ACME_AFTER = [
+  { id: "rollover-revoke", label: "Roll the account key over, then revoke with the account key (superseded)" },
+  { id: "revoke-by-key", label: "Revoke with the certificate's own key (keyCompromise)" },
+  { id: "none", label: "Stop at the certificate" },
+] as const;
+type AcmeAfter = (typeof ACME_AFTER)[number]["id"];
 
 /** Which object a check is of: the CRL's checks carry "CRL: ", and "not revoked" is the end entity's status from it. */
 const of = (name: string) => (name.startsWith("CRL: ") ? "CRL" : name === CRL_CHECK.notRevoked ? "revocation" : "certificate");
@@ -149,7 +160,9 @@ export default function CaLab() {
   const [acmeAlg, setAcmeAlg] = useState<AccountAlg>("ML-DSA-65");
   const [acmeTamper, setAcmeTamper] = useState<AcmeTamperId | null>(null);
   const [acmeRuns, setAcmeRuns] = useState(0);
-  const [acme, setAcme] = useState<{ run: AcmeRun; alg: AccountAlg } | null>(null);
+  const [acmeAfter, setAcmeAfter] = useState<AcmeAfter>("rollover-revoke");
+  const [acme, setAcme] = useState<{ run: AcmeRun; alg: AccountAlg; after: AcmeAfter;
+    crl?: { der: Uint8Array; list: CertList; checks: CertCheck[] } } | null>(null);
   const [acmeWorking, setAcmeWorking] = useState(true);
   const [acmeError, setAcmeError] = useState<string | null>(null);
   const acmeJob = useRef(0);
@@ -168,15 +181,27 @@ export default function CaLab() {
     const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der }, random, at,
       fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
     const alg = acmeAlg;
-    const account = alg === ES256 ? { alg: ES256, d: random(32) } as const : { alg, seed: random(32) };
+    const after = acmeAfter;
+    const key = (): AcmeClientOptions["account"] => (alg === ES256 ? { alg: ES256, d: random(32) } : { alg, seed: random(32) });
+    const account = key();
+    const then: AcmeClientOptions["then"] = after === "rollover-revoke" ? { rollover: key(), revoke: { with: "account", reason: SUPERSEDED } }
+      : after === "revoke-by-key" ? { revoke: { with: "certificate", reason: KEY_COMPROMISE } } : undefined;
     runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account, random, at,
       serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks,
-      ...(acmeTamper ? { tamper: acmeTamper } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random))
-      .then((r) => {
+      ...(acmeTamper ? { tamper: acmeTamper } : {}), ...(then ? { then } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random))
+      .then(async (r) => {
+        // After a revocation, the issuing CA's CRL of what the server revoked, checked as a relying party would.
+        let crl: { der: Uint8Array; list: CertList; checks: CertCheck[] } | undefined;
+        if (r.revoked && r.chain) {
+          const der = await server.crl(at);
+          const list = readCrl(der);
+          crl = { der, list, checks: checkRevocation(list, readCertificate(r.chain[0]), readCertificate(ca.der!), at) };
+        }
         if (n !== acmeJob.current) return;
-        setAcme({ run: r, alg });
+        setAcme({ run: r, alg, after, ...(crl ? { crl } : {}) });
         note(`ran ACME with an ${alg} account${acmeTamper ? `, broken: ${ACME_TAMPERS.find((t) => t.id === acmeTamper)!.label}` : ""}`
-          + (r.stop ? `; the server refused ${r.stop.resource}: ${r.stop.problem}` : "; the client got the certificate"));
+          + (r.stop ? `; the server refused ${r.stop.resource}: ${r.stop.problem}` : "; the client got the certificate")
+          + (r.rolledOver ? "; the account key changed" : "") + (r.revoked ? "; the certificate was revoked" : ""));
       })
       .catch((e) => {
         if (n !== acmeJob.current) return;
@@ -185,13 +210,15 @@ export default function CaLab() {
         note(`could not run ACME: ${(e as Error).message}`);
       })
       .finally(() => { if (n === acmeJob.current) setAcmeWorking(false); });
-  }, [h, acmeAlg, acmeTamper, acmeRuns]);
+  }, [h, acmeAlg, acmeAfter, acmeTamper, acmeRuns]);
   const acmeReplaySteps = useMemo(() => (acme ? acmeSteps(acme.run, acme.alg) : []), [acme]);
 
   // What the token and Merkle tree certificate sections made, as they report it, and the Merkle tree CA's cosigners'
   // ML-DSA set, which the freshness model under that section counts its standalone certificate's bytes in.
   const [tokenH, setTokenH] = useState<Hierarchy | null>(null);
   const [mtcMade, setMtcMade] = useState<MtcMade | null>(null);
+  // The OCSP section's last run, for the CBOM: included when it ran unbroken and the client took the answer.
+  const [ocspMade, setOcspMade] = useState<OcspRun | null>(null);
   const [mtcCosigners, setMtcCosigners] = useState<CosignerSetName>(DEFAULT_COSIGNERS);
   // The Merkle tree certificate section's site is the end entity: its certificates carry the end entity's key, and a new
   // hierarchy, with a new end entity, starts that section again (row 4.4h.59).
@@ -199,7 +226,7 @@ export default function CaLab() {
   // The CBOM of the hierarchy, of the CMP and ACME runs that ended with a certificate under it, and of the two sections;
   // a broken hierarchy has none.
   const cbom = useMemo(() => (h.broken || !h.crl || h.tiers.some((t) => !t.cert) ? undefined
-    : caCbom(h, { cmp, acme, token: tokenH, mtc: mtcMade })), [h, cmp, acme, tokenH, mtcMade]);
+    : caCbom(h, { cmp, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade })), [h, cmp, acme, tokenH, mtcMade, ocspMade]);
   const acmeReplay = useReplay(acmeReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
@@ -263,7 +290,12 @@ export default function CaLab() {
         messages: cmp.messages.map((m) => ({ name: m.name, from: m.from, bytes: m.der.length })), checks: cmp.checks,
       } : null,
       acme: acme ? {
-        account_alg: acme.alg, broken: acme.run.tamper ?? null, stopped: acme.run.stop ?? null, nonce_retries: acme.run.nonceRetries,
+        account_alg: acme.alg, after_the_certificate: acme.after, broken: acme.run.tamper ?? null, stopped: acme.run.stop ?? null,
+        nonce_retries: acme.run.nonceRetries, rolled_over_to: acme.run.rolledOver ?? null, revoked_by: acme.run.revoked ?? null,
+        revoked_reason: acme.run.revokedReason ?? null,
+        crl: acme.crl ? { number: acme.crl.list.number?.toString() ?? null, this_update: acme.crl.list.thisUpdate.toISOString(),
+          revoked: acme.crl.list.revoked.map((r) => ({ serial: r.serial.toString(16), date: r.revocationDate.toISOString(), reason: r.reason ?? null })),
+          checks: acme.crl.checks, crl_pem: toPem("X509 CRL", acme.crl.der) } : null,
         exchanges: acme.run.steps.map((x) => ({ resource: x.resource, method: x.method, status: x.status, sent: x.sent, received: x.received,
           problem: x.problem ?? null })),
         server_checks: acme.run.checks, client_checks: acme.run.clientChecks,
@@ -324,6 +356,13 @@ export default function CaLab() {
           {TIERS.map((_, i) => select(i))}
           <Button onClick={() => void remake(algs)}>Make a new hierarchy</Button>
         </div>
+        {algs.slice(0, 3).some(pairsWithP256) && (
+          <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
+            A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
+            Chrome intends to stop trusting CA keys using ECDSA P-256 as of 15 March 2027 (Google, 3 December 2026); its root
+            program takes no composite keys, so this is a note, not a check. The default hierarchy&apos;s CAs use P-384.
+          </p>
+        )}
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
             + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
@@ -397,6 +436,8 @@ export default function CaLab() {
             </div>
           </Panel>
         )}
+
+        <OcspSection h={h} narrow={narrow} onLog={note} onMade={setOcspMade} />
 
         <Panel title={h.broken ? "The path, checked from the root down, with the hierarchy broken" : "The path, checked from the root down"}
                style={{ marginBottom: 12 }}>
@@ -525,8 +566,10 @@ export default function CaLab() {
           An ACME client (RFC 8555) asks a model of a CA&apos;s ACME server, in front of the issuing CA above, for a certificate for
           lab.example and a new ML-DSA-44 key. Its account key is ML-DSA, an AKP key (RFC 9964), or ES256, which RFC 8555 asks every
           server to implement. The client proves it controls the name with http-01: the server reads the key authorization, the
-          challenge&apos;s token and the account key&apos;s thumbprint, at the client&apos;s well-known path. Both run in this tab, and
-          the server is a model, not a server.
+          challenge&apos;s token and the account key&apos;s thumbprint, at the client&apos;s well-known path. Once it has the certificate,
+          the client can roll its account over to a new key (RFC 8555 section 7.3.5), the new key signing an inner JWS that names the
+          account and its old key, and revoke the certificate (section 7.6) with the account key or with the certificate&apos;s own
+          key; the issuing CA&apos;s CRL then lists it. Both run in this tab, and the server is a model, not a server.
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
@@ -535,15 +578,20 @@ export default function CaLab() {
               {ACCOUNT_ALGS.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
+            After the certificate
+            <select aria-label="After the ACME certificate" value={acmeAfter} disabled={!!h.broken} style={{ minWidth: 0, maxWidth: "100%" }}
+                    onChange={(e) => setAcmeAfter(e.target.value as AcmeAfter)}>
+              {ACME_AFTER.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select>
+          </label>
           <Button onClick={() => setAcmeRuns((n) => n + 1)} disabled={!!h.broken}>Run the ACME exchange again</Button>
         </div>
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
           {h.broken ? "Put the hierarchy back to run ACME: the server needs the issuing CA's certificate, unbroken."
             : acmeWorking ? "Working: running the ACME exchange."
               : acmeError ? `The ACME exchange could not run: ${acmeError}.`
-              : acme ? (acme.run.stop ? `The server refused the ${acme.run.stop.resource} request: ${acme.run.stop.problem}, ${acme.run.stop.detail}. No certificate reached the client.`
-                : `The client got the certificate for lab.example: ${acme.run.steps.length} HTTP exchanges, ${acme.run.checks.length} checks at the server `
-                  + `and ${acme.run.clientChecks.length} at the client, all passing${acme.run.nonceRetries ? "; a used nonce was refused once and sent again fresh" : ""}.`) : ""}
+              : acme ? acmeOutcome(acme.run) : ""}
         </p>
         {acme && (
           <>
@@ -572,6 +620,28 @@ export default function CaLab() {
                 </tbody>
               </table>
             </ScrollRegion>
+            {acme.crl && (
+              <div data-acme-crl style={{ marginTop: 8 }}>
+                <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 4 }}>
+                  The issuing CA&apos;s CRL of what the ACME server revoked, read back and checked for the certificate as a relying
+                  party would (RFC 5280 section 6.3.3): {acme.crl.checks.filter((c) => c.ok).length} of {acme.crl.checks.length} checks
+                  pass, and the one that fails is {acme.crl.checks.filter((c) => !c.ok).map((c) => `"${c.name}"`).join(", ") || "none"}:
+                  {" "}{acme.crl.checks.find((c) => c.name === CRL_CHECK.notRevoked)?.detail}.
+                </p>
+                <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
+                  <tbody>
+                    {describeCrl(acme.crl.list).map(([k, v]) => (
+                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  <Button variant="ghost" onClick={() => downloadText("ca-acme-crl", "pem", toPem("X509 CRL", acme.crl!.der))}>
+                    Save the ACME server&apos;s CRL as PEM
+                  </Button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </Panel>
@@ -579,17 +649,27 @@ export default function CaLab() {
       <Panel title="Break the ACME exchange" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button runs the exchange again with one thing wrong. The server must refuse it with the problem RFC 8555 names, and
-          nothing must reach the client. A nonce already used is refused, and the client sends the request again with the fresh
-          nonce the answer carried, as RFC 8555 asks of it.
+          what it refuses must not happen. A nonce already used is refused, and the client sends the request again with the fresh
+          nonce the answer carried, as RFC 8555 asks of it. The last six break the key change or the revocation, after the client
+          has its certificate, and bring that step with them whatever is chosen above. A key another account holds is refused with
+          409 and that account&apos;s URL, as RFC 8555 section 7.3.5 says the server SHOULD, and the problem type Boulder uses,
+          conflict, which RFC 8555 does not define.
         </p>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {ACME_TAMPERS.map((t) => (
-            <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
-              {t.label}
-            </Button>
+        {([["Before the certificate", (t: (typeof ACME_TAMPERS)[number]) => t.at !== "revoke-cert" && t.at !== "key-change"],
+          ["After it: the key change and the revocation", (t: (typeof ACME_TAMPERS)[number]) => t.at === "revoke-cert" || t.at === "key-change"]] as const)
+          .map(([title, keep]) => (
+            <div key={title} style={{ marginBottom: 8 }}>
+              <p style={{ fontSize: 12, color: colors.textMute, margin: "0 0 4px" }}>{title}</p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {ACME_TAMPERS.filter(keep).map((t) => (
+                  <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
           ))}
-          <Button variant="ghost" onClick={() => setAcmeTamper(null)} disabled={!acmeTamper}>Put the ACME exchange back</Button>
-        </div>
+        <Button variant="ghost" onClick={() => setAcmeTamper(null)} disabled={!acmeTamper}>Put the ACME exchange back</Button>
       </Panel>
 
       <TokenCaSection narrow={narrow} onLog={note} onMade={setTokenH} />
@@ -597,6 +677,8 @@ export default function CaLab() {
       <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
 
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
+
+      <LdpSection narrow={narrow} cosigners={mtcCosigners} />
 
       <CbomPanel what="what this page made" file="ca-cbom" bom={cbom}
                  why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />
@@ -629,7 +711,11 @@ export default function CaLab() {
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
-        5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. panva/jose 6.2.19, a JavaScript JOSE library
+        5.8.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
+        of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
+        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.8.2
+        rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.2.19, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its

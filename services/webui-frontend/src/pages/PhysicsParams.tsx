@@ -7,6 +7,7 @@ import { useLiveParamOverrides } from "../lib/useConfig";
 import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
 import FieldReferencePanel from "../components/FieldReferencePanel";
+import TnoCopyPanel from "../components/TnoCopyPanel";
 import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
 
 /**
@@ -618,6 +619,17 @@ export default function PhysicsParams() {
           Edit a value above to see it update live.
         </p>
       </Panel>
+
+      {/* TNO's decoy-state rate beside it, from a spline copy the reader loads (TnoCopyPanel.tsx) */}
+      <TnoCopyPanel
+        inputs={model ? {
+          detectorEfficiency: pv("physical.detector_efficiency"),
+          fiberAttenuationDbPerKm: pv("physical.fiber_attenuation_db_per_km"),
+          linkLengthKm: pv("physical.link_length_km"),
+          darkCountRateHz: pv("physical.dark_count_rate_hz"),
+          misalignmentErrorEd: model.eD, mu: model.mu, nu1: model.nu1, nu2: model.nu2,
+        } : null}
+        closedForm={model?.skrPerPulse} />
 
       <FieldReferencePanel />
 
