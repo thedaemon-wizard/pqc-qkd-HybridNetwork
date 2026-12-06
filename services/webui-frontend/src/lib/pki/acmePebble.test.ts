@@ -103,8 +103,10 @@ describe.skipIf(!DIRECTORY)("Pebble 2.10.3 serves the page's ACME client", () =>
       if (t.id === "nonce") expect(run.steps.find((x) => x.resource === "new-order" && x.problem)?.problem?.type).toBe("urn:ietf:params:acme:error:badNonce");
       if (t.id !== "rollover-taken" && run.stop) expect(run.stop.resource, t.id).toBe(t.at);
       if (t.id === "rollover-taken") {
-        // 200 with an empty body: the client takes the account as rolled over, and then finds that it is not.
-        const kc = run.steps.filter((x) => x.resource === "key-change");
+        // 200 with an empty body: the client takes the account as rolled over, and then finds that it is not. Pebble
+        // refuses some good nonces at random, and the client sends such a request again with the fresh nonce (RFC 8555
+        // section 6.5), so a badNonce answer before the 200 is left out here.
+        const kc = run.steps.filter((x) => x.resource === "key-change" && x.problem?.type !== "urn:ietf:params:acme:error:badNonce");
         expect(kc.map((x) => [x.status, x.received])).toEqual([[200, 0]]);
         expect(run.clientChecks.filter((c) => !c.ok).map((c) => c.name)).toEqual([ACME_CLIENT_CHECK.newKey, ACME_CLIENT_CHECK.oldKey]);
       }
