@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MtcMade } from "../lib/cbom/cbom";
 import Button from "./Button";
+import MtcNotePanel from "./MtcNotePanel";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
@@ -27,8 +28,8 @@ import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
  * when nothing matches; a failed connection is followed by TAI -08 section 5.6's recovery, and the site may renew its
  * certificate, the old one held beside the new (section 10.4). The clock moves only when the reader moves it: nothing
  * here runs on a timer.
- * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26, 4.4h.55 to 4.4h.59 and
- * 4.4h.61.
+ * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26, 4.4h.55 to 4.4h.59,
+ * 4.4h.61, and, for the checkpoint as a signed note (MtcNotePanel), 4.4h.73 and 4.4h.74.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -362,6 +363,8 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
           <Button variant="ghost" onClick={() => setTamper(null)} disabled={!tamper}>Put the certificate back</Button>
         </div>
       </Panel>
+
+      <MtcNotePanel world={world} />
     </>
   );
 }
