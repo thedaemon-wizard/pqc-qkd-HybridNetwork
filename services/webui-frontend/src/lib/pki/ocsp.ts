@@ -72,6 +72,8 @@ export interface CertId {
   issuerNameHash: Uint8Array;
   issuerKeyHash: Uint8Array;
   serial: bigint;
+  /** The CertID's DER as a request carried it, which the responder answers in kind. */
+  raw?: Uint8Array;
 }
 
 /**
@@ -83,20 +85,25 @@ export function certIdFor(cert: Certificate, issuer: Certificate, hash: CertIdHa
   return { hashOid: h.oid, issuerNameHash: h.fn(cert.issuer.raw), issuerKeyHash: h.fn(issuer.publicKey), serial: cert.serial };
 }
 
-/** A hash algorithm's AlgorithmIdentifier, its parameters NULL, as OpenSSL writes it and RFC 5754 section 2 allows. */
+/**
+ * A hash algorithm's AlgorithmIdentifier, its parameters absent: RFC 9919 section 3.1.1 takes SHA-256 from RFC 5754
+ * section 2.2, whose section 2 says implementations MUST generate SHA-2 identifiers with absent parameters (and MUST
+ * accept NULL ones); RFC 3370 section 2.1 says the same of SHA-1 with SHOULD.
+ */
 function hashAlgorithm(hashOid: string): Uint8Array {
-  return seq(oid(hashOid), NULL);
+  return seq(oid(hashOid));
 }
 
+/** A CertID's DER: the request's own encoding when it came from one (its parameters NULL or absent), else the page's. */
 function encodeCertId(id: CertId): Uint8Array {
-  return seq(hashAlgorithm(id.hashOid), octetString(id.issuerNameHash), octetString(id.issuerKeyHash), integer(id.serial));
+  return id.raw ?? seq(hashAlgorithm(id.hashOid), octetString(id.issuerNameHash), octetString(id.issuerKeyHash), integer(id.serial));
 }
 
 function readCertId(node: DerNode): CertId {
   const [alg, nameHash, keyHash, serialNode] = expect(node, TAG.SEQUENCE, "CertID").children;
   return { hashOid: readOid(expect(alg, TAG.SEQUENCE, "hashAlgorithm").children[0]),
     issuerNameHash: expect(nameHash, TAG.OCTET_STRING, "issuerNameHash").value,
-    issuerKeyHash: expect(keyHash, TAG.OCTET_STRING, "issuerKeyHash").value, serial: readInteger(serialNode) };
+    issuerKeyHash: expect(keyHash, TAG.OCTET_STRING, "issuerKeyHash").value, serial: readInteger(serialNode), raw: node.raw };
 }
 
 export const sameCertId = (a: CertId, b: CertId) => a.hashOid === b.hashOid && equalBytes(a.issuerNameHash, b.issuerNameHash)

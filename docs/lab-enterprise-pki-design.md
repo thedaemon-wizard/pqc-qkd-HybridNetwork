@@ -286,7 +286,7 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.8.2 signs with each (row 4.4h.40) |
 | ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.8.2 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75) |
-| OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80) |
+| OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80). Bouncy Castle 1.87 does the same both ways, and verifies the composite answers of the page's default hierarchy (row 4.4h.82) |
 | The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
@@ -570,6 +570,19 @@ the CI records how: its answers name the responder byName and leave out nextUpda
 (`-resp_key_id`, `-ndays`), it answers a nonce of 0 or 129 octets that a responder must refuse,
 and its own request hashes the CertID with SHA-1 and carries a 16-octet nonce (the two nonce points
 are openssl/openssl#33181, open since 2026-10-10).
+
+**Checked against Bouncy Castle 1.87** (row 4.4h.82), on the ML-DSA hierarchy and on the page's
+default composite one, which OpenSSL cannot read: Bouncy Castle reads the page's request,
+verifies the page's answers (the composite one too, refusing a byte changed in either part of its
+signature) and answers the page's requests as the CA's delegate. Its first run refused the page's
+CertID: it compares CertIDs whole, and the page wrote the hash identifier with NULL parameters,
+where RFC 5754 section 2, to which RFC 9919 refers for SHA-256, says implementations MUST generate
+them absent. The page now does, and answers a CertID in the request's own encoding, OpenSSL's
+NULL parameters included.
+
+**In the CBOM** (row 4.4h.83). An unbroken run the client took adds the protocol, its signature
+algorithm, SHA-256 (the CertID) and SHA-1 (the ResponderID's KeyHash), and, when a delegate signed,
+the delegate's key and certificate, its extendedKeyUsage and id-pkix-ocsp-nocheck listed.
 
 **What it is not.** A model of a responder, in the tab: it signs at once, keeps nothing and is on
 no network. The page asks only about the hierarchy's end entity.

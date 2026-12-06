@@ -4,6 +4,7 @@ import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
 import OcspSection from "../components/OcspSection";
+import type { OcspRun } from "../lib/pki/ocspScenario";
 import LdpSection from "../components/LdpSection";
 import TokenCaSection from "../components/TokenCaSection";
 import TrustFreshnessPanel from "../components/TrustFreshnessPanel";
@@ -216,6 +217,8 @@ export default function CaLab() {
   // ML-DSA set, which the freshness model under that section counts its standalone certificate's bytes in.
   const [tokenH, setTokenH] = useState<Hierarchy | null>(null);
   const [mtcMade, setMtcMade] = useState<MtcMade | null>(null);
+  // The OCSP section's last run, for the CBOM: included when it ran unbroken and the client took the answer.
+  const [ocspMade, setOcspMade] = useState<OcspRun | null>(null);
   const [mtcCosigners, setMtcCosigners] = useState<CosignerSetName>(DEFAULT_COSIGNERS);
   // The Merkle tree certificate section's site is the end entity: its certificates carry the end entity's key, and a new
   // hierarchy, with a new end entity, starts that section again (row 4.4h.59).
@@ -223,7 +226,7 @@ export default function CaLab() {
   // The CBOM of the hierarchy, of the CMP and ACME runs that ended with a certificate under it, and of the two sections;
   // a broken hierarchy has none.
   const cbom = useMemo(() => (h.broken || !h.crl || h.tiers.some((t) => !t.cert) ? undefined
-    : caCbom(h, { cmp, acme, token: tokenH, mtc: mtcMade })), [h, cmp, acme, tokenH, mtcMade]);
+    : caCbom(h, { cmp, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade })), [h, cmp, acme, tokenH, mtcMade, ocspMade]);
   const acmeReplay = useReplay(acmeReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
@@ -427,7 +430,7 @@ export default function CaLab() {
           </Panel>
         )}
 
-        <OcspSection h={h} narrow={narrow} onLog={note} />
+        <OcspSection h={h} narrow={narrow} onLog={note} onMade={setOcspMade} />
 
         <Panel title={h.broken ? "The path, checked from the root down, with the hierarchy broken" : "The path, checked from the root down"}
                style={{ marginBottom: 12 }}>

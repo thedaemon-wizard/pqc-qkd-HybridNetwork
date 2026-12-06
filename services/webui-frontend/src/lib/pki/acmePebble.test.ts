@@ -22,8 +22,9 @@
  * badCSR, and a key change to a key another account holds is answered 200 with an empty body,
  * the account keeping its old key, where section 7.3.5 says the server SHOULD answer 409 with
  * that account's URL (its store returns the error as a value, which the handler's errors.As,
- * asking for a pointer, does not match, so it writes nothing). Pebble validates no challenge
- * here, so another account key's thumbprint at the well-known path goes unseen.
+ * asking for a pointer, does not match, so it writes nothing; letsencrypt/pebble#583 proposes
+ * the one-line fix with a test). Pebble validates no challenge here, so another account key's
+ * thumbprint at the well-known path goes unseen.
  *
  * Runs only with PEBBLE_DIRECTORY set (Pebble's directory URL) and Node trusting Pebble's
  * minica (NODE_EXTRA_CA_CERTS); PEBBLE_ROOTS names its management endpoint for the root.
