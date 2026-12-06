@@ -16,7 +16,7 @@ import {
   clientFinish, clientShare, ecdhShared, encapsulationKeyCheck, GROUP_NAMES, GROUPS, HYBRIDS, partsOf, serverRespond, sizesOf, TlsAlert,
   x25519Shared, type HybridName,
 } from "./hybrid";
-import { runHandshake, schedulesAgree, tamperApplies, TLS_TAMPERS } from "./handshake";
+import { reusedX25519Entries, runHandshake, schedulesAgree, secondShareApplies, tamperApplies, TLS_TAMPERS } from "./handshake";
 import { readClientHello, readClientKeyShare, readServerHello, readServerKeyShare, writeClientHello, writeServerHello, EXTENSION, extension } from "./messages";
 import { RFC8448_SECTION3 as V } from "./vectors/rfc8448Section3";
 
@@ -144,5 +144,54 @@ describe.each(GROUP_NAMES)("a handshake over %s", (group) => {
     const broken = runHandshake(group, chain, seeded(`break ${id}`), id);
     expect(broken.alert).toMatchObject({ from: t.stops, alert: t.alert });
     expect(broken.client?.schedule).toBeUndefined();
+  });
+});
+
+describe("a second x25519 key share beside a hybrid's (RFC 9954 and RFC 9846 section 4.3.8, row 4.4g.23)", () => {
+  const offered = (r: ReturnType<typeof runHandshake>) =>
+    readClientKeyShare(extension(readClientHello(r.sent[0].bytes).extensions, EXTENSION.keyShare)!);
+
+  it("reused: the x25519 share is the last 32 bytes of the X25519MLKEM768 share, and a server that does not check takes the hybrid", () => {
+    const run = runHandshake("X25519MLKEM768", chain, seeded("reused"), undefined, { alsoX25519: "reused" });
+    const [hybrid, x] = offered(run);
+    expect([hybrid.group, x.group]).toEqual([GROUPS.X25519MLKEM768, GROUPS.x25519]);
+    expect(hex(x.share)).toBe(hex(hybrid.share.subarray(hybrid.share.length - 32)));
+    expect(reusedX25519Entries([hybrid, x])).toBe(1);
+    expect(run.alert).toBeUndefined();
+    expect(schedulesAgree(run)).toBe(true);
+    expect(run.client!.sharedSecret.length).toBe(sizesOf("X25519MLKEM768").sharedSecret);
+  });
+
+  it("reused: a server that checks the shares are independent stops with illegal_parameter", () => {
+    const run = runHandshake("X25519MLKEM768", chain, seeded("checked"), undefined, { alsoX25519: "reused", serverChecksIndependence: true });
+    expect(run.alert).toMatchObject({ from: "server", alert: "illegal_parameter" });
+    expect(run.alert!.why).toMatch(/RFC 9846 section 4\.3\.8/);
+    expect(run.sent.map((s) => s.name)).toEqual(["ClientHello"]);
+  });
+
+  it.each(["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"] as const)(
+    "independent beside %s: the shares differ, and a server that checks finishes the handshake", (group) => {
+      const run = runHandshake(group, chain, seeded(`independent ${group}`), undefined, { alsoX25519: "independent", serverChecksIndependence: true });
+      const entries = offered(run);
+      expect(entries.map((e) => e.group)).toEqual([GROUPS[group], GROUPS.x25519]);
+      expect(reusedX25519Entries(entries)).toBe(0);
+      expect(run.alert).toBeUndefined();
+      expect(schedulesAgree(run)).toBe(true);
+    });
+
+  it("cannot reuse an X25519 part a group does not have, nor go beside x25519 alone", () => {
+    expect(secondShareApplies("SecP256r1MLKEM768", "reused")).toBe(false);
+    expect(secondShareApplies("x25519", "independent")).toBe(false);
+    expect(() => runHandshake("SecP384r1MLKEM1024", chain, seeded("no"), undefined, { alsoX25519: "reused" })).toThrow(/only X25519MLKEM768/);
+    expect(() => runHandshake("x25519", chain, seeded("no"), undefined, { alsoX25519: "independent" })).toThrow(/beside a hybrid/);
+  });
+
+  it("reused and broken by x25519-zero: both shares carry the low-order point, and the checking server stops before reading it", () => {
+    const run = runHandshake("X25519MLKEM768", chain, seeded("zero"), "x25519-zero", { alsoX25519: "reused", serverChecksIndependence: true });
+    const [hybrid, x] = offered(run);
+    expect(hex(x.share)).toBe("00".repeat(32));
+    expect(hex(hybrid.share.subarray(hybrid.share.length - 32))).toBe("00".repeat(32));
+    expect(run.alert).toMatchObject({ from: "server", alert: "illegal_parameter" });
+    expect(run.alert!.why).toMatch(/independently/);
   });
 });
