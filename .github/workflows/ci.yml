@@ -1100,6 +1100,47 @@ jobs:
           cat "$RUNNER_TEMP/cfssl-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cfssl-test.txt" | grep -qE "Tests +8 passed"
 
+      # zlint, from its own source at the v3.7.4-rc1 tag (submodules/zlint, Apache-2.0), built with
+      # the Go 1.27 set up for cfssl above: its x509 parser (zcrypto) reads ML-DSA keys through
+      # Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS 140-3 module
+      # without ML-DSA, fails on every ML-DSA certificate. It lints what /ca makes with the lints of
+      # RFC 5280 and RFC 9881 (row 4.4h.86): nothing above pass, except a composite root, which it
+      # does not take as self-signed since it verifies no composite signature, and the two broken
+      # hierarchies whose fault is in one certificate, which it must name. RFC 9881's lints must
+      # apply and pass on every ML-DSA key, ML-DSA certificate signature and ML-DSA CRL signature.
+      - name: Check out zlint at the v3.7.4-rc1 tag and build it
+        run: |
+          git submodule update --init --depth 1 submodules/zlint
+          test "$(git -C submodules/zlint rev-parse HEAD)" = 8ee844c396d3bd5efb36390a0744ba6d25fe1327
+          go version
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd submodules/zlint/v3 && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/zlint" ./cmd/zlint)
+          if go version -m "$RUNNER_TEMP/zlint" | grep -qiE "GOFIPS140=v|fips140v"; then echo "zlint was built against a FIPS 140-3 module"; exit 1; fi
+
+      - name: zlint agrees with /ca on what it makes
+        run: |
+          python3 tools/enterprise-pki/zlint_agrees.py "$RUNNER_TEMP/zlint" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/zlint.txt" || { cat "$RUNNER_TEMP/zlint.txt"; exit 1; }
+          cat "$RUNNER_TEMP/zlint.txt"
+          grep -qx "zlint 3.7.4-rc1 (RFC5280,RFC9881) agrees with /ca: 148 certificates and 31 CRLs; RFC 9881's lints apply and pass on 47 ML-DSA keys, 51 ML-DSA certificate signatures and 11 ML-DSA CRL signatures; 4 broken certificates named for the fault /ca names, and otherwise only what it cannot verify: 20 composite roots it does not take as self-signed" "$RUNNER_TEMP/zlint.txt"
+
+      - name: The zlint checker refuses two mislabelled cases
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/zlint-mislabelled"
+          sed -i -e 's/^ml-dsa-no-cert-sign\tno-cert-sign\t/ml-dsa-no-cert-sign\t-\t/' \
+            -e 's/^\(default-good\t-\t-\t[0-9]*\t\)[^,]*,/\1ML-DSA-87,/' "$RUNNER_TEMP/zlint-mislabelled/cases.tsv"
+          if python3 tools/enterprise-pki/zlint_agrees.py "$RUNNER_TEMP/zlint" "$RUNNER_TEMP/zlint-mislabelled" > "$RUNNER_TEMP/zlint-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled cases"; exit 1
+          fi
+          cat "$RUNNER_TEMP/zlint-mislabelled.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-no-cert-sign 2-issuing: expected nothing, got ['error e_path_len_constraint_improperly_included']" \
+            "FAIL default-good 0-root: expected nothing, got ['error e_ext_authority_key_identifier_no_key_identifier']" \
+            "FAIL default-good 0-root: e_mldsa_key_usages should apply and pass, got NA" \
+            "FAIL default-good 0-root: e_mldsa_sig_alg_params_not_absent should apply and pass, got NA" \
+            "FAIL default-good 1-intermediate: e_mldsa_sig_alg_params_not_absent should apply and pass, got NA" \
+            > "$RUNNER_TEMP/zlint-expected.txt"
+          diff "$RUNNER_TEMP/zlint-expected.txt" "$RUNNER_TEMP/zlint-mislabelled.txt" && echo "the two mislabelled cases are refused, and nothing else"
+
       # Pebble 2.10.3, Let's Encrypt's ACME test server, from its own source at the v2.10.3 commit
       # (submodules/pebble, MPL-2.0, its Go modules vendored), built with the Go 1.27 set up for cfssl
       # above: Go 1.27's crypto/mldsa gives it ML-DSA account keys and, with keyAlgorithm mldsa, an

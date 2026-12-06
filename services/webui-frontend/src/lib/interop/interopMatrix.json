@@ -1572,6 +1572,49 @@
   ]
  },
  {
+  "id": "ca-zlint",
+  "implementation": "zlint",
+  "version": "3.7.4-rc1 (tag v3.7.4-rc1, commit 8ee844c396d3bd5efb36390a0744ba6d25fe1327)",
+  "version_source": "submodules/zlint gitlink 8ee844c3, where the tag v3.7.4-rc1 points; ci.yml job enterprise-pki, step \"Check out zlint at the v3.7.4-rc1 tag and build it\", tests that commit and builds it with Go 1.27; docs/THIRD_PARTY_NOTICES.md row `zlint`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `zlint`",
+  "lab": "/ca",
+  "topic": "X.509 lint of certificates and CRLs: RFC 5280's lints and RFC 9881's ML-DSA lints",
+  "direction": "they read ours",
+  "what_is_checked": "zlint's RFC 5280 and RFC 9881 lints report nothing at info and above on /ca's 148 certificates and 31 CRLs but the composite roots it cannot take as self-signed, name the faults of the two breakages that lie in a single certificate as /ca names them, and RFC 9881's three lints apply and pass on every ML-DSA key, ML-DSA certificate signature and ML-DSA CRL signature.",
+  "checklist_rows": [
+   "4.4h.86"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Check out zlint at the v3.7.4-rc1 tag and build it"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "zlint agrees with /ca on what it makes"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The zlint checker refuses two mislabelled cases"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It verifies no composite of RFC 10073, so it does not take the 20 roots with a composite key as self-signed and asks each for an authority key identifier with a keyIdentifier, which RFC 5280 does not require of a self-signed certificate; pkilint says the same of the same roots. A self-signed test that does not depend on the signature is proposed upstream.",
+    "upstream": "zmap/zlint#1132"
+   }
+  ],
+  "notes": [
+   "Its OCSP lints are not run: this version refuses -includeSources RFC6960, which zmap/zlint#1138 proposes to accept."
+  ]
+ },
+ {
   "id": "tls-botan-3.14.1",
   "implementation": "Botan",
   "version": "3.14.1 (commit 01af88c039fcfaedc418b1af4d6d3a139674e591), a minimized static build",
