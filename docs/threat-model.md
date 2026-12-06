@@ -429,6 +429,16 @@ conformance either way):
 | 32 | Propose groups 19 and 28, ML-KEM-768 and ML-KEM-1024, combining at least one classical with at least one post-quantum | Proposes group 19 with ML-KEM-768, combined; not group 28 (brainpoolP256r1) or ML-KEM-1024 |
 | 34, 35 | Propose ECDSA with P-256 and brainpoolP256r1 for authentication; a post-quantum signature only combined with a classical one; a pre-shared key for authentication only as an option | Pre-shared-key authentication alone (`auth = psk`) |
 
+Beside the lane, CI runs a pair shaped after the guide where strongSwan 6.1.0 can be (`tools/ipsec-pa120/`,
+checklist row 2.18): no PPK, ECDSA P-256 certificates, groups 19 and 28 with ML-KEM-768 and ML-KEM-1024,
+fragmentation on, and both kinds of SA rekeyed. Every rekey carries the hybrid exchange, a CREATE_CHILD_SA and then
+an IKE_FOLLOWUP_KE with ML-KEM (rule 23); group 28 with ML-KEM-1024 alone is accepted; and a responder without
+ML-KEM leaves the initiator with NO_PROPOSAL_CHOSEN. With the same lifetimes at both ends, nearly every rekey
+collided in a 46-minute run on a development machine (strongSwan resolved each as RFC 7296 and RFC 9370 have it,
+abandoning one exchange each time), so the CI pair lets only the initiator rekey within its run. The pair compares;
+it does not make the lane, or itself, a configuration in ANSSI's sense, and brainpoolP256r1 certificates,
+post-quantum authentication and rule 24 are not tested.
+
 The guide's note 3.3.c adds that once ML-DSA comes to IKEv2, its next version
 would make post-quantum authentication mandatory, and still combined with a
 classical signature.
