@@ -47,6 +47,13 @@ export interface ClientProfile extends ClientOffer {
   id: string;
   label: string;
   source: string;
+  /**
+   * The client's standalone classical share is the classical part of its hybrid share, the same key. RFC 9954 (the
+   * hybrid design) allows a component's share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says
+   * each key share's key_exchange MUST be generated independently and that a server MAY check for violations and
+   * abort. In CI, rustls's own ClientHello shows it (checklist row 4.4g.22).
+   */
+  reusesHybridClassicalKey?: true;
 }
 
 /**
@@ -64,6 +71,7 @@ export const CLIENTS: readonly ClientProfile[] = [
     supportedGroups: ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
     keyShares: ["X25519MLKEM768", "x25519"],
     source: "rustls v/0.23.48: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/hs.rs",
+    reusesHybridClassicalKey: true,
   },
   {
     id: "rustls-ring",

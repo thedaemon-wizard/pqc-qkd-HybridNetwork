@@ -395,14 +395,14 @@ jobs:
           rc=0
           NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/rustls-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +3 passed"
           jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
           if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
             cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
             echo "the swapped control passed: the check cannot tell the two providers apart"
             exit 1
           fi
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +2 failed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +3 failed"
 
       - name: The image's OpenSSL verifies the chains /pki makes
         working-directory: services/webui-frontend

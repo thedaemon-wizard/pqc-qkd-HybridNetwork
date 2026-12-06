@@ -31,6 +31,13 @@ describe("the first render", () => {
     expect(text.match(/secp384r1 2 the client sent no share for secp384r1/g)).toHaveLength(3);
   });
 
+  it("says the aws-lc-rs client's x25519 share reuses its hybrid's X25519 key, and what the two RFCs say of that (row 4.4g.22)", () => {
+    const text = shown();
+    expect(text).toContain("Its x25519 share is the X25519 part of its X25519MLKEM768 share, the same key");
+    expect(text).toContain("RFC 9846 section 4.3.8 still says each key share MUST be generated independently");
+    expect(CLIENTS.filter((c) => c.reusesHybridClassicalKey).map((c) => c.id)).toEqual(["rustls-aws-lc-rs"]);
+  });
+
   it("names Firefox as Mozilla's post does, and does not model it", () => {
     expect(shown()).toContain("it did not list the key shares Firefox will send, so Firefox is not one of the clients here");
     expect(CLIENTS.map((c) => c.label).join(" ")).not.toMatch(/Firefox/);
