@@ -133,7 +133,7 @@ export function encodeKemRecipientInfo(f: KemRecipientFields): Uint8Array {
 }
 
 /** A SET OF in DER: its elements in ascending order of their encodings (X.690 section 11.6). */
-function setOf(elements: Uint8Array[]): Uint8Array {
+export function setOf(elements: Uint8Array[]): Uint8Array {
   const order = (a: Uint8Array, b: Uint8Array) => {
     for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
     return a.length - b.length;

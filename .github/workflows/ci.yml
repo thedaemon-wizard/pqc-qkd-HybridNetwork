@@ -987,6 +987,44 @@ jobs:
             "FAIL composite/resp-good-changed-mldsa.der: Bouncy Castle makes it 'refused', the page says 'good'" > "$RUNNER_TEMP/ocsp-bc-expected.txt"
           diff "$RUNNER_TEMP/ocsp-bc-expected.txt" "$RUNNER_TEMP/ocsp-bc-fails.txt" && echo "the two mislabelled composite answers are refused, and nothing else"
 
+      # /pki's CMS SignedData with Composite ML-DSA (src/lib/pki/cmsSigned.ts, RFC 10082) and Bouncy Castle 1.87, both
+      # ways (VERIFICATION_CHECKLIST row 4.4f.22): the page writes, for each of RFC 10073's 18 composites, a SignedData
+      # with signed attributes and one without, and three with one bit changed (the content, the ML-DSA half, the
+      # traditional half), each checked by the page first, and RFC 10082's own example; Bouncy Castle verifies each with
+      # the certificate named and must agree, then signs with each composite's RFC 10073 Appendix E key, and the page
+      # checks each of Bouncy Castle's in DER. Bouncy Castle's default encoding, BER with indefinite lengths, the page
+      # refuses: a known difference its second test pins.
+      - name: Bouncy Castle 1.87 and /pki's CMS SignedData with Composite ML-DSA, both ways
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/cmsSignedExport.test.ts > "$RUNNER_TEMP/cms-signed-export.txt" 2>&1) || { cat "$RUNNER_TEMP/cms-signed-export.txt"; exit 1; }
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          D="$RUNNER_TEMP/pki/enterprise-pki/cms-signed"
+          java -cp "$CP" tools/enterprise-pki/CmsSignedAgrees.java "$D" > "$RUNNER_TEMP/cms-signed-bc.txt" || { cat "$RUNNER_TEMP/cms-signed-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cms-signed-bc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /pki on 91 CMS SignedData with Composite ML-DSA (37 verified, RFC 10082's example among them; 54 refused, a bit changed in the content or either half of the signature) and signs with all 18 of 18 composites" "$RUNNER_TEMP/cms-signed-bc.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 CMS_SIGNED_DIR="$D" npx vitest run src/lib/pki/cmsSignedFromBc.test.ts > "$RUNNER_TEMP/cms-signed-from-bc.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/cms-signed-from-bc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-signed-from-bc.txt" | grep -qE "Tests +19 passed"
+
+      # Worth its green only if it can go red: RFC 10082's example labelled refused, and a SignedData with its ML-DSA half
+      # changed labelled verifies, give exactly those two.
+      - name: The Bouncy Castle CMS checker refuses two mislabelled SignedData
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/cms-signed" "$RUNNER_TEMP/cms-signed-mislabelled"
+          sed -i -e 's/^rfc10082-appendix-b.p7s\tid-MLDSA65-ECDSA-P256-SHA512.pem\tverifies$/rfc10082-appendix-b.p7s\tid-MLDSA65-ECDSA-P256-SHA512.pem\trefused/' -e 's/^id-MLDSA87-Ed448-SHAKE256-mldsa.p7s\tid-MLDSA87-Ed448-SHAKE256.pem\trefused$/id-MLDSA87-Ed448-SHAKE256-mldsa.p7s\tid-MLDSA87-Ed448-SHAKE256.pem\tverifies/' "$RUNNER_TEMP/cms-signed-mislabelled/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/CmsSignedAgrees.java "$RUNNER_TEMP/cms-signed-mislabelled" > "$RUNNER_TEMP/cms-signed-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled SignedData"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/cms-signed-mislabelled.txt" > "$RUNNER_TEMP/cms-signed-fails.txt"
+          printf '%s\n' \
+            "FAIL id-MLDSA87-Ed448-SHAKE256-mldsa.p7s: Bouncy Castle makes it 'refused', the page says 'verifies'" \
+            "FAIL rfc10082-appendix-b.p7s: Bouncy Castle makes it 'verifies', the page says 'refused'" > "$RUNNER_TEMP/cms-signed-expected.txt"
+          diff "$RUNNER_TEMP/cms-signed-expected.txt" "$RUNNER_TEMP/cms-signed-fails.txt" && echo "the two mislabelled SignedData are refused, and nothing else"
+
       # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
       # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
       # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810
