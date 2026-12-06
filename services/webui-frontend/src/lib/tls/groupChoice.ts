@@ -17,7 +17,10 @@
  * The page's model only: no ClientHello leaves the browser.
  */
 
-/** The NamedGroup code points of the groups here (IANA's TLS Supported Groups registry; RFC 10024 for the hybrids). */
+/**
+ * The NamedGroup code points of the groups here (IANA's TLS Supported Groups registry; RFC 10024 for the hybrids; the
+ * pure ML-KEM groups are draft-ietf-tls-mlkem's, an Internet-Draft, registered before any RFC).
+ */
 export const NAMED_GROUPS = {
   secp256r1: 0x0017,
   secp384r1: 0x0018,
@@ -25,6 +28,8 @@ export const NAMED_GROUPS = {
   SecP256r1MLKEM768: 0x11eb,
   X25519MLKEM768: 0x11ec,
   SecP384r1MLKEM1024: 0x11ed,
+  MLKEM768: 0x0201,
+  MLKEM1024: 0x0202,
 } as const;
 export type NamedGroupName = keyof typeof NAMED_GROUPS;
 export const NAMED_GROUP_NAMES = Object.keys(NAMED_GROUPS) as NamedGroupName[];
@@ -70,17 +75,59 @@ export const CLIENTS: readonly ClientProfile[] = [
 ];
 
 /** How the server picks among the key shares and supported_groups; each is a reading of RFC 9846 section 4.3.8, not any product's behaviour. */
-export type ServerPolicy = "client-order" | "server-order" | "share-first";
+export type ServerPolicy = "client-order" | "server-order" | "share-first" | "openssl-tuples";
 export const SERVER_POLICIES: Record<ServerPolicy, string> = {
   "client-order": "The client's order: the first group in supported_groups the server has, then a share or a retry",
   "server-order": "The server's order: the first of its own groups the client listed, then a share or a retry",
   "share-first": "A share first: the first share the client sent for a group the server has; if none, the client's order",
+  "openssl-tuples": "OpenSSL 3.5's group tuples: the server's first tuple the client supports; in it, the first share the client sent, else a retry for the client's first group in it",
 };
 
 export interface ServerConfig {
   groups: readonly NamedGroupName[];
   policy: ServerPolicy;
+  /**
+   * For "openssl-tuples": the server's tuples of comparable groups, most preferred first. Without them each of `groups`
+   * is a tuple of its own.
+   */
+  tuples?: readonly (readonly NamedGroupName[])[];
 }
+
+/**
+ * OpenSSL's names for the groups here, as SSL_CTX_set1_groups_list() reads them (with P-256 and P-384 as aliases).
+ */
+const OPENSSL_NAMES: Record<string, NamedGroupName> = {
+  secp256r1: "secp256r1", "P-256": "secp256r1", prime256v1: "secp256r1",
+  secp384r1: "secp384r1", "P-384": "secp384r1",
+  X25519: "x25519", x25519: "x25519",
+  SecP256r1MLKEM768: "SecP256r1MLKEM768", X25519MLKEM768: "X25519MLKEM768", SecP384r1MLKEM1024: "SecP384r1MLKEM1024",
+  MLKEM768: "MLKEM768", MLKEM1024: "MLKEM1024",
+};
+
+/**
+ * An OpenSSL 3.5 group list (SSL_CTX_set1_groups_list): tuples separated by "/", groups within a tuple by ":", and a
+ * "*" before a group a client sends a predicted key share for (a server reads the list's tuples and ignores the "*").
+ * Names outside the groups here, "DEFAULT", and the "?" and "-" prefixes are refused rather than guessed at.
+ */
+export function parseOpenSslGroupList(list: string): { tuples: NamedGroupName[][]; predicted: NamedGroupName[] } {
+  const predicted: NamedGroupName[] = [];
+  const tuples = list.split("/").map((tuple) => tuple.split(":").map((raw) => {
+    const name = raw.startsWith("*") ? raw.slice(1) : raw;
+    const group = OPENSSL_NAMES[name];
+    if (!group) throw new RangeError(`"${raw}" is not a group this model has`);
+    if (raw.startsWith("*")) predicted.push(group);
+    return group;
+  }));
+  if (tuples.some((t) => t.length === 0) || list.trim() !== list) throw new RangeError("an empty tuple or stray whitespace");
+  return { tuples, predicted };
+}
+
+/**
+ * The server's list in NCSC's "Using TLS to protect data" (version 1.2, a page read on 2026-12-06): an OpenSSL group
+ * list whose first tuple is the two RFC 10024 hybrids with P-256 and X25519 and pure ML-KEM-768, the second
+ * SecP384r1MLKEM1024 and pure ML-KEM-1024, and the third P-256 and P-384.
+ */
+export const NCSC_SERVER_GROUPS = "*X25519MLKEM768:SecP256r1MLKEM768:MLKEM768/SecP384r1MLKEM1024:MLKEM1024/*secp256r1:secp384r1";
 
 export type Alert = "handshake_failure" | "illegal_parameter";
 
@@ -114,6 +161,17 @@ export function offerFault(offer: ClientOffer): string | null {
 /** The group the server takes, before it looks at whether a share came with it. */
 function pick(offer: ClientOffer, server: ServerConfig): NamedGroupName | undefined {
   const has = (g: NamedGroupName) => server.groups.includes(g);
+  if (server.policy === "openssl-tuples") {
+    // SSL_CTX_set1_groups_list(3), OpenSSL 3.5, client preference (the default): for each tuple, the first of the
+    // client's key shares in it (a ServerHello), else the first of its supported_groups in it (a HelloRetryRequest).
+    for (const tuple of server.tuples ?? server.groups.map((g) => [g])) {
+      const share = offer.keyShares.find((g) => tuple.includes(g));
+      if (share) return share;
+      const listed = offer.supportedGroups.find((g) => tuple.includes(g));
+      if (listed) return listed;
+    }
+    return undefined;
+  }
   if (server.policy === "server-order") return server.groups.find((g) => offer.supportedGroups.includes(g));
   if (server.policy === "share-first") {
     const shared = offer.keyShares.find(has);

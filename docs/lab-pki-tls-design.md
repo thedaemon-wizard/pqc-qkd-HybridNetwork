@@ -209,8 +209,10 @@ Record protection, certificates inside the handshake (`/pki` covers certificates
 PSK and 0-RTT, and HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step).
 `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the ECDHE
 share first, were added after the first steps, with the P-256 and P-384 checks of RFC 9846
-section 4.3.8 (ECDHE parameters). The pure ML-KEM groups of draft-ietf-tls-mlkem wait until
-it is an RFC.
+section 4.3.8 (ECDHE parameters). The handshake does not run the pure ML-KEM groups of
+draft-ietf-tls-mlkem until it is an RFC; the group choice names MLKEM768 and MLKEM1024 with their
+code points because NCSC's server list has them, and models OpenSSL 3.5's group tuples as its
+manual documents them (row 4.4g.21).
 
 ## 5. Key management
 
