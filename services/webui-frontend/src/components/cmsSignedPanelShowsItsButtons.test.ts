@@ -1,7 +1,7 @@
 /**
  * /pki's CMS section (CmsSignedPanel.tsx) on its first render: with an ML-DSA end entity it says it needs a composite
  * one and names RFC 9882 for ML-DSA alone; with a composite end entity it offers to sign with that composite and the
- * six break buttons, and says where RFC 10082's own example is checked (checklist row 4.4f.21).
+ * seven break buttons, and says where RFC 10082's own example is checked (checklist row 4.4f.21).
  */
 import { describe, expect, it } from "vitest";
 
@@ -28,10 +28,11 @@ describe("the CMS section", () => {
     expect(text).not.toContain("Sign with");
   });
 
-  it("with a composite end entity, offers to sign with it and the six break buttons", () => {
+  it("with a composite end entity, offers to sign with it and the seven break buttons", () => {
     const text = shown({ alg: COMPOSITE_BY_NAME[NAME], sign: async () => new Uint8Array() });
     expect(text).toContain("Sign with MLDSA65-ECDSA-P256-SHA512");
-    for (const b of ["Another digest in SignerInfo", "NULL parameters", "No message-digest attribute", "One changed bit of the content",
+    for (const b of ["Another digest in SignerInfo", "NULL parameters", "No message-digest attribute", "Algorithm protection names another composite",
+      "One changed bit of the content",
       "One changed bit of the ML-DSA half", "One changed bit of the traditional half"]) expect(text).toContain(b);
     expect(text).toContain("RFC 10082's own example (Appendix B)");
     expect(text).toMatch(/checklist row 4\.4f\.21/);

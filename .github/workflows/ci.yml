@@ -990,8 +990,9 @@ jobs:
       # /pki's CMS SignedData with Composite ML-DSA (src/lib/pki/cmsSigned.ts, RFC 10082) and Bouncy Castle 1.87, both
       # ways (VERIFICATION_CHECKLIST row 4.4f.22): the page writes, for each of RFC 10073's 18 composites, a SignedData
       # with signed attributes and one without, and three with one bit changed (the content, the ML-DSA half, the
-      # traditional half), each checked by the page first, RFC 10082's own example, and one a /pki chain's end entity signs
-      # naming itself by its subjectKeyIdentifier; Bouncy Castle verifies each with
+      # traditional half), each checked by the page first, RFC 10082's own example, one whose CMSAlgorithmProtection names
+      # another composite (RFC 6211), and one a /pki chain's end entity signs naming itself by its subjectKeyIdentifier;
+      # Bouncy Castle verifies each with
       # the certificate named and must agree, then signs with each composite's RFC 10073 Appendix E key, and the page
       # checks each of Bouncy Castle's in DER. Bouncy Castle's default encoding, BER with indefinite lengths, the page
       # refuses: a known difference its second test pins.
@@ -1003,7 +1004,7 @@ jobs:
           D="$RUNNER_TEMP/pki/enterprise-pki/cms-signed"
           java -cp "$CP" tools/enterprise-pki/CmsSignedAgrees.java "$D" > "$RUNNER_TEMP/cms-signed-bc.txt" || { cat "$RUNNER_TEMP/cms-signed-bc.txt"; exit 1; }
           cat "$RUNNER_TEMP/cms-signed-bc.txt"
-          grep -qx "Bouncy Castle 1.87 agrees with /pki on 92 CMS SignedData with Composite ML-DSA (38 verified, RFC 10082's example and one naming its signer by subjectKeyIdentifier among them; 54 refused, a bit changed in the content or either half of the signature) and signs with all 18 of 18 composites" "$RUNNER_TEMP/cms-signed-bc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /pki on 93 CMS SignedData with Composite ML-DSA (38 verified, RFC 10082's example and one naming its signer by subjectKeyIdentifier among them; 55 refused, a bit changed in the content or either half of the signature, or an algorithm substituted in CMSAlgorithmProtection) and signs with all 18 of 18 composites" "$RUNNER_TEMP/cms-signed-bc.txt"
           rc=0
           (cd services/webui-frontend && NO_COLOR=1 CMS_SIGNED_DIR="$D" npx vitest run src/lib/pki/cmsSignedFromBc.test.ts > "$RUNNER_TEMP/cms-signed-from-bc.txt" 2>&1) || rc=$?
           cat "$RUNNER_TEMP/cms-signed-from-bc.txt"

@@ -7,8 +7,10 @@
  *   (section 3.4), and with signed attributes the message-digest attribute is computed with it too (RFC 8933).
  * - The signature algorithm is the composite's OID, parameters absent (section 2 and section 3.4).
  * - With signed attributes the signature is over the DER of the SignedAttrs as an explicit SET OF (RFC 5652
- *   section 5.4), which MUST include content-type and message-digest (section 3.3); without them it is over the
- *   eContent's octets. Composite-ML-DSA.Sign does its own pre-hash of that input (RFC 10073 section 3.2), and the
+ *   section 5.4), which MUST include content-type and message-digest (section 3.3) and SHOULD include
+ *   CMSAlgorithmProtection against algorithm substitution (section 3.4, RFC 6211): the page includes it, and a
+ *   verifier that finds it fails the signature unless it names the SignerInfo's two algorithms (RFC 6211
+ *   section 3.1). Without signed attributes the signature is over the eContent's octets. Composite-ML-DSA.Sign does its own pre-hash of that input (RFC 10073 section 3.2), and the
  *   context string is empty (section 3.3).
  *
  * The signer is named by issuerAndSerialNumber, SignedData and SignerInfo both version 1, or by its certificate's
@@ -60,6 +62,10 @@ export interface SignedDataOptions {
   omitMessageDigest?: boolean;
   /** Name the signer by its certificate's subjectKeyIdentifier instead of issuerAndSerialNumber (RFC 5652 section 5.3). */
   sid?: "issuerAndSerialNumber" | "subjectKeyIdentifier";
+  /** Leave the CMSAlgorithmProtection attribute out (RFC 10082 section 3.4 says it SHOULD be there). */
+  omitAlgorithmProtection?: boolean;
+  /** Name another signature algorithm in CMSAlgorithmProtection than the SignerInfo's: the substitution it exists to catch. */
+  protectionSignatureAlgorithm?: string;
 }
 
 /** Who signs: a composite and Composite-ML-DSA.Sign with its private key (the context string is the signer's). */
@@ -98,6 +104,12 @@ export async function compositeSignedData(signer: CompositeSigner, cert: Certifi
     const attrs = [attribute(CMS_ATTR_OID.contentType, oid(CMS_OID.data))];
     if (signed.signingTime) attrs.push(attribute(CMS_ATTR_OID.signingTime, time(signed.signingTime)));
     if (!opts.omitMessageDigest) attrs.push(attribute(CMS_ATTR_OID.messageDigest, octetString(used.digest(content))));
+    if (!opts.omitAlgorithmProtection) {
+      // CMSAlgorithmProtection ::= SEQUENCE { digestAlgorithm, signatureAlgorithm [1] IMPLICIT, ... } (RFC 6211 section 2)
+      const sigId = algorithmId(opts.protectionSignatureAlgorithm ?? signer.alg.oid, nullParams);
+      attrs.push(attribute(CMS_ATTR_OID.cmsAlgorithmProtection,
+        seq(algorithmId(used.oid, nullParams), tlv(0xa1, sigId.subarray(headerLength(sigId))))));
+    }
     signedAttrsSet = setOf(attrs);
   }
   const toSign = signedAttrsSet ?? content;
@@ -198,9 +210,11 @@ export function verifyCompositeSignedData(der: Uint8Array, cert: Certificate): S
     namesThisCertificate ? `${sidKind} matches the certificate's ${sidKind === "issuerAndSerialNumber" ? "issuer and serial number" : "subjectKeyIdentifier"}`
       : `${sidKind} does not name this certificate`));
   let i = 2;
-  const digestAlg = readAlgorithm(si[i++], "SignerInfo.digestAlgorithm");
+  const digestAlgNode = si[i++];
+  const digestAlg = readAlgorithm(digestAlgNode, "SignerInfo.digestAlgorithm");
   const signedAttrs = si[i]?.tag === 0xa0 ? si[i++] : undefined;
-  const sigAlg = readAlgorithm(si[i++], "SignerInfo.signatureAlgorithm");
+  const sigAlgNode = si[i++];
+  const sigAlg = readAlgorithm(sigAlgNode, "SignerInfo.signatureAlgorithm");
   const signature = expect(si[i], TAG.OCTET_STRING, "signature").value;
 
   const alg = COMPOSITE_BY_OID[sigAlg.oid];
@@ -241,6 +255,28 @@ export function verifyCompositeSignedData(der: Uint8Array, cert: Certificate): S
     checks.push(check("the message-digest attribute is the content's digest", mdOk,
       !md ? "no message-digest attribute (RFC 10082 section 3.3: MUST)"
         : mdOk ? `${used.name} of the eContent's octets, recomputed` : `not the ${used.name} of the eContent's octets`));
+    const aps = attrs.filter((a) => a.type === CMS_ATTR_OID.cmsAlgorithmProtection);
+    if (!aps.length) {
+      notes.push("no CMSAlgorithmProtection attribute: RFC 10082 section 3.4 says it SHOULD be included, against algorithm substitution (RFC 6211)");
+    } else {
+      // RFC 6211 section 2: one instance, one value; section 3.1: its digestAlgorithm and signatureAlgorithm the SignerInfo's,
+      // or the signature fails. These algorithms have no parameters and no defaults, so the encodings are compared.
+      let detail = "it must appear once, with one value (RFC 6211 section 2)";
+      let ok = aps.length === 1 && aps[0].values.length === 1;
+      if (ok) {
+        const parts = expect(aps[0].values[0], TAG.SEQUENCE, "CMSAlgorithmProtection").children;
+        const sigTagged = parts.find((p) => p.tag === 0xa1);
+        const digestSame = equalBytes(parts[0].raw, digestAlgNode.raw);
+        const sigSame = !!sigTagged && equalBytes(sigTagged.value, sigAlgNode.value);
+        const mac = parts.some((p) => p.tag === 0xa2);
+        ok = digestSame && sigSame && !mac;
+        detail = ok ? "names the SignerInfo's digest and signature algorithms (RFC 6211 section 3.1)"
+          : !digestSame ? "names another digest algorithm than the SignerInfo's: the signature fails (RFC 6211 section 3.1)"
+            : !sigSame ? "names another signature algorithm than the SignerInfo's: the signature fails (RFC 6211 section 3.1)"
+              : "carries a macAlgorithm, which a SignedData's must not";
+      }
+      checks.push(check("the CMSAlgorithmProtection attribute names the SignerInfo's algorithms", ok, detail));
+    }
     // The signature covers the attributes as an explicit SET OF, not the [0] IMPLICIT that carries them (RFC 5652 section 5.4).
     toVerify = concat(Uint8Array.of(TAG.SET), signedAttrs.raw.subarray(1));
   } else {

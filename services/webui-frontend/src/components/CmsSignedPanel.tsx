@@ -16,16 +16,17 @@ import type { Certificate } from "../lib/pki/x509";
 /**
  * The /pki section that signs a message as a CMS SignedData with the end entity's composite key, as RFC 10082 profiles
  * it, and checks it against the end entity's certificate (src/lib/pki/cmsSigned.ts). Each break button makes the
- * SignedData differently from RFC 10082, or changes one byte of it, and the table shows which check stops it.
+ * SignedData differently from RFC 10082, or changes one bit of it, and the table shows which check stops it.
  * Nothing leaves the tab but the PEM the download button writes. Checklist rows 4.4f.21 and 4.4f.23.
  */
 
-type BreakId = "digest" | "params" | "no-md" | "content" | "mldsa" | "traditional";
+type BreakId = "digest" | "params" | "no-md" | "protection" | "content" | "mldsa" | "traditional";
 
 const BREAKS: { id: BreakId; label: string }[] = [
   { id: "digest", label: "Another digest in SignerInfo" },
   { id: "params", label: "NULL parameters" },
   { id: "no-md", label: "No message-digest attribute" },
+  { id: "protection", label: "Algorithm protection names another composite" },
   { id: "content", label: "One changed bit of the content" },
   { id: "mldsa", label: "One changed bit of the ML-DSA half" },
   { id: "traditional", label: "One changed bit of the traditional half" },
@@ -64,6 +65,7 @@ export default function CmsSignedPanel({ signer, cert, narrow, note }: Props) {
       if (broken === "digest") opts.digestAlgorithm = other;
       if (broken === "params") opts.nullParameters = true;
       if (broken === "no-md") opts.omitMessageDigest = true;
+      if (broken === "protection") opts.protectionSignatureAlgorithm = COMPOSITES.find((a) => a.oid !== signer.alg.oid)!.oid;
       let der = await compositeSignedData(signer, cert, content, opts);
       if (broken === "content") der = withContentChanged(der);
       if (broken === "mldsa" || broken === "traditional") der = withSignatureHalfChanged(der, signer.alg, broken);
@@ -81,8 +83,9 @@ export default function CmsSignedPanel({ signer, cert, narrow, note }: Props) {
       <p style={{ ...text, marginTop: 0 }}>
         A SignedData (RFC 5652) with the end entity as its one signer, as RFC 10082 profiles Composite ML-DSA in the CMS:
         the digest is the composite&apos;s own pre-hash (Table 1), the AlgorithmIdentifiers have no parameters, the
-        signed attributes carry the content type, the signing time and the message digest, and the signature covers
-        them with the empty context string. It is checked here against the end entity&apos;s certificate, which the
+        signed attributes carry the content type, the signing time, the message digest and CMSAlgorithmProtection (RFC
+        6211, which names the two algorithms against their substitution), and the signature covers them with the empty
+        context string. It is checked here against the end entity&apos;s certificate, which the
         SignedData also carries. The same code verifies RFC 10082&apos;s own example (Appendix B) with RFC 10073&apos;s
         certificate for it, in the tests: checklist row 4.4f.21.
       </p>

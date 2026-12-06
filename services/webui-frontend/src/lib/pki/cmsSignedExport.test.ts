@@ -8,6 +8,8 @@
  *   certificate, <name>-bare.p7s without signed attributes, and <name>-content.p7s, <name>-mldsa.p7s and
  *   <name>-traditional.p7s, the first with one bit changed in the content, the ML-DSA half or the traditional half;
  * - rfc10082-appendix-b.p7s, RFC 10082's own example, which verifies with id-MLDSA65-ECDSA-P256-SHA512.pem;
+ * - protection.p7s, signed with id-MLDSA65-ECDSA-P256-SHA512 but its CMSAlgorithmProtection attribute naming
+ *   id-MLDSA65-ECDSA-P384-SHA512: the algorithm substitution RFC 6211 makes a verifier refuse;
  * - ski.p7s, signed by the end entity of a /pki chain made now (id-MLDSA65-ECDSA-P256-SHA512 under ML-DSA-65) and
  *   naming it by its subjectKeyIdentifier, SignedData and SignerInfo version 3, with that end entity's ski-leaf.pem;
  * - cases.tsv: each SignedData, the certificate to check it with, and whether it verifies.
@@ -63,6 +65,14 @@ describe.skipIf(!OUT)("/pki's CMS SignedData with Composite ML-DSA, written out"
     expect(verifyCompositeSignedData(appendixB, readCertificate(fromBase64(APPENDIX_E.tests.find((x) => x.tcId === SIGNER_TCID)!.x5c))).ok).toBe(true);
     write("rfc10082-appendix-b.p7s", appendixB);
     cases.push(`rfc10082-appendix-b.p7s\t${SIGNER_TCID}.pem\tverifies`);
+    const p256 = "id-MLDSA65-ECDSA-P256-SHA512";
+    const p256Cert = readCertificate(fromBase64(APPENDIX_E.tests.find((x) => x.tcId === p256)!.x5c));
+    const protection = await compositeSignedData(
+      signerOf(await readCompositePrivateKey(COMPOSITE_BY_NAME[p256], fromBase64(APPENDIX_E.tests.find((x) => x.tcId === p256)!.sk))),
+      p256Cert, CONTENT, { protectionSignatureAlgorithm: COMPOSITE_BY_NAME["id-MLDSA65-ECDSA-P384-SHA512"].oid });
+    expect(verifyCompositeSignedData(protection, p256Cert).ok).toBe(false);
+    write("protection.p7s", protection);
+    cases.push(`protection.p7s\t${p256}.pem\trefused`);
     const chain = await makeChain("ML-DSA-65", "id-MLDSA65-ECDSA-P256-SHA512");
     const ski = await compositeSignedData({ alg: COMPOSITE_BY_NAME["id-MLDSA65-ECDSA-P256-SHA512"], sign: chain.leaf.sign }, chain.leaf.cert, CONTENT,
       { signedAttributes: { signingTime: new Date() }, sid: "subjectKeyIdentifier" });
@@ -71,6 +81,6 @@ describe.skipIf(!OUT)("/pki's CMS SignedData with Composite ML-DSA, written out"
     write("ski-leaf.pem", toPem("CERTIFICATE", chain.leaf.der));
     cases.push("ski.p7s\tski-leaf.pem\tverifies");
     write("cases.tsv", `${cases.join("\n")}\n`);
-    expect(cases).toHaveLength(COMPOSITES.length * 5 + 2);
+    expect(cases).toHaveLength(COMPOSITES.length * 5 + 3);
   }, 120_000);
 });

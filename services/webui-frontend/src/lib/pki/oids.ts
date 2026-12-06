@@ -99,6 +99,8 @@ export const CMS_ATTR_OID = {
   contentType: `${PKCS9}.3`,
   messageDigest: `${PKCS9}.4`,
   signingTime: `${PKCS9}.5`,
+  /** id-aa-CMSAlgorithmProtection (RFC 6211 section 2). */
+  cmsAlgorithmProtection: `${PKCS9}.52`,
 } as const;
 
 export const CMS_OID = {

@@ -64,7 +64,8 @@ describe("RFC 10082 Appendix B", () => {
     expect(r.verdict).toMatchObject({ mldsa: true, traditional: true });
     expect(new TextDecoder().decode(r.content)).toBe(CONTENT);
     expect(r.signingTime?.toISOString()).toBe("2026-01-21T20:39:20.000Z");
-    expect(r.notes).toEqual([]);
+    // the RFC's own example has no CMSAlgorithmProtection, which its section 3.4 says SHOULD be there: a note, not a failure
+    expect(r.notes).toEqual([expect.stringMatching(/no CMSAlgorithmProtection attribute: RFC 10082 section 3\.4 says it SHOULD/)]);
   });
 
   it("fails on one changed byte of its content, its ML-DSA half or its ECDSA half", () => {
@@ -96,8 +97,11 @@ describe("every composite signs and verifies with RFC 10073 Appendix E's keys", 
         const r = verifyCompositeSignedData(der, cert);
         expect(failing(r), String(!!signedAttributes)).toEqual([]);
         expect(r.content).toEqual(TEXT);
-        if (signedAttributes) expect(r.signingTime).toEqual(AT);
-        else expect(r.notes.join(" ")).toMatch(/no signed attributes/);
+        if (signedAttributes) {
+          expect(r.signingTime).toEqual(AT);
+          expect(r.checks.map((c) => c.name)).toContain("the CMSAlgorithmProtection attribute names the SignerInfo's algorithms");
+          expect(r.notes).toEqual([]);
+        } else expect(r.notes.join(" ")).toMatch(/no signed attributes/);
         // the page's break buttons: each half fails on its own, and a changed content fails its own check
         expect(verifyCompositeSignedData(withSignatureHalfChanged(der, alg, "mldsa"), cert).verdict).toMatchObject({ mldsa: false, traditional: true });
         expect(verifyCompositeSignedData(withSignatureHalfChanged(der, alg, "traditional"), cert).verdict).toMatchObject({ mldsa: true, traditional: false });
@@ -136,6 +140,20 @@ describe("made differently from RFC 10082, caught by the check it breaks", () =>
     const r = verifyCompositeSignedData(der, certOf(NAME));
     expect(failing(r)).toEqual(["the composite signature verifies, both halves"]);
     expect(r.verdict).toMatchObject({ mldsa: false, traditional: false });
+  });
+
+  it("CMSAlgorithmProtection naming another composite: the substitution RFC 6211 catches, though the signature itself verifies", async () => {
+    const der = await compositeSignedData(await privOf(NAME), certOf(NAME), TEXT,
+      { protectionSignatureAlgorithm: COMPOSITE_BY_NAME["id-MLDSA65-ECDSA-P384-SHA512"].oid });
+    const r = verifyCompositeSignedData(der, certOf(NAME));
+    expect(failing(r)).toEqual(["the CMSAlgorithmProtection attribute names the SignerInfo's algorithms"]);
+    expect(r.verdict).toMatchObject({ mldsa: true, traditional: true });
+  });
+
+  it("CMSAlgorithmProtection left out is a SHOULD: verified, with a note", async () => {
+    const r = verifyCompositeSignedData(await compositeSignedData(await privOf(NAME), certOf(NAME), TEXT, { omitAlgorithmProtection: true }), certOf(NAME));
+    expect(r.ok).toBe(true);
+    expect(r.notes.join(" ")).toMatch(/no CMSAlgorithmProtection attribute/);
   });
 
   it("the digest left out of digestAlgorithms is a SHOULD: verified, with a note", async () => {

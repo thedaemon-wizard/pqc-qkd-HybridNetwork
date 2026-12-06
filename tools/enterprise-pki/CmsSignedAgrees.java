@@ -109,7 +109,7 @@ public class CmsSignedAgrees {
         }
         System.out.println("Bouncy Castle 1.87 agrees with /pki on " + cases + " CMS SignedData with Composite ML-DSA ("
             + verified + " verified, RFC 10082's example and one naming its signer by subjectKeyIdentifier among them; " + refused + " refused, a bit changed in the content or"
-            + " either half of the signature) and signs with all " + signed + " of " + names.size() + " composites");
+            + " either half of the signature, or an algorithm substituted in CMSAlgorithmProtection) and signs with all " + signed + " of " + names.size() + " composites");
         System.exit(fails.isEmpty() ? 0 : 1);
     }
 }
