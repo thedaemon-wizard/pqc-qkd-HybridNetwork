@@ -568,7 +568,8 @@ RFC 9881's seed form (the CA's own key never leaves the page), it answers the pa
 and it verifies the page's answer to its own request. Its defaults differ from the profile, and
 the CI records how: its answers name the responder byName and leave out nextUpdate unless asked
 (`-resp_key_id`, `-ndays`), it answers a nonce of 0 or 129 octets that a responder must refuse,
-and its own request hashes the CertID with SHA-1 and carries a 16-octet nonce.
+and its own request hashes the CertID with SHA-1 and carries a 16-octet nonce (the two nonce points
+are openssl/openssl#33181, open since 2026-10-10).
 
 **What it is not.** A model of a responder, in the tab: it signs at once, keeps nothing and is on
 no network. The page asks only about the hierarchy's end entity.

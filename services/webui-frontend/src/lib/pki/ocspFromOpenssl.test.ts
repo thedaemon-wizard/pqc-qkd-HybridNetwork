@@ -8,7 +8,8 @@
  *   responder byName and carries no nextUpdate, which RFC 9919 section 3.2.4 requires; it answers successful, echoing
  *   the nonce, a request whose nonce is 0 octets or 129, where RFC 9654 section 2.1 says a responder MUST refuse it with
  *   malformedRequest; its own request hashes the CertID with SHA-1, where RFC 9919 section 3.1.1 says SHA-256, and
- *   carries a 16-octet nonce, where RFC 9654 says a requester uses at least 32.
+ *   carries a 16-octet nonce, where RFC 9654 says a requester uses at least 32. The two nonce points are
+ *   openssl/openssl#33181, open since 2026-10-10.
  * - The page answers OpenSSL's request as the same delegate (its key read back from delegate.key), the SHA-1 CertID
  *   and the 16-octet nonce echoed, which the checker then has OpenSSL verify.
  * Without OCSP_DIR the file is skipped.
