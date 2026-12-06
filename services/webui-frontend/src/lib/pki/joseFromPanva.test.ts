@@ -1,5 +1,5 @@
 /**
- * /ca's ACME account keys and JWS (RFC 9964) and panva/jose 6.2.19 (MIT, an npm dev dependency only; a JavaScript JOSE
+ * /ca's ACME account keys and JWS (RFC 9964) and panva/jose 6.3.0 (MIT, an npm dev dependency only; a JavaScript JOSE
  * library that does ML-DSA through the runtime's Web Cryptography API) hold each other to the same answers: checklist
  * row 4.4h.48. For ML-DSA-44, -65 and -87:
  *   - jose verifies the page's flattened JWS with ACME's protected header (alg, nonce, url, jwk), taking the key from the
@@ -9,7 +9,9 @@
  *     in the page under the public key the page made from the same seed;
  *   - the page reads the private JWK jose exports (its checks, priv making pub, all pass) and verifies jose's JWS;
  * and both refuse a signature with one byte changed and a header naming another algorithm, and jose verifies RFC 9964
- * Appendix A.1's three examples, whose kid is the thumbprint. ML-DSA here is the runtime's own (Node 24's WebCrypto,
+ * Appendix A.1's three examples, whose kid is the thumbprint. Since 6.3.0, jose also imports a key from raw bytes: its
+ * importRawSeed of each example's seed exports the example's pub and signs what verifies under it, and its
+ * importRawPublic of the example's pub verifies the example's JWS (row 4.4h.48). ML-DSA here is the runtime's own (Node 24's WebCrypto,
  * on OpenSSL 3.5), not the page's @noble/post-quantum.
  *
  * Runs only with PANVA_JOSE set (CI job enterprise-pki, after setup-node 24). Set, it fails rather than skips when the
@@ -41,7 +43,7 @@ const flip = (b64: string, at = 10) => {
   return b64u(bytes);
 };
 
-describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.2.19 agree on ML-DSA (RFC 9964)", () => {
+describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.3.0 agree on ML-DSA (RFC 9964)", () => {
   beforeAll(async () => {
     try {
       await crypto.subtle.generateKey({ name: "ML-DSA-65" } as unknown as AlgorithmIdentifier, false, ["sign", "verify"]);
@@ -129,6 +131,18 @@ describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.2.19 agree on ML-DSA (RF
       expect(await jose.calculateJwkThumbprint(pub as jose.JWK)).toBe(ex.jwk.kid);
       // The page reads the same example the same way (jose.test.ts holds it to the RFC's bytes).
       expect(pageVerifies(parseCompact(ex.jws), pub)).toBe(true);
+    });
+
+    it.each(RFC9964_JOSE.map((e) => [e.jwk.alg, e] as const))("%s: jose 6.3.0's importRawSeed makes the example's key from its seed, and importRawPublic verifies its JWS", async (_alg, ex) => {
+      const pub = { kty: ex.jwk.kty, alg: ex.jwk.alg, pub: ex.jwk.pub };
+      const fromSeed = await jose.importRawSeed(Uint8Array.from(Buffer.from(ex.priv, "hex")), ex.jwk.alg, { extractable: true });
+      const exported = (await jose.exportJWK(fromSeed)) as jose.JWK & { pub?: string; priv?: string };
+      expect(exported.pub, "the public key jose makes from the seed").toBe(ex.jwk.pub);
+      expect(exported.priv, "the private JWK's priv is the seed").toBe(ex.jwk.priv);
+      const signed = await new jose.CompactSign(PAYLOAD).setProtectedHeader({ alg: ex.jwk.alg }).sign(fromSeed);
+      expect(pageVerifies(parseCompact(signed), pub)).toBe(true);
+      const rawPublic = await jose.importRawPublic(fromB64u(ex.jwk.pub), ex.jwk.alg);
+      expect((await jose.compactVerify(ex.jws, rawPublic)).protectedHeader.alg).toBe(ex.jwk.alg);
     });
   });
 });
