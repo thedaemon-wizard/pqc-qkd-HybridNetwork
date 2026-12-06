@@ -49,6 +49,15 @@ export const ALGORITHMS: readonly LabAlg[] = [
 export const ALGORITHM_BY_NAME: Record<string, LabAlg> = Object.fromEntries(ALGORITHMS.map((a) => [a.name, a]));
 export const ALGORITHM_BY_OID: Record<string, LabAlg> = Object.fromEntries(ALGORITHMS.map((a) => [a.oid, a]));
 
+/**
+ * Whether an algorithm pairs ML-DSA with ECDSA P-256: Chrome intends to stop trusting CA keys using ECDSA P-256 as of
+ * 2027-03-15 (Google, "Keeping HTTPS Connections Safe in Chrome", 2026-12-03), which /ca notes for its CA tiers.
+ */
+export function pairsWithP256(name: string): boolean {
+  const a = ALGORITHM_BY_NAME[name];
+  return a?.kind === "composite" && a.composite.trad.kind === "ecdsa" && a.composite.trad.curve === "P-256";
+}
+
 export function algorithm(name: string): LabAlg {
   const a = ALGORITHM_BY_NAME[name];
   if (!a) throw new Error(`${name} is not an algorithm this lab signs with`);
