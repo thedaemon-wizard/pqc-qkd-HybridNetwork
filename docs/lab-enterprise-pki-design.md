@@ -59,6 +59,13 @@ advice on which algorithm to choose.
   single-valued and there once, any key usage it asks for allowed for the key), and a
   composite key's traditional part against RFC 10073 section 4's encodings and as a key of
   the algorithm the composite names, in requests and certificates alike (row 4.4h.18).
+  Since 2026-12-06 an ECDSA part is also refused when its private scalar is below 256
+  (k·G for k from 1 to 255, on each curve RFC 10073 pairs with ML-DSA), the check the CA/B
+  Forum's draft cabforum/servercert#683 would have CAs make of Subscriber and CA keys from
+  2027-03-15; the draft is an open pull request, and the page says so (row 4.4h.84). A CA tier
+  pairing ML-DSA with ECDSA P-256 carries a note, not a check: Chrome intends to stop trusting
+  CA keys using ECDSA P-256 as of 2027-03-15 (Google, 2026-12-03), and its root program takes
+  no composite keys.
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
   chaining, key identifiers, validity, basicConstraints with pathLenConstraint, the
   key usages RFC 9881 and RFC 10073 allow, and RFC 5280's profile rules (each extension

@@ -224,6 +224,33 @@ export function verifyTraditional(trad: TradSignature, publicKey: Uint8Array, m:
   }
 }
 
+/** The bound of the small-scalar check: k·G for k from 1 to 255 (cabforum/servercert#683, a draft). */
+export const SMALL_SCALAR_BOUND = 256;
+
+const smallPoints = new Map<EcCurve, Map<string, number>>();
+const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The private scalar k of an ECDSA public key (an uncompressed point) when the key is k·G for some k below 256, or
+ * null. The CA/B Forum's draft cabforum/servercert#683 (an open pull request, not adopted) would have a CA check every
+ * ECDSA key for this from 2027-03-15, after eight subordinate CA keys whose private scalars each fit in a byte were
+ * compromised. The 255 points of each curve are made once, by adding G.
+ */
+export function smallEcdsaScalar(curve: EcCurve, key: Uint8Array): number | null {
+  let table = smallPoints.get(curve);
+  if (!table) {
+    table = new Map();
+    const { Point } = CURVES[curve];
+    let p = Point.BASE;
+    for (let k = 1; k < SMALL_SCALAR_BOUND; k++) {
+      table.set(hexOf(p.toBytes(false)), k);
+      p = p.add(Point.BASE);
+    }
+    smallPoints.set(curve, table);
+  }
+  return table.get(hexOf(key)) ?? null;
+}
+
 /** The bytes of a coordinate on each curve: an uncompressed point is 0x04 and two of them (X9.62). */
 const FIELD_BYTES: Record<EcCurve, number> = { "P-256": 32, "P-384": 48, "P-521": 66, brainpoolP256r1: 32, brainpoolP384r1: 48 };
 
