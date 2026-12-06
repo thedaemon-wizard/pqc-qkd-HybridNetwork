@@ -3,14 +3,16 @@
  * the account key, each HTTP exchange as one arrow, the server's own steps where its state
  * changes, and the client's checks of the chain; the account key is lit at the client alone and
  * the certificate at the client only once its checks pass; each way of breaking the exchange
- * ends where the server refuses it, but a used nonce, which the client sends again.
+ * ends where the server refuses it, but a used nonce, which the client sends again. A run that
+ * rolls the account over and revokes the certificate replays the key change, the request with
+ * the old key the server must refuse, the client's checks of it, and the revocation.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { ACME_TAMPERS, AcmeServerModel, PROBLEM, runAcme, type AcmeClientOptions } from "../pki/acme";
 import { mlDsaParty } from "../pki/build";
 import { makeMlDsaHierarchy } from "../pki/hierarchy";
-import { ACME_LANES, ACME_ROWS, acmeSteps } from "./acmeSteps";
+import { ACME_LANES, ACME_ROWS, acmeOutcome, acmeSteps } from "./acmeSteps";
 
 function seeded(label: string) {
   let n = 0;
@@ -21,7 +23,7 @@ const at = new Date(h.madeAt.getTime() + 60_000);
 const lit = (steps: ReturnType<typeof acmeSteps>) => steps.flatMap((s) => s.lights);
 
 /** A run against the model; `refuse` new orders are first answered badNonce with a fresh nonce, as Pebble does at random. */
-async function run(label: string, tamper?: AcmeClientOptions["tamper"], refuse = 0) {
+async function run(label: string, tamper?: AcmeClientOptions["tamper"], refuse = 0, then?: AcmeClientOptions["then"]) {
   const wellKnown = new Map<string, string>();
   const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: h.tiers[2].party, der: h.tiers[2].der! },
     random: seeded(`${label}/server`), at, fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
@@ -36,7 +38,7 @@ async function run(label: string, tamper?: AcmeClientOptions["tamper"], refuse =
   };
   return runAcme({ transport, directoryUrl: server.directoryUrl, account: { alg: "ML-DSA-65", seed: seeded(`${label}/account`)(32) },
     random: seeded(`${label}/sign`), serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks, at,
-    ...(tamper ? { tamper } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", seeded(`${label}/certificate key`)));
+    ...(tamper ? { tamper } : {}), ...(then ? { then } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", seeded(`${label}/certificate key`)));
 }
 
 describe("a finished exchange", () => {
@@ -58,7 +60,7 @@ describe("a finished exchange", () => {
 });
 
 describe.each(ACME_TAMPERS.map((t) => [t.id, t] as const))("broken: %s", (id, t) => {
-  it("ends where the server refuses it, with the problem it names, the certificate not at the client", async () => {
+  it("ends where the server refuses it, with the problem it names; the certificate at the client only if the breakage follows it", async () => {
     const steps = acmeSteps(await run(`broken ${id}`, id), "ML-DSA-65");
     const refused = steps.filter((s) => s.check?.ok === false);
     expect(refused.map((s) => s.label)).toEqual([`✕ ${t.problem}`]);
@@ -67,9 +69,27 @@ describe.each(ACME_TAMPERS.map((t) => [t.id, t] as const))("broken: %s", (id, t)
       expect([steps.some((s) => s.failure), steps.at(-1)!.label, lit(steps)]).toEqual([false, "✓ 3 checks",
         ["key:client", "account:server", "authz:server", "certificate:server", "certificate:client"]]);
     } else {
-      expect(steps.at(-1)!.failure).toMatchObject({ by: "server", alert: t.problem });
-      expect(lit(steps)).not.toContain("certificate:client");
+      expect(steps.at(-1)!.failure).toMatchObject({ by: "server", alert: t.problem, message: t.at });
+      expect(lit(steps).includes("certificate:client")).toBe(t.at === "revoke-cert" || t.at === "key-change");
+      expect(lit(steps).includes("revocation:server")).toBe(id === "revoke-twice");
     }
+  });
+});
+
+describe("after the certificate", () => {
+  it("replays the key change, the old key refused as the client asked, its checks, and the revocation", async () => {
+    const steps = acmeSteps(await run("rolled and revoked", undefined, 0, { rollover: { alg: "ML-DSA-65", seed: seeded("rolled/next")(32) },
+      revoke: { with: "account", reason: 4 } }), "ML-DSA-65");
+    expect(steps.map((s) => s.label).slice(steps.findIndex((s) => s.label === "cert"))).toEqual(["cert", "✓ 3 checks", "key-change",
+      "account key changed", "acct", "acct", "old key refused", "✓ 2 checks", "revoke-cert", "certificate revoked"]);
+    expect(steps.some((s) => s.failure || s.check?.ok === false)).toBe(false);
+    expect(lit(steps)).toEqual(["key:client", "account:server", "authz:server", "certificate:server", "certificate:client", "revocation:server"]);
+    expect(steps.find((s) => s.label === "old key refused")!.text).toMatch(/^The server refuses the old key: malformed, /);
+  });
+
+  it("says when the certificate's own key signed the revocation", async () => {
+    const steps = acmeSteps(await run("revoked by key", undefined, 0, { revoke: { with: "certificate" } }), "ML-DSA-65");
+    expect(steps.at(-1)!.text).toContain("the request signed with the certificate's own key");
   });
 });
 
@@ -80,5 +100,30 @@ describe("a server that refuses good nonces, as Pebble does at random", () => {
     expect(refused.map((s) => s.label)).toEqual(["✕ badNonce", "✕ badNonce", "✕ unauthorized"]);
     expect(refused.map((s) => !!s.failure)).toEqual([false, false, true]);
     expect(refused[0].text).toContain("The client sends it again with the nonce the answer carried.");
+  });
+});
+
+describe("what a run came to, in words", () => {
+  it("a finished run, rolled over and revoked: the checks counted, the old key's refusal named as the one asked for", async () => {
+    const r = await run("outcome rolled", undefined, 0, { rollover: { alg: "ML-DSA-65", seed: seeded("outcome/next")(32) }, revoke: { with: "account", reason: 4 } });
+    expect(acmeOutcome(r)).toBe(`The client got the certificate for lab.example: ${r.steps.length} HTTP exchanges, ${r.checks.length} checks at the server, `
+      + "all passing but the one the client asked to see fail, its request signed with the old key, and 5 at the client, all passing. "
+      + "The account then changed to a new key: the server takes it, and the old one no longer. "
+      + "Then the certificate was revoked, the request signed with the account key, reason superseded.");
+  });
+
+  it("a run that only got its certificate", async () => {
+    const r = await run("outcome plain");
+    expect(acmeOutcome(r)).toMatch(/^The client got the certificate for lab\.example: 11 HTTP exchanges, \d+ checks at the server, all passing, and 3 at the client, all passing\.$/);
+  });
+
+  it.each(ACME_TAMPERS.filter((t) => t.id !== "nonce").map((t) => [t.id, t] as const))("broken: %s", async (id, t) => {
+    const o = acmeOutcome(await run(`outcome ${id}`, id));
+    if (t.at === "revoke-cert" || t.at === "key-change") {
+      expect(o).toMatch(new RegExp(`^The client got the certificate for lab\\.example, then the server refused the ${t.at} request: ${t.problem}, `));
+      expect(o.endsWith(t.at === "key-change" ? " The account keeps its key." : id === "revoke-twice" ? " The first revocation stands." : " The certificate is not revoked.")).toBe(true);
+    } else {
+      expect(o).toMatch(new RegExp(`^The server refused the ${t.at} request: ${t.problem}, .*No certificate reached the client\\.$`));
+    }
   });
 });

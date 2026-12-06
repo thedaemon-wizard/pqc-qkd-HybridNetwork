@@ -285,7 +285,7 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths ; and OpenSSL 4.1.1's cms opens the envelopes of `/ca`'s CMP exchanges and RFC 9936's example, and refuses the two `/ca` breaks (row 4.4h.32) |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.8.2 signs with each (row 4.4h.40) |
-| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), two of its answers to the breakages differing from RFC 8555's names; lego 5.8.2 gets certificates from the page's server model (row 4.4h.40); the page's client and server model read each other (rows 4.4h.37 and 4.4h.38) |
+| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.8.2 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75) |
 | The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
@@ -438,11 +438,26 @@ tab, an ACME client and a model of a CA's ACME server in front of the issuing CA
    subjectAltName lab.example, since the CSR names exactly the order's identifiers (RFC 8555
    section 7.4). The issuing CA signs the certificate, keyUsage digitalSignature, the name
    carried; the client gets the chain and checks it under the CA.
+4. **Then, the key change and the revocation.** The client can roll its account over to a new
+   key of its algorithm (RFC 8555 section 7.3.5): the outer JWS is the account's usual request,
+   its payload an inner JWS signed with the new key that carries it in jwk, the same url and no
+   nonce, and names the account and its old key; the server checks the section's steps in order,
+   no other account holding the new key, and the client checks that the account answers a request
+   signed with the new key and refuses one signed with the old. It can revoke the certificate
+   (section 7.6) with the account key, or with the certificate's own ML-DSA key in jwk, with a
+   reason; the server allows the account that ordered it, an account holding valid authorizations
+   for all its names, and the certificate's key, and the reasons 0, 1, 3, 4 and 5 (Let's
+   Encrypt's). The issuing CA's CRL then lists it, with no reasonCode for 0 (RFC 5280 section
+   5.3.1), and the CBOM marks it revoked (CycloneDX 1.7's certificateState).
 
 **Break it.** A used nonce, another URL in the header, a changed signature, both jwk and kid,
 another account key's thumbprint at the well-known path, a CSR naming another identifier. The
 server answers each with the problem RFC 8555 names; the used nonce the client sends again
-with the fresh one, as RFC 8555 section 6.5 asks.
+with the fresh one, as RFC 8555 section 6.5 asks. After the certificate: a second revocation
+(alreadyRevoked), reason 7 (badRevocationReason), another account's revocation (unauthorized),
+a key another account holds (409 and that account's URL in Location, as section 7.3.5 says the
+server SHOULD, with Boulder's problem type, conflict, which RFC 8555 does not define), another
+url in the inner JWS, and another key as oldKey (both malformed). Each brings its step with it.
 
 **A model, not a server.** It validates at once, where a server validates later, holds
 everything in memory, and is on no network. In CI, Pebble 2.10.3, Let's Encrypt's test server,
@@ -455,7 +470,14 @@ a Node HTTPS server (row 4.4h.40): each account key registers and gets an ML-DSA
 the model's http-01 validation fetching the key authorization from lego's own challenge server.
 lego's requests leave the subject empty, which showed the model issuing the subjectAltName not
 critical, where RFC 5280 section 4.2.1 (subject alternative name) requires it, and the checks
-not asking; both now do.
+not asking; both now do. Pebble also rolls the page's client's account over and revokes its
+certificates, by the account and by the certificate's own key, its management endpoint
+reporting each revoked with the reason given (row 4.4h.76); but a key another account holds it
+answers 200 with an empty body and keeps the old key, where section 7.3.5 says 409, its store
+returning the error as a value that the handler's errors.As, asking for a pointer, does not
+match. lego rolls its account over at the server model and revokes with the new key (row
+4.4h.77); its default reason, 0, first showed the model writing reasonCode 0 in the CRL, which
+RFC 5280 section 5.3.1 says SHOULD be absent; it now is.
 
 ## 12. The issuing CA's key in a token (PKCS#11 3.2)
 

@@ -319,9 +319,9 @@ describe("registration", () => {
 
 describe("on a phone", () => {
   it("lets the checks tables, and the figures, scroll in their own named boxes", () => {
-    // The tier cards' table and the CRL's are two columns of short text, which break inside their cells;
-    // the three checks tables and the three figures sit in named regions.
-    expect(PAGE.match(/<table/g)).toHaveLength(5);
+    // The tier cards' table and the two CRLs' (the hierarchy's, and the ACME server's after a revocation) are two columns
+    // of short text, which break inside their cells; the three checks tables and the three figures sit in named regions.
+    expect(PAGE.match(/<table/g)).toHaveLength(6);
     expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(6);
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);

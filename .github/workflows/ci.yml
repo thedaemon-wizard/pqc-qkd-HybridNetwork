@@ -1003,8 +1003,10 @@ jobs:
 
       # Pebble serves /ca's ACME client on 127.0.0.1 (tools/enterprise-pki/pebble-config.json): its root
       # must be ML-DSA-65, as OpenSSL 4.1.1 reads it, and every challenge is valid. For each account key,
-      # ML-DSA-44, -65, -87 and ES256, the client gets an ML-DSA-44 certificate for lab.example, and its six
-      # breakages are answered as pinned, two with another problem than RFC 8555 names.
+      # ML-DSA-44, -65, -87 and ES256, the client gets an ML-DSA-44 certificate for lab.example, and its twelve
+      # breakages are answered as pinned, three not as RFC 8555 asks (rows 4.4h.39 and 4.4h.76). Then an account
+      # rolls over to a new key and revokes with it, and a certificate is revoked with its own ML-DSA key; Pebble's
+      # management endpoint reports each serial revoked with the reason given.
       - name: Pebble serves the page's ACME client with ML-DSA and ES256 account keys
         working-directory: services/webui-frontend
         run: |
@@ -1017,7 +1019,7 @@ jobs:
           rc=0
           NO_COLOR=1 NODE_EXTRA_CA_CERTS="$CA" PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir PEBBLE_ROOTS=https://127.0.0.1:15000/roots/0 npx vitest run src/lib/pki/acmePebble.test.ts > "$RUNNER_TEMP/acme-pebble.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-pebble.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +5 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
       # lego 5.8.2 (go-acme/lego), an ACME client, from its own source at the v5.8.2 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
@@ -1034,7 +1036,9 @@ jobs:
       # 127.0.0.1 (submodules/pebble/test/certs/localhost), which lego trusts through Pebble's minica. For each account
       # key, ML-DSA-44, -65, -87 and ES256, lego registers and orders lab.example; the model's http-01 validation fetches
       # the key authorization from lego's own challenge server; every check of the server's passes, and the chain lego
-      # saves passes /ca's checks, its subjectAltName critical since lego's requests leave the subject empty.
+      # saves passes /ca's checks, its subjectAltName critical since lego's requests leave the subject empty. Then
+      # `lego accounts keyrollover` changes the account's key and `lego certificates revoke` revokes the certificate
+      # with the new key, twice, the second refused with alreadyRevoked; the CRL lists it (rows 4.4h.40 and 4.4h.77).
       - name: lego gets ML-DSA certificates from /ca's ACME server model
         working-directory: services/webui-frontend
         run: |
