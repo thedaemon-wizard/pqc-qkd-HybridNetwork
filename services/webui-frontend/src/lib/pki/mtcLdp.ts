@@ -384,7 +384,8 @@ export function verifyWithLdp(certificate: Uint8Array, rp: RelyingParty, o: LdpO
   }
   pass(LDP_STEPS.response, `${response.proofs.length} proof${response.proofs.length === 1 ? "" : "s"}, a ${response.checkpoint.length}-byte checkpoint, ${response.landmarks.split("\n").length - 1} landmark lines; nothing after them`);
 
-  // Step 5. Section 6.4.3 of MTC -08: the latest number, then the active landmarks and one expired, newest first.
+  // Step 5. mtc-tlog v0.2.0's format (section 6.4.3 of MTC -08): the latest number, then the active landmarks and one
+  // expired, newest first.
   let listed;
   try {
     listed = parseLandmarks(response.landmarks, o.now);

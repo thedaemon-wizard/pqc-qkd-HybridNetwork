@@ -9,13 +9,17 @@
  * - The recommended allocation (section 6.4.2): at most one landmark per interval, expiring the maximum certificate
  *   lifetime later.
  * - A format for publishing the active landmarks, written and read strictly. -08 section 6.4.3 defined it; -09 leaves
- *   the format to serving protocols and points to C2SP's mtc-tlog, whose landmarks section has held the same rules
- *   since 17 November 2026 (C2SP commit d35150e; the tag mtc-tlog/v0.1.0 that -09 cites names the URL and left the
- *   format to the draft). It is labelled as -08's format wherever it is shown.
+ *   the format to serving protocols and points to C2SP's mtc-tlog, which holds the same rules: since 17 November 2026
+ *   on its main branch (C2SP commit d35150e), and in the tag mtc-tlog/v0.2.0 of 4 December 2026, the version Chrome's
+ *   quantum-resistant root program policy v1.0.0 cites, with an example that the tests read and write back byte for
+ *   byte. It is labelled as mtc-tlog v0.2.0's format wherever it is shown.
  * - The landmark a landmark-relative certificate is built from, and its subtree (section 6.4.4).
  *
- * When a landmark expires at exactly "now" the draft does not say whether it is still active; here a landmark is
- * active while now < expiry and expired from its expiry on. Times are seconds since the Epoch, as bigint.
+ * A landmark is active through its expiry and expired once its expiry is before now: mtc-tlog v0.2.0 calls a landmark
+ * expired when its expiration time is before the current time, -09 sets a landmark's expiration time at or after the
+ * notAfter of every entry it covers, and RFC 5280 (its Validity field, under section 4.1.2) holds a certificate valid through its notAfter,
+ * so a landmark-relative certificate stays usable in its last second. (Until 6 December 2026 this model counted a
+ * landmark expired from its expiry on.) Times are seconds since the Epoch, as bigint.
  */
 import { findSubtrees, type Interval } from "./mtcTree";
 
@@ -59,7 +63,7 @@ export class LandmarkSequence {
   }
 
   isActive(l: Landmark, now: bigint): boolean {
-    return l.number !== 0 && now < l.expiry;
+    return l.number !== 0 && now <= l.expiry;
   }
 
   /** The active landmarks at `now`, oldest first. */
@@ -90,7 +94,8 @@ export class LandmarkSequence {
     return new LandmarkSequence([...this.landmarks, { treeSize, expiry: now + maxLifetime }]);
   }
 
-  /** -08 section 6.4.3: the latest landmark's number, then the active landmarks and the newest expired one, newest first. */
+  /** mtc-tlog v0.2.0 (as -08 section 6.4.3): the latest landmark's number, then the active landmarks and the newest
+   *  expired one, newest first. */
   format(now: bigint): string {
     const lines = [`${this.latest.number}`];
     for (let k = this.landmarks.length - 1; k >= 0; k--) {
@@ -113,9 +118,9 @@ export interface PublishedLandmarks {
 }
 
 /**
- * -08 section 6.4.3: reads a published landmark document, rejecting anything that does not strictly conform: a header and
- * lines of "tree_size expiry", each ending in a newline, tree sizes strictly decreasing, expiries never increasing,
- * no more than latest + 1 lines, values up to 2^48 - 1, and at least one expiry before `now`. The format lists the
+ * mtc-tlog v0.2.0 (as -08 section 6.4.3): reads a published landmark document, rejecting anything that does not strictly
+ * conform: a header and lines of "tree_size expiry", each ending in a newline, tree sizes strictly decreasing, expiries
+ * never increasing, no more than latest + 1 lines, values up to 2^48 - 1, and at least one expiry before `now`. The format lists the
  * active landmarks and one expired one, so lines after the first expired landmark are refused too (a decoder MAY
  * instead read only up to it; this one reads the whole document).
  */
@@ -137,7 +142,7 @@ export function parseLandmarks(text: string, now: bigint): PublishedLandmarks {
     if (previous && treeSize >= previous.treeSize) throw new RangeError(`line ${k + 2}: tree sizes strictly decrease`);
     if (previous && expiry > previous.expiry) throw new RangeError(`line ${k + 2}: expiries do not increase`);
     landmarks.push({ number: Number(latest) - k, treeSize, expiry });
-    if (expiry <= now) {
+    if (expiry < now) {
       if (k !== rest.length - 1) throw new RangeError(`line ${k + 2} has expired, and lines follow it`);
       return { latest: Number(latest), landmarks };
     }

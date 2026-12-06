@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { LandmarkSequence, parseLandmarks } from "./mtcLandmarks";
 import { findSubtrees, isValidSubtree } from "./mtcTree";
+import { MTC_TLOG_V020_EXAMPLE, MTC_TLOG_V020_EXAMPLE_TIME } from "./vectors/c2spMtcTlogV020";
 
 const HOUR = 3600n;
 const WEEK = 168n * HOUR;
@@ -31,12 +32,13 @@ describe("the landmark sequence, section 6.4.1", () => {
     }
   });
 
-  it("is active until its expiry and never for landmark 0", () => {
+  it("is active through its expiry (expired once the expiry is before now) and never for landmark 0", () => {
     const s = seq([0, 0], [10, 100], [20, 200]);
     expect(s.active(0n).map((l) => l.number)).toEqual([1, 2]);
-    expect(s.active(99n).map((l) => l.number)).toEqual([1, 2]);
-    expect(s.active(100n).map((l) => l.number)).toEqual([2]);
-    expect(s.active(200n)).toEqual([]);
+    expect(s.active(100n).map((l) => l.number)).toEqual([1, 2]);
+    expect(s.active(101n).map((l) => l.number)).toEqual([2]);
+    expect(s.active(200n).map((l) => l.number)).toEqual([2]);
+    expect(s.active(201n)).toEqual([]);
   });
 
   it("section 6.4.4: a certificate uses the lowest landmark whose tree size is above its index, and the subtree holding it", () => {
@@ -79,7 +81,7 @@ describe("allocating landmarks, section 6.4.2", () => {
   });
 });
 
-describe("publishing landmarks in -08 section 6.4.3's format", () => {
+describe("publishing landmarks in mtc-tlog v0.2.0's format (-08 section 6.4.3's)", () => {
   const s = seq([0, 0], [100, 1000], [200, 2000], [300, 3000], [400, 4000]);
 
   it("lists the latest number, then the active landmarks and the newest expired one, newest first", () => {
@@ -88,6 +90,29 @@ describe("publishing landmarks in -08 section 6.4.3's format", () => {
     const read = parseLandmarks(s.format(2500n), 2500n);
     expect(read.latest).toBe(4);
     expect(read.landmarks.map((l) => [l.number, l.treeSize, l.expiry])).toEqual([[4, 400n, 4000n], [3, 300n, 3000n], [2, 200n, 2000n]]);
+  });
+
+  it("reads mtc-tlog v0.2.0's example and writes it back byte for byte", () => {
+    const read = parseLandmarks(MTC_TLOG_V020_EXAMPLE, MTC_TLOG_V020_EXAMPLE_TIME);
+    expect(read.latest).toBe(42);
+    expect(read.landmarks.map((l) => [l.number, l.treeSize, l.expiry])).toEqual([
+      [42, 1234567n, 1700009800n], [41, 1230000n, 1700006200n], [40, 1225000n, 1700002600n], [39, 1220000n, 1699999000n],
+    ]);
+    // A sequence ending in the example's four landmarks, earlier ones smaller and expired long before.
+    const earlier: [number, number][] = Array.from({ length: 38 }, (_, k) => [(k + 1) * 1000, k + 1]);
+    const example = seq([0, 0], ...earlier, [1220000, 1699999000], [1225000, 1700002600], [1230000, 1700006200], [1234567, 1700009800]);
+    expect(example.format(MTC_TLOG_V020_EXAMPLE_TIME)).toBe(MTC_TLOG_V020_EXAMPLE);
+    expect(example.active(MTC_TLOG_V020_EXAMPLE_TIME).map((l) => l.number)).toEqual([40, 41, 42]);
+  });
+
+  it("holds a landmark active through its expiry and expired once its expiry is before now, as mtc-tlog v0.2.0 counts it", () => {
+    const t = seq([0, 0], [100, 1000], [200, 2000]);
+    expect(t.isActive(t.landmarks[2], 2000n)).toBe(true);
+    expect(t.isActive(t.landmarks[2], 2001n)).toBe(false);
+    expect(t.format(2000n)).toBe("2\n200 2000\n100 1000\n");
+    // A document whose last landmark expires at exactly now has no expired landmark, which a decoder must refuse.
+    expect(() => parseLandmarks("2\n200 2000\n100 1000\n", 1000n)).toThrow(/no landmark has expired/);
+    expect(parseLandmarks("2\n200 2000\n100 1000\n", 1001n).landmarks).toHaveLength(2);
   });
 
   it.each([

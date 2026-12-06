@@ -343,7 +343,7 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
             </Button>
           )}
           <Button variant="ghost" onClick={() => downloadText("ca-mtc-landmarks", "txt", world.landmarks.format(world.now))}>
-            Save the landmarks as text, in the format -08 defined
+            Save the landmarks as text, in mtc-tlog v0.2.0&apos;s format (-08&apos;s)
           </Button>
         </div>
       </Panel>
