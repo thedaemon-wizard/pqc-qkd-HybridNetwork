@@ -37,7 +37,7 @@ const render = (page: ComponentType) => renderToStaticMarkup(createElement(Memor
 
 describe("the table of pages", () => {
   it("has every route the app registers, each under its sidebar label", () => {
-    expect(Object.keys(ROUTES)).toHaveLength(20);
+    expect(Object.keys(ROUTES)).toHaveLength(21);
     expect(Object.keys(PAGES).sort()).toEqual(Object.keys(ROUTES).sort());
     for (const [route, p] of Object.entries(PAGES)) expect(p.title, route).toBe(NAV[route]);
   });

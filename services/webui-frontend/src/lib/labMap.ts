@@ -11,7 +11,7 @@
  * backend for something is labelled the running stack.
  */
 
-export type PageKind = "running stack" | "simulation" | "model" | "in the browser" | "diagram" | "checklist";
+export type PageKind = "running stack" | "simulation" | "model" | "in the browser" | "diagram" | "checklist" | "record";
 
 export interface PageInfo {
   /** The page's label in the sidebar. */
@@ -41,6 +41,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/ca": { title: "CA Lab", kind: "simulation" },
   "/pgp": { title: "OpenPGP Lab", kind: "simulation" },
   "/dnssec": { title: "DNSSEC Lab", kind: "model" },
+  "/interop": { title: "Interop Matrix", kind: "record" },
 };
 
 /** What each kind means, as the guide says it. */
@@ -51,6 +52,7 @@ export const KIND_MEANS: Record<PageKind, string> = {
   "in the browser": "real algorithms run in your browser, cross-checked against the stack when it answers",
   diagram: "a fixed drawing, not live data",
   checklist: "steps to follow, nothing computed",
+  record: "the repository's record of what its CI checks, nothing computed here",
 };
 
 export interface GuideLink {

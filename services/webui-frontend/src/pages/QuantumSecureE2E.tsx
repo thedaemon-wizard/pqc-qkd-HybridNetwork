@@ -502,6 +502,7 @@ const KIND_COLOR: Record<PageKind, string> = {
   "in the browser": colors.vpn,
   diagram: colors.textSec,
   checklist: colors.textSec,
+  record: colors.textSec,
 };
 
 /**

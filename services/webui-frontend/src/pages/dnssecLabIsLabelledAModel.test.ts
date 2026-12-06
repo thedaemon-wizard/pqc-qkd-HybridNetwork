@@ -164,8 +164,8 @@ describe("the tools it names", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
-    expect(APP).toMatch(/\{ to: "\/dnssec",\s+label: "DNSSEC Lab" \},\n\];/);
+  it("is in the sidebar and the router, after the other labs", () => {
+    expect(APP).toMatch(/\{ to: "\/dnssec",\s+label: "DNSSEC Lab" \},\n  \{ to: "\/interop",\s+label: "Interop Matrix" \},\n\];/);
     expect(APP).toMatch(/<Route path="\/dnssec" element=\{<DnssecLab \/>\} \/>/);
   });
 });
