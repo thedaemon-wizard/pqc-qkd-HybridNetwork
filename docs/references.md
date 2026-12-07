@@ -60,7 +60,7 @@ via `prf+` afterwards. It was not adopted for two reasons, in order of weight:
 2. **Maintenance.** Nine commits, all by one author, the latest on 2026-07-15.
    Its build script defaults to strongSwan 6.0.0beta6 (overridable with `-v`),
    its README states testing on Ubuntu 22.04 and 24.04 only, and it is untested
-   on the 6.1.0 this project pins.
+   on the 6.2.0 this project pins.
 
 Licensing is **not** a reason, although an earlier version of this list said it
 was "unclear from the repository". The repository ships an MIT `LICENSE.txt`,
@@ -349,19 +349,19 @@ network, named in an early plan, was not used: no source for one was found.
 | draft-ietf-tls-mlkem-11 | ML-KEM Post-Quantum Key Agreement for TLS 1.3 (intended Informational) | ML-KEM alone as TLS named groups, with no traditional component. In the RFC Editor queue since 2026-09-08. -11 was posted on 2026-09-17 UTC, the date the draft itself carries; the datatracker history, which shows US Pacific time, lists it on 2026-09-16. It was **held in the queue** from 2026-09-24 to 2026-10-05 (RFC Editor status "blocked: Stream Hold", while complaints and appeals about its processing were reviewed), and has been "Awaiting First editor" since 2026-10-12, still with no RFC number on 2026-11-29 (the draft's datatracker history and the RFC Editor queue). It bears only on the `pqc-tls-demo` images, not on either VPN lane. |
 | **RFC 9370** | Multiple Key Exchanges in IKEv2 | ECP-256 + ML-KEM-768 hybrid (`ke1_mlkem768`) |
 | **RFC 9242** | Intermediate Exchange in IKEv2 | Carries the ML-KEM payloads encrypted, so they can be fragmented |
-| RFC 9867 | Mixing PSKs in `IKE_INTERMEDIATE` and `CREATE_CHILD_SA` (Nov 2025) | Would let a PPK be refreshed on rekey without a full reauthentication. **strongSwan 6.1.0 does not send it**; libreswan implements the `IKE_INTERMEDIATE` part (section 3.1) since v5.2 and uses the RFC's codepoints since v5.4, but its `CREATE_CHILD_SA` part (section 3.2), the one that refreshes a PPK on rekey, was not found in v5.4's source (checked 2026-10-03). See [RFC 9867 implementations](#rfc-9867-implementations) below. |
+| RFC 9867 | Mixing PSKs in `IKE_INTERMEDIATE` and `CREATE_CHILD_SA` (Nov 2025) | Would let a PPK be refreshed on rekey without a full reauthentication. **strongSwan 6.1.0 does not send it, and 6.2.0 neither** (checked in its source at `c9ee45a6` on 2026-12-08: 16445 and 16446 appear nowhere under `src/`); libreswan implements the `IKE_INTERMEDIATE` part (section 3.1) since v5.2 and uses the RFC's codepoints since v5.4, but its `CREATE_CHILD_SA` part (section 3.2), the one that refreshes a PPK on rekey, was not found in v5.4's source (checked 2026-10-03). See [RFC 9867 implementations](#rfc-9867-implementations) below. |
 | RFC 7296 | IKEv2 | §2.15 defines the AUTH payload, i.e. the only place a plain PSK is used |
 | RFC 7383 | IKEv2 Fragmentation | Required for ML-KEM-sized payloads |
 | RFC 7696 | Guidelines for Cryptographic Algorithm Agility | Crypto-agility framing |
 | draft-ietf-ipsecme-ikev2-mlkem-09 | ML-KEM in IKEv2 | IESG-approved 2026-07-07 and in the RFC Editor queue from that day; "Awaiting First editor" since 2026-08-13, still with no number on 2026-11-29. Assigns transform IDs 35/36/37 to ML-KEM-512/768/1024 — the values this project's proposals already rely on. |
-| draft-ietf-ipsecme-ikev2-pqc-auth-12 | PQC signature authentication in IKEv2 | **IESG-approved 2026-08-24**, after the only DISCUSS (entered 2026-08-18) was cleared on -12 on 2026-08-21. In the RFC Editor queue since 2026-08-25 and "Awaiting First editor" since 2026-11-03, still with no RFC number on 2026-11-29. strongSwan 6.1.0 ships no ML-DSA (nothing under `src/` at `b43f6bfe`). The `ml-dsa` branch (strongswan/strongswan#2626) was merged into master on 2026-11-10 (`2a5bfc3`, which adds the `rw-ml-kem-dsa` test scenarios), but no release carries it yet: #2626 is on the 6.2.0 milestone, whose due date is 2026-12-07 (checked 2026-11-29). strongSwan's standards table nonetheless leaves this draft and the ML-DSA certificate draft (draft-ietf-lamps-dilithium-certificates, published as RFC 9881 in October 2025) blank, which by its own legend means supported: the table is not release-scoped (see below). An earlier version of this row said strongSwan "gates its ML-DSA release on this draft"; no source for that was found. PQ *authentication* is therefore unavailable on this lane; this project uses PQ *key exchange* plus PPK, which do not depend on it. |
+| draft-ietf-ipsecme-ikev2-pqc-auth-12 | PQC signature authentication in IKEv2 | **IESG-approved 2026-08-24**, after the only DISCUSS (entered 2026-08-18) was cleared on -12 on 2026-08-21. In the RFC Editor queue since 2026-08-25 and "Awaiting First editor" since 2026-11-03, still with no RFC number on 2026-11-29. strongSwan 6.1.0 ships no ML-DSA (nothing under `src/` at `b43f6bfe`); 6.2.0, released 2026-12-07, adds it for X.509 and IKEv2 through its `botan`, `ml`, `openssl` and `wolfssl` plugins (#2626) and through PKCS#11 (#3123), and adds RFC 10073 composites through the `compsigs` plugin. The `ml-dsa` branch (strongswan/strongswan#2626) was merged into master on 2026-11-10 (`2a5bfc3`, which adds the `rw-ml-kem-dsa` test scenarios), but no release carries it yet: #2626 is on the 6.2.0 milestone, whose due date is 2026-12-07 (checked 2026-11-29). strongSwan's standards table nonetheless leaves this draft and the ML-DSA certificate draft (draft-ietf-lamps-dilithium-certificates, published as RFC 9881 in October 2025) blank, which by its own legend means supported: the table is not release-scoped (see below). An earlier version of this row said strongSwan "gates its ML-DSA release on this draft"; no source for that was found. PQ *authentication* is therefore unavailable on this lane; this project uses PQ *key exchange* plus PPK, which do not depend on it. |
 | RFC 10073 | Composite ML-DSA for X.509 (Proposed Standard, 2026-11) | Published on 2026-11-06 from draft-ietf-lamps-pq-composite-sigs-19, which had been in the RFC Editor queue since 2026-04-23. Composite ML-DSA plus traditional signatures in certificates: the certificate side of PQ authentication, which this lane does not have. |
 | RFC 10082 | Composite ML-DSA in the CMS (Proposed Standard, 2026-11) | The SignedData conventions for the 18 composites of RFC 10073: the CMS digest is the composite's own pre-hash (Table 1), parameters absent, the context string empty. `/pki` makes and checks such a SignedData, verifies the RFC's example (Appendix B) and agrees with Bouncy Castle 1.87 both ways in CI (checklist rows 4.4f.21 and 4.4f.22). ML-DSA alone in the CMS is RFC 9882, which the lab does not make |
 | RFC 9794 | Terminology for Post-Quantum Traditional Hybrid Schemes | Vocabulary |
 
 #### RFC 9867 implementations
 
-**strongSwan 6.1.0 does not send RFC 9867**, stated as two reproducible
+**strongSwan 6.1.0 does not send RFC 9867, and neither does 6.2.0**, stated as two reproducible
 observations rather than a flat claim, and re-checked against 6.1.0 on
 2026-09-16 when the pin moved up from 6.0.7: `USE_PPK_INT` (16445) and
 `PPK_IDENTITY_KEY` (16446) appear nowhere under `src/`, just above the top of
@@ -410,7 +410,7 @@ implements RFC 9867". libreswan is not vendored here, so neither statement was
 checkable against this repository, and the second credited v5.4 with work that
 landed in v5.2. What it means for the project: mixing a PPK into `IKE_INTERMEDIATE` is
 available today with libreswan, but refreshing a PPK on rekey without a new IKE
-SA (section 3.2) was found in neither libreswan v5.4 nor strongSwan 6.1.0.
+SA (section 3.2) was found in neither libreswan v5.4 nor strongSwan 6.1.0, nor in 6.2.0 (its source at `c9ee45a6`, checked 2026-12-08).
 
 ### IETF and IRTF — HPKE (arnika's PQC half)
 
@@ -456,7 +456,7 @@ Licences for everything vendored under `submodules/` are recorded in
 | Project | Role | Licence |
 |---|---|---|
 | [arnika](https://github.com/arnika-project/arnika) | QKD/PQC key management, including the PQC-HPKE key agreement of its PR #51, merged on 2026-11-20 (the pin, `0bb8401`, is `main` after it); the key-writer port this project extends | Apache-2.0 |
-| [strongSwan](https://github.com/strongswan/strongswan) | IKEv2 daemon (pinned 6.1.0) | GPL-2.0 + OpenSSL exception |
+| [strongSwan](https://github.com/strongswan/strongswan) | IKEv2 daemon (pinned 6.2.0) | GPL-2.0 + OpenSSL exception |
 | [govici](https://github.com/strongswan/govici) | Official VICI client (pinned v0.8.2) | MIT |
 | [Rosenpass](https://github.com/rosenpass/rosenpass) | Post-quantum key exchange for WireGuard; keys the `wg1` data tunnel here | MIT / Apache-2.0 |
 | [liboqs](https://github.com/open-quantum-safe/liboqs) | PQC reference implementations | MIT |
