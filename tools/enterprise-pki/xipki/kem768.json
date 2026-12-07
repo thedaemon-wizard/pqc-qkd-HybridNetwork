@@ -1,0 +1,48 @@
+{
+  "metadata": {
+    "category": "A",
+    "details": "ML-KEM end entity, RFC 9935 section 5: keyEncipherment only"
+  },
+  "certLevel": "EndEntity",
+  "maxSize": 8400,
+  "validity": "1y",
+  "notBeforeTime": "current",
+  "keypairGeneration": "MLKEM768",
+  "keyAlgorithms": [
+    "MLKEM768"
+  ],
+  "subject": [
+    {
+      "type": "commonName"
+    }
+  ],
+  "extensions": [
+    {
+      "type": "SubjectKeyIdentifier",
+      "required": true
+    },
+    {
+      "type": "AuthorityKeyIdentifier",
+      "required": true
+    },
+    {
+      "type": "BasicConstraints",
+      "required": true,
+      "critical": true
+    },
+    {
+      "type": "KeyUsage",
+      "required": true,
+      "critical": true,
+      "keyUsage": {
+        "usages": [
+          {
+            "required": [
+              "keyEncipherment"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

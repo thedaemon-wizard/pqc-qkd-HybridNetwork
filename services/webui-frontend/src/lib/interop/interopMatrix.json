@@ -551,6 +551,58 @@
   "notes": []
  },
  {
+  "id": "ca-xipki",
+  "implementation": "XiPKI",
+  "version": "6.7.1, the release tarball xipki-setup-6.7.1.tar.gz (SHA-256 fb85ddb99f055b4d1de5fc285113a82c1313fc48799cea652b6b224f1e682384), its CA engine started in-process on Temurin 25 (released 2026-09-07)",
+  "version_source": "ci.yml job enterprise-pki, step \"Fetch XiPKI 6.7.1 (the release tarball, SHA-256 pinned)\"; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"; fixtures src/lib/pki/fixtures/xipki-6.7.1/ (made 2026-12-06)",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "lab": "/ca",
+  "topic": "ML-DSA and RFC 10073 composite certificate hierarchies, CRLs and ML-KEM end entities",
+  "direction": "we read theirs",
+  "what_is_checked": "XiPKI's CA engine makes seven hierarchies of /ca's shape (ML-DSA alone and six of RFC 10073's composites, 15 of the 18 passed through the CA tiers), each issuing CA's two CRLs, one end entity of each of the 18 key types it accepts and two ML-KEM-768 end entities whose keys the CA makes; /ca's checks pass every path and CRL and the sweep, and Bouncy Castle 1.87 verifies all 62 signatures and refuses two changed ones.",
+  "checklist_rows": [
+   "4.4h.88"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Fetch XiPKI 6.7.1 (the release tarball, SHA-256 pinned)"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "XiPKI 6.7.1's CA engine makes hierarchies of /ca's shape, and /ca's checks read them"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 verifies XiPKI's signatures, and refuses two changed ones"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its shipped tls profile gives an ML-KEM key keyEncipherment and dataEncipherment; RFC 9935 section 5 allows keyEncipherment alone, so that end entity fails only /ca's check \"key usage allowed for an ML-KEM key\".",
+    "upstream": null
+   },
+   {
+    "summary": "It has none of RFC 10073's three RSA PKCS#1 v1.5 composites (.38, .42 and .44, commented out in its source), so they are not checked here.",
+    "upstream": null
+   },
+   {
+    "summary": "It asks the JDK for ML-DSA and ML-KEM key pair generators without naming a provider, and a JDK that ships its own picks those and fails; the run makes the JDK prefer Bouncy Castle's (tools/enterprise-pki/xipki/bc-preferred.security).",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The CA engine is driven through CaManagerImpl, the class XiPKI's ca.war starts, which is not a documented interface; the harness is pinned to 6.7.1.",
+   "Its ML-DSA is Bouncy Castle's LTS line, so on ML-DSA alone it is not independent of Bouncy Castle; its composite assembly, key encodings and certificate profiles are its own."
+  ]
+ },
+ {
   "id": "ca-eggsampler-acme",
   "implementation": "eggsampler/acme",
   "version": "3.9.0 (the Go module github.com/eggsampler/acme/v3 v3.9.0)",
