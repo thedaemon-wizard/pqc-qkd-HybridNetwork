@@ -46,7 +46,7 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
 /** The second key share the client may offer beside a hybrid's (row 4.4g.23). */
 const SECOND_SHARE: Record<SecondShare, string> = {
-  none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key, as rustls's aws-lc-rs client sends it",
+  none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key (as rustls does)",
 };
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
 
@@ -161,9 +161,12 @@ export default function TlsLab() {
               {GROUP_NAMES.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
           </label>
-          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap",
+                          minWidth: 0, maxWidth: "100%" }}>
             Also offer x25519
-            <select aria-label="Also offer x25519" value={second} onChange={(e) => offerSecond(e.target.value as SecondShare)}>
+            {/* Its longest option set its width and pushed /tls sideways at 320 and 375 px: it may now shrink to the panel. */}
+            <select aria-label="Also offer x25519" value={second} onChange={(e) => offerSecond(e.target.value as SecondShare)}
+                    style={{ maxWidth: "100%", minWidth: 0 }}>
               {(Object.keys(SECOND_SHARE) as SecondShare[]).map((k) => (
                 <option key={k} value={k} disabled={k !== "none" && !secondShareApplies(group, k)}>{SECOND_SHARE[k]}</option>
               ))}

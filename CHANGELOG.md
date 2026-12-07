@@ -50,6 +50,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/tls` no longer scrolls sideways at 320 and 375 px: the "Also offer x25519" select, whose longest option set its width, may now shrink to the panel, and that option is shorter.
 - Checklist rows 4.4f.12 and 4.4h.46 counted 40 CBOMs where CI now requires 48 (and 4.4h.46's "the other 35" did not add up); two comments in `ci.yml` named fewer labs and Wycheproof files than the steps after them cover.
 - CI installs GnuTLS 3.8.14 from Fedora 44's updates, which it reached on 2026-12-06, instead of updates-testing, which dropped it the same day and left the step with nothing to install; dnf is asked again up to three times, since a mirror can lag the push (row 4.4g.16).
 - `/ca`'s landmarks counted as expired from their expiry on, so a landmark whose expiry equals its certificates' notAfter (which MTC -09 allows) stopped covering them in their last valid second, and a landmarks document written at that second named no landmark expired before the current time, which mtc-tlog v0.2.0 requires. A landmark is now active through its expiry and expired once its expiry is before now; the relying party's "no landmark it trusts is active" clause follows (checklist rows 4.4h.23 and 4.4h.56).
