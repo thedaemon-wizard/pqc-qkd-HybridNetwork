@@ -3,6 +3,9 @@
  * them from rustls's source; here rustls itself writes a ClientHello with each provider's default groups
  * (tools/rustls-hello, built in the CI job tls-demo) and the page's own ClientHello reader reads it back: the groups in
  * "supported_groups", in order, and the groups and lengths of the key shares in "key_share" must be the profile's.
+ * Row 4.4g.22: where a ClientHello carries both X25519MLKEM768 and x25519, whether its x25519 share is the hybrid's
+ * last 32 bytes (the same X25519 key, which RFC 9954 allows and RFC 9846 section 4.3.8 does not) must be what the
+ * profile's reusesHybridClassicalKey says.
  *
  * Runs only with RUSTLS_HELLO_JSON set to that tool's output: [{"provider": "aws-lc-rs" | "ring", "client_hello": hex}].
  */
@@ -52,6 +55,33 @@ describe.skipIf(!PATH)("groupChoice's rustls clients are what rustls 0.23.48 wri
       const entries = readClientKeyShare(shares!);
       expect(entries.map((e) => named(e.group))).toEqual(want.keyShares);
       for (const e of entries) expect(e.share.length, named(e.group)).toBe(SHARE_BYTES[named(e.group) as NamedGroupName]);
+      const hybrid = entries.find((e) => named(e.group) === "X25519MLKEM768");
+      const x25519 = entries.find((e) => named(e.group) === "x25519");
+      if (hybrid && x25519) {
+        const reused = Buffer.from(hybrid.share.subarray(hybrid.share.length - 32)).equals(Buffer.from(x25519.share));
+        expect(reused, "x25519 share = the hybrid's X25519 part").toBe(want.reusesHybridClassicalKey === true);
+      } else {
+        expect(want.reusesHybridClassicalKey, "a profile without both shares cannot reuse").toBeUndefined();
+      }
     });
   }
+
+  it("tells a reused x25519 share from an independent one: one byte of the aws-lc-rs ClientHello's x25519 share changed reads as not reused", () => {
+    const hello = hellos.find((h) => h.provider === "aws-lc-rs");
+    expect(hello, "no ClientHello for aws-lc-rs").toBeDefined();
+    const bytes = Uint8Array.from(Buffer.from(hello!.client_hello, "hex"));
+    const read = (b: Uint8Array) => readClientKeyShare(extension(readClientHello(b).extensions, EXTENSION.keyShare)!);
+    const reusedIn = (b: Uint8Array) => {
+      const entries = read(b);
+      const hybrid = entries.find((e) => named(e.group) === "X25519MLKEM768")!;
+      const x25519 = entries.find((e) => named(e.group) === "x25519")!;
+      return Buffer.from(hybrid.share.subarray(hybrid.share.length - 32)).equals(Buffer.from(x25519.share));
+    };
+    expect(reusedIn(bytes)).toBe(true);
+    // The x25519 entry is the last key share: its key_exchange ends where the extension's data ends.
+    const x25519 = read(bytes).find((e) => named(e.group) === "x25519")!;
+    const at = Buffer.from(bytes).lastIndexOf(Buffer.from(x25519.share));
+    const changed = Uint8Array.from(bytes, (v, i) => (i === at + 31 ? v ^ 0x01 : v));
+    expect(reusedIn(changed)).toBe(false);
+  });
 });

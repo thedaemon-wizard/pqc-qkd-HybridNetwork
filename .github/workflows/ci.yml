@@ -375,6 +375,8 @@ jobs:
           rc=0
           NO_COLOR=1 TLS_INTEROP_PORT=4433 TLS_KEYLOG="$RUNNER_TEMP/keylog/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/keylog-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/keylog-test.txt"
+          # Row 4.4g.24: a reused x25519 share, and x25519 offered twice (tools/tls/key_share_reuse.sh).
+          sh ../../tools/tls/key_share_reuse.sh OpenSSL-3.5 4433 "$RUNNER_TEMP/keylog/keys.txt" hybrid hybrid || rc=1
           docker rm -f tls-keylog >/dev/null
           # Colours are stripped in case the reporter adds them anyway.
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
@@ -395,14 +397,140 @@ jobs:
           rc=0
           NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/rustls-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +3 passed"
           jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
           if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
             cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
             echo "the swapped control passed: the check cannot tell the two providers apart"
             exit 1
           fi
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +2 failed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +3 failed"
+
+      # rustls 0.23.48 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
+      # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
+      # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
+      # KeyLogFile, where SSLKEYLOGFILE points.
+      - name: rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice
+        working-directory: services/webui-frontend
+        run: |
+          r="$RUNNER_TEMP/rustls-server"
+          mkdir -p "$r"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$r:/w" -w /w pqcqkd/pqc-tls-demo-native:ci \
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout key.pem -out cert.pem -days 1 \
+            -subj /CN=rustls-keylog-test -addext subjectAltName=DNS:localhost
+          SSLKEYLOGFILE="$r/keys.txt" "$RUNNER_TEMP/rustls-hello-target/release/rustls-server" 4440 "$r/cert.pem" "$r/key.pem" > "$r/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$r/server.log" && break; sleep 0.25; done
+          grep -qx "rustls 0.23.48, aws-lc-rs provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
+          sh ../../tools/tls/key_share_reuse.sh rustls-0.23.48 4440 "$r/keys.txt" hybrid alert:illegal_parameter
+          cat "$r/server.log"
+          grep -qx "connection ended: peer misbehaved: OfferedDuplicateKeyShares" "$r/server.log"
+
+      # s2n-tls 1.7.15 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
+      # (aws/aws-lc; Apache-2.0 OR ISC, its BoringSSL and OpenSSL parts under their own terms), both from their own source
+      # at the release commits, CI only: nothing of them is shipped. AWS-LC is not a submodule: its release commit is
+      # fetched by its id alone into a directory of the runner, so no checkout of this repository's submodules carries its
+      # 300 MB. tools/s2n-tls/build.sh builds libcrypto alone and s2n-tls's s2nc, s2nd and policy alone; the binaries need
+      # the runner's C library, so the cache key names the system, and both sources are fetched only when it misses
+      # (rows 4.4g.25 and 4.4g.26).
+      - name: The runner's system, for the s2n-tls cache key
+        id: s2n-os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache s2nc and s2nd (s2n-tls 1.7.15, AWS-LC 5.15.0)
+        id: s2n-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/s2n-tls-1.7.15
+          key: s2n-tls-1.7.15-814e7df1-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
+
+      - name: Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0
+        if: steps.s2n-cache.outputs.cache-hit != 'true'
+        run: |
+          git submodule update --init --depth 1 submodules/s2n-tls
+          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = 814e7df1ecdbeb5b0e392747c68936c801447641
+          src="$RUNNER_TEMP/aws-lc-src"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/aws/aws-lc.git 4378134b6206a0a0fa62f31367d0729ca0780e4c
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = 4378134b6206a0a0fa62f31367d0729ca0780e4c
+          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.15"
+
+      # s2nc sends a ClientHello under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq to
+      # tools/s2n-tls/client_hello_capture.py, which keeps its bytes; the page's ClientHello reader then reads them, and
+      # the groups, the key shares and their lengths, and whether the x25519 share is the hybrid's X25519 part, must be
+      # those of groupChoice.ts's two s2n-tls clients (groupChoiceMatchesS2n.test.ts, row 4.4g.25). The control swaps the
+      # two profiles' names, and both comparisons must then fail.
+      - name: s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/s2n-hello"
+          mkdir -p "$w"
+          for pair in "4441 s2n-tls-cloudfront-2019 CloudFront-TLS-1-2-2019-no-sha1" "4442 s2n-tls-default-pq default_pq"; do
+            set -- $pair
+            python3 ../../tools/s2n-tls/client_hello_capture.py "$1" "$2" "$w/hellos.jsonl" > "$w/capture-$2.log" 2>&1 &
+            capture=$!
+            for i in $(seq 1 40); do grep -q listening "$w/capture-$2.log" && break; sleep 0.25; done
+            "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
+            wait "$capture"
+            cat "$w/capture-$2.log"
+          done
+          rc=0
+          NO_COLOR=1 S2N_HELLO_JSONL="$w/hellos.jsonl" npx vitest run src/lib/tls/groupChoiceMatchesS2n.test.ts > "$w/test.txt" 2>&1 || rc=$?
+          cat "$w/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
+          sed -e 's/"s2n-tls-cloudfront-2019"/"was-cloudfront"/' -e 's/"s2n-tls-default-pq"/"s2n-tls-cloudfront-2019"/' \
+            -e 's/"was-cloudfront"/"s2n-tls-default-pq"/' "$w/hellos.jsonl" > "$w/swapped.jsonl"
+          if NO_COLOR=1 S2N_HELLO_JSONL="$w/swapped.jsonl" npx vitest run src/lib/tls/groupChoiceMatchesS2n.test.ts > "$w/swapped.txt" 2>&1; then
+            cat "$w/swapped.txt"; echo "the swapped control passed: the check cannot tell the two policies apart"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/swapped.txt" | grep -qE "Tests +2 failed"
+
+      # s2nd under default_pq, with an ML-DSA-65 certificate made here (OpenSSL 3.5, the demo image), in its HTTPS mode
+      # (-w: once the handshake is done it answers with a page naming the group and cipher), one process per connection
+      # (--parallelize) and its key log (--key-log). The page's TLS code reaches the handshake secrets it logs over each
+      # hybrid (opensslKeylog.test.ts) and completes a handshake with it, verifying its ML-DSA-65 CertificateVerify and
+      # Finished (serverFlight.test.ts with TLS_ECHO=s2nd, row 4.4g.26); then what it does with a reused x25519 share and
+      # with x25519 offered twice (row 4.4g.24); and told a certificate s2nd was not given, the handshake check fails at
+      # the certificate and nowhere else.
+      - name: The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/s2nd-tls"
+          mkdir -p "$w"
+          printf '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = s2nd-keylog-test\n' > "$w/req.cnf"
+          for name in "" other-; do
+            docker run --rm --user "$(id -u):$(id -g)" -v "$w:/w" -w /w pqcqkd/pqc-tls-demo-native:ci openssl genpkey -algorithm ML-DSA-65 -out "${name}key.pem"
+            docker run --rm --user "$(id -u):$(id -g)" -v "$w:/w" -w /w pqcqkd/pqc-tls-demo-native:ci \
+              openssl req -config req.cnf -new -x509 -key "${name}key.pem" -out "${name}cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
+          done
+          "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
+            --key-log="$w/keys.txt" 127.0.0.1 4443 > "$w/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q "^Listening on 127.0.0.1:4443$" "$w/server.log" && break; sleep 0.25; done
+          grep -qx "libcrypto: AWS-LC 5.15.0" "$w/server.log"
+          NO_COLOR=1 TLS_PEER=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$w/keylog-test.txt" 2>&1 || { cat "$w/keylog-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/keylog-test.txt" | grep -qE "Tests +3 passed"
+          NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
+          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.15 4443 "$w/keys.txt" hybrid hybrid
+          if NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
+            cat "$w/flight-other.txt"; echo "the check passed with a certificate s2nd was not given"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-other.txt" > "$w/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$w/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "told another certificate, the three runs failed at the certificate (line $line), and nowhere else"
+          cat "$w/server.log"
+
+      - name: What each server here did with a reused x25519 share and with x25519 offered twice (row 4.4g.24)
+        if: ${{ !cancelled() }}
+        run: python3 tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: The image's OpenSSL verifies the chains /pki makes
         working-directory: services/webui-frontend
@@ -1424,6 +1552,8 @@ jobs:
           rc=0
           NO_COLOR=1 TLS_PEER=Go TLS_INTEROP_PORT=4434 TLS_KEYLOG="$RUNNER_TEMP/go-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/go-keylog-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/go-keylog-test.txt"
+          # Row 4.4g.24: a reused x25519 share, and x25519 offered twice (tools/tls/key_share_reuse.sh).
+          sh ../../tools/tls/key_share_reuse.sh Go-1.27 4434 "$RUNNER_TEMP/go-keys.txt" hybrid hybrid || rc=1
           kill "$server" || true
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
 
@@ -1482,6 +1612,18 @@ jobs:
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"
 
+      # Row 4.4g.24: Botan 3.14.1 with a reused x25519 share, and with x25519 offered twice, which it refuses ("Received
+      # multiple key share entries for the same group"). Its own server process, as the ECDSA one above.
+      - name: Botan 3.14.1 takes a reused x25519 share and refuses x25519 offered twice
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/botan-keylog-server" 4436 "$RUNNER_TEMP/botan-keys-reuse.txt" > "$RUNNER_TEMP/botan-server-reuse.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/botan-server-reuse.log" && break; sleep 0.25; done
+          sh ../../tools/tls/key_share_reuse.sh Botan-3.14.1 4436 "$RUNNER_TEMP/botan-keys-reuse.txt" hybrid alert:illegal_parameter
+          cat "$RUNNER_TEMP/botan-server-reuse.log"
+
       # Botan's master at db695112 (2026-12-04), the merge of randombit/botan#4723, which adds ML-DSA to its TLS 1.3
       # (draft-ietf-tls-mldsa's mldsa44, mldsa65 and mldsa87) ahead of its 3.15.0 release. A pre-release check (row
       # 4.4g.17), to be moved to the 3.15.0 tag once it is released: the one commit is fetched by its id into a directory
@@ -1536,6 +1678,8 @@ jobs:
           sed -E 's/\x1b\[[0-9;]*m//g' "$m/flight-test.txt" | grep -qE "Tests +3 passed"
           cat "$m/server.log"
           if grep -q "connection ended" "$m/server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
+          # Row 4.4g.24, after the check above: the duplicate is refused, which ends that connection with an error.
+          sh ../../tools/tls/key_share_reuse.sh Botan-master-db695112 4439 "$m/keys.txt" hybrid alert:illegal_parameter
 
       # Told a certificate Botan was not given, the handshake check fails all three runs at the comparison of the
       # certificate, and at nothing else.
@@ -1592,6 +1736,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=Erlang TLS_LOGGED_BEFORE_CLIENT_FINISHED="$handshake" TLS_LOGGED_AT_END="$handshake CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0" TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" TLS_SERVER_CERT="$e/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$e/flight-test.txt" 2>&1 || { cat "$e/flight-test.txt"; exit 1; }
           cat "$e/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$e/flight-test.txt" | grep -qE "Tests +3 passed"
+          # Row 4.4g.24: a reused x25519 share, and x25519 offered twice, which Erlang refuses.
+          sh ../../tools/tls/key_share_reuse.sh Erlang-OTP-29 4437 "$e/keys.txt" hybrid alert:illegal_parameter
 
       # Told a certificate Erlang was not given, the handshake check fails all three runs at the comparison of the
       # certificate, and at nothing else: the checks that pass above are not passing anything.
@@ -1664,6 +1810,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=GnuTLS TLS_ECHO_PREFIX="" TLS_LOGGED_BEFORE_CLIENT_FINISHED="$all" TLS_LOGGED_AT_END="$all" TLS_INTEROP_PORT=4438 TLS_KEYLOG="$g/keys.txt" TLS_SERVER_CERT="$g/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$g/flight-test.txt" 2>&1 || { cat "$g/flight-test.txt"; exit 1; }
           cat "$g/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$g/flight-test.txt" | grep -qE "Tests +3 passed"
+          # Row 4.4g.24: a reused x25519 share, and x25519 offered twice (tools/tls/key_share_reuse.sh).
+          sh ../../tools/tls/key_share_reuse.sh GnuTLS-3.8.14 4438 "$g/keys.txt" hybrid hybrid
 
       # Told a certificate GnuTLS was not given, the handshake check fails all three runs at the comparison of the
       # certificate, and at nothing else.
@@ -1910,6 +2058,10 @@ jobs:
           NO_COLOR=1 PANVA_JOSE=1 npx vitest run src/lib/pki/joseFromPanva.test.ts > "$RUNNER_TEMP/jose.txt" 2>&1 || { cat "$RUNNER_TEMP/jose.txt"; exit 1; }
           cat "$RUNNER_TEMP/jose.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +20 passed"
+
+      - name: What each server here did with a reused x25519 share and with x25519 offered twice (row 4.4g.24)
+        if: ${{ !cancelled() }}
+        run: python3 tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
   # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
@@ -2305,6 +2457,9 @@ jobs:
           if NO_COLOR=1 TLS_PEER=NSS TLS_ECHO=selfserv TLS_SERVER_SET=ML-DSA-44 TLS_INTEROP_PORT=4439 TLS_KEYLOG="$n/keys.txt" TLS_SERVER_CERT="$n/other.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$n/flight-other.txt" 2>&1; then
             cat "$n/flight-other.txt"; echo "the check passed with a certificate selfserv was not given"; exit 1
           fi
+          # Row 4.4g.24, after the step above has counted selfserv's groups: a reused x25519 share, and x25519 offered twice.
+          sh ../../tools/tls/key_share_reuse.sh NSS-3.134 4439 "$n/keys.txt" hybrid hybrid
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           kill "$(cat "$n/selfserv.pid")"
           sed -E 's/\x1b\[[0-9;]*m//g' "$n/flight-other.txt" > "$n/flight-other-plain.txt"
           cat "$n/flight-other-plain.txt"

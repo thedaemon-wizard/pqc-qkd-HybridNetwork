@@ -13,7 +13,8 @@
  *
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
  * 0.23.48 writes a ClientHello with each provider's defaults and the page's own reader reads it back (checklist row
- * 4.4g.20, groupChoiceMatchesRustls.test.ts). Nothing here is measured from a browser.
+ * 4.4g.20, groupChoiceMatchesRustls.test.ts), and s2n-tls 1.7.15's s2nc sends one under each of two policies (row
+ * 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 
@@ -24,6 +25,7 @@
 export const NAMED_GROUPS = {
   secp256r1: 0x0017,
   secp384r1: 0x0018,
+  secp521r1: 0x0019,
   x25519: 0x001d,
   SecP256r1MLKEM768: 0x11eb,
   X25519MLKEM768: 0x11ec,
@@ -47,6 +49,13 @@ export interface ClientProfile extends ClientOffer {
   id: string;
   label: string;
   source: string;
+  /**
+   * The client's standalone classical share is the classical part of its hybrid share, the same key. RFC 9954 (the
+   * hybrid design) allows a component's share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says
+   * each key share's key_exchange MUST be generated independently and that a server MAY check for violations and
+   * abort. In CI, rustls's own ClientHello shows it (checklist row 4.4g.22).
+   */
+  reusesHybridClassicalKey?: true;
 }
 
 /**
@@ -64,6 +73,7 @@ export const CLIENTS: readonly ClientProfile[] = [
     supportedGroups: ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
     keyShares: ["X25519MLKEM768", "x25519"],
     source: "rustls v/0.23.48: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/hs.rs",
+    reusesHybridClassicalKey: true,
   },
   {
     id: "rustls-ring",
@@ -71,6 +81,27 @@ export const CLIENTS: readonly ClientProfile[] = [
     supportedGroups: ["secp384r1", "x25519", "secp256r1"],
     keyShares: ["secp384r1"],
     source: "rustls v/0.23.48: rustls/src/crypto/ring/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/tls13.rs",
+  },
+  /*
+   * s2n-tls 1.7.15 (2026-12-04): a client sends one share for its most preferred hybrid and one for its most preferred
+   * elliptic curve (`tls/extensions/s2n_client_key_share.c` at v1.7.15). Since 1.7.14, when that curve is the hybrid's
+   * classical curve it reuses the hybrid's key for it, which here happens only where x25519 is the policy's first curve
+   * (26 of the 68 policies that offer X25519MLKEM768; in CI the ClientHellos of the two policies below, row 4.4g.25).
+   */
+  {
+    id: "s2n-tls-cloudfront-2019",
+    label: "s2n-tls 1.7.15, policy CloudFront-TLS-1-2-2019-no-sha1",
+    supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "x25519", "secp256r1", "secp384r1"],
+    keyShares: ["X25519MLKEM768", "x25519"],
+    source: "s2n-tls v1.7.15: tls/s2n_security_policies.c (CloudFront-TLS-1-2-2019-no-sha1) and tls/extensions/s2n_client_key_share.c",
+    reusesHybridClassicalKey: true,
+  },
+  {
+    id: "s2n-tls-default-pq",
+    label: "s2n-tls 1.7.15, policy default_pq",
+    supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp256r1", "x25519", "secp384r1", "secp521r1"],
+    keyShares: ["X25519MLKEM768", "secp256r1"],
+    source: "s2n-tls v1.7.15: tls/s2n_security_policies.c (default_pq) and tls/extensions/s2n_client_key_share.c",
   },
 ];
 
