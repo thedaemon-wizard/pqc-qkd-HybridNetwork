@@ -18,7 +18,7 @@ are kept short; the longer history of a pin is under
 | `openQKDsecurity` | MIT | Lütkenhaus group / U. Waterloo | 8 (offline) | pinned to `f952c355`, the tag **v2.2.0** (2026-06-17). Vendored for the roadmap; nothing shipped is produced from it. |
 | `strawberryfields` | Apache-2.0 | Xanadu | 8 | pinned to `162125d8`, the final `master` commit, 8 commits past the last tag `v0.23.0-post1`. **Archived on GitHub** (read-only; last push 2026-01-16) and the Xanadu cloud is decommissioned. Local simulation still runs and backs the `cvqkd` backend. |
 | `tno-qkd-key-rate` | Apache-2.0 | TNO (Netherlands Org. for Applied Scientific Research) | 8 | pinned to `7266c35e`, the tag **v2.0.5** (2026-11-18); `tno` backend and key-rate cross-check, and the values `/physics`'s TNO copy was made from ([below](#values-computed-with-a-dependency)). v2.0.5 fixes two errors in `BB84FiniteKeyRateEstimate` that overestimated finite BB84 rates; nothing here calls that class (`tno_backend.py` uses `BB84AsymptoticKeyRateEstimate`, then `BB84FullyAsymptoticKeyRateEstimate`), and on the shipped configuration the backend's rates and optimal intensities at 13 distances from 0 to 300 km are identical under v2.0.4 and v2.0.5 (compared 2026-11-25 in the `bb84-kme` image). |
-| `strongswan` | **GPL-2.0-or-later** (+ OpenSSL/LGPL linking exception; des/md4/md5 plugins differ) | strongSwan project | 9 | pinned to `b43f6bfe`, the annotated tag **6.1.0** (tagged 2026-09-06, released 2026-09-07), moved up from 6.0.7 for [`50177b40`](https://github.com/strongswan/strongswan/commit/50177b4004d1fec4299cd7bed4a3c7fb0f4208d7), which enforces `ppk_required` on the initiator (see [`vici-ppk.md`](vici-ppk.md)). 6.1.0 is also this lane's **security floor**: it fixes CVE-2026-78133 (6.0.0 and later, reachable here because the lane accepts multiple key exchanges) and CVE-2026-78127 (4.1.2 and later). Built into the `alice-ipsec` / `bob-ipsec` image only. See [strongswan](#strongswan). |
+| `strongswan` | **GPL-2.0-or-later** (+ OpenSSL/LGPL linking exception; des/md4/md5 plugins differ) | strongSwan project | 9 | pinned to `c9ee45a6`, the annotated tag **6.2.0** (released 2026-12-07), moved up from 6.1.0 (whose `50177b40` still enforces `ppk_required` on the initiator, see [`vici-ppk.md`](vici-ppk.md)). 6.2.0 is now this lane's **security floor**: its release notes list CVE-2026-132811 to CVE-2026-132821, and it keeps 6.1.0's CVE-2026-78133 and CVE-2026-78127 fixes. It also adds ML-DSA for X.509 and IKEv2 and RFC 10073 composites (`compsigs`); this lane's own proposals are unchanged. Built into the `alice-ipsec` / `bob-ipsec` image only. See [strongswan](#strongswan). |
 | `qkd-pqc-paper-supplementary` | **NONE — no licence file of any kind** | aparcar / Spooren et al. | 9 | pinned to `712e4b36`. Reference only: not redistributed, not built into any image, and not to be vendored into a derived work without the authors' permission. |
 | `wgephemeralpeer` | GPL-3.0 | Mullvad VPN | 11 | pinned to `0080bf8d` (2026-05-08), 45 commits past the latest release v1.0.6 (2025-02-03), which is an ancestor of the pin rather than a newer release. Vendored as a benchmark reference; not built or integrated. |
 | `qkd_kme_server` | MIT (`LICENSE`: "MIT License, Copyright (c) 2025 Thomas Prévost") | Thomas Prévost (`thomasarmel`) | 14 | pinned to `4d53a3dc` (2026-04-01), upstream HEAD, 80 commits past its only tag, the pre-release `v0.0.1-alpha`. No upstream commits since, so current rather than actively developed. Rust ETSI GS QKD 014 v1.1.1 KME, **vendored for reference and not built**: no Dockerfile, compose file or Makefile target compiles or runs it (checked 2026-09-25). |
@@ -324,7 +324,15 @@ is static.
 
 ### strongswan
 
-**6.1.0 is a security floor for this lane, not only a behaviour fix.** Its
+**6.2.0 (2026-12-07) is the pin, moved up from 6.1.0 on 2026-12-08.** Its
+release notes list eleven CVEs (CVE-2026-132811 to CVE-2026-132821), and they
+also fix the two that made 6.1.0 the floor below: CVE-2026-78133 and
+CVE-2026-78127. The lane came up on it unchanged -- the same
+`AES_GCM_16-256/PRF_HMAC_SHA2_384/ECP_256/KE1_ML_KEM_768/PPK` on both ends,
+and the PA-120 pair 3 of 3 -- checked locally on 2026-12-08. The earlier
+paragraph below, written for the 6.1.0 bump, is kept as history.
+
+**6.1.0 was a security floor for this lane, not only a behaviour fix.** Its
 release notes list eleven CVEs. Read against this lane's configuration:
 CVE-2026-78133 (a use-after-free in rekey collisions that involve multiple key
 exchanges, potentially remote code execution by an authenticated peer; every
@@ -338,8 +346,8 @@ release since 4.1.2, except builds compiled with `DEBUG_LEVEL=0`, which
 usable Child SA from `CREATE_CHILD_SA` before authentication completes) is
 fixed in 6.1.0 but does not apply: its advisory exempts servers that do not
 accept EAP, and this lane authenticates with `auth = psk`. Do not move the pin
-below 6.1.0. Checked against strongSwan's advisories and its release notes on
-2026-09-26.
+below 6.2.0. Checked against strongSwan's advisories and its release notes on
+2026-09-26, and again on 2026-12-08 for 6.2.0.
 
 **`blowfish` was dropped from the licence cell with the 6.1.0 bump**: 6.1.0
 removes that plugin -- `src/libstrongswan/plugins/blowfish` is gone and
@@ -481,7 +489,7 @@ moved to its latest tag that day.
 **Seven pins are exactly on the latest semver tag:** `SimQN` v0.2.3,
 `liboqs` 0.16.0, `openQKDsecurity` v2.2.0, `rosenpass` v0.2.3,
 `tno-qkd-key-rate` v2.0.5 (since 2026-11-25), since 2026-11-10 `oqs-provider` 0.12.0, and since its
-addition on 2026-11-29 `cyclonedx-specification` 1.7.2. `strongswan` is on the annotated `6.1.0`.
+addition on 2026-11-29 `cyclonedx-specification` 1.7.2. `strongswan` is on the annotated `6.2.0` (moved up from `6.1.0` on 2026-12-08).
 `bc-java`, added on 2026-11-29, is on `r1rv87`, the tag of release 1.87 and the latest; Bouncy Castle
 names its release tags `r1rvNN`, which the filter of trap 1 below does not count as semver.
 `pkilint`, added on 2026-12-01, is on `v0.13.5`, its latest release (2026-11-30).

@@ -41,7 +41,11 @@ RUN set -eu; \
     fi; \
     echo "OpenSSL $v provides ML-KEM"
 
-# Pinned to 6.1.0 (2026-09-07). Two fixes matter to this node specifically.
+# Pinned to 6.2.0 (2026-12-07). Two fixes from 6.1.0 still matter here, and
+# 6.2.0 adds the vulnerabilities its release notes list (CVE-2026-132811 to
+# CVE-2026-132821), several of them in code this lane loads, plus ML-DSA in
+# X.509 and IKEv2 and RFC 10073 composites (`compsigs`); the lane itself does
+# not use ML-DSA, so its own proposals are unchanged.
 #
 # CVE-2026-47895 (fixed in 6.0.7) is a double-free in identity cloning,
 # reachable through exactly the load-shared `owners` path this node uses on
