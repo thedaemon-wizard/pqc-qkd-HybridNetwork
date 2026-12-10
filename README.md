@@ -47,6 +47,7 @@ Reference papers:
 | [`docs/breaking-our-own-lab.md`](docs/breaking-our-own-lab.md) | What breaking the lab's own PKI, OpenPGP and DNSSEC output, and running public test suites through it, found: each number from a row of the checklist |
 | [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md), [`NOTICE`](NOTICE) | Submodules and packages: licences, pins, and what a redistributor must know |
 | [`VERIFICATION_CHECKLIST.md`](VERIFICATION_CHECKLIST.md) | What must be checked before a release, and how |
+| [`docs/faq.md`](docs/faq.md) | Short answers to the questions people ask, each pointing to the document that has the full answer |
 
 ---
 
