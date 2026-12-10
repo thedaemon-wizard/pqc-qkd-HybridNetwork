@@ -950,15 +950,15 @@ jobs:
           cat "$RUNNER_TEMP/pgp-from-bc.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
-      # rPGP 0.21.1 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
-      # the v0.21.1 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
+      # rPGP 0.22.0 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
+      # the v0.22.0 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
       # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
       # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
       # detached text signature for the lab to read.
-      - name: Check out rPGP at v0.21.1 and build its checker
+      - name: Check out rPGP at v0.22.0 and build its checker
         run: |
           git submodule update --init --depth 1 submodules/rpgp
-          test "$(git -C submodules/rpgp rev-parse HEAD)" = 56a40045e1d7516e5ec02244ea2884c92bece45f
+          test "$(git -C submodules/rpgp rev-parse HEAD)" = a6450a78bfb61f144a9b26d559aff5f5fc8da827
           cargo --version
           cargo build --locked --release --manifest-path tools/rpgp/Cargo.toml --target-dir "$RUNNER_TEMP/rpgp-target"
 

@@ -2223,8 +2223,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.21.1 (commit 56a40045e1d7516e5ec02244ea2884c92bece45f, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.21.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
-  "version_source": "submodules/rpgp gitlink 56a40045; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.21.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.22.0 (commit a6450a78bfb61f144a9b26d559aff5f5fc8da827, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.0 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
+  "version_source": "submodules/rpgp gitlink a6450a78; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -2242,7 +2242,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.21.1 and build its checker"
+    "step": "Check out rPGP at v0.22.0 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -2259,7 +2259,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "rPGP pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-06."
+   "rPGP 0.22.0 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-10."
   ]
  },
  {
