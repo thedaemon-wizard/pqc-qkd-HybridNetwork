@@ -4,14 +4,18 @@ fastapi==0.141.1
 starlette==1.7.0
 uvicorn[standard]==0.32.1
 pydantic==2.10.4
-# Pinned EXACTLY, and coupled to submodules/liboqs (tag 0.16.0), which the
-# Dockerfile builds and installs to /opt/liboqs.
+# Pinned EXACTLY, and coupled to submodules/liboqs (tag 0.17.0 since
+# 2026-12-10), which the Dockerfile builds and installs to /opt/liboqs.
 #
 # liboqs-python never refuses a liboqs it finds; it only warns when major.minor
 # differ, so any other mismatch shows up as a missing ctypes symbol or a crash
 # rather than a clear error -- and a range would let the two drift apart
 # silently. Bump this and the
 # submodule together.
+#
+# Not moved with liboqs 0.17.0: no liboqs-python release is built for it yet,
+# so this stays on the 0.16.0 line. The Dockerfile's VERSION COUPLING note says
+# how the pair was checked. Move it when there is one.
 #
 # The previous `>=0.14.0,<0.16` was a speculative cap from the initial commit.
 # It became unsatisfiable when PyPI stopped publishing anything below 0.16.0,

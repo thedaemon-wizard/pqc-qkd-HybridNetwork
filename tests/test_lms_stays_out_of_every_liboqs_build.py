@@ -1,7 +1,7 @@
 """No liboqs built here compiles LMS, and every build proves it.
 
-The liboqs pin, 0.16.0, is inside two LMS advisories that only 0.17.0 fixes,
-and 0.17.0 was not released on 2026-11-25:
+The liboqs pin was 0.16.0 until 2026-12-10, inside two LMS advisories that
+0.17.0, the pin since, fixes:
 
   * GHSA-wh5q-mpc8-67wf -- heap out-of-bounds read in LMS/HSS signature
     verification (liboqs 0.11.0 to 0.16.0);
@@ -9,9 +9,11 @@ and 0.17.0 was not released on 2026-11-25:
     callback fails, so an LM-OTS one-time key can be used twice, and
     verification accepts a signature of another parameter set (up to 0.16.0).
 
-Nothing here is exposed because nothing here compiles LMS. That rests on a
-default: liboqs leaves the stateful-signature families and their key generation
-OFF unless a build turns them on. So this checks, for every build that compiles
+Nothing here was exposed, because nothing here compiles LMS, and the check stays
+with the fixes pinned: it is what keeps the next LMS advisory from reaching a
+build here. Not compiling LMS rests on a default: liboqs leaves the
+stateful-signature families and their key generation OFF unless a build turns
+them on. So this checks, for every build that compiles
 liboqs from `submodules/liboqs` (each Dockerfile that copies it, and the
 Makefile's `build-liboqs` target), that it
 

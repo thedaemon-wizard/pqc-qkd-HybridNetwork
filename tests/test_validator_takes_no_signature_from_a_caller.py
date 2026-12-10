@@ -1,18 +1,19 @@
 """No signature a caller sends reaches the pinned liboqs's verification code.
 
-Two advisories against the liboqs pin, 0.16.0, are about verification reading a
-signature shorter than its algorithm's past its end, and both families are
-compiled here (`OQS_ENABLE_SIG_SLH_DSA` and `OQS_ENABLE_SIG_CROSS` default to ON):
+Two advisories against the liboqs pin before 2026-12-10, 0.16.0, are about
+verification reading a signature shorter than its algorithm's past its end, and
+both families are compiled here (`OQS_ENABLE_SIG_SLH_DSA` and
+`OQS_ENABLE_SIG_CROSS` default to ON):
 
   * GHSA-4v62-6gqr-8xw7 -- SLH-DSA verification reads the randomizer before it
     checks the signature's length;
   * GHSA-454p-339c-wp9p -- CROSS verification does not check the length at all.
 
-Both are fixed only in 0.17.0. `docs/THIRD_PARTY_NOTICES.md` reads them as not
-reached: `pqc-validator` verifies only a signature it has just made with the set
-that made it, CROSS is not on its signature allow-list, and no endpoint takes a
-signature from the caller. That is a reading of the code, so this checks the
-code it rests on, without liboqs:
+Both are fixed in 0.17.0, the pin since 2026-12-10. Before that,
+`docs/THIRD_PARTY_NOTICES.md` read them as not reached: `pqc-validator` verifies
+only a signature it has just made with the set that made it, CROSS is not on its
+signature allow-list, and no endpoint takes a signature from the caller. That is
+a reading of the code, so this checks the code it rests on, without liboqs:
 
   1. the validator serves exactly the six routes the reading went through;
   2. no request model has a field a signature could arrive in -- the fields are
@@ -21,8 +22,9 @@ code it rests on, without liboqs:
   3. the signature allow-list names no CROSS set, so CROSS is compiled and
      never run.
 
-A new route or a new field fails this until the notes are read again; a bump to
-0.17.0 closes both advisories.
+A new route or a new field fails this until the notes are read again. The fixed
+release being pinned does not retire it: the next advisory of this shape would
+rest on the same reading.
 """
 from __future__ import annotations
 

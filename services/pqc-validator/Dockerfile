@@ -45,9 +45,17 @@
 # 2026-09-25), so any other mismatch surfaces as a missing ctypes symbol or a
 # crash, not a clear error. So the two are pinned together on purpose:
 #
-#     submodules/liboqs            -> tag 0.16.0
+#     submodules/liboqs            -> tag 0.17.0 (2026-12-09)
 #     liboqs-python (requirements) -> ==0.16.0.1 (maintenance release of
 #                                     0.16.0, "still built for liboqs 0.16.0")
+#
+# They are one minor version apart, which the pairing exists to avoid: no
+# liboqs-python release was built for liboqs 0.17.0 when the submodule moved
+# to it (2026-12-10). The pair was read and run instead: the OQS_KEM and
+# OQS_SIG structs are laid out as in 0.16.0, every liboqs function the bindings
+# call is exported, and the smoke test below and CI's in-image tests pass.
+# `import oqs` warns that 0.17.0 differs. Move liboqs-python to a release built
+# for 0.17.0 when there is one.
 #
 # Bump them together, and re-run the smoke test at the end of this file.
 # =====================================================================
@@ -70,14 +78,14 @@ RUN cmake -S /src/liboqs -B /build -GNinja \
     cmake --build /build --parallel && \
     cmake --install /build
 
-# The pinned liboqs 0.16.0 is inside the affected range of two LMS advisories,
-# both fixed only in 0.17.0, not yet released on 2026-11-25:
-# GHSA-wh5q-mpc8-67wf (heap out-of-bounds read in LMS/HSS signature
-# verification) and GHSA-xv6c-h66p-6mfq (LMS signing goes ahead when the
-# application's lock callback fails, so an LM-OTS one-time key can be used
-# twice, and verification accepts a signature of another parameter set). This
-# image is not exposed because LMS is not compiled: OQS_ENABLE_SIG_STFL_LMS
-# defaults OFF and the cmake line above does not turn it on. That is a property of a default, so it is checked rather than assumed:
+# The pinned liboqs 0.17.0 fixes two LMS advisories that 0.16.0, the pin
+# before it, was inside: GHSA-wh5q-mpc8-67wf (heap out-of-bounds read in
+# LMS/HSS signature verification) and GHSA-xv6c-h66p-6mfq (LMS signing goes
+# ahead when the application's lock callback fails, so an LM-OTS one-time key
+# can be used twice, and verification accepts a signature of another parameter
+# set). This image was not exposed even then, because LMS is not compiled:
+# OQS_ENABLE_SIG_STFL_LMS defaults OFF and the cmake line above does not turn
+# it on. That is a property of a default, so it is checked rather than assumed:
 # the build fails if the installed configuration header enables LMS.
 RUN test -f /opt/liboqs/include/oqs/oqsconfig.h \
  && ! grep -q '^#define OQS_ENABLE_SIG_STFL_LMS' /opt/liboqs/include/oqs/oqsconfig.h
