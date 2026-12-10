@@ -8,7 +8,7 @@
  * - The signature algorithm is the composite's OID, parameters absent (section 2 and section 3.4).
  * - With signed attributes the signature is over the DER of the SignedAttrs as an explicit SET OF (RFC 5652
  *   section 5.4), which MUST include content-type and message-digest (section 3.3) and SHOULD include
- *   CMSAlgorithmProtection against algorithm substitution (section 3.4, RFC 6211): the page includes it, and a
+ *   CMSAlgorithmProtection against algorithm substitution (section 5, RFC 6211): the page includes it, and a
  *   verifier that finds it fails the signature unless it names the SignerInfo's two algorithms (RFC 6211
  *   section 3.1). Without signed attributes the signature is over the eContent's octets. Composite-ML-DSA.Sign does its own pre-hash of that input (RFC 10073 section 3.2), and the
  *   context string is empty (section 3.3).
@@ -62,7 +62,7 @@ export interface SignedDataOptions {
   omitMessageDigest?: boolean;
   /** Name the signer by its certificate's subjectKeyIdentifier instead of issuerAndSerialNumber (RFC 5652 section 5.3). */
   sid?: "issuerAndSerialNumber" | "subjectKeyIdentifier";
-  /** Leave the CMSAlgorithmProtection attribute out (RFC 10082 section 3.4 says it SHOULD be there). */
+  /** Leave the CMSAlgorithmProtection attribute out (RFC 10082 section 5 says it SHOULD be there). */
   omitAlgorithmProtection?: boolean;
   /** Name another signature algorithm in CMSAlgorithmProtection than the SignerInfo's: the substitution it exists to catch. */
   protectionSignatureAlgorithm?: string;
@@ -257,7 +257,7 @@ export function verifyCompositeSignedData(der: Uint8Array, cert: Certificate): S
         : mdOk ? `${used.name} of the eContent's octets, recomputed` : `not the ${used.name} of the eContent's octets`));
     const aps = attrs.filter((a) => a.type === CMS_ATTR_OID.cmsAlgorithmProtection);
     if (!aps.length) {
-      notes.push("no CMSAlgorithmProtection attribute: RFC 10082 section 3.4 says it SHOULD be included, against algorithm substitution (RFC 6211)");
+      notes.push("no CMSAlgorithmProtection attribute: RFC 10082 section 5 says it SHOULD be included, against algorithm substitution (RFC 6211)");
     } else {
       // RFC 6211 section 2: one instance, one value; section 3.1: its digestAlgorithm and signatureAlgorithm the SignerInfo's,
       // or the signature fails. These algorithms have no parameters and no defaults, so the encodings are compared.

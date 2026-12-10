@@ -58,6 +58,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/pki`'s CMS section cited RFC 10082 section 3.4 for CMSAlgorithmProtection, in the note it shows when the attribute is missing, its comments, its test and checklist row 4.4f.21. The published RFC says it SHOULD be included in section 5, Security Considerations; section 3.4 is about the SignerInfo's fields. The citations now say section 5.
 - `/interop`: the s2n-tls row's known difference was a bare string where every other row holds a summary and its upstream report, so the page showed an empty bullet for it. It is now an object like the others, and `interopMatrix.test.ts` holds every known difference to that form.
 - `/tls` no longer scrolls sideways at 320 and 375 px: the "Also offer x25519" select, whose longest option set its width, may now shrink to the panel, and that option is shorter.
 - Checklist rows 4.4f.12 and 4.4h.46 counted 40 CBOMs where CI now requires 48 (and 4.4h.46's "the other 35" did not add up); two comments in `ci.yml` named fewer labs and Wycheproof files than the steps after them cover.
