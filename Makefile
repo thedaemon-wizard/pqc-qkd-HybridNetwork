@@ -250,7 +250,7 @@ build-liboqs: ## Build & install liboqs into /opt/oqs (requires sudo)
 		-DOQS_USE_OPENSSL=ON
 	cmake --build submodules/liboqs/build --parallel
 	sudo cmake --install submodules/liboqs/build
-	@# LMS stays off: GHSA-wh5q-mpc8-67wf and GHSA-xv6c-h66p-6mfq are fixed only in liboqs 0.17.0.
+	@# LMS stays off: the pinned liboqs 0.17.0 fixes GHSA-wh5q-mpc8-67wf and GHSA-xv6c-h66p-6mfq, not the next LMS advisory.
 	@test -f /opt/oqs/include/oqs/oqsconfig.h || { echo "no oqsconfig.h under /opt/oqs" >&2; exit 1; }
 	@! grep -q '^#define OQS_ENABLE_SIG_STFL_LMS' /opt/oqs/include/oqs/oqsconfig.h || \
 		{ echo "liboqs was built with LMS: see GHSA-wh5q-mpc8-67wf and GHSA-xv6c-h66p-6mfq" >&2; exit 1; }

@@ -6,24 +6,28 @@
 # without rebuilding OpenSSL. On OpenSSL 3.5 the default provider already
 # offers MLKEM768, X25519MLKEM768 and SecP256r1MLKEM768; the provider adds the
 # rest of the list below, such as p384_mlkem768, FrodoKEM and HQC (measured with
-# `openssl list -tls-groups` with and without it: 19 groups without, 75 with at
-# 0.12.0, of which 8 are HQC). It exposes no Classic McEliece group, although the
-# architecture notes once listed one for this lane.
+# `openssl list -tls-groups` with and without it on OpenSSL 3.5.10, 2026-12-10:
+# 19 groups without, 75 with the pinned provider, of which 8 are HQC). It
+# exposes no Classic McEliece group, although the architecture notes once
+# listed one for this lane.
 #
 # The server certificate is RSA-2048, so no post-quantum signature takes part
 # in the handshake; only key exchange is post-quantum here.
 #
 # Standards reference: RFC 7696 (Cryptographic Algorithm Agility).
 #
-# The oqs-provider pin is the 0.12.0 release (7e9d095, 2026-10-08), 37 commits
-# past the previous pin 5fd81fb. It carries the four fixes that pin lacked: a
-# heap overflow in RSA-hybrid public-key reconstruction (#810,
-# GHSA-2g5g-3c4v-v8pw), a double free in oqsx_key_new (#816), a use-after-free
-# in hybrid KEM decapsulation (#829, GHSA-g63q-c378-wphj), and missing length
-# checks on hybrid KEM public keys (#814). It names HQC as liboqs 0.16.0 does
-# (hqc1, hqc3, hqc5), the liboqs pinned here. This demo lane is still for a
-# local handshake with a self-signed certificate, not for peers you do not
-# control.
+# The oqs-provider pin is a main commit, 976b509 (2026-12-08), not a release:
+# its latest release, 0.12.0 (7e9d095), does not compile against liboqs 0.17.0,
+# the liboqs pinned here, which renamed SNOVA's parameter sets and replaced
+# MQOM v2 with v3. The pin holds all of 0.12.0's provider code, so it carries
+# the four fixes 0.12.0 brought over the pin before it, 5fd81fb: a heap
+# overflow in RSA-hybrid public-key reconstruction (#810, GHSA-2g5g-3c4v-v8pw),
+# a double free in oqsx_key_new (#816), a use-after-free in hybrid KEM
+# decapsulation (#829, GHSA-g63q-c378-wphj), and missing length checks on
+# hybrid KEM public keys (#814). It names HQC as liboqs 0.17.0 does (hqc1,
+# hqc3, hqc5), at HQC v5.1, whose TLS code points are new, so hqc1 here does
+# not negotiate with a peer on 0.12.0. This demo lane is still for a local
+# handshake with a self-signed certificate, not for peers you do not control.
 #
 # This lane was built on bookworm (OpenSSL 3.0.x) under a header that said
 # "OpenSSL 3.4". 3.0 reached upstream end of life on 2026-09-07, and the sibling
@@ -38,13 +42,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY submodules/liboqs /src/liboqs
 WORKDIR /src/liboqs
-# The pinned liboqs 0.16.0 is inside the affected range of GHSA-wh5q-mpc8-67wf
-# (out-of-bounds read in LMS/HSS verification) and GHSA-xv6c-h66p-6mfq (LM-OTS
-# key reuse in LMS signing when the lock callback fails), both fixed in 0.17.0.
-# LMS is a stateful signature that liboqs leaves OFF by default and this build
-# does not enable, so the check after the install asserts it stayed off rather
-# than assuming it: an upstream default flip would otherwise ship the flaws
-# silently.
+# The pinned liboqs 0.17.0 fixes GHSA-wh5q-mpc8-67wf (out-of-bounds read in
+# LMS/HSS verification) and GHSA-xv6c-h66p-6mfq (LM-OTS key reuse in LMS
+# signing when the lock callback fails), which 0.16.0, the pin before it, was
+# inside. LMS is a stateful signature that liboqs leaves OFF by default and
+# this build does not enable, so the check after the install asserts it stayed
+# off rather than assuming it: an upstream default flip would otherwise ship
+# LMS, and with it the next LMS advisory, silently.
 RUN cmake -S . -B build -GNinja \
         -DCMAKE_INSTALL_PREFIX=/opt/oqs \
         -DBUILD_SHARED_LIBS=ON -DOQS_USE_OPENSSL=ON && \
@@ -100,7 +104,8 @@ EXPOSE 4433
 # OpenSSL rejects the whole -groups string on an unknown name, so every entry
 # must resolve. p384_kyber768 was once listed and never existed in the pinned
 # provider. hqc128 was dropped while the provider exposed no HQC group; 0.12.0
-# exposes it again as hqc1 (HQC-128), and the check below negotiates it.
+# exposed it again as hqc1 (HQC-128), the pin still does, and the check below
+# negotiates it.
 ENV TLS_GROUPS="X25519MLKEM768:p384_mlkem768:mlkem768:SecP256r1MLKEM768:frodo640aes:hqc1"
 
 # The build must prove every group negotiates with both providers loaded. This

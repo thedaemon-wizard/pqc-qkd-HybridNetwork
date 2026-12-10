@@ -9,8 +9,8 @@ are kept short; the longer history of a pin is under
 | Submodule | License | Project | Phase | Activity (verified 2026-09-25) |
 |---|---|---|---|---|
 | `arnika` | Apache-2.0 | [arnika-project/arnika](https://github.com/arnika-project/arnika) — initial prototype and v1.x developed at CANCOM Converged Services GmbH under EU EUROQCI / QCI-CAT (DIGITAL-2021-QCI-01, No. 101091642, co-funded by Austria's National Foundation for Research, Technology and Development; the project ran from 2023-01-01 to 2026-03-31); maintained at XBC Digital GmbH since Q2 2026 | 0–7, 9 | pinned to `0bb8401` (2026-11-20), a `main` commit: arnika's `main` after PR #51 (`pqc-hpke`) was merged as `c850db6` and the four pull requests #54 to #57, which harden its key_id exchange, were merged after it. Post-v1.x work, not the `v1.x` branch. `c850db6` carries the same code as `e37d043`, #51's last head (2026-11-05); only the README differs. The previous pin was `f4cf9ba`, #51's head as of 2026-09-24, at which the before/after measurement was made. Three fixes reported from this project are in it (#42, #44, #49). Checked 2026-11-21. See [arnika](#arnika). |
-| `liboqs` | MIT (LICENSE text; GitHub auto-detector shows NOASSERTION) | Open Quantum Safe project | 0–7 | pinned to `5a1a854b`, the tag **0.16.0** (2026-07-09), built into the `pqc-validator` and `pqc-tls-demo` images. It is not the liboqs in the Rosenpass exchange (see `oqs-sys` below), and arnika uses none. Inside the affected range of GHSA-wh5q-mpc8-67wf, whose code is not compiled here. See [liboqs](#liboqs). |
-| `oqs-provider` | **MIT** | Open Quantum Safe project | 0–7 | pinned to `7e9d095a`, the tag **0.12.0** (2026-10-08), the latest release. It carries the four memory-safety fixes the previous pin `5fd81fb` lacked; reached only through `make pqc-tls-demo-both`. See [oqs-provider](#oqs-provider). |
+| `liboqs` | MIT (LICENSE text; GitHub auto-detector shows NOASSERTION) | Open Quantum Safe project | 0–7 | pinned to `53cad902` (2026-12-09), the tag **0.17.0**, built into the `pqc-validator` and `pqc-tls-demo` images. It is not the liboqs in the Rosenpass exchange (see `oqs-sys` below), and arnika uses none. It fixes the four advisories read against the previous pin, 0.16.0 (`5a1a854b`), none of them reached here. See [liboqs](#liboqs). |
+| `oqs-provider` | **MIT** | Open Quantum Safe project | 0–7 | pinned to `976b5095` (2026-12-08), a `main` commit and not a release: the latest release, 0.12.0 (`7e9d095a`), does not compile against liboqs 0.17.0. The pin holds all of 0.12.0's provider code, the four memory-safety fixes `5fd81fb` lacked among it, and the 26 commits `main` gained after 0.12.0 branched off; reached only through `make pqc-tls-demo-both`. See [oqs-provider](#oqs-provider). |
 | `rosenpass` | MIT / Apache-2.0 (dual) | Rosenpass project contributors | 0–7 | pinned to `512fe426`, the tag **v0.2.3** (2026-08-03); built from source into the `node-alice` image, where it performs the real post-quantum key exchange that keys the `wg1` data tunnel (since release 0.2.0; it no longer feeds arnika). Its KEM code is liboqs 0.8.0, statically linked through `oqs-sys` 0.8.0, not the liboqs pin. See [rosenpass](#rosenpass). |
 | `SimQN` | GPL-3.0 (upstream: "GPLv3") | QNLab, USTC (Cui et al.) | 8 | pinned to `29a94689`, the tag **v0.2.3**, the latest release. `main` is 42 commits ahead, with changes to modules this project does not import. The installed distribution reports version 0.2.1, from upstream's own `setup.py`. Imported in-process by `bb84-kme`; see the licence notes below. |
 | `SeQUeNCe` | custom Argonne "OPEN SOURCE LICENSE" (BSD-3-Clause-equivalent terms; GitHub shows NOASSERTION) — commercial use permitted with attribution | Argonne National Laboratory | 8 | pinned to `ffd7c837`, the tag **v1.0.0** (2026-06-17). v1.3.1 is out (2026-10-17, 84 commits past the pin; v1.2.0 was 2026-09-12 and v1.3.0 2026-10-10), and a bump is deferred to its own change (checked 2026-11-10). Brings the LGPL `gmpy2` into the `bb84-kme` process. See [SeQUeNCe](#sequence). |
@@ -48,7 +48,7 @@ are kept short; the longer history of a pin is under
 | `caddy` (container image) | Apache-2.0 | Caddy project | deploy | `caddy:2-alpine`, pulled at deploy time by `deploy/docker-compose.cloud.yml` as the public TLS front end; not built or redistributed by this repository. A check on 2026-09-25 found it negotiating the hybrid TLS group X25519MLKEM768. |
 | `fastapi` (PyPI) | MIT | Sebastián Ramírez and contributors | 0–12 | v0.141.1 in `bb84-kme`, `pqc-validator` and `webui-backend`. Moved from 0.115.6 on 2026-09-25 because that release capped Starlette below 0.42 (next row). |
 | `starlette` (PyPI) | BSD-3-Clause | Encode OSS and contributors | 0–12 | v1.7.0, pinned next to fastapi in all three services. 0.41.3 carried seven published advisories on 2026-09-25, three HIGH, one of them an O(n^2) Range-header DoS in `FileResponse` that the public demo exposed through `/api/exports/download`. |
-| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.16.0.1; see the `liboqs` row for the version coupling. |
+| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.16.0.2; see the `liboqs` row for the version coupling. |
 | `html-to-image` (npm) | MIT | bubkoo et al. | 12 | v1.11.13; capture DOM to PNG for ExportToolbar PNG / Animation |
 | `modern-gif` (npm) | MIT | qq15725 | 12 | v2.1.0 (2026-04-16); encodes animated GIF exports in a worker. Replaced `gifshot`, which had not been released since 2017-12-18. |
 | `@noble/post-quantum` (npm) | MIT | Paul Miller | 12 | v0.7.1 (2026-08-27; enforces the digest lengths that pre-hash XOF OIDs promise and hardens WebCrypto input validation); in-browser ML-KEM, ML-DSA and SLH-DSA for the client-side PQC validator. Self-audited; makes no constant-time claim. |
@@ -151,61 +151,109 @@ tags and whose only original commit adds a Dockerfile this project does not use.
 
 ### liboqs
 
-Must stay in lockstep with `liboqs-python==0.16.0.1` -- a maintenance release
-of 0.16.0 that is "still built for liboqs 0.16.0" and fixes GHSA-pw23-r5gj-42g8
-(command injection in the automatic liboqs install, a path this image never
-takes because liboqs is already present). The bindings never refuse a library
+**The pin is the 0.17.0 release** (`53cad90`, 2026-12-09) since 2026-12-10;
+before that it was 0.16.0 (`5a1a854`, 2026-07-09). 0.17.0 fixes the four
+advisories below, all read against 0.16.0 and none reached here, and its
+release notes list six more security fixes (SNOVA's AVX2 verification, two in
+XMSS, SHA-256 `inc_blocks`, an AES key schedule and `OQS_MEM_aligned_alloc`).
+What else it changes, as this repository uses it:
+
+- **Classic McEliece is off by default** (`OQS_ENABLE_KEM_CLASSIC_MCELIECE`;
+  0.17.0 is the last release to support it), so `pqc-validator` enables 31
+  KEMs where it enabled 41. Nothing here ran it: it was never on the agility
+  matrix, and the Classic McEliece in the Rosenpass exchange is liboqs 0.8.0's
+  (see [rosenpass](#rosenpass)).
+- **More signatures**: 293 enabled where there were 221. SQIsign, SDitH,
+  QR-UOV and FAEST are added, MQOM v3 replaces v2, SNOVA, UOV and MAYO move to
+  NIST's round 3 (their keys and signatures differ from 0.16.0's, and SNOVA's
+  parameter sets are renamed), and `ML-DSA-44-extmu`, `-65-extmu` and
+  `-87-extmu` expose FIPS 204's External-μ signing. `/api/algorithms` lists
+  them; the agility matrix is unchanged.
+- **HQC is v5.1.0**, with the sizes HQC-1, -3 and -5 had. oqs-provider reads
+  v5.1 as not interoperable with v5.0 and gave its HQC groups new code points
+  (see [oqs-provider](#oqs-provider)).
+- The libjade Kyber and its `OQS_LIBJADE_BUILD` option are gone, and OpenSSL
+  1.1.1 is no longer supported; nothing here set the one or builds against the
+  other.
+
+`pqc-validator` was built from each pin and compared on 2026-12-10: the
+agility matrix's 13 rows pass with the same key, ciphertext and signature
+sizes, the ML-KEM-768 round trip and the interop route answer as before, and
+CI's three in-image tests pass (28 tests). The `oqsconfig.h` that both 0.17.0
+builds install leaves LMS off.
+
+**Version coupling with `liboqs-python`.** The bindings never refuse a library
 they find and only warn when major.minor differ, so any other mismatch appears
-as a missing ctypes symbol rather than a clear error. Bump both together.
+as a missing ctypes symbol rather than a clear error; that is why the two were
+bumped together. They are now one minor version apart. The `liboqs-python` pin
+in `services/pqc-validator/requirements.txt` is a maintenance release of 0.16.0
+that is "still built for liboqs 0.16.0": 0.16.0.1 fixed GHSA-pw23-r5gj-42g8
+(command injection in the automatic liboqs install, a path this image never
+takes because liboqs is already present), and 0.16.0.2 fixes GHSA-w696-4vrr-x6x3
+(a short public key was zero-padded to the algorithm's length; the validator's
+one route that takes a client key checks its length first). No release of the
+bindings was built for 0.17.0 on 2026-12-10. So the pair was read and run
+instead: the `OQS_KEM`
+and `OQS_SIG` structs are laid out as in 0.16.0, all 39 liboqs functions the
+bindings call are exported by 0.17.0, and the image's build-time check and the
+three in-image tests pass. `import oqs` warns that 0.17.0 differs from the
+bindings. Move `liboqs-python` to a release built for 0.17.0 when there is
+one.
 
 **GHSA-wh5q-mpc8-67wf** (published 2026-09-22, medium): a heap out-of-bounds
 read in LMS/HSS signature verification, affecting liboqs 0.11.0 through 0.16.0
-and fixed in 0.17.0, which was not yet released on 2026-09-25.
+and fixed in 0.17.0 (open-quantum-safe/liboqs#2507).
 **GHSA-xv6c-h66p-6mfq** (CVE-2026-104255, published 2026-10-06, medium): the
 LMS signing, signature-counting and key-serialisation paths call the
 application's lock callbacks directly and ignore their return values, so
 signing goes ahead and consumes a one-time key when the lock fails; reusing an
 LM-OTS key breaks unforgeability (the advisory forges a signature from eight
 made at one leaf), and verification accepts a signature and public key of
-another LMS parameter set. It covers liboqs up to 0.16.0 and is also fixed only
-in 0.17.0, still unreleased on 2026-11-25. The pin is inside both ranges, but
-nothing built here compiles the affected code:
+another LMS parameter set. It covers liboqs up to 0.16.0 and is fixed in 0.17.0
+(open-quantum-safe/liboqs#2608). The previous pin was inside both ranges, but
+nothing built here compiled the affected code, and nothing does now:
 `OQS_ENABLE_SIG_STFL_LMS` defaults to OFF, and neither
 `services/pqc-validator/Dockerfile` nor
 `services/pqc-tls-demo/Dockerfile.oqs-provider` passes any stateful-signature
-option to CMake. Bump to 0.17.0, with `liboqs-python`, when it is tagged.
+option to CMake. Each build still fails if its installed `oqsconfig.h` turns LMS
+on (`tests/test_lms_stays_out_of_every_liboqs_build.py`), because that rests on
+a default and the next LMS advisory would reach a build that compiled it.
 
 **GHSA-4v62-6gqr-8xw7** (published 2026-11-25, medium, no CVE yet): SLH-DSA
 verification reads the randomizer, the first 16, 24 or 32 bytes of the
 signature, before it checks the signature's length, so a signature shorter than
 that is read past its end and an application that verifies untrusted SLH-DSA
 signatures can crash. No verification bypass is claimed. It covers every liboqs
-that vendors slhdsa-c (`src/sig/slh_dsa/slh_dsa_c/`), the pinned 0.16.0 among
-them, and is fixed in 0.17.0 (`98e0db3` on `main`). Unlike LMS, this code is
-compiled here: `OQS_ENABLE_SIG_SLH_DSA` defaults to ON, and `pqc-validator`
-runs four SLH-DSA sets in its agility matrix. The matrix verifies only a
+that vendors slhdsa-c (`src/sig/slh_dsa/slh_dsa_c/`), 0.16.0 among them, and is
+fixed in 0.17.0 (open-quantum-safe/liboqs#2587, `98e0db3`), the pin since
+2026-12-10. Unlike LMS, this code is compiled here: `OQS_ENABLE_SIG_SLH_DSA`
+defaults to ON, and `pqc-validator` runs four SLH-DSA sets in its agility
+matrix. Under 0.16.0 it was read as not reached: the matrix verifies only a
 signature it has just made with the same set, so the signature always has its
 full length and the short read is not reached, and no endpoint takes a
 signature from the caller (`/api/interop/mlkem` takes an ML-KEM key;
 `/api/agility` takes names from an allow-list). `pqc-tls-demo` is built by
 hand (`make pqc-tls-demo-both`), has no compose service and is not deployed; since
 2026-11-29 CI's `tls-demo` job builds its OpenSSL 3.5 image (not the oqs-provider one) to run one handshake.
-That is a reading of the code (checked 2026-11-29), not a test; the same bump
-to 0.17.0 closes it.
+That was a reading of the code (checked 2026-11-29), not a test; the bump to
+0.17.0 closed it.
 
 **GHSA-454p-339c-wp9p** (published 2026-11-25, high, no CVE yet): CROSS
 signature verification does not check the signature's length, so a signature
 shorter than the set's is read past its end. The advisory gives the range as up
 to 0.15.0 and `main` of 2026-03-30; the fix, a length check in CROSS's
 `crypto_sign_verify` (open-quantum-safe/liboqs#2555), is listed under the
-security issues of 0.17.0-rc1 (2026-12-01), so the pinned 0.16.0 is read as
-inside it. CROSS is compiled here (`OQS_ENABLE_SIG_CROSS` defaults to ON), but
-nothing runs it: `pqc-validator`'s signature allow-list (`DEFAULT_SIG_ALGOS`)
+security issues of 0.17.0-rc1 (2026-12-01) and of 0.17.0, so 0.16.0 was read
+as inside it and the pin now carries the fix. CROSS is compiled here
+(`OQS_ENABLE_SIG_CROSS` defaults to ON), but nothing runs it: `pqc-validator`'s
+signature allow-list (`DEFAULT_SIG_ALGOS`)
 names ML-DSA and SLH-DSA sets only, and, as for GHSA-4v62-6gqr-8xw7 above, no
 endpoint takes a signature from the caller. Both readings rest on the
 validator's routes, request fields and allow-list, which
 `tests/test_validator_takes_no_signature_from_a_caller.py` checks (checklist
-row 1.32; checked 2026-12-06). The bump to 0.17.0 closes it.
+row 1.32; checked 2026-12-06). The bump to 0.17.0 closed it, and the test
+stays: it is what keeps a caller's signature away from the verification code
+when the next advisory of this shape is published.
 
 This pin reaches neither VPN lane: Rosenpass compiles its own liboqs 0.8.0
 (see [rosenpass](#rosenpass)), and arnika's PQC-HPKE half uses the Go standard
@@ -214,22 +262,56 @@ library.
 ### oqs-provider
 
 The licence is MIT, verified against `submodules/oqs-provider/LICENSE.txt`;
-this table said Apache-2.0 until 2026-08. **The pin is the 0.12.0 release**
-(`7e9d095`, 2026-10-08; `git describe --tags` gives `0.12.0`). Until 2026-11-10
-it was `5fd81fb`, a `main` commit 37 past 0.10.0 that held 23 commits the
-0.11.0 release branch did not and lacked 2 it did; 0.12.0 is 37 commits past
-that commit, in a straight line.
+this table said Apache-2.0 until 2026-08. **The pin is a `main` commit, not a
+release**: `976b509` (2026-12-08, "Clear private key copies before freeing
+them", #861), since 2026-12-10. `git describe --tags` gives
+`0.12.0-rc1-29-g976b509`, because the 0.12.0 tag sits on its release branch.
+From 2026-11-10 to 2026-12-10 the pin was the 0.12.0 release (`7e9d095`,
+2026-10-08), 37 commits past `5fd81fb`, in a straight line; before that it was
+`5fd81fb`, a `main` commit 37 past 0.10.0 that held 23 commits the 0.11.0
+release branch did not and lacked 2 it did.
+
+**Why a `main` commit.** `pqc-tls-demo` builds liboqs and oqs-provider from
+the vendored submodules, so the provider has to build against the liboqs pin,
+and 0.12.0 does not build against liboqs 0.17.0 (tried 2026-12-10): 0.17.0
+renamed SNOVA's parameter sets and replaced MQOM v2 with v3, and 0.12.0's
+`oqsprov/oqsprov_keys.c`, `oqsprov/oqs_kmgmt.c` and tests still name the old
+identifiers (`OQS_SIG_alg_snova_SNOVA_24_5_4`, the `mqom2` sets and others). No
+oqs-provider release is newer than 0.12.0 (checked 2026-12-10), and upstream's
+`main` no longer supports building against earlier liboqs releases (its
+RELEASE.md). The 0.12.0 release branch was cut from `c174ed7` (#829) and
+changed CI workflows, version strings, release notes and code-generator
+templates, but no file under `oqsprov/`, so the pin holds every provider change
+in 0.12.0, the four fixes below among them, and the 26 commits `main` gained
+after it. Those include round-3 MAYO, MQOM,
+SNOVA and UOV and the added SDitH, FAEST, SQIsign and QR-UOV (#830, #877),
+libjade removed (#883), HQC v5.1 with new TLS code points (#884), private key
+copies cleared before they are freed (#861), concurrent provider loads made
+safe (#837), allocation results checked (#839) and context reuse in signature
+operations fixed (#857). Move to the first release that builds against the
+liboqs pin when it is tagged; 0.13.0 has no date.
+
+**Built on 2026-12-10** against liboqs 0.17.0 on Debian trixie's OpenSSL
+3.5.10: the provider's own 12 tests pass, it lists 75 TLS groups (19 without
+it), 8 of them HQC, and the image's build-time check negotiated all six groups
+in `TLS_GROUPS`. `hqc1` negotiates between two ends of this pin; with HQC v5.1's
+code points it no longer negotiates with a peer on 0.12.0, and the lane is for
+a local handshake anyway. The same build of 0.12.0 with liboqs 0.16.0 that day
+listed 72 groups, not the 75 counted on 2026-11-10 on OpenSSL 3.5.7 (below):
+next to the current pin it lacks the three BIKE-L1 groups. That difference was
+not looked into.
 
 **Version pairing to watch.** `pqc-tls-demo` builds liboqs and oqs-provider from
 the vendored submodules (`pqc-validator` builds liboqs only). Upstream
 documented oqs-provider 0.11.0 against **liboqs 0.15.0**, while this repository
-pins liboqs **0.16.0**; 0.12.0 names HQC as liboqs 0.16.0 does (`hqc1`, `hqc3`,
+pinned liboqs **0.16.0**; 0.12.0 named HQC as liboqs 0.16.0 does (`hqc1`, `hqc3`,
 `hqc5`; its release notes, #787). That span includes the removal of SPHINCS+ and a rename
 in which `KEM_frodokem_*` came to mean the salted variant -- the same identifier
 for a different algorithm. `sphincs` appears nowhere outside the submodules,
 but `frodo` does: `services/pqc-tls-demo/Dockerfile.oqs-provider` puts
 `frodo640aes` in `TLS_GROUPS` and passes it to `openssl s_server -groups`.
-**Checked 2026-09-25: the pinned pair agrees.** The pin contains `3cd5b688`
+**Checked 2026-09-25: the pinned pair agrees**, and again on 2026-12-10 for
+the current pin. The pin contains `3cd5b688`
 ("Add support for both FrodoKEM variants", #749), so in its `generate.yml`
 `frodo640aes` is the salted FrodoKEM-640-AES (TLS group 65059) and
 `efrodo640aes` the ephemeral one (65024, the codepoint `frodo640aes` had at
@@ -486,10 +568,12 @@ next paragraph and `strongswan` were checked the same way on 2026-11-10: the
 five re-checked are still on their upstream's latest tag, and `oqs-provider`
 moved to its latest tag that day.
 
-**Seven pins are exactly on the latest semver tag:** `SimQN` v0.2.3,
-`liboqs` 0.16.0, `openQKDsecurity` v2.2.0, `rosenpass` v0.2.3,
-`tno-qkd-key-rate` v2.0.5 (since 2026-11-25), since 2026-11-10 `oqs-provider` 0.12.0, and since its
-addition on 2026-11-29 `cyclonedx-specification` 1.7.2. `strongswan` is on the annotated `6.2.0` (moved up from `6.1.0` on 2026-12-08).
+**Six pins are exactly on the latest semver tag:** `SimQN` v0.2.3,
+`liboqs` 0.17.0 (since 2026-12-10), `openQKDsecurity` v2.2.0, `rosenpass` v0.2.3,
+`tno-qkd-key-rate` v2.0.5 (since 2026-11-25), and since its
+addition on 2026-11-29 `cyclonedx-specification` 1.7.2. `oqs-provider` was on
+0.12.0 from 2026-11-10 to 2026-12-10 and is now on a `main` commit past it
+(below). `strongswan` is on the annotated `6.2.0` (moved up from `6.1.0` on 2026-12-08).
 `bc-java`, added on 2026-11-29, is on `r1rv87`, the tag of release 1.87 and the latest; Bouncy Castle
 names its release tags `r1rvNN`, which the filter of trap 1 below does not count as semver.
 `pkilint`, added on 2026-12-01, is on `v0.13.5`, its latest release (2026-11-30).
@@ -559,6 +643,12 @@ canonical one above -- it caught that on the first run of this section.)
 
 - **wgephemeralpeer**, pin `0080bf8`. Tag `v1.0.6` is fifteen months older --
   see the dates above.
+
+- **oqs-provider**, pin `976b509`, `main` of 2026-12-08. Its latest release,
+  0.12.0, does not compile against the liboqs pin, 0.17.0, and `pqc-tls-demo`
+  builds the two together, so the provider cannot stay on it (see
+  [oqs-provider](#oqs-provider)). The first release that builds against
+  liboqs 0.17.0 replaces it.
 
 - **strawberryfields**, pin `162125d8`. Upstream **archived**. The pin is the
   final `master` commit, 8 commits ahead of the last tag `v0.23.0-post1`.

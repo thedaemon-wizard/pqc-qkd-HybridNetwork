@@ -64,9 +64,10 @@ async def algorithms() -> dict[str, Any]:
     """Every mechanism this liboqs build enables, in full.
 
     The lists used to be cut to their first 32 entries with nothing saying so.
-    The pinned build enables 41 KEMs and 221 signature schemes, and the cut fell
-    before the first SLH-DSA entry -- so this endpoint listed no SLH-DSA at all
-    while the agility matrix ran three SLH-DSA parameter sets.
+    The build then enabled 41 KEMs and 221 signature schemes (31 and 293 since
+    liboqs 0.17.0), and the cut fell before the first SLH-DSA entry -- so this
+    endpoint listed no SLH-DSA at all while the agility matrix ran three
+    SLH-DSA parameter sets.
     """
     if not _OQS_AVAILABLE:
         raise HTTPException(503, "liboqs not available")
@@ -117,8 +118,9 @@ async def roundtrip(req: RoundtripRequest) -> dict[str, Any]:
 # whole KEM half. HQC (code-based) is the KEM NIST selected in March 2025 as the
 # backup to ML-KEM; the pinned liboqs enables it by default. Its three sets
 # cover categories 1, 3 and 5 like the ML-KEM rows, and cost 6 / 16 / 39 ms per
-# round trip in the image (measured 2026-09-25). Classic McEliece is enabled
-# too, but a 524,160-byte public key per row is not worth carrying here.
+# round trip in the image (measured 2026-09-25). Classic McEliece was enabled
+# too until liboqs 0.17.0 turned it off by default, and a 524,160-byte public
+# key per row was never worth carrying here.
 DEFAULT_KEM_ALGOS = ["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024",
                      "HQC-1", "HQC-3", "HQC-5"]
 

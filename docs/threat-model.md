@@ -183,7 +183,7 @@ the Go version and re-verify interoperability on upgrade.
 
 **The KEM code in the Rosenpass exchange is liboqs 0.8.0, not the liboqs pin.** Rosenpass
 v0.2.3 depends on `oqs-sys` 0.8, which vendors and statically compiles liboqs
-0.8.0 (2023) into the `rosenpass` binary; the `submodules/liboqs` pin (0.16.0)
+0.8.0 (2023) into the `rosenpass` binary; the `submodules/liboqs` pin (0.17.0)
 is built only into the `pqc-validator` and `pqc-tls-demo` images and does not
 reach this lane. liboqs 0.9.1, 0.9.2 and 0.10.1 were security releases for
 non-constant-time Kyber code (KyberSlash), and 0.8.0 predates all three. What
