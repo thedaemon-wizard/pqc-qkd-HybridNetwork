@@ -101,8 +101,9 @@ Stated plainly, because it is easy to overclaim:
   supplying a PPK exactly when its arnika fails to install one, which is the
   same fail-open shape as the peer-lookup and KMS-retry bugs fixed upstream in
   arnika. Two fail-open paths in series produce a tunnel that looks healthy from
-  both ends. The pin is 6.1.0 for this reason (it is also this lane's
-  security floor: 6.1.0 fixes CVE-2026-78133, which affects every release
+  both ends. The pin moved to 6.1.0 for this reason, and has been 6.2.0 since
+  2026-12-08 (6.1.0 stays this lane's security floor: it fixes CVE-2026-78133,
+  which affects every release
   since 6.0.0 on servers that accept multiple key exchanges, as this one does;
   see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md#strongswan)), and
   `tests/test_claims_about_the_pinned_strongswan_hold.py` asserts the fix is in
