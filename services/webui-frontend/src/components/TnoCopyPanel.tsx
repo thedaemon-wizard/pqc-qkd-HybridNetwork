@@ -203,6 +203,8 @@ export default function TnoCopyPanel({ inputs, closedForm, preloaded }: {
         dark-count probability is the rate over 10⁷, not over the pulse rate as the closed form above takes it; the two
         models also differ in sifting and error correction, so their ratio is not 1 (the /verify page compares them). A
         model of TNO&apos;s model: no finite-key effects, the intensities not optimised, and not a measured rate.
+        It copies v2.0.5&apos;s output as it is: at low gains v2.0.5&apos;s own linear programs are solved only to
+        tolerances near the gains, which can move its rate (TNO-Quantum/communication.qkd_key_rate#10).
       </p>
     </Panel>
   );

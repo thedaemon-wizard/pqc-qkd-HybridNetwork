@@ -65,6 +65,14 @@ describe("with the model loaded", () => {
     expect(html).toContain("called none of those no key, and it took 8 µs a point in Chrome");
   });
 
+  it("says it copies v2.0.5 as it is, including its tolerances at low gains (#10), for each copy", () => {
+    for (const nu2 of [0.01, 0]) {
+      const html = render({ ...AT_50_KM, nu2 }, 0.002, false);
+      expect(html).toContain("It copies v2.0.5's output as it is: at low gains v2.0.5's own linear programs are solved only to");
+      expect(html).toContain("tolerances near the gains, which can move its rate (TNO-Quantum/communication.qkd_key_rate#10).");
+    }
+  });
+
   it("computes nothing at decoys no copy was made for, and lists the ones there are", () => {
     expect(copyFor(0.1, 0.02)).toBeNull();
     const html = render({ ...AT_50_KM, mu: 0.5, nu2: 0.02 }, 0.002);
