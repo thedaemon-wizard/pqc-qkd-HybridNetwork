@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-513 rows, of which **331 are machine-checked and 182 are not**. Worth knowing
+516 rows, of which **333 are machine-checked and 183 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,7 +28,7 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 31 | **31** | 0 |
 | 2 | IPsec lane | 19 | **11** | 8 |
 | 3 | WireGuard lane | 9 | 3 | **6** |
-| 4 | Browser, every page | **387** | 246 | **141** |
+| 4 | Browser, every page | **390** | 248 | **142** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
 | 7 | Documentation | 30 | **24** | 6 |
@@ -423,6 +423,9 @@ browser pass checks what a visitor sees.
 | 4.4e.5 | **Exports** | PNG is the round's SVG, and says inside itself that the round is idealised; CSV has one row per 5 km with a rate and an intensity for each protocol and the bound; JSON carries the parameters, the reach and the rounds in the table. **Measured on the deployed build 2026-11-06** (bundle `index-lYr_fJIL.js`, matching the origin per 4.8.18): PNG 1280 x 380, CSV 81 rows, JSON with parameters, reach and rounds, GIF 640 x 190 with 40 frames, WebM 262,787 B. |
 | 4.4e.6 | **No request of its own** | During a run, `performance.getEntriesByType('resource')` gains no `/api/` entry from this page's own code. **Measured on the deployed build 2026-11-06** (bundle `index-lYr_fJIL.js`, matching the origin per 4.8.18): only the shell's `/api/config`, before and after a run; no page errors. |
 | 4.4e.7 | **Every result carries its conditions** | In "The families compared", each distance names its fibre and key-length regime, and nothing says first, record, certified, compliant or immune. Fixed in `qkdProtocolsIsLabelledAModel.test.ts`. |
+| 4.4e.8 | **A relay that fakes announcements can only lower the MDI curve** | `.venv/bin/python -m pytest tests/test_protocol_rates.py` -> passes: with the relay's fake announcements p_f at 0 every golden value is what it was, to the bit; the code gives the formulas of `docs/keyrate.md` section 9.6 (each fake is background with a 50 % error); the tangent step of the proof, h(e) + h'(e)(1/2 - e) at least 1, holds on a grid of e; at fixed intensities the rate falls by at least f (p2 - p1) between any two values of p_f, and the best rate over the intensities falls too, at six lengths from 0 to 225 km; the p_f that ends the key is bracketed to a relative 1e-6 at each of those lengths, below R(0)/f. `npx vitest run src/lib/sim/protocolRates.test.ts` (in `services/webui-frontend`) -> passes: the browser port gives the golden file's p_f cases, curves and reaches, key just below each bracket and none just above, and refuses p_f for BB84 and BBM92 and outside 0 to 1. |
+| 4.4e.9 | **The relay's control moves the MDI curve and its card, and nothing else** | Choose each value of "Fake announcements by the MDI relay, per pulse pair (p_f)" in turn: the MDI card reads 232.1, 155.6, 109.1, 60.5 and 12 km, its name and its legend entry give p_f, a line under the cards gives the honest relay's 232.1 km, and the BB84 and BBM92 cards stay at 159.6 and 310.8 km. "Back to the published parameters" sets it back to "0, an honest relay". The CSV, the JSON and the log carry `mdi_fake_announcements_per_pulse_pair`. At 320 px the select and the note "Where monitoring belongs" fit without scrolling sideways (`scripts/webui_layout_sweep.mjs`), and `scripts/spa_tabs_smoke.py` sets the select to each value with nothing reported. |
+| 4.4e.10 | **The page names its own input, and says where monitoring belongs** | `npx vitest run src/pages/qkdProtocolsIsLabelledAModel.test.ts` -> passes: the banner says one input is the page's own addition, not a cited result; the choices of p_f are the reference's (`PAGE_FAKE_RATES`, pinned by the golden file's reaches), starting at an honest relay, and only the MDI curve and reach take it; the notes say in plain words why the key can only shrink; the note "Where monitoring belongs" has three lines, the relay (ETSI White Paper No. 27, 2018), each sender (Huang et al. 2019, arXiv:1902.09792; Lucamarini et al. 2015, arXiv:1506.01989; Zhang et al. 2021, arXiv:2012.08702) and denial of service and authentication (ETSI White Paper No. 27), each linked to its source. |
 
 ### 4.4f PKI lab (`/pki` and `services/webui-frontend/src/lib/pki/`)
 

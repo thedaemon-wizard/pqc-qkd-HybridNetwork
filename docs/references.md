@@ -274,6 +274,19 @@ that describes v1.x, not the pinned code.
 The formulas actually implemented, and where, are set out in
 [`keyrate.md`](keyrate.md).
 
+### QKD implementation security: where monitoring belongs on `/qkd-protocols`
+
+Each was read at the source on 2026-12-10; the page restates what each says in a
+line, beside its reference. The relay that fakes announcements, which the same page
+models, is [`keyrate.md`](keyrate.md) section 9.6.
+
+| Work | Identifier |
+|---|---|
+| M. Lucamarini, A. Shields, R. Alléaume *et al.*, *Implementation Security of Quantum Cryptography: Introduction, challenges, solutions*, ETSI White Paper No. 27, first edition (July 2018), ISBN 979-10-92620-21-4. With MDI-QKD an attempt to alter the relay shows up as a form of ordinary eavesdropping and the focus shifts to the transmitters; privacy amplification cannot prevent a denial of service; the classical channel must be authentic | [PDF](https://www.etsi.org/images/files/ETSIWhitePapers/etsi_wp27_qkd_imp_sec_FINAL.pdf) |
+| A. Huang, Á. Navarrete, S.-H. Sun, P. Chaiwongkhot, M. Curty, V. Makarov, *Laser seeding attack in quantum key distribution*, Phys. Rev. Applied **12**, 064043 (2019) | [arXiv:1902.09792](https://arxiv.org/abs/1902.09792) |
+| M. Lucamarini, I. Choi, M. B. Ward, J. F. Dynes, Z. L. Yuan, A. J. Shields, *Practical security bounds against the Trojan-horse attack in quantum key distribution*, Phys. Rev. X **5**, 031030 (2015) | [arXiv:1506.01989](https://arxiv.org/abs/1506.01989) |
+| G. Zhang, I. W. Primaatmaja, J. Y. Haw, X. Gong, C. Wang, C. C. W. Lim, *Securing practical quantum communication systems with optical power limiters*, PRX Quantum **2**, 030304 (2021) | [arXiv:2012.08702](https://arxiv.org/abs/2012.08702) |
+
 ### Experimental benchmarks cited for context
 
 | Result | Work |

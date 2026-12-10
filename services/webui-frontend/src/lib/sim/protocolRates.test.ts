@@ -3,6 +3,8 @@
  * where no optimiser is involved. tests/test_protocol_rates.py holds the reference
  * itself to the sources: exact linear optics for the single-photon terms, a direct
  * integration for the overall gain, and the curves of Lo, Curty and Qi, Fig. 2.
+ * A relay that fakes announcements (pF) is held to the same golden file: the
+ * reference proves that the rate only falls with it, and finds where it ends the key.
  */
 import { describe, expect, it } from "vitest";
 
@@ -129,5 +131,68 @@ describe("the pieces", () => {
     const off = ratePoint("mdi", 150, PUBLISHED_RATE_PARAMS, 0.15).rate;
     expect(mid).toBeGreaterThan(0);
     expect(off).toBeLessThanOrEqual(mid);
+  });
+});
+
+describe("a relay that fakes announcements", () => {
+  it.each(golden.mdi_fake_announcements)("MDI-QKD at eta $eta_a, $eta_b with p_f $p_f", (c) => {
+    close(mdiY11(c.eta_a, c.eta_b, c.pd, c.p_f), c.y11);
+    close(mdiE11(c.eta_a, c.eta_b, c.pd, c.e_d, c.p_f), c.e11);
+    const g = mdiGainRect(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d, c.p_f);
+    close(g.q, c.q_rect);
+    close(g.e, c.e_rect);
+    close(mdiRate(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d, c.f, c.p_f), c.rate, 1e-11);
+  });
+
+  it("at p_f = 0 changes nothing, to the last bit", () => {
+    for (const c of golden.mdi) {
+      expect(mdiY11(c.eta_a, c.eta_b, c.pd, 0)).toBe(mdiY11(c.eta_a, c.eta_b, c.pd));
+      expect(mdiE11(c.eta_a, c.eta_b, c.pd, c.e_d, 0)).toBe(mdiE11(c.eta_a, c.eta_b, c.pd, c.e_d));
+      expect(mdiGainRect(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d, 0))
+        .toEqual(mdiGainRect(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d));
+      expect(mdiRate(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d, c.f, 0))
+        .toBe(mdiRate(c.eta_a, c.eta_b, c.mu_a, c.mu_b, c.pd, c.e_d, c.f));
+    }
+    for (const row of golden.curve) {
+      expect(ratePoint("mdi", row.length_km, PUBLISHED_RATE_PARAMS, 0.5, 0))
+        .toEqual(ratePoint("mdi", row.length_km, PUBLISHED_RATE_PARAMS));
+    }
+    expect(maxDistanceKm("mdi", PUBLISHED_RATE_PARAMS, 0.5, 0)).toBe(golden.max_distance_km.mdi);
+  });
+
+  it.each(golden.curve_mdi_fake_announcements)("matches the reference at $length_km km with p_f $p_f", (row) => {
+    const got = ratePoint("mdi", row.length_km, PUBLISHED_RATE_PARAMS, 0.5, row.p_f);
+    close(got.rate, row.rate, 1e-9);
+    expect(got.intensity === null).toBe(row.intensity === null);
+  });
+
+  it("gives the reference's longest fibre for each p_f the page offers", () => {
+    for (const r of golden.max_distance_km_mdi_fake_announcements) {
+      expect(maxDistanceKm("mdi", PUBLISHED_RATE_PARAMS, 0.5, r.p_f)).toBe(r.mdi);
+    }
+  });
+
+  it.each(golden.zero_key_fake_rate.points)("leaves key at $length_km km just below the reference's end, and none just above", (pnt) => {
+    expect(ratePoint("mdi", pnt.length_km, PUBLISHED_RATE_PARAMS, 0.5, pnt.below).rate).toBeGreaterThan(0);
+    expect(ratePoint("mdi", pnt.length_km, PUBLISHED_RATE_PARAMS, 0.5, pnt.above)).toEqual({ rate: 0, intensity: null });
+    expect(pnt.above / pnt.below).toBeLessThanOrEqual(1 + golden.zero_key_fake_rate.relative_tolerance);
+  });
+
+  it("only ever lowers the rate as p_f grows", () => {
+    const grid = [0, 1e-10, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3];
+    for (const length of [0, 50, 100, 150, 200]) {
+      const rates = grid.map((pF) => ratePoint("mdi", length, PUBLISHED_RATE_PARAMS, 0.5, pF).rate);
+      for (let i = 1; i < rates.length; i++) expect(rates[i]).toBeLessThanOrEqual(rates[i - 1]);
+    }
+  });
+
+  it("is refused for a protocol with no relay, and outside [0, 1]", () => {
+    for (const name of ["bb84", "bbm92"] as const) {
+      expect(() => ratePoint(name, 10, PUBLISHED_RATE_PARAMS, 0.5, 1e-6)).toThrow(RangeError);
+      expect(ratePoint(name, 10, PUBLISHED_RATE_PARAMS, 0.5, 0).rate).toBeGreaterThan(0);
+    }
+    for (const bad of [-1e-9, 1.5, Number.NaN]) {
+      expect(() => ratePoint("mdi", 10, PUBLISHED_RATE_PARAMS, 0.5, bad)).toThrow(RangeError);
+    }
   });
 });

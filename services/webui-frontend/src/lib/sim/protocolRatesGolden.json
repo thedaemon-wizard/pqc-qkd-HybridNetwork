@@ -295,5 +295,261 @@
  },
  "max_distance_km_relay_at_a_quarter": {
   "mdi": 174.3
+ },
+ "fake_announcements_comment": "p_f: the MDI relay's fake announcements per pair of pulses, each with error 1/2 (the comment above mdi_y11). Rates at p_f = 0 are the entries above.",
+ "mdi_fake_announcements": [
+  {
+   "eta_a": 0.145,
+   "eta_b": 0.145,
+   "mu_a": 0.6,
+   "mu_b": 0.6,
+   "pd": 3e-06,
+   "e_d": 0.015,
+   "f": 1.16,
+   "p_f": 1e-06,
+   "y11": 0.010514987717106718,
+   "e11": 0.015117654357680201,
+   "q_rect": 0.0033239118896521013,
+   "e_rect": 0.015282692433617623,
+   "rate": 0.0005714244836298751
+  },
+  {
+   "eta_a": 0.0145,
+   "eta_b": 0.0145,
+   "mu_a": 0.55,
+   "mu_b": 0.55,
+   "pd": 3e-06,
+   "e_d": 0.015,
+   "f": 1.16,
+   "p_f": 1e-07,
+   "y11": 0.00010539651093166042,
+   "e11": 0.016252306304826398,
+   "q_rect": 3.161661815161731e-05,
+   "e_rect": 0.017988030140318505,
+   "rate": 4.573433124464928e-06
+  },
+  {
+   "eta_a": 0.0145,
+   "eta_b": 0.0145,
+   "mu_a": 0.55,
+   "mu_b": 0.55,
+   "pd": 3e-06,
+   "e_d": 0.015,
+   "f": 1.16,
+   "p_f": 1e-05,
+   "y11": 0.00011529651093166041,
+   "e11": 0.057789575116203154,
+   "q_rect": 4.151661815161731e-05,
+   "e_rect": 0.13292799187284593,
+   "rate": -1.9319218583341357e-05
+  },
+  {
+   "eta_a": 0.3,
+   "eta_b": 0.03,
+   "mu_a": 0.2,
+   "mu_b": 2.0,
+   "pd": 1e-06,
+   "e_d": 0.02,
+   "f": 1.1,
+   "p_f": 0.0001,
+   "y11": 0.004600624001454495,
+   "e11": 0.030499410662711505,
+   "q_rect": 0.0017454156573567055,
+   "e_rect": 0.04756187598498734,
+   "rate": -0.0003660504271006745
+  },
+  {
+   "eta_a": 0.5,
+   "eta_b": 0.5,
+   "mu_a": 1.0,
+   "mu_b": 1.0,
+   "pd": 0.0,
+   "e_d": 0.0,
+   "f": 1.0,
+   "p_f": 0.001,
+   "y11": 0.126,
+   "e11": 0.0039682539682539715,
+   "q_rect": 0.06035399080409266,
+   "e_rect": 0.00828445631081772,
+   "rate": 0.012238972271367493
+  }
+ ],
+ "curve_mdi_fake_announcements": [
+  {
+   "p_f": 1e-07,
+   "length_km": 0,
+   "rate": 0.0005747894978810921,
+   "intensity": 0.5989882231420711
+  },
+  {
+   "p_f": 1e-07,
+   "length_km": 50,
+   "rate": 5.261132736564275e-05,
+   "intensity": 0.5651657196018918
+  },
+  {
+   "p_f": 1e-07,
+   "length_km": 100,
+   "rate": 4.5736010303084295e-06,
+   "intensity": 0.5476911341225021
+  },
+  {
+   "p_f": 1e-07,
+   "length_km": 150,
+   "rate": 9.604325772658466e-08,
+   "intensity": 0.498096135287392
+  },
+  {
+   "p_f": 1e-07,
+   "length_km": 200,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 1e-06,
+   "length_km": 0,
+   "rate": 0.0005714276587699034,
+   "intensity": 0.5989368363551768
+  },
+  {
+   "p_f": 1e-06,
+   "length_km": 50,
+   "rate": 4.931033236389026e-05,
+   "intensity": 0.5644310474324891
+  },
+  {
+   "p_f": 1e-06,
+   "length_km": 100,
+   "rate": 1.601558912816782e-06,
+   "intensity": 0.5272125772289069
+  },
+  {
+   "p_f": 1e-06,
+   "length_km": 150,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 1e-06,
+   "length_km": 200,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 1e-05,
+   "length_km": 0,
+   "rate": 0.0005381630055085723,
+   "intensity": 0.5982414431300157
+  },
+  {
+   "p_f": 1e-05,
+   "length_km": 50,
+   "rate": 1.9126739324489074e-05,
+   "intensity": 0.5449514188883322
+  },
+  {
+   "p_f": 1e-05,
+   "length_km": 100,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 1e-05,
+   "length_km": 150,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 1e-05,
+   "length_km": 200,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 0.0001,
+   "length_km": 0,
+   "rate": 0.00023364124996259027,
+   "intensity": 0.5793366710865236
+  },
+  {
+   "p_f": 0.0001,
+   "length_km": 50,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 0.0001,
+   "length_km": 100,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 0.0001,
+   "length_km": 150,
+   "rate": 0.0,
+   "intensity": null
+  },
+  {
+   "p_f": 0.0001,
+   "length_km": 200,
+   "rate": 0.0,
+   "intensity": null
+  }
+ ],
+ "max_distance_km_mdi_fake_announcements": [
+  {
+   "p_f": 1e-07,
+   "mdi": 155.6
+  },
+  {
+   "p_f": 1e-06,
+   "mdi": 109.1
+  },
+  {
+   "p_f": 1e-05,
+   "mdi": 60.5
+  },
+  {
+   "p_f": 0.0001,
+   "mdi": 12.0
+  }
+ ],
+ "zero_key_fake_rate": {
+  "comment": "At the published parameters, relay in the middle: MDI-QKD has key with p_f = below and none with p_f = above, by bisection in log10(p_f) on [lo, hi] until above / below <= 1 + relative_tolerance.",
+  "lo": 1e-15,
+  "hi": 0.1,
+  "relative_tolerance": 1e-06,
+  "points": [
+   {
+    "length_km": 0,
+    "below": 0.00017831810111548378,
+    "above": 0.00017831827242814917
+   },
+   {
+    "length_km": 50,
+    "below": 1.6427053115127148e-05,
+    "above": 1.6427068896824214e-05
+   },
+   {
+    "length_km": 100,
+    "below": 1.5431002061336745e-06,
+    "above": 1.5431016886113794e-06
+   },
+   {
+    "length_km": 150,
+    "below": 1.3351811639028185e-07,
+    "above": 1.3351824466298246e-07
+   },
+   {
+    "length_km": 200,
+    "below": 7.566178221383261e-09,
+    "above": 7.566185490315298e-09
+   },
+   {
+    "length_km": 225,
+    "below": 6.163318218848078e-10,
+    "above": 6.163324140033112e-10
+   }
+  ]
  }
 }
