@@ -5,7 +5,10 @@
  * The wording rules come from reading the sources in full (docs/keyrate.md
  * section 9): MDI-QKD removes attacks on the measurement unit only, its rate does
  * not beat the repeaterless bound, and a distance means little without its fibre,
- * its key-length regime and its date.
+ * its key-length regime and its date. Its one input of its own, an MDI relay that
+ * fakes announcements (section 9.6), is labelled as the page's model, offers the
+ * choices the reference pins, and comes with a note on where monitoring belongs,
+ * each line with its sources.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,6 +24,7 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 
 import QkdProtocols from "./QkdProtocols";
 import QkdRoundSvg from "../components/QkdRoundSvg";
+import golden from "../lib/sim/protocolRatesGolden.json";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
@@ -45,6 +49,10 @@ describe("the banner", () => {
     expect(banner).toMatch(/idealised, with no loss, noise or eavesdropper/);
     expect(banner).toMatch(/not measured, not a finite-key bound, and not a prediction for any product/);
     expect(banner).toMatch(/no MDI-QKD or BBM92 backend, and no key from these models reaches it/);
+  });
+
+  it("names the one input that is the page's own, before anything runs", () => {
+    expect(banner).toMatch(/One input is this page's own addition, not a cited result: an MDI relay that fakes announcements, which can only lower the MDI curve\./);
   });
 });
 
@@ -76,9 +84,11 @@ describe("what it does not do", () => {
     expect(PAGE).not.toMatch(/\b(totalBits|keyLength|siftedCount|keyBits)\b/);
   });
 
-  it("has no eavesdropper control", () => {
+  it("has no eavesdropper control on the rounds", () => {
     expect(PAGE).not.toMatch(/<(Button|input|select)[^>]*\b(Eve|attack)\b/i);
     expect(PAGE).not.toMatch(/setEve|eveOn|attackOn/);
+    // The relay's fake announcements are an input of the rate curves, below the rounds.
+    expect(PAGE.indexOf("aria-label={FAKE_RATE_LABEL}")).toBeGreaterThan(PAGE.indexOf('title="Key rate against fibre length'));
   });
 
   it("starts no frame loop with reduced motion asked for", () => {
@@ -128,6 +138,62 @@ describe("the wording", () => {
     for (const s of ["PRL 108, 130503", "PRA 86, 062319", "PRA 76, 012307", "PRL 94, 230504", "Nat. Commun. 8, 15043"]) {
       expect(text).toContain(s);
     }
+  });
+});
+
+describe("the relay that fakes announcements", () => {
+  const text = PAGE.replace(/\/\*[\s\S]*?\*\//g, "");
+  const shown = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QkdProtocols)));
+  // renderToStaticMarkup escapes the apostrophe, the one entity this text has.
+  const words = shown.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+
+  it("offers the choices of p_f whose reach the reference pins, from an honest relay", () => {
+    const offered = [...PAGE.matchAll(/\{ value: "([^"]+)", label: "[^"]*" \}/g)].map((m) => Number(m[1]));
+    expect(offered).toEqual([0, ...golden.max_distance_km_mdi_fake_announcements.map((r) => r.p_f)]);
+    expect(PAGE).toMatch(/useState\("0"\)/);
+    expect(shown).toMatch(/<select aria-label="Fake announcements by the MDI relay, per pulse pair \(p_f\)"/);
+    expect(shown).toMatch(/<option value="0" selected="">0, an honest relay<\/option>/);
+  });
+
+  it("moves the MDI curve and its reach alone, and the reset takes it back to an honest relay", () => {
+    expect(PAGE).toMatch(/ratePoint\(name, l, params, relayShare, name === "mdi" \? pF : 0\)/);
+    expect(PAGE).toMatch(/maxDistanceKm\(name, params, relayShare, name === "mdi" \? pF : 0\)/);
+    expect(PAGE).toMatch(/setRelayShare\(0\.5\); setFakeRate\("0"\);/);
+    for (const exported of ["mdi_fake_announcements_per_pulse_pair: pF", "fake announcements per pulse pair (this page's model): ${pF}"]) {
+      expect(PAGE).toContain(exported);
+    }
+  });
+
+  it("says in plain words why the key can only shrink", () => {
+    expect(words).toContain("A relay that fakes announcements is this page's own model, not a cited result.");
+    expect(words).toContain("Why the key can only shrink as p_f grows");
+    expect(words).toContain("because the binary entropy curves downward, the mixture keeps no more secret bits than the honest events alone");
+    expect(words).toContain("the rate falls by at least f × p_f, and so does its best value");
+  });
+
+  it("says where monitoring belongs, in three lines, each with its sources", () => {
+    const start = shown.indexOf('<section aria-label="Where monitoring belongs"');
+    expect(start).toBeGreaterThan(-1);
+    const box = shown.slice(start, shown.indexOf("</section>", start));
+    expect(box.match(/<li>/g)).toHaveLength(3);
+    const lines = box.split("<li>").slice(1)
+      .map((l) => l.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim());
+    expect(lines[0]).toMatch(/^ ?At the relay, the protocol is the monitor\..*shows up as a form of ordinary eavesdropping.*safeguarding the two transmitters \(ETSI White Paper No\. 27, 2018\)\./);
+    for (const ref of ["Huang et al., Phys. Rev. Applied 12, 064043 (2019), arXiv:1902.09792",
+      "Lucamarini et al., Phys. Rev. X 5, 031030 (2015), arXiv:1506.01989",
+      "Zhang et al., PRX Quantum 2, 030304 (2021), arXiv:2012.08702"]) {
+      expect(lines[1]).toContain(ref);
+    }
+    expect(lines[1]).toMatch(/^ ?At each sender\./);
+    expect(lines[2]).toMatch(/^ ?Where no monitor helps\..*denial of service.*must be authentic.*2-universal hashing.*\(ETSI White Paper No\. 27, 2018\)\./);
+    for (const id of ["1902.09792", "1506.01989", "2012.08702"]) {
+      expect(box).toContain(`href="https://arxiv.org/abs/${id}"`);
+    }
+    expect(box).toContain('href="https://www.etsi.org/images/files/ETSIWhitePapers/etsi_wp27_qkd_imp_sec_FINAL.pdf"');
+  });
+
+  it("does not cite arXiv:2607.01989", () => {
+    expect(text).not.toContain("2607.01989");
   });
 });
 

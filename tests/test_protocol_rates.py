@@ -9,6 +9,10 @@ that do not use its own closed forms:
   * the overall gain and error, Eqs. (B28)-(B31), by counting the same detectors
     over a numerically integrated relative phase;
   * the published curves, Lo, Curty and Qi (2012), Fig. 2, read from the figure.
+
+The relay that fakes announcements (p_f, the comment above mdi_y11) is held to
+the formulas it is stated with, to its proof that the rate only falls, and, at
+p_f = 0, to every golden value as it was.
 """
 
 from __future__ import annotations
@@ -232,3 +236,106 @@ def test_the_repeaterless_bound_is_about_1_44_eta_at_high_loss():
 
 def test_the_golden_file_is_what_the_reference_writes():
     assert json.loads(json.dumps(pr.golden())) == GOLDEN
+
+
+# ---- a relay that fakes announcements ----------------------------------------
+FAKE_GRID = (0.0, 1e-12, 1e-10, 1e-9, 1e-8, 3e-8, 1e-7, 3e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1)
+
+
+def test_no_fake_announcements_leaves_every_golden_value_as_it_was():
+    # Exactly, not to a tolerance: p_f = 0 adds 0.0 to each sum.
+    for c in GOLDEN["mdi"]:
+        pulses = (c["eta_a"], c["eta_b"], c["mu_a"], c["mu_b"], c["pd"], c["e_d"])
+        assert pr.mdi_y11(c["eta_a"], c["eta_b"], c["pd"], 0.0) == c["y11"]
+        assert pr.mdi_e11(c["eta_a"], c["eta_b"], c["pd"], c["e_d"], 0.0) == c["e11"]
+        assert pr.mdi_gain_rect(*pulses, 0.0) == (c["q_rect"], c["e_rect"])
+        assert pr.mdi_rate(*pulses, c["f"], 0.0) == c["rate"]
+    for row in GOLDEN["curve"]:
+        rate, at = pr.curve_point("mdi", float(row["length_km"]), pr.PUBLISHED, 0.5, 0.0)
+        assert {"rate": rate, "intensity": at} == row["mdi"]
+    assert pr.max_distance("mdi", pr.PUBLISHED, 0.5, 0.0) == GOLDEN["max_distance_km"]["mdi"]
+    assert pr.max_distance("mdi", pr.PUBLISHED, 0.25, 0.0) == GOLDEN["max_distance_km_relay_at_a_quarter"]["mdi"]
+
+
+@pytest.mark.parametrize("p_f", [1e-9, 1e-6, 1e-3, 0.1])
+def test_a_fake_announcement_is_background_with_an_error_of_one_half(p_f):
+    # The formulas as stated, against the code's own arrangement of them.
+    eta_a, eta_b, mu_a, mu_b, pd, e_d = 0.03, 0.01, 0.4, 1.2, 2e-6, 0.015
+    y, e = pr.mdi_y11(eta_a, eta_b, pd), pr.mdi_e11(eta_a, eta_b, pd, e_d)
+    q, big_e = pr.mdi_gain_rect(eta_a, eta_b, mu_a, mu_b, pd, e_d)
+    assert pr.mdi_y11(eta_a, eta_b, pd, p_f) == pytest.approx(y + p_f, rel=1e-14)
+    assert pr.mdi_e11(eta_a, eta_b, pd, e_d, p_f) == pytest.approx((e * y + p_f / 2) / (y + p_f), rel=1e-12)
+    q_f, e_f = pr.mdi_gain_rect(eta_a, eta_b, mu_a, mu_b, pd, e_d, p_f)
+    assert q_f == pytest.approx(q + p_f, rel=1e-14)
+    assert e_f == pytest.approx((big_e * q + p_f / 2) / (q + p_f), rel=1e-12)
+    single = mu_a * mu_b * math.exp(-mu_a - mu_b) * (y + p_f)
+    e11_f = (e * y + p_f / 2) / (y + p_f)
+    rate = single * (1 - pr.h2(e11_f)) - 1.16 * (q + p_f) * pr.h2((big_e * q + p_f / 2) / (q + p_f))
+    assert pr.mdi_rate(eta_a, eta_b, mu_a, mu_b, pd, e_d, 1.16, p_f) == pytest.approx(rate, rel=1e-10, abs=1e-18)
+
+
+def test_the_tangent_of_the_binary_entropy_reaches_one_at_one_half():
+    # The step the proof rests on: h is concave, so h(e) + h'(e)(1/2 - e) >= h(1/2) = 1.
+    for k in range(1, 2000):
+        e = k / 2000
+        slope = math.log2((1 - e) / e)
+        assert pr.h2(e) + slope * (0.5 - e) >= 1 - 1e-12
+
+
+@pytest.mark.parametrize("length", [0.0, 50.0, 100.0, 150.0, 200.0, 225.0])
+def test_the_rate_falls_by_at_least_f_p_f_at_fixed_intensities(length):
+    p = pr.PUBLISHED
+    eta_a = eta_b = p["eta_d"] * pr.fibre(p["alpha"], length / 2)
+    for mu in (0.05, 0.3, pr.curve_point("mdi", length, p)[1], 1.0, 2.5):
+        rates = [pr.mdi_rate(eta_a, eta_b, mu, mu, p["pd"], p["e_d"], p["f"], p_f) for p_f in FAKE_GRID]
+        for (p1, r1), (p2, r2) in zip(zip(FAKE_GRID, rates), zip(FAKE_GRID[1:], rates[1:])):
+            assert r2 <= r1 - p["f"] * (p2 - p1) + 1e-12 * max(abs(r1), abs(r2)), (mu, p1, p2)
+
+
+@pytest.mark.parametrize("length", [0.0, 50.0, 100.0, 150.0, 200.0, 225.0])
+def test_the_best_rate_over_the_intensities_falls_too(length):
+    rates = [pr.curve_point("mdi", length, pr.PUBLISHED, 0.5, p_f)[0] for p_f in FAKE_GRID]
+    assert rates[0] > 0.0
+    for (p1, r1), (p2, r2) in zip(zip(FAKE_GRID, rates), zip(FAKE_GRID[1:], rates[1:])):
+        assert r2 <= r1
+        if r2 > 0.0:
+            assert r2 <= r1 - pr.PUBLISHED["f"] * (p2 - p1) + 1e-12 * r1, (p1, p2)
+    assert rates[-1] == 0.0
+
+
+def test_the_reach_shortens_as_the_relay_fakes_more():
+    reaches = [pr.max_distance("mdi", pr.PUBLISHED, 0.5, p_f) for p_f in pr.PAGE_FAKE_RATES]
+    assert reaches[0] == GOLDEN["max_distance_km"]["mdi"]
+    assert all(b < a for a, b in zip(reaches, reaches[1:]))
+
+
+def test_the_p_f_that_ends_the_key_is_bracketed():
+    zk = GOLDEN["zero_key_fake_rate"]
+    assert [pnt["length_km"] for pnt in zk["points"]] == list(pr.ZERO_KEY_LENGTHS_KM)
+    for pnt in zk["points"]:
+        length, below, above = float(pnt["length_km"]), pnt["below"], pnt["above"]
+        assert below < above <= below * (1 + zk["relative_tolerance"])
+        assert pr.curve_point("mdi", length, pr.PUBLISHED, 0.5, below)[0] > 0.0
+        assert pr.curve_point("mdi", length, pr.PUBLISHED, 0.5, above) == (0.0, None)
+        # From the proof, R(p_f) <= R(0) - f p_f, so the key ends by R(0) / f.
+        assert above <= pr.curve_point("mdi", length, pr.PUBLISHED)[0] / pr.PUBLISHED["f"]
+    ends = [pnt["below"] for pnt in zk["points"]]
+    assert all(b < a for a, b in zip(ends, ends[1:]))
+
+
+def test_zero_key_search_says_where_it_cannot_bracket():
+    with pytest.raises(ValueError, match="no key"):
+        pr.zero_key_fake_rate(300.0, pr.PUBLISHED)
+    # R(p_f) <= R(0) - f p_f, so no key survives p_f = 0.1 where R(0) < 0.1 f: at
+    # the published parameters R(0) is 5.75e-4. A lossless channel with error
+    # correction that costs nothing keeps some.
+    free = {**pr.PUBLISHED, "eta_d": 1.0, "pd": 0.0, "e_d": 0.0, "f": 0.0}
+    with pytest.raises(ValueError, match="key remains"):
+        pr.zero_key_fake_rate(0.0, free)
+
+
+@pytest.mark.parametrize("protocol,p_f", [("bb84", 1e-6), ("bbm92", 1e-6), ("mdi", -1e-9), ("mdi", 1.5), ("mdi", math.nan)])
+def test_p_f_is_a_probability_for_mdi_only(protocol, p_f):
+    with pytest.raises(ValueError):
+        pr.curve_point(protocol, 10.0, pr.PUBLISHED, 0.5, p_f)
+

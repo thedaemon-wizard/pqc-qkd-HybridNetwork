@@ -554,16 +554,81 @@ At the parameters of section 9.1, with the intensity chosen at each length:
   with $`q = 1`$. These are readings from a logarithmic plot, not digits.
 - **Section 6 again.** The BB84 line at $`q = 1/2`$ reproduces $`2.555\times10^{-3}`$.
 
-### 9.6 What these models do not include
+### 9.6 A relay that fakes announcements
+
+MDI-QKD's relay is untrusted, and `/qkd-protocols` has one input that is this
+project's model rather than a cited result: the relay announces a Bell-state result
+that did not happen, with probability $`p_f`$ per pair of pulses (0 by default). The
+two bits of such an event agree half the time in either basis, so the decoy estimates
+take it as background with error $`1/2`$. Every yield gains $`p_f`$, the single-photon
+one with them:
+
+```math
+Y_{11}' = Y_{11} + p_f, \qquad e_{11}' = \frac{e_{11} Y_{11} + p_f/2}{Y_{11} + p_f}
+```
+
+```math
+Q_{\mathrm{rect}}' = Q_{\mathrm{rect}} + p_f, \qquad E_{\mathrm{rect}}' = \frac{E_{\mathrm{rect}} Q_{\mathrm{rect}} + p_f/2}{Q_{\mathrm{rect}} + p_f}
+```
+
+```math
+R' = \mu_a \mu_b e^{-\mu_a - \mu_b}\, Y_{11}' \left[1 - h_2(e_{11}')\right] - f\, Q_{\mathrm{rect}}'\, h_2(E_{\mathrm{rect}}')
+```
+
+**The rate only falls.** Write $`e' = (eY + p/2)/(Y + p)`$, so that
+$`\mathrm{d}e'/\mathrm{d}p = (1/2 - e')/(Y + p)`$, and $`g(p) = (Y + p)\left[1 - h_2(e')\right]`$
+for the part that is kept. Then
+
+```math
+g'(p) = 1 - \left[h_2(e') + h_2'(e')\left(\tfrac{1}{2} - e'\right)\right] \le 0
+```
+
+because $`h_2`$ is concave: its tangent at $`e'`$ lies on or above it, so at $`1/2`$
+the tangent reaches at least $`h_2(1/2) = 1`$. The leakage $`(Q + p)\,h_2(E')`$ has
+the derivative $`h_2(E') + h_2'(E')(1/2 - E')`$, at least 1 by the same step. So
+$`\mathrm{d}R'/\mathrm{d}p_f \le -f`$ at any pair of intensities, and between two rates
+$`R'(p_2) \le R'(p_1) - f\,(p_2 - p_1)`$; the best rate over the intensities falls at
+least as fast. In words: a fake is a coin toss with no secret in it, error correction
+still pays at least $`f`$ bits for it, and mixing coin tosses into the honest events
+cannot keep more secret bits than the honest events kept alone, by the concavity of
+$`h_2`$. So the key at a given length ends at one value of $`p_f`$, below $`R(0)/f`$,
+which bisection finds.
+
+ETSI White Paper No. 27 (2018) says this of MDI-QKD in general: an attempt to alter
+the relay's operation shows up as a form of ordinary eavesdropping, and the focus
+moves to protecting the transmitters. The model covers this one kind of tampering
+only. Attacks on the senders and on the classical channel are outside it, and the
+page's note "Where monitoring belongs" says where each is handled, with its sources
+(section 10).
+
+At the parameters of section 9.1, the relay in the middle, the golden file gives the
+$`p_f`$ that ends the key, by bisection in $`\log_{10} p_f`$ to a relative $`10^{-6}`$,
+and the longest fibre with key for each choice the page offers:
+
+| $`L`$ (km) | 0 | 50 | 100 | 150 | 200 | 225 |
+|---|---|---|---|---|---|---|
+| $`p_f`$ that ends the key | $`1.783\times10^{-4}`$ | $`1.643\times10^{-5}`$ | $`1.543\times10^{-6}`$ | $`1.335\times10^{-7}`$ | $`7.566\times10^{-9}`$ | $`6.163\times10^{-10}`$ |
+
+| $`p_f`$ | 0 | $`10^{-7}`$ | $`10^{-6}`$ | $`10^{-5}`$ | $`10^{-4}`$ |
+|---|---|---|---|---|---|
+| Longest fibre with key | 232.1 km | 155.6 km | 109.1 km | 60.5 km | 12.0 km |
+
+`tests/test_protocol_rates.py` holds the code to the formulas as stated above, to the
+tangent step on a grid of $`e`$, to $`R'(p_2) \le R'(p_1) - f\,(p_2 - p_1)`$ at fixed
+intensities and the fall of the best rate at six lengths, and to every golden value as
+it was at $`p_f = 0`$; `protocolRates.test.ts` holds the browser port to the same file.
+
+### 9.7 What these models do not include
 
 - **Finite-key effects.** MDI-QKD's finite-size analysis is a separate piece of work
   (Xu *et al.* 2013 and later), and two-photon components make it harder than BB84's.
   Nothing here is a statement about a block of data.
 - **Finite decoy states.** The single-photon terms are computed, not estimated.
 - **Mode mismatch, detector imbalance and source flaws.** All sources are taken as
-  perfectly characterised, and all detectors as identical. A model cannot show the
-  point of MDI-QKD, which is removing attacks on the measurement unit: there is no
-  attack model here, and the page draws no comparison of security.
+  perfectly characterised, and all detectors as identical. Apart from the relay of
+  section 9.6, which can only lower the rate, there is no attack model here: neither
+  the detector attacks MDI-QKD removes nor attacks on the senders are modelled, and
+  the page draws no comparison of security.
 - **A comparison of systems.** A curve's reach is a statement about these formulas at
   these parameters. Fig. 2's own authors warn about the optimal-brightness assumption
   of the entanglement curve, and real records depend on hardware none of this models.
@@ -591,3 +656,10 @@ Full citations in [`references.md`](references.md).
 - X. Ma, C.-H. F. Fung, H.-K. Lo, Phys. Rev. A **76**, 012307 (2007) — section 9.3.
 - S. Pirandola, R. Laurenza, C. Ottaviani, L. Banchi, Nat. Commun. **8**, 15043 (2017) —
   the repeaterless bound.
+- M. Lucamarini *et al.*, *Implementation Security of Quantum Cryptography*, ETSI White
+  Paper No. 27, first edition (July 2018) — section 9.6, and the note on `/qkd-protocols`
+  about denial of service and the authenticated classical channel.
+- A. Huang *et al.*, Phys. Rev. Applied **12**, 064043 (2019), arXiv:1902.09792; M.
+  Lucamarini *et al.*, Phys. Rev. X **5**, 031030 (2015), arXiv:1506.01989; G. Zhang
+  *et al.*, PRX Quantum **2**, 030304 (2021), arXiv:2012.08702 — the senders' side, in
+  the same note.

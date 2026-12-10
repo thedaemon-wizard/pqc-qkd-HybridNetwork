@@ -30,7 +30,8 @@ import { seedFromLocation } from "../lib/sim/runSeed";
  *
  * Everything here is computed in the browser, and the page makes no request of its
  * own (exports excepted, as on every page). The banner says what it is before
- * anything runs. docs/keyrate.md section 9 derives the curves.
+ * anything runs. docs/keyrate.md section 9 derives the curves, and section 9.6 the
+ * one input that is this page's own: an MDI relay that fakes announcements.
  */
 
 const SPEEDS = [
@@ -66,6 +67,22 @@ const FIELDS: { key: keyof RateParams; label: string; step: number }[] = [
   { key: "eD", label: "Misalignment error", step: 0.001 },
   { key: "f", label: "Error-correction inefficiency", step: 0.01 },
 ];
+
+/**
+ * p_f, how often MDI-QKD's relay announces a result that did not happen, per pair
+ * of pulses: this page's model of a dishonest relay, on the MDI curve only
+ * (docs/keyrate.md section 9.6). The values are tools/protocol_rates.py's
+ * PAGE_FAKE_RATES, whose reach its golden file pins; they are written out as
+ * strings because String(1e-6) is "0.000001".
+ */
+const FAKE_RATES: { value: string; label: string }[] = [
+  { value: "0", label: "0, an honest relay" },
+  { value: "1e-7", label: "1e-7" },
+  { value: "1e-6", label: "1e-6" },
+  { value: "1e-5", label: "1e-5" },
+  { value: "1e-4", label: "1e-4" },
+];
+const FAKE_RATE_LABEL = "Fake announcements by the MDI relay, per pulse pair (p_f)";
 
 /** Each result with its conditions. Selected, and not a ranking. */
 const FAMILIES: { name: string; trust: string; scaling: string; results: { text: string; ref: string; url: string }[] }[] = [
@@ -127,6 +144,43 @@ const FAMILIES: { name: string; trust: string; scaling: string; results: { text:
   },
 ];
 
+const WP27 = "https://www.etsi.org/images/files/ETSIWhitePapers/etsi_wp27_qkd_imp_sec_FINAL.pdf";
+/**
+ * Where a guard can do something for MDI-QKD, each line with its sources, read at
+ * the source on 2026-12-10. The relay's own misbehaviour is what the fake
+ * announcements above model; the senders and the classical side are not modelled.
+ */
+const MONITORING: { where: string; text: string; refs: { ref: string; url: string }[] }[] = [
+  {
+    where: "At the relay, the protocol is the monitor.",
+    text: "The users can detect any attempt to change how the relay works, since it shows up as a form of "
+      + "ordinary eavesdropping. No special measures are needed to protect its detectors, and the focus "
+      + "shifts to safeguarding the two transmitters",
+    refs: [{ ref: "ETSI White Paper No. 27, 2018", url: WP27 }],
+  },
+  {
+    where: "At each sender.",
+    text: "Each transmitter is still trusted, and light sent into it is a way to attack it. Light injected into "
+      + "a sender's laser diode raised the intensity of the states it prepared, in an experiment, and by the "
+      + "authors' analysis this may compromise decoy-state BB84 and MDI-QKD; what a Trojan-horse probe can read "
+      + "from the encoder is bounded in terms of the specification of passive optical components; and a passive "
+      + "optical power limiter caps the power of the light coming in, with MDI-QKD against Trojan-horse attacks "
+      + "among its proposed uses",
+    refs: [
+      { ref: "Huang et al., Phys. Rev. Applied 12, 064043 (2019), arXiv:1902.09792", url: "https://arxiv.org/abs/1902.09792" },
+      { ref: "Lucamarini et al., Phys. Rev. X 5, 031030 (2015), arXiv:1506.01989", url: "https://arxiv.org/abs/1506.01989" },
+      { ref: "Zhang et al., PRX Quantum 2, 030304 (2021), arXiv:2012.08702", url: "https://arxiv.org/abs/2012.08702" },
+    ],
+  },
+  {
+    where: "Where no monitor helps.",
+    text: "Privacy amplification cannot prevent a denial of service, since cutting the channel always works; an "
+      + "alternative channel to route the key, in a network for instance, prevents it. And the classical "
+      + "channel must be authentic, which 2-universal hashing can achieve",
+    refs: [{ ref: "ETSI White Paper No. 27, 2018", url: WP27 }],
+  },
+];
+
 const drawOf = (seed: number | null): (() => number) => (seed === null ? Math.random : seededDraw(seed));
 
 export default function QkdProtocols() {
@@ -140,6 +194,8 @@ export default function QkdProtocols() {
   const [partIndex, setPartIndex] = useState<number | null>(null);
   const [params, setParams] = useState<RateParams>({ ...PUBLISHED_RATE_PARAMS });
   const [relayShare, setRelayShare] = useState(0.5);
+  const [fakeRate, setFakeRate] = useState("0");
+  const pF = Number(fakeRate);
 
   const seed = useMemo(() => seedFromLocation(), []);
   const draw = useRef(drawOf(seed));
@@ -218,12 +274,14 @@ export default function QkdProtocols() {
   }
 
   const lengths = useMemo(() => Array.from({ length: CURVE_MAX_KM / CURVE_STEP_KM + 1 }, (_, i) => i * CURVE_STEP_KM), []);
+  // Only MDI-QKD has a relay that announces results, so only its curve takes p_f.
   const curves = useMemo(() => Object.fromEntries(RATE_PROTOCOLS.map((name) => [
-    name, lengths.map((l) => ratePoint(name, l, params, relayShare)),
-  ])) as Record<RateProtocol, { rate: number; intensity: number | null }[]>, [lengths, params, relayShare]);
+    name, lengths.map((l) => ratePoint(name, l, params, relayShare, name === "mdi" ? pF : 0)),
+  ])) as Record<RateProtocol, { rate: number; intensity: number | null }[]>, [lengths, params, relayShare, pF]);
   const reach = useMemo(() => Object.fromEntries(RATE_PROTOCOLS.map((name) => [
-    name, maxDistanceKm(name, params, relayShare),
-  ])) as Record<RateProtocol, number>, [params, relayShare]);
+    name, maxDistanceKm(name, params, relayShare, name === "mdi" ? pF : 0),
+  ])) as Record<RateProtocol, number>, [params, relayShare, pF]);
+  const honestMdiReach = useMemo(() => maxDistanceKm("mdi", params, relayShare), [params, relayShare]);
 
   function csvRows() {
     return lengths.map((l, i) => ({
@@ -234,6 +292,7 @@ export default function QkdProtocols() {
         [`${name}_intensity`, curves[name][i].intensity ?? ""],
       ])),
       relay_share: relayShare,
+      mdi_fake_announcements_per_pulse_pair: pF,
       ...params,
     }));
   }
@@ -244,6 +303,7 @@ export default function QkdProtocols() {
       `# protocol:  ${PROTOCOL_NAMES[protocol]}`,
       `# seed:      ${seed === null ? "unpinned" : seed}`,
       `# rates at:  ${JSON.stringify(params)}, relay share ${relayShare}`,
+      `# MDI relay's fake announcements per pulse pair (this page's model): ${pF}`,
       `# longest fibre with key in this model, km: ${JSON.stringify(reach)}`,
       "",
     ];
@@ -275,7 +335,8 @@ export default function QkdProtocols() {
         idealised, with no loss, noise or eavesdropper. The curves are the cited papers' asymptotic
         formulas at the parameters shown: not measured, not a finite-key bound, and not a prediction
         for any product. The running stack has no MDI-QKD or BBM92 backend, and no key from these
-        models reaches it.
+        models reaches it. One input is this page's own addition, not a cited result: an MDI relay
+        that fakes announcements, which can only lower the MDI curve.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -284,7 +345,7 @@ export default function QkdProtocols() {
           hasRunControl
           logProvider={runLog}
           pngTargetSelector="#qkd-round-svg"
-          jsonProvider={() => ({ params, relay_share: relayShare, reach_km: reach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) })}
+          jsonProvider={() => ({ params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: reach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) })}
           csvProvider={csvRows}
         />
       </div>
@@ -383,22 +444,36 @@ export default function QkdProtocols() {
             <input aria-label="Relay or source position" type="range" min={0.1} max={0.9} step={0.05} value={relayShare}
                    onChange={(e) => setRelayShare(Number(e.target.value))} />
           </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            {FAKE_RATE_LABEL}
+            <select aria-label={FAKE_RATE_LABEL} value={fakeRate} onChange={(e) => setFakeRate(e.target.value)}
+                    style={{ maxWidth: "100%", minWidth: 0 }}>
+              {FAKE_RATES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            </select>
+          </label>
         </div>
         <div style={{ marginBottom: 8 }}>
-          <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PUBLISHED_RATE_PARAMS }); setRelayShare(0.5); }}>
+          <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PUBLISHED_RATE_PARAMS }); setRelayShare(0.5); setFakeRate("0"); }}>
             Back to the published parameters
           </Button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           {RATE_PROTOCOLS.map((name) => (
-            <KPI key={name} label={`${CURVE_NAMES[name]}: longest fibre with key, this model (km)`} value={reach[name]} />
+            <KPI key={name} value={reach[name]}
+                 label={`${CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, this model (km)`} />
           ))}
         </div>
+        {pF > 0 && (
+          <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8 }}>
+            With an honest relay the same MDI-QKD curve reaches {honestMdiReach} km.
+          </div>
+        )}
         <Plot
           data={[
             ...RATE_PROTOCOLS.map((name) => ({
               x: lengths, y: curves[name].map((c) => (c.rate > 0 ? c.rate : null)),
-              type: "scatter" as const, mode: "lines" as const, name: CURVE_NAMES[name],
+              type: "scatter" as const, mode: "lines" as const,
+              name: name === "mdi" && pF > 0 ? `${CURVE_NAMES.mdi}, p_f = ${fakeRate}` : CURVE_NAMES[name],
               line: { color: CURVE_COLOURS[name], width: 2 },
               hovertemplate: "%{x} km: %{y:.3e} bits per pulse<extra>%{fullData.name}</extra>",
             })),
@@ -430,6 +505,17 @@ export default function QkdProtocols() {
           <div>The dashed bound (Pirandola et al., 2017) is per channel use over the fibre alone, without the
             detectors, so it sits above all of these. A longer reach on this chart is a statement about
             these formulas at these parameters, not a ranking of protocols or of any product.</div>
+          <div><b>A relay that fakes announcements</b> is this page's own model, not a cited result. MDI-QKD
+            does not trust its relay, so the control above lets it announce a result on a share p_f of the
+            pulse pairs when none happened. The two bits of a fake agree half the time, so the decoy
+            estimates count it as background with a 50 % error: the single-photon yield and the gain both
+            rise by p_f, and their error rates move toward 50 %.</div>
+          <div>Why the key can only shrink as p_f grows: a fake is a coin toss with no secret in it, yet error
+            correction must still pay for it, at least f bits per fake. Mixing coin tosses into the honest
+            events also pulls their error rate toward 50 %, and because the binary entropy curves downward,
+            the mixture keeps no more secret bits than the honest events alone. So at any intensity the rate
+            falls by at least f × p_f, and so does its best value; the reach above shortens with it
+            (docs/keyrate.md, section 9.6).</div>
           <div style={{ color: colors.textMute }}>
             Sources: Lo, Curty and Qi, PRL 108, 130503 (2012), for the parameters and the MDI formula; Ma and
             Razavi, PRA 86, 062319 (2012), for its closed forms; Ma, Fung and Lo, PRA 76, 012307 (2007), for
@@ -437,6 +523,21 @@ export default function QkdProtocols() {
             (2017), for the bound. Derivation and checks: docs/keyrate.md, section 9.
           </div>
         </div>
+        <section aria-label="Where monitoring belongs"
+                 style={{ fontSize: 12, color: colors.textSec, marginTop: 10, lineHeight: 1.6,
+                          border: `1px solid ${colors.border}`, borderRadius: 6, padding: "8px 10px" }}>
+          <b style={{ color: colors.textPri }}>Where monitoring belongs</b>
+          <ul style={{ margin: "4px 0 0 0", paddingLeft: 16 }}>
+            {MONITORING.map((m) => (
+              <li key={m.where}><b>{m.where}</b> {m.text}{" "}
+                {m.refs.map((r, i) => (
+                  <span key={r.url}>{i === 0 ? "(" : "; "}<a href={r.url} target="_blank" rel="noreferrer"
+                    style={{ color: colors.accent }}>{r.ref}</a>{i === m.refs.length - 1 ? ")." : ""}</span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
       </Panel>
 
       <Panel title="The families compared" style={{ marginBottom: 12 }}>
