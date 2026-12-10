@@ -64,8 +64,8 @@ describe("RFC 10082 Appendix B", () => {
     expect(r.verdict).toMatchObject({ mldsa: true, traditional: true });
     expect(new TextDecoder().decode(r.content)).toBe(CONTENT);
     expect(r.signingTime?.toISOString()).toBe("2026-01-21T20:39:20.000Z");
-    // the RFC's own example has no CMSAlgorithmProtection, which its section 3.4 says SHOULD be there: a note, not a failure
-    expect(r.notes).toEqual([expect.stringMatching(/no CMSAlgorithmProtection attribute: RFC 10082 section 3\.4 says it SHOULD/)]);
+    // the RFC's own example has no CMSAlgorithmProtection, which its section 5 says SHOULD be there: a note, not a failure
+    expect(r.notes).toEqual([expect.stringMatching(/no CMSAlgorithmProtection attribute: RFC 10082 section 5 says it SHOULD/)]);
   });
 
   it("fails on one changed byte of its content, its ML-DSA half or its ECDSA half", () => {
