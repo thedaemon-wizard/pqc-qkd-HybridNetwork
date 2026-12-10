@@ -1565,7 +1565,7 @@ jobs:
           fi
           test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
 
-      # Erlang/OTP 29's public_key (1.21.9, in OTP 29.1.3; the official erlang:29-slim image pinned by digest, as for the
+      # Erlang/OTP 29's public_key (1.21.10, in OTP 29.2; the official erlang:29-slim image pinned by digest, as for the
       # TLS step below), which reads ML-DSA but no composite, on the same eleven hierarchies: the path
       # (pkix_path_validation, validity judged at the minute the hierarchy is judged at, as Go's is), each signature,
       # each request, the CRL's signature and freshness and the end entity's entry, as
@@ -1573,12 +1573,12 @@ jobs:
       # exactly the one disagreement.
       - name: Erlang/OTP 29's public_key reads /ca's ML-DSA hierarchies
         run: |
-          erlang=erlang@sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072
+          erlang=erlang@sha256:de31fab1ce58d55ab242276b97be0f116589e8ad3bb394556e436990670e6cb6
           docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/tools/enterprise-pki:/tools:ro" \
             -v "$RUNNER_TEMP/pki/enterprise-pki:/pki:ro" "$erlang" escript /tools/erlang_x509_agrees.escript /pki \
             > "$RUNNER_TEMP/erlang-x509.txt" || { cat "$RUNNER_TEMP/erlang-x509.txt"; exit 1; }
           cat "$RUNNER_TEMP/erlang-x509.txt"
-          grep -qx "Erlang/OTP 29.1.3's public_key 1.21.9 says of /ca's 11 ML-DSA hierarchies what is pinned" "$RUNNER_TEMP/erlang-x509.txt"
+          grep -qx "Erlang/OTP 29.2's public_key 1.21.10 says of /ca's 11 ML-DSA hierarchies what is pinned" "$RUNNER_TEMP/erlang-x509.txt"
           if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/tools/enterprise-pki:/tools:ro" \
             -v "$RUNNER_TEMP/go-x509-swapped:/pki:ro" "$erlang" escript /tools/erlang_x509_agrees.escript /pki > "$RUNNER_TEMP/erlang-x509-swapped.txt"; then
             echo "the checker accepted a hierarchy whose CAs were swapped"; exit 1
@@ -1751,8 +1751,8 @@ jobs:
           test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$m/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
           echo "the three runs failed at the certificate (line $line), and nowhere else"
 
-      # Erlang/OTP 29's ssl (OTP 29.1.3, ssl 11.7.9, Apache-2.0) in the official erlang:29-slim image, pinned by digest
-      # (Debian 13; its crypto application links the image's OpenSSL 3.5.9), a fourth TLS 1.3 server:
+      # Erlang/OTP 29's ssl (OTP 29.2, ssl 11.8, Apache-2.0) in the official erlang:29-slim image, pinned by digest
+      # (Debian 13; its crypto application links the image's OpenSSL 3.5.10), a fourth TLS 1.3 server:
       # tools/tls/erlang_keylog_server.escript accepts RFC 10024's three hybrids only and authenticates with an ML-DSA-65
       # certificate the job's OpenSSL 4.1.1 makes for the run (its key never leaves the runner). The page's TLS code reaches
       # the handshake traffic secrets Erlang logs for each hybrid (opensslKeylog.test.ts), and then completes a handshake
@@ -1773,12 +1773,12 @@ jobs:
           "$RUNNER_TEMP/openssl41" req -config "$e/req.cnf" -new -x509 -key "$e/other-key.pem" -out "$e/other-cert.pem" -days 1
           docker run -d --name erlang-tls --network host --user "$(id -u):$(id -g)" \
             -v "$GITHUB_WORKSPACE/tools/tls:/tools:ro" -v "$e:/work" \
-            erlang@sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072 \
+            erlang@sha256:de31fab1ce58d55ab242276b97be0f116589e8ad3bb394556e436990670e6cb6 \
             escript /tools/erlang_keylog_server.escript 4437 /work/keys.txt /work/cert.pem /work/key.pem
           for i in $(seq 1 60); do docker logs erlang-tls 2>&1 | grep -q listening && break; sleep 0.5; done
           docker logs erlang-tls > "$e/server.log" 2>&1
           cat "$e/server.log"
-          grep -qx "Erlang/OTP 29, ssl 11.7.9, listening" "$e/server.log"
+          grep -qx "Erlang/OTP 29, ssl 11.8, listening" "$e/server.log"
           NO_COLOR=1 TLS_PEER=Erlang TLS_INTEROP_PORT=4437 TLS_KEYLOG="$e/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$e/keylog-test.txt" 2>&1 || { cat "$e/keylog-test.txt"; exit 1; }
           cat "$e/keylog-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$e/keylog-test.txt" | grep -qE "Tests +3 passed"
