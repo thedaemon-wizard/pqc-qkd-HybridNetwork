@@ -6,14 +6,14 @@
 #     2026-11-03), which the stable 9.20.31 does not have. MPL-2.0.
 #   - ldns 1.9.2's ldns-verify-zone, built here from its release tarball, which the job checks against the
 #     SHA-256 its publisher lists before it is copied in. It has no algorithm 18. BSD-3-Clause.
-#   - jdnssec-tools 0.22.1's verifyzone, its release jar (with the Bouncy Castle 1.86 and dnsjava it bundles), which the
+#   - jdnssec-tools 0.22.2's verifyzone, its release jar (with the Bouncy Castle 1.86 and dnsjava it bundles), which the
 #     job checks against the SHA-256 GitHub records for the asset. 0.22.1 added algorithm 18. LGPL-2.1, run as a
 #     separate program in CI only.
 #
 # The job also runs the miekg/dns checker in this image, with no network: tools/dnssec/miekg's binary, built on the
 # runner and mounted read-only (row 4.4j.9); it is not built into the image.
 #
-# Build context: this file, check_zones.sh, ldns-1.9.2.tar.gz and jdnssec-tools-0.22.1.jar. CI only: nothing of it is
+# Build context: this file, check_zones.sh, ldns-1.9.2.tar.gz and jdnssec-tools-0.22.2.jar. CI only: nothing of it is
 # in an image the stack runs or in the page.
 ARG BIND_IMAGE=internetsystemsconsortium/bind9@sha256:0fb42b0e9fd017d396d77ad5a9302dcf1087601a4792681906e8e0897df127b2
 
@@ -27,6 +27,6 @@ RUN cd /tmp && tar xzf ldns-1.9.2.tar.gz && cd ldns-1.9.2 \
 FROM ${BIND_IMAGE}
 RUN apk add --no-cache openjdk25-jre-headless
 COPY --from=ldns /opt/ldns /opt/ldns
-COPY jdnssec-tools-0.22.1.jar check_zones.sh /opt/dnssec/
+COPY jdnssec-tools-0.22.2.jar check_zones.sh /opt/dnssec/
 ENV PATH=/opt/ldns/bin:$PATH LD_LIBRARY_PATH=/opt/ldns/lib
 ENTRYPOINT ["sh", "/opt/dnssec/check_zones.sh"]

@@ -1,5 +1,5 @@
 /**
- * The OpenPGP lab's code reads what rPGP 0.21.1 makes (checklist row 4.4i.9): its RFC 9980 key (a version 6
+ * The OpenPGP lab's code reads what rPGP 0.22.0 makes (checklist row 4.4i.9): its RFC 9980 key (a version 6
  * ML-DSA-65+Ed25519 primary key with an ML-KEM-768+X25519 subkey, no User ID), a detached text signature by it with
  * SHA3-256, and a message rPGP encrypted to the page's Bob (a version 2 SEIPD, AES-256 and OCB) and signed with
  * SHA3-256. tools/rpgp writes them to RPGP_PGP_DIR in the CI job enterprise-pki, after src/lib/pgp/pgpExport.test.ts
@@ -22,7 +22,7 @@ const file = (dir: string, name: string) => readFileSync(join(dir, name), "utf8"
 /** RFC 9580 section 9.5's SHA3-256, which rPGP signs with here; the page's own signatures use SHA2-256 (8). */
 const SHA3_256 = 12;
 
-describe.skipIf(!RPGP || !EXPORT)("the OpenPGP lab reads what rPGP 0.21.1 makes", () => {
+describe.skipIf(!RPGP || !EXPORT)("the OpenPGP lab reads what rPGP 0.22.0 makes", () => {
   // Read when a test runs, not when the suite is collected: a skipped suite's body still runs, without the files.
   let cert: ReturnType<typeof readPastedCertificate>;
   let text: string;

@@ -168,8 +168,8 @@
  {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
-  "version": "11.0.0 (SDK 11.0.100) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112, with System.Security.Cryptography.Pkcs 11.0.0; the container's OpenSSL 3.5.5",
-  "version_source": "ci.yml job enterprise-pki (mcr.microsoft.com/dotnet/sdk@sha256:df45bb83…); tools/dotnet-cms/packages.lock.json, restored in locked mode; docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
+  "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",
+  "version_source": "ci.yml job enterprise-pki (mcr.microsoft.com/dotnet/sdk@sha256:6a14ece7…); tools/dotnet-cms/packages.lock.json, restored in locked mode; docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
   "licence": "MIT (dotnet/runtime; System.Security.Cryptography.Pkcs 11.0.0)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
   "lab": "/ca",
@@ -635,8 +635,8 @@
  {
   "id": "ca-erlang-public-key",
   "implementation": "Erlang/OTP",
-  "version": "OTP 29.1.3 (ssl 11.7.9, public_key 1.21.9), the official erlang:29-slim image pinned by digest sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072; its crypto links the image's OpenSSL 3.5.9",
-  "version_source": "ci.yml job enterprise-pki (erlang@sha256:548fb8fa…; the pinned output line names OTP 29.1.3 and public_key 1.21.9); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "version": "OTP 29.2 (ssl 11.8, public_key 1.21.10), the official erlang:29-slim image pinned by digest sha256:de31fab1ce58d55ab242276b97be0f116589e8ad3bb394556e436990670e6cb6; its crypto links the image's OpenSSL 3.5.10",
+  "version_source": "ci.yml job enterprise-pki (erlang@sha256:de31fab1…; the pinned output lines name OTP 29.2, public_key 1.21.10 and ssl 11.8); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
   "lab": "/ca",
@@ -1781,8 +1781,8 @@
  {
   "id": "tls-erlang-ssl",
   "implementation": "Erlang/OTP",
-  "version": "OTP 29.1.3 (ssl 11.7.9, public_key 1.21.9), the official erlang:29-slim image pinned by digest sha256:548fb8fa9e0d627a1c58e398e949d68c46465f766ee5eac3ea406a861764f072; its crypto links the image's OpenSSL 3.5.9",
-  "version_source": "ci.yml job enterprise-pki (erlang@sha256:548fb8fa…; the pinned output line names OTP 29.1.3 and public_key 1.21.9); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
+  "version": "OTP 29.2 (ssl 11.8, public_key 1.21.10), the official erlang:29-slim image pinned by digest sha256:de31fab1ce58d55ab242276b97be0f116589e8ad3bb394556e436990670e6cb6; its crypto links the image's OpenSSL 3.5.10",
+  "version_source": "ci.yml job enterprise-pki (erlang@sha256:de31fab1…; the pinned output lines name OTP 29.2, public_key 1.21.10 and ssl 11.8); docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Erlang/OTP 29 paragraph",
   "lab": "/tls",
@@ -1807,7 +1807,7 @@
   "known_differences": [],
   "notes": [
    "Pinned in the run: Erlang logs no exporter secret, and its application traffic secrets only once it has the client's Finished (GnuTLS, NSS and Botan's master log all five before it).",
-   "Erlang's ssl is its own TLS 1.3 code; its ML-KEM, ML-DSA, ECDH and AES-GCM are the OpenSSL 3.5.9 it links. Its ML-DSA-65 certificate is made for the run by the job's OpenSSL 4.1.1.",
+   "Erlang's ssl is its own TLS 1.3 code; its ML-KEM, ML-DSA, ECDH and AES-GCM are the OpenSSL 3.5.10 it links. Its ML-DSA-65 certificate is made for the run by the job's OpenSSL 4.1.1.",
    "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
   ]
  },
@@ -2048,7 +2048,10 @@
    }
   ],
   "known_differences": [
-   "Under CloudFront-TLS-1-2-2019-no-sha1 the x25519 share is the X25519 part of the X25519MLKEM768 share (since s2n-tls 1.7.14), which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; under default_pq the second share is P-256, so nothing is reused."
+   {
+    "summary": "Under CloudFront-TLS-1-2-2019-no-sha1 the x25519 share is the X25519 part of the X25519MLKEM768 share (since s2n-tls 1.7.14), which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; under default_pq the second share is P-256, so nothing is reused.",
+    "upstream": null
+   }
   ],
   "notes": [
    "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c).",
@@ -2223,8 +2226,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.21.1 (commit 56a40045e1d7516e5ec02244ea2884c92bece45f, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.21.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
-  "version_source": "submodules/rpgp gitlink 56a40045; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.21.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.22.0 (commit a6450a78bfb61f144a9b26d559aff5f5fc8da827, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.0 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
+  "version_source": "submodules/rpgp gitlink a6450a78; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -2242,7 +2245,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.21.1 and build its checker"
+    "step": "Check out rPGP at v0.22.0 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -2259,7 +2262,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "rPGP pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-06."
+   "rPGP 0.22.0 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-10."
   ]
  },
  {
@@ -2284,7 +2287,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",
@@ -2343,8 +2346,8 @@
  {
   "id": "dnssec-jdnssec-tools",
   "implementation": "jdnssec-tools",
-  "version": "0.22.1 (verifyzone), release jar jdnssec-tools-0.22.1.jar, SHA-256 947a398cfda6ba41c3aeb2ff4453c1c2806d915bcc9d7a9cd2cd5abaf85cc836, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version": "0.22.2 (verifyzone), release jar jdnssec-tools-0.22.2.jar, SHA-256 764f5dc25f3b9dbbd82d7f5b1f4528732101d5249fd477b4b777db9a78d08c84, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "LGPL-2.1; bundled: Bouncy Castle 1.86 (MIT), dnsjava 3.7.1 (BSD), Apache Commons CLI 1.11.0 (Apache-2.0), SLF4J 1.7.36 (MIT)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -2362,7 +2365,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",
@@ -2379,21 +2382,19 @@
     "upstream": null
    },
    {
-    "summary": "Given the zone without its NSEC, it stops with a NullPointerException in ZoneVerifier.processNSEC (exit 1) rather than a verdict.",
-    "upstream": "dblacka/jdnssec-tools#25"
-   },
-   {
     "summary": "It accepts the NSEC3 chain of 501 iterations, where RFC 9276 section 3.1 says a zone MUST use 0.",
     "upstream": null
    }
   ],
-  "notes": []
+  "notes": [
+   "Its first run, with 0.22.1, found that verifyzone stopped with a NullPointerException in ZoneVerifier.processNSEC on the zone without its apex NSEC; reported as dblacka/jdnssec-tools#25 and fixed in 0.22.2, which says the NSEC is missing and does not verify the zone, as /dnssec refuses it (row 4.4j.6)."
+  ]
  },
  {
   "id": "dnssec-ldns",
   "implementation": "ldns",
   "version": "1.9.2 (ldns-verify-zone), built in the BIND image from the release tarball ldns-1.9.2.tar.gz, SHA-256 b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -2411,7 +2412,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",

@@ -1,5 +1,5 @@
 #!/usr/bin/env escript
-%% Erlang/OTP 29's public_key (1.21.9, in OTP 29.1.3) checks the ML-DSA hierarchies /ca makes (checklist row 4.4h.53).
+%% Erlang/OTP 29's public_key (1.21.10, in OTP 29.2) checks the ML-DSA hierarchies /ca makes (checklist row 4.4h.53).
 %%
 %% Usage: escript tools/enterprise-pki/erlang_x509_agrees.escript PKI_DIR
 %%
@@ -29,12 +29,13 @@
 %% Seconds from the Gregorian epoch to the Unix epoch.
 -define(UNIX_EPOCH, 62167219200).
 
-%% What Erlang/OTP 29.1.3's public_key says of each ML-DSA hierarchy, as the first run found it (2026-12-03). Each of
-%% /ca's breakages is refused where public_key looks, but three: an end entity outliving its issuer, which RFC 5280 does
-%% not make a rule; a CRL number that does not increase, which only a relying party that remembers the last number can
-%% tell (Go, Bouncy Castle and OpenSSL pass both too, rows 4.4h.4, 4.4h.6 and 4.4h.33); and an issuing CA without
-%% cRLSign signing the CRL, since pkix_crl_verify checks the signature alone. public_key looks for cRLSign in
-%% pkix_crls_validate, which judges the CRL against the clock and takes no time, so it is not used here.
+%% What Erlang/OTP 29's public_key says of each ML-DSA hierarchy, as the first run found it (OTP 29.1.3, 2026-12-03) and
+%% OTP 29.2 still says it (2026-12-10). Each of /ca's breakages is refused where public_key looks, but three: an end
+%% entity outliving its issuer, which RFC 5280 does not make a rule; a CRL number that does not increase, which only a
+%% relying party that remembers the last number can tell (Go, Bouncy Castle and OpenSSL pass both too, rows 4.4h.4,
+%% 4.4h.6 and 4.4h.33); and an issuing CA without cRLSign signing the CRL, since pkix_crl_verify checks the signature
+%% alone. public_key looks for cRLSign in pkix_crls_validate, which judges the CRL against the clock and takes no time,
+%% so it is not used here.
 expected() ->
     #{
       "ml-dsa-good" => "path ok; signatures ok; requests ok; CRL signature ok, current true, end entity on it false",

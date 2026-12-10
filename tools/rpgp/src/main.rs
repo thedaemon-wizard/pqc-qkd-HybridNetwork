@@ -1,4 +1,4 @@
-//! The OpenPGP lab's objects (RFC 9980 on RFC 9580's version 6 keys) read by rPGP 0.21.1 (rpgp/rpgp at its v0.21.1
+//! The OpenPGP lab's objects (RFC 9980 on RFC 9580's version 6 keys) read by rPGP 0.22.0 (rpgp/rpgp at its v0.22.0
 //! commit, submodules/rpgp, built from source with its `pqc` feature), and rPGP's own made for the lab to read:
 //! checklist row 4.4i.9. Run as `rpgp-agrees <PGP_EXPORT_DIR>/pgp <out-dir>`, after src/lib/pgp/pgpExport.test.ts
 //! wrote the first directory.
@@ -211,7 +211,7 @@ fn make_own(c: &mut Checks, out: &Path, bob_cert: &SignedPublicKey, bob_key: &Si
     fs::create_dir_all(out).map_err(err)?;
     fs::write(out.join("rpgp.cert.asc"), public.to_armored_string(ArmorOptions::default()).map_err(err)?).map_err(err)?;
 
-    let text = "Signed and encrypted by rPGP 0.21.1\n";
+    let text = "Signed and encrypted by rPGP 0.22.0\n";
     fs::write(out.join("rpgp.text.txt"), text).map_err(err)?;
     let bob_sub = bob_cert.public_subkeys.first().ok_or("Bob's certificate has no subkey")?;
     let mut builder = MessageBuilder::from_bytes("", text.as_bytes().to_vec()).seipd_v2(
@@ -402,7 +402,7 @@ fn main() -> ExitCode {
     println!("{} checks, {} failed", c.run, c.failed);
     if c.failed == 0 {
         println!(
-            "rPGP 0.21.1 agrees with the OpenPGP lab: three certificates and two secret keys read, the message decrypted \
+            "rPGP 0.22.0 agrees with the OpenPGP lab: three certificates and two secret keys read, the message decrypted \
              with the page's session key and Alice's signature verifying, the detached signature, and seven broken files \
              refused; it made a key, a message to Bob and a detached signature for the lab to read"
         );

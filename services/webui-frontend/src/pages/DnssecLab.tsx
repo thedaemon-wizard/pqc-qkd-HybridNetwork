@@ -43,7 +43,7 @@ const FIRST: AlgorithmNumber = 18;
 const DNSSEC_CI = {
   title: "Checked in CI, not on this run",
   lines: ["Unit tests: RFC 5702, 6605 and 8080", "(erratum 4935) and the ML-DSA", "draft's examples (4.4j.1); dnspython",
-    "2.9.2, BIND 9.21.28, ldns 1.9.2,", "jdnssec-tools 0.22.1 and miekg/dns", "v0.6.153 check its NSEC and NSEC3", "zones (4.4j.5, 4.4j.6, 4.4j.9)"],
+    "2.9.2, BIND 9.21.28, ldns 1.9.2,", "jdnssec-tools 0.22.2 and miekg/dns", "v0.6.153 check its NSEC and NSEC3", "zones (4.4j.5, 4.4j.6, 4.4j.9)"],
 } as const;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -442,7 +442,7 @@ export default function DnssecLab() {
         it: rows 4.4j.3 and 4.4j.4; with NSEC3 (RFC 5155, RFC 9276): row 4.4j.8. In CI, dnspython 2.9.2 validates the zones this code
         makes, NSEC and NSEC3, for all four algorithms, step by step as this page does, and builds the same answers to the octet: row
         4.4j.5. BIND 9.21.28&apos;s dnssec-verify, ldns 1.9.2&apos;s ldns-verify-zone (not algorithm 18, which it does not have) and
-        jdnssec-tools 0.22.1&apos;s verifyzone check the same zones with no network, each break refused or its difference pinned: row
+        jdnssec-tools 0.22.2&apos;s verifyzone check the same zones with no network, each break refused or its difference pinned: row
         4.4j.6. miekg/dns v0.6.153 (codeberg.org/miekg/dns, the library&apos;s maintained version 2), whose Go code has algorithm 18,
         verifies every RRSIG and checks each NSEC and NSEC3 chain of the same zones, with no network: row 4.4j.9. The CBOM of the
         signed zone passes the CycloneDX 1.7.2 schema and its registry, and the official CycloneDX CLI in CI: row 4.4j.7.
