@@ -11,9 +11,10 @@ dated 2026-11-05 with `/qkd-protocols`, the entries dated 2026-11-21 with
 the re-pin of arnika to `0bb8401`, and the entries dated 2026-11-29 with the
 qkdnetsim v3.1.5 note and the design of the PKI and TLS 1.3 labs, and the
 entries dated 2026-12-03 and 2026-12-04 with the browser labs' state, and the
-entry dated 2026-12-10 with the relay that fakes announcements on
-`/qkd-protocols`; each was checked against the tree that day. A review date older than the
-newest entry below is a defect in this file.
+entries dated 2026-12-10 with the relay that fakes announcements on
+`/qkd-protocols` and the decision not to build section C's detector; each was
+checked against the tree that day. A review date older than the newest entry
+below is a defect in this file.
 
 ## Completed since this roadmap was written
 
@@ -90,26 +91,81 @@ open" below.
 - CISA, NSA and NIST, *Quantum-Readiness: Migration to Post-Quantum
   Cryptography* (factsheet, 2023-08-21)
 
-## C. QLSTM-IDS for QKD attack detection
-**Goal:** Detect side-channel and protocol attacks on the BB84 link.
+## C. QLSTM-IDS for QKD attack detection: not built here (2026-12-10)
 
-**Tasks:**
-1. Generate labelled dataset from `app/bb84/simulator.py` with 8 attack scenarios:
-   normal / intercept-resend / PNS / Trojan / RNG-bias / wavelength-trojan /
-   detector-blinding / combined
-2. Implement QLSTM with PennyLane (see `rdisipio/qlstm`)
-3. Train + benchmark vs classical RandomForest + GradientBoosting
-4. WebUI page "IDS Live" — per-photon attack probability stream
+**Decision.** The testbed does not build the detector this section planned: a
+QLSTM in PennyLane, trained on eight attack scenarios generated from
+`app/bb84/simulator.py`, benchmarked against a random forest and gradient
+boosting, and streamed on an "IDS Live" page. The reasons come from the work
+below, each read at the source on 2026-12-10: a detector trained on generated
+data mostly measures its generator, and what a link monitor needs, few false
+alarms on an honest link whose operating conditions drift, has to be measured
+in operation.
 
-**Reference figures**, from Al-kuwari et al., *Resisting Quantum Key
-Distribution Attacks Using Quantum Machine Learning*, IET Quantum Communication
-(2026), doi:[10.1049/qtc2.70028](https://doi.org/10.1049/qtc2.70028),
+- **A detector trained on a generator learns the generator.** QF-LOG
+  ([arXiv:2610.25203](https://arxiv.org/abs/2610.25203), QUANCOM 2026) tells
+  normal operation from three simulated attack conditions with four log
+  features. Its learned models reach macro F1 0.8211 to 0.8243 on the generator
+  they were trained on, and 0.5645 to 0.5669 without retraining on a second
+  generator with the same equations and shifted operating parameters.
+- **A monitor is only as good as its reference.** Q-TRACE
+  ([arXiv:2611.28945](https://arxiv.org/abs/2611.28945)) is a physics-based
+  monitor for decoy-state BB84 that uses no attack data. Its hardware study ran
+  33 BB84 links on an IBM Heron processor, the quantum channel emulated with
+  superconducting qubits rather than optical fibre. In the pre-registered
+  analysis, whose reference had been taken under different operating
+  conditions, all three tests, Q-TRACE and two plain QBER tests, flagged 92 % to
+  95 % of the 66 honest link-epochs. In an analysis defined afterwards, with a
+  reference matched to the conditions, none was flagged, and a probe adding
+  0.3 % to the ideal QBER was caught on 14 of 14. The same paper proves that a
+  Trojan-horse probe with filtered back-reflection is invisible to every
+  telemetry monitor: that one has to be excluded by device measures, such as
+  optical isolation and power monitoring, or priced into the key rate.
+- **Classical baselines hold their own on intrusion data.** In a benchmark of
+  quantum and classical detectors on four network-intrusion datasets
+  ([arXiv:2608.18155](https://arxiv.org/abs/2608.18155)), tuned random forests and
+  XGBoost matched or exceeded the quantum models on aggregate detection on every
+  dataset, and its attribution audit credited classical preprocessing and
+  regularisation rather than quantum effects. Two narrower advantages survived
+  correction for false discoveries: a quantum-kernel SVM over its random-feature
+  surrogate on AUPRC and ROC-AUC, and a four-qubit hybrid at a 1 %
+  false-positive rate on distribution-shifted NSL-KDD. On three IoT datasets a
+  classical deep-learning baseline generally outperformed a hybrid quantum
+  detector, ideal or noisy, while the quantum one stayed competitive under data
+  scarcity and domain shift and could outperform it under temporal constraints
+  ([arXiv:2611.32314](https://arxiv.org/abs/2611.32314)). On NSL-KDD and ToN-IoT,
+  XGBoost reached 98.94 % and 99.41 % accuracy against 91.80 % and 82.98 % for
+  Pegasos-QSVC, and 8 of 56 quantum runs collapsed into degenerate classifiers,
+  two of them on a noiseless backend
+  ([arXiv:2611.12219](https://arxiv.org/abs/2611.12219)).
+- **Real hardware sees small subsets.** The three quantum detectors above ran on
+  simulators, with or without modelled noise. One that did meet a quantum
+  processor, a four-qubit QSVM, met it on a stratified 100-sample subset of its
+  test set ([arXiv:2609.32911](https://arxiv.org/abs/2609.32911)).
+
+**Where the work belongs instead.** The sibling public project,
+[QSMPC-QKD-QHE-AI-Hybrid](https://github.com/Quantum-Daemons/QSMPC-QKD-QHE-AI-Hybrid),
+already holds a synthetic eight-class QKD-attack detector: a random forest on
+simulated telemetry, compared with a quantum-kernel SVC and a variational QNN.
+A second one here would repeat it, and a study of false alarms on honest
+operation, the question Q-TRACE shows matters, belongs with that detector, not
+in this testbed. At the MDI relay the protocol's own estimates already do the
+monitor's work: `/qkd-protocols` models a relay that fakes announcements
+([`keyrate.md`](keyrate.md) section 9.6) and says, with sources, where
+monitoring belongs.
+
+**The plan's reference figures**, kept for the record, from Al-kuwari et al.,
+*Resisting Quantum Key Distribution Attacks Using Quantum Machine Learning*, IET
+Quantum Communication (2026), doi:[10.1049/qtc2.70028](https://doi.org/10.1049/qtc2.70028),
 [arXiv:2509.14282](https://arxiv.org/abs/2509.14282): the hybrid QLSTM at 50
 epochs reports accuracy 94.7 %, precision 95.1 %, recall 94.7 % and F1 94.7 %.
 The authors evaluate on a semi-realistic, simulation-generated decoy-state BB84
 dataset and describe the result as a proof of concept, not an assessment on
 field-deployed QKD systems -- so these are figures to compare against, not
-targets a detector here would be expected to reach on real data.
+targets a detector would be expected to reach on real data. In their Table VIII
+the QLSTM leads every other model, their random forest reaching 81.5 % to 82.6 %
+accuracy by tree count; that comparison is made on the generator the models
+learned from, which is the first point above.
 
 ## D. NIST PQC Algorithm Sweep
 **Goal:** Benchmark the NIST post-quantum algorithms exposed by `liboqs`, with
@@ -159,11 +215,13 @@ their standardisation status stated per row.
 
 ## Implementation order
 1. **D** (PQC sweep) — pure compute, low risk, immediate research value
-2. **C** (QLSTM-IDS) — leverages existing BB84 simulator data
-3. **A** (Shor sim) — needs CUDA-Q and time
-4. **B** (HNDL) — mostly visualisation; small lift
-5. **E** (Compliance) — documentation
-6. **F**, **G**, **H** — longer-term
+2. **A** (Shor sim) — needs CUDA-Q and time
+3. **B** (HNDL) — mostly visualisation; small lift
+4. **E** (Compliance) — documentation
+5. **F**, **G**, **H** — longer-term
+
+**C** (QLSTM-IDS) is not in the order: the testbed does not build it (section C,
+2026-12-10).
 
 ## A PKI lab and a TLS 1.3 lab (design and both pages 2026-11-29)
 
@@ -365,10 +423,11 @@ the wrong tool for both.
 **ONNX Runtime Web.** Same objection, plus it would add a multi-megabyte
 dependency to serve a workload with no model in it.
 
-The QLSTM-IDS work in section C is the first item that genuinely wants an ML
-runtime. If it lands in the browser rather than server-side, ONNX Runtime Web is
-the candidate to revisit, and it should be scoped to that page alone rather than
-adopted as the general compute story.
+The QLSTM-IDS once planned in section C was the first item that would have
+wanted an ML runtime; since 2026-12-10 the testbed does not build it, so nothing
+here wants one. If a later item does and runs in the browser, ONNX Runtime Web is
+the candidate to revisit, scoped to that page alone rather than adopted as the
+general compute story.
 
 
 ---
