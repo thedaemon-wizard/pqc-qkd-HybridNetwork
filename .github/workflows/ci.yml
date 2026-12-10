@@ -2214,13 +2214,13 @@ jobs:
   # of its four algorithms (8, 13, 15 and 18, ML-DSA-44), with NSEC and with NSEC3 (RFC 5155), good and broken in each of
   # its ways, read by five other implementations, none of which can reach a network: dnspython 2.9.2, in a venv of wheels
   # pinned with their hashes, whose checker disables the socket module before it reads anything; BIND 9.21.28's
-  # dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone, in one image run with
+  # dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.2's verifyzone, in one image run with
   # `--network none`; and miekg/dns v0.6.153 (codeberg.org/miekg/dns), built here with Go 1.27 from tools/dnssec/miekg,
   # whose go.sum pins it, and run in that image with no network. The zones are under lab.example., a name RFC 2606
   # reserves: nothing is asked of anyone's domain. The tools are separate programs run here only; nothing of them is in
   # an image the stack runs or in the page.
   dnssec:
-    name: DNSSEC — dnspython 2.9.2, BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1 and miekg/dns v0.6.153 check /dnssec's zones
+    name: DNSSEC — dnspython 2.9.2, BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2 and miekg/dns v0.6.153 check /dnssec's zones
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -2285,12 +2285,12 @@ jobs:
           echo "the three mislabelled zones are refused, and nothing else"
 
       # The image of tools/dnssec/Dockerfile: ISC's BIND 9.21.28 image pinned by digest, ldns 1.9.2 built from its release
-      # tarball and jdnssec-tools 0.22.1's release jar, each checked here against the SHA-256 its publisher gives before it
+      # tarball and jdnssec-tools 0.22.2's release jar, each checked here against the SHA-256 its publisher gives before it
       # is copied in.
-      - name: Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)
+      - name: Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)
         env:
           LDNS_SHA256: b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d
-          JDNSSEC_SHA256: 947a398cfda6ba41c3aeb2ff4453c1c2806d915bcc9d7a9cd2cd5abaf85cc836
+          JDNSSEC_SHA256: 764f5dc25f3b9dbbd82d7f5b1f4528732101d5249fd477b4b777db9a78d08c84
         run: |
           set -eu
           ctx="$RUNNER_TEMP/dnssec-tools"
@@ -2298,22 +2298,23 @@ jobs:
           cp tools/dnssec/Dockerfile tools/dnssec/check_zones.sh "$ctx/"
           curl -fsSL -o "$ctx/ldns-1.9.2.tar.gz" https://nlnetlabs.nl/downloads/ldns/ldns-1.9.2.tar.gz
           echo "$LDNS_SHA256  $ctx/ldns-1.9.2.tar.gz" | sha256sum -c -
-          curl -fsSL -o "$ctx/jdnssec-tools-0.22.1.jar" https://github.com/dblacka/jdnssec-tools/releases/download/v0.22.1/jdnssec-tools-0.22.1.jar
-          echo "$JDNSSEC_SHA256  $ctx/jdnssec-tools-0.22.1.jar" | sha256sum -c -
+          curl -fsSL -o "$ctx/jdnssec-tools-0.22.2.jar" https://github.com/dblacka/jdnssec-tools/releases/download/v0.22.2/jdnssec-tools-0.22.2.jar
+          echo "$JDNSSEC_SHA256  $ctx/jdnssec-tools-0.22.2.jar" | sha256sum -c -
           docker build -q -t pqcqkd-dnssec-tools "$ctx"
 
       # dnssec-verify and verifyzone check a zone alone and take no DS, so they accept a zone whose DS was broken: a known
       # difference, pinned with what each says. ldns-verify-zone is given the DS as its trust anchor and refuses both. ldns
-      # has no algorithm 18. verifyzone stops with a NullPointerException on the zone whose NSEC was left out. Of the NSEC3
-      # breaks, ldns-verify-zone and verifyzone accept the chain of 501 iterations (only dnssec-verify, whose limit is 50,
-      # refuses it), and ldns-verify-zone the NSEC3PARAM whose salt no NSEC3 has; each pinned as it says it
+      # has no algorithm 18. Each tool that runs refuses the zone whose NSEC was left out (jdnssec-tools 0.22.1's
+      # verifyzone stopped on it with a NullPointerException; 0.22.2 says the apex NSEC is missing). Of the NSEC3 breaks,
+      # ldns-verify-zone and verifyzone accept the chain of 501 iterations (only dnssec-verify, whose limit is 50, refuses
+      # it), and ldns-verify-zone the NSEC3PARAM whose salt no NSEC3 has; each pinned as it says it
       # (tools/dnssec/zone_tools_agree.py).
       - name: BIND, ldns and jdnssec-tools, with no network, hold each zone as /dnssec does or as pinned
         run: |
           docker run --rm --network none -v "$RUNNER_TEMP/dnssec-export/dnssec:/zones:ro" pqcqkd-dnssec-tools /zones > "$RUNNER_TEMP/zone-tools.txt" 2>&1 || { cat "$RUNNER_TEMP/zone-tools.txt"; exit 1; }
           python3 -I tools/dnssec/zone_tools_agree.py "$RUNNER_TEMP/zone-tools.txt" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$RUNNER_TEMP/zone-tools-agree.txt" || { cat "$RUNNER_TEMP/zone-tools-agree.txt"; exit 1; }
           cat "$RUNNER_TEMP/zone-tools-agree.txt"
-          grep -qx "BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone on 84 zones (52 with NSEC3): 185 results as /dnssec's, 46 known differences as pinned, 21 not run (ldns has no algorithm 18)" "$RUNNER_TEMP/zone-tools-agree.txt"
+          grep -qx "BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.2's verifyzone on 84 zones (52 with NSEC3): 189 results as /dnssec's, 42 known differences as pinned, 21 not run (ldns has no algorithm 18)" "$RUNNER_TEMP/zone-tools-agree.txt"
 
       # And it can go red: told that the good ECDSAP256SHA256 zone is one whose A RRSIG had a byte changed, it must fail
       # that zone for each of the three tools, and nothing else.

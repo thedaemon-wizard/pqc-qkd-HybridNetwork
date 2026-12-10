@@ -15,14 +15,18 @@ break, for the zones signed with NSEC and those signed with NSEC3 (RFC 5155) ali
     zone, a known difference pinned with what each says.
 
 More known differences are pinned with the tools' own words: ldns 1.9.2 has no algorithm 18, so check_zones.sh does
-not run it on those zones; jdnssec-tools 0.22.1's verifyzone, given the zone with the NSEC left out, stops with a
-NullPointerException in ZoneVerifier.processNSEC rather than a verdict (its exit status is still not 0); the NSEC3
-chain signed with 501 iterations, which the page refuses (RFC 9276 section 3.1: a zone MUST use 0), only dnssec-verify
-refuses, its limit being 50, and ldns-verify-zone and verifyzone accept; and the NSEC3PARAM whose salt no NSEC3 has,
-against RFC 5155 section 4 (a zone with it MUST have a whole chain of its parameters), ldns-verify-zone accepts: it
-hashes the zone's names with the parameters of the first NSEC3 it reads (ldns_dnssec_zone_hashed_names_from_nsec3 in
-dnssec_zone.c), not the NSEC3PARAM's. ldns-verify-zone writes the owner name of an NSEC3 that points to the
-wrong next hashed owner name to stdout and the rest of its message to stderr, so the name is not in the line it pins.
+not run it on those zones; the NSEC3 chain signed with 501 iterations, which the page refuses (RFC 9276 section 3.1: a
+zone MUST use 0), only dnssec-verify refuses, its limit being 50, and ldns-verify-zone and verifyzone accept; and the
+NSEC3PARAM whose salt no NSEC3 has, against RFC 5155 section 4 (a zone with it MUST have a whole chain of its
+parameters), ldns-verify-zone accepts: it hashes the zone's names with the parameters of the first NSEC3 it reads
+(ldns_dnssec_zone_hashed_names_from_nsec3 in dnssec_zone.c), not the NSEC3PARAM's. ldns-verify-zone writes the owner
+name of an NSEC3 that points to the wrong next hashed owner name to stdout and the rest of its message to stderr, so
+the name is not in the line it pins.
+
+The zone with the NSEC left out (the apex NSEC, the one that proves missing.lab.example. does not exist) was a known
+difference until jdnssec-tools 0.22.2: 0.22.1's verifyzone stopped with a NullPointerException in
+ZoneVerifier.processNSEC rather than a verdict (dblacka/jdnssec-tools#25). 0.22.2 says the apex NSEC is missing and
+does not verify the zone, which is /dnssec's result, so it is pinned with the other tools' refusals.
 
     python -I tools/dnssec/zone_tools_agree.py <output of check_zones.sh> <DNSSEC_EXPORT_DIR>/dnssec/cases.tsv
 
@@ -90,11 +94,10 @@ EXPECT: dict[str, dict[str, tuple[str, list[str], str]]] = {
         "key-tag": ("refuses", ["Reason: Could not find matching trusted key", *A_RRSIG["jdnssec"]], ""),
         "ds-digest": ("accepts", ["zone verified."], "verifyzone takes no DS"),
         "ds-algorithm": ("accepts", ["zone verified."], "verifyzone takes no DS"),
-        "nsec-missing": ("refuses", [
-            'java.lang.NullPointerException: Cannot invoke "com.verisignlabs.dnssec.security.ZoneVerifier$MarkRRset.setMark(boolean)"'
-            ' because "<local3>" is null',
-            "\tat com.verisignlabs.dnssec.security.ZoneVerifier.processNSEC(Unknown Source)"],
-            "verifyzone stops with a NullPointerException rather than a verdict"),
+        "nsec-missing": ("refuses", ["WARNING: Missing NSEC for lab.example.",
+                                     "WARNING: The first NSEC in the chain does not match the zone name: name = "
+                                     "ns1.lab.example. zonename = lab.example.",
+                                     "zone did not verify."], ""),
         "nsec3-hash": ("refuses", ["WARNING: Missing NSEC3 for mp2n9neqchda8fj7err34ck76ufsak6r.lab.example. corresponding to www.lab.example.",
                                    "WARNING: NSEC3 RR for mp2n9neqchda8fj7err34ck76ufsak6q.lab.example. appears to be extra.",
                                    "zone did not verify."], ""),
@@ -179,7 +182,7 @@ def main(output: str, cases: str) -> int:
     if problems:
         return 1
     nsec3 = sum(1 for row in rows if row.get("denial") == "nsec3")
-    print(f"BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone on {len(rows)} "
+    print(f"BIND 9.21.28's dnssec-verify, ldns 1.9.2's ldns-verify-zone and jdnssec-tools 0.22.2's verifyzone on {len(rows)} "
           f"zones ({nsec3} with NSEC3): {agree} results as /dnssec's, {differ} known differences as pinned, {skipped} not run "
           "(ldns has no algorithm 18)")
     return 0

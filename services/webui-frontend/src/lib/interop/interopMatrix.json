@@ -2284,7 +2284,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",
@@ -2343,8 +2343,8 @@
  {
   "id": "dnssec-jdnssec-tools",
   "implementation": "jdnssec-tools",
-  "version": "0.22.1 (verifyzone), release jar jdnssec-tools-0.22.1.jar, SHA-256 947a398cfda6ba41c3aeb2ff4453c1c2806d915bcc9d7a9cd2cd5abaf85cc836, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version": "0.22.2 (verifyzone), release jar jdnssec-tools-0.22.2.jar, SHA-256 764f5dc25f3b9dbbd82d7f5b1f4528732101d5249fd477b4b777db9a78d08c84, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "LGPL-2.1; bundled: Bouncy Castle 1.86 (MIT), dnsjava 3.7.1 (BSD), Apache Commons CLI 1.11.0 (Apache-2.0), SLF4J 1.7.36 (MIT)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -2362,7 +2362,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",
@@ -2379,21 +2379,19 @@
     "upstream": null
    },
    {
-    "summary": "Given the zone without its NSEC, it stops with a NullPointerException in ZoneVerifier.processNSEC (exit 1) rather than a verdict.",
-    "upstream": "dblacka/jdnssec-tools#25"
-   },
-   {
     "summary": "It accepts the NSEC3 chain of 501 iterations, where RFC 9276 section 3.1 says a zone MUST use 0.",
     "upstream": null
    }
   ],
-  "notes": []
+  "notes": [
+   "Its first run, with 0.22.1, found that verifyzone stopped with a NullPointerException in ZoneVerifier.processNSEC on the zone without its apex NSEC; reported as dblacka/jdnssec-tools#25 and fixed in 0.22.2, which says the NSEC is missing and does not verify the zone, as /dnssec refuses it (row 4.4j.6)."
+  ]
  },
  {
   "id": "dnssec-ldns",
   "implementation": "ldns",
   "version": "1.9.2 (ldns-verify-zone), built in the BIND image from the release tarball ldns-1.9.2.tar.gz, SHA-256 b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -2411,7 +2409,7 @@
    },
    {
     "job": "dnssec",
-    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.1)"
+    "step": "Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)"
    },
    {
     "job": "dnssec",

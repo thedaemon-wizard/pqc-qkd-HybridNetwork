@@ -157,9 +157,9 @@ describe("the wording", () => {
 describe("the tools it names", () => {
   it("names the five implementations CI checks its zones with, at their versions, in its text and in its figure", () => {
     const text = shown();
-    for (const t of ["dnspython 2.9.2", "BIND 9.21.28", "ldns 1.9.2", "jdnssec-tools 0.22.1", "miekg/dns v0.6.153"]) expect(text).toContain(t);
+    for (const t of ["dnspython 2.9.2", "BIND 9.21.28", "ldns 1.9.2", "jdnssec-tools 0.22.2", "miekg/dns v0.6.153"]) expect(text).toContain(t);
     expect(text).toContain("codeberg.org/miekg/dns");
-    expect(PAGE).toMatch(/"jdnssec-tools 0\.22\.1 and miekg\/dns", "v0\.6\.153 check its NSEC and NSEC3"/);
+    expect(PAGE).toMatch(/"jdnssec-tools 0\.22\.2 and miekg\/dns", "v0\.6\.153 check its NSEC and NSEC3"/);
   });
 });
 

@@ -11,7 +11,7 @@
 #   jdnssec  jdnssec-tools verifyzone -t <time> <zone>: every RRset's signatures at that time. It takes no DS.
 set -u
 dir=$1
-jar=/opt/dnssec/jdnssec-tools-0.22.1.jar
+jar=/opt/dnssec/jdnssec-tools-0.22.2.jar
 run() {
   printf '=== %s %s ' "$1" "$2"
   shift 2

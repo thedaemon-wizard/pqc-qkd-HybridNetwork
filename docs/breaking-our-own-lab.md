@@ -31,9 +31,10 @@ with one field changed and signed again; no step describes a new attack.
   rPGP 0.22.0 and go-crypto 1.5.2 read what the lab makes and refuse what it
   breaks: 71, 51 and 52 checks, none failed.
 - **DNSSEC (rows 4.4j.5 and 4.4j.6).** dnspython 2.9.2 checks the lab's 84
-  zones. BIND 9.21.28, ldns 1.9.2 and jdnssec-tools 0.22.1 check the same
-  zones with no network. 185 of their results match the lab's, 46 are known
+  zones. BIND 9.21.28, ldns 1.9.2 and jdnssec-tools 0.22.2 check the same
+  zones with no network. 189 of their results match the lab's, 42 are known
   differences pinned by the test, and 21 are not run because ldns has no
-  algorithm 18. One run found a crash in jdnssec-tools on a zone without
-  NSEC; it was reported and fixed upstream
-  ([dblacka/jdnssec-tools#25](https://github.com/dblacka/jdnssec-tools/issues/25)).
+  algorithm 18. One run found a crash in jdnssec-tools 0.22.1 on a zone
+  without NSEC; it was reported and fixed upstream
+  ([dblacka/jdnssec-tools#25](https://github.com/dblacka/jdnssec-tools/issues/25)),
+  and 0.22.2 refuses that zone as the lab does.
