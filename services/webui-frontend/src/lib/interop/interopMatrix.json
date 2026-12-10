@@ -168,8 +168,8 @@
  {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
-  "version": "11.0.0 (SDK 11.0.100) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112, with System.Security.Cryptography.Pkcs 11.0.0; the container's OpenSSL 3.5.5",
-  "version_source": "ci.yml job enterprise-pki (mcr.microsoft.com/dotnet/sdk@sha256:df45bb83…); tools/dotnet-cms/packages.lock.json, restored in locked mode; docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
+  "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",
+  "version_source": "ci.yml job enterprise-pki (mcr.microsoft.com/dotnet/sdk@sha256:6a14ece7…); tools/dotnet-cms/packages.lock.json, restored in locked mode; docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
   "licence": "MIT (dotnet/runtime; System.Security.Cryptography.Pkcs 11.0.0)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, .NET 11 paragraph",
   "lab": "/ca",
