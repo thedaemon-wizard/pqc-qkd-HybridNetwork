@@ -2048,7 +2048,10 @@
    }
   ],
   "known_differences": [
-   "Under CloudFront-TLS-1-2-2019-no-sha1 the x25519 share is the X25519 part of the X25519MLKEM768 share (since s2n-tls 1.7.14), which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; under default_pq the second share is P-256, so nothing is reused."
+   {
+    "summary": "Under CloudFront-TLS-1-2-2019-no-sha1 the x25519 share is the X25519 part of the X25519MLKEM768 share (since s2n-tls 1.7.14), which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; under default_pq the second share is P-256, so nothing is reused.",
+    "upstream": null
+   }
   ],
   "notes": [
    "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c).",

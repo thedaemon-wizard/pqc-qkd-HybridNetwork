@@ -56,6 +56,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/interop`: the s2n-tls row's known difference was a bare string where every other row holds a summary and its upstream report, so the page showed an empty bullet for it. It is now an object like the others, and `interopMatrix.test.ts` holds every known difference to that form.
 - `/tls` no longer scrolls sideways at 320 and 375 px: the "Also offer x25519" select, whose longest option set its width, may now shrink to the panel, and that option is shorter.
 - Checklist rows 4.4f.12 and 4.4h.46 counted 40 CBOMs where CI now requires 48 (and 4.4h.46's "the other 35" did not add up); two comments in `ci.yml` named fewer labs and Wycheproof files than the steps after them cover.
 - CI installs GnuTLS 3.8.14 from Fedora 44's updates, which it reached on 2026-12-06, instead of updates-testing, which dropped it the same day and left the step with nothing to install; dnf is asked again up to three times, since a mirror can lag the push (row 4.4g.16).

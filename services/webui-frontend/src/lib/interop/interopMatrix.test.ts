@@ -25,6 +25,17 @@ describe("the interop matrix", () => {
     expect(() => upstreamUrl("not a reference")).toThrow();
   });
 
+  it("holds every known difference as a summary with its upstream report or null, so no bullet shows empty", () => {
+    for (const e of rows) {
+      for (const k of e.known_differences as unknown[]) {
+        expect(typeof k, e.id).toBe("object");
+        const d = k as { summary?: unknown; upstream?: unknown };
+        expect(typeof d.summary === "string" && d.summary.trim().length > 0, e.id).toBe(true);
+        expect(d.upstream === null || typeof d.upstream === "string", e.id).toBe(true);
+      }
+    }
+  });
+
   it("counts what the rows hold", () => {
     const s = matrixSummary(rows);
     expect(s.entries).toBe(rows.length);
