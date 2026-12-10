@@ -42,11 +42,12 @@
 #
 # VERSION COUPLING: liboqs-python never refuses a library it finds. It only
 # WARNS when major.minor differ (oqs.py, read in the 0.16.0.1 wheel on
-# 2026-09-25), so any other mismatch surfaces as a missing ctypes symbol or a
+# 2026-09-25 and unchanged in 0.16.0.2), so any other mismatch surfaces as a
+# missing ctypes symbol or a
 # crash, not a clear error. So the two are pinned together on purpose:
 #
 #     submodules/liboqs            -> tag 0.17.0 (2026-12-09)
-#     liboqs-python (requirements) -> ==0.16.0.1 (maintenance release of
+#     liboqs-python (requirements) -> ==0.16.0.2 (maintenance release of
 #                                     0.16.0, "still built for liboqs 0.16.0")
 #
 # They are one minor version apart, which the pairing exists to avoid: no

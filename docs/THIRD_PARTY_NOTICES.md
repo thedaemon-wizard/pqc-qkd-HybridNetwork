@@ -48,7 +48,7 @@ are kept short; the longer history of a pin is under
 | `caddy` (container image) | Apache-2.0 | Caddy project | deploy | `caddy:2-alpine`, pulled at deploy time by `deploy/docker-compose.cloud.yml` as the public TLS front end; not built or redistributed by this repository. A check on 2026-09-25 found it negotiating the hybrid TLS group X25519MLKEM768. |
 | `fastapi` (PyPI) | MIT | Sebastián Ramírez and contributors | 0–12 | v0.141.1 in `bb84-kme`, `pqc-validator` and `webui-backend`. Moved from 0.115.6 on 2026-09-25 because that release capped Starlette below 0.42 (next row). |
 | `starlette` (PyPI) | BSD-3-Clause | Encode OSS and contributors | 0–12 | v1.7.0, pinned next to fastapi in all three services. 0.41.3 carried seven published advisories on 2026-09-25, three HIGH, one of them an O(n^2) Range-header DoS in `FileResponse` that the public demo exposed through `/api/exports/download`. |
-| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.16.0.1; see the `liboqs` row for the version coupling. |
+| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.16.0.2; see the `liboqs` row for the version coupling. |
 | `html-to-image` (npm) | MIT | bubkoo et al. | 12 | v1.11.13; capture DOM to PNG for ExportToolbar PNG / Animation |
 | `modern-gif` (npm) | MIT | qq15725 | 12 | v2.1.0 (2026-04-16); encodes animated GIF exports in a worker. Replaced `gifshot`, which had not been released since 2017-12-18. |
 | `@noble/post-quantum` (npm) | MIT | Paul Miller | 12 | v0.7.1 (2026-08-27; enforces the digest lengths that pre-hash XOF OIDs promise and hardens WebCrypto input validation); in-browser ML-KEM, ML-DSA and SLH-DSA for the client-side PQC validator. Self-audited; makes no constant-time claim. |
@@ -187,10 +187,13 @@ they find and only warn when major.minor differ, so any other mismatch appears
 as a missing ctypes symbol rather than a clear error; that is why the two were
 bumped together. They are now one minor version apart. The `liboqs-python` pin
 in `services/pqc-validator/requirements.txt` is a maintenance release of 0.16.0
-that is "still built for liboqs 0.16.0" and fixes GHSA-pw23-r5gj-42g8 (command
-injection in the automatic liboqs install, a path this image never takes
-because liboqs is already present), and no release of the bindings was built
-for 0.17.0 on 2026-12-10. So the pair was read and run instead: the `OQS_KEM`
+that is "still built for liboqs 0.16.0": 0.16.0.1 fixed GHSA-pw23-r5gj-42g8
+(command injection in the automatic liboqs install, a path this image never
+takes because liboqs is already present), and 0.16.0.2 fixes GHSA-w696-4vrr-x6x3
+(a short public key was zero-padded to the algorithm's length; the validator's
+one route that takes a client key checks its length first). No release of the
+bindings was built for 0.17.0 on 2026-12-10. So the pair was read and run
+instead: the `OQS_KEM`
 and `OQS_SIG` structs are laid out as in 0.16.0, all 39 liboqs functions the
 bindings call are exported by 0.17.0, and the image's build-time check and the
 three in-image tests pass. `import oqs` warns that 0.17.0 differs from the

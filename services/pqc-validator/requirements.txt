@@ -20,9 +20,18 @@ pydantic==2.10.4
 # The previous `>=0.14.0,<0.16` was a speculative cap from the initial commit.
 # It became unsatisfiable when PyPI stopped publishing anything below 0.16.0,
 # and the image could no longer be built at all.
-# 0.16.0.1 (2026-09-23) is a maintenance release "still built for liboqs 0.16.0"
-# that fixes GHSA-pw23-r5gj-42g8: shell command injection in the AUTOMATIC liboqs
+# 0.16.0.1 (2026-09-23) was a maintenance release "still built for liboqs 0.16.0"
+# that fixed GHSA-pw23-r5gj-42g8: shell command injection in the AUTOMATIC liboqs
 # install that runs when no liboqs is found at import. This image never takes that
-# path -- the Dockerfile builds liboqs from the submodule into /opt/liboqs -- so the
-# bump is for hygiene, and it keeps the version coupling above intact.
-liboqs-python==0.16.0.1
+# path -- the Dockerfile builds liboqs from the submodule into /opt/liboqs -- so
+# that bump was for hygiene, and it kept the version coupling above intact.
+# 0.16.0.2 (2026-10-28), still on the 0.16.0 line, fixes GHSA-w696-4vrr-x6x3: the
+# bindings zero-padded a short public key, ciphertext or secret key to the
+# algorithm's length, so an empty ML-KEM public key encapsulated to the all-zero
+# key and an ML-DSA public key of 32 bytes or fewer let anyone forge signatures.
+# This image does not reach it: the one route that takes a key from a client,
+# POST /api/interop/mlkem, checks the key's length before the bindings see it,
+# and every other call uses keys the validator made itself. The wheel's only code
+# change is oqs/oqs.py, whose key and ciphertext methods now raise ValueError for
+# a wrong length; the loading and version-warning code is unchanged.
+liboqs-python==0.16.0.2
