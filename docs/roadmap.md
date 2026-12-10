@@ -10,8 +10,9 @@ entries dated 2026-09-26 came with the arnika #51 adoption, the entry dated
 dated 2026-11-05 with `/qkd-protocols`, the entries dated 2026-11-21 with
 the re-pin of arnika to `0bb8401`, and the entries dated 2026-11-29 with the
 qkdnetsim v3.1.5 note and the design of the PKI and TLS 1.3 labs, and the
-entries dated 2026-12-03 and 2026-12-04 with the browser labs' state; each was
-checked against the tree that day. A review date older than the
+entries dated 2026-12-03 and 2026-12-04 with the browser labs' state, and the
+entry dated 2026-12-10 with the relay that fakes announcements on
+`/qkd-protocols`; each was checked against the tree that day. A review date older than the
 newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -499,6 +500,18 @@ rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred.
 must still be trusted and characterised; it is not called immune. Its rate does not
 beat the repeaterless bound. Distances carry their fibre, their key-length regime and
 whether the fibre is deployed.
+
+**Added 2026-12-10: one adversarial input.** The relay may now fake announcements,
+at a rate per pair of pulses the reader picks from 0 to $`10^{-4}`$. The decoy
+estimates count each fake as background with a 50 % error, and
+[`keyrate.md`](keyrate.md) section 9.6 proves that the rate can then only fall, by at
+least $`f`$ times that rate; at the published parameters the MDI curve's reach drops
+from 232.1 km to 12.0 km over the choices. This is the page's own model, labelled so in
+its banner, and not a cited result. It is still no detector-side-channel test and no
+model of the senders, so the immunity test stays withdrawn. A note beside it says
+where monitoring belongs: at the relay the protocol's own estimates do the work, the
+senders need guarding against light sent in, and neither denial of service nor the
+classical channel's authentication is a monitor's to fix, each line with its sources.
 
 ## Deferred from the 2026-09-25 batch
 

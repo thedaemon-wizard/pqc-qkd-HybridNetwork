@@ -56,23 +56,49 @@ export const fibreTransmittance = (alphaDbPerKm: number, lengthKm: number): numb
   Math.pow(10, (-alphaDbPerKm * lengthKm) / 10);
 
 // ---- MDI-QKD: Ma and Razavi (2012), Appendixes A and B -----------------------
-/** Y11, Eq. (A9): the yield when both senders emit one photon. */
-export function mdiY11(etaA: number, etaB: number, pd: number): number {
+//
+// pF, a relay that fakes announcements: this project's model, not a cited result.
+// With probability pF per pair of pulses the relay announces a Bell-state result
+// that did not happen. The two bits of such an event agree half the time in
+// either basis, so the decoy estimates take it as background with error 1/2:
+//
+//   Y11' = Y11 + pF              e11' = (e11 Y11 + pF/2) / (Y11 + pF)
+//   Q_rect' = Q_rect + pF        E_rect' = (E_rect Q_rect + pF/2) / (Q_rect + pF)
+//   R' = muA muB e^(-muA - muB) Y11' [1 - h(e11')] - f Q_rect' h(E_rect')
+//
+// R' never rises with pF, at any pair of intensities. With e' = (e Y + p/2) / (Y + p),
+// de'/dp = (1/2 - e') / (Y + p), and the kept part g(p) = (Y + p) [1 - h(e')] has
+//
+//   g'(p) = 1 - [h(e') + h'(e') (1/2 - e')] <= 0,
+//
+// because h is concave: its tangent at e' lies on or above it, so at 1/2 the
+// tangent reaches at least h(1/2) = 1. The leakage (Q + p) h(E') has the derivative
+// h(E') + h'(E') (1/2 - E'), at least 1 by the same step. So dR'/dpF <= -f, and the
+// best rate over the intensities falls at least as fast. tools/protocol_rates.py
+// says the same above its mdi_y11, and docs/keyrate.md section 9.6 in words.
+//
+// pF = 0 adds 0 to each sum, so every value is what it was without it.
+
+/** Y11, Eq. (A9): the yield when both senders emit one photon, plus the relay's fake announcements. */
+export function mdiY11(etaA: number, etaB: number, pd: number, pF = 0): number {
   return (1 - pd) ** 2 * (
     (etaA * etaB) / 2 + (2 * etaA + 2 * etaB - 3 * etaA * etaB) * pd
     + 4 * (1 - etaA) * (1 - etaB) * pd * pd
-  );
+  ) + pF;
 }
 
-/** e11, Eq. (A11): the single-photon error rate, which bounds the phase error. */
-export function mdiE11(etaA: number, etaB: number, pd: number, eD: number): number {
-  const y11 = mdiY11(etaA, etaB, pd);
+/**
+ * e11, Eq. (A11): the single-photon error rate, which bounds the phase error.
+ * e11' Y11' = e11 Y11 + pF/2 is the same expression with Y11' in place of Y11.
+ */
+export function mdiE11(etaA: number, etaB: number, pd: number, eD: number, pF = 0): number {
+  const y11 = mdiY11(etaA, etaB, pd, pF);
   if (y11 <= 0) return 0.5;
   return (0.5 * y11 - (0.5 - eD) * (1 - pd) ** 2 * (etaA * etaB) / 2) / y11;
 }
 
 /** Q_rect and E_rect, Eqs. (B28)-(B31): the overall gain and error in the key basis. */
-export function mdiGainRect(etaA: number, etaB: number, muA: number, muB: number, pd: number, eD: number): { q: number; e: number } {
+export function mdiGainRect(etaA: number, etaB: number, muA: number, muB: number, pd: number, eD: number, pF = 0): { q: number; e: number } {
   const muPrime = etaA * muA + etaB * muB;
   const x = Math.sqrt(etaA * muA * etaB * muB) / 2;
   const qC = 2 * (1 - pd) ** 2 * Math.exp(-muPrime / 2)
@@ -80,15 +106,15 @@ export function mdiGainRect(etaA: number, etaB: number, muA: number, muB: number
     * (1 - (1 - pd) * Math.exp((-etaB * muB) / 2));
   const qE = 2 * pd * (1 - pd) ** 2 * Math.exp(-muPrime / 2)
     * (besselI0(2 * x) - (1 - pd) * Math.exp(-muPrime / 2));
-  const q = qC + qE;
-  return { q, e: q > 0 ? (eD * qC + (1 - eD) * qE) / q : 0.5 };
+  const q = qC + qE + pF;
+  return { q, e: q > 0 ? (eD * qC + (1 - eD) * qE + pF / 2) / q : 0.5 };
 }
 
 /** Eq. (B27). Negative where no key survives; the callers clip that to zero. */
-export function mdiRate(etaA: number, etaB: number, muA: number, muB: number, pd: number, eD: number, f: number): number {
-  const q11 = muA * muB * Math.exp(-muA - muB) * mdiY11(etaA, etaB, pd);
-  const { q, e } = mdiGainRect(etaA, etaB, muA, muB, pd, eD);
-  return q11 * (1 - H2(mdiE11(etaA, etaB, pd, eD))) - q * f * H2(e);
+export function mdiRate(etaA: number, etaB: number, muA: number, muB: number, pd: number, eD: number, f: number, pF = 0): number {
+  const q11 = muA * muB * Math.exp(-muA - muB) * mdiY11(etaA, etaB, pd, pF);
+  const { q, e } = mdiGainRect(etaA, etaB, muA, muB, pd, eD, pF);
+  return q11 * (1 - H2(mdiE11(etaA, etaB, pd, eD, pF))) - q * f * H2(e);
 }
 
 // ---- BBM92 from a thermal PDC source: Ma, Fung and Lo (2007), Eqs. (9)-(12) ---
@@ -170,14 +196,22 @@ export function bestOver(fn: (x: number) => number, lo = INTENSITY_LO, hi = INTE
 /** Two detectors at one end: the probability that at least one fires in the dark. */
 export const backgroundPerSide = (pd: number): number => 1 - (1 - pd) * (1 - pd);
 
+/** `pF` is a probability, and only MDI-QKD has a relay that announces results. */
+function checkFakeRate(protocol: RateProtocol, pF: number): void {
+  if (!(pF >= 0 && pF <= 1)) throw new RangeError(`pF must be a probability, not ${pF}`);
+  if (pF !== 0 && protocol !== "mdi") throw new RangeError(`pF models MDI-QKD's relay; ${protocol} has no relay that announces`);
+}
+
 /**
  * The rate at this length with the intensity chosen for it, zero when no key
  * survives. `relayShare` is the share of the fibre on Alice's side of the relay
  * or source. MDI's second intensity is set so both pulses reach the relay equally
  * bright, which minimises the intrinsic error (Ma and Razavi, after Eq. (B14)),
- * and is not a joint optimum of the two when the arms differ.
+ * and is not a joint optimum of the two when the arms differ. `pF`, MDI-QKD only,
+ * is the relay's fake announcements per pair of pulses.
  */
-export function ratePoint(protocol: RateProtocol, lengthKm: number, p: RateParams, relayShare = 0.5): { rate: number; intensity: number | null } {
+export function ratePoint(protocol: RateProtocol, lengthKm: number, p: RateParams, relayShare = 0.5, pF = 0): { rate: number; intensity: number | null } {
+  checkFakeRate(protocol, pF);
   let fn: (x: number) => number;
   if (protocol === "bb84") {
     const eta = p.etaD * fibreTransmittance(p.alphaDbPerKm, lengthKm);
@@ -197,7 +231,7 @@ export function ratePoint(protocol: RateProtocol, lengthKm: number, p: RateParam
       // the NaN balance reached besselI0, which then never returned.
       if (!(etaA > 0 && etaB > 0)) return { rate: 0, intensity: null };
       const balance = etaA / etaB;
-      fn = (mu) => mdiRate(etaA, etaB, mu, mu * balance, p.pd, p.eD, p.f);
+      fn = (mu) => mdiRate(etaA, etaB, mu, mu * balance, p.pd, p.eD, p.f, pF);
     }
   }
   const { value, at } = bestOver(fn);
@@ -205,14 +239,14 @@ export function ratePoint(protocol: RateProtocol, lengthKm: number, p: RateParam
 }
 
 /** The longest fibre that still gives key, to 0.1 km. */
-export function maxDistanceKm(protocol: RateProtocol, p: RateParams, relayShare = 0.5, topKm = 1000): number {
-  if (ratePoint(protocol, 0, p, relayShare).rate <= 0) return 0;
+export function maxDistanceKm(protocol: RateProtocol, p: RateParams, relayShare = 0.5, pF = 0, topKm = 1000): number {
+  if (ratePoint(protocol, 0, p, relayShare, pF).rate <= 0) return 0;
   let lo = 0;
   let hi = topKm;
-  if (ratePoint(protocol, hi, p, relayShare).rate > 0) return hi;
+  if (ratePoint(protocol, hi, p, relayShare, pF).rate > 0) return hi;
   while (hi - lo > 0.1) {
     const mid = (lo + hi) / 2;
-    if (ratePoint(protocol, mid, p, relayShare).rate > 0) lo = mid;
+    if (ratePoint(protocol, mid, p, relayShare, pF).rate > 0) lo = mid;
     else hi = mid;
   }
   return Math.round(lo * 10) / 10;
