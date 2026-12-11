@@ -2191,6 +2191,140 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the software of its certificate authority, at its release
+  # v0.20261207.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
+  # docker-compose.next.yml, which selects its test/config-next configuration, on the images its CI names, here pinned
+  # by digest (tools/boulder-acme/compose.ci.yml). test/config-next is a test configuration of Boulder's, not what Let's
+  # Encrypt runs in production: it is the one whose RA allows ML-DSA-44 account keys. tools/boulder-acme, this
+  # repository's own Go code on eggsampler/acme v3.9.0, has an ML-DSA-44 account get a Merkle Tree certificate and an
+  # ECDSA certificate and holds eight refusals to their pinned problem types; /ca's relying party verifies the Merkle Tree
+  # certificate (VERIFICATION_CHECKLIST row 4.4h.91). Nothing of Boulder is copied into this repository, an image or the
+  # bundle.
+  boulder:
+    name: Boulder v0.20261207.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The three image tags Boulder's own CI pins at that release, checked against its workflow in the first step;
+      # tools/boulder-acme/compose.ci.yml pins each with its digest.
+      BOULDER_TOOLS_TAG: go1.27.4_2026-11-10
+      BOULDER_VTCOMBOSERVER_TAG: vitessv24.0.3_2026-10-30
+      BOULDER_SUNLIGHT_TAG: sunlightv0.10.2_2026-10-29
+      COMPOSE_PROJECT_NAME: boulder
+      # Relative to submodules/boulder, where every compose step runs.
+      COMPOSE_FILE: docker-compose.yml:docker-compose.next.yml:../../tools/boulder-acme/compose.ci.yml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Check out Boulder at v0.20261207.0
+        run: |
+          git submodule update --init --depth 1 submodules/boulder
+          test "$(git -C submodules/boulder rev-parse HEAD)" = b06a254f0008818b08a701660118696249934eba
+          ci=submodules/boulder/.github/workflows/boulder-ci.yml
+          test "$(awk '/^ *BOULDER_TOOLS_TAG: *$/ { getline; sub(/^ *- */, ""); print; exit }' "$ci")" = "$BOULDER_TOOLS_TAG"
+          grep -qxF "      BOULDER_VTCOMBOSERVER_TAG: $BOULDER_VTCOMBOSERVER_TAG" "$ci"
+          grep -qxF "      BOULDER_SUNLIGHT_TAG: $BOULDER_SUNLIGHT_TAG" "$ci"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: tools/boulder-acme/go.sum
+
+      # eggsampler/acme v3.9.0 signs with an ML-DSA account key only when built with Go 1.27's crypto/mldsa, so the step
+      # names the Go it needs and refuses a binary built against a FIPS 140-3 module.
+      - name: Build the Boulder checker (eggsampler/acme v3.9.0)
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd tools/boulder-acme && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/boulder-acme" .)
+          if go version -m "$RUNNER_TEMP/boulder-acme" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+          go version -m "$RUNNER_TEMP/boulder-acme" | grep -E "github.com/eggsampler/acme/v3[[:space:]]+v3\.9\.0[[:space:]]"
+
+      - name: Pull the ten images Boulder's compose file names, by digest
+        working-directory: submodules/boulder
+        run: |
+          docker compose --profile setup config --images | sort -u > "$RUNNER_TEMP/boulder-images.txt"
+          cat "$RUNNER_TEMP/boulder-images.txt"
+          test "$(wc -l < "$RUNNER_TEMP/boulder-images.txt")" = 10
+          test "$(grep -c '@sha256:[0-9a-f]\{64\}$' "$RUNNER_TEMP/boulder-images.txt")" = 10
+          grep -q "^letsencrypt/boulder-tools:$BOULDER_TOOLS_TAG@" "$RUNNER_TEMP/boulder-images.txt"
+          grep -q "^letsencrypt/boulder-vtcomboserver:$BOULDER_VTCOMBOSERVER_TAG@" "$RUNNER_TEMP/boulder-images.txt"
+          grep -q "^letsencrypt/boulder-sunlight:$BOULDER_SUNLIGHT_TAG@" "$RUNNER_TEMP/boulder-images.txt"
+          for i in 1 2 3; do docker compose --profile setup pull --quiet && break; [ "$i" = 3 ] && exit 1; sleep 15; done
+
+      - name: Make Boulder's test PKI (its bsetup service)
+        working-directory: submodules/boulder
+        run: docker compose run --rm bsetup
+
+      # start.py builds Boulder from the submodule inside the boulder container and starts its 33 processes; it prints
+      # "All servers running" once each has answered. The challenge test server's management API is the boulder service's
+      # port 8055, which compose.ci.yml publishes.
+      - name: Start Boulder from its own compose file with test/config-next
+        working-directory: submodules/boulder
+        run: |
+          docker compose up -d
+          timeout 300 sh -c 'until docker compose logs boulder 2> /dev/null | grep -q "All servers running"; do sleep 2; done'
+          docker compose ps --format '{{.Service}} {{.Status}}'
+          curl -sf http://localhost:4001/directory > "$RUNNER_TEMP/boulder-directory.json"
+          jq -e '.meta.profiles | has("mtcshortlived")' "$RUNNER_TEMP/boulder-directory.json"
+          curl -sf -X POST -H 'Content-Type: application/json' --data '{"host":"probe.invalid"}' http://localhost:8055/clear-servfail
+
+      # Ten cases, each with fresh keys and a fresh name, each held to the outcome tools/boulder-acme/main.go pins: an
+      # ML-DSA-44 account gets a Merkle Tree certificate for an ML-DSA-44 key under the profile mtcshortlived (http-01),
+      # and an ECDSA certificate under the default profile (dns-01), then changes its key and revokes, the second
+      # revocation refused with alreadyRevoked; ML-DSA-65 and -87 account keys and a key change to ML-DSA-65 are refused
+      # with badSignatureAlgorithm, whose problem documents list ML-DSA-44 as the one ML-DSA the WFE takes; one changed
+      # signature byte with malformed; an ML-DSA-44 key under the default profile and ML-DSA-65 and -87 keys under
+      # mtcshortlived with badCSR; and the revocation of a Merkle Tree certificate with a 404 malformed.
+      - name: An ML-DSA-44 account gets a Merkle Tree certificate and a certificate from Boulder; ML-DSA-65 and -87 are refused
+        run: |
+          "$RUNNER_TEMP/boulder-acme" -out "$RUNNER_TEMP/boulder-run" > "$RUNNER_TEMP/boulder-run.txt" 2>&1 || { cat "$RUNNER_TEMP/boulder-run.txt"; exit 1; }
+          cat "$RUNNER_TEMP/boulder-run.txt"
+          test "$(grep -c '^PASS ' "$RUNNER_TEMP/boulder-run.txt")" = 10
+          grep -qE '^10 cases, 0 differ from the expected outcome, [0-9]+ ms$' "$RUNNER_TEMP/boulder-run.txt"
+          test "$(grep -cF '"algorithms":["RS256","ES256","ES384","ES512","ML-DSA-44"]' "$RUNNER_TEMP/boulder-run/exchanges.jsonl")" = 3
+
+      # Worth its green only if it can go red: the same run with the expectations of the first issuance and the first
+      # refusal swapped must fail on exactly those two.
+      - name: The Boulder checker fails on two swapped expectations
+        run: |
+          if "$RUNNER_TEMP/boulder-acme" -mislabel -out "$RUNNER_TEMP/boulder-mislabelled" > "$RUNNER_TEMP/boulder-mislabelled.txt" 2>&1; then
+            cat "$RUNNER_TEMP/boulder-mislabelled.txt"; echo "the checker accepted two swapped expectations"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/boulder-mislabelled.txt")" = 2
+          grep -qE '^10 cases, 2 differ from the expected outcome, [0-9]+ ms$' "$RUNNER_TEMP/boulder-mislabelled.txt"
+
+      # Boulder's MTCA certificate is made afresh by bsetup on each run; the Merkle Tree certificate is the one the first
+      # case fetched.
+      - name: /ca's relying party verifies the Merkle Tree certificate Boulder issued, and refuses one changed byte
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/boulder-mtc"
+          cp "$GITHUB_WORKSPACE/submodules/boulder/test/certs/webpki/mtca-1.cert.pem" "$RUNNER_TEMP/boulder-mtc/mtca.pem"
+          cp "$RUNNER_TEMP/boulder-run/mldsa44-account-mtc-http01.pem" "$RUNNER_TEMP/boulder-mtc/mtc.pem"
+          rc=0
+          NO_COLOR=1 BOULDER_MTC_DIR="$RUNNER_TEMP/boulder-mtc" npx vitest run src/lib/pki/mtcFromBoulder.test.ts > "$RUNNER_TEMP/boulder-mtc.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/boulder-mtc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-mtc.txt" | grep -qE "Tests +2 passed"
+
+      - name: Boulder's logs, on failure
+        if: failure()
+        working-directory: submodules/boulder
+        run: docker compose logs --no-color --tail 300
+
+      - name: Stop Boulder
+        if: always()
+        working-directory: submodules/boulder
+        run: docker compose --profile setup down -v --remove-orphans
+
   # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
   # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
   # run as `bao server -dev`: in-memory storage, on the runner's loopback address only, with a root token the job makes
