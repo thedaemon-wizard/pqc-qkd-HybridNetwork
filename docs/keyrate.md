@@ -599,7 +599,7 @@ the relay's operation shows up as a form of ordinary eavesdropping, and the focu
 moves to protecting the transmitters. The model covers this one kind of tampering
 only. Attacks on the senders and on the classical channel are outside it, and the
 page's note "Where monitoring belongs" says where each is handled, with its sources
-(section 10).
+(section 11).
 
 At the parameters of section 9.1, the relay in the middle, the golden file gives the
 $`p_f`$ that ends the key, by bisection in $`\log_{10} p_f`$ to a relative $`10^{-6}`$,
@@ -635,7 +635,250 @@ it was at $`p_f = 0`$; `protocolRates.test.ts` holds the browser port to the sam
 
 ---
 
-## 10. References
+## 10. CV-QKD beside classical channels: the curves on `/cv-qkd`
+
+`/cv-qkd` draws the key rate of Gaussian-modulated coherent states, GG02, when classical
+channels share the fibre: against length, against the classical channels' power, and step
+by step as that power rises, in the browser. It is a teaching model, like section 9's. No
+backend computes these rates, no key comes from them, and nothing in the running stack
+reads them. The KME's `cvqkd` backend computes the special case of section 10.1 with a
+perfect receiver and no classical channels. The decision record is in
+[`roadmap.md`](roadmap.md).
+
+| Where | File |
+|---|---|
+| Reference, standard library only | [`tools/cvqkd_wdm.py`](../tools/cvqkd_wdm.py) |
+| Browser port | [`services/webui-frontend/src/lib/sim/cvqkdWdm.ts`](../services/webui-frontend/src/lib/sim/cvqkdWdm.ts) |
+| Golden vectors, written by the reference | [`services/webui-frontend/src/lib/sim/cvqkdWdmGolden.json`](../services/webui-frontend/src/lib/sim/cvqkdWdmGolden.json) |
+
+`tests/test_cvqkd_wdm.py` holds the reference to the sources and `cvqkdWdm.test.ts` the
+browser port to the golden file. Both run in CI.
+
+### 10.1 The rate: reverse reconciliation and a trusted receiver
+
+Alice draws both quadratures from a centred Gaussian of variance $`V_A`$ and Bob measures
+one of them (homodyne) or both (heterodyne). In shot-noise units, with $`V = V_A + 1`$,
+the channel's transmittance $`T`$ and its excess noise $`\xi`$ referred to its input, a
+receiver of efficiency $`\eta`$ and electronic noise $`v_{\text{el}}`$ (per homodyne arm),
+both trusted, adds the noise $`\chi_{\text{det}}`$ (Fossier *et al.* 2009, section II A):
+
+```math
+\chi_{\text{line}} = \frac{1}{T} - 1 + \xi, \qquad
+\chi_{\text{hom}} = \frac{1 - \eta + v_{\text{el}}}{\eta}, \qquad
+\chi_{\text{het}} = \frac{1 + (1 - \eta) + 2 v_{\text{el}}}{\eta}, \qquad
+\chi_{\text{tot}} = \chi_{\text{line}} + \frac{\chi_{\text{det}}}{T}
+```
+
+The 1 in $`\chi_{\text{het}}`$ is the shot noise that measuring the second quadrature costs.
+Alice and Bob's information, their Eqs. (1) and (3):
+
+```math
+I_{AB}^{\text{hom}} = \frac{1}{2}\log_2\frac{V + \chi_{\text{tot}}}{1 + \chi_{\text{tot}}}, \qquad
+I_{AB}^{\text{het}} = \log_2\frac{V + \chi_{\text{tot}}}{1 + \chi_{\text{tot}}}
+```
+
+Under collective attacks Eve holds the purification of Alice and Bob's state, but not of
+the receiver's noise. Her information on Bob's data is the Holevo bound, Eq. (7), with
+$`G(x) = (x + 1)\log_2(x + 1) - x\log_2 x`$:
+
+```math
+\chi_{BE} = G\!\left(\tfrac{\lambda_1 - 1}{2}\right) + G\!\left(\tfrac{\lambda_2 - 1}{2}\right)
+          - G\!\left(\tfrac{\lambda_3 - 1}{2}\right) - G\!\left(\tfrac{\lambda_4 - 1}{2}\right)
+```
+
+The symplectic eigenvalues of Alice and Bob's state are Eq. (9)'s, and those of the rest
+once Bob has measured are Eq. (15)'s; the fifth is 1:
+
+```math
+\lambda_{1,2}^2 = \tfrac{1}{2}\left[A \pm \sqrt{A^2 - 4B}\right], \qquad
+A = V^2(1 - 2T) + 2T + T^2(V + \chi_{\text{line}})^2, \qquad
+B = T^2(V\chi_{\text{line}} + 1)^2
+```
+
+```math
+\lambda_{3,4}^2 = \tfrac{1}{2}\left[C \pm \sqrt{C^2 - 4D}\right]
+```
+
+For homodyne detection, Eq. (16):
+
+```math
+C = \frac{V\sqrt{B} + T(V + \chi_{\text{line}}) + A\chi_{\text{hom}}}{T(V + \chi_{\text{tot}})}, \qquad
+D = \sqrt{B}\,\frac{V + \sqrt{B}\chi_{\text{hom}}}{T(V + \chi_{\text{tot}})}
+```
+
+and for heterodyne detection, Eq. (17):
+
+```math
+C = \frac{A\chi_{\text{het}}^2 + B + 1 + 2\chi_{\text{het}}\left[V\sqrt{B} + T(V + \chi_{\text{line}})\right] + 2T(V^2 - 1)}{T^2(V + \chi_{\text{tot}})^2}, \qquad
+D = \left(\frac{V + \sqrt{B}\chi_{\text{het}}}{T(V + \chi_{\text{tot}})}\right)^2
+```
+
+The rate, in bits per symbol, with the reconciliation efficiency $`\beta`$:
+
+```math
+K = \beta I_{AB} - \chi_{BE}
+```
+
+The homodyne half is also Qi *et al.* (2010), Eqs. (21) to (23), who take it, and their
+receiver's values, from a field test by Fossier *et al.* (2009b). The code takes the smaller root of each pair as $`\lambda_2^2 = B/\lambda_1^2`$
+and $`\lambda_4^2 = D/\lambda_3^2`$, which keeps its digits when $`A^2 \gg 4B`$.
+
+**The backend's rate is a special case.** With $`\eta = 1`$ and $`v_{\text{el}} = 0`$,
+$`\chi_{\text{hom}} = 0`$, one of $`\lambda_{3,4}`$ is 1 and the other is
+$`\sqrt{V(V\chi_{\text{line}} + 1)/(V + \chi_{\text{line}})}`$: this is
+`gg02_asymptotic_skr` in `services/bb84-kme/app/backends/cvqkd_backend.py`, which counts
+every noise as Eve's. `tests/test_cvqkd_wdm.py` checks that the two agree on a grid.
+
+### 10.2 Raman noise from classical channels in the same fibre
+
+A classical channel scatters light at every wavelength by spontaneous Raman scattering,
+and what falls in the quantum channel's band reaches the receiver. The receiver's local
+oscillator selects one mode of one polarisation, so only the Raman light in that mode
+counts: a spectral density $`p`$ per unit wavelength is $`p\lambda^2/c`$ per hertz, and
+over the photon energy $`hc/\lambda`$ that is $`p\lambda^3/(hc^2)`$ photons per second per
+hertz, which is photons per mode, both polarisations together. The local oscillator takes
+half, and chaotic light of $`\langle n\rangle`$ photons in a mode adds $`2\langle n\rangle`$
+to a quadrature's variance (Kumar *et al.* 2015, Eq. (5)), so the excess noise at the
+receiver's input is the both-polarisation count itself.
+
+With a Raman coefficient $`\beta_R`$ (per km per nm, the same for every channel), the
+fibre's loss $`\alpha`$ (the same at every wavelength) and the summed launch power
+$`P_f`$ of the channels that run with the quantum signal and $`P_b`$ of those that run
+against it, light scattered at $`z`$ from Alice's end is (Kumar *et al.*, Eq. (6), without
+its factor $`\tfrac12`$; Qi *et al.* 2010, Eqs. (5) and (6)):
+
+- forward: scattered from $`P_f e^{-\alpha z}`$, with $`L - z`$ still to go, so
+  $`P_f\beta_R e^{-\alpha L}\,\mathrm{d}z`$ arrives from every $`\mathrm{d}z`$ alike;
+- backward: scattered from $`P_b e^{-\alpha y}`$ at a distance $`y`$ from Bob, with $`y`$ to
+  come back, so $`P_b\beta_R e^{-2\alpha y}\,\mathrm{d}y`$, gathered at Bob's end.
+
+```math
+\xi_{\text{rx}}^{\text{fwd}} = \frac{\lambda^3}{hc^2}\,\beta_R\,P_f\,L\,e^{-\alpha L}, \qquad
+\xi_{\text{rx}}^{\text{bwd}} = \frac{\lambda^3}{hc^2}\,\beta_R\,P_b\,\frac{1 - e^{-2\alpha L}}{2\alpha}
+```
+
+The forward noise at the receiver is largest at $`L = 1/\alpha`$, 21.7 km at 0.2 dB/km, and
+the backward noise rises to $`\lambda^3\beta_R P_b/(2\alpha hc^2)`$; the one's peak is
+$`2/e`$ of the other's plateau, whatever the coefficient. Referred to the channel input,
+over the fibre's transmittance $`T = e^{-\alpha L}`$, the receiver's own efficiency and the
+demultiplexer's, which is part of it, cancelling (Kumar *et al.*, Eq. (7); Qi *et al.*,
+Eq. (24)):
+
+```math
+\xi_R = \frac{\xi_{\text{rx}}^{\text{fwd}} + \xi_{\text{rx}}^{\text{bwd}}}{T}
+      = \frac{\lambda^3}{hc^2}\,\beta_R\left[P_f L + P_b\,\frac{\sinh\alpha L}{\alpha}\right], \qquad
+\xi = \xi_0 + \xi_R
+```
+
+where $`\xi_0`$ is the system's own excess noise. At a fixed launch power the forward term
+grows with the length, and the backward one as $`\sinh\alpha L`$, faster. Qi *et al.* set the
+classical power at the fibre's far end instead (their point B), so the launch power is that
+over $`T`$; the page offers both.
+
+**What is Eve's.** The Raman noise is counted as Eve's, as all the channel's noise is under
+the strict assumption of ETSI GR QKD 003 (V2.1.1, section 5.2.5), and as ITU-T X.1711
+(section 7.4.2) counts every noise in parameter estimation. The receiver's efficiency and
+electronic noise are trusted, which that clause asks a model to state.
+
+**How the noise is counted.** Kumar *et al.* and Qi *et al.* count the Raman light in the
+mode the local oscillator selects, and Kawakami *et al.* (2025) the same, from an in-band
+power measured in a bandwidth equal to the symbol rate. Laudenbach *et al.* (2018),
+Eq. (9.63), count twice as much, for a receiver whose electrical bandwidth doubles (their
+note 23), as an RF heterodyne's does by taking in its image band. This page follows the
+first, whose numbers section 10.4 reproduces; doubling the coefficient, the control there,
+is the same as the second.
+
+### 10.3 What the page computes from them
+
+- **The longest fibre with key**, with and without the classical channels: the first length
+  without key on a 1 km grid, then bisection, given to the hundredth of a kilometre below.
+- **The excess noise at which the key ends** at the chosen length: the rate falls as
+  $`\xi`$ rises (checked on a grid), so bisection to a relative $`10^{-12}`$.
+- **The highest power per channel with key** there: $`\xi_R`$ is linear in that power, so it
+  is the null-key excess noise less $`\xi_0`$, over the Raman noise of one watt.
+- **The replay**: the power per channel from -20 to +10 dBm in 5 dB steps at the chosen
+  length, each step's Raman noise, total and rate.
+
+### 10.4 Golden vectors and checks
+
+The page starts at Qi *et al.*'s parameters (Table 2): homodyne, $`V_A = 10`$,
+$`\eta = 0.71 \times 0.6`$ (the demultiplexer's transmittance and Bob's),
+$`v_{\text{el}} = 0.01`$, $`\xi_0 = 0.01`$, $`\beta = 0.9`$, 0.21 dB/km,
+$`\beta_R = 4\times10^{-9}`$ per km per nm, and the quantum channel at 1550 nm, which their
+simulation does not state (their experiment's, 1554.94 nm, gives 31.79 and 9.84 km below,
+within the same tolerance).
+
+| Source | Quantity | The source | This model | Tolerance |
+|---|---|---|---|---|
+| Qi *et al.* (2010), Fig. 4 | Longest fibre with key, no classical channel | 50.65 km | 50.67 km | 0.5 km |
+| | ... one channel at 0 dBm at the far end | 31.84 km | 31.84 km | 0.5 km |
+| | ... 38 channels at 0 dBm each | 9.91 km ("around 10 km") | 9.89 km | 0.5 km |
+| | Rate with no channel at 10, 20 and 30 km | 0.1747, 0.05817, 0.01937 | 0.1768, 0.05871, 0.01935 | 5 % |
+| Hajomer *et al.* (2025), Table 1, 120 km | Rate at 125 MBaud, heterodyne | 48.3 kbit/s | 48.08 kbit/s | 1 % |
+| Kumar *et al.* (2015), text and Fig. 2b | Where the forward noise peaks | "1/α ∼ 21 km"; fits read at 21.7 and 20.6 km | 21.71 km | 1.5 km |
+| | The forward peak over the backward plateau | fits read at 0.706 (8 mW) and 0.714 (5 mW) | $`2/e = 0.736`$ | 5 % |
+| | 0 dBm over 25 km, forward and backward | "~1.3e-3" and "~1.6e-3" SNU | 1.43e-3 and 1.77e-3 | 12 % |
+
+Fig. 4 of Qi *et al.* and Fig. 2b of Kumar *et al.* were read from the pixels of their arXiv
+HTML renderings: the last pixel of each curve, and its height on the log axis, at 0.11 km a
+pixel for Fig. 4. Qi *et al.*'s adjacent-channel curve and their 100 MHz receiver's are not
+used: the first needs the amplifier's gain and the second the receiver's values, which the
+paper does not give.
+
+**Hajomer *et al.*'s excess noise is at the channel's output.** Their Table 1 gives it at the
+channel output after back-propagating with the trusted efficiency, so referred to the input
+it is 0.444 mSNU over $`T = 0.0096`$. Read as the input's, the rate would be 285 kbit/s; with
+the receiver untrusted, 50.8 kbit/s; both miss the reported 48.3 kbit/s by far more than the
+tolerance. The table gives $`T`$ to two digits, which alone moves the rate by 3 %; the model is
+within 0.5 %. They saw no effect of their 17 CWDM channels on the excess noise, so this row
+checks the heterodyne rate and not the Raman noise.
+
+**Kumar *et al.*'s section III numbers are to two digits.** With no demultiplexer loss, as that
+section assumes, the model is 10 % above both, and their ratio, 0.809, is the paper's 0.81;
+with the 0.5 dB loss of their add-drop modules (section IV) both round to the paper's
+numbers. Which they used is not stated, hence 12 % and no stronger claim.
+
+**The controls.** A Raman coefficient twice the sources', which is also what counting the noise
+as Laudenbach *et al.* do would give, ends Qi *et al.*'s one-channel curve at 27.46 km and the
+38-channel curve at 6.83 km, 4.4 and 3.1 km off the figure, and puts Kumar *et al.*'s section III
+numbers 2.2 times off; each fails its test.
+
+`tests/test_cvqkd_wdm.py` also holds the reference to what does not use its closed forms:
+
+- **The rate against the state.** The covariance matrices of Fossier *et al.*, Eqs. (8) to
+  (14), built and conditioned numerically (the receiver a beam splitter of transmission
+  $`\eta`$ mixing in half of an EPR pair whose variance gives $`v_{\text{el}}`$), give
+  $`I_{AB}`$ and $`\chi_{BE}`$ to $`10^{-8}`$ for both detections at six sets of parameters.
+- **The Raman noise against its integral**, along the fibre by Simpson's rule, to $`10^{-9}`$.
+- **The backend's rate**, as section 10.1 says.
+
+### 10.5 What this model does not include
+
+- **Finite-size effects.** Every rate here is asymptotic; the papers' finite-size keys
+  (Kumar *et al.*'s 24.11 kbit/s, Hajomer *et al.*'s at 100 km) are reported on the page, not
+  computed. Nothing here is a statement about a block of data.
+- **Discrete modulation.** QPSK and other constellations need their own proofs, numerical in
+  Lin, Upadhyaya and Lütkenhaus (2019); Kawakami *et al.*'s and Eriksson *et al.*'s results
+  are reported on the page, not computed.
+- **Other noise.** Four-wave mixing, leakage through the demultiplexer, the lasers'
+  sidebands, cross-phase modulation and amplifier noise: Kumar *et al.* estimate each below
+  the smallest system excess noise they could observe, $`10^{-3}`$ SNU (their Appendix A),
+  and Kawakami *et al.* found four-wave mixing negligible from 20 km on. Phase noise and the
+  receiver's own noise beyond $`\eta`$ and $`v_{\text{el}}`$ are in $`\xi_0`$.
+- **The Raman spectrum.** One coefficient for every channel and one loss for every
+  wavelength. In fibre the coefficient depends on the two wavelengths (Kumar *et al.* measured
+  $`1.5\times10^{-9}`$ to $`3.1\times10^{-9}`$ per km per nm across the C band for a quantum
+  channel at 1531.12 nm), Stokes scattering exceeds anti-Stokes, and the loss differs from
+  band to band, which is what Kawakami *et al.*'s S-band channel uses.
+- **More than one span.** No amplifiers, no add-drop multiplexers along the way.
+- **A channel plan, a power limit or a comparison of systems.** No standard sets the first
+  two (ETSI GS QKD 012 V1.1.1, section 5.3.3, describes the fully multiplexed layout without
+  numbers, and ETSI's work item on power limits in a shared fibre, GS QKD 006, stopped in
+  2013), and a curve's reach is a statement about these formulas at these parameters.
+
+---
+
+## 11. References
 
 Full citations in [`references.md`](references.md).
 
@@ -663,3 +906,23 @@ Full citations in [`references.md`](references.md).
   Lucamarini *et al.*, Phys. Rev. X **5**, 031030 (2015), arXiv:1506.01989; G. Zhang
   *et al.*, PRX Quantum **2**, 030304 (2021), arXiv:2012.08702 — the senders' side, in
   the same note.
+- S. Fossier, E. Diamanti, T. Debuisschert, R. Tualle-Brouri, P. Grangier, J. Phys. B
+  **42**, 114014 (2009), arXiv:0812.4314 — section 10.1's rate with a trusted homodyne or
+  heterodyne receiver, and the covariance matrices the tests build.
+- S. Fossier *et al.*, New J. Phys. **11**, 045023 (2009) (2009b) — the field test whose
+  receiver Qi *et al.* use.
+- B. Qi, W. Zhu, L. Qian, H.-K. Lo, New J. Phys. **12**, 103042 (2010), arXiv:1006.0726 —
+  GMCS QKD beside DWDM channels: the parameters `/cv-qkd` starts at, and its Fig. 4.
+- R. Kumar, H. Qin, R. Alléaume, New J. Phys. **17**, 043027 (2015), arXiv:1412.1403 — the
+  Raman noise of section 10.2, their section III and Fig. 2b.
+- A. A. E. Hajomer, I. Derkach, V. C. Usenko, U. L. Andersen, T. Gehring, Phys. Rev. Lett.
+  **135**, 170804 (2025), arXiv:2502.17388 — the heterodyne check of section 10.4.
+- F. Laudenbach *et al.*, Adv. Quantum Technol. **1**, 1800011 (2018), arXiv:1703.09278 —
+  their Eq. (9.63), which counts twice section 10.2's Raman noise.
+- T. Kawakami, H. Kawahara, T. Okamura, W. Maeda, Entropy **27**, 45 (2025) — an S-band
+  channel beside C- and L-band channels, and the in-band noise counted as section 10.2 does.
+- J. Lin, T. Upadhyaya, N. Lütkenhaus, Phys. Rev. X **9**, 041064 (2019) — the numerical
+  proof behind discrete-modulated results, which section 10 does not compute.
+- ETSI GR QKD 003 V2.1.1 (2018), section 5.2.5, and ETSI GS QKD 012 V1.1.1 (2019), section
+  5.3.3; ITU-T X.1711 (03/2026), section 7.4.2 — what is counted as Eve's, and the shared
+  fibre without numbers.

@@ -271,6 +271,12 @@ that describes v1.x, not the pinned code.
 | M. Lucamarini, Z. L. Yuan, J. F. Dynes, A. J. Shields, *Overcoming the rate-distance limit of QKD without quantum repeaters*, Nature **557**, 400 (2018) | [doi:10.1038/s41586-018-0066-6](https://doi.org/10.1038/s41586-018-0066-6) |
 | A. Acín *et al.*, *Device-independent security of quantum cryptography against collective attacks*, Phys. Rev. Lett. **98**, 230501 (2007) | [arXiv:quant-ph/0702152](https://arxiv.org/abs/quant-ph/0702152) |
 | S. Pirandola *et al.*, *Advances in quantum cryptography*, Adv. Opt. Photon. **12**, 1012 (2020) | [doi:10.1364/AOP.361502](https://doi.org/10.1364/AOP.361502) |
+| S. Fossier, E. Diamanti, T. Debuisschert, R. Tualle-Brouri, P. Grangier, *Improvement of continuous-variable quantum key distribution systems by using optical preamplifiers*, J. Phys. B **42**, 114014 (2009): GG02's rate with a trusted homodyne or heterodyne receiver, section II, which `/cv-qkd` computes | [doi:10.1088/0953-4075/42/11/114014](https://doi.org/10.1088/0953-4075/42/11/114014) · [arXiv:0812.4314](https://arxiv.org/abs/0812.4314) |
+| S. Fossier *et al.*, *Field test of a continuous-variable quantum key distribution prototype*, New J. Phys. **11**, 045023 (2009): the receiver Qi *et al.* (below) take their values from | [doi:10.1088/1367-2630/11/4/045023](https://doi.org/10.1088/1367-2630/11/4/045023) |
+| B. Qi, W. Zhu, L. Qian, H.-K. Lo, *Feasibility of quantum key distribution through a dense wavelength division multiplexing network*, New J. Phys. **12**, 103042 (2010): the parameters `/cv-qkd` starts at, and its Fig. 4, which the page's golden vectors reproduce | [doi:10.1088/1367-2630/12/10/103042](https://doi.org/10.1088/1367-2630/12/10/103042) · [arXiv:1006.0726](https://arxiv.org/abs/1006.0726) |
+| R. Kumar, H. Qin, R. Alléaume, *Coexistence of continuous variable QKD with intense DWDM classical channels*, New J. Phys. **17**, 043027 (2015): the Raman noise of [`keyrate.md`](keyrate.md) section 10.2 (Eqs. (5) to (7)) | [doi:10.1088/1367-2630/17/4/043027](https://doi.org/10.1088/1367-2630/17/4/043027) · [arXiv:1412.1403](https://arxiv.org/abs/1412.1403) |
+| F. Laudenbach *et al.*, *Continuous-variable quantum key distribution with Gaussian modulation -- the theory of practical implementations*, Adv. Quantum Technol. **1**, 1800011 (2018): its Eq. (9.63) counts twice the Raman noise `/cv-qkd` counts, for a receiver that also takes in its image band | [doi:10.1002/qute.201800011](https://doi.org/10.1002/qute.201800011) · [arXiv:1703.09278](https://arxiv.org/abs/1703.09278) |
+| J. Lin, T. Upadhyaya, N. Lütkenhaus, *Asymptotic security analysis of discrete-modulated continuous-variable quantum key distribution*, Phys. Rev. X **9**, 041064 (2019): the numerical proof behind the QPSK results `/cv-qkd` reports and does not compute | [doi:10.1103/PhysRevX.9.041064](https://doi.org/10.1103/PhysRevX.9.041064) |
 
 The formulas actually implemented, and where, are set out in
 [`keyrate.md`](keyrate.md).
@@ -287,6 +293,19 @@ models, is [`keyrate.md`](keyrate.md) section 9.6.
 | A. Huang, Á. Navarrete, S.-H. Sun, P. Chaiwongkhot, M. Curty, V. Makarov, *Laser seeding attack in quantum key distribution*, Phys. Rev. Applied **12**, 064043 (2019) | [arXiv:1902.09792](https://arxiv.org/abs/1902.09792) |
 | M. Lucamarini, I. Choi, M. B. Ward, J. F. Dynes, Z. L. Yuan, A. J. Shields, *Practical security bounds against the Trojan-horse attack in quantum key distribution*, Phys. Rev. X **5**, 031030 (2015) | [arXiv:1506.01989](https://arxiv.org/abs/1506.01989) |
 | G. Zhang, I. W. Primaatmaja, J. Y. Haw, X. Gong, C. Wang, C. C. W. Lim, *Securing practical quantum communication systems with optical power limiters*, PRX Quantum **2**, 030304 (2021) | [arXiv:2012.08702](https://arxiv.org/abs/2012.08702) |
+
+### CV-QKD beside classical channels, reported on `/cv-qkd`
+
+Read at the source on 2026-12-11. The page sets each beside its conditions, in a table
+apart from its own curves, and ranks none; only the first is computed by the page
+([`keyrate.md`](keyrate.md) section 10.4).
+
+| Result | Work |
+|---|---|
+| GG02, heterodyne, a local oscillator at the receiver, 125 MBaud, 17 CWDM channels of about 1 mW each: 48.3 kbit/s (asymptotic) over 120 km of ultralow-loss fibre (20.17 dB), a finite-size key at 100 km; no effect of the classical channels on the excess noise. Table 1's 120 km row is a golden vector of `/cv-qkd` | A. A. E. Hajomer, I. Derkach, V. C. Usenko, U. L. Andersen, T. Gehring, Phys. Rev. Lett. **135**, 170804 (2025), [doi:10.1103/zy2d-m3ch](https://doi.org/10.1103/zy2d-m3ch), [arXiv:2502.17388](https://arxiv.org/abs/2502.17388) |
+| QPSK at 800 MBaud beside 124 channels of 75 GHz in the C and L bands, +19 dBm in all, 20 km of G.654.E fibre: 107 kbit/s in the C band and 986 kbit/s in the S band (1480 nm), the Raman noise dominant | T. Kawakami, H. Kawahara, T. Okamura, W. Maeda (NEC), Entropy **27**, 45 (2025), [doi:10.3390/e27010045](https://doi.org/10.3390/e27010045) |
+| Four-state discrete modulation, 10 km, 100 channels of 24.5 GBaud PM-16QAM (18.3 Tbit/s), 12.9 dBm in all: 27.2 and 28.9 kbit/s without and with them, 24-hour means, once in-band amplifier noise was filtered | T. A. Eriksson *et al.*, Commun. Phys. **2**, 9 (2019), [doi:10.1038/s42005-018-0105-5](https://doi.org/10.1038/s42005-018-0105-5) |
+| A C+L-band ROADM system at NICT, 25 km: NEC's CV-QKD and Toshiba's BB84 beside +17 dBm of dummy channels and real 400G and 800G channels, keys from both at once for 8 hours; no key rate given | NEC press release, 2025-07-28 (Japanese), [jpn.nec.com](https://jpn.nec.com/press/202507/20250728_02.html) |
 
 ### Experimental benchmarks cited for context
 
@@ -350,6 +369,8 @@ network, named in an early plan, was not used: no source for one was found.
 | GS QKD 004 — Application interface | V2.1.1 (2020-08) | Current. Edition 3 (`RGS/QKD-004ed3_AppIntf`) was a stable draft, V3.1.1 dated 2026-05-23, unpublished on 2026-09-25 and incompatible (it renumbers the status codes); its next status is TB approval, targeted for 2026-12-02. V2.1.1 is simulated on `/protocol-lab` and implemented in `bb84-kme` over this project's own HTTP/JSON binding, off by default -- see [`etsi004-binding.md`](etsi004-binding.md). The specification defines no wire format. [PDF](https://www.etsi.org/deliver/etsi_gs/QKD/001_099/004/02.01.01_60/gs_qkd004v020101p.pdf) |
 | GS QKD 015 — Control interface for SDN | V2.1.1 (2022-04) | Current |
 | GS QKD 016 — Common Criteria Protection Profile | V2.1.1 (2024-01) | BSI-certified (PP-0120) |
+| GS QKD 012 — Device and communication channel parameters for QKD deployment | V1.1.1 (2019-02) | Current. Section 5.3.3: in a fully multiplexed layout QKD must cope with the Raman noise of external classical channels at about 0 dBm or more; no numbers. Cited on `/cv-qkd`. [PDF](https://www.etsi.org/deliver/etsi_gs/QKD/001_099/012/01.01.01_60/gs_qkd012v010101p.pdf) |
+| GR QKD 003 — Components and internal interfaces (report) | V2.1.1 (2018-03) | Section 5.2.5: channel noise, Raman scattering among it, is Eve's under the strict assumption; a looser one must be stated. `/cv-qkd` counts the Raman noise as Eve's and states that its receiver is trusted. [PDF](https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_60/gr_qkd003v020101p.pdf) |
 | GS QKD 018 — Orchestration interface for SDN | V1.1.1 (2022-04) | Published |
 | **GS QKD 020** — Interoperable KMS API | **V1.1.1 (2026-06-29)** | **Published** — inter-KME key transfer |
 

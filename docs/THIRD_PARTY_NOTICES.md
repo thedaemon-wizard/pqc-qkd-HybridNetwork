@@ -560,6 +560,12 @@ result. TNO has not reviewed the copy.
 `/qkd-protocols` restates results from the papers it cites, each beside its reference,
 and copies no figure or passage; its formulas are derived in `docs/keyrate.md` section 9.
 
+`/cv-qkd` does the same: each result in its table of reported results is restated beside
+its reference, and the numbers it reads from two papers' figures (Qi et al. 2010, Fig. 4;
+Kumar et al. 2015, Fig. 2b) are positions read off the arXiv renderings, kept with their
+source in `tools/cvqkd_wdm.py`; no figure or passage is copied. Its formulas are derived in
+`docs/keyrate.md` section 10.
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied, the topology drawings are this
