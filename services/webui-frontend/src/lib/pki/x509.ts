@@ -215,11 +215,15 @@ export function maySignCertificates(cert: Certificate, rule: string): CertCheck 
  * The extensions the lab processes; a critical extension of any other kind is one it cannot (RFC 5280 section 4.2). A
  * subjectAltName it reads (`altNamesOf`), and ACME's client matches its names against the identifier it ordered; it is
  * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's
- * are, which the marking check holds every certificate to.
+ * are, which the marking check holds every certificate to. An extKeyUsage it reads where it takes a certificate for one
+ * purpose: OCSP takes a delegated responder only with id-kp-OCSPSigning (`checkOcspResponse`). RFC 5280 section
+ * 4.2.1 (extended key usage) lets the issuer mark it critical or not, and RFC 3161 section 2.3 requires it critical in a time-stamping
+ * authority's certificate.
  */
 const PROCESSED_EXTENSIONS: Record<string, string> = {
   [OID.authorityKeyIdentifier]: "authorityKeyIdentifier", [OID.subjectKeyIdentifier]: "subjectKeyIdentifier",
   [OID.keyUsage]: "keyUsage", [OID.basicConstraints]: "basicConstraints", [OID.subjectAltName]: "subjectAltName",
+  [OID.extKeyUsage]: "extKeyUsage",
 };
 const extensionName = (o: string) => PROCESSED_EXTENSIONS[o] ?? o;
 
