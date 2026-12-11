@@ -6,6 +6,13 @@
  * resumption master secret to the resumption secret; the labels are unchanged
  * ("master", "res master"), so RFC 8448's traces still hold. keySchedule.test.ts
  * holds every value here to RFC 8448 Section 3.
+ *
+ * The key schedule's first input is a PSK, the second the asymmetric shared secret
+ * (RFC 9846 section 7.1). Without a PSK the Early Secret is extracted from zeros;
+ * with one it is extracted from the PSK, and the binder key is derived from it with
+ * "ext binder" for a PSK provisioned outside TLS or "res binder" for one a previous
+ * connection made. pskKeySchedule.test.ts holds that branch to RFC 8448 Section 4,
+ * whose PSK is a resumption PSK; OpenSSL holds the external label in CI (row 4.4g.28).
  */
 import { expand, extract } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
@@ -58,8 +65,44 @@ export interface ScheduleStep {
   value: Uint8Array;
 }
 
+/**
+ * A PSK the schedule starts from: an external one, provisioned outside TLS, or a resumption one, made by a previous
+ * connection. Each is used with SHA-256 here, the hash an external PSK defaults to (RFC 9846 section 4.3.11).
+ */
+export interface SchedulePsk {
+  key: Uint8Array;
+  kind: "external" | "resumption";
+}
+
+/** The label of the binder key for each kind of PSK: the two differ so that one kind cannot pass for the other. */
+export const BINDER_LABEL = { external: "ext binder", resumption: "res binder" } as const;
+
+/** Early Secret = HKDF-Extract(salt = 0, IKM = the PSK), or IKM = Hash.length zeros without one (RFC 9846 section 7.1). */
+export function earlySecretOf(psk?: Uint8Array): Uint8Array {
+  return extract(sha256, psk ?? ZEROS, ZEROS);
+}
+
+/** binder_key = Derive-Secret(Early Secret, "ext binder" or "res binder", ""), the BaseKey of the PSK binder. */
+export function binderKeyOf(earlySecret: Uint8Array, label: string): Uint8Array {
+  return deriveSecret(earlySecret, label, transcriptHash());
+}
+
+/**
+ * The two secrets the Early Secret gives over the ClientHello, which only 0-RTT data uses: client_early_traffic_secret
+ * ("c e traffic") and early_exporter_secret ("e exp master"). /tls sends no early data; RFC 8448 Section 4 prints both.
+ */
+export function earlySecrets(earlySecret: Uint8Array, clientHello: Uint8Array) {
+  const toClientHello = transcriptHash(clientHello);
+  return {
+    clientEarlyTrafficSecret: deriveSecret(earlySecret, "c e traffic", toClientHello),
+    earlyExporterSecret: deriveSecret(earlySecret, "e exp master", toClientHello),
+  };
+}
+
 export interface KeySchedule {
   earlySecret: Uint8Array;
+  /** The binder key, when the schedule starts from a PSK. */
+  binderKey?: Uint8Array;
   derivedForHandshake: Uint8Array;
   handshakeSecret: Uint8Array;
   transcriptHashToServerHello: Uint8Array;
@@ -78,14 +121,18 @@ export interface KeySchedule {
 }
 
 /**
- * The 1-RTT schedule without a PSK (the Early Secret's IKM is Hash.length zeros), from the
- * (EC)DHE or hybrid shared secret and the handshake messages.
+ * The 1-RTT schedule from the (EC)DHE or hybrid shared secret and the handshake messages: without a PSK (the Early
+ * Secret's IKM is Hash.length zeros), or from `psk`, when the binder key is derived too. The PSK changes the Early
+ * Secret and, through the "derived" salt of each later HKDF-Extract, every secret after it.
  */
-export function keySchedule(sharedSecret: Uint8Array, flight: Flight): KeySchedule {
+export function keySchedule(sharedSecret: Uint8Array, flight: Flight, psk?: SchedulePsk): KeySchedule {
   const steps: ScheduleStep[] = [];
   const step = (name: string, how: string, value: Uint8Array) => { steps.push({ name, how, value }); return value; };
   const emptyHash = transcriptHash();
-  const earlySecret = step("Early Secret", "HKDF-Extract(salt = 0, IKM = 0): no PSK", extract(sha256, ZEROS, ZEROS));
+  const earlySecret = step("Early Secret", psk ? `HKDF-Extract(salt = 0, IKM = the ${psk.key.length}-byte ${psk.kind} PSK)`
+    : "HKDF-Extract(salt = 0, IKM = 0): no PSK", earlySecretOf(psk?.key));
+  const binderKey = psk ? step("binder_key", `Derive-Secret(Early Secret, "${BINDER_LABEL[psk.kind]}", "")`,
+    binderKeyOf(earlySecret, BINDER_LABEL[psk.kind])) : undefined;
   const derivedForHandshake = step("derived", 'Derive-Secret(Early Secret, "derived", "")', deriveSecret(earlySecret, "derived", emptyHash));
   const handshakeSecret = step("Handshake Secret", `HKDF-Extract(salt = derived, IKM = the ${sharedSecret.length}-byte shared secret)`,
     extract(sha256, sharedSecret, derivedForHandshake));
@@ -104,7 +151,7 @@ export function keySchedule(sharedSecret: Uint8Array, flight: Flight): KeySchedu
   const exporterSecret = step("exporter_secret", 'Derive-Secret(Main Secret, "exp master", ClientHello...server Finished)',
     deriveSecret(mainSecret, "exp master", toServerFinished));
   const out: KeySchedule = {
-    earlySecret, derivedForHandshake, handshakeSecret, transcriptHashToServerHello: toServerHello,
+    earlySecret, ...(binderKey ? { binderKey } : {}), derivedForHandshake, handshakeSecret, transcriptHashToServerHello: toServerHello,
     clientHandshakeTrafficSecret, serverHandshakeTrafficSecret, derivedForMain, mainSecret,
     transcriptHashToServerFinished: toServerFinished, clientApplicationTrafficSecret, serverApplicationTrafficSecret,
     exporterSecret, steps,

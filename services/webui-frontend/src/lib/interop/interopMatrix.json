@@ -161,9 +161,56 @@
    {
     "summary": "Bouncy Castle's CMSSignedData.getEncoded() writes BER with indefinite lengths, which the CMS allows outside the signed attributes and /pki, reading DER only, refuses; the comparison uses Bouncy Castle's DER encoding, and a test pins the refusal.",
     "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's SignerInformation.verify refuses a SignerInfo whose signing-time attribute falls outside its signer's certificate's validity (\"verifier not valid at signingTime\"); /pki's CMS checks do not look at validity periods, which its certificate checks do. Tried on 2026-12-11, not in CI: a SignerInfo signed with a time after its certificate's notAfter, which the page verified and Bouncy Castle refused.",
+    "upstream": null
    }
   ],
   "notes": []
+ },
+ {
+  "id": "pki-bouncy-castle-cms-parallel",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/pki",
+  "topic": "CMS SignedData beyond one composite signer: detached content, several SignerInfos, ML-DSA alone (RFC 9882), SLH-DSA (RFC 9814), ECDSA (RFC 5753), RFC 5752's multiple-signatures attribute and RFC 3161 time-stamp tokens",
+  "direction": "both",
+  "what_is_checked": "Bouncy Castle checks each SignerInfo, time-stamp token and multiple-signatures attribute of 18 SignedData /pki makes and checks first, and agrees on all 52 cases: 34 SignerInfos verify and one with a changed signature is refused, 3 tokens verify and 6 are refused (an imprint over another value, a TSA whose extKeyUsage is not critical), 5 multiple-signatures attributes account for every other SignerInfo and 3 do not (one stripped after signing, one altered before). It makes nine of its own, detached, without signed attributes, with three signers, with ML-DSA-65 and -87, SLH-DSA-SHA2-128F, ECDSA with SHA-256, -384 and -512, and two signers time-stamped by its TimeStampTokenGenerator; each, in DER, passes every check of /pki's, and one changed bit of any of its signatures fails that SignerInfo alone.",
+  "checklist_rows": [
+   "4.4f.25"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 and /pki's CMS checks beyond one composite signer, both ways"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The Bouncy Castle checker of CMS beyond one composite signer refuses two mislabelled cases"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Bouncy Castle has no class for RFC 5752's multiple-signatures attribute and makes none: the checker reads the attribute with Bouncy Castle's ASN.1 classes and recomputes each hash as section 4.4.1 builds it, so only /pki's side makes the attribute.",
+    "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's SignerInformation.verify refuses a SignerInfo whose signing-time attribute falls outside its signer's certificate's validity (\"verifier not valid at signingTime\"); /pki's CMS checks do not look at validity periods, which its certificate checks do. Tried on 2026-12-11, not in CI: a SignerInfo signed with a time after its certificate's notAfter, which the page verified and Bouncy Castle refused.",
+    "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's TimeStampToken.validate refuses a token whose genTime falls outside its TSA's certificate's validity (\"certificate not valid when time stamp created.\"); /pki's token checks do not look at it. Tried on 2026-12-11, not in CI: a token dated after its TSA certificate's notAfter, which the page verified and Bouncy Castle refused.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Bouncy Castle's TimeStampToken.validate checks the token's signature, the certificate the token names and a critical extKeyUsage of id-kp-timeStamping alone; the messageImprint against the SignerInfo's signature value (RFC 3161 Appendix A) is the checker's own comparison."
+  ]
  },
  {
   "id": "ca-dotnet-cms",
@@ -2084,6 +2131,37 @@
    "NSS logs five secrets, the exporter secret among them, all before the client's Finished.",
    "selfserv has no option for its address.",
    "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
+  ]
+ },
+ {
+  "id": "tls-openssl-3.5-external-psk",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.28 used 3.5.9, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 with an external PSK (psk_dhe_ke) over RFC 10024's three hybrids",
+  "direction": "both",
+  "what_is_checked": "Given the same PSK (src/lib/tls/psk.ts) with -psk and -psk_identity, openssl s_server takes the page's ClientHello (psk_dhe_ke, pre_shared_key last) over X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024: it validates the page's binder, answers with identity 0 and a key share, sends EncryptedExtensions and Finished and no certificate, takes the page's Finished, and the five secrets it logs are the page's. It refuses a binder changed by one byte, another key under the identity and the res binder label with decrypt_error, and a pre_shared_key that is not the last extension with illegal_parameter, the alerts the page's server sends; a server given another PSK makes the three handshakes fail.",
+  "checklist_rows": [
+   "4.4g.28"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and OpenSSL 3.5 complete an external-PSK handshake over each hybrid and refuse the same broken ones"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSL 3.5 does not implement RFC 9973's certificate with an external PSK, so only the external PSK without certificates is checked.",
+   "Offered TLS_AES_256_GCM_SHA384 first, s_server takes it and, the PSK's hash being SHA-256, falls back to its certificate; the page offers TLS_AES_128_GCM_SHA256 alone, and the test fails on a Certificate."
   ]
  },
  {
