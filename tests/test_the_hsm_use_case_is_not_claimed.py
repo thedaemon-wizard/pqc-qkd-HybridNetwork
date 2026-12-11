@@ -46,13 +46,15 @@ def _tracked_docs():
 # PKCS#11 to make a key pair inside a token and sign certificates and CRLs with it -- the model in the tab, and
 # Kryoptic and (since 2026-12-03) SoftHSMv2, two software tokens, in CI, and (since 2026-12-04) OpenSSL 4.1.1, through
 # pkcs11-provider, as a second consumer of the same Kryoptic token, also in CI. It backs no key up, clones no partition and carries nothing over a QKD link, so
-# the use case above is still not implemented. These files are the whole of it, and the scope statement names them.
+# the use case above is still not implemented. Since 2026-12-11 wolfPKCS11 2.2.0 is a third software token, in the CI
+# job wolfssl, for the same steps. These files are the whole of it, and the scope statement names them.
 CA_KEY_MODEL = {
     "services/webui-frontend/src/lib/pki/pkcs11Model.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Model.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Script.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Kryoptic.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11SoftHsm.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11WolfPkcs11.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Provider.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11ProcessDriver.ts",
     "tools/enterprise-pki/pkcs11_token.py",

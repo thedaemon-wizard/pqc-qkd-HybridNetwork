@@ -216,7 +216,7 @@
   "id": "pki-wolfssl-cms-ml-dsa",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with PKCS #7",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 from its release archive\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/pki",
@@ -758,7 +758,7 @@
   "id": "ca-wolfssl-crl",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with CRLs and certificate generation",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 from its release archive\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/ca",
@@ -1817,6 +1817,63 @@
   ]
  },
  {
+  "id": "ca-wolfpkcs11",
+  "implementation": "wolfPKCS11",
+  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 software token: a third token for /ca's model",
+  "direction": "both",
+  "what_is_checked": "Asked as the other tokens are, wolfPKCS11 refuses /ca's key pairs for CKA_ALLOWED_MECHANISMS, pinned whole. Asked again of keys made without that attribute, it answers 16 of the 19 ML-DSA steps and 10 of the 13 ML-KEM steps as PKCS#11 3.2's text does, the others pinned; its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
+  "checklist_rows": [
+   "4.4h.94"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfPKCS11 2.2.0 holds /ca's model of a PKCS#11 token to the same steps"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It takes no CKA_ALLOWED_MECHANISMS, an attribute PKCS#11 3.2 gives every key (section 4.8.2, Table 26): a key pair whose private key's template names it is refused with CKR_ATTRIBUTE_VALUE_INVALID, which section 4.1.1 keeps for an invalid value of a valid attribute, so the token steps as the other tokens are asked them stop there.",
+    "upstream": null
+   },
+   {
+    "summary": "A key it generates has no CKA_SEED, which CKM_ML_DSA_KEY_PAIR_GEN and CKM_ML_KEM_KEY_PAIR_GEN contribute to the new private key (sections 6.67.4 and 6.68.4): reading it gives CKR_ATTRIBUTE_TYPE_INVALID where section 5.7.5 gives a sensitive attribute CKR_ATTRIBUTE_SENSITIVE.",
+    "upstream": null
+   },
+   {
+    "summary": "With the user logged out, the private key's handle is refused with CKR_OBJECT_HANDLE_INVALID, where C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID.",
+    "upstream": null
+   },
+   {
+    "summary": "Once the user logs in again, it signs with the handle from before C_Logout, which section 5.6.10 says stays invalid, as Kryoptic does.",
+    "upstream": null
+   },
+   {
+    "summary": "A ciphertext one byte short gets CKR_FUNCTION_FAILED, where C_DecapsulateKey's list (section 5.18.9) names CKR_WRAPPED_KEY_LEN_RANGE.",
+    "upstream": null
+   },
+   {
+    "summary": "Signing under CKM_ML_DSA with an ML-KEM private key that allows any mechanism gets CKR_KEY_FUNCTION_NOT_PERMITTED: it checks CKA_SIGN before the key's type, where section 5.1 gives CKR_KEY_TYPE_INCONSISTENT the higher priority.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Of PKCS#11 3.2's ML-DSA mechanisms its source at v2.2.0-stable has CKM_ML_DSA_KEY_PAIR_GEN, CKM_ML_DSA and CKM_HASH_ML_DSA, none of the HashML-DSA mechanisms with a fixed hash; of ML-KEM's, CKM_ML_KEM_KEY_PAIR_GEN and CKM_ML_KEM, with C_EncapsulateKey and C_DecapsulateKey.",
+   "It answers a signature under CKM_HASH_ML_DSA_SHA512 with CKR_MECHANISM_INVALID, as the model does, but because it has no such mechanism; its key, made without CKA_ALLOWED_MECHANISMS, allows any.",
+   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented."
+  ]
+ },
+ {
   "id": "ca-torchwood",
   "implementation": "torchwood",
   "version": "v0.10.0 (filippo.io/torchwood)",
@@ -2369,7 +2426,7 @@
   "id": "tls-wolfssl",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with TLS 1.3, ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 from its release archive\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/tls",
@@ -2385,7 +2442,7 @@
   "ci_steps": [
    {
     "job": "wolfssl",
-    "step": "Build wolfSSL 5.9.4 from its release archive"
+    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
    },
    {
     "job": "wolfssl",

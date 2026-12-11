@@ -733,7 +733,9 @@ export default function CaLab() {
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
         two differences pinned: rows 4.4h.41 to 4.4h.43. SoftHSMv2, built from its main branch, is a second token held to the
-        same steps, with three differences pinned; it backs no key up: row 4.4h.50. The CBOM of what this page made, its hierarchy and exchanges, the
+        same steps, with three differences pinned; it backs no key up: row 4.4h.50. wolfPKCS11 2.2.0 is a third: it refuses
+        the key pairs as the others are asked for them, as it takes no CKA_ALLOWED_MECHANISMS, and with keys made without
+        that attribute it answers all but six of the 32 steps as the standard does, those six pinned: row 4.4h.94. The CBOM of what this page made, its hierarchy and exchanges, the
         token section&apos;s hierarchy and the Merkle tree certificates, passes the CycloneDX 1.7.2 schema and registry and
         carries no key but public ones: rows 4.4h.46 and 4.4h.47.
       </p>

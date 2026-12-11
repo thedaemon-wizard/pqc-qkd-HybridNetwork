@@ -8,11 +8,14 @@ return value for every request, and certificates signed inside Kryoptic that pas
 row 4.4h.41). It is the only first-party code that speaks PKCS#11, with that model and that test.
 
 Standard library only: ctypes calls the module's C functions through the version 3.2 function list C_GetInterface
-gives, in the order of `struct CK_FUNCTION_LIST_3_2` read from the PKCS#11 3.2 header passed with --header (the
-module's own, in the public domain), so no table of offsets is copied here. The token is a fresh one in a temporary
-directory, made with C_InitToken; nothing outlives the run, unless --dir names a new or empty directory to keep the
-token in, for a second consumer of the same token once this one has finished: OpenSSL 4.1.1 through pkcs11-provider in
-the CI job enterprise-pki (`src/lib/pki/pkcs11Provider.test.ts`, checklist rows 4.4h.62 to 4.4h.64).
+gives, in the order of `struct CK_FUNCTION_LIST_3_2` read from the PKCS#11 3.2 header passed with --header (Kryoptic's,
+in the public domain, which SoftHSMv2's run reads too, or wolfPKCS11's own, whose members are function pointers rather
+than OASIS's CK_C_ types), so no table of offsets is copied here. A third token, wolfPKCS11 2.2.0, built only by the
+CI job wolfssl (`src/lib/pki/pkcs11WolfPkcs11.test.ts`, checklist row 4.4h.94), is asked the same requests. The token
+is a fresh one in a temporary directory, made with C_InitToken; nothing outlives the run, unless --dir names a new or
+empty directory to keep the token in, for a second consumer of the same token once this one has finished: OpenSSL
+4.1.1 through pkcs11-provider in the CI job enterprise-pki (`src/lib/pki/pkcs11Provider.test.ts`, checklist rows
+4.4h.62 to 4.4h.64).
 
 One JSON request per line on stdin, one JSON answer per line on stdout. Every answer has "rv", the PKCS#11 return
 value by name; requests:
@@ -20,7 +23,9 @@ value by name; requests:
   {"op": "init", "so_pin": "...", "pin": "...", "label": "..."}   a new token, the user logged in
   {"op": "generate", "id": "issuing", "set": "ML-DSA-65", "sign": true}    (or "set": "ML-KEM-768", "decapsulate": true)
                        a key pair, the private key sensitive, not extractable, CKM_ML_DSA its one allowed
-                       mechanism; answers both handles, "public" (CKA_VALUE, hex) and the private key's attributes
+                       mechanism; answers both handles, "public" (CKA_VALUE, hex) and the private key's attributes.
+                       With "allowed": false the private key's template leaves CKA_ALLOWED_MECHANISMS out, which
+                       wolfPKCS11 2.2.0 does not take (its pkcs11WolfPkcs11.test.ts asks both ways)
   {"op": "find", "id": "issuing", "class": "private"}             answers the handle C_FindObjects gives now
   {"op": "sign", "handle": 2, "mechanism": "CKM_ML_DSA", "data": "<hex>"}
   {"op": "get", "handle": 2, "attribute": "CKA_VALUE"}
@@ -108,14 +113,25 @@ SIGNATURES = {
 
 
 def read_header(path: str) -> tuple[list[str], dict[str, int]]:
-    """The member names of `struct CK_FUNCTION_LIST_3_2`, in order, and the header's CKR_ names and values."""
+    """The member names of `struct CK_FUNCTION_LIST_3_2`, in order, and the header's CKR_ names and values.
+
+    Its members are OASIS's `CK_C_x C_x;` or, in wolfPKCS11's header, function pointers `CK_RV (*C_x)(...);`; one
+    form or the other, not both.
+    """
     text = open(path, encoding="utf-8").read()
     body = re.search(r"struct CK_FUNCTION_LIST_3_2 \{(.*?)\};", text, re.S)
     if not body:
         raise SystemExit(f"{path}: no struct CK_FUNCTION_LIST_3_2")
-    names = re.findall(r"CK_(C_\w+)\s+(C_\w+);", body.group(1))
+    typed = re.findall(r"CK_(C_\w+)\s+(C_\w+);", body.group(1))
+    pointers = re.findall(r"\(\s*\*\s*(C_\w+)\s*\)\s*\(", body.group(1))
+    if typed and pointers:
+        raise SystemExit(f"{path}: the function list mixes CK_C_x C_x; members and function pointers")
+    if pointers:
+        names = [(n, n) for n in pointers]
+    else:
+        names = typed
     if not names or any(a != b for a, b in names):
-        raise SystemExit(f"{path}: the function list is not CK_C_x C_x; members")
+        raise SystemExit(f"{path}: the function list is neither CK_C_x C_x; members nor function pointers")
     defines = {m.group(1): int(m.group(2), 0) for m in re.finditer(r"#define\s+(CK[A-Z]_\w+)\s+(0x[0-9A-Fa-f]+|\d+)UL?\b", text)}
     for name, value in CONST.items():
         if name in defines and defines[name] != value:
@@ -128,7 +144,8 @@ class Token:
         names, ckr = read_header(header)
         self.ckr_name = {v: k for k, v in sorted(ckr.items(), reverse=True)}
         self.dir = directory
-        # A fresh token for whichever module this is: Kryoptic reads KRYOPTIC_CONF, SoftHSMv2 reads SOFTHSM2_CONF.
+        # A fresh token for whichever module this is: Kryoptic reads KRYOPTIC_CONF, SoftHSMv2 reads SOFTHSM2_CONF,
+        # wolfPKCS11 WOLFPKCS11_TOKEN_PATH.
         conf = os.path.join(directory, "kryoptic.conf")
         with open(conf, "w", encoding="utf-8") as f:
             f.write(f'[[slots]]\nslot = 1\ndbtype = "sqlite"\ndbargs = "{os.path.join(directory, "token.sql")}"\n')
@@ -139,6 +156,10 @@ class Token:
         with open(conf, "w", encoding="utf-8") as f:
             f.write(f"directories.tokendir = {tokens}\nobjectstore.backend = file\nlog.level = ERROR\nslots.removable = false\n")
         os.environ["SOFTHSM2_CONF"] = conf
+        # wolfPKCS11 keeps its token's files in the directory WOLFPKCS11_TOKEN_PATH names.
+        store = os.path.join(directory, "wolfpkcs11-store")
+        os.mkdir(store)
+        os.environ["WOLFPKCS11_TOKEN_PATH"] = store
         lib = ctypes.CDLL(module)
 
         class FunctionList(ctypes.Structure):
@@ -214,15 +235,17 @@ class Token:
             arr[i].ulValueLen = ctypes.sizeof(buf)
         return arr, keep
 
-    def generate(self, key_id: str, parameter_set: str, sign: bool, decapsulate: bool = True) -> dict:
+    def generate(self, key_id: str, parameter_set: str, sign: bool, decapsulate: bool = True,
+                 allowed: bool = True) -> dict:
         kem = parameter_set.startswith("ML-KEM")
-        use, allowed = ("CKA_DECAPSULATE", "CKM_ML_KEM") if kem else ("CKA_SIGN", "CKM_ML_DSA")
+        use, mechanism = ("CKA_DECAPSULATE", "CKM_ML_KEM") if kem else ("CKA_SIGN", "CKM_ML_DSA")
         pub, keep1 = self.template([("CKA_TOKEN", True), ("CKA_ENCAPSULATE" if kem else "CKA_VERIFY", True),
                                     ("CKA_ID", key_id.encode()), ("CKA_LABEL", key_id),
                                     ("CKA_PARAMETER_SET", CONST[PARAMETER_SETS[parameter_set]])])
         priv, keep2 = self.template([("CKA_TOKEN", True), ("CKA_PRIVATE", True), ("CKA_SENSITIVE", True),
                                      ("CKA_EXTRACTABLE", False), (use, decapsulate if kem else sign), ("CKA_ID", key_id.encode()),
-                                     ("CKA_LABEL", key_id), ("CKA_ALLOWED_MECHANISMS", [CONST[allowed]])])
+                                     ("CKA_LABEL", key_id)]
+                                    + ([("CKA_ALLOWED_MECHANISMS", [CONST[mechanism]])] if allowed else []))
         mech = Mechanism(CONST["CKM_ML_KEM_KEY_PAIR_GEN" if kem else "CKM_ML_DSA_KEY_PAIR_GEN"], None, 0)
         hpub, hpriv = CK_ULONG(0), CK_ULONG(0)
         rv = self.call("C_GenerateKeyPair", self.session, byref(mech), pub, CK_ULONG(len(pub)), priv,
@@ -314,7 +337,8 @@ class Token:
         if op == "init":
             return self.init(req["so_pin"], req["pin"], req.get("label", "lab issuing CA"))
         if op == "generate":
-            return self.generate(req["id"], req["set"], req.get("sign", True), req.get("decapsulate", True))
+            return self.generate(req["id"], req["set"], req.get("sign", True), req.get("decapsulate", True),
+                                 req.get("allowed", True))
         if op == "encapsulate":
             return self.encapsulate(req["handle"])
         if op == "decapsulate":

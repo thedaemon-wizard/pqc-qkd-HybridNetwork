@@ -361,3 +361,11 @@ describe("wolfSSL 5.9.4's CRLs (row 4.4h.93)", () => {
       + "row 4.4h.93.");
   });
 });
+
+describe("wolfPKCS11 2.2.0, the third token (row 4.4h.94)", () => {
+  it("is named in the footnote with the attribute it does not take and its pinned differences", () => {
+    expect(shown().replace(/\s+/g, " ")).toContain("wolfPKCS11 2.2.0 is a third: it refuses the key pairs as the others are "
+      + "asked for them, as it takes no CKA_ALLOWED_MECHANISMS, and with keys made without that attribute it answers all but "
+      + "six of the 32 steps as the standard does, those six pinned: row 4.4h.94.");
+  });
+});

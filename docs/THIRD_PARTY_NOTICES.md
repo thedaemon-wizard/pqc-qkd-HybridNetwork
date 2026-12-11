@@ -536,6 +536,8 @@ github.com/cert-manager/cert-manager ([cert-manager/cert-manager](https://github
 
 wolfSSL 5.9.4 ([wolfSSL/wolfssl](https://github.com/wolfSSL/wolfssl), wolfSSL Inc.; released 2026-09-27) is built only by the CI job `wolfssl`, from the archive GitHub makes of its release tag `v5.9.4-stable`, `wolfssl-5.9.4-stable.tar.gz`, which the release's `wolfssl-5.9.4-stable.tar.gz.asc` signs with wolfSSL's key (`secure@wolfssl.com`, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked on 2026-12-11), checked against the SHA-256 pinned in the job, `7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57`, and cached by that hash. Its `LICENSING` makes it available under the GNU GPL version 3, with an exception that lets a few programs it lists take it under version 2, its `COPYING` is the GPL version 3 and its source files say "version 3 of the License, or (at your option) any later version"; wolfSSL Inc. also sells a commercial licence. GPL code runs here in CI only, never in an image, the bundle or anything the public site serves (the rule of 2026-12-03): `tools/wolfssl/build.sh` builds it from that source, unchanged, as a static library in the job's temporary directory, and `tools/tls/wolfssl_keylog.c` and `tools/enterprise-pki/wolfssl_pki.c`, this repository's own code, are linked to it there and run there alone; the binaries are neither kept nor distributed. Its TLS 1.3 server serves a chain `/pki` makes for the page's TLS code to reach (row 4.4g.30), its TLS 1.3 client completes handshakes with the page's TLS code as the server (row 4.4g.31), its PKCS #7 verifies `/pki`'s SignedData with ML-DSA alone and makes its own, which the page checks (row 4.4f.27), and it signs CRLs of `/ca`'s issuing CA with that CA's ML-DSA-65 key, which `/ca`'s checks read (row 4.4h.93). Nothing of wolfSSL is copied into this repository, built into an image or the bundle.
 
+wolfPKCS11 2.2.0 ([wolfSSL/wolfPKCS11](https://github.com/wolfSSL/wolfPKCS11), wolfSSL Inc.; released 2026-10-21, its latest release) is built only by the same CI job, from the archive GitHub makes of its release tag `v2.2.0-stable`, `wolfPKCS11-2.2.0-stable.tar.gz`, which the release's `wolfPKCS11-2.2.0-stable.tar.gz.asc` signs with the same wolfSSL key (the signature was checked on 2026-12-11), checked against the SHA-256 pinned in the job, `15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af`, and cached with wolfSSL's build. Its `LICENSE` makes it available under the GPL version 3 or wolfSSL Inc.'s commercial licence, and its source files say "version 3 of the License, or (at your option) any later version". `tools/wolfssl/build.sh` builds it from that source, unchanged, as a PKCS#11 module with the job's wolfSSL linked into it, in the job's temporary directory; `tools/enterprise-pki/pkcs11_token.py`, this repository's own code, loads it there through its C interface, reading the function list from wolfPKCS11's own `pkcs11.h` there, and nothing of it is kept, copied into this repository, built into an image or the bundle. It is the third software token `/ca`'s model of an issuing CA's key is held to (row 4.4h.94); it backs no key up and carries nothing over a QKD link.
+
 ## Data CI fetches without a submodule
 
 x509-limbo's `limbo.json` ([C2SP/x509-limbo](https://github.com/C2SP/x509-limbo), Apache-2.0, the repository's `LICENSE`), its path-validation testcases as one 41.8 MB file, is fetched only by the CI job `frontend`, from the commit `b12423782a88abead01141fa6582254e3eb49e74` (2026-11-17, the head of its `main` on 2026-12-02), and checked against the SHA-256 `src/lib/pki/limbo.test.ts` names before the test reads it (row 4.4h.30). Nothing of it is copied into this repository, built into an image or the bundle.
@@ -775,14 +777,16 @@ with a documentation pass.
   *redistributes* that image must meet the GPL-2.0 source-offer obligation for
   the strongSwan binaries (the special exception permits combining with OpenSSL
   and LGPL libraries).
-- **wolfSSL (GPL-3.0-or-later, or a commercial licence)** runs only in the CI job
-  `wolfssl`, built from its release archive there and linked there to
-  `tools/tls/wolfssl_keylog.c` and `tools/enterprise-pki/wolfssl_pki.c`, this
-  project's own code, which stays Apache-2.0. The linked binaries are GPL-3.0
-  code, but they are made in the job's temporary
-  directory, run there and never kept, copied into this repository, built into
-  an image or the bundle, or served, so nothing GPL-3.0 is distributed. Running
-  them to check the page's code against wolfSSL is use, not distribution.
+- **wolfSSL and wolfPKCS11 (GPL-3.0-or-later, or a commercial licence)** run
+  only in the CI job `wolfssl`, built from their release archives there; wolfSSL
+  is linked there to `tools/tls/wolfssl_keylog.c` and
+  `tools/enterprise-pki/wolfssl_pki.c`, this project's own code, which stays
+  Apache-2.0, and wolfPKCS11's module is loaded there by
+  `tools/enterprise-pki/pkcs11_token.py`. The linked binaries and the module are
+  GPL-3.0 code, but they are made in the job's temporary directory, run there and
+  never kept, copied into this repository, built into an image or the bundle, or
+  served, so nothing GPL-3.0 is distributed. Running them to check the page's
+  code against them is use, not distribution.
 - **SeQUeNCe (custom Argonne "OPEN SOURCE LICENSE")** uses a non-standard header
   ("Copyright © 2026 UChicago Argonne, LLC / All Rights Reserved / OPEN SOURCE
   LICENSE"); GitHub's auto-detector therefore returns `NOASSERTION`. Reading the

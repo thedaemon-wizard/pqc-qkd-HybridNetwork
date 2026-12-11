@@ -2868,8 +2868,13 @@ jobs:
   # ML-KEM, ML-DSA, X25519 and NIST curves are all wolfCrypt's own; it links no other cryptography library. Its PKCS #7
   # and /pki's CMS read each other's SignedData with ML-DSA alone, RFC 9882 (row 4.4f.27), and /ca's CRL checks read
   # the CRLs it signs with the issuing CA's ML-DSA-65 key (row 4.4h.93).
+  # wolfPKCS11 2.2.0 (wolfSSL Inc., released 2026-10-21; GPL-3.0-or-later, or wolfSSL's commercial licence), the PKCS#11
+  # 3.2 module wolfSSL Inc. builds on wolfCrypt, from the archive of its release tag v2.2.0-stable, which the release's
+  # .asc signs with the same key (checked 2026-12-11), checked against its own pinned SHA-256 and built with the wolfSSL
+  # above linked into it: the third software token /ca's model of an issuing CA's key is held to (row 4.4h.94), for its
+  # signing and decapsulation steps alone; it backs no key up and carries nothing over a QKD link.
   wolfssl:
-    name: wolfSSL 5.9.4 — its TLS server and client meet the page's TLS code, its CMS meets /pki's, and /ca reads its ML-DSA CRLs
+    name: wolfSSL 5.9.4 and wolfPKCS11 2.2.0 — TLS with /tls, CMS with /pki, CRLs and a third PKCS#11 token for /ca
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2883,35 +2888,40 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: The runner's system, for the wolfSSL cache key
+      - name: The runner's system, for the wolfSSL and wolfPKCS11 cache key
         id: os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache wolfSSL 5.9.4
+      - name: Cache wolfSSL 5.9.4 and wolfPKCS11 2.2.0
         id: wolfssl
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/wolfssl-5.9.4
           # A build links against the runner's C library, so the key names the system it was built on.
-          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
+          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-wolfpkcs11-2.2.0-15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
 
-      # The archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps it with its own autogen.sh (the
-      # archive carries no configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's hybrids,
-      # ML-DSA, the TLS 1.3 secret callback, the keying material exporter, PKCS #7, and CRLs with certificate
-      # generation; the source is not changed.
-      - name: Build wolfSSL 5.9.4 from its release archive
+      # Each archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps each with its own autogen.sh
+      # (neither archive carries a configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's
+      # hybrids, ML-DSA, the TLS 1.3 secret callback, the keying material exporter, PKCS #7, and CRLs with certificate
+      # generation, and with what wolfPKCS11 asks of it; then wolfPKCS11 as a shared PKCS#11 module with PKCS#11 3.2,
+      # ML-DSA and ML-KEM, that static wolfSSL inside it. Neither source is changed.
+      - name: Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives
         if: steps.wolfssl.outputs.cache-hit != 'true'
         env:
           WOLFSSL_SHA256: 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
+          WOLFPKCS11_SHA256: 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af
         run: |
           set -eu
           d="$RUNNER_TEMP/wolfssl-download"
           mkdir -p "$d" && cd "$d"
           curl -fsSL -o wolfssl-5.9.4-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.4-stable.tar.gz
+          curl -fsSL -o wolfPKCS11-2.2.0-stable.tar.gz https://github.com/wolfSSL/wolfPKCS11/archive/refs/tags/v2.2.0-stable.tar.gz
           echo "$WOLFSSL_SHA256  wolfssl-5.9.4-stable.tar.gz" | sha256sum -c -
+          echo "$WOLFPKCS11_SHA256  wolfPKCS11-2.2.0-stable.tar.gz" | sha256sum -c -
           tar -xzf wolfssl-5.9.4-stable.tar.gz
+          tar -xzf wolfPKCS11-2.2.0-stable.tar.gz
           autoreconf --version | head -1
-          sh "$GITHUB_WORKSPACE/tools/wolfssl/build.sh" "$d/wolfssl-5.9.4-stable" "$RUNNER_TEMP/wolfssl-5.9.4"
+          sh "$GITHUB_WORKSPACE/tools/wolfssl/build.sh" "$d/wolfssl-5.9.4-stable" "$d/wolfPKCS11-2.2.0-stable" "$RUNNER_TEMP/wolfssl-5.9.4"
 
       - name: Build the wolfSSL TLS server and client
         run: |
@@ -3082,6 +3092,26 @@ jobs:
           NO_COLOR=1 WOLFSSL_CRL_DIR="$RUNNER_TEMP/pki/wolfssl/crl" npx vitest run src/lib/pki/crlFromWolfssl.test.ts > "$RUNNER_TEMP/wolfssl-crl-read.txt" 2>&1 || { cat "$RUNNER_TEMP/wolfssl-crl-read.txt"; exit 1; }
           cat "$RUNNER_TEMP/wolfssl-crl-read.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfssl-crl-read.txt" | grep -qE "Tests +4 passed"
+
+      # wolfPKCS11 2.2.0 as the third software token /ca's model of an issuing CA's key is held to (row 4.4h.94), through
+      # tools/enterprise-pki/pkcs11_token.py, which reads the function list from wolfPKCS11's own pkcs11.h. Asked as
+      # Kryoptic and the second token are, it refuses both key pairs of each script with CKR_ATTRIBUTE_VALUE_INVALID: the
+      # private key's template names CKA_ALLOWED_MECHANISMS, which PKCS#11 3.2 defines for every key (section 4.8.2) and
+      # wolfPKCS11 2.2.0 does not take, so every later step that needs a key fails; that run is pinned whole. Asked again
+      # with keys made without that attribute, it gives the text's answer at 16 of the 19 ML-DSA steps and 10 of the 13
+      # ML-KEM steps, the six differences pinned with their sections: no CKA_SEED on a key it generates (6.67.4, 6.68.4),
+      # CKR_OBJECT_HANDLE_INVALID for the private key's handle after C_Logout where C_SignInit's list has
+      # CKR_KEY_HANDLE_INVALID (5.13.1), that handle signing again once the user has logged in (5.6.10),
+      # CKR_FUNCTION_FAILED for a ciphertext one byte short (5.18.9), and CKA_SIGN checked before the key's type (5.1).
+      # Its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.
+      - name: wolfPKCS11 2.2.0 holds /ca's model of a PKCS#11 token to the same steps
+        working-directory: services/webui-frontend
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          rc=0
+          NO_COLOR=1 LAB_PKCS11_MODULE="$i/lib/libwolfpkcs11.so" LAB_PKCS11_HEADER="$i/include/wolfpkcs11/pkcs11.h" npx vitest run src/lib/pki/pkcs11WolfPkcs11.test.ts > "$RUNNER_TEMP/wolfpkcs11.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/wolfpkcs11.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
 
   go:
     name: arnika VICI adapter — vet, build, test
