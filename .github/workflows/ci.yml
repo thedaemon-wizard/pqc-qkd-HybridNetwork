@@ -1354,13 +1354,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.9.0 (go-acme/lego), an ACME client, from its own source at the v5.9.0 commit (submodules/lego, MIT),
+      # lego 5.10.0 (go-acme/lego), an ACME client, from its own source at the v5.10.0 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.9.0 and build it
+      - name: Check out lego at v5.10.0 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 5b9a7d653a4a9955048b994813062bcdc712ed8a
+          test "$(git -C submodules/lego rev-parse HEAD)" = 7a00e061d1210bc79df07beb9523801e6831c596
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
@@ -1403,6 +1403,26 @@ jobs:
           NO_COLOR=1 LAB_EGGSAMPLER="$RUNNER_TEMP/eggsampler-acme" LAB_EGGSAMPLER_TLS="$certs/localhost" LAB_EGGSAMPLER_CA="$certs/pebble.minica.pem" npx vitest run src/lib/pki/acmeEggsampler.test.ts > "$RUNNER_TEMP/acme-eggsampler.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-eggsampler.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-eggsampler.txt" | grep -qE "Tests +4 passed"
+
+      # go-jose v4.1.9 (go-jose/go-jose, Apache-2.0), the Go JOSE library that Let's Encrypt's Boulder uses, which added
+      # ML-DSA (RFC 9964) in v4.1.8 through Go 1.27's crypto/mldsa, as tools/go-jose: this repository's own checker, one
+      # JSON request on stdin and one answer on stdout, with the library a Go module dependency pinned by its go.mod and
+      # go.sum, built with the Go 1.27 set up for cfssl above and refused if built against a FIPS 140-3 module. It and
+      # /ca's ACME JOSE read each other's AKP keys and JWS, both refuse a changed signature byte and a header naming another
+      # algorithm, and it verifies RFC 9964 Appendix A.1's examples and makes their public keys from their seeds (row 4.4h.89).
+      - name: Build the go-jose checker
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd tools/go-jose && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/go-jose" .)
+          if go version -m "$RUNNER_TEMP/go-jose" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+          go version -m "$RUNNER_TEMP/go-jose" | grep -E "github.com/go-jose/go-jose/v4[[:space:]]+v4\.1\.9[[:space:]]"
+
+      - name: /ca's ACME JOSE and go-jose agree on ML-DSA (RFC 9964)
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 GO_JOSE="$RUNNER_TEMP/go-jose" npx vitest run src/lib/pki/joseFromGoJose.test.ts > "$RUNNER_TEMP/go-jose.txt" 2>&1 || { cat "$RUNNER_TEMP/go-jose.txt"; exit 1; }
+          cat "$RUNNER_TEMP/go-jose.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-jose.txt" | grep -qE "Tests +20 passed"
 
       # Kryoptic 1.5.5 (latchset/kryoptic, Apache-2.0), a PKCS#11 3.2 software token, from its own source at the v1.5.5
       # commit (submodules/kryoptic) with its post-quantum mechanisms (pqc), linked to the OpenSSL 4.1.1 built above

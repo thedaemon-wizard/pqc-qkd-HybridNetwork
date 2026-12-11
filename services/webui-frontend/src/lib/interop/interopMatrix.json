@@ -835,8 +835,8 @@
  {
   "id": "ca-lego",
   "implementation": "lego",
-  "version": "v5.9.0 (commit 5b9a7d653a4a9955048b994813062bcdc712ed8a), built with Go 1.27",
-  "version_source": "submodules/lego gitlink 5b9a7d65; ci.yml job enterprise-pki, step \"Check out lego at v5.9.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "version": "v5.10.0 (commit 7a00e061d1210bc79df07beb9523801e6831c596), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 7a00e061; ci.yml job enterprise-pki, step \"Check out lego at v5.10.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
@@ -851,7 +851,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out lego at v5.9.0 and build it"
+    "step": "Check out lego at v5.10.0 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -1252,6 +1252,37 @@
   "notes": [
    "jose's ML-DSA is the runtime's Web Cryptography API, Node 24's (the checklist's local run: node:24-slim, Node 24.23.0, OpenSSL 3.5.9); the Node 22 of the rest of the job has no ML-DSA.",
    "jose also verifies RFC 9964 Appendix A.1's three examples. It is not imported by any page."
+  ]
+ },
+ {
+  "id": "ca-go-jose",
+  "implementation": "go-jose",
+  "version": "v4.1.9 (Go module, pinned by tools/go-jose's go.mod and go.sum), built with Go 1.27",
+  "version_source": "tools/go-jose/go.mod (require github.com/go-jose/go-jose/v4 v4.1.9) and tools/go-jose/go.sum; ci.yml job enterprise-pki, step \"Build the go-jose checker\"; docs/THIRD_PARTY_NOTICES.md paragraph on github.com/go-jose/go-jose/v4",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on github.com/go-jose/go-jose/v4",
+  "lab": "/ca",
+  "topic": "JOSE for ML-DSA (RFC 9964): ACME account keys (AKP) and JWS",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87, go-jose verifies the page's flattened JWS with ACME's protected header, taking the key from its jwk, gives the page's JWK thumbprint, reads the page's seed-only private JWK and signs what the page verifies; the page reads go-jose's private JWK and verifies its ACME JWS with the jwk go-jose embedded; both refuse a changed signature byte and a header naming ML-DSA-44 over an ML-DSA-65 signature.",
+  "checklist_rows": [
+   "4.4h.89"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build the go-jose checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "/ca's ACME JOSE and go-jose agree on ML-DSA (RFC 9964)"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "go-jose's ML-DSA is Go 1.27's crypto/mldsa, not the page's @noble/post-quantum. It also verifies RFC 9964 Appendix A.1's three examples and makes their public keys from their seeds.",
+   "It is the JOSE library of Let's Encrypt's Boulder, whose go.mod at v0.20261207.0 names v4.1.8, the release that added ML-DSA. It is not imported by any page."
   ]
  },
  {
