@@ -20,6 +20,7 @@ import PkiLab from "./PkiLab";
 import ProtocolLab from "./ProtocolLab";
 import QkdProtocols from "./QkdProtocols";
 import QuantumSecureE2E from "./QuantumSecureE2E";
+import CvQkdLab from "./CvQkdLab";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const APP = readFileSync(join(HERE, "../App.tsx"), "utf8");
@@ -37,7 +38,7 @@ const render = (page: ComponentType) => renderToStaticMarkup(createElement(Memor
 
 describe("the table of pages", () => {
   it("has every route the app registers, each under its sidebar label", () => {
-    expect(Object.keys(ROUTES)).toHaveLength(21);
+    expect(Object.keys(ROUTES)).toHaveLength(22);
     expect(Object.keys(PAGES).sort()).toEqual(Object.keys(ROUTES).sort());
     for (const [route, p] of Object.entries(PAGES)) expect(p.title, route).toBe(NAV[route]);
   });
@@ -56,7 +57,7 @@ describe("the table of pages", () => {
       if (/<b>Simulation[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("simulation"); }
       if (/<b>Model[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("model"); }
     }
-    expect(banners).toBe(7); // /protocol-lab, /pki, /tls, /ca and /pgp say Simulation, /qkd-protocols and /dnssec say Model
+    expect(banners).toBe(8); // /protocol-lab, /pki, /tls, /ca and /pgp say Simulation, /qkd-protocols, /dnssec and /cv-qkd say Model
   });
 });
 
@@ -90,7 +91,9 @@ describe("the guide on /e2e", () => {
 });
 
 describe("the labs", () => {
-  const LABS: [string, ComponentType][] = [["/protocol-lab", ProtocolLab], ["/qkd-protocols", QkdProtocols], ["/pki", PkiLab]];
+  const LABS: [string, ComponentType][] = [
+    ["/protocol-lab", ProtocolLab], ["/qkd-protocols", QkdProtocols], ["/pki", PkiLab], ["/cv-qkd", CvQkdLab],
+  ];
 
   it.each(LABS)("%s links back to the step of /e2e that lists it", (route, page) => {
     expect(source(route)).toContain(`<E2eStepLink route="${route}" />`);

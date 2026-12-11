@@ -4,6 +4,7 @@ import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
+import ExternalPskPanel from "../components/ExternalPskPanel";
 import GroupChoicePanel from "../components/GroupChoicePanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -136,7 +137,8 @@ export default function TlsLab() {
         subtitle={<>One TLS 1.3 handshake, both ends in this browser: one of the three hybrids of RFC 10024 (X25519MLKEM768,
           SecP256r1MLKEM768, SecP384r1MLKEM1024), or x25519 alone, the
           server authenticated with an ML-DSA certificate made as /pki makes them, and the key schedule of RFC 9846
-          section 7.1 computed by each end on its own. <E2eStepLink route="/tls" /></>}
+          section 7.1 computed by each end on its own. Further down, a handshake that puts an external PSK and a hybrid in
+          the same schedule. <E2eStepLink route="/tls" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
@@ -325,6 +327,8 @@ export default function TlsLab() {
       <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
                  why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
 
+      <ExternalPskPanel />
+
       <BrowserCryptoPanel kind="ml-kem" />
 
       <p style={{ fontSize: 12, color: colors.textMute }}>
@@ -348,7 +352,9 @@ export default function TlsLab() {
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
         as the pages&apos; in CI: row 4.4g.13. The two rustls clients of the group choice are what rustls 0.23.48
         writes: in CI it writes a ClientHello with each provider&apos;s default groups and the page&apos;s own reader
-        reads them back: row 4.4g.20.
+        reads them back: row 4.4g.20. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
+        schedule byte for byte: row 4.4g.27; OpenSSL 3.5, given the same PSK, completes it with the page&apos;s code over
+        each hybrid, logs the same secrets and refuses the same four broken ClientHellos with the same alerts: row 4.4g.28.
       </p>
     </div>
   );

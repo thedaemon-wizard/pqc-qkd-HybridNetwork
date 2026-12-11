@@ -170,7 +170,7 @@ configuration variables are in [`BUILD.md`](BUILD.md). See
 
 The PKI, TLS, CA and OpenPGP labs (`/pki`, `/tls`, `/ca`, `/pgp`) and the Protocol
 Lab are client-side simulations, labelled as such before anything is shown or runs.
-`/qkd-protocols` and `/dnssec` are models, labelled the same way. `/interop` is the
+`/qkd-protocols`, `/dnssec` and `/cv-qkd` are models, labelled the same way. `/interop` is the
 repository's record of its own tests. What each of the other pages computes in the
 browser, and what it needs the backend for, is in [`webui-pages.md`](webui-pages.md).
 

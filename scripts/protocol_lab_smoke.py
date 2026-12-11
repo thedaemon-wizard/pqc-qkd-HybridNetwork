@@ -18,6 +18,12 @@ and under the same enforced Content-Security-Policy (deploy/Caddyfile):
             of a Run's -- for every change one select can make, and no tick
             after it (4.4c.27). Until PR #152 such a change could leave the
             page on its error boundary.
+  levels    the section "Routing on levels instead of numbers" on every
+            network: its three rows, or that it has no choice; for each table,
+            Reset, then Step, which must trace both routes, hop by hop, until
+            every hop is drawn whole, the band naming as many hops as are drawn;
+            and the network changed while its replay plays, which must stop the
+            replay (4.4c.31).
 
 Every check fails on the page's error boundary, an uncaught exception, a
 console error, a CSP violation, or a band that does not begin with the
@@ -158,10 +164,16 @@ def literal(path: Path, pattern: str) -> str:
 def page_literals() -> dict[str, str]:
     """What the page renders that the checks compare against, read from its source."""
     topo = SRC / "components/LiveTopology.tsx"
+    levels = SRC / "components/LevelRoutingSection.tsx"
     return {
         "crash": literal(SRC / "components/ErrorBoundary.tsx", r"<h2[^>]*>([^<{]+)</h2>"),
         "band": literal(topo, r"`([^`$]*running stack[^`$]*)\$\{notes\}`"),
         "routeOnly": literal(topo, r'export const ROUTE_ONLY_NOTE = "([^"]+)"'),
+        "levels_title": literal(levels, r'<Panel title="(Routing on levels instead of numbers)'),
+        "levels_figure": literal(levels, r'<LevelRoutingSvg id="([^"]+)"'),
+        "levels_none": literal(levels, r"(have more than one route between them)"),
+        "levels_select": literal(levels, r'<select aria-label="([^"]+)" value=\{tableId\}'),
+        "levels_hop_ms": literal(SRC / "lib/sim/protocolLab/levelRoutingView.ts", r"export const HOP_DRAW_MS = (\d+);"),
     }
 
 
@@ -254,7 +266,7 @@ class Chrome:
 # it only reads the DOM and dispatches the events a reader's input would.
 HELPER = r"""
 (() => {
-  const CRASH = __CRASH__, BAND = __BAND__;
+  const CRASH = __CRASH__, BAND = __BAND__, LEVELS = __LEVELS__;
   const csp = [];
   document.addEventListener("securitypolicyviolation", (e) =>
     csp.push(`${e.effectiveDirective} refused ${e.blockedURI || "inline"} (${e.sourceFile || "?"}:${e.lineNumber || 0})`));
@@ -324,6 +336,33 @@ HELPER = r"""
         keyLegend: text.includes("key crossing a link under that hop's pad"),
       };
     },
+    levelsPanel() {
+      const h = [...document.querySelectorAll("h3")].find((x) => (x.textContent || "").startsWith(LEVELS.title));
+      return h ? h.parentElement : null;
+    },
+    /** The level-routing section as a reader sees it: its rows, its figure's step and the hops drawn and traced. */
+    levels() {
+      const panel = lab.levelsPanel();
+      const fig = document.getElementById(LEVELS.figure);
+      const lines = fig ? [...fig.querySelectorAll("line[data-hop]")] : [];
+      const of = (route) => lines.filter((l) => l.closest("g")?.dataset.route === route).length;
+      return {
+        panel: Boolean(panel),
+        noChoice: Boolean(panel && (panel.textContent || "").includes(LEVELS.none)),
+        rows: panel ? [...panel.querySelectorAll("tr[data-row]")].map((r) => r.dataset.row) : [],
+        cursor: fig ? Number(fig.getAttribute("data-cursor")) : null,
+        numbers: of("numbers"), levels: of("levels"),
+        running: lines.reduce((n, l) => n + l.getAnimations().filter((a) => a.playState === "running").length, 0),
+        dashed: lines.filter((l) => getComputedStyle(l).strokeDasharray !== "none").length,
+        band: fig ? [...fig.querySelectorAll("text[data-band]")].map((t) => [t.dataset.band, t.textContent || ""]) : [],
+        playing: Boolean(panel && [...panel.querySelectorAll("button")].some((b) => word(b) === "Pause")),
+      };
+    },
+    levelsClick(label) {
+      const b = [...(lab.levelsPanel()?.querySelectorAll("button") ?? [])].find((x) => word(x) === label);
+      if (!b) throw new Error(`no "${label}" button in the level-routing section`);
+      b.click();
+    },
     async settle(n = 3) { for (let i = 0; i < n; i++) await frame(); },
     async steps(n) { for (let i = 0; i < n; i++) lab.click("Step"); await lab.settle(); },
     /**
@@ -370,7 +409,8 @@ class Page:
         # (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
         cdp.send("Network.enable", session=self.s)
         cdp.send("Network.setExtraHTTPHeaders", {"headers": {"X-Pqcqkd-Probe": "gate"}}, session=self.s)
-        source = HELPER.replace("__CRASH__", json.dumps(lit["crash"])).replace("__BAND__", json.dumps(lit["band"]))
+        source = (HELPER.replace("__CRASH__", json.dumps(lit["crash"])).replace("__BAND__", json.dumps(lit["band"]))
+                  .replace("__LEVELS__", json.dumps({k: lit[f"levels_{k}"] for k in ("title", "figure", "none")})))
         cdp.send("Page.addScriptToEvaluateOnNewDocument", {"source": source}, session=self.s)
 
     def js(self, expression: str, timeout: float = 30):
@@ -797,7 +837,95 @@ def check_switches(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None
     rep.check("switches: the part was drawn for every change", [f"{tally[None]} of {total} not tried"] if tally[None] else [])
 
 
-PHASES = {"networks": check_networks, "controls": check_controls, "switches": check_switches}
+# --- levels (4.4c.31) --------------------------------------------------------------------------------
+
+def band_route_hops(band: list[list[str]], tone: str) -> int | None:
+    """Hops in the route a band names: "Numbers: K3 > K2 > O2: ...", wrapped over lines."""
+    text = " ".join(t for k, t in band if k == tone)
+    m = re.match(r"^\w+: (.+?): ", text)
+    return len(m.group(1).split(" > ")) - 1 if m else None
+
+
+def check_levels(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
+    print("levels: the level-routing section, stepped and traced on every network")
+    hop_s = int(page.lit["levels_hop_ms"]) / 1000
+    select = page.lit["levels_select"]
+    for cfg in [c for c in cfgs if not c[1]]:
+        go(page, cfg)
+        lv = page.call("levels")
+        bad: list[str] = []
+        detail = ""
+        if not lv["panel"]:
+            bad.append("no level-routing section")
+        elif lv["noChoice"]:
+            if lv["rows"] or lv["cursor"] is not None:
+                bad.append(f"says it has no choice, yet shows rows {lv['rows']} or a figure")
+            detail = "no pair with a choice"
+        else:
+            if lv["rows"] != ["three", "supply", "check"]:
+                bad.append(f"rows {lv['rows']}, not three, supply and check")
+            tables = [v for v, _ in page.call("options", select)]
+            if len(tables) != 2:
+                bad.append(f'"{select}" offers {tables}')
+            for table in tables:
+                page.call("choose", select, table)
+                page.call("levelsClick", "Reset")
+                page.call("settle")
+                r0 = page.call("levels")
+                if r0["cursor"] != -1 or r0["numbers"] or r0["levels"]:
+                    bad.append(f"{table}: Reset left step {r0['cursor']} and {r0['numbers'] + r0['levels']} hops drawn")
+                page.call("levelsClick", "Step")
+                page.call("settle")
+                r1 = page.call("levels")
+                if r1["cursor"] != 0:
+                    bad.append(f"{table}: Step from Reset shows step {r1['cursor']}")
+                if not r1["numbers"] or not r1["levels"]:
+                    bad.append(f"{table}: {r1['numbers']} numbers and {r1['levels']} levels hops drawn")
+                if not r1["running"]:
+                    bad.append(f"{table}: Step traced nothing")
+                for tone, drawn in (("numbers", r1["numbers"]), ("levels", r1["levels"])):
+                    named = band_route_hops(r1["band"], tone)
+                    if named != drawn:
+                        bad.append(f"{table}: the band names {named} {tone} hops, the figure draws {drawn}")
+                deadline = time.monotonic() + hop_s * max(r1["numbers"], r1["levels"], 1) + 3
+                r2 = r1
+                while (r2["running"] or r2["dashed"]) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                    r2 = page.call("levels")
+                if r2["running"] or r2["dashed"]:
+                    bad.append(f"{table}: {r2['running']} hops still tracing and {r2['dashed']} not drawn whole after the trace")
+                detail += f"{table}: {r1['numbers']} and {r1['levels']} hops; "
+        rep.check(f"{cfg[0]}: routing on levels", page.problems() + bad, detail.rstrip("; "))
+
+    # The network changed while the section's replay plays: the replay of the new network is shown whole and stops.
+    with_choice = []
+    for c in [c for c in cfgs if not c[1]]:
+        go(page, c)
+        if not page.call("levels")["noChoice"]:
+            with_choice.append(c)
+    if len(with_choice) >= 2:
+        a, b = with_choice[0], with_choice[1]
+        go(page, a)
+        page.call("levelsClick", "Reset")
+        page.call("levelsClick", "Play")
+        time.sleep(1.0)
+        before = page.call("levels")
+        page.call("choose", "Published network", b[0])
+        page.call("settle")
+        after = page.call("levels")
+        time.sleep(2.0)
+        later = page.call("levels")
+        bad = []
+        if not before["playing"]:
+            bad.append("Play did not start the replay")
+        if after["playing"] or later["cursor"] != after["cursor"]:
+            bad.append(f"after the change the replay still plays: step {after['cursor']}, then {later['cursor']}")
+        rep.check(f"{a[0]} to {b[0]} while the levels replay plays", page.problems() + bad,
+                  f"step {before['cursor']} -> {after['cursor']}")
+
+
+PHASES = {"networks": check_networks, "controls": check_controls, "switches": check_switches,
+          "levels": check_levels}
 
 
 def main() -> int:

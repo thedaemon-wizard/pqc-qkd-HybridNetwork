@@ -1,0 +1,467 @@
+import { useMemo, useState, type ChangeEvent } from "react";
+import { Link } from "react-router-dom";
+import Plot from "react-plotly.js";
+import Button from "../components/Button";
+import E2eStepLink from "../components/E2eStepLink";
+import ExportToolbar from "../components/ExportToolbar";
+import KPI from "../components/KPI";
+import PageHeader from "../components/PageHeader";
+import Panel from "../components/Panel";
+import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
+import ReplayControls from "../components/replay/ReplayControls";
+import { useReplay } from "../components/replay/useReplay";
+import ScrollRegion from "../components/ScrollRegion";
+import { colors } from "../lib/commonStyles";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import { PLOT_CONFIG } from "../lib/plotConfig";
+import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
+import {
+  CURVE_MAX_KM, PAGE_DEFAULTS, PAGE_LENGTH_KM, POWER_MAX_DBM, POWER_MIN_DBM, QI2010_FIG4, curveLengths, curvePowers,
+  fibreTransmittance, maxDistanceKm, maxPowerDbm, nullKeyExcessNoise, plobBound, ramanTerms, rateAt,
+  type CvParams, type Detection, type PowerReference,
+} from "../lib/sim/cvqkdWdm";
+
+/**
+ * CV-QKD Lab: the GG02 key rate next to classical channels in the same fibre, against
+ * length and against the classical channels' power, and a replay of what raising that
+ * power does to the excess noise.
+ *
+ * Everything here is computed in the browser, and the page makes no request of its own
+ * (exports excepted, as on every page). The banner says what it is before anything is
+ * shown. docs/keyrate.md section 10 derives the model, and tools/cvqkd_wdm.py, the
+ * reference, holds it to three papers' published numbers.
+ */
+
+/** A number input: its key, label, limits and step. A value outside the limits, or none, is not taken. */
+interface Field {
+  key: keyof CvParams;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  /** The input shows the value over this (the Raman coefficient is shown in units of 1e-9). */
+  scale?: number;
+  integer?: boolean;
+}
+
+const RECEIVER_FIELDS: Field[] = [
+  { key: "vA", label: "Modulation variance V_A (SNU)", min: 0.1, max: 100, step: 0.1 },
+  { key: "eta", label: "Receiver efficiency, trusted", min: 0.01, max: 1, step: 0.001 },
+  { key: "vEl", label: "Electronic noise, trusted (SNU)", min: 0, max: 1, step: 0.001 },
+  { key: "xi0", label: "The system's own excess noise, at the input (SNU)", min: 0, max: 1, step: 0.001 },
+  { key: "beta", label: "Reconciliation efficiency", min: 0.5, max: 1, step: 0.001 },
+];
+const FIBRE_FIELDS: Field[] = [
+  { key: "alphaDbPerKm", label: "Fibre loss (dB/km)", min: 0.1, max: 1, step: 0.001 },
+  { key: "lambdaNm", label: "Quantum channel wavelength (nm)", min: 1260, max: 1675, step: 0.01 },
+  { key: "ramanCoefficient", label: "Raman coefficient (1e-9 per km per nm)", min: 0, max: 20, step: 0.01, scale: 1e-9 },
+  { key: "forwardChannels", label: "Classical channels with the signal", min: 0, max: 200, step: 1, integer: true },
+  { key: "backwardChannels", label: "Classical channels against it", min: 0, max: 200, step: 1, integer: true },
+  { key: "powerDbm", label: "Power per classical channel (dBm)", min: -40, max: 25, step: 0.1 },
+];
+const LENGTH_LABEL = "Length for the power curve and the replay (km)";
+const LENGTH_MAX_KM = 200;
+
+const DETECTION_NAMES: Record<Detection, string> = {
+  homodyne: "Homodyne: one quadrature per symbol",
+  heterodyne: "Heterodyne: both quadratures",
+};
+const REFERENCE_NAMES: Record<PowerReference, string> = {
+  launch: "At its launch into the fibre",
+  received: "At the far end of the fibre, as Qi et al. set it",
+};
+
+/** Qi et al. (2010), Fig. 4, read from the figure (tools/cvqkd_wdm.py, qi2010_fig4). */
+const QI_FIG4_READ = { 0: 50.65, 1: 31.84, 38: 9.91 } as const;
+const QI_FIG4_RATES_READ = [[10, 0.1747], [20, 0.05817], [30, 0.01937]] as const;
+const QI_ARXIV = "https://arxiv.org/abs/1006.0726";
+
+/** Each result with its conditions. Selected, and not a ranking: protocols, receivers, fibres and key lengths differ. */
+const REPORTED: { who: string; what: string; result: string; ref: string; url: string }[] = [
+  {
+    who: "Kumar, Qin and Alléaume",
+    what: "GG02, homodyne, 1 MHz; one classical channel at 1550.12 nm and the quantum channel at 1531.12 nm, in a lab",
+    result: "25 km: 24.11 kbit/s beside a 0 dBm channel running with the signal, 22.98 kbit/s with it running against; "
+      + "0.49 kbit/s at 75 km with that channel at -3 dBm (with) or -9 dBm (against). Finite size, collective attacks",
+    ref: "New J. Phys. 17, 043027 (2015), Sec. VI", url: "https://arxiv.org/abs/1412.1403",
+  },
+  {
+    who: "Qi, Zhu, Qian and Lo",
+    what: "A simulation, not an experiment: GG02 with homodyne detection and the parameters this page starts from",
+    result: "38 channels at 0 dBm each, set at the fibre's far end, leave about 10 km of fibre with key (Fig. 4)",
+    ref: "New J. Phys. 12, 103042 (2010)", url: QI_ARXIV,
+  },
+  {
+    who: "Hajomer, Derkach, Usenko, Andersen and Gehring",
+    what: "Gaussian modulation, heterodyne, a local oscillator at the receiver, 125 MBaud; 17 CWDM channels of about 1 mW each",
+    result: "120 km of ultralow-loss fibre (20.17 dB): 48.3 kbit/s, asymptotic; a finite-size key at 100 km. The authors "
+      + "saw no effect of the classical channels on the excess noise",
+    ref: "Phys. Rev. Lett. 135, 170804 (2025)", url: "https://arxiv.org/abs/2502.17388",
+  },
+  {
+    who: "Kawakami, Kawahara, Okamura and Maeda (NEC)",
+    what: "Discrete modulation (QPSK) at 800 MBaud with a numerical security proof, which this page does not compute; "
+      + "124 channels of 75 GHz in the C and L bands, +19 dBm in all, 20 km of G.654.E fibre",
+    result: "107 kbit/s with the quantum channel in the C band and 986 kbit/s in the S band (1480 nm), where the measured "
+      + "in-band noise, mostly Raman, was about 5 dB lower",
+    ref: "Entropy 27(1), 45 (2025)", url: "https://doi.org/10.3390/e27010045",
+  },
+  {
+    who: "Eriksson et al.",
+    what: "Four-state discrete modulation at 10 MHz over 10 km; 100 channels of 24.5 GBaud PM-16QAM (18.3 Tbit/s), 12.9 dBm in all",
+    result: "27.2 kbit/s without the channels and 28.9 kbit/s with them, 24-hour means, once the amplifiers' in-band "
+      + "noise was filtered out",
+    ref: "Commun. Phys. 2, 9 (2019)", url: "https://doi.org/10.1038/s42005-018-0105-5",
+  },
+  {
+    who: "NEC, NICT and Toshiba",
+    what: "A C+L-band ROADM system at NICT, 25 km: NEC's CV-QKD and Toshiba's BB84 beside +17 dBm of dummy channels "
+      + "(47.2 Tbit/s equivalent) and real 400G and 800G channels",
+    result: "Keys from both systems at once for 8 hours, the data channels free of errors. The release gives no key rate",
+    ref: "NEC press release, 2025-07-28 (Japanese)", url: "https://jpn.nec.com/press/202507/20250728_02.html",
+  },
+];
+
+const ETSI_012 = "https://www.etsi.org/deliver/etsi_gs/QKD/001_099/012/01.01.01_60/gs_qkd012v010101p.pdf";
+const ETSI_003 = "https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_60/gr_qkd003v020101p.pdf";
+
+const sameReceiver = (a: CvParams, b: CvParams) =>
+  a.detection === b.detection && a.vA === b.vA && a.eta === b.eta && a.vEl === b.vEl && a.xi0 === b.xi0
+  && a.beta === b.beta && a.alphaDbPerKm === b.alphaDbPerKm;
+
+export default function CvQkdLab() {
+  const narrow = useNarrowLayout();
+  const reduced = usePrefersReducedMotion();
+  const [params, setParams] = useState<CvParams>({ ...PAGE_DEFAULTS });
+  const [lengthKm, setLengthKm] = useState<number>(PAGE_LENGTH_KM);
+
+  const take = (f: Field) => (e: ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const v = Number(raw);
+    if (raw === "" || !Number.isFinite(v) || v < f.min || v > f.max || (f.integer && !Number.isInteger(v))) return;
+    setParams((p) => ({ ...p, [f.key]: f.scale ? v * f.scale : v }));
+  };
+  const takeLength = (e: ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const v = Number(raw);
+    if (raw !== "" && Number.isFinite(v) && v >= 0 && v <= LENGTH_MAX_KM) setLengthKm(v);
+  };
+  const shown = (f: Field) => {
+    const v = params[f.key] as number;
+    return f.scale ? Number((v / f.scale).toPrecision(12)) : v;
+  };
+
+  const lengths = useMemo(() => curveLengths(), []);
+  const powers = useMemo(() => curvePowers(), []);
+  const curves = useMemo(() => ({
+    without: lengths.map((l) => rateAt(params, l, false)),
+    with: lengths.map((l) => rateAt(params, l)),
+  }), [lengths, params]);
+  const byPower = useMemo(() => powers.map((dbm) => rateAt({ ...params, powerDbm: dbm }, lengthKm)), [powers, params, lengthKm]);
+  const reach = useMemo(() => ({ without: maxDistanceKm(params, false), with: maxDistanceKm(params) }), [params]);
+  const nullKey = useMemo(() => nullKeyExcessNoise(params, lengthKm), [params, lengthKm]);
+  const topPower = useMemo(() => maxPowerDbm(params, lengthKm), [params, lengthKm]);
+  const [ramanF, ramanB] = useMemo(() => ramanTerms(params, lengthKm), [params, lengthKm]);
+  const here = useMemo(() => ({ without: rateAt(params, lengthKm, false), with: rateAt(params, lengthKm) }), [params, lengthKm]);
+  const fig4 = useMemo(() => ([0, 1, 38] as const).map((m) => ({
+    m, read: QI_FIG4_READ[m], model: maxDistanceKm({ ...QI2010_FIG4, forwardChannels: m }),
+  })), []);
+  const qiReceiver = sameReceiver(params, QI2010_FIG4);
+
+  const { dark, states } = useMemo(() => ramanStates(params, lengthKm), [params, lengthKm]);
+  const steps = useMemo(() => ramanSteps(params, states), [params, states]);
+  const replay = useReplay(steps);
+
+  const channels = params.forwardChannels + params.backwardChannels;
+  const powerAxis = params.powerReference === "launch"
+    ? "Power per classical channel at its launch (dBm)" : "Power per classical channel at the far end (dBm)";
+
+  function csvRows() {
+    return lengths.map((l, i) => {
+      const [f, b] = ramanTerms(params, l);
+      return {
+        length_km: l,
+        rate_without_classical_bits_per_symbol: curves.without[i],
+        rate_with_classical_bits_per_symbol: curves.with[i],
+        raman_forward_snu_at_input: f,
+        raman_backward_snu_at_input: b,
+        plob_bound_bits_per_use: l === 0 ? "" : plobBound(fibreTransmittance(params.alphaDbPerKm, l)),
+        ...params,
+      };
+    });
+  }
+  function runLog(): string {
+    return [
+      "# CV-QKD Lab: GG02 next to classical channels (model; nothing here is measured)",
+      `# generated: ${new Date().toISOString()}`,
+      `# parameters: ${JSON.stringify(params)}`,
+      `# longest fibre with key, this model (km): without classical channels ${reach.without}, with them ${reach.with}`,
+      `# at ${lengthKm} km: Raman noise ${fmtNoise(ramanF)} (with) + ${fmtNoise(ramanB)} (against) SNU at the input; `
+        + `the key ends at ${nullKey === null ? "no excess noise (no key)" : fmtNoise(nullKey)}; `
+        + `highest power per channel with key ${topPower === null ? "none" : `${topPower.toFixed(2)} dBm`}`,
+      "",
+      ...steps.map((s, i) => `step ${i + 1}: ${s.text}`),
+      "",
+    ].join("\n");
+  }
+
+  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
+  const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
+  const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
+  const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 8 };
+  const input = (f: Field) => (
+    <label key={f.key} style={fieldStyle}>
+      {f.label}
+      <input aria-label={f.label} type="number" min={f.min} max={f.max} step={f.step} value={shown(f)} onChange={take(f)} />
+    </label>
+  );
+  const logAxis = { type: "log" as const, gridcolor: colors.border, exponentformat: "e" as const };
+  const layout = (x: string, y: string, range: [number, number]) => ({
+    autosize: true, height: narrow ? 320 : 400, margin: { l: 70, r: 20, t: 16, b: 50 },
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { color: colors.textSec, size: 12 },
+    xaxis: { title: { text: x }, gridcolor: colors.border, range },
+    yaxis: { title: { text: y }, range: [-6, 1], ...logAxis },
+    legend: { orientation: "h" as const, y: narrow ? -0.5 : -0.22 },
+  });
+
+  return (
+    <div>
+      <PageHeader
+        title="CV-QKD Lab (GG02 beside classical channels: Raman noise and the key rate)"
+        subtitle={<>The key rate of Gaussian-modulated coherent states, GG02, when classical channels share the fibre:
+          against length, against the classical channels' power, and step by step as that power rises. The
+          discrete-variable families are on <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84
+          rate behind the running stack's keys on <Link to="/physics">/physics</Link>.{" "}
+          <E2eStepLink route="/cv-qkd" /></>}
+      />
+
+      <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
+                                 color: colors.textPri, borderRadius: 8, padding: "10px 12px",
+                                 fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        <b>Model, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
+        curves are the asymptotic GG02 key rate with reverse reconciliation under collective attacks, the receiver's
+        efficiency and electronic noise trusted, and the Raman noise of the classical channels counted as the
+        eavesdropper's, at the parameters shown:
+        not measured, not a finite-key bound, not a prediction for any product or network, and not a statement of
+        conformance to any standard. The running stack's cvqkd backend uses a simpler form of the same rate, with neither
+        the receiver's noise nor Raman noise, and no key from this page reaches it.
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <ExportToolbar
+          name="cv-qkd"
+          logProvider={runLog}
+          pngTargetSelector={`#${RAMAN_SVG_ID}`}
+          jsonProvider={() => ({
+            params, length_km: lengthKm, reach_km: reach, null_key_excess_noise: nullKey, max_power_dbm: topPower,
+            raman_at_length: { forward: ramanF, backward: ramanB }, replay: states,
+          })}
+          csvProvider={csvRows}
+        />
+      </div>
+
+      <Panel title="Parameters" style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>
+          They start at those behind <a href={QI_ARXIV} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi
+          et al. (2010)</a>, Fig. 4: Table 2's receiver and fibre, and one classical channel at 0 dBm set at the fibre's
+          far end. The receiver's efficiency is the demultiplexer's transmittance times Bob's, 0.71 × 0.6.
+        </div>
+        <div style={grid}>
+          <label style={fieldStyle}>
+            Detection
+            <select aria-label="Detection" value={params.detection} style={{ maxWidth: "100%", minWidth: 0 }}
+                    onChange={(e) => setParams((p) => ({ ...p, detection: e.target.value as Detection }))}>
+              {(Object.keys(DETECTION_NAMES) as Detection[]).map((d) => <option key={d} value={d}>{DETECTION_NAMES[d]}</option>)}
+            </select>
+          </label>
+          {RECEIVER_FIELDS.map(input)}
+        </div>
+        <div style={grid}>
+          {FIBRE_FIELDS.map(input)}
+          <label style={fieldStyle}>
+            The power is set
+            <select aria-label="Where the power is set" value={params.powerReference} style={{ maxWidth: "100%", minWidth: 0 }}
+                    onChange={(e) => setParams((p) => ({ ...p, powerReference: e.target.value as PowerReference }))}>
+              {(Object.keys(REFERENCE_NAMES) as PowerReference[]).map((r) => <option key={r} value={r}>{REFERENCE_NAMES[r]}</option>)}
+            </select>
+          </label>
+          <label style={fieldStyle}>
+            {LENGTH_LABEL}
+            <input aria-label={LENGTH_LABEL} type="number" min={0} max={LENGTH_MAX_KM} step={0.1} value={lengthKm} onChange={takeLength} />
+          </label>
+        </div>
+        <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PAGE_DEFAULTS }); setLengthKm(PAGE_LENGTH_KM); }}>
+          Back to the published parameters
+        </Button>
+      </Panel>
+
+      <Panel title="Key rate against fibre length (asymptotic model)" style={{ marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
+          <KPI value={reach.without} label="Longest fibre with key, no classical channel, this model (km)" />
+          <KPI value={reach.with} label="Longest fibre with key, with the classical channels set above, this model (km)" />
+        </div>
+        <Plot
+          data={[
+            {
+              x: lengths, y: curves.without.map((r) => (r > 0 ? r : null)), type: "scatter" as const, mode: "lines" as const,
+              name: "No classical channel", line: { color: colors.accent, width: 2 },
+              hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
+            },
+            {
+              x: lengths, y: curves.with.map((r) => (r > 0 ? r : null)), type: "scatter" as const, mode: "lines" as const,
+              name: "With the classical channels set above", line: { color: colors.warn, width: 2 },
+              hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
+            },
+            {
+              x: lengths.slice(1), y: lengths.slice(1).map((l) => plobBound(fibreTransmittance(params.alphaDbPerKm, l))),
+              type: "scatter" as const, mode: "lines" as const, name: "Repeaterless bound, fibre only",
+              line: { color: colors.textMute, width: 2, dash: "dash" as const },
+              hovertemplate: "%{x} km: %{y:.3e} bits per channel use<extra>%{fullData.name}</extra>",
+            },
+            ...(qiReceiver ? [{
+              x: QI_FIG4_RATES_READ.map(([l]) => l), y: QI_FIG4_RATES_READ.map(([, r]) => r),
+              type: "scatter" as const, mode: "markers" as const, name: "Qi et al. (2010), Fig. 4, read from the figure",
+              marker: { color: colors.textPri, size: 9, symbol: "circle-open" as const },
+              hovertemplate: "%{x} km: %{y:.3e}, read from Fig. 4<extra></extra>",
+            }] : []),
+          ]}
+          layout={layout("Fibre length (km)", "Secret-key rate (bits per symbol)", [0, CURVE_MAX_KM])}
+          config={PLOT_CONFIG}
+          style={{ width: "100%" }}
+          useResizeHandler
+        />
+        <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
+          <b>This model against its source.</b> At Qi et al.'s parameters, where each of their Fig. 4's curves ends, read from
+          the figure to a tenth of a kilometre, and where this model's ends. The open circles above are their curve without
+          classical channels, read at 10, 20 and 30 km; they show when the receiver above is theirs.
+        </div>
+        <ScrollRegion aria-label="This model against Qi et al. Fig. 4" style={{ marginTop: 6 }}>
+          <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
+            <thead>
+              <tr>{["Classical channels at 0 dBm, far end", "Fig. 4, read (km)", "This model (km)"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {fig4.map((r) => (
+                <tr key={r.m}><td style={cell}>{r.m}</td><td style={cell}>{r.read.toFixed(2)}</td><td style={cell}>{r.model.toFixed(2)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
+      </Panel>
+
+      <Panel title={`Key rate against the classical channels' power, at ${lengthKm} km`} style={{ marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
+          <KPI value={topPower === null ? "none" : topPower.toFixed(2)}
+               label={`Highest power per channel with key at ${lengthKm} km, this model (dBm)`} />
+          <KPI value={nullKey === null ? "no key" : fmtNoise(nullKey)}
+               label={`Excess noise at which the key ends at ${lengthKm} km (SNU, at the input)`} />
+          <KPI value={fmtNoise(ramanF + ramanB)}
+               label={`Raman noise at ${lengthKm} km at the power set above (SNU, at the input)`} />
+        </div>
+        {channels === 0 && (
+          <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8 }}>
+            No classical channel is set, so the power changes nothing here: the curve is flat.
+          </div>
+        )}
+        <Plot
+          data={[{
+            x: powers, y: byPower.map((r) => (r > 0 ? r : null)), type: "scatter" as const, mode: "lines" as const,
+            name: `At ${lengthKm} km`, line: { color: colors.warn, width: 2 },
+            hovertemplate: "%{x} dBm: %{y:.3e} bits per symbol<extra></extra>",
+          }]}
+          layout={layout(powerAxis, "Secret-key rate (bits per symbol)", [POWER_MIN_DBM, POWER_MAX_DBM])}
+          config={PLOT_CONFIG}
+          style={{ width: "100%" }}
+          useResizeHandler
+        />
+        <ScrollRegion aria-label="Excess noise at this length" style={{ marginTop: 6 }}>
+          <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
+            <thead><tr>{[`At ${lengthKm} km, referred to the channel input`, "SNU"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+            <tbody>
+              <tr><td style={cell}>The system's own excess noise</td><td style={cell}>{fmtNoise(params.xi0)}</td></tr>
+              <tr><td style={cell}>Raman noise from the channels running with the signal</td><td style={cell}>{fmtNoise(ramanF)}</td></tr>
+              <tr><td style={cell}>Raman noise from the channels running against it</td><td style={cell}>{fmtNoise(ramanB)}</td></tr>
+              <tr><td style={cell}>Total</td><td style={cell}>{fmtNoise(params.xi0 + ramanF + ramanB)}</td></tr>
+              <tr><td style={cell}>The excess noise at which the key ends</td><td style={cell}>{nullKey === null ? "no key even without it" : fmtNoise(nullKey)}</td></tr>
+              <tr><td style={cell}>Key rate, without and with the classical channels</td>
+                <td style={cell}>{fmtRate(here.without)}; {fmtRate(here.with)}</td></tr>
+            </tbody>
+          </table>
+        </ScrollRegion>
+      </Panel>
+
+      <Panel title="Raising the classical power, step by step" style={{ marginBottom: 12 }}>
+        <ReplayControls steps={steps} {...replay} what="the classical power rising" />
+        <RamanFibreSvg steps={steps} cursor={replay.state.cursor} dark={dark} states={states} lengthKm={lengthKm}
+                       alphaDbPerKm={params.alphaDbPerKm} forwardChannels={params.forwardChannels}
+                       backwardChannels={params.backwardChannels} reducedMotion={reduced} narrow={narrow} />
+        <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
+          <div>Each step sets every classical channel to the power named, at the length set above, and draws what reaches
+            the receiver. The dots stand for the Raman noise, not for single photons: the channels running with the signal
+            send the receiver as much from every kilometre, since light scattered at z has z behind it and L − z to go,
+            so their dots spread along the fibre; the channels running against it scatter back from near the receiver,
+            where they are strongest, so theirs gather at Bob's end. Each direction lights all its dots once its noise
+            alone would use up what the key can bear.</div>
+          <div>The receiver's local oscillator selects one mode, of one polarisation, out of all the light that reaches it,
+            so only the Raman light in that mode counts; the classical channels' own light, outside the quantum channel's
+            band, is left to the demultiplexer.</div>
+        </div>
+      </Panel>
+
+      <Panel title="Read these together" style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6 }}>
+          <div><b>The noise is Eve's, the receiver is not.</b> The Raman noise is counted as the eavesdropper's, as the
+            strict assumption of ETSI GR QKD 003 section 5.2.5 counts all channel noise; the receiver's efficiency and
+            electronic noise are trusted, which that clause asks a model to state, and this one does. Count them as Eve's
+            too and every rate here falls.</div>
+          <div><b>One Raman coefficient, one loss.</b> Every classical channel scatters with the same coefficient into the
+            quantum channel, which in fibre depends on the two wavelengths (Kumar et al. measured 1.5e-9 to 3.1e-9 per km
+            per nm across the C band for a quantum channel at 1531.12 nm), and the fibre's loss is the same at every
+            wavelength. Four-wave mixing, leakage through the demultiplexer, the lasers' sidebands, cross-phase modulation
+            and amplifier noise are left out: Kumar et al. estimate each below the smallest system excess noise they could
+            observe, 1e-3 SNU (their Appendix A), and Kawakami et al. found four-wave mixing negligible from 20 km on.</div>
+          <div><b>Counting the noise.</b> The Raman light is counted in the mode the local oscillator selects, as Kumar et
+            al. and Qi et al. count it, and the curves reproduce their numbers. A receiver that also takes in its image band,
+            as an RF heterodyne does, sees about twice that (Laudenbach et al. 2018, Eq. 9.63).</div>
+          <div><b>Standards.</b> No ETSI or ITU-T document sets a launch power, a channel plan or a Raman budget for QKD in a
+            shared fibre. <a href={ETSI_012} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>ETSI GS QKD
+            012</a> (2019) section 5.3.3 names Raman noise from external channels at about 0 dBm or more as what a fully
+            multiplexed layout must cope with, and <a href={ETSI_003} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>ETSI
+            GR QKD 003</a> (2018) is the clause above. Nothing here is a claim of conformance to either.</div>
+          <div style={{ color: colors.textMute }}>
+            Sources: Fossier et al., J. Phys. B 42, 114014 (2009), and Qi et al., New J. Phys. 12, 103042 (2010), for the
+            rate; Kumar, Qin and Alléaume, New J. Phys. 17, 043027 (2015), for the Raman noise; Hajomer et al., Phys. Rev.
+            Lett. 135, 170804 (2025), for the heterodyne check; Pirandola et al., Nat. Commun. 8, 15043 (2017), for the bound.
+            Derivation and checks: docs/keyrate.md, section 10.
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title="Reported results, with their conditions" style={{ marginBottom: 12 }}>
+        <ScrollRegion aria-label="Reported CV-QKD results beside classical channels">
+          <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
+                          minWidth: narrow ? 760 : undefined }}>
+            <thead>
+              <tr>{["Who", "What", "Result, as reported", "Source"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {REPORTED.map((r) => (
+                <tr key={r.url}>
+                  <td style={{ ...cell, color: colors.textPri }}>{r.who}</td>
+                  <td style={cell}>{r.what}</td>
+                  <td style={cell}>{r.result}</td>
+                  <td style={cell}><a href={r.url} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>{r.ref}</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
+        <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
+          Selected on 2026-12-11 from what could be read at the source, and not a ranking: protocols, receivers, fibres and
+          key lengths differ, and none of these is computed by this page except where the table above says so. Check the
+          source before repeating a number.
+        </div>
+      </Panel>
+    </div>
+  );
+}

@@ -127,7 +127,7 @@ const FAMILIES: { name: string; trust: string; scaling: string; results: { text:
   {
     name: "Continuous-variable: GG02",
     trust: "Gaussian-modulated coherent states, with Bob measuring one quadrature. The paper's analysis covers individual attacks, at line transmission above 50 %.",
-    scaling: "Not modelled on this page; the KME has its own cvqkd backend",
+    scaling: "Not modelled on this page: /cv-qkd models its asymptotic rate, beside classical channels in the same fibre, and the KME has its own cvqkd backend",
     results: [
       { text: "The protocol's own analysis", ref: "Grosshans and Grangier, PRL 88, 057902 (2002)", url: "https://doi.org/10.1103/PhysRevLett.88.057902" },
     ],

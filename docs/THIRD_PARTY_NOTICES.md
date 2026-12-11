@@ -564,6 +564,12 @@ result. TNO has not reviewed the copy.
 `/qkd-protocols` restates results from the papers it cites, each beside its reference,
 and copies no figure or passage; its formulas are derived in `docs/keyrate.md` section 9.
 
+`/cv-qkd` does the same: each result in its table of reported results is restated beside
+its reference, and the numbers it reads from two papers' figures (Qi et al. 2010, Fig. 4;
+Kumar et al. 2015, Fig. 2b) are positions read off the arXiv renderings, kept with their
+source in `tools/cvqkd_wdm.py`; no figure or passage is copied. Its formulas are derived in
+`docs/keyrate.md` section 10.
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied, the topology drawings are this
@@ -616,7 +622,8 @@ provisions, not legal advice.
 | `services/webui-frontend/src/lib/dnssec/vectors/rfc6605Section6.ts` | RFC 6605 (April 2012), section 6.1 | Revised BSD (IETF Trust), (c) 2012 IETF Trust and the persons identified as authors of the code; RFC 6605 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The P-256 example: the private key, the DNSKEY, the DS (key tag 55648) and the RRSIG over www.example.net.'s A record (the address as its four octets) |
 | `services/webui-frontend/src/lib/dnssec/vectors/rfc8080Section6.ts` | RFC 8080 (February 2017), section 6.1, as its Verified Erratum 4935 (2017-02-16) corrects it | Revised BSD (IETF Trust), (c) 2017 IETF Trust and the persons identified as authors of the code; RFC 8080 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The two Ed25519 examples: the seeds, the DNSKEYs and DS records (key tags 3613 and 35217), example.com.'s MX record and the erratum's RRSIGs over it, and the signatures the RFC printed before the erratum |
 | `services/webui-frontend/src/lib/dnssec/vectors/mldsaDraft04Section6.ts` | draft-westerbaan-dnssec-mldsa-04 (11 August 2026, an Internet-Draft: work in progress), section 6 | Revised BSD (IETF Trust), (c) 2026 IETF Trust and the persons identified as authors of the code | The ML-DSA-44 example: the 32-octet seed, the DNSKEY, the DS (key tag 59829), example.com.'s MX record and the deterministic RRSIG over it, the base64 in the draft's lines |
-| `services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts` | RFC 8448 (January 2019), Section 3 | Revised BSD (IETF Trust), (c) 2019 IETF Trust and the persons identified as authors of the code; RFC 8448 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The trace of the simple 1-RTT handshake: both X25519 key pairs, the ClientHello, ServerHello, EncryptedExtensions, Certificate, CertificateVerify and both Finished messages, and every secret, traffic key and IV it prints, 41 values |
+| `services/webui-frontend/src/lib/tls/vectors/rfc8448Section3.ts` | RFC 8448 (January 2019), Section 3 | Revised BSD (IETF Trust), (c) 2019 IETF Trust and the persons identified as authors of the code; RFC 8448 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The trace of the simple 1-RTT handshake: both X25519 key pairs, the ClientHello, ServerHello, EncryptedExtensions, Certificate, CertificateVerify, both Finished messages and the NewSessionTicket, and every secret, traffic key and IV it prints, 42 values |
+| `services/webui-frontend/src/lib/tls/vectors/rfc8448Section4.ts` | RFC 8448 (January 2019), Section 4 | Revised BSD (IETF Trust), (c) 2019 IETF Trust and the persons identified as authors of the code; RFC 8448 names it the Simplified BSD License, which the Trust's 2021 correction says was the wrong name | The trace of the resumed 0-RTT handshake, which takes the PSK Section 3's NewSessionTicket made: both X25519 key pairs, the PSK, the ClientHello before and after its binder, the binder hash, binder key, binder finished key and binder, the ServerHello, EncryptedExtensions, EndOfEarlyData and both Finished messages, and every secret of the schedule with its transcript hashes, 38 values |
 
 ## Submodule currency, and how it was checked
 

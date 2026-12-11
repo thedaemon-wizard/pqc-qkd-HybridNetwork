@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 const ROUTES = ["/", "/e2e", "/paper-flow", "/bb84", "/keyflow", "/topology", "/benchmarks", "/console",
   "/physics", "/pqc", "/verify", "/hil", "/vpn", "/protocol-lab", "/qkd-protocols", "/pki", "/tls", "/ca", "/pgp", "/dnssec",
-  "/interop"];
+  "/interop", "/cv-qkd"];
 const WIDTHS = [320, 375, 768, 1280];
 const SETTLE_MS = 2500;
 const PORT = 9347;

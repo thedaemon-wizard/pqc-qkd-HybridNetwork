@@ -289,7 +289,9 @@ jobs:
       # tick, for every change one select can make (VERIFICATION_CHECKLIST rows
       # 4.4c.25-27). That last change left the demo on "This page failed to
       # render" until PR #152; on the build before it this step fails 37 times.
-      # About three and a half minutes, under the longest job's time.
+      # Then the section "Routing on levels instead of numbers" on every network,
+      # its replay stepped and both routes traced to the end (row 4.4c.31).
+      # About four minutes, under the longest job's time.
       - name: The Protocol Lab plays every network and survives every switch
         timeout-minutes: 12
         run: python3 scripts/protocol_lab_smoke.py --no-sandbox
@@ -380,6 +382,48 @@ jobs:
           docker rm -f tls-keylog >/dev/null
           # Colours are stripped in case the reporter adds them anyway.
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
+
+      # The page's external-PSK handshake (src/lib/tls/pskHandshake.ts: psk_dhe_ke, pre_shared_key last) against the
+      # image's OpenSSL 3.5, both given the lab PSK of src/lib/tls/psk.ts (the SHA-256 of a published sentence, under a
+      # fixed identity; both are read from that file, and the test checks the page holds the same 32 bytes). Over each
+      # hybrid of RFC 10024 the server must take the PSK, send EncryptedExtensions and Finished and no certificate, echo a
+      # line reversed under the page's keys and log the secrets the page computes; and it must refuse the four ways of
+      # breaking the run that stop the page's own server, with the alerts that server sends (pskOpenssl.test.ts,
+      # row 4.4g.28). The control: a server given another PSK must fail the three handshakes at their first record, with
+      # decrypt_error, and nowhere else.
+      - name: The page's TLS code and OpenSSL 3.5 complete an external-PSK handshake over each hybrid and refuse the same broken ones
+        working-directory: services/webui-frontend
+        run: |
+          p="$RUNNER_TEMP/psk"
+          mkdir -p "$p"
+          sentence=$(sed -n 's/^export const LAB_PSK_SENTENCE = "\(.*\)";$/\1/p' src/lib/tls/psk.ts)
+          identity=$(sed -n 's/^export const LAB_PSK_IDENTITY = "\(.*\)";$/\1/p' src/lib/tls/psk.ts)
+          [ -n "$sentence" ] && [ -n "$identity" ]
+          psk=$(printf '%s' "$sentence" | sha256sum | cut -d' ' -f1)
+          other=$(printf '%s' "$sentence, held by another server" | sha256sum | cut -d' ' -f1)
+          trap 'docker rm -f tls-psk tls-psk-other > /dev/null 2>&1 || true' EXIT
+          for server in "tls-psk 4434 $psk" "tls-psk-other 4435 $other"; do
+            set -- $server
+            docker run -d --name "$1" -p "127.0.0.1:$2:4433" -v "$p:/keylog" -e TLS_PSK="$3" -e TLS_PSK_IDENTITY="$identity" -e KEYLOG="/keylog/$1.txt" \
+              pqcqkd/pqc-tls-demo-native:ci sh -c 'openssl s_server -tls1_3 -groups "$TLS_GROUPS" -accept 0.0.0.0:4433 -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -psk "$TLS_PSK" -psk_identity "$TLS_PSK_IDENTITY" -keylogfile "$KEYLOG" -rev'
+            for i in $(seq 1 50); do (echo > "/dev/tcp/127.0.0.1/$2") 2>/dev/null && break; sleep 0.2; done
+          done
+          rc=0
+          NO_COLOR=1 TLS_INTEROP_PORT=4434 TLS_KEYLOG="$p/tls-psk.txt" TLS_PSK_HEX="$psk" npx vitest run src/lib/tls/pskOpenssl.test.ts > "$p/test.txt" 2>&1 || rc=$?
+          cat "$p/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$p/test.txt" | grep -qE "Tests +8 passed"
+          if NO_COLOR=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$p/tls-psk-other.txt" TLS_PSK_HEX="$psk" npx vitest run src/lib/tls/pskOpenssl.test.ts > "$p/other.txt" 2>&1; then
+            cat "$p/other.txt"; echo "the check passed against a server given another PSK"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$p/other.txt" > "$p/other-plain.txt"
+          cat "$p/other-plain.txt"
+          grep -qE "Tests +3 failed \| 5 passed \(8\)" "$p/other-plain.txt"
+          grep -q "the server sent alert 51" "$p/other-plain.txt"
+          thrown=$(grep -n 'if (header\[0\] === RECORD.alert) throw new AlertReceived' src/lib/tls/pskOpenssl.test.ts | cut -d: -f1)
+          first=$(grep -n 'const first = await reader.next();' src/lib/tls/pskOpenssl.test.ts | cut -d: -f1)
+          test "$(grep -oE 'pskOpenssl\.test\.ts:[0-9]+:' "$p/other-plain.txt" | sort -u | tr '\n' ' ')" = \
+            "$(printf 'pskOpenssl.test.ts:%s:\n' "$thrown" "$first" | sort -u | tr '\n' ' ')"
+          echo "given another PSK, the three handshakes failed with decrypt_error at their first record (line $first), and nowhere else"
 
       # rustls 0.23.48 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
       # the ClientHello it makes with each crypto provider's default groups: tools/rustls-hello, this repository's own
