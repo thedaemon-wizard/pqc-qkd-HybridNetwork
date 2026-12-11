@@ -723,7 +723,9 @@ export default function CaLab() {
         own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
         takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
         profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party
-        verifies: row 4.4h.91. panva/jose 6.3.0, a JavaScript JOSE library
+        verifies: row 4.4h.91. In CI it also serves the ACME client, which asks for that profile only because Boulder&apos;s
+        directory names it, and takes the single Merkle Tree certificate it gets once this page&apos;s relying party verifies
+        it; on this page the client asks for no profile: row 4.4h.92. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. go-jose v4.1.9, the Go JOSE library of Let&apos;s Encrypt&apos;s Boulder, does the same
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the
