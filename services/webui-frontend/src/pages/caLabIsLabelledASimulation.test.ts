@@ -336,6 +336,13 @@ describe("Let's Encrypt's Boulder (row 4.4h.91)", () => {
       + "and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default profile, and under its "
       + "mtcshortlived profile issues a Merkle Tree certificate that this page's relying party verifies: row 4.4h.91.");
   });
+
+  it("serves the ACME client in CI under that profile, which the page itself does not ask for (row 4.4h.92)", () => {
+    const text = shown().replace(/\s+/g, " ");
+    expect(text).toContain("In CI it also serves the ACME client, which asks for that profile only because Boulder's directory "
+      + "names it, and takes the single Merkle Tree certificate it gets once this page's relying party verifies it; on this "
+      + "page the client asks for no profile: row 4.4h.92.");
+  });
 });
 
 describe("NSS 3.134's verifiers (row 4.4h.67)", () => {

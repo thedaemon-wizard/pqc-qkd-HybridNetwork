@@ -307,11 +307,12 @@
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
-  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to an ML-DSA-44 ACME account (RFC 8555, RFC 9964)",
-  "direction": "we read theirs",
-  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate.",
+  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles)",
+  "direction": "both",
+  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else.",
   "checklist_rows": [
-   "4.4h.91"
+   "4.4h.91",
+   "4.4h.92"
   ],
   "ci_job": "boulder",
   "ci_steps": [
@@ -334,13 +335,22 @@
    {
     "job": "boulder",
     "step": "/ca's relying party verifies the Merkle Tree certificate Boulder issued, and refuses one changed byte"
+   },
+   {
+    "job": "boulder",
+    "step": "Boulder serves the page's ACME client, which gets a Merkle Tree certificate under mtcshortlived and verifies it"
+   },
+   {
+    "job": "boulder",
+    "step": "Told an MTCA key with one byte changed, the page's client refuses both Merkle Tree certificates and nothing else"
    }
   ],
   "known_differences": [],
   "notes": [
    "Boulder's WFE takes ML-DSA-44 JWS alone among the ML-DSA sets (letsencrypt/boulder#9205); which account keys its RA takes is configuration: only test/config-next's allows ML-DSA-44 (letsencrypt/boulder#9156), and test/config's refuses it with badPublicKey.",
    "Revoking the Merkle Tree certificate is answered 404 malformed, \"No such certificate\": the WFE checks a certificate against its issuer with Go's CheckSignatureFrom, which cannot verify an MTC proof. The checker pins that answer, so a release that revokes Merkle Tree certificates turns the step red.",
-   "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks."
+   "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks.",
+   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile."
   ]
  },
  {
