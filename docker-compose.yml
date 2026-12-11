@@ -14,9 +14,10 @@
 #   wg1  data tunnel keyed by Rosenpass (Classic McEliece 460896 + Kyber512),
 #        carried inside wg0, with the Rosenpass exchange itself inside wg0
 # (nodes/alice/entrypoint.sh). arnika is built by nodes/alice/Dockerfile from
-# submodules/arnika, pinned to 0bb8401: arnika's main after upstream PR
-# arnika-project/arnika#51 was merged on 2026-11-20, with #54 to #57 after it
-# (.gitmodules says why and when it was re-pinned). PQC-HPKE is HPKE Base mode
+# submodules/arnika, pinned to 6210bd8: arnika's release tag v2.0.0
+# (2026-12-07), which carries upstream PR arnika-project/arnika#60, merged on
+# 2026-12-01, which fixes each node's role by its configuration (.gitmodules
+# says what it contains and how to re-pin). PQC-HPKE is HPKE Base mode
 # (RFC 9180) with the hybrid KEM MLKEM1024-P384 (draft-ietf-hpke-pq, not yet an
 # RFC), HKDF-SHA384 and an export-only AEAD.
 # BB84-KME is a Python service implementing QuTiP + ETSI GS QKD 014 REST.
@@ -160,7 +161,7 @@ services:
     # No IPC_LOCK. arnika tries mlockall at startup, which on a Go binary locks
     # the runtime's whole heap arena reservation (about 1.2 GB per process by
     # arnika's own measurement, which hardening/hardening_linux.go recorded at
-    # f4cf9ba; at 0bb8401 its error message still says a finite limit is
+    # f4cf9ba; from 0bb8401 on its error message still says a finite limit is
     # charged against that reservation). Without the capability the lock fails,
     # arnika logs "process hardening incomplete" and carries on, which is the
     # intended best-effort behaviour.
@@ -202,14 +203,12 @@ services:
       # Alice's side both are BOB, which is why one base URL serves both.
       KMS_URL: http://bb84-kme-a:8080/api/v1/keys/BOB
       PEER_SAE_ID: BOB
-      LISTEN_ADDRESS: 0.0.0.0:9999
+      # arnika's roles are fixed by configuration (arnika #60): SERVER_ADDRESS
+      # alone makes alice the PRIMARY, which sends to bob's listening port.
       SERVER_ADDRESS: bob:9999
-      # Must differ from the peer's: arnika XORs this into the per-interval
-      # master election, so equal IDs make both nodes take the same role.
-      ARNIKA_ID: ${ARNIKA_ID_ALICE:-1}
       # Must be IDENTICAL on both peers: keys the AES-256-GCM + HMAC on every
-      # arnika packet (key_ID and PQC-HPKE frames) and the role election. At
-      # least 32 bytes; the entrypoint also refuses the .env.example placeholder.
+      # arnika packet (key_ID and PQC-HPKE frames). At least 32 bytes; the
+      # entrypoint also refuses the .env.example placeholder.
       ARNIKA_PSK: ${ARNIKA_PSK:?ARNIKA_PSK must be set in .env}
       # Rosenpass (real post-quantum exchange, keys wg1). It binds alice's wg0
       # address on this port and initiates to bob's wg0 address, so the
@@ -271,9 +270,8 @@ services:
       # See the note on alice: the SAE ID in the path is always the PEER.
       KMS_URL: http://bb84-kme-b:8080/api/v1/keys/ALICE
       PEER_SAE_ID: ALICE
+      # LISTEN_ADDRESS alone makes bob the BACKUP: it listens and answers.
       LISTEN_ADDRESS: 0.0.0.0:9999
-      SERVER_ADDRESS: alice:9999
-      ARNIKA_ID: ${ARNIKA_ID_BOB:-2}
       ARNIKA_PSK: ${ARNIKA_PSK:?ARNIKA_PSK must be set in .env}
       # Rosenpass (keys wg1): binds bob's wg0 address and answers alice.
       RP_LISTEN_PORT: ${RP_LISTEN_PORT:-9997}

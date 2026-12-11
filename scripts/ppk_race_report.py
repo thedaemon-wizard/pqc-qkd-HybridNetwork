@@ -12,8 +12,8 @@ Counts
       writes an invalidation caused (a random PPK is not a rotation). An
       invalidation write is the first PPK load after arnika's `configuring a
       random PSK to invalidate` line (`configure random PSK to invalidate` at
-      the previous pin), whatever made arnika fail closed: at f4cf9ba and
-      0bb8401 that includes a BACKUP interval that ended with `no key_id from the peer` and
+      3a8cc13), whatever made arnika fail closed: from f4cf9ba on that
+      includes a BACKUP interval that ended with `no key_id from the peer` and
       a PRIMARY whose peer never acknowledged (`the peer did not confirm the
       key_id`). Both triggers are counted by name in the report.
   F   alice's `N(AUTH_FAILED)` lines -- the same pattern /api/vpn/ppk-rotations
@@ -22,7 +22,12 @@ Counts
 Each failure belongs to the PPK generation alice held when it happened: the
 last generation alice had loaded before it, in alice's own log order. The cell
 is alice's arnika role in that generation's interval, PRIMARY (alice fetched
-the QKD key and sent the key_id) or BACKUP (alice received the key_id).
+the QKD key and sent the key_id) or BACKUP (alice received the key_id). Up to
+0bb8401 arnika elected the role per interval. Since #60 (in the pin, 6210bd8,
+v2.0.0) the role is fixed by configuration (config/config.go, IsPrimary), and
+alice-ipsec, which docker-compose.strongswan.yml gives SERVER_ADDRESS, is the
+PRIMARY in every interval, so a run at the pin fills the alice PRIMARY cell
+only.
 
 Classes. Each failure takes exactly one, the first that matches, tried in
 the order C1, C2, C5, C3, C4, and U when none matches (CLASS_ORDER below).
@@ -52,6 +57,10 @@ the order the code applies.
                    under one key_id. Flagged as a read-gap candidate when a PQC
                    round was agreed on either node between the PRIMARY's
                    `sending the key_id` and the BACKUP's load (slog only).
+                   Since #60 the PRIMARY derives from the round the BACKUP names
+                   in its ACK (main.go:401-405), so such a round no longer
+                   splits the two keys, and the flag then marks a coincidence
+                   rather than a cause.
   C5 lag           bob never loaded a generation carrying alice's key_id.
   U  unclassified  none of the above can be established from these logs, for
                    example because bob logged no mismatch near the failure.
@@ -77,8 +86,14 @@ of rules to both arms:
                      `msg="sending the key_id to the peer" arnika_id=11
                      role=primary key_id=<id> peer=<peer>`
 
-The VICI adapter's own lines (`PPK rotated (id=`, `PPK <id> loaded`) are the
-same in both; under slog they arrive wrapped in msg="...".
+From #60 on (at the pin, 6210bd8, v2.0.0, as at #60's merge, cd11bea) the slog
+records carry no arnika_id, and every record after the configuration is parsed
+carries role=, the node's fixed role, which the
+default logger attaches (logging.go:43-44, setLogIdentity): the same line
+reads `msg="sending the key_id to the peer" role=primary key_id=<id>
+peer=<peer>`. role= is read wherever a record carries it, so both forms parse
+alike. The VICI adapter's own lines (`PPK rotated (id=`, `PPK <id> loaded`)
+are the same in all of them; under slog they arrive wrapped in msg="...".
 
 Interval boundaries
 
@@ -86,10 +101,11 @@ At f4cf9ba each arnika process counted its intervals from its own start, and
 its ticker re-based after its own processing (`ticker.Reset` at the top of the
 loop, main.go:327-333 at f4cf9ba), so the two ends' boundaries could drift
 against each other by milliseconds per interval whatever their start timing
-was. At 0bb8401, the pin since 2026-11-21, each process numbers its interval by
-the Unix time divided by the interval (`intervalAt`, main.go:132-138, called at
-the top of the loop, main.go:277-281) and sleeps to that interval's end, so
-each end's boundaries follow its own clock: the offset is then the two clocks'
+was. From 0bb8401 on each process numbers its interval by the Unix time
+divided by the interval and sleeps to that interval's end; at 6210bd8, the
+pin, that is `intervalAt` (main.go:158-164), called at the top of the
+PRIMARY's loop (main.go:334-338) and of the BACKUP's watchdog
+(main.go:410-414). So each end's boundaries follow its own clock: the offset is then the two clocks'
 offset plus each end's scheduling and logging delay, and does not accumulate.
 That is read from the code; the offsets the report prints are what to check it
 against. The report pairs the two ends' boundaries per wall-clock tick and
@@ -110,9 +126,10 @@ prints:
     time, and each difference), and the ticks in which both ends hold the same
     role. At f4cf9ba a restart of only one node, or two starts more than half
     an interval apart, left the counters apart, and the role elections, which
-    hash the counter, then stopped being complementary. At 0bb8401 the counter
-    comes from the clock, so a mismatch needs two clocks more than half an
-    interval apart;
+    hash the counter, then stopped being complementary. From 0bb8401 on the
+    counter comes from the clock, so a mismatch needs two clocks more than
+    half an interval apart. Since #60 no role depends on the counter: the
+    two ends hold the same role only if both were configured with it;
   * how many key_ids reached their receiver before the receiver's own boundary
     of the sender's tick (slog receivers only, see below).
 
@@ -129,7 +146,7 @@ for a key_id from the peer` and a PRIMARY's `requesting a new QKD key`. The
 PRIMARY's interval number comes from the `serving this interval` line that
 follows the KMS fetch; a PRIMARY interval whose KMS request failed logs no
 number and is left out. From 0bb8401 a failed request is retried inside its
-interval (main.go:288-299), so the boundary is the interval's first request and
+interval (main.go:346-357), so the boundary is the interval's first request and
 the fetch time spans the retries; the interval numbers themselves tell the
 two numberings apart (CLOCK_INTERVAL_RANGE_S). The pin-era lines are `BACKUP for interval N, waiting
 for key_id from peer`, `request QKD key from` and `PRIMARY for interval N`.
@@ -140,8 +157,8 @@ than half an interval shows as an interval-number mismatch, with the rest of
 the gap as the offset. Docker stamps each line when the daemon reads it, so an
 offset carries the millisecond jitter described above.
 
-At the previous pin a BACKUP logs its boundary only when no key_id has reached
-it since its previous boundary (the skip channel, main.go:155-160 at 3a8cc13).
+At 3a8cc13 a BACKUP logs its boundary only when no key_id has reached it
+since its previous boundary (the skip channel, main.go:155-160 there).
 The pin-era arm therefore pairs mainly the role changes at which the key_id
 came after the BACKUP's boundary: its offsets are a biased sample, and early
 arrivals are not counted for a pin-era receiver.
@@ -149,17 +166,21 @@ arrivals are not counted for a pin-era receiver.
 Why the offset matters is an inference from the code, not a measurement. Per
 tick, let d be the BACKUP's boundary minus the PRIMARY's boundary: +offset
 when alice is PRIMARY, -offset when bob is. The PRIMARY sends its key_id at
-the next whole second after its KMS fetch (main.go:302), and the send also
+the next whole second after its KMS fetch (main.go:360), and the send also
 waits for the PSK build. For d below about a second, the chance that the
 PRIMARY's key_id arrives before the BACKUP's boundary ("early") is then
 roughly min(1, max(0, d - t_KMS) / 1 s), with t_KMS the PRIMARY's KMS fetch
 time, if over a long run the fraction of a second at which the fetch ends is
 spread evenly. An early key_id is counted in the BACKUP's previous interval
-(main.go:348-353). The BACKUP fails closed at the end of the current interval
-only if the next interval's key_id is not early too, which in practice means
-at its BACKUP-to-PRIMARY transitions. In the one unaligned local run of
-2026-09-26 (13 paired ticks, about 6 minutes) the offset went from about
-255 ms to about 217 ms over 12 intervals; bob received early key_ids in
+(main.go:415-419). The BACKUP fails closed at the end of the current interval
+only if the next interval's key_id is not early too. While the roles were
+elected per interval (up to 0bb8401), that in practice meant at its
+BACKUP-to-PRIMARY transitions. Since #60 the roles are fixed and the BACKUP
+has no such transition, so with early key_ids it fails closed only where the
+next interval's key_id is missing or reaches it after its boundary. In the
+one unaligned local run of 2026-09-26, at f4cf9ba (13 paired ticks, about 6
+minutes), the offset went from about 255 ms to about 217 ms over 12
+intervals; bob received early key_ids in
 intervals 2-8, 10 and 11 and invalidated only at the ends of 8 and 11, each
 followed by a bob-PRIMARY interval. That is one observation, not a
 measurement.
@@ -263,15 +284,15 @@ _PPK_APPLIED = re.compile(r"using PPK for PPK_ID")
 # The adapter logs this once per process, from its constructor.
 _PROCESS_START = re.compile(r"\[VICI\] connected to ")
 
-# arnika. Invalidation: pin main.go `[STOP] configure random PSK to invalidate`,
-# the pin-era adapter's own `[VICI] invalidating tunnel`, and main.go from
-# f4cf9ba on `configuring a random PSK to invalidate`.
+# arnika. Invalidation: 3a8cc13's main.go `[STOP] configure random PSK to
+# invalidate`, the pin-era adapter's own `[VICI] invalidating tunnel`, and
+# main.go from f4cf9ba on `configuring a random PSK to invalidate`.
 _INVALIDATION = re.compile(
     r"configure random PSK to invalidate|configuring a random PSK to invalidate"
     r"|\[VICI\] invalidating tunnel")
-# The invalidation's own write failed, so no random PPK follows: pin main.go
-# `failed to configure random PSK`, main.go from f4cf9ba on `failed to configure
-# the random PSK`.
+# The invalidation's own write failed, so no random PPK follows: 3a8cc13's
+# main.go `failed to configure random PSK`, main.go from f4cf9ba on `failed to
+# configure the random PSK`.
 _INVALIDATION_WRITE_FAILED = re.compile(r"failed to configure (?:the )?random PSK")
 # What made arnika fail closed, when it is one of the two paths (f4cf9ba on) this
 # report names: main.go logs the trigger, then the reason buildPSK gives for
@@ -282,19 +303,21 @@ INVALIDATION_TRIGGERS = (TRIGGER_NO_KEY_ID, "the peer did not confirm the key_id
 TRIGGER_OTHER = "other"
 _TRIGGER = re.compile(r'msg="(' + "|".join(map(re.escape, INVALIDATION_TRIGGERS)) + r')"')
 # The BACKUP interval a `no key_id from the peer` line names: main.go logs the
-# counter of the interval that just ended (main.go:348-353; at f4cf9ba
+# counter of the interval that just ended (main.go:415-419; at f4cf9ba
 # main.go:409-418 logged `intervalCounter-1` once the ticker had fired).
 _SLOG_INTERVAL = re.compile(r"\binterval=(\d+)")
 # The only lines main.go logs between a trigger and the invalidation it causes.
 # Both triggers call setPSK with no QKD key; buildPSK then records why it has
 # no PSK, and invalidate() logs that reason just before the invalidation line
-# (main.go:66-74, :102-105 and :123-125). Under a QKD-required MODE
+# (main.go:92-100, :128-131 and :149-151). Under a QKD-required MODE
 # the reason is `no QKD key received`; otherwise PQC is off, and the fallback
 # warning and `no key material available for a PSK` come instead. A trigger
 # stays pending across these and across lines that are not arnika's
-# (charon's), and ends at any other arnika line: `the peer did not confirm the
-# key_id` is also logged when buildPSK had already failed and invalidated
-# before the send, and then no invalidation follows it.
+# (charon's), and ends at any other arnika line: at f4cf9ba and 0bb8401 `the
+# peer did not confirm the key_id` is also logged when buildPSK had already
+# failed and invalidated before the send, and then no invalidation follows
+# it. Since #60 a PRIMARY whose build fails before the send does not send
+# (main.go:375-381).
 TRIGGER_TO_INVALIDATION = ("no QKD key received", "no QKD key, falling back to the PQC key",
                            "no key material available for a PSK")
 _TRIGGER_TO_INVALIDATION = re.compile(
@@ -308,7 +331,7 @@ _PIN_ROLE = re.compile(r"\b(PRIMARY|BACKUP)\[\d+\]")
 _PIN_KEY_ID = re.compile(r"\bkey_id (\S+)")
 _PIN_SENT = re.compile(r"\[SND\] send key_id ")
 # A key_id as the receiving end logs it (transport/server.go from f4cf9ba on,
-# udpserver.go at the previous pin).
+# udpserver.go at 3a8cc13).
 _SLOG_RECEIVED = re.compile(r'msg="received a key_id from the peer"')
 _PIN_RECEIVED = re.compile(r"\[RCV\] received key_id ")
 
@@ -322,15 +345,18 @@ _PIN_BACKUP_BOUNDARY = re.compile(r"\[REQ\] BACKUP for interval (\d+), waiting f
 _PIN_PRIMARY_REQUEST = re.compile(r"\[REQ\] request QKD key from ")
 _PIN_PRIMARY_NUMBER = re.compile(r"\[REQ\] PRIMARY for interval (\d+)")
 # From 0bb8401 an interval's number is the Unix time divided by the interval
-# (main.go:132-138), so number x interval is when the interval began; at
+# (main.go:158-164), so number x interval is when the interval began; at
 # f4cf9ba it was a per-process count from 0. A number whose line time implies
 # an interval of 1 s to 1 h is read as clock-numbered: a per-process counter
 # reaches that only after about 173 days of 30 s intervals.
 CLOCK_INTERVAL_RANGE_S = (1.0, 3600.0)
 # Docker stamps a line when the daemon reads it, after arnika wrote it, so a
-# request is stamped at or after its interval's start. A retry comes at least
-# KMS_RETRY_INTERVAL before the interval's end (main.go:288-299), so a second
-# of slack cannot move a request into the wrong interval.
+# request is stamped at or after its interval's start. A retry is made only
+# while more than KMS_RETRY_INTERVAL of the interval was left when the request
+# before it failed, and KMS_RETRY_INTERVAL after that failure (main.go:346-357),
+# so it falls inside its interval, but not always a second before its end: a
+# retry stamped in its interval's last second is grouped with the next
+# interval. That is read from the code and has not been seen in a log.
 CLOCK_SLACK_NS = 1_000_000_000
 
 
@@ -618,7 +644,7 @@ def parse_node(name: str, text: str, since: int | None = None, until: int | None
             if last_trigger == TRIGGER_NO_KEY_ID and trigger_at is not None:
                 node.no_key_id_invalidations.append(trigger_at)
                 trigger_at = None
-            # The previous pin logs two lines for one invalidation, arnika's
+            # 3a8cc13 logs two lines for one invalidation, arnika's
             # and then the adapter's; the second must not reset the first.
             if not pending_invalidation:
                 inv_role, inv_trigger = role or cur_role, last_trigger or TRIGGER_OTHER
@@ -959,7 +985,7 @@ def _no_key_id_outcome(node: Node, pos: int, ends: set[int]) -> str | None:
     """How the BACKUP interval that starts at node.boundaries[pos] ended.
 
     None when it cannot be told: the node is PRIMARY there, its log is not in
-    the slog format (the previous pin has no such path), the interval's end
+    the slog format (3a8cc13 has no such path), the interval's end
     is past the window, or this interval ended cleanly but the next one,
     BACKUP again, ends past the window.
     """
@@ -1257,8 +1283,9 @@ def build_report(alice: Node, bob: Node) -> dict:
     apart = boundaries["interval_mismatch"]
     if apart["ticks"]:
         warnings.append(f"the interval numbers differ between the ends in {apart['ticks']} paired tick(s), "
-                        f"{apart['first']} .. {apart['last']}: the counters are out of step, so the role "
-                        "elections are not complementary there")
+                        f"{apart['first']} .. {apart['last']}: the counters are out of step, and where "
+                        "the role is elected per interval (up to 0bb8401) the elections are not "
+                        "complementary there")
 
     times = [ln.t for ln in alice.lines + bob.lines]
     return {

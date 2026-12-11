@@ -8,8 +8,8 @@ with its peer itself, over PQC-HPKE (HPKE Base mode, RFC 9180, KEM
 MLKEM1024-P384 from draft-ietf-hpke-pq), on the UDP channel it already uses for
 the key_id. The guard this file replaces failed on exactly that pin bump, which
 was its job; this one holds the deployment to what the new pin needs. The pin
-is now 0bb8401, arnika's main after #51 merged on 2026-11-20, which keeps all
-of that.
+is now 6210bd8, arnika's release tag v2.0.0, which carries #60 (merged on
+2026-12-01) and keeps all of that (#51 merged on 2026-11-20).
 
 Derived from the pinned tree, so it skips without the submodule and runs in the
 CI `go` job, which checks it out:
@@ -36,7 +36,7 @@ From this repository alone, so it runs everywhere:
   * no arnika service is granted IPC_LOCK. With it, the pinned arnika's
     mlockall succeeds and pins its whole reserved heap arena, which upstream's
     own comment at f4cf9ba measured at about 1.2 GB per process (the comment
-    is gone at 0bb8401); without it the lock is refused and arnika logs a
+    is gone from 0bb8401 on); without it the lock is refused and arnika logs a
     warning and continues.
 """
 from __future__ import annotations
@@ -184,7 +184,7 @@ def test_both_peers_of_a_pair_agree(pair, label, mapping):
     assert not differ, (
         f"{pair[0]} and {pair[1]} ({label}) disagree on {differ}. The pinned arnika "
         "requires these to be identical on both peers; a mismatch fails every PQC "
-        "round or every role election rather than degrading.")
+        "round or puts the two ends' intervals out of step rather than degrading.")
 
 
 def _psk_entrypoints() -> list[Path]:

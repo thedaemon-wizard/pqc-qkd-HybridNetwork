@@ -28,16 +28,20 @@
 # ============================================================
 
 # ---- Stage 1: build arnika from the local submodule --------
-# Go 1.26 is required: arnika hardens key material with runtime/secret, which
-# does not exist in earlier toolchains and is gated behind a GOEXPERIMENT.
-# CGO_ENABLED / GOEXPERIMENT mirror upstream's own Makefile build vars.
+# Go 1.27.4 or later is required: the pin's go.mod says `go 1.27.4`, and the
+# image sets GOTOOLCHAIN=local, so an older toolchain stops the build instead
+# of fetching a newer one. arnika hardens key material with runtime/secret,
+# which Go 1.27 still gates behind a GOEXPERIMENT. CGO_ENABLED / GOEXPERIMENT
+# mirror upstream's own Makefile build vars; its GOFIPS140 defaults to off,
+# as Go's does, so this build is upstream's default one, not its FIPS build.
 #
-# The pin is 0bb8401, arnika's main after upstream PR
-# arnika-project/arnika#51 merged on 2026-11-20 (.gitmodules says what it
-# contains). The layout moved in that PR: one package per adapter under
-# repositories/, and the wiring files are wire_*.go. The assertions below
-# name those paths.
-FROM golang:1.26-bookworm AS arnika-build
+# The pin is 6210bd8, arnika's release tag v2.0.0 (2026-12-07), which carries
+# upstream PR arnika-project/arnika#60, merged on 2026-12-01 (.gitmodules says
+# what it contains). The layout the assertions below name is the one
+# arnika-project/arnika#51 (merged 2026-11-20) introduced, unchanged since:
+# one package per adapter under repositories/, and the wiring files are
+# wire_*.go.
+FROM golang:1.27-bookworm AS arnika-build
 WORKDIR /src
 # Vendored, license-vetted upstream (arnika-project/arnika, Apache-2.0).
 COPY submodules/arnika /src/arnika

@@ -12,10 +12,11 @@ about. `strongswan_vici` is not among them, and every writer's wiring file
 defines `getKeyWriterService`, so `-tags strongswan_vici` yields two
 definitions. The narrowing adds `&& !strongswan_vici`.
 
-The layout is upstream PR #51's, merged on 2026-11-20 (the pin, 0bb8401, is
-`main` after it): one package per adapter under `repositories/<pkg>/` and one
-wiring file per backend at the root, named `wire_` plus the build tag (its
-KEYCONTROL.md, "Naming and File Layout Conventions"). So the default writer's
+The layout is upstream PR #51's, merged on 2026-11-20, and unchanged at the
+pin, 6210bd8, the release tag v2.0.0: one package per adapter under
+`repositories/<pkg>/` and one wiring file per backend at the root, named
+`wire_` plus the build tag (its KEYCONTROL.md, "Naming and File Layout
+Conventions"). So the default writer's
 wiring is `wire_wireguard_netlink.go`, the adapter is `repositories/swanvici/`,
 and its wiring is `wire_strongswan_vici.go`. The first line of the default
 writer is byte-identical to the pre-#51 `wireguardnetlink.go`, so the narrowing
@@ -25,7 +26,8 @@ WHAT THIS FILE PINS, AND WHY IT IS NOT OBVIOUS. The open question when the
 narrowing was introduced was whether it breaks the netns build upstream had just
 fixed in #48 -- this repository does not use netns, so nothing here would have
 noticed. Measured 2026-09-16 by building the assembled tree under every tag, in
-Docker against golang:1.26-bookworm (the same image the node Dockerfiles use):
+Docker against golang:1.26-bookworm (the image the node Dockerfiles used then;
+they build arnika with golang:1.27-bookworm since the move to v2.0.0):
 
     tag                        upstream      narrowed
     <none>                     OK            OK
@@ -35,7 +37,7 @@ Docker against golang:1.26-bookworm (the same image the node Dockerfiles use):
     strongswan_vici            FAILS         OK
 
 That table was measured on the pre-#51 file names; the expression it depends
-on is the same string at f4cf9ba and at 0bb8401.
+on is the same string at f4cf9ba, at 0bb8401 and at 6210bd8.
 
 Two kinds of check follow. The SHAPE of the rewritten expression is asserted
 against the pinned tree, because a Docker build is not something a unit test
@@ -239,7 +241,7 @@ def _fake_arnika(root: Path, first_line: str, layout: str = "wire") -> Path:
     tree = root / "arnika"
     (tree / "repositories" / "pqchpke").mkdir(parents=True)
     (tree / "config").mkdir()
-    (tree / "go.mod").write_text("module github.com/arnika-project/arnika\n\ngo 1.26\n")
+    (tree / "go.mod").write_text("module github.com/arnika-project/arnika\n\ngo 1.27.4\n")
     (tree / "main.go").write_text("package main\n\nfunc main() {}\n")
     (tree / "config" / "config.go").write_text('package config\n\nconst _ = "PQC_ENABLED"\n')
     (tree / "repositories" / "pqchpke" / "pqchpke.go").write_text("package pqchpke\n")

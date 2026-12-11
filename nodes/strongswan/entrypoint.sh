@@ -98,19 +98,25 @@ validate_arnika_input
 # drops the depends_on on the WireGuard nodes, which changes when compose
 # starts these nodes, so the offset is measured in each arm. Whatever the
 # pinned arnika's fail-closed path for an interval without a key_id
-# (submodules/arnika/main.go:348-353) does under that start offset is a
+# (submodules/arnika/main.go:415-419) does under that start offset is a
 # finding to measure, not something to hide with a start change made in one
 # arm only. At f4cf9ba the start offset set where each end's intervals fell
-# and then drifted. At the pin since 2026-11-21 (0bb8401) arnika numbers its
-# intervals by the wall clock (main.go:132-138, :277-281), so the start offset
-# no longer moves the boundaries and the two ends' offset is their clocks'
-# offset plus scheduling delay; that is read from the code, and the race
-# report's offsets are what to check it against.
+# and then drifted. From 0bb8401 on arnika numbers its intervals by the wall
+# clock (main.go:158-164, at the top of the PRIMARY's loop, main.go:334-338,
+# and of the BACKUP's watchdog, main.go:410-414), so the start offset no
+# longer moves the boundaries and the two ends' offset is their clocks' offset
+# plus scheduling delay; that is read from the code, and the race report's
+# offsets are what to check it against.
 
 # Also needed before rendering: the control-plane bypass shunt is built from
 # these. They are re-exported for arnika further down.
-LISTEN_ADDRESS="${LISTEN_ADDRESS:?LISTEN_ADDRESS must be set}"
-SERVER_ADDRESS="${SERVER_ADDRESS:?SERVER_ADDRESS must be set}"
+# arnika #60: exactly one of the two, which fixes the key writer's role (the
+# PRIMARY sends to SERVER_ADDRESS, the BACKUP listens on LISTEN_ADDRESS).
+if { [ -n "${SERVER_ADDRESS:-}" ] && [ -n "${LISTEN_ADDRESS:-}" ]; } || { [ -z "${SERVER_ADDRESS:-}" ] && [ -z "${LISTEN_ADDRESS:-}" ]; }; then
+    echo "[entrypoint] FATAL: set exactly one of SERVER_ADDRESS (PRIMARY) and LISTEN_ADDRESS (BACKUP)" >&2
+    exit 1
+fi
+if [ -n "${SERVER_ADDRESS:-}" ]; then ARNIKA_ROLE=primary; ARNIKA_ADDRESS="${SERVER_ADDRESS}"; else ARNIKA_ROLE=backup; ARNIKA_ADDRESS="${LISTEN_ADDRESS}"; fi
 
 # Which peer owns the shared IKE_SA. The two nodes must disagree: one
 # "initiator", one "responder". The same value gates both halves of SA
@@ -147,11 +153,10 @@ mkdir -p /etc/swanctl/conf.d
 # because the VICI adapter rotates only the PPK, never the IKEv2 PSK.
 #
 # Derive them from ARNIKA_PSK, which is already mandatory and already identical
-# on both peers (it keys arnika's PRIMARY/BACKUP election and authenticates and
-# encrypts its UDP peer channel: the key_ID frames and, since the PQC-HPKE
-# reader, the HPKE key-agreement frames). Two separate `info` strings keep the
-# two derived values independent, so recovering one tells you nothing about
-# the other.
+# on both peers (it authenticates and encrypts arnika's UDP peer channel: the
+# key_ID frames and, since the PQC-HPKE reader, the HPKE key-agreement frames).
+# Two separate `info` strings keep the two derived values independent, so
+# recovering one tells you nothing about the other.
 #
 # These are BOOTSTRAP values and are NOT QKD material: they exist only so the
 # first IKE_AUTH can complete. arnika replaces the PPK with
@@ -184,22 +189,16 @@ BOOTSTRAP_PPK=$(derive_bootstrap_secret "pqcqkd bootstrap ppk")
 # arnika's key_ID channel port, taken from the address arnika is actually told
 # to bind, so the bypass shunt and the daemon can never disagree. See the
 # "Control-plane bypass" comment in swanctl.conf.tmpl for why the shunt exists.
-CONTROL_PORT="${LISTEN_ADDRESS##*:}"
+# The one port of the control channel: the BACKUP listens on it, the PRIMARY
+# sends to it. The bypass shunt is built from it on both nodes.
+CONTROL_PORT="${ARNIKA_ADDRESS##*:}"
 case "${CONTROL_PORT}" in
     ''|*[!0-9]*)
-        echo "[entrypoint] FATAL: cannot read a port from LISTEN_ADDRESS='${LISTEN_ADDRESS:-}'" >&2
+        echo "[entrypoint] FATAL: cannot read a port from '${ARNIKA_ADDRESS:-}'" >&2
         echo "[entrypoint] Expected host:port, e.g. 0.0.0.0:9998." >&2
         exit 1
         ;;
 esac
-# SERVER_ADDRESS is where we send; a mismatch would leave half the channel
-# tunnelled and the deadlock only partly cured.
-if [ "${SERVER_ADDRESS##*:}" != "${CONTROL_PORT}" ]; then
-    echo "[entrypoint] FATAL: LISTEN_ADDRESS port (${CONTROL_PORT}) and" >&2
-    echo "[entrypoint] SERVER_ADDRESS port (${SERVER_ADDRESS##*:}) differ." >&2
-    echo "[entrypoint] The bypass shunt assumes both ends use one port." >&2
-    exit 1
-fi
 
 sed -e "s|__LOCAL_IP__|${LOCAL_IP}|g" \
     -e "s|__PEER_IP__|${PEER_IP}|g" \
@@ -300,7 +299,7 @@ export VICI_BOOTSTRAP_ID="${VICI_BOOTSTRAP_ID:?VICI_BOOTSTRAP_ID must be set}"
 export INTERVAL="${ARNIKA_INTERVAL:?ARNIKA_INTERVAL must be set}"
 export MODE="${ARNIKA_MODE:?ARNIKA_MODE must be set}"
 export KMS_URL="${KMS_URL:?KMS_URL must be set}"
-export LISTEN_ADDRESS SERVER_ADDRESS   # validated above, before rendering
+if [ "${ARNIKA_ROLE}" = primary ]; then export SERVER_ADDRESS; unset LISTEN_ADDRESS; else export LISTEN_ADDRESS; unset SERVER_ADDRESS; fi
 # The PQC half of the PPK; validated at the top (validate_arnika_input).
 export PQC_ENABLED
 
@@ -321,12 +320,11 @@ case "${LOG_LEVEL:-info}" in
 esac
 export LOG_LEVEL=info
 
-# See nodes/alice/entrypoint.sh for why these two cannot be defaulted: arnika
-# elects PRIMARY/BACKUP from HMAC-SHA256(ARNIKA_PSK, interval) XOR ARNIKA_ID, so
-# the PSK must match and the IDs must differ in their lowest bit. The parity
-# also picks each direction's HMAC key (auth.DirectionFor), so same-parity
-# peers now fail authentication outright rather than only mis-electing.
-export ARNIKA_ID="${ARNIKA_ID:?ARNIKA_ID must be set, and must differ in parity between the two peers}"
+# See nodes/alice/entrypoint.sh for why the role and ARNIKA_PSK cannot be
+# defaulted: ARNIKA_PSK keys every arnika packet, so the two peers must hold
+# the same one, and since arnika #60 the role is fixed by which of
+# SERVER_ADDRESS and LISTEN_ADDRESS is set (above), and it also picks each
+# direction's HMAC key (auth.DirectionFor).
 export ARNIKA_PSK   # validated above: set, >= MIN_ARNIKA_PSK_BYTES, not the placeholder
 
 # arnika's config parser requires these even for a non-WireGuard key writer.
@@ -335,7 +333,7 @@ export ARNIKA_PSK   # validated above: set, >= MIN_ARNIKA_PSK_BYTES, not the pla
 export WIREGUARD_INTERFACE="${WIREGUARD_INTERFACE:-unused-by-vici-writer}"
 export WIREGUARD_PEER_PUBLIC_KEY="${WIREGUARD_PEER_PUBLIC_KEY:-unused-by-vici-writer}"
 
-echo "[entrypoint] starting arnika VICI key-writer (MODE=${MODE} INTERVAL=${INTERVAL} ID=${ARNIKA_ID})"
+echo "[entrypoint] starting arnika VICI key-writer (MODE=${MODE} INTERVAL=${INTERVAL} ROLE=${ARNIKA_ROLE})"
 
 # Reap charon if arnika exits, so a dead key-writer cannot leave a tunnel
 # running on a stale key.

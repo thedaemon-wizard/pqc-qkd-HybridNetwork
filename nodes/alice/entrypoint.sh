@@ -96,19 +96,26 @@ MIN_ARNIKA_PSK_BYTES=32
 # authenticate the arnika channel with a publicly known secret.
 ARNIKA_PSK_PLACEHOLDER='replace-me-run-openssl-rand-base64-32'
 
-# ARNIKA_ID and ARNIKA_PSK are both load-bearing and have no safe default here.
+# This node's arnika role and ARNIKA_PSK are both load-bearing and have no safe
+# default here.
 #
-# arnika elects the per-interval master with
-#     IsPrimary = ((HMAC-SHA256(ARNIKA_PSK, intervalNum)[0]) XOR ARNIKA_ID) & 1 == 0
-# (config/config.go). The XOR against ARNIKA_ID is the ONLY thing that makes two
-# peers reach opposite conclusions, and only bit 0 of it is used, so the two IDs
-# must differ in PARITY -- one odd, one even; merely different is not enough
-# (1 and 3 elect the same role every interval). The parity also picks the
-# direction label of the packet HMAC (auth/auth.go, DirectionFor), so two peers
-# of the same parity now fail authentication as well. Left unset, arnika
-# defaults ARNIKA_ID to the port parsed from LISTEN_ADDRESS -- and both of our
-# nodes listen on :9999. Fail loudly rather than ship that.
-ARNIKA_ID="${ARNIKA_ID:?ARNIKA_ID must be set, and must differ in parity between the two peers}"
+# Up to 0bb8401 arnika elected the PRIMARY of each interval from
+# HMAC-SHA256(ARNIKA_PSK, interval number) XOR ARNIKA_ID, so the two peers'
+# ARNIKA_IDs had to differ in parity, and this script refused to start without
+# one. Since arnika #60 the role is fixed by configuration (config/config.go,
+# Parse and IsPrimary): the node given SERVER_ADDRESS (the peer's host:port) is
+# the PRIMARY and starts every exchange; the node given LISTEN_ADDRESS is the
+# BACKUP, which listens and only answers. arnika refuses both or neither, and
+# so does this script. ARNIKA_ID is no longer read; arnika logs a warning if it
+# is set (main.go:228-230). The role also picks the direction label of the
+# packet HMAC (auth/auth.go, DirectionFor), as the ID's parity did before.
+# Which node of each pair is which is set in the compose files and held by
+# tests/test_arnika_peers_have_fixed_roles.py.
+if [[ -n "${SERVER_ADDRESS:-}" && -n "${LISTEN_ADDRESS:-}" ]] || [[ -z "${SERVER_ADDRESS:-}" && -z "${LISTEN_ADDRESS:-}" ]]; then
+  echo "[entrypoint] ERROR: set exactly one of SERVER_ADDRESS (this node is the PRIMARY) and LISTEN_ADDRESS (the BACKUP)" >&2
+  exit 1
+fi
+if [[ -n "${SERVER_ADDRESS:-}" ]]; then ARNIKA_ROLE=primary; else ARNIKA_ROLE=backup; fi
 
 # The checks on the two values this node hands to arnika and must agree with
 # its peer on. One function, so that tests/test_entrypoints_validate_their_input.py
@@ -116,7 +123,7 @@ ARNIKA_ID="${ARNIKA_ID:?ARNIKA_ID must be set, and must differ in parity between
 #
 # ARNIKA_PSK keys the AES-256-GCM encryption and HMAC-SHA256 signature applied
 # to every arnika packet -- the key_ID exchange and the PQC-HPKE key-agreement
-# frames alike (auth/auth.go) -- as well as the role election above.
+# frames alike (auth/auth.go).
 #
 # PQC_ENABLED switches arnika's PQC-HPKE key agreement, the PQC half of the wg0
 # PSK. arnika treats every value except the exact string "true" as off
@@ -149,35 +156,36 @@ validate_arnika_input() {
 validate_arnika_input
 
 KMS_URL="${KMS_URL:?KMS_URL must be set}"
-SERVER_ADDRESS="${SERVER_ADDRESS:?SERVER_ADDRESS must be set to the peer arnika host:port}"
 MODE="${ARNIKA_MODE:-QkdAndPqcRequired}"
 
 # ---- Start alignment (WireGuard lane only) ------------------
-# arnika starts at a wall-clock multiple of its interval. Only this lane waits
-# for one. The IPsec entrypoint deliberately does not, because its lane is the
-# one the before/after PPK measurement compared and keeps the start behaviour
-# it had at v0.1.0 ("No start alignment in this lane" in
+# A PRIMARY's arnika starts at a wall-clock multiple of its interval; a
+# BACKUP's starts at once (the comment at the arnika start below says why).
+# Only this lane waits. The IPsec entrypoint deliberately does not, because its
+# lane is the one the before/after PPK measurement compared and keeps the start
+# behaviour it had at v0.1.0 ("No start alignment in this lane" in
 # nodes/strongswan/entrypoint.sh).
 #
-# At the pin since 2026-11-21 (0bb8401) the wait no longer decides where the
-# intervals fall. arnika numbers each interval by the Unix time divided by the
-# interval (submodules/arnika/main.go:132-138, called at the top of its loop,
-# main.go:277-281) and sleeps to that interval's end (main.go:348-353), so its
-# boundaries are these same wall-clock multiples whenever it starts. The two
-# ends then agree on the interval number, and so on the role election that
-# hashes it (config/config.go, IsPrimary), while their clocks agree; a node
-# restarted on its own picks up its peer's numbering. Started at a boundary,
-# arnika's first interval is a whole one rather than the rest of the current
-# one, which is all the wait still does. That is read from the code, not
-# measured.
+# The wait does not decide where the intervals fall. arnika numbers each
+# interval by the Unix time divided by the interval
+# (submodules/arnika/main.go:158-164), at the top of the PRIMARY's loop
+# (main.go:334-338) and of the BACKUP's watchdog (main.go:410-414), and sleeps
+# to that interval's end (main.go:339 and main.go:415), so its boundaries are
+# these same wall-clock multiples whenever it starts; it has done so since
+# 0bb8401. The two ends then agree on the interval number while their clocks
+# agree, and a node restarted on its own picks up its peer's numbering. Since
+# arnika #60 the number no longer picks the role, which is fixed (above).
+# Started at a boundary, the PRIMARY's first interval is a whole one rather
+# than the rest of the current one, which is all the wait still does. That is
+# read from the code, not measured.
 #
 # Why it was added, at f4cf9ba: arnika then counted intervals per process,
 # from its own start, with a ticker made when it started and a counter from 0
 # that picked the role of each interval. A PRIMARY fetches a key from the KMS
-# at its own boundary, waits for the next whole second (main.go:302) and builds
+# at its own boundary, waits for the next whole second (main.go:360) and builds
 # its PSK before it sends the key_id; a BACKUP fails closed -- a random PSK --
 # at the end of any interval of its own in which no key_id arrived
-# (main.go:348-353). With per-process counting the offset between the two
+# (main.go:415-419). With per-process counting the offset between the two
 # ends' boundaries was set by their start offset, and each ticker re-based
 # after its own processing, so the offset also drifted. Seen locally on
 # 2026-09-26 without this wait, in three WireGuard runs of about 4.5 to 7
@@ -193,8 +201,8 @@ MODE="${ARNIKA_MODE:-QkdAndPqcRequired}"
 # To detect a split: both ends log the interval number, interval=N, on every
 # `waiting for a key_id from the peer` and `serving this interval` line.
 # Compare the numbers the two ends log for the same wall-clock tick; if they
-# differ, recreate both nodes. At 0bb8401 they can differ only while the two
-# clocks are more than half an interval apart. As a rule, both nodes of a pair
+# differ, recreate both nodes. From 0bb8401 on they can differ only while the
+# two clocks are more than half an interval apart. As a rule, both nodes of a pair
 # are always recreated together. This wait is not a fix for any key rotation
 # race (docs/vici-ppk.md).
 #
@@ -551,13 +559,12 @@ fi
 
 # ---- 5) arnika (foreground) --------------------------------
 # These env vars map directly to arnika's config (see submodules/arnika/config/config.go)
-export LISTEN_ADDRESS="${LISTEN_ADDRESS:-0.0.0.0:9999}"
-export SERVER_ADDRESS
+if [[ "$ARNIKA_ROLE" == primary ]]; then export SERVER_ADDRESS; unset LISTEN_ADDRESS
+else export LISTEN_ADDRESS; unset SERVER_ADDRESS; fi
 export INTERVAL="$ARNIKA_INTERVAL"
 export MODE
 export PQC_ENABLED
 export KMS_URL
-export ARNIKA_ID
 export ARNIKA_PSK
 export WIREGUARD_INTERFACE="$WG_IFACE"
 export WIREGUARD_PEER_PUBLIC_KEY="$PEER_PUB"
@@ -571,9 +578,22 @@ export KMS_RETRY_INTERVAL="${KMS_RETRY_INTERVAL:-10s}"
 # rotating. `debug` adds one line per rejected datagram (logging.go).
 export LOG_LEVEL=info
 
-# Every instance this node runs starts at the same boundary; see "Start
-# alignment" above. Nothing between here and the last start below waits.
-align_arnika_start "$ARNIKA_INTERVAL_S"
+# A PRIMARY's instances all start at the same boundary; see "Start alignment"
+# above. Nothing between here and the last start below waits.
+#
+# A BACKUP does not wait. Since arnika #60 the PRIMARY initiates every
+# PQC-HPKE round (submodules/arnika/wire_pqc_hpke.go:100), and a round runs in
+# the round timeout before its boundary (pqcNextRound,
+# submodules/arnika/repositories/pqchpke/pqchpke.go:337-346), so a BACKUP that
+# waited for the boundary came up after that round had given up, and both ends
+# failed closed for the whole interval. Seen locally on
+# 2026-12-04: bob, restarted 10 s into an interval, started at the next
+# boundary, and both ends failed closed for that interval; the IPsec lane's
+# BACKUP, which does not wait, came back for the next round. A BACKUP runs no
+# extra legs (each extra leg is the PRIMARY's, below), so nothing else changes.
+if [[ "$ARNIKA_ROLE" == primary ]]; then
+  align_arnika_start "$ARNIKA_INTERVAL_S"
+fi
 
 # A second arnika per extra neighbour.
 #
@@ -587,7 +607,10 @@ align_arnika_start "$ARNIKA_INTERVAL_S"
 # preshared key -- every peer has one from the moment it is added.
 #
 # Entries are `name@peer-host:port` in ARNIKA_EXTRA_PEERS. Each instance gets:
-#   * its own UDP port, so the two do not contend for :9999
+#   * the PRIMARY role of its leg: it sends to the neighbour's host:port,
+#     where the neighbour's arnika listens as the BACKUP. A PRIMARY binds no
+#     fixed port (it sends from sockets of its own, transport/server.go:254
+#     and wire_pqc_hpke.go:30), so the instances do not contend for one
 #   * its own KMS SAE path, since ETSI 014 names the PEER
 #   * the neighbour's wg0 public key, read from $SHARED_DIR
 #   * its own PQC-HPKE agreement with that neighbour, which arnika runs over
@@ -601,7 +624,6 @@ for entry in ${ARNIKA_EXTRA_PEERS:-}; do
     echo "[entrypoint] ERROR: ARNIKA_EXTRA_PEERS entry '$entry' is not name@host:port" >&2
     exit 1
   fi
-  port="${hostport##*:}"
   pub_file="$SHARED_DIR/$name.wg.pub"
   if [[ ! -s "$pub_file" ]]; then
     echo "[entrypoint] ERROR: arnika extra peer '$name' has no WireGuard key ($pub_file)" >&2
@@ -609,14 +631,12 @@ for entry in ${ARNIKA_EXTRA_PEERS:-}; do
   fi
 
   upper_name="$(echo "$name" | tr '[:lower:]' '[:upper:]')"
-  echo "[entrypoint] starting arnika for $name (listen :$port peer $hostport SAE=$upper_name)"
-  env LISTEN_ADDRESS="0.0.0.0:$port" \
-      SERVER_ADDRESS="$hostport" \
+  echo "[entrypoint] starting arnika for $name (PRIMARY, peer $hostport SAE=$upper_name)"
+  env -u LISTEN_ADDRESS SERVER_ADDRESS="$hostport" \
       KMS_URL="${KMS_URL%/*}/$upper_name" \
       WIREGUARD_PEER_PUBLIC_KEY="$(tr -d '\n' < "$pub_file")" \
-      ARNIKA_ID="$ARNIKA_ID" \
       /usr/local/bin/arnika &
 done
 
-echo "[entrypoint] starting arnika (MODE=$MODE PQC_ENABLED=$PQC_ENABLED INTERVAL=$INTERVAL ID=$ARNIKA_ID KMS=$KMS_URL)"
+echo "[entrypoint] starting arnika (MODE=$MODE PQC_ENABLED=$PQC_ENABLED INTERVAL=$INTERVAL ROLE=$ARNIKA_ROLE KMS=$KMS_URL)"
 exec /usr/local/bin/arnika

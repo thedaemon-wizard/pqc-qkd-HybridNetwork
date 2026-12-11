@@ -71,8 +71,10 @@ def test_counts_failures_and_applications_not_only_attempts(client):
     assert set(body["counts"]) == {"count", "auth_failed", "ppk_applied"}
 
 
-# The same three rotations as the pinned arnika (0bb8401, as f4cf9ba before it)
-# writes them. It logs through log/slog, and the VICI adapter's log.Printf
+# The same three rotations as arnika writes them at f4cf9ba and 0bb8401; from
+# #60 on, at the pin (6210bd8, v2.0.0) too, each record ends with role= instead
+# of arnika_id=, which the counters do not read, and on an IPsec node a charon
+# thread prefix can stand before a record (SLOG_LOG_AT_THE_PIN below). It logs through log/slog, and the VICI adapter's log.Printf
 # reaches the slog handler through the standard library's bridge, so each
 # adapter line arrives as the msg="..." value of a key=value record. The
 # counters must not depend on which arnika wrote the log: the before/after
@@ -85,12 +87,20 @@ SLOG_LOG = b"""\
 2026-09-26T12:01:05.001Z time=2026-09-26T12:01:05.001Z level=INFO msg="[INFO] [VICI] PPK rotated (id=qkd-bob-23385 ppk_id=ppk-qkd@pqcqkd.local bytes=32)" arnika_id=11
 2026-09-26T12:01:05.002Z 12[CFG] using PPK for PPK_ID 'ppk-qkd@pqcqkd.local'
 """
+# The same rotations in the pin's form: each record ends with the node's fixed
+# role, and the second follows a charon thread prefix on its line, as
+# alice-ipsec wrote some of its records at 6210bd8 on 2026-12-11.
+SLOG_LOG_AT_THE_PIN = (SLOG_LOG.replace(b" arnika_id=11\n", b" role=primary\n")
+                       .replace(b"12:00:35.001Z time=", b"12:00:35.001Z 13[IKE] time="))
 
 
-def test_the_pinned_arnikas_slog_records_count_the_same(client, monkeypatch):
+@pytest.mark.parametrize("log", [SLOG_LOG, SLOG_LOG_AT_THE_PIN], ids=["arnika_id", "role"])
+def test_the_pinned_arnikas_slog_records_count_the_same(client, monkeypatch, log):
+    assert log.count(b"PPK rotated") == 3
+
     class Slog:
         def logs(self, **_):
-            return SLOG_LOG
+            return log
 
     class Docker:
         class containers:

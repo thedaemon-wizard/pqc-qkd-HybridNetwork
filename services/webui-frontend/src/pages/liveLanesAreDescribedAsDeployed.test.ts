@@ -259,7 +259,7 @@ describe("the Rosenpass exchange is described with one initiator", () => {
   }
 });
 
-describe("the pin is arnika's main after #51 merged, and no fix is claimed", () => {
+describe("the pin is arnika's release v2.0.0, which carries #60, and no fix is claimed", () => {
   for (const [name, text] of [["Overview.tsx", OVERVIEW], ["VpnProtocols.tsx", VPN]] as const) {
     it(`${name} says so`, () => {
       const t = norm(code(text));
@@ -267,11 +267,13 @@ describe("the pin is arnika's main after #51 merged, and no fix is claimed", () 
       // said the pull request was open; it merged on 2026-11-20.
       expect(t).not.toMatch(/still open/);
       expect(t).toMatch(/pull request #51, merged on 2026-11-20 as the commit(\{" "\})? <code>c850db6<\/code>/);
-      expect(t).toMatch(/The arnika pin is <code>0bb8401<\/code>, arnika&apos;s main after that merge/);
-      expect(t).toMatch(/four pull requests \(#54 to #57\) that harden its key_id exchange/);
-      // The measurement was made at the previous pin, so it is named with it.
-      expect(t).toMatch(/previous pin,(\{" "\})? <code>f4cf9ba<\/code> of 2026-09-24/);
-      expect(t).toMatch(/before\/after measurement of the previous pin was reported on 2026-10-12/);
+      expect(t).toMatch(/The arnika pin is <code>6210bd8<\/code>, arnika&apos;s release v2\.0\.0 of 2026-12-07, which carries pull request #60, merged on 2026-12-01/);
+      expect(t).not.toMatch(/cd11bea/);
+      expect(t).toMatch(/fixes the two roles by configuration/);
+      expect(t).toMatch(/The pin before it, <code>0bb8401<\/code>, was #51&apos;s merge and four pull requests \(#54 to #57\) that harden its key_id exchange/);
+      // The measurement was made at f4cf9ba, so it is named with it.
+      expect(t).toMatch(/the pin before that, <code>f4cf9ba<\/code> of 2026-09-24/);
+      expect(t).toMatch(/before\/after measurement, at(\{" "\})? <code>f4cf9ba<\/code>, was reported on 2026-10-12/);
     });
   }
 
