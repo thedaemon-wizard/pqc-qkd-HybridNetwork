@@ -19,16 +19,17 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  compositeSignedData, signerOf, verifyCompositeSignedData, withContentChanged, withSignatureHalfChanged,
+  compositeSignedData, signerOf, verifySignedData, withContentChanged, withSignatureHalfChanged,
 } from "./cmsSigned";
 import { makeChain } from "./build";
 import { COMPOSITES, COMPOSITE_BY_NAME, readCompositePrivateKey } from "./composite";
 import { fromBase64, toPem } from "./der";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { SIGNED_DATA, SIGNER_TCID } from "./vectors/rfc10082AppendixB";
-import { readCertificate } from "./x509";
+import { readCertificate, type Certificate } from "./x509";
 
 const OUT = process.env.PKI_EXPORT_DIR;
+const verifyCompositeSignedData = (der: Uint8Array, cert: Certificate) => verifySignedData(der, { certificates: [cert] });
 const CONTENT = new TextEncoder().encode("A message the CA Lab and Bouncy Castle 1.87 each sign with a Composite ML-DSA key\n");
 
 describe.skipIf(!OUT)("/pki's CMS SignedData with Composite ML-DSA, written out", () => {

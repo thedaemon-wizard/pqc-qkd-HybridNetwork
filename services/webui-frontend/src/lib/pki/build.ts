@@ -144,6 +144,11 @@ export interface SubjectKey {
   publicKey: Uint8Array;
   name: Uint8Array;
   keyId: Uint8Array;
+  /**
+   * The SubjectPublicKeyInfo's whole AlgorithmIdentifier, in DER, when it has parameters: an ECDSA key's names its
+   * curve (RFC 5480 section 2.1.1). Without it the identifier is `alg.oid` alone.
+   */
+  spkiAlgorithm?: Uint8Array;
 }
 
 export interface IssueOptions {
@@ -187,7 +192,7 @@ function tbsCertificate(o: IssueOptions): Uint8Array {
     o.issuer.name,
     seq(time(o.notBefore), time(o.notAfter)),
     o.subject.name,
-    seq(seq(oid(o.subject.alg.oid)), bitString(o.subject.publicKey)),
+    seq(o.subject.spkiAlgorithm ?? seq(oid(o.subject.alg.oid)), bitString(o.subject.publicKey)),
     context(3, seq(...extensions)),
   );
 }

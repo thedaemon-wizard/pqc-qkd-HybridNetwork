@@ -2,7 +2,8 @@
 
 `scripts/spa_tabs_smoke.py` uses every control a reader can, but a control that
 starts disabled until a select has some value would never be pressed: on /pki,
-the three ways of breaking a chain that only a composite root has. ENABLE_WITH
+the three ways of breaking a chain that only a composite root has, and the CMS
+section's three breaks that only a composite end entity's SignerInfo has. ENABLE_WITH
 names, per tab, the select and the value that enable them; this holds each to
 the page: the route is registered, the select is labelled so in the page's
 source, and the value is one its options carry. Otherwise the table would
@@ -57,11 +58,17 @@ def test_each_select_and_value_is_on_its_page(gate):
             assert f'"{value}"' in page or f'"{value}"' in lib, f"no option of {route} is {value!r}"
 
 
-def test_the_pki_value_is_a_composite_and_enables_the_three(gate):
-    (label, value), = gate.ENABLE_WITH["/pki"]
-    assert label == "Root algorithm"
+def test_the_pki_values_are_composites_and_enable_the_composite_only_controls(gate):
+    settings = dict(gate.ENABLE_WITH["/pki"])
+    assert list(settings) == ["Root algorithm", "End-entity algorithm"]
     composite = (SRC / "lib" / "pki" / "composite.ts").read_text(encoding="utf-8")
-    assert re.search(rf'row\(\d+, "{re.escape(value)}"', composite), f"{value} is not one of RFC 10073's composites"
+    for value in settings.values():
+        assert re.search(rf'row\(\d+, "{re.escape(value)}"', composite), f"{value} is not one of RFC 10073's composites"
+    # the root: the three ways of breaking a chain that only a composite root has
     build = (SRC / "lib" / "pki" / "build.ts").read_text(encoding="utf-8")
     assert len(re.findall(r"compositeRoot: true", build)) == 3
     assert "disabled={t.compositeRoot && !compositeRoot}" in _page_source("/pki")
+    # the end entity: the CMS section's three breaks of a composite SignerInfo
+    panel = (SRC / "components" / "CmsSignedPanel.tsx").read_text(encoding="utf-8")
+    assert len(re.findall(r'for: "composite"', panel)) == 3
+    assert '(b.for === "composite" && !composite)' in panel
