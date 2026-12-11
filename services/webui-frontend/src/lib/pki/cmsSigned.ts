@@ -187,7 +187,8 @@ export function verifyCompositeSignedData(der: Uint8Array, cert: Certificate): S
   const infos = expect(sd[sd.length - 1], TAG.SET, "signerInfos").children;
   checks.push(check("one signer", infos.length === 1, `${infos.length} SignerInfo`));
   if (infos.length !== 1 || content === undefined) {
-    if (content === undefined) checks.push(check("the content is carried", false, "a detached signature: no eContent to check here"));
+    if (content === undefined) checks.push(check("the content is carried", false, infos.length
+      ? "a detached signature: no eContent to check here" : "no eContent, and no SignerInfo to sign one"));
     return done();
   }
   const si = expect(infos[0], TAG.SEQUENCE, "SignerInfo").children;

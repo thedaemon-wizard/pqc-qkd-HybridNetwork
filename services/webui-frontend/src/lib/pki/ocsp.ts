@@ -14,7 +14,7 @@ import { sha1 } from "@noble/hashes/legacy.js";
 import { issue, KU, type Party } from "./build";
 import { REASON } from "./crl";
 import {
-  bitString, concat, context, decode, enumerated, equalBytes, expect, hex, integer, octetString, oid, readBitStringBytes,
+  bitString, boolean, concat, context, decode, enumerated, equalBytes, expect, hex, integer, octetString, oid, readBitStringBytes,
   readBoolean, readEnumerated, readInteger, readOid, seq, TAG, tlv, type DerNode,
 } from "./der";
 import { OID, TRAD_OID } from "./oids";
@@ -236,11 +236,12 @@ export async function respond(requestDer: Uint8Array, o: ResponderOptions): Prom
 /**
  * A delegated responder's certificate (RFC 6960, Authorized Responders, under section 4.2.2): issued by the CA, keyUsage digitalSignature,
  * extendedKeyUsage id-kp-OCSPSigning, and id-pkix-ocsp-nocheck, which RFC 9919 section 3.2.2 recommends; for
- * `ocspSigning` false, the same without the extended key usage, which no relying party may take.
+ * `ocspSigning` false, the same without the extended key usage, which no relying party may take. With `ekuCritical`,
+ * the extended key usage is marked critical, which RFC 5280 section 4.2.1 (extended key usage) leaves to the issuer.
  */
 export async function delegateCertificate(delegate: Party, ca: Party, notBefore: Date, notAfter: Date, random: (n: number) => Uint8Array,
-  ocspSigning = true): Promise<Uint8Array> {
-  const eku = seq(oid(OCSP_OID.extKeyUsage), octetString(seq(oid(OCSP_OID.ocspSigning))));
+  ocspSigning = true, ekuCritical = false): Promise<Uint8Array> {
+  const eku = seq(oid(OCSP_OID.extKeyUsage), ...(ekuCritical ? [boolean(true)] : []), octetString(seq(oid(OCSP_OID.ocspSigning))));
   const nocheck = seq(oid(OCSP_OID.nocheck), octetString(NULL));
   return issue({ subject: { alg: { oid: delegate.alg.oid }, publicKey: delegate.publicKey, name: delegate.name, keyId: delegate.keyId },
     issuer: ca, notBefore, notAfter, ca: false, usages: [KU.digitalSignature], random, extensions: [...(ocspSigning ? [eku] : []), nocheck] });

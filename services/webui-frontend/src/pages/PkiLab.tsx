@@ -20,7 +20,7 @@ import {
   OID_NAMES, subjectKeyId, TAMPERS, tamper, type Chain, type CertReport, type TamperId, type Tampered,
 } from "../lib/pki/build";
 import { equalBytes, hex, pemBlocks, readOid, toPem } from "../lib/pki/der";
-import { traditionalName } from "../lib/pki/traditional";
+import { ecdsaKey, traditionalName } from "../lib/pki/traditional";
 import { pkiFigure, pkiSteps } from "../lib/replay/pkiSteps";
 import {
   basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, type Certificate, type CertCheck,
@@ -191,7 +191,7 @@ export default function PkiLab() {
       const cert = readCertificate(der);
       const self = equalBytes(cert.issuer.raw, cert.subject.raw);
       const key = self ? cert.publicKey : chain.root.publicKey;
-      const checks = checkCertificate(cert, key, new Date());
+      const checks = checkCertificate(cert, key, new Date(), ecdsaKey(self ? cert.spkiAlgorithm : chain.root.cert.spkiAlgorithm));
       if (!self) {
         const aki = authorityKeyId(cert);
         const linked = !!aki && equalBytes(aki, chain.root.keyId);
