@@ -13,17 +13,25 @@
  * Account keys are ML-DSA-44, -65 or -87 (AKP keys, RFC 9964) or ES256 (EC P-256, RFC 7518),
  * which RFC 8555 section 6.2 asks every server to implement. A model, not a server: it
  * validates at once, where a server would validate later, and holds everything in memory.
+ *
+ * The client can ask a server for a certificate profile (draft-ietf-acme-profiles-03), one its
+ * directory advertises, and, told that the profile issues Merkle Tree certificates and given that
+ * Merkle Tree CA's certificate, take the single certificate it gets and verify it as `/ca`'s
+ * relying party does (draft-ietf-plants-merkle-tree-certs-09 section 7.2). In CI it asks Boulder,
+ * Let's Encrypt's CA software, run with its test configuration. The model has no profiles.
  */
 import { issue, keyIdentifier, KU, subjectAltNameExt, type MlDsaParty, type Party } from "./build";
 import { checkRequest, makeRequestNow, readRequest, requestedExtensions } from "./csr";
 import { CRL_LIFETIME_MS, signedCrl, tbsCertList } from "./crl";
-import { equalBytes, pemBlocks, toPem } from "./der";
+import { equalBytes, pemBlocks, readOid, toPem } from "./der";
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   ACCOUNT_ALGS, accountJwk, accountThumbprint, b64u, ecPrivateJwk, ES256, fromB64u, privateJwk, publicJwk, readAccountJwk, signingInput, signJws,
   signJwsEs256, verifyAccountJws, type AccountKey, type AkpJwk, type EcJwk, type FlattenedJws, type JoseAlg, type JoseCheck,
 } from "./jose";
-import { altNamesOf, checkCertificate, readCertificate, subjectAltNames, type Certificate } from "./x509";
+import { ID_ALG_MTC_PROOF, readMtcCaCertificate } from "./mtcCert";
+import { relyingPartyFromCa, verifyMtcCertificate } from "./mtcVerify";
+import { altNamesOf, checkCertificate, readCertificate, subjectAltNames, validity, type Certificate } from "./x509";
 import { OID } from "./oids";
 
 export const PROBLEM = "urn:ietf:params:acme:error:";
@@ -541,6 +549,17 @@ export const ACME_CLIENT_CHECK = {
   oldKey: "after the key change, a request signed with the old key is refused",
 } as const;
 
+/**
+ * The checks the client adds when it asks for a profile (draft-ietf-acme-profiles-03): that the order names it back
+ * (section 4), and, under a profile said to issue Merkle Tree certificates, the check that takes the place of
+ * ACME_CLIENT_CHECK.chain, section 7.2 of draft-ietf-plants-merkle-tree-certs-09 and the validity period apart from it.
+ * Kept apart from ACME_CLIENT_CHECK, which lists what a run without a profile checks.
+ */
+export const ACME_PROFILE_CHECK = {
+  profile: "the order names the profile asked for",
+  mtc: "it is one Merkle Tree certificate, which /ca's relying party verifies under the Merkle Tree CA, and it is current",
+} as const;
+
 export interface AcmeRun {
   steps: AcmeStep[];
   /** The server's checks, in order. */
@@ -571,8 +590,12 @@ export interface AcmeClientOptions {
   account: { alg: JoseAlg; seed: Uint8Array } | { alg: typeof ES256; d: Uint8Array };
   /** ML-DSA's randomness when the client signs; the library's own without it. */
   random?: (n: number) => Uint8Array;
-  /** The client's well-known path for http-01: identifier and token to the key authorization. */
-  serveHttp01: (identifier: string, token: string, keyAuthorization: string) => void;
+  /**
+   * The client's well-known path for http-01: identifier and token to the key authorization. The client awaits what it
+   * returns before it asks the server to validate, so a callback that returns a promise can first put the key
+   * authorization where the server will look (Boulder's challenge test server, in CI); what else it returns is ignored.
+   */
+  serveHttp01: (identifier: string, token: string, keyAuthorization: string) => unknown;
   /** Waits between polls (Pebble validates later); the model needs none. */
   pause?: () => Promise<void>;
   /** The server's checks, to put in the run, when the server is the model. */
@@ -586,6 +609,16 @@ export interface AcmeClientOptions {
    * the step with it: a rollover to a key made from the account key's secret part, a revocation with the account key.
    */
   then?: { rollover?: AcmeClientOptions["account"]; revoke?: { with: "account" | "certificate"; reason?: number } };
+  /**
+   * A certificate profile to ask for (draft-ietf-acme-profiles-03). The client names it in the new order (section 4) only if
+   * the directory's meta.profiles has it (section 3; section 4 says the client SHOULD NOT ask for one the server does not
+   * advertise), and otherwise stops after the directory, having sent nothing else; it checks that the order names it back.
+   * `mtcCa`, a Merkle Tree CA's certificate (draft-ietf-plants-merkle-tree-certs-09), says the profile issues Merkle Tree
+   * certificates: only then does the client take a single certificate, which must be one, and it verifies it as `/ca`'s
+   * relying party does, by that CA's cosignature (section 7.2). Without a profile the new order has no profile field and
+   * the client does as it did.
+   */
+  profile?: { name: string; mtcCa?: Uint8Array };
 }
 
 /** A second account key of the same algorithm, made from SHA-256 of `label` and the key's secret part. */
@@ -692,6 +725,12 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
 
   try {
     const dir = json(await send("directory", { method: "GET", url: o.directoryUrl }));
+    if (o.profile) {
+      const offered = (dir.meta as Record<string, unknown> | undefined)?.profiles;
+      if (!offered || typeof offered !== "object" || !Object.prototype.hasOwnProperty.call(offered, o.profile.name)) {
+        throw new Stopped("directory", "profile not advertised", `the directory's meta.profiles does not name ${o.profile.name}`);
+      }
+    }
     await send("new-nonce", { method: "HEAD", url: String(dir.newNonce) });
 
     const acct = await post("new-account", String(dir.newAccount), { termsOfServiceAgreed: true }, "jwk");
@@ -699,10 +738,15 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     const kid = acct.headers.Location;
     run.accountUrl = kid;
 
-    const orderRes = await post("new-order", String(dir.newOrder), { identifiers: [{ type: "dns", value: identifier }] }, kid);
+    const orderRes = await post("new-order", String(dir.newOrder),
+      { identifiers: [{ type: "dns", value: identifier }], ...(o.profile ? { profile: o.profile.name } : {}) }, kid);
     if (orderRes.status >= 400) fail("new-order", orderRes);
     const orderUrl = orderRes.headers.Location;
     const order = json(orderRes);
+    if (o.profile) {
+      run.clientChecks.push({ name: ACME_PROFILE_CHECK.profile, ok: order.profile === o.profile.name,
+        detail: order.profile === undefined ? "the order names no profile" : `the order names ${String(order.profile)}` });
+    }
 
     for (const authzUrl of order.authorizations as string[]) {
       const authzRes = await post("authz", authzUrl, "", kid);
@@ -715,7 +759,7 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       // The key-authorization breakage serves the thumbprint of another key, made from SHA-256 of this one's secret part.
       const other = o.tamper === "key-authorization" ? accountThumbprint(keyOf(otherOf(account))) : thumbprint;
       run.keyAuthorization = `${token}.${thumbprint}`;
-      o.serveHttp01(String((authz.identifier as Identifier).value), token, `${token}.${other}`);
+      await o.serveHttp01(String((authz.identifier as Identifier).value), token, `${token}.${other}`);
       const chRes = await post("chall", String(ch.url), {}, kid);
       if (chRes.status >= 400) fail("chall", chRes);
       const done = await poll("authz", authzUrl, kid, (v) => v.status === "valid");
@@ -737,9 +781,39 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     run.chain = chain;
 
     const ee: Certificate = readCertificate(chain[0]);
-    const ca: Certificate = readCertificate(chain[1]);
-    const failed = checkCertificate(ee, ca.publicKey, typeof o.at === "function" ? o.at() : o.at).filter((c) => !c.ok);
-    run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: !failed.length, detail: failed.length ? failed.map((c) => c.name).join("; ") : `${chain.length} certificates` });
+    if (o.profile?.mtcCa) {
+      // A profile said to issue Merkle Tree certificates: one certificate, its signature an MTCProof, checked against the
+      // Merkle Tree CA by section 7.2 (by its cosignature, no subtree being trusted), and current when the client checks,
+      // the validity period being checked apart from section 7.2 as RFC 5280 section 6.1.3 does.
+      const at = typeof o.at === "function" ? o.at() : o.at;
+      const mtc = chain.length === 1 && readOid(ee.outerAlgorithm.children[0]) === ID_ALG_MTC_PROOF;
+      let detail: string;
+      let ok = false;
+      if (!mtc) {
+        detail = `${chain.length} certificate(s), not one Merkle Tree certificate`;
+      } else {
+        try {
+          const v = verifyMtcCertificate(chain[0], relyingPartyFromCa(readMtcCaCertificate(o.profile.mtcCa)));
+          const last = v.steps[v.steps.length - 1];
+          const current = validity(ee, at);
+          const n = v.signedBy?.length ?? 0;
+          ok = v.ok && current.ok;
+          detail = !v.ok ? `refused at ${last.step}: ${last.detail}` : !current.ok ? `verified, but not valid at the time checked: ${current.detail}`
+            : v.by === "cosignatures" ? `verified by ${n} cosignature${n === 1 ? "" : "s"}` : "verified by a trusted subtree";
+        } catch (e) {
+          detail = `the Merkle Tree CA's certificate cannot be read: ${(e as Error).message}`;
+        }
+      }
+      run.clientChecks.push({ name: ACME_PROFILE_CHECK.mtc, ok, detail });
+    } else if (o.profile && chain.length < 2) {
+      // One certificate under a profile not said to issue Merkle Tree certificates: no issuing CA's certificate to check
+      // it under. Without a profile the client reads the second certificate as it always has.
+      run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: false, detail: "one certificate, and no issuing CA's certificate after it" });
+    } else {
+      const ca: Certificate = readCertificate(chain[1]);
+      const failed = checkCertificate(ee, ca.publicKey, typeof o.at === "function" ? o.at() : o.at).filter((c) => !c.ok);
+      run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: !failed.length, detail: failed.length ? failed.map((c) => c.name).join("; ") : `${chain.length} certificates` });
+    }
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.key, ok: equalBytes(ee.publicKey, certKey.publicKey), detail: `${ee.publicKey.length}-byte key` });
     const got = subjectAltNames(ee) ?? [];
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.names, ok: got.join() === identifier, detail: got.join(", ") || "none" });
