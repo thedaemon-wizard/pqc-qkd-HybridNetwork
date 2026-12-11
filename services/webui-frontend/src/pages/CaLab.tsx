@@ -706,7 +706,11 @@ export default function CaLab() {
         2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this
         code verify each other&apos;s ML-DSA-65 signatures, and Transit takes this code&apos;s key in the seed form alone: rows
-        4.4h.65 and 4.4h.66. NSS 3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
+        4.4h.65 and 4.4h.66. cert-manager v1.22.0-beta.0, a pre-release whose ML-DSA keys are alpha, makes ML-DSA CAs, end
+        entities and a hierarchy of this page&apos;s shape as its SelfSigned and CA issuers do, whose paths, requests and keys
+        pass this page&apos;s checks but for an end entity it lets outlive its CA, a CA practice and not an RFC 5280 rule; and
+        it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
+        3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are

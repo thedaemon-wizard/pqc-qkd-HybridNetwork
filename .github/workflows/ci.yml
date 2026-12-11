@@ -1567,6 +1567,62 @@ jobs:
           fi
           test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
 
+      # cert-manager v1.22.0-beta.0 (cert-manager/cert-manager, Apache-2.0): a pre-release, whose ML-DSA private keys are
+      # alpha, behind the MLDSAPrivateKeys feature gate (cert-manager/cert-manager#9469). tools/cert-manager-mldsa, this
+      # repository's own code built with the Go 1.27 set up for cfssl above against the module its go.mod and go.sum pin
+      # (cert-manager's go.mod asks Go 1.27.4 or later; nothing of it is shipped), calls cert-manager's public package
+      # pkg/util/pki as its key manager, request manager, SelfSigned and CA issuers and issuing controller do, and writes
+      # each Certificate's Secret and request for /ca's checks (row 4.4h.90). The other way, cert-manager reads /ca's eleven
+      # ML-DSA hierarchies as /ca labels them, its CA issuer signs /ca's end entity's request, and it reads the seed-form key
+      # of /ca's OCSP delegate, written out above. pkg/util/pki checks no feature gate; the controllers and the webhook,
+      # which do, are not run.
+      - name: "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+        working-directory: tools/cert-manager-mldsa
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          grep -qxF "	github.com/cert-manager/cert-manager v1.22.0-beta.0" go.mod
+          CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/cert-manager-mldsa/run" .
+          if go version -m "$RUNNER_TEMP/cert-manager-mldsa/run" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+
+      - name: "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/cert-manager-mldsa/run" "$RUNNER_TEMP/cert-manager" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/cert-manager.txt" || { cat "$RUNNER_TEMP/cert-manager.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cert-manager.txt"
+          grep -qE "^cert-manager v1\.22\.0-beta\.0's pkg/util/pki \(go1\.27\.[0-9]+\) made 16 certificates as its SelfSigned and CA issuers do: an ML-DSA-44, -65 and -87 CA with an end entity each, a hierarchy of /ca's shape \(ML-DSA-87, -65, -65, -44\), two mixed chains with ECDSA and an end entity outliving its CA; it refused 3 Certificates$" "$RUNNER_TEMP/cert-manager.txt"
+          grep -qx "cert-manager v1.22.0-beta.0 reads /ca's 11 ML-DSA hierarchies: 32 of 33 requests make a CA issuer's template (refused: ml-dsa-request-signature end-entity), 9 of 11 chains assemble (refused: ml-dsa-intermediate-not-ca, ml-dsa-no-cert-sign); its CA issuer signed /ca's end entity's request; it reads /ca's seed-form ML-DSA-65 key, which matches its certificate" "$RUNNER_TEMP/cert-manager.txt"
+          NO_COLOR=1 CERT_MANAGER_DIR="$RUNNER_TEMP/cert-manager" npx vitest run src/lib/pki/certManagerInterop.test.ts > "$RUNNER_TEMP/cert-manager-test.txt" 2>&1 || { cat "$RUNNER_TEMP/cert-manager-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cert-manager-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cert-manager-test.txt" | grep -qE "Tests +96 passed \| 4 skipped"
+
+      # Worth its green only if it can go red: one byte changed in an end entity's signature and one in another's seed must
+      # fail exactly those two tests; /ca's good ML-DSA hierarchy labelled as having an intermediate without cA, and the one
+      # with a changed request signature labelled good, must give exactly those two disagreements.
+      - name: "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+        run: |
+          cp -r "$RUNNER_TEMP/cert-manager" "$RUNNER_TEMP/cert-manager-changed"
+          python3 -I tools/cert-manager-mldsa/change_bytes.py "$RUNNER_TEMP/cert-manager-changed"
+          if (cd services/webui-frontend && NO_COLOR=1 CERT_MANAGER_DIR="$RUNNER_TEMP/cert-manager-changed" npx vitest run src/lib/pki/certManagerInterop.test.ts > "$RUNNER_TEMP/cert-manager-changed.txt" 2>&1); then
+            echo "the checks accepted a changed signature and a changed key"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cert-manager-changed.txt" | sed -n 's/^ FAIL .* checks > //p' | sort -u > "$RUNNER_TEMP/cert-manager-fails.txt"
+          cat "$RUNNER_TEMP/cert-manager-fails.txt"
+          printf '%s\n' "mldsa44-ee > its key is RFC 9881's seed form, and regenerates the certificate's key" \
+            "mldsa65-ee > its path passes every check /ca makes" > "$RUNNER_TEMP/cert-manager-expected.txt"
+          diff "$RUNNER_TEMP/cert-manager-expected.txt" "$RUNNER_TEMP/cert-manager-fails.txt"
+          echo "the two changed bytes are refused, and nothing else"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/cert-manager-mislabelled"
+          sed -i -e 's/^ml-dsa-good\t-\t-\t/ml-dsa-good\tintermediate-not-ca\tintermediate\t/' \
+            -e 's/^ml-dsa-request-signature\trequest-signature\tend-entity\t/ml-dsa-request-signature\t-\t-\t/' "$RUNNER_TEMP/cert-manager-mislabelled/cases.tsv"
+          if "$RUNNER_TEMP/cert-manager-mldsa/run" "$RUNNER_TEMP/cert-manager-out-mislabelled" "$RUNNER_TEMP/cert-manager-mislabelled" > "$RUNNER_TEMP/cert-manager-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled hierarchies"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/cert-manager-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/cert-manager-mislabelled.txt")" = 2
+          grep -qx "FAIL ml-dsa-good chain: /ca labels it refused, cert-manager says ok: 4 certificates, the root as the CA" "$RUNNER_TEMP/cert-manager-mislabelled.txt"
+          grep -q "^FAIL ml-dsa-request-signature end-entity request: /ca labels it good, cert-manager says refused: " "$RUNNER_TEMP/cert-manager-mislabelled.txt"
+          echo "the two mislabelled hierarchies are refused, and nothing else"
+
       # Erlang/OTP 29's public_key (1.21.10, in OTP 29.2; the official erlang:29-slim image pinned by digest, as for the
       # TLS step below), which reads ML-DSA but no composite, on the same eleven hierarchies: the path
       # (pkix_path_validation, validity judged at the minute the hierarchy is judged at, as Go's is), each signature,
