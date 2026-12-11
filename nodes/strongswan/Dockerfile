@@ -84,12 +84,15 @@ RUN test -f /usr/local/lib/ipsec/plugins/libstrongswan-ml.so \
     || { echo "FATAL: ml plugin was not built" >&2; exit 1; }
 
 # ---- Stage 2: arnika + the strongSwan VICI key-writer ------------------
-FROM golang:1.26-bookworm AS arnika-build
+# Go 1.27.4 or later, as in nodes/alice/Dockerfile: the pin's go.mod says
+# `go 1.27.4`, and the image's GOTOOLCHAIN=local refuses an older toolchain.
+FROM golang:1.27-bookworm AS arnika-build
 COPY submodules/arnika /src/arnika
 COPY services/arnika-vici /src/arnika-vici
 
-# The pin is cd11bea, arnika's main after PR #60 merged on 2026-12-01;
-# .gitmodules says what it contains and how to re-pin.
+# The pin is 6210bd8, arnika's release tag v2.0.0 (2026-12-07), which carries
+# PR #60, merged on 2026-12-01; .gitmodules says what it contains and how to
+# re-pin.
 #
 # Two assertions on the pinned tree, both run BEFORE build.sh, because build.sh
 # copies $ARNIKA_SRC/. wholesale -- checking afterwards would be checking a

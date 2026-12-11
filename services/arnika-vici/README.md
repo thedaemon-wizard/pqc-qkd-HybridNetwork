@@ -16,23 +16,26 @@ key file is mounted.
 
 ## The pinned arnika
 
-`submodules/arnika` is pinned to `cd11bea`, arnika's `main` after upstream PR
-#60 merged on 2026-12-01, which makes the PRIMARY a fixed role chosen by the
-configuration: the node given `SERVER_ADDRESS` is the PRIMARY, the node given
-`LISTEN_ADDRESS` the BACKUP, and `ARNIKA_ID` is no longer read. Here
+`submodules/arnika` is pinned to `6210bd8`, arnika's release tag v2.0.0
+(2026-12-07). It carries upstream PR #60, merged on 2026-12-01 as `cd11bea`,
+which makes the PRIMARY a fixed role chosen by the configuration: the node
+given `SERVER_ADDRESS` is the PRIMARY, the node given `LISTEN_ADDRESS` the
+BACKUP, and `ARNIKA_ID` is no longer read. After #60 the release raises the Go
+toolchain to 1.27.4 and adds an optional FIPS 140-3 build; it changes neither
+the port below nor the key_id exchange. Here
 `alice-ipsec` is the PRIMARY and `bob-ipsec` the BACKUP
 (`docker-compose.strongswan.yml`). Before #60, `main` took PR #51 (PQC-HPKE,
 RFC 9180), merged on 2026-11-20 as `c850db6`, and the four PRs #54 to #57
 that harden its key_id exchange, merged after it in the same minute.
 `c850db6` carries the code of `e37d043`, #51's last head (2026-11-05). The
-pin before `cd11bea` was `0bb8401`, `main` after #57, from 2026-11-21; it was
+pin before `6210bd8` was `0bb8401`, `main` after #57, from 2026-11-21; it was
 re-pinned then from `f4cf9ba`, #51's head as of 2026-09-24, at which the
 168 h after-arm of the before/after measurement (checklist row 2.17) ran; it
 was reported on #51 on 2026-10-12. Past `f4cf9ba`, `a2d1734` adds a
 `PqcOnly` mode and `000a72d` numbers the QKD intervals by the system clock
 instead of by each process's own ticker. The KDF and the port below are
-unchanged at `cd11bea`, and the adapter builds and vets against it.
-"Upstream" in this file means `cd11bea`.
+unchanged at `6210bd8`, and the adapter builds and vets against it.
+"Upstream" in this file means `6210bd8`, v2.0.0.
 
 ## The port: one method
 
@@ -42,7 +45,7 @@ type keyWriterRepository interface {
 }
 ```
 
-That is the whole contract, at `cd11bea` as at `0bb8401` and `f4cf9ba`
+That is the whole contract, at `6210bd8` as at `0bb8401` and `f4cf9ba`
 (`services/keywriter.go`). Three things moved out of the adapter with it:
 
 - **Invalidation.** `KeyWriterService.InvalidateTunnel` generates 32 random
@@ -127,7 +130,9 @@ sh services/arnika-vici/build.sh <arnika-src> <adapter-src> <output-binary>
 `wire_wireguard_netlink.go`'s build tag (see below), pins
 `github.com/strongswan/govici@v0.8.2`, and builds with
 `CGO_ENABLED=0 GOEXPERIMENT=runtimesecret`. arnika hardens key material with
-`runtime/secret`, which needs Go >= 1.26.
+`runtime/secret`, which Go 1.27 still gates behind that GOEXPERIMENT, and the
+pin's `go.mod` asks for Go >= 1.27.4, so `nodes/strongswan/Dockerfile` builds
+it with `golang:1.27-bookworm`.
 
 It refuses to run, before copying anything, if the arnika tree already contains
 `repositories/swanvici` or `wire_strongswan_vici.go`: an upstream file of the
@@ -367,7 +372,7 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   described in §4.6.2 (SP 800-56C or SP 800-133). The gaps are analysed in one
   place,
   [`docs/vici-ppk.md`, "Appendix: SP 800-227"](../../docs/vici-ppk.md#appendix-sp-800-227-and-this-projects-key-combiner),
-  rather than in a second copy here that could drift from it. At `cd11bea`, as
+  rather than in a second copy here that could drift from it. At `6210bd8`, as
   at `0bb8401` and `f4cf9ba`, the first gap is unchanged: `kdf/kdf.go` still calls HKDF with
   no FixedInfo. The second gap's premise has changed: the PQC input is no
   longer a Rosenpass key (Classic McEliece 460896 + Kyber512) but an HPKE
@@ -376,16 +381,16 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   claims that it does. The adapter stays bit-compatible with upstream's KDF;
   changing it is a wire-format break for upstream to decide on.
 - **The intermittent PPK mismatch is not shown resolved by this pin.** From
-  `f4cf9ba` on, and still at `cd11bea`, the PRIMARY writes its key only after
+  `f4cf9ba` on, and still at `6210bd8`, the PRIMARY writes its key only after
   the BACKUP acknowledges the key_id. Reading the code suggested that moves the
   exposed intervals from those where alice (the IKE initiator) is PRIMARY to
   those where she is BACKUP, rather than removing them. The 168-hour
   before/after measurement at `f4cf9ba`, reported on arnika#51 on 2026-10-12,
   found that: the race moved from intervals where alice is PRIMARY to those
-  where she is BACKUP. `0bb8401` kept that order. At `cd11bea` the roles are
+  where she is BACKUP. `0bb8401` kept that order. Since #60 the roles are
   fixed and `alice-ipsec` is the PRIMARY of every interval, so every interval
   is of the kind where bob loads first; that is read from the code, and
-  `cd11bea` has not run on the public demo yet. The adapter cannot see the
+  v2.0.0 has not run on the public demo yet. The adapter cannot see the
   arnika role or the key_id through `SetPSK([]byte)`;
   `VICI_REAUTH_RETRY_AFTER` (above) needs neither, because it checks the
   outcome rather than predicting it.
@@ -398,10 +403,10 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   (`main.go:327-333` at `f4cf9ba`), and a BACKUP interval that ended without a
   key_id failed closed (`main.go:409-418` at `f4cf9ba`). From `0bb8401` on
   the interval number is the Unix time divided by the interval (at the pin,
-  `cd11bea`: `intervalAt`, `main.go:158-164`, taken at the top of the
-  PRIMARY's loop, `main.go:333-337`, and of the BACKUP's watchdog,
-  `main.go:409-413`), and each interval ends by sleeping to its end before the
-  same fail-closed check (`main.go:414-418`), so a start gap no longer sets the
+  `6210bd8`: `intervalAt`, `main.go:158-164`, taken at the top of the
+  PRIMARY's loop, `main.go:334-338`, and of the BACKUP's watchdog,
+  `main.go:410-414`), and each interval ends by sleeping to its end before the
+  same fail-closed check (`main.go:415-419`), so a start gap no longer sets the
   offset; that is read from the code, not measured. In the 2026-09-26 run every key_id alice sent as
   PRIMARY reached bob 0.13 to 0.15 s before bob's own boundary of that tick
   and was counted in bob's previous interval: bob received such early key_ids
@@ -431,7 +436,7 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   `scripts/ppk_race_report.py` prints it. Per tick, let $`d`$ be the BACKUP's
   boundary minus the PRIMARY's boundary: the offset itself when alice is
   PRIMARY, and the offset with its sign flipped when bob is. The PRIMARY sends
-  its key_id at the next whole second after its own KMS fetch (`main.go:359`;
+  its key_id at the next whole second after its own KMS fetch (`main.go:360`;
   `main.go:302` at `0bb8401`, `main.go:349` at `f4cf9ba`), and the send also waits for the
   PSK build. At `f4cf9ba`, for $`d`$ below about a second, the chance that
   the PRIMARY's key_id arrives before the BACKUP's boundary ("early") was
@@ -441,7 +446,7 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   key_id is counted in the BACKUP's previous interval. The BACKUP fails closed
   at the end of the current interval only if the next interval's key_id is not
   early too, which in practice meant at its BACKUP-to-PRIMARY transitions;
-  at `cd11bea` the roles are fixed, so there are none. At
+  since #60 the roles are fixed, so there are none. At
   `f4cf9ba` an aligned start would have fixed the offset at the start only:
   each ticker re-based after its own processing (`ticker.Reset` at the top of
   the loop, `main.go:327-333` at `f4cf9ba`), so the offset wandered by
@@ -469,7 +474,7 @@ rotating QKD PPK. The node entrypoint runs it exactly once, before
   where both ends were BACKUP both failed closed. From `0bb8401` on the
   number comes from the clock, so while the two clocks agree a node restarted
   alone rejoins its peer's numbering and the start times no longer separate
-  the counts, and at `cd11bea` the roles do not depend on it at all (read from
+  the counts, and since #60 the roles do not depend on it at all (read from
   the code, not measured); both nodes of a pair are still recreated together.
   None of this addresses the intermittent mismatch above, and nothing here
   says these writes caused it. Each of these writes logs `PPK rotated` like a

@@ -13,7 +13,7 @@
 | its endpoint, so every wg1 packet is carried inside wg0             |
 +---------------------------------------------------------------------+
 | Layer 2 — Transport orchestration                                   |
-| arnika (Go; submodules/arnika at cd11bea, main with #60 merged)     |
+| arnika (Go; submodules/arnika at 6210bd8, the tag v2.0.0)           |
 | - ETSI 014 client (plain HTTP; mTLS not implemented)                |
 | - PQC-HPKE round with its peer over arnika's own UDP socket:        |
 |   HPKE Base mode (RFC 9180), MLKEM1024-P384, HKDF-SHA384            |
@@ -131,7 +131,7 @@ Two properties of the pinned arnika, both from reading its code and neither
 measured here: the two peers derive their PSKs from the same PQC-HPKE round,
 because the BACKUP names the round it used in its ACK
 (`transport/server.go:294-300`) and the PRIMARY derives from that round
-(`main.go:400-404`), where up to `0bb8401` each read "the latest published"
+(`main.go:401-405`), where up to `0bb8401` each read "the latest published"
 key and a round published between the two reads gave them different PSKs
 until the next rekey; and because the BACKUP installs before it ACKs and the
 PRIMARY after, the two nodes do not install at the same moment. What the
@@ -142,9 +142,9 @@ Since #51 a BACKUP whose interval ends without a `key_id` fails closed, so
 the two ends have to agree on where the intervals fall and on their numbers.
 At the pin arnika numbers each interval by the system clock, the Unix time
 divided by the interval (`intervalAt`, `main.go:158-164`, called at the top of
-the PRIMARY's loop, `main.go:333-337`, and of the BACKUP's watchdog,
-`main.go:409-413`), and sleeps to that interval's end (`main.go:338` and
-`main.go:414`). Two processes whose clocks agree therefore agree on the
+the PRIMARY's loop, `main.go:334-338`, and of the BACKUP's watchdog,
+`main.go:410-414`), and sleeps to that interval's end (`main.go:339` and
+`main.go:415`). Two processes whose clocks agree therefore agree on the
 interval number whatever their start times, and since arnika #60 no role is
 elected from it: the PRIMARY and the BACKUP are fixed by configuration. That
 is read from the code, not measured here. At `f4cf9ba`, the pin
@@ -212,14 +212,20 @@ The mechanism, the rotation sequence and the open issues are in
 
 These are the points we depend on; changing them in upstream arnika would require
 contract updates here. Line numbers are at the pinned submodule commit,
-`cd11bea`, arnika's `main` after PR #60 merged on 2026-12-01. They differ from
-the numbers at the previous pin, `0bb8401` (`main` after PR #51, merged on
+`6210bd8`, arnika's release tag v2.0.0 (2026-12-07). They differ from the
+numbers at the previous pin, `0bb8401` (`main` after PR #51, merged on
 2026-11-20 as `c850db6`, and the four pull requests #54 to #57 that harden its
-key_id exchange): #60 replaces `main.go`'s per-interval election with fixed
-roles, splitting its loop into `runPrimary`, `rotateAsPrimary`, `runBackup`
-and `runBackupWatchdog`, and reworks `config/config.go`, `auth/auth.go`,
-`transport/server.go`, `repositories/kms/kms.go` and
-`repositories/pqchpke/pqchpke.go`. At `f4cf9ba` (#51's head as of
+key_id exchange): PR #60, merged on 2026-12-01 as `cd11bea`, replaces
+`main.go`'s per-interval election with fixed roles, splitting its loop into
+`runPrimary`, `rotateAsPrimary`, `runBackup` and `runBackupWatchdog`, and
+reworks `config/config.go`, `auth/auth.go`, `transport/server.go`,
+`repositories/kms/kms.go` and `repositories/pqchpke/pqchpke.go`. After #60,
+v2.0.0 adds one line to `main.go` (the `flag.Parse()` that makes `-version`
+and `-help` work again), so its numbers from line 193 on are one higher than
+at `cd11bea`; adds a FIPS 140-3 banner line and its helper to
+`config/config.go`, which moves that file's later numbers by 1, 2 or 15; and
+has `auth/auth.go` seal and open with Go's random-nonce AES-GCM, in the same
+nonce, ciphertext and tag layout. At `f4cf9ba` (#51's head as of
 2026-09-24), the pin before `0bb8401`, the numbers differed again: #51's later
 commit `da00e6d` dropped comments, `a2d1734` added a `PqcOnly` mode,
 `000a72d` numbered the QKD intervals by the system clock, and #57 added a
@@ -235,9 +241,9 @@ late in it.
 | `DeriveKey()` | `submodules/arnika/kdf/kdf.go:14-33` | HKDF-SHA3-256 contract shown in the `/keyflow` Sankey (the Manim scene in `animations/` is not rendered or shipped); the same derivation as at the earlier pins `0bb8401`, `f4cf9ba` and `3a8cc13`: the file is the same at `0bb8401` as at the pin, the copies at `f4cf9ba` and `3a8cc13` are byte-identical, and the pin's differs from theirs only in a renamed local variable and dropped comments |
 | `pqcSuite()` | `submodules/arnika/repositories/pqchpke/pqchpke.go:152-154` | The PQC half: MLKEM1024-P384, HKDF-SHA384, export-only |
 | `keyWriterRepository` | `submodules/arnika/services/keywriter.go:12-14` | The one-method port (`SetPSK(psk []byte) error`) the VICI adapter implements |
-| `RunKeyIDWorker()` | `submodules/arnika/transport/server.go:369-387` | The BACKUP installs its key before it ACKs, and the ACK names the PQC-HPKE round it used (`transport/server.go:294-300`); the PRIMARY sends the key_ID and writes after the ACK, from that round (`main.go:381-404`) |
-| `IsPrimary()` | `submodules/arnika/config/config.go:85-88` | The role, fixed by configuration since PR #60: `SERVER_ADDRESS` makes the PRIMARY, `LISTEN_ADDRESS` the BACKUP, and `Parse` refuses both or neither (`:172-176`); why each pair's compose services set exactly one each (`tests/test_arnika_peers_have_fixed_roles.py`). The role also picks each direction's HMAC key (`auth/auth.go`, `DirectionFor`); up to `0bb8401` the role was elected per interval and the ARNIKA_ID parity picked that key |
-| Operational modes | `submodules/arnika/config/config.go:36`, validated at `:237-242` | 5 modes (`PqcOnly` is new since `f4cf9ba`); every node of this deployment runs `QkdAndPqcRequired`, and both peers must use the same one. The WebUI does not select a mode |
+| `RunKeyIDWorker()` | `submodules/arnika/transport/server.go:369-387` | The BACKUP installs its key before it ACKs, and the ACK names the PQC-HPKE round it used (`transport/server.go:294-300`); the PRIMARY sends the key_ID and writes after the ACK, from that round (`main.go:382-405`) |
+| `IsPrimary()` | `submodules/arnika/config/config.go:86-89` | The role, fixed by configuration since PR #60: `SERVER_ADDRESS` makes the PRIMARY, `LISTEN_ADDRESS` the BACKUP, and `Parse` refuses both or neither (`:187-191`); why each pair's compose services set exactly one each (`tests/test_arnika_peers_have_fixed_roles.py`). The role also picks each direction's HMAC key (`auth/auth.go`, `DirectionFor`); up to `0bb8401` the role was elected per interval and the ARNIKA_ID parity picked that key |
+| Operational modes | `submodules/arnika/config/config.go:37`, validated at `:252-257` | 5 modes (`PqcOnly` is new since `f4cf9ba`); every node of this deployment runs `QkdAndPqcRequired`, and both peers must use the same one. The WebUI does not select a mode |
 
 ## 6. Why this matches the paper
 
@@ -269,7 +275,7 @@ pqc-qkd-HybridNetwork/
 ├── .github/workflows/ci.yml           # CI
 ├── references/                        # Reference papers (only where the licence permits)
 ├── submodules/                        # Git submodules, pinned and unmodified
-│   ├── arnika/                        # Go; built into the node images (main with PR #60 merged, cd11bea)
+│   ├── arnika/                        # Go; built into the node images (the tag v2.0.0, 6210bd8)
 │   ├── rosenpass/                     # PQC handshake daemon keying wg1, built into the node image
 │   ├── strongswan/                    # IKEv2 daemon, built into the IPsec image
 │   ├── wgephemeralpeer/               # Mullvad ephemeral-peer reference (not built)

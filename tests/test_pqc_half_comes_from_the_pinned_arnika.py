@@ -8,8 +8,8 @@ with its peer itself, over PQC-HPKE (HPKE Base mode, RFC 9180, KEM
 MLKEM1024-P384 from draft-ietf-hpke-pq), on the UDP channel it already uses for
 the key_id. The guard this file replaces failed on exactly that pin bump, which
 was its job; this one holds the deployment to what the new pin needs. The pin
-is now cd11bea, arnika's main after #60 merged on 2026-12-01, which keeps all
-of that (#51 merged on 2026-11-20).
+is now 6210bd8, arnika's release tag v2.0.0, which carries #60 (merged on
+2026-12-01) and keeps all of that (#51 merged on 2026-11-20).
 
 Derived from the pinned tree, so it skips without the submodule and runs in the
 CI `go` job, which checks it out:

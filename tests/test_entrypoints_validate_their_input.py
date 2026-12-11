@@ -366,14 +366,14 @@ def test_the_v010_waits_this_file_allows_are_the_ones_v010_had():
 # stale silently.
 MAIN_GO_CITATIONS = {
     (158, 164): ("n := uint64(now.UnixNano() / int64(interval))",),
-    (227, 229): ('os.Getenv("ARNIKA_ID")', '"ARNIKA_ID is ignored'),
+    (228, 230): ('os.Getenv("ARNIKA_ID")', '"ARNIKA_ID is ignored'),
     # the top of the PRIMARY's loop and of the BACKUP's watchdog; no role is elected
-    (333, 337): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
-    (409, 413): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
-    (338, 338): ("time.Sleep(time.Until(intervalEnd))",),
-    (414, 414): ("time.Sleep(time.Until(intervalEnd))",),
-    (359, 359): ("now.Truncate(time.Second).Add(time.Second)",),
-    (414, 418): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
+    (334, 338): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
+    (410, 414): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
+    (339, 339): ("time.Sleep(time.Until(intervalEnd))",),
+    (415, 415): ("time.Sleep(time.Until(intervalEnd))",),
+    (360, 360): ("now.Truncate(time.Second).Add(time.Second)",),
+    (415, 419): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
                  '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, logger)"),
 }
 

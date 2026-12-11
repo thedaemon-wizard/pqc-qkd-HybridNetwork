@@ -10,7 +10,8 @@ The fixtures below are synthetic, built from the message strings of the two
 arnika trees and of charon, and each scenario isolates one class. Their slog
 records have the shape f4cf9ba and 0bb8401 write, arnika_id= on every record
 and role= on the role's own lines; a Log made with `fixed_role` writes the
-shape of cd11bea, the pin, where the role is fixed by configuration and every
+shape of #60 and later (its merge, cd11bea, and the pin, 6210bd8, v2.0.0, whose
+log lines are the same), where the role is fixed by configuration and every
 record carries it and none carries arnika_id.
 
   C1  an invalidation wrote a random PPK (on alice, and separately on bob),
@@ -111,8 +112,9 @@ def _pin_time(t: float) -> str:
 class Log:
     """One container's `docker logs -t` text, in either arnika format.
 
-    `fixed_role` writes the slog records of cd11bea: the default logger adds
-    the node's configured role to every record (logging.go, setLogIdentity),
+    `fixed_role` writes the slog records of #60 and later, the pin (6210bd8,
+    v2.0.0) among them: the default logger adds the node's configured role to
+    every record (logging.go, setLogIdentity),
     and no record carries arnika_id. Without it, the records are those of
     f4cf9ba and 0bb8401: arnika_id on every record, role on the role's own.
     """
@@ -255,8 +257,8 @@ class Log:
         self.invalidates(t + 0.00202, "backup")
 
     # -- interval boundaries, as the main loop logs them (main.go:277-303 at 0bb8401;
-    # at cd11bea the PRIMARY logs the same two lines at main.go:343 and main.go:358,
-    # and the BACKUP's watchdog its line at main.go:413)
+    # at 6210bd8 the PRIMARY logs the same two lines at main.go:344 and main.go:359,
+    # and the BACKUP's watchdog its line at main.go:414)
     def primary_boundary(self, t, interval, fetch):
         """A PRIMARY interval opens with the KMS request; its number follows
         the fetch."""
@@ -301,7 +303,7 @@ class Log:
 def _pair(fmt: str, first_round: bool = True, fixed_roles: bool = False) -> tuple[Log, Log]:
     """Both nodes start together; in the slog format a PQC round is agreed
     before the first rotation, as it must be under QkdAndPqcRequired. With
-    `fixed_roles`, cd11bea's records: alice-ipsec, given SERVER_ADDRESS in
+    `fixed_roles`, the records of #60 and later: alice-ipsec, given SERVER_ADDRESS in
     docker-compose.strongswan.yml, is the PRIMARY, and bob-ipsec the BACKUP."""
     if fixed_roles:
         alice, bob = Log(fmt, ALICE_ID, "primary"), Log(fmt, BOB_ID, "backup")
@@ -1129,10 +1131,10 @@ def test_per_process_numbers_keep_the_f4cf9ba_reading():
     assert R.parse_node("alice", alice.text()).unnumbered_primary == 2
 
 
-# ------------------------------------------------- cd11bea: roles fixed by configuration --
+# ------------------------------------- since #60 (the pin, 6210bd8): roles fixed by configuration --
 
-def test_with_cd11bea_fixed_roles_every_generation_is_in_alices_primary_cell():
-    """cd11bea's records carry the node's fixed role on every line, the
+def test_with_fixed_roles_every_generation_is_in_alices_primary_cell():
+    """From #60 on, records carry the node's fixed role on every line, the
     adapter's and the PQC round's included, and no arnika_id. alice-ipsec is
     the PRIMARY of every interval, so rotations, a race and a fail-closed
     write are counted and classified as before, and alice's only in the alice
@@ -1163,14 +1165,14 @@ def test_with_cd11bea_fixed_roles_every_generation_is_in_alices_primary_cell():
     assert {g.role for g in R.parse_node("bob", bob.text()).generations} == {"backup"}
 
 
-def test_with_cd11bea_fixed_roles_early_key_ids_leave_no_interval_without_one():
+def test_with_fixed_roles_early_key_ids_leave_no_interval_without_one():
     """Both ends number their intervals by the clock and sleep to each end, so
     the boundaries are the multiples of the interval and alice sends about a
     second after hers. With bob's clock 1.2 s behind, every key_id reaches bob
     before his own boundary of that tick and counts in his previous interval.
     The roles never change, so the next interval's key_id is early too, and
-    no BACKUP interval ends without one; read from cd11bea's code, not seen in
-    a log."""
+    no BACKUP interval ends without one; read from the code of #60 and later
+    (the pin, 6210bd8), not seen in a log."""
     alice, bob = _pair("slog", fixed_roles=True)
     start, lag, ticks = 60.0, 1.2, 6
     n = _clock_number(start)
@@ -1190,6 +1192,37 @@ def test_with_cd11bea_fixed_roles_early_key_ids_leave_no_interval_without_one():
     assert b["early_key_ids"] == {"alice": {"early": 0, "matched": 0}, "bob": {"early": ticks, "matched": ticks}}
     assert b["nodes"]["bob"]["no_key_id_invalidations"] == 0
     assert rep["invalidation_writes"] == {"alice": 0, "bob": 0}
+
+
+def test_a_record_behind_a_charon_thread_prefix_is_still_read():
+    """An IPsec node writes charon's and arnika's output to one stream, so an
+    arnika record can follow a charon thread prefix on the same line. At the
+    pin, 6210bd8 (v2.0.0), alice-ipsec logged on 2026-12-11, among others,
+    `13[IKE] time=... level=INFO msg="[INFO] [VICI] PPK rotated (id=...)"
+    role=primary`. The report searches each line for what it reads instead of
+    expecting a record at the start of one, so a prefixed line is the same
+    rotation, with the same role, as an unprefixed one."""
+    runs = []
+    for prefix in ("", "13[IKE] "):
+        alice, bob = _pair("slog", fixed_roles=True)
+        for n in range(1, 7):
+            _healthy(alice, bob, 1.0 + 3 * n, n, alice_primary=True, key=_key(n))
+        alice.primary_sends(30.0, _key(7))
+        bob.backup_receives(30.001, _key(7))
+        alice.rotated(30.002, ALICE_PREFIX, 7)
+        bob.mismatch_responder(30.003)
+        alice.auth_failed_initiator(30.0035)
+        bob.responder_loaded(30.004, BOB_PREFIX, 7)
+        alice.rows = [re.sub(r"^(\S+) time=", rf"\1 {prefix}time=", row) for row in alice.rows]
+        runs.append((alice, bob))
+    (plain_alice, plain_bob), (glued_alice, glued_bob) = runs
+    assert sum(" 13[IKE] time=" in row for row in glued_alice.rows) >= 14
+    plain, glued = _report(plain_alice, plain_bob), _report(glued_alice, glued_bob)
+    assert glued["format"] == {"alice": "slog", "bob": "slog"}
+    assert glued["cells"] == plain["cells"]
+    assert glued["cells"]["alice PRIMARY"]["R"] == 7
+    assert _classes(glued) == _classes(plain) == [("alice PRIMARY", "C3")]
+    assert {g.role for g in R.parse_node("alice", glued_alice.text()).generations} == {"primary"}
 
 
 def test_a_node_without_boundary_lines_is_warned_about():
@@ -1420,7 +1453,7 @@ def test_the_pinned_arnika_still_writes_the_lines_the_report_keys_on():
         assert f'"{msg}"' in src, f"the pinned arnika no longer logs {msg!r}"
     # The report reads role=primary|backup. Up to 0bb8401 main.go attached it
     # per interval, with `.With("role", "primary")` and `.With("role",
-    # "backup")`. At cd11bea the role is fixed by configuration, and the
+    # "backup")`. Since #60 the role is fixed by configuration, and the
     # default logger attaches it to every record (logging.go, setLogIdentity).
     assert 'slog.String("role", cfg.Role())' in src, "the default logger no longer names the role"
     role = re.search(r"func \(c \*Config\) Role\(\) string \{(.*?)\n\}", src, re.S)
@@ -1432,7 +1465,7 @@ def test_the_pinned_arnika_still_writes_the_lines_the_report_keys_on():
     # line the number of the interval that just ended: at f4cf9ba that was
     # `intervalCounter-1` after the ticker had fired; from 0bb8401 on it is
     # `intervalCounter` after sleeping to that interval's end and before the
-    # loop numbers the next one, which at cd11bea is the BACKUP's watchdog.
+    # loop numbers the next one, which since #60 is the BACKUP's watchdog.
     for msg in ("waiting for a key_id from the peer", "serving this interval"):
         assert f'"{msg}", "interval", intervalCounter)' in src, f"{msg!r} no longer carries interval=N"
     failed = src.find('"no key_id from the peer", "interval", intervalCounter)')
@@ -1454,14 +1487,14 @@ MAIN_GO_CITATIONS = {
                  '"configuring a random PSK to invalidate the WireGuard session"'),
     (158, 164): ("n := uint64(now.UnixNano() / int64(interval))",),
     # the top of the PRIMARY's loop and of the BACKUP's watchdog; no role is elected
-    (333, 337): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
-    (409, 413): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
-    (345, 356): ("for err != nil {", '"failed to retrieve a QKD key"', "time.Sleep(cfg.KMSRetryInterval)",
+    (334, 338): ("intervalAt(time.Now(), cfg.Interval, served)", "rotateAsPrimary("),
+    (410, 414): ("intervalAt(time.Now(), cfg.Interval, served)", '"waiting for a key_id from the peer"'),
+    (346, 357): ("for err != nil {", '"failed to retrieve a QKD key"', "time.Sleep(cfg.KMSRetryInterval)",
                  '"requesting a new QKD key"'),
-    (359, 359): ("now.Truncate(time.Second).Add(time.Second)",),
-    (374, 380): ("probe, _ := buildPSK(", "if probe == nil {", "return"),
-    (400, 404): ("roundPQC(pqc, pqcRound)", "writePSK(keyWriter, psk, true, cfg, logger)"),
-    (414, 418): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
+    (360, 360): ("now.Truncate(time.Second).Add(time.Second)",),
+    (375, 381): ("probe, _ := buildPSK(", "if probe == nil {", "return"),
+    (401, 405): ("roundPQC(pqc, pqcRound)", "writePSK(keyWriter, psk, true, cfg, logger)"),
+    (415, 419): ("time.Sleep(time.Until(intervalEnd))", "!gotKeyID.Swap(false)",
                  '"no key_id from the peer"', "setPSK(keyWriter, pqc, nil, cfg, logger)"),
 }
 README = ROOT / "services" / "arnika-vici" / "README.md"
@@ -1481,6 +1514,70 @@ def test_the_main_go_lines_the_report_cites_still_say_that():
         assert not missing, (
             f"main.go{cite} no longer contains {missing}. The arnika pin moved: re-read the code and "
             "update the citations in scripts/ppk_race_report.py and services/arnika-vici/README.md.")
+
+
+# The CI job `ipsec` prints each node's authentication failures in context with
+# one `grep -nE` whose alternation its comment splits into three vocabularies:
+# charon and the VICI adapter, arnika at 3a8cc13 (so a rollback's logs still
+# read), and arnika at the pin. Each alternative belongs to exactly one of the
+# lists below, and the pin's are held to the pinned arnika's own strings.
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+IPSEC_GREP_CHARON_AND_ADAPTER = (
+    "AUTH_FAILED", "no PPK found", "MAC mismatched", "tried [0-9]+ shared key",
+    "loaded PPK shared key", "unloaded shared key", "unloaded the bootstrap",
+    "unloaded orphaned", "PPK rotated", "IKE_SA .* established", "reauthenticating IKE_SA",
+)
+IPSEC_GREP_ARNIKA_3A8CC13 = (
+    r"\[SND\]", r"\[RCV\]", r"\[REQ\]", r"\[OK\]", r"\[STOP\]", "no ACK after",
+    "failed to send key_id", "waiting for key_id", "psk mismatch or message corrupted",
+)
+IPSEC_GREP_ARNIKA_AT_THE_PIN = (
+    # in 3a8cc13's vocabulary too
+    "no QKD key received",
+    # main.go
+    "requesting a new QKD key", "serving this interval", "sending the key_id to the peer",
+    "received a key_id from the peer", "requesting the QKD key for the peer.s key_id",
+    "the peer did not confirm the key_id", "waiting for a key_id", "no key_id from the peer",
+    "the KMS returned an empty key_id", "KMS answered too late",
+    "configuring a random PSK to invalidate", "failed to retrieve", "failed to derive",
+    "failed to configure", "no key material", "falling back to the", "PQC-only PSK",
+    "HKDF derivation completed", "PSK configured on WireGuard interface",
+    # transport/server.go
+    "packet rejected", "QKD queue full", "PQC frame not accepted",
+    # repositories/kms/kms.go
+    "KMS request failed",
+    # repositories/pqchpke/pqchpke.go
+    "round agreed", "round failed", "round abandoned", "round is behind",
+    "startup round did not complete",
+)
+
+
+def _ipsec_job_grep() -> list[str]:
+    for line in CI.read_text(encoding="utf-8").splitlines():
+        m = re.search(r"grep -nE '(AUTH_FAILED\|[^']*)'", line)
+        if m and "round agreed" in m.group(1):
+            return m.group(1).split("|")
+    pytest.fail("the ipsec job's grep for auth failures in context is gone from ci.yml")
+
+
+def test_the_ipsec_jobs_grep_is_the_three_vocabularies():
+    alternatives = _ipsec_job_grep()
+    assert len(alternatives) == len(set(alternatives)), "an alternative is listed twice"
+    listed = {*IPSEC_GREP_CHARON_AND_ADAPTER, *IPSEC_GREP_ARNIKA_3A8CC13, *IPSEC_GREP_ARNIKA_AT_THE_PIN}
+    assert sorted(set(alternatives) - listed) == [], "an alternative in ci.yml is in no vocabulary here"
+    assert sorted(listed - set(alternatives)) == [], "a vocabulary here lists what ci.yml no longer greps"
+
+
+def test_the_pinned_arnika_writes_what_the_ipsec_jobs_grep_names_for_it():
+    if not (ARNIKA / "main.go").is_file():
+        pytest.skip("arnika submodule not checked out")
+    # The binary's own sources: not its tests, its CI harness or its deprecated tools.
+    src = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted(ARNIKA.rglob("*.go"))
+                    if not p.name.endswith("_test.go") and p.relative_to(ARNIKA).parts[0] not in ("ci", "tools"))
+    literals = re.findall(r'"((?:[^"\\]|\\.)*)"', src)
+    assert len(literals) > 100, "the pinned arnika's string literals were not read"
+    missing = [alt for alt in IPSEC_GREP_ARNIKA_AT_THE_PIN if not any(re.search(alt, lit) for lit in literals)]
+    assert not missing, f"the pinned arnika no longer writes {missing}; re-read its log lines and the ipsec job's grep"
 
 
 def test_the_pinned_strongswan_still_writes_the_lines_the_report_keys_on():

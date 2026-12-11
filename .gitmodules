@@ -10,18 +10,25 @@
 	path = submodules/arnika
 	url = https://github.com/arnika-project/arnika.git
 	branch = main
-	# The pin is cd11bea892f522bca7d63148ac5cb0e070e9ea7b, arnika's main on
-	# 2026-12-01 after upstream PR #60 merged: the PRIMARY is a fixed role chosen
-	# by the configuration (SERVER_ADDRESS on the PRIMARY, LISTEN_ADDRESS on the
-	# BACKUP; ARNIKA_ID is gone), and the HMAC direction labels and the ACK
-	# payload changed, so both peers of a pair move together. Before #60, main
-	# took PR #51 (PQC-HPKE key agreement, wire_*.go layout, one-method
-	# key-writer port), merged as c850db6, and the four PRs #54 to #57 that
-	# harden its key_id exchange. c850db6 carries the same code as e37d043, #51's
-	# last head (2026-11-05), which ran for 48.3 h on a development host. The
-	# pin before this one was 0bb8401, main after #57, which still elected the
-	# role per interval; it was re-pinned on 2026-11-21 from f4cf9ba, #51's head
-	# as of 2026-09-24, at which the 168 h before/after measurement
+	# The pin is 6210bd8ca67993227fa8f0ed6a4d1811fb7b3bd9, the tag v2.0.0
+	# (2026-12-07), arnika's first release since v1.0.1 and the first with
+	# upstream PRs #51 and #60. #60 (merged on 2026-12-01 as cd11bea) makes the
+	# PRIMARY a fixed role chosen by the configuration (SERVER_ADDRESS on the
+	# PRIMARY, LISTEN_ADDRESS on the BACKUP; ARNIKA_ID is gone), and changes the
+	# HMAC direction labels and the ACK payload, so both peers of a pair move
+	# together. After #60, v2.0.0 adds #62 to #70: Go 1.27.4 as the minimum
+	# toolchain, a FIPS 140-3 build (GOFIPS140=v1.0.0, not the default),
+	# AES-GCM through Go's random-nonce construction (same wire format), the
+	# -version and -help flags parsed again, dependency updates, and CI,
+	# release and documentation changes. Its key_id exchange, roles and log
+	# messages are those of #60's merge. Before #60, main took PR #51
+	# (PQC-HPKE key agreement, wire_*.go layout, one-method key-writer port),
+	# merged as c850db6, and the four PRs #54 to #57 that harden its key_id
+	# exchange. c850db6 carries the same code as e37d043, #51's last head
+	# (2026-11-05), which ran for 48.3 h on a development host. The pin before
+	# this one was 0bb8401, main after #57, which still elected the role per
+	# interval; it was re-pinned on 2026-11-21 from f4cf9ba, #51's head as of
+	# 2026-09-24, at which the 168 h before/after measurement
 	# (VERIFICATION_CHECKLIST.md row 2.17) was made and reported on #51 on
 	# 2026-10-12. Since f4cf9ba arnika has a PqcOnly mode and numbers the QKD
 	# intervals by the system clock instead of per-process tickers.

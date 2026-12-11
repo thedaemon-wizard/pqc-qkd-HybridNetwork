@@ -35,7 +35,8 @@ PREVIOUS = {
     "f4cf9ba": "the pin from release 0.2.0 to 2026-11-21: #51's head as of 2026-09-24",
     "e37d043": "#51's last head (2026-11-05): measured on the development machine, never the pin",
     "c850db6": "#51's merge commit (2026-11-20): never the pin",
-    "0bb8401": "the pin from 2026-11-21 until #60: main after #51 and #54 to #57",
+    "0bb8401": "the pin from 2026-11-21 to the move to v2.0.0: main after #51 and #54 to #57",
+    "cd11bea": "#60's merge commit (2026-12-01): proposed as the pin by a pull request, never the pin",
 }
 
 STATEMENT = re.compile(

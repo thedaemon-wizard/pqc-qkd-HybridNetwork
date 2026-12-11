@@ -14,10 +14,10 @@
 #   wg1  data tunnel keyed by Rosenpass (Classic McEliece 460896 + Kyber512),
 #        carried inside wg0, with the Rosenpass exchange itself inside wg0
 # (nodes/alice/entrypoint.sh). arnika is built by nodes/alice/Dockerfile from
-# submodules/arnika, pinned to cd11bea: arnika's main after upstream PR
-# arnika-project/arnika#60, which fixes each node's role by its configuration,
-# was merged on 2026-12-01 (.gitmodules says what it contains and how to
-# re-pin). PQC-HPKE is HPKE Base mode
+# submodules/arnika, pinned to 6210bd8: arnika's release tag v2.0.0
+# (2026-12-07), which carries upstream PR arnika-project/arnika#60, merged on
+# 2026-12-01, which fixes each node's role by its configuration (.gitmodules
+# says what it contains and how to re-pin). PQC-HPKE is HPKE Base mode
 # (RFC 9180) with the hybrid KEM MLKEM1024-P384 (draft-ietf-hpke-pq, not yet an
 # RFC), HKDF-SHA384 and an export-only AEAD.
 # BB84-KME is a Python service implementing QuTiP + ETSI GS QKD 014 REST.

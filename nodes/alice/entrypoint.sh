@@ -107,7 +107,7 @@ ARNIKA_PSK_PLACEHOLDER='replace-me-run-openssl-rand-base64-32'
 # the PRIMARY and starts every exchange; the node given LISTEN_ADDRESS is the
 # BACKUP, which listens and only answers. arnika refuses both or neither, and
 # so does this script. ARNIKA_ID is no longer read; arnika logs a warning if it
-# is set (main.go:227-229). The role also picks the direction label of the
+# is set (main.go:228-230). The role also picks the direction label of the
 # packet HMAC (auth/auth.go, DirectionFor), as the ID's parity did before.
 # Which node of each pair is which is set in the compose files and held by
 # tests/test_arnika_peers_have_fixed_roles.py.
@@ -169,8 +169,8 @@ MODE="${ARNIKA_MODE:-QkdAndPqcRequired}"
 # The wait does not decide where the intervals fall. arnika numbers each
 # interval by the Unix time divided by the interval
 # (submodules/arnika/main.go:158-164), at the top of the PRIMARY's loop
-# (main.go:333-337) and of the BACKUP's watchdog (main.go:409-413), and sleeps
-# to that interval's end (main.go:338 and main.go:414), so its boundaries are
+# (main.go:334-338) and of the BACKUP's watchdog (main.go:410-414), and sleeps
+# to that interval's end (main.go:339 and main.go:415), so its boundaries are
 # these same wall-clock multiples whenever it starts; it has done so since
 # 0bb8401. The two ends then agree on the interval number while their clocks
 # agree, and a node restarted on its own picks up its peer's numbering. Since
@@ -182,10 +182,10 @@ MODE="${ARNIKA_MODE:-QkdAndPqcRequired}"
 # Why it was added, at f4cf9ba: arnika then counted intervals per process,
 # from its own start, with a ticker made when it started and a counter from 0
 # that picked the role of each interval. A PRIMARY fetches a key from the KMS
-# at its own boundary, waits for the next whole second (main.go:359) and builds
+# at its own boundary, waits for the next whole second (main.go:360) and builds
 # its PSK before it sends the key_id; a BACKUP fails closed -- a random PSK --
 # at the end of any interval of its own in which no key_id arrived
-# (main.go:414-418). With per-process counting the offset between the two
+# (main.go:415-419). With per-process counting the offset between the two
 # ends' boundaries was set by their start offset, and each ticker re-based
 # after its own processing, so the offset also drifted. Seen locally on
 # 2026-09-26 without this wait, in three WireGuard runs of about 4.5 to 7

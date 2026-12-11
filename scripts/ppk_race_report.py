@@ -23,10 +23,11 @@ Each failure belongs to the PPK generation alice held when it happened: the
 last generation alice had loaded before it, in alice's own log order. The cell
 is alice's arnika role in that generation's interval, PRIMARY (alice fetched
 the QKD key and sent the key_id) or BACKUP (alice received the key_id). Up to
-0bb8401 arnika elected the role per interval. At cd11bea, the pin, the role is
-fixed by configuration (config/config.go, IsPrimary), and alice-ipsec, which
-docker-compose.strongswan.yml gives SERVER_ADDRESS, is the PRIMARY in every
-interval, so a run at the pin fills the alice PRIMARY cell only.
+0bb8401 arnika elected the role per interval. Since #60 (in the pin, 6210bd8,
+v2.0.0) the role is fixed by configuration (config/config.go, IsPrimary), and
+alice-ipsec, which docker-compose.strongswan.yml gives SERVER_ADDRESS, is the
+PRIMARY in every interval, so a run at the pin fills the alice PRIMARY cell
+only.
 
 Classes. Each failure takes exactly one, the first that matches, tried in
 the order C1, C2, C5, C3, C4, and U when none matches (CLASS_ORDER below).
@@ -55,9 +56,9 @@ the order the code applies.
                    nothing invalidated it, so the two ends hold different bytes
                    under one key_id. Flagged as a read-gap candidate when a PQC
                    round was agreed on either node between the PRIMARY's
-                   `sending the key_id` and the BACKUP's load (slog only). At
-                   cd11bea the PRIMARY derives from the round the BACKUP names
-                   in its ACK (main.go:400-404), so such a round no longer
+                   `sending the key_id` and the BACKUP's load (slog only).
+                   Since #60 the PRIMARY derives from the round the BACKUP names
+                   in its ACK (main.go:401-405), so such a round no longer
                    splits the two keys, and the flag then marks a coincidence
                    rather than a cause.
   C5 lag           bob never loaded a generation carrying alice's key_id.
@@ -85,8 +86,9 @@ of rules to both arms:
                      `msg="sending the key_id to the peer" arnika_id=11
                      role=primary key_id=<id> peer=<peer>`
 
-At cd11bea the slog records carry no arnika_id, and every record after the
-configuration is parsed carries role=, the node's fixed role, which the
+From #60 on (at the pin, 6210bd8, v2.0.0, as at #60's merge, cd11bea) the slog
+records carry no arnika_id, and every record after the configuration is parsed
+carries role=, the node's fixed role, which the
 default logger attaches (logging.go:43-44, setLogIdentity): the same line
 reads `msg="sending the key_id to the peer" role=primary key_id=<id>
 peer=<peer>`. role= is read wherever a record carries it, so both forms parse
@@ -100,10 +102,10 @@ its ticker re-based after its own processing (`ticker.Reset` at the top of the
 loop, main.go:327-333 at f4cf9ba), so the two ends' boundaries could drift
 against each other by milliseconds per interval whatever their start timing
 was. From 0bb8401 on each process numbers its interval by the Unix time
-divided by the interval and sleeps to that interval's end; at cd11bea, the
+divided by the interval and sleeps to that interval's end; at 6210bd8, the
 pin, that is `intervalAt` (main.go:158-164), called at the top of the
-PRIMARY's loop (main.go:333-337) and of the BACKUP's watchdog
-(main.go:409-413). So each end's boundaries follow its own clock: the offset is then the two clocks'
+PRIMARY's loop (main.go:334-338) and of the BACKUP's watchdog
+(main.go:410-414). So each end's boundaries follow its own clock: the offset is then the two clocks'
 offset plus each end's scheduling and logging delay, and does not accumulate.
 That is read from the code; the offsets the report prints are what to check it
 against. The report pairs the two ends' boundaries per wall-clock tick and
@@ -126,7 +128,7 @@ prints:
     an interval apart, left the counters apart, and the role elections, which
     hash the counter, then stopped being complementary. From 0bb8401 on the
     counter comes from the clock, so a mismatch needs two clocks more than
-    half an interval apart. At cd11bea no role depends on the counter: the
+    half an interval apart. Since #60 no role depends on the counter: the
     two ends hold the same role only if both were configured with it;
   * how many key_ids reached their receiver before the receiver's own boundary
     of the sender's tick (slog receivers only, see below).
@@ -144,7 +146,7 @@ for a key_id from the peer` and a PRIMARY's `requesting a new QKD key`. The
 PRIMARY's interval number comes from the `serving this interval` line that
 follows the KMS fetch; a PRIMARY interval whose KMS request failed logs no
 number and is left out. From 0bb8401 a failed request is retried inside its
-interval (main.go:345-356), so the boundary is the interval's first request and
+interval (main.go:346-357), so the boundary is the interval's first request and
 the fetch time spans the retries; the interval numbers themselves tell the
 two numberings apart (CLOCK_INTERVAL_RANGE_S). The pin-era lines are `BACKUP for interval N, waiting
 for key_id from peer`, `request QKD key from` and `PRIMARY for interval N`.
@@ -164,16 +166,16 @@ arrivals are not counted for a pin-era receiver.
 Why the offset matters is an inference from the code, not a measurement. Per
 tick, let d be the BACKUP's boundary minus the PRIMARY's boundary: +offset
 when alice is PRIMARY, -offset when bob is. The PRIMARY sends its key_id at
-the next whole second after its KMS fetch (main.go:359), and the send also
+the next whole second after its KMS fetch (main.go:360), and the send also
 waits for the PSK build. For d below about a second, the chance that the
 PRIMARY's key_id arrives before the BACKUP's boundary ("early") is then
 roughly min(1, max(0, d - t_KMS) / 1 s), with t_KMS the PRIMARY's KMS fetch
 time, if over a long run the fraction of a second at which the fetch ends is
 spread evenly. An early key_id is counted in the BACKUP's previous interval
-(main.go:414-418). The BACKUP fails closed at the end of the current interval
+(main.go:415-419). The BACKUP fails closed at the end of the current interval
 only if the next interval's key_id is not early too. While the roles were
 elected per interval (up to 0bb8401), that in practice meant at its
-BACKUP-to-PRIMARY transitions. At cd11bea the roles are fixed and the BACKUP
+BACKUP-to-PRIMARY transitions. Since #60 the roles are fixed and the BACKUP
 has no such transition, so with early key_ids it fails closed only where the
 next interval's key_id is missing or reaches it after its boundary. In the
 one unaligned local run of 2026-09-26, at f4cf9ba (13 paired ticks, about 6
@@ -301,7 +303,7 @@ INVALIDATION_TRIGGERS = (TRIGGER_NO_KEY_ID, "the peer did not confirm the key_id
 TRIGGER_OTHER = "other"
 _TRIGGER = re.compile(r'msg="(' + "|".join(map(re.escape, INVALIDATION_TRIGGERS)) + r')"')
 # The BACKUP interval a `no key_id from the peer` line names: main.go logs the
-# counter of the interval that just ended (main.go:414-418; at f4cf9ba
+# counter of the interval that just ended (main.go:415-419; at f4cf9ba
 # main.go:409-418 logged `intervalCounter-1` once the ticker had fired).
 _SLOG_INTERVAL = re.compile(r"\binterval=(\d+)")
 # The only lines main.go logs between a trigger and the invalidation it causes.
@@ -314,8 +316,8 @@ _SLOG_INTERVAL = re.compile(r"\binterval=(\d+)")
 # (charon's), and ends at any other arnika line: at f4cf9ba and 0bb8401 `the
 # peer did not confirm the key_id` is also logged when buildPSK had already
 # failed and invalidated before the send, and then no invalidation follows
-# it. At cd11bea a PRIMARY whose build fails before the send does not send
-# (main.go:374-380).
+# it. Since #60 a PRIMARY whose build fails before the send does not send
+# (main.go:375-381).
 TRIGGER_TO_INVALIDATION = ("no QKD key received", "no QKD key, falling back to the PQC key",
                            "no key material available for a PSK")
 _TRIGGER_TO_INVALIDATION = re.compile(
@@ -351,7 +353,7 @@ CLOCK_INTERVAL_RANGE_S = (1.0, 3600.0)
 # Docker stamps a line when the daemon reads it, after arnika wrote it, so a
 # request is stamped at or after its interval's start. A retry is made only
 # while more than KMS_RETRY_INTERVAL of the interval was left when the request
-# before it failed, and KMS_RETRY_INTERVAL after that failure (main.go:345-356),
+# before it failed, and KMS_RETRY_INTERVAL after that failure (main.go:346-357),
 # so it falls inside its interval, but not always a second before its end: a
 # retry stamped in its interval's last second is grouped with the next
 # interval. That is read from the code and has not been seen in a log.

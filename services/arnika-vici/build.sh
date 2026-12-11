@@ -35,8 +35,10 @@ case $OUTPUT in
 esac
 
 # Upstream's own build vars (see submodules/arnika/Makefile). arnika hardens key
-# material with runtime/secret, which is gated behind this GOEXPERIMENT and
-# requires Go >= 1.26.
+# material with runtime/secret, which is gated behind this GOEXPERIMENT (still
+# so in Go 1.27), and the pin's go.mod asks for Go >= 1.27.4. The Makefile also
+# passes GOFIPS140, off unless its FIPS build is asked for, which is Go's own
+# default, so it is not set here.
 export CGO_ENABLED=0
 export GOEXPERIMENT=runtimesecret
 
@@ -88,7 +90,7 @@ cp "$ADAPTER_SRC/$ADAPTER_WIRE" ./
 #   pin f4cf9ba   the same line, in wire_wireguard_netlink.go (PR #51 renamed
 #                 wireguardnetlink.go and the other writers to wire_*.go)
 #   pin 0bb8401   the same line, in the same file (main after #51 merged)
-#   pin cd11bea   the same line, in the same file (main after #60 merged)
+#   pin 6210bd8   the same line, in the same file (the tag v2.0.0, after #60)
 #
 # Upstream added `&& !wireguard_netlink_netns` when it landed the netns writer
 # (PR #48). That fixes netns and leaves the shape intact: each new writer has to
@@ -156,7 +158,7 @@ if [ "${ARNIKA_VICI_VET_AND_TEST:-0}" = "1" ]; then
     # Every upstream writer tag, paired with ours, must fail -- and fail on the
     # duplicate definition, not on some unrelated compile error that would
     # make this check pass for the wrong reason. The list is upstream's
-    # WRITERS array at the pin, cd11bea (the same three as at f4cf9ba); a
+    # WRITERS array at the pin, 6210bd8 (the same three as at f4cf9ba); a
     # writer upstream adds later is caught by
     # tests/test_the_build_tag_narrowing_is_exhaustive.py, which derives the
     # set from the tree instead of from this list.

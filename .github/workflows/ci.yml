@@ -2566,8 +2566,10 @@ jobs:
           submodules: recursive
       - uses: actions/setup-go@v7
         with:
-          # arnika hardens key material with runtime/secret, which needs 1.26.
-          go-version: "1.26"
+          # The pin's go.mod (arnika v2.0.0) asks for Go 1.27.4, and "1.27" is
+          # the latest 1.27.x; arnika hardens key material with runtime/secret,
+          # which build.sh turns on with GOEXPERIMENT=runtimesecret.
+          go-version: "1.27"
           # The module cache is keyed on a go.sum, and by default setup-go looks
           # for one at the repository root. There is none -- the only Go module
           # built here is the pinned arnika tree -- so the cache restore failed
@@ -2601,7 +2603,7 @@ jobs:
       # build.sh and vetted an unpatched tree.
       #
       # The layout is upstream PR #51's, merged on 2026-11-20, and is unchanged
-      # at the pin, cd11bea: one package per adapter, so the adapter
+      # at the pin, 6210bd8 (v2.0.0): one package per adapter, so the adapter
       # itself is services/arnika-vici/repositories/swanvici/ and implements the
       # one-method port SetPSK([]byte). build.sh stops with FATAL if upstream
       # already ships either overlaid file, rather than silently replacing it.
@@ -3106,7 +3108,7 @@ jobs:
             rot=$(docker logs "$node" 2>&1 | grep -c 'PPK rotated' || true)
             # Every PPK write logs `PPK rotated`, including the random PPK arnika
             # writes when it fails closed: `configuring a random PSK to
-            # invalidate` from f4cf9ba on, and at the pin, cd11bea (after `no
+            # invalidate` from f4cf9ba on, and at the pin, 6210bd8 (after `no
             # key_id from the peer`, `the peer did not confirm the key_id` and
             # the other failure paths), `configure random PSK to invalidate` at
             # 3a8cc13, the pin before them. The gates below count writes, as
@@ -3195,7 +3197,7 @@ jobs:
             # not just charon's reaction to it. Every branch that could end an
             # interval without a PSK at f4cf9ba is listed, and the one 0bb8401
             # added: `the KMS answered too late in the interval, skipping it`
-            # (from #57; main.go:364-372 at the pin), before its `no QKD key
+            # (from #57; main.go:365-373 at the pin), before its `no QKD key
             # received` and invalidation lines.
             # Note the invalidation line in particular: on failure arnika
             # deliberately installs a random PPK the peer cannot match, which
@@ -3203,8 +3205,8 @@ jobs:
             # absence separates "arnika gave up loudly" from "arnika never ran
             # the interval".
             #
-            # The pin is cd11bea (arnika's main after upstream PR #60 merged
-            # on 2026-12-01), which, like f4cf9ba and 0bb8401 before it, logs
+            # The pin is 6210bd8 (arnika's release tag v2.0.0, which carries
+            # upstream PR #60), which, like f4cf9ba and 0bb8401 before it, logs
             # through log/slog as key=value records, so the bracketed tags of
             # 3a8cc13 quoted above never appear any more. The alternation lists
             # both vocabularies:
@@ -3216,7 +3218,7 @@ jobs:
             #   logs still read)
             #     [SND] [RCV] [REQ] [OK] [STOP], no ACK after, failed to send
             #     key_id, waiting for key_id, psk mismatch or message corrupted
-            #   arnika at f4cf9ba, 0bb8401 and cd11bea, each string read from
+            #   arnika at f4cf9ba, 0bb8401 and 6210bd8, each string read from
             #   its source
             #     main.go             requesting a new QKD key, serving this
             #                         interval, sending the key_id to the peer,
@@ -3236,12 +3238,17 @@ jobs:
             #     transport/server.go received a key_id from the peer, packet
             #                         rejected, QKD queue full, PQC frame not
             #                         accepted
+            #     repositories/kms/kms.go
+            #                         KMS request failed (each retry before
+            #                         a failed to retrieve)
             #     repositories/pqchpke/pqchpke.go
             #                         round agreed (a fresh PQC key, or a newer
             #                         round already published), round failed,
             #                         round abandoned, round is behind,
             #                         startup round did not complete
             #   `no QKD key received` is in both vocabularies.
+            #   tests/test_ppk_race_report.py holds this alternation to the
+            #   three lists above, and the third to the pinned arnika's source.
             #
             # The cap is a named count, not a guess: about 12 lines match per
             # rotation interval per node (the role line, the key_id lines, the
@@ -3254,7 +3261,7 @@ jobs:
             max_lines=400
             echo "--- $node: $authfail auth failure(s) in $rot PPK writes, in context ---"
             docker logs -t "$node" 2>&1 \
-              | grep -nE 'AUTH_FAILED|no PPK found|MAC mismatched|tried [0-9]+ shared key|loaded PPK shared key|unloaded shared key|unloaded the bootstrap|unloaded orphaned|PPK rotated|IKE_SA .* established|reauthenticating IKE_SA|\[SND\]|\[RCV\]|\[REQ\]|\[OK\]|\[STOP\]|no ACK after|failed to send key_id|waiting for key_id|psk mismatch or message corrupted|no QKD key received|requesting a new QKD key|serving this interval|sending the key_id to the peer|received a key_id from the peer|requesting the QKD key for the peer.s key_id|the peer did not confirm the key_id|waiting for a key_id|no key_id from the peer|the KMS returned an empty key_id|KMS answered too late|configuring a random PSK to invalidate|failed to retrieve|failed to derive|failed to configure|no key material|falling back to the|PQC-only PSK|HKDF derivation completed|PSK configured on WireGuard interface|packet rejected|QKD queue full|PQC frame not accepted|round agreed|round failed|round abandoned|round is behind|startup round did not complete' \
+              | grep -nE 'AUTH_FAILED|no PPK found|MAC mismatched|tried [0-9]+ shared key|loaded PPK shared key|unloaded shared key|unloaded the bootstrap|unloaded orphaned|PPK rotated|IKE_SA .* established|reauthenticating IKE_SA|\[SND\]|\[RCV\]|\[REQ\]|\[OK\]|\[STOP\]|no ACK after|failed to send key_id|waiting for key_id|psk mismatch or message corrupted|no QKD key received|requesting a new QKD key|serving this interval|sending the key_id to the peer|received a key_id from the peer|requesting the QKD key for the peer.s key_id|the peer did not confirm the key_id|waiting for a key_id|no key_id from the peer|the KMS returned an empty key_id|KMS answered too late|configuring a random PSK to invalidate|failed to retrieve|KMS request failed|failed to derive|failed to configure|no key material|falling back to the|PQC-only PSK|HKDF derivation completed|PSK configured on WireGuard interface|packet rejected|QKD queue full|PQC frame not accepted|round agreed|round failed|round abandoned|round is behind|startup round did not complete' \
               | head -n "$max_lines"
 
             if [ $((authfail * 5)) -gt "$rot" ]; then
@@ -3299,9 +3306,10 @@ jobs:
       # exactly one of the two halves must differ, and nothing in the system
       # ever compares them across the pair. This step does.
       #
-      # The PQC half is no longer a file. At the pin (cd11bea, arnika's main
-      # after upstream PR #60 merged on 2026-12-01; since PR #51, merged on
-      # 2026-11-20) arnika agrees it with the peer itself over PQC-HPKE, one
+      # The PQC half is no longer a file. At the pin (6210bd8, arnika's
+      # release tag v2.0.0, which carries upstream PR #60, merged on
+      # 2026-12-01; since PR #51, merged on 2026-11-20) arnika agrees it
+      # with the peer itself over PQC-HPKE, one
       # key per numbered round, which the PRIMARY initiates, and holds it
       # only in memory, so the sha256 of /var/lib/rosenpass/pqc.psk this step
       # used to print has nothing left to hash. What both peers do log is
@@ -3350,7 +3358,7 @@ jobs:
           #   msg="sending the key_id to the peer" arnika_id=11 role=primary key_id=<uuid> peer=...
           #   msg="received a key_id from the peer" arnika_id=12 role=backup key_id=<uuid> peer=...
           #   msg="requesting the QKD key for the peer's key_id" arnika_id=12 role=backup key_id=<uuid> kms=...
-          # At the pin, cd11bea, every record carries the node's fixed role,
+          # At the pin, 6210bd8, every record carries the node's fixed role,
           # which the default logger attaches (logging.go, setLogIdentity), and
           # none carries arnika_id, so the same lines read
           # `msg="..." role=primary key_id=<uuid> ...`; the first pattern below

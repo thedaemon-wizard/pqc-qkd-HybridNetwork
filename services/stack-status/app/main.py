@@ -270,8 +270,8 @@ class StackStatus:
         """A container's stdout and stderr over `window`, redacted.
 
         `window` is docker-py's `tail` (lines) or `since` (a Unix time). Both
-        streams, explicitly: the pinned arnika (cd11bea, as 0bb8401 and f4cf9ba
-        before it) writes every record to stderr through its slog handler
+        streams, explicitly: the pinned arnika (6210bd8, v2.0.0, as 0bb8401 and
+        f4cf9ba before it) writes every record to stderr through its slog handler
         (logging.go:30 and :43 there), so a stdout-only read would show no
         arnika line at all.
         """

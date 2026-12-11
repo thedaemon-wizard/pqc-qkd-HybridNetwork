@@ -98,12 +98,12 @@ validate_arnika_input
 # drops the depends_on on the WireGuard nodes, which changes when compose
 # starts these nodes, so the offset is measured in each arm. Whatever the
 # pinned arnika's fail-closed path for an interval without a key_id
-# (submodules/arnika/main.go:414-418) does under that start offset is a
+# (submodules/arnika/main.go:415-419) does under that start offset is a
 # finding to measure, not something to hide with a start change made in one
 # arm only. At f4cf9ba the start offset set where each end's intervals fell
 # and then drifted. From 0bb8401 on arnika numbers its intervals by the wall
-# clock (main.go:158-164, at the top of the PRIMARY's loop, main.go:333-337,
-# and of the BACKUP's watchdog, main.go:409-413), so the start offset no
+# clock (main.go:158-164, at the top of the PRIMARY's loop, main.go:334-338,
+# and of the BACKUP's watchdog, main.go:410-414), so the start offset no
 # longer moves the boundaries and the two ends' offset is their clocks' offset
 # plus scheduling delay; that is read from the code, and the race report's
 # offsets are what to check it against.

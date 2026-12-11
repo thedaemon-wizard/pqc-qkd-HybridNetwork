@@ -102,9 +102,9 @@ nodes, which the trusted nodes forward without holding its key. Since
 2026-09-26 the two-node WireGuard lane here has the same shape -- a `wg1` data
 tunnel keyed by Rosenpass, carried inside the `wg0` hop tunnel -- with one
 difference: arnika's hop key is not QKD-only, because the pinned arnika
-(`cd11bea`, its `main` after PR #60 merged on 2026-12-01; PQC-HPKE came with
-PR #51, merged on 2026-11-20) also HKDF-mixes in a PQC-HPKE key it agrees with
-its peer. In the multi-hop compose the relay holds
+(`6210bd8`, its release tag v2.0.0, which carries PR #60, merged on
+2026-12-01; PQC-HPKE came with PR #51, merged on 2026-11-20) also HKDF-mixes
+in a PQC-HPKE key it agrees with its peer. In the multi-hop compose the relay holds
 both legs' hop keys, as a trusted node does, and it also terminates each leg's
 `wg1`, so it holds each leg's Rosenpass key too: unlike the paper's, this
 end-to-end layer ends at the trusted node. Before release 0.2.0 the post-quantum
@@ -469,7 +469,7 @@ Licences for everything vendored under `submodules/` are recorded in
 
 | Project | Role | Licence |
 |---|---|---|
-| [arnika](https://github.com/arnika-project/arnika) | QKD/PQC key management, including the PQC-HPKE key agreement of its PR #51, merged on 2026-11-20, and the fixed PRIMARY and BACKUP roles of its PR #60, merged on 2026-12-01 (the pin, `cd11bea`, is `main` after it); the key-writer port this project extends | Apache-2.0 |
+| [arnika](https://github.com/arnika-project/arnika) | QKD/PQC key management, including the PQC-HPKE key agreement of its PR #51, merged on 2026-11-20, and the fixed PRIMARY and BACKUP roles of its PR #60, merged on 2026-12-01 (the pin, `6210bd8`, is its release tag v2.0.0, which carries both); the key-writer port this project extends | Apache-2.0 |
 | [strongSwan](https://github.com/strongswan/strongswan) | IKEv2 daemon (pinned 6.2.0) | GPL-2.0 + OpenSSL exception |
 | [govici](https://github.com/strongswan/govici) | Official VICI client (pinned v0.8.2) | MIT |
 | [Rosenpass](https://github.com/rosenpass/rosenpass) | Post-quantum key exchange for WireGuard; keys the `wg1` data tunnel here | MIT / Apache-2.0 |
@@ -486,9 +486,9 @@ on 2023-01-01, and the end date on its deliverable covers moved in stages --
 so the project has ended. The initial prototype and earlier versions were
 developed at CANCOM Converged Services GmbH; since **Q2 2026** the people behind
 arnika have maintained it at **XBC Digital GmbH**, and the pin is that later
-work rather than the QCI-CAT v1.x line: `cd11bea`, arnika's `main` after PR #60
-merged on 2026-12-01. The Credits section of
-`submodules/arnika/README.md` records both.
+work rather than the QCI-CAT v1.x line: `6210bd8`, arnika's release tag
+v2.0.0 (2026-12-07), which carries PR #60, merged on 2026-12-01. The Credits
+section of `submodules/arnika/README.md` records both.
 
 ### Run in CI only, from a pinned image
 
@@ -546,8 +546,8 @@ repository, each with that scope:
    BACKUP. What survives is the exchange itself: PRIMARY sends the `key_id`
    and BACKUP resolves it, and that handover is where this project's
    intermittent PPK mismatch was investigated ([`vici-ppk.md`](vici-ppk.md),
-   "Known limitation"). At the pin (`cd11bea`, as at `f4cf9ba` and `0bb8401`
-   before it) the BACKUP installs its key before it acknowledges the
+   "Known limitation"). At the pin (`6210bd8`, v2.0.0, as at `f4cf9ba` and
+   `0bb8401` before it) the BACKUP installs its key before it acknowledges the
    `key_id`, and the PRIMARY installs only after the acknowledgement; from
    `0bb8401` on the interval number comes from the system clock rather than
    from a count each process keeps from its own start. D6.1's statement is

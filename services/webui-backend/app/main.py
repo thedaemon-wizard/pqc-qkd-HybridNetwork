@@ -825,7 +825,7 @@ def logs(name: str, tail: int = Query(200, ge=1, le=LOGS_MAX_TAIL)) -> dict[str,
     """Container stdout and stderr, redacted and bounded (see _redact_log).
 
     Both streams: stack-status asks Docker for stdout and stderr explicitly,
-    because at the current pin (cd11bea, as at 0bb8401 and f4cf9ba before it)
+    because at the current pin (6210bd8, v2.0.0, as at 0bb8401 and f4cf9ba before it)
     arnika writes every record to stderr through its slog handler, so a stdout-only
     read would show no arnika line.
 
@@ -1879,10 +1879,12 @@ def vpn_protocols():
 # `log.Printf` line was the whole line:
 #   2026/09/25 06:48:38 [INFO] [VICI] PPK rotated (id=qkd-alice-3 ppk_id=... bytes=32)
 # From f4cf9ba on arnika installs an slog TextHandler as the default logger
-# (logging.go:30 and :43 at the pin, cd11bea; :28 and :41 at 0bb8401, :42 and
+# (logging.go:30 and :43 at the pin, 6210bd8; :28 and :41 at 0bb8401, :42 and
 # :63 at f4cf9ba), which routes the standard `log` package through it, so the
 # same text arrives as the quoted `msg` of a key=value line, which ends with
-# role=primary or role=backup at cd11bea and with the node's arnika_id before:
+# role=primary or role=backup from #60 on, the pin's included, and with the
+# node's arnika_id before (on an IPsec node a charon thread prefix can stand
+# before the record, which this unanchored pattern does not mind):
 #   time=... level=INFO msg="[INFO] [VICI] PPK rotated (id=qkd-alice-3 ppk_id=... bytes=32)" arnika_id=11
 # The text inside the quotes is unchanged (no quote or backslash in it to
 # escape), so this pattern counts both forms. tests/test_wg_data_tunnel_is_reported.py
