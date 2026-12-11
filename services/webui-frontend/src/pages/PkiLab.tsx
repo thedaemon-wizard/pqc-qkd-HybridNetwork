@@ -442,7 +442,8 @@ export default function PkiLab() {
         the page&apos;s and makes its own with the same keys, which the page checks, in CI: row 4.4f.22. Its checks of a detached
         signature, of several SignerInfos each on its own, of ML-DSA alone (RFC 9882), SLH-DSA (RFC 9814) and ECDSA (RFC
         5753), of RFC 5752&apos;s multiple-signatures attribute and of RFC 3161 time-stamp tokens, each with a control that
-        does not pass: row 4.4f.24.
+        does not pass: row 4.4f.24; Bouncy Castle 1.87 checks the page&apos;s of each kind and makes its own, which the page checks, in
+        CI: row 4.4f.25.
       </p>
     </div>
   );

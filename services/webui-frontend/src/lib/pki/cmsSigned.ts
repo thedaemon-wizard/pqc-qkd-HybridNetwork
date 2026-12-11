@@ -30,7 +30,7 @@
  * whose messageImprint is the hash of this SignerInfo's signature value (Appendix A), signed by a TSA whose certificate
  * the token names and which carries id-kp-timeStamping alone in a critical extKeyUsage (section 2.3).
  *
- * Checklist rows 4.4f.21 to 4.4f.24.
+ * Checklist rows 4.4f.21 to 4.4f.25.
  */
 import { brainpoolP256r1, brainpoolP384r1 } from "@noble/curves/misc.js";
 import { p256, p384, p521 } from "@noble/curves/nist.js";
