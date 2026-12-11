@@ -1,5 +1,5 @@
 /**
- * lego 5.9.0 (go-acme/lego), an ACME client, built from submodules/lego with Go 1.27 for its ML-DSA keys, gets
+ * lego 5.10.0 (go-acme/lego), an ACME client, built from submodules/lego with Go 1.27 for its ML-DSA keys, gets
  * certificates from /ca's ACME server model (the CI job enterprise-pki, checklist row 4.4h.40). The model sits behind
  * a Node HTTPS server on 127.0.0.1, and its http-01 validation fetches the key authorization from lego's own challenge
  * server, as a CA's would (RFC 8555 section 8.3): nothing here is made valid in advance.
@@ -151,7 +151,7 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
   }
 }
 
-describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.9.0 gets certificates from /ca's ACME server model", () => {
+describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.10.0 gets certificates from /ca's ACME server model", () => {
   it.each(RUNS.map((r) => [r.alg, r.certificate, r] as const))("with an %s account key: an %s certificate for lab.example, http-01 fetched from lego; then a key rollover and a revocation", async (_alg, _cert, run) => {
     const got = await obtainWithLego(run);
     expect(got.register.code, got.register.out).toBe(0);
