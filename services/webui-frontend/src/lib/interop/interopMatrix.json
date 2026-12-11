@@ -161,6 +161,10 @@
    {
     "summary": "Bouncy Castle's CMSSignedData.getEncoded() writes BER with indefinite lengths, which the CMS allows outside the signed attributes and /pki, reading DER only, refuses; the comparison uses Bouncy Castle's DER encoding, and a test pins the refusal.",
     "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's SignerInformation.verify refuses a SignerInfo whose signing-time attribute falls outside its signer's certificate's validity (\"verifier not valid at signingTime\"); /pki's CMS checks do not look at validity periods, which its certificate checks do. Tried on 2026-12-11, not in CI: a SignerInfo signed with a time after its certificate's notAfter, which the page verified and Bouncy Castle refused.",
+    "upstream": null
    }
   ],
   "notes": []
@@ -193,6 +197,14 @@
   "known_differences": [
    {
     "summary": "Bouncy Castle has no class for RFC 5752's multiple-signatures attribute and makes none: the checker reads the attribute with Bouncy Castle's ASN.1 classes and recomputes each hash as section 4.4.1 builds it, so only /pki's side makes the attribute.",
+    "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's SignerInformation.verify refuses a SignerInfo whose signing-time attribute falls outside its signer's certificate's validity (\"verifier not valid at signingTime\"); /pki's CMS checks do not look at validity periods, which its certificate checks do. Tried on 2026-12-11, not in CI: a SignerInfo signed with a time after its certificate's notAfter, which the page verified and Bouncy Castle refused.",
+    "upstream": null
+   },
+   {
+    "summary": "Bouncy Castle's TimeStampToken.validate refuses a token whose genTime falls outside its TSA's certificate's validity (\"certificate not valid when time stamp created.\"); /pki's token checks do not look at it. Tried on 2026-12-11, not in CI: a token dated after its TSA certificate's notAfter, which the page verified and Bouncy Castle refused.",
     "upstream": null
    }
   ],
