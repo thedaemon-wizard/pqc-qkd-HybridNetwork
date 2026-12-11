@@ -42,6 +42,7 @@ export const PAGES: Record<string, PageInfo> = {
   "/pgp": { title: "OpenPGP Lab", kind: "simulation" },
   "/dnssec": { title: "DNSSEC Lab", kind: "model" },
   "/interop": { title: "Interop Matrix", kind: "record" },
+  "/cv-qkd": { title: "CV-QKD Lab", kind: "model" },
 };
 
 /** What each kind means, as the guide says it. */
@@ -73,6 +74,8 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
     { to: "/bb84", what: "a Monte-Carlo run of BB84 pulses, sifting and QBER, with the stack's parameters when it answers" },
     { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92 or MDI-QKD, and their asymptotic key-rate curves" },
     { to: "/physics", what: "the decoy-state BB84 key rate (asymptotic) as the link's parameters change" },
+    { to: "/cv-qkd", what: "the GG02 key rate (asymptotic) when classical channels share the fibre, with the Raman noise they "
+      + "scatter counted as the eavesdropper's" },
   ] },
   { id: "step-2", title: "Step 2 · QKD Key IDs (ETSI 014)", links: [
     { to: "/protocol-lab", what: "keys relayed hop by hop through trusted nodes over five published QKD networks, through ETSI 014 and 004" },

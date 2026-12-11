@@ -517,11 +517,11 @@ or comes back as new work.
 
 | Item | Status | Reason |
 |---|---|---|
-| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Deferred | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What is missing is the page: a teaching view would need its own key-rate model derived and tested first. |
+| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre: see the record below. |
 | Protocol Zoo (B92, E91, SARG04) | Withdrawn | Only decoy-state BB84 is modelled end to end. Each further protocol needs its own derivation in [`keyrate.md`](keyrate.md) and a golden vector, which is the bar BB84 had to meet. BBM92 and MDI-QKD met that bar as rate curves on 2026-11-05: see the record below. |
 | MDI-QKD backend and its detector-side-channel immunity test | Withdrawn | Needs a two-sender channel model and a separate finite-key analysis, and nothing in the stack would consume its keys. Still true: the curve on `/qkd-protocols` is not a backend and has no finite-key analysis. |
 | Hardware-in-the-loop compose profile, dry-run test and a fake HIL device | Deferred | No hardware has been tested against this PoC, and a fake device would test the fake. Blocked on the ETSI 014 TLS gap listed under "Implementation gaps still open" below; `/hil` documents the manual path. |
-| QOSST (CV-QKD software stack) as a backend | Withdrawn | Not vendored; `cvqkd` already covers GG02 in simulation, and the CV-QKD Lab above is deferred. |
+| QOSST (CV-QKD software stack) as a backend | Withdrawn | Not vendored; `cvqkd` already covers GG02 in simulation, and `/cv-qkd` (2026-12-11) is a model in the browser, not a backend. |
 | Cross-validating the Rust ETSI 014 KME | Deferred | `submodules/qkd_kme_server` is vendored and in no compose profile ([`phases.md`](phases.md), Phase 14). Running `tests/test_etsi014_contract.py` against it needs a build stage and a service definition first. |
 | Paper-baseline overlay on `/benchmarks` | Withdrawn | `/benchmarks` shows live state only, and no local measurement exists to overlay ([`benchmarks.md`](benchmarks.md)). The paper's figures are on `/paper-flow` and `/verify`. |
 | Prometheus and Grafana containers | Deferred | The KMEs already expose `/metrics`; a scraper and dashboards would duplicate the WebUI's polling on a single-host demo. |
@@ -554,7 +554,8 @@ labelled a model before anything runs:
 **What it is not.** No KME backend, no key, no finite-key bound, no attack model and
 no detector-side-channel test: the withdrawn immunity test stays withdrawn, because
 a page with no attack model cannot show what MDI-QKD removes. B92, SARG04, E91's
-rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred.
+rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred (it was
+reopened on 2026-12-11; see the next record).
 
 **Wording it keeps.** MDI-QKD targets attacks on the measurement unit, and its sources
 must still be trusted and characterised; it is not called immune. Its rate does not
@@ -572,6 +573,47 @@ model of the senders, so the immunity test stays withdrawn. A note beside it say
 where monitoring belongs: at the relay the protocol's own estimates do the work, the
 senders need guarding against light sent in, and neither denial of service nor the
 classical channel's authentication is a monitor's to fix, each line with its sources.
+
+## Decision record: CV-QKD beside classical channels (2026-12-11)
+
+**Why this reopens a line above.** The CV-QKD Lab was deferred on 2026-09-25 because a
+teaching view needs its own key-rate model, derived and tested first. On 2026-12-11 the
+project's owner asked for it again, with what classical channels in the same fibre do to
+the key, on the condition that it first be checked against the published results and
+against whether anyone needs it. Both held. Carriers and national programmes are trying
+CV-QKD on fibre that carries traffic (in Madrid, in Denmark's power grid, in the EuroQCI
+projects, in a 25 km C+L-band ROADM system at NICT with NEC's CV-QKD beside 400G and 800G
+channels), and the papers that measure what limits it find the Raman noise the classical
+channels scatter, which grows with their power. And a model of it can be pinned to
+published numbers.
+
+**What shipped** is route 22, `/cv-qkd`, computed entirely in the browser and labelled a
+model before anything is shown:
+
+- the asymptotic GG02 rate with reverse reconciliation under collective attacks and a
+  trusted homodyne or heterodyne receiver, and the Raman noise of classical channels
+  running with the quantum signal and against it, counted as the eavesdropper's
+  ([`keyrate.md`](keyrate.md) section 10);
+- curves against length and against each channel's power, the longest fibre and the
+  highest power with key, and a replay that raises the power and draws where the noise
+  comes from;
+- golden vectors from three papers, checked by `tests/test_cvqkd_wdm.py`: Qi *et al.*
+  (2010), Fig. 4, read from the figure, whose reach with no, one and 38 channels the model
+  gives to 0.02 km; the 48.3 kbit/s Hajomer *et al.* (2025) report in their text for 120 km (conditions from their Table 1), to 0.5 %;
+  the shape of Kumar *et al.*'s (2015) Raman noise. Twice the Raman coefficient misses Qi
+  *et al.*'s figure by kilometres;
+- the sources' own results, from other protocols and receivers too, in a table apart from
+  the curves, each with its conditions, and ranked by nothing.
+
+**What it is not.** No backend: the `cvqkd` backend keeps its own simpler rate, the special
+case of a perfect receiver with no Raman noise, which the tests hold the new model to. No
+key, no finite-size bound, no discrete modulation (NEC's QPSK results are reported, not
+computed), no homodyne histogram, and no claim of conformance: no ETSI or ITU-T document
+sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre.
+
+**Wording it keeps.** The Raman noise is Eve's and the receiver is trusted, and the page says
+so, as ETSI GR QKD 003 section 5.2.5 asks of any noise not attributed to Eve. A reach is a
+statement about these formulas at these parameters, and the page compares no products.
 
 ## Deferred from the 2026-09-25 batch
 

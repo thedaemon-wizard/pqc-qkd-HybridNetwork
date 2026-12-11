@@ -1,0 +1,1664 @@
+{
+ "comment": "Written by tools/cvqkd_wdm.py. Rates in bits per symbol; excess noise in shot-noise units, referred to the channel input unless named at_receiver; powers in W.",
+ "constants": {
+  "planck_j_s": 6.62607015e-34,
+  "light_m_per_s": 299792458.0
+ },
+ "rate_cases": [
+  {
+   "detection": "homodyne",
+   "v_a": 10.0,
+   "t": 0.5,
+   "xi": 0.01,
+   "eta": 0.426,
+   "v_el": 0.01,
+   "beta": 0.9,
+   "i_ab": 0.8171741331109411,
+   "chi_be": 0.6271861578161517,
+   "rate": 0.10827056198369533
+  },
+  {
+   "detection": "homodyne",
+   "v_a": 4.0,
+   "t": 0.126,
+   "xi": 0.01,
+   "eta": 1.0,
+   "v_el": 0.0,
+   "beta": 0.95,
+   "i_ab": 0.294098025155024,
+   "chi_be": 0.2299441245705789,
+   "rate": 0.04944899932669389
+  },
+  {
+   "detection": "homodyne",
+   "v_a": 4.71,
+   "t": 0.0096,
+   "xi": 0.046250000000000006,
+   "eta": 0.685,
+   "v_el": 0.01899,
+   "beta": 0.9373,
+   "i_ab": 0.021592921012850187,
+   "chi_be": 0.019846932209364176,
+   "rate": 0.0003921126559803048
+  },
+  {
+   "detection": "homodyne",
+   "v_a": 3.5,
+   "t": 0.3162,
+   "xi": 0.03,
+   "eta": 0.6,
+   "v_el": 0.003,
+   "beta": 0.95,
+   "i_ab": 0.3648517882632063,
+   "chi_be": 0.27493071372525435,
+   "rate": 0.07167848512479164
+  },
+  {
+   "detection": "homodyne",
+   "v_a": 2.0,
+   "t": 0.0316,
+   "xi": 0.05,
+   "eta": 0.8,
+   "v_el": 0.05,
+   "beta": 0.98,
+   "i_ab": 0.03388438990938884,
+   "chi_be": 0.029883332254651007,
+   "rate": 0.0033233698565500597
+  },
+  {
+   "detection": "homodyne",
+   "v_a": 10.0,
+   "t": 0.9,
+   "xi": 0.2,
+   "eta": 0.5,
+   "v_el": 0.1,
+   "beta": 0.9,
+   "i_ab": 1.1287335394993192,
+   "chi_be": 0.9471400174505515,
+   "rate": 0.06872016809883585
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 10.0,
+   "t": 0.5,
+   "xi": 0.01,
+   "eta": 0.426,
+   "v_el": 0.01,
+   "beta": 0.9,
+   "i_ab": 1.0379758649427897,
+   "chi_be": 0.837501231539048,
+   "rate": 0.09667704690946277
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 4.0,
+   "t": 0.126,
+   "xi": 0.01,
+   "eta": 1.0,
+   "v_el": 0.0,
+   "beta": 0.95,
+   "i_ab": 0.324051724759569,
+   "chi_be": 0.25857956033006024,
+   "rate": 0.04926957819153027
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 4.71,
+   "t": 0.0096,
+   "xi": 0.046250000000000006,
+   "eta": 0.685,
+   "v_el": 0.01899,
+   "beta": 0.9373,
+   "i_ab": 0.021757728101650626,
+   "chi_be": 0.02000889524938465,
+   "rate": 0.00038462330029248246
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 3.5,
+   "t": 0.3162,
+   "xi": 0.03,
+   "eta": 0.6,
+   "v_el": 0.003,
+   "beta": 0.95,
+   "i_ab": 0.4115134728841608,
+   "chi_be": 0.3182336199267428,
+   "rate": 0.07270417931320994
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 2.0,
+   "t": 0.0316,
+   "xi": 0.05,
+   "eta": 0.8,
+   "v_el": 0.05,
+   "beta": 0.98,
+   "i_ab": 0.034302651465626804,
+   "chi_be": 0.03027734107906732,
+   "rate": 0.0033392573572469456
+  },
+  {
+   "detection": "heterodyne",
+   "v_a": 10.0,
+   "t": 0.9,
+   "xi": 0.2,
+   "eta": 0.5,
+   "v_el": 0.1,
+   "beta": 0.9,
+   "i_ab": 1.568063976147788,
+   "chi_be": 1.35859575963532,
+   "rate": 0.05266181889768928
+  }
+ ],
+ "raman_cases": [
+  {
+   "length_km": 25.0,
+   "alpha_db_per_km": 0.2,
+   "lambda_nm": 1531.12,
+   "raman_coefficient": 3e-09,
+   "forward_w": 0.001,
+   "backward_w": 0.0,
+   "at_receiver": [
+    0.0014295242150969304,
+    0.0
+   ],
+   "at_input": [
+    0.00452055249007076,
+    0.0
+   ]
+  },
+  {
+   "length_km": 25.0,
+   "alpha_db_per_km": 0.2,
+   "lambda_nm": 1531.12,
+   "raman_coefficient": 3e-09,
+   "forward_w": 0.0,
+   "backward_w": 0.001,
+   "at_receiver": [
+    0.0,
+    0.0017669259014325622
+   ],
+   "at_input": [
+    0.0,
+    0.005587510305273067
+   ]
+  },
+  {
+   "length_km": 31.85,
+   "alpha_db_per_km": 0.21,
+   "lambda_nm": 1550.0,
+   "raman_coefficient": 4e-09,
+   "forward_w": 0.004664982297057222,
+   "backward_w": 0.0,
+   "at_receiver": [
+    0.007966491318867218,
+    0.0
+   ],
+   "at_input": [
+    0.03716354097217561,
+    0.0
+   ]
+  },
+  {
+   "length_km": 80.0,
+   "alpha_db_per_km": 0.2,
+   "lambda_nm": 1490.0,
+   "raman_coefficient": 2e-09,
+   "forward_w": 0.005,
+   "backward_w": 0.002,
+   "at_receiver": [
+    0.0011162240022291635,
+    0.002410857680081018
+   ],
+   "at_input": [
+    0.044437677923135306,
+    0.09597797296242229
+   ]
+  },
+  {
+   "length_km": 1.0,
+   "alpha_db_per_km": 0.0,
+   "lambda_nm": 1550.0,
+   "raman_coefficient": 3e-09,
+   "forward_w": 0.001,
+   "backward_w": 0.001,
+   "at_receiver": [
+    0.00018759398710048382,
+    0.00018759398710048382
+   ],
+   "at_input": [
+    0.00018759398710048382,
+    0.00018759398710048382
+   ]
+  }
+ ],
+ "page": {
+  "parameters": {
+   "detection": "homodyne",
+   "v_a": 10.0,
+   "eta": 0.426,
+   "v_el": 0.01,
+   "xi0": 0.01,
+   "beta": 0.9,
+   "alpha_db_per_km": 0.21,
+   "lambda_nm": 1550.0,
+   "raman_coefficient": 4e-09,
+   "forward_channels": 1,
+   "backward_channels": 0,
+   "power_dbm": 0.0,
+   "power_reference": "received"
+  },
+  "length_km": 20.0,
+  "curve": [
+   {
+    "length_km": 0.0,
+    "rate_without": 0.9202506330167637,
+    "rate_with": 0.9202506330167637,
+    "raman_forward": 0.0,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 1.0,
+    "rate_without": 0.6732634290711909,
+    "rate_with": 0.6712891133391288,
+    "raman_forward": 0.0002625171317626857,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 2.0,
+    "rate_without": 0.5452554227053205,
+    "rate_with": 0.5419376392861288,
+    "raman_forward": 0.0005510457360661016,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 3.0,
+    "rate_without": 0.4560890661579038,
+    "rate_with": 0.4517483806581092,
+    "raman_forward": 0.0008675188201939845,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 4.0,
+    "rate_without": 0.38857668785381416,
+    "rate_with": 0.3834126372415002,
+    "raman_forward": 0.0012139970792639891,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 5.0,
+    "rate_without": 0.33515745741282543,
+    "rate_with": 0.32930263691845685,
+    "raman_forward": 0.0015926768036844412,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 6.0,
+    "rate_without": 0.2916767177162757,
+    "rate_with": 0.2852232714433882,
+    "raman_forward": 0.0020058982567166227,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 7.0,
+    "rate_without": 0.2555680428215834,
+    "rate_with": 0.24858218475779303,
+    "raman_forward": 0.0024561545493144606,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 8.0,
+    "rate_without": 0.22512487937578807,
+    "rate_with": 0.21765544763801947,
+    "raman_forward": 0.0029461010409519424,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 9.0,
+    "rate_without": 0.19915264667030463,
+    "rate_with": 0.1912364221899049,
+    "raman_forward": 0.003478565296772816,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 10.0,
+    "rate_without": 0.17678254111029124,
+    "rate_with": 0.16844769879255506,
+    "raman_forward": 0.004056557633111809,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 11.0,
+    "rate_without": 0.1573635624105867,
+    "rate_with": 0.1486319897931171,
+    "raman_forward": 0.004683282285246711,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 12.0,
+    "rate_without": 0.14039603407987422,
+    "rate_with": 0.13128493489469606,
+    "raman_forward": 0.005362149233151526,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 13.0,
+    "rate_without": 0.12548871649359084,
+    "rate_with": 0.11601174717130602,
+    "raman_forward": 0.006096786723037876,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 14.0,
+    "rate_without": 0.11233008206517558,
+    "rate_with": 0.10249817429076946,
+    "raman_forward": 0.006891054524601052,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 15.0,
+    "rate_without": 0.10066847165952575,
+    "rate_with": 0.09049043860856387,
+    "raman_forward": 0.007749057966134317,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 16.0,
+    "rate_without": 0.09029802527507402,
+    "rate_with": 0.07978101555289752,
+    "raman_forward": 0.008675162792047183,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 17.0,
+    "rate_without": 0.0810484827134661,
+    "rate_with": 0.07019832502381351,
+    "raman_forward": 0.00967401088982693,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 18.0,
+    "rate_without": 0.07277764616440718,
+    "rate_with": 0.06159911425564435,
+    "raman_forward": 0.010750536936124907,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 19.0,
+    "rate_without": 0.06536571536626201,
+    "rate_with": 0.05386273394103647,
+    "raman_forward": 0.011909986014437976,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 20.0,
+    "rate_without": 0.058710966243777474,
+    "rate_with": 0.046886772565107315,
+    "raman_forward": 0.013157932259798345,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 21.0,
+    "rate_without": 0.05272641033175318,
+    "rate_with": 0.040583682182376735,
+    "raman_forward": 0.01450029858899107,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 22.0,
+    "rate_without": 0.047337181389436545,
+    "rate_with": 0.034878139201261926,
+    "raman_forward": 0.01594337757809608,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 23.0,
+    "rate_without": 0.042478468730774877,
+    "rate_with": 0.02970495769140835,
+    "raman_forward": 0.01749385355261029,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 24.0,
+    "rate_without": 0.038093866779484675,
+    "rate_with": 0.02500742327942229,
+    "raman_forward": 0.019158825959055305,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 25.0,
+    "rate_without": 0.034134045136066216,
+    "rate_with": 0.020735950870194864,
+    "raman_forward": 0.020945834090827148,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 26.0,
+    "rate_without": 0.03055566803291976,
+    "rate_with": 0.016846994296789153,
+    "raman_forward": 0.02286288324510875,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 27.0,
+    "rate_without": 0.02732050969363692,
+    "rate_with": 0.013302153839057251,
+    "raman_forward": 0.02491847239195306,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 28.0,
+    "rate_without": 0.024394724936417478,
+    "rate_with": 0.010067440517933623,
+    "raman_forward": 0.027121623441169446,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 29.0,
+    "rate_without": 0.02174824379914797,
+    "rate_with": 0.0071126656139131605,
+    "raman_forward": 0.029481912197418702,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 30.0,
+    "rate_without": 0.0193542659873161,
+    "rate_with": 0.004410930958939907,
+    "raman_forward": 0.03200950109895864,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 31.0,
+    "rate_without": 0.01718883622813705,
+    "rate_with": 0.0019382008904905712,
+    "raman_forward": 0.034715173840795234,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 32.0,
+    "rate_without": 0.015230485625056855,
+    "rate_with": 0.0,
+    "raman_forward": 0.03761037198859952,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 33.0,
+    "rate_without": 0.013459927179908793,
+    "rate_with": 0.0,
+    "raman_forward": 0.04070723369566427,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 34.0,
+    "rate_without": 0.011859796024374702,
+    "rate_with": 0.0,
+    "raman_forward": 0.04401863464141255,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 35.0,
+    "rate_without": 0.010414426751500172,
+    "rate_with": 0.0,
+    "raman_forward": 0.04755823131655171,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 36.0,
+    "rate_without": 0.009109661688594395,
+    "rate_with": 0.0,
+    "raman_forward": 0.051340506786907845,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 37.0,
+    "rate_without": 0.007932685098624881,
+    "rate_with": 0.0,
+    "raman_forward": 0.05538081907529928,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 38.0,
+    "rate_without": 0.006871879208486642,
+    "rate_with": 0.0,
+    "raman_forward": 0.059695452308532154,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 39.0,
+    "rate_without": 0.005916698691094124,
+    "rate_with": 0.0,
+    "raman_forward": 0.06430167078474823,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 40.0,
+    "rate_without": 0.005057560814905604,
+    "rate_with": 0.0,
+    "raman_forward": 0.06921777612495056,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 41.0,
+    "rate_without": 0.004285748948588408,
+    "rate_with": 0.0,
+    "raman_forward": 0.07446316768159562,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 42.0,
+    "rate_without": 0.0035933274944711102,
+    "rate_with": 0.0,
+    "raman_forward": 0.08005840638670372,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 43.0,
+    "rate_without": 0.0029730666393107397,
+    "rate_with": 0.0,
+    "raman_forward": 0.08602528223201975,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 44.0,
+    "rate_without": 0.0024183755694763276,
+    "rate_with": 0.0,
+    "raman_forward": 0.09238688558439548,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 45.0,
+    "rate_without": 0.0019232430108344079,
+    "rate_with": 0.0,
+    "raman_forward": 0.09916768255077676,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 46.0,
+    "rate_without": 0.0014821841298101046,
+    "rate_with": 0.0,
+    "raman_forward": 0.10639359461901285,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 47.0,
+    "rate_without": 0.0010901929783025677,
+    "rate_with": 0.0,
+    "raman_forward": 0.11409208281317389,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 48.0,
+    "rate_without": 0.0007426997873099528,
+    "rate_with": 0.0,
+    "raman_forward": 0.12229223661522431,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 49.0,
+    "rate_without": 0.00043553251583083874,
+    "rate_with": 0.0,
+    "raman_forward": 0.13102486791876833,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 50.0,
+    "rate_without": 0.0001648821470344175,
+    "rate_with": 0.0,
+    "raman_forward": 0.14032261029521825,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 51.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.15022002386815825,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 52.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.16075370610794962,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 53.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.17196240887577205,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 54.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.18388716206438857,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 55.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.19657140420198674,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 56.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.21006112040556418,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 57.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.2244049880915244,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 58.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.23965453087350702,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 59.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.25586428110103954,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 60.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.2730919515174566,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 61.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.29139861654171734,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 62.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.31084890370638524,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 63.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.33151119581313565,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 64.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.35345784439787054,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 65.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.37676539512986146,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 66.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.4015148258034658,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 67.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.42779179761692143,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 68.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.4556869204706212,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 69.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.4852960330572429,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 70.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.5167204985582107,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 71.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.550067516805384,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 72.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.5854504538136419,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 73.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.6229891896393842,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 74.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.662810485571936,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 75.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.7050483717196572,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 76.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.7498445561103074,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 77.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.7973488564860994,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 78.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.8477196560380094,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 79.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.9011243843915524,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 80.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 0.9577400252274828,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 81.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.017753651995972,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 82.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.0813629932619888,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 83.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.1487770293029684,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 84.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.2202166216678259,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 85.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.2959151774989324,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 86.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.3761193505163365,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 87.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.4610897806663314,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 88.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.5511018745449154,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 89.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.6464466288208672,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 90.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.747431499003567,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 91.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.8543813160274139,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 92.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 1.9676392532584934,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 93.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.0875678466697822,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 94.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.214550071079661,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 95.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.3489904755047513,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 96.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.491316380842876,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 97.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.6419791432754285,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 98.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.80145548696127,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 99.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 2.9702489097869766,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 100.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 3.1488911661411514,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 101.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 3.3379438308943636,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 102.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 3.537999948991628,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 103.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 3.7496857753015256,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 104.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 3.9736626096162713,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 105.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 4.210628731960251,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 106.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 4.46132144364238,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 107.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 4.726519219779472,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 108.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 5.007043979326321,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 109.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 5.303763478972175,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 110.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 5.617593837605251,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 111.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 5.949502198407114,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 112.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 6.300509536017252,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 113.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 6.6716936166088425,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 114.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 7.0641921191360995,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 115.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 7.479205926458264,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 116.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 7.918002595510593,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 117.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 8.381920016186259,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 118.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 8.872370269109412,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 119.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 9.390843693026316,
+    "raman_backward": 0.0
+   },
+   {
+    "length_km": 120.0,
+    "rate_without": 0.0,
+    "rate_with": 0.0,
+    "raman_forward": 9.938913173115834,
+    "raman_backward": 0.0
+   }
+  ],
+  "power_curve": [
+   {
+    "power_dbm": -30.0,
+    "rate": 0.05869787059357434
+   },
+   {
+    "power_dbm": -29.5,
+    "rate": 0.05869627292366153
+   },
+   {
+    "power_dbm": -29.0,
+    "rate": 0.0586944803709295
+   },
+   {
+    "power_dbm": -28.5,
+    "rate": 0.058692469172205386
+   },
+   {
+    "power_dbm": -28.0,
+    "rate": 0.05869021266896379
+   },
+   {
+    "power_dbm": -27.5,
+    "rate": 0.05868768095509014
+   },
+   {
+    "power_dbm": -27.0,
+    "rate": 0.05868484048197509
+   },
+   {
+    "power_dbm": -26.5,
+    "rate": 0.058681653615779705
+   },
+   {
+    "power_dbm": -26.0,
+    "rate": 0.058678078141099155
+   },
+   {
+    "power_dbm": -25.5,
+    "rate": 0.05867406670461728
+   },
+   {
+    "power_dbm": -25.0,
+    "rate": 0.058669566191613454
+   },
+   {
+    "power_dbm": -24.5,
+    "rate": 0.05866451702718245
+   },
+   {
+    "power_dbm": -24.0,
+    "rate": 0.05865885239336921
+   },
+   {
+    "power_dbm": -23.5,
+    "rate": 0.058652497352119304
+   },
+   {
+    "power_dbm": -23.0,
+    "rate": 0.058645367862924624
+   },
+   {
+    "power_dbm": -22.5,
+    "rate": 0.0586373696828304
+   },
+   {
+    "power_dbm": -22.0,
+    "rate": 0.05862839713487955
+   },
+   {
+    "power_dbm": -21.5,
+    "rate": 0.05861833172976161
+   },
+   {
+    "power_dbm": -21.0,
+    "rate": 0.05860704062350197
+   },
+   {
+    "power_dbm": -20.5,
+    "rate": 0.05859437489238861
+   },
+   {
+    "power_dbm": -20.0,
+    "rate": 0.058580167604078026
+   },
+   {
+    "power_dbm": -19.5,
+    "rate": 0.058564231661783483
+   },
+   {
+    "power_dbm": -19.0,
+    "rate": 0.05854635739591396
+   },
+   {
+    "power_dbm": -18.5,
+    "rate": 0.058526309875026716
+   },
+   {
+    "power_dbm": -18.0,
+    "rate": 0.05850382590504344
+   },
+   {
+    "power_dbm": -17.5,
+    "rate": 0.05847861068282012
+   },
+   {
+    "power_dbm": -17.0,
+    "rate": 0.05845033406690758
+   },
+   {
+    "power_dbm": -16.5,
+    "rate": 0.05841862642499818
+   },
+   {
+    "power_dbm": -16.0,
+    "rate": 0.05838307401417275
+   },
+   {
+    "power_dbm": -15.5,
+    "rate": 0.05834321384642083
+   },
+   {
+    "power_dbm": -15.0,
+    "rate": 0.05829852798826163
+   },
+   {
+    "power_dbm": -14.5,
+    "rate": 0.058248437239882045
+   },
+   {
+    "power_dbm": -14.0,
+    "rate": 0.05819229413546578
+   },
+   {
+    "power_dbm": -13.5,
+    "rate": 0.05812937520336969
+   },
+   {
+    "power_dbm": -13.0,
+    "rate": 0.05805887242168395
+   },
+   {
+    "power_dbm": -12.5,
+    "rate": 0.0579798838024157
+   },
+   {
+    "power_dbm": -12.0,
+    "rate": 0.05789140303564855
+   },
+   {
+    "power_dbm": -11.5,
+    "rate": 0.05779230812403313
+   },
+   {
+    "power_dbm": -11.0,
+    "rate": 0.057681348938259935
+   },
+   {
+    "power_dbm": -10.5,
+    "rate": 0.057557133625082524
+   },
+   {
+    "power_dbm": -10.0,
+    "rate": 0.05741811380248474
+   },
+   {
+    "power_dbm": -9.5,
+    "rate": 0.057262568480573095
+   },
+   {
+    "power_dbm": -9.0,
+    "rate": 0.05708858665269001
+   },
+   {
+    "power_dbm": -8.5,
+    "rate": 0.05689404850875135
+   },
+   {
+    "power_dbm": -8.0,
+    "rate": 0.0566766052319192
+   },
+   {
+    "power_dbm": -7.5,
+    "rate": 0.05643365735008987
+   },
+   {
+    "power_dbm": -7.0,
+    "rate": 0.056162331625309925
+   },
+   {
+    "power_dbm": -6.5,
+    "rate": 0.05585945647613999
+   },
+   {
+    "power_dbm": -6.0,
+    "rate": 0.05552153594027487
+   },
+   {
+    "power_dbm": -5.5,
+    "rate": 0.05514472219596056
+   },
+   {
+    "power_dbm": -5.0,
+    "rate": 0.0547247866708831
+   },
+   {
+    "power_dbm": -4.5,
+    "rate": 0.054257089775275213
+   },
+   {
+    "power_dbm": -4.0,
+    "rate": 0.053736549301862335
+   },
+   {
+    "power_dbm": -3.5,
+    "rate": 0.05315760753831389
+   },
+   {
+    "power_dbm": -3.0,
+    "rate": 0.05251419713940497
+   },
+   {
+    "power_dbm": -2.5,
+    "rate": 0.05179970580557891
+   },
+   {
+    "power_dbm": -2.0,
+    "rate": 0.05100693981466564
+   },
+   {
+    "power_dbm": -1.5,
+    "rate": 0.05012808645488109
+   },
+   {
+    "power_dbm": -1.0,
+    "rate": 0.04915467541264462
+   },
+   {
+    "power_dbm": -0.5,
+    "rate": 0.04807753917992941
+   },
+   {
+    "power_dbm": 0.0,
+    "rate": 0.046886772565107315
+   },
+   {
+    "power_dbm": 0.5,
+    "rate": 0.04557169142015505
+   },
+   {
+    "power_dbm": 1.0,
+    "rate": 0.04412079073636921
+   },
+   {
+    "power_dbm": 1.5,
+    "rate": 0.04252170231110919
+   },
+   {
+    "power_dbm": 2.0,
+    "rate": 0.040761152248339205
+   },
+   {
+    "power_dbm": 2.5,
+    "rate": 0.03882491862451565
+   },
+   {
+    "power_dbm": 3.0,
+    "rate": 0.03669778972642457
+   },
+   {
+    "power_dbm": 3.5,
+    "rate": 0.03436352334551407
+   },
+   {
+    "power_dbm": 4.0,
+    "rate": 0.0318048076905012
+   },
+   {
+    "power_dbm": 4.5,
+    "rate": 0.029003224552962892
+   },
+   {
+    "power_dbm": 5.0,
+    "rate": 0.025939215423760653
+   },
+   {
+    "power_dbm": 5.5,
+    "rate": 0.022592051308205408
+   },
+   {
+    "power_dbm": 6.0,
+    "rate": 0.018939807018187316
+   },
+   {
+    "power_dbm": 6.5,
+    "rate": 0.014959340726528936
+   },
+   {
+    "power_dbm": 7.0,
+    "rate": 0.010626279545978834
+   },
+   {
+    "power_dbm": 7.5,
+    "rate": 0.005915011837634987
+   },
+   {
+    "power_dbm": 8.0,
+    "rate": 0.0007986868567353422
+   },
+   {
+    "power_dbm": 8.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 9.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 9.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 10.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 10.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 11.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 11.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 12.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 12.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 13.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 13.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 14.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 14.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 15.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 15.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 16.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 16.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 17.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 17.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 18.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 18.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 19.0,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 19.5,
+    "rate": 0.0
+   },
+   {
+    "power_dbm": 20.0,
+    "rate": 0.0
+   }
+  ],
+  "replay": [
+   {
+    "power_dbm": -20.0,
+    "raman_forward": 0.0001315793225979835,
+    "raman_backward": 0.0,
+    "rate": 0.058580167604078026
+   },
+   {
+    "power_dbm": -15.0,
+    "raman_forward": 0.00041609035239169155,
+    "raman_backward": 0.0,
+    "rate": 0.05829852798826163
+   },
+   {
+    "power_dbm": -10.0,
+    "raman_forward": 0.0013157932259798349,
+    "raman_backward": 0.0,
+    "rate": 0.05741811380248474
+   },
+   {
+    "power_dbm": -5.0,
+    "raman_forward": 0.004160903523916916,
+    "raman_backward": 0.0,
+    "rate": 0.0547247866708831
+   },
+   {
+    "power_dbm": 0.0,
+    "raman_forward": 0.013157932259798345,
+    "raman_backward": 0.0,
+    "rate": 0.046886772565107315
+   },
+   {
+    "power_dbm": 5.0,
+    "raman_forward": 0.04160903523916915,
+    "raman_backward": 0.0,
+    "rate": 0.025939215423760653
+   },
+   {
+    "power_dbm": 10.0,
+    "raman_forward": 0.13157932259798347,
+    "raman_backward": 0.0,
+    "rate": 0.0
+   }
+  ],
+  "max_distance_km": {
+   "without": 50.67,
+   "with": 31.84
+  },
+  "null_key_excess_noise": 0.0944573435544735,
+  "max_power_dbm": 8.074497711802145
+ },
+ "replay_powers_dbm": [
+  -20.0,
+  -15.0,
+  -10.0,
+  -5.0,
+  0.0,
+  5.0,
+  10.0
+ ],
+ "qi2010_fig4": {
+  "source": "B. Qi, W. Zhu, L. Qian, H.-K. Lo, New J. Phys. 12, 103042 (2010), Table 2 and Fig. 4; arXiv:1006.0726",
+  "parameters": {
+   "detection": "homodyne",
+   "v_a": 10.0,
+   "eta": 0.426,
+   "v_el": 0.01,
+   "xi0": 0.01,
+   "beta": 0.9,
+   "alpha_db_per_km": 0.21,
+   "lambda_nm": 1550.0,
+   "raman_coefficient": 4e-09,
+   "forward_channels": 1,
+   "backward_channels": 0,
+   "power_dbm": 0.0,
+   "power_reference": "received"
+  },
+  "read_from_figure": {
+   "how": "Pixel positions in the arXiv HTML rendering of Fig. 4 (695 x 522 px; the frame's 0 to 60 km span 539 px, 0.11 km per px): the last pixel of each curve, and the no-channel curve's height on its log axis at 10, 20 and 30 km.",
+   "max_distance_km": {
+    "0": 50.65,
+    "1": 31.84,
+    "38": 9.91
+   },
+   "rate_without_classical": {
+    "10": 0.1747,
+    "20": 0.05817,
+    "30": 0.01937
+   },
+   "tolerance_km": 0.5,
+   "tolerance_rate_relative": 0.05
+  },
+  "model": {
+   "max_distance_km": {
+    "0": 50.67,
+    "1": 31.84,
+    "38": 9.89
+   },
+   "rate_without_classical": {
+    "10": 0.17678254111029124,
+    "20": 0.058710966243777474,
+    "30": 0.0193542659873161
+   }
+  },
+  "doubled_raman_coefficient": {
+   "max_distance_km": {
+    "1": 27.46,
+    "38": 6.83
+   }
+  }
+ },
+ "hajomer2025_table1_120km": {
+  "source": "A. A. E. Hajomer, I. Derkach, V. C. Usenko, U. L. Andersen, T. Gehring, Phys. Rev. Lett. 135, 170804 (2025), Table 1 and the text; arXiv:2502.17388v2",
+  "parameters": {
+   "detection": "heterodyne",
+   "v_a": 4.71,
+   "t": 0.0096,
+   "xi_at_output": 0.000444,
+   "eta": 0.685,
+   "v_el": 0.01899,
+   "beta": 0.9373,
+   "symbol_rate_baud": 125000000.0
+  },
+  "reported_kbit_s": 48.3,
+  "tolerance_relative": 0.01,
+  "model_rate_bits_per_symbol": 0.00038462330029248246,
+  "model_kbit_s": 48.07791253656031
+ },
+ "kumar2015": {
+  "source": "R. Kumar, H. Qin, R. Alleaume, New J. Phys. 17, 043027 (2015), Eqs. (5)-(7), section III and Fig. 2b; arXiv:1412.1403",
+  "forward_peak_km": 21.714724095162588,
+  "peak_over_plateau": 0.7357588823428847,
+  "figure_2b": {
+   "how": "Pixel positions in the arXiv HTML rendering of Fig. 2b (1754 x 1240 px): the backward fit's level from 77 to 80 km and the forward fit's highest point, for 8 mW and 5 mW.",
+   "8_mW": {
+    "backward_plateau": 0.01068,
+    "forward_peak": 0.00754,
+    "forward_peak_km": 21.7
+   },
+   "5_mW": {
+    "backward_plateau": 0.00707,
+    "forward_peak": 0.00505,
+    "forward_peak_km": 20.6
+   },
+   "text": "in the forward scattering direction Raman noise reaches a maximum at 1/alpha ~ 21 km",
+   "tolerance_ratio_relative": 0.05,
+   "tolerance_peak_km": 1.5
+  },
+  "section_iii": {
+   "reported_forward": 0.0013,
+   "reported_backward": 0.0016,
+   "model_forward": 0.0014295242150969304,
+   "model_backward": 0.0017669259014325622,
+   "note": "0 dBm, 25 km, 3e-9 /(km nm), 1531.12 nm, 0.2 dB/km, no DEMUX loss as section III assumes: the model is about 10 % above both numbers, which the paper gives to two digits; with the 0.5 dB add-drop loss of its section IV both round to the paper's.",
+   "tolerance_relative": 0.12
+  }
+ }
+}
