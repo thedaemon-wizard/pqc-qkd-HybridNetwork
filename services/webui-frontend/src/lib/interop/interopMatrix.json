@@ -2077,6 +2077,37 @@
   ]
  },
  {
+  "id": "tls-openssl-3.5-external-psk",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.28 used 3.5.9, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 with an external PSK (psk_dhe_ke) over RFC 10024's three hybrids",
+  "direction": "both",
+  "what_is_checked": "Given the same PSK (src/lib/tls/psk.ts) with -psk and -psk_identity, openssl s_server takes the page's ClientHello (psk_dhe_ke, pre_shared_key last) over X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024: it validates the page's binder, answers with identity 0 and a key share, sends EncryptedExtensions and Finished and no certificate, takes the page's Finished, and the five secrets it logs are the page's. It refuses a binder changed by one byte, another key under the identity and the res binder label with decrypt_error, and a pre_shared_key that is not the last extension with illegal_parameter, the alerts the page's server sends; a server given another PSK makes the three handshakes fail.",
+  "checklist_rows": [
+   "4.4g.28"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and OpenSSL 3.5 complete an external-PSK handshake over each hybrid and refuse the same broken ones"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSL 3.5 does not implement RFC 9973's certificate with an external PSK, so only the external PSK without certificates is checked.",
+   "Offered TLS_AES_256_GCM_SHA384 first, s_server takes it and, the PSK's hash being SHA-256, falls back to its certificate; the page offers TLS_AES_128_GCM_SHA256 alone, and the test fails on a Certificate."
+  ]
+ },
+ {
   "id": "tls-openssl-3.5-key-schedule",
   "implementation": "OpenSSL",
   "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
