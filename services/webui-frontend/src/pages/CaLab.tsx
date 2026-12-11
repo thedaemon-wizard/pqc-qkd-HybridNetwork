@@ -717,7 +717,8 @@ export default function CaLab() {
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
         5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
-        code to read: row 4.4h.48. The model of a PKCS#11 3.2 token holding the
+        code to read: row 4.4h.48. go-jose v4.1.9, the Go JOSE library of Let&apos;s Encrypt&apos;s Boulder, does the same
+        with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
         two differences pinned: rows 4.4h.41 to 4.4h.43. SoftHSMv2, built from its main branch, is a second token held to the
         same steps, with three differences pinned; it backs no key up: row 4.4h.50. The CBOM of what this page made, its hierarchy and exchanges, the
