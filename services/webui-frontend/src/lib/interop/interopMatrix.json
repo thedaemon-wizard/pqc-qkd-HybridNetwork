@@ -835,8 +835,8 @@
  {
   "id": "ca-lego",
   "implementation": "lego",
-  "version": "v5.9.0 (commit 5b9a7d653a4a9955048b994813062bcdc712ed8a), built with Go 1.27",
-  "version_source": "submodules/lego gitlink 5b9a7d65; ci.yml job enterprise-pki, step \"Check out lego at v5.9.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "version": "v5.10.0 (commit 7a00e061d1210bc79df07beb9523801e6831c596), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 7a00e061; ci.yml job enterprise-pki, step \"Check out lego at v5.10.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
@@ -851,7 +851,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out lego at v5.9.0 and build it"
+    "step": "Check out lego at v5.10.0 and build it"
    },
    {
     "job": "enterprise-pki",

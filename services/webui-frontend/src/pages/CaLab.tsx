@@ -713,7 +713,7 @@ export default function CaLab() {
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.9.0 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
-        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.9.0
+        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.0
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
         5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
