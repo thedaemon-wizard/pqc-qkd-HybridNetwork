@@ -27,6 +27,7 @@ import CaLab from "./pages/CaLab";
 import PgpLab from "./pages/PgpLab";
 import DnssecLab from "./pages/DnssecLab";
 import InteropMatrix from "./pages/InteropMatrix";
+import CvQkdLab from "./pages/CvQkdLab";
 
 const nav = [
   { to: "/",            label: "Overview" },
@@ -52,6 +53,7 @@ const nav = [
   { to: "/pgp",         label: "OpenPGP Lab" },
   { to: "/dnssec",      label: "DNSSEC Lab" },
   { to: "/interop",     label: "Interop Matrix" },
+  { to: "/cv-qkd",      label: "CV-QKD Lab" },
 ];
 
 /** The site name, suffixed to each route's title. */
@@ -383,6 +385,7 @@ export default function App() {
           <Route path="/pgp" element={<PgpLab />} />
           <Route path="/dnssec" element={<DnssecLab />} />
           <Route path="/interop" element={<InteropMatrix />} />
+          <Route path="/cv-qkd" element={<CvQkdLab />} />
         </Routes>
         </ErrorBoundary>
       </main>
