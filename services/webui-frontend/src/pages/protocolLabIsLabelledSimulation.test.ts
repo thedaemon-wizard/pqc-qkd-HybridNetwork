@@ -40,6 +40,8 @@ describe("the banner", () => {
     expect(text).toMatch(/implements no trusted-node key relay and no re-routing/);
     expect(text).toMatch(/switched off on this demo/);
     expect(text).toMatch(/No qkdnetsim binary is run/);
+    // The level-routing section's readings are drawn, not published: the banner says so before it does.
+    expect(text).toMatch(/The last section, on routing by levels, draws its link readings at random instead and says so\./);
   });
 });
 

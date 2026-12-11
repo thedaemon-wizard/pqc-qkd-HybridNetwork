@@ -33,6 +33,13 @@ def test_the_literals_it_compares_against_are_in_the_source():
     assert lit["crash"] == "This page failed to render"
     assert lit["band"] == "Simulation, not the running stack."
     assert lit["routeOnly"].startswith("Route only:")
+    # The level-routing section (checklist row 4.4c.31): its panel, figure, select, the text it shows with no
+    # choice, and how long one hop takes to trace.
+    assert lit["levels_title"] == "Routing on levels instead of numbers"
+    assert lit["levels_figure"] == "protocol-lab-level-routing-svg"
+    assert lit["levels_select"] == "Levels each link reports"
+    assert lit["levels_none"] == "have more than one route between them"
+    assert int(lit["levels_hop_ms"]) > 0
 
 
 def test_every_replay_it_holds_to_its_source_is_a_scenario_of_the_page():

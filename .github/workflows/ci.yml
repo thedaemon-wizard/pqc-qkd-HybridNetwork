@@ -289,7 +289,9 @@ jobs:
       # tick, for every change one select can make (VERIFICATION_CHECKLIST rows
       # 4.4c.25-27). That last change left the demo on "This page failed to
       # render" until PR #152; on the build before it this step fails 37 times.
-      # About three and a half minutes, under the longest job's time.
+      # Then the section "Routing on levels instead of numbers" on every network,
+      # its replay stepped and both routes traced to the end (row 4.4c.31).
+      # About four minutes, under the longest job's time.
       - name: The Protocol Lab plays every network and survives every switch
         timeout-minutes: 12
         run: python3 scripts/protocol_lab_smoke.py --no-sandbox
