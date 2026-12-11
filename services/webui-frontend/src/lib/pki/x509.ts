@@ -287,7 +287,7 @@ function profileChecks(cert: Certificate): CertCheck[] {
  * seconds (sections 4.1.2.5.1 and 4.1.2.5.2), so `at` is compared to the second: a time within notAfter's second is
  * within the validity.
  */
-function validity(cert: Certificate, at: Date): CertCheck {
+export function validity(cert: Certificate, at: Date): CertCheck {
   const second = new Date(Math.floor(at.getTime() / 1000) * 1000);
   return { name: "valid at the time asked", ok: cert.notBefore <= second && second <= cert.notAfter,
     detail: `${cert.notBefore.toISOString()} to ${cert.notAfter.toISOString()}; asked ${at.toISOString()}` };
