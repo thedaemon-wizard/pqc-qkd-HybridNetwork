@@ -50,6 +50,11 @@ export const TRAD_OID = {
   sha256: `${HASH_ALGS}.1`,
   sha384: `${HASH_ALGS}.2`,
   sha512: `${HASH_ALGS}.3`,
+  sha3_256: `${HASH_ALGS}.8`,
+  sha3_384: `${HASH_ALGS}.9`,
+  sha3_512: `${HASH_ALGS}.10`,
+  /** id-shake128 (RFC 8702), whose output is 32 bytes as a CMS message digest. */
+  shake128: `${HASH_ALGS}.11`,
   /** id-shake256 (RFC 8702), whose output is 64 bytes when it hashes a certificate. */
   shake256: `${HASH_ALGS}.12`,
 } as const;
@@ -101,7 +106,25 @@ export const CMS_ATTR_OID = {
   signingTime: `${PKCS9}.5`,
   /** id-aa-CMSAlgorithmProtection (RFC 6211 section 2). */
   cmsAlgorithmProtection: `${PKCS9}.52`,
+  /** id-aa-signingCertificate, { id-aa 12 } (RFC 2634 section 5.4): an ESSCertID, a SHA-1 of the signer's certificate. */
+  signingCertificate: `${ID_SMIME}.2.12`,
+  /** id-aa-timeStampToken, { id-aa 14 }: an RFC 3161 token over the SignerInfo's signature, unsigned (RFC 3161 Appendix A). */
+  timeStampToken: `${ID_SMIME}.2.14`,
+  /** id-aa-signingCertificateV2, { id-aa 47 } (RFC 5035 section 3): an ESSCertIDv2, SHA-256 by default. */
+  signingCertificateV2: `${ID_SMIME}.2.47`,
+  /**
+   * id-aa-multipleSignatures, { id-smime 2 51 } (RFC 5752 section 3). The RFC prints two other arcs, in section 3 and
+   * in its ASN.1 module, which differ from each other; errata 4444 (verified 2015-08-14) gives this one, the one in the
+   * IANA registry of S/MIME attributes.
+   */
+  multipleSignatures: `${ID_SMIME}.2.51`,
 } as const;
+
+/** id-ct-TSTInfo, { id-smime ct(1) 4 }: the eContentType of an RFC 3161 time-stamp token (section 2.4.2). */
+export const ID_CT_TSTINFO = `${ID_SMIME}.1.4`;
+
+/** id-kp-timeStamping, { id-kp 8 } (RFC 5280 section 4.2.1, extended key usage; RFC 3161 section 2.3). */
+export const ID_KP_TIME_STAMPING = "1.3.6.1.5.5.7.3.8";
 
 export const CMS_OID = {
   data: `${PKCS7}.1`,

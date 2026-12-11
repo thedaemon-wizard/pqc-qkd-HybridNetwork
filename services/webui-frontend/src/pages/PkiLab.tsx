@@ -42,8 +42,10 @@ import {
  * a broken end entity stopping at the first check it fails. It is the page's PNG, and the
  * toolbar offers WebM and GIF of it.
  *
- * With a composite end entity, a section signs a message as a CMS SignedData with its key, as RFC 10082
- * profiles Composite ML-DSA in the CMS, and checks it against its certificate (CmsSignedPanel).
+ * A section signs a message as a CMS SignedData with the end entity's key (RFC 10082 for a composite, RFC 9882 for
+ * ML-DSA alone), with other signers beside it if asked (ML-DSA, SLH-DSA, ECDSA), detached, bound by RFC 5752 or
+ * time-stamped (RFC 3161), and checks each SignerInfo on its own; a SignedData file gets the same checks
+ * (CmsSignedPanel).
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -393,9 +395,7 @@ export default function PkiLab() {
 
       <CbomPanel what="the chain" file="pki-chain-cbom" bom={cbom} />
 
-      <CmsSignedPanel
-        signer={chain.leaf.alg.kind === "composite" ? { alg: chain.leaf.alg.composite, sign: chain.leaf.sign } : null}
-        cert={chain.leaf.cert} narrow={narrow} note={note} />
+      <CmsSignedPanel chain={chain} narrow={narrow} note={note} />
 
       <Panel title="Check a certificate file" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
@@ -439,7 +439,10 @@ export default function PkiLab() {
         runs in Chrome in CI: row 4.4f.16. mldsa-native, an ML-DSA written in C, gives the same keys and signatures as the
         pages&apos; in CI: row 4.4f.17. The CMS signing section verifies RFC 10082&apos;s example (Appendix B) with RFC
         10073&apos;s certificate for it, and signs and verifies with each of the 18 composites&apos; example keys: row 4.4f.21; Bouncy Castle 1.87 verifies
-        the page&apos;s and makes its own with the same keys, which the page checks, in CI: row 4.4f.22.
+        the page&apos;s and makes its own with the same keys, which the page checks, in CI: row 4.4f.22. Its checks of a detached
+        signature, of several SignerInfos each on its own, of ML-DSA alone (RFC 9882), SLH-DSA (RFC 9814) and ECDSA (RFC
+        5753), of RFC 5752&apos;s multiple-signatures attribute and of RFC 3161 time-stamp tokens, each with a control that
+        does not pass: row 4.4f.24.
       </p>
     </div>
   );
