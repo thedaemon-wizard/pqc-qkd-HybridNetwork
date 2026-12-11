@@ -24,7 +24,7 @@ import { commonName, readCertificate, type Certificate } from "../lib/pki/x509";
  * 3161) by a TSA made here. Each break button makes it differently from its RFC, or changes one bit of it, and the tables
  * show, for each SignerInfo, which check stops it, or why it cannot be checked here. A SignedData file read from disk,
  * with its content and certificates, gets the same checks. Nothing leaves the tab but the PEM the download button
- * writes. Checklist rows 4.4f.21, 4.4f.23 and 4.4f.24.
+ * writes. Checklist rows 4.4f.21, 4.4f.23, 4.4f.24 and 4.4f.26.
  */
 
 type BreakId = "digest" | "params" | "no-md" | "protection" | "content" | "mldsa" | "traditional" | "signature" | "strip" | "alter"
