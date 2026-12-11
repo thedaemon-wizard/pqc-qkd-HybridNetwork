@@ -95,6 +95,17 @@ describe("a request and the issuing CA's answer", () => {
     expect(cert.extensions.map((e) => e.oid)).toEqual(expect.arrayContaining([OCSP_OID.extKeyUsage, OCSP_OID.nocheck]));
   });
 
+  it("takes a delegated responder whose id-kp-OCSPSigning is in a critical extKeyUsage, which RFC 5280 section 4.2.1 (extended key usage) allows", async () => {
+    const delegate = mlDsaParty("ML-DSA-65", "Lab OCSP responder, critical purpose", seeded("delegate critical"));
+    const der0 = await delegateCertificate(delegate, ca.party, h.madeAt, new Date(h.madeAt.getTime() + 7 * 86_400_000),
+      seeded("delegate critical cert"), true, true);
+    expect(readCertificate(der0).extensions.find((e) => e.oid === OCSP_OID.extKeyUsage)!.critical).toBe(true);
+    const der = await respond(ocspRequest(id, nonce), options({ signer: { party: delegate, der: der0 } }));
+    const { checks } = checkOcspResponse(der, { certId: id, nonce, ca: ca.cert!, at: LATER });
+    expect(failing(checks)).toEqual([]);
+    expect(checks.find((c) => c.name === OCSP_CHECK.authorized)!.ok).toBe(true);
+  });
+
   it("says revoked, with the time and the reason the responder holds", async () => {
     const at = new Date(h.madeAt.getTime() + 30_000);
     const der = await respond(ocspRequest(id, nonce), options({ statusOf: () => ({ kind: "revoked", at, reason: KEY_COMPROMISE }) }));

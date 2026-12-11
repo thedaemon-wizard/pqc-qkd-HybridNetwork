@@ -62,6 +62,9 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- The labs' certificate check now processes extKeyUsage, so a certificate that marks it critical, as RFC 3161 section 2.3 requires of a time-stamping authority and RFC 5280 section 4.2.1 (extended key usage) allows any issuer, is no longer refused as carrying a critical extension the lab cannot process; `/ca`'s OCSP check takes a delegated responder whose id-kp-OCSPSigning is in a critical extKeyUsage (a new test; without the change it fails).
+- `/pki`'s check of a certificate file gives an ECDSA issuer's curve to the signature check, as the path check does, so a plain ECDSA P-384 root no longer fails with a message that its key is not ECDSA.
+- A CMS SignedData with no SignerInfo and no eContent is no longer described as a detached signature.
 - `/pki`'s CMS section cited RFC 10082 section 3.4 for CMSAlgorithmProtection, in the note it shows when the attribute is missing, its comments, its test and checklist row 4.4f.21. The published RFC says it SHOULD be included in section 5, Security Considerations; section 3.4 is about the SignerInfo's fields. The citations now say section 5.
 - `/interop`: the s2n-tls row's known difference was a bare string where every other row holds a summary and its upstream report, so the page showed an empty bullet for it. It is now an object like the others, and `interopMatrix.test.ts` holds every known difference to that form.
 - `/tls` no longer scrolls sideways at 320 and 375 px: the "Also offer x25519" select, whose longest option set its width, may now shrink to the panel, and that option is shorter.
