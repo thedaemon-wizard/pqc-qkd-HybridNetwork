@@ -120,8 +120,12 @@ const COST_FOREIGN_LINE = 100;
  * striking through the text. Pure and deterministic: the same preset always
  * draws the same way, so an exported PNG is reproducible. Shortest links go
  * first, because they have the fewest places to offer.
+ *
+ * `textOf` is the caption a plate is sized for: the link's length and loss by
+ * default; the level-routing figure passes the longest caption it can write, so
+ * its plates stay where they are from one draw to the next.
  */
-export function placeEdgeLabels(p: TopologyPreset): Map<string, EdgeLabelPlace> {
+export function placeEdgeLabels(p: TopologyPreset, textOf: (l: PresetLink) => string = edgeLabel): Map<string, EdgeLabelPlace> {
   const [W, H] = p.viewBox;
   const nodes = new Map(p.nodes.map((n) => [n.id, n]));
   const boxes = p.nodes.map((n) => nodeBox(n));
@@ -133,7 +137,7 @@ export function placeEdgeLabels(p: TopologyPreset): Map<string, EdgeLabelPlace> 
   const placed = new Map<string, EdgeLabelPlace>();
   for (const l of order) {
     const a = nodes.get(l.a)!, b = nodes.get(l.b)!;
-    const text = edgeLabel(l);
+    const text = textOf(l);
     const w = Math.ceil((text.length + DOWN_MARK.length) * EDGE_GLYPH_EM * EDGE_FONT_PX + 2 * EDGE_PAD_X);
     const h = Math.ceil(EDGE_FONT_PX + 2 * EDGE_PAD_Y + EDGE_GAUGE_H);
     const len = lengthOf(l) || 1;
