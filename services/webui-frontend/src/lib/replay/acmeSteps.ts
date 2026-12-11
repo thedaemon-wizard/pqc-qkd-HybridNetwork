@@ -29,7 +29,7 @@ export const ACME_CI = {
   title: "Checked in CI, not on this run",
   lines: ["RFC 9964's ML-DSA JOSE examples,", "byte for byte (unit tests, 4.4h.35)", "RFC 7515's ES256 example (4.4h.36)",
     "Pebble 2.10.3 serves this client", "(job enterprise-pki, 4.4h.39)",
-    "lego 5.9.0 is served by this server", "(job enterprise-pki, 4.4h.40)",
+    "lego 5.10.0 is served by this server", "(job enterprise-pki, 4.4h.40)",
     "Pebble and lego: key change and", "revocation (4.4h.76, 4.4h.77)"],
 } as const;
 

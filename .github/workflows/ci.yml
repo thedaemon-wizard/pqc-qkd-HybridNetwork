@@ -1354,13 +1354,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.9.0 (go-acme/lego), an ACME client, from its own source at the v5.9.0 commit (submodules/lego, MIT),
+      # lego 5.10.0 (go-acme/lego), an ACME client, from its own source at the v5.10.0 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.9.0 and build it
+      - name: Check out lego at v5.10.0 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 5b9a7d653a4a9955048b994813062bcdc712ed8a
+          test "$(git -C submodules/lego rev-parse HEAD)" = 7a00e061d1210bc79df07beb9523801e6831c596
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
