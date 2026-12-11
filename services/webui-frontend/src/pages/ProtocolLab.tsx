@@ -4,6 +4,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
+import LevelRoutingSection from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
@@ -156,7 +157,8 @@ export default function ProtocolLab() {
         each WireGuard hop independently from its own ETSI GS QKD 014 KME pair and
         implements no trusted-node key relay and no re-routing. Its KME can serve ETSI GS
         QKD 004 V2.1.1 over this project's own HTTP binding, but that endpoint is switched
-        off on this demo. No qkdnetsim binary is run.
+        off on this demo. No qkdnetsim binary is run. The last section, on routing by levels, draws its link readings
+        at random instead and says so.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -313,7 +315,7 @@ export default function ProtocolLab() {
       </Panel>
 
       {scenario && (
-        <Panel title="What the source reports, and the limits of this replay">
+        <Panel title="What the source reports, and the limits of this replay" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6 }}>
             <div>{scenario.published.note} ({scenario.published.ref})</div>
             <ul style={{ margin: "6px 0 0 0", paddingLeft: 18 }}>
@@ -322,6 +324,9 @@ export default function ProtocolLab() {
           </div>
         </Panel>
       )}
+
+      {/* Its own model on this network's layout, with drawn readings: the replay above is untouched by it. */}
+      <LevelRoutingSection preset={preset} narrow={narrow} />
     </div>
   );
 }

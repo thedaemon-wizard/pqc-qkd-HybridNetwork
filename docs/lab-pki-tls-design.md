@@ -159,6 +159,18 @@ there.
 5. **Says what it cannot show**: which group the visitor's own connection to this page
    used. Browsers expose no API for it, and the TLS front end (Caddy) offers no
    placeholder or log field for it. The page can give only the dated check of section 1.
+6. **Runs a handshake authenticated by an external PSK** in psk_dhe_ke mode over each of
+   the three hybrids (`src/lib/tls/psk.ts`, `src/lib/tls/pskHandshake.ts`, the section
+   "An external PSK with a hybrid group" of the page): the key schedule's first input is
+   the PSK, which gives the Early Secret and the binder key ("ext binder"), and its second
+   the hybrid secret (RFC 9846 section 7.1, drawn for a hybrid in RFC 9954 section 3.3);
+   the binder is an HMAC over the ClientHello truncated before its binders (RFC 9846
+   section 4.3.11 and its PSK Binder subsection); the server sends no certificate. The
+   PSK is a fixed configured value, the SHA-256 of a published sentence, printed on the
+   page as public; nothing takes a key from a key manager. The section says what each
+   secret depends on and who could compute the client's application key with some of the
+   PSK, the ML-KEM secret and the ECDH secret, and breaks the run six ways (checklist rows
+   4.4g.27 to 4.4g.29).
 
 ### 4.2 Known answers, and their limit
 
@@ -196,6 +208,15 @@ there.
   once it has that Finished. NSS's selfserv serves the TLS demo's chain, so the test also
   checks a CertificateVerify with mldsa44 and a Certificate message of two certificates,
   the end entity and the root.
+- The PSK branch of the schedule is checked against RFC 8448 section 4, the resumed
+  handshake in psk_dhe_ke mode over X25519, byte for byte: the PSK from section 3's
+  resumption secret and its ticket's nonce, the Early Secret, the binder key, the binder,
+  the ClientHello with its binder and every later secret (row 4.4g.27). Its PSK is a
+  resumption PSK ("res binder"); no RFC has a trace of an external one, so the external
+  label is held by OpenSSL 3.5 in the CI job `tls-demo`: given the same PSK, its
+  s_server takes the page's binder over each hybrid, completes the handshake with the
+  page's code, logs the page's secrets, and refuses the four broken ClientHellos the
+  page's own server refuses with the same alerts (row 4.4g.28).
 - Each check on a peer's share is held to Project Wycheproof (`submodules/wycheproof`,
   checklist row 4.4g.10): every case of its P-256 and P-384 files with points in TLS's
   encoding, its X25519 file and its ML-KEM-768 and ML-KEM-1024 encapsulation and
@@ -206,7 +227,9 @@ there.
 ### 4.3 Not in scope
 
 Record protection, certificates inside the handshake (`/pki` covers certificates),
-PSK and 0-RTT, and HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step).
+resumption PSKs and their tickets, 0-RTT, RFC 9973's certificate together with an external
+PSK (OpenSSL 3.5 does not implement it, so CI could not check it), RFC 9258's imported PSKs,
+and HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step).
 `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the ECDHE
 share first, were added after the first steps, with the P-256 and P-384 checks of RFC 9846
 section 4.3.8 (ECDHE parameters). The handshake does not run the pure ML-KEM groups of

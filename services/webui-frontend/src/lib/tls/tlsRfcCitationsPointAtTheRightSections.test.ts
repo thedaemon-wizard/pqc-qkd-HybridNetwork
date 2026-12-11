@@ -35,11 +35,15 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "4": { title: "Handshake Protocol", names: /handshake/i },
     "4.1": { title: "The Transcript Hash", names: /transcript|hash of the handshake messages/i },
     "4.2.1": { title: "Cryptographic Negotiation", names: /handshake_failure|overlap|negotiat|HelloRetryRequest|no group/i },
+    "2.2": { title: "Resumption and Pre-Shared Key (PSK)", names: /\bPSK\b|pre-shared|resumption/i },
     "4.2.4": { title: "Hello Retry Request", names: /HelloRetryRequest|retry/i },
     "4.3.1": { title: "Supported Versions", names: /supported_versions|supported versions/i },
     "4.3.7": { title: "Supported Groups", names: /supported_groups|supported groups/i },
     // Its subsection ECDHE Parameters is cited in words, "section 4.3.8, ECDHE parameters": a four-part number reads as an address.
     "4.3.8": { title: "Key Share", names: /key.share|ECDHE|uncompressed|on the curve|HelloRetryRequest/i },
+    "4.3.9": { title: "Pre-Shared Key Exchange Modes", names: /psk_key_exchange_modes|psk_dhe_ke|psk_ke|key exchange mode/i },
+    // Its subsection PSK Binder is cited in words, "section 4.3.11 and its PSK Binder subsection", as section 4.3.8's is.
+    "4.3.11": { title: "Pre-Shared Key Extension", names: /pre_shared_key|binder|\bPSK\b|identit/i },
     "4.5.1": { title: "Certificate", names: /\bCertificate\b(?!Verify)/ },
     "4.5.2": { title: "Certificate Verify", names: /CertificateVerify/ },
     "4.5.3": { title: "Finished", names: /Finished|finished_key/ },
@@ -47,6 +51,7 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "7.1": { title: "Key Schedule", names: /key schedule|HKDF/i },
     "7.3": { title: "Traffic Key Calculation", names: /traffic key|\bIVs?\b|write key/i },
     "7.4.2": { title: "Elliptic Curve Diffie-Hellman", names: /x25519|Curve25519|ECDH|Diffie-Hellman|all-zero/i },
+    "9.2": { title: "Mandatory-to-Implement Extensions", names: /psk_key_exchange_modes|signature_algorithms|missing_extension/i },
   },
   "10024": {
     "4": { title: "Negotiated Groups", names: /X25519MLKEM768|ML-KEM|encapsulation key|share/ },
