@@ -9,7 +9,7 @@ import { concat } from "../pki/der";
 import { handshakeMessage, HANDSHAKE } from "./keySchedule";
 
 export const EXTENSION = {
-  serverName: 0x0000, supportedGroups: 0x000a, signatureAlgorithms: 0x000d, supportedVersions: 0x002b,
+  serverName: 0x0000, supportedGroups: 0x000a, signatureAlgorithms: 0x000d, preSharedKey: 0x0029, supportedVersions: 0x002b,
   pskKeyExchangeModes: 0x002d, keyShare: 0x0033,
 } as const;
 
@@ -29,7 +29,8 @@ const u24 = (n: number) => Uint8Array.of((n >> 16) & 0xff, (n >> 8) & 0xff, n & 
 export const vec = (lengthBytes: 1 | 2 | 3, body: Uint8Array) =>
   concat(lengthBytes === 1 ? u8(body.length) : lengthBytes === 2 ? u16(body.length) : u24(body.length), body);
 
-class Reader {
+/** Reads the fields of a handshake message in order, refusing to read past its end. */
+export class Reader {
   at = 0;
   constructor(readonly b: Uint8Array) {}
   take(n: number): Uint8Array {

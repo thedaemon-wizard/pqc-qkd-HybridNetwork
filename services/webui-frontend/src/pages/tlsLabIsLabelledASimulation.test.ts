@@ -77,9 +77,10 @@ describe("the figure (docs/lab-diagrams-design.md section 3)", () => {
     expect(shown()).toContain("The handshake, step by step");
     expect(shown()).toContain("Step 15 of 15: Both ends derive the main secret and the application traffic secrets; their "
       + "schedules agree at every step.");
-    // Each end's shared secret, handshake traffic secret and main secret.
-    expect(html.match(/data-lit="true"/g)).toHaveLength(6);
-    expect(html.match(/data-lit="false"/g)).toBeNull();
+    // Each end's shared secret, handshake traffic secret and main secret, in this figure (the PSK handshake has its own).
+    const figure = html.slice(html.indexOf('<svg id="tls-sequence"'), html.indexOf("</svg>", html.indexOf('<svg id="tls-sequence"')));
+    expect(figure.match(/data-lit="true"/g)).toHaveLength(6);
+    expect(figure.match(/data-lit="false"/g)).toBeNull();
   });
 
   it("says which parts are this run's and which are CI's, and that CI does not check this run", () => {
