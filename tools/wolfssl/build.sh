@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds wolfSSL 5.9.4 for the CI job wolfssl (checklist rows 4.4g.30, 4.4g.31 and 4.4f.27). wolfSSL is
+# Builds wolfSSL 5.9.4 for the CI job wolfssl (checklist rows 4.4g.30, 4.4g.31, 4.4f.27 and 4.4h.93). wolfSSL is
 # GPL-3.0-or-later: it is built and run in that job only, and nothing of it is copied into this repository, built into
 # an image or the page's bundle.
 #
@@ -11,9 +11,10 @@
 # call: TLS 1.3 with ML-KEM's hybrids (on by default) and ML-DSA, X25519 and the NIST curves, the TLS 1.3 secret
 # callback (HAVE_SECRET_CALLBACK, through which tools/tls/wolfssl_keylog.c writes its key log; the configure option
 # --enable-keylog-export would also define SHOW_SECRETS and write a file of its own), the keying material exporter
-# (without it wolfSSL derives no exporter secret, so it would log none) and PKCS #7 / CMS, whose SignedData has ML-DSA
-# from 5.9.4 on (RFC 9882). The configure summary must say each of them is on, or the build stops here rather than in a
-# check. The source is not changed.
+# (without it wolfSSL derives no exporter secret, so it would log none), PKCS #7 / CMS, whose SignedData has ML-DSA from
+# 5.9.4 on (RFC 9882), and CRLs with certificate generation, which wc_MakeCRL_ex and wc_SignCRL_ex2 (5.9.4: a CRL signed
+# with a post-quantum key) both need. The configure summary must say each of them is on, or the build stops here rather
+# than in a check. The source is not changed.
 set -eu
 [ "$#" -eq 2 ] || { echo "usage: build.sh WOLFSSL_SOURCE INSTALL_PREFIX"; exit 2; }
 wolfssl=$1
@@ -28,11 +29,11 @@ cd "$wolfssl"
   --disable-examples --disable-crypttests --disable-benchmark \
   --enable-tls13 --enable-mlkem --enable-mldsa --enable-curve25519 --enable-ecc --enable-supportedcurves \
   --enable-sha3 --enable-shake128 --enable-shake256 --enable-keying-material \
-  --enable-pkcs7 \
+  --enable-pkcs7 --enable-crl --enable-certgen \
   C_EXTRA_FLAGS="-DHAVE_SECRET_CALLBACK" \
   > "$log/wolfssl-configure.log" 2>&1 || { tail -40 "$log/wolfssl-configure.log"; exit 1; }
 for feature in "TLS v1.3" "MLKEM" "ML-DSA" "PQ/T hybrids" "CURVE25519" "ECC" "SHAKE256" "Keying Material Exporter" \
-  "PKCS#7"; do
+  "PKCS#7" "CRL" "certgen"; do
   grep -qE "^ +\* ${feature}: +yes$" "$log/wolfssl-configure.log" || { echo "wolfSSL's configure: ${feature} is not on"; \
     grep -E "^ +\* " "$log/wolfssl-configure.log"; exit 1; }
 done
