@@ -814,7 +814,7 @@ within the same tolerance).
 | | ... one channel at 0 dBm at the far end | 31.84 km | 31.84 km | 0.5 km |
 | | ... 38 channels at 0 dBm each | 9.91 km ("around 10 km") | 9.89 km | 0.5 km |
 | | Rate with no channel at 10, 20 and 30 km | 0.1747, 0.05817, 0.01937 | 0.1768, 0.05871, 0.01935 | 5 % |
-| Hajomer *et al.* (2025), Table 1, 120 km | Rate at 125 MBaud, heterodyne | 48.3 kbit/s | 48.08 kbit/s | 1 % |
+| Hajomer *et al.* (2025), 120 km (conditions from Table 1, rate from the text) | Rate at 125 MBaud, heterodyne | 48.3 kbit/s | 48.08 kbit/s | 1 % |
 | Kumar *et al.* (2015), text and Fig. 2b | Where the forward noise peaks | "1/α ∼ 21 km"; fits read at 21.7 and 20.6 km | 21.71 km | 1.5 km |
 | | The forward peak over the backward plateau | fits read at 0.706 (8 mW) and 0.714 (5 mW) | $`2/e = 0.736`$ | 5 % |
 | | 0 dBm over 25 km, forward and backward | "~1.3e-3" and "~1.6e-3" SNU | 1.43e-3 and 1.77e-3 | 12 % |

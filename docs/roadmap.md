@@ -599,7 +599,7 @@ model before anything is shown:
   comes from;
 - golden vectors from three papers, checked by `tests/test_cvqkd_wdm.py`: Qi *et al.*
   (2010), Fig. 4, read from the figure, whose reach with no, one and 38 channels the model
-  gives to 0.02 km; the 48.3 kbit/s of Hajomer *et al.* (2025), Table 1 at 120 km, to 0.5 %;
+  gives to 0.02 km; the 48.3 kbit/s Hajomer *et al.* (2025) report in their text for 120 km (conditions from their Table 1), to 0.5 %;
   the shape of Kumar *et al.*'s (2015) Raman noise. Twice the Raman coefficient misses Qi
   *et al.*'s figure by kilometres;
 - the sources' own results, from other protocols and receivers too, in a table apart from

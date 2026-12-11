@@ -272,7 +272,7 @@ def _hajomer(xi_reading: str = "at the output", trusted: bool = True) -> float:
 
 
 def test_hajomer2025_120km_rate():
-    """48.3 kbit/s, asymptotic, at 125 MBaud: Table 1's 120 km row, heterodyne, the receiver trusted."""
+    """48.3 kbit/s, asymptotic, at 125 MBaud (the paper's text), with Table 1's 120 km row: heterodyne, the receiver trusted."""
     assert _hajomer() == pytest.approx(HAJ["reported_kbit_s"], rel=HAJ["tolerance_relative"])
 
 

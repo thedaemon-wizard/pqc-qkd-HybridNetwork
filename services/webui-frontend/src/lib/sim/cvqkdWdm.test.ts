@@ -112,7 +112,7 @@ describe("the sources' numbers", () => {
     expect(Math.abs(got - qi.read_from_figure.max_distance_km[m])).toBeGreaterThan(5 * qi.read_from_figure.tolerance_km);
   });
 
-  it("Hajomer et al. (2025), Table 1 at 120 km: 48.3 kbit/s at 125 MBaud", () => {
+  it("Hajomer et al. (2025), 120 km: the text's 48.3 kbit/s at 125 MBaud, with Table 1's conditions", () => {
     const h = golden.hajomer2025_table1_120km;
     const hp = h.parameters;
     const r = gg02Terms(hp.v_a, hp.t, hp.xi_at_output / hp.t, hp.eta, hp.v_el, hp.beta, hp.detection as Detection).rate;
