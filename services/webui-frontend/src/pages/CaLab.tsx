@@ -706,7 +706,11 @@ export default function CaLab() {
         2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this
         code verify each other&apos;s ML-DSA-65 signatures, and Transit takes this code&apos;s key in the seed form alone: rows
-        4.4h.65 and 4.4h.66. NSS 3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
+        4.4h.65 and 4.4h.66. cert-manager v1.22.0-beta.0, a pre-release whose ML-DSA keys are alpha, makes ML-DSA CAs, end
+        entities and a hierarchy of this page&apos;s shape as its SelfSigned and CA issuers do, whose paths, requests and keys
+        pass this page&apos;s checks but for an end entity it lets outlive its CA, a CA practice and not an RFC 5280 rule; and
+        it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
+        3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
@@ -715,7 +719,13 @@ export default function CaLab() {
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
         another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.0
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.3.0, a JavaScript JOSE library
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261207.0, run in CI from its
+        own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
+        takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
+        profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party
+        verifies: row 4.4h.91. In CI it also serves the ACME client, which asks for that profile only because Boulder&apos;s
+        directory names it, and takes the single Merkle Tree certificate it gets once this page&apos;s relying party verifies
+        it; on this page the client asks for no profile: row 4.4h.92. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. go-jose v4.1.9, the Go JOSE library of Let&apos;s Encrypt&apos;s Boulder, does the same
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the

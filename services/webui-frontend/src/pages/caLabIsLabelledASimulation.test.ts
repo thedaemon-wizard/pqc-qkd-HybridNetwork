@@ -328,6 +328,23 @@ describe("on a phone", () => {
   });
 });
 
+describe("Let's Encrypt's Boulder (row 4.4h.91)", () => {
+  it("is named in the footnote with the configuration CI runs, which is not Let's Encrypt's production", () => {
+    const text = shown().replace(/\s+/g, " ");
+    expect(text).toContain("Let's Encrypt's Boulder v0.20261207.0, run in CI from its own compose file with its "
+      + "test/config-next configuration, which is not what Let's Encrypt runs in production, takes an ML-DSA-44 account key "
+      + "and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default profile, and under its "
+      + "mtcshortlived profile issues a Merkle Tree certificate that this page's relying party verifies: row 4.4h.91.");
+  });
+
+  it("serves the ACME client in CI under that profile, which the page itself does not ask for (row 4.4h.92)", () => {
+    const text = shown().replace(/\s+/g, " ");
+    expect(text).toContain("In CI it also serves the ACME client, which asks for that profile only because Boulder's directory "
+      + "names it, and takes the single Merkle Tree certificate it gets once this page's relying party verifies it; on this "
+      + "page the client asks for no profile: row 4.4h.92.");
+  });
+});
+
 describe("NSS 3.134's verifiers (row 4.4h.67)", () => {
   it("are named in the footnote, mozilla::pkix among them", () => {
     const text = shown().replace(/\s+/g, " ");

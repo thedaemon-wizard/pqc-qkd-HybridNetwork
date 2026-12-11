@@ -347,6 +347,60 @@
   "notes": []
  },
  {
+  "id": "ca-boulder-acme",
+  "implementation": "Boulder",
+  "version": "v0.20261207.0 (commit b06a254f0008818b08a701660118696249934eba), run from its own docker-compose.yml with its test/config-next configuration",
+  "version_source": "submodules/boulder gitlink b06a254f, where the tag v0.20261207.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261207.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "lab": "/ca",
+  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles)",
+  "direction": "both",
+  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else.",
+  "checklist_rows": [
+   "4.4h.91",
+   "4.4h.92"
+  ],
+  "ci_job": "boulder",
+  "ci_steps": [
+   {
+    "job": "boulder",
+    "step": "Check out Boulder at v0.20261207.0"
+   },
+   {
+    "job": "boulder",
+    "step": "Start Boulder from its own compose file with test/config-next"
+   },
+   {
+    "job": "boulder",
+    "step": "An ML-DSA-44 account gets a Merkle Tree certificate and a certificate from Boulder; ML-DSA-65 and -87 are refused"
+   },
+   {
+    "job": "boulder",
+    "step": "The Boulder checker fails on two swapped expectations"
+   },
+   {
+    "job": "boulder",
+    "step": "/ca's relying party verifies the Merkle Tree certificate Boulder issued, and refuses one changed byte"
+   },
+   {
+    "job": "boulder",
+    "step": "Boulder serves the page's ACME client, which gets a Merkle Tree certificate under mtcshortlived and verifies it"
+   },
+   {
+    "job": "boulder",
+    "step": "Told an MTCA key with one byte changed, the page's client refuses both Merkle Tree certificates and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Boulder's WFE takes ML-DSA-44 JWS alone among the ML-DSA sets (letsencrypt/boulder#9205); which account keys its RA takes is configuration: only test/config-next's allows ML-DSA-44 (letsencrypt/boulder#9156), and test/config's refuses it with badPublicKey.",
+   "Revoking the Merkle Tree certificate is answered 404 malformed, \"No such certificate\": the WFE checks a certificate against its issuer with Go's CheckSignatureFrom, which cannot verify an MTC proof. The checker pins that answer, so a release that revokes Merkle Tree certificates turns the step red.",
+   "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks.",
+   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile."
+  ]
+ },
+ {
   "id": "ca-boulder-mtc",
   "implementation": "Boulder",
   "version": "v0.20261201.0 (its trees/mtx509 package)",
@@ -558,6 +612,53 @@
   "known_differences": [],
   "notes": [
    "Its first run refused the page's CertID: Bouncy Castle compares CertIDs whole, and the page wrote the hash identifier with NULL parameters, which RFC 5754 section 2 says MUST be absent; the page now writes them absent and answers in the request's own encoding (row 4.4h.79)."
+  ]
+ },
+ {
+  "id": "ca-cert-manager",
+  "implementation": "cert-manager",
+  "version": "v1.22.0-beta.0 (its tag's commit e0a74e91047d764f52a5f58309df4c9b2914283c), a pre-release whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
+  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0-beta.0, with go.sum; ci.yml job enterprise-pki, step \"Pre-release: build the cert-manager v1.22.0-beta.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificates as cert-manager's SelfSigned and CA issuers make them, and /ca's requests and hierarchies read by cert-manager",
+  "direction": "both",
+  "what_is_checked": "cert-manager's pkg/util/pki, called as its key manager, request manager, SelfSigned and CA issuers and issuing controller call it, makes an ML-DSA-44, -65 and -87 CA with an end entity each, a hierarchy of /ca's shape, two mixed chains with ECDSA and an end entity outliving its CA, and refuses three Certificates; /ca's checks pass every path, ML-DSA request, seed-form key and Secret chain but the one difference named. The other way, cert-manager reads /ca's 33 ML-DSA requests and 11 hierarchies as /ca labels them, its CA issuer signs /ca's end entity's request into a path /ca's checks pass, and it reads the seed-form key of /ca's OCSP delegate.",
+  "checklist_rows": [
+   "4.4h.90"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its CA issuer does not cut an end entity's validity to its CA's: an end entity of the default 90 days under a CA of a day outlives it, and fails only /ca's check \"valid within its issuer's period (a CA practice)\", which RFC 5280 does not ask.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "A pre-release check, to be moved to cert-manager's v1.22.0 tag once it is released.",
+   "The MLDSAPrivateKeys feature gate is checked by cert-manager's controllers and webhook, which are not run here; pkg/util/pki, which is, checks none.",
+   "Its ML-DSA is Go 1.27's crypto/mldsa through crypto/x509, as for Go's crypto/x509 (row 4.4h.33), so its signatures are not independent of that row; the certificate and request profile is cert-manager's own: an ML-DSA CA gets digitalSignature and keyCertSign, without cRLSign, and no pathLenConstraint.",
+   "Its chain assembly (ParseSingleCertificateChain) checks each certificate from the one above with Go's CheckSignatureFrom, so of /ca's broken hierarchies it refuses only a CA without cA and a CA without keyCertSign; path length, validity and revocation are not its to check.",
+   "Its design says it reads an ML-DSA private key in RFC 9881 section 6's seed form alone, as Go 1.27's crypto/x509 does, though section 6 lets any of the three forms be used; it writes the seed form, and only that form is read here."
   ]
  },
  {
