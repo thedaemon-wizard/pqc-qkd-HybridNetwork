@@ -1159,6 +1159,47 @@ jobs:
             "FAIL rfc10082-appendix-b.p7s: Bouncy Castle makes it 'verifies', the page says 'refused'" > "$RUNNER_TEMP/cms-signed-expected.txt"
           diff "$RUNNER_TEMP/cms-signed-expected.txt" "$RUNNER_TEMP/cms-signed-fails.txt" && echo "the two mislabelled SignedData are refused, and nothing else"
 
+      # /pki's CMS checks beyond one composite signer (src/lib/pki/cmsSigned.ts) and Bouncy Castle 1.87, both ways
+      # (VERIFICATION_CHECKLIST row 4.4f.25). The page writes SignedData it checks first: ML-DSA alone, with signed
+      # attributes and without, one of them detached; SLH-DSA; ECDSA with SHA-256, SHA-384 and SHA-512; four signers in
+      # one detached SignedData, and the same with one signature changed; three bound by RFC 5752's multiple-signatures
+      # attribute, the same with one stripped after signing and with one hash altered before; three each time-stamped
+      # (RFC 3161), the same with tokens over another value and with a TSA whose extKeyUsage is not critical. Bouncy
+      # Castle checks each signature, token and attribute the page lists and must agree (it has no RFC 5752 class, so
+      # tools/enterprise-pki/CmsParallelAgrees.java recomputes that attribute's hashes with its ASN.1 classes), then
+      # makes nine of its own with keys and certificates it makes now, which the page checks in DER.
+      - name: Bouncy Castle 1.87 and /pki's CMS checks beyond one composite signer, both ways
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/cmsParallelExport.test.ts > "$RUNNER_TEMP/cms-parallel-export.txt" 2>&1) || { cat "$RUNNER_TEMP/cms-parallel-export.txt"; exit 1; }
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          D="$RUNNER_TEMP/pki/enterprise-pki/cms-parallel"
+          java -cp "$CP" tools/enterprise-pki/CmsParallelAgrees.java "$D" > "$RUNNER_TEMP/cms-parallel-bc.txt" || { cat "$RUNNER_TEMP/cms-parallel-bc.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cms-parallel-bc.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /pki on 52 cases in 18 CMS SignedData beyond one composite signer: 34 SignerInfos verify and 1 with a changed signature is refused; 3 time-stamp tokens verify and 6 are refused (an imprint over another value, a TSA extKeyUsage not critical); 5 multiple-signatures attributes account for every other SignerInfo and 3 do not (one stripped, one altered); it makes 9 of its own: detached, without signed attributes, several signers, ML-DSA, SLH-DSA, ECDSA and time-stamped" "$RUNNER_TEMP/cms-parallel-bc.txt"
+          rc=0
+          (cd services/webui-frontend && NO_COLOR=1 CMS_PARALLEL_DIR="$D" npx vitest run src/lib/pki/cmsParallelFromBc.test.ts > "$RUNNER_TEMP/cms-parallel-from-bc.txt" 2>&1) || rc=$?
+          cat "$RUNNER_TEMP/cms-parallel-from-bc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-parallel-from-bc.txt" | grep -qE "Tests +10 passed"
+
+      # Worth its green only if it can go red: a SignerInfo left short by the stripped one labelled present, and a token
+      # over another value labelled verifies, give exactly those two. The SignerInfos are in DER order, which the random
+      # serial numbers change from run to run, so the lines are picked by their place and kind, not by their TSA.
+      - name: The Bouncy Castle checker of CMS beyond one composite signer refuses two mislabelled cases
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki/cms-parallel" "$RUNNER_TEMP/cms-parallel-mislabelled"
+          sed -i -E -e 's/^(bound-stripped\.p7s\tcontent\.txt\tms\t0\t-\t)absent$/\1present/' -e 's/^(stamped-wrong-imprint\.p7s\t-\tts\t1\t[^\t]*\t)refused$/\1verifies/' "$RUNNER_TEMP/cms-parallel-mislabelled/cases.tsv"
+          if java -cp "$CP" tools/enterprise-pki/CmsParallelAgrees.java "$RUNNER_TEMP/cms-parallel-mislabelled" > "$RUNNER_TEMP/cms-parallel-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled cases"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/cms-parallel-mislabelled.txt" > "$RUNNER_TEMP/cms-parallel-fails.txt"
+          printf '%s\n' \
+            "FAIL bound-stripped.p7s ms 0: Bouncy Castle makes it 'absent', the page says 'present'" \
+            "FAIL stamped-wrong-imprint.p7s ts 1: Bouncy Castle makes it 'refused', the page says 'verifies'" > "$RUNNER_TEMP/cms-parallel-expected.txt"
+          diff "$RUNNER_TEMP/cms-parallel-expected.txt" "$RUNNER_TEMP/cms-parallel-fails.txt" && echo "the two mislabelled cases are refused, and nothing else"
+
       # OpenSSL 4.1.1's cmp client, live, against /ca's issuing CA served on 127.0.0.1
       # (src/lib/pki/cmpOpenssl.test.ts, VERIFICATION_CHECKLIST row 4.4h.34): it asks for an ML-KEM
       # certificate by the indirect method in cmp2000, which the CA answers with the error RFC 9810
