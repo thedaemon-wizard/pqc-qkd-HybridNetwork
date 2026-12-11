@@ -327,9 +327,10 @@ export default function VpnProtocols() {
             (codepoint 0x0051, from draft-ietf-hpke-pq, not yet an RFC), the
             KDF HKDF-SHA384 and an export-only AEAD. Note: it comes from arnika
             pull request #51, merged on 2026-11-20 as the commit{" "}
-            <code>c850db6</code>. The arnika pin is <code>cd11bea</code>,
-            arnika&apos;s main after pull request #60, merged on 2026-12-01,
-            which fixes the two roles by configuration: the node given its
+            <code>c850db6</code>. The arnika pin is <code>6210bd8</code>,
+            arnika&apos;s release v2.0.0 of 2026-12-07, which carries pull
+            request #60, merged on 2026-12-01, which fixes the two roles by
+            configuration: the node given its
             peer&apos;s address is the PRIMARY and sends every exchange, the other
             only answers. The pin before it, <code>0bb8401</code>, was #51&apos;s
             merge and four pull requests (#54 to #57) that harden its key_id

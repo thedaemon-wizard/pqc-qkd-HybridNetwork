@@ -102,12 +102,12 @@ describe("the container log is readable", () => {
   });
 
   // The arnika pin since release 0.2.0 logs through slog as key=value lines
-  // (f4cf9ba, then 0bb8401, then cd11bea). The message strings below are the ones in its
-  // main.go and repositories/pqchpke/pqchpke.go; the attribute values are
-  // placeholders of the right shape.
+  // (f4cf9ba, then 0bb8401, then 6210bd8, v2.0.0). The message strings below
+  // are the ones in its main.go and repositories/pqchpke/pqchpke.go; the
+  // attribute values are placeholders of the right shape.
   const SLOG_LINE =
     'time=2026-09-26T10:00:00.000Z level=INFO msg="sending the key_id to the peer" '
-    + "role=primary key_id=3f2a9c1e-7b4d-4e2a-9f10-0c5d8e7a6b21 peer=bob:9999";
+    + "role=primary key_id=00000000-0000-4000-8000-000000000001 peer=bob:9999";
 
   it("leaves an slog line, which carries no escapes off a terminal, unchanged", () => {
     expect(stripAnsi(SLOG_LINE)).toBe(SLOG_LINE);
@@ -118,8 +118,9 @@ describe("the container log is readable", () => {
 
   it("strips the whole-record colour slog uses on a terminal", () => {
     // The colorWriter wraps each record in one code and a reset, and only when
-    // stderr is a terminal: at cd11bea `\x1b[35m` for the PRIMARY and `\x1b[36m`
-    // for the BACKUP; at f4cf9ba and 0bb8401 `\x1b[36m` for an odd ARNIKA_ID.
+    // stderr is a terminal: from #60 on, 6210bd8 among them, `\x1b[35m` for
+    // the PRIMARY and `\x1b[36m` for the BACKUP; at f4cf9ba and 0bb8401
+    // `\x1b[36m` for an odd ARNIKA_ID.
     expect(stripAnsi(`\x1b[35m${SLOG_LINE}\x1b[0m`)).toBe(SLOG_LINE);
     expect(stripAnsi(`\x1b[36m${SLOG_LINE}\x1b[0m`)).toBe(SLOG_LINE);
   });
