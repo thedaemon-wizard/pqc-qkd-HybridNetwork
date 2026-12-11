@@ -558,6 +558,53 @@
   ]
  },
  {
+  "id": "ca-cert-manager",
+  "implementation": "cert-manager",
+  "version": "v1.22.0-beta.0 (its tag's commit e0a74e91047d764f52a5f58309df4c9b2914283c), a pre-release whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
+  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0-beta.0, with go.sum; ci.yml job enterprise-pki, step \"Pre-release: build the cert-manager v1.22.0-beta.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificates as cert-manager's SelfSigned and CA issuers make them, and /ca's requests and hierarchies read by cert-manager",
+  "direction": "both",
+  "what_is_checked": "cert-manager's pkg/util/pki, called as its key manager, request manager, SelfSigned and CA issuers and issuing controller call it, makes an ML-DSA-44, -65 and -87 CA with an end entity each, a hierarchy of /ca's shape, two mixed chains with ECDSA and an end entity outliving its CA, and refuses three Certificates; /ca's checks pass every path, ML-DSA request, seed-form key and Secret chain but the one difference named. The other way, cert-manager reads /ca's 33 ML-DSA requests and 11 hierarchies as /ca labels them, its CA issuer signs /ca's end entity's request into a path /ca's checks pass, and it reads the seed-form key of /ca's OCSP delegate.",
+  "checklist_rows": [
+   "4.4h.90"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its CA issuer does not cut an end entity's validity to its CA's: an end entity of the default 90 days under a CA of a day outlives it, and fails only /ca's check \"valid within its issuer's period (a CA practice)\", which RFC 5280 does not ask.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "A pre-release check, to be moved to cert-manager's v1.22.0 tag once it is released.",
+   "The MLDSAPrivateKeys feature gate is checked by cert-manager's controllers and webhook, which are not run here; pkg/util/pki, which is, checks none.",
+   "Its ML-DSA is Go 1.27's crypto/mldsa through crypto/x509, as for Go's crypto/x509 (row 4.4h.33), so its signatures are not independent of that row; the certificate and request profile is cert-manager's own: an ML-DSA CA gets digitalSignature and keyCertSign, without cRLSign, and no pathLenConstraint.",
+   "Its chain assembly (ParseSingleCertificateChain) checks each certificate from the one above with Go's CheckSignatureFrom, so of /ca's broken hierarchies it refuses only a CA without cA and a CA without keyCertSign; path length, validity and revocation are not its to check.",
+   "Its design says it reads an ML-DSA private key in RFC 9881 section 6's seed form alone, as Go 1.27's crypto/x509 does, though section 6 lets any of the three forms be used; it writes the seed form, and only that form is read here."
+  ]
+ },
+ {
   "id": "ca-cfssl",
   "implementation": "cfssl",
   "version": "v1.7.2 (commit e67926cc38c87f38a7c11a2d77d6d46b72163b3b), built with Go 1.27",
