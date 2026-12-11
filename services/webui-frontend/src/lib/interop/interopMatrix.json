@@ -300,6 +300,50 @@
   "notes": []
  },
  {
+  "id": "ca-boulder-acme",
+  "implementation": "Boulder",
+  "version": "v0.20261207.0 (commit b06a254f0008818b08a701660118696249934eba), run from its own docker-compose.yml with its test/config-next configuration",
+  "version_source": "submodules/boulder gitlink b06a254f, where the tag v0.20261207.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261207.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "licence": "MPL-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "lab": "/ca",
+  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to an ML-DSA-44 ACME account (RFC 8555, RFC 9964)",
+  "direction": "we read theirs",
+  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate.",
+  "checklist_rows": [
+   "4.4h.91"
+  ],
+  "ci_job": "boulder",
+  "ci_steps": [
+   {
+    "job": "boulder",
+    "step": "Check out Boulder at v0.20261207.0"
+   },
+   {
+    "job": "boulder",
+    "step": "Start Boulder from its own compose file with test/config-next"
+   },
+   {
+    "job": "boulder",
+    "step": "An ML-DSA-44 account gets a Merkle Tree certificate and a certificate from Boulder; ML-DSA-65 and -87 are refused"
+   },
+   {
+    "job": "boulder",
+    "step": "The Boulder checker fails on two swapped expectations"
+   },
+   {
+    "job": "boulder",
+    "step": "/ca's relying party verifies the Merkle Tree certificate Boulder issued, and refuses one changed byte"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Boulder's WFE takes ML-DSA-44 JWS alone among the ML-DSA sets (letsencrypt/boulder#9205); which account keys its RA takes is configuration: only test/config-next's allows ML-DSA-44 (letsencrypt/boulder#9156), and test/config's refuses it with badPublicKey.",
+   "Revoking the Merkle Tree certificate is answered 404 malformed, \"No such certificate\": the WFE checks a certificate against its issuer with Go's CheckSignatureFrom, which cannot verify an MTC proof. The checker pins that answer, so a release that revokes Merkle Tree certificates turns the step red.",
+   "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks."
+  ]
+ },
+ {
   "id": "ca-boulder-mtc",
   "implementation": "Boulder",
   "version": "v0.20261201.0 (its trees/mtx509 package)",

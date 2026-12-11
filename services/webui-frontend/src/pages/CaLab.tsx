@@ -715,7 +715,11 @@ export default function CaLab() {
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
         another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.0
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. panva/jose 6.3.0, a JavaScript JOSE library
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261207.0, run in CI from its
+        own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
+        takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
+        profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party
+        verifies: row 4.4h.91. panva/jose 6.3.0, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
