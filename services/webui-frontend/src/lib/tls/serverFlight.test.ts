@@ -2,22 +2,23 @@
  * The page's TLS code completes a TLS 1.3 handshake with another TLS 1.3 server: Erlang/OTP 29's ssl (the CI job
  * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
- * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0) and
- * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), and s2n-tls 1.7.15's s2nd with AWS-LC 5.15.0 (the CI job
- * tls-demo, row 4.4g.26).
+ * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0),
+ * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.15's s2nd with AWS-LC 5.15.0 (the CI job
+ * tls-demo, row 4.4g.26) and a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
  * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
  * of /tls computes the shared secret and the server's handshake traffic key, and with it this test opens the records that
  * follow (AES-128-GCM, RFC 9846 sections 5.2 and 5.3; the page leaves the record layer out, so the few lines that open
- * and seal a record are here). The messages inside are checked with the page's own functions, as runHandshake checks
- * the flight of its in-tab server: the Certificate holds the certificates the server was given, as TLS_SERVER_CERT has
- * them, its end entity first and of the ML-DSA set TLS_SERVER_SET names (ML-DSA-65 unless it is set: Erlang and GnuTLS
- * serve one ML-DSA-65 certificate, selfserv the TLS demo's ML-DSA-44 end entity and the ML-DSA-65 root that signed it);
- * its CertificateVerify, with that set's SignatureScheme, verifies over the transcript hash (verifyMlDsa, section
- * 4.5.2); the Finished is the HMAC the client computes (section 4.5.3). A changed byte of the signature or of the signed
- * content must not verify, and a Finished over a shorter transcript must not match, so a check that passed anything
- * would show.
+ * and seal a record are in testRecords.ts, which no page imports). The messages inside are checked with the page's own
+ * functions, as runHandshake checks the flight of its in-tab server: the Certificate holds the certificates the server
+ * was given, as TLS_SERVER_CERT has them, its end entity first and of the ML-DSA set TLS_SERVER_SET names (ML-DSA-65
+ * unless it is set: Erlang and GnuTLS serve one ML-DSA-65 certificate, selfserv the TLS demo's ML-DSA-44 end entity
+ * and the ML-DSA-65 root that signed it, wolfSSL an ML-DSA-87 end entity and the ML-DSA-65 root that signed it, both
+ * made by /pki's library); its CertificateVerify, with that set's SignatureScheme, verifies over the transcript hash
+ * (verifyMlDsa, section 4.5.2); the Finished is the HMAC the client computes (section 4.5.3). A changed byte of the
+ * signature or of the signed content must not verify, and a Finished over a shorter transcript must not match, so a
+ * check that passed anything would show.
  *
  * The client then sends its Finished, which the server checks, and one line of application data under the client's
  * application traffic key; the server answers under its own. With TLS_ECHO unset it echoes the line after
@@ -40,9 +41,8 @@
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_SERVER_CERT (the
  * PEM certificates it serves, its end entity first) set; TLS_PEER names the server in the test's title.
  */
-import { gcm } from "@noble/ciphers/aes.js";
 import { readFileSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
 import { concat, equalBytes, hex, pemBlocks } from "../pki/der";
 import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
@@ -53,6 +53,7 @@ import {
   certificateVerifyContent, clientHelloExtensions, EXTENSION, extension, readCertificateMessage, readCertificateVerify,
   readFinished, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256, writeClientHello,
 } from "./messages";
+import { openRecord, RECORD, RecordReader, sealRecord, splitMessages } from "./testRecords";
 
 const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
@@ -75,7 +76,6 @@ const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87];
-const RECORD = { changeCipherSpec: 20, alert: 21, handshake: 22, applicationData: 23 } as const;
 const NEW_SESSION_TICKET = 4;
 const LINE = "a line from the page's TLS code\n";
 /** What the client sends, and what the server must answer. selfserv reads a request up to an empty line. */
@@ -102,78 +102,6 @@ const TRAFFIC_SECRETS = [
   "CLIENT_TRAFFIC_SECRET_0",
   "SERVER_TRAFFIC_SECRET_0",
 ];
-
-interface Keys { key: Uint8Array; iv: Uint8Array }
-interface TlsRecord { type: number; header: Uint8Array; body: Uint8Array }
-
-/** The per-record nonce: the IV XORed with the 64-bit record sequence number (RFC 9846 section 5.3). */
-function nonce(iv: Uint8Array, seq: number): Uint8Array {
-  const n = iv.slice();
-  for (let i = 0, s = seq; i < 8; i++, s = Math.floor(s / 256)) n[11 - i] ^= s & 0xff;
-  return n;
-}
-
-/** Opens a protected record; the record header is the additional data, the inner content type ends the plaintext. */
-function openRecord(keys: Keys, seq: number, r: TlsRecord): { type: number; content: Uint8Array } {
-  const inner = gcm(keys.key, nonce(keys.iv, seq), r.header).decrypt(r.body);
-  let end = inner.length;
-  while (end > 0 && inner[end - 1] === 0) end--;
-  if (end === 0) throw new Error("a protected record with no content type");
-  return { type: inner[end - 1], content: inner.subarray(0, end - 1) };
-}
-
-/** Seals content of a type into an application_data record (no padding). */
-function sealRecord(keys: Keys, seq: number, type: number, content: Uint8Array): Uint8Array {
-  const length = content.length + 1 + 16;
-  const header = Uint8Array.of(RECORD.applicationData, 0x03, 0x03, length >> 8, length & 0xff);
-  return concat(header, gcm(keys.key, nonce(keys.iv, seq), header).encrypt(concat(content, Uint8Array.of(type))));
-}
-
-/** Reads whole records from a socket, one at a time. */
-class RecordReader {
-  private buffer: Uint8Array = new Uint8Array(0);
-  private waiting?: () => void;
-  private ended?: Error;
-
-  constructor(private socket: Socket) {
-    socket.on("data", (chunk: Buffer) => { this.buffer = concat(this.buffer, Uint8Array.from(chunk)); this.waiting?.(); });
-    socket.on("close", () => { this.ended ??= new Error("the server closed the connection"); this.waiting?.(); });
-    socket.on("error", (e) => { this.ended = e; this.waiting?.(); });
-  }
-
-  async next(): Promise<TlsRecord> {
-    for (;;) {
-      if (this.buffer.length >= 5) {
-        const length = (this.buffer[3] << 8) | this.buffer[4];
-        if (this.buffer.length >= 5 + length) {
-          const header = this.buffer.slice(0, 5);
-          const body = this.buffer.slice(5, 5 + length);
-          this.buffer = this.buffer.slice(5 + length);
-          if (header[0] === RECORD.alert) throw new Error(`the server sent an alert, level ${body[0]}, description ${body[1]}`);
-          return { type: header[0], header, body };
-        }
-      }
-      if (this.ended) throw this.ended;
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("nothing from the server within 10 s")), 10_000);
-        this.waiting = () => { clearTimeout(timer); this.waiting = undefined; resolve(); };
-      });
-    }
-  }
-}
-
-/** Splits a handshake byte stream into whole messages; what is left over is returned with them. */
-function splitMessages(stream: Uint8Array): { messages: Uint8Array[]; rest: Uint8Array } {
-  const messages: Uint8Array[] = [];
-  let at = 0;
-  while (stream.length - at >= 4) {
-    const length = (stream[at + 1] << 16) | (stream[at + 2] << 8) | stream[at + 3];
-    if (stream.length - at < 4 + length) break;
-    messages.push(stream.slice(at, at + 4 + length));
-    at += 4 + length;
-  }
-  return { messages, rest: stream.slice(at) };
-}
 
 /** Every line of the key log for one client random, by label. */
 function logged(clientRandom: Uint8Array): Map<string, string> {

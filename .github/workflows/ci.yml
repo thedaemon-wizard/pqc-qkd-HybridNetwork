@@ -2857,6 +2857,142 @@ jobs:
           grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/nss-x509-swapped.txt"
           echo "the swapped hierarchy is refused, and nothing else"
 
+  # wolfSSL 5.9.4 (wolfSSL Inc., released 2026-09-27; GPL-3.0-or-later, or wolfSSL's commercial licence), built only by
+  # this job, from the archive GitHub makes of its release tag v5.9.4-stable, which the release's .asc signs with
+  # wolfSSL's key (secure@wolfssl.com, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked
+  # 2026-12-11), checked against the SHA-256 pinned below and cached by it. GPL-3.0, so CI only: nothing of it is copied
+  # into this repository, built into an image or the bundle. tools/tls/wolfssl_keylog.c is this repository's own code,
+  # linked to it in this job and run here alone.
+  # Its TLS 1.3 server, with a /pki chain, for the page's TLS code to complete handshakes with (row 4.4g.30), and its
+  # TLS 1.3 client, which completes handshakes with the page's TLS code as the server (row 4.4g.31). wolfSSL's TLS 1.3,
+  # ML-KEM, ML-DSA, X25519 and NIST curves are all wolfCrypt's own; it links no other cryptography library.
+  wolfssl:
+    name: wolfSSL 5.9.4 — its TLS server and client complete handshakes with the page's TLS code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the wolfSSL cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache wolfSSL 5.9.4
+        id: wolfssl
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/wolfssl-5.9.4
+          # A build links against the runner's C library, so the key names the system it was built on.
+          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
+
+      # The archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps it with its own autogen.sh (the
+      # archive carries no configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's hybrids,
+      # ML-DSA, the TLS 1.3 secret callback and the keying material exporter; the source is not changed.
+      - name: Build wolfSSL 5.9.4 from its release archive
+        if: steps.wolfssl.outputs.cache-hit != 'true'
+        env:
+          WOLFSSL_SHA256: 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/wolfssl-download"
+          mkdir -p "$d" && cd "$d"
+          curl -fsSL -o wolfssl-5.9.4-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.4-stable.tar.gz
+          echo "$WOLFSSL_SHA256  wolfssl-5.9.4-stable.tar.gz" | sha256sum -c -
+          tar -xzf wolfssl-5.9.4-stable.tar.gz
+          autoreconf --version | head -1
+          sh "$GITHUB_WORKSPACE/tools/wolfssl/build.sh" "$d/wolfssl-5.9.4-stable" "$RUNNER_TEMP/wolfssl-5.9.4"
+
+      - name: Build the wolfSSL TLS server and client
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          gcc --version | head -1
+          gcc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$i/include" tools/tls/wolfssl_keylog.c "$i/lib/libwolfssl.a" \
+            -lm -lpthread -o "$RUNNER_TEMP/wolfssl-keylog"
+
+      # The chain the wolfSSL server serves, made by /pki's library (serverChainExport.test.ts): an ML-DSA-65 root over
+      # an ML-DSA-87 end entity, the end entity's key in RFC 9881's seed form, and another chain for the check below.
+      - name: The /pki chain the wolfSSL server serves, written out
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$RUNNER_TEMP/wolfssl-tls/chain" npx vitest run src/lib/tls/serverChainExport.test.ts
+
+      # wolfSSL's TLS 1.3 server (row 4.4g.30): TLS 1.3 only, RFC 10024's three hybrids and no other group, /pki's
+      # ML-DSA-87 end entity and root, its key read from RFC 9881's seed form, which the server must find is the end
+      # entity's, and its key log written through wolfSSL's TLS 1.3 secret callback. The page's TLS code reaches the
+      # handshake traffic secrets wolfSSL logs for each hybrid (opensslKeylog.test.ts) and completes a handshake with it
+      # (serverFlight.test.ts): wolfSSL sends the end entity and the root, signs its CertificateVerify with mldsa87, which
+      # the page verifies with verifyMlDsa, accepts the page's Finished and sends the line back after "wolfSSL heard: "
+      # under its application traffic key. wolfSSL has logged five secrets, the exporter secret among them, by the time
+      # its Finished has been checked, each of them the page's. The server's own log must name each hybrid.
+      - name: The page's TLS code and wolfSSL 5.9.4 reach the same secrets and complete a handshake with ML-DSA-87
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          "$RUNNER_TEMP/wolfssl-keylog" server 4444 "$w/keys.txt" "$w/chain/served.pem" "$w/chain/served.key" > "$w/server.log" 2>&1 &
+          echo "$!" > "$w/server.pid"
+          for i in $(seq 1 40); do grep -q ", listening$" "$w/server.log" && break; sleep 0.25; done
+          grep -qx "wolfSSL 5.9.4, listening" "$w/server.log" || { cat "$w/server.log"; exit 1; }
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$w/keylog-test.txt" 2>&1 || { cat "$w/keylog-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/keylog-test.txt" | grep -qE "Tests +3 passed"
+          all="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_SERVER_SET=ML-DSA-87 TLS_LOGGED_BEFORE_CLIENT_FINISHED="$all" TLS_LOGGED_AT_END="$all" TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
+          cat "$w/server.log"
+          for group in X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024; do
+            grep -qx "handshake done: $group, TLS13-AES128-GCM-SHA256" "$w/server.log"
+          done
+
+      # Told a certificate the wolfSSL server was not given (the other chain's end entity, then its root), the handshake
+      # check fails all three runs at the comparison of the end entity, and at nothing else. Then row 4.4g.24: wolfSSL
+      # takes a reused x25519 share and refuses x25519 offered twice with illegal_parameter. The server is stopped by
+      # the process ID the step above kept.
+      - name: Told another certificate, the wolfSSL handshake check fails at the certificate and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          if NO_COLOR=1 TLS_PEER=wolfSSL TLS_SERVER_SET=ML-DSA-87 TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/other.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
+            cat "$w/flight-other.txt"; echo "the check passed with a certificate wolfSSL was not given"; exit 1
+          fi
+          sh ../../tools/tls/key_share_reuse.sh wolfSSL-5.9.4 4444 "$w/keys.txt" hybrid alert:illegal_parameter
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          kill "$(cat "$w/server.pid")"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-other.txt" > "$w/flight-other-plain.txt"
+          cat "$w/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$w/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
+
+      # wolfSSL's TLS 1.3 client (row 4.4g.31), started by clientFlight.test.ts for each hybrid: it offers that group
+      # alone, trusts only the root of a chain /pki makes for the run (ML-DSA-44, -65 and -87 end entities, one per
+      # group) and checks the page's server as a client must; the page's server code reads its ClientHello, answers
+      # with its flight sealed under the server handshake traffic key, checks the client's Finished and its line, and
+      # answers under the server application traffic key. Every secret wolfSSL logged for the connection is the
+      # page's. Given another root, wolfSSL refuses the certificate with unknown_ca; given a CertificateVerify with a
+      # changed byte, it refuses with decrypt_error, which RFC 9846 section 4.5.2 makes a MUST; neither sends a Finished.
+      - name: wolfSSL 5.9.4's client completes handshakes with the page's TLS code as the server, and refuses two broken ones
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_CLIENT="$RUNNER_TEMP/wolfssl-keylog client" TLS_CLIENT_LOG="$w/client.log" TLS_ALERT_OTHER_ROOT=unknown_ca TLS_ALERT_CHANGED_SIGNATURE=decrypt_error npx vitest run src/lib/tls/clientFlight.test.ts > "$w/client-test.txt" 2>&1 || { cat "$w/client-test.txt" "$w/client.log"; exit 1; }
+          cat "$w/client-test.txt" "$w/client.log"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/client-test.txt" | grep -qE "Tests +5 passed"
+          for group in X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024; do
+            grep -qx "wolfSSL ($group) exited 0: handshake done: $group, TLS13-AES128-GCM-SHA256" "$w/client.log"
+          done
+          test "$(grep -c "^read: the page heard: a line from wolfSSL's client$" "$w/client.log")" -eq 3
+          grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -188, ASN no signer error to confirm failure" "$w/client.log"
+          grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -229, Signature verify error" "$w/client.log"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04

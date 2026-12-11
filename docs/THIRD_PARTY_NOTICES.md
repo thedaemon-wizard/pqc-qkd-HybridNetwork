@@ -534,6 +534,8 @@ XiPKI 6.7.1 ([xipki/xipki](https://github.com/xipki/xipki), Apache-2.0, its `LIC
 
 github.com/cert-manager/cert-manager ([cert-manager/cert-manager](https://github.com/cert-manager/cert-manager), Apache-2.0, its `LICENSE` the Apache License 2.0) is built only by the CI job `enterprise-pki`, as a Go module dependency of `tools/cert-manager-mldsa`, this repository's own code: v1.22.0-beta.0 (released 2026-12-10; its tag's commit `e0a74e91047d764f52a5f58309df4c9b2914283c`), a pre-release whose ML-DSA private keys are alpha, behind its `MLDSAPrivateKeys` feature gate (cert-manager/cert-manager#9469), fetched from the Go module proxy and pinned with every module it brings by the tool's `go.mod` and `go.sum` (each module under its own licence), built with Go 1.27. Nothing of it is copied into this repository, built into an image or the bundle: the tool calls its public package `pkg/util/pki` as cert-manager's controllers call it, making ML-DSA certificates for `/ca`'s checks to read and reading what `/ca` makes (row 4.4h.90).
 
+wolfSSL 5.9.4 ([wolfSSL/wolfssl](https://github.com/wolfSSL/wolfssl), wolfSSL Inc.; released 2026-09-27) is built only by the CI job `wolfssl`, from the archive GitHub makes of its release tag `v5.9.4-stable`, `wolfssl-5.9.4-stable.tar.gz`, which the release's `wolfssl-5.9.4-stable.tar.gz.asc` signs with wolfSSL's key (`secure@wolfssl.com`, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked on 2026-12-11), checked against the SHA-256 pinned in the job, `7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57`, and cached by that hash. Its `LICENSING` makes it available under the GNU GPL version 3, with an exception that lets a few programs it lists take it under version 2, its `COPYING` is the GPL version 3 and its source files say "version 3 of the License, or (at your option) any later version"; wolfSSL Inc. also sells a commercial licence. GPL code runs here in CI only, never in an image, the bundle or anything the public site serves (the rule of 2026-12-03): `tools/wolfssl/build.sh` builds it from that source, unchanged, as a static library in the job's temporary directory, and `tools/tls/wolfssl_keylog.c`, this repository's own code, is linked to it there and run there alone; the binary is neither kept nor distributed. Its TLS 1.3 server serves a chain `/pki` makes for the page's TLS code to reach (row 4.4g.30), and its TLS 1.3 client completes handshakes with the page's TLS code as the server (row 4.4g.31). Nothing of wolfSSL is copied into this repository, built into an image or the bundle.
+
 ## Data CI fetches without a submodule
 
 x509-limbo's `limbo.json` ([C2SP/x509-limbo](https://github.com/C2SP/x509-limbo), Apache-2.0, the repository's `LICENSE`), its path-validation testcases as one 41.8 MB file, is fetched only by the CI job `frontend`, from the commit `b12423782a88abead01141fa6582254e3eb49e74` (2026-11-17, the head of its `main` on 2026-12-02), and checked against the SHA-256 `src/lib/pki/limbo.test.ts` names before the test reads it (row 4.4h.30). Nothing of it is copied into this repository, built into an image or the bundle.
@@ -773,6 +775,13 @@ with a documentation pass.
   *redistributes* that image must meet the GPL-2.0 source-offer obligation for
   the strongSwan binaries (the special exception permits combining with OpenSSL
   and LGPL libraries).
+- **wolfSSL (GPL-3.0-or-later, or a commercial licence)** runs only in the CI job
+  `wolfssl`, built from its release archive there and linked there to
+  `tools/tls/wolfssl_keylog.c`, this project's own code, which stays Apache-2.0.
+  The linked binary is GPL-3.0 code, but it is made in the job's temporary
+  directory, run there and never kept, copied into this repository, built into
+  an image or the bundle, or served, so nothing GPL-3.0 is distributed. Running
+  it to check the page's TLS code against it is use, not distribution.
 - **SeQUeNCe (custom Argonne "OPEN SOURCE LICENSE")** uses a non-standard header
   ("Copyright © 2026 UChicago Argonne, LLC / All Rights Reserved / OPEN SOURCE
   LICENSE"); GitHub's auto-detector therefore returns `NOASSERTION`. Reading the

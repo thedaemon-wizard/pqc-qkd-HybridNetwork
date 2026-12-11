@@ -43,6 +43,8 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "4.5.1": { title: "Certificate", names: /\bCertificate\b(?!Verify)/ },
     "4.5.2": { title: "Certificate Verify", names: /CertificateVerify/ },
     "4.5.3": { title: "Finished", names: /Finished|finished_key/ },
+    "5.2": { title: "Record Payload Protection", names: /payload protection|AEAD|AES-128-GCM/i },
+    "5.3": { title: "Per-Record Nonce", names: /nonce/i },
     "6.2": { title: "Error Alerts", names: /alert/i },
     "7.1": { title: "Key Schedule", names: /key schedule|HKDF/i },
     "7.3": { title: "Traffic Key Calculation", names: /traffic key|\bIVs?\b|write key/i },
