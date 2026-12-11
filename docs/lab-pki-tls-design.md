@@ -185,29 +185,42 @@ there.
   (`tools/tls/botan_keylog_server.cpp`, row 4.4g.14), Erlang/OTP 29's ssl
   (`tools/tls/erlang_keylog_server.escript`, row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
   (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16), NSS 3.134's selfserv (CI job `nss`,
-  row 4.4g.18) and, ahead of Botan 3.15.0, the commit of Botan's master that adds ML-DSA
+  row 4.4g.18), a wolfSSL 5.9.4 server (`tools/tls/wolfssl_keylog.c`, CI job `wolfssl`,
+  row 4.4g.30) and, ahead of Botan 3.15.0, the commit of Botan's master that adds ML-DSA
   to its TLS (the same server, row 4.4g.17, a pre-release check to be moved to the 3.15.0
   tag once that is released). The page's
   code sends a ClientHello to the server and reads its ServerHello. The handshake
   traffic secrets it computes from that ServerHello must be the ones the server writes to
   its key log. A key log gives traffic secrets, not the shared secret, but those secrets
   depend on every byte of it: a part out of order, or of the wrong length, would show.
-  With Erlang, GnuTLS, NSS and Botan's master the test goes on past the ServerHello
-  (`serverFlight.test.ts`): it opens the server's protected flight, checks its ML-DSA
-  CertificateVerify and Finished with the page's functions, sends a Finished the server
-  accepts and one line of application data, and opens the server's answer, so both
+  With Erlang, GnuTLS, NSS, wolfSSL and Botan's master the test goes on past the
+  ServerHello (`serverFlight.test.ts`): it opens the server's protected flight, checks its
+  ML-DSA CertificateVerify and Finished with the page's functions, sends a Finished the
+  server accepts and one line of application data, and opens the server's answer, so both
   application traffic keys are used as the server derived them. The few lines of record
-  protection this needs are in the test; the page still leaves the record layer out.
+  protection this needs are in `src/lib/tls/testRecords.ts`, which only these tests
+  import; the page still leaves the record layer out.
   Erlang's ML-KEM and ML-DSA are the OpenSSL it links; GnuTLS's are leancrypto's, built
   into Fedora's libgnutls, and its ECDH is Nettle's; NSS's are libcrux's, in its freebl;
-  Botan links no other cryptography library, its primitives and its TLS being its own. So
-  the handshake is completed three times against post-quantum arithmetic that is not
-  OpenSSL's, once in a pre-release build. The servers also log differently, which the runs
-  pin: GnuTLS, NSS and Botan log the exporter secret as well, and have logged all their
-  secrets before the client's Finished; Erlang logs its application traffic secrets only
-  once it has that Finished. NSS's selfserv serves the TLS demo's chain, so the test also
-  checks a CertificateVerify with mldsa44 and a Certificate message of two certificates,
-  the end entity and the root.
+  wolfSSL's, its ECDH and its TLS are wolfCrypt's own; Botan links no other cryptography
+  library, its primitives and its TLS being its own. So the handshake is completed against
+  post-quantum arithmetic that is not OpenSSL's from leancrypto, libcrux and wolfCrypt, and
+  from Botan in a pre-release build. The servers also log differently, which the runs pin:
+  GnuTLS, NSS, wolfSSL and Botan log the exporter secret as well, and have logged all their
+  secrets before the client's Finished (wolfSSL derives the exporter secret only in a build
+  with its keying material exporter, which the job's build has); Erlang logs its
+  application traffic secrets only once it has that Finished. NSS's selfserv serves the TLS
+  demo's chain, so the test also checks a CertificateVerify with mldsa44 and a Certificate
+  message of two certificates, the end entity and the root; wolfSSL serves `/pki`'s
+  ML-DSA-87 end entity and its root, so mldsa87 is checked too.
+- The page's server side meets a client too: wolfSSL 5.9.4's (`clientFlight.test.ts`,
+  row 4.4g.31). For each hybrid the client offers that group alone and trusts only the root
+  of a chain `/pki` makes for the run, its end entity ML-DSA-44, -65 or -87; the page's
+  server functions, as `runHandshake`'s server uses them, read its ClientHello and answer
+  it, and the test seals that flight and checks the client's Finished and line. wolfSSL
+  verifies the chain and the CertificateVerify, and every secret it logs is the page's;
+  given another root it refuses with unknown_ca, and given a changed CertificateVerify with
+  decrypt_error, which RFC 9846 section 4.5.2 requires.
 - The PSK branch of the schedule is checked against RFC 8448 section 4, the resumed
   handshake in psk_dhe_ke mode over X25519, byte for byte: the PSK from section 3's
   resumption secret and its ticket's nonce, the Early Secret, the binder key, the binder,

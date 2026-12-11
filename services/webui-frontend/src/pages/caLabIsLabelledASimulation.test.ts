@@ -353,3 +353,19 @@ describe("NSS 3.134's verifiers (row 4.4h.67)", () => {
       + "with another key and the CRL of a CA without cRLSign: row 4.4h.67.");
   });
 });
+
+describe("wolfSSL 5.9.4's CRLs (row 4.4h.93)", () => {
+  it("are named in the footnote with the one thing they lack", () => {
+    expect(shown().replace(/\s+/g, " ")).toContain("wolfSSL 5.9.4 signs CRLs of the issuing CA with its ML-DSA-65 key; this "
+      + "page's checks verify them and name the one thing they lack, the authority key identifier RFC 5280 asks of every CRL: "
+      + "row 4.4h.93.");
+  });
+});
+
+describe("wolfPKCS11 2.2.0, the third token (row 4.4h.94)", () => {
+  it("is named in the footnote with the attribute it does not take and its pinned differences", () => {
+    expect(shown().replace(/\s+/g, " ")).toContain("wolfPKCS11 2.2.0 is a third: it refuses the key pairs as the others are "
+      + "asked for them, as it takes no CKA_ALLOWED_MECHANISMS, and with keys made without that attribute it answers all but "
+      + "six of the 32 steps as the standard does, those six pinned: row 4.4h.94.");
+  });
+});

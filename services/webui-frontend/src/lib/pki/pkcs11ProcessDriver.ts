@@ -3,8 +3,9 @@
  * (pkcs11Kryoptic.test.ts, Kryoptic, checklist rows 4.4h.42 and 4.4h.45; pkcs11SoftHsm.test.ts, the second software
  * token, row 4.4h.50): one process of tools/enterprise-pki/pkcs11_token.py, which calls the module's C functions,
  * with a fresh token in a temporary directory, or in `dir`, kept once the process has finished, for OpenSSL through
- * pkcs11-provider to use the same token (pkcs11Provider.test.ts, rows 4.4h.62 to 4.4h.64). Test support only: it needs
- * Node, and no page imports it.
+ * pkcs11-provider to use the same token (pkcs11Provider.test.ts, rows 4.4h.62 to 4.4h.64). wolfPKCS11 2.2.0, the third
+ * token (pkcs11WolfPkcs11.test.ts, row 4.4h.94), takes no CKA_ALLOWED_MECHANISMS, so `allowedMechanisms: false` asks
+ * for keys without it. Test support only: it needs Node, and no page imports it.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -20,7 +21,8 @@ const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (b) => pars
 
 /**
  * One process of the Python tool for `module`, whose function list is read from `header` (PKCS#11 3.2); the token in
- * `opts.dir` (new or empty) when given, which outlives the process.
+ * `opts.dir` (new or empty) when given, which outlives the process. With `opts.allowedMechanisms` false, the private
+ * keys it generates carry no CKA_ALLOWED_MECHANISMS (by default they name CKM_ML_DSA or CKM_ML_KEM alone).
  */
 export class Pkcs11ProcessDriver implements TokenDriver {
   private readonly proc: ChildProcessWithoutNullStreams;
@@ -30,7 +32,10 @@ export class Pkcs11ProcessDriver implements TokenDriver {
   private gone?: string;
   private stderr = "";
 
-  constructor(module: string, header: string, opts: { dir?: string } = {}) {
+  private readonly allowed: boolean;
+
+  constructor(module: string, header: string, opts: { dir?: string; allowedMechanisms?: boolean } = {}) {
+    this.allowed = opts.allowedMechanisms ?? true;
     this.proc = spawn("python3", ["-I", TOOL, "--module", module, "--header", header, ...(opts.dir ? ["--dir", opts.dir] : [])],
       { stdio: ["pipe", "pipe", "pipe"] });
     this.proc.stderr.on("data", (d: Buffer) => { this.stderr += d.toString(); });
@@ -72,7 +77,8 @@ export class Pkcs11ProcessDriver implements TokenDriver {
     return (await this.ask({ op: "init", so_pin: soPin, pin, label })).rv as string;
   }
   async generate(set: SetName | MlKemSetName, id: string, use: boolean) {
-    const a = await this.ask({ op: "generate", id, set, ...(set.startsWith("ML-KEM") ? { decapsulate: use } : { sign: use }) });
+    const a = await this.ask({ op: "generate", id, set, ...(set.startsWith("ML-KEM") ? { decapsulate: use } : { sign: use }),
+      ...(this.allowed ? {} : { allowed: false }) });
     if (a.rv !== "CKR_OK") return { rv: a.rv as string };
     return { rv: a.rv as string, publicHandle: a.public_handle as number, privateHandle: a.private_handle as number,
       publicKey: fromHex(a.public as string), kept: a.attributes as Partial<Record<AttributeName, boolean>> };

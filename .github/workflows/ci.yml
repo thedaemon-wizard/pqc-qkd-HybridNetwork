@@ -2901,6 +2901,262 @@ jobs:
           grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/nss-x509-swapped.txt"
           echo "the swapped hierarchy is refused, and nothing else"
 
+  # wolfSSL 5.9.4 (wolfSSL Inc., released 2026-09-27; GPL-3.0-or-later, or wolfSSL's commercial licence), built only by
+  # this job, from the archive GitHub makes of its release tag v5.9.4-stable, which the release's .asc signs with
+  # wolfSSL's key (secure@wolfssl.com, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked
+  # 2026-12-11), checked against the SHA-256 pinned below and cached by it. GPL-3.0, so CI only: nothing of it is copied
+  # into this repository, built into an image or the bundle. tools/tls/wolfssl_keylog.c and
+  # tools/enterprise-pki/wolfssl_pki.c are this repository's own code, linked to it in this job and run here alone.
+  # Its TLS 1.3 server, with a /pki chain, for the page's TLS code to complete handshakes with (row 4.4g.30), and its
+  # TLS 1.3 client, which completes handshakes with the page's TLS code as the server (row 4.4g.31). wolfSSL's TLS 1.3,
+  # ML-KEM, ML-DSA, X25519 and NIST curves are all wolfCrypt's own; it links no other cryptography library. Its PKCS #7
+  # and /pki's CMS read each other's SignedData with ML-DSA alone, RFC 9882 (row 4.4f.27), and /ca's CRL checks read
+  # the CRLs it signs with the issuing CA's ML-DSA-65 key (row 4.4h.93).
+  # wolfPKCS11 2.2.0 (wolfSSL Inc., released 2026-10-21; GPL-3.0-or-later, or wolfSSL's commercial licence), the PKCS#11
+  # 3.2 module wolfSSL Inc. builds on wolfCrypt, from the archive of its release tag v2.2.0-stable, which the release's
+  # .asc signs with the same key (checked 2026-12-11), checked against its own pinned SHA-256 and built with the wolfSSL
+  # above linked into it: the third software token /ca's model of an issuing CA's key is held to (row 4.4h.94), for its
+  # signing and decapsulation steps alone; it backs no key up and carries nothing over a QKD link.
+  wolfssl:
+    name: wolfSSL 5.9.4 and wolfPKCS11 2.2.0 — TLS with /tls, CMS with /pki, CRLs and a third PKCS#11 token for /ca
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the wolfSSL and wolfPKCS11 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache wolfSSL 5.9.4 and wolfPKCS11 2.2.0
+        id: wolfssl
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/wolfssl-5.9.4
+          # A build links against the runner's C library, so the key names the system it was built on.
+          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-wolfpkcs11-2.2.0-15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
+
+      # Each archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps each with its own autogen.sh
+      # (neither archive carries a configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's
+      # hybrids, ML-DSA, the TLS 1.3 secret callback, the keying material exporter, PKCS #7, and CRLs with certificate
+      # generation, and with what wolfPKCS11 asks of it; then wolfPKCS11 as a shared PKCS#11 module with PKCS#11 3.2,
+      # ML-DSA and ML-KEM, that static wolfSSL inside it. Neither source is changed.
+      - name: Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives
+        if: steps.wolfssl.outputs.cache-hit != 'true'
+        env:
+          WOLFSSL_SHA256: 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
+          WOLFPKCS11_SHA256: 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/wolfssl-download"
+          mkdir -p "$d" && cd "$d"
+          curl -fsSL -o wolfssl-5.9.4-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.4-stable.tar.gz
+          curl -fsSL -o wolfPKCS11-2.2.0-stable.tar.gz https://github.com/wolfSSL/wolfPKCS11/archive/refs/tags/v2.2.0-stable.tar.gz
+          echo "$WOLFSSL_SHA256  wolfssl-5.9.4-stable.tar.gz" | sha256sum -c -
+          echo "$WOLFPKCS11_SHA256  wolfPKCS11-2.2.0-stable.tar.gz" | sha256sum -c -
+          tar -xzf wolfssl-5.9.4-stable.tar.gz
+          tar -xzf wolfPKCS11-2.2.0-stable.tar.gz
+          autoreconf --version | head -1
+          sh "$GITHUB_WORKSPACE/tools/wolfssl/build.sh" "$d/wolfssl-5.9.4-stable" "$d/wolfPKCS11-2.2.0-stable" "$RUNNER_TEMP/wolfssl-5.9.4"
+
+      - name: Build the wolfSSL TLS server and client
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          gcc --version | head -1
+          gcc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$i/include" tools/tls/wolfssl_keylog.c "$i/lib/libwolfssl.a" \
+            -lm -lpthread -o "$RUNNER_TEMP/wolfssl-keylog"
+
+      # The chain the wolfSSL server serves, made by /pki's library (serverChainExport.test.ts): an ML-DSA-65 root over
+      # an ML-DSA-87 end entity, the end entity's key in RFC 9881's seed form, and another chain for the check below.
+      - name: The /pki chain the wolfSSL server serves, written out
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$RUNNER_TEMP/wolfssl-tls/chain" npx vitest run src/lib/tls/serverChainExport.test.ts
+
+      # wolfSSL's TLS 1.3 server (row 4.4g.30): TLS 1.3 only, RFC 10024's three hybrids and no other group, /pki's
+      # ML-DSA-87 end entity and root, its key read from RFC 9881's seed form, which the server must find is the end
+      # entity's, and its key log written through wolfSSL's TLS 1.3 secret callback. The page's TLS code reaches the
+      # handshake traffic secrets wolfSSL logs for each hybrid (opensslKeylog.test.ts) and completes a handshake with it
+      # (serverFlight.test.ts): wolfSSL sends the end entity and the root, signs its CertificateVerify with mldsa87, which
+      # the page verifies with verifyMlDsa, accepts the page's Finished and sends the line back after "wolfSSL heard: "
+      # under its application traffic key. wolfSSL has logged five secrets, the exporter secret among them, by the time
+      # its Finished has been checked, each of them the page's. The server's own log must name each hybrid.
+      - name: The page's TLS code and wolfSSL 5.9.4 reach the same secrets and complete a handshake with ML-DSA-87
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          "$RUNNER_TEMP/wolfssl-keylog" server 4444 "$w/keys.txt" "$w/chain/served.pem" "$w/chain/served.key" > "$w/server.log" 2>&1 &
+          echo "$!" > "$w/server.pid"
+          for i in $(seq 1 40); do grep -q ", listening$" "$w/server.log" && break; sleep 0.25; done
+          grep -qx "wolfSSL 5.9.4, listening" "$w/server.log" || { cat "$w/server.log"; exit 1; }
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$w/keylog-test.txt" 2>&1 || { cat "$w/keylog-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/keylog-test.txt" | grep -qE "Tests +3 passed"
+          all="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_SERVER_SET=ML-DSA-87 TLS_LOGGED_BEFORE_CLIENT_FINISHED="$all" TLS_LOGGED_AT_END="$all" TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
+          cat "$w/server.log"
+          for group in X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024; do
+            grep -qx "handshake done: $group, TLS13-AES128-GCM-SHA256" "$w/server.log"
+          done
+
+      # Told a certificate the wolfSSL server was not given (the other chain's end entity, then its root), the handshake
+      # check fails all three runs at the comparison of the end entity, and at nothing else. Then row 4.4g.24: wolfSSL
+      # takes a reused x25519 share and refuses x25519 offered twice with illegal_parameter. The server is stopped by
+      # the process ID the step above kept.
+      - name: Told another certificate, the wolfSSL handshake check fails at the certificate and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          if NO_COLOR=1 TLS_PEER=wolfSSL TLS_SERVER_SET=ML-DSA-87 TLS_INTEROP_PORT=4444 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/other.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
+            cat "$w/flight-other.txt"; echo "the check passed with a certificate wolfSSL was not given"; exit 1
+          fi
+          sh ../../tools/tls/key_share_reuse.sh wolfSSL-5.9.4 4444 "$w/keys.txt" hybrid alert:illegal_parameter
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          kill "$(cat "$w/server.pid")"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-other.txt" > "$w/flight-other-plain.txt"
+          cat "$w/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$w/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
+
+      # wolfSSL's TLS 1.3 client (row 4.4g.31), started by clientFlight.test.ts for each hybrid: it offers that group
+      # alone, trusts only the root of a chain /pki makes for the run (ML-DSA-44, -65 and -87 end entities, one per
+      # group) and checks the page's server as a client must; the page's server code reads its ClientHello, answers
+      # with its flight sealed under the server handshake traffic key, checks the client's Finished and its line, and
+      # answers under the server application traffic key. Every secret wolfSSL logged for the connection is the
+      # page's. Given another root, wolfSSL refuses the certificate with unknown_ca; given a CertificateVerify with a
+      # changed byte, it refuses with decrypt_error, which RFC 9846 section 4.5.2 makes a MUST; neither sends a Finished.
+      - name: wolfSSL 5.9.4's client completes handshakes with the page's TLS code as the server, and refuses two broken ones
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/wolfssl-tls"
+          NO_COLOR=1 TLS_PEER=wolfSSL TLS_CLIENT="$RUNNER_TEMP/wolfssl-keylog client" TLS_CLIENT_LOG="$w/client.log" TLS_ALERT_OTHER_ROOT=unknown_ca TLS_ALERT_CHANGED_SIGNATURE=decrypt_error npx vitest run src/lib/tls/clientFlight.test.ts > "$w/client-test.txt" 2>&1 || { cat "$w/client-test.txt" "$w/client.log"; exit 1; }
+          cat "$w/client-test.txt" "$w/client.log"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/client-test.txt" | grep -qE "Tests +5 passed"
+          for group in X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024; do
+            grep -qx "wolfSSL ($group) exited 0: handshake done: $group, TLS13-AES128-GCM-SHA256" "$w/client.log"
+          done
+          test "$(grep -c "^read: the page heard: a line from wolfSSL's client$" "$w/client.log")" -eq 3
+          grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -188, ASN no signer error to confirm failure" "$w/client.log"
+          grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -229, Signature verify error" "$w/client.log"
+
+      # tools/enterprise-pki/wolfssl_pki.c, this repository's own code, linked to the same wolfSSL: its CMS commands
+      # (row 4.4f.27) call wc_PKCS7_VerifySignedData and wc_PKCS7_EncodeSignedData, its crl command (row 4.4h.93)
+      # wc_MakeCRL_ex and wc_SignCRL_ex2.
+      - name: Build the wolfSSL PKI checker
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          gcc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$i/include" tools/enterprise-pki/wolfssl_pki.c \
+            "$i/lib/libwolfssl.a" -lm -lpthread -o "$RUNNER_TEMP/wolfssl-pki"
+
+      # /pki's SignedData with ML-DSA alone (RFC 9882), each checked by the page first, and three signers an ML-DSA-87
+      # CA issues, one of each set, with their keys in RFC 9881's seed form so that wolfSSL can sign as them too
+      # (src/lib/pki/cmsMlDsaExport.test.ts): cases.tsv says what wolfSSL must make of each, sign.tsv what it makes.
+      - name: /pki's ML-DSA SignedData and its signers, written out for wolfSSL
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/cmsMlDsaExport.test.ts
+
+      # wolfSSL verifies the nine good ones (each set with signed attributes and without, ML-DSA-65 detached, ML-DSA-87
+      # with SHAKE256, ML-DSA-44 naming its signer by subjectKeyIdentifier) and refuses the three broken ones (a bit of
+      # the content changed, a bit of the signature changed, with signed attributes and without). Then it makes eight
+      # of its own with the page's certificates and keys, in each mode cms-sign knows.
+      - name: wolfSSL 5.9.4 verifies /pki's ML-DSA SignedData and makes eight of its own
+        run: |
+          d="$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa"
+          "$RUNNER_TEMP/wolfssl-pki" cms-verify "$d" > "$RUNNER_TEMP/wolfssl-cms-verify.txt" || { cat "$RUNNER_TEMP/wolfssl-cms-verify.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-verify.txt"
+          grep -qx "wolfSSL 5.9.4 reads /pki's ML-DSA SignedData: 9 verified, 3 refused, of 12; 0 not as the cases say" "$RUNNER_TEMP/wolfssl-cms-verify.txt"
+          "$RUNNER_TEMP/wolfssl-pki" cms-sign "$d" > "$RUNNER_TEMP/wolfssl-cms-sign.txt" || { cat "$RUNNER_TEMP/wolfssl-cms-sign.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-sign.txt"
+          grep -qx "wolfSSL 5.9.4 made 8 of 8 ML-DSA SignedData" "$RUNNER_TEMP/wolfssl-cms-sign.txt"
+
+      # Worth its green only if it can go red: a good SignedData labelled refused, and one whose signature was changed
+      # labelled verifies, give exactly those two FAIL lines.
+      - name: The wolfSSL CMS checker refuses two mislabelled SignedData
+        run: |
+          m="$RUNNER_TEMP/wolfssl-cms-mislabelled"
+          cp -r "$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa" "$m"
+          sed -i -e 's/^\(ml-dsa-44-attrs\.p7s\t-\tml-dsa-44\.pem\t\)verifies$/\1refused/' \
+            -e 's/^\(ml-dsa-65-signature-changed\.p7s\t-\tml-dsa-65\.pem\t\)refused$/\1verifies/' "$m/cases.tsv"
+          if "$RUNNER_TEMP/wolfssl-pki" cms-verify "$m" > "$RUNNER_TEMP/wolfssl-cms-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled SignedData"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/wolfssl-cms-mislabelled.txt" > "$RUNNER_TEMP/wolfssl-cms-fails.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-44-attrs.p7s: wolfSSL verifies it, the case says refused" \
+            "FAIL ml-dsa-65-signature-changed.p7s: wolfSSL refuses it, the case says verifies (Signature verify error)" > "$RUNNER_TEMP/wolfssl-cms-expected.txt"
+          diff "$RUNNER_TEMP/wolfssl-cms-expected.txt" "$RUNNER_TEMP/wolfssl-cms-fails.txt" && echo "the two mislabelled SignedData are refused, and nothing else"
+
+      # The page's CMS checks on wolfSSL's eight (cmsMlDsaFromWolfssl.test.ts): seven verify; the one naming its signer
+      # by subjectKeyIdentifier fails the version check alone (wolfSSL writes SignedData version 1 around a version 3
+      # SignerInfo; RFC 5652 section 5.1 says 3), its ML-DSA signature verifying. The notes pinned there: wolfSSL's
+      # default NULL digest parameters (RFC 9882 section 3.3 says omit them), and no CMSAlgorithmProtection (section 4:
+      # SHOULD). A bit changed in each signature fails it.
+      - name: /pki's CMS checks read the ML-DSA SignedData wolfSSL makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 WOLFSSL_CMS_DIR="$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa" npx vitest run src/lib/pki/cmsMlDsaFromWolfssl.test.ts > "$RUNNER_TEMP/wolfssl-cms-read.txt" 2>&1 || { cat "$RUNNER_TEMP/wolfssl-cms-read.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-read.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfssl-cms-read.txt" | grep -qE "Tests +9 passed"
+
+      # /ca's own ML-DSA hierarchy (an ML-DSA-87 root, two ML-DSA-65 CAs, an ML-DSA-44 end entity), every check of its
+      # path passing first, with its issuing CA's ML-DSA-65 key written in RFC 9881's seed form, for wolfSSL to sign the
+      # issuing CA's CRLs with (src/lib/pki/crlSignerExport.test.ts, row 4.4h.93).
+      - name: /ca's hierarchy and its issuing CA's key, written out for wolfSSL
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/crlSignerExport.test.ts
+
+      # wolfssl_pki crl: wolfSSL reads the issuing CA's key from the seed form and its certificate with wc_ParseCert;
+      # wc_MakeCRL_ex writes two TBSCertLists of the issuing CA, version 2 with a cRLNumber, one with no entry and one
+      # listing the end entity, and wc_SignCRL_ex2, which 5.9.4 added for post-quantum keys, signs each with ML-DSA-65.
+      - name: wolfSSL 5.9.4 signs two CRLs of /ca's issuing CA with its ML-DSA-65 key
+        run: |
+          "$RUNNER_TEMP/wolfssl-pki" crl "$RUNNER_TEMP/pki/wolfssl/crl" > "$RUNNER_TEMP/wolfssl-crl.txt" || { cat "$RUNNER_TEMP/wolfssl-crl.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-crl.txt"
+          grep -qx "the issuing CA's key: ML-DSA-65, from RFC 9881's seed form" "$RUNNER_TEMP/wolfssl-crl.txt"
+          grep -qx "wolfSSL 5.9.4 signed 2 of 2 CRLs of the issuing CA with ML-DSA" "$RUNNER_TEMP/wolfssl-crl.txt"
+
+      # /ca's CRL checks on them (crlFromWolfssl.test.ts): the ML-DSA-65 signature verifies and the issuer is the
+      # certificate's, byte for byte; each fails the form check and the issuer check alone, for the authorityKeyIdentifier
+      # wc_MakeCRL_ex does not write (RFC 5280 section 5.2.1: MUST); the one listing the end entity fails "not revoked"
+      # too, its entry without the reasonCode wolfSSL was given; a changed signature byte fails the signature check.
+      - name: /ca's CRL checks read the CRLs wolfSSL signs
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 WOLFSSL_CRL_DIR="$RUNNER_TEMP/pki/wolfssl/crl" npx vitest run src/lib/pki/crlFromWolfssl.test.ts > "$RUNNER_TEMP/wolfssl-crl-read.txt" 2>&1 || { cat "$RUNNER_TEMP/wolfssl-crl-read.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-crl-read.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfssl-crl-read.txt" | grep -qE "Tests +4 passed"
+
+      # wolfPKCS11 2.2.0 as the third software token /ca's model of an issuing CA's key is held to (row 4.4h.94), through
+      # tools/enterprise-pki/pkcs11_token.py, which reads the function list from wolfPKCS11's own pkcs11.h. Asked as
+      # Kryoptic and the second token are, it refuses both key pairs of each script with CKR_ATTRIBUTE_VALUE_INVALID: the
+      # private key's template names CKA_ALLOWED_MECHANISMS, which PKCS#11 3.2 defines for every key (section 4.8.2) and
+      # wolfPKCS11 2.2.0 does not take, so every later step that needs a key fails; that run is pinned whole. Asked again
+      # with keys made without that attribute, it gives the text's answer at 16 of the 19 ML-DSA steps and 10 of the 13
+      # ML-KEM steps, the six differences pinned with their sections: no CKA_SEED on a key it generates (6.67.4, 6.68.4),
+      # CKR_OBJECT_HANDLE_INVALID for the private key's handle after C_Logout where C_SignInit's list has
+      # CKR_KEY_HANDLE_INVALID (5.13.1), that handle signing again once the user has logged in (5.6.10),
+      # CKR_FUNCTION_FAILED for a ciphertext one byte short (5.18.9), and CKA_SIGN checked before the key's type (5.1).
+      # Its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.
+      - name: wolfPKCS11 2.2.0 holds /ca's model of a PKCS#11 token to the same steps
+        working-directory: services/webui-frontend
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          rc=0
+          NO_COLOR=1 LAB_PKCS11_MODULE="$i/lib/libwolfpkcs11.so" LAB_PKCS11_HEADER="$i/include/wolfpkcs11/pkcs11.h" npx vitest run src/lib/pki/pkcs11WolfPkcs11.test.ts > "$RUNNER_TEMP/wolfpkcs11.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/wolfpkcs11.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04

@@ -213,6 +213,62 @@
   ]
  },
  {
+  "id": "pki-wolfssl-cms-ml-dsa",
+  "implementation": "wolfSSL",
+  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with PKCS #7",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "lab": "/pki",
+  "topic": "CMS SignedData with ML-DSA alone (RFC 9882), for ML-DSA-44, -65 and -87: with signed attributes and without, detached, SHAKE256, the signer named by subjectKeyIdentifier",
+  "direction": "both",
+  "what_is_checked": "wolfSSL's wc_PKCS7_VerifySignedData verifies the nine good SignedData /pki makes and checks first (each set with signed attributes and without, ML-DSA-65 detached, ML-DSA-87 with SHAKE256, ML-DSA-44 naming its signer by subjectKeyIdentifier) and refuses the three broken ones. Its wc_PKCS7_EncodeSignedData makes eight with the page's certificates and RFC 9881 seed-form keys; seven pass every check of /pki's, and one changed bit of each signature fails it.",
+  "checklist_rows": [
+   "4.4f.27"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build the wolfSSL PKI checker"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/pki's ML-DSA SignedData and its signers, written out for wolfSSL"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfSSL 5.9.4 verifies /pki's ML-DSA SignedData and makes eight of its own"
+   },
+   {
+    "job": "wolfssl",
+    "step": "The wolfSSL CMS checker refuses two mislabelled SignedData"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/pki's CMS checks read the ML-DSA SignedData wolfSSL makes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Naming its signer by subjectKeyIdentifier, wolfSSL writes the SignerInfo as version 3 and the SignedData as version 1 (its pkcs7.c writes 3 only for RFC 4108's firmware packages); RFC 5652 section 5.1 says the SignedData's version MUST be 3 when any SignerInfo's is, so /pki fails that check alone, the ML-DSA signature verifying.",
+    "upstream": null
+   },
+   {
+    "summary": "wolfSSL writes the digest AlgorithmIdentifier with NULL parameters unless pkcs7->hashParamsAbsent is set; RFC 9882 section 3.3 says they MUST be omitted for id-sha512, and /pki accepts them with a note, as RFC 5754 section 2 has a verifier accept them.",
+    "upstream": null
+   },
+   {
+    "summary": "wolfSSL carries no CMSAlgorithmProtection attribute, which RFC 9882 section 4 says SHOULD be included; /pki notes it.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "wolfSSL signs with ML-DSA in pure mode with the empty context, as RFC 9882 section 3.2 says, and reads the signers' keys in RFC 9881's seed form.",
+   "Its default signed attributes are content-type, signing-time and message-digest."
+  ]
+ },
+ {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
   "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",
@@ -697,6 +753,50 @@
    }
   ],
   "notes": []
+ },
+ {
+  "id": "ca-wolfssl-crl",
+  "implementation": "wolfSSL",
+  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with CRLs and certificate generation",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "lab": "/ca",
+  "topic": "CRLs of /ca's issuing CA, signed by wolfSSL with its ML-DSA-65 key (wc_MakeCRL_ex and wc_SignCRL_ex2)",
+  "direction": "we read theirs",
+  "what_is_checked": "wolfSSL reads /ca's issuing CA key in RFC 9881's seed form and its certificate, writes two CRLs of it with wc_MakeCRL_ex, one with no entry and one listing the end entity, and signs them with wc_SignCRL_ex2 and ML-DSA-65; /ca's CRL checks verify each signature, take its issuer name byte for byte, and name the one difference.",
+  "checklist_rows": [
+   "4.4h.93"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build the wolfSSL PKI checker"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/ca's hierarchy and its issuing CA's key, written out for wolfSSL"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfSSL 5.9.4 signs two CRLs of /ca's issuing CA with its ML-DSA-65 key"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/ca's CRL checks read the CRLs wolfSSL signs"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its CRLs have no authorityKeyIdentifier (wc_MakeCRL_ex writes the cRLNumber and no other extension), which RFC 5280 section 5.2.1 makes a MUST for a conforming CRL issuer: each fails only /ca's checks \"CRL: is v2, with a CRL number and its issuer's key identifier\" and \"CRL: issued by the certificate's issuer\", which matches that identifier with the issuing CA's subjectKeyIdentifier.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The entry of the CRL listing the end entity has no reasonCode, though the RevokedCert wolfSSL was given has one: wc_MakeCRL_ex writes an entry's serial and date alone, which RFC 5280 section 5.3.1 allows.",
+   "wolfSSL's wc_ParseCert keeps a Name's contents without its SEQUENCE header (subjectRaw), so the tool puts the header back to give wc_MakeCRL_ex the Name in DER."
+  ]
  },
  {
   "id": "ca-xipki",
@@ -1717,6 +1817,63 @@
   ]
  },
  {
+  "id": "ca-wolfpkcs11",
+  "implementation": "wolfPKCS11",
+  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 software token: a third token for /ca's model",
+  "direction": "both",
+  "what_is_checked": "Asked as the other tokens are, wolfPKCS11 refuses /ca's key pairs for CKA_ALLOWED_MECHANISMS, pinned whole. Asked again of keys made without that attribute, it answers 16 of the 19 ML-DSA steps and 10 of the 13 ML-KEM steps as PKCS#11 3.2's text does, the others pinned; its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
+  "checklist_rows": [
+   "4.4h.94"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfPKCS11 2.2.0 holds /ca's model of a PKCS#11 token to the same steps"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It takes no CKA_ALLOWED_MECHANISMS, an attribute PKCS#11 3.2 gives every key (section 4.8.2, Table 26): a key pair whose private key's template names it is refused with CKR_ATTRIBUTE_VALUE_INVALID, which section 4.1.1 keeps for an invalid value of a valid attribute, so the token steps as the other tokens are asked them stop there.",
+    "upstream": null
+   },
+   {
+    "summary": "A key it generates has no CKA_SEED, which CKM_ML_DSA_KEY_PAIR_GEN and CKM_ML_KEM_KEY_PAIR_GEN contribute to the new private key (sections 6.67.4 and 6.68.4): reading it gives CKR_ATTRIBUTE_TYPE_INVALID where section 5.7.5 gives a sensitive attribute CKR_ATTRIBUTE_SENSITIVE.",
+    "upstream": null
+   },
+   {
+    "summary": "With the user logged out, the private key's handle is refused with CKR_OBJECT_HANDLE_INVALID, where C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID.",
+    "upstream": null
+   },
+   {
+    "summary": "Once the user logs in again, it signs with the handle from before C_Logout, which section 5.6.10 says stays invalid, as Kryoptic does.",
+    "upstream": null
+   },
+   {
+    "summary": "A ciphertext one byte short gets CKR_FUNCTION_FAILED, where C_DecapsulateKey's list (section 5.18.9) names CKR_WRAPPED_KEY_LEN_RANGE.",
+    "upstream": null
+   },
+   {
+    "summary": "Signing under CKM_ML_DSA with an ML-KEM private key that allows any mechanism gets CKR_KEY_FUNCTION_NOT_PERMITTED: it checks CKA_SIGN before the key's type, where section 5.1 gives CKR_KEY_TYPE_INCONSISTENT the higher priority.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Of PKCS#11 3.2's ML-DSA mechanisms its source at v2.2.0-stable has CKM_ML_DSA_KEY_PAIR_GEN, CKM_ML_DSA and CKM_HASH_ML_DSA, none of the HashML-DSA mechanisms with a fixed hash; of ML-KEM's, CKM_ML_KEM_KEY_PAIR_GEN and CKM_ML_KEM, with C_EncapsulateKey and C_DecapsulateKey.",
+   "It answers a signature under CKM_HASH_ML_DSA_SHA512 with CKR_MECHANISM_INVALID, as the model does, but because it has no such mechanism; its key, made without CKA_ALLOWED_MECHANISMS, allows any.",
+   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented."
+  ]
+ },
+ {
   "id": "ca-torchwood",
   "implementation": "torchwood",
   "version": "v0.10.0 (filippo.io/torchwood)",
@@ -2294,6 +2451,54 @@
   "notes": [
    "ML-KEM-512, which /tls does not use, is not in Chrome's set.",
    "The unit test browserCrypto.test.ts runs against a stand-in on Node 22, which has neither algorithm."
+  ]
+ },
+ {
+  "id": "tls-wolfssl",
+  "implementation": "wolfSSL",
+  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with TLS 1.3, ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 key schedule and full handshakes both ways over RFC 10024's hybrids: its server with an ML-DSA-87 end entity, its client with the page's TLS code as the server",
+  "direction": "both",
+  "what_is_checked": "For each hybrid of RFC 10024 the page's TLS code reaches the handshake traffic secrets wolfSSL's server logs and completes a handshake with it as the client, verifying its mldsa87 CertificateVerify and Finished; and wolfSSL's client completes a handshake with the page's TLS code as the server, verifying /pki's ML-DSA-44, -65 or -87 end entity and its CertificateVerify, its Finished the HMAC the page computes. Every secret wolfSSL logs, five each way, is the page's.",
+  "checklist_rows": [
+   "4.4g.30",
+   "4.4g.31",
+   "4.4g.24"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
+   },
+   {
+    "job": "wolfssl",
+    "step": "The /pki chain the wolfSSL server serves, written out"
+   },
+   {
+    "job": "wolfssl",
+    "step": "The page's TLS code and wolfSSL 5.9.4 reach the same secrets and complete a handshake with ML-DSA-87"
+   },
+   {
+    "job": "wolfssl",
+    "step": "Told another certificate, the wolfSSL handshake check fails at the certificate and nothing else"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfSSL 5.9.4's client completes handshakes with the page's TLS code as the server, and refuses two broken ones"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "wolfSSL's TLS 1.3, ML-KEM, ML-DSA, X25519 and NIST curves are wolfCrypt's own; it links no other cryptography library.",
+   "The server serves an ML-DSA-87 end entity and the ML-DSA-65 root /pki made, its key read from RFC 9881's seed form: no other server in CI signs its CertificateVerify with mldsa87.",
+   "wolfSSL logs five secrets, the exporter secret among them, all before the client's Finished; it derives the exporter secret only with the keying material exporter built in and the handshake arrays kept, which the job's build and the tool ask for.",
+   "Its client refuses another root with unknown_ca and a changed CertificateVerify with decrypt_error, and sends no Finished either time.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
   ]
  },
  {

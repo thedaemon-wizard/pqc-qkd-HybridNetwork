@@ -302,8 +302,8 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.10.0 signs with each (row 4.4h.40) |
 | ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.10.0 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); eggsampler/acme v3.9.0, a library with ML-DSA account keys since that release, does the same in a third client (row 4.4h.87); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75); Let's Encrypt's Boulder v0.20261207.0, run in CI with its test/config-next configuration, which is not what Let's Encrypt runs in production, serves the page's client a Merkle Tree certificate under its profile mtcshortlived (row 4.4h.92) |
 | OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80). Bouncy Castle 1.87 does the same both ways, and verifies the composite answers of the page's default hierarchy (row 4.4h.82) |
-| The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64) |
-| Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67) |
+| The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64); wolfPKCS11 2.2.0 refuses the steps' key pairs for CKA_ALLOWED_MECHANISMS, which it does not take, and with keys made without that attribute answers all but six of the 32 steps as the text does, those pinned, `/ca`'s hierarchy and CMP exchange passing every check with its keys inside it (row 4.4h.94) |
+| Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67); wolfSSL 5.9.4 signs two CRLs of `/ca`'s issuing CA with its ML-DSA-65 key (`wc_MakeCRL_ex` and `wc_SignCRL_ex2`), which `/ca`'s checks verify and fail on one thing alone, the authority key identifier they lack (row 4.4h.93) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does. zlint 3.7.4-rc1 (row 4.4h.86): its RFC 5280 and RFC 9881 lints over every certificate and CRL `/ca` makes, RFC 9881's three ML-DSA lints applying and passing on each ML-DSA key and signature; it names the same two faults, the second as a pathLenConstraint without keyCertSign |
@@ -325,6 +325,14 @@ What each tool cannot do is part of the record:
 - OpenSSL 3.5 has no composite signatures, and we found no upstream test that signs a CRL
   with ML-DSA (its CRL signing takes the same path as its certificate signing); the CI job
   is where that is tried.
+- wolfSSL 5.9.4 signs a CRL with an ML-DSA key (`wc_SignCRL_ex2`, new in 5.9.4), but the
+  TBSCertList its `wc_MakeCRL_ex` writes carries the cRLNumber and no other extension: no
+  authority key identifier, which RFC 5280 section 5.2.1 says a conforming CRL issuer MUST
+  include, and no reasonCode in an entry, though its RevokedCert has a field for one (RFC 5280
+  section 5.3.1 leaves that to the issuer). `/ca`'s form and issuer checks name the first
+  (row 4.4h.93). Its certificate parser keeps a Name's contents without the SEQUENCE header
+  (`subjectRaw`), so the CI tool puts the header back before handing the issuing CA's name to
+  `wc_MakeCRL_ex`.
 - Bouncy Castle 1.87's Merkle Tree validator (`MerkleTreeCertificateValidator` in
   `org.bouncycastle.cert.plants`) differs from the draft in three ways, each first read in its
   source and then pinned by its verdicts in CI, the check failing if one goes away (rows 4.4h.27
@@ -544,6 +552,27 @@ the 13 ML-KEM steps as the text does and decapsulates a real exchange's envelope
 steps whose answer the text leaves open, such as a public key given to C_DecapsulateKey, whose
 list of return values names an unwrapping key's, are left out of both.
 
+**A third token, and a template it refuses.** wolfPKCS11 2.2.0, wolfSSL Inc.'s PKCS#11 3.2 module on
+wolfCrypt (GPL-3.0-or-later, so built and loaded in the CI job `wolfssl` alone, from its release
+archive pinned by SHA-256), is asked the same steps (row 4.4h.94). Its source at that tag has
+CKM_ML_DSA_KEY_PAIR_GEN, CKM_ML_DSA and CKM_HASH_ML_DSA (sections 6.67.4 to 6.67.6) but none of the
+HashML-DSA mechanisms with a fixed hash, and CKM_ML_KEM_KEY_PAIR_GEN and CKM_ML_KEM with
+C_EncapsulateKey and C_DecapsulateKey. It takes no CKA_ALLOWED_MECHANISMS, which section 4.8.2
+gives every key: its WP11_Object_SetAttr has no case for the attribute, so a template naming it,
+as the model's and the other tokens' do, is refused with CKR_ATTRIBUTE_VALUE_INVALID (section
+4.1.1 keeps that for an invalid value of a valid attribute), and nothing after the key pairs can
+be asked. That run is pinned whole; the same steps are then asked of keys made without the
+attribute. It answers 16 of the 19 ML-DSA steps and 10 of the 13 ML-KEM steps as the text does;
+the six others are pinned: a key it generates has no CKA_SEED, which the key pair mechanisms
+contribute (sections 6.67.4 and 6.68.4), so reading it gives CKR_ATTRIBUTE_TYPE_INVALID rather than
+CKR_ATTRIBUTE_SENSITIVE (section 5.7.5); logged out, the private key's handle gets
+CKR_OBJECT_HANDLE_INVALID rather than C_SignInit's CKR_KEY_HANDLE_INVALID (section 5.13.1); logged
+in again, it signs with that handle, as Kryoptic does; a ciphertext one byte short gets
+CKR_FUNCTION_FAILED rather than CKR_WRAPPED_KEY_LEN_RANGE (section 5.18.9); and with an ML-KEM key
+that allows any mechanism, a signature under CKM_ML_DSA gets CKR_KEY_FUNCTION_NOT_PERMITTED, where
+section 5.1 ranks CKR_KEY_TYPE_INCONSISTENT higher. The hierarchy and the CMP exchange pass every
+check with its keys inside it.
+
 **OpenSSL as a consumer of the token.** pkcs11-provider 1.3.0, the provider through which OpenSSL
 uses a PKCS#11 token, built in CI against the job's OpenSSL 4.1.1, lets OpenSSL use the same
 Kryoptic token by pkcs11: URIs (RFC 7512), the token made by the tool the model's steps use
@@ -558,7 +587,7 @@ allows that for any key whose CKA_COPYABLE is TRUE, the default the model keeps,
 difference is pinned.
 
 **What it is not.** A model of where a CA's key is used from, not of how any key is stored: the
-model's keys are in the tab's memory, and Kryoptic's in a file in the CI runner. Nothing is backed
+model's keys are in the tab's memory, and each CI token's in a file in the CI runner. Nothing is backed
 up, no partition is cloned, and no QKD key and no ETSI GS QKD interface is involved.
 
 **On the page.** A section of `/ca` makes the model token and the hierarchy, and draws every

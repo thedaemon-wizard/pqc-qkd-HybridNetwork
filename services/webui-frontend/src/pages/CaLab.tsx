@@ -712,7 +712,9 @@ export default function CaLab() {
         it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
         3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
-        the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
+        the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.4 signs CRLs of the
+        issuing CA with its ML-DSA-65 key; this page&apos;s checks verify them and name the one thing they lack, the authority
+        key identifier RFC 5280 asks of every CRL: row 4.4h.93. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.9.0 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
@@ -731,7 +733,9 @@ export default function CaLab() {
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the
         issuing CA&apos;s key gives the standard&apos;s answer to each request, and Kryoptic 1.5.5 the same at 17 of 19, its
         two differences pinned: rows 4.4h.41 to 4.4h.43. SoftHSMv2, built from its main branch, is a second token held to the
-        same steps, with three differences pinned; it backs no key up: row 4.4h.50. The CBOM of what this page made, its hierarchy and exchanges, the
+        same steps, with three differences pinned; it backs no key up: row 4.4h.50. wolfPKCS11 2.2.0 is a third: it refuses
+        the key pairs as the others are asked for them, as it takes no CKA_ALLOWED_MECHANISMS, and with keys made without
+        that attribute it answers all but six of the 32 steps as the standard does, those six pinned: row 4.4h.94. The CBOM of what this page made, its hierarchy and exchanges, the
         token section&apos;s hierarchy and the Merkle tree certificates, passes the CycloneDX 1.7.2 schema and registry and
         carries no key but public ones: rows 4.4h.46 and 4.4h.47.
       </p>
