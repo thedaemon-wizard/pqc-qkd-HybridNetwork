@@ -213,6 +213,62 @@
   ]
  },
  {
+  "id": "pki-wolfssl-cms-ml-dsa",
+  "implementation": "wolfSSL",
+  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with PKCS #7",
+  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 from its release archive\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "lab": "/pki",
+  "topic": "CMS SignedData with ML-DSA alone (RFC 9882), for ML-DSA-44, -65 and -87: with signed attributes and without, detached, SHAKE256, the signer named by subjectKeyIdentifier",
+  "direction": "both",
+  "what_is_checked": "wolfSSL's wc_PKCS7_VerifySignedData verifies the nine good SignedData /pki makes and checks first (each set with signed attributes and without, ML-DSA-65 detached, ML-DSA-87 with SHAKE256, ML-DSA-44 naming its signer by subjectKeyIdentifier) and refuses the three broken ones. Its wc_PKCS7_EncodeSignedData makes eight with the page's certificates and RFC 9881 seed-form keys; seven pass every check of /pki's, and one changed bit of each signature fails it.",
+  "checklist_rows": [
+   "4.4f.27"
+  ],
+  "ci_job": "wolfssl",
+  "ci_steps": [
+   {
+    "job": "wolfssl",
+    "step": "Build the wolfSSL PKI checker"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/pki's ML-DSA SignedData and its signers, written out for wolfSSL"
+   },
+   {
+    "job": "wolfssl",
+    "step": "wolfSSL 5.9.4 verifies /pki's ML-DSA SignedData and makes eight of its own"
+   },
+   {
+    "job": "wolfssl",
+    "step": "The wolfSSL CMS checker refuses two mislabelled SignedData"
+   },
+   {
+    "job": "wolfssl",
+    "step": "/pki's CMS checks read the ML-DSA SignedData wolfSSL makes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Naming its signer by subjectKeyIdentifier, wolfSSL writes the SignerInfo as version 3 and the SignedData as version 1 (its pkcs7.c writes 3 only for RFC 4108's firmware packages); RFC 5652 section 5.1 says the SignedData's version MUST be 3 when any SignerInfo's is, so /pki fails that check alone, the ML-DSA signature verifying.",
+    "upstream": null
+   },
+   {
+    "summary": "wolfSSL writes the digest AlgorithmIdentifier with NULL parameters unless pkcs7->hashParamsAbsent is set; RFC 9882 section 3.3 says they MUST be omitted for id-sha512, and /pki accepts them with a note, as RFC 5754 section 2 has a verifier accept them.",
+    "upstream": null
+   },
+   {
+    "summary": "wolfSSL carries no CMSAlgorithmProtection attribute, which RFC 9882 section 4 says SHOULD be included; /pki notes it.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "wolfSSL signs with ML-DSA in pure mode with the empty context, as RFC 9882 section 3.2 says, and reads the signers' keys in RFC 9881's seed form.",
+   "Its default signed attributes are content-type, signing-time and message-digest."
+  ]
+ },
+ {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
   "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",

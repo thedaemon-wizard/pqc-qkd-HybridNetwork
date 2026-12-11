@@ -2861,13 +2861,14 @@ jobs:
   # this job, from the archive GitHub makes of its release tag v5.9.4-stable, which the release's .asc signs with
   # wolfSSL's key (secure@wolfssl.com, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked
   # 2026-12-11), checked against the SHA-256 pinned below and cached by it. GPL-3.0, so CI only: nothing of it is copied
-  # into this repository, built into an image or the bundle. tools/tls/wolfssl_keylog.c is this repository's own code,
-  # linked to it in this job and run here alone.
+  # into this repository, built into an image or the bundle. tools/tls/wolfssl_keylog.c and
+  # tools/enterprise-pki/wolfssl_pki.c are this repository's own code, linked to it in this job and run here alone.
   # Its TLS 1.3 server, with a /pki chain, for the page's TLS code to complete handshakes with (row 4.4g.30), and its
   # TLS 1.3 client, which completes handshakes with the page's TLS code as the server (row 4.4g.31). wolfSSL's TLS 1.3,
-  # ML-KEM, ML-DSA, X25519 and NIST curves are all wolfCrypt's own; it links no other cryptography library.
+  # ML-KEM, ML-DSA, X25519 and NIST curves are all wolfCrypt's own; it links no other cryptography library. Its PKCS #7
+  # and /pki's CMS read each other's SignedData with ML-DSA alone, RFC 9882 (row 4.4f.27).
   wolfssl:
-    name: wolfSSL 5.9.4 — its TLS server and client complete handshakes with the page's TLS code
+    name: wolfSSL 5.9.4 — its TLS server and client complete handshakes with the page's TLS code, and its CMS and /pki's read each other's ML-DSA SignedData
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2895,7 +2896,7 @@ jobs:
 
       # The archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps it with its own autogen.sh (the
       # archive carries no configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's hybrids,
-      # ML-DSA, the TLS 1.3 secret callback and the keying material exporter; the source is not changed.
+      # ML-DSA, the TLS 1.3 secret callback, the keying material exporter and PKCS #7; the source is not changed.
       - name: Build wolfSSL 5.9.4 from its release archive
         if: steps.wolfssl.outputs.cache-hit != 'true'
         env:
@@ -2992,6 +2993,64 @@ jobs:
           test "$(grep -c "^read: the page heard: a line from wolfSSL's client$" "$w/client.log")" -eq 3
           grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -188, ASN no signer error to confirm failure" "$w/client.log"
           grep -qx "wolfSSL (X25519MLKEM768) exited 1: the handshake failed: error -229, Signature verify error" "$w/client.log"
+
+      # tools/enterprise-pki/wolfssl_pki.c, this repository's own code, linked to the same wolfSSL: its CMS commands
+      # (row 4.4f.27) call wc_PKCS7_VerifySignedData and wc_PKCS7_EncodeSignedData.
+      - name: Build the wolfSSL PKI checker
+        run: |
+          i="$RUNNER_TEMP/wolfssl-5.9.4"
+          gcc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$i/include" tools/enterprise-pki/wolfssl_pki.c \
+            "$i/lib/libwolfssl.a" -lm -lpthread -o "$RUNNER_TEMP/wolfssl-pki"
+
+      # /pki's SignedData with ML-DSA alone (RFC 9882), each checked by the page first, and three signers an ML-DSA-87
+      # CA issues, one of each set, with their keys in RFC 9881's seed form so that wolfSSL can sign as them too
+      # (src/lib/pki/cmsMlDsaExport.test.ts): cases.tsv says what wolfSSL must make of each, sign.tsv what it makes.
+      - name: /pki's ML-DSA SignedData and its signers, written out for wolfSSL
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/cmsMlDsaExport.test.ts
+
+      # wolfSSL verifies the nine good ones (each set with signed attributes and without, ML-DSA-65 detached, ML-DSA-87
+      # with SHAKE256, ML-DSA-44 naming its signer by subjectKeyIdentifier) and refuses the three broken ones (a bit of
+      # the content changed, a bit of the signature changed, with signed attributes and without). Then it makes eight
+      # of its own with the page's certificates and keys, in each mode cms-sign knows.
+      - name: wolfSSL 5.9.4 verifies /pki's ML-DSA SignedData and makes eight of its own
+        run: |
+          d="$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa"
+          "$RUNNER_TEMP/wolfssl-pki" cms-verify "$d" > "$RUNNER_TEMP/wolfssl-cms-verify.txt" || { cat "$RUNNER_TEMP/wolfssl-cms-verify.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-verify.txt"
+          grep -qx "wolfSSL 5.9.4 reads /pki's ML-DSA SignedData: 9 verified, 3 refused, of 12; 0 not as the cases say" "$RUNNER_TEMP/wolfssl-cms-verify.txt"
+          "$RUNNER_TEMP/wolfssl-pki" cms-sign "$d" > "$RUNNER_TEMP/wolfssl-cms-sign.txt" || { cat "$RUNNER_TEMP/wolfssl-cms-sign.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-sign.txt"
+          grep -qx "wolfSSL 5.9.4 made 8 of 8 ML-DSA SignedData" "$RUNNER_TEMP/wolfssl-cms-sign.txt"
+
+      # Worth its green only if it can go red: a good SignedData labelled refused, and one whose signature was changed
+      # labelled verifies, give exactly those two FAIL lines.
+      - name: The wolfSSL CMS checker refuses two mislabelled SignedData
+        run: |
+          m="$RUNNER_TEMP/wolfssl-cms-mislabelled"
+          cp -r "$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa" "$m"
+          sed -i -e 's/^\(ml-dsa-44-attrs\.p7s\t-\tml-dsa-44\.pem\t\)verifies$/\1refused/' \
+            -e 's/^\(ml-dsa-65-signature-changed\.p7s\t-\tml-dsa-65\.pem\t\)refused$/\1verifies/' "$m/cases.tsv"
+          if "$RUNNER_TEMP/wolfssl-pki" cms-verify "$m" > "$RUNNER_TEMP/wolfssl-cms-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled SignedData"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/wolfssl-cms-mislabelled.txt" > "$RUNNER_TEMP/wolfssl-cms-fails.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-44-attrs.p7s: wolfSSL verifies it, the case says refused" \
+            "FAIL ml-dsa-65-signature-changed.p7s: wolfSSL refuses it, the case says verifies (Signature verify error)" > "$RUNNER_TEMP/wolfssl-cms-expected.txt"
+          diff "$RUNNER_TEMP/wolfssl-cms-expected.txt" "$RUNNER_TEMP/wolfssl-cms-fails.txt" && echo "the two mislabelled SignedData are refused, and nothing else"
+
+      # The page's CMS checks on wolfSSL's eight (cmsMlDsaFromWolfssl.test.ts): seven verify; the one naming its signer
+      # by subjectKeyIdentifier fails the version check alone (wolfSSL writes SignedData version 1 around a version 3
+      # SignerInfo; RFC 5652 section 5.1 says 3), its ML-DSA signature verifying. The notes pinned there: wolfSSL's
+      # default NULL digest parameters (RFC 9882 section 3.3 says omit them), and no CMSAlgorithmProtection (section 4:
+      # SHOULD). A bit changed in each signature fails it.
+      - name: /pki's CMS checks read the ML-DSA SignedData wolfSSL makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 WOLFSSL_CMS_DIR="$RUNNER_TEMP/pki/wolfssl/cms-ml-dsa" npx vitest run src/lib/pki/cmsMlDsaFromWolfssl.test.ts > "$RUNNER_TEMP/wolfssl-cms-read.txt" 2>&1 || { cat "$RUNNER_TEMP/wolfssl-cms-read.txt"; exit 1; }
+          cat "$RUNNER_TEMP/wolfssl-cms-read.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfssl-cms-read.txt" | grep -qE "Tests +9 passed"
 
   go:
     name: arnika VICI adapter — vet, build, test
