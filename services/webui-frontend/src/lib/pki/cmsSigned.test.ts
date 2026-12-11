@@ -10,8 +10,8 @@ import {
   cmsDigestOf, compositeSignedData, signerOf, verifyCompositeSignedData, withContentChanged, withSignatureHalfChanged, type SignedDataReport,
 } from "./cmsSigned";
 import { COMPOSITES, COMPOSITE_BY_NAME, readCompositePrivateKey } from "./composite";
-import { decode, fromBase64, type DerNode } from "./der";
-import { TRAD_OID } from "./oids";
+import { context, decode, fromBase64, integer, oid, seq, set, type DerNode } from "./der";
+import { CMS_OID, TRAD_OID } from "./oids";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { CONTENT, SIGNED_DATA, SIGNER_TCID } from "./vectors/rfc10082AppendixB";
 import { makeChain } from "./build";
@@ -178,5 +178,16 @@ describe("the signer named by its subjectKeyIdentifier (RFC 5652 section 5.3)", 
   it("refuses to name a signer whose certificate has no subjectKeyIdentifier", async () => {
     const NAME = "id-MLDSA65-ECDSA-P256-SHA512";
     await expect(compositeSignedData(await privOf(NAME), certOf(NAME), TEXT, { sid: "subjectKeyIdentifier" })).rejects.toThrow(/no subjectKeyIdentifier/);
+  });
+});
+
+describe("a SignedData with no SignerInfo and no content", () => {
+  it("is refused for both, and not called a detached signature", async () => {
+    const NAME = "id-MLDSA65-ECDSA-P256-SHA512";
+    // RFC 5652 section 5.1: version 1, no digest algorithms, id-data without eContent, no SignerInfo.
+    const empty = seq(oid(CMS_OID.signedData), context(0, seq(integer(1n), set(), seq(oid(CMS_OID.data)), set())));
+    const r = verifyCompositeSignedData(empty, certOf(NAME));
+    expect(r.checks.find((c) => c.name === "one signer")).toMatchObject({ ok: false, detail: "0 SignerInfo" });
+    expect(r.checks.find((c) => c.name === "the content is carried")).toMatchObject({ ok: false, detail: "no eContent, and no SignerInfo to sign one" });
   });
 });
