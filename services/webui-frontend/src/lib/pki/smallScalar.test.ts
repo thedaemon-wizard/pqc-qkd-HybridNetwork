@@ -4,6 +4,7 @@
  * whose private scalar is below 256. Every curve RFC 10073 pairs with ML-DSA is checked, a key at k·G is named with
  * its k, and only that check fails; a composite without an ECDSA part has no such check.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { brainpoolP256r1, brainpoolP384r1 } from "@noble/curves/misc.js";
 import { p256, p384, p521 } from "@noble/curves/nist.js";
@@ -59,5 +60,15 @@ describe("the note on Chrome's ECDSA P-256 CA keys (row 4.4h.84)", () => {
     expect(ALGORITHMS.filter((a) => /ECDSA-P256-/.test(a.name)).map((a) => a.name)).toEqual(named);
     const { COMPOSITE_DEFAULT } = await import("./hierarchy");
     expect(COMPOSITE_DEFAULT.slice(0, 3).some(pairsWithP256)).toBe(false);
+  });
+
+  it("says the rule is for chains to the Chrome Root Store, and that /ca's hierarchies are private", () => {
+    // The Chrome Root Program's post (CCADB public group, 2026-12-04) blocks TLS server certificates that chain to a
+    // root in the Chrome Root Store; it says nothing of private roots, so the page neither widens nor narrows it.
+    const page = readFileSync(new URL("../../pages/CaLab.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(page).toContain("chain to a root in the Chrome Root Store");
+    expect(page).toContain("The hierarchies /ca makes are private");
+    expect(page).not.toMatch(/stop trusting CA keys using ECDSA P-256/);
+    expect(page).not.toMatch(/private PKI is not affected|does not affect private/i);
   });
 });

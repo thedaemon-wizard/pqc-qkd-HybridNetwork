@@ -50,8 +50,10 @@ export const ALGORITHM_BY_NAME: Record<string, LabAlg> = Object.fromEntries(ALGO
 export const ALGORITHM_BY_OID: Record<string, LabAlg> = Object.fromEntries(ALGORITHMS.map((a) => [a.oid, a]));
 
 /**
- * Whether an algorithm pairs ML-DSA with ECDSA P-256: Chrome intends to stop trusting CA keys using ECDSA P-256 as of
- * 2027-03-15 (Google, "Keeping HTTPS Connections Safe in Chrome", 2026-12-03), which /ca notes for its CA tiers.
+ * Whether an algorithm pairs ML-DSA with ECDSA P-256: from 2027-03-15 Chrome intends to block TLS server certificates
+ * that chain to a root in the Chrome Root Store when any CA certificate in the chain has an ECDSA P-256 key (Google,
+ * "Keeping HTTPS Connections Safe in Chrome", 2026-12-03; the Chrome Root Program's post to the CCADB public group,
+ * 2026-12-04), which /ca notes for its CA tiers. The rule is written for chains to that root store; /ca's are private.
  */
 export function pairsWithP256(name: string): boolean {
   const a = ALGORITHM_BY_NAME[name];
