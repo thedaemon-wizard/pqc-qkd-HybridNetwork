@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+import { thirdPartyLicences } from "./thirdPartyLicences";
+
 /**
  * The @noble/post-quantum version that is actually installed, injected as
  * `__NOBLE_PQ_VERSION__` so /pqc names the library the bundle shipped.
@@ -28,8 +30,19 @@ const NOBLE_PQ_VERSION = installed("@noble/post-quantum");
 const NOBLE_VERSIONS = Object.fromEntries(
   ["@noble/post-quantum", "@noble/curves", "@noble/hashes", "@noble/ciphers"].map((pkg) => [pkg, installed(pkg)]));
 
+/**
+ * The licence files of the npm packages in the bundle, in dist-licences/ beside
+ * dist/ (thirdPartyLicences.ts says why it is not inside it); the image copies
+ * them to /usr/share/licenses/npm/.
+ */
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+const licences = thirdPartyLicences(ROOT, fileURLToPath(new URL("./dist-licences", import.meta.url)));
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), licences.main],
+  worker: {
+    plugins: () => [licences.worker()],
+  },
   define: {
     __NOBLE_PQ_VERSION__: JSON.stringify(NOBLE_PQ_VERSION),
     __NOBLE_VERSIONS__: JSON.stringify(NOBLE_VERSIONS),

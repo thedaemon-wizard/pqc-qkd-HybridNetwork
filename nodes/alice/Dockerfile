@@ -86,6 +86,12 @@ RUN test -d repositories/pqchpke \
     && grep -q '"PQC_ENABLED"' config/config.go
 RUN CGO_ENABLED=0 GOEXPERIMENT=runtimesecret \
     go build -trimpath -ldflags "-w -s" -o /out/arnika .
+# The binary links its Go modules and the Go standard library statically, so the
+# image carries their licence files too: tools/licences/go_module_licences.sh
+# reads the module list the linker embedded in the binary and copies each
+# module's licence files from the module cache this build filled.
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/go_module_licences.sh /out/arnika /out/arnika-licences
 
 # ---- Stage 2: build REAL rosenpass from the local submodule -
 # Rosenpass keys wg1, the end-to-end data tunnel. It no longer feeds arnika.
@@ -122,6 +128,12 @@ WORKDIR /src/rosenpass
 # Classic McEliece parameters changed in liboqs 0.9.0, so a local bump would
 # break wire compatibility with every other rosenpass peer.
 RUN cargo build --release --bin rosenpass
+# The crates rosenpass's normal dependencies reach on this platform, with the
+# liboqs 0.8.0 that oqs-sys vendors, are compiled into the binary, and so is
+# the Rust standard library: the image carries their licence files
+# (tools/licences/cargo_crate_licences.sh, from the registry this build filled).
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/cargo_crate_licences.sh /src/rosenpass rosenpass /out/rosenpass-licences
 
 # ---- Stage 3: runtime (Debian / glibc) --------------------
 FROM debian:bookworm-slim
@@ -157,9 +169,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=arnika-build /out/arnika /usr/local/bin/arnika
 # Apache-2.0 sections 4(a) and 4(d): the image carries arnika's licence and NOTICE
-# next to the binary built from it (NOTICE, "NOTICE file of arnika").
+# next to the binary built from it (NOTICE, "NOTICE file of arnika"), and the
+# licence files of the Go modules and standard library linked into it.
 COPY submodules/arnika/LICENSE submodules/arnika/NOTICE /usr/share/licenses/arnika/
+COPY --from=arnika-build /out/arnika-licences /usr/share/licenses/arnika/go-modules/
 COPY --from=rosenpass-build /src/rosenpass/target/release/rosenpass /usr/local/bin/rosenpass
+# rosenpass is MIT OR Apache-2.0: both texts, and those of the crates, the
+# vendored liboqs and the Rust standard library compiled into the binary.
+COPY submodules/rosenpass/LICENSE-MIT submodules/rosenpass/LICENSE-APACHE /usr/share/licenses/rosenpass/
+COPY --from=rosenpass-build /out/rosenpass-licences /usr/share/licenses/rosenpass/crates/
 
 COPY nodes/alice/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY nodes/alice/rosenpass-sidecar.sh /usr/local/bin/rosenpass-sidecar.sh

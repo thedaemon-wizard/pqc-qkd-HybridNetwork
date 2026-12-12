@@ -43,6 +43,12 @@ WORKDIR /src
 
 ARG NS3_REF=ns-3.46
 RUN git clone --depth 1 -b ${NS3_REF} https://gitlab.com/nsnam/ns-3-dev.git ns-3-dev
+# ns-3's licence files (LICENSE, the GPL-2.0-only text, and REUSE-style
+# LICENSES/ for the code under other terms), taken from the clean clone before
+# qkdnetsim is copied into it: the build output the runtime stage copies is
+# compiled from this tree.
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/copy_licence_files.sh /src/ns-3-dev /out/ns-3-licences
 
 # Copy in the qkdnetsim submodule (build context = repo root, set by compose)
 COPY submodules/qkdnetsim /src/ns-3-dev/contrib/qkdnetsim
@@ -117,6 +123,8 @@ RUN pip install --no-cache-dir -r /opt/qkdnetsim-kme/requirements.txt
 
 COPY --from=builder /src/ns-3-dev/build /opt/ns3/build
 COPY --from=builder /src/ns-3-dev/contrib/qkdnetsim /opt/ns3/contrib/qkdnetsim
+COPY --from=builder /out/ns-3-licences /usr/share/licenses/ns-3/
+COPY submodules/qkdnetsim/LICENSE /usr/share/licenses/qkdnetsim/
 ENV LD_LIBRARY_PATH=/opt/ns3/build/lib
 
 COPY services/qkdnetsim-kme/kme_facade.py /opt/qkdnetsim-kme/kme_facade.py

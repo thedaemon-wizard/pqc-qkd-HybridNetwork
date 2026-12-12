@@ -43,8 +43,9 @@ are kept short; the longer history of a pin is under
 | `sequoia-sq` | LGPL-2.0-or-later (`LICENSE.txt`: "Sequoia PGP sq is free software" under the GNU Library General Public License, version 2 or any later version; `Cargo.toml`: `license = "LGPL-2.0-or-later"`) | [sequoia-pgp/sequoia-sq](https://gitlab.com/sequoia-pgp/sequoia-sq), sq, the command-line tool of Sequoia PGP | 12 | pinned to `863e7aec` (2026-11-26), the commit of the tag `sequoia-sq/v1.5.1`, release 1.5.1, the latest (checked 2026-12-12; its tags carry the crate's name, so the filter of trap 1 below does not count them). Built only by the CI job `sequoia`, `--locked` with its own committed `Cargo.lock`, which pins sequoia-openpgp 2.5.0 (LGPL-2.0-or-later, from crates.io), with no default features and the OpenSSL backend (`crypto-openssl`), linked to the OpenSSL 4.1.1 that job builds: sequoia-openpgp has RFC 9980's algorithms in its OpenSSL and RustCrypto backends only, not in the Nettle backend sq builds by default nor in the image Sequoia publishes. `tools/sequoia/sq_agrees.py` has it read what `/pgp` makes and refuse what it breaks, and make keys, messages and signatures that `src/lib/pgp/pgpFromSequoia.test.ts` reads (VERIFICATION_CHECKLIST row 4.4i.11). Its source is not changed; nothing of it is built into an image or the bundle. |
 | `oqs-sys` (crate) | MIT OR Apache-2.0; the liboqs 0.8.0 it bundles is MIT with per-component terms (see [rosenpass](#rosenpass)) | Open Quantum Safe project | 0–7 | 0.8.0, from Rosenpass's `Cargo.lock`. Vendors liboqs **0.8.0** (2023) and compiles it statically into `rosenpass` in the `node-alice` image; that image redistributes it. |
 | `govici` (Go module) | MIT | strongSwan project | 9 | v0.8.2 (2026-02-27, still the latest tag on 2026-11-10), the official VICI client; compiled into the `arnika` binary of the strongSwan node image by `services/arnika-vici/build.sh`. |
-| arnika's Go dependencies | BSD-3-Clause, MIT or Apache-2.0, per module | various | 0–7, 9 | every `arnika` binary statically links the modules it imports from `submodules/arnika/go.mod`: `golang.org/x/*`, `wgctrl` and `wireguard`, `google/uuid`, `mdlayher/*`, `containernetworking/plugins`, and `josharian/native` (MIT), which `mdlayher/netlink` imports and so comes with it. Most of these are `// indirect` in that `go.mod`, reached through its five direct requirements (`containernetworking/plugins`, `google/uuid`, `golang.org/x/crypto`, `golang.org/x/sys` and `wgctrl`); `golang.org/x/sys` became direct with #51, at the same v0.45.0, for its process hardening. The PQC-HPKE key agreement adds no module: it is the Go standard library's `crypto/hpke` and `crypto/mlkem` (BSD-3-Clause, like the rest of the standard library every Go binary links). |
+| arnika's Go dependencies | BSD-3-Clause, MIT or Apache-2.0, per module | various | 0–7, 9 | what each `arnika` binary links, read from the module list it embeds (`go version -m`, at the pin v2.0.0 with Go 1.27.5, 2026-12-12): the `node-alice` binary links nine modules, `containernetworking/plugins` v1.10.0 (Apache-2.0), `mdlayher/genetlink` v1.3.2, `mdlayher/netlink` v1.11.2 and `mdlayher/socket` v0.6.1 (MIT), `golang.org/x/crypto` v0.57.0, `x/net` v0.59.0, `x/sync` v0.24.0 and `x/sys` v0.49.0 (BSD-3-Clause, with Google's patent grant) and `wgctrl` (MIT); the strongSwan node's links three, `govici` v0.8.2 (next row), `x/crypto` and `x/sys`, because its writer replaces the netlink one. `google/uuid`, `go-cmp` and `golang.zx2c4.com/wireguard` are in `submodules/arnika/go.mod` but are linked into neither, and `josharian/native`, which an earlier `mdlayher/netlink` imported, is no longer in the build. Both images carry these modules' licence files, and the Go standard library's (BSD-3-Clause, like the PQC-HPKE key agreement's `crypto/hpke` and `crypto/mlkem`, which add no module), under `/usr/share/licenses/arnika/go-modules/` ([Licence files in the images](#licence-files-in-the-images)). |
 | `ns-3` (ns-3-dev, tag `ns-3.46`) | GPL-2.0-only | nsnam | 8 | not vendored: cloned at build time by `services/qkdnetsim-kme/Dockerfile` and compiled with qkdnetsim (the latest release is ns-3.49, 2026-10-07, checked 2026-11-10); the build output ships in the image that carries it and is never executed here. See [qkdnetsim](#qkdnetsim). |
+| `antlr4-python3-runtime` (PyPI) | BSD-3-Clause | The ANTLR Project | 8 | 4.9.2 in the `bb84-kme` image, which `quantum-blackbird` pins and Strawberry Fields requires. Its PyPI distribution (an sdist) carries no licence file; its sources name "the LICENSE.txt file in the project root", so the image copies that file, upstream's at the tag 4.9.2, from [`licenses/`](../licenses/README.md) to `/usr/share/licenses/antlr4-python3-runtime/`. It is the only one of the 185 distributions installed in that image without a licence file of its own (counted in the built image on 2026-12-12). |
 | `gmpy2` (PyPI) | **LGPL-3.0-or-later** | gmpy2 developers; GMP, MPFR and MPC projects | 8 | 2.3.1 in the `bb84-kme` image, required by SeQUeNCe and imported into the service process. Its wheel bundles GMP (LGPL-3.0-or-later or GPL-2.0-or-later), MPFR and MPC (both LGPL-3.0-or-later) as shared objects. |
 | `certifi`, `tqdm`, `fqdn` (PyPI) | MPL-2.0 (`tqdm`: MPL-2.0 AND MIT) | respective authors | 0–12 | none pinned, so each image build resolves the current release: certifi in `bb84-kme`, `webui-backend` and `stack-status` (in the last through the Docker SDK's `requests`), tqdm and fqdn in `bb84-kme`. The images rebuilt on 2026-11-09 carry certifi 2026.10.23, tqdm 4.70.1 and fqdn 1.6.0 (read from the running containers on 2026-11-10). Transitive and unmodified. |
 | `caddy` (container image) | Apache-2.0 | Caddy project | deploy | `caddy:2-alpine`, pulled at deploy time by `deploy/docker-compose.cloud.yml` as the public TLS front end; not built or redistributed by this repository. A check on 2026-09-25 found it negotiating the hybrid TLS group X25519MLKEM768. |
@@ -408,7 +409,13 @@ README: Classic McEliece (`pqclean_*`) public domain; Kyber (`pqcrystals-*`)
 CC0 or Apache-2.0; SHA-3 (XKCP) CC0, except `brg_endian.h` (BSD-3-Clause) and
 `KeccakP-1600-AVX2.s` (the BSD-like CRYPTOGAMS licence); the AES and SHA-2
 implementations public domain; `src/common/common.c` partly Apache-2.0; and
-liboqs itself MIT. A redistributor of the node image carries these.
+liboqs itself MIT. The node image carries them, under
+`/usr/share/licenses/rosenpass/crates/oqs-sys-0.8.0/liboqs/`: liboqs's
+LICENSE.txt, each subfolder's licence, the README with that list, and the
+header notices of the three kinds of file that state their own terms
+(`brg_endian.h`, `KeccakP-1600-AVX2`, `rand_nist.c`). oqs-sys 0.8.0 publishes no
+licence file of its own; its `Cargo.toml` says "MIT OR Apache-2.0", so it is
+taken under Apache-2.0, whose text is beside it.
 
 **RustSec advisories in Rosenpass's `Cargo.lock`** (OSV, 2026-09-25):
 RUSTSEC-2026-0190 (`anyhow` 1.0.102), RUSTSEC-2026-0204 (`crossbeam-epoch`
@@ -748,6 +755,42 @@ was itself a behaviour-motivated bump (see the notes above), and a
 two-minor-version move deserves its own before/after rather than riding along
 with a documentation pass.
 
+## Licence files in the images
+
+Each image this repository builds carries, under `/usr/share/licenses/`, the
+licence files of the third-party code it contains as a binary built from
+source, a vendored copy or a module linked into a binary.
+`tests/test_images_carry_their_licences.py` reads every Dockerfile and fails if
+one copies a submodule, builds a Go or Rust binary, clones a tree, unpacks a
+release archive or builds the bundle without putting the matching licence files
+in its final stage.
+
+| Image | Directory under `/usr/share/licenses/` | What it holds | How it gets there |
+|---|---|---|---|
+| `node-alice` | `arnika/` | arnika's `LICENSE` and `NOTICE` | copied from `submodules/arnika` |
+| `node-alice` | `arnika/go-modules/` | the 9 Go modules and the Go standard library linked into `arnika`; `MODULES` is the binary's `go version -m` | `tools/licences/go_module_licences.sh`, in the build stage, from the module cache the build filled |
+| `node-alice` | `rosenpass/` | `LICENSE-MIT` and `LICENSE-APACHE` | copied from `submodules/rosenpass` |
+| `node-alice` | `rosenpass/crates/` | the 38 crates compiled into `rosenpass` (`CRATES`: name, version, declared licence), the liboqs 0.8.0 that oqs-sys vendors, and the Rust standard library (`rust-std/`: the toolchain's `COPYRIGHT-library.html` and the licence texts it names) | `tools/licences/cargo_crate_licences.sh`, in the build stage: `cargo tree -e normal,no-proc-macro` for the host platform, from the registry the build filled |
+| strongSwan node | `strongswan/` | `LICENSE` (GPL-2.0-or-later with the OpenSSL and LGPL linking exception, and the plugins under other terms) and `COPYING` | copied from `submodules/strongswan`; its `make install` installs no licence file |
+| strongSwan node | `arnika/`, `arnika/go-modules/` | as in `node-alice`; this binary links `govici`, `x/crypto` and `x/sys` | as in `node-alice` |
+| `pqc-validator` | `liboqs/` | `LICENSE.txt`, each third-party subfolder's licence (paths kept), `README.md` (its list of file-level terms) and `file-notices/` (the header notices of `brg_endian.h`, `KeccakP-1600-AVX2.S` and `rand_nist.c`) | `tools/licences/liboqs_licences.sh`, in the build stage |
+| `pqc-tls-demo` (oqs-provider lane) | `liboqs/`, `oqs-provider/` | as in `pqc-validator`; oqs-provider's `LICENSE.txt` | the same script; copied from `submodules/oqs-provider` |
+| `bb84-kme` | `simqn/`, `sequence/`, `strawberryfields/`, `tno-qkd-key-rate/` | each backend's `LICENSE` | copied from the submodules (their editable installs' metadata does not always carry it: SeQUeNCe's has none) |
+| `bb84-kme` | `antlr4-python3-runtime/` | upstream's `LICENSE.txt` at the tag 4.9.2 | copied from [`licenses/`](../licenses/README.md); the image's build fails if any installed distribution has no licence file in its metadata or here |
+| `qkdnetsim-kme` | `ns-3/`, `qkdnetsim/` | ns-3's `LICENSE` and REUSE-style `LICENSES/`, from the clone before qkdnetsim is copied into it; qkdnetsim's `LICENSE` | `tools/licences/copy_licence_files.sh` on the clone; copied from `submodules/qkdnetsim` |
+| `webui-frontend` | `npm/` | the licence files of the 18 npm packages whose code is in the bundle (`PACKAGES`: name, version, declared licence; Vite's own for the helpers it adds) | `services/webui-frontend/thirdPartyLicences.ts`, a Vite plugin that reads the modules Rollup rendered into each chunk, workers included, and writes `dist-licences/` beside `dist/`, not in the web root |
+| zone checkers (CI job `dnssec`) | `ldns/` | ldns's `LICENSE` | copied from the release tarball's tree |
+
+Packages apt installs carry `/usr/share/doc/<package>/copyright`, and packages
+pip installs carry their own licence files in their `.dist-info` (checked on
+2026-12-12 by installing each image's requirements: none lacked one but
+antlr4-python3-runtime).
+jdnssec-tools' release jar, copied unchanged into the zone checkers' image,
+carries its own and those of the libraries it bundles under `META-INF/`. The
+three scripts and the plugin fail the build when a component has no licence
+file, so a licence that upstream moves or renames stops the build instead of
+going missing.
+
 ## License compatibility considerations
 
 - **SimQN (GPL-3.0)** is used as a Python-importable library inside `services/bb84-kme`.
@@ -851,4 +894,5 @@ strongSwan is confined to the `alice-ipsec` and `bob-ipsec` image; the
 WireGuard nodes contain no strongSwan code.
 
 For the exact license text of each submodule, see the `LICENSE` file inside the
-respective `submodules/<name>/` directory.
+respective `submodules/<name>/` directory; the images carry those of what they
+contain under `/usr/share/licenses/` ([above](#licence-files-in-the-images)).

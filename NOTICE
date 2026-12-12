@@ -241,7 +241,7 @@ Code Components copied from IETF RFCs and Internet-Drafts
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
-The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 22
+The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The
 submodules are separate works under their own terms, and all of them are
 listed below.
 
@@ -332,6 +332,12 @@ Third-party code compiled into the images but not vendored as a submodule
   * ns-3             — GPL-2.0-only      © ns-3 project (nsnam)
       Cloned at build time by services/qkdnetsim-kme/Dockerfile and compiled
       with qkdnetsim.
+  * antlr4-python3-runtime 4.9.2
+                     — BSD-3-Clause      © 2012-2017 The ANTLR Project
+      In the bb84-kme image, required by quantum-blackbird, which Strawberry
+      Fields requires. Its PyPI distribution carries no licence file, so the
+      image copies licenses/antlr4-python3-runtime/LICENSE.txt, upstream's at
+      the tag 4.9.2.
 
 NOTICE file of arnika (submodules/arnika/NOTICE, at the pinned v2.0.0)
 -----------------------------------------------------------------------
@@ -354,6 +360,43 @@ binary, also carry this NOTICE and arnika's LICENSE under
 
 docs/THIRD_PARTY_NOTICES.md lists these with their versions, together with the
 Go modules linked into the arnika binaries and the PyPI and npm packages.
+
+Licence files in the images
+---------------------------
+
+Each image this repository builds carries, under /usr/share/licenses/, the
+licence files of the third-party code it contains as a binary built from
+source, a vendored copy or a module linked into a binary
+(tests/test_images_carry_their_licences.py checks each Dockerfile for them):
+
+  * node-alice       arnika/ (its LICENSE and the NOTICE above);
+                     arnika/go-modules/ (the Go modules and the Go standard
+                     library linked into the arnika binary); rosenpass/ (both
+                     its licence texts); rosenpass/crates/ (the crates, the
+                     liboqs 0.8.0 that oqs-sys vendors, and the Rust standard
+                     library compiled into the rosenpass binary)
+  * strongSwan node  strongswan/ (LICENSE and COPYING); arnika/;
+                     arnika/go-modules/
+  * pqc-validator    liboqs/
+  * pqc-tls-demo, the oqs-provider lane
+                     liboqs/; oqs-provider/
+  * bb84-kme         simqn/; sequence/; strawberryfields/; tno-qkd-key-rate/;
+                     antlr4-python3-runtime/. Every other Python package
+                     carries its own in its .dist-info, and the build fails if
+                     one does not.
+  * qkdnetsim-kme    ns-3/; qkdnetsim/
+  * webui-frontend   npm/ (the npm packages whose code is in the bundle)
+  * the zone checkers' image of the CI job dnssec (tools/dnssec)
+                     ldns/
+
+The Go, Rust and npm sets are gathered at build time, by tools/licences/ and
+services/webui-frontend/thirdPartyLicences.ts, from what the build linked; the
+lists they were gathered from are MODULES, CRATES and PACKAGES beside them.
+liboqs's set is its LICENSE.txt, each third-party subfolder's licence, its
+README's list of file-level terms and the header notices of the files that
+state their own. Packages apt installs carry /usr/share/doc/<package>/copyright.
+stack-status, webui-backend and the native pqc-tls-demo lane contain no
+third-party code but apt and pip packages.
 
 Where the copyleft code runs
 ----------------------------
