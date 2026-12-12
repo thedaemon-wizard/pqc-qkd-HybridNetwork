@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Four of the twenty-eight submodules, shallowly -- not `submodules:
+      # Four of the submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:

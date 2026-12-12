@@ -47,7 +47,7 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** The random of a ServerHello that is a HelloRetryRequest: SHA-256 of "HelloRetryRequest" (RFC 9846 section 4.2.3). */
 const HELLO_RETRY = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
 const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
-/** RFC 9846 section 4.2.3's ecdsa_secp256r1_sha256, offered only to a server that cannot sign with ML-DSA. */
+/** RFC 9846 section 4.3.3's ecdsa_secp256r1_sha256, offered only to a server that cannot sign with ML-DSA. */
 const ECDSA_SECP256R1_SHA256 = 0x0403;
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87,
   ...(process.env.TLS_ALSO_OFFER_ECDSA === "1" ? [ECDSA_SECP256R1_SHA256] : [])];

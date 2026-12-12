@@ -241,7 +241,7 @@ Code Components copied from IETF RFCs and Internet-Drafts
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
-The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The 22
+The Apache-2.0 grant in LICENSE covers THIS repository's own code only. The
 submodules are separate works under their own terms, and all of them are
 listed below.
 
