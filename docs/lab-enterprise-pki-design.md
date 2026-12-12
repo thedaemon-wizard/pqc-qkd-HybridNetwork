@@ -63,9 +63,10 @@ advice on which algorithm to choose.
   (k·G for k from 1 to 255, on each curve RFC 10073 pairs with ML-DSA), the check the CA/B
   Forum's draft cabforum/servercert#683 would have CAs make of Subscriber and CA keys from
   2027-03-15; the draft is an open pull request, and the page says so (row 4.4h.84). A CA tier
-  pairing ML-DSA with ECDSA P-256 carries a note, not a check: Chrome intends to stop trusting
-  CA keys using ECDSA P-256 as of 2027-03-15 (Google, 2026-12-03), and its root program takes
-  no composite keys.
+  pairing ML-DSA with ECDSA P-256 carries a note, not a check: from 2027-03-15 Chrome intends to
+  block TLS server certificates that chain to a root in the Chrome Root Store when any CA
+  certificate in the chain has an ECDSA P-256 key (Google, 2026-12-03; Chrome Root Program,
+  2026-12-04). `/ca`'s hierarchies are private, and that root program takes no composite keys.
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
   chaining, key identifiers, validity, basicConstraints with pathLenConstraint, the
   key usages RFC 9881 and RFC 10073 allow, and RFC 5280's profile rules (each extension

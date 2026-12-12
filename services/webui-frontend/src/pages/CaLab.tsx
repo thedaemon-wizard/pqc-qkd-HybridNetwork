@@ -359,8 +359,10 @@ export default function CaLab() {
         {algs.slice(0, 3).some(pairsWithP256) && (
           <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
             A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
-            Chrome intends to stop trusting CA keys using ECDSA P-256 as of 15 March 2027 (Google, 3 December 2026); its root
-            program takes no composite keys, so this is a note, not a check. The default hierarchy&apos;s CAs use P-384.
+            From 15 March 2027, Chrome intends to block TLS server certificates that chain to a root in the Chrome Root Store
+            when any CA certificate in the chain has an ECDSA P-256 key (Google, 3 December 2026; Chrome Root Program, 4 December
+            2026). The hierarchies /ca makes are private, and that root program takes no composite keys, so this is a note, not a
+            check. The default hierarchy&apos;s CAs use P-384.
           </p>
         )}
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
