@@ -4216,6 +4216,22 @@ jobs:
           echo "::error::no IKE_SA established within 300s"
           exit 1
 
+      # Naming a plugin in the charon load line does not build it. A name with no
+      # plugin behind it only logs "plugin '<name>': failed to load - ... not found
+      # and no plugin file available" (libstrongswan's plugin_loader.c) and charon
+      # carries on, so a load line that drifted from the build went unnoticed:
+      # before this step it named aes, sha1, sha2, hmac and curl, none of them built.
+      - name: Assert charon loaded every plugin its load line names
+        run: |
+          set -eu
+          for n in alice-ipsec bob-ipsec; do
+            if docker logs "$n" 2>&1 | grep -E "plugin '[a-z0-9-]+': failed to load"; then
+              echo "::error::$n: a plugin named in the charon load line did not load"
+              exit 1
+            fi
+          done
+          echo "every plugin named in the load line loaded on both nodes"
+
       # A tunnel can be ESTABLISHED with neither the post-quantum key exchange
       # nor the PPK: without ppk_required charon silently falls back to
       # NO_PPK_AUTH, which is the whole thing this project exists to prevent.
