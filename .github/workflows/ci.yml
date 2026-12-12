@@ -4055,6 +4055,116 @@ jobs:
                 -q -p no:cacheprovider -o cache_dir=/tmp/pytest-cache
             '
 
+      # strongSwan 6.2.0 reads ML-DSA in X.509 (its openssl and ml plugins) and RFC 10073's composites (compsigs,
+      # built by default), so the image just built checks /ca's certificates both ways (rows 4.4h.98 and 4.4h.99).
+      # CI only, and nothing here changes what the lane loads (nodes/strongswan/strongswan.conf names neither) or how
+      # it is configured: pki runs in throwaway containers with no network, and the two charon daemons below take a
+      # strongswan.conf and a swanctl.conf of their own, with no PPK, no arnika and no KME.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The hierarchies /ca makes, written out for strongSwan
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
+
+      # 31 hierarchies: ML-DSA alone and the page's default composites, each good and broken ten ways, and nine that
+      # rotate the eighteen composites through the tiers. pki --verify a minute after each was made (fixed_time.c fixes
+      # the wall clock, as pki has no option for it), every request through pki --issue --type pkcs10, and RFC 10073
+      # Appendix E's 21 self-signed samples through pki --print. What it says of each breakage is pinned in the script,
+      # with the six that differ from /ca and why.
+      - name: strongSwan 6.2.0's pki reads /ca's hierarchies and RFC 10073's samples
+        run: |
+          cc -O2 -Wall -Werror -shared -fPIC -o "$RUNNER_TEMP/fixed_time.so" tools/strongswan-pki/fixed_time.c
+          python3 -I tools/strongswan-pki/swan_pki_agrees.py pqcqkd/strongswan:ci "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/fixed_time.so" > "$RUNNER_TEMP/swan.txt" || { cat "$RUNNER_TEMP/swan.txt"; exit 1; }
+          cat "$RUNNER_TEMP/swan.txt"
+          grep -qx "strongSwan 6.2.0's pki says of /ca's 31 hierarchies what is pinned: 19 as /ca says, 12 otherwise (beyond-issuer, no-cert-sign, stale-crl, crl-other-key, crl-number, no-crl-sign); 91 requests verify and 2 are refused where /ca broke them, 21 CRLs verify and 4 are refused; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/swan.txt"
+
+      # The checker is worth its green only if it can go red: the four bytes the enterprise-pki job changes (three of
+      # them read here, in the traditional halves of a certificate's, a request's and a CRL's composite signature;
+      # the fourth is in an Appendix E signature over the appendix's message, which pki does not read), one in the
+      # ML-DSA half of an Appendix E certificate's signature, and the crl-number case labelled stale-crl must give
+      # exactly those five disagreements.
+      - name: The strongSwan checker refuses changed signature bytes and a mislabelled CRL, and nothing else
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/swan-broken"
+          python3 -I tools/enterprise-pki/change_signature_bytes.py "$RUNNER_TEMP/swan-broken"
+          python3 -I - "$RUNNER_TEMP/swan-broken" <<'PY'
+          import base64, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          # The byte before the 64-byte Ed25519 signature is the last of the ML-DSA-44 one (RFC 10073 section 5.2).
+          p = d / "appendix-e" / "id-MLDSA44-Ed25519-SHA512.pem"
+          lines = p.read_text().splitlines()
+          der = bytearray(base64.b64decode("".join(lines[1:-1])))
+          der[-65] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          p.write_text("\n".join([lines[0], *[b64[i:i + 64] for i in range(0, len(b64), 64)], lines[-1]]) + "\n")
+          t = d / "cases.tsv"
+          t.write_text(t.read_text().replace("ml-dsa-crl-number\tcrl-number\t", "ml-dsa-crl-number\tstale-crl\t", 1))
+          PY
+          if python3 -I tools/strongswan-pki/swan_pki_agrees.py pqcqkd/strongswan:ci "$RUNNER_TEMP/swan-broken" "$RUNNER_TEMP/fixed_time.so" > "$RUNNER_TEMP/swan-broken.txt"; then
+            echo "the checker accepted a copy with five changes"; exit 1
+          fi
+          cat "$RUNNER_TEMP/swan-broken.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-crl-number: expected trusted (status unknown, the CRL is stale), got trusted (status good)" \
+            "FAIL default-good: expected trusted (status good), got untrusted (no issuer certificate found for the issuing CA, whose issuer is the intermediate CA)" \
+            "FAIL rotation-4: requests refused: ['intermediate']" \
+            "FAIL rotation-6: expected trusted (status good), got trusted (status not available, the CRL refused)" \
+            "FAIL Appendix E id-MLDSA44-Ed25519-SHA512: its self-signature does not verify" > "$RUNNER_TEMP/swan-expected.txt"
+          diff "$RUNNER_TEMP/swan-expected.txt" "$RUNNER_TEMP/swan-broken.txt" && echo "the five changes are refused, and nothing else"
+
+      # The other direction: pki makes an ML-DSA hierarchy of /ca's shape from requests, its issuing CA's two CRLs,
+      # and for each of the eighteen composites a self-signed CA certificate, a request and an end entity the ML-DSA
+      # issuing CA issues from it (tools/strongswan-pki/make_hierarchies.sh). A composite CA below a root it cannot
+      # make: 6.2.0's pki --issue cannot load a composite CA key from a file, which the script pins. /ca's checks read
+      # the set, and the one made on 2026-12-12 that fixtures/strongswan-6.2.0/ keeps.
+      - name: strongSwan 6.2.0's pki makes certificates, requests and CRLs, and /ca's checks read them
+        run: |
+          mkdir -p "$RUNNER_TEMP/swan-made"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/swan-made:/out" \
+            -v "$PWD/tools/strongswan-pki:/t:ro" --entrypoint sh pqcqkd/strongswan:ci /t/make_hierarchies.sh /out \
+            > "$RUNNER_TEMP/swan-made.txt"
+          cat "$RUNNER_TEMP/swan-made.txt"
+          grep -qx "strongSwan 6.2.0's pki made an ML-DSA hierarchy, its 3 requests and 2 CRLs, and 18 composites' self-signed CA certificates, requests and end entities; a composite CA's key it cannot load (loading CA private key failed)" "$RUNNER_TEMP/swan-made.txt"
+          cd services/webui-frontend
+          NO_COLOR=1 STRONGSWAN_DIR="$RUNNER_TEMP/swan-made" npx vitest run src/lib/pki/strongswanInterop.test.ts > "$RUNNER_TEMP/swan-test.txt" 2>&1 || { cat "$RUNNER_TEMP/swan-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/swan-test.txt"
+          grep -qE "Tests +126 passed" "$RUNNER_TEMP/swan-test.txt"
+
+      # IKEv2 between two charon daemons of the image, on a Docker network of their own: pki makes each peer's
+      # ML-DSA-65 key, and its ML-DSA-65 with ECDSA P-384 key (RFC 10073), and the requests; /ca checks each request
+      # and issues the certificate (strongswanIkeExport.test.ts); each pair authenticates with auth = pubkey over the
+      # lane's proposal, ECP-256 then ML-KEM-768, with no PPK and no child SA. A third pair, whose responder trusts the
+      # composite CAs, must be refused.
+      - name: Two charon daemons authenticate each other with ML-DSA-65 and composite certificates /ca issued
+        run: |
+          sh tools/strongswan-pki/ike_pair.sh requests pqcqkd/strongswan:ci "$RUNNER_TEMP/ike"
+          (cd services/webui-frontend && NO_COLOR=1 STRONGSWAN_IKE_DIR="$RUNNER_TEMP/ike" npx vitest run src/lib/pki/strongswanIkeExport.test.ts > "$RUNNER_TEMP/ike-test.txt" 2>&1) || { cat "$RUNNER_TEMP/ike-test.txt"; exit 1; }
+          grep -qE "Tests +2 passed" "$RUNNER_TEMP/ike-test.txt"
+          sh tools/strongswan-pki/ike_pair.sh run pqcqkd/strongswan:ci "$RUNNER_TEMP/ike" > "$RUNNER_TEMP/ike.txt" || { cat "$RUNNER_TEMP/ike.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ike.txt"
+          grep -v "the largest message it reassembled" "$RUNNER_TEMP/ike.txt" > "$RUNNER_TEMP/ike-got.txt"
+          printf '%s\n' \
+            "ml-dsa alice: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated bob with ML_DSA_65" \
+            "ml-dsa bob: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated alice with ML_DSA_65" \
+            "composite alice: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated bob with MLDSA65_ECDSA_P384" \
+            "composite bob: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated alice with MLDSA65_ECDSA_P384" \
+            "ml-dsa-other-ca alice: IKE_SA established: no; no proposal; authenticated bob with nothing" \
+            "  ml-dsa-other-ca alice refused: received AUTHENTICATION_FAILED notify error" \
+            "ml-dsa-other-ca bob: IKE_SA established: no; no proposal; authenticated alice with nothing" \
+            "  ml-dsa-other-ca bob refused:   issuer is \"O=PQC-QKD Hybrid PoC lab, CN=Lab root CA (simulated)\"" \
+            "  ml-dsa-other-ca bob refused: no issuer certificate found for \"O=PQC-QKD Hybrid PoC lab, CN=Lab intermediate CA (simulated)\"" \
+            "  ml-dsa-other-ca bob refused: no trusted ML_DSA_65 public key found for 'O=PQC-QKD Hybrid PoC lab, OU=strongSwan IKEv2, CN=alice ml-dsa'" \
+            > "$RUNNER_TEMP/ike-expected.txt"
+          diff "$RUNNER_TEMP/ike-expected.txt" "$RUNNER_TEMP/ike-got.txt" && echo "both pairs authenticate, and the pair with other CAs is refused"
+
   live-stack:
     name: ETSI GS QKD 014 and 004 contract tests (live KMEs)
     runs-on: ubuntu-24.04

@@ -2194,6 +2194,94 @@
   ]
  },
  {
+  "id": "ca-strongswan-pki",
+  "implementation": "strongSwan (pki)",
+  "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
+  "version_source": "submodules/strongswan gitlink c9ee45a6, where the tag 6.2.0 points; ci.yml job images, step \"strongSwan node\", builds the image the IPsec lane ships; docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "licence": "GPL-2.0-or-later with the OpenSSL and LGPL linking exception (the image the IPsec lane already ships; run here in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "lab": "/ca",
+  "topic": "Certificate hierarchies, requests and CRLs with ML-DSA and RFC 10073's composite ML-DSA",
+  "direction": "both",
+  "what_is_checked": "strongSwan's pki verifies the paths of /ca's 31 hierarchies (ML-DSA alone and the composite default, each good and broken ten ways, and nine that rotate all 18 composites through the tiers) a minute after they were made, reads each tier's key type, verifies their 93 requests and RFC 10073 Appendix E's 21 self-signed samples, and says of 19 hierarchies what /ca says and of 12 what is pinned; pki makes an ML-DSA hierarchy of /ca's shape from requests, its issuing CA's two CRLs, and for each of the 18 composites a self-signed CA certificate, a request and an end entity, which /ca's checks read.",
+  "checklist_rows": [
+   "4.4h.98"
+  ],
+  "ci_job": "images",
+  "ci_steps": [
+   {
+    "job": "images",
+    "step": "The hierarchies /ca makes, written out for strongSwan"
+   },
+   {
+    "job": "images",
+    "step": "strongSwan 6.2.0's pki reads /ca's hierarchies and RFC 10073's samples"
+   },
+   {
+    "job": "images",
+    "step": "The strongSwan checker refuses changed signature bytes and a mislabelled CRL, and nothing else"
+   },
+   {
+    "job": "images",
+    "step": "strongSwan 6.2.0's pki makes certificates, requests and CRLs, and /ca's checks read them"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the issuing CA without keyCertSign: its certificate issuer check asks for cA alone, by design (its keyUsage parser skips keyCertSign: \"we use the caBasicConstraint, MUST be set\"), where RFC 5280 section 6.1.4 (n) has a CA's keyUsage, if present, assert keyCertSign.",
+    "upstream": null
+   },
+   {
+    "summary": "It does not use the stale CRL, the CRL signed with another key or the CRL of an issuer without cRLSign, so the end entity's status is undetermined (RFC 5280 section 6.3.3); pki --verify, which has no strict revocation policy, still says \"certificate trusted\".",
+    "upstream": null
+   },
+   {
+    "summary": "It passes the end entity that outlives its issuer and the CRL whose number does not increase, as Bouncy Castle, pyca and the JDK do.",
+    "upstream": null
+   },
+   {
+    "summary": "6.2.0's pki --issue and --signcrl cannot sign as a composite CA: they load the CA key with the type of the CA certificate's key, and no 6.2.0 plugin loads a composite private key of that type from a file. strongSwan's master registers those loaders in its pem and pkcs8 plugins (2026-12-11), after the release, so the composites pki makes are self-signed roots, requests and end entities under an ML-DSA CA.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "pki has no option for the time a path is checked at; tools/strongswan-pki/fixed_time.c, loaded with LD_PRELOAD, fixes its wall clock to a minute after each hierarchy was made.",
+   "pki --verify takes a certificate given as its own anchor as trusted without checking its signature, so Appendix E's self-signed samples are read with pki --print, whose x509 plugin marks a certificate self-signed only when its signature verifies.",
+   "The 18 composites go through compsigs, which hands the ML-DSA half to the openssl plugin (OpenSSL 3.5) and the traditional half to the same plugin."
+  ]
+ },
+ {
+  "id": "ca-strongswan-ikev2",
+  "implementation": "strongSwan (charon)",
+  "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
+  "version_source": "submodules/strongswan gitlink c9ee45a6, where the tag 6.2.0 points; ci.yml job images, step \"strongSwan node\", builds the image the IPsec lane ships; docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "licence": "GPL-2.0-or-later with the OpenSSL and LGPL linking exception (the image the IPsec lane already ships; run here in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "lab": "/ca",
+  "topic": "IKEv2 signature authentication with ML-DSA-65 and composite ML-DSA end-entity certificates",
+  "direction": "both",
+  "what_is_checked": "pki makes two peers' ML-DSA-65 keys and their id-MLDSA65-ECDSA-P384-SHA512 keys and requests; /ca checks each request and issues its certificate under its ML-DSA hierarchy and its default composite one; two charon daemons authenticate each other with auth = pubkey over ECP-256 then ML-KEM-768 (RFC 9370), with no PPK and no child SA, logging ML_DSA_65 and MLDSA65_ECDSA_P384, and a responder trusting other CAs refuses the initiator.",
+  "checklist_rows": [
+   "4.4h.99"
+  ],
+  "ci_job": "images",
+  "ci_steps": [
+   {
+    "job": "images",
+    "step": "Two charon daemons authenticate each other with ML-DSA-65 and composite certificates /ca issued"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "An interop observation of certificates and signature authentication only, in CI; the IPsec lane's own configuration (its proposals and its PPK) is not changed.",
+   "When the peer's certificate requests name a CA it does not hold, charon sends its issuing and intermediate CAs' certificates too: with ML-DSA the IKE_AUTH message reaches 21.9 kB, which a receiver at max_packet 12000 drops, so the run sets 32000."
+  ]
+ },
+ {
   "id": "ca-wolfpkcs11",
   "implementation": "wolfPKCS11",
   "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
