@@ -1089,6 +1089,70 @@
   "notes": []
  },
  {
+  "id": "ca-jdk-certpath",
+  "implementation": "JDK (OpenJDK, Eclipse Temurin)",
+  "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
+  "version_source": "ci.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph; fixtures src/lib/pki/fixtures/jdk-27.0.1-patch1/ (made 2026-12-12)",
+  "licence": "GPL-2.0 with the Classpath Exception (run in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths, requests and CRLs (CertPathValidator, keytool)",
+  "direction": "both",
+  "what_is_checked": "The JDK's PKIX CertPathValidator, with JEP 497's ML-DSA, reads /ca's eleven ML-DSA hierarchies without revocation and with the issuing CA's CRL through its own PKIXRevocationChecker, checks each signature, request and the CRL, and says of 8 what /ca says; keytool makes an ML-DSA hierarchy of /ca's shape from requests, and a CRL, which /ca's checks read.",
+  "checklist_rows": [
+   "4.4h.97"
+  ],
+  "ci_job": "jdk",
+  "ci_steps": [
+   {
+    "job": "jdk",
+    "step": "The hierarchies /ca makes, written out"
+   },
+   {
+    "job": "jdk",
+    "step": "The JDK's CertPathValidator reads /ca's ML-DSA hierarchies"
+   },
+   {
+    "job": "jdk",
+    "step": "The JDK checker refuses a swapped hierarchy and a changed request signature, and nothing else"
+   },
+   {
+    "job": "jdk",
+    "step": "/ca's checks read the ML-DSA hierarchy, requests and CRL keytool makes"
+   },
+   {
+    "job": "jdk",
+    "step": "Told a changed request signature, the keytool hierarchy check fails at that request and nothing else"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its revocation checker takes a CRL a minute past its nextUpdate: it selects CRLs with 15 minutes of clock skew (MAX_CLOCK_SKEW in sun.security.provider.certpath.RevocationChecker), where RFC 5280 section 6.3.3 (a) has none; 15 minutes later it refuses the same CRL.",
+    "upstream": null
+   },
+   {
+    "summary": "It passes the end entity that outlives its issuer and the CRL whose number does not increase, as Go, Erlang and Bouncy Castle do.",
+    "upstream": null
+   },
+   {
+    "summary": "keytool writes its requests under the PEM label \"NEW CERTIFICATE REQUEST\", where RFC 7468 section 7 has a generator write \"CERTIFICATE REQUEST\".",
+    "upstream": null
+   },
+   {
+    "summary": "The CRL keytool -gencrl makes (a command its help does not list) has no cRLNumber and no authorityKeyIdentifier, which RFC 5280 sections 5.2.3 and 5.2.1 make a MUST: it fails /ca's form and issuer checks.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The JDK has no composite ML-DSA: the 20 hierarchies with a composite are left to Bouncy Castle and the LAMPS reference code.",
+   "java.security has no PKCS #10 class, so the checker verifies each request with Signature over the certificationRequestInfo cut from its DER."
+  ]
+ },
+ {
   "id": "ca-kryoptic",
   "implementation": "Kryoptic",
   "version": "v1.5.5 (commit ac719d5680d0968417a4e72a850bda458d11a116), built with --features pqc,ossl400 against OpenSSL 4.1.1, its crates pinned by tools/enterprise-pki/kryoptic/Cargo.lock",
@@ -2399,6 +2463,47 @@
   "notes": [
    "Go built with the FIPS 140-3 Go Cryptographic Module v1.0.0 has no ML-DSA, so a local run needs GOFIPS140=latest; CI's Go does not.",
    "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it takes X25519MLKEM768 from it too (row 4.4g.24)."
+  ]
+ },
+ {
+  "id": "tls-jdk-sunjsse",
+  "implementation": "JDK (OpenJDK, Eclipse Temurin)",
+  "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
+  "version_source": "ci.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
+  "licence": "GPL-2.0 with the Classpath Exception (run in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
+  "lab": "/tls",
+  "topic": "A full TLS 1.3 handshake over RFC 10024's hybrids, with an ECDSA P-256 server certificate and an exporter",
+  "direction": "both",
+  "what_is_checked": "For each hybrid of RFC 10024 (JEP 527) the page's TLS code completes a TLS 1.3 handshake with SunJSSE as the client: it opens the JDK's flight, verifies its ECDSA P-256 CertificateVerify and Finished, sends a Finished the JDK accepts, exchanges a line under the application traffic keys, and the exporter the JDK computes from its exporter_secret is the page's.",
+  "checklist_rows": [
+   "4.4g.32",
+   "4.4g.24"
+  ],
+  "ci_job": "jdk",
+  "ci_steps": [
+   {
+    "job": "jdk",
+    "step": "The page's TLS code completes a TLS 1.3 handshake with the JDK's server over each hybrid of RFC 10024"
+   },
+   {
+    "job": "jdk",
+    "step": "Told another certificate or another exporter label, the JDK handshake check fails there and nothing else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "SunJSSE has no ML-DSA SignatureScheme, so it signs with an ECDSA P-256 certificate; offered the ML-DSA schemes alone, it answers each ClientHello with handshake_failure (\"No supported signature algorithm\"), which the step pins: it fails if the JDK's TLS gains ML-DSA.",
+    "upstream": null
+   },
+   {
+    "summary": "It writes no key log, so its secrets are not compared by value: the traffic secrets are checked by what each side opens of the other's records, and the exporter_secret by an exporter (RFC 9846 section 7.5) the JDK sends back.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "SunJSSE is the JDK's own TLS 1.3 code; its ML-KEM, X25519, ECDH, ECDSA and AES-GCM are the JDK's own providers, with no OpenSSL. Its ECDSA P-256 certificate is made for the run by keytool.",
+   "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part it takes the hybrid, and offered x25519 twice it takes the hybrid too: it checks neither (row 4.4g.24)."
   ]
  },
  {
