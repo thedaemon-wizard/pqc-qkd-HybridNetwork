@@ -474,6 +474,87 @@ jobs:
           cat "$r/server.log"
           grep -qx "connection ended: peer misbehaved: OfferedDuplicateKeyShares" "$r/server.log"
 
+      # rustls-webpki 0.103.17 (ISC) and rcgen 0.14.12 (MIT OR Apache-2.0), from crates.io, against /ca's ML-DSA
+      # certificates (RFC 9881), both ways (row 4.4h.96): tools/webpki-rcgen, this repository's own code, its crates
+      # pinned by its Cargo.lock and built --locked in the target directory of tools/rustls-hello, whose aws-lc-rs 1.19.0
+      # and aws-lc-sys 0.47.0 it shares, so AWS-LC is compiled once; nothing of it is shipped. It reads the eleven ML-DSA
+      # hierarchies /ca makes, one of the page's default composite hierarchies (webpki has no composite ML-DSA, RFC 10073)
+      # and RFC 9881 Appendix C's examples, as enterprisePkiExport.test.ts writes them; the rest of that file's cases
+      # are left to the job enterprise-pki.
+      - name: The hierarchies /ca makes and RFC 9881's examples, written out for rustls-webpki and rcgen
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/webpki-pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts \
+            -t "ML-DSA alone|default, composites, good|RFC 9881" > "$RUNNER_TEMP/webpki-export.txt" 2>&1 || { cat "$RUNNER_TEMP/webpki-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/webpki-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/webpki-export.txt" | grep -qE "Tests +13 passed"
+
+      # webpki validates each ML-DSA hierarchy (every algorithm of its aws-lc-rs provider, the root as the trust anchor,
+      # the end entity's revocation from the issuing CA's CRL with nextUpdate enforced) and must reach the verdict the
+      # checker pins for each of /ca's breakages: the six of the path and the CRL it checks for the reason /ca names; the
+      # issuing CA without keyCertSign it passes, as it ignores keyUsage in a path (RFC 5280 section 6.1.4 (n)). It must
+      # refuse the composite hierarchy, four more breakages of the good hierarchy (the end entity expired, not yet valid,
+      # under the CAs of another hierarchy with the same names, a signature byte changed) and the good one without
+      # ML-DSA among its algorithms. rcgen reads none of /ca's ML-DSA requests (x509-parser 0.18.1 verifies no ML-DSA),
+      # whose signatures webpki's own ML-DSA verifiers check.
+      - name: rustls-webpki 0.103.17 reaches /ca's verdicts on its ML-DSA hierarchies
+        run: |
+          grep -A1 '^name = "rustls-webpki"$' tools/webpki-rcgen/Cargo.lock | grep -qx 'version = "0.103.17"'
+          grep -A1 '^name = "rcgen"$' tools/webpki-rcgen/Cargo.lock | grep -qx 'version = "0.14.12"'
+          cargo build --locked --release --manifest-path tools/webpki-rcgen/Cargo.toml --target-dir "$RUNNER_TEMP/rustls-hello-target"
+          w="$RUNNER_TEMP/rustls-hello-target/release/webpki-rcgen"
+          "$w" check "$RUNNER_TEMP/webpki-pki/enterprise-pki" "$RUNNER_TEMP/webpki-derived" > "$RUNNER_TEMP/webpki.txt" || { cat "$RUNNER_TEMP/webpki.txt"; exit 1; }
+          cat "$RUNNER_TEMP/webpki.txt"
+          grep -qx "rustls-webpki 0.103.17 agrees with /ca on 11 ML-DSA hierarchies: 3 paths valid with the issuing CA's CRL, 6 broken ones refused for the reason /ca names, 1 without an end entity; 1 passed that /ca refuses (the issuing CA without keyCertSign)" "$RUNNER_TEMP/webpki.txt"
+          grep -qx "rustls-webpki 0.103.17 has no composite ML-DSA (RFC 10073): it refuses the 1 hierarchy with a composite it was given (UnsupportedSignatureAlgorithmContext); composites stay with Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/webpki.txt"
+          grep -qx "rustls-webpki 0.103.17 refuses the 4 breakages of the good hierarchy as pinned, and the good hierarchy without ML-DSA among its algorithms" "$RUNNER_TEMP/webpki.txt"
+          grep -qx "rcgen 0.14.12 reads none of /ca's 33 ML-DSA requests (InvalidCertificationRequestSignature: x509-parser 0.18.1 verifies no ML-DSA); webpki's ML-DSA verifiers find 32 verify and the one /ca broke does not" "$RUNNER_TEMP/webpki.txt"
+
+      # The webpki checker is worth its green only if it can go red: one byte changed in the good end entity's
+      # signature, and the hierarchy whose CRL number does not increase labelled stale, must give exactly those two
+      # disagreements.
+      - name: The webpki checker refuses a changed signature byte and a mislabelled CRL
+        run: |
+          cp -r "$RUNNER_TEMP/webpki-pki/enterprise-pki" "$RUNNER_TEMP/webpki-broken"
+          python3 -I - "$RUNNER_TEMP/webpki-broken" <<'PY'
+          import base64, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          p = d / "hierarchies" / "ml-dsa-good-3-end-entity.pem"
+          lines = p.read_text().splitlines()
+          der = bytearray(base64.b64decode("".join(lines[1:-1])))
+          der[-1] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          p.write_text("\n".join([lines[0], *[b64[i:i + 64] for i in range(0, len(b64), 64)], lines[-1]]) + "\n")
+          t = d / "cases.tsv"
+          t.write_text(t.read_text().replace("ml-dsa-crl-number\tcrl-number\t", "ml-dsa-crl-number\tstale-crl\t", 1))
+          PY
+          if "$RUNNER_TEMP/rustls-hello-target/release/webpki-rcgen" check "$RUNNER_TEMP/webpki-broken" "$RUNNER_TEMP/webpki-broken-derived" > "$RUNNER_TEMP/webpki-broken.txt"; then
+            echo "the checker accepted a copy with a changed signature and a mislabelled CRL"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/webpki-broken.txt" > "$RUNNER_TEMP/webpki-fails.txt"
+          printf '%s\n' \
+            'FAIL ml-dsa-good: webpki says "InvalidSignatureForPublicKey", pinned is "ok"' \
+            'FAIL ml-dsa-crl-number: webpki says "ok", pinned is "CrlExpired"' > "$RUNNER_TEMP/webpki-expected.txt"
+          diff "$RUNNER_TEMP/webpki-expected.txt" "$RUNNER_TEMP/webpki-fails.txt" && echo "the changed byte and the mislabelled CRL are refused, and nothing else"
+
+      # The other direction: rcgen makes an ML-DSA hierarchy of /ca's shape, its three requests, two CRLs of its issuing
+      # CA and each tier's PKCS#8 key, takes RFC 9881 C.1's nine keys (three sets, the seed, expanded and both forms) to
+      # issue an end entity under each set's C.3 certificate, and refuses C.4's three wrong keys, as /ca does; webpki
+      # validates what rcgen made. /ca's checks then read all of it with the set made on 2026-12-12 that
+      # fixtures/rcgen-0.14.12/ keeps, and refuse the four breakages webpki refused above, each for webpki's reason.
+      - name: /ca's checks read what rcgen 0.14.12 makes, and refuse what rustls-webpki refused
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/rustls-hello-target/release/webpki-rcgen" make "$RUNNER_TEMP/rcgen" "$RUNNER_TEMP/webpki-pki/enterprise-pki" > "$RUNNER_TEMP/rcgen.txt" || { cat "$RUNNER_TEMP/rcgen.txt"; exit 1; }
+          cat "$RUNNER_TEMP/rcgen.txt"
+          grep -qx "rcgen 0.14.12 made an ML-DSA hierarchy of /ca's shape, three requests, two CRLs of its issuing CA and four PKCS#8 keys; rustls-webpki 0.103.17 validates it and refuses the end entity the second CRL lists" "$RUNNER_TEMP/rcgen.txt"
+          grep -qx "rcgen 0.14.12 takes RFC 9881's 9 C.1 keys, every set in its three forms, with C.2's public keys, and issues an end entity under each set's C.3 certificate that rustls-webpki 0.103.17 validates; webpki verifies the 3 C.3 signatures" "$RUNNER_TEMP/rcgen.txt"
+          grep -qx "rcgen 0.14.12 refuses RFC 9881's three C.4 keys, as /ca does: refused (CouldNotParseKeyPair), refused (CouldNotParseKeyPair), refused (CouldNotParseKeyPair)" "$RUNNER_TEMP/rcgen.txt"
+          NO_COLOR=1 RCGEN_DIR="$RUNNER_TEMP/rcgen" WEBPKI_DERIVED_DIR="$RUNNER_TEMP/webpki-derived" npx vitest run src/lib/pki/webpkiRcgenInterop.test.ts > "$RUNNER_TEMP/rcgen-test.txt" 2>&1 || { cat "$RUNNER_TEMP/rcgen-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/rcgen-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rcgen-test.txt" | grep -qE "Tests +14 passed"
+
       # s2n-tls 1.7.15 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
       # (aws/aws-lc; Apache-2.0 OR ISC, its BoringSSL and OpenSSL parts under their own terms), both from their own source
       # at the release commits, CI only: nothing of them is shipped. AWS-LC is not a submodule: its release commit is

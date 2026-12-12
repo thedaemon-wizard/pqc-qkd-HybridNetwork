@@ -1,0 +1,26 @@
+# The checker of VERIFICATION_CHECKLIST row 4.4h.96: rustls-webpki 0.103.17 (ISC) and rcgen 0.14.12 (MIT OR Apache-2.0)
+# against /ca's ML-DSA certificates (RFC 9881), both ways. CI-only: the job tls-demo builds it with --locked against this
+# directory's Cargo.lock, in the target directory tools/rustls-hello is built in, so that the aws-lc-rs 1.19.0 and
+# aws-lc-sys 0.47.0 both locks name (with the same cc, 1.11.2, as aws-lc-sys's build dependency) are compiled once;
+# nothing of it is shipped.
+[package]
+name = "webpki-rcgen"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: no Cargo.toml above it is a workspace root.
+[workspace]
+
+[dependencies]
+# webpki's ML-DSA-44, -65 and -87 are in its aws-lc-rs provider (src/aws_lc_rs_algs.rs), behind the aws-lc-rs feature
+# alone since 0.103.14; its ring provider has none.
+webpki = { package = "rustls-webpki", version = "=0.103.17", default-features = false, features = ["std", "aws-lc-rs"] }
+# rcgen's PKCS_ML_DSA_44, _65 and _87 are behind aws_lc_rs; x509-parser is the feature that lets it take an issuer from a
+# CA certificate (Issuer::from_ca_cert_der) and read a request (CertificateSigningRequestParams::from_der).
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
+pki-types = { package = "rustls-pki-types", version = "=1.16.0", features = ["std"] }
+x509-parser = { version = "=0.18.1", default-features = false }
+pem = "=4.0.0"
+time = { version = "=0.3.55", default-features = false }
