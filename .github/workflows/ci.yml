@@ -3565,6 +3565,127 @@ jobs:
           done
           docker stop jdk-tls > /dev/null; docker rm jdk-tls > /dev/null
 
+  ssh-mldsa:
+    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 — ML-DSA SSH host keys, and /pki's verifiers on them
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # x/crypto's ML-DSA (ssh/mldsa.go) is built only for go1.27 and not for the FIPS 140-3 module v1.0.0.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: tools/ssh-mldsa/xcrypto/go.sum
+
+      - name: The runner's system, for the SSH build cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache OpenSSH 10.6p2, wolfSSL 5.9.4 and wolfSSH 1.6.0
+        id: ssh-build
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ssh-mldsa-build
+          # The builds link against the runner's C library and libcrypto, so the key names the system they were built on.
+          key: ssh-mldsa-openssh-10.6p2-9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b-wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-wolfssh-1.6.0-e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/ssh-mldsa/build.sh') }}
+
+      # Each archive must have the SHA-256 pinned here: OpenSSH's is the one its release notes give (in base64), wolfSSL's
+      # the wolfssl job's, wolfSSH's that of its v1.6.0-stable tag's archive. tools/ssh-mldsa/build.sh builds OpenSSH with
+      # the runner's libcrypto and zlib, a wolfSSL of wolfSSH's own (--enable-wolfssh, ML-DSA, ML-KEM, X25519, Ed25519 and
+      # Ed448 with streaming verify, key generation), wolfSSH on it, and a second wolfSSH from a second copy of its
+      # archive, with its ML-DSA-44 and Ed25519 composite's one name changed to the IANA name (an experiment, installed
+      # apart). Nothing else is changed in any source.
+      - name: Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives
+        if: steps.ssh-build.outputs.cache-hit != 'true'
+        env:
+          OPENSSH_SHA256: 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+          WOLFSSL_SHA256: 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
+          WOLFSSH_SHA256: e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56
+        run: |
+          set -eu
+          dpkg -s libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libssl-dev zlib1g-dev; }
+          d="$RUNNER_TEMP/ssh-mldsa-download"
+          mkdir -p "$d" "$d/renamed" && cd "$d"
+          curl -fsSL -o openssh-10.6p2.tar.gz https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.6p2.tar.gz
+          curl -fsSL -o wolfssl-5.9.4-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.4-stable.tar.gz
+          curl -fsSL -o wolfssh-1.6.0-stable.tar.gz https://github.com/wolfSSL/wolfssh/archive/refs/tags/v1.6.0-stable.tar.gz
+          echo "$OPENSSH_SHA256  openssh-10.6p2.tar.gz" | sha256sum -c -
+          echo "$WOLFSSL_SHA256  wolfssl-5.9.4-stable.tar.gz" | sha256sum -c -
+          echo "$WOLFSSH_SHA256  wolfssh-1.6.0-stable.tar.gz" | sha256sum -c -
+          tar -xzf openssh-10.6p2.tar.gz
+          tar -xzf wolfssl-5.9.4-stable.tar.gz
+          tar -xzf wolfssh-1.6.0-stable.tar.gz
+          tar -xzf wolfssh-1.6.0-stable.tar.gz -C renamed
+          sh "$GITHUB_WORKSPACE/tools/ssh-mldsa/build.sh" "$d/openssh-10.6p2" "$d/wolfssl-5.9.4-stable" "$d/wolfssh-1.6.0-stable" \
+            "$d/renamed/wolfssh-1.6.0-stable" "$RUNNER_TEMP/ssh-mldsa-build"
+
+      # tools/ssh-mldsa/xcrypto, this repository's own peer, on golang.org/x/crypto v0.61.0 (go.mod and go.sum), and
+      # tools/ssh-mldsa/wolfssh_peer.c, linked once to wolfSSH and once to the renamed copy.
+      - name: Build the x/crypto peer and the two wolfSSH peers
+        run: |
+          set -eu
+          b="$RUNNER_TEMP/ssh-mldsa-build"
+          go version
+          (cd tools/ssh-mldsa/xcrypto && CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/xcrypto-peer" .)
+          if go version -m "$RUNNER_TEMP/xcrypto-peer" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+          go version -m "$RUNNER_TEMP/xcrypto-peer" | grep -E "golang.org/x/crypto[[:space:]]+v0\.61\.0[[:space:]]"
+          for w in wolfssh wolfssh-renamed; do
+            gcc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -I"$b/$w/include" -I"$b/wolfssl/include" tools/ssh-mldsa/wolfssh_peer.c \
+              -L"$b/$w/lib" -L"$b/wolfssl/lib" -Wl,-rpath,"$b/$w/lib" -Wl,-rpath,"$b/wolfssl/lib" -lwolfssh -lwolfssl -o "$RUNNER_TEMP/$w-peer"
+          done
+
+      # Row 4.4m.1. Each implementation is asked which ML-DSA host key algorithms it has, and the answers must be the
+      # ones tools/ssh-mldsa/matrix.py pins; each makes its own host keys, x/crypto and ssh-keygen read each other's
+      # ssh-mldsa44-ed25519 private key files, and every client meets every server on 127.0.0.1 with each algorithm,
+      # mlkem768x25519-sha256 (RFC 10042) the only key exchange, the host key pinned, an Ed25519 user key, and one command
+      # whose line comes back. tools/ssh-mldsa/expected.tsv holds each cell's outcome: ok when both have the algorithm,
+      # no common host key algorithm when one has it; each client refuses a server whose host key is not the pinned one;
+      # and the renamed wolfSSH agrees with OpenSSH and x/crypto on the composite both ways. Nothing is reached but
+      # 127.0.0.1.
+      - name: OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm
+        run: |
+          python3 tools/ssh-mldsa/matrix.py run --openssh "$RUNNER_TEMP/ssh-mldsa-build/openssh" --xcrypto "$RUNNER_TEMP/xcrypto-peer" \
+            --wolfssh "$RUNNER_TEMP/wolfssh-peer" --wolfssh-renamed "$RUNNER_TEMP/wolfssh-renamed-peer" --work "$RUNNER_TEMP/ssh-mldsa" \
+            --expected tools/ssh-mldsa/expected.tsv | tee "$RUNNER_TEMP/ssh-mldsa.txt"
+          grep -qx "3 host-key-not-pinned; 40 no-common-host-key-algorithm; 28 not-run; 26 ok; 0 not as expected, of 97" "$RUNNER_TEMP/ssh-mldsa.txt"
+
+      # Worth its green only if it can go red: a cell that agrees labelled a failure, and one that fails labelled ok, give
+      # exactly those two FAIL lines.
+      - name: The matrix's comparison refuses two mislabelled cells
+        run: |
+          m="$RUNNER_TEMP/ssh-mldsa-mislabelled.tsv"
+          sed -e 's/^\(openssh\txcrypto\tssh-mldsa44-ed25519\t\)ok$/\1no-common-host-key-algorithm/' \
+            -e 's/^\(wolfssh\topenssh\tssh-mldsa44-ed25519@openssh.com\t\)no-common-host-key-algorithm$/\1ok/' tools/ssh-mldsa/expected.tsv > "$m"
+          if python3 tools/ssh-mldsa/matrix.py compare "$RUNNER_TEMP/ssh-mldsa/results.jsonl" "$m" > "$RUNNER_TEMP/ssh-mldsa-mislabelled.txt"; then
+            echo "the comparison accepted two mislabelled cells"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/ssh-mldsa-mislabelled.txt" > "$RUNNER_TEMP/ssh-mldsa-fails.txt"
+          printf '%s\n' \
+            "FAIL wolfssh -> openssh, ssh-mldsa44-ed25519@openssh.com: expected ok, got no-common-host-key-algorithm (the handshake failed: general function failure (-1001), cannot match key algo with peer (-1051))" \
+            "FAIL openssh -> xcrypto, ssh-mldsa44-ed25519: expected no-common-host-key-algorithm, got ok (read back: Go x/crypto/ssh ran: echo ssh-mldsa-check)" \
+            > "$RUNNER_TEMP/ssh-mldsa-expected-fails.txt"
+          diff "$RUNNER_TEMP/ssh-mldsa-expected-fails.txt" "$RUNNER_TEMP/ssh-mldsa-fails.txt" && echo "the two mislabelled cells are refused, and nothing else"
+
+      # sshHostKeySignatures.test.ts: the page's verifyMlDsa (ssh-mldsa-44, -65 and -87, the empty context) and
+      # verifyComposite (ssh-mldsa44-ed25519, RFC 10073's id-MLDSA44-Ed25519-SHA512) verify every host key signature of
+      # the handshakes above over its exchange hash, OpenSSH's, x/crypto's and wolfSSH's, and none with a bit changed;
+      # and x/crypto verifies what the page signs with each algorithm, and refuses it with a bit changed.
+      - name: /pki's verifiers read the SSH host key signatures, and x/crypto reads the page's
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 SSH_CAPTURES="$RUNNER_TEMP/ssh-mldsa/captures" XCRYPTO_PEER="$RUNNER_TEMP/xcrypto-peer" npx vitest run src/lib/pki/sshHostKeySignatures.test.ts > "$RUNNER_TEMP/ssh-mldsa-page.txt" 2>&1 || { cat "$RUNNER_TEMP/ssh-mldsa-page.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +4 passed"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04
