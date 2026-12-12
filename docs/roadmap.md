@@ -14,7 +14,8 @@ entries dated 2026-12-03 and 2026-12-04 with the browser labs' state, the
 entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
-v2.0.0; each was checked against the tree that day. A review date older than
+v2.0.0, and the entry dated 2026-12-12 with the `/bb84` click model; each was
+checked against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -28,6 +29,7 @@ here so the roadmap does not keep proposing work that already exists.
 | Independent key-rate cross-check | TNO-Quantum backend, plus a golden vector pinned to Ma et al. 2005 in `tests/test_keyrate_golden_vector.py` |
 | CI enforcement of the ETSI 014 contract | `.github/workflows/ci.yml`, job `live-stack` |
 | A written key-rate derivation | [`keyrate.md`](keyrate.md) |
+| `/bb84` click model (2026-12-12). Was deferred from the 2026-09-25 batch: every engine clicked with `etaTotal + Y0`, leaving out the signal intensity $`\mu`$, and handed a dark count Alice's bit. All four -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- now click with $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$ ([`keyrate.md`](keyrate.md) section 2) from one draw against two thresholds computed once in f64, and a background click gives Bob a random bit ($`e_0 = \tfrac12`$). They still agree with each other (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`), and the shaders with their CPU replay (`scripts/bb84_shader_replay_check.py`, in the CI job `frontend`). | `src/lib/sim/bb84Channel.ts` (`clickThresholds`), `bb84.worker.ts`, `bb84Gpu.ts`, `bb84Gl.ts`, `wasm/bb84/src/lib.rs`; checklist row 4.6.29 |
 | Secret scanning in CI | `.github/workflows/ci.yml`, job `secrets` (was listed as "recommended" for months) |
 | Reproducible seeded simulation runs | `reconcile()` now takes an injectable RNG |
 | Userspace WireGuard fallback | The node image installs `wireguard-go` from Debian bookworm `main`, and `wg-quick` falls back to it with no configuration when the kernel module is absent. See [`BUILD.md`](BUILD.md) section 5.3 |
@@ -363,9 +365,10 @@ Worker for the BB84 Monte-Carlo with optional **WASM**, WebGL2 and WebGPU
 compute paths for the pulse loop.
 
 **WASM was rejected below and later adopted.** The rejection rested on bundle
-cost. That prior was then measured -- the Rust kernel compiles to **907 bytes**
--- and the decision was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts`
-ships an engine named `WASM (Rust, 907 B)` and `/bb84` offers it in the
+cost. That prior was then measured -- the Rust kernel compiled to **907 bytes**,
+1090 since it took the background-click branch on 2026-12-12 -- and the decision
+was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts` ships an engine
+named `WASM (Rust, <size> B)`, read from the generated module, and `/bb84` offers it in the
 accelerator picker. This section's summary was not updated at the time, and
 neither was checklist row 4.6.5, which went on asserting "zero occurrences" of
 WASM in the frontend source until 2026-08-29 while row 4.5.14b twelve lines
@@ -626,7 +629,6 @@ maximum-flow capacity and concurrent demands, under that decision record's
 
 | Item | What is wrong or missing | What closing it involves |
 |---|---|---|
-| `/bb84` click model | The per-pulse detection probability is `etaTotal + Y0`, which omits the signal intensity $`\mu`$ (section 2 of [`keyrate.md`](keyrate.md) has $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$), and a dark-count click carries Alice's bit instead of a uniformly random one ($`e_0 = \tfrac12`$). | The same change in all four engines -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- which must keep agreeing (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`). |
 | `/bb84` variability mode | The field data of arXiv:2608.18869 varies with time; `/bb84` draws every round from one static channel. | A mode drawing per-round parameters from a distribution. Deferred because the distribution's parameters would be this project's derivation, not the source's. |
 | SeQUeNCe v1.3.1 | The pin is `v1.0.0` (2026-06-17); v1.3.1 was released 2026-10-17 and is 84 commits ahead, after v1.2.0 (2026-09-12) and v1.3.0 (2026-10-10) ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); checked 2026-11-10). | A before/after on the `sequence` backend, and a check of v1.3.1's numpy range against the KME's `numpy==2.5.3` pin. |
 | ~~oqs-provider~~ **CLOSED 2026-11-10** | The pin was `5fd81fb` (2026-05-12), 37 commits past 0.10.0 on `main`, and lacked four fixes -- a heap overflow (#810), a double free (#816), a use-after-free (#829) and missing length checks on hybrid KEM public keys (#814). It is now the 0.12.0 release (`7e9d095`, 2026-10-08), which carries them and the re-activation of HQC (#787). | Done: rebuilt against the pinned liboqs 0.16.0; the Dockerfile's per-group negotiation check passes with `hqc1` added to `TLS_GROUPS`. |

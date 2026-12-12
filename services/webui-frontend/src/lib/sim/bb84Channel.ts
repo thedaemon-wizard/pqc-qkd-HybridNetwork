@@ -1,5 +1,5 @@
 /**
- * The BB84 channel model, in one place, shared by all three compute tiers.
+ * The BB84 channel model, in one place, shared by the compute tiers.
  *
  * The same per-pulse simulation is expressed three times in this directory: as
  * WGSL in `bb84Gpu.ts`, as GLSL ES in `bb84Gl.ts`, and as TypeScript in
@@ -17,11 +17,22 @@
  * So instead of inventing plausible-looking frames, `framesFromGpuRound` and
  * `framesFromGlRound` REPLAY the first invocations of the round that just ran.
  * The table then shows real pulses from the real run at no readback cost.
+ *
+ * The click model is the weak-coherent one of docs/keyrate.md section 2 (Ma,
+ * Qi, Zhao and Lo, PRA 72, 012326 (2005), arXiv:quant-ph/0503005v5, Eqs. (10)
+ * and (11)), in every engine: a pulse of mean photon number mu clicks with
+ * probability Q_mu = Y0 + 1 - exp(-eta mu), the signal with 1 - exp(-eta mu)
+ * and the background with Y0, and a background click gives Bob a random bit,
+ * e0 = 1/2. Until 2026-12-12 each engine clicked with eta + Y0, leaving mu out,
+ * and handed a dark count Alice's bit, so the page's QBER never rose with
+ * distance where dark counts take over.
  */
 
 export interface ChannelCfg {
   /** Detector efficiency times fibre transmittance. */
   etaTotal: number;
+  /** Mean photon number of the signal pulses (source.intensity_signal_mu). */
+  mu: number;
   /** Misalignment error probability. */
   eD: number;
   /** Dark-count / background yield per pulse. */
@@ -29,6 +40,34 @@ export interface ChannelCfg {
   eveOn: boolean;
   /** Intercept-resend probability when Eve is on. */
   eveProb: number;
+}
+
+/**
+ * The two thresholds one uniform draw is compared with, in double precision.
+ *
+ * `signal` is 1 - exp(-eta mu), the probability that at least one of the
+ * pulse's photons is detected, and `click` is that plus Y0: Q_mu of Ma et al.
+ * Eq. (10), the same expression as `gainQmu` in keyrate.ts. A draw below
+ * `signal` is a signal click, one in [signal, click) a background click, and
+ * one at or above `click` no click at all -- so a pulse costs one draw whether
+ * or not it is detected, as before.
+ *
+ * Computed here, once, in f64, and handed to every engine: the worker and the
+ * WASM kernel compare against these values as they are, and the shaders
+ * receive them rounded to f32 (`f32Thresholds`). Neither shader computes them,
+ * so a GPU's own exp or addition can not move a comparison.
+ */
+export function clickThresholds(cfg: { etaTotal: number; mu: number; Y0: number }):
+  { signal: number; click: number } {
+  const signal = 1.0 - Math.exp(-cfg.etaTotal * cfg.mu);
+  return { signal, click: signal + cfg.Y0 };
+}
+
+/** The thresholds as the shaders hold them: each f64 value rounded once to f32. */
+export function f32Thresholds(cfg: { etaTotal: number; mu: number; Y0: number }):
+  { signal: number; click: number } {
+  const t = clickThresholds(cfg);
+  return { signal: Math.fround(t.signal), click: Math.fround(t.click) };
 }
 
 export interface ChannelFrame {
@@ -106,13 +145,29 @@ function seedFor(seed: number, id: number): number {
  * short-circuit `P.eveProb > 0.0 && nextf(...) < P.eveProb`. Reordering or
  * adding a draw here desynchronises the replay even if the statistics are
  * unchanged.
+ *
+ * A background click (the first draw in [signal, click)) draws Alice's bit and
+ * basis like any other, then Bob's basis and a bit of his own: no photon of
+ * Alice's reached him, so Eve has nothing to act on and the bit agrees with
+ * Alice's half the time, e0 = 1/2 (Ma et al. Eq. (11)).
  */
-function simulatePulse(rng: Xorshift32, cfg: ChannelCfg): Omit<ChannelFrame, "i"> | null {
-  const detect = cfg.etaTotal + cfg.Y0;
-  if (!(rng.f32() < detect)) return null;
+function simulatePulse(rng: Xorshift32, cfg: ChannelCfg,
+                       t: { signal: number; click: number }): Omit<ChannelFrame, "i"> | null {
+  const u = rng.f32();
+  if (!(u < t.click)) return null;
 
   const aBit = rng.bit();
   const aBasis = rng.bit();
+
+  if (!(u < t.signal)) {
+    const bBasis = rng.bit();
+    const bBit = rng.bit();
+    return {
+      alice_bit: aBit, alice_basis: aBasis,
+      bob_basis: bBasis, bob_bit: bBit,
+      basis_match: aBasis === bBasis,
+    };
+  }
 
   let carriedBit = aBit;
   let carriedBasis = aBasis;
@@ -147,10 +202,11 @@ function simulatePulse(rng: Xorshift32, cfg: ChannelCfg): Omit<ChannelFrame, "i"
 export function framesFromGpuRound(
   cfg: ChannelCfg, seed: number, pulsesPerThread: number, n: number,
 ): ChannelFrame[] {
+  const t = f32Thresholds(cfg);
   const rng = new Xorshift32(seedFor(seed, 0));
   const frames: ChannelFrame[] = [];
   for (let i = 1; i <= pulsesPerThread && frames.length < n; i++) {
-    const f = simulatePulse(rng, cfg);
+    const f = simulatePulse(rng, cfg, t);
     if (f) frames.push({ i, ...f });
   }
   return frames;
@@ -160,12 +216,54 @@ export function framesFromGpuRound(
 export function framesFromGlRound(
   cfg: ChannelCfg, seed: number, vertexCount: number, n: number,
 ): ChannelFrame[] {
+  const t = f32Thresholds(cfg);
   const frames: ChannelFrame[] = [];
   for (let v = 0; v < vertexCount && frames.length < n; v++) {
-    const f = simulatePulse(new Xorshift32(seedFor(seed, v)), cfg);
+    const f = simulatePulse(new Xorshift32(seedFor(seed, v)), cfg, t);
     if (f) frames.push({ i: v + 1, ...f });
   }
   return frames;
+}
+
+/**
+ * The (sifted, errors) counters a WebGPU dispatch of `threads` invocations
+ * would sum, replayed in full on the CPU. Not used by the page, which needs
+ * only the first frames: it is what `scripts/bb84_shader_replay_check.py`
+ * compares with the counters the real shader returns, and what the golden
+ * counts in bb84Channel.test.ts were checked against.
+ */
+export function countsFromGpuRound(
+  cfg: ChannelCfg, seed: number, pulsesPerThread: number, threads: number,
+): { sifted: number; errors: number } {
+  const t = f32Thresholds(cfg);
+  let sifted = 0, errors = 0;
+  for (let id = 0; id < threads; id++) {
+    const rng = new Xorshift32(seedFor(seed, id));
+    for (let i = 0; i < pulsesPerThread; i++) {
+      const f = simulatePulse(rng, cfg, t);
+      if (f && f.basis_match) {
+        sifted++;
+        if (f.alice_bit !== f.bob_bit) errors++;
+      }
+    }
+  }
+  return { sifted, errors };
+}
+
+/** The same for a WebGL2 draw of `vertexCount` vertices, one pulse each. */
+export function countsFromGlRound(
+  cfg: ChannelCfg, seed: number, vertexCount: number, first = 0,
+): { sifted: number; errors: number } {
+  const t = f32Thresholds(cfg);
+  let sifted = 0, errors = 0;
+  for (let v = first; v < first + vertexCount; v++) {
+    const f = simulatePulse(new Xorshift32(seedFor(seed, v)), cfg, t);
+    if (f && f.basis_match) {
+      sifted++;
+      if (f.alice_bit !== f.bob_bit) errors++;
+    }
+  }
+  return { sifted, errors };
 }
 
 /**

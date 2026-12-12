@@ -193,6 +193,17 @@ jobs:
         run: npm test
         working-directory: services/webui-frontend
 
+      # /bb84's photon table on the WebGPU and WebGL2 tiers is a CPU replay of the
+      # shaders' PRNG (src/lib/sim/bb84Channel.ts), and the golden frames in
+      # bb84Channel.test.ts pin that replay, not the shaders. This runs the shipped
+      # WGSL and GLSL through the shipped engine classes in headless Chrome on its
+      # own SwiftShader, which compiles the shader text as written, and requires
+      # their counters to equal the replay's for four channels, and for each of the
+      # first 256 WebGL2 vertices alone (VERIFICATION_CHECKLIST row 4.6.29). A few
+      # seconds; served from 127.0.0.1, nothing fetched.
+      - name: The /bb84 shaders and their CPU replay agree
+        run: python3 scripts/bb84_shader_replay_check.py --no-sandbox
+
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check

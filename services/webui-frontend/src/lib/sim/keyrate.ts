@@ -425,8 +425,12 @@ export function bundledEditableFields(): EditableField[] {
   ];
 }
 
-/** Channel implied by `BUNDLED_PARAMS`, for engines that need one before config lands. */
-export function bundledChannel(): { etaTotal: number; Y0: number; eD: number } {
+/**
+ * Channel implied by `BUNDLED_PARAMS`, for engines that need one before config
+ * lands. `mu` is the signal intensity: the /bb84 engines click with Q_mu, which
+ * needs it (they used eta + Y0 until 2026-12-12).
+ */
+export function bundledChannel(): { etaTotal: number; Y0: number; eD: number; mu: number } {
   const { etaTotal, Y0 } = channelFromParams(BUNDLED_PARAMS);
-  return { etaTotal, Y0, eD: BUNDLED_PARAMS.misalignmentErrorEd };
+  return { etaTotal, Y0, eD: BUNDLED_PARAMS.misalignmentErrorEd, mu: BUNDLED_PARAMS.intensitySignalMu };
 }

@@ -3,8 +3,9 @@
  *
  * `docs/roadmap.md` rejected WASM for this workload on bundle cost. That was a
  * reasonable prior held without a measurement. The module is now built (see
- * `wasm/bb84/src/lib.rs`) and the answer is **907 bytes**, release-profile,
- * `no_std`, no `wasm-bindgen`, no `rand`. The objection does not survive its
+ * `wasm/bb84/src/lib.rs`) and the answer was **907 bytes**, release-profile,
+ * `no_std`, no `wasm-bindgen`, no `rand` -- 1090 since 2026-12-12, when the
+ * kernel took the background-click branch. The objection does not survive its
  * own number, so the tier ships — on exactly the terms the other accelerators
  * ship on: benchmarked against the CPU worker and adopted only on a 15 % win.
  *
@@ -16,12 +17,18 @@
  * computes client-side, and at this size the base64 overhead is ~300 bytes.
  */
 
-import { roundQber } from "./bb84Channel";
+import { clickThresholds, roundQber } from "./bb84Channel";
 
-/** Raw exports; see `wasm/bb84/src/lib.rs`. No allocations, no memory views. */
+/**
+ * Raw exports; see `wasm/bb84/src/lib.rs`. No allocations, no memory views.
+ *
+ * The kernel takes the two click thresholds rather than eta, mu and Y0: it is
+ * `no_std` and has no `exp`, so `clickThresholds` in bb84Channel.ts computes
+ * them here, in the same f64 arithmetic the worker uses.
+ */
 interface Bb84Exports {
   run_round(
-    seed: number, etaTotal: number, eD: number, y0: number,
+    seed: number, pSignal: number, eD: number, pClick: number,
     eveOn: number, eveProb: number, pulses: number,
   ): bigint;
 }
@@ -71,12 +78,13 @@ export class Bb84Wasm {
 
   /** One round, with an explicit seed so the result is reproducible. */
   runRound(seed: number, cfg: {
-    etaTotal: number; eD: number; Y0: number;
+    etaTotal: number; mu: number; eD: number; Y0: number;
     eveOn: boolean; eveProb: number; pulsesPerRound: number;
   }): WasmRoundResult {
     if (!this.exports) throw new Error("Bb84Wasm.runRound before init()");
+    const { signal, click } = clickThresholds(cfg);
     return unpack(this.exports.run_round(
-      seed >>> 0, cfg.etaTotal, cfg.eD, cfg.Y0,
+      seed >>> 0, signal, cfg.eD, click,
       cfg.eveOn ? 1 : 0, cfg.eveProb, cfg.pulsesPerRound));
   }
 }
@@ -101,26 +109,32 @@ export function mulberry32(seed: number): () => number {
 
 /** The worker's `runRound` counting loop, in isolation, for the same check. */
 export function referenceRound(seed: number, cfg: {
-  etaTotal: number; eD: number; Y0: number;
+  etaTotal: number; mu: number; eD: number; Y0: number;
   eveOn: boolean; eveProb: number; pulsesPerRound: number;
 }): WasmRoundResult {
   const rnd = mulberry32(seed);
   const bit = () => (rnd() < 0.5 ? 0 : 1);
   let sifted = 0, errors = 0;
-  const detect = cfg.etaTotal + cfg.Y0;
+  const { signal, click } = clickThresholds(cfg);
   for (let i = 0; i < cfg.pulsesPerRound; i++) {
-    if (rnd() >= detect) continue;
+    const u = rnd();
+    if (u >= click) continue;
     const aBit = bit(), aBasis = bit();
-    let carriedBit = aBit, carriedBasis = aBasis;
-    if (cfg.eveOn && rnd() < cfg.eveProb) {
-      const eBasis = bit();
-      const eBit = eBasis === aBasis ? aBit : bit();
-      carriedBit = eBit; carriedBasis = eBasis;
+    let bBasis: number, bBit: number;
+    if (u >= signal) {
+      bBasis = bit(); bBit = bit();
+    } else {
+      let carriedBit = aBit, carriedBasis = aBasis;
+      if (cfg.eveOn && rnd() < cfg.eveProb) {
+        const eBasis = bit();
+        const eBit = eBasis === aBasis ? aBit : bit();
+        carriedBit = eBit; carriedBasis = eBasis;
+      }
+      bBasis = bit();
+      bBit = bBasis === carriedBasis
+        ? (rnd() < cfg.eD ? carriedBit ^ 1 : carriedBit)
+        : bit();
     }
-    const bBasis = bit();
-    const bBit = bBasis === carriedBasis
-      ? (rnd() < cfg.eD ? carriedBit ^ 1 : carriedBit)
-      : bit();
     if (aBasis === bBasis) {
       sifted++;
       if (aBit !== bBit) errors++;

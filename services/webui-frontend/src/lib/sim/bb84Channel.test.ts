@@ -20,19 +20,23 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BUNDLED_PARAMS } from "./keyrate";
+import { BUNDLED_PARAMS, gainQmu, qberEmu } from "./keyrate";
 import {
   KEY_POOL_CAPACITY,
   KEY_POOL_DRAIN_PER_ROUND,
   Xorshift32,
   advanceKeyPool,
+  clickThresholds,
+  countsFromGlRound,
+  countsFromGpuRound,
+  f32Thresholds,
   framesFromGlRound,
   framesFromGpuRound,
   type ChannelCfg,
 } from "./bb84Channel";
 
 const CFG: ChannelCfg = {
-  etaTotal: 0.02, eD: 0.015, Y0: 1e-5, eveOn: false, eveProb: 1.0,
+  etaTotal: 0.02, mu: 0.5, eD: 0.015, Y0: 1e-5, eveOn: false, eveProb: 1.0,
 };
 
 /** Independent xorshift32 reference, written from the algorithm, not the code. */
@@ -148,24 +152,105 @@ describe("the replay as a whole, pinned by golden vector", () => {
   // green -- and silently stops describing the GPU round.
   //
   // If a shader changes, these values must be regenerated FROM THE SHADER, not
-  // from this module, or the pin records agreement with itself.
-  const CFG_GV: ChannelCfg = { etaTotal: 0.02, eD: 0.015, Y0: 1e-5, eveOn: false, eveProb: 1.0 };
+  // from this module, or the pin records agreement with itself. They were last
+  // regenerated on 2026-12-12, when the click model became Q_mu with a random
+  // bit for a background click: `python3 scripts/bb84_shader_replay_check.py`
+  // ran the shipped WGSL and GLSL in Chrome 157 (SwiftShader) and their
+  // counters equalled the replay's -- the counts pinned below for this channel
+  // and seed, three other channels, and each of the first 256 WebGL2 vertices
+  // drawn alone. The frames are the replay's, of a round whose counters the
+  // shaders reproduced.
+  //
+  // The channel is chosen so a third of the clicks are background clicks
+  // (Y0 = 5e-3 beside a signal click probability of 9.95e-3), so the pin holds
+  // both branches: frames 59 and 450 of the WebGPU invocation and 142 and 294
+  // of the WebGL2 vertices are background clicks, 450 one with the wrong bit.
+  const CFG_GV: ChannelCfg = {
+    etaTotal: 0.02, mu: 0.5, eD: 0.015, Y0: 5e-3, eveOn: false, eveProb: 1.0,
+  };
   const SEED = 0x1234abcd;
 
   it("reproduces the WGSL invocation-0 sequence", () => {
-    expect(framesFromGpuRound(CFG_GV, SEED, 1_000_000, 3)).toEqual([
+    expect(framesFromGpuRound(CFG_GV, SEED, 1_000_000, 5)).toEqual([
       { i: 59, alice_bit: 0, alice_basis: 1, bob_basis: 0, bob_bit: 0, basis_match: false },
       { i: 86, alice_bit: 1, alice_basis: 0, bob_basis: 0, bob_bit: 1, basis_match: true },
-      { i: 196, alice_bit: 0, alice_basis: 1, bob_basis: 0, bob_bit: 0, basis_match: false },
+      { i: 266, alice_bit: 0, alice_basis: 1, bob_basis: 1, bob_bit: 0, basis_match: true },
+      { i: 425, alice_bit: 0, alice_basis: 0, bob_basis: 0, bob_bit: 0, basis_match: true },
+      { i: 450, alice_bit: 0, alice_basis: 1, bob_basis: 1, bob_bit: 1, basis_match: true },
     ]);
   });
 
   it("reproduces the GLSL per-vertex sequence", () => {
-    expect(framesFromGlRound(CFG_GV, SEED, 1_000_000, 3)).toEqual([
+    expect(framesFromGlRound(CFG_GV, SEED, 1_000_000, 6)).toEqual([
       { i: 16, alice_bit: 0, alice_basis: 1, bob_basis: 0, bob_bit: 1, basis_match: false },
       { i: 112, alice_bit: 1, alice_basis: 0, bob_basis: 0, bob_bit: 1, basis_match: true },
       { i: 142, alice_bit: 0, alice_basis: 1, bob_basis: 1, bob_bit: 0, basis_match: true },
+      { i: 210, alice_bit: 1, alice_basis: 0, bob_basis: 1, bob_bit: 1, basis_match: false },
+      { i: 280, alice_bit: 1, alice_basis: 1, bob_basis: 1, bob_bit: 1, basis_match: true },
+      { i: 294, alice_bit: 0, alice_basis: 1, bob_basis: 0, bob_bit: 1, basis_match: false },
     ]);
+  });
+
+  it("reproduces the counters the shaders returned for this channel and seed", () => {
+    // Measured from the shaders, not from this module: a WebGPU dispatch of
+    // 16,384 invocations of 64 pulses, and a WebGL2 draw of 2^20 vertices.
+    expect(countsFromGpuRound(CFG_GV, SEED, 64, 16384)).toEqual({ sifted: 7678, errors: 1369 });
+    expect(countsFromGlRound(CFG_GV, SEED, 1 << 20)).toEqual({ sifted: 7884, errors: 1398 });
+  });
+});
+
+describe("the click model is docs/keyrate.md's", () => {
+  it("clicks with the gain Q_mu that keyrate.ts computes", () => {
+    for (const cfg of [CFG, { ...CFG, etaTotal: 0.12619, Y0: 1e-7 },
+                       { ...CFG, etaTotal: 2e-7, Y0: 1e-7 }]) {
+      const t = clickThresholds(cfg);
+      expect(t.click).toBeCloseTo(gainQmu(cfg.Y0, cfg.etaTotal, cfg.mu), 15);
+      expect(t.signal).toBeCloseTo(1 - Math.exp(-cfg.etaTotal * cfg.mu), 15);
+      expect(t.click - t.signal).toBeCloseTo(cfg.Y0, 15);
+    }
+  });
+
+  it("depends on mu, which the engines left out before 2026-12-12", () => {
+    // They clicked with eta + Y0. At the bundled 10 km that is 0.1262 against
+    // Q_mu = 0.0611: twice the detections, at any mu.
+    const ch = { ...CFG, etaTotal: 0.12619, Y0: 1e-7 };
+    expect(clickThresholds(ch).click).toBeCloseTo(0.061146, 5);
+    expect(clickThresholds({ ...ch, mu: 0.1 }).click).toBeLessThan(clickThresholds(ch).click / 4);
+  });
+
+  it("hands the shaders each threshold rounded once to f32", () => {
+    const t = clickThresholds(CFG), f = f32Thresholds(CFG);
+    expect(f.signal).toBe(Math.fround(t.signal));
+    expect(f.click).toBe(Math.fround(t.click));
+  });
+
+  it("gives a background click a random bit: wrong half the time", () => {
+    // No transmittance at all, so every click is the detector's own. The old
+    // model handed it Alice's bit and read a QBER of e_d here.
+    const dark = { ...CFG, etaTotal: 0, Y0: 0.02 };
+    const c = countsFromGlRound(dark, 0xd4c, 1 << 20);
+    expect(c.sifted).toBeGreaterThan(9000);
+    expect(c.errors / c.sifted).toBeGreaterThan(0.47);
+    expect(c.errors / c.sifted).toBeLessThan(0.53);
+  });
+
+  it("leaves a background click alone when Eve is on", () => {
+    // Eve acts on Alice's pulse; a background click has none of it to act on.
+    const dark = { ...CFG, etaTotal: 0, Y0: 0.02 };
+    const off = framesFromGlRound(dark, 0xe7e, 1 << 20, 64);
+    const on = framesFromGlRound({ ...dark, eveOn: true, eveProb: 1.0 }, 0xe7e, 1 << 20, 64);
+    expect(on).toEqual(off);
+  });
+
+  it("reads the QBER of Ma et al. Eq. (11) where a third of the clicks are background", () => {
+    // E_mu = (Y0/2 + e_d (1 - e^{-eta mu})) / Q_mu = 0.1772 here; the old model
+    // read about e_d = 0.015.
+    const cfg = { ...CFG, Y0: 5e-3 };
+    const want = qberEmu(cfg.Y0, cfg.etaTotal, cfg.eD, cfg.mu);
+    expect(want).toBeCloseTo(0.1772, 4);
+    const c = countsFromGlRound(cfg, 0x0b5, 1 << 22);
+    const sd = Math.sqrt(want * (1 - want) / c.sifted);
+    expect(Math.abs(c.errors / c.sifted - want)).toBeLessThan(4 * sd);
   });
 });
 
@@ -184,9 +269,9 @@ describe("replaying a GPU round", () => {
   });
 
   it("reports the pulse index, so gaps show the undetected pulses", () => {
-    // etaTotal is 2%, so roughly 49 of every 50 pulses are lost. Indices that
-    // ran 1, 2, 3... would mean the replay was counting detections rather than
-    // pulses, and the table would misrepresent the channel loss.
+    // Q_mu is about 1% here, so roughly 99 of every 100 pulses are lost.
+    // Indices that ran 1, 2, 3... would mean the replay was counting detections
+    // rather than pulses, and the table would misrepresent the channel loss.
     const frames = framesFromGpuRound(CFG, 0x5eed, 100000, 16);
     const indices = frames.map((f) => f.i);
     expect(indices).toEqual([...indices].sort((x, y) => x - y));
@@ -194,7 +279,7 @@ describe("replaying a GPU round", () => {
   });
 
   it("stops at the end of the invocation instead of inventing pulses", () => {
-    // 10 pulses at 2% detection will not fill a 16-row table. Returning fewer
+    // 10 pulses at 1% detection will not fill a 16-row table. Returning fewer
     // rows is correct; padding them would be the bug this whole file is about.
     const frames = framesFromGpuRound(CFG, 0x5eed, 10, 16);
     expect(frames.length).toBeLessThan(16);

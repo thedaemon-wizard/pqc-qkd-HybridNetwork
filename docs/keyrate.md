@@ -81,6 +81,15 @@ E_\mu \;=\; \frac{e_0 Y_0 + e_d\left(1 - e^{-\eta\mu}\right)}{Q_\mu}
 Background counts are random, hence $`e_0 = 1/2`$: half of them land in the wrong
 detector.
 
+`/bb84`'s Monte-Carlo samples this channel in all four of its engines (the Web
+Worker, the WASM kernel and the WebGPU and WebGL2 shaders): one uniform draw
+per pulse below $`1 - e^{-\eta\mu}`$ is a signal click, carrying Alice's bit
+with misalignment $`e_d`$, and one in $`[1 - e^{-\eta\mu}, Q_\mu)`$ a background
+click with a random bit, so its expected gain and QBER are $`Q_\mu`$ and
+$`E_\mu`$ above. Every pulse there is a signal pulse: it sends no decoys and
+estimates nothing. Until 2026-12-12 those engines clicked with $`\eta + Y_0`$,
+without $`\mu`$, and gave a background click Alice's bit (checklist row 4.6.29).
+
 > **Note on the approximation.** These use the standard $`Y_i \simeq Y_0 + \eta_i`$
 > with $`\eta_i = 1-(1-\eta)^i`$. Carrying the exact $`Y_i = Y_0 + \eta_i - Y_0\eta_i`$
 > through the sum gives $`Q_\mu^{\text{exact}} = 1-(1-Y_0)e^{-\eta\mu}`$, which

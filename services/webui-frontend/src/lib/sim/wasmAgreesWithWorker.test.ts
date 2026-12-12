@@ -11,16 +11,22 @@
  * and the only symptom would be that the figures moved when the hardware did.
  *
  * A port can look faithful and consume the stream differently. The Eve branch
- * draws one or two extra values depending on a basis comparison, and the
- * misalignment branch draws one more only when the bases match, so a
- * rearrangement that is still valid BB84 desynchronises everything after it.
- * Those two branches are exercised explicitly below.
+ * draws one or two extra values depending on a basis comparison, the
+ * misalignment branch draws one more only when the bases match, and a
+ * background click draws neither, so a rearrangement that is still valid BB84
+ * desynchronises everything after it. Those three branches are exercised
+ * explicitly below.
  *
- * Measured when this was written, all three matching exactly:
+ * Measured on 2026-12-12, after both took the click model of docs/keyrate.md
+ * (Q_mu, with a random bit for a background click), all four matching exactly:
  *
- *     seed 12345  sifted 20022  errors  305
- *     seed   999  sifted  5050  errors 1316   (Eve on, p = 1.0)
- *     seed     7  sifted 12352  errors    0   (e_d = 0)
+ *     seed 12345  sifted  9537  errors   138
+ *     seed   999  sifted  2424  errors   647   (Eve on, p = 1.0)
+ *     seed     7  sifted  5561  errors     0   (e_d = 0, Y0 = 0)
+ *     seed  2026  sifted  1519  errors   418   (a third background, Eve at 0.5)
+ *
+ * Before, on eta + Y0 with Alice's bit on every click: 20022 / 305,
+ * 5050 / 1316 and 12352 / 0 for the first three.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -31,22 +37,33 @@ const CASES = [
   {
     name: "baseline, no Eve",
     seed: 12345,
-    cfg: { etaTotal: 0.2, eD: 0.015, Y0: 1e-6, eveOn: false, eveProb: 0,
+    cfg: { etaTotal: 0.2, mu: 0.5, eD: 0.015, Y0: 1e-6, eveOn: false, eveProb: 0,
            pulsesPerRound: 200_000 },
   },
   {
     name: "Eve intercept-resend at p=1, the extra-draw branch",
     seed: 999,
-    cfg: { etaTotal: 0.05, eD: 0.03, Y0: 1e-5, eveOn: true, eveProb: 1.0,
+    cfg: { etaTotal: 0.05, mu: 0.5, eD: 0.03, Y0: 1e-5, eveOn: true, eveProb: 1.0,
            pulsesPerRound: 200_000 },
   },
   {
     name: "no misalignment, so the e_d draw never flips",
     seed: 7,
-    cfg: { etaTotal: 0.5, eD: 0.0, Y0: 0.0, eveOn: false, eveProb: 0,
+    cfg: { etaTotal: 0.5, mu: 0.5, eD: 0.0, Y0: 0.0, eveOn: false, eveProb: 0,
            pulsesPerRound: 50_000 },
   },
+  {
+    name: "a third of the clicks background, the branch with no Eve or e_d draw",
+    seed: 2026,
+    cfg: { etaTotal: 0.02, mu: 0.5, eD: 0.015, Y0: 5e-3, eveOn: true, eveProb: 0.5,
+           pulsesPerRound: 200_000 },
+  },
 ];
+
+/** sifted, errors per seed, as measured on 2026-12-12 (see the header). */
+const MEASURED: Record<number, [number, number]> = {
+  12345: [9537, 138], 999: [2424, 647], 7: [5561, 0], 2026: [1519, 418],
+};
 
 let wasm: Bb84Wasm;
 
@@ -60,6 +77,8 @@ describe("the Rust kernel and the worker agree exactly", () => {
   it.each(CASES)("$name", ({ seed, cfg }) => {
     const got = wasm.runRound(seed, cfg);
     const want = referenceRound(seed, cfg);
+    // The values the header records, so a change to either side shows here.
+    expect([got.sifted, got.errors]).toEqual(MEASURED[seed]);
     // Counts, not just QBER: two different (sifted, errors) pairs can round to
     // the same ratio, so comparing the quotient alone would let drift through.
     expect(got.sifted).toBe(want.sifted);
@@ -110,9 +129,10 @@ describe("the test's own reference implementation is the worker's", () => {
 
 describe("the artefact stays small, because that is the whole argument", () => {
   it("is under 2 KB", () => {
-    // docs/roadmap.md rejected WASM on bundle cost. 907 bytes is the rebuttal;
-    // if it grows into the tens of kilobytes the rebuttal weakens and this
-    // should be re-argued rather than silently accepted.
+    // docs/roadmap.md rejected WASM on bundle cost. 907 bytes was the
+    // rebuttal, and 1090 since the background-click branch (2026-12-12); if it
+    // grows into the tens of kilobytes the rebuttal weakens and this should be
+    // re-argued rather than silently accepted.
     expect(BB84_KERNEL_WASM_BYTES).toBeLessThan(2048);
     expect(bb84KernelWasm().length).toBe(BB84_KERNEL_WASM_BYTES);
   });

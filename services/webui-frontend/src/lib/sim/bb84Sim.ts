@@ -183,7 +183,8 @@ export class Bb84Engine {
     // all; WASM competes with an already-JIT-compiled hot loop, so it is the
     // least likely to clear the 15 % margin. Trying it last keeps the common
     // case cheap. It is here because docs/roadmap.md rejected WASM on bundle
-    // cost without measuring, and the artefact turned out to be 907 bytes.
+    // cost without measuring, and the artefact turned out to be 907 bytes
+    // (1090 since 2026-12-12).
     try {
       const wasm = new Bb84Wasm();
       if (await wasm.init(bb84KernelWasm())) {
@@ -243,7 +244,7 @@ export class Bb84Engine {
    * Adopt the WASM tier.
    *
    * Unlike the GPU tiers this one returns only counts, not frames -- the module
-   * allocates nothing and owns no memory, which is why it is 907 bytes. The
+   * allocates nothing and owns no memory, which is why it is about a kilobyte. The
    * frame strip is cosmetic (16 rows), so it keeps coming from the worker's
    * last update rather than inventing rows the kernel did not produce.
    */
@@ -274,7 +275,7 @@ export class Bb84Engine {
    *
    * Frames come from `framesFromGpuRound`, the shared replay helper, for the
    * same reason the GPU tier uses it: the kernel returns counts only (that is
-   * why it is 907 bytes and allocates nothing), and the 16-row strip is a
+   * why it is about a kilobyte and allocates nothing), and the 16-row strip is a
    * cosmetic sample. Replaying it from the seed keeps the rows consistent with
    * the round that was actually run instead of showing stale worker frames.
    */

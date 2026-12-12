@@ -11,8 +11,8 @@ import ExportToolbar from "../components/ExportToolbar";
 /**
  * BB84 Live — the photon-level Monte-Carlo runs CLIENT-SIDE in a Web
  * Worker (or WebGPU compute shader when available), so a public demo puts NO
- * load on the backend. Channel params (η_total, e_d, Y0) come from the editable
- * config defaults; Eve controls reconfigure the engine live.
+ * load on the backend. Channel params (η_total, μ, e_d, Y0) come from the
+ * editable config defaults; Eve controls reconfigure the engine live.
  */
 
 /**
@@ -95,10 +95,10 @@ export default function BB84() {
         const r = await fetch("/api/sim/params");
         if (r.ok) {
           const j = await r.json();
-          // Spread first: BB84 only needs the seven channel fields, but
+          // Spread first: BB84 only needs the eight channel fields, but
           // BUNDLED_PARAMS now carries all fifteen editable ones for
-          // /physics. Rebuilding the object from scratch would drop the other
-          // eight and change its type.
+          // /physics. Rebuilding the object from scratch would drop the
+          // others and change its type.
           p = {
             ...p,
             detectorEfficiency: j.physical?.detector_efficiency ?? p.detectorEfficiency,
@@ -106,6 +106,7 @@ export default function BB84() {
             linkLengthKm: j.physical?.link_length_km ?? p.linkLengthKm,
             darkCountRateHz: j.physical?.dark_count_rate_hz ?? p.darkCountRateHz,
             pulseRateHz: j.source?.pulse_rate_hz ?? p.pulseRateHz,
+            intensitySignalMu: j.source?.intensity_signal_mu ?? p.intensitySignalMu,
             misalignmentErrorEd: j.physical?.misalignment_error_ed ?? p.misalignmentErrorEd,
             qberThresholdAbort: j.protocol?.qber_threshold_abort ?? p.qberThresholdAbort,
           };
@@ -113,8 +114,8 @@ export default function BB84() {
       } catch { /* offline → bundled defaults */ }
       setQberThreshold(p.qberThresholdAbort);
       const { etaTotal, Y0 } = channelFromParams(p);
-      eng.setConfig({ etaTotal, Y0, eD: p.misalignmentErrorEd, eveOn, eveProb,
-                      qberAbort: p.qberThresholdAbort });
+      eng.setConfig({ etaTotal, Y0, mu: p.intensitySignalMu, eD: p.misalignmentErrorEd,
+                      eveOn, eveProb, qberAbort: p.qberThresholdAbort });
       eng.start();
     })();
     return () => eng.dispose();
@@ -191,17 +192,19 @@ export default function BB84() {
         />
       </div>
 
-      {/* The channel this page samples, stated. docs/keyrate.md's model is a
-          weak-coherent source with mean photon number mu; the four engines
-          here draw one photon per pulse and give a dark count Alice's bit. */}
+      {/* The channel this page samples, stated. Until 2026-12-12 the four
+          engines clicked with eta + Y0, leaving mu out, and gave a dark count
+          Alice's bit; they now sample docs/keyrate.md's gain and error rate. */}
       <p style={{ color: "#9aa9d8", fontSize: 12, maxWidth: 760, margin: "0 0 12px" }}>
-        This Monte-Carlo models an <b>ideal single-photon source</b>: each pulse is
-        detected with probability &eta;<sub>total</sub> + Y<sub>0</sub>, and a detection
-        carries Alice&apos;s bit with misalignment error e<sub>d</sub>, dark counts included.
-        It is not the weak-coherent decoy-state channel of <code>docs/keyrate.md</code>{" "}
-        (Q<sub>&mu;</sub> = Y<sub>0</sub> + 1 &minus; e<sup>&minus;&eta;&mu;</sup>, dark counts
-        at 50 % error) that <code>/physics</code> computes, so its gain and QBER are not
-        that model&apos;s, especially at long distance where dark counts dominate.
+        This Monte-Carlo samples the <b>weak-coherent channel</b> of{" "}
+        <code>docs/keyrate.md</code> that <code>/physics</code> computes: a pulse of mean
+        photon number &mu; clicks with probability Q<sub>&mu;</sub> = Y<sub>0</sub> + 1
+        &minus; e<sup>&minus;&eta;&mu;</sup>. A signal click carries Alice&apos;s bit with
+        misalignment error e<sub>d</sub>; a background click (Y<sub>0</sub>) gives Bob a
+        random bit, so dark counts are wrong half the time and the QBER rises with
+        distance. Every pulse is the signal intensity: no decoy pulses are sent, the
+        photon number of a pulse is not drawn, and Eve&apos;s intercept-resend acts on
+        signal clicks alone.
       </p>
 
       {/* Controls */}
