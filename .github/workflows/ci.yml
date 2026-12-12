@@ -3287,6 +3287,169 @@ jobs:
           cat "$RUNNER_TEMP/wolfpkcs11.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
 
+  # The JDK's own TLS 1.3 and X.509 code, CI only: OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH
+  # element; version date 2026-11-17, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image
+  # pinned by digest (GPL-2.0 with the Classpath Exception; its base Ubuntu 26.04, each package under its own licence).
+  # Nothing of it is copied into this repository, an image or the bundle: tools/jdk is this repository's own code, run
+  # in the container. SunJSSE takes RFC 10024's three hybrids (JEP 527) and has no ML-DSA SignatureScheme, so its server
+  # signs with ECDSA P-256 and the page's TLS code checks that, the records, both Finished and an exporter the JDK
+  # computes, since the JDK writes no key log (row 4.4g.32). Its CertPathValidator, with JEP 497's ML-DSA, reads /ca's
+  # ML-DSA hierarchies, and keytool makes one that /ca's checks read (row 4.4h.97).
+  jdk:
+    name: JDK 27 — SunJSSE completes TLS 1.3 handshakes over RFC 10024's hybrids with /tls, and keytool and CertPathValidator check /ca
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      JDK_IMAGE: eclipse-temurin@sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351
+      JDK_LINE: "JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)"
+      # The label of the exporter tools/jdk/TlsEchoServer.java sends after the line it heard (RFC 5705 section 4 leaves
+      # labels that begin with EXPERIMENTAL to private use).
+      JDK_EXPORTER_LABEL: EXPERIMENTAL tls lab check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Pull the Temurin image pinned by digest
+        run: docker pull -q "$JDK_IMAGE"
+
+      - name: The hierarchies /ca makes, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
+
+      # The JDK reads ML-DSA but no composite, so tools/jdk/JdkX509Agrees.java reads the eleven hierarchies /ca makes with
+      # ML-DSA alone: the PKIX path (revocation off, then with the issuing CA's CRL through the validator's own
+      # PKIXRevocationChecker), each signature, each request, the CRL's signature, freshness and entry, a minute after
+      # each was made, as it pins them. 8 are as /ca says; it passes the end entity outliving its issuer and the CRL
+      # number that does not increase, as Go, Erlang and Bouncy Castle do, and a CRL a minute stale, its 15 minutes of
+      # clock skew not yet gone (refused 15 minutes later).
+      - name: The JDK's CertPathValidator reads /ca's ML-DSA hierarchies
+        run: |
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/tools/jdk:/jdk:ro" \
+            -v "$RUNNER_TEMP/pki/enterprise-pki:/pki:ro" "$JDK_IMAGE" java /jdk/JdkX509Agrees.java /pki \
+            > "$RUNNER_TEMP/jdk-x509.txt" || { cat "$RUNNER_TEMP/jdk-x509.txt"; exit 1; }
+          cat "$RUNNER_TEMP/jdk-x509.txt"
+          grep -qxF "$JDK_LINE says of /ca's 11 ML-DSA hierarchies what is pinned: 8 as /ca says, 3 otherwise (ml-dsa-beyond-issuer, ml-dsa-stale-crl, ml-dsa-crl-number)" "$RUNNER_TEMP/jdk-x509.txt"
+
+      # Worth its green only if it can go red: the good hierarchy given the path-length one's two CAs, and one byte
+      # changed in the signature of the crl-number one's issuing CA request, must give exactly those two disagreements.
+      - name: The JDK checker refuses a swapped hierarchy and a changed request signature, and nothing else
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/jdk-x509-broken"
+          h="$RUNNER_TEMP/jdk-x509-broken/hierarchies"
+          cp "$h/ml-dsa-path-length-1-intermediate.pem" "$h/ml-dsa-good-1-intermediate.pem"
+          cp "$h/ml-dsa-path-length-2-issuing.pem" "$h/ml-dsa-good-2-issuing.pem"
+          python3 -I tools/jdk/change_last_byte.py "$h/ml-dsa-crl-number-2-issuing-request.pem"
+          if docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/tools/jdk:/jdk:ro" \
+            -v "$RUNNER_TEMP/jdk-x509-broken:/pki:ro" "$JDK_IMAGE" java /jdk/JdkX509Agrees.java /pki > "$RUNNER_TEMP/jdk-x509-broken.txt"; then
+            echo "the checker accepted a swapped hierarchy and a changed request"; exit 1
+          fi
+          cat "$RUNNER_TEMP/jdk-x509-broken.txt"
+          test "$(grep -c '^FAIL' "$RUNNER_TEMP/jdk-x509-broken.txt")" -eq 2
+          grep -q '^FAIL ml-dsa-good: path refused at the index -1, NO_TRUST_ANCHOR: ' "$RUNNER_TEMP/jdk-x509-broken.txt"
+          grep -q '^FAIL ml-dsa-crl-number: .*; requests issuing refused; ' "$RUNNER_TEMP/jdk-x509-broken.txt"
+          echo "the swapped hierarchy and the changed request are refused, and nothing else"
+
+      # The other direction: keytool makes an ML-DSA hierarchy of /ca's shape from requests, and a CRL of its issuing CA
+      # (tools/jdk/jdk_hierarchy.sh), and /ca's checks read it with the set made on 2026-12-12 that
+      # fixtures/jdk-27.0.1-patch1/ keeps: the path and requests pass everything; the requests carry the PEM label
+      # "NEW CERTIFICATE REQUEST" (RFC 7468 section 7), and the CRL, with no cRLNumber or authorityKeyIdentifier, fails
+      # the form and issuer checks (RFC 5280 sections 5.2.3 and 5.2.1) besides "not revoked".
+      - name: /ca's checks read the ML-DSA hierarchy, requests and CRL keytool makes
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/jdk-hierarchy"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE/tools/jdk:/jdk:ro" \
+            -v "$RUNNER_TEMP/jdk-hierarchy:/out" "$JDK_IMAGE" sh /jdk/jdk_hierarchy.sh /out
+          NO_COLOR=1 JDK_DIR="$RUNNER_TEMP/jdk-hierarchy" npx vitest run src/lib/pki/jdkInterop.test.ts > "$RUNNER_TEMP/jdk-hierarchy-test.txt" 2>&1 || { cat "$RUNNER_TEMP/jdk-hierarchy-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/jdk-hierarchy-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jdk-hierarchy-test.txt" | grep -qE "Tests +10 passed"
+
+      # One byte changed in the signature of keytool's end-entity request fails that request's check, and nothing else.
+      - name: Told a changed request signature, the keytool hierarchy check fails at that request and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          cp -r "$RUNNER_TEMP/jdk-hierarchy" "$RUNNER_TEMP/jdk-hierarchy-changed"
+          python3 -I ../../tools/jdk/change_last_byte.py "$RUNNER_TEMP/jdk-hierarchy-changed/3-end-entity-request.pem"
+          if NO_COLOR=1 JDK_DIR="$RUNNER_TEMP/jdk-hierarchy-changed" npx vitest run src/lib/pki/jdkInterop.test.ts > "$RUNNER_TEMP/jdk-hierarchy-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/jdk-hierarchy-changed.txt"; echo "the check passed a changed request signature"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jdk-hierarchy-changed.txt" > "$RUNNER_TEMP/jdk-hierarchy-changed-plain.txt"
+          cat "$RUNNER_TEMP/jdk-hierarchy-changed-plain.txt"
+          grep -qE "Tests +1 failed \| 9 passed" "$RUNNER_TEMP/jdk-hierarchy-changed-plain.txt"
+          grep -q "3-end-entity: signature verifies over the CertificationRequestInfo" "$RUNNER_TEMP/jdk-hierarchy-changed-plain.txt"
+          echo "the changed request is refused, and nothing else"
+
+      # SunJSSE as the TLS 1.3 server (tools/jdk/tls_server.sh, tools/jdk/TlsEchoServer.java): TLS 1.3 only, RFC 10024's
+      # three hybrids and no other group, an ECDSA P-256 certificate keytool makes for the run. For each hybrid the page's
+      # TLS code, offering the ML-DSA schemes and then ecdsa_secp256r1_sha256, opens the JDK's flight with the keys it
+      # derived, finds the certificate the JDK was given, verifies its CertificateVerify with /pki's ECDSA and its
+      # Finished, sends a Finished the JDK accepts and a line under its application traffic key, and opens the JDK's
+      # answer under the server's: the line, and the exporter the JDK computed from its exporter_secret, which must be the
+      # page's (serverFlight.test.ts). Offered the ML-DSA schemes alone, the JDK answers each ClientHello with a
+      # handshake_failure alert. Then row 4.4g.24: the JDK takes the hybrid from all three ClientHellos.
+      - name: The page's TLS code completes a TLS 1.3 handshake with the JDK's server over each hybrid of RFC 10024
+        working-directory: services/webui-frontend
+        run: |
+          j="$RUNNER_TEMP/jdk-tls"
+          mkdir -p "$j"
+          docker run -d --name jdk-tls --network host --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE/tools/jdk:/jdk:ro" -v "$j:/work" "$JDK_IMAGE" sh /jdk/tls_server.sh 4450 /work
+          for i in $(seq 1 60); do docker logs jdk-tls 2>&1 | grep -q listening && break; sleep 0.5; done
+          docker logs jdk-tls > "$j/server.log" 2>&1
+          cat "$j/server.log"
+          grep -qxF "$JDK_LINE, TLS 1.3 with X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, listening" "$j/server.log"
+          NO_COLOR=1 TLS_PEER=JDK TLS_SERVER_SET=ECDSA-P256 TLS_EXPORTER_LABEL="$JDK_EXPORTER_LABEL" TLS_INTEROP_PORT=4450 TLS_SERVER_CERT="$j/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$j/flight-test.txt" 2>&1 || { cat "$j/flight-test.txt"; docker logs jdk-tls; exit 1; }
+          cat "$j/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$j/flight-test.txt" | grep -qE "Tests +3 passed"
+          docker logs jdk-tls > "$j/server.log" 2>&1
+          test "$(grep -cx 'handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, answered one line' "$j/server.log")" -eq 3
+          if grep -q "connection ended" "$j/server.log"; then cat "$j/server.log"; echo "the JDK ended a connection with an error"; exit 1; fi
+          # The ML-DSA schemes alone: a handshake_failure alert (40) is the first record each time.
+          if NO_COLOR=1 TLS_PEER=JDK TLS_EXPORTER_LABEL="$JDK_EXPORTER_LABEL" TLS_INTEROP_PORT=4450 TLS_SERVER_CERT="$j/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$j/flight-mldsa.txt" 2>&1; then
+            cat "$j/flight-mldsa.txt"; echo "the JDK completed a handshake offered the ML-DSA schemes alone"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$j/flight-mldsa.txt" > "$j/flight-mldsa-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$j/flight-mldsa-plain.txt"
+          test "$(grep -oE '^Error: .*' "$j/flight-mldsa-plain.txt" | sort -u)" = "Error: the server sent an alert, level 2, description 40"
+          docker logs jdk-tls > "$j/server.log" 2>&1
+          test "$(grep -cx 'connection ended: javax.net.ssl.SSLHandshakeException: (handshake_failure) No supported signature algorithm' "$j/server.log")" -eq 3
+          echo "offered the ML-DSA schemes alone, the JDK refused all three with handshake_failure"
+          sh ../../tools/tls/key_share_reuse.sh JDK-27.0.1-patch-1 4450 "" hybrid hybrid
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Told a certificate the JDK was not given, the check fails all three runs at the comparison of the certificate, and
+      # told another exporter label, at the comparison of the answer, and at nothing else: the checks that pass above are
+      # not passing anything.
+      - name: Told another certificate or another exporter label, the JDK handshake check fails there and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          j="$RUNNER_TEMP/jdk-tls"
+          for wrong in certificate exporter; do
+            cert="$j/cert.pem"; label="$JDK_EXPORTER_LABEL"
+            if [ "$wrong" = certificate ]; then cert="$j/other-cert.pem"; else label="EXPERIMENTAL another label"; fi
+            if NO_COLOR=1 TLS_PEER=JDK TLS_SERVER_SET=ECDSA-P256 TLS_EXPORTER_LABEL="$label" TLS_INTEROP_PORT=4450 TLS_SERVER_CERT="$cert" npx vitest run src/lib/tls/serverFlight.test.ts > "$j/flight-$wrong.txt" 2>&1; then
+              cat "$j/flight-$wrong.txt"; echo "the check passed with another $wrong"; exit 1
+            fi
+            sed -E 's/\x1b\[[0-9;]*m//g' "$j/flight-$wrong.txt" > "$j/flight-$wrong-plain.txt"
+            cat "$j/flight-$wrong-plain.txt"
+            grep -qE "Tests +3 failed \(3\)" "$j/flight-$wrong-plain.txt"
+            if [ "$wrong" = certificate ]; then
+              line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+            else
+              line=$(grep -n 'expect(echo).toBe(answer);' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+            fi
+            test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$j/flight-$wrong-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+            echo "told another $wrong, the three runs failed at line $line, and nowhere else"
+          done
+          docker stop jdk-tls > /dev/null; docker rm jdk-tls > /dev/null
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04

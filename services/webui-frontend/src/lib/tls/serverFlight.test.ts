@@ -4,11 +4,13 @@
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
  * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0),
  * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.15's s2nd with AWS-LC 5.15.0 (the CI job
- * tls-demo, row 4.4g.26) and a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30).
+ * tls-demo, row 4.4g.26), a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30) and the
+ * JDK's SunJSSE (the CI job jdk, tools/jdk/TlsEchoServer.java, row 4.4g.32).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
- * makes (offering the ML-DSA signature schemes only) goes to the server over TCP; from the ServerHello the client's side
- * of /tls computes the shared secret and the server's handshake traffic key, and with it this test opens the records that
+ * makes (offering the ML-DSA signature schemes only, unless the server is one that signs with ECDSA, below) goes to the
+ * server over TCP; from the ServerHello the client's side of /tls computes the shared secret and the server's handshake
+ * traffic key, and with it this test opens the records that
  * follow (AES-128-GCM, RFC 9846 sections 5.2 and 5.3; the page leaves the record layer out, so the few lines that open
  * and seal a record are in testRecords.ts, which no page imports). The messages inside are checked with the page's own
  * functions, as runHandshake checks the flight of its in-tab server: the Certificate holds the certificates the server
@@ -38,17 +40,32 @@
  * have logged all five before the client's Finished, which the application traffic secrets and the exporter secret do
  * not depend on (RFC 9846 section 7.1: their transcript ends with the server's Finished).
  *
- * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_SERVER_CERT (the
- * PEM certificates it serves, its end entity first) set; TLS_PEER names the server in the test's title.
+ * The JDK's SunJSSE has no ML-DSA SignatureScheme, so it serves an ECDSA P-256 end entity: with TLS_SERVER_SET=ECDSA-P256
+ * the ClientHello offers ecdsa_secp256r1_sha256 after the ML-DSA schemes, and the CertificateVerify is verified with
+ * that scheme by /pki's own ECDSA (verifyTraditional, the code that checks a composite's traditional half). The JDK writes
+ * no key log either, so with TLS_EXPORTER_LABEL set the server is to send, after the echoed line, "exporter " and 32
+ * bytes in hex of TLS-Exporter(that label, the line without its newline, 32) from its exporter_secret (RFC 9846 section
+ * 7.5), and the page's must be the same: the exporter_secret depends on the shared secret and on every message up to the
+ * server's Finished, and the records already show the four traffic secrets agree, each side opening what the other
+ * sealed.
+ *
+ * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_SERVER_CERT (the PEM certificates it serves,
+ * its end entity first) and TLS_KEYLOG (its key log) or TLS_EXPORTER_LABEL set; TLS_PEER names the server in the
+ * test's title.
  */
+import { sha256 } from "@noble/hashes/sha2.js";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
+import { type EcCurve, verifyTraditional } from "../pki/composite";
 import { concat, equalBytes, hex, pemBlocks } from "../pki/der";
 import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
+import { ecdsaKey } from "../pki/traditional";
 import { readCertificate } from "../pki/x509";
 import { clientFinish, clientShare, GROUPS, type HybridName } from "./hybrid";
-import { HANDSHAKE, handshakeMessage, keySchedule, trafficKeys, transcriptHash, verifyData } from "./keySchedule";
+import {
+  deriveSecret, HANDSHAKE, handshakeMessage, hkdfExpandLabel, keySchedule, trafficKeys, transcriptHash, verifyData,
+} from "./keySchedule";
 import {
   certificateVerifyContent, clientHelloExtensions, EXTENSION, extension, readCertificateMessage, readCertificateVerify,
   readFinished, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256, writeClientHello,
@@ -64,6 +81,11 @@ const SERVER_SET = process.env.TLS_SERVER_SET ?? "ML-DSA-65";
 const SCHEME_OF_SET: { [set: string]: number } = {
   "ML-DSA-44": SIGNATURE_SCHEME.mldsa44, "ML-DSA-65": SIGNATURE_SCHEME.mldsa65, "ML-DSA-87": SIGNATURE_SCHEME.mldsa87,
 };
+/** The ECDSA end entity a server without ML-DSA in its TLS serves, and its scheme (RFC 9846 section 4.3.3). */
+const ECDSA_SETS: { [set: string]: { curve: EcCurve; scheme: number } } = { "ECDSA-P256": { curve: "P-256", scheme: 0x0403 } };
+const ECDSA = ECDSA_SETS[SERVER_SET];
+/** The label of the exporter the server sends after the echoed line, where it writes no key log. */
+const EXPORTER_LABEL = process.env.TLS_EXPORTER_LABEL ?? "";
 /** What the server puts before the line it sends back. */
 const ECHO_PREFIX = process.env.TLS_ECHO_PREFIX ?? `${PEER} heard: `;
 /** selfserv's answer to a request that is not a GET: this header, the request as it came, then SELFSERV_END. */
@@ -75,7 +97,7 @@ const LOGGED_BEFORE_CLIENT_FINISHED = labelSet(process.env.TLS_LOGGED_BEFORE_CLI
 const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
-const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87];
+const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87, ...(ECDSA ? [ECDSA.scheme] : [])];
 const NEW_SESSION_TICKET = 4;
 const LINE = "a line from the page's TLS code\n";
 /** What the client sends, and what the server must answer. selfserv reads a request up to an empty line. */
@@ -88,9 +110,9 @@ const SELFSERV = process.env.TLS_ECHO === "selfserv";
 const S2ND = process.env.TLS_ECHO === "s2nd";
 const REQUEST = SELFSERV ? `${LINE}\n` : LINE;
 const ANSWER = SELFSERV ? `${SELFSERV_HEADER}${REQUEST}${SELFSERV_END}` : `${ECHO_PREFIX}${LINE}`;
-/** Whether the answer read so far is all of it. */
-function complete(echo: string): boolean {
-  if (!S2ND) return echo.length >= ANSWER.length;
+/** Whether the answer read so far is all of `answer`. */
+function complete(echo: string, answer: string): boolean {
+  if (!S2ND) return echo.length >= answer.length;
   const end = echo.indexOf("\r\n\r\n");
   const length = /\r\nContent-Length: (\d+)\r\n/.exec(echo.slice(0, end + 2));
   return end >= 0 && !!length && new TextEncoder().encode(echo.slice(end + 4)).length >= Number(length[1]);
@@ -102,6 +124,11 @@ const TRAFFIC_SECRETS = [
   "CLIENT_TRAFFIC_SECRET_0",
   "SERVER_TRAFFIC_SECRET_0",
 ];
+
+/** TLS-Exporter(label, context_value, length) from the exporter_secret (RFC 9846 section 7.5), over SHA-256. */
+function tlsExporter(exporterSecret: Uint8Array, label: string, context: Uint8Array, length: number): Uint8Array {
+  return hkdfExpandLabel(deriveSecret(exporterSecret, label, transcriptHash()), "exporter", sha256(context), length);
+}
 
 /** Every line of the key log for one client random, by label. */
 function logged(clientRandom: Uint8Array): Map<string, string> {
@@ -131,8 +158,9 @@ async function labelsOnceLogged(clientRandom: Uint8Array, expected: string[]): P
   return labels;
 }
 
-describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes a handshake with ${PEER} and checks it as the client`, () => {
-  it.each(HYBRID_GROUPS)(`over %s: ${SERVER_SET} CertificateVerify, both Finished, the application keys and every logged secret`, async (group) => {
+const CHECKED = [KEYLOG ? "every logged secret" : "", EXPORTER_LABEL ? "the exporter" : ""].filter(Boolean).join(" and ");
+describe.skipIf(!PORT || !SERVER_CERT || (!KEYLOG && !EXPORTER_LABEL))(`the page's TLS code completes a handshake with ${PEER} and checks it as the client`, () => {
+  it.each(HYBRID_GROUPS)(`over %s: ${SERVER_SET} CertificateVerify, both Finished, the application keys and ${CHECKED}`, async (group) => {
     const keys = clientShare(group, random);
     const clientRandom = random(32);
     const clientHello = writeClientHello({
@@ -180,19 +208,22 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
       expect(chain.map((c) => hex(c))).toEqual(pemBlocks(readFileSync(SERVER_CERT, "utf8"), "CERTIFICATE").map((c) => hex(c)));
       const leaf = readCertificate(chain[0]);
       const set = ML_DSA[leaf.spkiOid];
-      expect(set?.name).toBe(SERVER_SET);
+      if (ECDSA) expect(ecdsaKey(leaf.spkiAlgorithm)).toEqual({ kind: "ecdsa", curve: ECDSA.curve });
+      else expect(set?.name).toBe(SERVER_SET);
+      const verifies = (m: Uint8Array, sig: Uint8Array) => (ECDSA
+        ? verifyTraditional({ kind: "ecdsa", curve: ECDSA.curve }, leaf.publicKey, m, sig) : verifyMlDsa(set, leaf.publicKey, m, sig));
 
       // CertificateVerify: the set's scheme over 64 spaces, the context string, a zero byte and the transcript hash.
       const cvRead = readCertificateVerify(cv);
-      expect(cvRead.scheme).toBe(SCHEME_OF_SET[SERVER_SET]);
+      expect(cvRead.scheme).toBe(ECDSA ? ECDSA.scheme : SCHEME_OF_SET[SERVER_SET]);
       const content = certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert));
-      expect(verifyMlDsa(set, leaf.publicKey, content, cvRead.signature)).toBe(true);
+      expect(verifies(content, cvRead.signature)).toBe(true);
       const changedSignature = cvRead.signature.slice();
       changedSignature[10] ^= 1;
-      expect(verifyMlDsa(set, leaf.publicKey, content, changedSignature)).toBe(false);
+      expect(verifies(content, changedSignature)).toBe(false);
       const changedContent = content.slice();
       changedContent[content.length - 1] ^= 1;
-      expect(verifyMlDsa(set, leaf.publicKey, changedContent, cvRead.signature)).toBe(false);
+      expect(verifies(changedContent, cvRead.signature)).toBe(false);
 
       // The server's Finished: HMAC(finished_key, transcript hash) with the server's handshake traffic secret.
       const draft = keySchedule(sharedSecret, { clientHello, serverHello, serverFlight: [ee, cert, cv, fin] });
@@ -213,9 +244,12 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
       socket.write(sealRecord(trafficKeys(schedule.clientApplicationTrafficSecret), 0, RECORD.applicationData, new TextEncoder().encode(REQUEST)));
 
       // The answer, under the server's application traffic key, in one record or more; a NewSessionTicket may come first.
+      // Where the server writes no key log, the exporter it computed for the line follows the line.
+      const answer = ANSWER + (EXPORTER_LABEL
+        ? `exporter ${hex(tlsExporter(schedule.exporterSecret, EXPORTER_LABEL, new TextEncoder().encode(LINE.trimEnd()), 32))}\n` : "");
       const serverApplication = trafficKeys(schedule.serverApplicationTrafficSecret);
       let echo = "";
-      for (let seq = 0; !complete(echo);) {
+      for (let seq = 0; !complete(echo, answer);) {
         const inner = openRecord(serverApplication, seq++, await reader.next());
         if (inner.type === RECORD.handshake && inner.content[0] === NEW_SESSION_TICKET) continue;
         expect(inner.type).toBe(RECORD.applicationData);
@@ -226,11 +260,12 @@ describe.skipIf(!PORT || !KEYLOG || !SERVER_CERT)(`the page's TLS code completes
         expect(echo).toContain(`Key Exchange Group: ${group}\n`);
         expect(echo).toContain("Cipher negotiated: TLS_AES_128_GCM_SHA256\n");
       } else {
-        expect(echo).toBe(ANSWER);
+        expect(echo).toBe(answer);
       }
 
       // Every secret the server logged for this connection is the page's: the four traffic secrets at least (Erlang/OTP
       // 29 logs these and not the exporter secret), and the exporter secret too if the server logs it (GnuTLS and NSS do).
+      if (!KEYLOG) return;
       if (LOGGED_AT_END) expect(await labelsOnceLogged(clientRandom, LOGGED_AT_END)).toEqual(LOGGED_AT_END);
       const ours: { [label: string]: Uint8Array } = {
         CLIENT_HANDSHAKE_TRAFFIC_SECRET: schedule.clientHandshakeTrafficSecret,
