@@ -157,3 +157,7 @@
 	path = submodules/boulder
 	url = https://github.com/letsencrypt/boulder.git
 	shallow = true
+[submodule "submodules/sequoia-sq"]
+	path = submodules/sequoia-sq
+	url = https://gitlab.com/sequoia-pgp/sequoia-sq.git
+	shallow = true

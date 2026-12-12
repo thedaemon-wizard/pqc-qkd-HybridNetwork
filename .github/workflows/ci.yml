@@ -2406,6 +2406,121 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # sq 1.5.1, Sequoia PGP's command-line tool (sequoia-pgp/sequoia-sq, LGPL-2.0-or-later), a fourth OpenPGP
+  # implementation of RFC 9980 for /pgp after Bouncy Castle, rPGP and go-crypto (VERIFICATION_CHECKLIST row 4.4i.11):
+  # from its own source at the commit of its tag sequoia-sq/v1.5.1 (submodules/sequoia-sq), built --locked with its own
+  # committed Cargo.lock, which pins sequoia-openpgp 2.5.0, and with that library's OpenSSL backend over OpenSSL 4.1.1.
+  # sequoia-openpgp has RFC 9980's algorithms in its OpenSSL backend (OpenSSL 3.5 or later; the runner's own is 3.0)
+  # and its RustCrypto one, which it marks experimental, not in the Nettle one sq builds by default, nor in the image
+  # Sequoia publishes, which is built with that default. The OpenSSL 4.1.1 build is enterprise-pki's, under the same
+  # cache key; sq's binary is cached by its commit, its feature and that OpenSSL. sq is built and run in this job only:
+  # nothing of it is copied into this repository, an image or the page.
+  sequoia:
+    name: Sequoia PGP — sq 1.5.1 and /pgp read each other's RFC 9980 keys, messages and signatures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL 4.1.1 and sq cache keys
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # The same build, key and path as enterprise-pki's, so that either job's cache serves both.
+      - name: Cache OpenSSL 4.1.1
+        id: openssl41
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-4.1.1
+          key: openssl-4.1.1-${{ steps.os.outputs.release }}-${{ runner.arch }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+
+      - name: Build OpenSSL 4.1.1 from its release tarball
+        if: steps.openssl41.outputs.cache-hit != 'true'
+        env:
+          OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-4.1.1" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      - name: Check out sq at its tag sequoia-sq/v1.5.1
+        run: |
+          git submodule update --init --depth 1 submodules/sequoia-sq
+          test "$(git -C submodules/sequoia-sq rev-parse HEAD)" = 863e7aec8bbd778b644a12672cff875bcc32a728
+
+      - name: Cache sq 1.5.1
+        id: sq
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/sq-1.5.1
+          # The binary links the runner's C library and SQLite and the OpenSSL 4.1.1 above, so the key names all three.
+          key: sq-1.5.1-863e7aec8bbd778b644a12672cff875bcc32a728-crypto-openssl-openssl-4.1.1-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62-${{ steps.os.outputs.release }}-${{ runner.arch }}
+
+      # sq's build needs Cap'n Proto's compiler (sequoia-keystore's schemas) and SQLite's headers (its certificate store's
+      # index); with no default features and crypto-openssl it builds no Nettle. Its release profile asks for debug
+      # information, which only slows the build here.
+      - name: Build sq 1.5.1 with its own Cargo.lock and the OpenSSL backend
+        if: steps.sq.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends capnproto libsqlite3-dev
+          cargo --version
+          cd submodules/sequoia-sq
+          PKG_CONFIG_PATH="$RUNNER_TEMP/openssl-4.1.1/lib/pkgconfig" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-4.1.1/lib" CARGO_PROFILE_RELEASE_DEBUG=false \
+            cargo build --locked --release -p sequoia-sq --no-default-features --features crypto-openssl --target-dir "$RUNNER_TEMP/sq-target"
+          install -D "$RUNNER_TEMP/sq-target/release/sq" "$RUNNER_TEMP/sq-1.5.1/bin/sq"
+
+      - name: sq 1.5.1 runs on sequoia-openpgp 2.5.0 and OpenSSL 4.1.1
+        run: |
+          printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/openssl-4.1.1/lib" exec "%s/sq-1.5.1/bin/sq" "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/sq"
+          chmod +x "$RUNNER_TEMP/sq"
+          "$RUNNER_TEMP/sq" version 2> "$RUNNER_TEMP/sq-version.txt"
+          cat "$RUNNER_TEMP/sq-version.txt"
+          printf 'sq 1.5.1\nusing sequoia-openpgp 2.5.0\nwith cryptographic backend OpenSSL 4.1.1\n' | diff - "$RUNNER_TEMP/sq-version.txt"
+
+      - name: The OpenPGP lab's keys, message and signatures, written out
+        working-directory: services/webui-frontend
+        run: PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpExport.test.ts
+
+      - name: sq reads what the OpenPGP lab makes, and makes its own for the lab
+        run: |
+          python3 -I tools/sequoia/sq_agrees.py "$RUNNER_TEMP/sq" "$RUNNER_TEMP/pgp-export/pgp" "$RUNNER_TEMP/sequoia-pgp" > "$RUNNER_TEMP/sequoia.txt" || { cat "$RUNNER_TEMP/sequoia.txt"; exit 1; }
+          cat "$RUNNER_TEMP/sequoia.txt"
+          grep -qx "70 checks, 0 failed" "$RUNNER_TEMP/sequoia.txt"
+
+      # Told a session key the page did not use, it must fail exactly its two session key checks.
+      - name: The sq checker fails on a session key the page did not use
+        run: |
+          cp -r "$RUNNER_TEMP/pgp-export" "$RUNNER_TEMP/pgp-wrong-sequoia" && sed -i -E 's/("session_key": ")[0-9a-f]+/\10000000000000000000000000000000000000000000000000000000000000000/' "$RUNNER_TEMP/pgp-wrong-sequoia/pgp/expect.json"
+          if python3 -I tools/sequoia/sq_agrees.py "$RUNNER_TEMP/sq" "$RUNNER_TEMP/pgp-wrong-sequoia/pgp" "$RUNNER_TEMP/sequoia-pgp-wrong" > "$RUNNER_TEMP/sequoia-wrong.txt"; then
+            echo "the checker accepted a session key the page did not use"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/sequoia-wrong.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/sequoia-wrong.txt")" = 2
+          test "$(grep -c '^FAIL the session key sq used to decrypt it is the one the page used' "$RUNNER_TEMP/sequoia-wrong.txt")" = 1
+          test "$(grep -c "^FAIL the page's session key, given outright, decrypts the message" "$RUNNER_TEMP/sequoia-wrong.txt")" = 1
+          echo "the two session key checks fail, and nothing else"
+
+      - name: The OpenPGP lab reads what sq makes
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 SEQUOIA_PGP_DIR="$RUNNER_TEMP/sequoia-pgp" PGP_EXPORT_DIR="$RUNNER_TEMP/pgp-export" npx vitest run src/lib/pgp/pgpFromSequoia.test.ts > "$RUNNER_TEMP/pgp-from-sequoia.txt" 2>&1 || { cat "$RUNNER_TEMP/pgp-from-sequoia.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pgp-from-sequoia.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-sequoia.txt" | grep -qE "Tests +5 passed"
+
   # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the software of its certificate authority, at its release
   # v0.20261207.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
   # docker-compose.next.yml, which selects its test/config-next configuration, on the images its CI names, here pinned

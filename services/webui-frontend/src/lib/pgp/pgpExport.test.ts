@@ -3,7 +3,8 @@
  * (tools/enterprise-pki/PgpAgrees.java, checklist row 4.4i.6): Alice's, Bob's and Carol's certificates, Alice's and
  * Bob's transferable secret keys, Alice's message to Bob and her detached signature over the same text, and the
  * message and the signature broken each way lab.ts breaks them; with expect.json, the fingerprints and the session
- * key the page's code used, for Bouncy Castle to compare. Skipped unless PGP_EXPORT_DIR is set.
+ * key the page's code used, for Bouncy Castle to compare, and the session key of each broken message (each run makes
+ * its own), for sq (tools/sequoia/sq_agrees.py, row 4.4i.11) to give outright. Skipped unless PGP_EXPORT_DIR is set.
  *
  * The keys are made here from fresh random bytes, for this run only; nothing else uses them.
  */
@@ -39,6 +40,7 @@ describe.skipIf(!DIR)("the OpenPGP lab's objects, written for Bouncy Castle 1.87
     writeFileSync(join(out, "detached.asc"), armor("SIGNATURE", good.detached));
 
     const broken: string[] = [];
+    const brokenSessionKeys: Record<string, string> = {};
     for (const t of PGP_TAMPERS) {
       // Reading with another key, checking with another key or against another text: Bouncy Castle does each itself.
       if (t.id === "recipient" || t.id === "signer" || t.id === "text") continue;
@@ -46,6 +48,7 @@ describe.skipIf(!DIR)("the OpenPGP lab's objects, written for Bouncy Castle 1.87
       const file = t.on === "message" ? `broken-message-${t.id}.asc` : `broken-detached-${t.id}.asc`;
       writeFileSync(join(out, file), t.on === "message" ? armor("MESSAGE", r.message) : armor("SIGNATURE", r.detached));
       broken.push(file);
+      if (t.on === "message") brokenSessionKeys[file] = hex(r.sent.sessionKey);
     }
     expect(broken).toHaveLength(7);
 
@@ -56,6 +59,7 @@ describe.skipIf(!DIR)("the OpenPGP lab's objects, written for Bouncy Castle 1.87
       carol: { primary: hex(keys.carol.primary.fingerprint) },
       session_key: hex(good.sent.sessionKey),
       broken,
+      broken_session_keys: brokenSessionKeys,
     }, null, 2));
   });
 });

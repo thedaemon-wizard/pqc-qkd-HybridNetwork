@@ -2905,6 +2905,62 @@
   ]
  },
  {
+  "id": "pgp-sequoia",
+  "implementation": "Sequoia PGP (sq)",
+  "version": "sq 1.5.1 (commit 863e7aec8bbd778b644a12672cff875bcc32a728, the tag sequoia-sq/v1.5.1), built with its own Cargo.lock: sequoia-openpgp 2.5.0 with its OpenSSL backend, over OpenSSL 4.1.1",
+  "version_source": "submodules/sequoia-sq gitlink 863e7aec, where the tag sequoia-sq/v1.5.1 points; ci.yml job sequoia, steps \"Build sq 1.5.1 with its own Cargo.lock and the OpenSSL backend\" (cargo build --locked, --no-default-features --features crypto-openssl) and \"sq 1.5.1 runs on sequoia-openpgp 2.5.0 and OpenSSL 4.1.1\"; docs/THIRD_PARTY_NOTICES.md row `sequoia-sq`",
+  "licence": "LGPL-2.0-or-later",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `sequoia-sq`",
+  "lab": "/pgp",
+  "topic": "OpenPGP with RFC 9980's post-quantum keys (ML-DSA-65+Ed25519 and ML-KEM-768+X25519 both ways; ML-DSA-87+Ed448, ML-KEM-1024+X448 and SLH-DSA-SHAKE-128s as sq makes them)",
+  "direction": "both",
+  "what_is_checked": "sq reads the lab's certificates, secret keys, message and detached signature, from files and from its own certificate and key stores, and refuses each of the seven broken files (70 checks); the lab's code reads sq's key as sq lays it out (a certification-only primary key, signing, authentication and encryption subkeys, the back-signatures too), its message to Bob and its detached signature, and a key, message and signature of ML-DSA-87+Ed448 and ML-KEM-1024+X448.",
+  "checklist_rows": [
+   "4.4i.11"
+  ],
+  "ci_job": "sequoia",
+  "ci_steps": [
+   {
+    "job": "sequoia",
+    "step": "Build sq 1.5.1 with its own Cargo.lock and the OpenSSL backend"
+   },
+   {
+    "job": "sequoia",
+    "step": "sq 1.5.1 runs on sequoia-openpgp 2.5.0 and OpenSSL 4.1.1"
+   },
+   {
+    "job": "sequoia",
+    "step": "The OpenPGP lab's keys, message and signatures, written out"
+   },
+   {
+    "job": "sequoia",
+    "step": "sq reads what the OpenPGP lab makes, and makes its own for the lab"
+   },
+   {
+    "job": "sequoia",
+    "step": "The sq checker fails on a session key the page did not use"
+   },
+   {
+    "job": "sequoia",
+    "step": "The OpenPGP lab reads what sq makes"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "sq takes a session key from a PKESK only once the first chunk of the data authenticates with it, so a message whose encrypted data was changed is refused at its PKESK (\"couldn't decrypt any of the PKESKs\"), where the lab unwraps the session key and then fails OCB's tag (RFC 9580 section 5.13.2); given that message's own session key outright, sq refuses the data.",
+    "upstream": null
+   },
+   {
+    "summary": "The lab verifies RFC 9980's composite signatures (30 and 31) only: it names sq's SLH-DSA-SHAKE-128s key and signature (algorithm 32, a MAY of RFC 9980 section 2.1) and refuses to check them.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "sq builds with sequoia-openpgp's Nettle backend by default, which has none of RFC 9980's algorithms, and so does the image Sequoia publishes; this job builds the OpenSSL backend.",
+   "sq names a signer by its certificate's primary key, not the subkey that made the signature."
+  ]
+ },
+ {
   "id": "pgp-openssl-node-ocb",
   "implementation": "OpenSSL (through Node.js crypto)",
   "version": "not pinned: the OpenSSL bundled with the runner's Node.js 22 (ci.yml job frontend, actions/setup-node node-version \"22\")",
