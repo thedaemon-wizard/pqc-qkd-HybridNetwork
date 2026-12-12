@@ -1,0 +1,8 @@
+# The peers' image for the CI job netbird-mlkem (VERIFICATION_CHECKLIST row 3.7): Debian trixie, pinned by digest,
+# with the tools the job reads the peers with -- wg (wireguard-tools), ip, ping and curl. NetBird is not in it: the job
+# mounts the client binary, taken from the release archive it checks against its SHA-256, read-only at run time. CI
+# only; nothing of it is in an image the stack runs or in the page.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends wireguard-tools iproute2 iputils-ping curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
