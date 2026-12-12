@@ -137,7 +137,7 @@ def asymptotic_skr_per_pulse(p: PhysParams) -> float:
     Reachable from the browser: `source.intensity_decoy_2_nu2` is an editable
     field on /physics whose bound is `[0, null]`, so nu2 has no upper limit.
 
-    `_skr` already carries the Eq. (15) validity guard (`_skr.py:67`) and the
+    `_skr` already carries the Eq. (15) validity guard (in `two_decoy_bounds`) and the
     general Eq. (25) e1 that this copy never received. Delegating removes the
     third implementation rather than repairing it, which is what
     `finite_key_correction` below already does for the finite-key half -- and

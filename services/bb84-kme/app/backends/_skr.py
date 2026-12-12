@@ -1,7 +1,8 @@
 """Shared SKR helpers: the asymptotic decoy-state bound of Lo-Ma-Chen (PRL 94,
-230504 (2005)) with the channel model and two-decoy bounds of Ma et al. (PRA 72,
-012326 (2005)), as docs/keyrate.md cites them, and the Lim et al. 2014
-finite-key analysis (PRA 89, 022307, arXiv:1311.7129).
+230504 (2005), arXiv:quant-ph/0411004) with the channel model and two-decoy
+bounds of Ma et al. (PRA 72, 012326 (2005), arXiv:quant-ph/0503005v5, whose
+equation numbers this file uses), as docs/keyrate.md cites them, and the Lim
+et al. 2014 finite-key analysis (PRA 89, 022307, arXiv:1311.7129).
 
 Used by every backend that needs a science-grounded channel model, OR a
 secret-key-rate sanity check, without invoking heavy simulators.
@@ -33,71 +34,126 @@ def qber_Emu(Y0: float, eta_total: float, e_d: float, intensity: float) -> float
     return (Y0 / 2.0 + e_d * (1.0 - math.exp(-eta_total * intensity))) / q
 
 
-def asymptotic_skr_per_pulse(
+def vacuum_yield_lower_bound(*, Q_nu1: float, Q_nu2: float, nu1: float, nu2: float) -> float:
+    """Y_0^L, the lower bound on the vacuum yield that the two decoys give.
+
+    Ma, Qi, Zhao and Lo, PRA 72, 012326 (2005), arXiv:quant-ph/0503005v5,
+    Eq. (18), from nu1 x (16) - nu2 x (17):
+
+        Y0 >= Y0^L = max{ (nu1 Q_nu2 e^nu2 - nu2 Q_nu1 e^nu1) / (nu1 - nu2), 0 }
+
+    "where the equality sign will hold when nu2 = 0": with a vacuum decoy,
+    Q_nu2 is Q_vacuum = Y0 (Eq. (33)), the background rate measured directly,
+    and the bound is that measurement. That case returns Q_nu2 itself rather
+    than the quotient, which equals it algebraically, so a shipped nu2 = 0 is
+    bit-identical to before. Inputs are the gains Alice and Bob observe;
+    nothing here reads the configured dark-count yield.
+    """
+    if nu2 == 0.0:
+        return Q_nu2
+    return max((nu1 * Q_nu2 * math.exp(nu2) - nu2 * Q_nu1 * math.exp(nu1)) / (nu1 - nu2), 0.0)
+
+
+def two_decoy_bounds(
     *, Y0: float, eta_total: float, e_d: float, mu: float, nu1: float, nu2: float,
-    f_EC: float,
-) -> float:
-    """Lo-Ma two-decoy lower bound on the asymptotic SKR (per pulse)."""
+) -> tuple[float, float, float] | None:
+    """(Y0^L, Y1^L, e1^U) from the gains and error rates the three intensities show.
+
+    Ma, Qi, Zhao and Lo, PRA 72, 012326 (2005), arXiv:quant-ph/0503005v5
+    (equation numbers are v5's): Y0^L by Eq. (18), Y1^L by Eq. (21), e1^U by
+    Eq. (25); at nu2 = 0 these are the Vacuum+Weak forms, Eqs. (33), (34) and
+    (37). None where the bounds give no key: outside the validity condition
+    Eq. (15), or with Y1^L <= 0.
+
+    `Y0` is the channel's dark-count yield, and it is used ONLY to model the
+    gains and error rates the intensities would show (Eqs. (10) and (11)). The
+    bounds read those observables alone. Until 2026-12-12 the Y1 bound took the
+    configured Y0 directly where Eq. (21) has Y0^L -- an input a real protocol
+    does not have -- which at nu2 > 0 overstated Y1^L and so the rate; at
+    nu2 = 0 the vacuum decoy measures Y0 itself and nothing changed. In the
+    limit of many pulses these are what the finite-key estimators below reach
+    on the same expected counts (s_0, s_1 and v_1 / s_1 of Lim et al.):
+    tests/test_asymptotic_bound_estimates_the_vacuum_yield.py.
+    """
     Q_mu = gain_Qmu(Y0, eta_total, mu)
-    E_mu = qber_Emu(Y0, eta_total, e_d, mu)
     Q_nu1 = gain_Qmu(Y0, eta_total, nu1)
     Q_nu2 = gain_Qmu(Y0, eta_total, nu2) if nu2 > 0 else Y0
     E_nu1 = qber_Emu(Y0, eta_total, e_d, nu1)
     if nu1 <= 0 or mu - nu1 <= 0:
-        return 0.0
-    # Ma et al. PRA 72, 012326 (2005), Eq. (18)/(34). The denominator is the
-    # GENERAL two-decoy form. It previously read `mu * nu1 - nu1 * nu1`, which
-    # is that expression with nu2 = 0 substituted -- while the numerator kept
-    # its (nu1^2 - nu2^2) term, so the two halves assumed different nu2. The
-    # paper's validity condition is nu1 + nu2 < mu, not nu2 == 0.
-    #
-    # Correct at the shipped default (nu2 = 0.0) and wrong above it, which is
-    # why 301 tests passed: every case pinned nu2 = 0.0. The optimiser grid in
-    # config/qkd_params.yaml does search nu2 = 0.01, and /physics exposes nu2
-    # as an editable field.
-    # Ma et al. Eq. (13) is the validity condition for the Eq. (18) bound:
+        return None
+    # Ma et al. Eq. (15), the validity condition for the two-decoy bounds:
     #
     #     0 <= nu2 < nu1     and     nu1 + nu2 < mu
     #
     # Testing `denom <= 0` is NOT equivalent. denom factorises as
     # (nu1 - nu2) * (mu - nu1 - nu2), so it is also POSITIVE when BOTH factors
-    # are negative -- i.e. when both halves of Eq. (13) are violated at once.
+    # are negative -- i.e. when both halves of Eq. (15) are violated at once.
     # Reachable through the editable nu2 field on /physics: mu = 0.5,
     # nu1 = 0.1, nu2 = 0.45 gives denom = +0.0175, sails past the old guard,
-    # and returns 1.4912e-02 against a legitimate 1.2334e-02 -- a 21 %
+    # and returned 1.4912e-02 against a legitimate 1.2334e-02 -- a 21 %
     # overestimate with no theorem behind it, displayed as a secret-key rate.
     if not (0.0 <= nu2 < nu1 and nu1 + nu2 < mu):
-        return 0.0
+        return None
+    # Eq. (21)'s denominator is the GENERAL two-decoy form. It previously read
+    # `mu * nu1 - nu1 * nu1`, which is that expression with nu2 = 0 substituted
+    # -- while the numerator kept its (nu1^2 - nu2^2) term, so the two halves
+    # assumed different nu2. Correct at the shipped default (nu2 = 0.0) and
+    # wrong above it, which is why 301 tests passed: every case pinned
+    # nu2 = 0.0. The optimiser grid in config/qkd_params.yaml does search
+    # nu2 = 0.01, and /physics exposes nu2 as an editable field.
     denom = mu * nu1 - mu * nu2 - nu1 * nu1 + nu2 * nu2
-    if denom <= 0:      # unreachable given Eq. (13) above; kept as a divisor guard
-        return 0.0
+    if denom <= 0:      # unreachable given Eq. (15) above; kept as a divisor guard
+        return None
+    # Eq. (18). Y0 enters Eq. (21) with a net PLUS sign, through
+    # -(nu1^2 - nu2^2)/mu^2 * (Q_mu e^mu - Y0), so its LOWER bound is the
+    # sound substitution (the second inequality of Eq. (20)).
+    Y0_L = vacuum_yield_lower_bound(Q_nu1=Q_nu1, Q_nu2=Q_nu2, nu1=nu1, nu2=nu2)
     Y1_L = (mu / denom) * (
         Q_nu1 * math.exp(nu1) - Q_nu2 * math.exp(nu2)
-        - (nu1 * nu1 - nu2 * nu2) / (mu * mu) * (Q_mu * math.exp(mu) - Y0)
+        - (nu1 * nu1 - nu2 * nu2) / (mu * mu) * (Q_mu * math.exp(mu) - Y0_L)
     )
     Y1_L = max(Y1_L, 0.0)
     if Y1_L <= 0 or nu1 <= 0:
-        return 0.0
-    # Ma et al. Eq. (22), the GENERAL two-decoy bound:
+        return None
+    # Ma et al. Eq. (25), the GENERAL two-decoy bound:
     #
     #     e1 <= (E_nu1 Q_nu1 e^nu1 - E_nu2 Q_nu2 e^nu2) / ((nu1 - nu2) Y1^L)
     #
-    # This previously used the Vacuum+Weak form -- Eq. (33), which substitutes
+    # This previously used the Vacuum+Weak form -- Eq. (37), which substitutes
     # nu2 = 0 and e0 = 1/2 -- while Y1_L above had already been corrected to
     # the general nu2 form. So the two halves of the same rate assumed
     # different nu2, the mirror image of the defect fixed on the denominator.
-    # It errs OPTIMISTIC: at the optimiser's own grid point nu2 = 0.01 the rate
-    # came out +0.15 % high, and +0.70 % at nu2 = 0.05.
+    # It erred OPTIMISTIC: at the optimiser's own grid point nu2 = 0.01 the
+    # rate came out +0.15 % high, and +0.70 % at nu2 = 0.05.
     #
-    # At nu2 = 0 the two forms coincide exactly (E_nu2 Q_nu2 -> e0*Y0 = Y0/2),
-    # so the shipped default and the golden vector are unaffected.
+    # At nu2 = 0 the two forms coincide exactly: the vacuum decoy's error rate
+    # is e0 = 1/2 (Eq. (33)), so E_nu2 Q_nu2 = e0 Y0^L, and Eq. (37) is written
+    # that way. No Y0 appears in the general form at all.
     if nu2 > 0:
         E_nu2 = qber_Emu(Y0, eta_total, e_d, nu2)
         e1_num = E_nu1 * Q_nu1 * math.exp(nu1) - E_nu2 * Q_nu2 * math.exp(nu2)
         e1_U = e1_num / ((nu1 - nu2) * Y1_L)
     else:
-        e1_U = (E_nu1 * Q_nu1 * math.exp(nu1) - 0.5 * Y0) / (Y1_L * nu1)
-    e1_U = max(0.0, min(0.5, e1_U))
+        e1_U = (E_nu1 * Q_nu1 * math.exp(nu1) - 0.5 * Y0_L) / (Y1_L * nu1)
+    return Y0_L, Y1_L, max(0.0, min(0.5, e1_U))
+
+
+def asymptotic_skr_per_pulse(
+    *, Y0: float, eta_total: float, e_d: float, mu: float, nu1: float, nu2: float,
+    f_EC: float,
+) -> float:
+    """Two-decoy lower bound on the asymptotic SKR (per pulse).
+
+    The rate of Lo, Ma and Chen, PRL 94, 230504 (2005), arXiv:quant-ph/0411004,
+    Eq. (11), with q = 1/2 for BB84 -- Ma et al.'s Eq. (26) -- with Q1^L =
+    mu e^-mu Y1^L (Ma et al. Eq. (22)) and the bounds of `two_decoy_bounds`.
+    """
+    bounds = two_decoy_bounds(Y0=Y0, eta_total=eta_total, e_d=e_d, mu=mu, nu1=nu1, nu2=nu2)
+    if bounds is None:
+        return 0.0
+    _, Y1_L, e1_U = bounds
+    Q_mu = gain_Qmu(Y0, eta_total, mu)
+    E_mu = qber_Emu(Y0, eta_total, e_d, mu)
     Q1 = mu * math.exp(-mu) * Y1_L
     rate = 0.5 * (-Q_mu * f_EC * H2(E_mu) + Q1 * (1.0 - H2(e1_U)))
     return max(rate, 0.0)
@@ -373,7 +429,7 @@ def skr_finite(*, Y0, eta_total, e_d, mu, nu1, nu2, f_EC, N, eps,
         return 0.0
     mus, ps = (mu, nu1, nu2), (p_mu, p_nu1, p_nu2)
     if not (mu > nu1 + nu2 and nu1 > nu2 >= 0.0):
-        return 0.0            # Lim's ordering, the analogue of Ma Eq. (13)
+        return 0.0            # Lim's ordering, the analogue of Ma Eq. (15)
     counts = lim_counts_from_channel(N=N, qx=qx, mus=mus, ps=ps, Y0=Y0,
                                      eta_total=eta_total, e_d=e_d)
     res = lim_key_length(nX_k=counts["nX_k"], nZ_k=counts["nZ_k"],

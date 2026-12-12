@@ -84,16 +84,27 @@ def _reference_model(p: dict) -> dict[str, float]:
     q_n1, e_n1 = gain(nu1), qber(nu1)
     q_n2 = gain(nu2) if nu2 > 0 else y0
 
-    # Decoy bounds, Eqs. 34 and 37.
-    # General two-decoy denominator, Ma Eq. (18)/(34): mu*nu1 - mu*nu2 - nu1^2 + nu2^2.
+    # Decoy bounds, Eqs. 34 and 37 (arXiv:quant-ph/0503005v5 numbering).
+    # General two-decoy denominator, Ma Eq. (21)/(34): mu*nu1 - mu*nu2 - nu1^2 + nu2^2.
     # This file previously carried the nu2 = 0 special case, i.e. a transcription
     # of the implementation it is supposed to check independently -- which is
     # exactly the circularity its own docstring warns against.
+    #
+    # Y0 in Eq. (21) is the bound Eq. (18) gives from the decoys, not the
+    # configured yield, which only models the gains above; with the vacuum
+    # decoy the shipped config uses (nu2 = 0) it is the vacuum's gain, Y0
+    # itself (Eq. (33)).
+    if nu2 > 0:
+        y0_l = max((nu1 * q_n2 * math.exp(nu2) - nu2 * q_n1 * math.exp(nu1)) / (nu1 - nu2), 0.0)
+    else:
+        y0_l = q_n2
     y1_l = (mu / (mu * nu1 - mu * nu2 - nu1 * nu1 + nu2 * nu2)) * (
         q_n1 * math.exp(nu1) - q_n2 * math.exp(nu2)
-        - (nu1 * nu1 - nu2 * nu2) / (mu * mu) * (q_mu * math.exp(mu) - y0)
+        - (nu1 * nu1 - nu2 * nu2) / (mu * mu) * (q_mu * math.exp(mu) - y0_l)
     )
-    e1_u = (e_n1 * q_n1 * math.exp(nu1) - 0.5 * y0) / (y1_l * nu1)
+    # Eq. (37); the shipped nu2 = 0. Eq. (25) for nu2 > 0 is not rebuilt here.
+    assert nu2 == 0, "this reference rebuilds the Vacuum+Weak e1 only (Eq. (37))"
+    e1_u = (e_n1 * q_n1 * math.exp(nu1) - 0.5 * y0_l) / (y1_l * nu1)
     q1 = mu * math.exp(-mu) * y1_l
 
     rate = max(q * (-q_mu * f_ec * _h2(e_mu) + q1 * (1 - _h2(e1_u))), 0.0)
