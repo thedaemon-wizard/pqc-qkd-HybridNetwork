@@ -1530,6 +1530,19 @@ jobs:
           cat "$RUNNER_TEMP/go-jose.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-jose.txt" | grep -qE "Tests +20 passed"
 
+      # Tink for Go v2.9.0 (tink-crypto/tink-go, Apache-2.0), Google's library whose ML-DSA (FIPS 204) and SLH-DSA (FIPS
+      # 205) are its own pure-Go code and whose compositemldsa package makes thirteen of RFC 10073's eighteen composites,
+      # as tools/tink: this repository's own checker on Tink's public API, one JSON request on stdin and one answer on
+      # stdout, with Tink a Go module dependency pinned by its go.mod and go.sum (the module proxy's v2.9.0 is the tag's
+      # commit 991d2dc20e84ca1159209bab9212c960eb893a2f), built with the Go 1.27 set up for cfssl above and refused if built
+      # against a FIPS 140-3 module. It is run on Node 24 after panva/jose below (row 4.4f.28).
+      - name: Build the Tink checker
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd tools/tink && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/tink" .)
+          if go version -m "$RUNNER_TEMP/tink" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
+          go version -m "$RUNNER_TEMP/tink" | grep -E "github.com/tink-crypto/tink-go/v2[[:space:]]+v2\.9\.0[[:space:]]"
+
       # Kryoptic 1.5.5 (latchset/kryoptic, Apache-2.0), a PKCS#11 3.2 software token, from its own source at the v1.5.5
       # commit (submodules/kryoptic) with its post-quantum mechanisms (pqc), linked to the OpenSSL 4.1.1 built above
       # (ossl400), which has ML-DSA where the runner's own OpenSSL does not. Kryoptic commits no Cargo.lock, so its crates
@@ -2280,7 +2293,7 @@ jobs:
       # panva/jose 6.3.0 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
-      # in the job, so that no earlier step runs on Node 24.
+      # in the job but for the Tink step below, which reads JWTs with it too, so that no earlier step runs on Node 24.
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -2292,6 +2305,21 @@ jobs:
           NO_COLOR=1 PANVA_JOSE=1 npx vitest run src/lib/pki/joseFromPanva.test.ts > "$RUNNER_TEMP/jose.txt" 2>&1 || { cat "$RUNNER_TEMP/jose.txt"; exit 1; }
           cat "$RUNNER_TEMP/jose.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/jose.txt" | grep -qE "Tests +20 passed"
+
+      # Tink and /pki check each other's raw signatures, with RFC 10073 Appendix E's message and the empty context: for
+      # ML-DSA-44, -65 and -87, the twelve SLH-DSA sets and Tink's thirteen composites, Tink signs and the page verifies
+      # and the page signs and Tink verifies; both refuse a changed bit of the message, of the signature and of each half
+      # of a composite, and a composite signed under another composite's label; ML-DSA and SLH-DSA keys are the same from
+      # the same seeds; Tink verifies Appendix E's signatures and refuses its sWithContext, since Tink takes no context
+      # string (a known difference). Tink's JWT ML-DSA tokens verify in the page's JOSE, go-jose (built above) and
+      # panva/jose, and Tink verifies theirs (row 4.4f.28).
+      - name: /pki and Tink check each other's ML-DSA, SLH-DSA and composite signatures
+        working-directory: services/webui-frontend
+        run: |
+          node --version
+          NO_COLOR=1 TINK="$RUNNER_TEMP/tink" GO_JOSE="$RUNNER_TEMP/go-jose" PANVA_JOSE=1 npx vitest run src/lib/pki/tinkInterop.test.ts > "$RUNNER_TEMP/tink.txt" 2>&1 || { cat "$RUNNER_TEMP/tink.txt"; exit 1; }
+          cat "$RUNNER_TEMP/tink.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/tink.txt" | grep -qE "Tests +73 passed"
 
       - name: What each server here did with a reused x25519 share and with x25519 offered twice (row 4.4g.24)
         if: ${{ !cancelled() }}
