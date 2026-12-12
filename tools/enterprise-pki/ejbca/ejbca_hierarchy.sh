@@ -73,8 +73,10 @@ for spec in "$@"; do
   make_ca "$issuing" "CN=EJBCA $name issuing,O=PQC-QKD Hybrid lab" "$3" SUBCA "$inter"
 
   # The end entity: an ML-DSA-44 key and request made here, signed by the issuing CA under ENDUSER.
-  "$OPENSSL" genpkey -algorithm ML-DSA-44 -out "$work/$ee.key" 2> /dev/null
-  "$OPENSSL" req -new -key "$work/$ee.key" -subj "/CN=EJBCA $name end entity/O=PQC-QKD Hybrid lab" -out "$work/$ee.csr"
+  # The OpenSSL built in CI has no openssl.cnf of its own, so req is given a minimal one, as other steps do.
+  printf '[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = EJBCA %s end entity\nO = PQC-QKD Hybrid lab\n' "$name" > "$work/req.cnf"
+  "$OPENSSL" genpkey -algorithm ML-DSA-44 -out "$work/$ee.key"
+  "$OPENSSL" req -config "$work/req.cnf" -new -key "$work/$ee.key" -out "$work/$ee.csr"
   docker cp "$work/$ee.csr" "$NAME:/tmp/$ee.csr" > /dev/null
   E ra addendentity --username "$ee" --dn "CN=EJBCA $name end entity,O=PQC-QKD Hybrid lab" --caname "$issuing" --type 1 \
     --token USERGENERATED --certprofile ENDUSER --eeprofile EMPTY --password ee-pass > /dev/null
