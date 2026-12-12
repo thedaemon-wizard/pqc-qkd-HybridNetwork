@@ -147,6 +147,20 @@ function problems(bom: Cbom): string[] {
     for (const name of DEPRECATED_IN("definitions/component")) if (name in c) bad.push(`${c.name} uses ${name}, which 1.7 deprecates`);
   }
   for (const name of DEPRECATED_IN("definitions/metadata")) if (name in bom.metadata) bad.push(`metadata uses ${name}`);
+  // Identity evidence (CycloneDX 1.7 evidence.identity): an algorithm the lab performed in this tab, and only it, says
+  // it was found by instrumentation, the writer named in metadata.tools being the tool; everything else has none.
+  const tools = new Set(bom.metadata.tools.components.map((t) => t["bom-ref"]));
+  for (const c of bom.components) {
+    const performed = c.cryptoProperties?.algorithmProperties?.executionEnvironment !== undefined;
+    const ids = c.evidence?.identity ?? [];
+    if (!performed && c.evidence) bad.push(`${c.name} has evidence, but the lab did not perform it here`);
+    if (performed && ids.length !== 1) bad.push(`${c.name} was performed here, with ${ids.length} identity evidence entries`);
+    for (const id of ids) {
+      if (id.field !== "name" || id.concludedValue !== c.name) bad.push(`${c.name}'s identity evidence concludes ${id.field}=${id.concludedValue}`);
+      if (id.methods.length !== 1 || id.methods[0].technique !== "instrumentation") bad.push(`${c.name}'s identity evidence is not by instrumentation`);
+      for (const t of id.tools) if (!tools.has(t)) bad.push(`${c.name}'s identity evidence names the tool ${t}, which metadata.tools does not list`);
+    }
+  }
   // No secret, and no value of any material.
   for (const c of bom.components) {
     const m = c.cryptoProperties?.relatedCryptoMaterialProperties;
@@ -294,6 +308,28 @@ describe("the CBOM of a chain /pki made", () => {
 
   it("names each algorithm by its registry family's pattern, and only the combiners have none", () => {
     for (const c of chains) expect(namingProblems(pkiCbom(c.chain, AT, seeded("serial"))), c.label).toEqual([]);
+  });
+
+  it("gives identity evidence, by instrumentation, to each algorithm performed here and to nothing else, and problems() sees a wrong one", () => {
+    for (const c of chains) {
+      const bom = pkiCbom(c.chain, AT, seeded("serial"));
+      const performed = bom.components.filter((x) => x.cryptoProperties?.algorithmProperties?.executionEnvironment);
+      expect(performed.length, c.label).toBeGreaterThan(0);
+      expect(performed.every((x) => x.evidence?.identity[0].methods[0].technique === "instrumentation"), c.label).toBe(true);
+      expect(bom.components.filter((x) => x.evidence).length, c.label).toBe(performed.length);
+    }
+    // A named, unperformed algorithm given evidence, and a tool not in metadata.tools, are each refused.
+    const bom = pkiCbom(chains[0].chain, AT, seeded("serial"));
+    const named = bom.components.find((x) => x.cryptoProperties?.assetType === "algorithm" && !x.cryptoProperties.algorithmProperties?.executionEnvironment);
+    const done = bom.components.find((x) => x.evidence)!;
+    const wrongTool = structuredClone(bom);
+    wrongTool.components.find((x) => x["bom-ref"] === done["bom-ref"])!.evidence!.identity[0].tools = ["tool/other"];
+    expect(problems(wrongTool).some((p) => p.includes("which metadata.tools does not list"))).toBe(true);
+    if (named) {
+      const extra = structuredClone(bom);
+      extra.components.find((x) => x["bom-ref"] === named["bom-ref"])!.evidence = structuredClone(done.evidence);
+      expect(problems(extra).some((p) => p.includes("the lab did not perform it here"))).toBe(true);
+    }
   });
 
   it("gives the NIST categories of FIPS 204 to ML-DSA, 0 to the traditional signatures, and none to the rest", () => {
