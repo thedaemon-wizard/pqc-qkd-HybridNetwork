@@ -358,7 +358,8 @@ jobs:
   tls-demo:
     name: TLS demo — X25519MLKEM768 with an ML-DSA chain, checked both ways with /pki
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 20 until 2026-12-12, when the oqs-provider lane's build (liboqs from source) joined the job.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -746,6 +747,29 @@ jobs:
       # neither and uses X25519 (VERIFICATION_CHECKLIST row 1.30). The counting rules are tests/test_pq_client_census.py.
       - name: The client census counts each client's post-quantum offers from nginx's log
         run: sh tools/pq-client-census/ci.sh "nginx:1.31.10@sha256:a786635fd3c7b9a57ea089ab1c0713e510f3b548b65fe699ce3d59e4a926b37e" "$RUNNER_TEMP/pq-client-census"
+
+      # PQC_PROVIDER picks which of the two TLS lanes compose runs at pqc-tls:4433 (docker-compose.tls.yml, row 4.4g.33).
+      # This is the one job that builds the oqs-provider lane, so its submodules are checked out here, shallowly; its
+      # build compiles liboqs and negotiates each of its groups before the image is accepted. Both lanes are built through
+      # the compose file's own definitions (services/pqc-tls-demo/pqc-providers.yml), not with docker build.
+      - name: liboqs and oqs-provider for the oqs-provider TLS lane
+        run: git submodule update --init --depth 1 submodules/liboqs submodules/oqs-provider
+
+      - name: Build both TLS lanes through docker-compose.tls.yml
+        run: |
+          for lane in oqs native; do
+            PQC_PROVIDER="$lane" docker compose --env-file /dev/null -f docker-compose.tls.yml --profile tls build
+          done
+
+      # Five values that are not lanes must stop compose before it creates anything; then oqs and native, switched in
+      # place, each serve pqc-tls:4433 to the native image's s_client over X25519MLKEM768, and each must show what tells
+      # it from the other (certificate, the server command line s_server's -www page echoes, which provider its OpenSSL
+      # lists X25519MLKEM768 and p384_mlkem768 under) and fail the other's expectations (scripts/check_pqc_provider_switch.sh).
+      - name: PQC_PROVIDER selects the TLS lane at pqc-tls:4433, and any other value is refused
+        run: |
+          sh scripts/check_pqc_provider_switch.sh pqcqkd/pqc-tls-demo-native:ci > "$RUNNER_TEMP/provider-switch.txt" 2>&1 || { cat "$RUNNER_TEMP/provider-switch.txt"; exit 1; }
+          cat "$RUNNER_TEMP/provider-switch.txt"
+          grep -qx "PQC_PROVIDER: oqs and native each served pqc-tls:4433 over X25519MLKEM768, told apart by certificate, banner and provider; 5 values that are not lanes were refused before compose created anything" "$RUNNER_TEMP/provider-switch.txt"
 
   # Bouncy Castle 1.87, the one tool with all eighteen composites of RFC 10073 for certificates
   # and requests, checks what /ca makes (VERIFICATION_CHECKLIST row 4.4h.6). It is built from
