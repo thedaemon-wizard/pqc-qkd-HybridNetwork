@@ -29,6 +29,10 @@
  *   - ML-DSA alone, ML-KEM-768, broken in each of the seven ways /ca breaks the exchange.
  * - rfc9936/: RFC 9936 Appendix C's AuthEnvelopedData (cms.der), Bob's private key (bob-key.der) and what he reads
  *   (plaintext.txt), for OpenSSL 4.1.1's cms.
+ * - rfc9881/: RFC 9881 Appendix C's ML-DSA examples, for rcgen and rustls-webpki (tools/webpki-rcgen): each set's
+ *   private key in the seed, expanded and both forms (<set>-<form>.der, C.1), its public key (<set>-public.der, C.2)
+ *   and its self-signed certificate (<set>-certificate.der, C.3), and the three keys of C.4 that are wrong on purpose
+ *   (inconsistent-1.der to -3.der).
  * - may/: three EnvelopedData /ca makes with the KDFs and key wraps RFC 9936 section 2.1 lets an implementation support
  *   beside the mandatory ones -- ML-KEM-1024 with HKDF-SHA384 and AES-256 key wrap with padding (the CNSA 2.0 S/MIME
  *   profile's choice), ML-KEM-768 with HKDF-SHA512 and AES-256 key wrap, ML-KEM-512 with HKDF-SHA384 and AES-128 key
@@ -54,6 +58,8 @@ import { envelopedData, kemRecipientInfo, type KdfHash } from "./cms";
 import { sha1 } from "@noble/hashes/legacy.js";
 import { APPENDIX_E } from "./vectors/rfc10073Appendices";
 import { EXAMPLE as RFC9936_EXAMPLE } from "./vectors/rfc9936AppendixC";
+import { CERTIFICATES as RFC9881_CERTIFICATES, INCONSISTENT as RFC9881_INCONSISTENT, PRIVATE_KEYS as RFC9881_KEYS,
+  PUBLIC_KEYS as RFC9881_PUBLIC_KEYS, type MlDsaSetName } from "./vectors/rfc9881AppendixC";
 
 const OUT = process.env.PKI_EXPORT_DIR;
 const DIR = OUT ? join(OUT, "enterprise-pki") : "";
@@ -187,6 +193,17 @@ describe.skipIf(!OUT)("what /ca makes, and RFC 10073's samples, written out for 
       writeFileSync(join(m, `${name}.txt`), content);
       appendFileSync(join(m, "cases.tsv"), [name, kdf, wrapOid].join("\t") + "\n");
     }
+  });
+
+  it("RFC 9881 Appendix C's ML-DSA keys in their three forms, public keys and certificates, and C.4's three wrong keys", () => {
+    const r = join(DIR, "rfc9881");
+    mkdirSync(r, { recursive: true });
+    for (const set of Object.keys(RFC9881_KEYS) as MlDsaSetName[]) {
+      for (const form of ["seed", "expanded", "both"] as const) writeFileSync(join(r, `${set}-${form}.der`), fromBase64(RFC9881_KEYS[set][form]));
+      writeFileSync(join(r, `${set}-public.der`), fromBase64(RFC9881_PUBLIC_KEYS[set]));
+      writeFileSync(join(r, `${set}-certificate.der`), fromBase64(RFC9881_CERTIFICATES[set]));
+    }
+    RFC9881_INCONSISTENT.forEach((k, i) => writeFileSync(join(r, `inconsistent-${i + 1}.der`), fromBase64(k)));
   });
 
   it("RFC 9936 Appendix C's example, Bob's key and what he reads", () => {

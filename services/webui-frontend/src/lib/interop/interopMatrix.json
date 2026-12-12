@@ -1863,6 +1863,105 @@
   ]
  },
  {
+  "id": "ca-rustls-webpki",
+  "implementation": "rustls-webpki",
+  "version": "0.103.17 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0), pinned by tools/webpki-rcgen/Cargo.lock",
+  "version_source": "tools/webpki-rcgen/Cargo.lock; ci.yml job tls-demo checks the lock names rustls-webpki 0.103.17 and rcgen 0.14.12 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "licence": "ISC (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate paths and CRLs (RFC 9881)",
+  "direction": "they read ours",
+  "what_is_checked": "webpki's path validation, with the issuing CA's CRL, reaches /ca's verdict on its eleven ML-DSA hierarchies but one (3 valid, 6 breakages refused for the reason /ca names, 1 without an end entity), refuses a composite hierarchy and four more breakages of the good one (expired, not yet valid, under other CAs with the same names, a changed signature byte), which /ca's checks refuse for the same reason, and refuses the good one without ML-DSA among its algorithms; it validates what rcgen makes and verifies RFC 9881 Appendix C's three certificate signatures; a changed signature byte and a mislabelled CRL give exactly those two disagreements.",
+  "checklist_rows": [
+   "4.4h.96"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "The hierarchies /ca makes and RFC 9881's examples, written out for rustls-webpki and rcgen"
+   },
+   {
+    "job": "tls-demo",
+    "step": "rustls-webpki 0.103.17 reaches /ca's verdicts on its ML-DSA hierarchies"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The webpki checker refuses a changed signature byte and a mislabelled CRL"
+   },
+   {
+    "job": "tls-demo",
+    "step": "/ca's checks read what rcgen 0.14.12 makes, and refuse what rustls-webpki refused"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the issuing CA without keyCertSign: webpki ignores keyUsage in a path (\"BasicConstraints.cA makes KeyUsage redundant\", its check_issuer_independent_properties), where RFC 5280 section 6.1.4 (n) has a CA's keyUsage, if present, assert keyCertSign; it does check cRLSign before it reads a CRL.",
+    "upstream": null
+   },
+   {
+    "summary": "It has no composite ML-DSA (RFC 10073): a hierarchy with a composite is refused with UnsupportedSignatureAlgorithmContext.",
+    "upstream": null
+   },
+   {
+    "summary": "It passes the end entity that outlives its issuer and the CRL whose number does not increase, as Bouncy Castle, pyca and NSS do.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "webpki ignores a CRL's nextUpdate by default; the checker enforces it (ExpirationPolicy::Enforce), refuses an unknown status and checks the end entity's revocation only.",
+   "tools/webpki-rcgen is this repository's own code; nothing of webpki or rcgen is shipped. It shares the target directory, and so the AWS-LC build, of tools/rustls-hello."
+  ]
+ },
+ {
+  "id": "ca-rcgen",
+  "implementation": "rcgen",
+  "version": "0.14.12 (crates.io), with its aws_lc_rs, pem and x509-parser features (x509-parser 0.18.1), pinned by tools/webpki-rcgen/Cargo.lock",
+  "version_source": "tools/webpki-rcgen/Cargo.lock; ci.yml job tls-demo checks the lock names rustls-webpki 0.103.17 and rcgen 0.14.12 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"; fixtures src/lib/pki/fixtures/rcgen-0.14.12/ (made 2026-12-12)",
+  "licence": "MIT OR Apache-2.0 (x509-parser: MIT OR Apache-2.0)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "lab": "/ca",
+  "topic": "ML-DSA certificates, requests, CRLs and PKCS#8 keys (RFC 9881)",
+  "direction": "both",
+  "what_is_checked": "/ca's checks pass the ML-DSA hierarchy of /ca's shape, the three requests and the two CRLs rcgen makes, and its keys, which are RFC 9881's seed form; rcgen takes RFC 9881 Appendix C's nine keys in the seed, expanded and both forms with their public keys and issues an end entity under each set's C.3 certificate that /ca reads, and refuses C.4's three wrong keys, as /ca does.",
+  "checklist_rows": [
+   "4.4h.96"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "The hierarchies /ca makes and RFC 9881's examples, written out for rustls-webpki and rcgen"
+   },
+   {
+    "job": "tls-demo",
+    "step": "rustls-webpki 0.103.17 reaches /ca's verdicts on its ML-DSA hierarchies"
+   },
+   {
+    "job": "tls-demo",
+    "step": "/ca's checks read what rcgen 0.14.12 makes, and refuse what rustls-webpki refused"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It reads none of /ca's ML-DSA requests: CertificateSigningRequestParams::from_der has x509-parser 0.18.1 verify the signature, and it knows RSA, ECDSA and Ed25519 only (InvalidCertificationRequestSignature); rcgen 0.14.12's SignatureAlgorithm::from_oid lists no ML-DSA either, which its main branch does since rustls/rcgen#459. webpki's ML-DSA algorithms verify the same requests, so rcgen's certificates are made from its own key pairs.",
+    "upstream": null
+   },
+   {
+    "summary": "It has no composite ML-DSA (RFC 10073), so it makes none.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "rcgen's end entity carries basicConstraints with cA FALSE, where /ca's own carries an empty basicConstraints; /ca's checks pass both."
+  ]
+ },
+ {
   "id": "ca-softhsmv2",
   "implementation": "SoftHSMv2",
   "version": "main at 8791ac1c497eb7e106b6a07a96954aca1184b137 (2026-11-25; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
