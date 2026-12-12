@@ -269,6 +269,132 @@
   ]
  },
  {
+  "id": "pki-openssh-ssh-host-keys",
+  "implementation": "OpenSSH",
+  "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",
+  "version_source": "ci.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "lab": "/pki",
+  "topic": "SSH host keys with ML-DSA: the composite ssh-mldsa44-ed25519 (draft-ietf-sshm-composite-sigs-01, RFC 10073's id-MLDSA44-Ed25519-SHA512)",
+  "direction": "we read theirs",
+  "what_is_checked": "The page's verifyComposite verifies the ssh-mldsa44-ed25519 host key signature OpenSSH's sshd makes over the exchange hash in a handshake with x/crypto's client, which reads it off the wire, and refuses it with a bit of the signature or of the hash changed, each half of the composite failing alone. Around it, OpenSSH's ssh and sshd complete the handshake with x/crypto's server and client with that composite, mlkem768x25519-sha256 the key exchange and the host key pinned, and ssh-keygen and x/crypto read each other's private key files.",
+  "checklist_rows": [
+   "4.4m.1"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The matrix's comparison refuses two mislabelled cells"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSH 10.6 has the composite alone, no pure ML-DSA host key algorithm, and dropped 10.4's experimental name ssh-mldsa44-ed25519@openssh.com for the IANA name, so it shares no ML-DSA host key algorithm with wolfSSH 1.6.0 (row 4.4m.1).",
+   "Its ML-DSA and ML-KEM are Cryspen's libcrux (MIT), built in (libcrux_internal.h); its composite signature is RFC 10073's, ML-DSA-44 over M' with the label as the context and Ed25519 over M', with the empty context (ssh-mldsa-eddsa.c)."
+  ]
+ },
+ {
+  "id": "pki-go-x-crypto-ssh",
+  "implementation": "Go x/crypto/ssh",
+  "version": "v0.61.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
+  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.61.0) and tools/ssh-mldsa/xcrypto/go.sum; ci.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
+  "licence": "BSD-3-Clause",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
+  "lab": "/pki",
+  "topic": "SSH host keys with ML-DSA: ssh-mldsa-44, -65 and -87 (draft-sfluhrer-ssh-mldsa-08) and the composite ssh-mldsa44-ed25519",
+  "direction": "both",
+  "what_is_checked": "The page's verifyMlDsa and verifyComposite verify the host key signatures x/crypto's server makes over the exchange hash with each of the four algorithms, and refuse each with a bit changed; x/crypto (ssh.ParsePublicKey, PublicKey.Verify) verifies what the page signs with keys it makes, each algorithm's, and refuses each with a bit changed. Around it, x/crypto completes the handshake with OpenSSH on the composite and with wolfSSH on the three pure sets, both ways, and with itself on all four.",
+  "checklist_rows": [
+   "4.4m.1"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build the x/crypto peer and the two wolfSSH peers"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The matrix's comparison refuses two mislabelled cells"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Its ML-DSA is Go 1.27's crypto/mldsa (ssh/mldsa.go is built only for go1.27 and not for the FIPS 140-3 module v1.0.0), not the page's @noble/post-quantum.",
+   "v0.61.0's ssh package is that of v0.60.0, the release with the ML-DSA host keys; only go.mod's dependency versions differ. The peer's client also reads every server's KEX reply off the wire before NEWKEYS, which is how OpenSSH's and wolfSSH's host key signatures reach the page."
+  ]
+ },
+ {
+  "id": "pki-wolfssh-ssh-host-keys",
+  "implementation": "wolfSSH",
+  "version": "1.6.0 (the archive of the release tag v1.6.0-stable, SHA-256 e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56, which the release's .asc signs), built from source on a wolfSSL 5.9.4 of its own",
+  "version_source": "ci.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
+  "licence": "GPL-3.0 (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
+  "lab": "/pki",
+  "topic": "SSH host keys with ML-DSA: ssh-mldsa-44, -65 and -87, and its composites",
+  "direction": "we read theirs",
+  "what_is_checked": "The page's verifyMlDsa verifies the ssh-mldsa-44, -65 and -87 host key signatures wolfSSH's server makes over the exchange hash in handshakes with x/crypto's client, and the page's verifyComposite the ssh-mldsa44-ed25519 signature of the wolfSSH built with that composite's name changed; none verifies with a bit changed. Around it, wolfSSH completes the handshake with x/crypto on the three pure sets both ways, and refuses OpenSSH and x/crypto on any composite on no common host key algorithm.",
+  "checklist_rows": [
+   "4.4m.1"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "Build the x/crypto peer and the two wolfSSH peers"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The matrix's comparison refuses two mislabelled cells"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6 and x/crypto use, so wolfSSH shares no composite with either. Built with that one name changed in its src/internal.c, it completes the composite handshake with both, both ways, serving the key ssh-keygen made.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its other five composites (ssh-mldsa44-es256, -65-es256, -65-ed25519, -87-es384 and -87-ed448, each @wolfssl.com) are wolfSSH's own names; each completes the handshake only with wolfSSH.",
+   "wolfSSH and its wolfSSL are GPL-3.0 and run only in the CI job, linked to tools/ssh-mldsa/wolfssh_peer.c, this repository's own peer."
+  ]
+ },
+ {
   "id": "pki-tink-go",
   "implementation": "Tink for Go",
   "version": "v2.9.0 (Go module, pinned by tools/tink's go.mod and go.sum; the module proxy's v2.9.0 is the tag's commit 991d2dc20e84ca1159209bab9212c960eb893a2f), built with Go 1.27",

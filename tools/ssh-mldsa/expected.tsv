@@ -1,0 +1,111 @@
+# The expected outcome of each cell of tools/ssh-mldsa/matrix.py (checklist row 4.4m.1): client, server, host key
+# algorithm, outcome. A cell is ok when both sides have the algorithm, fails on no common host key algorithm when one
+# side has it (that side offers it alone, the other every ML-DSA host key algorithm it has), and is not run when
+# neither has it. Who has what, at the pinned versions:
+#   OpenSSH 10.6p2: ssh-mldsa44-ed25519 (draft-ietf-sshm-composite-sigs-01, the IANA name since 2026-09-08), no pure
+#     ML-DSA; it dropped the vendor name ssh-mldsa44-ed25519@openssh.com in 10.6.
+#   Go x/crypto/ssh v0.61.0: ssh-mldsa-44, -65 and -87 (draft-sfluhrer-ssh-mldsa-08, IANA 2026-08-31) and
+#     ssh-mldsa44-ed25519.
+#   wolfSSH 1.6.0: ssh-mldsa-44, -65 and -87, and six composites under vendor names, among them
+#     ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00, which the
+#     working group's draft and IANA replaced with ssh-mldsa44-ed25519; so it shares no composite with the other two.
+# Last, each client pinned to another key of the algorithm must refuse the server's at the host key.
+openssh	openssh	ssh-mldsa-44	not-run
+xcrypto	openssh	ssh-mldsa-44	no-common-host-key-algorithm
+wolfssh	openssh	ssh-mldsa-44	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa-65	not-run
+xcrypto	openssh	ssh-mldsa-65	no-common-host-key-algorithm
+wolfssh	openssh	ssh-mldsa-65	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa-87	not-run
+xcrypto	openssh	ssh-mldsa-87	no-common-host-key-algorithm
+wolfssh	openssh	ssh-mldsa-87	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa44-ed25519	ok
+xcrypto	openssh	ssh-mldsa44-ed25519	ok
+wolfssh	openssh	ssh-mldsa44-ed25519	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa44-ed25519@openssh.com	not-run
+xcrypto	openssh	ssh-mldsa44-ed25519@openssh.com	not-run
+wolfssh	openssh	ssh-mldsa44-ed25519@openssh.com	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa44-es256@wolfssl.com	not-run
+xcrypto	openssh	ssh-mldsa44-es256@wolfssl.com	not-run
+wolfssh	openssh	ssh-mldsa44-es256@wolfssl.com	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa65-es256@wolfssl.com	not-run
+xcrypto	openssh	ssh-mldsa65-es256@wolfssl.com	not-run
+wolfssh	openssh	ssh-mldsa65-es256@wolfssl.com	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa65-ed25519@wolfssl.com	not-run
+xcrypto	openssh	ssh-mldsa65-ed25519@wolfssl.com	not-run
+wolfssh	openssh	ssh-mldsa65-ed25519@wolfssl.com	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa87-es384@wolfssl.com	not-run
+xcrypto	openssh	ssh-mldsa87-es384@wolfssl.com	not-run
+wolfssh	openssh	ssh-mldsa87-es384@wolfssl.com	no-common-host-key-algorithm
+openssh	openssh	ssh-mldsa87-ed448@wolfssl.com	not-run
+xcrypto	openssh	ssh-mldsa87-ed448@wolfssl.com	not-run
+wolfssh	openssh	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa-44	no-common-host-key-algorithm
+xcrypto	xcrypto	ssh-mldsa-44	ok
+wolfssh	xcrypto	ssh-mldsa-44	ok
+openssh	xcrypto	ssh-mldsa-65	no-common-host-key-algorithm
+xcrypto	xcrypto	ssh-mldsa-65	ok
+wolfssh	xcrypto	ssh-mldsa-65	ok
+openssh	xcrypto	ssh-mldsa-87	no-common-host-key-algorithm
+xcrypto	xcrypto	ssh-mldsa-87	ok
+wolfssh	xcrypto	ssh-mldsa-87	ok
+openssh	xcrypto	ssh-mldsa44-ed25519	ok
+xcrypto	xcrypto	ssh-mldsa44-ed25519	ok
+wolfssh	xcrypto	ssh-mldsa44-ed25519	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa44-ed25519@openssh.com	not-run
+xcrypto	xcrypto	ssh-mldsa44-ed25519@openssh.com	not-run
+wolfssh	xcrypto	ssh-mldsa44-ed25519@openssh.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa44-es256@wolfssl.com	not-run
+xcrypto	xcrypto	ssh-mldsa44-es256@wolfssl.com	not-run
+wolfssh	xcrypto	ssh-mldsa44-es256@wolfssl.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa65-es256@wolfssl.com	not-run
+xcrypto	xcrypto	ssh-mldsa65-es256@wolfssl.com	not-run
+wolfssh	xcrypto	ssh-mldsa65-es256@wolfssl.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa65-ed25519@wolfssl.com	not-run
+xcrypto	xcrypto	ssh-mldsa65-ed25519@wolfssl.com	not-run
+wolfssh	xcrypto	ssh-mldsa65-ed25519@wolfssl.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa87-es384@wolfssl.com	not-run
+xcrypto	xcrypto	ssh-mldsa87-es384@wolfssl.com	not-run
+wolfssh	xcrypto	ssh-mldsa87-es384@wolfssl.com	no-common-host-key-algorithm
+openssh	xcrypto	ssh-mldsa87-ed448@wolfssl.com	not-run
+xcrypto	xcrypto	ssh-mldsa87-ed448@wolfssl.com	not-run
+wolfssh	xcrypto	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
+openssh	wolfssh	ssh-mldsa-44	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa-44	ok
+wolfssh	wolfssh	ssh-mldsa-44	ok
+openssh	wolfssh	ssh-mldsa-65	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa-65	ok
+wolfssh	wolfssh	ssh-mldsa-65	ok
+openssh	wolfssh	ssh-mldsa-87	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa-87	ok
+wolfssh	wolfssh	ssh-mldsa-87	ok
+openssh	wolfssh	ssh-mldsa44-ed25519	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa44-ed25519	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa44-ed25519	not-run
+openssh	wolfssh	ssh-mldsa44-ed25519@openssh.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa44-ed25519@openssh.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa44-ed25519@openssh.com	ok
+openssh	wolfssh	ssh-mldsa44-es256@wolfssl.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa44-es256@wolfssl.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa44-es256@wolfssl.com	ok
+openssh	wolfssh	ssh-mldsa65-es256@wolfssl.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa65-es256@wolfssl.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa65-es256@wolfssl.com	ok
+openssh	wolfssh	ssh-mldsa65-ed25519@wolfssl.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa65-ed25519@wolfssl.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa65-ed25519@wolfssl.com	ok
+openssh	wolfssh	ssh-mldsa87-es384@wolfssl.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa87-es384@wolfssl.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa87-es384@wolfssl.com	ok
+openssh	wolfssh	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
+xcrypto	wolfssh	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
+wolfssh	wolfssh	ssh-mldsa87-ed448@wolfssl.com	ok
+openssh	xcrypto	ssh-mldsa44-ed25519, pinned to OpenSSH 10.6p2's key	host-key-not-pinned
+xcrypto	wolfssh	ssh-mldsa-65, pinned to Go x/crypto/ssh v0.61.0's key	host-key-not-pinned
+wolfssh	xcrypto	ssh-mldsa-87, pinned to wolfSSH 1.6.0's key	host-key-not-pinned
+# wolfSSH 1.6.0 built with its composite's one name changed to ssh-mldsa44-ed25519 (build.sh), its server holding the
+# key ssh-keygen made, meets OpenSSH and x/crypto with that composite both ways, and they agree.
+openssh	wolfssh-renamed	ssh-mldsa44-ed25519	ok
+xcrypto	wolfssh-renamed	ssh-mldsa44-ed25519	ok
+wolfssh-renamed	openssh	ssh-mldsa44-ed25519	ok
+wolfssh-renamed	xcrypto	ssh-mldsa44-ed25519	ok
