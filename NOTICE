@@ -247,8 +247,10 @@ listed below.
 
 Permissive:
   * arnika           — Apache-2.0        © 2024-2025 CANCOM Converged Services GmbH;
-                                         © 2025-present individual contributors
-                                           (see upstream git history)
+                                         © 2025-2026 XBC-Digital GmbH, The Arnika
+                                           Project contributors (see upstream git
+                                           history). Its NOTICE file is reproduced
+                                           below, as Apache-2.0 section 4(d) asks.
   * bc-java          — MIT               © The Legion of the Bouncy Castle Inc.
       Built only by the CI job enterprise-pki (its provider, utility, PKIX and
       OpenPGP jars), whose checkers verify with it what /ca and /pgp make and the
@@ -324,6 +326,25 @@ Third-party code compiled into the images but not vendored as a submodule
   * ns-3             — GPL-2.0-only      © ns-3 project (nsnam)
       Cloned at build time by services/qkdnetsim-kme/Dockerfile and compiled
       with qkdnetsim.
+
+NOTICE file of arnika (submodules/arnika/NOTICE, at the pinned v2.0.0)
+-----------------------------------------------------------------------
+
+    Arnika
+    Copyright 2024-2025 CANCOM Converged Services GmbH
+    Copyright 2025-2026 XBC-Digital GmbH, The Arnika Project contributors (see git history)
+
+    Arnika is part of the Arnika Project (https://github.com/arnika-project).
+
+    Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+    The XBC name and logo and the XBC corporate design of the PDF manuals are
+    Copyright 2026 XBC-Digital GmbH, all rights reserved. They are not part of
+    this repository and are not licensed under the Apache License 2.0.
+
+The strongSwan node image and the node-alice image, which carry the arnika
+binary, also carry this NOTICE and arnika's LICENSE under
+/usr/share/licenses/arnika/.
 
 docs/THIRD_PARTY_NOTICES.md lists these with their versions, together with the
 Go modules linked into the arnika binaries and the PyPI and npm packages.

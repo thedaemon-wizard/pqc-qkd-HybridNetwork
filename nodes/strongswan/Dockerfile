@@ -132,6 +132,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=strongswan-builder /usr/local /usr/local
 COPY --from=strongswan-builder /etc/strongswan.conf /etc/strongswan.conf
 COPY --from=arnika-build /out/arnika /usr/local/bin/arnika
+# Apache-2.0 sections 4(a) and 4(d): the image carries arnika's licence and NOTICE
+# next to the binary built from it (NOTICE, "NOTICE file of arnika").
+COPY submodules/arnika/LICENSE submodules/arnika/NOTICE /usr/share/licenses/arnika/
 
 ENV LD_LIBRARY_PATH=/usr/local/lib
 

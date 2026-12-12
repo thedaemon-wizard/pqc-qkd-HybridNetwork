@@ -76,6 +76,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- NOTICE reproduces arnika's NOTICE file, which arnika added on 2026-12-05 and v2.0.0 (the pin since 2026-12-11) carries, and names its 2025-2026 copyright; the strongSwan node and node-alice images copy arnika's LICENSE and NOTICE to `/usr/share/licenses/arnika/` next to the binary (Apache-2.0 sections 4(a) and 4(d)). `tests/test_arnikas_notice_travels_with_it.py` fails if the pinned NOTICE changes without NOTICE here, or if an image stops copying the two files; the pytest job now checks out `submodules/arnika` shallowly for it.
 - Checklist row 4.4f.21 counted 31 tests in `src/lib/pki/cmsSigned.test.ts`, where there have been 32 since the one for a SignedData with no SignerInfo was added.
 - The labs' certificate check now processes extKeyUsage, so a certificate that marks it critical, as RFC 3161 section 2.3 requires of a time-stamping authority and RFC 5280 section 4.2.1 (extended key usage) allows any issuer, is no longer refused as carrying a critical extension the lab cannot process; `/ca`'s OCSP check takes a delegated responder whose id-kp-OCSPSigning is in a critical extKeyUsage (a new test; without the change it fails).
 - `/pki`'s check of a certificate file gives an ECDSA issuer's curve to the signature check, as the path check does, so a plain ECDSA P-384 root no longer fails with a message that its key is not ECDSA.
