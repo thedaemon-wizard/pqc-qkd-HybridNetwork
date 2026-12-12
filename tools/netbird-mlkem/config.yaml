@@ -1,0 +1,21 @@
+# The combined NetBird server (management, signal, relay and STUN in one process) of the CI job netbird-mlkem
+# (VERIFICATION_CHECKLIST row 3.7). Plain HTTP on the job's own Docker network, which is created --internal, so
+# neither the server nor the peers can reach any other host. The relay secret comes from NB_AUTH_SECRET, made fresh
+# for each run. The embedded identity provider is never used for a login: the job takes an owner token from
+# /api/setup (NB_SETUP_PAT_ENABLED) and enrols the peers with a setup key.
+server:
+  listenAddress: ":80"
+  exposedAddress: "http://netbird-server:80"
+  stunPorts:
+    - 3478
+  healthcheckAddress: ":9000"
+  metricsPort: 9090
+  logLevel: "info"
+  logFile: "console"
+  dataDir: "/var/lib/netbird"
+  disableAnonymousMetrics: true
+  disableGeoliteUpdate: true
+  auth:
+    issuer: "http://netbird-server:80/oauth2"
+  store:
+    engine: "sqlite"
