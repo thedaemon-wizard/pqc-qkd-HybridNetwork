@@ -27,9 +27,9 @@ with one field changed and signed again; no step describes a new attack.
 - **x509-limbo (row 4.4h.30).** The lab's path checks decide 81 of its 9,807
   testcases. 77 agree, and the 4 that differ are each named with the reason.
   The first run found 13 more differences, all fixed in the lab.
-- **OpenPGP (rows 4.4i.6, 4.4i.9 and 4.4i.10).** Bouncy Castle 1.87,
-  rPGP 0.22.0 and go-crypto 1.5.2 read what the lab makes and refuse what it
-  breaks: 71, 51 and 52 checks, none failed.
+- **OpenPGP (rows 4.4i.6, 4.4i.9, 4.4i.10 and 4.4i.11).** Bouncy Castle 1.87,
+  rPGP 0.22.0, go-crypto 1.5.2 and sq 1.5.1 read what the lab makes and refuse
+  what it breaks: 71, 51, 52 and 70 checks, none failed.
 - **DNSSEC (rows 4.4j.5 and 4.4j.6).** dnspython 2.9.2 checks the lab's 84
   zones. BIND 9.21.28, ldns 1.9.2 and jdnssec-tools 0.22.2 check the same
   zones with no network. 189 of their results match the lab's, 42 are known

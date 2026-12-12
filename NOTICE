@@ -303,6 +303,12 @@ Copyleft — these carry obligations when a combined work is redistributed:
   * qkdnetsim        — GPL-2.0-only      © QKDNetSim authors
   * strongswan       — GPL-2.0-or-later, with an OpenSSL linking exception
                                          © strongSwan project
+  * sequoia-sq       — LGPL-2.0-or-later © the Sequoia PGP authors (see upstream git history)
+      Built only by the CI job sequoia (sq, with sequoia-openpgp 2.5.0 from
+      crates.io, also LGPL-2.0-or-later), whose checker reads with it what /pgp
+      makes and has it make keys, messages and signatures for /pgp to read;
+      nothing of it is built into an image or the page, and its source is not
+      changed.
 
 Unstated:
   * qkd-pqc-paper-supplementary

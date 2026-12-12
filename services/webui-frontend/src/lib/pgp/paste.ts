@@ -17,10 +17,11 @@ const PACKET_NAMES: Record<number, string> = {
   11: "Literal Data", 12: "Trust", 13: "User ID", 14: "Public-Subkey", 17: "User Attribute",
   18: "Symmetrically Encrypted and Integrity Protected Data", 19: "Modification Detection Code", 20: "OCB Encrypted Data", 21: "Padding",
 };
-/** RFC 9580 section 9.1 and RFC 9980 section 7: the public key algorithm IDs this lab names. */
+/** RFC 9580 section 9.1 and RFC 9980 section 2.1: the public key algorithm IDs this lab names (it verifies 30 and 31). */
 const ALGORITHM_NAMES: Record<number, string> = {
   1: "RSA", 17: "DSA", 18: "ECDH", 19: "ECDSA", 22: "EdDSALegacy", 25: "X25519", 26: "X448", 27: "Ed25519", 28: "Ed448",
-  30: "ML-DSA-65+Ed25519", 31: "ML-DSA-87+Ed448", 35: "ML-KEM-768+X25519", 36: "ML-KEM-1024+X448",
+  30: "ML-DSA-65+Ed25519", 31: "ML-DSA-87+Ed448", 32: "SLH-DSA-SHAKE-128s", 33: "SLH-DSA-SHAKE-128f", 34: "SLH-DSA-SHAKE-256s",
+  35: "ML-KEM-768+X25519", 36: "ML-KEM-1024+X448",
 };
 
 export interface PastedPacket {
