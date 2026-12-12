@@ -118,4 +118,9 @@ check .env.example \
       docker-compose.strongswan.yml \
       docker-compose.multihop.yml
 
+# docker-compose.tls.yml is left out on purpose. Its one mandatory variable,
+# PQC_PROVIDER, is the choice of TLS lane and has no default, so an example
+# file that set it would make that choice for whoever copied it; and nothing is
+# layered on it unless that lane is wanted (make up-tls loads it alone).
+
 exit "$fail"

@@ -736,10 +736,6 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 
 Re-verified 2026-09-25 against the code.
 
-- **`PQC_PROVIDER` is not implemented.** Withdrawn from the documentation
-  rather than faked; wiring the two TLS lanes into compose behind a real switch
-  is the remaining work for that RFC 7696 claim. Neither lane appears in any
-  compose file today.
 - **ETSI GS QKD 014 runs without TLS.** The KMEs serve plain HTTP and arnika
   connects without a client certificate, while ETSI 014 specifies mutually
   authenticated TLS between SAE and KME. arnika at the pin already reads
@@ -834,6 +830,20 @@ Re-verified 2026-09-25 against the code.
 
 Kept with their dates so the roadmap does not argue for work that exists.
 
+- **`PQC_PROVIDER` selects the TLS lane** (closed 2026-12-12). It had been
+  withdrawn from the documentation on 2026-08-21 rather than faked, because
+  neither TLS lane was in any compose file. `docker-compose.tls.yml` (profile
+  `tls`) now runs one container, `pqc-tls`, at `pqc-tls:4433` on an internal
+  network of its own: `PQC_PROVIDER=oqs` makes it the oqs-provider image,
+  `native` the OpenSSL 3.5 one, and any other value, or none, stops compose
+  before it creates anything. CI's `tls-demo` job runs both behind the switch
+  and tells them apart over a handshake from the native image's `s_client`
+  (checklist row 4.4g.33). It supports less than the withdrawn claim said: TLS
+  carries the group's identifier, so the client does not change when the
+  implementation behind it does (RFC 7696 section 2.1), and the oqs lane adds
+  groups through OpenSSL's provider mechanism, which is section 1's modular
+  implementation; over X25519MLKEM768 both lanes use OpenSSL's default
+  provider, and no WebUI page targets either lane.
 - ~~**Multi-hop cannot relay.**~~ **Done.** Every layer now carries a
   QKD-derived key, and each fix was smaller than the entry that preceded it
   claimed:

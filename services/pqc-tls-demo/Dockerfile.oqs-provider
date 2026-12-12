@@ -14,7 +14,12 @@
 # The server certificate is RSA-2048, so no post-quantum signature takes part
 # in the handshake; only key exchange is post-quantum here.
 #
-# Standards reference: RFC 7696 (Cryptographic Algorithm Agility).
+# Standards reference: RFC 7696 (Cryptographic Algorithm Agility). Run with
+# `make up-tls PQC_PROVIDER=oqs` (docker-compose.tls.yml), which serves this lane
+# at pqc-tls:4433 in place of the native one. The provider turns its own
+# X25519MLKEM768 off on OpenSSL 3.5 and later, so over that group the key
+# exchange is the default provider's here as in the native lane; the switch
+# changes which groups are on offer, not that one.
 #
 # The oqs-provider pin is a main commit, 976b509 (2026-12-08), not a release:
 # its latest release, 0.12.0 (7e9d095), does not compile against liboqs 0.17.0,
@@ -67,7 +72,7 @@ RUN sh /tools/licences/liboqs_licences.sh /src/liboqs /out/liboqs-licences
 # (/usr/lib/x86_64-linux-gnu/ossl-modules), outside /opt/oqs -- so the runtime
 # stage, which copies only /opt/oqs, never received oqsprovider.so. That was
 # true of every earlier build of this image, and nothing noticed because no
-# compose file runs it and no step ever loaded the provider.
+# compose file ran it then and no step ever loaded the provider.
 COPY submodules/oqs-provider /src/oqs-provider
 WORKDIR /src/oqs-provider
 RUN cmake -S . -B build -GNinja \
@@ -117,9 +122,10 @@ EXPOSE 4433
 ENV TLS_GROUPS="X25519MLKEM768:p384_mlkem768:mlkem768:SecP256r1MLKEM768:frodo640aes:hqc1"
 
 # The build must prove every group negotiates with both providers loaded. This
-# lane is in no compose file, so a runtime failure would otherwise surface only
-# when somebody ran it by hand -- which is how p384_kyber768 survived, and how
-# the missing oqsprovider.so above went unnoticed. The server's stdin is held
+# lane was in no compose file until 2026-12-12, and CI's handshake with it
+# offers X25519MLKEM768 alone, so a broken group would otherwise surface only
+# when somebody offered it by hand -- which is how p384_kyber768 survived, and
+# how the missing oqsprovider.so above went unnoticed. The server's stdin is held
 # open by `sleep`: s_server treats end of stdin as a quit command, so with
 # /dev/null it shut down before the client's handshake finished.
 RUN set -e; \

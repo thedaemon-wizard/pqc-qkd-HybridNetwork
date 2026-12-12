@@ -224,32 +224,59 @@ docker exec alice-ipsec tcpdump -i eth0 -nn udp port 500 -c 4
 NIST SP 800-131A Rev. 3 is an initial public draft that has not gone final
 ([`references.md`](references.md)), so it is not a conformance target here.
 
-The PoC carries **two PQC TLS images**, both build artefacts that no compose
-file runs. Both are on `debian:trixie-slim`, whose OpenSSL is 3.5 (OpenSSL
-3.5.0 was released 2025-04-08 with ML-KEM, ML-DSA and SLH-DSA in its default
-provider), and both serve an RSA-2048 certificate, so only the key exchange of
-a handshake is post-quantum:
+The PoC carries **two PQC TLS lanes**, and since 2026-12-12
+`docker-compose.tls.yml` runs one of them at a time: the one `PQC_PROVIDER`
+names. Both are on `debian:trixie-slim`, whose OpenSSL is 3.5 (OpenSSL 3.5.0
+was released 2025-04-08 with ML-KEM, ML-DSA and SLH-DSA in its default
+provider). The oqs lane serves an RSA-2048 self-signed certificate, so only its
+key exchange is post-quantum; the native lane serves an ML-DSA-44 certificate
+under an ML-DSA-65 root (RFC 9881), so both halves of its handshake are:
 
-| Image | Algorithm space | Use |
-|---|---|---|
-| `services/pqc-tls-demo/Dockerfile.oqs-provider` | OpenSSL 3.5 plus the pinned oqs-provider (`5fd81fb`), for TLS groups OpenSSL does not ship, such as `p384_mlkem768` and FrodoKEM; the build negotiates each of its groups before the image is accepted. The pinned provider exposes **no HQC group** (upstream re-enabled HQC after the pin) and **no Classic McEliece group** | Research. The pin predates four merged upstream fixes to key handling (a heap overflow, a double free, a use-after-free and missing length checks; listed in the Dockerfile header), so the lane is for a local handshake only |
-| `services/pqc-tls-demo/Dockerfile.openssl35-native` | OpenSSL 3.5's own groups, the three ML-KEM hybrids of RFC 10024 (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) | Research. These are OpenSSL's default-provider implementations, **not a FIPS-validated module**, and no FIPS provider is configured |
+| `PQC_PROVIDER` | Image | Algorithm space | Use |
+|---|---|---|---|
+| `oqs` | `services/pqc-tls-demo/Dockerfile.oqs-provider` | OpenSSL 3.5 plus the pinned oqs-provider (`976b509`, a `main` commit), for TLS groups OpenSSL does not ship: `p384_mlkem768`, FrodoKEM (`frodo640aes`) and HQC (`hqc1`); the build negotiates each of its groups before the image is accepted. It exposes **no Classic McEliece group**. Over `X25519MLKEM768` the key exchange is still the default provider's, because the provider turns its own off on OpenSSL 3.5 and later | Research: a local handshake with a self-signed certificate, not peers you do not control (the Dockerfile header says why) |
+| `native` | `services/pqc-tls-demo/Dockerfile.openssl35-native` | OpenSSL 3.5's own groups, the three ML-KEM hybrids of RFC 10024 (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) | Research. These are OpenSSL's default-provider implementations, **not a FIPS-validated module**, and no FIPS provider is configured |
 
 ```bash
-make pqc-tls-demo-both    # Builds both images; it starts nothing
+make pqc-tls-demo-both            # builds both images; it starts nothing
+make up-tls PQC_PROVIDER=oqs      # the oqs-provider lane at pqc-tls:4433
+make up-tls PQC_PROVIDER=native   # replaces it in place with the native lane
+make down-tls
 ```
 
-There is no compose service for either image, so there is no `tls35` or
-`tls-oqs` host to connect to.
+Either lane answers at `pqc-tls:4433` on `tls-net`, an internal network, and
+publishes no port, so a client runs in another container on that network:
+
+```bash
+docker run --rm --network pqcqkd_tls-net pqcqkd/pqc-tls-demo-native:local \
+  openssl s_client -tls1_3 -groups X25519MLKEM768 -connect pqc-tls:4433 < /dev/null
+```
+
+Any other value of `PQC_PROVIDER`, and an unset one, stops compose before it
+creates anything. CI's `tls-demo` job runs both lanes behind the switch and
+tells them apart over the handshake (row 4.4g.33 of
+[`VERIFICATION_CHECKLIST.md`](../VERIFICATION_CHECKLIST.md)). Neither lane is
+part of the public demo.
+
+Read against RFC 7696, this is what the switch shows and no more. Section 2.1
+asks a protocol to carry an identifier for the algorithm in use; TLS 1.3
+carries the group's, in `supported_groups` and `key_share`, so the client is
+the same command against either lane. What the switch changes is the
+implementation behind that identifier and the set of identifiers on offer,
+which is what section 1 asks of implementations: that they be modular enough
+to take new algorithms. RFC 7696 is guidance for protocol designers, so none of
+this is a claim of conformance to it.
 
 > **Correction.** Earlier revisions of this section stated that a `PQC_PROVIDER`
 > env selects which of these two lanes the WebUI "PQC Validator" page targets.
-> **No such switch exists.** `PQC_PROVIDER` is a display-only constant in
-> `services/webui-frontend/src/lib/sim/pqc.ts` recording the provenance of
-> `@noble/post-quantum`; it labels the page and its exports and never selects anything.
-> Neither TLS image is instantiated by any compose file, so there is no running
-> lane to target. The claim is withdrawn rather than papered over, because RFC
-> 7696 conformance was being asserted on the strength of it.
+> **That was never true, and is not now.** The `PQC_PROVIDER` in
+> `services/webui-frontend/src/lib/sim/pqc.ts` is a display-only constant
+> recording the provenance of `@noble/post-quantum`; it labels the page and its
+> exports and never selects anything. Until 2026-12-12 neither TLS image was
+> instantiated by any compose file, so there was no running lane to target, and
+> the claim was withdrawn rather than papered over, because RFC 7696
+> conformance was being asserted on the strength of it. The compose variable of
+> the same name, above, selects which TLS server runs; no page targets either.
 >
 > What crypto agility this project actually has:
 >
@@ -267,9 +294,9 @@ There is no compose service for either image, so there is no `tls35` or
 >   The validator's own routes (`/api/agility`, `/api/roundtrip`,
 >   `services/pqc-validator/app/main.py`) take algorithm names, but the
 >   validator publishes no port and is reached only through the backend.
-> * **The two TLS images are build artefacts**, reachable only through
->   `make pqc-tls-demo-both`. Wiring them into compose and behind a real switch
->   is tracked in [`roadmap.md`](roadmap.md).
+> * **The two TLS lanes run behind `PQC_PROVIDER`** in `docker-compose.tls.yml`,
+>   above: another implementation behind the same group name, and the groups a
+>   provider adds, on a lane nothing in the WebUI targets.
 
 ### Paper baseline comparison (`tools/compare_to_paper.py`)
 
