@@ -55,6 +55,12 @@ RUN cmake -S . -B build -GNinja \
     cmake --build build --parallel && cmake --install build && \
     test -f /opt/oqs/include/oqs/oqsconfig.h && \
     ! grep -q "^#define OQS_ENABLE_SIG_STFL_LMS" /opt/oqs/include/oqs/oqsconfig.h
+# Neither install puts a licence file in /opt/oqs: liboqs's terms (its MIT
+# LICENSE.txt, each third-party subfolder's licence, the README's list of
+# file-level terms and the header notices of the files that state their own
+# terms) are copied here, by the script services/pqc-validator/Dockerfile uses.
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/liboqs_licences.sh /src/liboqs /out/liboqs-licences
 
 # OPENSSL_MODULES_PATH is required, not tidy-up. Without it oqs-provider
 # installs its module into the SYSTEM OpenSSL's module directory
@@ -85,6 +91,8 @@ RUN openssl version | grep -E "OpenSSL [3-9]\.[5-9]" || \
     (echo "ERROR: OpenSSL >= 3.5 required" >&2; exit 1)
 
 COPY --from=oqs-builder /opt/oqs /opt/oqs
+COPY --from=oqs-builder /out/liboqs-licences /usr/share/licenses/liboqs/
+COPY submodules/oqs-provider/LICENSE.txt /usr/share/licenses/oqs-provider/
 # One directory. OPENSSL_MODULES is not a search path: the colon-separated
 # `lib64/ossl-modules:lib/ossl-modules` this used to hold was taken as a single
 # directory name, so the provider could not have loaded even had it been copied.

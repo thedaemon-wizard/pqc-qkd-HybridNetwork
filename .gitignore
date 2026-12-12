@@ -39,6 +39,8 @@ htmlcov/
 # ============================================
 node_modules/
 dist/
+# The bundle's npm licence files (services/webui-frontend/thirdPartyLicences.ts).
+dist-licences/
 .vite/
 *.log
 npm-debug.log*

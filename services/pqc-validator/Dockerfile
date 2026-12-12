@@ -91,6 +91,13 @@ RUN cmake -S /src/liboqs -B /build -GNinja \
 RUN test -f /opt/liboqs/include/oqs/oqsconfig.h \
  && ! grep -q '^#define OQS_ENABLE_SIG_STFL_LMS' /opt/liboqs/include/oqs/oqsconfig.h
 
+# liboqs's install puts no licence file in /opt/liboqs. Its LICENSE.txt is MIT
+# for liboqs in general and sends the reader to each third-party subfolder's
+# licence; tools/licences/liboqs_licences.sh copies those, the README's list of
+# file-level terms, and the header notices of the files that state their own.
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/liboqs_licences.sh /src/liboqs /out/liboqs-licences
+
 # =====================================================================
 FROM python:3.12-slim AS runtime
 
@@ -108,6 +115,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl libssl3 && rm -rf /var/lib/apt/lists/*
 
 COPY --from=liboqs-build /opt/liboqs /opt/liboqs
+COPY --from=liboqs-build /out/liboqs-licences /usr/share/licenses/liboqs/
 
 WORKDIR /app
 

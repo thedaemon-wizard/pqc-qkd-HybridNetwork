@@ -115,6 +115,54 @@ if bad:
     raise SystemExit("BACKEND IMPORT FAILURES:\n  " + "\n  ".join(bad))
 PYCHECK
 
+# Licence files. Each package pip installed from PyPI carries its own in its
+# .dist-info, with one exception: antlr4-python3-runtime 4.9.2, which Strawberry
+# Fields brings in through quantum-blackbird, was published without one (its
+# sources point to the LICENSE.txt "in the project root"). That file, upstream's
+# at the tag 4.9.2, is in licenses/ and copied here. The four backends are
+# editable installs from the submodules copied above, and their metadata does not
+# always carry a licence file (SeQUeNCe's has none), so each one's is copied too.
+# The check below fails the build if any installed distribution has a licence
+# file neither in its metadata nor here.
+COPY submodules/SimQN/LICENSE /usr/share/licenses/simqn/
+COPY submodules/SeQUeNCe/LICENSE /usr/share/licenses/sequence/
+COPY submodules/strawberryfields/LICENSE /usr/share/licenses/strawberryfields/
+COPY submodules/tno-qkd-key-rate/LICENSE /usr/share/licenses/tno-qkd-key-rate/
+COPY licenses/antlr4-python3-runtime/LICENSE.txt /usr/share/licenses/antlr4-python3-runtime/
+RUN python - <<'LICENCECHECK'
+import importlib.metadata as md
+import os
+import re
+
+# Distributions whose licence file is under /usr/share/licenses/<dir>/.
+SHIPPED = {
+    "qns": "simqn",
+    "sequence": "sequence",
+    "strawberryfields": "strawberryfields",
+    "tno-quantum-communication-qkd-key-rate": "tno-qkd-key-rate",
+    "antlr4-python3-runtime": "antlr4-python3-runtime",
+}
+LICENCE = re.compile(r"^(licen[cs]e|copying|notice|copyright)", re.I)
+
+def norm(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+bare = set()
+for dist in md.distributions():
+    name = norm(dist.metadata["Name"])
+    own = [f for f in map(str, dist.files or [])
+           if (".dist-info/" in f or ".egg-info/" in f)
+           and (LICENCE.search(f.rsplit("/", 1)[-1]) or "/licenses/" in f)]
+    where = "/usr/share/licenses/" + SHIPPED.get(name, name)
+    if own or (os.path.isdir(where) and os.listdir(where)):
+        continue
+    bare.add(f"{dist.metadata['Name']} {dist.version}")
+if bare:
+    raise SystemExit("NO LICENCE FILE in the image for: " + ", ".join(sorted(bare))
+                     + "\n  copy one to /usr/share/licenses/ and name it in SHIPPED")
+print("every installed distribution has a licence file in the image")
+LICENCECHECK
+
 COPY services/bb84-kme/app/ ./app/
 # The ETSI GS QKD 004 spec facts: ONE file, shared with the browser simulator
 # on /protocol-lab. The frontend image can only read its own directory, so the

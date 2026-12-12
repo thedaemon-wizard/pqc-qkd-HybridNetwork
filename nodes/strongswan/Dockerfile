@@ -119,6 +119,11 @@ RUN grep -q "ErrUnavailable" /src/arnika/repositories/kms/kms.go
 RUN test -d /src/arnika/repositories/pqchpke \
     && grep -q '"PQC_ENABLED"' /src/arnika/config/config.go
 RUN sh /src/arnika-vici/build.sh /src/arnika /src/arnika-vici /out/arnika
+# The licence files of the Go modules and the Go standard library linked into
+# that binary, read from the module list it embeds (as in nodes/alice/Dockerfile;
+# this build links govici and fewer modules than that one).
+COPY tools/licences /tools/licences
+RUN sh /tools/licences/go_module_licences.sh /out/arnika /out/arnika-licences
 
 # ---- Stage 3: runtime --------------------------------------------------
 FROM debian:trixie-slim
@@ -131,10 +136,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=strongswan-builder /usr/local /usr/local
 COPY --from=strongswan-builder /etc/strongswan.conf /etc/strongswan.conf
+# strongSwan's `make install` installs no licence file. LICENSE states its terms
+# (GPL-2.0-or-later with the OpenSSL and LGPL linking exception, and the terms of
+# the few plugins under others) and COPYING is the GPL's text.
+COPY submodules/strongswan/LICENSE submodules/strongswan/COPYING /usr/share/licenses/strongswan/
 COPY --from=arnika-build /out/arnika /usr/local/bin/arnika
 # Apache-2.0 sections 4(a) and 4(d): the image carries arnika's licence and NOTICE
-# next to the binary built from it (NOTICE, "NOTICE file of arnika").
+# next to the binary built from it (NOTICE, "NOTICE file of arnika"), and the
+# licence files of the Go modules and standard library linked into it.
 COPY submodules/arnika/LICENSE submodules/arnika/NOTICE /usr/share/licenses/arnika/
+COPY --from=arnika-build /out/arnika-licences /usr/share/licenses/arnika/go-modules/
 
 ENV LD_LIBRARY_PATH=/usr/local/lib
 

@@ -27,6 +27,7 @@ RUN cd /tmp && tar xzf ldns-1.9.2.tar.gz && cd ldns-1.9.2 \
 FROM ${BIND_IMAGE}
 RUN apk add --no-cache openjdk25-jre-headless
 COPY --from=ldns /opt/ldns /opt/ldns
+COPY --from=ldns /tmp/ldns-1.9.2/LICENSE /usr/share/licenses/ldns/
 COPY jdnssec-tools-0.22.2.jar check_zones.sh /opt/dnssec/
 ENV PATH=/opt/ldns/bin:$PATH LD_LIBRARY_PATH=/opt/ldns/lib
 ENTRYPOINT ["sh", "/opt/dnssec/check_zones.sh"]
