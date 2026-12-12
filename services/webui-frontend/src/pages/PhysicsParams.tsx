@@ -616,6 +616,13 @@ export default function PhysicsParams() {
           shipped parameters it lies above the finite-key rate at the shipped
           block size; at much larger blocks the finite-key rate can exceed
           it near the QBER at which key stops.
+          Its bounds read only the gains and error rates the three
+          intensities would show: the dark-count rate models those, and the
+          vacuum yield is then bounded from the decoys (Ma et al. 2005,
+          arXiv:quant-ph/0503005v5, Eq. (18)), as a real run must. With ν₂ = 0
+          the vacuum decoy measures it exactly; with ν₂ &gt; 0 the bound is
+          lower, and so, slightly, is the rate (since 2026-12-12; it used the
+          configured yield before).
           Edit a value above to see it update live.
         </p>
       </Panel>

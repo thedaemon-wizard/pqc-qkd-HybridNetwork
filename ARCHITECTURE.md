@@ -44,6 +44,7 @@
 | `bob-ipsec` | `docker-compose.strongswan.yml` (`ipsec`) | `nodes/strongswan/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, SYS_MODULE |
 | `charlie` | `docker-compose.multihop.yml` (`multihop`) | `nodes/alice/Dockerfile` (same image) | qkd-net, wan-net | NET_ADMIN, SYS_MODULE, `/dev/net/tun` |
 | `qkdnetsim-kme` | `docker-compose.qkdnetsim.yml` (`crossvalidate`) | `services/qkdnetsim-kme/Dockerfile` | qkd-net, mgmt-net | none; no published port |
+| `pqc-tls` | `docker-compose.tls.yml` (`tls`) | `services/pqc-tls-demo/Dockerfile.oqs-provider` or `Dockerfile.openssl35-native`, the one `PQC_PROVIDER` names (`oqs` or `native`; any other value is refused) | tls-net, internal and its own | none; read-only root filesystem, every capability dropped, no published port; not on the public host |
 | `caddy` | `deploy/docker-compose.cloud.yml` | upstream `caddy:2-alpine` | mgmt-net | publishes 80 and 443 |
 | `kme-relay` | `deploy/docker-compose.cloud.yml` | upstream `caddy:2-alpine` with `deploy/kme-relay.Caddyfile` | qkd-net, backend-net | none; no published port; passes only the KME GET routes `webui-backend` reads, 403 for anything else |
 
@@ -270,6 +271,7 @@ pqc-qkd-HybridNetwork/
 ├── docker-compose.strongswan.yml      # IPsec lane (profile ipsec)
 ├── docker-compose.multihop.yml        # Adds the Charlie relay (profile multihop)
 ├── docker-compose.qkdnetsim.yml       # Second ETSI 014 server (profile crossvalidate)
+├── docker-compose.tls.yml             # One PQC TLS lane, the one PQC_PROVIDER names (profile tls)
 ├── .env.example                       # Sample environment for a local stack
 ├── Makefile                           # build / up / smoke / bench / lint / test
 ├── .github/workflows/ci.yml           # CI
@@ -309,7 +311,7 @@ pqc-qkd-HybridNetwork/
 │   │                                  #   /paper-flow, the /protocol-lab simulation,
 │   │                                  #   the /qkd-protocols and /cv-qkd models and the /pki lab
 │   ├── pqc-validator/                 # liboqs; @noble-vs-liboqs ML-KEM interop
-│   ├── pqc-tls-demo/                  # Two PQC TLS image builds (not compose services)
+│   ├── pqc-tls-demo/                  # The two PQC TLS lanes; docker-compose.tls.yml runs one
 │   ├── arnika-vici/                   # strongSwan VICI key writer for arnika (RFC 8784 PPK)
 │   └── qkdnetsim-kme/                 # 2nd ETSI 014 server (Flask; image builds NS-3, does not run it)
 ├── nodes/

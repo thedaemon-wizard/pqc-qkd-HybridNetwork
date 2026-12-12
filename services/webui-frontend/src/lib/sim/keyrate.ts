@@ -1,8 +1,10 @@
 /**
  * Closed-form QKD key-rate — faithful TypeScript port of
  * services/bb84-kme/app/backends/_skr.py -- the decoy-state method of
- * Lo-Ma-Chen (PRL 94, 230504 (2005)), with the channel model and two-decoy
- * bounds of Ma et al. (PRA 72, 012326 (2005)), as docs/keyrate.md cites them,
+ * Lo-Ma-Chen (PRL 94, 230504 (2005), arXiv:quant-ph/0411004), with the channel
+ * model and two-decoy bounds of Ma et al. (PRA 72, 012326 (2005),
+ * arXiv:quant-ph/0503005v5, whose equation numbers are used), as
+ * docs/keyrate.md cites them,
  * plus the Lim et al. finite-key analysis (PRA 89, 022307 (2014),
  * arXiv:1311.7129). Pure functions; the single source of truth for the
  * client-side Physics + BB84 numbers (no backend).
@@ -36,53 +38,100 @@ export function qberEmu(
   return (Y0 / 2.0 + eD * (1.0 - Math.exp(-etaTotal * intensity))) / q;
 }
 
-/** Lo-Ma two-decoy lower bound on the asymptotic SKR (per pulse). */
-export function asymptoticSkrPerPulse(p: {
-  Y0: number; etaTotal: number; eD: number;
-  mu: number; nu1: number; nu2: number; fEC: number;
+/**
+ * Y_0^L, the lower bound on the vacuum yield that the two decoys give: Ma, Qi,
+ * Zhao and Lo, arXiv:quant-ph/0503005v5, Eq. (18),
+ *
+ *     Y0 >= max{ (nu1 Q_nu2 e^nu2 - nu2 Q_nu1 e^nu1) / (nu1 - nu2), 0 },
+ *
+ * tight at nu2 = 0, where the vacuum decoy measures Y0 itself (Eq. (33)); that
+ * case returns Q_nu2 as it is, so a shipped nu2 = 0 is bit-identical to before.
+ * Port of `vacuum_yield_lower_bound` in _skr.py.
+ */
+export function vacuumYieldLowerBound(p: {
+  Q_nu1: number; Q_nu2: number; nu1: number; nu2: number;
 }): number {
-  const { Y0, etaTotal, eD, mu, nu1, nu2, fEC } = p;
+  const { Q_nu1, Q_nu2, nu1, nu2 } = p;
+  if (nu2 === 0) return Q_nu2;
+  return Math.max((nu1 * Q_nu2 * Math.exp(nu2) - nu2 * Q_nu1 * Math.exp(nu1)) / (nu1 - nu2), 0.0);
+}
+
+/**
+ * (Y0^L, Y1^L, e1^U) from the gains and error rates the three intensities
+ * show: Ma, Qi, Zhao and Lo, arXiv:quant-ph/0503005v5 (its equation numbers),
+ * Y0^L Eq. (18), Y1^L Eq. (21), e1^U Eq. (25), and at nu2 = 0 the
+ * Vacuum+Weak forms, Eqs. (33), (34) and (37). Null where the bounds give no
+ * key: outside Eq. (15), or with Y1^L <= 0. Port of `two_decoy_bounds`.
+ *
+ * `Y0` models the gains and error rates the intensities would show and
+ * nothing else; the bounds read those observables alone. Until 2026-12-12
+ * Y1^L took the configured Y0 directly where Eq. (21) has Y0^L, which at
+ * nu2 > 0 overstated it and so the rate.
+ */
+export function twoDecoyBounds(p: {
+  Y0: number; etaTotal: number; eD: number; mu: number; nu1: number; nu2: number;
+}): { Y0_L: number; Y1_L: number; e1_U: number } | null {
+  const { Y0, etaTotal, eD, mu, nu1, nu2 } = p;
   const Q_mu = gainQmu(Y0, etaTotal, mu);
-  const E_mu = qberEmu(Y0, etaTotal, eD, mu);
   const Q_nu1 = gainQmu(Y0, etaTotal, nu1);
   const Q_nu2 = nu2 > 0 ? gainQmu(Y0, etaTotal, nu2) : Y0;
   const E_nu1 = qberEmu(Y0, etaTotal, eD, nu1);
-  if (nu1 <= 0 || mu - nu1 <= 0) return 0.0;
-  // Ma et al. PRA 72, 012326 (2005), Eq. (18)/(34): the GENERAL two-decoy
-  // denominator. It previously read `mu * nu1 - nu1 * nu1`, that expression
-  // with nu2 = 0 substituted, while the numerator kept its (nu1^2 - nu2^2)
-  // term -- the two halves assumed different nu2. Validity is nu1 + nu2 < mu.
-  // Ma et al. Eq. (13) is the validity condition for the Eq. (18) bound:
+  if (nu1 <= 0 || mu - nu1 <= 0) return null;
+  // Ma et al. Eq. (15) is the validity condition for the two-decoy bounds:
   //     0 <= nu2 < nu1   and   nu1 + nu2 < mu
   // `denom <= 0` is NOT equivalent: denom factorises as
   // (nu1 - nu2) * (mu - nu1 - nu2), so it is positive when BOTH margins are
   // negative. mu=0.5, nu1=0.1, nu2=0.45 gave denom=+0.0175 and a 21 % high
   // rate, reachable from the nu2 field on /physics.
-  if (!(nu2 >= 0 && nu2 < nu1 && nu1 + nu2 < mu)) return 0;
+  if (!(nu2 >= 0 && nu2 < nu1 && nu1 + nu2 < mu)) return null;
+  // Eq. (21): the GENERAL two-decoy denominator. It previously read
+  // `mu * nu1 - nu1 * nu1`, that expression with nu2 = 0 substituted, while
+  // the numerator kept its (nu1^2 - nu2^2) term -- the two halves assumed
+  // different nu2.
   const denom = mu * nu1 - mu * nu2 - nu1 * nu1 + nu2 * nu2;
-  if (denom <= 0) return 0;   // unreachable given Eq. (13); divisor guard only
+  if (denom <= 0) return null;   // unreachable given Eq. (15); divisor guard only
+  // Eq. (18): Y0 enters Eq. (21) with a net plus sign, so its LOWER bound is
+  // the sound substitution.
+  const Y0_L = vacuumYieldLowerBound({ Q_nu1, Q_nu2, nu1, nu2 });
   let Y1_L = (mu / denom) * (
     Q_nu1 * Math.exp(nu1) - Q_nu2 * Math.exp(nu2)
-    - ((nu1 * nu1 - nu2 * nu2) / (mu * mu)) * (Q_mu * Math.exp(mu) - Y0)
+    - ((nu1 * nu1 - nu2 * nu2) / (mu * mu)) * (Q_mu * Math.exp(mu) - Y0_L)
   );
   Y1_L = Math.max(Y1_L, 0.0);
-  if (Y1_L <= 0 || nu1 <= 0) return 0.0;
-  // Ma et al. Eq. (22), the general two-decoy bound. This used Eq. (33) -- the
+  if (Y1_L <= 0 || nu1 <= 0) return null;
+  // Ma et al. Eq. (25), the general two-decoy bound. This used Eq. (37) -- the
   // Vacuum+Weak form with nu2 = 0 -- while Y1_L above already used the general
   // nu2 form, so the two halves of one rate assumed different nu2. Optimistic
   // by +0.15 % at the optimiser's own grid point nu2 = 0.01. The forms
-  // coincide exactly at nu2 = 0, so the shipped default is unchanged.
+  // coincide exactly at nu2 = 0 (E_nu2 Q_nu2 = e0 Y0^L, Eq. (33)), so the
+  // shipped default is unchanged.
   let e1_U: number;
   if (nu2 > 0) {
     const E_nu2 = qberEmu(Y0, etaTotal, eD, nu2);
     e1_U = (E_nu1 * Q_nu1 * Math.exp(nu1) - E_nu2 * Q_nu2 * Math.exp(nu2))
            / ((nu1 - nu2) * Y1_L);
   } else {
-    e1_U = (E_nu1 * Q_nu1 * Math.exp(nu1) - 0.5 * Y0) / (Y1_L * nu1);
+    e1_U = (E_nu1 * Q_nu1 * Math.exp(nu1) - 0.5 * Y0_L) / (Y1_L * nu1);
   }
-  e1_U = Math.max(0.0, Math.min(0.5, e1_U));
-  const Q1 = mu * Math.exp(-mu) * Y1_L;
-  const rate = 0.5 * (-Q_mu * fEC * H2(E_mu) + Q1 * (1.0 - H2(e1_U)));
+  return { Y0_L, Y1_L, e1_U: Math.max(0.0, Math.min(0.5, e1_U)) };
+}
+
+/**
+ * Two-decoy lower bound on the asymptotic SKR (per pulse): the rate of
+ * Lo-Ma-Chen, arXiv:quant-ph/0411004, Eq. (11), q = 1/2 -- Ma et al.'s
+ * Eq. (26) -- with Q1^L = mu e^-mu Y1^L (Eq. (22)) and `twoDecoyBounds`.
+ */
+export function asymptoticSkrPerPulse(p: {
+  Y0: number; etaTotal: number; eD: number;
+  mu: number; nu1: number; nu2: number; fEC: number;
+}): number {
+  const { Y0, etaTotal, eD, mu, fEC } = p;
+  const b = twoDecoyBounds(p);
+  if (b === null) return 0.0;
+  const Q_mu = gainQmu(Y0, etaTotal, mu);
+  const E_mu = qberEmu(Y0, etaTotal, eD, mu);
+  const Q1 = mu * Math.exp(-mu) * b.Y1_L;
+  const rate = 0.5 * (-Q_mu * fEC * H2(E_mu) + Q1 * (1.0 - H2(b.e1_U)));
   return Math.max(rate, 0.0);
 }
 
@@ -425,8 +474,12 @@ export function bundledEditableFields(): EditableField[] {
   ];
 }
 
-/** Channel implied by `BUNDLED_PARAMS`, for engines that need one before config lands. */
-export function bundledChannel(): { etaTotal: number; Y0: number; eD: number } {
+/**
+ * Channel implied by `BUNDLED_PARAMS`, for engines that need one before config
+ * lands. `mu` is the signal intensity: the /bb84 engines click with Q_mu, which
+ * needs it (they used eta + Y0 until 2026-12-12).
+ */
+export function bundledChannel(): { etaTotal: number; Y0: number; eD: number; mu: number } {
   const { etaTotal, Y0 } = channelFromParams(BUNDLED_PARAMS);
-  return { etaTotal, Y0, eD: BUNDLED_PARAMS.misalignmentErrorEd };
+  return { etaTotal, Y0, eD: BUNDLED_PARAMS.misalignmentErrorEd, mu: BUNDLED_PARAMS.intensitySignalMu };
 }

@@ -55,12 +55,18 @@ fn bit(state: &mut u32) -> u8 {
 /// order of `rnd()` calls -- reordering them would still be a valid simulation
 /// but would consume the stream differently and stop the two tiers agreeing on
 /// a shared seed, which is how `wasmAgreesWithWorker` checks this port.
+///
+/// `p_signal` is 1 - exp(-eta mu) and `p_click` that plus Y0, the gain Q_mu of
+/// docs/keyrate.md section 2, both computed by the caller in f64 (`no_std` has
+/// no `exp`). A draw below `p_signal` is a signal click; one in
+/// [`p_signal`, `p_click`) is a background click, which gives Bob a random bit
+/// of his own (e0 = 1/2) and leaves Eve nothing to act on.
 #[no_mangle]
 pub extern "C" fn run_round(
     seed: u32,
-    eta_total: f64,
+    p_signal: f64,
     e_d: f64,
-    y0: f64,
+    p_click: f64,
     eve_on: u32,
     eve_prob: f64,
     pulses: u32,
@@ -68,30 +74,36 @@ pub extern "C" fn run_round(
     let mut s = seed;
     let mut sifted: u32 = 0;
     let mut errors: u32 = 0;
-    let detect = eta_total + y0;
 
     for _ in 0..pulses {
-        if rnd(&mut s) >= detect {
-            continue; // photon lost, or no dark count
+        let u = rnd(&mut s);
+        if u >= p_click {
+            continue; // photon lost, and no background click
         }
         let a_bit = bit(&mut s);
         let a_basis = bit(&mut s);
-        let mut carried_bit = a_bit;
-        let mut carried_basis = a_basis;
 
-        if eve_on != 0 && rnd(&mut s) < eve_prob {
-            let e_basis = bit(&mut s);
-            let e_bit = if e_basis == a_basis { a_bit } else { bit(&mut s) };
-            carried_bit = e_bit;
-            carried_basis = e_basis;
-        }
-
-        let b_basis = bit(&mut s);
-        let b_bit = if b_basis == carried_basis {
-            if rnd(&mut s) < e_d { carried_bit ^ 1 } else { carried_bit }
+        let b_basis;
+        let b_bit;
+        if u >= p_signal {
+            b_basis = bit(&mut s);
+            b_bit = bit(&mut s);
         } else {
-            bit(&mut s)
-        };
+            let mut carried_bit = a_bit;
+            let mut carried_basis = a_basis;
+            if eve_on != 0 && rnd(&mut s) < eve_prob {
+                let e_basis = bit(&mut s);
+                let e_bit = if e_basis == a_basis { a_bit } else { bit(&mut s) };
+                carried_bit = e_bit;
+                carried_basis = e_basis;
+            }
+            b_basis = bit(&mut s);
+            b_bit = if b_basis == carried_basis {
+                if rnd(&mut s) < e_d { carried_bit ^ 1 } else { carried_bit }
+            } else {
+                bit(&mut s)
+            };
+        }
 
         if a_basis == b_basis {
             sifted += 1;

@@ -3,21 +3,25 @@
  * BB84 Monte-Carlo Web Worker — runs the heavy per-pulse simulation
  * OFF the main thread so the UI never blocks.
  *
- * Model per pulse: Alice random bit+basis → channel transmittance η_total →
- * optional Eve intercept-resend (prob p, random basis) → Bob random basis +
- * measurement → sift (Alice basis == Bob basis) → QBER (misalignment e_d + dark
- * counts). Mirrors the discrete-variable BB84 the backend simulates, using the
- * closed-form channel params (η_total, Y0, e_d) from keyrate.ts.
+ * Model per pulse: a weak coherent pulse of mean photon number μ clicks with
+ * probability Q_μ = Y0 + 1 − e^(−η_total·μ) (docs/keyrate.md section 2) →
+ * Alice random bit+basis → for a signal click, optional Eve intercept-resend
+ * (prob p, random basis), then Bob random basis + measurement with
+ * misalignment e_d; for a background click, Bob random basis and a random bit
+ * (e0 = 1/2) → sift (Alice basis == Bob basis) → QBER. The channel params
+ * (η_total, μ, Y0, e_d) are the closed-form ones from keyrate.ts, and the
+ * thresholds come from `clickThresholds` in bb84Channel.ts, which every
+ * engine shares.
  *
  * Unlike the GPU tiers this loop records its frames inline as it runs, so the
  * photon table is the run by construction. The key-pool model is shared with
  * them via bb84Channel.ts, where it used to be a third verbatim copy.
  */
-import { advanceKeyPool, PULSES_PER_ROUND, roundQber } from "./bb84Channel";
+import { advanceKeyPool, clickThresholds, PULSES_PER_ROUND, roundQber } from "./bb84Channel";
 import { BUNDLED_PARAMS, bundledChannel } from "./keyrate";
 
 interface Cfg {
-  etaTotal: number; eD: number; Y0: number;
+  etaTotal: number; mu: number; eD: number; Y0: number;
   eveOn: boolean; eveProb: number; pulsesPerRound: number;
   qberAbort: number;
 }
@@ -49,25 +53,31 @@ function rnd(): number {
 const bit = () => (rnd() < 0.5 ? 0 : 1);
 
 function runRound(): { qber: number | null; pool_size: number; frames: Frame[]; pulses: number } {
-  const { etaTotal, eD, Y0, eveOn, eveProb, pulsesPerRound } = cfg;
+  const { eD, eveOn, eveProb, pulsesPerRound } = cfg;
   let sifted = 0, errors = 0;
   const frames: Frame[] = [];
-  const detect = etaTotal + Y0;                       // detection prob incl. dark counts
+  // Q_mu, split into its signal and background parts (Ma et al. Eq. (10)).
+  const { signal, click } = clickThresholds(cfg);
   for (let i = 0; i < pulsesPerRound; i++) {
-    if (rnd() >= detect) continue;                    // photon lost / no click
+    const u = rnd();
+    if (u >= click) continue;                         // photon lost / no click
     const aBit = bit(), aBasis = bit();
-    let carriedBit = aBit, carriedBasis = aBasis;
-    if (eveOn && rnd() < eveProb) {                   // Eve intercept-resend
-      const eBasis = bit();
-      const eBit = eBasis === aBasis ? aBit : bit();  // wrong basis → random
-      carriedBit = eBit; carriedBasis = eBasis;
-    }
-    const bBasis = bit();
-    let bBit: number;
-    if (bBasis === carriedBasis) {
-      bBit = rnd() < eD ? carriedBit ^ 1 : carriedBit; // misalignment error
+    let bBasis: number, bBit: number;
+    if (u >= signal) {                                // background click:
+      bBasis = bit(); bBit = bit();                   // Bob's own random bit, e0 = 1/2
     } else {
-      bBit = bit();                                   // basis mismatch → random
+      let carriedBit = aBit, carriedBasis = aBasis;
+      if (eveOn && rnd() < eveProb) {                 // Eve intercept-resend
+        const eBasis = bit();
+        const eBit = eBasis === aBasis ? aBit : bit(); // wrong basis → random
+        carriedBit = eBit; carriedBasis = eBasis;
+      }
+      bBasis = bit();
+      if (bBasis === carriedBasis) {
+        bBit = rnd() < eD ? carriedBit ^ 1 : carriedBit; // misalignment error
+      } else {
+        bBit = bit();                                 // basis mismatch → random
+      }
     }
     const match = aBasis === bBasis;                  // sift on Alice/Bob bases
     if (match) {

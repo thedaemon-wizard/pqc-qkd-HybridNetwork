@@ -81,6 +81,15 @@ E_\mu \;=\; \frac{e_0 Y_0 + e_d\left(1 - e^{-\eta\mu}\right)}{Q_\mu}
 Background counts are random, hence $`e_0 = 1/2`$: half of them land in the wrong
 detector.
 
+`/bb84`'s Monte-Carlo samples this channel in all four of its engines (the Web
+Worker, the WASM kernel and the WebGPU and WebGL2 shaders): one uniform draw
+per pulse below $`1 - e^{-\eta\mu}`$ is a signal click, carrying Alice's bit
+with misalignment $`e_d`$, and one in $`[1 - e^{-\eta\mu}, Q_\mu)`$ a background
+click with a random bit, so its expected gain and QBER are $`Q_\mu`$ and
+$`E_\mu`$ above. Every pulse there is a signal pulse: it sends no decoys and
+estimates nothing. Until 2026-12-12 those engines clicked with $`\eta + Y_0`$,
+without $`\mu`$, and gave a background click Alice's bit (checklist row 4.6.29).
+
 > **Note on the approximation.** These use the standard $`Y_i \simeq Y_0 + \eta_i`$
 > with $`\eta_i = 1-(1-\eta)^i`$. Carrying the exact $`Y_i = Y_0 + \eta_i - Y_0\eta_i`$
 > through the sum gives $`Q_\mu^{\text{exact}} = 1-(1-Y_0)e^{-\eta\mu}`$, which
@@ -118,47 +127,103 @@ $`Q_1`$ and $`e_1`$ are not directly observable. Decoy states bound them by
 transmitting extra intensities $`\nu_1 > \nu_2 \geq 0`$ and comparing the
 resulting gains.
 
-With $`0 \leq \nu_2 < \nu_1`$ and $`\nu_1 + \nu_2 < \mu`$ (Ma et al. 2005,
-Eq. (13)), the single-photon yield is bounded below by the general two-decoy
-form, Eq. (18):
+**Equation numbers** in this section, in `_skr.py` and in `keyrate.ts` are
+those of arXiv:quant-ph/0503005v5 (Ma, Qi, Zhao and Lo, 10 May 2005), the
+version that has the bound on $`Y_0`$ below. Until 2026-12-12 they were cited
+by v1's numbers (1 March 2005), in which the validity condition is (13), the
+$`Y_1`$ bound (18), the $`e_1`$ bound (22) and the Vacuum+Weak $`e_1`$ (33).
+v1's (18) has no $`Y_0`$ term at all, bounding $`Y_0`$ by 0; v4 (24 March
+2005) added Eq. (18) below and wrote Eq. (21) with it, and v4 and v5 number
+these equations alike.
+
+With $`0 \leq \nu_2 < \nu_1`$ and $`\nu_1 + \nu_2 < \mu`$ (Eq. (15)), the
+two decoys bound the background yield from below by Eq. (18), from
+$`\nu_1\times`$(16) $`-\ \nu_2\times`$(17):
+
+```math
+Y_0 \;\geq\; Y_0^{L} \;=\; \max\left\{\frac{\nu_1 Q_{\nu_2}e^{\nu_2} - \nu_2 Q_{\nu_1}e^{\nu_1}}{\nu_1 - \nu_2},\; 0\right\}
+```
+
+the single-photon yield by the general two-decoy form, Eq. (21):
 
 ```math
 Y_1^{L} \;=\; \frac{\mu}{\mu\nu_1 - \mu\nu_2 - \nu_1^{2} + \nu_2^{2}}
 \left(Q_{\nu_1}e^{\nu_1} - Q_{\nu_2}e^{\nu_2}
-- \frac{\nu_1^{2}-\nu_2^{2}}{\mu^{2}}\left(Q_\mu e^{\mu} - Y_0\right)\right)
+- \frac{\nu_1^{2}-\nu_2^{2}}{\mu^{2}}\left(Q_\mu e^{\mu} - Y_0^{L}\right)\right)
 ```
 
-and the single-photon error rate above by Eq. (22):
+and the single-photon error rate above by Eq. (25):
 
 ```math
 e_1^{U} \;=\; \frac{E_{\nu_1}Q_{\nu_1}e^{\nu_1} - E_{\nu_2}Q_{\nu_2}e^{\nu_2}}{(\nu_1 - \nu_2)\,Y_1^{L}}
 ```
 
-The single-photon gain follows from $`Y_1^L`$:
+The single-photon gain follows from $`Y_1^L`$ (Eq. (22)), and the rate is §3's
+with these, Eq. (26):
 
 ```math
 Q_1 \;=\; \mu e^{-\mu} Y_1^{L}
 ```
 
-At $`\nu_2 = 0`$ (the shipped default) the second decoy is the vacuum,
-$`Q_{\nu_2} = Y_0`$ and $`E_{\nu_2} = e_0 = \tfrac12`$, and $`Y_1^L`$ and
-$`e_1^U`$ reduce to the vacuum-plus-weak forms, with denominator
-$`\mu\nu_1 - \nu_1^2`$ and
-$`e_1^U = (E_{\nu_1}Q_{\nu_1}e^{\nu_1} - e_0 Y_0)/(Y_1^L\nu_1)`$. This
+$`Y_0`$ enters Eq. (21) with a net plus sign, so its lower bound is the sound
+substitution (the second inequality of Eq. (20)). At $`\nu_2 = 0`$ (the shipped
+default) the second decoy is the vacuum: it measures $`Q_{\nu_2} = Y_0`$ and
+$`E_{\nu_2} = e_0 = \tfrac12`$ (Eq. (33)), Eq. (18) "is tight", and $`Y_1^L`$
+and $`e_1^U`$ reduce to the Vacuum+Weak forms, Eqs. (34) and (37), with
+denominator $`\mu\nu_1 - \nu_1^2`$ and
+$`e_1^U = (E_{\nu_1}Q_{\nu_1}e^{\nu_1} - e_0 Y_0^L)/(Y_1^L\nu_1)`$. This
 section showed only those reduced forms until 2026-09-25, while `_skr.py` and
 `keyrate.ts` implement the general ones; the code is what
 `tests/test_keyrate_ports_agree.py` checks, including cases with
 $`\nu_2 > 0`$.
 
-**In these asymptotic expressions $`Y_0`$ is the configured dark-count yield,
-not an estimate:** $`Y_0 = \text{dark\_count\_rate\_hz} / \text{pulse\_rate\_hz}`$.
-A real protocol bounds it from the vacuum decoy ($`Y_0^L`$). This asymptotic
-rate is the one `/physics` and `/verify` display (checklist row 4.7.3). The
-finite-key rate of section 5 -- the rate the KME backends and `/protocol-lab`
-use -- does bound the vacuum contribution from the decoy counts ($`s_{X,0}`$);
-what it inherits instead is the caveat stated there, that those counts are
-expected under the channel model rather than observed. The two are different
-numbers, and at the same parameters the finite-key one is lower.
+**The configured dark-count yield only models the gains.**
+$`Y_0 = \text{dark\_count\_rate\_hz} / \text{pulse\_rate\_hz}`$ produces the
+$`Q_k`$ and $`E_k`$ of §2 that the three intensities would show, and the
+bounds read those alone (`two_decoy_bounds` in `_skr.py`, `twoDecoyBounds` in
+`keyrate.ts`). Until 2026-12-12 Eq. (21) was given the configured $`Y_0`$
+where $`Y_0^L`$ belongs -- a number a real run does not have. That changed
+nothing at $`\nu_2 = 0`$, where the vacuum decoy measures $`Y_0`$ exactly (the
+rate is bit-identical), and at $`\nu_2 > 0`$ it overstated $`Y_1^L`$ by
+Eq. (21)'s coefficient on $`Y_0`$ times $`Y_0 - Y_0^L`$. Eq. (18) is, in the
+paper's word, crude: the terms it drops, about $`\nu_1\nu_2\eta`$, outweigh
+$`Y_0`$ wherever $`\eta \gg Y_0`$, so on the shipped channel $`Y_0^L = 0`$ out
+to about 150 km at $`\nu_2 = 0.01`$, and only near the cut-off, where
+$`\eta`$ and $`Y_0`$ are comparable, does the rate move by more than a part
+in a thousand:
+
+| Shipped channel, $`\nu_1 = 0.1`$ | $`\nu_2`$ | Rate, configured $`Y_0`$ (before) | Rate, $`Y_0^L`$ (now) | $`Y_0^L / Y_0`$ |
+|---|---|---|---|---|
+| 100 km | 0.01 | $`1.905062\times10^{-4}`$ | $`1.904978\times10^{-4}`$ | 0 |
+| 150 km | 0.05 | $`1.826599\times10^{-5}`$ | $`1.825334\times10^{-5}`$ | 0 |
+| 200 km | 0.01 | $`1.704991\times10^{-6}`$ | $`1.703231\times10^{-6}`$ | 0.788 |
+| 200 km | 0.05 | $`1.645394\times10^{-6}`$ | $`1.632797\times10^{-6}`$ | 0 |
+| 250 km | 0.01 | $`2.307261\times10^{-8}`$ | $`2.289898\times10^{-8}`$ | 0.978 |
+| 250 km | 0.05 | $`1.681210\times10^{-8}`$ | $`1.547114\times10^{-8}`$ | 0.890 |
+
+Per pulse; at $`\nu_2 = 0.05`$ the cut-off moves from 252.44 to 252.26 km, and
+at $`\nu_2 = 0`$ it stays at 253.51 km (checklist row 4.7.3). Even where
+$`Y_0^L = 0`$ the rate falls slightly, by $`(\nu_1^2-\nu_2^2)\,\mu^{-1}Y_0/
+(\mu\nu_1 - \mu\nu_2 - \nu_1^2 + \nu_2^2)`$ in $`Y_1^L`$. The "configured
+$`Y_0`$" rate is not kept anywhere in the code; the test that pins this table,
+`tests/test_asymptotic_bound_estimates_the_vacuum_yield.py`, rebuilds it from
+the paper's equations to say how far the number moved.
+
+This asymptotic rate is the one `/physics` and `/verify` display (checklist
+row 4.7.3). The finite-key rate of section 5 -- the rate the KME backends and
+`/protocol-lab` use -- bounds the same quantities from the decoy counts
+($`s_{X,0}`$, $`s_{X,1}`$, and $`v_{Z,1}/s_{Z,1}`$ for $`e_1`$), and on the
+same expected counts, as the block grows, it reaches the bounds above: at
+$`N = 10^{40}`$ all three agree with $`Y_0^L`$, $`Y_1^L`$ and $`e_1^U`$ to
+$`10^{-8}`$ of their value, in both ports (the test above, and
+`src/lib/sim/asymptoticBoundEstimatesY0.test.ts`). With the configured
+$`Y_0`$ in Eq. (21) they did not -- at 200 km and $`\nu_2 = 0.01`$ that
+$`Y_1^L`$ sat $`6.2\times10^{-4}`$ above the finite-key limit. What the
+finite-key rate inherits instead is the caveat stated in section 5, that those
+counts are expected under the channel model rather than observed. The two
+rates are still different numbers -- the finite-key one also pools every
+intensity's detections and pays for finite statistics -- and at the shipped
+parameters and block size the finite-key one is lower.
 
 Both bounds are clamped to physical ranges ($`Y_1^L \geq 0`$,
 $`0 \leq e_1^U \leq \tfrac12`$); the rate is clamped at $`0`$, since a negative
@@ -255,6 +320,21 @@ At a 2 MHz repetition rate that is $`\approx 5.1`$ kbit/s.
 **If an implementation does not reproduce $`R = 2.555\times10^{-3}`$ here, the
 error is in the asymptotic core, not the decoy estimator** — §6 bypasses the
 estimator entirely by using the infinite-decoy values.
+
+The estimator itself is held to Ma *et al.*'s own example (arXiv:quant-ph/0503005v5,
+section 3.6 and Figure 2), the Vacuum+Weak protocol on the same GYS set with
+$`\alpha = 0.21`$ dB/km, through `two_decoy_bounds`
+(`tests/test_keyrate_golden_vector.py`, since 2026-12-12):
+
+| Ma *et al.* report | This implementation |
+|---|---|
+| deviation of $`Y_1^L`$ "only 3.5%" at $`\nu/\mu = 25\%`$ | 3.51 % at 40 km, 3.46 % at 140 km |
+| deviation of $`e_1^U`$ "16.8%" at $`\nu/\mu = 25\%`$ | 16.78 % at 40 km (14.55 % at 140 km) |
+| Vacuum+Weak, $`\nu_1 = 0.05`$, reaches 140.55 km | 140.62 km |
+| infinitely many decoys reach 142.05 km | 142.02 km |
+
+The two reaches agree to within 0.1 km, and the gap between them (1.4 km
+against 1.5) has the paper's sign and size.
 
 ---
 
@@ -883,10 +963,14 @@ numbers 2.2 times off; each fails its test.
 Full citations in [`references.md`](references.md).
 
 - X. Ma, B. Qi, Y. Zhao, H.-K. Lo, *Practical decoy state for quantum key
-  distribution*, Phys. Rev. A **72**, 012326 (2005) — the channel model,
-  Eqs. 5/10/11, and the decoy bounds.
+  distribution*, Phys. Rev. A **72**, 012326 (2005),
+  [arXiv:quant-ph/0503005v5](https://arxiv.org/abs/quant-ph/0503005v5) — the
+  channel model, Eqs. 5/10/11, and the decoy bounds, Eqs. (15) to (26) and
+  (33) to (37) in v5's numbering (section 4).
 - H.-K. Lo, X. Ma, K. Chen, *Decoy state quantum key distribution*,
-  Phys. Rev. Lett. **94**, 230504 (2005).
+  Phys. Rev. Lett. **94**, 230504 (2005),
+  [arXiv:quant-ph/0411004](https://arxiv.org/abs/quant-ph/0411004) — the rate,
+  Eq. (11), and the Vacuum+Weak protocol, with $`e_0 = 1/2`$ for the vacuum.
 - D. Gottesman, H.-K. Lo, N. Lütkenhaus, J. Preskill, QIC **4**, 325 (2004) —
   the GLLP rate.
 - C. C. W. Lim *et al.*, Phys. Rev. A **89**, 022307 (2014) — the finite-key

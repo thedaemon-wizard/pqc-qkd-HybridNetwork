@@ -14,7 +14,9 @@ entries dated 2026-12-03 and 2026-12-04 with the browser labs' state, the
 entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
-v2.0.0; each was checked against the tree that day. A review date older than
+v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
+asymptotic bound's estimate of $`Y_0`$; each was checked against the tree that
+day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -28,6 +30,8 @@ here so the roadmap does not keep proposing work that already exists.
 | Independent key-rate cross-check | TNO-Quantum backend, plus a golden vector pinned to Ma et al. 2005 in `tests/test_keyrate_golden_vector.py` |
 | CI enforcement of the ETSI 014 contract | `.github/workflows/ci.yml`, job `live-stack` |
 | A written key-rate derivation | [`keyrate.md`](keyrate.md) |
+| The asymptotic decoy bound bounds $`Y_0`$ from the decoys (2026-12-12). Was a known gap recorded 2026-09-25: `asymptotic_skr_per_pulse` and its TypeScript port put the configured dark-count yield into the bound on $`Y_1`$, where a real protocol has only $`Y_0^L`$. Both now take $`Y_0^L`$ by Ma et al.'s Eq. (18) (arXiv:quant-ph/0503005v5) and use it in Eq. (21), from the gains the intensities show; at the shipped vacuum decoy ($`\nu_2 = 0`$) it is the vacuum's own gain and the rate is bit-identical, and at $`\nu_2 > 0`$ the rate falls -- by less than a part in a thousand out to 150 km, by 8 % at 250 km and $`\nu_2 = 0.05`$, and the cut-off moves in by 0.19 km ([`keyrate.md`](keyrate.md) section 4 has the table). The bounds are now the large-block limit of the finite-key estimators on the same counts, which they were not before. The "configured $`Y_0`$" form is not kept: no page needs it, and the one test that compares with it rebuilds it. | `services/bb84-kme/app/backends/_skr.py` (`two_decoy_bounds`, `vacuum_yield_lower_bound`), `src/lib/sim/keyrate.ts`; `tests/test_asymptotic_bound_estimates_the_vacuum_yield.py` |
+| `/bb84` click model (2026-12-12). Was deferred from the 2026-09-25 batch: every engine clicked with `etaTotal + Y0`, leaving out the signal intensity $`\mu`$, and handed a dark count Alice's bit. All four -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- now click with $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$ ([`keyrate.md`](keyrate.md) section 2) from one draw against two thresholds computed once in f64, and a background click gives Bob a random bit ($`e_0 = \tfrac12`$). They still agree with each other (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`), and the shaders with their CPU replay (`scripts/bb84_shader_replay_check.py`, in the CI job `frontend`). | `src/lib/sim/bb84Channel.ts` (`clickThresholds`), `bb84.worker.ts`, `bb84Gpu.ts`, `bb84Gl.ts`, `wasm/bb84/src/lib.rs`; checklist row 4.6.29 |
 | Secret scanning in CI | `.github/workflows/ci.yml`, job `secrets` (was listed as "recommended" for months) |
 | Reproducible seeded simulation runs | `reconcile()` now takes an injectable RNG |
 | Userspace WireGuard fallback | The node image installs `wireguard-go` from Debian bookworm `main`, and `wg-quick` falls back to it with no configuration when the kernel module is absent. See [`BUILD.md`](BUILD.md) section 5.3 |
@@ -48,7 +52,6 @@ open" below.
 | ~~First-order finite-key term only~~ **CLOSED 2026-08-28** | Was "not a composable security proof". It now is one: Lim et al. PRA 89, 022307 (2014) with $`\varepsilon_{\text{sec}}`$ and $`\varepsilon_{\text{cor}}`$ tracked separately and a key LENGTH in bits. See [`keyrate.md`](keyrate.md) section 5. The residual caveat is different in kind and is stated there -- the counts fed to the estimators are EXPECTED under the channel model, not observed, so the output is an expected key length and the $`\varepsilon_{\text{sec}}`$ guarantee does not attach to a simulated number. |
 | ~~Upstream plans to remove the file-based PQC handover~~ **ADOPTED 2026-09-26** | arnika PR [#51](https://github.com/arnika-project/arnika/pull/51), *feat(keyreader): pqc-hpke (RFC 9180)*, replaced the file handover this PoC's PQC half used (Rosenpass wrote `/var/lib/rosenpass/pqc.psk`, arnika read it through `PQC_PSK_FILE`) with an in-band HPKE key agreement between the arnika peers. This repository pinned `f4cf9ba`, the PR's head as of 2026-09-24, ahead of its merge; #51 merged on 2026-11-20 as `c850db6`; from 2026-11-21 the pin was `0bb8401`, arnika's `main` after #51 and the key_id-exchange hardening of #54 to #57, and it is now `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries #60 (merged on 2026-12-01), which fixes each node's role by its configuration (checked 2026-12-11). Every arnika instance runs `PQC_ENABLED=true` with `QkdAndPqcRequired`, and Rosenpass keys the separate `wg1` data tunnel inside `wg0`, the layering of the reference paper. The three files the build asserts on moved as recorded here before (`repositories/kms/kms.go`, `repositories/wgnetlink/netlink.go`, `wire_wireguard_netlink.go`), and the VICI adapter moved to the one-method port. What remains open is listed under "Follow-ups from adopting arnika #51" below. |
 | Static channel model | Measured field data (arXiv:2608.18869): the mostly aerial link showed about twice the QBER of the mostly buried one despite lower attenuation, measured in separate campaigns, and its QBER correlates with wind speed (r = 0.78 at 15-minute resolution, section IV.B). See [`references.md`](references.md). The model cannot express that. |
-| The asymptotic decoy bound takes $`Y_0`$ as known | `asymptotic_skr_per_pulse` and its TypeScript port use the configured dark-count yield directly. A real protocol bounds it from the vacuum decoy ($`Y_0^L`$). The finite-key rate the backends report already estimates the vacuum term from decoy counts; see [`keyrate.md`](keyrate.md) sections 4 and 5. Recorded 2026-09-25. |
 | Rotation cadence set by policy, not by link capacity | At the measured 12-22 bit/s a 256-bit key needs 12-20 s to accumulate; `ARNIKA_INTERVAL` should be derived from measured SKR. |
 | RFC 9867 not available on this lane | Stated as two reproducible observations rather than the flat "no open-source IKEv2 implementation has it" that stood here -- that claim is not checkable, and the supporting one ("strongSwan marks it unsupported in its own features table") pointed at a file that is **not in the pinned tree**: it lives in the separate `strongswan/strongswan-docs` repository. What can be established: (1) `USE_PPK_INT` (16445) and `PPK_IDENTITY_KEY` (16446) appear nowhere under `submodules/strongswan/src/`, and **16444 is the highest Status Type** in `notify_payload.h`, so they sit immediately above the top of the range; (2) the `IKE_SA_INIT` response on this lane carries `N(USE_PPK)`, and RFC 9867 §3.1 has a responder return either that or `USE_PPK_INT`, never both. Both are pinned by `tests/test_claims_about_the_pinned_strongswan_hold.py`. Consuming fresh QKD material therefore needs a full reauthentication per rotation. See [`vici-ppk.md`](vici-ppk.md). |
 | ETSI `key_ID` not bound to the ciphertext | arXiv:2607.06602 binds it into the AEAD AAD; neither arnika nor this project does. |
@@ -363,9 +366,10 @@ Worker for the BB84 Monte-Carlo with optional **WASM**, WebGL2 and WebGPU
 compute paths for the pulse loop.
 
 **WASM was rejected below and later adopted.** The rejection rested on bundle
-cost. That prior was then measured -- the Rust kernel compiles to **907 bytes**
--- and the decision was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts`
-ships an engine named `WASM (Rust, 907 B)` and `/bb84` offers it in the
+cost. That prior was then measured -- the Rust kernel compiled to **907 bytes**,
+1090 since it took the background-click branch on 2026-12-12 -- and the decision
+was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts` ships an engine
+named `WASM (Rust, <size> B)`, read from the generated module, and `/bb84` offers it in the
 accelerator picker. This section's summary was not updated at the time, and
 neither was checklist row 4.6.5, which went on asserting "zero occurrences" of
 WASM in the frontend source until 2026-08-29 while row 4.5.14b twelve lines
@@ -619,14 +623,14 @@ statement about these formulas at these parameters, and the page compares no pro
 
 Found or decided during the 2026-09-25 batch and left for a later change of
 its own. Related items live elsewhere in this file and are not repeated:
-$`Y_0^L`$ in the asymptotic bound (Known gaps); the arnika bump past PR #51,
-done on 2026-09-26 (Known gaps, and its follow-ups below); Protocol Lab
+$`Y_0^L`$ in the asymptotic bound, done on 2026-12-12 (Completed, above); the
+arnika bump past PR #51, done on 2026-09-26 (Known gaps, and its follow-ups
+below); Protocol Lab
 maximum-flow capacity and concurrent demands, under that decision record's
 "Still open".
 
 | Item | What is wrong or missing | What closing it involves |
 |---|---|---|
-| `/bb84` click model | The per-pulse detection probability is `etaTotal + Y0`, which omits the signal intensity $`\mu`$ (section 2 of [`keyrate.md`](keyrate.md) has $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$), and a dark-count click carries Alice's bit instead of a uniformly random one ($`e_0 = \tfrac12`$). | The same change in all four engines -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- which must keep agreeing (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`). |
 | `/bb84` variability mode | The field data of arXiv:2608.18869 varies with time; `/bb84` draws every round from one static channel. | A mode drawing per-round parameters from a distribution. Deferred because the distribution's parameters would be this project's derivation, not the source's. |
 | SeQUeNCe v1.3.1 | The pin is `v1.0.0` (2026-06-17); v1.3.1 was released 2026-10-17 and is 84 commits ahead, after v1.2.0 (2026-09-12) and v1.3.0 (2026-10-10) ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); checked 2026-11-10). | A before/after on the `sequence` backend, and a check of v1.3.1's numpy range against the KME's `numpy==2.5.3` pin. |
 | ~~oqs-provider~~ **CLOSED 2026-11-10** | The pin was `5fd81fb` (2026-05-12), 37 commits past 0.10.0 on `main`, and lacked four fixes -- a heap overflow (#810), a double free (#816), a use-after-free (#829) and missing length checks on hybrid KEM public keys (#814). It is now the 0.12.0 release (`7e9d095`, 2026-10-08), which carries them and the re-activation of HQC (#787). | Done: rebuilt against the pinned liboqs 0.16.0; the Dockerfile's per-group negotiation check passes with `hqc1` added to `TLS_GROUPS`. |
@@ -732,10 +736,6 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 
 Re-verified 2026-09-25 against the code.
 
-- **`PQC_PROVIDER` is not implemented.** Withdrawn from the documentation
-  rather than faked; wiring the two TLS lanes into compose behind a real switch
-  is the remaining work for that RFC 7696 claim. Neither lane appears in any
-  compose file today.
 - **ETSI GS QKD 014 runs without TLS.** The KMEs serve plain HTTP and arnika
   connects without a client certificate, while ETSI 014 specifies mutually
   authenticated TLS between SAE and KME. arnika at the pin already reads
@@ -830,6 +830,20 @@ Re-verified 2026-09-25 against the code.
 
 Kept with their dates so the roadmap does not argue for work that exists.
 
+- **`PQC_PROVIDER` selects the TLS lane** (closed 2026-12-12). It had been
+  withdrawn from the documentation on 2026-08-21 rather than faked, because
+  neither TLS lane was in any compose file. `docker-compose.tls.yml` (profile
+  `tls`) now runs one container, `pqc-tls`, at `pqc-tls:4433` on an internal
+  network of its own: `PQC_PROVIDER=oqs` makes it the oqs-provider image,
+  `native` the OpenSSL 3.5 one, and any other value, or none, stops compose
+  before it creates anything. CI's `tls-demo` job runs both behind the switch
+  and tells them apart over a handshake from the native image's `s_client`
+  (checklist row 4.4g.33). It supports less than the withdrawn claim said: TLS
+  carries the group's identifier, so the client does not change when the
+  implementation behind it does (RFC 7696 section 2.1), and the oqs lane adds
+  groups through OpenSSL's provider mechanism, which is section 1's modular
+  implementation; over X25519MLKEM768 both lanes use OpenSSL's default
+  provider, and no WebUI page targets either lane.
 - ~~**Multi-hop cannot relay.**~~ **Done.** Every layer now carries a
   QKD-derived key, and each fix was smaller than the entry that preceded it
   claimed:

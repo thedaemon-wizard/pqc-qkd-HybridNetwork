@@ -284,9 +284,13 @@ matrix. Under 0.16.0 it was read as not reached: the matrix verifies only a
 signature it has just made with the same set, so the signature always has its
 full length and the short read is not reached, and no endpoint takes a
 signature from the caller (`/api/interop/mlkem` takes an ML-KEM key;
-`/api/agility` takes names from an allow-list). `pqc-tls-demo` is built by
-hand (`make pqc-tls-demo-both`), has no compose service and is not deployed; since
-2026-11-29 CI's `tls-demo` job builds its OpenSSL 3.5 image (not the oqs-provider one) to run one handshake.
+`/api/agility` takes names from an allow-list). `pqc-tls-demo` is not
+deployed; at the time it was built only by hand (`make pqc-tls-demo-both`) and
+had no compose service, and CI's `tls-demo` job built its OpenSSL 3.5 image
+(not the oqs-provider one) to run one handshake. Since 2026-12-12
+`docker-compose.tls.yml` runs either lane, outside the public demo, and that job
+builds both; neither lane's server asks a client for a certificate, so neither
+verifies a signature it is sent.
 That was a reading of the code (checked 2026-11-29), not a test; the bump to
 0.17.0 closed it.
 
