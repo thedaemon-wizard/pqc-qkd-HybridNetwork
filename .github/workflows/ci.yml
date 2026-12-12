@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Three of the twenty-eight submodules, shallowly -- not `submodules:
+      # Four of the twenty-eight submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -80,6 +80,8 @@ jobs:
       #   qkd-pqc-paper-supplementary  the units guard reads the real CSV
       #                                headers, so an upstream column rename is
       #                                what makes it fail (1.7M shallow)
+      #   arnika                       NOTICE must reproduce the pinned
+      #                                arnika NOTICE line for line
       #
       # strongswan is deliberately NOT added: it is 183 MB, and the `go` job
       # already checks it out recursively, so the notify-payload guard runs
@@ -89,7 +91,8 @@ jobs:
           git submodule update --init --depth 1 \
             submodules/rosenpass \
             submodules/tno-qkd-key-rate \
-            submodules/qkd-pqc-paper-supplementary
+            submodules/qkd-pqc-paper-supplementary \
+            submodules/arnika
 
       # benchmarks/results/ is gitignored, so this artefact never exists on a
       # fresh checkout and all four guards in
