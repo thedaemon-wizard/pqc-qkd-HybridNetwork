@@ -110,6 +110,13 @@ export interface CdxComponent {
   description?: string;
   purl?: string;
   licenses?: { license: { id: string } }[];
+  /**
+   * CycloneDX 1.7's identity evidence: how the component was found. Set only on an algorithm the lab performed in
+   * this tab, which the writer saw because the lab's own code called it ("instrumentation"). It says how the
+   * algorithm was identified, not how strongly it is used; an algorithm only named has none.
+   */
+  evidence?: { identity: { field: "name"; confidence: 1; concludedValue: string;
+    methods: { technique: "instrumentation"; confidence: 1; value: string }[]; tools: string[] }[] };
   cryptoProperties?: {
     assetType: "algorithm" | "certificate" | "protocol" | "related-crypto-material";
     algorithmProperties?: {
@@ -440,6 +447,9 @@ class Inventory {
       const props = component.cryptoProperties!.algorithmProperties!;
       props.executionEnvironment = "software-plain-ram";
       props.cryptoFunctions = FUNCTIONS.filter((f) => fns.has(f));
+      component.evidence = { identity: [{ field: "name", confidence: 1, concludedValue: component.name,
+        methods: [{ technique: "instrumentation", confidence: 1, value: `called by the lab's code in this tab: ${props.cryptoFunctions.join(", ")}` }],
+        tools: [CBOM_TOOL_REF] }] };
     }
     const libraries: CdxComponent[] = [];
     const deps: CdxDependency[] = [];
@@ -467,7 +477,7 @@ class Inventory {
       version: 1,
       metadata: {
         timestamp: dateTime(at),
-        tools: { components: [{ type: "application", "bom-ref": "tool/cbom", name: "pqcqkd-webui-frontend CBOM writer",
+        tools: { components: [{ type: "application", "bom-ref": CBOM_TOOL_REF, name: "pqcqkd-webui-frontend CBOM writer",
           description: "src/lib/cbom/cbom.ts, run in this browser" }] },
         component: subject,
       },
@@ -482,6 +492,9 @@ class Inventory {
     };
   }
 }
+
+/** The writer itself, named in metadata.tools and as the tool behind each algorithm's identity evidence. */
+export const CBOM_TOOL_REF = "tool/cbom";
 
 /** A random (version 4) UUID as the urn:uuid: serial number CycloneDX asks for (RFC 9562 section 5.4). */
 export function uuidUrn(random: (n: number) => Uint8Array): string {
