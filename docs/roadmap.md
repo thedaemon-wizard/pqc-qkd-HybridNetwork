@@ -15,8 +15,9 @@ entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
 v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
-asymptotic bound's estimate of $`Y_0`$; each was checked against the tree that
-day. A review date older than
+asymptotic bound's estimate of $`Y_0`$, and the entry dated 2026-12-13 with the
+three views of `/qkd-protocols` and the navigation's groups; each was checked
+against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -563,7 +564,8 @@ labelled a model before anything runs:
 no detector-side-channel test: the withdrawn immunity test stays withdrawn, because
 a page with no attack model cannot show what MDI-QKD removes. B92, SARG04, E91's
 rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred (it was
-reopened on 2026-12-11; see the next record).
+reopened on 2026-12-11; see the next record, and the one after it for GG02 on this page
+since 2026-12-13).
 
 **Wording it keeps.** MDI-QKD targets attacks on the measurement unit, and its sources
 must still be trusted and characterised; it is not called immune. Its rate does not
@@ -622,6 +624,47 @@ sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre.
 **Wording it keeps.** The Raman noise is Eve's and the receiver is trusted, and the page says
 so, as ETSI GR QKD 003 section 5.2.5 asks of any noise not attributed to Eve. A reach is a
 statement about these formulas at these parameters, and the page compares no products.
+
+## Decision record: DV, CV and a comparison on `/qkd-protocols`, and a grouped navigation (2026-12-13)
+
+**Why.** Two things read wrongly once `/cv-qkd` existed. `/qkd-protocols` listed GG02 as
+one line of a table of discrete-variable families, worded as its 2002 paper analysed it
+(individual attacks, a line transmission above 50 %), while `/cv-qkd` drew GG02's rate
+under collective attacks with reverse reconciliation: the same protocol at two levels,
+on two pages, with nothing to say they were one. And the sidebar was a flat list of 22
+links, each new route appended at its end, which put `/cv-qkd` last, far from the
+other QKD pages, and said nothing of which page reads the running stack. On 2026-12-13
+the project's owner chose a switch between a discrete-variable view, a
+continuous-variable view and a comparison on the same axes, and a grouped navigation
+with each page's kind beside its link.
+
+**What shipped.**
+
+- `/qkd-protocols` in three views, `?view=` naming the one shown. The discrete-variable
+  view is the page as it was, its numbers unchanged. The continuous-variable view plays
+  one idealised round of GG02 and draws its asymptotic rate for a homodyne and a
+  heterodyne receiver, which is `/cv-qkd`'s rate with no classical channel
+  ([`keyrate.md`](keyrate.md) section 10.6), from `/cv-qkd`'s functions and under its
+  conventions; its table gives the 2002 analysis as the 2002 paper's and each later step
+  with its own source. The comparison draws both families' curves over one fibre, with
+  their units, their assumptions and what differs between them.
+- One file, `src/lib/sim/qkdFamilies.ts`, through which all three views draw, with no
+  formula of its own, so the comparison cannot drift from either family's page.
+- The navigation in eight groups with a kind beside each link, from the table `/e2e`'s
+  guide reads (`src/lib/labMap.ts`); every address is what it was.
+
+**What it is not.** No new rate model and no new derivation: a curve added here would
+still need its own section of `keyrate.md` and its own golden vector. Discrete
+modulation, CV-MDI, finite-size keys and twin-field are not drawn; the first two are
+listed as not modelled, with one source each. The comparison is of two formulas at one
+parameter set each, in bits per pulse and bits per symbol: no clock rate, no bits per
+second, no finite key, no comparison of systems or of security, and no advice on which
+family suits a link.
+
+**Wording it keeps.** "Asymptotic", "collective attacks", "reverse reconciliation" and
+"trusted receiver" go together wherever GG02's curve is drawn, on both pages. A longer
+or a higher curve is a statement about these formulas at these parameters. A page that
+reads the running stack is "live" in the navigation, and no other page is.
 
 ## Deferred from the 2026-09-25 batch
 

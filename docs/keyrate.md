@@ -481,6 +481,14 @@ is in [`roadmap.md`](roadmap.md).
 `tests/test_protocol_rates.py` holds the reference to the sources, and
 `protocolRates.test.ts` holds the browser port to the golden vectors. Both run in CI.
 
+Since 2026-12-13 the page has three views. Its discrete-variable view draws this
+section's curves, its continuous-variable view section 10.1's rate with no classical
+channel in the fibre (section 10.6), and its comparison both on the same axes.
+All three call
+[`services/webui-frontend/src/lib/sim/qkdFamilies.ts`](../services/webui-frontend/src/lib/sim/qkdFamilies.ts),
+which calls the two models and has no formula of its own; `qkdFamilies.test.ts` holds
+it to both on a table of inputs and at the two golden files' numbers.
+
 ### 9.1 What the three share
 
 Every rate here is **asymptotic**, with infinitely many decoy states where there
@@ -956,6 +964,51 @@ numbers 2.2 times off; each fails its test.
   numbers, and ETSI's work item on power limits in a shared fibre, GS QKD 006, stopped in
   2013), and a curve's reach is a statement about these formulas at these parameters.
 
+### 10.6 The same rate on `/qkd-protocols`
+
+The continuous-variable view of `/qkd-protocols` draws section 10.1's rate with no
+classical channel, for a homodyne and a heterodyne receiver at once, from the same
+functions and the same starting parameters. At Qi *et al.*'s parameters the homodyne
+curve ends at 50.67 km, as on `/cv-qkd`, and the heterodyne curve at 43.21 km. The
+comparison view draws the two beside section 9's curves over that section's fibre,
+0.2 dB/km in place of 0.21: the rate depends on the fibre through $`T`$ alone, so each
+curve's end moves in proportion, to 53.21 and 45.37 km. `tests/test_qkd_protocols_views.py`
+takes the four lengths from the reference, `tools/cvqkd_wdm.py`.
+
+**The comparison compares formulas.** Section 9's curves are in bits per pulse (per pair
+of pulses for MDI-QKD) with the intensity chosen afresh at each length, and this section's
+in bits per symbol at one modulation variance. Neither model has a clock rate, a finite
+key or an attack beyond its own, so the chart says nothing of bits per second, of a
+block of data or of which family suits a link, and the page says so on the chart.
+
+**The idealised round.** The view also plays one round at a time, as section 9's view
+does: a channel with $`T = 1`$ and $`\xi = 0`$ and a receiver with $`\eta = 1`$ and
+$`v_{\text{el}} = 0`$, so that only shot noise is left. Referred to the channel input,
+section 10.1's $`\chi_{\text{tot}}`$ is then 0 for homodyne detection and 1 for
+heterodyne detection, the unit that measuring the second quadrature costs, and Bob reads
+
+```math
+q_B = q_A + n, \qquad \operatorname{Var}(n) = 1 + \chi_{\text{tot}} =
+\begin{cases} 1 & \text{homodyne, one quadrature} \\ 2 & \text{heterodyne, each of the two} \end{cases}
+```
+
+with $`q_A`$ drawn from a Gaussian of variance $`V_A`$. The information of such a round is
+section 10.1's at these values,
+
+```math
+I_{AB}^{\text{hom}} = \tfrac{1}{2}\log_2(1 + V_A), \qquad
+I_{AB}^{\text{het}} = \log_2\!\left(1 + \frac{V_A}{2}\right)
+```
+
+1.730 and 2.585 bits per symbol at $`V_A = 10`$, with $`\chi_{BE} = 0`$: a channel without
+loss leaves an eavesdropper nothing. `gg02Round.test.ts` holds the round's noise to the
+rate model's $`I_{AB}`$, and its samples to these variances. After a homodyne round Bob
+says which quadrature he measured and Alice sets her other value aside; after a
+heterodyne round nothing is set aside (Fossier *et al.*, introduction and section II A).
+The steps that follow, parameter estimation, reverse reconciliation and privacy
+amplification (Laudenbach *et al.* 2018, section 3.2), act on many rounds: the view
+names them in order and runs none of them, keeps no count of bits, and makes no key.
+
 ---
 
 ## 11. References
@@ -1007,6 +1060,13 @@ Full citations in [`references.md`](references.md).
   channel beside C- and L-band channels, and the in-band noise counted as section 10.2 does.
 - J. Lin, T. Upadhyaya, N. Lütkenhaus, Phys. Rev. X **9**, 041064 (2019) — the numerical
   proof behind discrete-modulated results, which section 10 does not compute.
+- F. Grosshans, P. Grangier, Phys. Rev. Lett. **88**, 057902 (2002), arXiv:quant-ph/0109084;
+  F. Grosshans *et al.*, Nature **421**, 238 (2003), arXiv:quant-ph/0312016; C. Weedbrook
+  *et al.*, Phys. Rev. Lett. **93**, 170504 (2004), arXiv:quant-ph/0405105 — the 2002
+  proposal and its analysis, reverse reconciliation, and the measurement of both
+  quadratures, in the table of section 10.6's view.
+- S. Pirandola *et al.*, Nat. Photon. **9**, 397 (2015), arXiv:1312.4104 — CV-MDI, which
+  that table lists as not modelled.
 - ETSI GR QKD 003 V2.1.1 (2018), section 5.2.5, and ETSI GS QKD 012 V1.1.1 (2019), section
   5.3.3; ITU-T X.1711 (03/2026), section 7.4.2 — what is counted as Eve's, and the shared
   fibre without numbers.

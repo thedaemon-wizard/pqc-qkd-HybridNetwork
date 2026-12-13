@@ -170,7 +170,7 @@ describe("the wording", () => {
 });
 
 describe("registration", () => {
-  it("is in the sidebar and the router, last", () => {
+  it("is in the router and in App.tsx's list of routes, the last one added (the navigation draws it under CV-QKD)", () => {
     expect(APP).toMatch(/\{ to: "\/cv-qkd",\s+label: "CV-QKD Lab" \},\n\];/);
     expect(APP).toMatch(/<Route path="\/cv-qkd" element=\{<CvQkdLab \/>\} \/>/);
   });

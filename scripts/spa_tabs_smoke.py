@@ -64,6 +64,14 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             without them fails the phase rather than skipping it (4.4f.16,
             4.4g.12)
 
+A tab that draws one of several views behind a tab list of its own (VIEWS:
+/qkd-protocols has a discrete-variable view, a continuous-variable view and the
+two compared) is used view by view: `tabs` chooses each view by its tab and by
+the arrow keys and holds the address, the menu and the panels to it, and
+`controls`, `leave`, `exports`, `figures` and `scroll` do their work in each
+view in turn (4.4e.11). The menu's links are read wherever they are in the
+menu, under whatever heading: its order is the page's, not this script's.
+
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
 Infinity or [object ...], outside a log or a code block. Each run first plants
@@ -138,6 +146,13 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     "/tls": (("Group", "SecP256r1MLKEM768"), ("Server's groups", "p256")),
     # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
     "/dnssec": (("Denial of existence", "nsec3"),),
+}
+#: Tabs that draw one of several views, chosen by a tab list of the page's own (role tablist) and named in the
+#: address, with each view's tab as its text names it (src/lib/sim/qkdFamilies.ts, VIEW_TABS) and the query that
+#: links it. The first is the view a menu link shows. A tab named here whose views are not these is a finding,
+#: and so is a tab not named here that has a tab list: the checks would otherwise stop reaching a view.
+VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
+    "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
@@ -316,6 +331,33 @@ HELPER = r"""
       const cur = [...document.querySelectorAll('#site-nav a[aria-current="page"]')].map((a) => a.getAttribute("href"));
       return { path: location.pathname, heading: h ? word(h.textContent) : null, current: cur, crashed: tabs.crashed() };
     },
+    /** The page's own view switch: its tab list's name, each tab, the panel the chosen tab names, and what is drawn. */
+    views() {
+      const main = document.querySelector("main");
+      const list = main ? main.querySelector('[role="tablist"]') : null;
+      if (!list) return null;
+      const all = [...list.querySelectorAll('[role="tab"]')];
+      const chosen = all.filter((x) => x.getAttribute("aria-selected") === "true");
+      const panelId = chosen.length === 1 ? chosen[0].getAttribute("aria-controls") : null;
+      const panel = panelId ? document.getElementById(panelId) : null;
+      return {
+        name: list.getAttribute("aria-label") || "",
+        tabs: all.map((x) => ({ label: word(x.textContent), selected: x.getAttribute("aria-selected") === "true",
+                                stop: x.tabIndex, controls: x.getAttribute("aria-controls") || "", id: x.id })),
+        panels: main.querySelectorAll('[role="tabpanel"]').length,
+        panel: panel ? { role: panel.getAttribute("role"), labelledBy: panel.getAttribute("aria-labelledby") || "" } : null,
+        search: location.search, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
+        headings: [...main.querySelectorAll("h3")].map((x) => word(x.textContent)),
+      };
+    },
+    /** Press a key on the chosen tab, as a reader moving through a tab list does. */
+    viewKey(key) {
+      const tab = document.querySelector('main [role="tablist"] [role="tab"][aria-selected="true"]');
+      if (!tab) return "gone";
+      tab.focus();
+      tab.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      return "ok";
+    },
     links() {
       const main = document.querySelector("main");
       return main ? [...main.querySelectorAll("a[href]")].map((a) => [a.getAttribute("href"), a.target])
@@ -330,6 +372,7 @@ HELPER = r"""
     controls() {
       return enumerate().map(({ el, key, kind, label, text }) => ({
         key, kind, label, text, title: el.getAttribute("title") || "", skip: skipOf(kind, label, text),
+        role: el.getAttribute("role") || "", selected: el.getAttribute("aria-selected") === "true",
         disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
         opacity: opacity(el), cursor: getComputedStyle(el).cursor,
         value: kind === "checkbox" ? el.checked : (el.value === undefined ? null : el.value),
@@ -786,6 +829,127 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 rep.check(f"{href}: its link to {link}", [f"the page stopped answering ({e})"])
                 t.reopen(href)
     print(f"  {'links inside pages to other tabs:':<48} ok   {followed} followed")
+    check_views(t, rep, menu)
+
+
+# --- views (4.4e.11) ----------------------------------------------------------------------------------
+
+def view_tabs(t: Tabs) -> list[dict]:
+    """The tabs of the page's own view switch, as controls; none on a page with one view."""
+    return [c for c in t.call("controls") if c["role"] == "tab"]
+
+
+def each_view(t: Tabs, href: str, bad: list[str]):
+    """Go to `href` and yield each of its views' names, the view chosen; one "" for a tab with one view.
+
+    A view is chosen by its tab, as a reader chooses it; what the page reports on the way is added to `bad`.
+    After the last view the first is chosen again, so the tab is left as its menu link shows it.
+    """
+    t.go(href)
+    names = [c["label"] for c in view_tabs(t)]
+    if not names:
+        yield ""
+        return
+    for name in names:
+        bad += [f"view {name!r}: {p}" for p in choose_view(t, name)]
+        yield name
+    choose_view(t, names[0])
+
+
+def choose_view(t: Tabs, name: str) -> list[str]:
+    """Press the tab named `name` and wait for its view; what the page reported, and the tab not taking."""
+    tab = next((c for c in view_tabs(t) if c["label"] == name), None)
+    if tab is None:
+        return [f"no tab named {name!r}"]
+    if not tab["selected"]:
+        t.call("press", tab["key"])
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    found = t.problems()
+    now = next((c for c in view_tabs(t) if c["label"] == name), None)
+    if not now or not now["selected"]:
+        found.append("its tab was pressed and is not the chosen one")
+    return found
+
+
+def label_of(href: str, view: str) -> str:
+    return f"{href} [{view}]" if view else href
+
+
+def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """Each tab of VIEWS shows the views the table names, one at a time, and no other tab has a tab list."""
+    for href in menu:
+        t.go(href)
+        v = t.call("views")
+        if href not in VIEWS:
+            if v is not None:
+                rep.check(f"{href}: views", [f"it has a tab list ({[x['label'] for x in v['tabs']]}) that VIEWS does not name: "
+                                             "its other views would go unused"])
+            continue
+        want = VIEWS[href]
+        bad: list[str] = []
+        if v is None:
+            rep.check(f"{href}: views", ["no tab list in the page: the views VIEWS names cannot be reached"])
+            continue
+        if [x["label"] for x in v["tabs"]] != [name for name, _ in want]:
+            bad.append(f"its tabs are {[x['label'] for x in v['tabs']]}, not {[name for name, _ in want]}")
+        if not v["name"]:
+            bad.append("its tab list has no accessible name")
+        seen: dict[str, list[str]] = {}
+        for name, search in want:
+            bad += [f"view {name!r}: {p}" for p in choose_view(t, name)]
+            now = t.call("views")
+            at = t.call("at")
+            if not now:
+                bad.append(f"view {name!r}: the tab list went away")
+                break
+            chosen = [x for x in now["tabs"] if x["selected"]]
+            if [x["label"] for x in chosen] != [name]:
+                bad.append(f"view {name!r}: the chosen tabs are {[x['label'] for x in chosen]}")
+            if [x["label"] for x in now["tabs"] if x["stop"] == 0] != [name]:
+                bad.append(f"view {name!r}: the tabs that take a Tab stop are {[x['label'] for x in now['tabs'] if x['stop'] == 0]}")
+            if now["panels"] != 1 or not now["panel"] or now["panel"]["role"] != "tabpanel":
+                bad.append(f"view {name!r}: {now['panels']} panels drawn, and the chosen tab names {now['panel']}")
+            elif chosen and now["panel"]["labelledBy"] != chosen[0]["id"]:
+                bad.append(f"view {name!r}: its panel is labelled by {now['panel']['labelledBy']!r}, not by its tab")
+            if now["search"] != search:
+                bad.append(f"view {name!r}: the address reads {now['search']!r}, not {search!r}")
+            if at["path"] != href or at["current"] != [href]:
+                bad.append(f"view {name!r}: the path is {at['path']} and the menu marks {at['current']}")
+            if not now["headings"]:
+                bad.append(f"view {name!r}: no panel heading is drawn")
+            seen[name] = now["headings"]
+        # No panel of one view is drawn in another.
+        for a, ha in seen.items():
+            for b, hb in seen.items():
+                if a < b and set(ha) & set(hb):
+                    bad.append(f"views {a!r} and {b!r} both draw {sorted(set(ha) & set(hb))}")
+        # The arrow keys walk the tab list from the first view round to it again, focus going with the choice;
+        # Home and End go to its ends.
+        bad += [f"back to {want[0][0]!r}: {p}" for p in choose_view(t, want[0][0])]
+        order = [name for name, _ in want]
+        walk = [("ArrowRight", order[(i + 1) % len(order)]) for i in range(len(order))]
+        walk += [("ArrowLeft", order[-1]), ("Home", order[0]), ("End", order[-1]), ("Home", order[0])]
+        for key, expect in walk:
+            t.call("viewKey", key)
+            t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+            now = t.call("views")
+            chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
+            if chosen != [expect]:
+                bad.append(f"{key}: the chosen tabs are {chosen}, not [{expect!r}]")
+            elif now["focus"] != expect:
+                bad.append(f"{key}: focus is on {now['focus']!r}, not on the tab {expect!r}")
+        bad += t.problems()
+        # A link to a view opens it: the address alone chooses the view.
+        for name, search in want:
+            t.load(href + search)
+            now = t.call("views")
+            chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
+            if chosen != [name]:
+                bad.append(f"{href}{search} opens with {chosen} chosen, not [{name!r}]")
+            bad += [f"{href}{search}: {p}" for p in t.problems()]
+        t.go(QUIET)
+        rep.check(f"{href}: its {len(want)} views, by tab, by key and by address", bad,
+                  "; ".join(f"{name}: {len(h)} panels" for name, h in seen.items()))
 
 
 # --- controls (4.3.9) ---------------------------------------------------------------------------------
@@ -795,57 +959,71 @@ def check_controls(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     total = 0
     shared = dict.fromkeys(toolbar_selects(), "")  # label -> the tab they were set on
     for href in menu:
-        t.go(href)
-        done: set[str] = set()
-        once: set[str] = set()
-        bad: list[str] = []
-        looks: dict[str, str] = {}
-        actions = 0
-        for _ in range(4):  # a later round for what an earlier one enabled or revealed
-            progressed = False
-            for key in [c["key"] for c in t.call("controls")]:
-                # Read it again: an earlier control may have changed it (a network
-                # changes which nodes a demand can name) or removed it.
-                c = None if key in done else t.call("control", key)
-                if not c or c["skip"]:
-                    continue
-                if c["kind"] == "select" and shared.get(c["label"], href) not in ("", href):
-                    once.add(c["label"])
-                    continue
-                if c["disabled"]:
-                    if not (c["opacity"] < 1 and c["cursor"] == "not-allowed"):
-                        looks[c["key"]] = f"opacity {c['opacity']:.2f}, cursor {c['cursor']}"
-                    continue
-                n, found = exercise(t, href, c)
-                if c["kind"] == "select" and c["label"] in shared:
-                    shared[c["label"]] = href
-                done.add(c["key"])
-                actions += n
-                bad += found
-                progressed = True
-            if not progressed:
-                break
-        enabled_by = enable_the_rest(t, href, done, bad)
-        actions += sum(enabled_by.values())
-        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
-        time.sleep(1.0)
-        bad += [f"after its controls: {p}" for p in t.problems()]
-        bad += [f"{k} is disabled but does not look it ({v})" for k, v in looks.items()]
-        last = t.call("controls")
-        skipped = collections.Counter(c["skip"] for c in last if c["skip"])
-        never = sorted({c["label"] for c in last if not c["skip"] and c["key"] not in done and c["label"] not in once})
-        detail = f"{len(done)} controls, {actions} actions"
-        if once:
-            skipped[f"of the toolbar's recording selects (set on {shared[next(iter(once))]})"] = len(once)
-        if skipped:
-            detail += "; left alone: " + ", ".join(f"{n} {why}" for why, n in sorted(skipped.items()))
-        for what, n in enabled_by.items():
-            detail += f"; with {what}: {n} more actions"
-        if never:
-            detail += f"; never enabled: {', '.join(never)}"
-        rep.check(href, bad, detail)
-        total += actions
+        opening: list[str] = []
+        for view in each_view(t, href, opening):
+            total += controls_in_view(t, rep, href, view, shared, opening)
+            opening.clear()
     print(f"  {total} actions in all")
+
+
+def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: dict[str, str], opening: list[str]) -> int:
+    """Use every control of the view shown (the tab's only view when `view` is ""); returns the number of actions.
+
+    `opening` is what the page reported while the view was chosen, and `shared` which tab the toolbar's
+    recording selects were set on.
+    """
+    # The view's own tab list is not one of its controls: pressing a tab here would change the view
+    # under the rounds below. each_view presses every tab, and `tabs` holds the switch to its contract.
+    done: set[str] = {c["key"] for c in view_tabs(t)}
+    switch = len(done)
+    once: set[str] = set()
+    bad: list[str] = list(opening)
+    looks: dict[str, str] = {}
+    actions = 0
+    for _ in range(4):  # a later round for what an earlier one enabled or revealed
+        progressed = False
+        for key in [c["key"] for c in t.call("controls")]:
+            # Read it again: an earlier control may have changed it (a network
+            # changes which nodes a demand can name) or removed it.
+            c = None if key in done else t.call("control", key)
+            if not c or c["skip"]:
+                continue
+            if c["kind"] == "select" and shared.get(c["label"], href) not in ("", href):
+                once.add(c["label"])
+                continue
+            if c["disabled"]:
+                if not (c["opacity"] < 1 and c["cursor"] == "not-allowed"):
+                    looks[c["key"]] = f"opacity {c['opacity']:.2f}, cursor {c['cursor']}"
+                continue
+            n, found = exercise(t, href, c)
+            if c["kind"] == "select" and c["label"] in shared:
+                shared[c["label"]] = href
+            done.add(c["key"])
+            actions += n
+            bad += found
+            progressed = True
+        if not progressed:
+            break
+    enabled_by = enable_the_rest(t, href, done, bad)
+    actions += sum(enabled_by.values())
+    t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    time.sleep(1.0)
+    bad += [f"after its controls: {p}" for p in t.problems()]
+    bad += [f"{k} is disabled but does not look it ({v})" for k, v in looks.items()]
+    last = t.call("controls")
+    skipped = collections.Counter(c["skip"] for c in last if c["skip"])
+    never = sorted({c["label"] for c in last if not c["skip"] and c["key"] not in done and c["label"] not in once})
+    detail = f"{len(done) - switch} controls, {actions} actions"
+    if once:
+        skipped[f"of the toolbar's recording selects (set on {shared[next(iter(once))]})"] = len(once)
+    if skipped:
+        detail += "; left alone: " + ", ".join(f"{n} {why}" for why, n in sorted(skipped.items()))
+    for what, n in enabled_by.items():
+        detail += f"; with {what}: {n} more actions"
+    if never:
+        detail += f"; never enabled: {', '.join(never)}"
+    rep.check(label_of(href, view), bad, detail)
+    return actions
 
 
 def enable_the_rest(t: Tabs, href: str, done: set[str], bad: list[str]) -> dict[str, int]:
@@ -892,15 +1070,19 @@ def check_leave(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     for href in menu:
         if href == QUIET:
             continue
-        try:
-            leave_one(t, rep, href, base)
-        except Hung as e:
-            rep.check(f"{href}, left for {QUIET}", [f"the page stopped answering ({e})"])
-            t.reopen(QUIET)
+        t.go(href)
+        # Each view is left on its own, from a fresh arrival: what one view started must not be laid at another's door.
+        for view in [c["label"] for c in view_tabs(t)] or [""]:
+            try:
+                leave_one(t, rep, href, base, view)
+            except Hung as e:
+                rep.check(f"{label_of(href, view)}, left for {QUIET}", [f"the page stopped answering ({e})"])
+                t.reopen(QUIET)
 
 
-def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
+def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") -> None:
     t.go(href)
+    opening = choose_view(t, view) if view else []
     run = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == "Run" and not c["disabled"]), None)
     if run:
         t.call("press", run["key"])
@@ -909,7 +1091,7 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
     t.go(QUIET)
     time.sleep(0.8)
     left = t.window()
-    bad = t.problems()
+    bad = [f"view {view!r}: {p}" for p in opening] + t.problems()
     if left["intervals"] > base["intervals"]:
         bad.append(f"{left['intervals'] - base['intervals']} interval(s) still set on {QUIET}")
     if left["sockets"] > base["sockets"]:
@@ -918,7 +1100,7 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
         bad.append(f"{left['frames']} animation frames in {WINDOW_S:g} s on {QUIET}, which draws {base['frames']}")
     if left["timers"] > base["timers"] + 1:
         bad.append(f"{left['timers']} timers set in {WINDOW_S:g} s on {QUIET}, which sets {base['timers']}")
-    rep.check(f"{href}{' running' if run else ''}, left for {QUIET}", bad,
+    rep.check(f"{label_of(href, view)}{' running' if run else ''}, left for {QUIET}", bad,
               f"there {there['frames']} frames, {there['timers']} timers, {there['intervals']} intervals, "
               f"{there['sockets']} sockets; after: {left['frames']}, {left['timers']}, {left['intervals']}, {left['sockets']}")
 
@@ -975,7 +1157,10 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     tabs_with = 0
     for href in menu:
         try:
-            tabs_with += export_one(t, rep, href)
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                tabs_with += export_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: exports", [f"the page stopped answering ({e})"])
             tabs_with += 1
@@ -984,17 +1169,17 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         rep.check("exports: some tab offers them", ["no tab has an export button: the labels moved"])
 
 
-def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
-    """The exports of one tab; 1 if it has any, else 0."""
-    t.go(href)
+def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: list[str] | None = None) -> int:
+    """The exports of one tab, in the view it shows (each_view chose it); 1 if it has any, else 0."""
+    where = label_of(href, view)
     cs = t.call("controls")
     present = [c for c in cs if c["kind"] == "button" and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
     if not present:
         return 0
-    bad: list[str] = []
+    bad: list[str] = list(opening or [])
     gallery = next((c for c in cs if c["label"] == t.lit["gallery"]), None)
     if gallery and gallery["value"]:
-        rep.check(f"{href}: exports", [f"{t.lit['gallery']!r} is ticked when the tab opens"])
+        rep.check(f"{where}: exports", [f"{t.lit['gallery']!r} is ticked when the tab opens"])
         return 1
     # Something to export: three Steps where the tab steps, else one press of
     # its own "Run ..." button (/pqc's "Run round-trips"), as a reader would.
@@ -1034,7 +1219,7 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
     failed = [a for a in t.call("alerts") if a.startswith(t.lit["exportFailed"].rstrip())]
     bad += [f"the toolbar reads {a!r}" for a in failed] + t.problems()
     first = " after 3 Steps" if step else f" after {runs['label']!r}" if runs else ""
-    rep.check(f"{href}: exports{first}", bad, "; ".join(made))
+    rep.check(f"{where}: exports{first}", bad, "; ".join(made))
     return 1
 
 
@@ -1073,76 +1258,83 @@ def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("figures: every drawn figure on every tab, and each replay stepped")
     for href in menu:
         try:
-            t.go(href)
-            figs = t.js("""(() => [...document.querySelectorAll('main svg[role="img"]')]
-                .filter((s) => s.getClientRects().length)
-                .map((s) => { const r = s.getBoundingClientRect();
-                              return { id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
-                                       w: Math.round(r.width), h: Math.round(r.height) }; }))()""")
-            bad = [f"a figure {f['id'] or '(no id)'} has no accessible name" for f in figs if not f["label"]]
-            bad += [f"the figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs if f["w"] < 40 or f["h"] < 10]
-            steps = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
-            replays = []
-            for step in steps:
-                what = step["title"][len(REPLAY_STEP_TITLE):]
-                # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
-                # the line is their live region, the figure the next drawn svg after them.
-                line = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
-                        " if (!b) return null; const box = b.closest('div').parentElement;"
-                        " const p = box.querySelector('p[aria-live]');"
-                        " let n = box.nextElementSibling, svg = null;"
-                        " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
-                        " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
-                        " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
-                first = t.js(line)
-                if not first:
-                    bad.append(f"{what}: its Step button went away")
-                    continue
-                says = first[2] in SAYS_ITS_STEP
-                named = True
-                seen_lines, seen_figs, seen_names = [first[0]], {first[1]}, [first[3]]
-                for _ in range(FIGURE_STEPS):
-                    t.call("press", step["key"])
-                    t.call("settle")
-                    time.sleep(0.15)
-                    now = t.js(line)
-                    if not now:
-                        bad.append(f"{what}: its Step button went away after a step")
-                        break
-                    if now[0] == seen_lines[-1]:
-                        bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
-                    if says and (now[3] == seen_names[-1] or now[0] not in now[3]):
-                        named = False
-                        bad.append(f"{what}: the figure's text alternative does not say the step its line says ({now[3][:80]!r})")
-                    seen_lines.append(now[0])
-                    seen_figs.add(now[1])
-                    seen_names.append(now[3])
-                if first[1] and len(seen_figs) < 2:
-                    bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
-                notes = ["names its step"] if says and named else []
-                if first[2]:
-                    bad += figure_motion(t, first[2], step, line, what, notes)
-                if says:
-                    bad += figure_on_a_phone(t, first[2], what, notes)
-                # Its title goes on ("... to before its first step"): until 2026-12-04 this looked for the title
-                # exactly, found no button, and so never pressed one.
-                reset = next((c for c in t.call("controls") if c["kind"] == "button"
-                              and c["title"].startswith(f"{REPLAY_RESET_TITLE}{what} ")), None)
-                if not reset:
-                    bad.append(f"{what}: no Reset button")
-                elif t.call("enabled", reset["key"]):
-                    t.call("press", reset["key"])
-                    t.call("settle")
-                    back = t.js(line)
-                    if back and back[0] != t.lit["beforeFirst"]:
-                        bad.append(f"{what}: Reset did not take it back to before its first step ({back[0][:60]!r})")
-                replays.append(what + (f" ({'; '.join(notes)})" if notes else ""))
-            bad += t.problems()
-            if figs or steps:
-                rep.check(f"{href}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                figures_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: figures", [f"the page stopped answering ({e})"])
             t.reopen(href)
+
+
+def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[str]) -> None:
+    """The figures and replays of one tab, in the view it shows (each_view chose it)."""
+    figs = t.js("""(() => [...document.querySelectorAll('main svg[role="img"]')]
+        .filter((s) => s.getClientRects().length)
+        .map((s) => { const r = s.getBoundingClientRect();
+                      return { id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
+                               w: Math.round(r.width), h: Math.round(r.height) }; }))()""")
+    bad = list(opening) + [f"a figure {f['id'] or '(no id)'} has no accessible name" for f in figs if not f["label"]]
+    bad += [f"the figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs if f["w"] < 40 or f["h"] < 10]
+    steps = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
+    replays = []
+    for step in steps:
+        what = step["title"][len(REPLAY_STEP_TITLE):]
+        # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
+        # the line is their live region, the figure the next drawn svg after them.
+        line = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
+                " if (!b) return null; const box = b.closest('div').parentElement;"
+                " const p = box.querySelector('p[aria-live]');"
+                " let n = box.nextElementSibling, svg = null;"
+                " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
+                " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
+                " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
+        first = t.js(line)
+        if not first:
+            bad.append(f"{what}: its Step button went away")
+            continue
+        says = first[2] in SAYS_ITS_STEP
+        named = True
+        seen_lines, seen_figs, seen_names = [first[0]], {first[1]}, [first[3]]
+        for _ in range(FIGURE_STEPS):
+            t.call("press", step["key"])
+            t.call("settle")
+            time.sleep(0.15)
+            now = t.js(line)
+            if not now:
+                bad.append(f"{what}: its Step button went away after a step")
+                break
+            if now[0] == seen_lines[-1]:
+                bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
+            if says and (now[3] == seen_names[-1] or now[0] not in now[3]):
+                named = False
+                bad.append(f"{what}: the figure's text alternative does not say the step its line says ({now[3][:80]!r})")
+            seen_lines.append(now[0])
+            seen_figs.add(now[1])
+            seen_names.append(now[3])
+        if first[1] and len(seen_figs) < 2:
+            bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
+        notes = ["names its step"] if says and named else []
+        if first[2]:
+            bad += figure_motion(t, first[2], step, line, what, notes)
+        if says:
+            bad += figure_on_a_phone(t, first[2], what, notes)
+        # Its title goes on ("... to before its first step"): until 2026-12-04 this looked for the title
+        # exactly, found no button, and so never pressed one.
+        reset = next((c for c in t.call("controls") if c["kind"] == "button"
+                      and c["title"].startswith(f"{REPLAY_RESET_TITLE}{what} ")), None)
+        if not reset:
+            bad.append(f"{what}: no Reset button")
+        elif t.call("enabled", reset["key"]):
+            t.call("press", reset["key"])
+            t.call("settle")
+            back = t.js(line)
+            if back and back[0] != t.lit["beforeFirst"]:
+                bad.append(f"{what}: Reset did not take it back to before its first step ({back[0][:60]!r})")
+        replays.append(what + (f" ({'; '.join(notes)})" if notes else ""))
+    bad += t.problems()
+    if figs or steps or bad:
+        rep.check(f"{label_of(href, view)}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
 
 
 def figure_motion(t: Tabs, svg_id: str, step: dict, line: str, what: str, notes: list[str]) -> list[str]:
@@ -1213,33 +1405,40 @@ def check_scroll(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("scroll: every tab from its top to its end and back")
     for href in menu:
         try:
-            t.go(href)
-            bad: list[str] = []
-            info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
-            steps = 0
-            while steps < SCROLL_STEPS_MAX:
-                at = t.js("(() => { window.scrollBy(0, Math.round(innerHeight * 0.9));"
-                          " return [Math.round(scrollY + innerHeight), document.scrollingElement.scrollHeight]; })()")
-                t.call("settle")
-                steps += 1
-                if at[0] >= at[1] - 2:
-                    break
-            end = t.js("(() => [document.scrollingElement.scrollHeight, Math.round(scrollY + innerHeight)])()")
-            if steps >= SCROLL_STEPS_MAX:
-                bad.append(f"the page kept growing: {SCROLL_STEPS_MAX} screens and no end ({info['h']} -> {end[0]} px)")
-            t.call("settle", 4)
-            again = t.js("document.scrollingElement.scrollHeight")
-            if abs(again - end[0]) > 4:
-                bad.append(f"its height moved after the end was reached: {end[0]} -> {again} px")
-            t.js("window.scrollTo(0, 0)")
-            t.call("settle")
-            if t.js("Math.round(scrollY)") != 0:
-                bad.append("it did not return to the top")
-            bad += t.problems()
-            rep.check(f"{href}: scroll", bad, f"{steps} screens, {end[0]} px", quiet=not bad)
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                scroll_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: scroll", [f"the page stopped answering ({e})"])
             t.reopen(href)
+
+
+def scroll_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[str]) -> None:
+    """One tab, in the view it shows, scrolled from its top to its end and back."""
+    bad: list[str] = list(opening)
+    info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
+    steps = 0
+    while steps < SCROLL_STEPS_MAX:
+        at = t.js("(() => { window.scrollBy(0, Math.round(innerHeight * 0.9));"
+                  " return [Math.round(scrollY + innerHeight), document.scrollingElement.scrollHeight]; })()")
+        t.call("settle")
+        steps += 1
+        if at[0] >= at[1] - 2:
+            break
+    end = t.js("(() => [document.scrollingElement.scrollHeight, Math.round(scrollY + innerHeight)])()")
+    if steps >= SCROLL_STEPS_MAX:
+        bad.append(f"the page kept growing: {SCROLL_STEPS_MAX} screens and no end ({info['h']} -> {end[0]} px)")
+    t.call("settle", 4)
+    again = t.js("document.scrollingElement.scrollHeight")
+    if abs(again - end[0]) > 4:
+        bad.append(f"its height moved after the end was reached: {end[0]} -> {again} px")
+    t.js("window.scrollTo(0, 0)")
+    t.call("settle")
+    if t.js("Math.round(scrollY)") != 0:
+        bad.append("it did not return to the top")
+    bad += t.problems()
+    rep.check(f"{label_of(href, view)}: scroll", bad, f"{steps} screens, {end[0]} px", quiet=not bad)
 
 
 def _armor(kind: str, b64: str) -> str:

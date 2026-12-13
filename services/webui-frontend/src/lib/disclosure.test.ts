@@ -2,8 +2,8 @@
  * The collapsed shell's menu button is a real, labelled disclosure.
  *
  * Below 768px the sidebar is hidden behind a menu button (App.tsx). On a phone
- * that button is the only way to reach the other thirteen pages, so its
- * contract is pinned:
+ * that button is the only way to reach the other pages (thirteen when this was
+ * written, twenty-one now), so its contract is pinned:
  *
  *   * a <button type="button"> whose accessible name is its visible text,
  *     "Menu" -- not an icon, whose name would depend on a font or a label
@@ -32,6 +32,7 @@ import {
   focusAfterCrossing, focusFallsFromPanel, focusLeftShell, focusWentWithLayout,
   isDismissKey, isOutside, type NodeContainer,
 } from "./disclosure";
+import { NAV_GROUPS, NAV_ORDER } from "./labMap";
 
 const APP = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
 const APP_CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/[^\n]*/g, "");
@@ -197,8 +198,28 @@ describe("the menu button in App.tsx", () => {
     expect(APP_CODE.match(/\{ to: "\//g)).toHaveLength(22);
   });
 
-  it("moves focus to the first link when it opens", () => {
+  it("the links are those 22, once each, under eight headings (since 2026-12-13)", () => {
+    // The routes App.tsx lists and the routes the navigation draws are the same set: a route left
+    // out of the groups would have no link, and one named twice would have two.
+    const routes = [...APP_CODE.matchAll(/\{ to: "(\/[\w-]*)",\s+label: "[^"]+" \}/g)].map((m) => m[1]);
+    expect(routes).toHaveLength(22);
+    expect(NAV_ORDER).toHaveLength(22);
+    expect([...NAV_ORDER].sort()).toEqual([...routes].sort());
+    expect(NAV_GROUPS.map((g) => [g.title, g.routes.length])).toEqual([
+      ["Running stack", 6], ["End to end (simulated)", 2], ["QKD: DV and CV", 1], ["DV-QKD", 2], ["CV-QKD", 1],
+      ["QKD networks", 1], ["PQC, PKI and TLS labs", 6], ["Verification and interop", 3],
+    ]);
+    // Drawn from the table, the headings named groups and not links (src/navigationIsGrouped.test.ts renders them).
+    expect(APP_CODE).toMatch(/\{NAV_GROUPS\.map\(\(g\) => \(/);
+    expect(APP_CODE).toMatch(/<div key=\{g\.id\} role="group" aria-labelledby=\{`nav-group-\$\{g\.id\}`\}/);
+    expect(APP_CODE).toMatch(/<div id=\{`nav-group-\$\{g\.id\}`\} style=\{NAV_GROUP_TITLE\}>\{g\.title\}<\/div>/);
+  });
+
+  it("moves focus to the first link when it opens, which is Overview", () => {
     expect(APP_CODE).toMatch(/navRef\.current\?\.querySelector<HTMLElement>\("a\[href\]"\)\?\.focus\(\)/);
+    // The first link in the document is the first route of the first group.
+    expect(NAV_ORDER[0]).toBe("/");
+    expect(APP_CODE).toMatch(/<nav ref=\{navRef\} aria-label="Pages"/);
   });
 
   it("closes on Escape and returns focus to the button", () => {

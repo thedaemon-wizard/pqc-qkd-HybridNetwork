@@ -9,7 +9,11 @@
  * are the pages' own words, held to them by `labGuide.test.ts`: a page whose banner
  * says it is a simulation or a model is labelled so, and only a page that asks the
  * backend for something is labelled the running stack.
+ *
+ * The navigation reads the same table: the sidebar and the phone's menu draw the
+ * routes under the headings of NAV_GROUPS, each link with its kind beside it.
  */
+import { colors } from "./commonStyles";
 
 export type PageKind = "running stack" | "simulation" | "model" | "in the browser" | "diagram" | "checklist" | "record";
 
@@ -56,6 +60,64 @@ export const KIND_MEANS: Record<PageKind, string> = {
   record: "the repository's record of what its CI checks, nothing computed here",
 };
 
+/** The colour each kind is drawn in: on /e2e's guide, and as the outline of the navigation's badges. */
+export const KIND_COLOR: Record<PageKind, string> = {
+  "running stack": colors.success,
+  simulation: colors.accent,
+  model: colors.warn,
+  "in the browser": colors.vpn,
+  diagram: colors.textSec,
+  checklist: colors.textSec,
+  record: colors.textSec,
+};
+
+/**
+ * The word the navigation prints beside a link, one for each kind. Short, because
+ * the sidebar is 220 px wide: "live" stands for the running stack and "in browser"
+ * for in the browser, and the badge's tooltip gives the kind in full with what it
+ * means (KIND_MEANS).
+ */
+export const KIND_BADGE: Record<PageKind, string> = {
+  "running stack": "live",
+  simulation: "simulation",
+  model: "model",
+  "in the browser": "in browser",
+  diagram: "diagram",
+  checklist: "checklist",
+  record: "record",
+};
+
+export interface NavGroup {
+  /** Names the heading's element, which labels the group for assistive technology. */
+  id: string;
+  /** The heading, which is text and not a link. */
+  title: string;
+  routes: readonly string[];
+}
+
+/**
+ * The navigation: every route once, under a heading that says what its pages are
+ * about. The headings are topics and the badges are kinds, so a fixed drawing of
+ * the running stack's key path (/keyflow) sits under "Running stack" with the
+ * badge "diagram". /qkd-protocols has a discrete-variable view, a
+ * continuous-variable view and a comparison of the two, so it has a heading of its
+ * own above the pages that belong to one family. The first link is Overview, where
+ * the phone's menu puts focus when it opens.
+ */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: "stack", title: "Running stack", routes: ["/", "/topology", "/vpn", "/keyflow", "/benchmarks", "/console"] },
+  { id: "e2e", title: "End to end (simulated)", routes: ["/e2e", "/paper-flow"] },
+  { id: "qkd", title: "QKD: DV and CV", routes: ["/qkd-protocols"] },
+  { id: "dv", title: "DV-QKD", routes: ["/bb84", "/physics"] },
+  { id: "cv", title: "CV-QKD", routes: ["/cv-qkd"] },
+  { id: "networks", title: "QKD networks", routes: ["/protocol-lab"] },
+  { id: "labs", title: "PQC, PKI and TLS labs", routes: ["/pqc", "/pki", "/ca", "/tls", "/pgp", "/dnssec"] },
+  { id: "verify", title: "Verification and interop", routes: ["/verify", "/interop", "/hil"] },
+];
+
+/** The routes in the order the navigation lists them. */
+export const NAV_ORDER: readonly string[] = NAV_GROUPS.flatMap((g) => g.routes);
+
 export interface GuideLink {
   to: string;
   what: string;
@@ -72,7 +134,8 @@ export interface GuideGroup {
 export const E2E_GUIDE: readonly GuideGroup[] = [
   { id: "step-1", title: "Step 1 · Quantum Plane", links: [
     { to: "/bb84", what: "a Monte-Carlo run of BB84 pulses, sifting and QBER, with the stack's parameters when it answers" },
-    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92 or MDI-QKD, and their asymptotic key-rate curves" },
+    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92, MDI-QKD or GG02 at a time, and their asymptotic key-rate "
+      + "curves: a discrete-variable view, a continuous-variable view, and both on the same axes" },
     { to: "/physics", what: "the decoy-state BB84 key rate (asymptotic) as the link's parameters change" },
     { to: "/cv-qkd", what: "the GG02 key rate (asymptotic) when classical channels share the fibre, with the Raman noise they "
       + "scatter counted as the eavesdropper's" },
