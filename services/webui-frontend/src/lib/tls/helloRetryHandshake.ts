@@ -33,7 +33,7 @@ import { equalBytes } from "../pki/der";
 import { readCertificate } from "../pki/x509";
 import type { Sent } from "./handshake";
 import {
-  checkHelloRetryRequest, cookieExtension, isHelloRetryRequest, makeCookie, openCookie, readCookie, readHelloRetryRequest,
+  checkHelloRetryRequest, cookieExtension, isHelloRetryRequest, makeCookie, openCookie, readCookie,
   secondClientHello, secondClientHelloFault, writeHelloRetryRequest, type HelloRetryRequest,
 } from "./helloRetry";
 import {
