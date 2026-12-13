@@ -69,8 +69,8 @@ are kept short; the longer history of a pin is under
 | `jose` (npm) | MIT | Filip Skokan (panva) | 12 | v6.3.0, pinned exactly; a dev dependency for one CI step only (`src/lib/pki/joseFromPanva.test.ts`, job `enterprise-pki`, on Node 24), which checks `/ca`'s ACME account keys and JWS (RFC 9964) against its own, whose ML-DSA is the runtime's Web Cryptography API. Not imported by any page; not in the bundle. |
 | `cyclonedx-cli` (release binary) | Apache-2.0 | OWASP CycloneDX | 12 | v0.33.1 (2026-07-23), `cyclonedx-linux-x64`, downloaded by the CI `frontend` job and checked against its SHA-256 before it runs; it validates the CBOMs the unit tests write out, as a second implementation of the 1.7 schema beside ajv. Not committed, not built into an image, not shipped. |
 | `pq-wireguard` (Kudelski Security) | — | — | rejected | **archived 2024-09-03** ("not actively maintained anymore"); kept only as historical reference, NOT integrated |
-| `qkd-kem-provider` (qursa-uc3m) | MIT | UC3M / Vigo (QURSA) | reference | 2025-06; oqs-provider fork hybridising PQ KEMs with QKD — listed for the crypto-agility roadmap |
-| `qkd-etsi-api-c-wrapper` (qursa-uc3m) | MIT | UC3M / Vigo (QURSA) | reference | 2024-11; C wrapper for ETSI 004/014 — listed for the crypto-agility roadmap |
+| `qkd-kem-provider` (qursa-uc3m) | MIT | UC3M / Vigo (QURSA) | reference | 2025-06; oqs-provider fork hybridising PQ KEMs with QKD — cited as related work; not vendored, and not an item of `roadmap.md` |
+| `qkd-etsi-api-c-wrapper` (qursa-uc3m) | MIT | UC3M / Vigo (QURSA) | reference | 2024-11; C wrapper for ETSI 004/014 — cited as related work; not vendored, and not an item of `roadmap.md` |
 
 **PQClean was a submodule until 2026-09-25 and has been removed.** Upstream
 archived the repository, nothing in this repository built from it, and no

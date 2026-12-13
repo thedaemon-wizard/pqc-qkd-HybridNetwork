@@ -264,8 +264,9 @@ Two more browser-only pages:
 - **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint, zlint and cfssl check what the page
   makes, OpenSSL reads its ML-KEM certificates, the page reads the CMP messages Bouncy Castle
   makes, the model of Merkle Tree Certificates, and its CBOM (checklist section 4.4h).
-  EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,
-  certificate policies and cross-certification are candidates.
+  EJBCA Community Edition 9.6.3 makes hierarchies the page's checks read (row 4.4h.95), and
+  OCSP with ML-DSA is built (rows 4.4h.79 to 4.4h.81). A request protected with PBMAC1, name
+  constraints, certificate policies and cross-certification are candidates.
 - **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the pure ML-KEM
   groups of draft-ietf-tls-mlkem once it is an RFC.
 - **`/pki`**: composite ML-KEM, once draft-ietf-lamps-pq-composite-kem is an RFC.
