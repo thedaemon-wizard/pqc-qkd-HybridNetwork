@@ -12,9 +12,9 @@
  * round trip. The three policies below are those readings, named for what they do, not for any product.
  *
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
- * 0.23.48 writes a ClientHello with each provider's defaults and the page's own reader reads it back (checklist row
- * 4.4g.20, groupChoiceMatchesRustls.test.ts), and s2n-tls 1.7.15's s2nc sends one under each of two policies (row
- * 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
+ * 0.23.49 writes a ClientHello with each provider's defaults, and one with a key-share selector of the checker's, and
+ * the page's own reader reads them back (checklist rows 4.4g.20 and 4.4g.22, groupChoiceMatchesRustls.test.ts), and
+ * s2n-tls 1.7.15's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 
@@ -53,34 +53,49 @@ export interface ClientProfile extends ClientOffer {
    * The client's standalone classical share is the classical part of its hybrid share, the same key. RFC 9954 (the
    * hybrid design) allows a component's share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says
    * each key share's key_exchange MUST be generated independently and that a server MAY check for violations and
-   * abort. In CI, rustls's own ClientHello shows it (checklist row 4.4g.22).
+   * abort. In CI, the client's own ClientHello shows it (rustls with a selector that picks both groups, checklist row
+   * 4.4g.22; s2n-tls, row 4.4g.25).
    */
   reusesHybridClassicalKey?: true;
 }
 
 /**
- * rustls 0.23.48 (2026-12-03): the aws-lc-rs provider's DEFAULT_KX_GROUPS lists X25519MLKEM768, then P-384 ahead of
- * X25519 and P-256 (`rustls/src/crypto/aws_lc_rs/mod.rs` at `v/0.23.48`); the client's first share is the first of
- * them, and for a hybrid it adds a second share for the hybrid's classical part when that group is configured on its
- * own (`rustls/src/client/hs.rs`). The ring provider has no post-quantum group and lists P-384, X25519, P-256
- * (`rustls/src/crypto/ring/mod.rs`); 0.23.48 marks that provider deprecated, for having no post-quantum group. Both
- * lists without a resumption hint, which would change the first share.
+ * rustls 0.23.49 (2026-12-11): the aws-lc-rs provider's DEFAULT_KX_GROUPS lists X25519MLKEM768, then P-384 ahead of
+ * X25519 and P-256, as in 0.23.48 (`rustls/src/crypto/aws_lc_rs/mod.rs` at `v/0.23.49`). The key shares are chosen by
+ * `ClientConfig::kx_selector`, new in 0.23.49, whose default, `PostQuantumAndClassical`, takes the most preferred group
+ * `NamedGroup::post_quantum_secure()` counts as post-quantum and the most preferred one it does not
+ * (`rustls/src/client/client_conn.rs`): here X25519MLKEM768 and P-384, sent in the order of the provider's list
+ * (`KeyShares`, `rustls/src/client/tls13.rs`). 0.23.48 sent a share for the first group and, for a hybrid, one for its
+ * classical part, X25519, taken from the hybrid's own key; 0.23.49 takes a component's share from the hybrid's only when
+ * the selector picks both and the hybrid comes first, which the default no longer does with these groups. The third
+ * rustls client is the aws-lc-rs provider with a selector that picks X25519MLKEM768 and X25519, 0.23.48's two shares
+ * (tools/rustls-hello), and its X25519 share is the hybrid's X25519 part again. The ring provider has no post-quantum
+ * group and lists P-384, X25519, P-256 (`rustls/src/crypto/ring/mod.rs`), so the default selector sends P-384 alone;
+ * rustls marks that provider deprecated from 0.23.48, for having no post-quantum group. All without a resumption hint,
+ * which would replace the shares with one for the group the server took before.
  */
 export const CLIENTS: readonly ClientProfile[] = [
   {
     id: "rustls-aws-lc-rs",
-    label: "rustls 0.23.48, aws-lc-rs provider (default groups)",
+    label: "rustls 0.23.49, aws-lc-rs provider (default groups and key-share selector)",
     supportedGroups: ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
-    keyShares: ["X25519MLKEM768", "x25519"],
-    source: "rustls v/0.23.48: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/hs.rs",
-    reusesHybridClassicalKey: true,
+    keyShares: ["X25519MLKEM768", "secp384r1"],
+    source: "rustls v/0.23.49: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS), rustls/src/client/client_conn.rs (PostQuantumAndClassical) and rustls/src/client/tls13.rs",
   },
   {
     id: "rustls-ring",
-    label: "rustls 0.23.48, ring provider (default groups)",
+    label: "rustls 0.23.49, ring provider (default groups and key-share selector)",
     supportedGroups: ["secp384r1", "x25519", "secp256r1"],
     keyShares: ["secp384r1"],
-    source: "rustls v/0.23.48: rustls/src/crypto/ring/mod.rs (DEFAULT_KX_GROUPS) and rustls/src/client/tls13.rs",
+    source: "rustls v/0.23.49: rustls/src/crypto/ring/mod.rs (DEFAULT_KX_GROUPS), rustls/src/client/client_conn.rs (PostQuantumAndClassical) and rustls/src/client/tls13.rs",
+  },
+  {
+    id: "rustls-aws-lc-rs-hybrid-and-x25519",
+    label: "rustls 0.23.49, aws-lc-rs provider (default groups), a key-share selector for X25519MLKEM768 and X25519",
+    supportedGroups: ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
+    keyShares: ["X25519MLKEM768", "x25519"],
+    source: "rustls v/0.23.49: rustls/src/crypto/aws_lc_rs/mod.rs (DEFAULT_KX_GROUPS), rustls/src/client/client_conn.rs (KeyShareSelector) and rustls/src/client/tls13.rs (KeyShares::initial), with tools/rustls-hello's selector",
+    reusesHybridClassicalKey: true,
   },
   /*
    * s2n-tls 1.7.15 (2026-12-04): a client sends one share for its most preferred hybrid and one for its most preferred

@@ -1,13 +1,17 @@
 /**
- * Checklist row 4.4g.20: the two rustls clients of groupChoice.ts are what rustls 0.23.48 writes. groupChoice.ts reads
- * them from rustls's source; here rustls itself writes a ClientHello with each provider's default groups
- * (tools/rustls-hello, built in the CI job tls-demo) and the page's own ClientHello reader reads it back: the groups in
- * "supported_groups", in order, and the groups and lengths of the key shares in "key_share" must be the profile's.
+ * Checklist row 4.4g.20: the three rustls clients of groupChoice.ts are what rustls 0.23.49 writes. groupChoice.ts reads
+ * them from rustls's source; here rustls itself writes a ClientHello with each provider's default groups and default
+ * key-share selector, and one with the aws-lc-rs provider's default groups and a selector of the tool's that picks
+ * X25519MLKEM768 and X25519 (tools/rustls-hello, built in the CI job tls-demo), and the page's own ClientHello reader
+ * reads them back: the groups in "supported_groups", in order, and the groups and lengths of the key shares in
+ * "key_share" must be the profile's.
  * Row 4.4g.22: where a ClientHello carries both X25519MLKEM768 and x25519, whether its x25519 share is the hybrid's
  * last 32 bytes (the same X25519 key, which RFC 9954 allows and RFC 9846 section 4.3.8 does not) must be what the
- * profile's reusesHybridClassicalKey says.
+ * profile's reusesHybridClassicalKey says. From 0.23.49 only the tool's selector gives such a ClientHello: the default
+ * one sends P-384 beside the hybrid.
  *
- * Runs only with RUSTLS_HELLO_JSON set to that tool's output: [{"provider": "aws-lc-rs" | "ring", "client_hello": hex}].
+ * Runs only with RUSTLS_HELLO_JSON set to that tool's output:
+ * [{"provider": "aws-lc-rs" | "ring" | "aws-lc-rs-hybrid-and-x25519", "client_hello": hex}].
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -36,9 +40,12 @@ function readSupportedGroups(data: Uint8Array): number[] {
 const PROVIDERS = [
   { provider: "aws-lc-rs", profile: "rustls-aws-lc-rs" },
   { provider: "ring", profile: "rustls-ring" },
+  { provider: "aws-lc-rs-hybrid-and-x25519", profile: "rustls-aws-lc-rs-hybrid-and-x25519" },
 ] as const;
+/** The ClientHello whose x25519 share is its hybrid's X25519 part. */
+const REUSING = "aws-lc-rs-hybrid-and-x25519";
 
-describe.skipIf(!PATH)("groupChoice's rustls clients are what rustls 0.23.48 writes", () => {
+describe.skipIf(!PATH)("groupChoice's rustls clients are what rustls 0.23.49 writes", () => {
   const hellos = PATH ? (JSON.parse(readFileSync(PATH, "utf8")) as { provider: string; client_hello: string }[]) : [];
 
   for (const { provider, profile } of PROVIDERS) {
@@ -66,9 +73,9 @@ describe.skipIf(!PATH)("groupChoice's rustls clients are what rustls 0.23.48 wri
     });
   }
 
-  it("tells a reused x25519 share from an independent one: one byte of the aws-lc-rs ClientHello's x25519 share changed reads as not reused", () => {
-    const hello = hellos.find((h) => h.provider === "aws-lc-rs");
-    expect(hello, "no ClientHello for aws-lc-rs").toBeDefined();
+  it("tells a reused x25519 share from an independent one: one byte of the selector's ClientHello's x25519 share changed reads as not reused", () => {
+    const hello = hellos.find((h) => h.provider === REUSING);
+    expect(hello, `no ClientHello for ${REUSING}`).toBeDefined();
     const bytes = Uint8Array.from(Buffer.from(hello!.client_hello, "hex"));
     const read = (b: Uint8Array) => readClientKeyShare(extension(readClientHello(b).extensions, EXTENSION.keyShare)!);
     const reusedIn = (b: Uint8Array) => {

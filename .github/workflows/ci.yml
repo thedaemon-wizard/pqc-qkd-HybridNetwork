@@ -440,36 +440,42 @@ jobs:
             "$(printf 'pskOpenssl.test.ts:%s:\n' "$thrown" "$first" | sort -u | tr '\n' ' ')"
           echo "given another PSK, the three handshakes failed with decrypt_error at their first record (line $first), and nowhere else"
 
-      # rustls 0.23.48 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
-      # the ClientHello it makes with each crypto provider's default groups: tools/rustls-hello, this repository's own
-      # code, its crates pinned by its Cargo.lock and built --locked; nothing of it is shipped. The page's own ClientHello
-      # reader then reads both, and the groups in supported_groups and key_share, and the shares' lengths, must be those
-      # src/lib/tls/groupChoice.ts gives its two rustls clients (groupChoiceMatchesRustls.test.ts, row 4.4g.20). The
-      # negative control swaps the two providers' names, and both comparisons must then fail.
-      - name: rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients
+      # rustls 0.23.49 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
+      # the ClientHello it makes with each crypto provider's default groups and default key-share selector, and one with
+      # the aws-lc-rs provider's default groups and a selector that picks X25519MLKEM768 and X25519, the two shares
+      # 0.23.48 sent by default: tools/rustls-hello, this repository's own code, its crates pinned by its Cargo.lock and
+      # built --locked; nothing of it is shipped. The page's own ClientHello reader then reads the three, and the groups
+      # in supported_groups and key_share, and the shares' lengths, must be those src/lib/tls/groupChoice.ts gives its
+      # three rustls clients, and the x25519 share must be the hybrid's X25519 part in the third only
+      # (groupChoiceMatchesRustls.test.ts, rows 4.4g.20 and 4.4g.22). The negative control rotates the three names, and
+      # every comparison must then fail.
+      - name: rustls 0.23.49's ClientHellos carry the groups and key shares /tls's group choice gives its three rustls clients
         working-directory: services/webui-frontend
         run: |
           cargo --version
-          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.48"'
+          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.49"'
           cargo build --locked --release --manifest-path ../../tools/rustls-hello/Cargo.toml --target-dir "$RUNNER_TEMP/rustls-hello-target"
           "$RUNNER_TEMP/rustls-hello-target/release/rustls-hello" > "$RUNNER_TEMP/rustls-hello.json"
           rc=0
           NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/rustls-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +3 passed"
-          jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +4 passed"
+          jq 'map(.provider |= ({"aws-lc-rs": "ring", "ring": "aws-lc-rs-hybrid-and-x25519", "aws-lc-rs-hybrid-and-x25519": "aws-lc-rs"}[.]))' \
+            "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          test "$(jq -r 'map(.provider) | join(" ")' "$RUNNER_TEMP/rustls-hello-swapped.json")" = "ring aws-lc-rs-hybrid-and-x25519 aws-lc-rs"
           if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
             cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
-            echo "the swapped control passed: the check cannot tell the two providers apart"
+            echo "the rotated control passed: the check cannot tell the three ClientHellos apart"
             exit 1
           fi
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +3 failed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +4 failed"
 
-      # rustls 0.23.48 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
+      # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
-      # KeyLogFile, where SSLKEYLOGFILE points.
-      - name: rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice
+      # KeyLogFile, where SSLKEYLOGFILE points. From 0.23.49 it takes the client's group it ranks most secure, where
+      # 0.23.48 took the client's first; the ClientHellos here list X25519MLKEM768 first, which both rules take.
+      - name: rustls 0.23.49's server takes a reused x25519 share and refuses x25519 offered twice
         working-directory: services/webui-frontend
         run: |
           r="$RUNNER_TEMP/rustls-server"
@@ -481,8 +487,8 @@ jobs:
           server=$!
           trap 'kill "$server" 2> /dev/null || true' EXIT
           for i in $(seq 1 40); do grep -q listening "$r/server.log" && break; sleep 0.25; done
-          grep -qx "rustls 0.23.48, aws-lc-rs provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
-          sh ../../tools/tls/key_share_reuse.sh rustls-0.23.48 4440 "$r/keys.txt" hybrid alert:illegal_parameter
+          grep -qx "rustls 0.23.49, aws-lc-rs provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
+          sh ../../tools/tls/key_share_reuse.sh rustls-0.23.49 4440 "$r/keys.txt" hybrid alert:illegal_parameter
           cat "$r/server.log"
           grep -qx "connection ended: peer misbehaved: OfferedDuplicateKeyShares" "$r/server.log"
 
@@ -1576,13 +1582,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.10.0 (go-acme/lego), an ACME client, from its own source at the v5.10.0 commit (submodules/lego, MIT),
+      # lego 5.10.2 (go-acme/lego), an ACME client, from its own source at the v5.10.2 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.10.0 and build it
+      - name: Check out lego at v5.10.2 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 7a00e061d1210bc79df07beb9523801e6831c596
+          test "$(git -C submodules/lego rev-parse HEAD)" = 377f9d99dc5be639d969b373c5c5f0b9dbc61a6e
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
@@ -3721,11 +3727,11 @@ jobs:
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +4 passed"
 
-  # NetBird 0.85.0's experimental ML-KEM pre-shared key (VERIFICATION_CHECKLIST row 3.7), observed between NetBird's
+  # NetBird 0.85.1's experimental ML-KEM pre-shared key (VERIFICATION_CHECKLIST row 3.7), observed between NetBird's
   # own peers: an outside implementation's post-quantum WireGuard PSK beside this repository's lane, not a comparison
-  # with any of its code. The client comes from the release archive netbird_0.85.0_linux_amd64.tar.gz (BSD-3-Clause),
+  # with any of its code. The client comes from the release archive netbird_0.85.1_linux_amd64.tar.gz (BSD-3-Clause),
   # checked against its SHA-256; the combined server (management, signal, relay and STUN; AGPL-3.0) from the image
-  # netbirdio/netbird-server:0.85.0 pinned by digest, run unchanged and only here. tools/netbird-mlkem/observe.py puts
+  # netbirdio/netbird-server:0.85.1 pinned by digest, run unchanged and only here. tools/netbird-mlkem/observe.py puts
   # the server and four peers on one Docker network created --internal, so nothing reaches NetBird's cloud or any
   # other host, the peers on userspace WireGuard: two in strict mode (--enable-pq-mlkem --pq-mlkem-strict), whose `wg`
   # PSKs must match, carry a fingerprint both log at the derivation, change after a WireGuard rekey and still match,
@@ -3733,7 +3739,7 @@ jobs:
   # it reaches the other. Most of its time is the wait for that rekey: NetBird rotates on the fresh handshake its
   # watcher sees, which it checks 210 s after the last one, and offers no way to force it.
   netbird-mlkem:
-    name: NetBird 0.85.0 — its ML-KEM pre-shared key between its own peers, strict mode, a rotation, an off peer refused
+    name: NetBird 0.85.1 — its ML-KEM pre-shared key between its own peers, strict mode, a rotation, an off peer refused
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

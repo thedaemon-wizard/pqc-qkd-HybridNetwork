@@ -47,7 +47,7 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
 /** The second key share the client may offer beside a hybrid's (row 4.4g.23). */
 const SECOND_SHARE: Record<SecondShare, string> = {
-  none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key (as rustls does)",
+  none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key, reused",
 };
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
 
@@ -182,9 +182,11 @@ export default function TlsLab() {
         </div>
         <p style={{ fontSize: 12, color: colors.textMute }}>
           A second x25519 share beside a hybrid&apos;s: RFC 9954 allows a client to reuse a component&apos;s share within one
-          ClientHello, and rustls&apos;s aws-lc-rs client sends the X25519 part of its X25519MLKEM768 share as its x25519 share
-          (row 4.4g.22). RFC 9846 section 4.3.8 says each key share MUST be generated independently, and lets a server check
-          that and abort with illegal_parameter. The page&apos;s server takes the hybrid; with the check on, it stops instead.
+          ClientHello. s2n-tls 1.7.15 sends the X25519 part of its X25519MLKEM768 share as its x25519 share under some of
+          its policies (row 4.4g.25), and rustls did with its aws-lc-rs provider&apos;s defaults before 0.23.49, which sends
+          a P-384 share beside the hybrid instead; it still does with a key-share selector that picks the two (row 4.4g.22).
+          RFC 9846 section 4.3.8 says each key share MUST be generated independently, and lets a server check that and
+          abort with illegal_parameter. The page&apos;s server takes the hybrid; with the check on, it stops instead.
         </p>
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           The server&apos;s certificate: a {chain.leaf.alg.name} end entity under a {chain.root.alg.name} root the client
@@ -350,9 +352,10 @@ export default function TlsLab() {
         comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
-        as the pages&apos; in CI: row 4.4g.13. The two rustls clients of the group choice are what rustls 0.23.48
-        writes: in CI it writes a ClientHello with each provider&apos;s default groups and the page&apos;s own reader
-        reads them back: row 4.4g.20. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
+        as the pages&apos; in CI: row 4.4g.13. The three rustls clients of the group choice are what rustls 0.23.49
+        writes: in CI it writes a ClientHello with each provider&apos;s default groups and key-share selector, and one with
+        a selector for X25519MLKEM768 and X25519, and the page&apos;s own reader reads them back: rows 4.4g.20 and
+        4.4g.22. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
         schedule byte for byte: row 4.4g.27; OpenSSL 3.5, given the same PSK, completes it with the page&apos;s code over
         each hybrid, logs the same secrets and refuses the same four broken ClientHellos with the same alerts: row 4.4g.28.
       </p>
