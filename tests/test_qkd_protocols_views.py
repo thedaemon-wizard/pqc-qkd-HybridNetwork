@@ -122,7 +122,7 @@ def test_the_idealised_rounds_noise_is_the_rate_models(v_a: float):
         SRC / "lib" / "sim" / "gg02Round.ts").read_text(encoding="utf-8")
 
 
-def test_the_information_section_10_6_quotes_is_the_references():
+def test_the_information_section_10_7_quotes_is_the_references():
     hom = cw.gg02_terms(10.0, 1.0, 0.0, 1.0, 0.0, 1.0, "homodyne")["i_ab"]
     het = cw.gg02_terms(10.0, 1.0, 0.0, 1.0, 0.0, 1.0, "heterodyne")["i_ab"]
     assert f"{hom:.3f} and {het:.3f} bits per symbol at $`V_A = 10`$" in _squash(KEYRATE)
