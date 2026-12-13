@@ -3675,11 +3675,12 @@
   "lab": "CBOM",
   "topic": "CycloneDX 1.7 CBOM validation by a second (.NET) implementation of the schema",
   "direction": "they read ours",
-  "what_is_checked": "The official CycloneDX CLI validates as 1.7 each of the 48 CBOMs the unit tests write out for /pki, /tls, /ca, /pgp and /dnssec, and refuses one broken on purpose.",
+  "what_is_checked": "The official CycloneDX CLI validates as 1.7 each of the 51 CBOMs the unit tests write out for /pki, /tls, /ca, /pgp and /dnssec, and refuses one broken on purpose.",
   "checklist_rows": [
    "4.4f.12",
    "4.4h.46",
    "4.4h.47",
+   "4.4h.104",
    "4.4i.8",
    "4.4j.7"
   ],
@@ -3692,7 +3693,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "The step fails unless exactly 48 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
+   "The step fails unless exactly 51 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
   ]
  }
 ]
