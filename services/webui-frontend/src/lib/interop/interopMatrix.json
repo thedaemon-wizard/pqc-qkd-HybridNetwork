@@ -2680,6 +2680,32 @@
   ]
  },
  {
+  "id": "tls-go-crypto-tls-hello-retry",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27 (actions/setup-go go-version \"1.27\", the latest 1.27.x; patch level not pinned)",
+  "version_source": "ci.yml job enterprise-pki, actions/setup-go go-version \"1.27\"; row 4.4g.38 records a local run with Go 1.27.4",
+  "licence": null,
+  "licence_source": "Go's standard library is not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake through a HelloRetryRequest",
+  "direction": "both",
+  "what_is_checked": "The page's TLS code sends Go's server, whose three groups are RFC 10024's hybrids, a ClientHello with an x25519 share alone; Go asks for the hybrid with a HelloRetryRequest that passes the page's client checks, and the client and server handshake traffic secrets the page computes from Go's ServerHello, over the transcript that starts with message_hash, are the ones Go logs. Computed with the first ClientHello itself, or from the second ClientHello on, they are not.",
+  "checklist_rows": [
+   "4.4g.38"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets through a HelloRetryRequest"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Nothing past the ServerHello is read: the handshake traffic secrets need only the transcript to the ServerHello."
+  ]
+ },
+ {
   "id": "tls-jdk-sunjsse",
   "implementation": "JDK (OpenJDK, Eclipse Temurin)",
   "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
@@ -2825,6 +2851,46 @@
   "notes": [
    "OpenSSL 3.5 does not implement RFC 9973's certificate with an external PSK, so only the external PSK without certificates is checked.",
    "Offered TLS_AES_256_GCM_SHA384 first, s_server takes it and, the PSK's hash being SHA-256, falls back to its certificate; the page offers TLS_AES_128_GCM_SHA256 alone, and the test fails on a Certificate."
+  ]
+ },
+ {
+  "id": "tls-openssl-3.5-hello-retry",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.36 used 3.5.10, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake through a HelloRetryRequest",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code sends openssl s_server (the three hybrids, P-256 and P-384) a ClientHello with an x25519 share alone; the server's HelloRetryRequest passes the page's checks, the handshake is completed for each of the five groups over a transcript that starts with message_hash, and the five secrets the server logs are the page's. With -stateless the HelloRetryRequest carries a cookie, with and without a group, the page copies it, and the server rebuilds its transcript from it. As the server, the page's code retries openssl s_client to each of the five groups with a cookie of its own; the client's second ClientHello passes the page's comparison, the client verifies the page's ML-DSA chain, CertificateVerify and Finished, and logs the page's secrets. Each end refuses what the page's refuse, with the same alerts: a second HelloRetryRequest (unexpected_message), a retry for a group already shared or not listed, a second ClientHello with two key shares or a share of another group, and a changed cookie (illegal_parameter). Hashed with the first ClientHello itself where message_hash belongs, every handshake fails.",
+  "checklist_rows": [
+   "4.4g.36"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and OpenSSL 3.5 retry each other through a HelloRetryRequest, with the same secrets and the same alerts"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server takes a second ClientHello whose random is not the first's and answers with a ServerHello; the page's server compares the two ClientHellos and refuses it with illegal_parameter. RFC 9846 section 4.2.2's list of what a ClientHello sent after a HelloRetryRequest may change binds the client and names no check for a server.",
+    "upstream": null
+   },
+   {
+    "summary": "Its client answers a server that hashed the first ClientHello itself, where message_hash belongs, with bad_record_mac, since it cannot open the server's flight; the page, which leaves the record layer out, stops at the CertificateVerify with decrypt_error.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "s_server honours -stateless only without -rev, and only for its first handshake (apps/s_server.c sets its stateless flag back once one is done), so CI starts one server for each such test.",
+   "RFC 9846 names no alert for a second ClientHello that keeps its first key share, or for a cookie the server did not make; OpenSSL sends illegal_parameter for both, which is what the page's server sends."
   ]
  },
  {

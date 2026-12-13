@@ -5,6 +5,8 @@ import {
   CLIENTS, NAMED_GROUPS, NCSC_SERVER_GROUPS, SERVER_POLICIES, choose, parseOpenSslGroupList, type ClientOffer, type NamedGroupName,
   type Outcome, type ServerPolicy,
 } from "../lib/tls/groupChoice";
+import { retryCannotRun, type ListedGroupName, type RetryOffer } from "../lib/tls/helloRetryHandshake";
+import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 
@@ -14,7 +16,9 @@ import ScrollRegion from "./ScrollRegion";
  * provider with a key-share selector for 0.23.48's two shares, as its source has them and as it writes them (rows
  * 4.4g.20 and 4.4g.22), s2n-tls 1.7.15 under two policies (row 4.4g.25), and one that sends no share; the servers are a
  * few lists of groups; the policies are readings of RFC 9846, not products. Nothing is sent: this is the page's model of
- * the choice, apart from the handshake above.
+ * the choice, apart from the handshake above. Where the outcome is a HelloRetryRequest for a group the page runs, a
+ * button hands the client's two lists and that group to the section below (`onRetry`), which runs the retried
+ * handshake with the lab's own keys (row 4.4g.37).
  */
 
 const NARROW_TABLE_MIN_PX = 520;
@@ -95,7 +99,17 @@ export function ReuseNote({ client }: { client: { id: string; reusesHybridClassi
   );
 }
 
-export default function GroupChoicePanel() {
+/** What the button hands on: the client's lists, the group the HelloRetryRequest names, and both parties' names. */
+export interface ChosenRetry { offer: RetryOffer; group: ListedGroupName; label: string }
+
+/** Why the outcome cannot be run as a retried handshake, or null when it can. */
+export function retryUnavailable(offer: ClientOffer, o: Outcome): string | null {
+  if (o.kind !== "hello-retry") return "The outcome above is not a HelloRetryRequest";
+  const cannot = retryCannotRun(offer, o.group);
+  return cannot ? `The handshake cannot be run here: ${cannot}` : null;
+}
+
+export default function GroupChoicePanel({ onRetry }: { onRetry?: (r: ChosenRetry) => void }) {
   const narrow = useNarrowLayout();
   const [clientId, setClientId] = useState(CLIENT_CHOICES[0].id);
   const [serverId, setServerId] = useState("p384-x25519");
@@ -166,6 +180,19 @@ export default function GroupChoicePanel() {
         borderLeft: `3px solid ${color}`, paddingLeft: 8 }}>
         {describeOutcome(outcome)}.
       </p>
+      {onRetry && (() => {
+        const unavailable = retryUnavailable(client, outcome);
+        return (
+          <p style={{ fontSize: 12, color: colors.textMute, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Button disabled={!!unavailable} title={unavailable ?? undefined}
+                    onClick={() => outcome.kind === "hello-retry" && onRetry({ offer: { supportedGroups: client.supportedGroups, keyShares: client.keyShares },
+                      group: outcome.group, label: `${SHORT_CLIENT[client.id]}, and a server with ${server.label}` })}>
+              Run this retry with the lab&apos;s own keys
+            </Button>
+            <span>{unavailable ? `${unavailable}.` : "It runs in the section below: both ClientHellos, the HelloRetryRequest between them, and what changes in the transcript."}</span>
+          </p>
+        );
+      })()}
 
       <ScrollRegion aria-label="Each policy, for this client and server">
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined }}>

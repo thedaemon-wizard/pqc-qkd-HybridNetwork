@@ -9,8 +9,8 @@ import { concat } from "../pki/der";
 import { handshakeMessage, HANDSHAKE } from "./keySchedule";
 
 export const EXTENSION = {
-  serverName: 0x0000, supportedGroups: 0x000a, signatureAlgorithms: 0x000d, preSharedKey: 0x0029, supportedVersions: 0x002b,
-  pskKeyExchangeModes: 0x002d, keyShare: 0x0033,
+  serverName: 0x0000, supportedGroups: 0x000a, signatureAlgorithms: 0x000d, padding: 0x0015, preSharedKey: 0x0029, earlyData: 0x002a,
+  supportedVersions: 0x002b, cookie: 0x002c, pskKeyExchangeModes: 0x002d, keyShare: 0x0033,
 } as const;
 
 /** SignatureScheme values: ML-DSA (draft-ietf-tls-mldsa, IANA 0x0904-0x0906) and RSA-PSS as RFC 8448 uses. */
