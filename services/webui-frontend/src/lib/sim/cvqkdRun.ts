@@ -20,6 +20,10 @@
  * machine: cvqkdRun.worker.ts runs them off the page's thread and vitest runs them as
  * they are.
  */
+import {
+  checkThreshold, cholesky, drawOutside, drawPairSums, flagChance, outsideShare, pairModel, pairMoments,
+  trueAsymptoticRate, type ReceiverModel,
+} from "./cvqkdReceiver";
 import { excessNoise, fibreTransmittance, gg02Terms, type CvParams, type Detection } from "./cvqkdWdm";
 
 /** The link one block is drawn through, as the model has it. */
@@ -51,6 +55,11 @@ export interface RunSettings {
   epsSmooth: number;
   /** The failure probability of privacy amplification. */
   epsPa: number;
+  /**
+   * Bob's receiver driven outside its linear range (cvqkdReceiver.ts). Absent, or off, the run
+   * is the one this file drew before the option existed, number for number.
+   */
+  receiver?: ReceiverModel;
 }
 
 /** The link at one fibre length for the page's parameters, with the classical channels' Raman noise or without. */
@@ -167,10 +176,23 @@ export interface BlockStats {
   sxx: number;
   sxy: number;
   syy: number;
+  /**
+   * sum(x) and sum(y), kept only with the receiver model on: the estimators then use central
+   * moments, as Qin et al.'s Eqs. (1) to (4) do, and an offset of Bob's values does not count
+   * as noise. Without them the sums are the zero-mean ones of the linear model, as before.
+   */
+  sx?: number;
+  sy?: number;
 }
 
-export const addStats = (a: BlockStats, b: BlockStats): BlockStats =>
-  ({ pairs: a.pairs + b.pairs, sxx: a.sxx + b.sxx, sxy: a.sxy + b.sxy, syy: a.syy + b.syy });
+export const addStats = (a: BlockStats, b: BlockStats): BlockStats => {
+  const sum: BlockStats = { pairs: a.pairs + b.pairs, sxx: a.sxx + b.sxx, sxy: a.sxy + b.sxy, syy: a.syy + b.syy };
+  if (a.sx !== undefined || b.sx !== undefined) {
+    sum.sx = (a.sx ?? 0) + (b.sx ?? 0);
+    sum.sy = (a.sy ?? 0) + (b.sy ?? 0);
+  }
+  return sum;
+};
 
 export interface Estimates {
   pairs: number;
@@ -206,7 +228,12 @@ export interface Estimates {
  */
 export function estimate(stats: BlockStats, link: RunLink, epsPe: number): Estimates {
   const k = quadraturesPerSymbol(link.detection);
-  const { pairs, sxx, sxy, syy } = stats;
+  const { pairs } = stats;
+  // With the receiver model on, the sums are centred on their own means: the papers' central moments.
+  const centred = stats.sx !== undefined && stats.sy !== undefined;
+  const sxx = centred ? stats.sxx - (stats.sx as number) ** 2 / pairs : stats.sxx;
+  const sxy = centred ? stats.sxy - ((stats.sx as number) * (stats.sy as number)) / pairs : stats.sxy;
+  const syy = centred ? stats.syy - (stats.sy as number) ** 2 / pairs : stats.syy;
   const slope = sxy / sxx;
   const noiseVar = (syy - (sxy * sxy) / sxx) / pairs;
   const z = normalUpperQuantile(epsPe / 2);
@@ -248,8 +275,11 @@ export function finiteSizeDelta(keptPairs: number, epsSmooth: number, epsPa: num
     + (2 / keptPairs) * Math.log2(1 / epsPa);
 }
 
-/** Why a block gives no key: t could not be bounded above zero, or the rate at the worst case is not positive. */
-export type NoKeyReason = "slope" | "rate";
+/**
+ * Why a block gives no key: t could not be bounded above zero, the rate at the worst case is
+ * not positive, or (with the receiver model on) the linear-range check discarded the block.
+ */
+export type NoKeyReason = "slope" | "rate" | "check";
 
 export interface RateTerms {
   /** I(A:B) at the estimates, in bits per symbol. */
@@ -421,6 +451,43 @@ export interface SymbolSample {
 /** How a block's sums were drawn: every disclosed symbol, or its first ones and the rest at once. */
 export type DrawPath = "every symbol" | "block sums";
 
+/**
+ * The linear-range check, the 2016 paper's "radical post-selection": a block is discarded if
+ * any of Bob's values in it is outside +-(alpha - CHECK_MARGIN). With the receiver model off
+ * the receiver is linear over every value, there is no range to leave, and it passes.
+ */
+export interface CheckResult {
+  /** Whether the receiver has a limit to check against (the option is on). */
+  modelled: boolean;
+  /** The interval's half-width (sqrt SNU); null with the option off. */
+  threshold: number | null;
+  /** Bob's values in the block the check reads: every symbol's, kept and disclosed. */
+  values: number;
+  /** Of them, the values outside the interval. */
+  outside: number;
+  flagged: boolean;
+  /** The model's chance that a block like this one is discarded (closed form). */
+  chance: number;
+}
+
+/** With the receiver model on: the channel as simulated beside what Alice and Bob estimate of it. */
+export interface ReceiverOutcome {
+  model: ReceiverModel;
+  /** The channel as simulated: the link's transmittance and its excess noise with the added noise. */
+  trueTransmittance: number;
+  trueXi: number;
+  /** beta I(A:B) - chi(B:E) at those values, bits per symbol: what the channel allows, negative where nothing. */
+  trueAsymptotic: number;
+  /** Its kept share, or 0: no block of this size can rightly count more. */
+  trueAllowed: number;
+  /** The rate Alice and Bob would compute from this block's estimates without the check. */
+  unchecked: RateTerms;
+  /** floor(unchecked rate x symbols): the bits they would count without the check. */
+  uncheckedBits: number;
+  /** Bob's values inside his linear range, as a share (the model's, closed form). */
+  insideShare: number;
+}
+
 export interface BlockResult {
   index: number;
   seed: number;
@@ -434,6 +501,9 @@ export interface BlockResult {
   /** floor(rate x symbols): what privacy amplification would leave of the block. */
   finalBits: number;
   sample: SymbolSample;
+  check: CheckResult;
+  /** Null with the receiver model off. */
+  receiver: ReceiverOutcome | null;
 }
 
 export interface BlockOptions {
@@ -445,6 +515,7 @@ export interface BlockOptions {
 
 /** One block, whole: its symbols or sums drawn, its channel estimated, its key counted. */
 export function runBlock(link: RunLink, s: RunSettings, baseSeed: number, index: number, o: BlockOptions = {}): BlockResult {
+  if (s.receiver?.on) return runReceiverBlock(link, s, s.receiver, baseSeed, index, o);
   const split = blockSplit(s, link.detection);
   const { slope, noiseVar } = linearModel(link);
   const seed = blockSeed(baseSeed, index);
@@ -488,5 +559,149 @@ export function runBlock(link: RunLink, s: RunSettings, baseSeed: number, index:
   return {
     index, seed, path: every ? "every symbol" : "block sums", split, drawnSymbols: drawn, stats, estimates, rate,
     finalBits: Math.floor(rate.rate * split.symbols), sample,
+    check: { modelled: false, threshold: null, values: quadraturesPerSymbol(link.detection) * split.symbols, outside: 0,
+             flagged: false, chance: 0 },
+    receiver: null,
   };
+}
+
+/**
+ * The seed of the stream the linear-range check draws its counts from: the block's own seed
+ * through the same finaliser with another number, so that the block's own stream is drawn as
+ * it would be without the check.
+ */
+export const checkSeed = (blockSeedValue: number): number => blockSeed(blockSeedValue ^ 0x5bd1e995, 0x2545f491);
+
+/**
+ * A block with Bob's receiver driven outside its linear range (cvqkdReceiver.ts): the link's
+ * channel with the added noise, the offset and the limit applied to every value of Bob's,
+ * the channel estimated from central moments, the check run on all of the block's values,
+ * and the key counted only if the check passes.
+ */
+function runReceiverBlock(link: RunLink, s: RunSettings, model: ReceiverModel, baseSeed: number, index: number,
+                          o: BlockOptions): BlockResult {
+  const split = blockSplit(s, link.detection);
+  const pm = pairModel(link, model);
+  const { slope, noiseVar } = pm;
+  const seed = blockSeed(baseSeed, index);
+  const rng = new Rng(seed);
+  const counts = new Rng(checkSeed(seed));
+  const sdA = Math.sqrt(link.vA);
+  const sdZ = Math.sqrt(noiseVar);
+  const lim = model.linearRange;
+  const clip = (y: number) => (y > lim ? lim : y < -lim ? -lim : y);
+  const threshold = checkThreshold(model);
+  const homodyne = link.detection === "homodyne";
+  const k = quadraturesPerSymbol(link.detection);
+  const shown = Math.min(split.disclosed, o.shown ?? SHOWN_SYMBOLS);
+  const every = o.path === "every symbol" || (o.path !== "block sums" && split.disclosed <= PER_SYMBOL_MAX);
+  const drawn = every ? split.disclosed : shown;
+  const sample: SymbolSample = { xA: [], pA: [], quadrature: [], y: [], yX: [], yP: [] };
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  let outside = 0;
+  const take = (x: number, y: number) => {
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    sxy += x * y;
+    syy += y * y;
+    if (y > threshold || y < -threshold) outside += 1;
+  };
+  for (let i = 0; i < drawn; i++) {
+    const xA = sdA * rng.normal();
+    const pA = sdA * rng.normal();
+    if (homodyne) {
+      const q = rng.u32() & 1;
+      const kept = q ? pA : xA;
+      const y = clip(slope * kept + model.offset + sdZ * rng.normal());
+      take(kept, y);
+      if (i < shown) { sample.xA.push(xA); sample.pA.push(pA); sample.quadrature.push(q); sample.y.push(y); }
+    } else {
+      const yX = clip(slope * xA + model.offset + sdZ * rng.normal());
+      const yP = clip(slope * pA + model.offset + sdZ * rng.normal());
+      take(xA, yX);
+      take(pA, yP);
+      if (i < shown) { sample.xA.push(xA); sample.pA.push(pA); sample.yX.push(yX); sample.yP.push(yP); }
+    }
+  }
+  const moments = pairMoments(pm);
+  const q = outsideShare(pm, threshold);
+  let stats: BlockStats = { pairs: k * drawn, sxx, sxy, syy, sx, sy };
+  const rest = split.disclosedPairs - stats.pairs;
+  if (rest > 0) {
+    stats = addStats(stats, drawPairSums(rng, moments, cholesky(moments.cov), rest));
+    outside += drawOutside(counts, rest, q);
+  }
+  // The values of the kept symbols are never drawn: the check's count of them is.
+  outside += drawOutside(counts, split.keptPairs, q);
+  const values = k * split.symbols;
+  const check: CheckResult = {
+    modelled: true, threshold, values, outside, flagged: outside > 0, chance: flagChance(q, values),
+  };
+  const estimates = estimate(stats, link, s.epsPe);
+  const unchecked = finiteRate(estimates, link, split, s);
+  const rate: RateTerms = check.flagged ? { ...unchecked, rate: 0, reason: "check" } : unchecked;
+  const trueAsymptotic = trueAsymptoticRate(link, model);
+  const keptShare = split.kept / split.symbols;
+  const receiver: ReceiverOutcome = {
+    model: { ...model }, trueTransmittance: link.transmittance, trueXi: link.xi + model.addedNoise, trueAsymptotic,
+    trueAllowed: trueAsymptotic > 0 && Number.isFinite(trueAsymptotic) ? keptShare * trueAsymptotic : 0,
+    unchecked, uncheckedBits: Math.floor(unchecked.rate * split.symbols), insideShare: moments.inside,
+  };
+  return {
+    index, seed, path: every ? "every symbol" : "block sums", split, drawnSymbols: drawn, stats, estimates, rate,
+    finalBits: Math.floor(rate.rate * split.symbols), sample, check, receiver,
+  };
+}
+
+/**
+ * The sums a block's disclosed pairs have on average with the receiver model on, and the
+ * estimates and rate they give: the model's expectation, which the tests hold drawn blocks to.
+ */
+export function expectedReceiverBlock(link: RunLink, s: RunSettings, model: ReceiverModel) {
+  const split = blockSplit(s, link.detection);
+  const pm = pairModel(link, model);
+  const m = pairMoments(pm);
+  const mu = m.mean;
+  const pairs = split.disclosedPairs;
+  const stats: BlockStats = {
+    pairs, sxx: pairs * m.means[2], sxy: pairs * m.covariance, syy: pairs * (m.variance + mu * mu), sx: 0, sy: pairs * mu,
+  };
+  const estimates = estimate(stats, link, s.epsPe);
+  const unchecked = finiteRate(estimates, link, split, s);
+  const q = outsideShare(pm, checkThreshold(model));
+  const trueAsymptotic = trueAsymptoticRate(link, model);
+  const keptShare = split.kept / split.symbols;
+  return {
+    moments: m, estimates, unchecked, outsideShare: q,
+    flagChance: flagChance(q, quadraturesPerSymbol(link.detection) * split.symbols),
+    trueAsymptotic, trueAllowed: trueAsymptotic > 0 ? keptShare * trueAsymptotic : 0,
+  };
+}
+
+/**
+ * The least offset, to a hundredth, at which the expected estimate of the excess noise is no
+ * more than the link's own: the push that hides the added noise in this model. Null where no
+ * offset up to the linear range plus four standard deviations of Bob's values (where all but
+ * about one in 30,000 of them are at the limit) does.
+ */
+export function hidingOffset(link: RunLink, s: RunSettings, model: ReceiverModel): number | null {
+  const at = (offset: number) => expectedReceiverBlock(link, s, { ...model, on: true, offset }).estimates.xi;
+  if (at(0) <= link.xi) return 0;
+  const m = pairMoments(pairModel(link, { ...model, offset: 0 }));
+  let lo = 0;
+  let hi = model.linearRange + 4 * Math.sqrt(m.yVar);
+  if (!(at(hi) <= link.xi)) return null;
+  for (let i = 0; i < 200 && hi - lo > 1e-9; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid) <= link.xi) hi = mid; else lo = mid;
+  }
+  let d = Math.ceil(hi * 100 - 1e-6) / 100;
+  while (!(at(d) <= link.xi)) d = Math.round(d * 100 + 1) / 100;
+  while (d > 0 && at(Math.round(d * 100 - 1) / 100) <= link.xi) d = Math.round(d * 100 - 1) / 100;
+  return d;
 }

@@ -144,3 +144,20 @@ def test_ci_runs_it_and_shows_that_it_can_fail():
     assert "run: python3 scripts/spa_tabs_smoke.py --no-sandbox\n" in text
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
+
+
+def test_the_receiver_model_it_ticks_on_the_run_is_the_one_the_page_draws():
+    """The `run` phase ticks /cv-qkd's receiver model by the label it reads from the source, and reads what the page's
+    line says of a block the linear-range check discards and what the check says with the model off (row 4.4l.20)."""
+    smoke = _smoke()
+    rcv = smoke.RUNS["/cv-qkd"]["receiver"]
+    path, pattern = rcv["option"]
+    label = re.search(pattern, (SRC / path).read_text(encoding="utf-8"))
+    assert label and label.group(1).startswith("Drive Bob's simulated receiver outside its linear range")
+    part = (SRC / path).read_text(encoding="utf-8")
+    assert 'type="checkbox" aria-label={RECEIVER_LABEL}' in part
+    for marker in ("data-receiver-readout", "data-check-flagged", "data-check-line", "data-receiver-sentence"):
+        assert marker in part and marker in smoke.RECEIVER_JS, marker
+    view = (SRC / "lib" / "sim" / "cvqkdRunView.ts").read_text(encoding="utf-8")
+    for say in (*rcv["discarded_says"], rcv["off_says"]):
+        assert say in view, say

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "
 import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
 import CvQkdRunSvg from "./CvQkdRunSvg";
+import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -13,6 +14,7 @@ import {
   BLOCK_SYMBOLS_MAX, BLOCK_SYMBOLS_MIN, DISCLOSED_FRACTION_MAX, DISCLOSED_FRACTION_MIN, EPSILONS, KEY_BITS,
   WORST_CASE_STEPS, blockSplit, expectedFiniteRate, linearModel, type RunLink, type RunSettings,
 } from "../lib/sim/cvqkdRun";
+import { receiverOf } from "../lib/sim/cvqkdReceiver";
 import { bobPoints, circle, phaseSpaceRadii, rateCurves, wignerSurface } from "../lib/sim/cvqkdRunFigures";
 import {
   drawPathText, figureLine, fmtBits, fmtCount, fmtShort, fmtSnu, fmtT, runLine, stageTexts,
@@ -99,6 +101,10 @@ export default function CvQkdRunPanel({
 }) {
   const { state } = run;
   const last = state.last;
+  // The receiver model (cvqkdReceiver.ts): off unless the reader turns it on, and then the channel the figures call the
+  // truth carries the added noise, and Bob's values are offset and cut at his linear range.
+  const receiver = receiverOf(settings.receiver);
+  const trueXi = receiver.on ? link.xi + receiver.addedNoise : link.xi;
   const webgl = useWebGl();
   const split = blockSplit(settings, link.detection);
   const model = linearModel(link);
@@ -142,8 +148,10 @@ export default function CvQkdRunPanel({
 
   // (a) Phase space: the latest block's leading symbols, as Alice sent them and as Bob measured them.
   const bob = last ? bobPoints(last.sample) : null;
-  const reach = Math.max(4, 3.2 * radii.alice);
-  const landing = last ? [model.slope * example[0], model.slope * example[1]] as const : null;
+  const reach = Math.max(4, 3.2 * radii.alice, receiver.on ? Math.min(receiver.linearRange, 200) + 2 : 0);
+  // With the receiver model on, Bob's values are not the linear model's about where a symbol lands: that circle is not drawn.
+  const landing = last && !receiver.on ? [model.slope * example[0], model.slope * example[1]] as const : null;
+  const limit = receiver.on ? Math.min(receiver.linearRange, 200) : null;
   const ring = (r: number, cx = 0, cy = 0) => circle(r, cx, cy);
   // The circles are named in the caption under the plot, not in its legend, which would be longer than the plot.
   const line = (r: { x: number[]; y: number[] }, name: string, colour: string, dash: "dash" | "dot" | "solid") => ({
@@ -163,8 +171,10 @@ export default function CvQkdRunPanel({
       hovertemplate: "measured: x %{x:.2f}, p %{y:.2f}<extra></extra>",
     }] : []),
     line(ring(radii.alice), "One standard deviation of Alice's modulation", colors.accent, "dash"),
-    line(ring(radii.bob), "One standard deviation of Bob's values", colors.warn, "dash"),
+    ...(receiver.on ? [] : [line(ring(radii.bob), "One standard deviation of Bob's values", colors.warn, "dash")]),
     line(ring(radii.shot), "The shot noise, 1 SNU", colors.textMute, "dot"),
+    ...(limit !== null ? [line({ x: [-limit, limit, limit, -limit, -limit], y: [-limit, -limit, limit, limit, -limit] },
+                               "Bob's linear range, ±α", colors.danger, "solid")] : []),
     ...(landing ? [
       line(ring(radii.noise, landing[0], landing[1]), "The noise about where one symbol lands", colors.textPri, "solid"),
       {
@@ -216,7 +226,7 @@ export default function CvQkdRunPanel({
       rows.map((r) => r.pooledTransmittance), rows.map((r) => r.pooledTransmittanceMin), rows.map((r) => r.pooledTransmittanceMax),
       link.transmittance, true),
     ...convergence("y2", rows.map((r) => r.xi), rows.map((r) => r.xiMin), rows.map((r) => r.xiMax),
-      rows.map((r) => r.pooledXi), rows.map((r) => r.pooledXiMin), rows.map((r) => r.pooledXiMax), link.xi, false),
+      rows.map((r) => r.pooledXi), rows.map((r) => r.pooledXiMin), rows.map((r) => r.pooledXiMax), trueXi, false),
   ];
 
   // (d) The rate against length, and where the run is on it.
@@ -291,6 +301,8 @@ export default function CvQkdRunPanel({
         <KPI value={fmtShort(state.keys)} label={`Keys of ${KEY_BITS} bits that count would fill`} />
       </div>
 
+      <ReceiverReadout last={last} link={link} narrow={narrow} />
+
       <div style={{ ...note, marginBottom: 6 }}>
         <b>The link and the receiver.</b> They start at those behind{" "}
         <a href="https://arxiv.org/abs/1006.0726" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi et al.
@@ -329,6 +341,7 @@ export default function CvQkdRunPanel({
           {RAMAN_LABEL}
         </label>
       </div>
+      <ReceiverControls link={link} settings={settings} onSettings={onSettings} />
       <div style={{ ...note, marginBottom: 12 }}>
         A block of {fmtCount(split.symbols)} symbols discloses {fmtCount(split.disclosed)} and keeps {fmtCount(split.kept)},
         which with {link.detection} detection is {fmtCount(split.disclosedPairs)} pairs for the estimation.{" "}
@@ -360,8 +373,12 @@ export default function CvQkdRunPanel({
                   ? "; he measures one quadrature of each symbol, chosen at random, so each value is drawn on the axis he measured"
                   : "; he measures both quadratures of each symbol, each on half of the light"}. </>
               : <>No block yet: the circles are the model's. </>}
-            Dashed circles: one standard deviation of Alice's modulation and of Bob's values; dotted: the shot noise.
-            {last ? " The solid circle is the noise about where one symbol, the diamond, lands, the cross." : ""}
+            {receiver.on
+              ? <>Dashed circle: one standard deviation of Alice's modulation; dotted: the shot noise; red square: Bob's
+                linear range, ±{limit}, against which the receiver model's offset of {receiver.offset} pushes his values, and
+                at which they are cut ({`after Qin et al. (2018), Eq. (9)`}).</>
+              : <>Dashed circles: one standard deviation of Alice's modulation and of Bob's values; dotted: the shot noise.
+                {last ? " The solid circle is the noise about where one symbol, the diamond, lands, the cross." : ""}</>}
           </div>
         </div>
 
@@ -385,8 +402,9 @@ export default function CvQkdRunPanel({
             with the bounds its {fmtShort(split.disclosed)} disclosed symbols give at ε_PE = {settings.epsPe}. Orange line: the
             same from the disclosed symbols of all blocks so far taken together, and dotted its bounds, which narrow as the
             square root of their number; the key of a block is computed from that block alone. Green, dashed: the values the
-            model is run with, T = {fmtT(link.transmittance)} and ξ = {fmtSnu(link.xi)} SNU. The latest {rows.length} of{" "}
-            {state.blocks} blocks are drawn.
+            model is run with, T = {fmtT(link.transmittance)} and ξ = {fmtSnu(trueXi)} SNU
+            {receiver.on ? `, the ${fmtSnu(receiver.addedNoise)} SNU the receiver model adds included: the estimates fall below it` : ""}.
+            The latest {rows.length} of{" "}{state.blocks} blocks are drawn.
           </div>
         </div>
 
@@ -449,7 +467,8 @@ export default function CvQkdRunPanel({
             variance 1 + Tξ = {fmtSnu(wigner.symbolVar)} SNU about ({wigner.centre[0].toFixed(2)}, {wigner.centre[1].toFixed(2)}),
             where the symbol {last ? `that leads block ${last.index + 1}` : "one standard deviation out on x"} lands, and the
             average over Alice's modulation a Gaussian of variance T·V_A + 1 + Tξ = {fmtSnu(wigner.averageVar)} SNU about the
-            origin. The vacuum's variance is 1.
+            origin. The vacuum's variance is 1.{receiver.on
+              ? " With the receiver model on it is drawn for the link as set, without the noise the model adds or its offset." : ""}
           </div>
         </div>
 
@@ -506,7 +525,8 @@ export default function CvQkdRunPanel({
                 <td style={cell}>{r.chiWorst === null ? "not computed" : fmtBits(r.chiWorst)}</td>
                 <td style={cell}>{fmtBits(r.delta)}</td>
                 <td style={{ ...cell, color: r.rate > 0 ? colors.success : colors.danger }}>
-                  {r.rate > 0 ? fmtBits(r.rate) : r.reason === "slope" ? "no key: T not bounded above zero" : "no key: worst case not positive"}
+                  {r.rate > 0 ? fmtBits(r.rate) : r.reason === "slope" ? "no key: T not bounded above zero"
+                    : r.reason === "check" ? "no key: discarded by the check" : "no key: worst case not positive"}
                 </td>
                 <td style={cell}>{fmtCount(r.finalBits)}</td>
               </tr>
@@ -550,7 +570,9 @@ export default function CvQkdRunPanel({
         <div style={{ color: colors.textMute }}>
           Sources: Leverrier, Grosshans and Grangier, Phys. Rev. A 81, 062343 (2010), arXiv:1005.0339; Jouguet,
           Kunz-Jacques, Diamanti and Leverrier, Phys. Rev. A 86, 032309 (2012), arXiv:1206.6357 (equation numbers as in
-          the arXiv versions); the rate's two halves as below. Derivation and checks: docs/keyrate.md, section 10.6.
+          the arXiv versions); the rate's two halves as below. Derivation and checks: docs/keyrate.md, section 10.6. The
+          receiver model: Qin, Kumar, Makarov and Alléaume, Phys. Rev. A 98, 012312 (2018), arXiv:1805.01620, and Qin,
+          Kumar and Alléaume, Phys. Rev. A 94, 012325 (2016), arXiv:1511.01007; docs/keyrate.md, section 10.8.
         </div>
       </div>
     </Panel>
