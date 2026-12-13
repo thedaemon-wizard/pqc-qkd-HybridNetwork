@@ -719,9 +719,9 @@ export default function CaLab() {
         key identifier RFC 5280 asks of every CRL: row 4.4h.93. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
-        5.9.0 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
+        5.10.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
-        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.0
+        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.2
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
         5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261207.0, run in CI from its
         own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
