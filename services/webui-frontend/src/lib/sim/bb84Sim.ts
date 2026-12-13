@@ -3,7 +3,7 @@
  * page (same shape the old /ws/frames delivered) plus the active engine name and
  * throughput. Engine selection is ADAPTIVE and measured:
  *
- *   1. Start on the CPU Web Worker immediately (instant data, never blocks UI).
+ *   1. On Run, start on the CPU Web Worker at once (instant data, never blocks UI).
  *   2. Try the GPU tiers in order — WebGPU (compute) then WebGL2 (GPGPU) — and
  *      benchmark each one round. Adopt a GPU tier ONLY if it is measurably faster
  *      than the CPU Worker (≥15% margin); otherwise keep the Worker.
@@ -11,6 +11,12 @@
  * So a missing GPU, or a slow software rasteriser (SwiftShader), never degrades
  * performance — the demo always runs at the fastest available client-side speed.
  * Diagnose-before-fallback: real init/shader errors are logged verbatim.
+ *
+ * The run is the page's to control, as /cv-qkd's is (2026-12-13): `start` is
+ * Run, `pause` stops asking for rounds and keeps the pool, the engine in use
+ * and the tiers' record, `step` asks the engine in use for one round, and
+ * `reset` goes back to before the first round. None of them touches a round's
+ * arithmetic: a stepped round is the loop's round, asked for once.
  */
 import { Bb84Gpu, type Bb84Cfg } from "./bb84Gpu";
 import { Bb84Gl } from "./bb84Gl";
@@ -95,6 +101,17 @@ export class Bb84Engine {
   /** Every tier tried, in order, with the rate it achieved. Surfaced. */
   private trials: TierTrial[] = [];
   private gpuTimer: number | null = null;
+  /** The one delayed call of tryUpgrade, so that Pause can cancel it and a later Run set it again. */
+  private upgradeTimer: number | null = null;
+  /** True once the tiers have been tried: a Run after a Pause does not try them again. */
+  private benchmarked = false;
+  /** A WebGPU round is on its way: the tier's buffers serve one round at a time. */
+  private gpuBusy = false;
+  /** A stepped round has been asked of the worker and is not back: another Step asks for nothing. */
+  private stepAwaited = false;
+  /** Counts resets, so that a round asked for before one is dropped when it comes back after it. */
+  private epoch = 0;
+  private disposed = false;
   private workerPps = 0;
   private onUpdate: (u: Bb84Update) => void;
 
@@ -105,12 +122,77 @@ export class Bb84Engine {
     if (this.worker) this.worker.postMessage({ type: "config", params: this.cfg });
   }
 
+  /** Run: the engine in use starts its loop, and the faster tiers are tried once. */
   async start() {
-    if (this.running) return;
+    if (this.running || this.disposed) return;
     this.running = true;
-    this.startWorker();                                   // instant CPU data
+    // The CPU Worker unless a tier was adopted before a Pause: instant data.
+    if (this.gpu) this.gpuLoop("WebGPU (compute shader)");
+    else if (this.gl) this.glLoop("WebGL2 (GPGPU)");
+    else if (this.wasm) this.wasmLoop(WASM_TIER);
+    else this.startWorker();
     // After the Worker reports its rate, try to upgrade to a faster GPU tier.
-    window.setTimeout(() => this.tryUpgrade(), 1300);
+    if (!this.benchmarked && this.upgradeTimer === null) {
+      this.upgradeTimer = window.setTimeout(() => { this.upgradeTimer = null; this.tryUpgrade(); }, 1300);
+    }
+  }
+
+  /**
+   * Pause: no further round is asked for. The pool, the engine in use and the
+   * tiers' record stay as they are, so Run goes on from here; a round already
+   * being computed still arrives.
+   */
+  pause() {
+    if (!this.running) return;
+    this.running = false;
+    if (this.gpuTimer !== null) { clearTimeout(this.gpuTimer); this.gpuTimer = null; }
+    if (this.upgradeTimer !== null) { clearTimeout(this.upgradeTimer); this.upgradeTimer = null; }
+    this.worker?.postMessage({ type: "stop" });
+  }
+
+  /**
+   * Step: one round from the engine in use, with the run paused. It is the
+   * round that engine's loop runs, asked for once. A round already on its way
+   * is not asked for twice.
+   */
+  step() {
+    if (this.disposed) return;
+    this.pause();
+    if (this.gpu) {
+      // Run pressed while the stepped round is on its way finds the tier busy
+      // and starts no loop, so the loop is started when that round is back. A
+      // tier that threw has handed the run to the Worker, which owes the round.
+      if (!this.gpuBusy) {
+        void this.gpuOnce("WebGPU (compute shader)").then((ok) => {
+          if (this.running) this.gpuLoop("WebGPU (compute shader)");
+          else if (!ok && !this.disposed) this.stepWorker();
+        });
+      }
+    } else if (this.gl) {
+      if (!this.glRound("WebGL2 (GPGPU)")) this.stepWorker();
+    } else if (this.wasm) {
+      if (!this.wasmRound(WASM_TIER)) this.stepWorker();
+    } else {
+      this.stepWorker();
+    }
+  }
+
+  /**
+   * Reset: back to before the first round, paused. The pool's count starts
+   * again from nothing and so do the per-round seeds; the engine in use and
+   * the tiers' record are kept, since the machine is the same. The CPU worker
+   * is ended with its pool and whatever round it was computing, and the next
+   * Run or Step makes another.
+   */
+  reset() {
+    this.pause();
+    this.epoch++;
+    this.stopWorker();
+    this.lastPool = 0;
+    this.wasmPool = 0;
+    this.gpu?.seedPool(0);
+    this.gl?.seedPool(0);
+    this.seeds.reset();
   }
 
   /**
@@ -129,7 +211,8 @@ export class Bb84Engine {
 
   /** Benchmark WebGPU then WebGL2; adopt whichever clearly beats the CPU Worker. */
   private async tryUpgrade() {
-    if (!this.running || this.upgraded) return;
+    if (!this.running || this.upgraded || this.benchmarked) return;
+    this.benchmarked = true;
     const target = Math.max(this.workerPps, 1) * UPGRADE_MARGIN;
     const GPU = "WebGPU (compute shader)";
     const GL = "WebGL2 (GPGPU)";
@@ -249,17 +332,20 @@ export class Bb84Engine {
    * last update rather than inventing rows the kernel did not produce.
    */
   private adoptWasm(wasm: Bb84Wasm) {
+    if (this.disposed) return;                // the page was left while the tier was tried
     this.upgraded = true; this.wasm = wasm; this.stopWorker();
     this.wasmPool = this.lastPool;
     this.wasmLoop(WASM_TIER);
   }
 
   private adoptGpu(gpu: Bb84Gpu) {
+    if (this.disposed) { gpu.dispose(); return; }
     this.upgraded = true; this.gpu = gpu; this.stopWorker();
     gpu.seedPool(this.lastPool);
     this.gpuLoop("WebGPU (compute shader)");
   }
   private adoptGl(gl: Bb84Gl) {
+    if (this.disposed) { gl.dispose(); return; }
     this.upgraded = true; this.gl = gl; this.stopWorker();
     gl.seedPool(this.lastPool);
     this.glLoop("WebGL2 (GPGPU)");
@@ -281,6 +367,13 @@ export class Bb84Engine {
    */
   private wasmLoop(engine: string) {
     if (!this.running || !this.wasm) return;
+    if (!this.wasmRound(engine)) return;
+    if (this.running) this.gpuTimer = window.setTimeout(() => this.wasmLoop(engine), 250);
+  }
+
+  /** One WASM round, emitted. False when the tier threw and the run went back to the Worker. */
+  private wasmRound(engine: string): boolean {
+    if (!this.wasm) return false;
     try {
       const seed = this.seeds.next();
       const t0 = performance.now();
@@ -295,55 +388,95 @@ export class Bb84Engine {
         engine,
         pulsesPerSec: Math.round(this.cfg.pulsesPerRound / (dt / 1000)),
       });
+      return true;
     } catch (e) {
       console.warn("[bb84] WASM runRound failed — reverting to Worker:", e);
       this.revertTier(engine, e);
-      this.wasm = null; this.upgraded = false; this.startWorker(); return;
+      this.wasm = null; this.upgraded = false; this.startWorker(); return false;
     }
-    if (this.running) this.gpuTimer = window.setTimeout(() => this.wasmLoop(engine), 250);
   }
 
   private async gpuLoop(engine: string) {
-    if (!this.running || !this.gpu) return;
+    if (!this.running || !this.gpu || this.gpuBusy) return;
+    if (!(await this.gpuOnce(engine))) return;
+    if (this.running && this.gpu) this.gpuTimer = window.setTimeout(() => this.gpuLoop(engine), 250);
+  }
+
+  /**
+   * One WebGPU round, emitted. False when the tier threw and the run went back
+   * to the Worker. A round that comes back after a Reset is dropped, and the
+   * tier's pool is put back to the one last emitted, which that round moved.
+   */
+  private async gpuOnce(engine: string): Promise<boolean> {
+    const gpu = this.gpu;
+    if (!gpu) return false;
+    const epoch = this.epoch;
+    this.gpuBusy = true;
     try {
-      const r = await this.gpu.runRound(this.cfg);
-      this.emit({ ...r, engine });
+      const r = await gpu.runRound(this.cfg);
+      if (epoch === this.epoch && !this.disposed) this.emit({ ...r, engine });
+      else gpu.seedPool(this.lastPool);
+      return true;
     } catch (e) {
       console.warn("[bb84] WebGPU runRound failed — reverting to Worker:", e);
       this.revertTier("WebGPU (compute shader)", e);
-      this.gpu?.dispose(); this.gpu = null; this.upgraded = false; this.startWorker(); return;
+      this.gpu?.dispose(); this.gpu = null; this.upgraded = false; this.startWorker(); return false;
+    } finally {
+      this.gpuBusy = false;
     }
-    if (this.running) this.gpuTimer = window.setTimeout(() => this.gpuLoop(engine), 250);
   }
 
   private glLoop(engine: string) {
     if (!this.running || !this.gl) return;
-    try {
-      const r = this.gl.runRound(this.cfg);
-      this.emit({ ...r, engine });
-    } catch (e) {
-      console.warn("[bb84] WebGL runRound failed — reverting to Worker:", e);
-      this.revertTier("WebGL2 (GPGPU)", e);
-      this.gl?.dispose(); this.gl = null; this.upgraded = false; this.startWorker(); return;
-    }
+    if (!this.glRound(engine)) return;
     if (this.running) this.gpuTimer = window.setTimeout(() => this.glLoop(engine), 250);
   }
 
-  private startWorker() {
-    if (this.worker) return;
-    this.worker = new Worker(new URL("./bb84.worker.ts", import.meta.url), { type: "module" });
-    this.worker.onmessage = (ev: MessageEvent) => {
+  /** One WebGL2 round, emitted. False when the tier threw and the run went back to the Worker. */
+  private glRound(engine: string): boolean {
+    if (!this.gl) return false;
+    try {
+      const r = this.gl.runRound(this.cfg);
+      this.emit({ ...r, engine });
+      return true;
+    } catch (e) {
+      console.warn("[bb84] WebGL runRound failed — reverting to Worker:", e);
+      this.revertTier("WebGL2 (GPGPU)", e);
+      this.gl?.dispose(); this.gl = null; this.upgraded = false; this.startWorker(); return false;
+    }
+  }
+
+  /** The CPU worker, made when it is first needed. It runs nothing until it is asked to. */
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    const worker = new Worker(new URL("./bb84.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = (ev: MessageEvent) => {
+      if (this.worker !== worker) return;     // ended by a Reset or an adoption: it says nothing more
       const m = ev.data;
       if (m.type === "frames") {
+        this.stepAwaited = false;
         this.workerPps = m.pulsesPerSec;
         this.emit({ qber: m.qber, pool_size: m.pool_size, frames: m.frames,
           engine: m.engine, pulsesPerSec: m.pulsesPerSec });
       }
     };
-    this.worker.postMessage({ type: "config", params: this.cfg });
-    this.worker.postMessage({ type: "start" });
+    worker.postMessage({ type: "config", params: this.cfg });
+    this.worker = worker;
+    return worker;
+  }
+  /** The worker takes the run: its loop while the run is running, and nothing while it is paused. */
+  private startWorker() {
+    const worker = this.ensureWorker();
+    if (this.running) worker.postMessage({ type: "start" });
+  }
+  /** One round from the worker, unless one was asked for and is not back. */
+  private stepWorker() {
+    if (this.stepAwaited) return;
+    this.stepAwaited = true;
+    this.ensureWorker().postMessage({ type: "step" });
   }
   private stopWorker() {
+    this.stepAwaited = false;                 // a round asked of a worker that is ended will not come
     if (!this.worker) return;
     this.worker.postMessage({ type: "stop" });
     this.worker.terminate();
@@ -353,6 +486,7 @@ export class Bb84Engine {
   stop() {
     this.running = false;
     if (this.gpuTimer !== null) { clearTimeout(this.gpuTimer); this.gpuTimer = null; }
+    if (this.upgradeTimer !== null) { clearTimeout(this.upgradeTimer); this.upgradeTimer = null; }
     this.stopWorker();
     // Reset the tier state, so a later start() benchmarks again instead of
     // reporting a stale verdict. Without this, stop() left `upgraded = true`
@@ -361,12 +495,16 @@ export class Bb84Engine {
     // which builds a fresh engine per mount, but this is a public method and
     // the failure is silent.
     this.upgraded = false;
+    this.benchmarked = false;
+    this.epoch++;
     this.trials = [];
     this.gpu?.dispose(); this.gpu = null;
     this.gl?.dispose(); this.gl = null;
+    this.wasm = null;
   }
 
   dispose() {
+    this.disposed = true;
     this.stop();
     this.gpu?.dispose(); this.gpu = null;
     this.gl?.dispose(); this.gl = null;
