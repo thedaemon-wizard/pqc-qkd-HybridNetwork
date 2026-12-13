@@ -594,7 +594,10 @@ and copies no figure or passage; its formulas are derived in `docs/keyrate.md` s
 its reference, and the numbers it reads from two papers' figures (Qi et al. 2010, Fig. 4;
 Kumar et al. 2015, Fig. 2b) are positions read off the arXiv renderings, kept with their
 source in `tools/cvqkd_wdm.py`; no figure or passage is copied. Its formulas are derived in
-`docs/keyrate.md` section 10.
+`docs/keyrate.md` section 10. Its run (section 10.6) implements the estimators and the
+finite-size rate of two papers from their text, cites each equation it uses, and quotes a
+few words of them, in quotation marks; the constants of its normal quantile are those of
+Wichura's Algorithm AS 241 (1988), as published.
 
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,

@@ -4,7 +4,7 @@ The page's three views draw their curves through `src/lib/sim/qkdFamilies.ts`, w
 frontend's own tests hold to the two browser models. This file holds what is written
 down in words to the Python references, which share no code with the browser:
 
-  * the lengths the view, the comparison and docs/keyrate.md section 10.6 quote for
+  * the lengths the view, the comparison and docs/keyrate.md section 10.7 quote for
     GG02 (where the homodyne and the heterodyne curve end, over the model's own fibre
     and over the comparison's) are `tools/cvqkd_wdm.py`'s, and the discrete-variable
     ones `tools/protocol_rates.py`'s golden file's;
@@ -76,8 +76,8 @@ def test_where_gg02s_curves_end_is_the_references():
     assert (f"the key ends at {own['homodyne']} km (homodyne) and {own['heterodyne']} km (heterodyne) of {CV_FIBRE} dB/km fibre"
             in quoted)
     assert (f"with {cw.PAGE_DEFAULTS['xi0']} SNU of excess noise and an efficiency of {cw.PAGE_DEFAULTS['beta']}" in quoted)
-    # docs/keyrate.md section 10.6 quotes all four.
-    section = KEYRATE[KEYRATE.index("### 10.6 The same rate on `/qkd-protocols`"):KEYRATE.index("## 11. References")]
+    # docs/keyrate.md section 10.7 quotes all four.
+    section = KEYRATE[KEYRATE.index("### 10.7 The same rate on `/qkd-protocols`"):KEYRATE.index("## 11. References")]
     text = _squash(section)
     assert f"the homodyne curve ends at {own['homodyne']} km, as on `/cv-qkd`, and the heterodyne curve at {own['heterodyne']} km" in text
     assert f"{DV_FIBRE} dB/km in place of {CV_FIBRE}" in text
@@ -87,7 +87,7 @@ def test_where_gg02s_curves_end_is_the_references():
 
 
 def test_the_reach_moves_with_the_fibre_in_proportion():
-    """The rate depends on the fibre through its transmittance alone, which is what section 10.6 says."""
+    """The rate depends on the fibre through its transmittance alone, which is what section 10.7 says."""
     for d in cw.DETECTIONS:
         assert abs(_reach(d, DV_FIBRE) - _reach(d, CV_FIBRE) * CV_FIBRE / DV_FIBRE) < 0.02
     p = dict(cw.PAGE_DEFAULTS)
@@ -110,7 +110,7 @@ def test_the_discrete_variable_lengths_the_comparison_quotes_are_the_golden_file
 @pytest.mark.parametrize("v_a", [0.5, 4.0, 10.0, 40.0])
 def test_the_idealised_rounds_noise_is_the_rate_models(v_a: float):
     """One unit of shot noise on a homodyne result and two on each heterodyne one, referred to the channel input:
-    src/lib/sim/gg02Round.ts's measurementNoise, and section 10.6's Var(n) = 1 + chi_tot."""
+    src/lib/sim/gg02Round.ts's measurementNoise, and section 10.7's Var(n) = 1 + chi_tot."""
     for detection, noise, quadratures in (("homodyne", 1.0, 1), ("heterodyne", 2.0, 2)):
         ideal = cw.gg02_terms(v_a, 1.0, 0.0, 1.0, 0.0, 1.0, detection)
         assert math.isclose(ideal["i_ab"], quadratures * 0.5 * math.log2(1 + v_a / noise), rel_tol=1e-12)

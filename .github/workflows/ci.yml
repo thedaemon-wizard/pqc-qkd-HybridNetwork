@@ -333,7 +333,8 @@ jobs:
       # above did not: /qkd-protocols froze for good on a detector efficiency of
       # 0, and every PNG export had failed since the policy was enforced on
       # 2026-11-20 (connect-src refused the fetch of its own data: URL). About
-      # four minutes here.
+      # four minutes here. Since 2026-12-13 it also steps, resets, runs and
+      # pauses /cv-qkd's run, whose blocks a Web Worker computes (row 4.4l.11).
       - name: Every tab survives its controls, stops what it started and exports
         timeout-minutes: 15
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox

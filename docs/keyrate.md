@@ -483,7 +483,7 @@ is in [`roadmap.md`](roadmap.md).
 
 Since 2026-12-13 the page has three views. Its discrete-variable view draws this
 section's curves, its continuous-variable view section 10.1's rate with no classical
-channel in the fibre (section 10.6), and its comparison both on the same axes.
+channel in the fibre (section 10.7), and its comparison both on the same axes.
 All three call
 [`services/webui-frontend/src/lib/sim/qkdFamilies.ts`](../services/webui-frontend/src/lib/sim/qkdFamilies.ts),
 which calls the two models and has no formula of its own; `qkdFamilies.test.ts` holds
@@ -730,17 +730,26 @@ channels share the fibre: against length, against the classical channels' power,
 by step as that power rises, in the browser. It is a teaching model, like section 9's. No
 backend computes these rates, no key comes from them, and nothing in the running stack
 reads them. The KME's `cvqkd` backend computes the special case of section 10.1 with a
-perfect receiver and no classical channels. The decision record is in
+perfect receiver and no classical channels. The decision records are in
 [`roadmap.md`](roadmap.md).
+
+Above the curves the page runs the same link block by block (section 10.6): it draws a
+block's symbols from a seeded generator, estimates the channel from the symbols the block
+discloses, and computes a finite-size rate from the estimates. That is a simulation, not
+a model evaluated once, and it has a reference and tests of its own.
 
 | Where | File |
 |---|---|
-| Reference, standard library only | [`tools/cvqkd_wdm.py`](../tools/cvqkd_wdm.py) |
+| Reference for the curves, standard library only | [`tools/cvqkd_wdm.py`](../tools/cvqkd_wdm.py) |
 | Browser port | [`services/webui-frontend/src/lib/sim/cvqkdWdm.ts`](../services/webui-frontend/src/lib/sim/cvqkdWdm.ts) |
 | Golden vectors, written by the reference | [`services/webui-frontend/src/lib/sim/cvqkdWdmGolden.json`](../services/webui-frontend/src/lib/sim/cvqkdWdmGolden.json) |
+| Reference for the run (NumPy for its draws only) | [`tools/cvqkd_run.py`](../tools/cvqkd_run.py) |
+| Browser port, run in a Web Worker | [`services/webui-frontend/src/lib/sim/cvqkdRun.ts`](../services/webui-frontend/src/lib/sim/cvqkdRun.ts) |
+| Golden vectors, written by the reference | [`services/webui-frontend/src/lib/sim/cvqkdRunGolden.json`](../services/webui-frontend/src/lib/sim/cvqkdRunGolden.json) |
 
 `tests/test_cvqkd_wdm.py` holds the reference to the sources and `cvqkdWdm.test.ts` the
-browser port to the golden file. Both run in CI.
+browser port to the golden file; `tests/test_cvqkd_run.py` and `cvqkdRun.test.ts` do the
+same for the run. All four run in CI.
 
 ### 10.1 The rate: reverse reconciliation and a trusted receiver
 
@@ -942,9 +951,10 @@ numbers 2.2 times off; each fails its test.
 
 ### 10.5 What this model does not include
 
-- **Finite-size effects.** Every rate here is asymptotic; the papers' finite-size keys
-  (Kumar *et al.*'s 24.11 kbit/s, Hajomer *et al.*'s at 100 km) are reported on the page, not
-  computed. Nothing here is a statement about a block of data.
+- **Finite-size effects, in the curves.** Every rate of sections 10.1 to 10.4 is asymptotic;
+  the papers' finite-size keys (Kumar *et al.*'s 24.11 kbit/s, Hajomer *et al.*'s at 100 km)
+  are reported on the page, not computed. The run of section 10.6 computes a finite-size
+  rate of its own, under its own assumptions, and reproduces none of those.
 - **Discrete modulation.** QPSK and other constellations need their own proofs, numerical in
   Lin, Upadhyaya and Lütkenhaus (2019); Kawakami *et al.*'s and Eriksson *et al.*'s results
   are reported on the page, not computed.
@@ -964,7 +974,228 @@ numbers 2.2 times off; each fails its test.
   numbers, and ETSI's work item on power limits in a shared fibre, GS QKD 006, stopped in
   2013), and a curve's reach is a statement about these formulas at these parameters.
 
-### 10.6 The same rate on `/qkd-protocols`
+### 10.6 The run: symbols, parameter estimation and a finite-size rate
+
+The run at the top of `/cv-qkd` takes the link of sections 10.1 and 10.2 at one length and
+passes blocks of symbols through it. Everything in it is drawn or computed in the browser:
+no light is sent, neither reconciliation nor privacy amplification is run, and its key
+store is a count of bits. Its two sources were read in their arXiv versions, whose
+equation numbers these are:
+
+- A. Leverrier, F. Grosshans, P. Grangier, Phys. Rev. A **81**, 062343 (2010),
+  arXiv:1005.0339v2, "Leverrier *et al.*" below;
+- P. Jouguet, S. Kunz-Jacques, E. Diamanti, A. Leverrier, Phys. Rev. A **86**, 032309 (2012),
+  arXiv:1206.6357v1, "Jouguet *et al.*" below.
+
+**A symbol.** Alice draws $`x_A`$ and $`p_A`$ from a centred Gaussian of variance $`V_A`$.
+For each quadrature Bob measures, his value is the normal linear model of Leverrier
+*et al.*, Eq. (17), with a trusted receiver as in Jouguet *et al.*, Eq. (20):
+
+```math
+y = t\,x + z, \qquad t = \sqrt{\frac{\eta T}{k}}, \qquad
+z \sim \mathcal{N}\!\left(0, \sigma^2\right), \qquad \sigma^2 = 1 + v_{\text{el}} + t^2\xi
+```
+
+in shot-noise units, the 1 being the shot noise. With homodyne detection $`k = 1`$: Bob
+measures one quadrature of each symbol, chosen at random, and Alice keeps her value of that
+quadrature. With heterodyne detection $`k = 2`$: the signal is split in two, each half goes
+to a homodyne receiver of efficiency $`\eta`$ and electronic noise $`v_{\text{el}}`$, and a
+symbol gives two pairs $`(x, y)`$. The heterodyne form is this document's: an arm's output
+has variance $`\tfrac{\eta}{2}(TV_A + 1 + T\xi) + (1 - \tfrac{\eta}{2}) + v_{\text{el}}`$. It is
+section 10.1's model, since
+
+```math
+\frac{t^2 V_A}{\sigma^2} = \frac{V_A}{1 + \chi_{\text{tot}}}, \qquad
+I_{AB} = \frac{k}{2}\log_2\!\left(1 + \frac{t^2 V_A}{\sigma^2}\right)
+```
+
+for both detections, which the tests check against `cvqkdWdm.ts` to $`10^{-12}`$.
+
+**A block.** Of the $`N`$ symbols of a block a share is disclosed for parameter estimation
+and the others are kept for the key. Below, $`m`$ is the number of pairs the estimation
+has, $`k`$ times the disclosed symbols, and $`n`$ the number of raw-key values, $`k`$ times the
+kept symbols: the sources count pairs and values too (Leverrier *et al.*: "$`N`$ random
+coherent states (or $`N/2`$ for protocols with heterodyne detection)").
+
+**The estimators** are the maximum-likelihood ones of the normal linear model (Leverrier
+*et al.*, Eq. (20); Jouguet *et al.*, Eqs. (22) and (23)):
+
+```math
+\hat t = \frac{\sum_i x_i y_i}{\sum_i x_i^2}, \qquad
+\hat\sigma^2 = \frac{1}{m}\sum_i \left(y_i - \hat t x_i\right)^2
+```
+
+They are independent, $`\hat t`$ normal about $`t`$ with variance $`\sigma^2/\sum x_i^2`$ and
+$`m\hat\sigma^2/\sigma^2`$ chi-squared with $`m - 1`$ degrees of freedom (Eq. (21); Eqs. (26)
+and (27)). So $`\hat\sigma^2`$ is low by $`\sigma^2/m`$ on average, which is under a part in
+$`10^6`$ at the block sizes that give key. From them, with the receiver's efficiency, its
+electronic noise and the shot noise taken as calibrated:
+
+```math
+\hat T = \frac{k\,\hat t^{\,2}}{\eta}, \qquad
+\hat\xi = \frac{\hat\sigma^2 - 1 - v_{\text{el}}}{\hat t^{\,2}}
+```
+
+Jouguet *et al.* estimate the shot noise too, from a second set of data with the channel
+closed (their Eqs. (19), (21) and (24)), and carry the uncertainty of $`\eta`$ and
+$`v_{\text{el}}`$; the run does neither.
+
+**The bounds** are the sources' normal approximations for many pairs (Leverrier *et al.*,
+Eq. (22); Jouguet *et al.*, Eqs. (28) and (29)), each one-sided at $`\varepsilon_{\text{PE}}/2`$:
+
+```math
+t_{\min},\, t_{\max} = \hat t \mp z\sqrt{\frac{\hat\sigma^2}{m V_A}}, \qquad
+\sigma^2_{\min},\, \sigma^2_{\max} = \hat\sigma^2 \mp z\,\hat\sigma^2\sqrt{\frac{2}{m}}, \qquad
+\tfrac{1}{2}\left[1 - \operatorname{erf}\!\left(z/\sqrt{2}\right)\right] = \frac{\varepsilon_{\text{PE}}}{2}
+```
+
+($`z \approx 6.47`$ for $`\varepsilon_{\text{PE}} = 10^{-10}`$; Leverrier *et al.* give 6.5.
+As printed in both arXiv versions the definition of $`z`$ has a bracket missing or
+misplaced; this is the form that number satisfies.) The transmittance and the excess noise follow:
+$`T_{\min} = k\,t_{\min}^2/\eta`$, and $`\xi_{\max} = (\sigma^2_{\max} - 1 - v_{\text{el}})/t_{\min}^2`$,
+the largest excess noise in the rectangle. Where $`t_{\min} \le 0`$ nothing bounds the
+transmittance above zero, and the block gives no key.
+
+**The rate** is Leverrier *et al.*'s Eq. (10), which Jouguet *et al.* take over as Eq. (33),
+in bits per symbol sent:
+
+```math
+K_{\text{fin}} = \frac{n}{kN}\left[\beta I_{AB} - S_{\varepsilon_{\text{PE}}} - k\,\Delta(n)\right], \qquad
+\Delta(n) = 7\sqrt{\frac{\log_2(2/\bar\varepsilon)}{n}} + \frac{2}{n}\log_2\frac{1}{\varepsilon_{\text{PA}}}
+```
+
+$`I_{AB}`$ is taken at the estimates, as what reconciliation works on, and $`\beta`$ is an
+input. $`S_{\varepsilon_{\text{PE}}}`$ is the largest Holevo bound $`\chi_{BE}`$ of section 10.1 in
+the confidence region. $`\Delta(n)`$ is their Eq. (4), $`(2\dim\mathcal{H}_X + 3)`$ times the
+square root, with the dimension of the raw key's variable taken as 2: they take
+$`\dim\mathcal{H}_Y = 2`$ for the reverse-reconciled key, "since for all continuous-variable
+protocols we consider, the raw key is encoded on bits", which gives the 7 of their Eq. (32). With
+heterodyne detection a symbol gives two raw-key values, hence $`k\,\Delta(n)`$ per symbol,
+$`I_{AB}`$ and $`\chi_{BE}`$ being per symbol in section 10.1; that reading of their "$`N/2`$" is
+this document's. $`n/(kN)`$ is the share of the symbols kept. A block whose bracket is not positive
+gives no key: as in their outline of the protocol, Alice and Bob abort before
+reconciliation. Otherwise privacy amplification would leave
+$`\lfloor K_{\text{fin}} N\rfloor`$ bits, which is what the key store counts.
+
+The failure probabilities are those of their Eq. (5),
+$`\varepsilon = \varepsilon_{\text{PE}} + \varepsilon_{\text{EC}} + \bar\varepsilon + \varepsilon_{\text{PA}}`$;
+the run has no $`\varepsilon_{\text{EC}}`$, since it reconciles nothing. The page starts at
+their Eq. (33): half of the block disclosed and every $`\varepsilon`$ at $`10^{-10}`$, with
+$`N = 10^8`$, the shortest block of their figures.
+
+**Where this departs from the source: the worst case.** Leverrier *et al.* evaluate the
+Holevo bound at the corner $`(t_{\min}, \sigma^2_{\max})`$ of the confidence region (their
+Eq. (19)), on the ground that it falls as $`t`$ rises at a fixed $`\sigma^2`$ and rises with
+$`\sigma^2`$ at a fixed $`t`$ (their Eq. (18): "One can in particular check numerically").
+For this model the second holds everywhere it was checked (`cvqkdRun.test.ts` and
+`tests/test_cvqkd_run.py`, 2,880 points over both detections). The first does not: at a fixed
+$`\sigma^2`$ the bound falls as $`t`$ rises only at high transmittance, and rises below it.
+
+| Receiver | The bound falls as $`t`$ rises above |
+|---|---|
+| Perfect, loss alone ($`\eta = 1`$, $`v_{\text{el}} = 0`$, $`\xi = 0`$), $`V_A`$ from 0.3 to 40 | $`T = 0.56`$ to 0.50 |
+| The page's (Qi *et al.*'s), homodyne, its defaults | $`T = 0.63`$, 9.6 km |
+| The page's, heterodyne | $`T = 0.70`$, 7.4 km |
+
+It cannot hold at every transmittance: a fibre that passes nothing leaves Bob shot noise
+alone, of which an eavesdropper knows nothing, and a fibre without loss or noise leaves no
+eavesdropper, so along a channel with loss alone the bound is zero at both ends and must
+rise from the first. So the run takes the largest bound across the whole interval
+$`[t_{\min}, t_{\max}]`$ at $`\sigma^2_{\max}`$, at 65 equally spaced values of $`t`$ (the
+transmittance held to 1 and the excess noise to 0 where a value of $`t`$ would pass them),
+which adds $`t_{\max}`$ to the bounds it relies on: three one-sided bounds, which hold
+together except with probability $`3\varepsilon_{\text{PE}}/2`$ at most, by the union bound.
+The result is never below the corner's bound, so the rate is never above what the source's
+recipe gives. At the page's defaults at 20 km the largest bound is at $`t_{\max}`$, and the
+rate is 0.01740 bits per symbol against the corner's 0.01778 for $`N = 10^8`$, 2.2 % less;
+0.17 % less for $`10^{10}`$ and 0.016 % for $`10^{12}`$. The page shows both bounds for the
+latest block.
+
+**How a block is drawn.** A block's symbols come from a mulberry32 generator seeded from
+the run's seed and the block's number, so a block is the same on every machine, and
+`?seed=` in the address pins the run. Normals are drawn by Box and Muller's transform from
+53-bit uniforms. Up to a million disclosed symbols, each is drawn: Alice's two quadratures,
+Bob's choice of quadrature (homodyne), and the noise. Above that only the block's leading
+400 are, for the phase-space plot, and the sums of the others are drawn at once from their
+exact distributions:
+
+```math
+\textstyle\sum x^2 = V_A\,\chi^2_m, \qquad
+\sum x z = \sigma\sqrt{\textstyle\sum x^2}\;u, \qquad
+\sum z^2 = \sigma^2\left(u^2 + \chi^2_{m-1}\right), \qquad u \sim \mathcal{N}(0, 1)
+```
+
+with the two chi-squared draws and $`u`$ independent: given the $`x`$, the noise splits into
+its part along them and the rest. Then $`\sum xy = t\sum x^2 + \sum xz`$ and
+$`\sum y^2 = t^2\sum x^2 + 2t\sum xz + \sum z^2`$. The chi-squared draws are Marsaglia and
+Tsang's (2000). This is not a surrogate: the sums have the distribution they would have
+had, which the tests below check, and the sums of a block of $`10^{12}`$ symbols cost three draws. The
+symbols kept for the key are never drawn, since nothing reconciles them. The estimates
+the page plots for all blocks so far together are the same estimators on the pooled sums;
+the key of a block is computed from that block alone.
+
+**What the page draws from it.** A figure of the seven stages, of which only those the
+latest block computed are lit: all seven for a block with key, the four up to parameter
+estimation for one without. The block's leading symbols in phase space, as sent and as
+measured, with circles at one standard deviation of Alice's modulation, of Bob's values,
+of the shot noise, and of the noise about where one symbol lands. The estimates of $`T`$ and
+$`\xi`$ block by block with their bounds. The Wigner function at the fibre's output, in units
+where the vacuum's variance is 1, of one symbol's state and of the average over Alice's
+modulation,
+
+```math
+W(x, p) = \frac{1}{2\pi v}\exp\!\left[-\frac{(x - x_0)^2 + (p - p_0)^2}{2v}\right], \qquad
+v = 1 + T\xi \ \text{about}\ \sqrt{T}\,(x_A, p_A), \qquad v = TV_A + 1 + T\xi \ \text{about the origin}
+```
+
+which is the model's two Gaussians and not a reconstruction from the symbols. And the
+finite-size rate against length with the estimators at their expected values (their
+Eq. (30)), beside the asymptotic rate and the kept share of it.
+
+**Checks.** The thresholds were written into the tests before either implementation was
+first run against them, from the closed forms and the size of each sample; the tolerance
+of the last row was set knowing the closed form's value at the page's defaults.
+
+| What | Threshold | Measured, browser port (seed 20261213) |
+|---|---|---|
+| The mean of each of $`\hat t`$, $`\hat\sigma^2`$, $`\hat T`$, $`\hat\xi`$ and $`\sum x^2/m`$ over 2,000 blocks of 2,000 disclosed symbols, each drawn, and over 4,000 blocks of 500,000, their sums drawn, both detections | within 4 standard errors of the true value, the standard error from the closed-form variance | between -1.46 and 2.43 standard errors, 20 means |
+| The share of 4,000 blocks in which each one-sided bound holds, $`\varepsilon_{\text{PE}} = 0.1`$ and 0.01 | within $`4\sqrt{p(1 - p)/4000}`$ of $`p = 0.95`$ and 0.995 | 0.948 to 0.955 (tolerance 0.014); 0.993 to 0.998 (tolerance 0.0045) |
+| The sums drawn at once against every symbol drawn: two-sample Kolmogorov-Smirnov statistic of $`\hat t`$, $`\hat\sigma^2`$ and $`\sum x^2/m`$, 1,000 blocks each | below 0.0872, the 0.1 % critical value | 0.017 to 0.060 |
+| The control: the same against a link with 5 % more noise | above 0.3 | 0.73 and 0.89 |
+| The finite-size rate with the estimators at their expected values against the kept share of the asymptotic rate, 12,288 links and blocks | never above | never above |
+| Drawn blocks of $`10^6`$ to $`10^{12}`$ symbols at the page's defaults against the asymptotic rate | none above | none of 3,060 |
+| The rate per kept symbol at $`N = 10^{12}`$ against the asymptotic rate | within 1 %, and rising with $`N`$ | 0.26 % below (homodyne), 0.51 % (heterodyne); drawn blocks 0.19 % to 0.63 % below |
+| The browser port against the reference: quantiles, corrections, estimates and rates at 102 links and blocks, 45 sets of sums and the page's curves | relative $`10^{-9}`$ | within it |
+
+`tests/test_cvqkd_run.py` repeats these, but for the last, on the reference with NumPy's
+generator, with which the browser's shares nothing, and holds the reference to what the
+first source says of its own formulas: that $`\Delta(n)`$ is above 0.01 for raw keys shorter
+than $`10^7`$, and its Eq. (27), $`\Delta_m\xi \approx z\sqrt{2}/(T\sqrt{m})`$, to 1 %.
+
+**What the run does not include.**
+
+- **Reconciliation.** $`\beta`$ is an input and no code is run. The 7 of $`\Delta(n)`$ is for a raw
+  key of one bit per value; where $`\beta I_{AB}`$ per value is above one bit, on short fibres at
+  the page's $`V_A`$, the dimension is larger and the correction with it, so the rate there is
+  optimistic.
+- **Privacy amplification and a key.** The run counts bits. No key is made, held or
+  delivered, and no key-delivery interface is modelled: what a key manager and a tunnel do
+  with keys is `/e2e`'s simulation.
+- **The receiver's signal processing.** No pilot, no phase recovery, no digitiser; a symbol
+  is one draw of the linear model. Phase noise is in $`\xi_0`$.
+- **Calibration.** The shot noise, $`\eta`$ and $`v_{\text{el}}`$ are known exactly; the
+  modulation variance is the one set, and $`\sum x^2/m`$ is shown beside it.
+- **A proof beyond collective attacks.** The rate assumes collective attacks and, for the
+  estimation, a Gaussian channel, which Jouguet *et al.* call "an assumption justified in
+  practice but not by current proof techniques". It is not a composable security proof and
+  does not cover general attacks; the later analyses that do have other formulas, and the
+  page computes none of them.
+- **Few pairs.** The bounds are approximations, Leverrier *et al.*'s "in the limit of large $`m`$". The
+  page accepts blocks down to $`10^4`$ symbols, where they are rougher: at 2,000 pairs the
+  upper bound on $`\sigma^2`$ holds in 94.1 % of blocks for a nominal 95 %, at 10,000 in
+  94.6 %, at 500,000 in 94.9 % (four million draws of the chi-squared distribution each).
+
+### 10.7 The same rate on `/qkd-protocols`
 
 The continuous-variable view of `/qkd-protocols` draws section 10.1's rate with no
 classical channel, for a homodyne and a heterodyne receiver at once, from the same
@@ -1054,6 +1285,15 @@ Full citations in [`references.md`](references.md).
   Raman noise of section 10.2, their section III and Fig. 2b.
 - A. A. E. Hajomer, I. Derkach, V. C. Usenko, U. L. Andersen, T. Gehring, Phys. Rev. Lett.
   **135**, 170804 (2025), arXiv:2502.17388 — the heterodyne check of section 10.4.
+- A. Leverrier, F. Grosshans, P. Grangier, Phys. Rev. A **81**, 062343 (2010),
+  arXiv:1005.0339 — section 10.6: the finite-size rate, its correction and its estimators,
+  Eqs. (4), (10), (17) to (22), (24), (30) and (33) of the arXiv version.
+- P. Jouguet, S. Kunz-Jacques, E. Diamanti, A. Leverrier, Phys. Rev. A **86**, 032309 (2012),
+  arXiv:1206.6357 — section 10.6 with a trusted receiver, Eqs. (20), (22), (23), (26) to (29)
+  and (33) of the arXiv version.
+- M. J. Wichura, Appl. Stat. **37**, 477 (1988), Algorithm AS 241 — the normal quantile of
+  section 10.6. G. Marsaglia, W. W. Tsang, ACM Trans. Math. Softw. **26**, 363 (2000) — its
+  chi-squared draws.
 - F. Laudenbach *et al.*, Adv. Quantum Technol. **1**, 1800011 (2018), arXiv:1703.09278 —
   their Eq. (9.63), which counts twice section 10.2's Raman noise.
 - T. Kawakami, H. Kawahara, T. Okamura, W. Maeda, Entropy **27**, 45 (2025) — an S-band
@@ -1064,7 +1304,7 @@ Full citations in [`references.md`](references.md).
   F. Grosshans *et al.*, Nature **421**, 238 (2003), arXiv:quant-ph/0312016; C. Weedbrook
   *et al.*, Phys. Rev. Lett. **93**, 170504 (2004), arXiv:quant-ph/0405105 — the 2002
   proposal and its analysis, reverse reconciliation, and the measurement of both
-  quadratures, in the table of section 10.6's view.
+  quadratures, in the table of section 10.7's view.
 - S. Pirandola *et al.*, Nat. Photon. **9**, 397 (2015), arXiv:1312.4104 — CV-MDI, which
   that table lists as not modelled.
 - ETSI GR QKD 003 V2.1.1 (2018), section 5.2.5, and ETSI GS QKD 012 V1.1.1 (2019), section

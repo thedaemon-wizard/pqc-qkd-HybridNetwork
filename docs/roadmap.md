@@ -526,7 +526,7 @@ or comes back as new work.
 
 | Item | Status | Reason |
 |---|---|---|
-| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre: see the record below. |
+| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram; a run from symbols to key added 2026-12-13 | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre, and since 2026-12-13 a run draws symbols through it: see the two records below. |
 | Protocol Zoo (B92, E91, SARG04) | Withdrawn | Only decoy-state BB84 is modelled end to end. Each further protocol needs its own derivation in [`keyrate.md`](keyrate.md) and a golden vector, which is the bar BB84 had to meet. BBM92 and MDI-QKD met that bar as rate curves on 2026-11-05: see the record below. |
 | MDI-QKD backend and its detector-side-channel immunity test | Withdrawn | Needs a two-sender channel model and a separate finite-key analysis, and nothing in the stack would consume its keys. Still true: the curve on `/qkd-protocols` is not a backend and has no finite-key analysis. |
 | Hardware-in-the-loop compose profile, dry-run test and a fake HIL device | Deferred | No hardware has been tested against this PoC, and a fake device would test the fake. Blocked on the ETSI 014 TLS gap listed under "Implementation gaps still open" below; `/hil` documents the manual path. |
@@ -644,7 +644,7 @@ with each page's kind beside its link.
   view is the page as it was, its numbers unchanged. The continuous-variable view plays
   one idealised round of GG02 and draws its asymptotic rate for a homodyne and a
   heterodyne receiver, which is `/cv-qkd`'s rate with no classical channel
-  ([`keyrate.md`](keyrate.md) section 10.6), from `/cv-qkd`'s functions and under its
+  ([`keyrate.md`](keyrate.md) section 10.7), from `/cv-qkd`'s functions and under its
   conventions; its table gives the 2002 analysis as the 2002 paper's and each later step
   with its own source. The comparison draws both families' curves over one fibre, with
   their units, their assumptions and what differs between them.
@@ -665,6 +665,54 @@ family suits a link.
 "trusted receiver" go together wherever GG02's curve is drawn, on both pages. A longer
 or a higher curve is a statement about these formulas at these parameters. A page that
 reads the running stack is "live" in the navigation, and no other page is.
+
+## Decision record: a run on `/cv-qkd`, from symbols to key (2026-12-13)
+
+**Why.** The page of 2026-12-11 evaluated formulas: it drew no symbol, estimated nothing and
+had no run, where `/e2e` and `/bb84` each have one. On 2026-12-13 the project's owner asked
+for a continuous run of the whole chain on the page, with a figure of it, and chose its
+scope: symbols, parameter estimation and a finite-size key, with the reconciliation
+efficiency an input.
+
+**What shipped**, above the curves of 2026-12-11, which are unchanged
+([`keyrate.md`](keyrate.md) section 10.6):
+
+- blocks of Gaussian-modulated coherent states drawn from a seeded generator in a Web
+  Worker, through the page's own link (its transmittance, its excess noise with the Raman
+  term, its trusted receiver), with homodyne detection of a quadrature chosen at random or
+  heterodyne detection of both;
+- parameter estimation on the share of a block that is disclosed: the estimators of
+  Leverrier, Grosshans and Grangier (2010) and of Jouguet *et al.* (2012), their confidence
+  bounds, and the transmittance and excess noise they give;
+- the finite-size rate of the same papers under collective attacks, from the largest Holevo
+  bound in the confidence region, and a count of the bits privacy amplification would
+  leave; a key store that is that count;
+- a figure of the seven stages that lights the stages the latest block computed and no
+  others, and four plots: phase space, the estimates block by block, the Wigner function of
+  the state that reaches Bob, and the finite-size and asymptotic rates against length;
+- blocks of up to 1e12 symbols, by drawing a block's sums from their exact distributions,
+  which the tests hold to drawing every symbol.
+
+**One departure from the source**, recorded because it is a finding and not a choice of
+style: Leverrier *et al.* evaluate the Holevo bound at the lower end of the confidence
+interval of the channel's gain, taking the bound to fall as the gain rises (their
+Eqs. (18) and (19)). For Gaussian modulation that holds only above a transmittance of
+about 0.5 to 0.7; below it the bound rises with the gain. The run therefore takes the
+largest bound over the whole interval, which is never below the source's and costs 2.2 %
+of the rate at the page's defaults for 1e8 symbols. The page says so and shows both.
+
+**What it is not.** Nothing is reconciled and no key is made: the reconciliation efficiency
+is an input, the correction term takes the raw key to be encoded on bits, and the store
+counts. No key-delivery interface is modelled, and the page links to `/e2e` for what a key
+is used for. The rate holds under collective attacks with a Gaussian channel and
+calibrated shot noise, efficiency and electronic noise: it is not a composable proof, it
+does not cover general attacks, and it reproduces no experiment's finite-size key. The
+`cvqkd` backend is untouched.
+
+**Left for later, and not started:** a pilot and phase recovery at the receiver; a real
+reconciliation, with a measured efficiency in place of the input; an attack on the
+receiver, such as detector saturation; and setting discrete- and continuous-variable
+protocols side by side on `/qkd-protocols` and in the navigation.
 
 ## Deferred from the 2026-09-25 batch
 

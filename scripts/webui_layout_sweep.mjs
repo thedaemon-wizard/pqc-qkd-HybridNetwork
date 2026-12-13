@@ -7,9 +7,11 @@
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
-// so that overlap is measured on all five networks, and the tabs of a page's own view
+// so that overlap is measured on all five networks, the tabs of a page's own view
 // switch (/qkd-protocols: DV, CV and the two compared), so that each view is measured
-// and not only the one a bare address shows. Exit status 1 if anything is found.
+// and not only the one a bare address shows, and /cv-qkd's Step, pressed once so that
+// its run's figure is measured with a block's numbers in it (a block is computed in
+// the browser; nothing is sent). Exit status 1 if anything is found.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -122,6 +124,16 @@ for (const width of widths) {
       await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
       await sleep(SETTLE_MS);
       if (v < views) checks.push(await evaluate(MEASURE));
+    }
+    if (route === "/cv-qkd") {
+      // The run's Step, not the replay's under it: the first button that reads Step.
+      const stepped = await evaluate(`(() => { const b = [...document.querySelectorAll("main button")]
+        .find((x) => x.textContent.trim().replace(/^[^A-Za-z]+/, "") === "Step");
+        if (!b || b.disabled) return false; b.click(); return true; })()`);
+      await sleep(1500);
+      const drawn = await evaluate(`document.getElementById("cvqkd-run-svg")?.getAttribute("data-block") ?? ""`);
+      if (!stepped || drawn !== "1") errors.push(`/cv-qkd's Step drew no block (the figure shows block ${drawn || "?"})`);
+      checks.push(await evaluate(MEASURE));
     }
     layouts += 1;
     const found = [];
