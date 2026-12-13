@@ -57,7 +57,7 @@ describe("the table of pages", () => {
       if (/<b>Simulation[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("simulation"); }
       if (/<b>Model[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("model"); }
     }
-    expect(banners).toBe(8); // /protocol-lab, /pki, /tls, /ca, /pgp and /cv-qkd say Simulation, /qkd-protocols and /dnssec say Model
+    expect(banners).toBe(9); // /bb84, /protocol-lab, /pki, /tls, /ca, /pgp and /cv-qkd say Simulation, /qkd-protocols and /dnssec say Model
   });
 });
 
