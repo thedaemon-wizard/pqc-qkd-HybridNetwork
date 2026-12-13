@@ -6,8 +6,8 @@ the three ways of breaking a chain that only a composite root has, and the CMS
 section's three breaks that only a composite end entity's SignerInfo has. ENABLE_WITH
 names, per tab, the select and the value that enable them; this holds each to
 the page: the route is registered, the select is labelled so in the page's
-source, and the value is one its options carry. Otherwise the table would
-silently stop pressing what it was written for.
+source or in a component the page imports, and the value is one its options
+carry. Otherwise the table would silently stop pressing what it was written for.
 """
 from __future__ import annotations
 
@@ -45,6 +45,15 @@ def _page_source(route: str) -> str:
     return (SRC / "pages" / f"{m.group(1)}.tsx").read_text(encoding="utf-8")
 
 
+def _page_and_its_components(route: str) -> str:
+    """The page's source and that of each component it imports: a select may be a component's."""
+    page = _page_source(route)
+    parts = [page]
+    for name in re.findall(r'from "\.\./components/(\w+)";', page):
+        parts.append((SRC / "components" / f"{name}.tsx").read_text(encoding="utf-8"))
+    return "\n".join(parts)
+
+
 def test_there_is_something_to_enable(gate):
     assert gate.ENABLE_WITH, "ENABLE_WITH is empty: /pki's composite-only controls would never be pressed"
 
@@ -52,7 +61,7 @@ def test_there_is_something_to_enable(gate):
 def test_each_select_and_value_is_on_its_page(gate):
     lib = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.ts") if ".test." not in p.name)
     for route, settings in gate.ENABLE_WITH.items():
-        page = _page_source(route)
+        page = _page_and_its_components(route)
         for label, value in settings:
             assert f'"{label}"' in page, f"{route} labels no select {label!r}"
             assert f'"{value}"' in page or f'"{value}"' in lib, f"no option of {route} is {value!r}"
@@ -72,3 +81,18 @@ def test_the_pki_values_are_composites_and_enable_the_composite_only_controls(ga
     panel = (SRC / "components" / "CmsSignedPanel.tsx").read_text(encoding="utf-8")
     assert len(re.findall(r'for: "composite"', panel)) == 3
     assert '(b.for === "composite" && !composite)' in panel
+
+
+def test_the_tls_values_enable_the_nist_share_breaks_and_the_group_choices_retry_button(gate):
+    settings = gate.ENABLE_WITH["/tls"]
+    assert settings == (("Group", "SecP256r1MLKEM768"), ("Server's groups", "p256"))
+    panel = (SRC / "components" / "GroupChoicePanel.tsx").read_text(encoding="utf-8")
+    # The select and its option are the group choice's, and the page hands the panel somewhere to send a retry.
+    assert 'aria-label="Server\'s groups"' in panel
+    assert '{ id: "p256", label: "P-256 only", groups: ["secp256r1"] }' in panel
+    assert "<GroupChoicePanel onRetry={" in _page_source("/tls")
+    # The button is off unless the outcome is a HelloRetryRequest the page can run; the panel starts on a server that
+    # answers the default client at once, so only the setting above turns it on (held on the TypeScript side by
+    # helloRetryPanelShowsTheRetry.test.ts).
+    assert "<Button disabled={!!unavailable}" in panel
+    assert 'useState("p384-x25519")' in panel and 'useState<ServerPolicy>("client-order")' in panel

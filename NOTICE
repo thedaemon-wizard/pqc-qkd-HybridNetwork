@@ -238,6 +238,20 @@ Code Components copied from IETF RFCs and Internet-Drafts
       2021). Only the tests import it; it is not part of the page and not
       covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/tls/vectors/rfc8448Section5.ts
+      The trace of RFC 8448, Section 5 ("HelloRetryRequest"): the client's
+      X25519 key pair, both ClientHellos, the HelloRetryRequest with its
+      cookie, the two P-256 key pairs, the ServerHello, EncryptedExtensions,
+      Certificate, CertificateVerify and Finished messages, and every secret,
+      traffic key and IV of the schedule, as test vectors: the hex copied
+      unchanged.
+      Copyright (c) 2019 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries (RFC 8448
+      calls it the Simplified BSD License, a name the Trust corrected in
+      2021). Only the tests import it; it is not part of the page and not
+      covered by the Apache-2.0 grant in LICENSE.
+
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 

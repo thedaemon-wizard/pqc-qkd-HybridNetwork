@@ -51,6 +51,7 @@ import { OCSP_OID } from "../pki/ocsp";
 import type { OcspRun } from "../pki/ocspScenario";
 import { REASON } from "../pki/crl";
 import { certHashFor, type CmpRun } from "../pki/cmp";
+import type { CmpMacRun, MacHashName } from "../pki/cmpMac";
 import { MANDATORY_WRAP } from "../pki/cms";
 import { MTC_DRAFT } from "../pki/drafts";
 import { ID_ALG_MTC_PROOF, readMtcCaCertificate } from "../pki/mtcCert";
@@ -58,7 +59,7 @@ import type { Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
 import { ML_DSA, mlDsaSet } from "../pki/mldsaKeys";
 import type { MlKemSetName } from "../pki/mlkemKeys";
-import { CMS_OID } from "../pki/oids";
+import { CMS_OID, MAC_OID } from "../pki/oids";
 import type { PgpRun } from "../pgp/lab";
 import type { AlgorithmNumber as DnssecAlgorithmNumber } from "../dnssec/algorithms";
 import type { DnssecRun } from "../dnssec/lab";
@@ -293,6 +294,25 @@ const SECP384R1MLKEM1024: Alg = { name: "SecP384r1MLKEM1024", primitive: "combin
 /** id-hmacWithSHA256 (RFC 8018 Appendix B.1.2). */
 const HMAC_SHA256: Alg = { name: "HMAC-SHA-256", primitive: "mac", family: "HMAC", oid: "1.2.840.113549.2.9",
   parts: [{ alg: SHA2["SHA-256"], fns: digest }], by: ["@noble/hashes"] };
+/** HMAC with SHA-256, SHA-384 or SHA-512 (RFC 8018 Appendix B.1.2; RFC 9481 section 6.2.1). */
+const hmacOf = (hash: MacHashName): Alg => (hash === "SHA-256" ? HMAC_SHA256 : { name: `HMAC-${hash}`, primitive: "mac", family: "HMAC",
+  oid: hash === "SHA-384" ? MAC_OID.hmacWithSha384 : MAC_OID.hmacWithSha512, parts: [{ alg: SHA2[hash], fns: digest }], by: ["@noble/hashes"] });
+/** What a CMP exchange protected with PBMAC1 chose: the hash of the PRF and the MAC, the count, and the key's length in octets. */
+interface Pbmac1Named { hash: MacHashName; iterations: number; keyLength: number }
+/** id-PBKDF2 (RFC 8018 section 5.2 and Appendix A.2), by the registry's "PBKDF2[-{hashAlgorithm}][-{iterations}][-{dkLen}]". */
+const pbkdf2Of = (c: Pbmac1Named): Alg => ({ name: `PBKDF2-${c.hash}-${c.iterations}-${c.keyLength}`, primitive: "kdf", family: "PBKDF2",
+  oid: MAC_OID.pbkdf2, description: `RFC 8018 section 5.2: the MAC key from the shared secret and the message's salt, HMAC-${c.hash} as its `
+    + `PRF, ${c.iterations} iterations, ${c.keyLength} octets`, parts: [{ alg: hmacOf(c.hash), fns: () => ["tag"] }], by: ["@noble/hashes"] });
+/**
+ * id-PBMAC1 (RFC 8018 section 7.1 and Appendix A.5; RFC 9481 section 6.1.2), by the registry's
+ * "PBMAC1[-{macAlgorithm}][-{hashAlgorithm}][-{iterations}][-{dkLen}]": the MAC, then the PRF's hash, the count and the key length.
+ */
+const pbmac1Of = (c: Pbmac1Named): Alg => ({ name: `PBMAC1-HMAC-${c.hash}-${c.hash}-${c.iterations}-${c.keyLength}`, primitive: "mac",
+  family: "PBMAC1", oid: MAC_OID.pbmac1, description: "RFC 8018 section 7.1, the password-based MAC RFC 9481 section 6.1.2 gives CMP: a key "
+    + "derived with PBKDF2 from the secret the end entity and the CA share, then HMAC over the DER of the message's header and body. "
+    + "The secret on this page is a published lab value",
+  parts: [{ alg: pbkdf2Of(c), fns: () => ["keyderive"] }, { alg: hmacOf(c.hash), fns: () => ["tag"] }], by: ["page"] });
+
 /** id-alg-hkdf-with-sha256 (RFC 8619 section 2). */
 const HKDF_SHA256: Alg = { name: "HKDF-SHA-256", primitive: "kdf", family: "HKDF", oid: "1.2.840.113549.1.9.16.3.28",
   description: "RFC 5869, as RFC 9846 section 7.1 uses it", parts: [{ alg: HMAC_SHA256, fns: () => ["tag"] }], by: ["@noble/hashes"] };
@@ -336,7 +356,7 @@ const SCHEME: Record<MlDsaSet["name"], string> = { "ML-DSA-44": "mldsa44", "ML-D
 // -- Building one ------------------------------------------------------------------
 
 const LIBRARY_OF: Record<Exclude<Provider, "web-crypto" | "page">, string> = {
-  "@noble/post-quantum": "ML-DSA and ML-KEM", "@noble/curves": "ECDSA, EdDSA and X25519", "@noble/hashes": "SHA-2, SHA-3, HMAC and HKDF",
+  "@noble/post-quantum": "ML-DSA and ML-KEM", "@noble/curves": "ECDSA, EdDSA and X25519", "@noble/hashes": "SHA-2, SHA-3, HMAC, HKDF and PBKDF2",
   "@noble/ciphers": "AES: key wrap, CBC, and the block cipher under this page's OCB",
 };
 const WEB_CRYPTO_REF = "platform/web-crypto";
@@ -576,11 +596,14 @@ const algorithmsOnce = (refs: string[]): CdxRelated[] => [...new Set(refs)].map(
 export interface MtcMade { caCertificate: Uint8Array; certificate: Uint8Array }
 
 /**
- * What /ca finished besides its hierarchy: the last CMP and ACME runs, each only if it ended with a certificate; the token
+ * What /ca finished besides its hierarchy: the last CMP runs (the ML-KEM certificate's, and the MAC-protected one's) and
+ * the last ACME run, each only if it ended with a certificate; the token
  * section's hierarchy, whose issuing CA's key the model token holds; and the Merkle tree certificate section's certificates.
  */
 export interface CaRuns {
   cmp?: CmpRun | null;
+  /** The exchange of an end entity without a certificate, its messages protected with PBMAC1. */
+  cmpMac?: CmpMacRun | null;
   acme?: { run: AcmeRun; alg: AccountAlg } | null;
   token?: Hierarchy | null;
   mtc?: MtcMade | null;
@@ -609,7 +632,8 @@ const whole = (h: Hierarchy) => !h.broken && !!h.crl && h.tiers.every((t) => t.c
 /**
  * The CBOM of what /ca made: its hierarchy of four tiers, whose issuing CA also signs the CRL; the CMP exchange,
  * if the CA published the certificate it encrypted to the end entity's new ML-KEM key (RFC 9810, RFC 9629, RFC
- * 9936); and the ACME exchange, if the client got its certificate (RFC 8555). A broken hierarchy has none, as a
+ * 9936); the CMP exchange protected with PBMAC1, if the CA published the certificate of the end entity that held
+ * none; and the ACME exchange, if the client got its certificate (RFC 8555). A broken hierarchy has none, as a
  * stopped handshake has none on /tls: it throws. A run whose certificate another issuing CA signed (the last run, made
  * under a hierarchy since replaced) is left out. The token section's hierarchy goes in when it is whole, and the Merkle
  * tree certificate section's certificates when the relying party accepted the one sent and it carries this hierarchy's
@@ -659,6 +683,33 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
         relatedCryptographicAssets: [...algorithmsOnce([eeAlg, issuingAlg, kem, hkdf, wrap, content, hash]), { type: "certificate", ref: issued }],
       } } }, [...new Set([eeAlg, issuingAlg, kem, hkdf, wrap, content, hash, issued])]);
     made.push(`an ${set} certificate by CMP (RFC 9810), encrypted to the end entity's new key (RFC 9629, RFC 9936)`);
+  }
+
+  // The exchange of an end entity that held no certificate: its new ML-DSA key, which signs the proof of possession; the
+  // certificate; and PBMAC1 with the PBKDF2 and HMAC it is made of, named with the parameters the request chose, which
+  // every message of the exchange was protected and checked with. The shared secret is not in it, nor any key.
+  const mac = runs.cmpMac;
+  const macCert = mac && mac.published && mac.certificate && !mac.stop && !mac.tamper ? readCertificate(mac.certificate) : undefined;
+  if (mac && macCert && fromThisCa(macCert)) {
+    const set = ML_DSA[macCert.spkiOid];
+    const chosen: Pbmac1Named = { hash: mac.choice.hash, iterations: mac.choice.iterations,
+      keyLength: mac.choice.keyLength ?? { "SHA-256": 32, "SHA-384": 48, "SHA-512": 64 }[mac.choice.hash] };
+    const keyAlg = inv.algorithm(mlDsa(set), ["keygen", "sign", "verify"]);
+    const pbmac1 = inv.algorithm(pbmac1Of(chosen), ["tag"]);
+    const pbkdf2 = `algorithm/${pbkdf2Of(chosen).name}`;
+    const hmac = `algorithm/${hmacOf(chosen.hash).name}`;
+    const hash = inv.algorithm(CERT_HASH_ALG[certHashFor(h.tiers[2].party.alg.oid).hash.name], ["digest"]);
+    const key = inv.publicKey("cmp-mac-end-entity", macCert, keyAlg, set.name, "end entity without a certificate, by CMP");
+    const issued = inv.certificate("cmp-mac-end-entity", macCert, issuingAlg, key, issuingCert);
+    inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/cmp-pbmac1", name: "CMP, protected with PBMAC1",
+      description: `RFC 9810 (cmp2021), the message flow of its Appendix C.4: an end entity that holds no certificate sends ir for a new ${set.name} `
+        + "key, with proof of possession by a signature of that key; the issuing CA answers with ip, the certificate in the clear and the root in "
+        + "caPubs; certConf with the certificate's hash; pkiconf. Each of the four is protected with PBMAC1 (RFC 9481 section 6.1.2) from a "
+        + "shared secret, on this page a published lab value; the secret is not in this CBOM",
+      cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other", version: "cmp2021",
+        relatedCryptographicAssets: [...algorithmsOnce([pbmac1, pbkdf2, hmac, keyAlg, issuingAlg, hash]), { type: "certificate", ref: issued }],
+      } } }, [...new Set([pbmac1, pbkdf2, hmac, keyAlg, issuingAlg, hash, issued])]);
+    made.push(`an ${set.name} certificate by CMP for an end entity that held none, its messages protected with PBMAC1 (RFC 9481 section 6.1.2)`);
   }
 
   const acme = runs.acme;

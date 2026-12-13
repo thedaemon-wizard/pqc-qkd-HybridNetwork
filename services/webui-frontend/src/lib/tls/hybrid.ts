@@ -83,7 +83,8 @@ export function partsOf(group: GroupName, what: "client" | "server" | "secret"):
   return h.kemFirst ? [kem, ecdh] : [ecdh, kem];
 }
 
-export type AlertName = "illegal_parameter" | "internal_error" | "decrypt_error" | "missing_extension" | "handshake_failure";
+export type AlertName = "illegal_parameter" | "internal_error" | "decrypt_error" | "missing_extension" | "handshake_failure"
+  | "unexpected_message";
 
 /** A TLS alert that ends the handshake (RFC 9846 section 6.2), with the rule that sent it. */
 export class TlsAlert extends Error {
