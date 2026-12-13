@@ -62,6 +62,15 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             pass in this Chrome, which then has the algorithms, so a browser
             without them fails the phase rather than skipping it (4.4f.16,
             4.4g.12)
+  run       on /cv-qkd, the run from symbols to key (RUNS): Step computes one
+            block in the page's Web Worker and the figure lights all seven
+            stages; Reset takes it back to before any block; a block too
+            short for a key lights the four stages up to parameter estimation
+            and no more, and the page says why; Run goes on computing blocks
+            and Pause stops it; the figure's parts move with motion allowed
+            and not at all with "reduce motion" emulated, a Step still giving
+            a block; and on a 320 px screen (emulated) the figure draws its
+            narrow layout without scrolling sideways (4.4l.11)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -1376,8 +1385,150 @@ def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
 
 
+#: Tabs whose run is drawn block by block in a figure: the figure's id, the stages it lights in order, the number
+#: input that sets the block's size, and a size whose worst case leaves no key at the tab's defaults (/cv-qkd:
+#: src/components/CvQkdRunSvg.tsx, src/lib/sim/cvqkdRunView.ts, and cvqkdRun.test.ts's gate iv for the size).
+RUNS = {
+    "/cv-qkd": {
+        "svg": "cvqkd-run-svg",
+        "stages": ["alice", "channel", "bob", "estimation", "reconciliation", "amplification", "store"],
+        "without_key": 4,
+        "block": "Symbols in a block (N)",
+        "no_key_size": "1000000",
+        "no_key_says": ("No key from this block", "stop before reconciliation"),
+        "engine": "Blocks are computed in a Web Worker.",
+    },
+}
+RUN_BLOCK_S = 15
+RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
+  if (!svg || !line) return null;
+  return { line: line.textContent.trim(), block: Number(svg.getAttribute('data-block')), reached: Number(svg.getAttribute('data-reached')),
+           lit: [...svg.querySelectorAll('g[data-stage]')].filter((g) => g.getAttribute('data-lit') === 'true').map((g) => g.getAttribute('data-stage')),
+           name: svg.getAttribute('aria-label') || '', engine: document.querySelector('main').innerText.includes(__ENGINE__) }; })()"""
+
+
+def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("run: the run from symbols to key, block by block")
+    waiting = plab.literal(SRC / "lib/sim/cvqkdRunView.ts", r'"(No block yet: [^"]+)"')
+    for href, run in RUNS.items():
+        if href not in menu:
+            continue
+        try:
+            run_one(t, rep, href, run, waiting)
+        except Hung as e:
+            rep.check(f"{href}: the run", [f"the page stopped answering ({e})"])
+            t.reopen(href)
+
+
+def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> None:
+    t.go(href)
+    probe = RUN_STATE_JS.replace("__ID__", json.dumps(run["svg"])).replace("__ENGINE__", json.dumps(run["engine"]))
+    bad: list[str] = []
+    notes: list[str] = []
+
+    def button(label: str) -> dict | None:
+        """The run's own button of this name: the replay under it has a Step and a Reset too, with its own titles."""
+        return next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+                     and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+
+    def press(label: str) -> bool:
+        b = button(label)
+        if not b or t.call("press", b["key"]) != "ok":
+            bad.append(f"no {label} button of the run's that can be pressed")
+            return False
+        return True
+
+    def block(n: int, at_least: bool = False) -> dict | None:
+        """The run's state once its figure shows block `n` (or a later one)."""
+        deadline = time.monotonic() + RUN_BLOCK_S
+        at = t.js(probe)
+        while at and not (at["block"] >= n if at_least else at["block"] == n) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            at = t.js(probe)
+        if not at or (at["block"] < n if at_least else at["block"] != n):
+            bad.append(f"block {n} was not drawn in {RUN_BLOCK_S} s (the figure shows block {at['block'] if at else '?'})")
+            return None
+        return at
+
+    def lights(at: dict, count: int, what: str) -> None:
+        if at["reached"] != count or at["lit"] != run["stages"][:count]:
+            bad.append(f"{what}: the figure lights {at['lit']}, not the {count} stages {run['stages'][:count]}")
+        if f"Block {at['block']}:" not in at["line"] or f"Block {at['block']}:" not in at["name"]:
+            bad.append(f"{what}: the page's line or the figure's name does not say block {at['block']}")
+
+    start = t.js(probe)
+    if not start:
+        rep.check(f"{href}: the run", ["no run figure or no line that says where the run is"])
+        return
+    if start["block"] != 0 or start["lit"] or start["line"] != waiting:
+        bad.append(f"before any block the figure shows block {start['block']}, lit {start['lit']}, and the line {start['line'][:60]!r}")
+
+    # Step, Step, Reset: two blocks with key, then back to before any.
+    for n in (1, 2):
+        if press("Step") and (at := block(n)):
+            lights(at, len(run["stages"]), f"block {n}")
+            if not at["engine"]:
+                bad.append(f"the page does not say {run['engine']!r}")
+    if press("Reset"):
+        t.call("settle")
+        back = t.js(probe)
+        if back["block"] != 0 or back["lit"] or back["line"] != waiting:
+            bad.append(f"Reset left block {back['block']}, lit {back['lit']}, and the line {back['line'][:60]!r}")
+
+    # A block too short for a key stops at parameter estimation, and the page says why.
+    size = next((c for c in t.call("controls") if c["kind"] == "number" and c["label"] == run["block"]), None)
+    if not size:
+        bad.append(f"no number input {run['block']!r}")
+    else:
+        t.call("type", size["key"], run["no_key_size"])
+        t.call("settle")
+        if press("Step") and (at := block(1)):
+            lights(at, run["without_key"], f"a block of {run['no_key_size']} symbols")
+            bad += [f"a block without key: the line does not say {say!r}: {at['line'][:80]!r}" for say in run["no_key_says"]
+                    if say not in at["line"]]
+        t.call("type", size["key"], size["value"])
+        t.call("settle")
+        if press("Step") and (at := block(1)):
+            lights(at, len(run["stages"]), "the block's size set back")
+
+    # Run goes on, Pause stops it.
+    if press("Run") and (at := block(4, at_least=True)):
+        press("Pause")
+        time.sleep(0.6)
+        held = t.js(probe)["block"]
+        time.sleep(1.5)
+        later = t.js(probe)["block"]
+        if later != held:
+            bad.append(f"paused at block {held}, the run went on to block {later}")
+        notes.append(f"ran to block {held} and paused")
+
+    # Its parts move with motion allowed, and not at all with reduce motion asked for, a Step still giving a block.
+    motion = MOTION_JS.replace("__ID__", json.dumps(run["svg"]))
+    allowed = t.js(motion)
+    if not allowed or not allowed["parts"] or not allowed["moving"]:
+        bad.append(f"with motion allowed none of the figure's {allowed['parts'] if allowed else 0} moving parts moves")
+    t.cdp.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]}, session=t.s)
+    try:
+        t.call("settle", 4)
+        before = t.js(probe)["block"]
+        if press("Step") and block(before + 1):
+            reduced = t.js(motion)
+            if not reduced or reduced["moving"]:
+                bad.append(f"with reduce motion asked for, {reduced['moving'] if reduced else '?'} of its parts still move")
+            elif allowed:
+                notes.append(f"{allowed['moving']} of {allowed['parts']} parts move, none with reduce motion")
+    finally:
+        t.cdp.send("Emulation.setEmulatedMedia", {"features": []}, session=t.s)
+        t.call("settle", 4)
+
+    bad += figure_on_a_phone(t, run["svg"], "the run", notes)
+    press("Reset")
+    bad += t.problems()
+    rep.check(f"{href}: the run", bad, "; ".join(notes))
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
-          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs}
+          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run}
 
 
 def main() -> int:

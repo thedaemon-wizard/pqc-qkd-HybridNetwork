@@ -30,7 +30,7 @@ Reference papers:
 | Document | What it answers |
 |---|---|
 | [`docs/threat-model.md`](docs/threat-model.md) | What this defends against and why hybrid: harvest-now-decrypt-later, Mosca's inequality, the CRQC estimates, and the CNSA 2.0 gap this repository does not close |
-| [`docs/keyrate.md`](docs/keyrate.md) | The decoy-state BB84 key-rate model, derived, with the golden vector CI asserts against; the MDI-QKD and BBM92 rates behind `/qkd-protocols`; and the GG02 rate beside classical channels, with their Raman noise, behind `/cv-qkd` |
+| [`docs/keyrate.md`](docs/keyrate.md) | The decoy-state BB84 key-rate model, derived, with the golden vector CI asserts against; the MDI-QKD and BBM92 rates behind `/qkd-protocols`; and the GG02 rate beside classical channels, with their Raman noise, and the parameter estimation and finite-size rate of the run, behind `/cv-qkd` |
 | [`docs/vici-ppk.md`](docs/vici-ppk.md) | How the QKD key reaches strongSwan (RFC 8784 PPK + RFC 9370 hybrid key exchange), and why a plain IKEv2 PSK would not work |
 | [`docs/etsi004-binding.md`](docs/etsi004-binding.md) | The ETSI GS QKD 004 V2.1.1 endpoint and this project's HTTP binding for it |
 | [`docs/webui-pages.md`](docs/webui-pages.md) | The twenty-two WebUI routes: what each computes in the browser and what it needs the backend for |
