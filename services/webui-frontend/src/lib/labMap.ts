@@ -72,7 +72,8 @@ export interface GuideGroup {
 export const E2E_GUIDE: readonly GuideGroup[] = [
   { id: "step-1", title: "Step 1 · Quantum Plane", links: [
     { to: "/bb84", what: "a Monte-Carlo run of BB84 pulses, sifting and QBER, with the stack's parameters when it answers" },
-    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92 or MDI-QKD, and their asymptotic key-rate curves" },
+    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92, MDI-QKD or GG02 at a time, and their asymptotic key-rate "
+      + "curves: a discrete-variable view, a continuous-variable view, and both on the same axes" },
     { to: "/physics", what: "the decoy-state BB84 key rate (asymptotic) as the link's parameters change" },
     { to: "/cv-qkd", what: "the GG02 key rate (asymptotic) when classical channels share the fibre, with the Raman noise they "
       + "scatter counted as the eavesdropper's" },

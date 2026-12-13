@@ -1,22 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
+import { GG02_SVG_ID } from "../components/Gg02RoundSvg";
 import KPI from "../components/KPI";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import QkdCompareView, { COMPARE_FIGURE_ID } from "../components/QkdCompareView";
+import QkdCvView from "../components/QkdCvView";
 import QkdRoundSvg, { ROUND_VIEW } from "../components/QkdRoundSvg";
 import { PART_EDGES } from "../components/RunStatusStrip";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
+import type { CvParams } from "../lib/sim/cvqkdWdm";
 import {
-  PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound, ratePoint,
-  type RateParams, type RateProtocol,
+  PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound,
+  type RateParams,
 } from "../lib/sim/protocolRates";
+import {
+  CV_VIEW_DEFAULTS, DEFAULT_ROUND_SPEED_MS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES, QKD_VIEWS, RATE_PROTOCOLS,
+  ROUND_PLAY_SHARE, ROUND_SPEEDS, VIEW_PARAM, VIEW_TABS, dvCurves, dvLengths, dvReach, queryForView, viewAfterKey,
+  viewFromQuery, type QkdView, type ViewExports,
+} from "../lib/sim/qkdFamilies";
 import {
   PROTOCOL_NAMES, ROUND_PARTS, partAt, photonPositions, playRound, seededDraw, stateLabel,
   type Round, type RoundProtocol,
@@ -24,41 +33,43 @@ import {
 import { seedFromLocation } from "../lib/sim/runSeed";
 
 /**
- * QKD Protocols: one idealised round of BB84, BBM92 or MDI-QKD at a time, the
- * asymptotic key-rate curves of the same three, and the families compared with
- * the conditions of each result.
+ * QKD Protocols, in three views that a switch under the banner chooses between
+ * and `?view=` names, so a view can be linked:
  *
- * Everything here is computed in the browser, and the page makes no request of its
- * own (exports excepted, as on every page). The banner says what it is before
- * anything runs. docs/keyrate.md section 9 derives the curves, and section 9.6 the
- * one input that is this page's own: an MDI relay that fakes announcements.
+ *   dv       discrete variable: one idealised round of BB84, BBM92 or MDI-QKD at a
+ *            time, the asymptotic key-rate curves of the same three, and the
+ *            families compared with the conditions of each result. A bare
+ *            /qkd-protocols shows this view;
+ *   cv       continuous variable: one idealised round of GG02 at a time and its
+ *            asymptotic key rate with a homodyne or a heterodyne receiver, as
+ *            /cv-qkd computes it (components/QkdCvView.tsx);
+ *   compare  both families' curves on the same axes, with what each assumes and
+ *            what differs between them (components/QkdCompareView.tsx).
+ *
+ * Only the chosen view is drawn. Everything here is computed in the browser, and
+ * the page makes no request of its own (exports excepted, as on every page). The
+ * banner says what it is before anything runs, in every view. docs/keyrate.md
+ * section 9 derives the discrete-variable curves and section 9.6 the one input
+ * that is this page's own, an MDI relay that fakes announcements; section 10.1
+ * derives GG02's rate. lib/sim/qkdFamilies.ts is the one place the curves of all
+ * three views are computed.
  */
 
-const SPEEDS = [
-  { id: "slow", label: "Slow (4.8 s per round)", ms: 4800 },
-  { id: "normal", label: "Normal (2.4 s per round)", ms: 2400 },
-  { id: "fast", label: "Fast (0.9 s per round)", ms: 900 },
-] as const;
-const DEFAULT_SPEED_MS = 2400;
-/** Of a round's time, the part played; the rest shows its outcome. */
-const PLAY_SHARE = 0.85;
 /** Rounds kept in the table. No total is kept: this is not a key generator. */
 const ROUNDS_SHOWN = 10;
-const CURVE_MAX_KM = 400;
-const CURVE_STEP_KM = 5;
 /** The table's width below the shell's breakpoint; its own box scrolls past that. */
 const NARROW_ROUNDS_TABLE_MIN_PX = 560;
 const NARROW_FAMILIES_TABLE_MIN_PX = 800;
 
-const CURVE_NAMES: Record<RateProtocol, string> = {
-  bb84: "BB84, decoy states",
-  bbm92: "BBM92, thermal PDC source",
-  mdi: "MDI-QKD, decoy states",
+/** The one panel the switch controls: whichever view is drawn. */
+const VIEW_PANEL_ID = "qkd-view";
+/** What the PNG export takes in each view: the round's drawing, or the comparison's chart with its statement. */
+const PNG_TARGET: Record<QkdView, string> = {
+  dv: "#qkd-round-svg", cv: `#${GG02_SVG_ID}`, compare: `#${COMPARE_FIGURE_ID}`,
 };
-const CURVE_COLOURS: Record<RateProtocol, string> = {
-  bb84: colors.accent, bbm92: colors.qkd, mdi: colors.success,
+const EXPORT_NAME: Record<QkdView, string> = {
+  dv: "qkd-protocols", cv: "qkd-protocols-cv", compare: "qkd-protocols-compare",
 };
-const RATE_PROTOCOLS: RateProtocol[] = ["bb84", "bbm92", "mdi"];
 
 const FIELDS: { key: keyof RateParams; label: string; step: number }[] = [
   { key: "alphaDbPerKm", label: "Fibre loss (dB/km)", step: 0.01 },
@@ -84,7 +95,13 @@ const FAKE_RATES: { value: string; label: string }[] = [
 ];
 const FAKE_RATE_LABEL = "Fake announcements by the MDI relay, per pulse pair (p_f)";
 
-/** Each result with its conditions. Selected, and not a ranking. */
+/**
+ * The discrete-variable families, each result with its conditions. Selected, and not
+ * a ranking. GG02 was a line of this table until 2026-12-13, worded as its 2002
+ * paper analysed it (individual attacks, a line transmission above 50 %), while
+ * /cv-qkd drew its rate under collective attacks with reverse reconciliation: the
+ * continuous-variable view now has it, at /cv-qkd's level.
+ */
 const FAMILIES: { name: string; trust: string; scaling: string; results: { text: string; ref: string; url: string }[] }[] = [
   {
     name: "Prepare and measure: BB84 with decoy states",
@@ -122,14 +139,6 @@ const FAMILIES: { name: string; trust: string; scaling: string; results: { text:
       { text: "1002 km of ultralow-loss fibre on spools, 156.5 dB: 0.0034 bit/s, asymptotic", ref: "Liu et al., PRL 130, 210801 (2023)", url: "https://arxiv.org/abs/2303.15795" },
       { text: "The same fibre: 0.0011 bit/s, finite and composable", ref: "Quantum Front. 2, 16", url: "https://arxiv.org/abs/2402.00005" },
       { text: "253.9 km of deployed fibre, Frankfurt to Kehl, 56.0 dB: 110.1 bit/s over 7.5 h, finite key", ref: "Pittaluga et al., Nature 640, 911 (2025)", url: "https://doi.org/10.1038/s41586-025-08801-w" },
-    ],
-  },
-  {
-    name: "Continuous-variable: GG02",
-    trust: "Gaussian-modulated coherent states, with Bob measuring one quadrature. The paper's analysis covers individual attacks, at line transmission above 50 %.",
-    scaling: "Not modelled on this page: /cv-qkd models its asymptotic rate, beside classical channels in the same fibre, and the KME has its own cvqkd backend",
-    results: [
-      { text: "The protocol's own analysis", ref: "Grosshans and Grangier, PRL 88, 057902 (2002)", url: "https://doi.org/10.1103/PhysRevLett.88.057902" },
     ],
   },
   {
@@ -187,7 +196,7 @@ export default function QkdProtocols() {
   const narrow = useNarrowLayout();
   const reduced = usePrefersReducedMotion();
   const [protocol, setProtocol] = useState<RoundProtocol>("mdi");
-  const [speedMs, setSpeedMs] = useState<number>(DEFAULT_SPEED_MS);
+  const [speedMs, setSpeedMs] = useState<number>(DEFAULT_ROUND_SPEED_MS);
   const [running, setRunning] = useState(false);
   const [round, setRound] = useState<Round | null>(null);
   const [rounds, setRounds] = useState<{ n: number; r: Round }[]>([]);
@@ -196,6 +205,23 @@ export default function QkdProtocols() {
   const [relayShare, setRelayShare] = useState(0.5);
   const [fakeRate, setFakeRate] = useState("0");
   const pF = Number(fakeRate);
+  // The continuous-variable view's parameters live here, so the comparison draws what that view has set.
+  const [cvParams, setCvParams] = useState<CvParams>({ ...CV_VIEW_DEFAULTS });
+  const viewExports = useRef<ViewExports | null>(null);
+
+  // The view is in the address, so it can be linked, and the page's other parameter (`seed`) stays beside it.
+  const [query, setQuery] = useSearchParams();
+  const view = viewFromQuery(query.get(VIEW_PARAM));
+  const tabs = useRef<Partial<Record<QkdView, HTMLButtonElement | null>>>({});
+  const pickView = (v: QkdView) => setQuery(queryForView(query, v), { replace: true });
+  // The keys of a tab list: the arrows, Home and End choose a view and take focus to its tab.
+  function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
+    const to = viewAfterKey(view, e.key);
+    if (to === null) return;
+    e.preventDefault();
+    pickView(to);
+    tabs.current[to]?.focus();
+  }
 
   const seed = useMemo(() => seedFromLocation(), []);
   const draw = useRef(drawOf(seed));
@@ -232,10 +258,10 @@ export default function QkdProtocols() {
     const finish = () => {
       hidePhotons();
       setPartIndex(null);
-      if (running) nextRound.current = window.setTimeout(sendRound, reduced ? speedMs : speedMs * (1 - PLAY_SHARE));
+      if (running) nextRound.current = window.setTimeout(sendRound, reduced ? speedMs : speedMs * (1 - ROUND_PLAY_SHARE));
     };
     if (reduced) { finish(); return () => window.clearTimeout(nextRound.current); }
-    const playMs = speedMs * PLAY_SHARE;
+    const playMs = speedMs * ROUND_PLAY_SHARE;
     const started = performance.now();
     const refs = [photon0.current, photon1.current];
     const { LEFT, RIGHT } = ROUND_VIEW;
@@ -272,15 +298,17 @@ export default function QkdProtocols() {
     reset();
     setProtocol(p);
   }
+  // Leaving the discrete-variable view stops its round: nothing it started runs on behind another view.
+  useEffect(() => {
+    if (view === "dv") return;
+    setRunning(false);
+    stopPlay();
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const lengths = useMemo(() => Array.from({ length: CURVE_MAX_KM / CURVE_STEP_KM + 1 }, (_, i) => i * CURVE_STEP_KM), []);
-  // Only MDI-QKD has a relay that announces results, so only its curve takes p_f.
-  const curves = useMemo(() => Object.fromEntries(RATE_PROTOCOLS.map((name) => [
-    name, lengths.map((l) => ratePoint(name, l, params, relayShare, name === "mdi" ? pF : 0)),
-  ])) as Record<RateProtocol, { rate: number; intensity: number | null }[]>, [lengths, params, relayShare, pF]);
-  const reach = useMemo(() => Object.fromEntries(RATE_PROTOCOLS.map((name) => [
-    name, maxDistanceKm(name, params, relayShare, name === "mdi" ? pF : 0),
-  ])) as Record<RateProtocol, number>, [params, relayShare, pF]);
+  const lengths = useMemo(() => dvLengths(), []);
+  // Only MDI-QKD has a relay that announces results, so only its curve takes p_f (lib/sim/qkdFamilies.ts).
+  const curves = useMemo(() => dvCurves(lengths, params, relayShare, pF), [lengths, params, relayShare, pF]);
+  const reach = useMemo(() => dvReach(params, relayShare, pF), [params, relayShare, pF]);
   const honestMdiReach = useMemo(() => maxDistanceKm("mdi", params, relayShare), [params, relayShare]);
 
   function csvRows() {
@@ -320,10 +348,14 @@ export default function QkdProtocols() {
   return (
     <div>
       <PageHeader
-        title="QKD Protocols (idealised rounds and asymptotic key rates)"
-        subtitle={<>One round of BB84, BBM92 or MDI-QKD at a time, the asymptotic key-rate curves of the
-          same three, and the families compared with the conditions of each result. The link-by-link
-          simulation is on <Link to="/protocol-lab">/protocol-lab</Link>, and the decoy-state BB84 rate on{" "}
+        title="QKD Protocols (DV and CV: idealised rounds and asymptotic key rates)"
+        subtitle={<>Discrete-variable (DV) protocols encode the key in properties of single-photon pulses and count
+          photons; continuous-variable (CV) protocols encode it in quantities that take a continuous range of values,
+          the quadratures of a light field, read with a coherent receiver. The DV view plays one round of BB84, BBM92
+          or MDI-QKD at a time and draws the asymptotic key-rate curves of the same three; the CV view does the same
+          for GG02 with a homodyne or a heterodyne receiver, at the rate <Link to="/cv-qkd">/cv-qkd</Link> computes;
+          the comparison puts both on the same axes. The link-by-link simulation is on{" "}
+          <Link to="/protocol-lab">/protocol-lab</Link>, and the decoy-state BB84 rate on{" "}
           <Link to="/physics">/physics</Link> (asymptotic too; the KMEs and /protocol-lab use the finite-key rate).
           {" "}<E2eStepLink route="/qkd-protocols" /></>}
       />
@@ -331,25 +363,57 @@ export default function QkdProtocols() {
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
-        <b>Model, not measurement.</b> Everything here is computed in your browser. The rounds are
-        idealised, with no loss, noise or eavesdropper. The curves are the cited papers' asymptotic
-        formulas at the parameters shown: not measured, not a finite-key bound, and not a prediction
-        for any product. The running stack has no MDI-QKD or BBM92 backend, and no key from these
-        models reaches it. One input is this page's own addition, not a cited result: an MDI relay
-        that fakes announcements, which can only lower the MDI curve.
+        <b>Model, not measurement.</b> Everything here is computed in your browser, in each of the three
+        views. The rounds are idealised, with no loss, noise or eavesdropper; the continuous-variable
+        round keeps the shot noise that a coherent state and its measurement always carry. The curves
+        are the cited papers' asymptotic formulas at the parameters shown: not measured, not a
+        finite-key bound, and not a prediction for any product. The running stack has no MDI-QKD or
+        BBM92 backend, and no key from these models reaches it; its cvqkd backend computes a simpler
+        form of the GG02 rate on its own. One input is this page's own addition, not a cited result: an
+        MDI relay that fakes announcements, which can only lower the MDI curve.
       </div>
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
-          name="qkd-protocols"
-          hasRunControl
-          logProvider={runLog}
-          pngTargetSelector="#qkd-round-svg"
-          jsonProvider={() => ({ params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: reach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) })}
-          csvProvider={csvRows}
+          name={EXPORT_NAME[view]}
+          hasRunControl={view !== "compare"}
+          animated={view !== "compare"}
+          logProvider={() => (view === "dv" ? runLog() : viewExports.current?.log() ?? "")}
+          pngTargetSelector={PNG_TARGET[view]}
+          jsonProvider={() => (view === "dv"
+            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: reach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
+            : viewExports.current?.json() ?? {})}
+          csvProvider={() => (view === "dv" ? csvRows() : viewExports.current?.csv() ?? [])}
         />
       </div>
 
+      {/* The switch between the three views: a tab list, each tab named by its text, the chosen one
+          the only Tab stop and the arrows moving between them. Only the chosen view is drawn below it. */}
+      <div role="tablist" aria-label="Protocol family" onKeyDown={onTabKey}
+           style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+        {QKD_VIEWS.map((v) => {
+          const chosen = v === view;
+          return (
+            <button key={v} type="button" role="tab" id={`qkd-tab-${v}`} ref={(el) => { tabs.current[v] = el; }}
+                    aria-selected={chosen} aria-controls={chosen ? VIEW_PANEL_ID : undefined} tabIndex={chosen ? 0 : -1}
+                    onClick={() => pickView(v)}
+                    style={{ padding: "8px 14px", fontSize: 13, fontWeight: 600, borderRadius: 6, cursor: "pointer",
+                             color: chosen ? "#fff" : colors.textSec,
+                             background: chosen ? colors.active : "transparent",
+                             border: `1px solid ${chosen ? colors.accent : colors.borderLt}` }}>
+              {VIEW_TABS[v]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div role="tabpanel" id={VIEW_PANEL_ID} aria-labelledby={`qkd-tab-${view}`}>
+      {view === "cv" && <QkdCvView params={cvParams} setParams={setCvParams} seed={seed} exports={viewExports} />}
+      {view === "compare" && (
+        <QkdCompareView dvParams={params} setDvParams={setParams} relayShare={relayShare} fakeRate={fakeRate}
+                        cvParams={cvParams} exports={viewExports} />
+      )}
+      {view === "dv" && (<>
       <Panel title="One round at a time" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
           <label style={{ fontSize: 12, color: colors.textSec }}>Protocol{" "}
@@ -363,7 +427,7 @@ export default function QkdProtocols() {
           <Button variant="ghost" onClick={reset}>⏹ Reset</Button>
           <label style={{ fontSize: 12, color: colors.textSec }}>Speed{" "}
             <select aria-label="Round speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}>
-              {SPEEDS.map((s) => <option key={s.id} value={s.ms}>{s.label}</option>)}
+              {ROUND_SPEEDS.map((s) => <option key={s.id} value={s.ms}>{s.label}</option>)}
             </select>
           </label>
         </div>
@@ -460,7 +524,7 @@ export default function QkdProtocols() {
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           {RATE_PROTOCOLS.map((name) => (
             <KPI key={name} value={reach[name]}
-                 label={`${CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, this model (km)`} />
+                 label={`${DV_CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, this model (km)`} />
           ))}
         </div>
         {pF > 0 && (
@@ -473,8 +537,8 @@ export default function QkdProtocols() {
             ...RATE_PROTOCOLS.map((name) => ({
               x: lengths, y: curves[name].map((c) => (c.rate > 0 ? c.rate : null)),
               type: "scatter" as const, mode: "lines" as const,
-              name: name === "mdi" && pF > 0 ? `${CURVE_NAMES.mdi}, p_f = ${fakeRate}` : CURVE_NAMES[name],
-              line: { color: CURVE_COLOURS[name], width: 2 },
+              name: name === "mdi" && pF > 0 ? `${DV_CURVE_NAMES.mdi}, p_f = ${fakeRate}` : DV_CURVE_NAMES[name],
+              line: { color: DV_CURVE_COLOURS[name], width: 2 },
               hovertemplate: "%{x} km: %{y:.3e} bits per pulse<extra>%{fullData.name}</extra>",
             })),
             {
@@ -487,7 +551,7 @@ export default function QkdProtocols() {
           layout={{
             autosize: true, height: narrow ? 320 : 420, margin: { l: 70, r: 20, t: 16, b: 50 },
             paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { color: colors.textSec, size: 12 },
-            xaxis: { title: { text: "Fibre length (km)" }, gridcolor: colors.border, range: [0, CURVE_MAX_KM] },
+            xaxis: { title: { text: "Fibre length (km)" }, gridcolor: colors.border, range: [0, DV_CURVE_MAX_KM] },
             yaxis: { title: { text: "Secret-key rate (bits per pulse)" }, type: "log", gridcolor: colors.border, range: [-10, 1], exponentformat: "e" },
             legend: { orientation: "h", y: narrow ? -0.45 : -0.2 },
           }}
@@ -540,7 +604,13 @@ export default function QkdProtocols() {
         </section>
       </Panel>
 
-      <Panel title="The families compared" style={{ marginBottom: 12 }}>
+      <Panel title="The discrete-variable families compared" style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>
+          Families whose key comes from discrete outcomes: a photon detected or not, one of two results. Twin-field
+          QKD is among them, since its relay detects single photons, though the fields it sends are phase-coherent;
+          so is device-independent QKD, whose key comes from the two-outcome measurements of a Bell test. GG02 and
+          the other continuous-variable protocols are in the CV view.
+        </div>
         <ScrollRegion aria-label="QKD families table">
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                           minWidth: narrow ? NARROW_FAMILIES_TABLE_MIN_PX : undefined }}>
@@ -571,6 +641,8 @@ export default function QkdProtocols() {
           fibres differ, and a spool in a lab is not a deployed link. Check the source before repeating a number.
         </div>
       </Panel>
+      </>)}
+      </div>
     </div>
   );
 }
