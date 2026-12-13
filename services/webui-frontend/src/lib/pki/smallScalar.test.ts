@@ -62,13 +62,25 @@ describe("the note on Chrome's ECDSA P-256 CA keys (row 4.4h.84)", () => {
     expect(COMPOSITE_DEFAULT.slice(0, 3).some(pairsWithP256)).toBe(false);
   });
 
-  it("says the rule is for chains to the Chrome Root Store, and that /ca's hierarchies are private", () => {
+  it("says the rule is for chains to the Chrome Root Store, gives Google's dated statement on private PKIs, and says no more", () => {
     // The Chrome Root Program's post (CCADB public group, 2026-12-04) blocks TLS server certificates that chain to a
-    // root in the Chrome Root Store; it says nothing of private roots, so the page neither widens nor narrows it.
+    // root in the Chrome Root Store. Google's post, updated on 2026-12-11, adds that the change will not block P-256 root
+    // or intermediate CAs in locally trusted private PKIs; the page gives that as Google's, dated, and no wider: nothing
+    // of other browsers or software, and no general claim that private PKIs are unaffected.
     const page = readFileSync(new URL("../../pages/CaLab.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
-    expect(page).toContain("chain to a root in the Chrome Root Store");
-    expect(page).toContain("The hierarchies /ca makes are private");
+    const start = page.indexOf("A CA tier here pairs ML-DSA with ECDSA P-256");
+    const end = page.indexOf("The default hierarchy&apos;s CAs use P-384.", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const note = page.slice(start, end + "The default hierarchy&apos;s CAs use P-384.".length);
+    expect(note).toContain("chain to a root in the Chrome Root Store");
+    expect(note).toContain("Google&apos;s post, updated on 11 December 2026, says the change will not block P-256 root or"
+      + " intermediate CAs in locally trusted private PKIs.");
+    expect(note).toContain("The hierarchies /ca makes are private");
+    expect(note).toContain("so this is a note, not a check");
     expect(page).not.toMatch(/stop trusting CA keys using ECDSA P-256/);
-    expect(page).not.toMatch(/private PKI is not affected|does not affect private/i);
+    expect(note).not.toMatch(/private PKIs? (is|are) not affected|does not affect private|unaffected/i);
+    expect(note).not.toMatch(/\b(Edge|Microsoft|Firefox|Mozilla|Safari|Apple|other browsers?|every browser|all browsers)\b/i);
+    expect(note.match(/private PKI/g)).toHaveLength(1);
   });
 });

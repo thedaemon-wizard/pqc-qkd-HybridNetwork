@@ -66,7 +66,9 @@ advice on which algorithm to choose.
   pairing ML-DSA with ECDSA P-256 carries a note, not a check: from 2027-03-15 Chrome intends to
   block TLS server certificates that chain to a root in the Chrome Root Store when any CA
   certificate in the chain has an ECDSA P-256 key (Google, 2026-12-03; Chrome Root Program,
-  2026-12-04). `/ca`'s hierarchies are private, and that root program takes no composite keys.
+  2026-12-04). Google's post, updated on 2026-12-11, says the change will not block P-256 root
+  or intermediate CAs in locally trusted private PKIs. `/ca`'s hierarchies are private, and
+  that root program takes no composite keys.
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
   chaining, key identifiers, validity, basicConstraints with pathLenConstraint, the
   key usages RFC 9881 and RFC 10073 allow, and RFC 5280's profile rules (each extension
