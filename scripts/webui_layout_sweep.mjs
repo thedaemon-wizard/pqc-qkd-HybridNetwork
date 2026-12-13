@@ -7,7 +7,9 @@
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
-// so that overlap is measured on all five networks. Exit status 1 if anything is found.
+// so that overlap is measured on all five networks, and the tabs of a page's own view
+// switch (/qkd-protocols: DV, CV and the two compared), so that each view is measured
+// and not only the one a bare address shows. Exit status 1 if anything is found.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,6 +116,13 @@ for (const width of widths) {
         checks.push(await evaluate(MEASURE));
       }
     }
+    // A page with views of its own: each view after the first, chosen by its tab, then the first again.
+    const views = await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]').length`);
+    for (let v = 1; v <= views; v++) {
+      await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
+      await sleep(SETTLE_MS);
+      if (v < views) checks.push(await evaluate(MEASURE));
+    }
     layouts += 1;
     const found = [];
     for (const c of checks) {
@@ -125,7 +134,7 @@ for (const width of widths) {
     }
     for (const e of errors) found.push(`error: ${e}`);
     const unique = [...new Set(found)];
-    console.log(`${String(width).padStart(4)} ${route.padEnd(16)} ${unique.length ? unique.join("; ") : "ok"}`);
+    console.log(`${String(width).padStart(4)} ${route.padEnd(16)} ${unique.length ? unique.join("; ") : "ok"}${views ? ` (${views} views)` : ""}`);
     if (unique.length) findings.push({ width, route, found: unique });
   }
 }
