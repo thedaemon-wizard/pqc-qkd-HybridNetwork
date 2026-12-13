@@ -15,9 +15,9 @@ entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
 v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
-asymptotic bound's estimate of $`Y_0`$, and the entry dated 2026-12-13 with the
-three views of `/qkd-protocols` and the navigation's groups; each was checked
-against the tree that day. A review date older than
+asymptotic bound's estimate of $`Y_0`$, and the entries dated 2026-12-13 with the
+three views of `/qkd-protocols` and the navigation's groups, and with the run on
+`/cv-qkd`; each was checked against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
