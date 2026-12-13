@@ -30,6 +30,8 @@ import { caCbom } from "./cbom";
 import { AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun } from "../pki/acme";
 import { runOcsp } from "../pki/ocspScenario";
 import { runCmp, type CmpRun } from "../pki/cmp";
+import { labCmpSecret, MAC_HASH_NAMES, runCmpMac } from "../pki/cmpMac";
+import { MAC_OID } from "../pki/oids";
 import { COMPOSITE_DEFAULT, makeHierarchy, makeMlDsaHierarchy, type Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
 import { mlDsaParty } from "../pki/build";
@@ -188,9 +190,16 @@ const CURVE_NAMES: string[] = DEFS.ellipticCurves.flatMap((f: { curves: { name: 
 type Variant = { pattern: string; primitive: string };
 const HASH_PATTERNS: string[] = DEFS.algorithms.flatMap((a: { variant: Variant[] }) =>
   a.variant.filter((v) => v.primitive === "hash" || v.primitive === "xof").map((v) => v.pattern));
+const MAC_PATTERNS: string[] = DEFS.algorithms.filter((a: { family: string }) => a.family === "HMAC")
+  .flatMap((a: { variant: Variant[] }) => a.variant.filter((v) => v.primitive === "mac").map((v) => v.pattern));
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Past this depth a hash is not opened again: a hash's own pattern, or one inside a MAC that is itself inside a pattern. */
+const HASH_DEPTH = 2;
 
-/** "[...]" optional, "(a|b)" a choice, "{x}" a placeholder: curves and hashes from the registry, lengths as digits. */
+/**
+ * "[...]" optional, "(a|b)" a choice, "{x}" a placeholder: curves and hashes from the registry, lengths, iteration
+ * counts and derived-key lengths as digits, and a MAC as one of the registry's HMAC patterns, whose hash is opened once.
+ */
 function patternRe(pattern: string, depth = 0): string {
   let out = "";
   for (let i = 0; i < pattern.length; i++) {
@@ -204,8 +213,9 @@ function patternRe(pattern: string, depth = 0): string {
       const name = pattern.slice(i + 1, end);
       i = end;
       if (name === "ellipticCurve") out += `(?:${CURVE_NAMES.map(escapeRe).join("|")})`;
-      else if (name === "hashAlgorithm") out += depth ? "(?!)" : `(?:${HASH_PATTERNS.map((p) => patternRe(p, depth + 1)).join("|")})`;
-      else if (/Length$|^ivlen$/.test(name)) out += "\\d+";
+      else if (name === "hashAlgorithm") out += depth >= HASH_DEPTH ? "(?!)" : `(?:${HASH_PATTERNS.map((p) => patternRe(p, HASH_DEPTH)).join("|")})`;
+      else if (name === "macAlgorithm") out += depth ? "(?!)" : `(?:${MAC_PATTERNS.map((p) => patternRe(p, 1)).join("|")})`;
+      else if (/Length$|^ivlen$|^iterations$|^dkLen$/.test(name)) out += "\\d+";
       else if (name === "maskGenAlgorithm") out += "MGF1";
       else out += "(?!)"; // a placeholder this does not know matches nothing, so a name that needs it fails
     } else out += escapeRe(ch);
@@ -261,6 +271,19 @@ describe("the registry patterns, read as regular expressions", () => {
     expect(re("ECDSA[-{ellipticCurve}][-{hashAlgorithm}]").test("ECDSA-P-256-SHA-256")).toBe(true);
     expect(re("ECDSA[-{ellipticCurve}][-{hashAlgorithm}]").test("ECDSA-P-257-SHA-256")).toBe(false);
     expect(re("ML-DSA-(44|65|87)").test("ML-DSA-66")).toBe(false);
+  });
+
+  it("take a MAC, an iteration count and a derived-key length where PBKDF2's and PBMAC1's patterns have them, and refuse others", () => {
+    const pbkdf2 = DEFS.algorithms.find((a: { family: string }) => a.family === "PBKDF2").variant[0].pattern;
+    const pbmac1 = DEFS.algorithms.find((a: { family: string }) => a.family === "PBMAC1").variant[0].pattern;
+    expect([pbkdf2, pbmac1]).toEqual(["PBKDF2[-{hashAlgorithm}][-{iterations}][-{dkLen}]", "PBMAC1[-{macAlgorithm}][-{hashAlgorithm}][-{iterations}][-{dkLen}]"]);
+    expect(MAC_PATTERNS).toEqual(["HMAC[-{hashAlgorithm}][-{tagLength}]"]);
+    for (const n of ["PBKDF2", "PBKDF2-SHA-256-10000-32", "PBKDF2-SHA-512-100000-64"]) expect(re(pbkdf2).test(n), n).toBe(true);
+    for (const n of ["PBKDF2-SHA256-10000-32", "PBKDF2-HMAC-SHA-256-10000-32", "PBKDF2-SHA-256-many-32"]) expect(re(pbkdf2).test(n), n).toBe(false);
+    for (const n of ["PBMAC1", "PBMAC1-HMAC-SHA-256-SHA-256-10000-32", "PBMAC1-HMAC-SHA-512-SHA-512-1000-64"]) expect(re(pbmac1).test(n), n).toBe(true);
+    for (const n of ["PBMAC1-CBC-MAC-SHA-256-10000-32", "PBMAC1-HMAC-SHA256-SHA-256-10000-32", "PBMAC2-HMAC-SHA-256"]) expect(re(pbmac1).test(n), n).toBe(false);
+    // The widening took nothing else in: a hash's own pattern still opens no hash inside it.
+    expect(re("RSA-PKCS1-1.5[-{hashAlgorithm}][-{keyLength}]").test("RSA-PKCS1-1.5-HMAC-SHA-256-2048")).toBe(false);
   });
 });
 
@@ -610,6 +633,66 @@ describe("the CBOM of what /ca made", () => {
     expect(byCa.components.find((x) => x["bom-ref"] === "protocol/ocsp")!.description).toContain("the answer signed by the issuing CA");
     const broken = caCbom(h, { ocsp: await runOcsp(h, "delegate", random, when, "signature") }, AT, seeded("serial"));
     expect(broken.components.find((x) => x["bom-ref"] === "protocol/ocsp")).toBeUndefined();
+  });
+
+  it("describes the CMP exchange protected with PBMAC1: PBMAC1, its PBKDF2 and its HMAC by the registry with the parameters the request chose, and not the secret", async () => {
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca pbmac1", seen);
+    const lab = labCmpSecret();
+    const lengths = { "SHA-256": 32, "SHA-384": 48, "SHA-512": 64 } as const;
+    // Each hash once: under ML-DSA, under the composite default, and under an issuing CA whose pre-hash is SHA-256.
+    const picks = [[cases[0], "ML-DSA-65", 10_000], [cases[2], "ML-DSA-87", 1_000], [cases[3], "ML-DSA-44", 100_000]] as const;
+    for (const [i, hash] of MAC_HASH_NAMES.entries()) {
+      const [c, set, iterations] = picks[i];
+      const run = await runCmpMac(c.h, random, at(c.h), undefined, { set, hash, iterations });
+      seen.push(run.keySeed);
+      expect([run.published, run.stop], c.label).toEqual([true, undefined]);
+      const bom = caCbom(c.h, { cmpMac: run }, AT, seeded("serial"));
+      expect(schemaErrors(bom), c.label).toEqual([]);
+      expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, lab.secret])], c.label).toEqual([]);
+      // Not the secret, as octets or as its text. The reference number is in it: it is the new certificate's subject.
+      expect(JSON.stringify(bom)).not.toContain(lab.text);
+      exportBom(`ca with the PBMAC1 exchange ${hash}`, bom);
+
+      const n = `${hash}-${iterations}-${lengths[hash]}`;
+      const proto = bom.components.find((x) => x["bom-ref"] === "protocol/cmp-pbmac1")!;
+      expect(proto.cryptoProperties!.protocolProperties).toMatchObject({ type: "other", version: "cmp2021" });
+      const related = proto.cryptoProperties!.protocolProperties!.relatedCryptographicAssets.map((r) => bom.components.find((x) => x["bom-ref"] === r.ref)!.name);
+      expect(related.slice(0, 4), c.label).toEqual([`PBMAC1-HMAC-${hash}-${n}`, `PBKDF2-${n}`, `HMAC-${hash}`, set]);
+      expect(related.at(-1)).toBe("pqcqkd-lab-device-0001");
+      const of = (name: string) => bom.components.find((x) => x.name === name)!;
+      const props = (name: string) => of(name).cryptoProperties!;
+      expect([props(`PBMAC1-HMAC-${hash}-${n}`).algorithmProperties!.primitive, props(`PBMAC1-HMAC-${hash}-${n}`).algorithmProperties!.algorithmFamily,
+        props(`PBMAC1-HMAC-${hash}-${n}`).oid, props(`PBMAC1-HMAC-${hash}-${n}`).algorithmProperties!.cryptoFunctions]).toEqual(["mac", "PBMAC1", MAC_OID.pbmac1, ["tag"]]);
+      expect([props(`PBKDF2-${n}`).algorithmProperties!.primitive, props(`PBKDF2-${n}`).algorithmProperties!.algorithmFamily, props(`PBKDF2-${n}`).oid,
+        props(`PBKDF2-${n}`).algorithmProperties!.cryptoFunctions]).toEqual(["kdf", "PBKDF2", MAC_OID.pbkdf2, ["keyderive"]]);
+      expect([props(`HMAC-${hash}`).algorithmProperties!.primitive, props(`HMAC-${hash}`).algorithmProperties!.cryptoFunctions]).toEqual(["mac", ["tag"]]);
+      const dep = (ref: string) => bom.dependencies.find((d) => d.ref === ref)!.dependsOn;
+      expect(dep(`algorithm/PBMAC1-HMAC-${hash}-${n}`)).toEqual([`algorithm/PBKDF2-${n}`, `algorithm/HMAC-${hash}`]);
+      expect(dep(`algorithm/PBKDF2-${n}`)).toEqual([`algorithm/HMAC-${hash}`]);
+      expect(dep(`algorithm/HMAC-${hash}`)).toEqual([`algorithm/${hash}`]);
+      // PBMAC1 is the page's own putting together; PBKDF2 and the HMAC are the library's.
+      const hashes = bom.dependencies.find((d) => d.ref.startsWith("pkg:npm/%40noble/hashes@"))!.provides!;
+      expect(hashes).toEqual(expect.arrayContaining([`algorithm/PBKDF2-${n}`, `algorithm/HMAC-${hash}`]));
+      expect(bom.dependencies.find((d) => d.ref === "application/ca-lab")!.provides).toContain(`algorithm/PBMAC1-HMAC-${hash}-${n}`);
+      expect(bom.components.find((x) => x["bom-ref"] === "certificate/cmp-mac-end-entity")!.cryptoProperties!.certificateProperties!
+        .certificateExtensions.find((e) => e.commonExtensionName === "keyUsage")!.commonExtensionValue).toBe("critical, Digital Signature");
+      expect(of(`${set} public key of the end entity without a certificate, by CMP`)).toBeDefined();
+      expect(bom.metadata.component.description).toContain(`an ${set} certificate by CMP for an end entity that held none, its messages protected with PBMAC1`);
+    }
+  }, 120_000);
+
+  it("leaves out a PBMAC1 exchange that was broken or stopped, and one another issuing CA answered", async () => {
+    const c = cases[0];
+    const random = seeded("ca pbmac1 left out");
+    for (const id of ["wrong-secret", "pop", "ip-mac"] as const) {
+      const bom = caCbom(c.h, { cmpMac: await runCmpMac(c.h, random, at(c.h), id) }, AT, seeded("serial"));
+      expect(bom.components.find((x) => x["bom-ref"] === "protocol/cmp-pbmac1"), id).toBeUndefined();
+      expect(bom.components.some((x) => x.name.startsWith("PBMAC1") || x.name.startsWith("PBKDF2")), id).toBe(false);
+    }
+    const other = caCbom(cases[1].h, { cmpMac: await runCmpMac(c.h, random, at(c.h)) }, AT, seeded("serial"));
+    expect(other.components.find((x) => x["bom-ref"] === "protocol/cmp-pbmac1")).toBeUndefined();
+    expect(other.components.filter((x) => x.cryptoProperties?.assetType === "certificate")).toHaveLength(4);
   });
 
   it("names the installed libraries, @noble/ciphers among them for the key wrap and AES-CBC", () => {

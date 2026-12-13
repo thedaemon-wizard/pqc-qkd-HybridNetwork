@@ -761,6 +761,46 @@
   "notes": []
  },
  {
+  "id": "ca-bouncy-castle-cmp-pbmac1",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): a first certificate, every message protected with PBMAC1 from a shared secret",
+  "direction": "both",
+  "what_is_checked": "With the lab's published secret, Bouncy Castle verifies the PBMAC1 of every message of /ca's 17 exchanges (JcePBMac1CalculatorProviderBuilder), each proof of possession, each path to the root in caPubs and each certHash, reads the errors /ca's CA signs and the ip that rejects, and refuses each broken exchange where /ca stops it; /ca's checks read the 10 exchanges Bouncy Castle makes playing both parties (JcePBMac1CalculatorBuilder), its builder's defaults among them.",
+  "checklist_rows": [
+   "4.4h.102"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 and /ca read each other's CMP exchanges protected with PBMAC1"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The PBMAC1 checkers refuse two mislabelled exchanges and another secret"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It verifies a PBMAC1 of 100 PBKDF2 iterations and one with a 4-octet salt, and completes exchanges of its own with 100 iterations; /ca's CA refuses both as under what RFC 8018 sections 4.1 and 4.2 recommend. RFC 9481 sets no minimum for either.",
+    "upstream": null
+   },
+   {
+    "summary": "It completes an exchange whose PBMAC1 key is 20 octets for HMAC-SHA-256 (the least it takes) and one whose PBKDF2 PRF is HMAC-SHA-1; /ca's parties ask for a key as long as the MAC's output and a SHA-2 PRF, limits of this lab's own.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The request /ca protects with PasswordBasedMac verifies with Bouncy Castle's PKMACBuilder: a correct MAC of the older kind, which /ca's CA refuses for its algorithm.",
+   "ProtectedPKIMessage.hasPasswordBasedMacProtection() is true for PasswordBasedMac alone; a PBMAC1-protected message is told by its protection algorithm's identifier."
+  ]
+ },
+ {
   "id": "ca-bouncy-castle-mtc",
   "implementation": "Bouncy Castle",
   "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
@@ -1660,6 +1700,41 @@
   "notes": [
    "Its first run found that OpenSSL wants digitalSignature in the keyUsage of the certificate that protects a CMP message (RFC 9483 sections 1.2 and 3.5), which /ca's issuing CA did not assert; it now does.",
    "OpenSSL's cmp client cannot replay /ca's exchanges from files (with -rspin it makes its own requests), so only this live exchange is run (row 4.4h.32)."
+  ]
+ },
+ {
+  "id": "ca-openssl-4.1.1-cmp-shared-secret",
+  "implementation": "OpenSSL",
+  "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",
+  "version_source": "ci.yml job enterprise-pki, step \"Build OpenSSL 4.1.1 from its release tarball\" (OPENSSL_SHA256); docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): openssl cmp with a shared secret as client of /ca's issuing CA",
+  "direction": "both",
+  "what_is_checked": "openssl cmp -cmd ir, given the lab's reference number and published secret and no certificate, asks /ca's issuing CA, served on the runner's loopback address, for an ML-DSA-65 certificate. Its request is protected with PasswordBasedMac, whose value is the one the test computes itself for the secret, and with -mac hmacWithSHA256 the one /ca's own code computes; given another secret it is not. /ca's CA fails the request's version and algorithm checks and no other, and answers with an error it signs, badAlg and unsupportedVersion, which OpenSSL verifies with the CA's certificate pinned and reports.",
+  "checklist_rows": [
+   "4.4h.103"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's cmp client, given the shared secret, sends PasswordBasedMac, which /ca's issuing CA refuses"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It has no PBMAC1 for CMP: given a secret it protects its messages with PasswordBasedMac (RFC 9810 section 5.1.3 on shared secret information; SHA-256 as the one-way function, 1,024 times, HMAC-SHA1 unless -mac names another), in cmp2000. /ca's CA takes PBMAC1 alone, in cmp2021. RFC 9481 section 7.1 lists PBMAC1 as mandatory and PasswordBasedMac as optional, and recommends PBMAC1.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "With the secret alone and no certificate pinned, OpenSSL reports that it has no trust store nor pinned sender certificate to verify the signed error with: what /ca says of its own end entity, which holds no trust anchor."
   ]
  },
  {

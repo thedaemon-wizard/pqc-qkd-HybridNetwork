@@ -3,6 +3,7 @@ import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
+import CmpMacSection from "../components/CmpMacSection";
 import OcspSection from "../components/OcspSection";
 import type { OcspRun } from "../lib/pki/ocspScenario";
 import LdpSection from "../components/LdpSection";
@@ -23,6 +24,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, pairsWithP256, subjectKeyId, type SetName } from "../lib/pki/build";
 import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
+import type { CmpMacRun } from "../lib/pki/cmpMac";
 import { checkRevocation, CRL_CHECK, describeCrl, KEY_COMPROMISE, readCrl, SUPERSEDED, type CertList } from "../lib/pki/crl";
 import { hex, readOid, toPem } from "../lib/pki/der";
 import {
@@ -219,6 +221,8 @@ export default function CaLab() {
   const [mtcMade, setMtcMade] = useState<MtcMade | null>(null);
   // The OCSP section's last run, for the CBOM: included when it ran unbroken and the client took the answer.
   const [ocspMade, setOcspMade] = useState<OcspRun | null>(null);
+  // The PBMAC1 section's last run, for the CBOM: included when it ran unbroken and the CA published the certificate.
+  const [cmpMacMade, setCmpMacMade] = useState<CmpMacRun | null>(null);
   const [mtcCosigners, setMtcCosigners] = useState<CosignerSetName>(DEFAULT_COSIGNERS);
   // The Merkle tree certificate section's site is the end entity: its certificates carry the end entity's key, and a new
   // hierarchy, with a new end entity, starts that section again (row 4.4h.59).
@@ -226,7 +230,7 @@ export default function CaLab() {
   // The CBOM of the hierarchy, of the CMP and ACME runs that ended with a certificate under it, and of the two sections;
   // a broken hierarchy has none.
   const cbom = useMemo(() => (h.broken || !h.crl || h.tiers.some((t) => !t.cert) ? undefined
-    : caCbom(h, { cmp, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade })), [h, cmp, acme, tokenH, mtcMade, ocspMade]);
+    : caCbom(h, { cmp, cmpMac: cmpMacMade, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade })), [h, cmp, cmpMacMade, acme, tokenH, mtcMade, ocspMade]);
   const acmeReplay = useReplay(acmeReplaySteps);
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
@@ -288,6 +292,11 @@ export default function CaLab() {
       cmp: cmp ? {
         parameter_set: cmp.set.name, broken: cmp.tamper ?? null, published: cmp.published, stopped: cmp.stop ?? null,
         messages: cmp.messages.map((m) => ({ name: m.name, from: m.from, bytes: m.der.length })), checks: cmp.checks,
+      } : null,
+      cmp_pbmac1: cmpMacMade ? {
+        parameter_set: cmpMacMade.set, reference: cmpMacMade.reference, hash: cmpMacMade.choice.hash, iterations: cmpMacMade.choice.iterations,
+        broken: cmpMacMade.tamper ?? null, published: cmpMacMade.published, stopped: cmpMacMade.stop ?? null,
+        messages: cmpMacMade.messages.map((m) => ({ name: m.name, from: m.from, bytes: m.der.length })), checks: cmpMacMade.checks,
       } : null,
       acme: acme ? {
         account_alg: acme.alg, after_the_certificate: acme.after, broken: acme.run.tamper ?? null, stopped: acme.run.stop ?? null,
@@ -564,6 +573,8 @@ export default function CaLab() {
         </div>
       </Panel>
 
+      <CmpMacSection h={h} narrow={narrow} onLog={note} onMade={setCmpMacMade} />
+
       <Panel title="An ML-DSA certificate, by ACME" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           An ACME client (RFC 8555) asks a model of a CA&apos;s ACME server, in front of the issuing CA above, for a certificate for
@@ -718,7 +729,10 @@ export default function CaLab() {
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.4 signs CRLs of the
         issuing CA with its ML-DSA-65 key; this page&apos;s checks verify them and name the one thing they lack, the authority
         key identifier RFC 5280 asks of every CRL: row 4.4h.93. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
-        section 7 asks for: row 4.4h.34. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
+        section 7 asks for: row 4.4h.34. The exchange protected with PBMAC1 is held to Node&apos;s own PBKDF2 and HMAC, to
+        the parameters its parties take and to each breakage; Bouncy Castle 1.87 verifies its messages and makes its own for
+        these checks to read; and OpenSSL 4.1.1&apos;s cmp client, given the secret, sends PasswordBasedMac, which this CA
+        refuses: rows 4.4h.100 to 4.4h.103. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
         5.10.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
@@ -740,7 +754,8 @@ export default function CaLab() {
         the key pairs as the others are asked for them, as it takes no CKA_ALLOWED_MECHANISMS, and with keys made without
         that attribute it answers all but six of the 32 steps as the standard does, those six pinned: row 4.4h.94. The CBOM of what this page made, its hierarchy and exchanges, the
         token section&apos;s hierarchy and the Merkle tree certificates, passes the CycloneDX 1.7.2 schema and registry and
-        carries no key but public ones: rows 4.4h.46 and 4.4h.47.
+        carries no key but public ones: rows 4.4h.46 and 4.4h.47; with the exchange protected with PBMAC1 it names PBMAC1, PBKDF2
+        and the HMAC with the parameters the request chose, and not the secret: row 4.4h.104.
       </p>
     </div>
   );

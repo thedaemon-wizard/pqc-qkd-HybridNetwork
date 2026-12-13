@@ -2,7 +2,9 @@
 
 **Status: written 2026-11-29; steps 1 and 2 of section 8 built 2026-11-29, and step 3's parts,
 with their known answers, 2026-11-30; step 3's exchange, its page and Bouncy Castle's check of
-it are built, and, 2026-12-01, the page's check of the exchanges Bouncy Castle makes.** It proposes one page for the web UI, `/ca`,
+it are built, and, 2026-12-01, the page's check of the exchanges Bouncy Castle makes. A CMP
+exchange protected with PBMAC1, for an end entity without a certificate, was built 2026-12-13
+(section 14).** It proposes one page for the web UI, `/ca`,
 which takes the certificates of [`/pki`](lab-pki-tls-design.md) from a root and one end
 entity to the shape an organisation runs: three tiers of CA, certification requests,
 revocation lists, an encryption certificate for an ML-KEM key, and a model of Merkle Tree
@@ -435,13 +437,13 @@ Each step is its own pull request, with its tests and its checklist rows.
   requests), once released; and the LAMPS working group's reference implementation, at a
   fixed commit and not copied, for its strict encodings, since Bouncy Castle and certval
   accept non-canonical ones.
-- Whether the request in section 5 may instead be protected with a shared secret
+- ~~Whether the request in section 5 may instead be protected with a shared secret
   (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
-  certificate.
-- Whether OCSP follows revocation lists in a later step.
+  certificate.~~ **Built (2026-12-13)**, as an exchange of its own beside section 5's, for
+  an end entity that holds no certificate at all: section 14.
+- ~~Whether OCSP follows revocation lists in a later step.~~ **Built (2026-12-06)**: section 13.
 - Name constraints, certificate policies and cross-certification, which an organisation's
-  CA uses, are not designed yet. Whether any of them, OCSP or PBMAC1 follows is decided
-  after the model of section 6.
+  CA uses, are not designed yet.
 - How each step is drawn: [`lab-diagrams-design.md`](lab-diagrams-design.md) replays the
   hierarchy and the CMP exchange part by part.
 
@@ -654,6 +656,100 @@ the delegate's key and certificate, its extendedKeyUsage and id-pkix-ocsp-nochec
 **What it is not.** A model of a responder, in the tab: it signs at once, keeps nothing and is on
 no network. The page asks only about the hierarchy's end entity.
 
+## 14. A first certificate by CMP, protected with PBMAC1 from a shared secret
+
+**What it shows.** Section 5's end entity already holds a signature certificate and signs its
+request. An end entity that holds none cannot. CMP's answer is secret information the end entity
+and the CA share, established out of band with a reference number, and a MAC from it on every
+message (RFC 9810 section 5.1.3 on shared secret information). The page runs the exchange end to end, both parties in the tab
+(`src/lib/pki/cmpMac.ts`, `src/components/CmpMacSection.tsx`): the four messages of RFC 9810
+Appendix C.4, the basic authenticated scheme.
+
+1. **ir.** One CertReqMsg (RFC 4211) with the end entity's name and a new ML-DSA key, ML-DSA-44,
+   -65 or -87, and proof of possession by a signature of that key over the DER of the certReq
+   (POPOSigningKey without poposkInput, RFC 9810 section 5.2.8 on POPOSigningKey).
+2. **ip.** The issuing CA of section 3 issues the certificate (digitalSignature alone) and returns
+   it in the clear, with the root in caPubs and the intermediate and issuing CA certificates in
+   extraCerts.
+3. **certConf** with the certificate's hash, as section 5 computes it, and 4. **pkiconf.**
+
+**The MAC is PBMAC1** (RFC 8018 section 7.1), the password-based MAC RFC 9481 section 6.1.2 gives
+CMP; its section 7.1 lists PBMAC1 as mandatory, with PBKDF2 and HMAC-SHA-256, lists the older
+PasswordBasedMac as optional, and recommends PBMAC1. The MAC key is PBKDF2 of the secret with a
+salt, an iteration count, a key length and a PRF, all carried in the message's protectionAlg (RFC
+8018 Appendices A.2 and A.5), and the MAC is an HMAC over the DER of the message's header and
+body. The reader picks HMAC-SHA-256, -384 or -512, for the PRF and the MAC alike, and 1,000,
+10,000 or 100,000 iterations; the salt is 16 new octets for each exchange. As RFC 9483 section
+4.1.5 has it for MAC-based protection, the end entity's sender name carries the reference number
+in a commonName alone, senderKID is the same reference, no message carries a protection
+certificate, and the CA answers with the request's parameters.
+
+**Where it leaves the RFCs' profiles**, and says so on the page:
+
+- Appendix C.4 assumes the end entity can authenticate the CA's signature by out-of-band means.
+  This one holds the secret and nothing else. It takes the root from caPubs, which RFC 9810
+  section 5.3.2 says may be directly trusted when the message is protected with shared secret
+  information, builds the path from the new certificate to that root through extraCerts, which no
+  protection covers, and checks it as section 3 checks one.
+- Every message is cmp2021, the one version the lab's CA supports (section 5), where RFC 9483
+  section 3.1 sends cmp2000 unless cmp2021 syntax is needed. Under an ML-DSA issuing CA the
+  certConf names SHA-512 in hashAlg, which is such syntax.
+
+**The parameters a party takes.** RFC 9481 sets no minimum for PBMAC1's parameters. The lab's
+parties take PBKDF2, the one key derivation function RFC 8018 section 7.1 allows, with
+HMAC-SHA-256, -384 or -512, a salt of at least eight octets and at least 1,000 iterations. The
+last two RFC 8018 sections 4.1 and 4.2 recommend and do not require, and the page says which.
+Two more limits are the lab's own: at most 1,000,000 iterations, so that a message nobody has
+authenticated yet cannot keep a party computing, and a key length that is given and is the MAC's
+output length.
+
+**The shared secret is a lab value**: the SHA-256 of a published sentence, written as 64
+hexadecimal characters, under the reference number `pqcqkd-lab-device-0001`. The page prints both
+and says it protects nothing. A real one comes from a random number generator, its entropy at
+least the security strength of the key material the operation manages, here the new key and the
+root (RFC 9810 section 8.7).
+
+**Break it.** Ten ways, each with what the page does and why:
+
+- another secret; the salt, or the iteration count, changed after the request was protected; the
+  MAC cut to half its length: the MAC does not verify, and the CA answers badMessageCheck, RFC
+  9810's failInfo for an integrity check that failed. The CA cannot tell these apart;
+- a reference number the CA does not know: badMessageCheck too (RFC 9483 section 3.5, a senderKID
+  that identifies no key material), and no MAC is computed;
+- the request protected with PasswordBasedMac (RFC 9810 section 5.1.3 on shared secret information), the older algorithm,
+  with a correct MAC for the same secret: the CA takes PBMAC1 alone, which RFC 9481 recommends
+  over it, and answers badAlg without computing it;
+- 100 iterations, or a 4-octet salt, each a correct PBMAC1: under what RFC 8018 recommends, and
+  the CA answers badAlg. Neither is a rule of RFC 9481;
+- a changed byte of the proof of possession: the request's MAC verified, so the CA answers with
+  an ip whose status is rejection, badPOP, still MAC-protected (RFC 9483 section 3.6.2), and the
+  end entity sends no certConf (section 4.1.1);
+- a changed byte of the ip's MAC: the end entity stops before it reads the certificate.
+
+The first eight the CA answers with an error message. RFC 9810 section 5.3.21 has a CA always sign
+one. The end entity, holding no trust anchor yet, cannot tell whose signature it is, and stops
+either way; the page says so in the check's detail.
+
+**Checked against** (rows 4.4h.100 to 4.4h.104). PBMAC1 against Node's own PBKDF2 and HMAC. Both
+ways with Bouncy Castle 1.87 in the CI job `enterprise-pki`: it verifies every MAC, proof of
+possession, path and certHash of seventeen exchanges the page makes, with the lab's secret, and
+refuses the broken ones where the page stops them; and the page's checks read ten exchanges Bouncy
+Castle makes as both parties. Two differences are recorded, and are differences of policy, not
+faults: Bouncy Castle verifies a PBMAC1 of 100 iterations, one with a 4-octet salt, one with a
+20-octet key for HMAC-SHA-256 and one whose PRF is HMAC-SHA-1, all of which the page's CA
+refuses. OpenSSL 4.1.1's cmp client, given the reference and the secret, has no PBMAC1 for CMP: it
+sends PasswordBasedMac in cmp2000, a correct one, which the test computes itself, and the page's
+CA answers badAlg and unsupportedVersion.
+
+**In the CBOM** (row 4.4h.104). A published run adds the protocol, PBMAC1 with the PBKDF2 and the
+HMAC it is made of, named by the CycloneDX registry's patterns with the hash, the iteration count
+and the key length the request chose, the new key's set, and the new certificate. The secret is
+not in it.
+
+**What it is not.** Not RFC 9483's Lightweight CMP Profile whole, and no claim of conformance to
+any profile. No central key generation, no polling, no implicit confirmation, no registration
+authority between the parties, and nothing on a network.
+
 ## Sources (read 2026-11-29)
 
 - RFC 5280; RFC 2986; RFC 4211; RFC 9810 (July 2025), its sections on KEM keys, on POP
@@ -661,6 +757,11 @@ no network. The page asks only about the hierarchy's end entity.
   RFC 9936 (March 2026); RFC 10073: <https://www.rfc-editor.org/>.
 - For section 13 (read 2026-12-06): RFC 6960; RFC 9654 (August 2024, obsoletes RFC 8954); RFC
   9919 (July 2026, obsoletes RFC 5019): <https://www.rfc-editor.org/>.
+- For section 14 (read 2026-12-13): RFC 9810 sections 5.1.1, 5.1.3 (its part on shared secret
+  information), 5.2.3, 5.2.8 (POPOSigningKey), 5.3.2, 5.3.18, 5.3.21, 7 and 8.7 and Appendix
+  C.4; RFC 9481 sections 4.4.1, 6.1, 6.2.1 and 7.1; RFC 9483 sections 3.1, 3.2, 3.5, 3.6 and
+  4.1.5; RFC 8018 sections 4.1, 4.2, 5.2 and 7.1 and Appendices A.2 and A.5; RFC 4211 section
+  4.4 and RFC 9045 for PasswordBasedMac: <https://www.rfc-editor.org/>.
 - draft-ietf-plants-merkle-tree-certs-09 (2026-12-02):
   <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
 - draft-ietf-tls-trust-anchor-ids-08 (2026-12-02):
