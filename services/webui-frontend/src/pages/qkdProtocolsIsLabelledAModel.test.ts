@@ -452,6 +452,25 @@ describe("the continuous-variable view", () => {
       expect(cvQkd, f.label).toMatch(input);
     }
     expect(CV_FIELDS.map((f) => f.key)).toEqual(["vA", "eta", "vEl", "xi0", "beta", "alphaDbPerKm"]);
+    // /cv-qkd has each of the six once. Since its run (2026-12-13) the receiver's five are set with the run, at the
+    // top of the page, and the fibre's loss in the panel under it: wherever they sit, they are these inputs.
+    const runPanel = cvQkd.indexOf("The run: symbols to key, block by block (simulated)");
+    const fibrePanel = cvQkd.indexOf("The fibre and its classical channels");
+    expect(runPanel).toBeGreaterThan(-1);
+    expect(fibrePanel).toBeGreaterThan(runPanel);
+    for (const f of CV_FIELDS) {
+      const label = f.label.replace(/'/g, "&#x27;").replace(/[()]/g, "\\$&");
+      const at = [...cvQkd.matchAll(new RegExp(`<input aria-label="${label}"`, "g"))].map((m) => m.index!);
+      expect(at, f.label).toHaveLength(1);
+      if (f.key === "alphaDbPerKm") {
+        expect(at[0], f.label).toBeGreaterThan(fibrePanel);
+      } else {
+        expect(at[0], f.label).toBeGreaterThan(runPanel);
+        expect(at[0], f.label).toBeLessThan(fibrePanel);
+      }
+    }
+    // The view has no input of /cv-qkd's run: no length, no block, no share disclosed, no failure probability.
+    expect(html).not.toMatch(/aria-label="(Fibre length for the run|Symbols in a block|Share of a block disclosed|Failure probability)/);
     for (const d of DETECTIONS) {
       const option = `<option value="${d}"${d === "homodyne" ? ' selected=""' : ""}>${GG02_DETECTION_NAMES[d]}</option>`;
       expect(html).toContain(option);

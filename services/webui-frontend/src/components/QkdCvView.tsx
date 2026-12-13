@@ -390,7 +390,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
             without classical channels: asymptotic, under collective attacks, with reverse reconciliation at the
             efficiency set above, the receiver's efficiency and electronic noise trusted, and the channel's excess
             noise counted as the eavesdropper's. /cv-qkd then adds classical channels to the fibre, and the Raman
-            noise they scatter.</div>
+            noise they scatter, and above its curves runs the link block by block, with a finite-size rate.</div>
           <div>Variances are in shot-noise units (SNU), the excess noise is referred to the channel input, and a rate
             is in bits per symbol. The modulation variance is an input and the same at every length; it is not chosen
             afresh at each length, as the intensities of the discrete-variable view are.</div>
@@ -426,8 +426,9 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
         </ScrollRegion>
         <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
           Read at the sources on 2026-12-13, and not a ranking. Finite-size keys, phase noise and classical channels in
-          the same fibre are not in this view either: /cv-qkd's list and docs/keyrate.md, section 10.5, say what its
-          rate leaves out. Check the source before repeating a statement.
+          the same fibre are not in this view either: /cv-qkd has the classical channels and, in its run, a finite-size
+          rate, and its list and docs/keyrate.md, section 10.5, say what its curves leave out. Check the source before
+          repeating a statement.
         </div>
       </Panel>
     </>

@@ -13,6 +13,7 @@ import {
   PAGE_DEFAULTS, curveLengths, fibreTransmittance, gg02Rate, maxDistanceKm as cvMaxDistanceKm, rateAt,
   type CvParams, type Detection,
 } from "./cvqkdWdm";
+import { asymptoticRate, linkAt } from "./cvqkdRun";
 import { PUBLISHED_RATE_PARAMS, maxDistanceKm, ratePoint, type RateParams } from "./protocolRates";
 import {
   CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DETECTIONS, DV_CURVE_NAMES, QKD_VIEWS, RATE_PROTOCOLS, VIEW_PARAM, VIEW_TABS,
@@ -141,6 +142,21 @@ describe("the continuous-variable curves", () => {
       expect(r.length_km).toBe(km[i]);
       expect(Math.abs(drawn[i] - r.rate_without)).toBeLessThanOrEqual(Math.max(1e-9 * r.rate_without, 1e-15));
     });
+  });
+
+  it("are the asymptotic rate /cv-qkd's run sets beside its finite-size rate, when the run counts no classical channel", () => {
+    // The run of 2026-12-13 has an asymptotic rate of its own making (cvqkdRun.ts, from cvqkdWdm.ts's terms): the
+    // same number as the curve here at every length, for both receivers, and negative where the curve has no key.
+    for (const detection of DETECTIONS) {
+      const km = [0, 5, 20, 40, 43.21, 50.67, 60, 120];
+      const drawn = cvCurve(detection, km, CV_VIEW_DEFAULTS);
+      km.forEach((l, i) => {
+        const run = asymptoticRate(linkAt({ ...PAGE_DEFAULTS, detection }, l, false));
+        expect(run > 0 ? run : 0, `${detection}, ${l} km`).toBe(drawn[i]);
+      });
+      expect(drawn[1]).toBeGreaterThan(0);
+      expect(drawn.at(-1)).toBe(0);
+    }
   });
 
   it("end where /cv-qkd's curve ends: 50.67 km with homodyne detection, and 43.21 km with heterodyne", () => {

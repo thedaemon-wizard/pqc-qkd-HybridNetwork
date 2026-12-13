@@ -61,7 +61,9 @@ export interface ExportToolbarProps {
    * Twenty pages mount this toolbar and only five -- `/e2e`, `/paper-flow`,
    * `/protocol-lab`, `/qkd-protocols` and `/cv-qkd` -- have a Run button, so on the other
    * fifteen the hint would tell the reader to press a control that does not exist. Pages
-   * such as `/bb84` animate continuously and need no start.
+   * such as `/bb84` animate continuously and need no start. `/qkd-protocols` passes it in
+   * its discrete- and continuous-variable views, which have a round to run, and not in
+   * its comparison, which has none.
    *
    * Default false, so a page opts in rather than inheriting an instruction
    * that happens to be wrong for it.

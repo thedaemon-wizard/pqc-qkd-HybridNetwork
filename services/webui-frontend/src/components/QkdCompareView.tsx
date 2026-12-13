@@ -84,7 +84,7 @@ const DIFFERENCES: { what: string; dv: ReactNode; cv: ReactNode }[] = [
       + "of the devices are outside them (docs/keyrate.md, section 9.7).",
     cv: "The asymptotic rate under collective attacks, for a Gaussian modulation and a trusted receiver. Finite size "
       + "and discrete modulation are outside it, and phase noise is not modelled apart from the excess noise "
-      + "(docs/keyrate.md, section 10.5).",
+      + "(docs/keyrate.md, section 10.5). /cv-qkd's run computes a finite-size rate, which is not drawn here.",
   },
   {
     what: "Unit of the curve",
@@ -97,7 +97,8 @@ const DIFFERENCES: { what: string; dv: ReactNode; cv: ReactNode }[] = [
       <Link to="/physics" style={{ color: colors.accent }}>/physics</Link>, the decoy-state BB84 rate behind the running
       stack's keys.</>,
     cv: <><Link to="/cv-qkd" style={{ color: colors.accent }}>/cv-qkd</Link>, the same GG02 rate beside classical
-      channels in the fibre, with the Raman noise they scatter.</>,
+      channels in the fibre, with the Raman noise they scatter, and a run of that link block by block, from drawn
+      symbols to a finite-size rate (simulated: no key is made).</>,
   },
 ];
 

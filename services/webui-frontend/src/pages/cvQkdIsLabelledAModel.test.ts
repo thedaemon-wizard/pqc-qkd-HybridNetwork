@@ -8,7 +8,9 @@
  * budget, and the reported results come from different protocols, receivers and fibres.
  * The run above the curves (2026-12-13) draws its symbols and runs neither reconciliation
  * nor privacy amplification: it is a simulation, its rate holds under collective attacks
- * alone, and its key store is a count.
+ * alone, and its key store is a count. With the run on it the page's banner begins
+ * "Simulation", as /bb84's kind is, and calls the curves under the run a model; the
+ * navigation and /e2e's guide, which read lib/labMap.ts, say the same of the page.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,6 +27,7 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 import CvQkdLab from "./CvQkdLab";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
+import { KIND_BADGE, PAGES } from "../lib/labMap";
 import { ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
 import { PAGE_DEFAULTS } from "../lib/sim/cvqkdWdm";
 
@@ -53,7 +56,7 @@ describe("the banner", () => {
   const banner = PAGE.slice(start, PAGE.indexOf("</div>", start)).replace(/\s+/g, " ");
 
   it("is rendered unconditionally, above the run and the parameters", () => {
-    expect(banner).toMatch(/<b>Model, not measurement\.<\/b>/);
+    expect(banner).toMatch(/<b>Simulation, not measurement\.<\/b>/);
     const before = PAGE.slice(PAGE.lastIndexOf("  return ("), start);
     expect(before).not.toMatch(/&&|\?/);
     expect(start).toBeLessThan(PAGE.indexOf("<CvQkdRunPanel"));
@@ -70,7 +73,16 @@ describe("the banner", () => {
   it("says what the run draws and what it does not run, and that its key store is a count", () => {
     expect(banner).toMatch(/The run draws each block's symbols from a seeded random number generator, estimates the channel from them and computes a finite-size key rate under collective attacks/);
     expect(banner).toMatch(/no light is sent, neither reconciliation nor privacy amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits/);
-    expect(banner).toMatch(/The curves under it are the asymptotic GG02 key rate/);
+    expect(banner).toMatch(/The curves under it are a model: the asymptotic GG02 key rate/);
+  });
+
+  it("is called a simulation where the navigation and /e2e's guide name its kind, as the banner begins", () => {
+    // A page with a run that draws samples is a simulation, as /bb84 is; a page of curves alone is a model, as /physics is.
+    expect(PAGES["/cv-qkd"].kind).toBe("simulation");
+    expect(PAGES["/bb84"].kind).toBe("simulation");
+    expect(PAGES["/physics"].kind).toBe("model");
+    expect(KIND_BADGE[PAGES["/cv-qkd"].kind]).toBe("simulation");
+    expect(banner).not.toMatch(/<b>Model/);
   });
 });
 

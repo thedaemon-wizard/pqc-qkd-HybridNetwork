@@ -42,7 +42,8 @@ import { seedFromLocation } from "../lib/sim/runSeed";
  *            /qkd-protocols shows this view;
  *   cv       continuous variable: one idealised round of GG02 at a time and its
  *            asymptotic key rate with a homodyne or a heterodyne receiver, as
- *            /cv-qkd computes it (components/QkdCvView.tsx);
+ *            /cv-qkd's curves compute it (components/QkdCvView.tsx); /cv-qkd's run,
+ *            block by block with a finite-size rate, is on that page alone;
  *   compare  both families' curves on the same axes, with what each assumes and
  *            what differs between them (components/QkdCompareView.tsx).
  *
@@ -353,8 +354,9 @@ export default function QkdProtocols() {
           photons; continuous-variable (CV) protocols encode it in quantities that take a continuous range of values,
           the quadratures of a light field, read with a coherent receiver. The DV view plays one round of BB84, BBM92
           or MDI-QKD at a time and draws the asymptotic key-rate curves of the same three; the CV view does the same
-          for GG02 with a homodyne or a heterodyne receiver, at the rate <Link to="/cv-qkd">/cv-qkd</Link> computes;
-          the comparison puts both on the same axes. The link-by-link simulation is on{" "}
+          for GG02 with a homodyne or a heterodyne receiver, at the asymptotic rate <Link to="/cv-qkd">/cv-qkd</Link>{" "}
+          draws (that page also runs the link block by block, with a finite-size rate); the comparison puts both on
+          the same axes. The link-by-link simulation is on{" "}
           <Link to="/protocol-lab">/protocol-lab</Link>, and the decoy-state BB84 rate on{" "}
           <Link to="/physics">/physics</Link> (asymptotic too; the KMEs and /protocol-lab use the finite-key rate).
           {" "}<E2eStepLink route="/qkd-protocols" /></>}

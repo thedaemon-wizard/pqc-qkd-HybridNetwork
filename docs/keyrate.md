@@ -1207,9 +1207,10 @@ curve's end moves in proportion, to 53.21 and 45.37 km. `tests/test_qkd_protocol
 takes the four lengths from the reference, `tools/cvqkd_wdm.py`.
 
 **The comparison compares formulas.** Section 9's curves are in bits per pulse (per pair
-of pulses for MDI-QKD) with the intensity chosen afresh at each length, and this section's
-in bits per symbol at one modulation variance. Neither model has a clock rate, a finite
-key or an attack beyond its own, so the chart says nothing of bits per second, of a
+of pulses for MDI-QKD) with the intensity chosen afresh at each length, and section 10.1's
+in bits per symbol at one modulation variance. Neither curve's model has a clock rate, a
+finite key or an attack beyond its own (the finite-size rate of section 10.6 belongs to
+`/cv-qkd`'s run and is not drawn here), so the chart says nothing of bits per second, of a
 block of data or of which family suits a link, and the page says so on the chart.
 
 **The idealised round.** The view also plays one round at a time, as section 9's view

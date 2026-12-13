@@ -709,10 +709,16 @@ calibrated shot noise, efficiency and electronic noise: it is not a composable p
 does not cover general attacks, and it reproduces no experiment's finite-size key. The
 `cvqkd` backend is untouched.
 
+**What the page is called.** With the run on it the banner begins "Simulation, not
+measurement." and calls the curves under the run a model, and the navigation and `/e2e`'s
+guide give the page's kind as simulation, as they give `/bb84`'s, which also draws
+samples; `/physics`, which draws curves alone, stays a model.
+
 **Left for later, and not started:** a pilot and phase recovery at the receiver; a real
-reconciliation, with a measured efficiency in place of the input; an attack on the
-receiver, such as detector saturation; and setting discrete- and continuous-variable
-protocols side by side on `/qkd-protocols` and in the navigation.
+reconciliation, with a measured efficiency in place of the input; and an attack on the
+receiver, such as detector saturation. Setting discrete- and continuous-variable protocols
+side by side on `/qkd-protocols` and in the navigation, which this list named when it
+was written, shipped the same day (the record above).
 
 ## Deferred from the 2026-09-25 batch
 

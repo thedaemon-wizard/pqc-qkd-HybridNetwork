@@ -285,16 +285,16 @@ export default function CvQkdLab() {
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
-        <b>Model, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
+        <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
         run draws each block's symbols from a seeded random number generator, estimates the channel from them and
         computes a finite-size key rate under collective attacks: no light is sent, neither reconciliation nor privacy
         amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. The
-        curves under it are the asymptotic GG02 key rate with reverse reconciliation under collective attacks, the
-        receiver's efficiency and electronic noise trusted, and the Raman noise of the classical channels counted as
-        the eavesdropper's, at the parameters shown. None of it is measured, a composable security proof, a prediction
-        for any product or network, or a statement of conformance to any standard. The running stack's cvqkd backend
-        uses a simpler form of the same rate, with neither the receiver's noise nor Raman noise, and no key from this
-        page reaches it.
+        curves under it are a model: the asymptotic GG02 key rate with reverse reconciliation under collective attacks,
+        the receiver's efficiency and electronic noise trusted, and the Raman noise of the classical channels counted
+        as the eavesdropper's, at the parameters shown. None of it is measured, a composable security proof, a
+        prediction for any product or network, or a statement of conformance to any standard. The running stack's
+        cvqkd backend uses a simpler form of the same rate, with neither the receiver's noise nor Raman noise, and no
+        key from this page reaches it.
       </div>
 
       <div style={{ marginBottom: 12 }}>
