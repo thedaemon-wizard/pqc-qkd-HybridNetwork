@@ -1241,6 +1241,99 @@ The steps that follow, parameter estimation, reverse reconciliation and privacy
 amplification (Laudenbach *et al.* 2018, section 3.2), act on many rounds: the view
 names them in order and runs none of them, keeps no count of bits, and makes no key.
 
+### 10.8 Held to three other packages, and two published data sets
+
+Sections 10.4 and 10.6 hold the model to its papers and to itself. Since 2026-12-13 the CI
+job `cvqkd-oss` also holds it to three packages written elsewhere, which share none of
+its code ([`tools/cvqkd-oss`](../tools/cvqkd-oss/README.md)). They run in that job alone:
+QOSST is GPL, and nothing of any of them is in an image, in the page or in the KME, whose
+`cvqkd` backend is unchanged. The tolerances and the grid were written down before the
+first comparison was run; the rule for a point over a tolerance, further down, was made
+after it, when such points were found. The grid: 45,360 points for each detection, over $`V_A`$ from
+0.5 to 40, 0 to 200 km of fibre at 0.2 dB/km, $`\xi`$ from 0 to 0.5, $`\eta`$ from 0.3 to 1,
+$`v_{\text{el}}`$ from 0 to 0.5 and $`\beta`$ from 0.8 to 1. The page's TypeScript is
+compared as the Python reference is: a test writes what `gg02Terms`, `linearModel` and
+`wignerSurface` compute at the same points, and each checker reads that file.
+
+| Package | What is compared | Agreement |
+|---|---|---|
+| qosst-skr 0.10.0 (QOSST, GPL-3.0-or-later) | Its trusted homodyne and heterodyne calculators against section 10.1: $`\beta I_{AB}`$, $`\chi_{BE}`$ and the rate, at every point of the grid | To $`10^{-9}`$ bit wherever it returns a number: at most $`1.4\times10^{-12}`$ |
+| qosst-sim 0.10.0 (QOSST, GPL-3.0-or-later) | Heterodyne detection, the only one it has. Its channel and detector draw 400 blocks of 50,000 symbols for each of four links, which section 10.6's estimators read; its `snr()` reads symbols of section 10.6's linear model; and its asymptotic calculator, whose Holevo bound is in another algebraic form than Fossier *et al.*'s, at 11,340 points | The four estimators within 4 standard errors (at most 2.3) and spread as their closed forms; `snr()` the estimators' own value to a relative $`10^{-13}`$; $`I_{AB}`$ to $`10^{-15}`$ bit and $`\chi_{BE}`$ to $`10^{-9}`$ bit without electronic noise |
+| Piquasso 8.1.0 (Apache-2.0) | The Gaussian state its simulator builds for one symbol, through an attenuator with a thermal environment for the channel and another for the receiver, at six sets of parameters and both detections | Mean, covariance and Wigner function to $`10^{-12}`$; $`I_{AB}`$ and $`\chi_{BE}`$ computed from the entanglement-based state it builds and conditions, to $`10^{-8}`$ bit (at most $`1.4\times10^{-14}`$); 20,000 shots a state and 40 blocks of 2,000 homodyne symbols through the estimators within 4 standard errors (at most 2.5) |
+
+**Piquasso's units.** Its quadratures are $`x = \sqrt{\hbar/2}\,(a + a^\dagger)`$ and its
+covariance matrix is $`\sigma_{ij} = \langle R_iR_j + R_jR_i\rangle - 2\langle R_i\rangle\langle R_j\rangle`$,
+twice the covariance, $`\hbar`$ for the vacuum. With $`\hbar = 2`$, its default, its means
+are those of this section's shot-noise units, half its covariance matrix is this
+section's variance, a symbol $`(x_A, p_A)`$ is the coherent state $`\alpha = (x_A + ip_A)/2`$,
+and its Wigner function is section 10.6's at the same coordinates.
+
+**What differs, each pinned by its checker so that a later version that changes it fails:**
+
+- **A point over the tolerance is judged, not waved through.** The packages and the lab
+  evaluate the same closed form in double precision in different algebraic forms, and
+  where a symplectic eigenvalue nears 1 the entropy's slope has no bound, so the form
+  decides the last digits. The lab's Holevo bound was therefore evaluated again in
+  50-digit decimal arithmetic at every point of the grid: it is the lab's double-precision
+  value to $`2.9\times10^{-12}`$ bit, with one exception. At $`T = 1`$ and $`\xi = 0`$
+  the state is pure, $`\chi_{BE} = 0`$ exactly and $`C^2 = 4D`$ in Eq. (17): the lab takes
+  the square root of what rounding leaves of $`C^2 - 4D`$ and is $`1.5\times10^{-7}`$ bit
+  below 0 at 62 of the 210 such points for heterodyne detection (none for homodyne).
+  qosst-skr returns 0 there, where it returns. qosst-sim forms the smaller eigenvalue by
+  subtraction and is $`3.7\times10^{-9}`$ bit off at $`V_A = 40`$, $`T = 1`$,
+  $`\xi = 0.001`$, where the lab is the 50-digit value.
+- **qosst-skr raises where a symplectic eigenvalue is exactly 1**, or two are equal:
+  without excess noise, with a perfect receiver, or without loss when $`V`$ equals the
+  receiver's noise. Its entropy function has no branch for an argument a rounding error
+  below zero, and it ends in a math domain error or a complex number at about a fifth of
+  those points for homodyne detection and three in ten for heterodyne, and at no other
+  point of the grid.
+- **qosst-skr's untrusted homodyne bound has no square roots.** With every noise the
+  eavesdropper's, which for the lab is $`\eta = 1`$ and $`v_{\text{el}} = 0`$, its
+  $`I_{AB}`$ is the lab's, and its Holevo bound gives the entropy function the squares of
+  the symplectic eigenvalues where its two trusted calculators take the roots. It differs
+  from the lab's at 1,420 of the 1,436 points it returns at, by up to 2.2 bit, and its rate
+  is the lower wherever the two differ. Which is the entropy is settled without either
+  closed form: NumPy's eigenvalues of the covariance matrix of Alice and Bob, and of
+  Alice's once Bob's quadrature is measured, give the lab's bound to $`3\times10^{-12}`$
+  bit, and leaving the three square roots out of that closed form gives qosst-skr's.
+- **qosst-sim's bound leaves the electronic noise out.** Its heterodyne detector computes
+  the variance of the receiver's EPR pair, $`1 + 2v_{\text{el}}/(1 - \eta)`$, and then
+  sets it to 1. Its bound with $`v_{\text{el}} > 0`$ is the lab's at $`v_{\text{el}} = 0`$,
+  to $`10^{-9}`$ bit, and is above the lab's at that $`v_{\text{el}}`$: trusted noise at
+  the receiver lowers what the eavesdropper learns of Bob's data. Its $`I_{AB}`$ and its
+  samples carry the electronic noise.
+- **Piquasso 8.1.0 draws heterodyne outcomes with twice their covariance.** The samples'
+  mean is the model's and their variance twice the model's, in every one of the twelve
+  quadratures checked. Piquasso's main branch has the correction, made two days after
+  8.1.0 (Budapest-Quantum-Computing-Group/piquasso#663); no release has it yet. The state
+  a heterodyne measurement leaves is right, which the rate above uses, and the
+  estimators are run on homodyne samples only.
+- **Piquasso's general channel refuses a loss.** Given as $`X = \sqrt{T}\,I`$ and
+  $`Y = (1 - T + T\xi)\,I`$, the channel above is refused by
+  `DeterministicGaussianChannel`, whose validation tests another inequality than its
+  documentation gives; unvalidated it yields the attenuator's state to $`10^{-12}`$.
+
+**The controls.** Each checker must fail when a convention is misread: qosst-skr given the
+excess noise at the channel's output, or $`I_{AB}`$ without $`\beta`$; qosst-sim's
+heterodyne draws read with the homodyne slope $`\sqrt{\eta T}`$; Piquasso's numbers read
+as if $`\hbar`$ were 1. And one value of the page's export changed by a part in a million
+must be found, and nothing else with it.
+
+**What this is not.** Agreement with a package is agreement between two programs on the
+same formulas; it says nothing of a system, and the packages' authors have not reviewed
+any of it. Nothing here was reported to them.
+
+**Two published data sets** are shown under the page's reported results, as their authors
+report them, and none of it is computed here: five points of the composable key fraction
+against the number of symbols of Jain *et al.* (2022), their Fig. 3a, and the key rates of
+the 37 measurements of Hajomer *et al.*'s chip-based system (2025), grouped. Both are
+licensed CC BY 4.0, and the page names each data set, its creators and its source
+([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). The second file's excess noise is
+not shown: its header says "% SNU" and its values are those the paper's table gives in
+mSNU. The run of section 10.6 reproduces neither: its rate is not composable, and it has
+no discrete modulation.
+
 ---
 
 ## 11. References
@@ -1311,3 +1404,7 @@ Full citations in [`references.md`](references.md).
 - ETSI GR QKD 003 V2.1.1 (2018), section 5.2.5, and ETSI GS QKD 012 V1.1.1 (2019), section
   5.3.3; ITU-T X.1711 (03/2026), section 7.4.2 — what is counted as Eve's, and the shared
   fibre without numbers.
+- N. Jain *et al.*, Nat. Commun. **13**, 4740 (2022), arXiv:2110.09262, with its Fig. 3 data,
+  doi:10.11583/DTU.20198891.v1; A. A. E. Hajomer *et al.*, arXiv:2504.09308 (2025), with its
+  data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
+  and not reproduced.

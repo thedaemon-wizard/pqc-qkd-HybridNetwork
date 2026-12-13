@@ -13,7 +13,7 @@ import { matrixSummary, type InteropEntry, upstreamUrl } from "../lib/interop/in
  * elsewhere. Checklist rows 7.30 and 4.4k.1.
  */
 
-const LABS = ["/pki", "/ca", "/tls", "/pgp", "/dnssec", "CBOM"] as const;
+const LABS = ["/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"] as const;
 const DIRECTIONS = { both: "Both ways", "they read ours": "It reads the lab's output", "we read theirs": "The lab reads its output" } as const;
 type Direction = keyof typeof DIRECTIONS;
 

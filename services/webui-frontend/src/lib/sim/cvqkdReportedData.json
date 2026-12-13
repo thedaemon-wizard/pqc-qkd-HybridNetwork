@@ -1,0 +1,432 @@
+{
+ "comment": "Written by tools/cvqkd-oss/reported_data.py from two data sets published under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), as downloaded on 2026-12-13. Numbers are strings, as their files print them. Reported by their authors; nothing here is computed or reproduced by this repository.",
+ "retrieved": "2026-12-13",
+ "jain2022": {
+  "title": "Raw data used in Figure 3 of practical continuous-variable quantum key distribution with composable security",
+  "creators": [
+   "Nitin Jain",
+   "Tobias Gehring",
+   "Hou-Man Chin",
+   "Hossein Mani",
+   "Cosmo Lupo",
+   "Dino Solar Nikolic",
+   "Arne Kordts",
+   "Thomas Brochmann Pedersen",
+   "Stefano Pirandola",
+   "Christoph Pacher",
+   "Ulrik Lund Andersen"
+  ],
+  "publisher": "Technical University of Denmark (DTU Data)",
+  "year": 2022,
+  "doi": "10.11583/DTU.20198891.v1",
+  "url": "https://doi.org/10.11583/DTU.20198891.v1",
+  "licence": "CC BY 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+  "article": {
+   "authors": "N. Jain, H.-M. Chin, H. Mani, C. Lupo, D. S. Nikolic, A. Kordts, S. Pirandola, T. B. Pedersen, M. Kolb, B. Ömer, C. Pacher, T. Gehring and U. L. Andersen",
+   "title": "Practical continuous-variable quantum key distribution with composable security",
+   "reference": "Nat. Commun. 13, 4740 (2022)",
+   "doi": "10.1038/s41467-022-32161-y",
+   "arxiv": "2110.09262"
+  },
+  "files_sha256": {
+   "fig3a-Experiment_average.txt": "94a82b1613a8c3ea7500b9869ded46de0780b8c343aaa8dd566929d4c7ea92b4",
+   "fig3a-Experiment_worst-case.txt": "3a8ac45e818824b87ea42634f966c0c993554532d3ca2781015b406f94797be9",
+   "fig3a-Simulation_asymptotic.txt": "de5f60be1c815cf0ef6742a683db83730585f6653209e11ef78d634e042d89a0",
+   "fig3a-Experiment_worst-case, Ref 7.txt": "706c0599862cba7e036db0fa63c708afcf48db044497a839f0e0a4b439362674"
+  },
+  "changes": "Five of the 25 experimental points of each of two files, the one value of a third and the one point of a fourth, the numbers as the files print them. The files have no header: what the columns are is the article's Fig. 3a and its caption.",
+  "symbol_rate_baud": 100000000,
+  "fig3a": [
+   {
+    "symbols": "200000000",
+    "average_case": "0.0301772803068161",
+    "worst_case": "0.00101469329092652"
+   },
+   {
+    "symbols": "400000000",
+    "average_case": "0.0450479947030544",
+    "worst_case": "0.0233011394739151"
+   },
+   {
+    "symbols": "600000000",
+    "average_case": "0.0514497496187687",
+    "worst_case": "0.0332411453127861"
+   },
+   {
+    "symbols": "800000000",
+    "average_case": "0.0539940856397152",
+    "worst_case": "0.0380839891731739"
+   },
+   {
+    "symbols": "1000000000",
+    "average_case": "0.0556971877813339",
+    "worst_case": "0.0413782633841038"
+   }
+  ],
+  "experimental_points": 25,
+  "asymptotic_simulated": "0.0678699351434212",
+  "worst_case_with_the_earlier_proofs_intervals": {
+   "symbols": "1000000000",
+   "value": "0.000603689288254827"
+  }
+ },
+ "hajomer2025": {
+  "title": "Data summary for \"Chip-based 16 GBaud Continuous-Variable Quantum Key Distribution\"",
+  "creators": [
+   "Ivan Derkach",
+   "Adnan Hajomer"
+  ],
+  "publisher": "Zenodo",
+  "year": 2026,
+  "doi": "10.5281/zenodo.19698433",
+  "url": "https://doi.org/10.5281/zenodo.19698433",
+  "licence": "CC BY 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+  "article": {
+   "authors": "A. A. E. Hajomer, A. Bomhals, C. Bruynsteen, A. Sidhique, I. Derkach, U. L. Andersen, X. Yin and T. Gehring",
+   "title": "Chip-Based 16 GBaud Continuous-Variable Quantum Key Distribution",
+   "reference": "arXiv:2504.09308 (2025)",
+   "arxiv": "2504.09308"
+  },
+  "files_sha256": {
+   "data-summary.csv": "66048d3327119e421edf83c6965a1466c47791244219411a7fd7fc34d4af5fbe"
+  },
+  "changes": "Seven of the 13 columns of every row, the numbers as the file prints them (the fibre's length without its unit, the number of symbols without its decimals). Left out: the modulation variance, the detector's efficiency and electronic noise, the column headed \"Channel loss\" and the excess noise, whose header gives a unit its values do not have.",
+  "rows": [
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.065997",
+    "finite_bits_per_use": "0.054084",
+    "finite_gbit_per_s": "0.432675"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.066886",
+    "finite_bits_per_use": "0.054742",
+    "finite_gbit_per_s": "0.437940"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.035926",
+    "finite_bits_per_use": "0.027600",
+    "finite_gbit_per_s": "0.220796"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.034830",
+    "finite_bits_per_use": "0.026550",
+    "finite_gbit_per_s": "0.212402"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.051552",
+    "finite_bits_per_use": "0.041392",
+    "finite_gbit_per_s": "0.331134"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.019592",
+    "finite_bits_per_use": "0.012258",
+    "finite_gbit_per_s": "0.098064"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.053231",
+    "finite_bits_per_use": "0.043246",
+    "finite_gbit_per_s": "0.345968"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.036582",
+    "finite_bits_per_use": "0.029057",
+    "finite_gbit_per_s": "0.232458"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.029935",
+    "finite_bits_per_use": "0.022879",
+    "finite_gbit_per_s": "0.183029"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.029948",
+    "finite_bits_per_use": "0.022879",
+    "finite_gbit_per_s": "0.183030"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.042401",
+    "finite_bits_per_use": "0.034515",
+    "finite_gbit_per_s": "0.276122"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "8.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.039270",
+    "finite_bits_per_use": "0.031559",
+    "finite_gbit_per_s": "0.252468"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.019034",
+    "finite_bits_per_use": "0.011964",
+    "finite_gbit_per_s": "0.119637"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.022956",
+    "finite_bits_per_use": "0.015627",
+    "finite_gbit_per_s": "0.156272"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.029290",
+    "finite_bits_per_use": "0.021437",
+    "finite_gbit_per_s": "0.214370"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.053887",
+    "finite_bits_per_use": "0.043846",
+    "finite_gbit_per_s": "0.438456"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.037412",
+    "finite_bits_per_use": "0.030041",
+    "finite_gbit_per_s": "0.300411"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.028905",
+    "finite_bits_per_use": "0.021873",
+    "finite_gbit_per_s": "0.218730"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.043909",
+    "finite_bits_per_use": "0.035789",
+    "finite_gbit_per_s": "0.357890"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.013494",
+    "finite_bits_per_use": "0.007279",
+    "finite_gbit_per_s": "0.072789"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.033191",
+    "finite_bits_per_use": "0.025893",
+    "finite_gbit_per_s": "0.258928"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.048598",
+    "finite_bits_per_use": "0.040023",
+    "finite_gbit_per_s": "0.400230"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.033670",
+    "finite_bits_per_use": "0.026247",
+    "finite_gbit_per_s": "0.262472"
+   },
+   {
+    "states": "64",
+    "symbol_rate_gbaud": "10.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.044512",
+    "finite_bits_per_use": "0.036338",
+    "finite_gbit_per_s": "0.363383"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.031314",
+    "finite_bits_per_use": "0.023352",
+    "finite_gbit_per_s": "0.373632"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.012792",
+    "finite_bits_per_use": "0.006162",
+    "finite_gbit_per_s": "0.098595"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.033344",
+    "finite_bits_per_use": "0.025053",
+    "finite_gbit_per_s": "0.400854"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.031689",
+    "finite_bits_per_use": "0.023399",
+    "finite_gbit_per_s": "0.374391"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.036351",
+    "finite_bits_per_use": "0.027915",
+    "finite_gbit_per_s": "0.446635"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "2000000",
+    "asymptotic_bits_per_use": "0.042487",
+    "finite_bits_per_use": "0.033387",
+    "finite_gbit_per_s": "0.534184"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.015475",
+    "finite_bits_per_use": "0.013142",
+    "finite_gbit_per_s": "0.210274"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.020991",
+    "finite_bits_per_use": "0.018462",
+    "finite_gbit_per_s": "0.295392"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.015919",
+    "finite_bits_per_use": "0.013567",
+    "finite_gbit_per_s": "0.217068"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.016576",
+    "finite_bits_per_use": "0.014088",
+    "finite_gbit_per_s": "0.225401"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.014338",
+    "finite_bits_per_use": "0.011954",
+    "finite_gbit_per_s": "0.191270"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "10.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.028170",
+    "finite_bits_per_use": "0.025012",
+    "finite_gbit_per_s": "0.400195"
+   },
+   {
+    "states": "16",
+    "symbol_rate_gbaud": "16.000000",
+    "fibre_km": "20.000000",
+    "symbols": "20000000",
+    "asymptotic_bits_per_use": "0.018075",
+    "finite_bits_per_use": "0.015378",
+    "finite_gbit_per_s": "0.246052"
+   }
+  ]
+ }
+}

@@ -2,6 +2,7 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
+import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS } from "../components/CvQkdRunPanel";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import E2eStepLink from "../components/E2eStepLink";
@@ -542,6 +543,7 @@ export default function CvQkdLab() {
           key lengths differ, and none of these is computed by this page except where the table above says so. Check the
           source before repeating a number.
         </div>
+        <CvQkdReportedData narrow={narrow} />
       </Panel>
     </div>
   );

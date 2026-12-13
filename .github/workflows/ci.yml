@@ -3906,6 +3906,179 @@ jobs:
       - name: NetBird's strict peers share an ML-KEM pre-shared key, rotate it after a rekey, and refuse a peer without it
         run: sh tools/netbird-mlkem/ci.sh "$RUNNER_TEMP/netbird-mlkem" --github
 
+  # /cv-qkd's formulas, estimators and moments against three outside packages (VERIFICATION_CHECKLIST rows 4.4l.13 to
+  # 4.4l.15), CI only. qosst-skr 0.10.0 and qosst-sim 0.10.0 are QOSST's key-rate and simulation modules
+  # (github.com/qosst, GPL-3.0-or-later): they run in this job's own virtual environment and nowhere else, and nothing
+  # of them is copied into this repository, an image or the page. Piquasso 8.1.0 (Apache-2.0) is a Gaussian-state
+  # simulator; it runs in a second environment, since it wants another NumPy than qosst-core takes. Every package is
+  # pinned with its hash (tools/cvqkd-oss/*-requirements.txt). The thresholds were written down before the first
+  # comparison (2026-12-13), and each checker's docstring says what was found and is pinned: qosst-skr's untrusted
+  # homodyne bound without its square roots, the electronic noise qosst-sim's bound leaves out, and Piquasso 8.1.0's
+  # heterodyne samples with twice their covariance. The KME's cvqkd backend and its image are not touched: it still
+  # runs Strawberry Fields.
+  cvqkd-oss:
+    name: CV-QKD — qosst-skr 0.10.0, qosst-sim 0.10.0 and Piquasso 8.1.0 check /cv-qkd's formulas, estimators and moments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # QOSST asks for a Python below 3.13, and the pinned wheels are CPython 3.12's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The page's own TypeScript at every point of tools/cvqkd-oss/grid.json: gg02Terms' three numbers for both
+      # detections (90,720 points), linearModel's slope and noise variance for the grid's links and states, and
+      # wignerSurface's two Gaussians for each state. The checkers below hold the packages to this file and to the
+      # Python reference alike, and refuse a file written from another grid.
+      - name: What /cv-qkd's code computes on the grid, written out
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 CVQKD_OSS_EXPORT="$RUNNER_TEMP/cvqkd-oss/page.json" npx vitest run src/lib/sim/cvqkdOssExport.test.ts > "$RUNNER_TEMP/cvqkd-oss-export.txt" 2>&1 || { cat "$RUNNER_TEMP/cvqkd-oss-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cvqkd-oss-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cvqkd-oss-export.txt" | grep -qE "Tests +1 passed"
+          test -s "$RUNNER_TEMP/cvqkd-oss/page.json"
+
+      # --no-deps: qosst-core also names qosst-hal, falcon-digital-signature, toml and requests, which nothing the
+      # two checkers import needs, so no network library is installed. The environment must hold these five and
+      # nothing else.
+      - name: Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qosst-venv"
+          "$RUNNER_TEMP/qosst-venv/bin/pip" install -q --require-hashes --only-binary=:all: --no-deps -r tools/cvqkd-oss/qosst-requirements.txt
+          "$RUNNER_TEMP/qosst-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/qosst-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/qosst-freeze.txt")" = "numpy==1.26.4 qosst-core==0.10.1 qosst-sim==0.10.0 qosst-skr==0.10.0 scipy==1.17.1 "
+
+      # Its two trusted calculators are Fossier et al.'s closed forms, as gg02Terms is: beta I(A:B), the Holevo bound
+      # and the rate must be the lab's to 1e-9 bit at 45,360 points a detection, the reference's and the port's, and
+      # a point over that is judged by 50-digit arithmetic (tools/cvqkd-oss/lab.py). Pinned: it raises only where a
+      # symplectic eigenvalue is exactly 1, and its untrusted homodyne bound is the covariance matrix's without the
+      # square roots, which NumPy's eigenvalues settle.
+      - name: qosst-skr gives /cv-qkd's rate at every point of the grid, or differs as pinned
+        run: |
+          "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/qosst-skr.txt" || { cat "$RUNNER_TEMP/qosst-skr.txt"; exit 1; }
+          cat "$RUNNER_TEMP/qosst-skr.txt"
+          grep -qx "qosst-skr 0.10.0 and /cv-qkd's rate at 45360 points for homodyne and for heterodyne detection, receiver trusted: beta I(A:B), the Holevo bound and the rate within 1e-09 bit or as 50-digit arithmetic settles, wherever qosst-skr returns a number, the reference and the page's port; untrusted homodyne at 1512 points: I(A:B) within 1e-09 bit, the Holevo bound as pinned; 12 golden rate cases within 1e-09 bit" "$RUNNER_TEMP/qosst-skr.txt"
+
+      # The comparison is worth its green only if it can go red: with the excess noise taken at the channel's output,
+      # as some tables give it, and with beta left out of I(A:B), it must fail; and with one value of the page's
+      # changed by a part in a million it must fail on that value, in the port's two comparisons and no other.
+      - name: The qosst-skr comparison fails on a misread convention and on one changed value
+        run: |
+          for misreading in xi-at-output beta-left-out; do
+            if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --misread "$misreading" > "$RUNNER_TEMP/qosst-skr-$misreading.txt"; then
+              echo "the comparison passed with $misreading"; exit 1
+            fi
+            grep -q "disagreements with qosst-skr that are not pinned" "$RUNNER_TEMP/qosst-skr-$misreading.txt"
+            echo "$misreading: $(grep -c '^FAIL ' "$RUNNER_TEMP/qosst-skr-$misreading.txt") lines fail"
+          done
+          python3 -I tools/cvqkd-oss/change_one_value.py "$RUNNER_TEMP/cvqkd-oss/page.json" "$RUNNER_TEMP/cvqkd-oss/page-rate.json" rate
+          if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page-rate.json" > "$RUNNER_TEMP/qosst-skr-changed.txt"; then
+            echo "the comparison passed with one value of the page's changed"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/qosst-skr-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/qosst-skr-changed.txt")" = 3
+          test "$(grep -cE "^FAIL heterodyne, receiver trusted, the page's port against qosst-skr: 1 of [0-9]+ points disagree$" "$RUNNER_TEMP/qosst-skr-changed.txt")" = 1
+          test "$(grep -c "^FAIL heterodyne, the page's port against the reference: " "$RUNNER_TEMP/qosst-skr-changed.txt")" = 1
+          echo "the changed value is found by the port's two comparisons, and nothing else fails"
+
+      # Heterodyne detection, the only one it has. (a) Its GaussianChannel and NoisyHeterodyneDetector draw 400
+      # blocks of 50,000 symbols for each of four links, and tools/cvqkd_run.py's estimate must give the slope,
+      # the noise variance, the transmittance and the excess noise within 4 standard errors, spread as their closed
+      # forms say. (b) Its snr() on symbols of the lab's linear model is the lab's own estimate to 1e-9. (c) Its
+      # asymptotic calculator's I(A:B) and Holevo bound, an algebraic form that is not Fossier et al.'s, at 11,340
+      # points; pinned: it sets the receiver's EPR variance to 1, so its bound has no electronic noise in it.
+      - name: qosst-sim's draws through the lab's estimators, the lab's symbols through its snr(), and its asymptotic rate
+        run: |
+          "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_sim_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/qosst-sim.txt" || { cat "$RUNNER_TEMP/qosst-sim.txt"; exit 1; }
+          cat "$RUNNER_TEMP/qosst-sim.txt"
+          grep -qx "qosst-sim 0.10.0 and /cv-qkd's run, heterodyne detection: 4 links, 400 blocks of 50000 symbols each drawn by its channel and detector, the lab's four estimators within 4 standard errors and spread as their closed forms; its snr() the lab's on the same symbols to 1e-09; its asymptotic rate's two terms at 11340 points within 1e-09 bit or as 50-digit arithmetic settles, the reference and the page's port, the electronic noise in its Holevo bound as pinned" "$RUNNER_TEMP/qosst-sim.txt"
+
+      # And it can go red: read with the homodyne slope sqrt(eta T), where a heterodyne arm has sqrt(eta T / 2), the
+      # same draws must put the slope and the transmittance of every link outside the threshold.
+      - name: The qosst-sim comparison fails when its heterodyne draws are read with the homodyne slope
+        run: |
+          if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_sim_agrees.py --parts draws --misread homodyne-slope > "$RUNNER_TEMP/qosst-sim-misread.txt"; then
+            echo "the comparison passed with the homodyne slope"; exit 1
+          fi
+          for link in A B C D; do
+            grep -q "^FAIL link $link, the slope t: " "$RUNNER_TEMP/qosst-sim-misread.txt"
+            grep -q "^FAIL link $link, the transmittance T: " "$RUNNER_TEMP/qosst-sim-misread.txt"
+          done
+          echo "the four links' slope and transmittance are refused"
+
+      # antlr4-python3-runtime 4.9.2, which Piquasso's quantum-blackbird pins, is published as a source distribution
+      # only (the bb84-kme image builds the same one for Strawberry Fields). setuptools is installed first, pinned,
+      # and the build runs without isolation, so nothing is fetched unpinned to build it.
+      - name: Install Piquasso 8.1.0, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/piquasso-venv"
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-oss/piquasso-build-requirements.txt
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" install -q --require-hashes --no-build-isolation -r tools/cvqkd-oss/piquasso-requirements.txt
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/piquasso-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/piquasso-freeze.txt")" = "antlr4-python3-runtime==4.9.2 llvmlite==0.50.0 mpmath==1.3.0 networkx==3.7 numba==0.68.1 numpy==2.5.5 piquasso==8.1.0 quantum-blackbird==0.5.0 scipy==1.18.1 setuptools==84.2.1 sympy==1.14.0 "
+
+      # Piquasso builds the state the page's model describes from its own instructions (a displaced vacuum through an
+      # attenuator with a thermal environment for the channel and another for the receiver), and at six states and
+      # both detections: its mean, covariance and Wigner function are the model's to 1e-12, with hbar = 2 and its
+      # covariance matrix twice the shot-noise one; I(A:B) and the Holevo bound from the entanglement-based state it
+      # builds and conditions are the closed forms' to 1e-8 bit; 20,000 shots a state and 40 blocks of 2,000 homodyne
+      # symbols through the lab's estimators are within 4 standard errors. Pinned: 8.1.0 draws heterodyne outcomes
+      # with twice their covariance (fixed on its main branch after 8.1.0, Budapest-Quantum-Computing-Group/piquasso#663),
+      # and its DeterministicGaussianChannel refuses the loss given as matrices.
+      - name: Piquasso's state has the moments, the Wigner function and the rate of /cv-qkd's model, and its samples the lab's statistics
+        run: |
+          "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/piquasso.txt" || { cat "$RUNNER_TEMP/piquasso.txt"; exit 1; }
+          cat "$RUNNER_TEMP/piquasso.txt"
+          grep -qx "Piquasso 8.1.0 and /cv-qkd's model at 6 states, homodyne and heterodyne: the moments at the fibre's output and after the receiver, the Wigner function and the linear model within 1e-12, the reference and the page's port; I(A:B) and the Holevo bound from its covariance matrices within 1e-08 bit; 20000 shots a state within 4 standard errors, the heterodyne variance twice the lab's as pinned; 40 blocks of 2000 homodyne symbols through the lab's estimators within 4 standard errors" "$RUNNER_TEMP/piquasso.txt"
+
+      # And it can go red: read as if hbar were 1 while it runs with 2, every variance is double and every mean
+      # sqrt 2 too large; and one value of the page's Wigner function changed by a part in a million is found.
+      - name: The Piquasso comparison fails when its numbers are read with another hbar, and on one changed value
+        run: |
+          if "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --parts moments,rate --misread hbar-1 > "$RUNNER_TEMP/piquasso-misread.txt"; then
+            echo "the comparison passed with hbar read as 1"; exit 1
+          fi
+          grep -q "disagreements with Piquasso that are not pinned" "$RUNNER_TEMP/piquasso-misread.txt"
+          grep -q "^FAIL state 0, homodyne, fibre output by the Attenuator, variance x: " "$RUNNER_TEMP/piquasso-misread.txt"
+          python3 -I tools/cvqkd-oss/change_one_value.py "$RUNNER_TEMP/cvqkd-oss/page.json" "$RUNNER_TEMP/cvqkd-oss/page-wigner.json" wigner
+          if "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --parts moments --page-export "$RUNNER_TEMP/cvqkd-oss/page-wigner.json" > "$RUNNER_TEMP/piquasso-changed.txt"; then
+            echo "the comparison passed with one value of the page's Wigner function changed"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/piquasso-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/piquasso-changed.txt")" = "$(grep -c "^FAIL state 0, .*, the page's W of the symbol at (0, 0)$" "$RUNNER_TEMP/piquasso-changed.txt")"
+          echo "the changed value is found, and nothing else fails"
+
+      # The same comparisons as tests (tests/test_cvqkd_oss_packages.py), which skip where the packages are not and
+      # must not skip here. The long statistical parts ran once, above; these run each checker's closed-form parts
+      # and each control. What they rest on needs no package (tests/test_cvqkd_oss_checks.py) and runs in the
+      # `python` job with the rest of tests/.
+      - name: The package tests run here, where a skip fails
+        env:
+          CVQKD_OSS_REQUIRED: "1"
+        run: |
+          python3 -m pip install -q pytest numpy pyyaml
+          rc=0
+          CVQKD_OSS_QOSST_PYTHON="$RUNNER_TEMP/qosst-venv/bin/python" CVQKD_OSS_PIQUASSO_PYTHON="$RUNNER_TEMP/piquasso-venv/bin/python" \
+            CVQKD_OSS_EXPORT="$RUNNER_TEMP/cvqkd-oss/page.json" \
+            python3 -m pytest tests/test_cvqkd_oss_packages.py -v -p no:cacheprovider > "$RUNNER_TEMP/cvqkd-oss-tests.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/cvqkd-oss-tests.txt"
+          if grep -qE "^SKIPPED|[0-9]+ skipped" "$RUNNER_TEMP/cvqkd-oss-tests.txt"; then
+            echo "::error::a package test skipped in the job that installs the packages"
+            exit 1
+          fi
+          grep -qE "^=+ 11 passed" "$RUNNER_TEMP/cvqkd-oss-tests.txt"
+          exit "$rc"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04
