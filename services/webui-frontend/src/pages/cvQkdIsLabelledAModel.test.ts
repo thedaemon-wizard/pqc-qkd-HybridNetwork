@@ -3,9 +3,12 @@
  * the sources' numbers apart from its own, and keeps to what its sources allow it to say.
  *
  * The wording rules come from reading the sources in full (docs/keyrate.md section 10 and
- * the decision record in docs/roadmap.md): the rate is asymptotic, the receiver's noise is
- * trusted and the Raman noise is not, no standard sets a launch power or a Raman budget,
- * and the reported results come from different protocols, receivers and fibres.
+ * the decision records in docs/roadmap.md): the curves' rate is asymptotic, the receiver's
+ * noise is trusted and the Raman noise is not, no standard sets a launch power or a Raman
+ * budget, and the reported results come from different protocols, receivers and fibres.
+ * The run above the curves (2026-12-13) draws its symbols and runs neither reconciliation
+ * nor privacy amplification: it is a simulation, its rate holds under collective attacks
+ * alone, and its key store is a count.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -20,6 +23,7 @@ import { MemoryRouter } from "react-router-dom";
 vi.mock("react-plotly.js", () => ({ default: () => null }));
 
 import CvQkdLab from "./CvQkdLab";
+import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
 import { ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
 import { PAGE_DEFAULTS } from "../lib/sim/cvqkdWdm";
@@ -30,6 +34,13 @@ const PAGE = read("CvQkdLab.tsx");
 const SVG = read("../components/RamanFibreSvg.tsx");
 const STEPS = read("../lib/replay/ramanSteps.ts");
 const MODEL = read("../lib/sim/cvqkdWdm.ts");
+/** The run's files: its panel, figure and hook, and its engine, worker, runner, text and plots. */
+const RUN = {
+  panel: read("../components/CvQkdRunPanel.tsx"), svg: read("../components/CvQkdRunSvg.tsx"),
+  hook: read("../components/useCvRun.ts"), engine: read("../lib/sim/cvqkdRun.ts"),
+  worker: read("../lib/sim/cvqkdRun.worker.ts"), runner: read("../lib/sim/cvqkdRunner.ts"),
+  view: read("../lib/sim/cvqkdRunView.ts"), figures: read("../lib/sim/cvqkdRunFigures.ts"),
+};
 const APP = read("../App.tsx");
 
 const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CvQkdLab)));
@@ -41,18 +52,25 @@ describe("the banner", () => {
   const start = PAGE.indexOf('<div role="note"');
   const banner = PAGE.slice(start, PAGE.indexOf("</div>", start)).replace(/\s+/g, " ");
 
-  it("is rendered unconditionally, above the parameters", () => {
+  it("is rendered unconditionally, above the run and the parameters", () => {
     expect(banner).toMatch(/<b>Model, not measurement\.<\/b>/);
     const before = PAGE.slice(PAGE.lastIndexOf("  return ("), start);
     expect(before).not.toMatch(/&&|\?/);
-    expect(start).toBeLessThan(PAGE.indexOf('title="Parameters"'));
+    expect(start).toBeLessThan(PAGE.indexOf("<CvQkdRunPanel"));
+    expect(PAGE.indexOf("<CvQkdRunPanel")).toBeLessThan(PAGE.indexOf('title="The fibre and its classical channels"'));
   });
 
   it("says it is a simulation in the reader's browser, and what the model assumes and is not", () => {
     expect(banner).toMatch(/Everything here is a simulation in your browser of the formulas cited below\./);
     expect(banner).toMatch(/the receiver's efficiency and electronic noise trusted, and the Raman noise of the classical channels counted as the eavesdropper's/);
-    expect(banner).toMatch(/not measured, not a finite-key bound, not a prediction for any product or network, and not a statement of conformance to any standard/);
+    expect(banner).toMatch(/None of it is measured, a composable security proof, a prediction for any product or network, or a statement of conformance to any standard\./);
     expect(banner).toMatch(/The running stack's cvqkd backend uses a simpler form of the same rate, with neither the receiver's noise nor Raman noise, and no key from this page reaches it\./);
+  });
+
+  it("says what the run draws and what it does not run, and that its key store is a count", () => {
+    expect(banner).toMatch(/The run draws each block's symbols from a seeded random number generator, estimates the channel from them and computes a finite-size key rate under collective attacks/);
+    expect(banner).toMatch(/no light is sent, neither reconciliation nor privacy amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits/);
+    expect(banner).toMatch(/The curves under it are the asymptotic GG02 key rate/);
   });
 });
 
@@ -98,10 +116,21 @@ describe("what an export carries", () => {
     }
   });
 
-  it("exports the SVG it draws, and that id is unique", () => {
-    expect(PAGE).toMatch(/pngTargetSelector=\{`#\$\{RAMAN_SVG_ID\}`\}/);
+  it("exports one of the two SVGs it draws, the run's unless the reader picks the replay's, and each id is unique", () => {
+    expect(PAGE).toMatch(/pngTargetSelector=\{saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\}/);
+    expect(PAGE).toMatch(/csvProvider=\{saved === "run" \? runRows : csvRows\}/);
+    expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
     expect(RAMAN_SVG_ID).toBe("cvqkd-raman-svg");
+    expect(CVQKD_RUN_SVG_ID).toBe("cvqkd-run-svg");
     expect(html.match(/id="cvqkd-raman-svg"/g)).toHaveLength(1);
+    expect(html.match(/id="cvqkd-run-svg"/g)).toHaveLength(1);
+    expect(shown).toContain("What PNG, the recordings and CSV save");
+  });
+
+  it("tells the toolbar it has a Run button, so the recordings' hint is the one that applies", () => {
+    expect(PAGE).toMatch(/<ExportToolbar\s+name="cv-qkd"\s+hasRunControl/);
+    expect(PAGE.match(/<ExportToolbar/g)).toHaveLength(1);
+    expect(PAGE).toMatch(/>▶ Run<\/Button>/);
   });
 });
 
@@ -138,17 +167,88 @@ describe("the replay", () => {
   });
 });
 
+describe("the run", () => {
+  it("is drawn before any block as waiting, with nothing lit and no number invented", () => {
+    expect(shown).toContain("The run: symbols to key, block by block (simulated)");
+    expect(shown).toContain("No block yet: press Run or Step.");
+    expect(html).toMatch(/id="cvqkd-run-svg"[^>]*data-block="0" data-reached="0"/);
+    expect(html.match(/data-stage="[a-z]+" data-lit="false"/g)).toHaveLength(7);
+    expect(html).not.toMatch(/data-stage="[a-z]+" data-lit="true"/);
+    expect(shown).toMatch(/Blocks run, 0 of them with key 0/);
+    expect(shown).toMatch(/Key rate of the latest block, simulated \(bits per symbol\) no block yet/);
+  });
+
+  it("has Run, Pause, Step and Reset, a speed, and every input the task names, each with a name", () => {
+    for (const label of ["▶ Run", "⏸ Pause", "⏭ Step", "⏹ Reset"]) expect(PAGE).toContain(`${label}</Button>`);
+    for (const name of [
+      "Run speed", "Detection", "Modulation variance V_A (SNU)", "Receiver efficiency, trusted", "Electronic noise, trusted (SNU)",
+      "The system's own excess noise, at the input (SNU)", "Reconciliation efficiency",
+      "Fibre length for the run, the power curve and the replay (km)", "Symbols in a block (N)",
+      "Share of a block disclosed for parameter estimation", "Failure probability of parameter estimation (ε_PE)",
+      "Smoothing parameter of the correction (ε̄)", "Failure probability of privacy amplification (ε_PA)",
+      "Count the Raman noise of the classical channels set below",
+    ]) {
+      expect(html, name).toContain(`aria-label="${name.replace(/'/g, "&#x27;")}"`);
+    }
+    // Each input is on the page once: the run's panel has the receiver's, the panel under it the fibre's.
+    expect(html.match(/aria-label="Detection"/g)).toHaveLength(1);
+    expect(html.match(/aria-label="Fibre loss \(dB\/km\)"/g)).toHaveLength(1);
+  });
+
+  it("starts at Leverrier et al.'s block, and says how its symbols are drawn and from which seed", () => {
+    expect(html).toMatch(/aria-label="Symbols in a block \(N\)"[^>]*value="100000000"/);
+    expect(html).toMatch(/aria-label="Share of a block disclosed for parameter estimation"[^>]*value="0\.5"/);
+    expect(shown).toMatch(/A block of 100,000,000 symbols discloses 50,000,000 and keeps 50,000,000/);
+    expect(shown).toMatch(/The leading 400 disclosed symbols of a block are drawn one by one, for the phase-space figure, and the sums of the other 49,999,600 are drawn at once from their exact distributions/);
+    expect(shown).toMatch(/Seed \d+, drawn for this visit: add \?seed=\d+ to the address to run the same blocks again\./);
+  });
+
+  it("labels each of its four plots simulated or the model's, and the Wigner function as no measurement", () => {
+    for (const title of [
+      "Phase space: sent and measured, the latest block (simulated)", "The estimates, block by block (simulated)",
+      "The state that reaches Bob: its Wigner function (the model's, not a measurement)",
+      "Key rate against fibre length: finite size and asymptotic (model)",
+    ]) expect(shown).toContain(title);
+    expect(shown).toMatch(/An illustration computed from the model's Gaussian parameters, not a measurement and not a reconstruction from the symbols/);
+  });
+
+  it("says what it leaves out, where it departs from its source, and sends the reader to /e2e for what a key is used for", () => {
+    expect(shown).toMatch(/no pilot, no phase recovery, no digitiser/);
+    expect(shown).toMatch(/Under collective attacks and a Gaussian channel, as the sources assume; not a composable proof, and not one against general attacks\./);
+    expect(shown).toMatch(/Where the page departs from its source\. Leverrier et al\. evaluate the Holevo bound at the lowest t of the confidence region/);
+    expect(shown).toMatch(/three bounds, which hold together except with probability 3·ε_PE\/2 at most/);
+    expect(shown).toMatch(/no key is made, held or delivered\. What a key manager and a tunnel do with keys is simulated on \/e2e/);
+    expect(RUN.panel).toMatch(/<Link to="\/e2e">\/e2e<\/Link>/);
+  });
+
+  it("delivers no key: no key identifier, no SAE, no key-delivery interface, in the run's files or on the page", () => {
+    for (const [name, src] of Object.entries(RUN)) {
+      expect(src, name).not.toMatch(/key_?ID|keyId|\bSAE\b|ETSI|enc_keys|dec_keys|\/api\/v1\/keys/i);
+    }
+    expect(shown).not.toMatch(/key ID|\bSAE\b/);
+  });
+});
+
 describe("what it does not do", () => {
   it("makes no request", () => {
-    for (const src of [PAGE, SVG, STEPS, MODEL]) {
+    for (const src of [PAGE, SVG, STEPS, MODEL, ...Object.values(RUN)]) {
       expect(src).not.toMatch(/\bfetch\(|WebSocket|XMLHttpRequest|navigator\.sendBeacon|["'`]\/api\//);
     }
   });
 
-  it("starts no timer or frame of its own: the replay's one timer is useReplay's", () => {
-    for (const src of [PAGE, SVG, STEPS]) {
+  it("starts no timer or frame of its own: the replay's one timer is useReplay's, and the run's one interval its runner's", () => {
+    for (const src of [PAGE, SVG, STEPS, RUN.panel, RUN.svg, RUN.hook, RUN.engine, RUN.worker, RUN.view, RUN.figures]) {
       expect(src).not.toMatch(/requestAnimationFrame|setInterval|setTimeout/);
     }
+    // The runner sets its interval through the timers it is given, in two places, and clears it in one.
+    expect(RUN.runner.match(/this\.timers\.setInterval\(/g)).toHaveLength(2);
+    expect(RUN.runner.match(/this\.timers\.clearInterval\(/g)).toHaveLength(1);
+    expect(RUN.runner).not.toMatch(/requestAnimationFrame|setTimeout/);
+  });
+
+  it("ends the run with the page: the hook disposes of its runner and ends its Worker when the page is left", () => {
+    expect(RUN.hook).toMatch(/return \(\) => \{\s+r\.dispose\(\);\s+runner\.current = null;\s+worker\?\.terminate\(\);/);
+    expect(RUN.hook).toMatch(/new Worker\(new URL\("\.\.\/lib\/sim\/cvqkdRun\.worker\.ts", import\.meta\.url\), \{ type: "module" \}\)/);
   });
 });
 
@@ -178,7 +278,27 @@ describe("registration", () => {
 
 describe("on a phone", () => {
   it("lets every table scroll in its own named box", () => {
-    const boxes = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
-    expect(boxes).toBe(PAGE.match(/<table/g)!.length);
+    const boxes = (src: string) => src.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
+    expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length);
+    // The run's panel has one more: its figure's, for a tablet.
+    expect(boxes(RUN.panel)).toBe(RUN.panel.match(/<table/g)!.length + 1);
+  });
+
+  it("draws the wide figure no narrower than its text can be read at, in a box of its own that scrolls, and the narrow one as it fits", () => {
+    expect(RUN.panel).toMatch(/<ScrollRegion aria-label="The run's figure">\s+<div style=\{\{ minWidth: narrow \? undefined : FIGURE_MIN_PX \}\}>\s+<CvQkdRunSvg/);
+    // 11 of the wide figure's 880 units is its smallest text: 8.8 px at 704 px.
+    expect(RUN.panel).toMatch(/const FIGURE_MIN_PX = 704;/);
+    expect(RUN.svg).toMatch(/const W = 880;/);
+    expect(RUN.svg).toMatch(/W, H: 332, font: 12,/);
+    expect(RUN.svg).toMatch(/fontSize=\{v\.font - 1\}/);
+  });
+
+  it("stacks the run's cards and plots in one column, and lets no select be wider than its column", () => {
+    expect(RUN.panel.match(/gridTemplateColumns: narrowColumns\(narrow, /g)).toHaveLength(2);
+    for (const src of [RUN.panel, PAGE]) {
+      const selects = src.split("<select").slice(1).map((rest) => rest.slice(0, rest.indexOf("</select>")));
+      expect(selects.length).toBeGreaterThanOrEqual(2);
+      for (const select of selects) expect(select).toMatch(/maxWidth: "100%", minWidth: 0/);
+    }
   });
 });
