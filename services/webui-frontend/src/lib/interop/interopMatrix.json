@@ -2861,14 +2861,14 @@
  {
   "id": "tls-rustls",
   "implementation": "rustls",
-  "version": "0.23.48 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
-  "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.48 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
+  "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.49 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "Apache-2.0 OR ISC OR MIT (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state; ring: Apache-2.0 AND ISC)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "lab": "/tls",
   "topic": "ClientHello supported_groups and key shares (the group-choice model of RFC 9846 and RFC 10024)",
   "direction": "both",
-  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its two rustls clients; swapping the providers' names makes both comparisons fail. As a server (tools/rustls-hello/src/bin/rustls-server.rs, the aws-lc-rs provider's default groups), rustls takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, its key log agreeing, and refuses one that offers x25519 twice (OfferedDuplicateKeyShares, illegal_parameter).",
+  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups and default key-share selector, and one with the aws-lc-rs provider's default groups and a selector for X25519MLKEM768 and X25519, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its three rustls clients; rotating the three names makes every comparison fail. As a server (tools/rustls-hello/src/bin/rustls-server.rs, the aws-lc-rs provider's default groups), rustls takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, its key log agreeing, and refuses one that offers x25519 twice (OfferedDuplicateKeyShares, illegal_parameter).",
   "checklist_rows": [
    "4.4g.20",
    "4.4g.22",
@@ -2878,19 +2878,22 @@
   "ci_steps": [
    {
     "job": "tls-demo",
-    "step": "rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients"
+    "step": "rustls 0.23.49's ClientHellos carry the groups and key shares /tls's group choice gives its three rustls clients"
    },
    {
     "job": "tls-demo",
-    "step": "rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice"
+    "step": "rustls 0.23.49's server takes a reused x25519 share and refuses x25519 offered twice"
    }
   ],
   "known_differences": [],
   "notes": [
-   "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.48.",
-   "rustls 0.23.48 marks its ring provider deprecated (\"no support for post-quantum algorithms\").",
-   "tools/rustls-hello (the ClientHello writer and the server) is this repository's own code; nothing of rustls is shipped.",
-   "The aws-lc-rs provider's x25519 share reuses its X25519MLKEM768 share's X25519 key, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not (row 4.4g.22)."
+   "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.49.",
+   "From 0.23.49 the default key-share selector (PostQuantumAndClassical) sends X25519MLKEM768 and P-384 with the aws-lc-rs provider's defaults, where 0.23.48 sent X25519MLKEM768 and its X25519 part (row 4.4g.20).",
+   "rustls marks its ring provider deprecated from 0.23.48 (\"no support for post-quantum algorithms\").",
+   "tools/rustls-hello (the ClientHello writer, its key-share selector and the server) is this repository's own code; nothing of rustls is shipped.",
+   "With a key-share selector for X25519MLKEM768 and X25519 the aws-lc-rs provider's x25519 share reuses its X25519MLKEM768 share's X25519 key, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; the default selector no longer gives such a ClientHello (row 4.4g.22).",
+   "From 0.23.49 the server takes, of the client's groups it has, the one it ranks most secure, where 0.23.48 took the client's first; the ClientHellos of row 4.4g.24 list X25519MLKEM768 first, which both rules take.",
+   "Not modelled: with the aws-lc-rs provider's ALL_KX_GROUPS the default selector sends X25519MLKEM768 and SecP384r1MLKEM1024 shares and no classical one, as 0.23.49 does not count SecP384r1MLKEM1024 as post-quantum (rustls/rustls#3525, open on 2026-12-13; row 4.4g.20)."
   ]
  },
  {

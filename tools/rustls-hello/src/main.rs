@@ -1,18 +1,47 @@
-//! Writes the ClientHello rustls makes with each provider's default groups, as JSON on stdout:
+//! Writes the ClientHello rustls makes with each provider's default groups, and one with the aws-lc-rs provider's
+//! default groups and a key-share selector of this tool's, as JSON on stdout:
 //! `[{"provider": "...", "client_hello": "<hex of the handshake message>"}, ...]`.
 //! The connection is never opened: rustls writes its first flight into a buffer, which is all the check needs.
 use std::sync::Arc;
 
-use rustls::crypto::CryptoProvider;
+use rustls::client::{KeyShareSelection, KeyShareSelector};
+use rustls::crypto::{CryptoProvider, SupportedKxGroup};
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, RootCertStore};
+use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore};
 
-fn client_hello(provider: CryptoProvider) -> Vec<u8> {
-    let config = ClientConfig::builder_with_provider(Arc::new(provider))
+/// Selects X25519MLKEM768 and X25519, the two key shares rustls 0.23.48's client sent by default: from 0.23.49 the
+/// default selector, `PostQuantumAndClassical`, takes the most preferred post-quantum group and the most preferred
+/// classical one, which with the aws-lc-rs provider's defaults is P-384. rustls takes the X25519 share from the
+/// hybrid's when both are selected and the hybrid comes first (`KeyShareSelector`, `rustls/src/client/client_conn.rs`;
+/// `KeyShares::initial`, `rustls/src/client/tls13.rs`).
+#[derive(Debug)]
+struct HybridAndX25519;
+
+impl KeyShareSelector for HybridAndX25519 {
+    fn select_key_shares(
+        &self,
+        _hint: Option<usize>,
+        supported: &[&'static dyn SupportedKxGroup],
+    ) -> KeyShareSelection {
+        let mut selection = KeyShareSelection::new();
+        for name in [NamedGroup::X25519MLKEM768, NamedGroup::X25519] {
+            if let Some(index) = supported.iter().position(|group| group.name() == name) {
+                selection.insert(index);
+            }
+        }
+        selection
+    }
+}
+
+fn client_hello(provider: CryptoProvider, selector: Option<&'static dyn KeyShareSelector>) -> Vec<u8> {
+    let mut config = ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .expect("the provider supports the default protocol versions")
         .with_root_certificates(RootCertStore::empty())
         .with_no_client_auth();
+    if let Some(selector) = selector {
+        config.kx_selector = selector;
+    }
     let name = ServerName::try_from("localhost").expect("a valid name");
     let mut conn = ClientConnection::new(Arc::new(config), name).expect("a client connection");
     let mut records = Vec::new();
@@ -41,11 +70,15 @@ fn hex(bytes: &[u8]) -> String {
 
 fn main() {
     let hellos = [
-        ("aws-lc-rs", client_hello(rustls::crypto::aws_lc_rs::default_provider())),
-        // rustls 0.23.48 deprecates the ring provider ("no support for post-quantum algorithms"); its defaults are
-        // still what groupChoice.ts models, so the check reads them.
+        ("aws-lc-rs", client_hello(rustls::crypto::aws_lc_rs::default_provider(), None)),
+        // rustls deprecates the ring provider from 0.23.48 ("no support for post-quantum algorithms"); its defaults
+        // are still what groupChoice.ts models, so the check reads them.
         #[allow(deprecated)]
-        ("ring", client_hello(rustls::crypto::ring::default_provider())),
+        ("ring", client_hello(rustls::crypto::ring::default_provider(), None)),
+        (
+            "aws-lc-rs-hybrid-and-x25519",
+            client_hello(rustls::crypto::aws_lc_rs::default_provider(), Some(&HybridAndX25519)),
+        ),
     ];
     let items: Vec<String> = hellos
         .iter()

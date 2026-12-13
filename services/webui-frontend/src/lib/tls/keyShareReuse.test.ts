@@ -1,8 +1,10 @@
 /**
  * What a TLS 1.3 server does with a ClientHello whose x25519 key share is the X25519 part of its X25519MLKEM768 key
  * share (checklist row 4.4g.24). RFC 9954 allows a client to reuse a component's share within one ClientHello, and
- * rustls's aws-lc-rs client does (row 4.4g.22); RFC 9846 section 4.3.8 says each key share MUST be generated
- * independently, and that a server MAY check for violations and abort the handshake with illegal_parameter.
+ * s2n-tls 1.7.15 does under some of its policies (row 4.4g.25), as rustls's aws-lc-rs client did by default before
+ * 0.23.49 and does with a key-share selector that picks both groups (row 4.4g.22); RFC 9846 section 4.3.8 says each
+ * key share MUST be generated independently, and that a server MAY check for violations and abort the handshake with
+ * illegal_parameter.
  *
  * The page's TLS code sends two ClientHellos to the server on 127.0.0.1:TLS_INTEROP_PORT, each offering X25519MLKEM768
  * then x25519, with a key share for each: one whose x25519 share is the hybrid's own X25519 part ("reused"), and one

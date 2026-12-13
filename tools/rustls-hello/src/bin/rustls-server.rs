@@ -1,14 +1,18 @@
-//! A TLS 1.3 server made with rustls 0.23.48 and its aws-lc-rs provider's default groups, for the page's TLS code to
+//! A TLS 1.3 server made with rustls 0.23.49 and its aws-lc-rs provider's default groups, for the page's TLS code to
 //! reach (checklist row 4.4g.24): src/lib/tls/keyShareReuse.test.ts sends it ClientHellos whose x25519 key share is,
 //! or is not, the X25519 part of the X25519MLKEM768 share, and one that offers x25519 twice, and records the answer.
 //!
 //!     rustls-server PORT CERTFILE KEYFILE
 //!
 //! It listens on 127.0.0.1:PORT, serves TLS 1.3 only, with the certificate chain and key it is given (a self-signed
-//! ECDSA P-256 test certificate the CI job makes with OpenSSL for the run: rustls 0.23.48 signs with no ML-DSA), and
+//! ECDSA P-256 test certificate the CI job makes with OpenSSL for the run: rustls 0.23.49 signs with no ML-DSA), and
 //! writes its key log where the SSLKEYLOGFILE variable points (rustls's KeyLogFile). It prints its groups and
 //! "listening" once it accepts connections, then serves one connection at a time, echoing a line it reads, until it is
-//! stopped. CI-only: nothing of it is shipped.
+//! stopped. From 0.23.49 the server takes, of the groups the client lists that it has, the one rustls ranks most secure
+//! (post-quantum groups, then P-384, P-521 and X448, then the rest; the client's order among equals), where 0.23.48
+//! took the first in the client's order (`NamedGroup::rank`, `rustls/src/msgs/enums.rs`; `choose_suite_and_kx_group`,
+//! `rustls/src/server/hs.rs`); the ClientHellos sent here list X25519MLKEM768 first, which both rules take.
+//! CI-only: nothing of it is shipped.
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use std::io::{Read, Write};
@@ -38,7 +42,7 @@ fn main() {
     let config = Arc::new(config);
     let port: u16 = args[1].parse().expect("the port");
     let listener = TcpListener::bind(("127.0.0.1", port)).expect("listen");
-    println!("rustls 0.23.48, aws-lc-rs provider, groups {}, listening", groups.join(" "));
+    println!("rustls 0.23.49, aws-lc-rs provider, groups {}, listening", groups.join(" "));
     for stream in listener.incoming() {
         let Ok(mut socket) = stream else { continue };
         let mut connection = rustls::ServerConnection::new(config.clone()).expect("a connection");
