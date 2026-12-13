@@ -333,10 +333,15 @@ jobs:
       # above did not: /qkd-protocols froze for good on a detector efficiency of
       # 0, and every PNG export had failed since the policy was enforced on
       # 2026-11-20 (connect-src refused the fetch of its own data: URL). About
-      # four minutes here. Since 2026-12-13 it also steps, resets, runs and
-      # pauses /cv-qkd's run, whose blocks a Web Worker computes (row 4.4l.11).
+      # four minutes here when it was written, and 629 s on main on 2026-12-13.
+      # Since that day it also walks /qkd-protocols view by view (row 4.4e.15),
+      # uses /tls's retried handshake and /ca's PBMAC1 exchange (rows 4.4g.37
+      # and 4.4h.101), and steps, resets, runs and pauses /cv-qkd's run, whose
+      # blocks a Web Worker computes (row 4.4l.11): 711, 717 and 734 s with all
+      # three, on a host where the views alone took it to 639 s and the run alone
+      # to 622 and 631 s. Hence 20 minutes, not 15.
       - name: Every tab survives its controls, stops what it started and exports
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox
 
       # ... and it can fail: under a policy without the inline-style hash the first
