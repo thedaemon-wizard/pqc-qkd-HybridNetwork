@@ -10,7 +10,7 @@ import {
   E2ESim, e2eCsvRows, PACKETS_PER_CYCLE_MAX, PACKETS_PER_CYCLE_MIN, type E2ELayer, type E2EState,
 } from "../lib/sim/e2eSim";
 import { formatRate } from "../lib/formatRate";
-import { E2E_GUIDE, KIND_MEANS, PAGES, type PageKind } from "../lib/labMap";
+import { E2E_GUIDE, KIND_COLOR, KIND_MEANS, PAGES } from "../lib/labMap";
 // Re-exported so existing importers (rateIsLegible.test.ts) keep one path; the
 // definition moved to lib/ so /protocol-lab can share it without importing a page.
 export { formatRate };
@@ -494,16 +494,6 @@ export default function QuantumSecureE2E() {
 }
 
 // ============== the guide to the pages that go deeper ==============
-
-const KIND_COLOR: Record<PageKind, string> = {
-  "running stack": colors.success,
-  simulation: colors.accent,
-  model: colors.warn,
-  "in the browser": colors.vpn,
-  diagram: colors.textSec,
-  checklist: colors.textSec,
-  record: colors.textSec,
-};
 
 /**
  * Each step of the cycle above, and authentication beside it, with the pages that

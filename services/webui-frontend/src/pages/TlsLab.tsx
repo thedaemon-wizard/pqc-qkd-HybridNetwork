@@ -6,6 +6,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import ExternalPskPanel from "../components/ExternalPskPanel";
 import GroupChoicePanel from "../components/GroupChoicePanel";
+import HelloRetryPanel, { type RetryRequest } from "../components/HelloRetryPanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ReplayControls from "../components/replay/ReplayControls";
@@ -60,6 +61,8 @@ export default function TlsLab() {
   const [checks, setChecks] = useState(false);
   const [run, setRun] = useState<HandshakeResult>(() => runHandshake("X25519MLKEM768", chain, random));
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} ran a handshake over X25519MLKEM768`]);
+  // A retry the group choice found, handed to the HelloRetryRequest section, which runs it with the lab's own keys.
+  const [retry, setRetry] = useState<RetryRequest | null>(null);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
   function again(g = group, t: TlsTamperId | null = broken, sec: SecondShare = second, chk = checks) {
@@ -137,8 +140,8 @@ export default function TlsLab() {
         subtitle={<>One TLS 1.3 handshake, both ends in this browser: one of the three hybrids of RFC 10024 (X25519MLKEM768,
           SecP256r1MLKEM768, SecP384r1MLKEM1024), or x25519 alone, the
           server authenticated with an ML-DSA certificate made as /pki makes them, and the key schedule of RFC 9846
-          section 7.1 computed by each end on its own. Further down, a handshake that puts an external PSK and a hybrid in
-          the same schedule. <E2eStepLink route="/tls" /></>}
+          section 7.1 computed by each end on its own. Further down, a handshake that goes through a HelloRetryRequest, and one
+          that puts an external PSK and a hybrid in the same schedule. <E2eStepLink route="/tls" /></>}
       />
 
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
@@ -324,7 +327,12 @@ export default function TlsLab() {
         </div>
       </Panel>
 
-      <GroupChoicePanel />
+      <GroupChoicePanel onRetry={(r) => {
+        setRetry((old) => ({ ...r, n: (old?.n ?? 0) + 1 }));
+        note(`ran the retry the group choice found: ${r.label}, a HelloRetryRequest for ${r.group}`);
+      }} />
+
+      <HelloRetryPanel request={retry} />
 
       <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
                  why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
@@ -355,7 +363,10 @@ export default function TlsLab() {
         as the pages&apos; in CI: row 4.4g.13. The three rustls clients of the group choice are what rustls 0.23.49
         writes: in CI it writes a ClientHello with each provider&apos;s default groups and key-share selector, and one with
         a selector for X25519MLKEM768 and X25519, and the page&apos;s own reader reads them back: rows 4.4g.20 and
-        4.4g.22. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
+        4.4g.22. The handshake through a HelloRetryRequest reproduces RFC 8448 Section 5 byte for byte, its transcript with
+        message_hash and every secret, key, IV and Finished value: row 4.4g.34; OpenSSL 3.5 retries with the page&apos;s code
+        both ways, as the server and as the client, logs the same secrets and sends the alerts the page&apos;s ends send: row
+        4.4g.36. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
         schedule byte for byte: row 4.4g.27; OpenSSL 3.5, given the same PSK, completes it with the page&apos;s code over
         each hybrid, logs the same secrets and refuses the same four broken ClientHellos with the same alerts: row 4.4g.28.
       </p>

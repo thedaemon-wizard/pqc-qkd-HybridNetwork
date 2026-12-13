@@ -207,8 +207,8 @@ jobs:
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check
-      # (CBOM_EXPORT_DIR): each of the 48 (/pki, /tls, /ca, /pgp and /dnssec) must validate as 1.7, and one
-      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47, 4.4i.8 and 4.4j.7). The binary
+      # (CBOM_EXPORT_DIR): each of the 51 (/pki, /tls, /ca, /pgp and /dnssec) must validate as 1.7, and one
+      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47, 4.4h.104, 4.4i.8 and 4.4j.7). The binary
       # is downloaded here, never committed or shipped.
       - name: The CycloneDX CLI validates the CBOMs the tests made
         working-directory: services/webui-frontend
@@ -229,7 +229,7 @@ jobs:
             n=$((n+1))
           done
           echo "$n CBOMs validated by the CycloneDX CLI"
-          test "$n" -eq 48
+          test "$n" -eq 51
           python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
             "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
           if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
@@ -333,9 +333,15 @@ jobs:
       # above did not: /qkd-protocols froze for good on a detector efficiency of
       # 0, and every PNG export had failed since the policy was enforced on
       # 2026-11-20 (connect-src refused the fetch of its own data: URL). About
-      # four minutes here.
+      # four minutes here when it was written, and 629 s on main on 2026-12-13.
+      # Since that day it also walks /qkd-protocols view by view (row 4.4e.15),
+      # uses /tls's retried handshake and /ca's PBMAC1 exchange (rows 4.4g.37
+      # and 4.4h.101), and steps, resets, runs and pauses /cv-qkd's run, whose
+      # blocks a Web Worker computes (row 4.4l.11): 711, 717 and 734 s with all
+      # three, on a host where the views alone took it to 639 s and the run alone
+      # to 622 and 631 s. Hence 20 minutes, not 15.
       - name: Every tab survives its controls, stops what it started and exports
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox
 
       # ... and it can fail: under a policy without the inline-style hash the first
@@ -439,6 +445,62 @@ jobs:
           test "$(grep -oE 'pskOpenssl\.test\.ts:[0-9]+:' "$p/other-plain.txt" | sort -u | tr '\n' ' ')" = \
             "$(printf 'pskOpenssl.test.ts:%s:\n' "$thrown" "$first" | sort -u | tr '\n' ' ')"
           echo "given another PSK, the three handshakes failed with decrypt_error at their first record (line $first), and nowhere else"
+
+      # A handshake through a HelloRetryRequest, both ways with the image's OpenSSL 3.5 (row 4.4g.36). First the page's
+      # code as the client (src/lib/tls/helloRetryOpenssl.test.ts): an s_server with the three hybrids, P-256 and P-384
+      # and no x25519, which the page's ClientHello sends its one share for, so the server asks for each of its five
+      # groups in turn; and three s_servers with -stateless, which answer a first ClientHello with a HelloRetryRequest
+      # that carries a cookie (s_server honours -stateless for its first handshake only, so each test has its own, and
+      # only without -rev, so its output goes to a file the test reads the page's line in; "sleep infinity |" keeps its
+      # standard input open, which it stops at the end of). Each handshake is completed with the page's code over a
+      # transcript that starts with message_hash, and the server's key log must hold the page's secrets; the second
+      # ClientHellos the page's server refuses get illegal_parameter from OpenSSL too, but for one with a new random,
+      # which OpenSSL takes: pinned. The control: with TLS_HRR_TRANSCRIPT=without-message-hash the page hashes the first
+      # ClientHello itself, and the seven handshakes must fail at the first record of the server's flight, which does
+      # not open, and nowhere else. Then the page's code as the server (helloRetryClientFlight.test.ts), for the image's
+      # s_client, run on the runner's network: it retries the client to each of the five groups with the page's cookie,
+      # and broken four ways it must draw unexpected_message, illegal_parameter twice and bad_record_mac.
+      - name: The page's TLS code and OpenSSL 3.5 retry each other through a HelloRetryRequest, with the same secrets and the same alerts
+        working-directory: services/webui-frontend
+        run: |
+          h="$RUNNER_TEMP/hrr"
+          mkdir -p "$h/first" "$h/control" "$h/client"
+          groups="X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:P-256:P-384"
+          trap 'docker rm -f tls-hrr tls-hrr-stateless tls-hrr-control > /dev/null 2>&1 || true' EXIT
+          docker run -d --name tls-hrr -p 127.0.0.1:4460:4433 -v "$h/first:/keylog" -e HRR_GROUPS="$groups" pqcqkd/pqc-tls-demo-native:ci \
+            sh -c 'openssl s_server -tls1_3 -groups "$HRR_GROUPS" -accept 0.0.0.0:4433 -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -keylogfile /keylog/keys.txt -rev'
+          # Three servers that keep no state, one per handshake, on the ports given: key log keys-P.txt, output output-P.txt.
+          stateless() {
+            docker run -d --name "$1" -p "127.0.0.1:$2-$4:$2-$4" -v "$5:/keylog" -e HRR_GROUPS="$groups" -e HRR_PORTS="$2 $3 $4" pqcqkd/pqc-tls-demo-native:ci \
+              sh -c 'for p in $HRR_PORTS; do sleep infinity | openssl s_server -tls1_3 -stateless -groups "$HRR_GROUPS" -accept "0.0.0.0:$p" -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -keylogfile "/keylog/keys-$p.txt" > "/keylog/output-$p.txt" 2>&1 & done; wait'
+            for p in "$2" "$3" "$4"; do for i in $(seq 1 50); do (echo > "/dev/tcp/127.0.0.1/$p") 2>/dev/null && break; sleep 0.2; done; done
+          }
+          stateless tls-hrr-stateless 4461 4462 4463 "$h/first"
+          for i in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/4460) 2>/dev/null && break; sleep 0.2; done
+          rc=0
+          NO_COLOR=1 TLS_HRR_PORT=4460 TLS_HRR_KEYLOG="$h/first/keys.txt" TLS_HRR_STATELESS_PORTS=4461,4462,4463 TLS_HRR_STATELESS_DIR="$h/first" \
+            npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$h/test.txt" 2>&1 || rc=$?
+          cat "$h/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/test.txt" | grep -qE "Tests +11 passed \| 3 skipped \(14\)"
+          grep -q "tls_parse_ctos_cookie:cookie mismatch" "$h/first/output-4463.txt"
+          # The control, with servers that have not yet answered anyone.
+          stateless tls-hrr-control 4464 4465 4466 "$h/control"
+          if NO_COLOR=1 TLS_HRR_TRANSCRIPT=without-message-hash TLS_HRR_PORT=4460 TLS_HRR_KEYLOG="$h/first/keys.txt" TLS_HRR_STATELESS_PORTS=4464,4465,4466 \
+            TLS_HRR_STATELESS_DIR="$h/control" npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$h/control.txt" 2>&1; then
+            cat "$h/control.txt"; echo "the check passed with the first ClientHello itself hashed where message_hash belongs"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$h/control.txt" > "$h/control-plain.txt"
+          cat "$h/control-plain.txt"
+          grep -qE "Tests +7 failed \| 7 skipped \(14\)" "$h/control-plain.txt"
+          test "$(grep -E '^(Assertion|Type|Range|Reference)?Error: ' "$h/control-plain.txt" | sort -u)" = \
+            "Error: the server's flight does not open under the page's handshake traffic key: aes-gcm: invalid tag"
+          echo "without message_hash, the seven handshakes failed at the first record of the server's flight, and nowhere else"
+          docker rm -f tls-hrr tls-hrr-stateless tls-hrr-control > /dev/null
+          # The other way: the page's code is the server, and retries OpenSSL's client.
+          NO_COLOR=1 TLS_HRR_OPENSSL="docker run --rm -i --network host -v $h/client:$h/client pqcqkd/pqc-tls-demo-native:ci openssl" TLS_HRR_WORK="$h/client" \
+            npx vitest run src/lib/tls/helloRetryClientFlight.test.ts > "$h/client.txt" 2>&1 || rc=$?
+          cat "$h/client.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/client.txt" | grep -qE "Tests +9 passed"
 
       # rustls 0.23.49 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
       # the ClientHello it makes with each crypto provider's default groups and default key-share selector, and one with
@@ -1382,6 +1444,80 @@ jobs:
           cat "$RUNNER_TEMP/cmp-openssl.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
 
+      # /ca's CMP exchange for an end entity that holds no certificate, every message protected with PBMAC1 from a
+      # shared secret (RFC 9481 section 6.1.2; VERIFICATION_CHECKLIST row 4.4h.102), both ways with Bouncy Castle 1.87.
+      # The secret is the lab's published test value. Seventeen exchanges /ca makes are written out
+      # (src/lib/pki/cmpMacExport.test.ts): seven that end with a published certificate, under an ML-DSA issuing CA
+      # with each of the three hashes and under four composite ones, and one for each of /ca's ten ways of breaking
+      # the exchange. Bouncy Castle verifies every MAC, proof of possession, path and certHash, and refuses the broken
+      # ones where /ca stops them, but for two it is recorded to take: 100 iterations and a 4-octet salt, which RFC
+      # 9481 does not rule out and /ca's CA refuses as under RFC 8018's recommendations
+      # (tools/enterprise-pki/CmpMacAgrees.java). Then Bouncy Castle plays both parties of ten exchanges
+      # (tools/enterprise-pki/CmpMacMakes.java) and /ca's checks read them: six pass whole, its builder's defaults
+      # among them, and four stop /ca's CA at the ir, three of them for parameters Bouncy Castle took.
+      - name: Bouncy Castle 1.87 and /ca read each other's CMP exchanges protected with PBMAC1
+        working-directory: services/webui-frontend
+        run: |
+          L=../../submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          NO_COLOR=1 CMP_MAC_EXPORT_DIR="$RUNNER_TEMP/cmp-mac" npx vitest run src/lib/pki/cmpMacExport.test.ts > "$RUNNER_TEMP/cmp-mac-export.txt" 2>&1 || { cat "$RUNNER_TEMP/cmp-mac-export.txt"; exit 1; }
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-export.txt" | grep -qE "Tests +17 passed"
+          java -cp "$CP" ../../tools/enterprise-pki/CmpMacAgrees.java "$RUNNER_TEMP/cmp-mac" > "$RUNNER_TEMP/cmp-mac.txt" || { cat "$RUNNER_TEMP/cmp-mac.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 17 CMP exchanges protected with PBMAC1: 7 complete, 33 MACs verify, 8 proofs of possession verify, 7 certificates chain to the root in caPubs, 7 certHashes verify (3 named in hashAlg, 4 by the signature algorithm); 8 broken ones are refused where /ca stops them, 8 signed errors and 1 rejecting ip read as /ca answers; 2 known differences" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "known difference broken-weak-iterations: ir: the MAC verifies with 100 iterations; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "known difference broken-short-salt: ir: the MAC verifies with a 4-octet salt; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "refused broken-password-based-mac: ir: the protection is PasswordBasedMac, a correct one for the secret; /ca's CA takes PBMAC1 alone; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          java -cp "$CP" ../../tools/enterprise-pki/CmpMacMakes.java "$RUNNER_TEMP/bc-cmp-mac" > "$RUNNER_TEMP/bc-cmp-mac.txt" || { cat "$RUNNER_TEMP/bc-cmp-mac.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-cmp-mac.txt"
+          grep -qx "Bouncy Castle 1.87 made 10 CMP exchanges protected with PBMAC1: 9 to pkiconf, and 1 its own CA refused at the ir, each message read back by Bouncy Castle as its recipient would" "$RUNNER_TEMP/bc-cmp-mac.txt"
+          rc=0
+          NO_COLOR=1 BC_CMP_MAC_DIR="$RUNNER_TEMP/bc-cmp-mac" npx vitest run src/lib/pki/cmpMacFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-mac-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/bc-cmp-mac-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-test.txt" | grep -qE "Tests +14 passed"
+
+      # Both checkers are worth their green only if they can go red. A good exchange labelled as protected with
+      # another secret, and one whose ip has a changed MAC labelled good, must give Bouncy Castle's checker exactly
+      # those two disagreements. And /ca's reading of Bouncy Castle's exchanges, told another secret, must fail the six
+      # that passed and the comparison with the lab's secret, and nothing else: the four that stop at the ir stop there
+      # whatever the secret.
+      - name: The PBMAC1 checkers refuse two mislabelled exchanges and another secret
+        working-directory: services/webui-frontend
+        run: |
+          L=../../submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/cmp-mac" "$RUNNER_TEMP/cmp-mac-mislabelled"
+          sed -i -e 's/^ml-dsa-sha-256\t-\t/ml-dsa-sha-256\twrong-secret\t/' -e 's/^broken-ip-mac\tip-mac\t/broken-ip-mac\t-\t/' "$RUNNER_TEMP/cmp-mac-mislabelled/cases.tsv"
+          if java -cp "$CP" ../../tools/enterprise-pki/CmpMacAgrees.java "$RUNNER_TEMP/cmp-mac-mislabelled" > "$RUNNER_TEMP/cmp-mac-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled exchanges"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/cmp-mac-mislabelled.txt")" = 2
+          grep -qx 'FAIL ml-dsa-sha-256: expected "ir: the MAC does not verify", got "complete"' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          grep -qx 'FAIL broken-ip-mac: ip: the MAC does not verify' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          cp -r "$RUNNER_TEMP/bc-cmp-mac" "$RUNNER_TEMP/bc-cmp-mac-other-secret"
+          printf 'pqcqkd-lab-device-0001\tnot-the-value-both-parties-used\n' > "$RUNNER_TEMP/bc-cmp-mac-other-secret/secrets.tsv"
+          if NO_COLOR=1 BC_CMP_MAC_DIR="$RUNNER_TEMP/bc-cmp-mac-other-secret" npx vitest run src/lib/pki/cmpMacFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt" 2>&1; then
+            cat "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt"; echo "/ca's reading passed with another secret"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt" | grep -E "Tests +7 failed \| 7 passed \(14\)"
+          echo "the two mislabelled exchanges and the other secret are refused, and nothing else"
+
+      # OpenSSL 4.1.1's cmp client, given the reference number and the lab's secret and no certificate, live against
+      # /ca's issuing CA served on 127.0.0.1 (src/lib/pki/cmpMacOpenssl.test.ts, VERIFICATION_CHECKLIST row
+      # 4.4h.103). OpenSSL 4.1.1 has no PBMAC1 for CMP: it protects its ir with PasswordBasedMac, in cmp2000, a correct
+      # one for the secret, which the test computes itself. /ca's CA takes PBMAC1 alone, in cmp2021, and answers with
+      # an error it signs, badAlg and unsupportedVersion; OpenSSL verifies it with the CA's certificate pinned and
+      # reports it, and with the secret alone says it has nothing to verify a signature with. Given another secret,
+      # OpenSSL's MAC is not the lab's.
+      - name: OpenSSL 4.1.1's cmp client, given the shared secret, sends PasswordBasedMac, which /ca's issuing CA refuses
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 OPENSSL41="$RUNNER_TEMP/openssl41" npx vitest run src/lib/pki/cmpMacOpenssl.test.ts > "$RUNNER_TEMP/cmp-mac-openssl.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/cmp-mac-openssl.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-openssl.txt" | grep -qE "Tests +4 passed"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports
@@ -1925,6 +2061,28 @@ jobs:
           sh ../../tools/tls/key_share_reuse.sh Go-1.27 4434 "$RUNNER_TEMP/go-keys.txt" hybrid hybrid || rc=1
           kill "$server" || true
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
+
+      # The same Go server through a HelloRetryRequest (row 4.4g.38): its three groups are the hybrids, and the page's
+      # ClientHello carries an x25519 share alone, so Go asks for the hybrid; the handshake traffic secrets the page
+      # computes from the ServerHello, over a transcript that starts with message_hash, must be the ones Go logs
+      # (src/lib/tls/helloRetryOpenssl.test.ts, its last block). The control hashes the first ClientHello itself there,
+      # and all three must fail.
+      - name: The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets through a HelloRetryRequest
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/go-keylog-server" 127.0.0.1:4434 "$RUNNER_TEMP/go-hrr-keys.txt" > "$RUNNER_TEMP/go-hrr-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/go-hrr-server.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/go-hrr-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-test.txt" | grep -qE "Tests +3 passed \| 11 skipped \(14\)"
+          if NO_COLOR=1 TLS_HRR_TRANSCRIPT=without-message-hash TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" \
+            npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-control.txt" 2>&1; then
+            cat "$RUNNER_TEMP/go-hrr-control.txt"; echo "the check passed with the first ClientHello itself hashed where message_hash belongs"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-control.txt" | grep -qE "Tests +3 failed \| 11 skipped \(14\)"
 
       # Botan 3.14.1 (randombit/botan, BSD-2-Clause), a third TLS 1.3 implementation, from its own source at the 3.14.1
       # commit (submodules/botan): a minimized static build of its TLS 1.3 with the post-quantum hybrids (its module

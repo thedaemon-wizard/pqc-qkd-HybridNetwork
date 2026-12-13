@@ -2,6 +2,8 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
+import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS } from "../components/CvQkdRunPanel";
+import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
@@ -11,25 +13,33 @@ import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
 import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import { useCvRun } from "../components/useCvRun";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
+import { RUN_DEFAULTS, expectedFiniteRate, linkAt, type RunSettings } from "../lib/sim/cvqkdRun";
+import { runLogLines } from "../lib/sim/cvqkdRunView";
 import {
   CURVE_MAX_KM, PAGE_DEFAULTS, PAGE_LENGTH_KM, POWER_MAX_DBM, POWER_MIN_DBM, QI2010_FIG4, curveLengths, curvePowers,
   fibreTransmittance, maxDistanceKm, maxPowerDbm, nullKeyExcessNoise, plobBound, ramanTerms, rateAt,
   type CvParams, type Detection, type PowerReference,
 } from "../lib/sim/cvqkdWdm";
+import { seedFromLocation } from "../lib/sim/runSeed";
 
 /**
- * CV-QKD Lab: the GG02 key rate next to classical channels in the same fibre, against
- * length and against the classical channels' power, and a replay of what raising that
- * power does to the excess noise.
+ * CV-QKD Lab: a run of GG02 from symbols to key, block by block, and under it the key
+ * rate next to classical channels in the same fibre, against length and against the
+ * classical channels' power, with a replay of what raising that power does to the excess
+ * noise.
  *
  * Everything here is computed in the browser, and the page makes no request of its own
  * (exports excepted, as on every page). The banner says what it is before anything is
- * shown. docs/keyrate.md section 10 derives the model, and tools/cvqkd_wdm.py, the
- * reference, holds it to three papers' published numbers.
+ * shown. docs/keyrate.md section 10 derives the model: tools/cvqkd_wdm.py, the reference
+ * for the curves, holds them to three papers' published numbers, and tools/cvqkd_run.py,
+ * the reference for the run, holds its estimators and its finite-size rate to their
+ * closed forms. The run's clock is its runner's (lib/sim/cvqkdRunner.ts), its blocks are
+ * computed in a Web Worker, and this file starts no timer of its own.
  */
 
 /** A number input: its key, label, limits and step. A value outside the limits, or none, is not taken. */
@@ -59,7 +69,7 @@ const FIBRE_FIELDS: Field[] = [
   { key: "backwardChannels", label: "Classical channels against it", min: 0, max: 200, step: 1, integer: true },
   { key: "powerDbm", label: "Power per classical channel (dBm)", min: -40, max: 25, step: 0.1 },
 ];
-const LENGTH_LABEL = "Length for the power curve and the replay (km)";
+const LENGTH_LABEL = "Fibre length for the run, the power curve and the replay (km)";
 const LENGTH_MAX_KM = 200;
 
 const DETECTION_NAMES: Record<Detection, string> = {
@@ -125,6 +135,14 @@ const REPORTED: { who: string; what: string; result: string; ref: string; url: s
 const ETSI_012 = "https://www.etsi.org/deliver/etsi_gs/QKD/001_099/012/01.01.01_60/gs_qkd012v010101p.pdf";
 const ETSI_003 = "https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_60/gr_qkd003v020101p.pdf";
 
+/** What the toolbar's PNG, recordings and CSV save: the page has two figures and two tables. */
+type Saved = "run" | "coexistence";
+const SAVED_LABEL = "What PNG, the recordings and CSV save";
+const SAVED_NAMES: Record<Saved, string> = {
+  run: "The run: its figure, and a row per block",
+  coexistence: "Coexistence: the Raman replay's figure, and the curves against length",
+};
+
 const sameReceiver = (a: CvParams, b: CvParams) =>
   a.detection === b.detection && a.vA === b.vA && a.eta === b.eta && a.vEl === b.vEl && a.xi0 === b.xi0
   && a.beta === b.beta && a.alphaDbPerKm === b.alphaDbPerKm;
@@ -134,6 +152,13 @@ export default function CvQkdLab() {
   const reduced = usePrefersReducedMotion();
   const [params, setParams] = useState<CvParams>({ ...PAGE_DEFAULTS });
   const [lengthKm, setLengthKm] = useState<number>(PAGE_LENGTH_KM);
+  const [settings, setSettings] = useState<RunSettings>({ ...RUN_DEFAULTS });
+  const [withClassical, setWithClassical] = useState(true);
+  const [speedMs, setSpeedMs] = useState<number>(DEFAULT_RUN_SPEED_MS);
+  const [saved, setSaved] = useState<Saved>("run");
+  // Read once; the address does not change under the page. Without ?seed= a seed is drawn for the visit and shown.
+  const [pinned] = useState(() => seedFromLocation());
+  const [seed] = useState(() => pinned ?? ((Math.random() * 4294967296) >>> 0));
 
   const take = (f: Field) => (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -168,6 +193,10 @@ export default function CvQkdLab() {
   })), []);
   const qiReceiver = sameReceiver(params, QI2010_FIG4);
 
+  const link = useMemo(() => linkAt(params, lengthKm, withClassical), [params, lengthKm, withClassical]);
+  const run = useCvRun(link, settings, seed, speedMs);
+  const runRaman = withClassical ? ramanF + ramanB : 0;
+
   const { dark, states } = useMemo(() => ramanStates(params, lengthKm), [params, lengthKm]);
   const steps = useMemo(() => ramanSteps(params, states), [params, states]);
   const replay = useReplay(steps);
@@ -190,10 +219,27 @@ export default function CvQkdLab() {
       };
     });
   }
+  function runRows() {
+    return run.state.history.map((r) => ({
+      block: r.n,
+      transmittance_estimate: r.transmittance, transmittance_min: r.transmittanceMin, transmittance_max: r.transmittanceMax,
+      excess_noise_estimate_snu: r.xi, excess_noise_min_snu: r.xiMin ?? "", excess_noise_max_snu: r.xiMax ?? "",
+      beta_i_ab_bits_per_symbol: r.betaIAb, holevo_bound_worst_case_bits_per_symbol: r.chiWorst ?? "",
+      finite_size_term_bits_per_symbol: r.delta, rate_bits_per_symbol: r.rate, final_bits: r.finalBits,
+      no_key_because: r.reason ?? "",
+      all_blocks_transmittance_estimate: r.pooledTransmittance, all_blocks_excess_noise_estimate_snu: r.pooledXi,
+      seed, length_km: lengthKm, with_classical_channels: withClassical,
+      ...link, block_symbols: settings.blockSymbols, disclosed_fraction: settings.disclosedFraction,
+      eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth, eps_pa: settings.epsPa,
+    }));
+  }
   function runLog(): string {
     return [
-      "# CV-QKD Lab: GG02 next to classical channels (model; nothing here is measured)",
+      "# CV-QKD Lab: a run of GG02 and its key rate next to classical channels (a simulation and a model; nothing here is measured)",
       `# generated: ${new Date().toISOString()}`,
+      ...runLogLines(run.state, link, settings, lengthKm, seed, pinned !== null, run.engine),
+      "",
+      "# The curves and the replay",
       `# parameters: ${JSON.stringify(params)}`,
       `# longest fibre with key, this model (km): without classical channels ${reach.without}, with them ${reach.with}`,
       `# at ${lengthKm} km: Raman noise ${fmtNoise(ramanF)} (with) + ${fmtNoise(ramanB)} (against) SNU at the input; `
@@ -227,9 +273,10 @@ export default function CvQkdLab() {
   return (
     <div>
       <PageHeader
-        title="CV-QKD Lab (GG02 beside classical channels: Raman noise and the key rate)"
-        subtitle={<>The key rate of Gaussian-modulated coherent states, GG02, when classical channels share the fibre:
-          against length, against the classical channels' power, and step by step as that power rises. The
+        title="CV-QKD Lab (GG02: a run from symbols to key, and the key rate beside classical channels)"
+        subtitle={<>Gaussian-modulated coherent states, GG02: a run that draws blocks of symbols, estimates the channel
+          from them and counts the key each block would give, and under it the key rate when classical channels share
+          the fibre, against length, against the classical channels' power, and step by step as that power rises. The
           discrete-variable families are on <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84
           rate behind the running stack's keys on <Link to="/physics">/physics</Link>.{" "}
           <E2eStepLink route="/cv-qkd" /></>}
@@ -238,35 +285,59 @@ export default function CvQkdLab() {
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
-        <b>Model, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
-        curves are the asymptotic GG02 key rate with reverse reconciliation under collective attacks, the receiver's
-        efficiency and electronic noise trusted, and the Raman noise of the classical channels counted as the
-        eavesdropper's, at the parameters shown:
-        not measured, not a finite-key bound, not a prediction for any product or network, and not a statement of
-        conformance to any standard. The running stack's cvqkd backend uses a simpler form of the same rate, with neither
-        the receiver's noise nor Raman noise, and no key from this page reaches it.
+        <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
+        run draws each block's symbols from a seeded random number generator, estimates the channel from them and
+        computes a finite-size key rate under collective attacks: no light is sent, neither reconciliation nor privacy
+        amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. The
+        curves under it are a model: the asymptotic GG02 key rate with reverse reconciliation under collective attacks,
+        the receiver's efficiency and electronic noise trusted, and the Raman noise of the classical channels counted
+        as the eavesdropper's, at the parameters shown. None of it is measured, a composable security proof, a
+        prediction for any product or network, or a statement of conformance to any standard. The running stack's
+        cvqkd backend uses a simpler form of the same rate, with neither the receiver's noise nor Raman noise, and no
+        key from this page reaches it.
       </div>
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
           name="cv-qkd"
+          hasRunControl
           logProvider={runLog}
-          pngTargetSelector={`#${RAMAN_SVG_ID}`}
+          pngTargetSelector={saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`}
           jsonProvider={() => ({
             params, length_km: lengthKm, reach_km: reach, null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: ramanF, backward: ramanB }, replay: states,
+            run: {
+              what: "a simulation: symbols drawn from a seeded generator, no key made",
+              seed, seed_pinned: pinned !== null, computed_in: run.engine, link, settings,
+              with_classical_channels: withClassical, block_with_estimators_at_their_expected_values: expectedFiniteRate(link, settings),
+              blocks: run.state.blocks, blocks_with_key: run.state.keyed, store_bits: run.state.storeBits,
+              keys_of_256_bits: run.state.keys, all_blocks_together: run.state.pooled, history: run.state.history,
+              latest_block: run.state.last,
+            },
           })}
-          csvProvider={csvRows}
+          csvProvider={saved === "run" ? runRows : csvRows}
         />
+        <label style={{ ...fieldStyle, marginTop: 6, maxWidth: 520 }}>
+          {SAVED_LABEL}
+          <select aria-label={SAVED_LABEL} value={saved} style={{ maxWidth: "100%", minWidth: 0 }}
+                  onChange={(e) => setSaved(e.target.value as Saved)}>
+            {(Object.keys(SAVED_NAMES) as Saved[]).map((k) => <option key={k} value={k}>{SAVED_NAMES[k]}</option>)}
+          </select>
+        </label>
       </div>
 
-      <Panel title="Parameters" style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>
-          They start at those behind <a href={QI_ARXIV} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi
-          et al. (2010)</a>, Fig. 4: Table 2's receiver and fibre, and one classical channel at 0 dBm set at the fibre's
-          far end. The receiver's efficiency is the demultiplexer's transmittance times Bob's, 0.71 × 0.6.
-        </div>
-        <div style={grid}>
+      <CvQkdRunPanel
+        params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
+        withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
+        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} reducedMotion={reduced}
+        controls={<>
+          <Button onClick={run.run} disabled={run.state.running}>▶ Run</Button>
+          <Button variant="secondary" onClick={run.pause} disabled={!run.state.running}>⏸ Pause</Button>
+          <Button variant="secondary" onClick={run.step} disabled={run.state.running} title="Run one block and stop">⏭ Step</Button>
+          <Button variant="ghost" onClick={run.reset} disabled={run.state.blocks === 0 && !run.state.running}
+                  title="Back to before the run's opening block; the same seed gives the same blocks again">⏹ Reset</Button>
+        </>}
+        linkInputs={<>
           <label style={fieldStyle}>
             Detection
             <select aria-label="Detection" value={params.detection} style={{ maxWidth: "100%", minWidth: 0 }}
@@ -275,6 +346,18 @@ export default function CvQkdLab() {
             </select>
           </label>
           {RECEIVER_FIELDS.map(input)}
+          <label style={fieldStyle}>
+            {LENGTH_LABEL}
+            <input aria-label={LENGTH_LABEL} type="number" min={0} max={LENGTH_MAX_KM} step={0.1} value={lengthKm} onChange={takeLength} />
+          </label>
+        </>}
+      />
+
+      <Panel title="The fibre and its classical channels" style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>
+          They start at those behind <a href={QI_ARXIV} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi
+          et al. (2010)</a>, Fig. 4: Table 2's fibre, and one classical channel at 0 dBm set at the fibre's far end. The
+          receiver and the length are set with the run, above, and the curves below use them too.
         </div>
         <div style={grid}>
           {FIBRE_FIELDS.map(input)}
@@ -285,12 +368,10 @@ export default function CvQkdLab() {
               {(Object.keys(REFERENCE_NAMES) as PowerReference[]).map((r) => <option key={r} value={r}>{REFERENCE_NAMES[r]}</option>)}
             </select>
           </label>
-          <label style={fieldStyle}>
-            {LENGTH_LABEL}
-            <input aria-label={LENGTH_LABEL} type="number" min={0} max={LENGTH_MAX_KM} step={0.1} value={lengthKm} onChange={takeLength} />
-          </label>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PAGE_DEFAULTS }); setLengthKm(PAGE_LENGTH_KM); }}>
+        <Button variant="ghost" size="sm" onClick={() => {
+          setParams({ ...PAGE_DEFAULTS }); setLengthKm(PAGE_LENGTH_KM); setSettings({ ...RUN_DEFAULTS }); setWithClassical(true);
+        }}>
           Back to the published parameters
         </Button>
       </Panel>

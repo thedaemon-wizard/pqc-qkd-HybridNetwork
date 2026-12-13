@@ -15,8 +15,9 @@ entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
 v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
-asymptotic bound's estimate of $`Y_0`$; each was checked against the tree that
-day. A review date older than
+asymptotic bound's estimate of $`Y_0`$, and the entries dated 2026-12-13 with the
+three views of `/qkd-protocols` and the navigation's groups, and with the run on
+`/cv-qkd`; each was checked against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -264,11 +265,14 @@ Two more browser-only pages:
 - **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint, zlint and cfssl check what the page
   makes, OpenSSL reads its ML-KEM certificates, the page reads the CMP messages Bouncy Castle
   makes, the model of Merkle Tree Certificates, and its CBOM (checklist section 4.4h).
-  EJBCA Community Edition 9.6.3 makes hierarchies the page's checks read (row 4.4h.95), and
-  OCSP with ML-DSA is built (rows 4.4h.79 to 4.4h.81). A request protected with PBMAC1, name
-  constraints, certificate policies and cross-certification are candidates.
-- **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the pure ML-KEM
-  groups of draft-ietf-tls-mlkem once it is an RFC.
+  EJBCA Community Edition 9.6.3 makes hierarchies the page's checks read (row 4.4h.95),
+  OCSP with ML-DSA is built (rows 4.4h.79 to 4.4h.81), and so is a CMP exchange protected with
+  PBMAC1 from a shared secret, for an end entity that holds no certificate (rows 4.4h.100 to
+  4.4h.104). Name constraints, certificate policies and cross-certification are candidates.
+- **`/tls`**: a handshake through a HelloRetryRequest is built, held to RFC 8448 section 5
+  and run both ways with OpenSSL 3.5 (checklist rows 4.4g.34 to 4.4g.38). What remains: a
+  HelloRetryRequest in a handshake with a PSK, and the pure ML-KEM groups of
+  draft-ietf-tls-mlkem once it is an RFC.
 - **`/pki`**: composite ML-KEM, once draft-ietf-lamps-pq-composite-kem is an RFC.
 
 ### Candidates after `/ratchet` (not started)
@@ -522,7 +526,7 @@ or comes back as new work.
 
 | Item | Status | Reason |
 |---|---|---|
-| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre: see the record below. |
+| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram; a run from symbols to key added 2026-12-13 | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre, and since 2026-12-13 a run draws symbols through it: see the two records below. |
 | Protocol Zoo (B92, E91, SARG04) | Withdrawn | Only decoy-state BB84 is modelled end to end. Each further protocol needs its own derivation in [`keyrate.md`](keyrate.md) and a golden vector, which is the bar BB84 had to meet. BBM92 and MDI-QKD met that bar as rate curves on 2026-11-05: see the record below. |
 | MDI-QKD backend and its detector-side-channel immunity test | Withdrawn | Needs a two-sender channel model and a separate finite-key analysis, and nothing in the stack would consume its keys. Still true: the curve on `/qkd-protocols` is not a backend and has no finite-key analysis. |
 | Hardware-in-the-loop compose profile, dry-run test and a fake HIL device | Deferred | No hardware has been tested against this PoC, and a fake device would test the fake. Blocked on the ETSI 014 TLS gap listed under "Implementation gaps still open" below; `/hil` documents the manual path. |
@@ -560,7 +564,8 @@ labelled a model before anything runs:
 no detector-side-channel test: the withdrawn immunity test stays withdrawn, because
 a page with no attack model cannot show what MDI-QKD removes. B92, SARG04, E91's
 rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred (it was
-reopened on 2026-12-11; see the next record).
+reopened on 2026-12-11; see the next record, and the one after it for GG02 on this page
+since 2026-12-13).
 
 **Wording it keeps.** MDI-QKD targets attacks on the measurement unit, and its sources
 must still be trusted and characterised; it is not called immune. Its rate does not
@@ -619,6 +624,101 @@ sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre.
 **Wording it keeps.** The Raman noise is Eve's and the receiver is trusted, and the page says
 so, as ETSI GR QKD 003 section 5.2.5 asks of any noise not attributed to Eve. A reach is a
 statement about these formulas at these parameters, and the page compares no products.
+
+## Decision record: DV, CV and a comparison on `/qkd-protocols`, and a grouped navigation (2026-12-13)
+
+**Why.** Two things read wrongly once `/cv-qkd` existed. `/qkd-protocols` listed GG02 as
+one line of a table of discrete-variable families, worded as its 2002 paper analysed it
+(individual attacks, a line transmission above 50 %), while `/cv-qkd` drew GG02's rate
+under collective attacks with reverse reconciliation: the same protocol at two levels,
+on two pages, with nothing to say they were one. And the sidebar was a flat list of 22
+links, each new route appended at its end, which put `/cv-qkd` last, far from the
+other QKD pages, and said nothing of which page reads the running stack. On 2026-12-13
+the project's owner chose a switch between a discrete-variable view, a
+continuous-variable view and a comparison on the same axes, and a grouped navigation
+with each page's kind beside its link.
+
+**What shipped.**
+
+- `/qkd-protocols` in three views, `?view=` naming the one shown. The discrete-variable
+  view is the page as it was, its numbers unchanged. The continuous-variable view plays
+  one idealised round of GG02 and draws its asymptotic rate for a homodyne and a
+  heterodyne receiver, which is `/cv-qkd`'s rate with no classical channel
+  ([`keyrate.md`](keyrate.md) section 10.7), from `/cv-qkd`'s functions and under its
+  conventions; its table gives the 2002 analysis as the 2002 paper's and each later step
+  with its own source. The comparison draws both families' curves over one fibre, with
+  their units, their assumptions and what differs between them.
+- One file, `src/lib/sim/qkdFamilies.ts`, through which all three views draw, with no
+  formula of its own, so the comparison cannot drift from either family's page.
+- The navigation in eight groups with a kind beside each link, from the table `/e2e`'s
+  guide reads (`src/lib/labMap.ts`); every address is what it was.
+
+**What it is not.** No new rate model and no new derivation: a curve added here would
+still need its own section of `keyrate.md` and its own golden vector. Discrete
+modulation, CV-MDI, finite-size keys and twin-field are not drawn; the first two are
+listed as not modelled, with one source each. The comparison is of two formulas at one
+parameter set each, in bits per pulse and bits per symbol: no clock rate, no bits per
+second, no finite key, no comparison of systems or of security, and no advice on which
+family suits a link.
+
+**Wording it keeps.** "Asymptotic", "collective attacks", "reverse reconciliation" and
+"trusted receiver" go together wherever GG02's curve is drawn, on both pages. A longer
+or a higher curve is a statement about these formulas at these parameters. A page that
+reads the running stack is "live" in the navigation, and no other page is.
+
+## Decision record: a run on `/cv-qkd`, from symbols to key (2026-12-13)
+
+**Why.** The page of 2026-12-11 evaluated formulas: it drew no symbol, estimated nothing and
+had no run, where `/e2e` and `/bb84` each have one. On 2026-12-13 the project's owner asked
+for a continuous run of the whole chain on the page, with a figure of it, and chose its
+scope: symbols, parameter estimation and a finite-size key, with the reconciliation
+efficiency an input.
+
+**What shipped**, above the curves of 2026-12-11, which are unchanged
+([`keyrate.md`](keyrate.md) section 10.6):
+
+- blocks of Gaussian-modulated coherent states drawn from a seeded generator in a Web
+  Worker, through the page's own link (its transmittance, its excess noise with the Raman
+  term, its trusted receiver), with homodyne detection of a quadrature chosen at random or
+  heterodyne detection of both;
+- parameter estimation on the share of a block that is disclosed: the estimators of
+  Leverrier, Grosshans and Grangier (2010) and of Jouguet *et al.* (2012), their confidence
+  bounds, and the transmittance and excess noise they give;
+- the finite-size rate of the same papers under collective attacks, from the largest Holevo
+  bound in the confidence region, and a count of the bits privacy amplification would
+  leave; a key store that is that count;
+- a figure of the seven stages that lights the stages the latest block computed and no
+  others, and four plots: phase space, the estimates block by block, the Wigner function of
+  the state that reaches Bob, and the finite-size and asymptotic rates against length;
+- blocks of up to 1e12 symbols, by drawing a block's sums from their exact distributions,
+  which the tests hold to drawing every symbol.
+
+**One departure from the source**, recorded because it is a finding and not a choice of
+style: Leverrier *et al.* evaluate the Holevo bound at the lower end of the confidence
+interval of the channel's gain, taking the bound to fall as the gain rises (their
+Eqs. (18) and (19)). For Gaussian modulation that holds only above a transmittance of
+about 0.5 to 0.7; below it the bound rises with the gain. The run therefore takes the
+largest bound over the whole interval, which is never below the source's and costs 2.2 %
+of the rate at the page's defaults for 1e8 symbols. The page says so and shows both.
+
+**What it is not.** Nothing is reconciled and no key is made: the reconciliation efficiency
+is an input, the correction term takes the raw key to be encoded on bits, and the store
+counts. No key-delivery interface is modelled, and the page links to `/e2e` for what a key
+is used for. The rate holds under collective attacks with a Gaussian channel and
+calibrated shot noise, efficiency and electronic noise: it is not a composable proof, it
+does not cover general attacks, and it reproduces no experiment's finite-size key. The
+`cvqkd` backend is untouched.
+
+**What the page is called.** With the run on it the banner begins "Simulation, not
+measurement." and calls the curves under the run a model, and the navigation and `/e2e`'s
+guide give the page's kind as simulation, as they give `/bb84`'s, which also draws
+samples; `/physics`, which draws curves alone, stays a model.
+
+**Left for later, and not started:** a pilot and phase recovery at the receiver; a real
+reconciliation, with a measured efficiency in place of the input; and an attack on the
+receiver, such as detector saturation. Setting discrete- and continuous-variable protocols
+side by side on `/qkd-protocols` and in the navigation, which this list named when it
+was written, shipped the same day (the record above).
 
 ## Deferred from the 2026-09-25 batch
 

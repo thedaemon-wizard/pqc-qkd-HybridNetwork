@@ -144,3 +144,27 @@ export const CMS_OID = {
   aes256WrapPad: `${NIST_AES}.48`,
   aes256Gcm: `${NIST_AES}.46`,
 } as const;
+
+/**
+ * The password-based MACs that protect a CMP message (RFC 9481 section 6.1), built from their arcs:
+ * pkcs-5 ::= { iso(1) member-body(2) us(840) rsadsi(113549) pkcs(1) 5 }, with id-PBKDF2 12 and id-PBMAC1 14
+ * (RFC 8018 Appendices A.2 and A.5); digestAlgorithm ::= { iso(1) member-body(2) us(840) rsadsi(113549) 2 }, with
+ * id-hmacWithSHA1 7 and id-hmacWithSHA256, 384 and 512 at 9, 10 and 11 (RFC 8018 Appendix B.1); and the older
+ * id-PasswordBasedMac ::= { iso(1) member-body(2) us(840) nt(113533) nsn(7) algorithms(66) 13 } (RFC 4211 section 4.4),
+ * whose MAC RFC 4210 Appendix D.2 named as HMAC-SHA1 { 1 3 6 1 5 5 8 1 2 }, the identifier OpenSSL's cmp still sends
+ * by default.
+ */
+export const PKCS5 = "1.2.840.113549.1.5";
+export const RSADSI_DIGEST = "1.2.840.113549.2";
+export const ENTRUST_ALGORITHMS = "1.2.840.113533.7.66";
+
+export const MAC_OID = {
+  pbkdf2: `${PKCS5}.12`,
+  pbmac1: `${PKCS5}.14`,
+  hmacWithSha1: `${RSADSI_DIGEST}.7`,
+  hmacWithSha256: `${RSADSI_DIGEST}.9`,
+  hmacWithSha384: `${RSADSI_DIGEST}.10`,
+  hmacWithSha512: `${RSADSI_DIGEST}.11`,
+  passwordBasedMac: `${ENTRUST_ALGORITHMS}.13`,
+  hmacSha1: "1.3.6.1.5.5.8.1.2",
+} as const;

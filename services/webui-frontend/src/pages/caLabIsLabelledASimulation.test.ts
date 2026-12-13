@@ -25,9 +25,11 @@ const LIB = ["hierarchy.ts", "csr.ts"].map((f) => read(`../lib/pki/${f}`))
     "../components/MtcSection.tsx", "../lib/pki/mtcScenario.ts", "../lib/pki/mtcCa.ts", "../lib/pki/mtcCert.ts", "../lib/pki/mtcLandmarks.ts",
     "../lib/pki/mtcSelect.ts", "../lib/pki/mtcTree.ts", "../lib/pki/mtcVerify.ts", "../lib/pki/tai.ts",
     "../components/TokenCaSection.tsx", "../components/TrustFreshnessPanel.tsx", "../lib/pki/trustFreshness.ts", "../lib/pki/pkcs11Model.ts", "../lib/pki/pkcs11Script.ts", "../lib/replay/tokenSteps.ts",
-    "../components/LdpSection.tsx", "../lib/pki/mtcLdp.ts", "../lib/pki/mtcLdpScenario.ts"].map(read));
+    "../components/LdpSection.tsx", "../lib/pki/mtcLdp.ts", "../lib/pki/mtcLdpScenario.ts",
+    "../components/CmpMacSection.tsx", "../lib/pki/cmpMac.ts", "../lib/replay/cmpMacSteps.ts"].map(read));
 const MTC = read("../components/MtcSection.tsx");
 const TOKEN = read("../components/TokenCaSection.tsx");
+const CMP_MAC = read("../components/CmpMacSection.tsx");
 const APP = read("../App.tsx");
 const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
@@ -82,8 +84,9 @@ describe("what it shows", () => {
     const m = markup();
     expect(m.match(/<select aria-label="(?:Root|Intermediate CA|Issuing CA|End-entity) algorithm"/g)).toHaveLength(4);
     // Each of the four offers all 21: ML-DSA alone and the 18 composites, first and last of each group. ML-DSA alone is
-    // offered twice more, as an ACME account key and as the Merkle Tree CA's cosigners' set.
-    for (const [v, n] of [["ML-DSA-44", 6], ["ML-DSA-87", 6], ["id-MLDSA44-RSA2048-PSS-SHA256", 4], ["id-MLDSA87-ECDSA-P521-SHA512", 4]] as const) {
+    // offered three times more: as the new key of the PBMAC1 exchange, as an ACME account key and as the Merkle Tree CA's
+    // cosigners' set.
+    for (const [v, n] of [["ML-DSA-44", 7], ["ML-DSA-87", 7], ["id-MLDSA44-RSA2048-PSS-SHA256", 4], ["id-MLDSA87-ECDSA-P521-SHA512", 4]] as const) {
       expect(m.match(new RegExp(`<option value="${v}"`, "g")), v).toHaveLength(n);
     }
     expect(PAGE).toMatch(/console\.error\(`CA Lab: a hierarchy it has just made fails its own checks/);
@@ -156,6 +159,45 @@ describe("the ML-KEM certificate by CMP", () => {
     const box = read("../lib/replay/cmpSteps.ts");
     expect(box).toContain('"Bouncy Castle 1.87 reads the CMP", "messages (job enterprise-pki, 4.4h.13)"');
     expect(box).toContain('"These checks read the CMP messages", "Bouncy Castle makes (4.4h.17)"');
+  });
+});
+
+describe("the first certificate by CMP, protected with PBMAC1", () => {
+  it("says what the exchange is, that it is modelled in the tab, and that the shared secret is a published lab value", () => {
+    const text = shown();
+    expect(text).toContain("A first certificate by CMP, the request protected with PBMAC1");
+    expect(text).toMatch(/An end entity that holds no certificate cannot sign its request\. It shares a secret with the CA instead/);
+    expect(text).toMatch(/Modelled in your browser\. Both parties run in this tab and nothing is sent\. The shared secret is a lab value, published here and so no secret/);
+    expect(text).toMatch(/reference number pqcqkd-lab-device-0001 , secret [0-9a-f]{64} , the 64 characters of the SHA-256 of the sentence/);
+    expect(text).toContain("It protects nothing.");
+    for (const s of ["RFC 8018 section 7.1", "RFC 9481 section 6.1.2", "RFC 9810 Appendix C.4", "section 5.2.8 on POPOSigningKey", "section 5.3.2",
+      "RFC 9483 section 4.1.5", "RFC 9810 section 8.7"]) expect(text).toContain(s);
+  });
+
+  it("offers the new key's set, the hash, the iteration count, a new run, each way of breaking it and a way back", () => {
+    const html = markup();
+    for (const label of ["PBMAC1 exchange: the new key", "PBMAC1 hash", "PBKDF2 iterations"]) {
+      expect(html.match(new RegExp(`<select aria-label="${label}"`, "g")), label).toHaveLength(1);
+    }
+    for (const v of ["SHA-256", "SHA-384", "SHA-512", "1000", "10000", "100000"]) expect(html).toContain(`<option value="${v}"`);
+    expect(html).toMatch(/<select aria-label="PBKDF2 iterations"[^>]*>(?:(?!<\/select>)[\s\S])*<option value="10000" selected=""/);
+    const text = shown();
+    expect(text).toContain("Run the PBMAC1 exchange again");
+    const tampers = [...read("../lib/pki/cmpMac.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", on: "i[rp]"/g)];
+    expect(tampers).toHaveLength(10);
+    for (const m of tampers) expect(text).toContain(m[2]);
+    expect(text).toContain("Put the PBMAC1 exchange back");
+  });
+
+  it("runs after the page draws and says so meanwhile, hands its run to the page for the CBOM, and draws it in named regions", () => {
+    expect(shown()).toContain("Working: running the PBMAC1 exchange.");
+    expect(PAGE).toMatch(/<CmpMacSection h=\{h\} narrow=\{narrow\} onLog=\{note\} onMade=\{setCmpMacMade\} \/>/);
+    expect(PAGE).toMatch(/caCbom\(h, \{ cmp, cmpMac: cmpMacMade, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade \}\)/);
+    expect(CMP_MAC).toMatch(/const n = \+\+job\.current;/);
+    expect(CMP_MAC).toMatch(/<ScrollRegion aria-label="The PBMAC1 exchange, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg id="ca-cmp-mac"/);
+    expect(CMP_MAC.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(2);
+    expect(CMP_MAC).not.toMatch(/setInterval|setTimeout|requestAnimationFrame|download/);
+    expect(CMP_MAC).not.toMatch(/secretKey|PRIVATE/);
   });
 });
 

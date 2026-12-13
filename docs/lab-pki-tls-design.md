@@ -9,7 +9,9 @@ composites, held to RFC 10073 Appendices D and E (rows 4.4f.9-4.4f.11), and `/tl
 page loads no vectors, as `/pki` does not), and the OpenSSL 3.5 demo of section 4.2 now
 serves an ML-DSA chain that CI checks against /pki both ways. Both pages then offered what
 they make as a CycloneDX 1.7 CBOM, held to the specification's schema and registry (step 5
-of section 7; rows 4.3.12, 4.4f.12 and 4.4g.6).
+of section 7; rows 4.3.12, 4.4f.12 and 4.4g.6). On 2026-12-13 `/tls` gained a handshake
+through a HelloRetryRequest, held to RFC 8448 section 5 (section 4.1, item 7; rows 4.4g.34
+to 4.4g.38).
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -171,6 +173,25 @@ there.
    secret depends on and who could compute the client's application key with some of the
    PSK, the ML-KEM secret and the ECDH secret, and breaks the run six ways (checklist rows
    4.4g.27 to 4.4g.29).
+7. **Runs a handshake through a HelloRetryRequest** (`src/lib/tls/helloRetry.ts`,
+   `src/lib/tls/helloRetryHandshake.ts`, the section "A handshake through a
+   HelloRetryRequest" of the page): the client's first ClientHello carries no share for the
+   group the server takes; the server answers with a HelloRetryRequest, a ServerHello whose
+   random is the SHA-256 of "HelloRetryRequest", that names the group (RFC 9846 sections
+   4.2.3 and 4.2.4); the client checks it and sends its ClientHello again, changed only as
+   RFC 9846 section 4.2.2 lists for a ClientHello sent after a HelloRetryRequest. The
+   transcript is not started again: the first ClientHello stays in it as message_hash, a
+   synthetic message of type 254 that carries its hash (RFC 9846 section 4.1). The page's
+   server keeps that hash in a cookie with the group and an HMAC (RFC 9846 section 4.3.2
+   describes such a cookie; the format is the page's own) and rebuilds message_hash from
+   it. The groups are the four of the main handshake and P-256
+   and P-384 alone. Where the group choice's outcome is a HelloRetryRequest, a button runs
+   that retry here. Seven ways of breaking it: three are RFC 9846's with their alerts (a
+   second HelloRetryRequest, unexpected_message; a retry for a group already shared or not
+   listed, illegal_parameter); three stop the page's server at the second ClientHello with
+   illegal_parameter, the page's choice where RFC 9846 names no alert; and a server that
+   hashes the first ClientHello itself is stopped by the client at the CertificateVerify
+   (checklist rows 4.4g.34 to 4.4g.37).
 
 ### 4.2 Known answers, and their limit
 
@@ -221,6 +242,20 @@ there.
   verifies the chain and the CertificateVerify, and every secret it logs is the page's;
   given another root it refuses with unknown_ca, and given a changed CertificateVerify with
   decrypt_error, which RFC 9846 section 4.5.2 requires.
+- The handshake through a HelloRetryRequest is checked against RFC 8448 section 5, byte for
+  byte: its HelloRetryRequest and both ClientHellos, read and written back; the second
+  ClientHello made from the first by the three changes the trace's client made; the
+  transcript with message_hash; and every secret, key, IV and Finished value (row 4.4g.34).
+  Its retry is to P-256 alone, with a cookie the page copies and does not read. The page's
+  own cookie, the hybrids and each end's refusals are held by OpenSSL 3.5 in the CI job
+  `tls-demo`, both ways: its s_server, keeping state and with `-stateless`, retries the
+  page's client to each of five groups and logs the page's secrets, and its s_client is
+  retried by the page's server, verifies the page's flight and logs the page's secrets;
+  what the page's ends refuse, OpenSSL's refuse with the same alerts, but for a second
+  ClientHello with a new random, which OpenSSL's server takes, and a server without
+  message_hash, which its client answers with bad_record_mac where the page, having no
+  record layer, stops at the CertificateVerify (row 4.4g.36). Go's crypto/tls reaches the
+  same handshake secrets through a retry (row 4.4g.38).
 - The PSK branch of the schedule is checked against RFC 8448 section 4, the resumed
   handshake in psk_dhe_ke mode over X25519, byte for byte: the PSK from section 3's
   resumption secret and its ticket's nonce, the Early Secret, the binder key, the binder,
@@ -242,7 +277,8 @@ there.
 Record protection, certificates inside the handshake (`/pki` covers certificates),
 resumption PSKs and their tickets, 0-RTT, RFC 9973's certificate together with an external
 PSK (OpenSSL 3.5 does not implement it, so CI could not check it), RFC 9258's imported PSKs,
-and HelloRetryRequest (RFC 8448 section 5 has a trace for it; a later step).
+and a HelloRetryRequest in a handshake with a PSK, whose binder covers the retried
+transcript.
 `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, which have the same structure with the ECDHE
 share first, were added after the first steps, with the P-256 and P-384 checks of RFC 9846
 section 4.3.8 (ECDHE parameters). The handshake does not run the pure ML-KEM groups of

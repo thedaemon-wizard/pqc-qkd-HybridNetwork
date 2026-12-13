@@ -35,9 +35,13 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "4": { title: "Handshake Protocol", names: /handshake/i },
     "4.1": { title: "The Transcript Hash", names: /transcript|hash of the handshake messages/i },
     "4.2.1": { title: "Cryptographic Negotiation", names: /handshake_failure|overlap|negotiat|HelloRetryRequest|no group/i },
+    "2.1": { title: "Incorrect DHE Share", names: /HelloRetryRequest|message flow|key.share/i },
     "2.2": { title: "Resumption and Pre-Shared Key (PSK)", names: /\bPSK\b|pre-shared|resumption/i },
+    "4.2.2": { title: "Client Hello", names: /ClientHello/ },
+    "4.2.3": { title: "Server Hello", names: /ServerHello|HelloRetryRequest/ },
     "4.2.4": { title: "Hello Retry Request", names: /HelloRetryRequest|retry/i },
     "4.3.1": { title: "Supported Versions", names: /supported_versions|supported versions/i },
+    "4.3.2": { title: "Cookie", names: /cookie/i },
     "4.3.7": { title: "Supported Groups", names: /supported_groups|supported groups/i },
     // Its subsection ECDHE Parameters is cited in words, "section 4.3.8, ECDHE parameters": a four-part number reads as an address.
     "4.3.8": { title: "Key Share", names: /key.share|ECDHE|uncompressed|on the curve|HelloRetryRequest/i },
