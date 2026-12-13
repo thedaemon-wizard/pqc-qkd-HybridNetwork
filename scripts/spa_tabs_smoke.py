@@ -1623,6 +1623,10 @@ def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
 
 
 def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> None:
+    # The run is checked from before its first block, so its tab is reached anew. Checked alone (--tabs), the tab is
+    # still open from the phases before this one, with the blocks `exports` stepped: it is left for QUIET first.
+    if t.call("at")["path"] == href:
+        t.go(QUIET)
     t.go(href)
     probe = RUN_STATE_JS.replace("__ID__", json.dumps(run["svg"])).replace("__ENGINE__", json.dumps(run["engine"]))
     bad: list[str] = []
