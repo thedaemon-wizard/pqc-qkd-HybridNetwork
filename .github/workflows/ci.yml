@@ -339,7 +339,9 @@ jobs:
       # and 4.4h.101), and steps, resets, runs and pauses /cv-qkd's run, whose
       # blocks a Web Worker computes (row 4.4l.11): 711, 717 and 734 s with all
       # three, on a host where the views alone took it to 639 s and the run alone
-      # to 622 and 631 s. Hence 20 minutes, not 15.
+      # to 622 and 631 s. Hence 20 minutes, not 15. /bb84's run is checked the
+      # same way since (row 4.6.33), and the run phase leaves each of the two
+      # for /hil while it runs: 718 s on that host, within its spread.
       - name: Every tab survives its controls, stops what it started and exports
         timeout-minutes: 20
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox

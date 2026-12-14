@@ -61,7 +61,7 @@ class Report:
 
 
 def test_a_tab_already_open_is_left_and_reached_again(gate):
-    assert list(gate.RUNS) == ["/cv-qkd"]
+    assert list(gate.RUNS) == ["/cv-qkd", "/bb84"]
     for href, run in gate.RUNS.items():
         assert gate.QUIET != href
         tab, rep = RecordingTab(href), Report()

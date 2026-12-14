@@ -30,9 +30,11 @@ interface Frame {
   bob_basis: number; bob_bit: number; basis_match: boolean;
 }
 
-// The worker starts before /api/sim/params can arrive, so whatever is here is
-// what the first rounds are computed from. It was a hardcoded channel unrelated
-// to the configured one; it is now the same bundled set the page falls back to.
+// The worker can be asked for a round before /api/sim/params has arrived, so
+// whatever is here is what such a round is computed from (the engine sends its
+// own configuration when it makes the worker, which until the parameters arrive
+// is the same set). It was a hardcoded channel unrelated to the configured one;
+// it is now the same bundled set the page falls back to.
 let cfg: Cfg = {
   ...bundledChannel(),
   eveOn: false, eveProb: 1.0, pulsesPerRound: PULSES_PER_ROUND,
@@ -94,8 +96,8 @@ function runRound(): { qber: number | null; pool_size: number; frames: Frame[]; 
   return { qber, pool_size: pool, frames, pulses: pulsesPerRound };
 }
 
-function loop() {
-  if (!running) return;
+/** One round, timed and posted: what the loop does on each tick, and what a Step asks for once. */
+function postRound() {
   const t0 = performance.now();
   const r = runRound();
   const dt = Math.max(performance.now() - t0, 1e-3);
@@ -103,6 +105,11 @@ function loop() {
     type: "frames", qber: r.qber, pool_size: r.pool_size, frames: r.frames,
     pulsesPerSec: Math.round(r.pulses / (dt / 1000)), engine: "Worker (CPU)",
   });
+}
+
+function loop() {
+  if (!running) return;
+  postRound();
 }
 
 self.onmessage = (ev: MessageEvent) => {
@@ -114,5 +121,9 @@ self.onmessage = (ev: MessageEvent) => {
   } else if (m.type === "stop") {
     running = false;
     if (timer !== null) { clearInterval(timer); timer = null; }
+  } else if (m.type === "step") {
+    // The page's Step: one round of the same loop, whether or not it is
+    // running, from the same generator and into the same pool.
+    postRound();
   }
 };
