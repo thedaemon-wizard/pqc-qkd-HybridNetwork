@@ -1334,6 +1334,221 @@ not shown: its header says "% SNU" and its values are those the paper's table gi
 mSNU. The run of section 10.6 reproduces neither: its rate is not composable, and it has
 no discrete modulation.
 
+### 10.9 The run with Bob's receiver outside its linear range
+
+An option of the run at the top of `/cv-qkd`, off by default: **a model of the page's own
+simulated receiver, after Qin *et al.* (2018); not a test of any device.** Nothing in it is
+measured, it is computed in the reader's browser like the rest of the run, and it says
+nothing of how to build, test or drive a real receiver. With it off, the run is the one of
+section 10.6, number for number. Its two sources were read in their arXiv versions, whose
+equation numbers these are:
+
+- H. Qin, R. Kumar, V. Makarov, R. Alléaume, *Homodyne-detector-blinding attack in
+  continuous-variable quantum key distribution*, Phys. Rev. A **98**, 012312 (2018),
+  arXiv:1805.01620v2, "Qin *et al.* (2018)" below;
+- H. Qin, R. Kumar, R. Alléaume, *Quantum hacking: saturation attack on practical
+  continuous-variable quantum key distribution*, Phys. Rev. A **94**, 012325 (2016),
+  arXiv:1511.01007v1, the first's reference [29], "Qin *et al.* (2016)" below.
+
+**Why.** The estimators of section 10.6 assume that Bob's receiver answers linearly to what
+reaches it and that its shot noise is calibrated. A real receiver is linear only over a
+range of its output. Qin *et al.* (2016, Sec. V A, Eq. (8); 2018, Sec. III A, Eq. (9)) model
+it as the identity inside $`[-\alpha, \alpha]`$ and the nearest limit outside it, and show
+that values pushed against the limit make the variance Bob measures, and with it the
+excess noise Alice and Bob estimate, smaller than the channel's (2016, Sec. VII A; 2018,
+Sec. V C): with an intercept and resend, which adds at least 2 SNU of excess noise and
+leaves no key (2018, Sec. II B and V B), the estimate can be brought below the noise at
+which the key ends, and the key Alice and Bob would then count is not secret.
+
+**The model**, per quadrature Bob measures, in the units of section 10.6:
+
+```math
+y = t\,x + D + z, \qquad z \sim \mathcal{N}\!\left(0,\ 1 + v_{\text{el}} + t^2(\xi + \xi_E)\right), \qquad
+y_c = \min\!\left(\alpha, \max(-\alpha, y)\right)
+```
+
+with $`t^2 = \eta T/k`$ as before. $`\alpha`$ is Bob's linear range (2018, Sec. V A: 20
+$`\sqrt{N_0}`$, the page's default); $`D`$ an offset of his values before the limit, which in
+the 2016 paper is the displacement Eve gives her resent states and in the 2018 paper the
+offset her blinding light gives the receiver's output (its Eq. (20)); $`\xi_E`$ excess noise
+in the channel that the estimate should show, 2 SNU by default, the least an intercept and
+resend adds (2018, Sec. V B). The page's model has no light, no local oscillator and no
+electronics: $`D`$, $`\alpha`$ and $`\xi_E`$ are numbers in shot-noise units, set by the reader.
+With heterodyne detection each of the two arms is clipped alike, with the same offset and
+range: this document's reading, since both papers treat homodyne detection. Alice and Bob
+estimate from central moments, the sums centred on their own means, as both papers'
+estimators do (2018, Eqs. (1) to (4); 2016, Eqs. (2) to (7)): an offset alone then costs
+nothing, and only the limit biases the estimate. Without the option the zero-mean
+estimators of section 10.6 are kept as they were.
+
+**The closed form** (this document's derivation). $`x`$ and $`y`$ are jointly normal, so
+$`x = \beta(y - D) + r`$ with $`\beta = tV_A/s^2`$, $`s^2 = t^2V_A + \sigma^2`$ the variance of $`y`$,
+and $`r \sim \mathcal{N}(0, V_A\sigma^2/s^2)`$ independent of $`y`$. Every moment
+$`\mathrm{E}[x^a w^c]`$, $`w = y_c - \mathrm{E}[y_c]`$, is then a sum of integrals of polynomials
+in $`u = (y - D)/s`$ against the normal density over the three parts of the line the limit
+makes, each a partial moment
+
+```math
+M_j(a, b) = \int_a^b u^j \varphi(u)\,du, \qquad
+M_j = (j-1)M_{j-2} + a^{j-1}\varphi(a) - b^{j-1}\varphi(b), \qquad a, b = \frac{\mp\alpha - D}{s}
+```
+
+with $`M_0 = \Phi(b) - \Phi(a)`$ and $`M_1 = \varphi(a) - \varphi(b)`$. Two results are worth
+writing out. By Stein's identity, $`\operatorname{Cov}(x, y_c) = tV_A\,[\Phi(b) - \Phi(a)]`$, so
+that
+
+```math
+\hat T = T\,[\Phi(b) - \Phi(a)]^2, \qquad
+\hat\xi = \frac{\operatorname{Var}(y_c) - 1 - v_{\text{el}}}{\hat t^{\,2}} - V_A
+```
+
+at the expected sums; and $`\operatorname{Var}(y_c)`$ is the variance of a normal censored at
+both ends. Where the lower limit takes nothing ($`\Phi(a) \to 0`$), these are the 2016 paper's
+Eq. (16) and its Eq. (B14) put through its Eq. (7); `tests/test_cvqkd_receiver.py` holds the
+two to a relative $`10^{-12}`$ at 24 points. As printed in arXiv:1511.01007v1, its Eq. (17)
+has $`\operatorname{Var}(X_{B_{lin}})(1 + A - B^2/\pi)`$ where its own Eq. (B14) and the limit it
+states after Eq. (18) need twice that; this document's reading is that the factor 2 was
+lost in print, and the test shows the printed form missing that limit. The fourth moments
+give the covariance of the five per-pair terms a block sums, $`(x, w, x^2, xw, w^2)`$, and
+with it the delta method's spread of every estimator.
+
+**What it does at the page's defaults** (20 km, homodyne, Qi *et al.*'s receiver, the
+classical channel counted, so that the link's own excess noise is 0.0232 SNU; $`\alpha = 20`$,
+$`\xi_E = 2`$, blocks of $`10^8`$, the estimators at their expected values):
+
+| Offset $`D`$ | Values inside $`\pm\alpha`$ | $`\hat T`$ | $`\hat\xi`$ | $`\xi_{\max}`$ | Rate from the estimates | Share outside $`\pm 17`$ |
+|---|---|---|---|---|---|---|
+| 0 | 1.0000 | 0.3802 | 2.02 | 2.04 | none | 4.8e-23 |
+| 15 | 0.9982 | 0.3788 | 2.01 | 2.02 | none | 0.122 |
+| 18 | 0.8776 | 0.2928 | 0.954 | 0.968 | none | 0.720 |
+| 18.5 | 0.8085 | 0.2485 | 0.158 | 0.171 | none | 0.808 |
+| 18.56 | 0.7988 | 0.2426 | 0.0276 | 0.0403 | 0.00021 | 0.818 |
+| **18.57** | 0.7972 | 0.2416 | 0.00485 | 0.0176 | 0.00544 | 0.819 |
+| 19 | 0.7196 | 0.1968 | -1.30 | -1.28 | 0.02309 | 0.878 |
+| 20.87 | 0.3065 | 0.0357 | -43.6 | -43.4 | 0.06920 | 0.988 |
+
+The channel as simulated has 2.02 SNU of excess noise, at which
+$`\beta I_{AB} - \chi_{BE} = -0.439`$ bits per symbol: it allows no key at any block size. From
+18.56 on, the estimate says otherwise. The page's default offset, 18.57 (bold), is the least
+to a hundredth at which the expected $`\hat\xi`$ is no more than the link's own 0.0232 SNU: the
+2 SNU added are hidden, and a block would count 0.00544 bits per symbol, against 0.0174
+honestly, with $`\hat T`$ at 0.24 for a true 0.38. The page computes the same offset for any link
+on request ("Set the offset that hides the added noise at this link"). As the table shows,
+a hundredth of a shot-noise unit of offset moves $`\hat\xi`$ by about 0.02 SNU here, as the
+2018 paper says of the precision the attack needs (Sec. V C). Past about 18.58 the estimate of
+the noise is below the shot noise, which no physical channel gives; the run has no check for
+that, and the largest key the model would count, at 20.87, has $`\hat\xi = -43.6`$ SNU. Such a
+check would not catch 18.57, where $`\hat\xi`$ is small and positive.
+
+**The 2018 paper's Fig. 5** is reproduced from that figure's own numbers. Its legends give,
+at 25 km, the estimates without a limit (the linear case, $`\hat T_i`$ and $`\hat\xi_i`$) and with
+$`\alpha = 20`$ ($`\hat T_r`$ and $`\hat\xi_r`$) for $`R = 0.11`$ and $`0.1274`$, from $`10^7`$ simulated
+values; the offset is its Eq. (20), $`D = R\sqrt{\eta I_{lo}}(1 - 2T_{ext})`$ with
+$`I_{lo} = 10^8`$ and $`T_{ext} = 0.49`$ (Sec. V A). Its text gives $`\eta = 0.6`$ and its Fig. 7's
+caption 0.55; with 0.6 no modulation variance reaches the legend's $`\hat T_r`$ of panel (b),
+which would need $`s^2 < 1`$, so the comparison takes 0.55. $`V_A`$ is not stated: it is fitted
+so that the closed form's $`\hat T_r`$ is panel (b)'s, which gives $`V_A = 9.40`$. The channel of
+each panel is taken as its linear-case legend values. Then, against the paper:
+
+| Fig. 5 | The paper | This model | Standard error | |
+|---|---|---|---|---|
+| (b) $`\hat\xi_r`$, $`R = 0.1274`$ | 0.036678 | 0.01744 | 0.00757 | +2.54 |
+| (a) $`\hat T_r`$, $`R = 0.11`$ | 0.28944 | 0.28939 | 0.00025 | +0.20 (not blind) |
+| (a) $`\hat\xi_r`$, $`R = 0.11`$ | 2.5813 | 2.5819 | 0.00607 | -0.10 |
+
+The standard error combines the estimator's own spread at $`10^7`$ values with that of the
+legend numbers the prediction is made from, propagated (their correlations ignored); the
+threshold, 4, was set before the model was run. The comparison of panel (a)'s $`\hat T_r`$ is not
+blind: the fit was first tried by hand on both panels' $`\hat T_r`$ before the threshold was set.
+The paper's null-key noise at 25 km, 0.1013, is not reproduced (0.1425 at $`\hat T_r`$ of panel
+(a) and the fitted $`V_A`$ with this page's rate): its receiver model for that number is not
+stated, and the page sets no threshold on it.
+
+**The check** is the one Qin *et al.* (2016) propose and call radical post-selection
+(Sec. VIII b): Bob's linear range is calibrated beforehand, and a block is discarded if any of
+his values in it falls outside a confidence interval $`[-(\alpha - \beta), \alpha - \beta]`$ inside
+it. The 2018 paper proposes the same test with a tolerated share of values outside, whose
+setting it leaves to further work (Sec. VI); the page tolerates none, as the 2016 paper does.
+The margin is the page's choice, $`\beta = 3\sqrt{N_0}`$, so that the interval is $`\pm 17`$ at the
+default $`\alpha = 20`$. The check reads every value Bob measured in the block, the kept
+symbols' included, so a block of $`N`$ symbols is discarded with probability
+
+```math
+P_{\text{discard}} = 1 - (1 - q)^{kN}, \qquad q = P(y > \alpha - \beta) + P(y < -(\alpha - \beta))
+```
+
+($`\alpha > \alpha - \beta`$, so the limit moves no value across the interval's edge). A block
+it discards stops at parameter estimation, before reconciliation, and counts no key; the
+page sets beside it what the block would have counted without the check. At the page's
+defaults with the option on and no offset or added noise, an honest receiver with a limit,
+the chance of discarding a block is $`1.1\times 10^{-21}`$ at $`10^4`$ symbols and
+$`1.1\times 10^{-13}`$ at $`10^{12}`$ (homodyne; $`4\times 10^{-24}`$ heterodyne): none of the blocks the
+tests draw. It rises fast where Bob's values come near the interval: at 0 km it is
+$`1.3\times 10^{-5}`$ at $`10^8`$ symbols and 0.125 at $`10^{12}`$ (homodyne), and with $`\alpha = 11.05`$ at
+20 km it is one block in two at $`10^6`$ symbols. The 2016 paper's caveat applies: the check discards blocks
+of an honest receiver whose range is too narrow for its values. The others the two papers
+discuss are not computed: the shot-noise calibration in real time of Jouguet, Kunz-Jacques
+and Diamanti (2013), reference [19] of the 2018 paper, is taken there as untouched by the
+attack (Sec. V A), and on the page the shot noise is known exactly, so it would find nothing;
+the active test of linearity with a modulator of Kunz-Jacques and Jouguet (2015), its
+reference [53], and the light monitors of its Sec. VI need hardware the page does not model;
+and the 2016 paper's Gaussian post-selection (Sec. VIII c) is not implemented.
+
+**How a block is drawn.** Up to a million disclosed symbols each is drawn, as in section
+10.6, and its value offset and clipped. Above that, the leading 400 are drawn for the
+phase-space plot, and the five sums of the others are drawn at once from the normal
+distribution the central limit theorem gives them, with the closed form's means and
+covariance (five draws, a Cholesky factor whose pivots at or below $`10^{-13}`$ of their diagonal
+are left at zero). This is an approximation, unlike section 10.6's exact draw, and at a
+million values far inside the estimators' own spread; the tests compare it with drawing every
+symbol at $`10^5`$. The check's count of the values not drawn one by one, the kept symbols' and,
+above a million, the rest of the disclosed ones', is drawn from a stream of its own seeded
+from the block's, Poisson of mean $`-n\log(1-q)`$ (whose chance of none is $`(1-q)^n`$ exactly)
+below a mean of 50 and the binomial's normal approximation above; its correlation with the
+sums is not kept, which changes neither the share of blocks discarded nor the estimates'
+distribution. With the option off nothing of this is drawn and the block's own stream is
+untouched.
+
+**Checks.** The thresholds were written into a registration before either implementation of
+the model was first run (2026-12-13; its SHA-256 is named in `tests/test_cvqkd_receiver.py`,
+the text kept outside the repository), and what had been seen before is said in the rows.
+
+| What | Threshold | Measured |
+|---|---|---|
+| TS against the reference: $`\Phi`$, erfc, the partial moments, the moments and the five sums' covariance at 42 links and models, the check's share and chance, the spread, the expected estimates and rates at 3 block sizes, 12 sets of centred sums, the hiding offset, the 2018 paper's Eq. (20) | relative $`10^{-9}`$ | within it; the rate's terms also to an absolute $`10^{-12}`$ bits per symbol, set after the first run, at which one Holevo bound of 1.3e-10 (an offset of 26, $`\hat T`$ 4e-11, a difference of entropies of order 1) differed by 4e-15 |
+| The closed form against the 2016 paper's Eqs. (16) and (B14) where the lower limit takes nothing | relative $`10^{-12}`$, 20 points or more | 24 points |
+| The means of $`\hat T`$, $`\hat\xi`$, $`\operatorname{Var}(y_c)`$ and $`\operatorname{Cov}(x, y_c)`$ over 2,000 blocks of 20,000 disclosed symbols, each drawn, and of 5,000,000, their sums drawn: the 2018 paper's Fig. 5(b) and two offsets at the page's defaults, both detections | within 4 standard errors of the closed form, the delta method's | browser port -2.06 to +0.71 standard errors, reference -2.27 to +1.40, 40 means each |
+| Their spread, of $`\hat T`$ and $`\hat\xi`$ | within 10 % of the delta method's | -2.4 % to +2.0 %; reference -2.5 % to +2.5 % |
+| The sums drawn at once against every symbol drawn, 100,000 disclosed symbols, 1,000 blocks each, Kolmogorov-Smirnov | below 0.0872 | 0.031 to 0.051; reference 0.027 to 0.047 |
+| The control: the option off against on | above 0.9 | 0.938 and 1.0; reference 0.945 and 1.0 |
+| The 2018 paper's Fig. 5 | within 4 combined standard errors | +2.54, +0.20, -0.10 (above) |
+| With the option off, every field the run returned on `main` at 6395773, 24 blocks of both detections and both paths, recorded before the change | bit for bit | the same |
+| The check discards every block at the 2018 paper's Fig. 5(b) and at the page's defaults with its default offset, $`10^4`$ to $`10^{12}`$ symbols | all of 2,000 | all |
+| Where the expected estimates would count more key than the channel allows, offsets 0 to 30 by 0.05 at four block sizes | $`P_{\text{discard}} \ge 1 - 10^{-12}`$ | everywhere |
+| An honest receiver with a limit, the page's defaults, $`10^4`$ to $`10^{12}`$ symbols | none of 2,000 | none |
+| The count's sampler, where $`P_{\text{discard}} = 0.505`$ ($`\alpha = 11.05`$, $`10^6`$ symbols) | within $`4\sqrt{P(1-P)/n}`$ | 0.494 of 4,000 blocks with their sums drawn and 0.528 of 400 drawn symbol by symbol (tolerances 0.032 and 0.100); reference 0.500 and 0.501 of 4,000 each |
+
+`tests/test_cvqkd_receiver.py` draws them with NumPy's generator and binomial, and
+`cvqkdReceiver.test.ts` and `cvqkdReceiverDraws.test.ts` with the port's own. Where a block of
+a million symbols has each of them drawn, the port draws 200 and 400 blocks rather than the
+registered 2,000 and 4,000, for time; the reference draws the registered numbers. The default
+offset was registered as the one at which the rate from the expected estimates is largest;
+that offset, 20.87, puts $`\hat\xi`$ at -43.6 SNU, so the page's default is the hiding offset
+instead, chosen after seeing it (the reference's test checks both).
+
+**What this does not include.**
+
+- **A real receiver.** No photodiodes, amplifiers, digitiser, bandwidth or common-mode
+  rejection: the limit is a number in shot-noise units, as in both papers' models.
+- **The attack's own light.** The 2018 paper adds the shot noise and the intensity noise of
+  the blinding light (its Eqs. (15) to (19)) and technical noise; the page has one input for
+  the noise added, which the reader can raise.
+- **A finite-size treatment of the check.** The check's interval and its tolerance of none
+  are the 2016 paper's; neither paper sets them with finite-size statistics, which the 2018
+  paper leaves to further work.
+- **A proof.** The check rules out a block taken outside the linear range; it does not make
+  the rest of the run a security proof, which section 10.6 says it is not.
+
 ---
 
 ## 11. References
@@ -1388,6 +1603,13 @@ Full citations in [`references.md`](references.md).
 - M. J. Wichura, Appl. Stat. **37**, 477 (1988), Algorithm AS 241 — the normal quantile of
   section 10.6. G. Marsaglia, W. W. Tsang, ACM Trans. Math. Softw. **26**, 363 (2000) — its
   chi-squared draws.
+- H. Qin, R. Kumar, V. Makarov, R. Alléaume, Phys. Rev. A **98**, 012312 (2018),
+  arXiv:1805.01620v2 — section 10.9: the receiver's linear range (Eq. (9)), the estimators
+  (Eqs. (1) to (4)), the offset (Eq. (20)), the excess noise of an intercept and resend
+  (Sec. V B), Fig. 5's numbers and the check of Sec. VI.
+- H. Qin, R. Kumar, R. Alléaume, Phys. Rev. A **94**, 012325 (2016), arXiv:1511.01007v1 —
+  section 10.9: the saturation model (Eq. (8)), the closed forms of Eqs. (16), (17), (A5) and
+  (B14), and the radical post-selection of Sec. VIII b, the page's check.
 - F. Laudenbach *et al.*, Adv. Quantum Technol. **1**, 1800011 (2018), arXiv:1703.09278 —
   their Eq. (9.63), which counts twice section 10.2's Raman noise.
 - T. Kawakami, H. Kawahara, T. Okamura, W. Maeda, Entropy **27**, 45 (2025) — an S-band

@@ -1,0 +1,247 @@
+{
+ "_": "Recorded from origin/main 6395773, before the receiver model, by running runBlock and the runner as they were. cvqkdReceiver.test.ts holds the run with the option off to it, the fields added since left out.",
+ "cases": [
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 10000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "699d373f69fdd49f64dffa0a326619d5ec57bc3ef3f4da57addc829de4bc2a7b",
+   "finalBits": 0,
+   "xi": -0.1701255469702154
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 10000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "6bcc09b8cadec33e9b0782264bb60d0b01060d02b28155dd5145a526961c4dc0",
+   "finalBits": 0,
+   "xi": -0.11054548110539997
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "fc1c88c170bdf2f26a5eea0637bcfe72204b39feed925f5349583009a9c31e3d",
+   "finalBits": 0,
+   "xi": 0.01601863111295084
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "51043a33e616b6a4f8472724afb79716edc0583eb5fb4c2a0ad7136ceb469777",
+   "finalBits": 0,
+   "xi": 0.0053236568354421525
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 100000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "16473a18751fc54c28d45da6b9e7d7a90712f4ec5988060fe3b4ac71ae2aaf9a",
+   "finalBits": 1727028,
+   "xi": 0.023520183303857488
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 100000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "e56d541b352cdb188fe50577549494e60a73d11e929b509dc8c33ea64b623d98",
+   "finalBits": 1806086,
+   "xi": 0.021458134326492004
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "9439eaa8e197deefa23f04fd7d48225cf1c66e3a839029a8f0696fff2a377e56",
+   "finalBits": 23380315475,
+   "xi": 0.02316158466985271
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "6cdbee61b695b4ce4023ad97e65bf3aed55b26367f9239a0932778a7b2511702",
+   "finalBits": 23388760499,
+   "xi": 0.02314097731759552
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 5,
+   "blockSymbols": 10000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "f188137ca1cc948572244cb780e3b4108834edd300af69e13db158ee29cae182",
+   "finalBits": 0,
+   "xi": -0.08189991764369192
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 5,
+   "blockSymbols": 10000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "81675684bcc8e251a114186f83ee8e8eb7d9052c0bb6bd400eedcd93f3492737",
+   "finalBits": 0,
+   "xi": -0.052779515001920865
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 5,
+   "blockSymbols": 100000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "a29de48491d6e1627bf198a48eeab7a5af7d5709769f21bea58d3d1456afe6ac",
+   "finalBits": 15488300,
+   "xi": 0.011768890514385195
+  },
+  {
+   "detection": "homodyne",
+   "lengthKm": 5,
+   "blockSymbols": 100000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "3c0dcdde101167f63ef7d62cca996a3cd41fad3816ffbd6c9aef71b8a4661c72",
+   "finalBits": 15650496,
+   "xi": 0.01077000752715901
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 10000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "7268910686ce5498b02690d47ff6165dfc6b93a0c2f3b45dd21549f8eab2d79c",
+   "finalBits": 0,
+   "xi": 0.0454201660623081
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 10000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "926f635ce1ea8667ff55bed4d84eb8b832ba7bbac82d0c9ec5c2676c0d0f99be",
+   "finalBits": 0,
+   "xi": -0.2026864200886983
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "9ed46c76d763a4628c306f7c0ce87f4b92af9ab77c4b343262d97d485781a701",
+   "finalBits": 0,
+   "xi": -0.0017782214811308122
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "2f87a45760d238b07eed272e287b0e8ece37866c13badab7f4f81b8e5d575693",
+   "finalBits": 0,
+   "xi": 0.026897798690094885
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 100000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "bd7d4fcc3972deed7bc161dc12f508610f769e659b236c6410934f2d038221c3",
+   "finalBits": 954707,
+   "xi": 0.021482129347118035
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 100000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "05b9a773cb9abceaff90edfb393bf97b2d690bf8919c73218ba3f8800c64e243",
+   "finalBits": 824828,
+   "xi": 0.024881043113841757
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "122d573504ff36cabd564ad1265556133ab76c0b0a8c4d370d39187bad3edb90",
+   "finalBits": 17583030029,
+   "xi": 0.023141125713586556
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 20,
+   "blockSymbols": 1000000000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "448f2cfbffc0b5da471feaccdf94e76399094e31a413160c42f2d315497a4b93",
+   "finalBits": 17568660319,
+   "xi": 0.023175249762914345
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 5,
+   "blockSymbols": 10000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "ba8bce0cc1fc30cd5f58d07e71ab5b41e7f41af88066ea5f8f56a6ef8aef7f4b",
+   "finalBits": 0,
+   "xi": 0.02256184077289226
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 5,
+   "blockSymbols": 10000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "5a77a0647c8eee8f27c5e197addfa30c733394e38abf9e0d8d08bc20d7bdd7cc",
+   "finalBits": 0,
+   "xi": -0.09818388504992208
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 5,
+   "blockSymbols": 100000000,
+   "seed": 20261213,
+   "index": 0,
+   "sha256": "55df0e2cf46ec305a8afc20600b71e465cb54f41e66a3c99c5ce8c10e251e17c",
+   "finalBits": 16336893,
+   "xi": 0.01078094694282712
+  },
+  {
+   "detection": "heterodyne",
+   "lengthKm": 5,
+   "blockSymbols": 100000000,
+   "seed": 7,
+   "index": 5,
+   "sha256": "2a69219f554c203ca9f2f59ea2a2b6bb260671646ddf09548ffb1fed57263712",
+   "finalBits": 16046950,
+   "xi": 0.012427204630891234
+  }
+ ],
+ "history_sha256": "16901f2955c2346b7150a1339547d2780c36166b7cff0d0885b94798988977a2",
+ "history_blocks": 5
+}

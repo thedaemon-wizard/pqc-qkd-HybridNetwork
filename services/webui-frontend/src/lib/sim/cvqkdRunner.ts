@@ -53,6 +53,23 @@ export interface BlockRow {
   pooledXi: number;
   pooledXiMin: number | null;
   pooledXiMax: number | null;
+  /**
+   * The linear-range check and, with the receiver model on, what the channel was and what the
+   * block would have counted. Optional so that a row written by hand without it is still a row.
+   */
+  check?: RowCheck;
+}
+
+export interface RowCheck {
+  /** Whether the receiver had a limit to check against (the receiver model on). */
+  modelled: boolean;
+  values: number;
+  outside: number;
+  flagged: boolean;
+  /** With the model on: the channel's excess noise as simulated, and the rate and bits the block's estimates give without the check. */
+  trueXi: number | null;
+  uncheckedRate: number | null;
+  uncheckedBits: number | null;
 }
 
 export interface RunState {
@@ -204,6 +221,11 @@ export class CvRunner {
       rate: block.rate.rate, finalBits: block.finalBits, reason: block.rate.reason,
       pooledTransmittance: pooled.transmittance, pooledTransmittanceMin: pooled.transmittanceMin,
       pooledTransmittanceMax: pooled.transmittanceMax, pooledXi: pooled.xi, pooledXiMin: pooled.xiMin, pooledXiMax: pooled.xiMax,
+      check: {
+        modelled: block.check.modelled, values: block.check.values, outside: block.check.outside, flagged: block.check.flagged,
+        trueXi: block.receiver?.trueXi ?? null, uncheckedRate: block.receiver?.unchecked.rate ?? null,
+        uncheckedBits: block.receiver?.uncheckedBits ?? null,
+      },
     };
     const storeBits = this.state.storeBits + block.finalBits;
     this.set({

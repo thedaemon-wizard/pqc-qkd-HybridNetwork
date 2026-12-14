@@ -71,13 +71,18 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and Pause stops it; the figure's parts move with motion allowed
             and not at all with "reduce motion" emulated, a Step still giving
             a block; and on a 320 px screen (emulated) the figure draws its
-            narrow layout without scrolling sideways (4.4l.11). On /bb84, the
-            run from pulses to a count of key bits, the same with rounds: no
-            round before Run or Step is pressed; a Step is one round from the
-            CPU worker and lights all eight stages; with Eve switched on a
-            round is aborted at parameter estimation, the fifth, and the page
-            says why; and left for /hil while it runs, the tab leaves nothing
-            running there (4.6.33)
+            narrow layout without scrolling sideways (4.4l.11). With the
+            receiver model ticked (its checkbox read from the source), a Step
+            draws a block the linear-range check discards at parameter
+            estimation, the page says so, and it sets the block's estimates
+            beside the channel as simulated; cleared, a block has key again
+            and the check passes (4.4l.20). On /bb84, the run from pulses to
+            a count of key bits, the same with rounds: no round before Run or
+            Step is pressed; a Step is one round from the CPU worker and
+            lights all eight stages; with Eve switched on a round is aborted
+            at parameter estimation, the fifth, and the page says why; and
+            left for /hil while it runs, the tab leaves nothing running there
+            (4.6.33)
 
 A tab that draws one of several views behind a tab list of its own (VIEWS:
 /qkd-protocols has a discrete-variable view, a continuous-variable view and the
@@ -1615,6 +1620,13 @@ RUNS = {
         "restarts": True,
         "no_key_says": ("No key from this block", "stop before reconciliation"),
         "engine": "Blocks are computed in a Web Worker.",
+        # The receiver model (src/components/CvQkdReceiverPart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox, what
+        # the page's line says of a block the check discards, and what the check's line says with the model off.
+        "receiver": {
+            "option": ("components/CvQkdReceiverPart.tsx", r'export const RECEIVER_LABEL = "([^"]+)"'),
+            "discarded_says": ("the linear-range check's interval", "Alice and Bob discard it before reconciliation"),
+            "off_says": "with the receiver model off",
+        },
     },
     "/bb84": {
         "svg": "bb84-run-svg",
@@ -1629,6 +1641,12 @@ RUNS = {
         "engine": "Worker (CPU)",
     },
 }
+#: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
+#: sentence beside the table, and the table's rows.
+RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
+  const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
+  return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
+           rows: el.querySelectorAll('tbody tr').length }; })()"""
 RUN_BLOCK_S = 15
 RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
   if (!svg || !line) return null;
@@ -1744,6 +1762,35 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
         n = after()
         if press("Step") and (at := block(n)):
             lights(at, len(run["stages"]), f"{label!r} set back")
+
+    # The receiver model: ticked, a Step draws a block the linear-range check discards before key is counted; cleared,
+    # a block has key again. A change of the model starts the run over, so each Step draws block 1.
+    if rcv := run.get("receiver"):
+        option = plab.literal(SRC / rcv["option"][0], rcv["option"][1])
+        box = next((c for c in t.call("controls") if c["kind"] == "checkbox" and c["label"] == option), None)
+        if not box:
+            bad.append(f"no checkbox {option!r}")
+        else:
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, run["without_key"], "a block with the receiver outside its linear range")
+                bad += [f"a block the check discards: the line does not say {say!r}: {at['line'][:80]!r}"
+                        for say in rcv["discarded_says"] if say not in at["line"]]
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "true":
+                    bad.append(f"the receiver model's readout does not say the check discarded the block: {info}")
+                elif info["rows"] != 4 or "biased" not in info["sentence"] or "would not be secret" not in info["sentence"]:
+                    bad.append(f"the estimates are not set beside the channel as simulated, with what that means: {info}")
+                else:
+                    notes.append(f"the check discarded a block: {info['check'][:90]}")
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "the receiver model off again")
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
+                    bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
     # Run goes on, Pause stops it.
     if press("Run") and (at := block(t.js(probe)["block"] + 3, at_least=True)):

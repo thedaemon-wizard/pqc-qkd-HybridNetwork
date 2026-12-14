@@ -232,6 +232,13 @@ export default function CvQkdLab() {
       seed, length_km: lengthKm, with_classical_channels: withClassical,
       ...link, block_symbols: settings.blockSymbols, disclosed_fraction: settings.disclosedFraction,
       eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth, eps_pa: settings.epsPa,
+      // The receiver model's columns, only with it on: the run without it saves what it saved before.
+      ...(settings.receiver?.on && r.check ? {
+        receiver_linear_range_root_snu: settings.receiver.linearRange, receiver_offset_root_snu: settings.receiver.offset,
+        receiver_added_noise_snu: settings.receiver.addedNoise, excess_noise_simulated_snu: r.check.trueXi ?? "",
+        check_values: r.check.values, check_outside: r.check.outside, check_discarded: r.check.flagged,
+        rate_without_check_bits_per_symbol: r.check.uncheckedRate ?? "", bits_without_check: r.check.uncheckedBits ?? "",
+      } : {}),
     }));
   }
   function runLog(): string {
