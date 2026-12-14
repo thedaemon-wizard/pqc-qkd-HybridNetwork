@@ -5,9 +5,10 @@
  * (cvQkdRunSvgLightsWhatRan.test.ts), whose figure this one is drawn after.
  *
  * "The run" here is a run: rounds of the WASM kernel for fixed seeds, pooled by the
- * shared rule, with the frames replayed from the same seed, as the engine's WASM tier
- * reports them (bb84Sim.ts). The figure is then held to those numbers as the test
- * formats them itself, not as the figure's own module does.
+ * shared rule, with the worker's frames for the same seed (the kernel runs the worker's
+ * generator), as the engine's WASM tier reports them (bb84Sim.ts). The figure is then
+ * held to those numbers as the test formats them itself, not as the figure's own module
+ * does.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -15,11 +16,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import Bb84RunSvg, { BB84_RUN_SVG_ID, STEPPED_ROUND_MS } from "./Bb84RunSvg";
-import { advanceKeyPool, framesFromGpuRound, PULSES_PER_ROUND, type ChannelCfg } from "../lib/sim/bb84Channel";
+import { advanceKeyPool, PULSES_PER_ROUND, type ChannelCfg } from "../lib/sim/bb84Channel";
 import { EMPTY_BB84_RUN, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
 import { STAGES, channelOf, figureLine, stageTexts } from "../lib/sim/bb84RunView";
 import type { Bb84Update } from "../lib/sim/bb84Sim";
-import { Bb84Wasm } from "../lib/sim/bb84Wasm";
+import { Bb84Wasm, framesFromWorkerRound } from "../lib/sim/bb84Wasm";
 import { bb84KernelWasm, BB84_KERNEL_WASM_BYTES } from "../lib/sim/generated/bb84KernelWasm";
 import { BUNDLED_PARAMS, bundledChannel } from "../lib/sim/keyrate";
 
@@ -48,7 +49,7 @@ function run(plan: (EveSetting | "dark")[], seed0 = 20261213): { rounds: Round[]
     };
     const r = wasm.runRound(seed0 + i, cfg);
     pool = advanceKeyPool(pool, r.sifted, r.qber, ABORT);
-    const round: Round = { qber: r.qber, pool_size: pool, frames: framesFromGpuRound(cfg, seed0 + i, pulses, 16),
+    const round: Round = { qber: r.qber, pool_size: pool, frames: framesFromWorkerRound(seed0 + i, cfg, 16),
                            engine: `WASM (Rust, ${BB84_KERNEL_WASM_BYTES} B)`, pulsesPerSec: 3e8 };
     rounds.push(round);
     state = takeRound(state, round, ABORT, eve);
@@ -87,7 +88,7 @@ describe("the figure's numbers are the run's", () => {
         expect(svg).toContain(`data-round="${rounds}" data-reached="8"`);
         expect(svg).toContain(`>The run, round ${rounds}: pulses to key<`);
         expect(box(svg, "source")).toContain("1,000,000 pulses this round");
-        expect(box(svg, "sifting")).toContain(`kept ${u.frames.slice(0, 14).filter((f) => f.alice_basis === f.bob_basis).length} of the 14 clicks shown`);
+        expect(box(svg, "sifting")).toContain(`kept ${u.frames.slice(0, 14).filter((f) => f.alice_basis === f.bob_basis).length} of 14 clicks shown`);
         expect(box(svg, "estimation")).toEqual(["5. Parameter estimation", `QBER ${pct(u.qber!)}, all sifted bits`, "ceiling 11.0 %: under it"]);
         expect(box(svg, "store")).toEqual(["8. Key store", "a count: no key is held", `${count(u.pool_size)} of 4,096 bits`, "64 bits drawn each round"]);
         expect(svg).toContain(`aria-label="The run from the source to the key store. Round ${rounds}: QBER ${pct(u.qber!)}, under the `
