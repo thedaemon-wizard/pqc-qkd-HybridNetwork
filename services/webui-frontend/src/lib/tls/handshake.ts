@@ -114,7 +114,7 @@ function locate(message: Uint8Array, share: Uint8Array): number {
  *
  * - `alsoX25519: "independent"`: an x25519 share from a key of its own, as RFC 9846 section 4.3.8 asks of each key share.
  * - `alsoX25519: "reused"` (X25519MLKEM768 only): the x25519 share is the X25519 part of the hybrid's share, the same
- *   key, as s2n-tls 1.7.15 sends it under some of its policies (row 4.4g.25), and rustls's aws-lc-rs client with a
+ *   key, as s2n-tls 1.7.16 sends it under some of its policies (row 4.4g.25), and rustls's aws-lc-rs client with a
  *   key-share selector that picks both groups, as its defaults did before 0.23.49 (checklist row 4.4g.22). RFC 9954
  *   allows a component's share to be reused within one ClientHello; RFC 9846 section 4.3.8 says each key share's
  *   key_exchange MUST be generated independently, and that a server MAY check for violations and abort with
