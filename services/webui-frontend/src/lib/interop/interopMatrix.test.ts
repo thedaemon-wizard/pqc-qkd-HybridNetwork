@@ -41,7 +41,7 @@ describe("the interop matrix", () => {
     expect(s.entries).toBe(rows.length);
     expect(s.implementations).toBe(new Set(rows.map((e) => e.implementation)).size);
     expect(s.upstream).toBeLessThanOrEqual(s.differences);
-    expect(new Set(rows.map((e) => e.lab))).toEqual(new Set(["/pki", "/ca", "/tls", "/pgp", "/dnssec", "CBOM"]));
+    expect(new Set(rows.map((e) => e.lab))).toEqual(new Set(["/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"]));
   });
 
   it("says, before any row, that it is the repository's record of its own tests and not a certification", () => {

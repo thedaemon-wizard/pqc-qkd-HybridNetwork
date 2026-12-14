@@ -3629,6 +3629,171 @@
   ]
  },
  {
+  "id": "cvqkd-qosst-skr",
+  "implementation": "qosst-skr",
+  "version": "0.10.0 (PyPI wheel, SHA-256 a8c6c84daeaa19f2334556c1b6bd81e3b99d359c461c5f65e52d21291c31c391), with qosst-core 0.10.1",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "licence": "GPL-3.0-or-later (CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "lab": "/cv-qkd",
+  "topic": "The asymptotic GG02 key rate with a trusted receiver, homodyne and heterodyne (Fossier et al. 2009)",
+  "direction": "both",
+  "what_is_checked": "At 45,360 points for each detection, qosst-skr's beta I(A:B), Holevo bound and key rate and those of the page's gg02Terms and of its Python reference are the same to 1e-9 bit wherever qosst-skr returns a number; a point over that is judged by 50-digit arithmetic. Its untrusted homodyne calculator is compared with the page's rate for a perfect receiver at 1,512 points.",
+  "checklist_rows": [
+   "4.4l.13"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "qosst-skr gives /cv-qkd's rate at every point of the grid, or differs as pinned"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The qosst-skr comparison fails on a misread convention and on one changed value"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "qosst-skr's untrusted homodyne Holevo bound gives the entropy function the squares of the symplectic eigenvalues, where its two trusted calculators take the square roots: it differs from the page's bound for a perfect receiver at almost every point (by up to 2.2 bit on the grid), and its rate is the lower of the two. NumPy's eigenvalues of the covariance matrices give the page's.",
+    "upstream": null
+   },
+   {
+    "summary": "qosst-skr raises (a math domain error, or a complex number) at a share of the points where a symplectic eigenvalue is exactly 1 or two are equal: no excess noise, a perfect receiver, or no loss with V equal to the receiver's noise. The page returns a number there.",
+    "upstream": null
+   },
+   {
+    "summary": "With no loss and no excess noise the Holevo bound is 0 exactly; the page's heterodyne form is up to 1.6e-7 bit below 0 there, by the rounding of a double root, where qosst-skr, when it returns, gives 0.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its I(A:B) includes the reconciliation efficiency beta and its rate is 0 where negative; the page's I(A:B) does not and its rate goes negative. The comparison allows for both.",
+   "QOSST is GPL: it is installed in the CI job's own environment and nowhere else."
+  ]
+ },
+ {
+  "id": "cvqkd-qosst-sim",
+  "implementation": "qosst-sim",
+  "version": "0.10.0 (PyPI wheel, SHA-256 5f58cd5f2d3dc3bf862e184935b16a906652ba2602d71768f61b35d971445c79), with qosst-core 0.10.1 and NumPy 1.26.4",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "licence": "GPL-3.0-or-later (CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "lab": "/cv-qkd",
+  "topic": "Heterodyne detection: a Gaussian channel's samples, an estimator of the signal-to-noise ratio, and an asymptotic GG02 rate",
+  "direction": "both",
+  "what_is_checked": "qosst-sim's channel and detector draw 400 blocks of 50,000 symbols for each of four links, and the run's estimators recover the slope, the noise variance, the transmittance and the excess noise within 4 standard errors; its snr() on symbols of the run's linear model is the run's own estimate to 1e-9; and its asymptotic calculator's I(A:B) and Holevo bound, in another algebraic form than the page's, are the page's to 1e-9 bit at 11,340 points.",
+  "checklist_rows": [
+   "4.4l.14"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "qosst-sim's draws through the lab's estimators, the lab's symbols through its snr(), and its asymptotic rate"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The qosst-sim comparison fails when its heterodyne draws are read with the homodyne slope"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its NoisyHeterodyneDetector computes the variance of the receiver's EPR pair from the electronic noise and then sets it to 1, so its Holevo bound for a receiver with electronic noise is the bound without it: larger than the page's at the same v_el, and the page's at v_el = 0.",
+    "upstream": null
+   },
+   {
+    "summary": "With an efficiency of 1 and electronic noise that detector's bound divides by zero; only I(A:B) is compared there.",
+    "upstream": null
+   },
+   {
+    "summary": "It forms the smaller symplectic eigenvalue by subtraction: at 26 points of the grid (no loss, V_A = 40, an excess noise of 0.001) its bound is 3.7e-9 bit from the page's, which is the 50-digit value there.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It has no homodyne detector, so the comparison is for heterodyne detection alone.",
+   "Its symbols are coherent amplitudes with a mean photon number of V_A / 2: twice a real part is a quadrature in shot-noise units.",
+   "Its estimator is called on an instance made without its constructor, which draws its own symbols."
+  ]
+ },
+ {
+  "id": "cvqkd-piquasso",
+  "implementation": "Piquasso",
+  "version": "8.1.0 (PyPI wheel for CPython 3.12, SHA-256 97732feb8c87230a91ad9631eab4fc5cacb0d4caf30f18de56dd90e78312a9c3), with NumPy 2.5.5",
+  "version_source": "tools/cvqkd-oss/piquasso-requirements.txt; ci.yml job cvqkd-oss, step \"Install Piquasso 8.1.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
+  "lab": "/cv-qkd",
+  "topic": "The Gaussian state of one symbol through the channel and the receiver: its moments, its Wigner function, the rate from its covariance matrices, and its homodyne and heterodyne samples",
+  "direction": "we read theirs",
+  "what_is_checked": "Piquasso's Gaussian simulator builds the state the page's model describes, at six sets of parameters and both detections. Its mean, covariance and Wigner function are the page's to 1e-12; I(A:B) and the Holevo bound computed from the entanglement-based state it builds and conditions are the page's closed forms to 1e-8 bit; 20,000 shots a state have the model's mean and variance within 4 standard errors; and 40 blocks of 2,000 homodyne symbols, each a run of the simulator, go through the run's estimators within 4 standard errors.",
+  "checklist_rows": [
+   "4.4l.15"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install Piquasso 8.1.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Piquasso's state has the moments, the Wigner function and the rate of /cv-qkd's model, and its samples the lab's statistics"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The Piquasso comparison fails when its numbers are read with another hbar, and on one changed value"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Piquasso 8.1.0 draws heterodyne outcomes with twice their covariance: the samples' mean is the model's and their variance twice the model's. Fixed on Piquasso's main branch two days after 8.1.0, and in no release yet.",
+    "upstream": "Budapest-Quantum-Computing-Group/piquasso#663"
+   },
+   {
+    "summary": "Its DeterministicGaussianChannel refuses the loss channel given as the matrices X = sqrt(T) I and Y = (1 - T + T xi) I, which its Attenuator applies: the validation tests another inequality than its documentation gives. Unvalidated, it gives the Attenuator's state.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The page's shot-noise units are Piquasso's quadratures at hbar = 2, its default; Piquasso's covariance matrix is twice the covariance.",
+   "The KME's cvqkd backend still runs Strawberry Fields; this comparison changes nothing in it."
+  ]
+ },
+ {
   "id": "cbom-ajv-cyclonedx-schema",
   "implementation": "ajv (with the CycloneDX 1.7.2 schema)",
   "version": "ajv 8.20.0 and ajv-formats 3.0.1; the CycloneDX specification at tag 1.7.2 (commit 349314a9d7671d7d2ca5b711a725f49a73979da6)",
