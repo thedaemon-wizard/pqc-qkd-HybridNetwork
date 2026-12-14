@@ -1579,6 +1579,112 @@ instead, chosen after seeing it (the reference's test checks both).
 
 ---
 
+### 10.10 The run with Bob's local oscillator generated at the receiver
+
+A second option of the run at the top of `/cv-qkd`, after the receiver's and off by default:
+**a model of the page's own simulation, after Marie and Alléaume (2017); not a test of any
+device.** Nothing in it is measured, the run is the reader's browser's like the rest of it,
+and it says nothing of how to build, run or test a real laser or receiver. With it off the
+run is the one of section 10.6, number for number (the option-off record of row 4.4l.19
+covers it: the new field is left out of the hash). Its two sources were read in their arXiv
+versions, whose equation numbers these are:
+
+- A. Marie, R. Alléaume, *Self-coherent phase reference sharing for continuous-variable
+  quantum key distribution*, Phys. Rev. A **95**, 012316 (2017), arXiv:1605.03642v2,
+  "Marie and Alléaume (2017)" below;
+- F. Laudenbach *et al.*, *Continuous-variable quantum key distribution with Gaussian
+  modulation -- the theory of practical implementations*, Adv. Quantum Technol. **1**,
+  1800011 (2018), arXiv:1703.09278v3, section 9.4, "the survey" below.
+
+**Why.** Section 10.6's run assumes a local oscillator whose phase is known at Bob. With a
+*local* local oscillator, generated at the receiver, the emitter's and the receiver's lasers
+drift with respect to each other, and a reference (pilot) pulse sent with the signal is used
+to estimate that relative phase and correct the signal by it. What remains after the
+correction is the residual phase noise: a Gaussian process whose variance grows with the
+linewidth and the time between the reference and its signal (Marie and Alléaume (2017),
+Eqs. (6) and (18)), plus the estimation error of the reference's own measurement (Eqs. (13)
+and (14)). It enters the run as excess noise of the channel, Eq. (8) of that paper.
+
+**The model**, in the units of section 10.6, with $`\Delta\nu = \Delta\nu_A + \Delta\nu_B`$ the
+two lasers' combined linewidth, $`S`$ the symbol rate, $`P`$ the symbols between a reference
+and the signal it corrects, $`N`$ the references averaged, $`n_P`$ their mean photons each, and
+$`\chi`$ the added noise of the receiver referred to the pulse's level:
+
+```math
+V_{\text{drift}} = 2\pi\,\Delta\nu\,\frac{P}{S}, \qquad
+V_{\text{error}} = \frac{\chi + 1}{N\,n_P}, \qquad
+V_{\text{est}} = V_{\text{drift}} + V_{\text{error}},
+```
+
+$`V_{\text{drift}}`$ is the paper's Eq. (18) with $`|t_R - t_S| = P/S`$; $`V_{\text{error}}`$ is
+its Eq. (14), $`(\chi+1)/E_R^2`$ with $`E_R^2 = n_P`$, divided by the number of references
+averaged as the survey's Eqs. (9.49) to (9.54) put it. The $`1`$ is the shot noise of the
+reference's measurement, and $`\chi`$ is Eq. (2) of the paper read for a reference pulse that
+meets the receiver with its own efficiency: $`G = \eta`$, $`\xi = v_{\text{el}}/\eta`$, so
+
+```math
+\chi = \frac{\delta_{\text{det}} - \eta}{\eta} + \frac{v_{\text{el}}}{\eta},
+```
+
+with $`\delta_{\text{det}} = 1`$ for homodyne and $`2`$ for heterodyne detection, as in Eq. (2).
+This is this repository's reading, and what it leaves out matters: the fibre's attenuation of
+the reference pulse is **not** modelled (the reader sets $`n_P`$ where the receiver sees it),
+and $`v_{\text{el}}`$ is taken at the pulse's level rather than referred to Alice's input
+through Eq. (19), which also carries the calibration's $`E_{LO}^2`$; a sequential design sends
+the reference through the same fibre, which divides its photons by the fibre's transmittance.
+The paper's $`V_{\text{channel}}`$ (Eq. (17), the difference of optical path lengths) is left
+out as well. The residual phase's excess noise at the channel's input is Eq. (8) of that paper
+(its Eq. (23) restates it),
+
+```math
+\xi_{\text{phase}} = 2 V_A\,\bigl(1 - e^{-V_{\text{est}}/2}\bigr),
+```
+
+which for small $`V_{\text{est}}`$ is $`V_A V_{\text{est}}`$. The option adds $`\xi_{\text{phase}}`$ to the
+link's excess noise before its split and estimation: the block draws from the channel with it,
+the estimators see it, and the rate is the one of section 10.6 at that noise. Added this way
+it is exactly the rate at $`\xi + \xi_{\text{phase}}`$ (row 4.4l.22).
+
+**The defaults**, chosen for a visible but not dominating effect on this page's own link and
+nothing a device states: $`\Delta\nu = 10`$ kHz, $`S = 1`$ GBd, a reference every 10 symbols,
+1,000 photons per reference, 10 of them averaged. At 20 km, $`\eta`$ gives $`\chi = 1.371`$,
+$`V_{\text{drift}} = 6.283\times 10^{-4}`$, $`V_{\text{error}} = 2.371\times 10^{-4}`$ and
+$`V_{\text{est}} = 8.654\times 10^{-4}`$ rad², so $`\xi_{\text{phase}} = 8.652\times 10^{-3}`$ SNU on
+a link whose own excess noise is 0.02316 SNU; the run's expected rate falls from 0.01740 to
+0.01418 bits per symbol. A 1 kHz linewidth gives 0.002999 SNU and 0.01626 bits per symbol;
+100 kHz gives 0.06510 SNU and no key, and 1 MHz 0.6208 SNU and no key, as the paper's
+Fig. 4 has it: at $`V_{\text{drift}} = 0.2`$ and a $`V_A`$ of the page's size the key ends.
+
+**Checks.** The thresholds were written into a registration before either implementation of
+the model was first run (2026-12-14; its SHA-256 is named in `tests/test_cvqkd_phase.py`, the
+text kept outside the repository).
+
+| What | Threshold | Measured |
+|---|---|---|
+| TS against the reference: the variances, the drift, the estimation, the excess noise, at 80 links and models (both detections, 0 to 50 km, five sets of inputs and the same halved) | relative $`10^{-9}`$ | within it, in `cvqkdPhaseGolden.json` |
+| The small-V limit: the closed form against $`V_A V_{\text{est}}`$ | relative difference $`\le V_{\text{est}}/4`$ | 2.4999996e-7, 2.499996e-6, 2.499958e-5 and 2.499958e-4 at $`10^{-6}`$ to $`10^{-3}`$, each below the bound evaluated without the cancellation of $`1 - e^{-V/2}`$; at $`10^{-6}`$ the double's own resolution is 0.04 % of the bound, and the implementation, whose $`1 - e^{-V/2}`$ does cancel, is held to the bound plus its resolution, as both tests say |
+| The paper's null-key remark: $`V_{\text{drift}}`$ at $`0.1/V_A`$, $`\xi_{\text{phase}}`$ against $`0.1(1 - 0.025/V_A)`$ | within 1 % | 4.2e-4, 2.6e-5, 4.2e-6, 2.6e-7 at $`V_A = 1, 4, 10, 40`$ |
+| The mean of $`\hat\xi`$ over 20 drawn blocks of $`10^6`$ symbols at the page's defaults against $`\xi + \xi_{\text{phase}}`$ | within 4 standard errors | +0.13 (0.032170 against 0.031810 SNU), the browser's port |
+| The expected finite rate with the option on against off | lower, strictly so where a key remains | 0.01740 to 0.01418 at 10 kHz; 0.06510 and 0.6208 SNU end the key, where the registered strict form cannot hold and both tests say so |
+| The rate against the rate at $`\xi + \xi_{\text{phase}}`$ | relative $`10^{-12}`$ | the same |
+| $`\xi_{\text{phase}}`$ in each input: linewidth, the interval, photons per reference, references averaged | strictly monotone | up, up, down, down |
+| The control: the option off, absent or off | bit for bit | the record of row 4.4l.19, the added field left out |
+
+**What this does not include.**
+
+- **A real laser.** The drift is the paper's Gaussian process of Eq. (6), not a measured
+  linewidth; the survey's other pilot-tone noises (modulation, Raman, detection, ADC;
+  Eqs. (9.40) to (9.48)) are not modelled, and phase noise is not the only one.
+- **The reference's own path.** Its fibre loss and the path-length difference of Eq. (17) are
+  left to the reader, as above; $`n_P`$ sets what the receiver measures.
+- **A finite-size treatment of the phase estimate.** $`N`$ references are averaged as Eq.
+  (9.52) puts the mean of their variances; the design choices of the paper's sections of
+  LLO-delayline and LLO-displacement are not modelled.
+- **A proof.** As section 10.6: a model of a simulation, with the estimators' own
+  assumptions.
+
+---
+
 ## 11. References
 
 Full citations in [`references.md`](references.md).

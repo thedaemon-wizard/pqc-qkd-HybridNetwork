@@ -239,6 +239,14 @@ export default function CvQkdLab() {
         check_values: r.check.values, check_outside: r.check.outside, check_discarded: r.check.flagged,
         rate_without_check_bits_per_symbol: r.check.uncheckedRate ?? "", bits_without_check: r.check.uncheckedBits ?? "",
       } : {}),
+      // The phase model's columns, only with it on, as the receiver's are.
+      ...(settings.phase?.on && r.phase ? {
+        phase_linewidth_hz: settings.phase.linewidthHz, phase_symbol_rate_hz: settings.phase.symbolRateHz,
+        phase_pilot_interval_symbols: settings.phase.pilotInterval, phase_pilot_photons: settings.phase.pilotPhotons,
+        phase_pilots_averaged: settings.phase.pilotsAveraged, residual_phase_variance_rad2: r.phase.vEst,
+        residual_phase_drift_rad2: r.phase.vDrift, residual_phase_estimation_rad2: r.phase.vError,
+        phase_excess_noise_snu: r.phase.xiPhase, excess_noise_with_phase_snu: r.phase.trueXi,
+      } : {}),
     }));
   }
   function runLog(): string {

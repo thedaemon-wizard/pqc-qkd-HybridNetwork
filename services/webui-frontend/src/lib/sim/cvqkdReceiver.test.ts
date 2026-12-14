@@ -177,7 +177,7 @@ describe("the reference's golden file (tools/cvqkd_run.py), to a relative 1e-9",
 
 /** A block's fields as they were on main 6395773, those added since left out. */
 const asItWas = (r: BlockResult) => {
-  const { check: _check, receiver: _receiver, ...rest } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { check: _check, receiver: _receiver, phase: _phase, ...rest } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
   return rest;
 };
 

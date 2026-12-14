@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
 import CvQkdRunSvg from "./CvQkdRunSvg";
 import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
+import { PhaseControls, PhaseReadout } from "./CvQkdPhasePart";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -303,6 +304,8 @@ export default function CvQkdRunPanel({
 
       <ReceiverReadout last={last} link={link} narrow={narrow} />
 
+      <PhaseReadout last={last} link={link} narrow={narrow} />
+
       <div style={{ ...note, marginBottom: 6 }}>
         <b>The link and the receiver.</b> They start at those behind{" "}
         <a href="https://arxiv.org/abs/1006.0726" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi et al.
@@ -342,6 +345,7 @@ export default function CvQkdRunPanel({
         </label>
       </div>
       <ReceiverControls link={link} settings={settings} onSettings={onSettings} />
+      <PhaseControls link={link} settings={settings} onSettings={onSettings} />
       <div style={{ ...note, marginBottom: 12 }}>
         A block of {fmtCount(split.symbols)} symbols discloses {fmtCount(split.disclosed)} and keeps {fmtCount(split.kept)},
         which with {link.detection} detection is {fmtCount(split.disclosedPairs)} pairs for the estimation.{" "}

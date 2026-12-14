@@ -76,7 +76,11 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             draws a block the linear-range check discards at parameter
             estimation, the page says so, and it sets the block's estimates
             beside the channel as simulated; cleared, a block has key again
-            and the check passes (4.4l.20). On /bb84, the run from pulses to
+            and the check passes (4.4l.20). With the phase model ticked (its
+            checkbox read from the source too), a Step's block carries the
+            excess noise the residual phase adds and the readout sets V_est
+            and it beside the estimate; cleared, the readout is gone (4.4l.24).
+            On /bb84, the run from pulses to
             a count of key bits, the same with rounds: no round before Run or
             Step is pressed; a Step is one round from the CPU worker and
             lights all eight stages; with Eve switched on a round is aborted
@@ -1632,6 +1636,12 @@ RUNS = {
             "discarded_says": ("the linear-range check's interval", "Alice and Bob discard it before reconciliation"),
             "off_says": "with the receiver model off",
         },
+        # The phase model (src/components/CvQkdPhasePart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox and what its
+        # readout's line says of the latest block.
+        "phase": {
+            "option": ("components/CvQkdPhasePart.tsx", r'export const PHASE_LABEL = "([^"]+)"'),
+            "says": "The residual phase noise adds",
+        },
     },
     "/bb84": {
         "svg": "bb84-run-svg",
@@ -1653,6 +1663,10 @@ RUNS = {
 RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
   const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
   return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
+           rows: el.querySelectorAll('tbody tr').length }; })()"""
+#: What the phase model's readout says of the latest block: its line and the rows of its table.
+PHASE_JS = """(() => { const el = document.querySelector('main [data-phase-readout]'); if (!el) return null;
+  const n = el.querySelector('[data-phase-line]'); return { line: n ? n.textContent.trim() : '',
            rows: el.querySelectorAll('tbody tr').length }; })()"""
 RUN_BLOCK_S = 15
 RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
@@ -1932,6 +1946,32 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 info = t.js(RECEIVER_JS)
                 if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
                     bad.append(f"with the receiver model off the check does not say it passes: {info}")
+
+    # The phase model: ticked, a Step's block carries the excess noise the residual phase adds and the readout sets
+    # V_est and it beside the estimate; cleared, the readout is gone. A change of the model starts the run over.
+    if ph := run.get("phase"):
+        option = plab.literal(SRC / ph["option"][0], ph["option"][1])
+        box = next((c for c in t.call("controls") if c["kind"] == "checkbox" and c["label"] == option), None)
+        if not box:
+            bad.append(f"no checkbox {option!r}")
+        else:
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "a block with the phase model on")
+                info = t.js(PHASE_JS)
+                if not info:
+                    bad.append("the phase model's readout is missing with the model on")
+                elif info["rows"] != 4 or ph["says"] not in info["line"]:
+                    bad.append(f"the phase model's readout does not set V_est and its excess noise beside the estimate: {info}")
+                else:
+                    notes.append(f"the phase model: {info['line'][:90]}")
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "the phase model off again")
+                if t.js(PHASE_JS) is not None:
+                    bad.append("the phase model's readout is still there with the model off")
 
     # Run goes on, Pause stops it.
     if press("Run") and (at := block(t.js(probe)["block"] + 3, at_least=True)):
