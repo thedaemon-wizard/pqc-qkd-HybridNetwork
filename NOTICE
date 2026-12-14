@@ -320,6 +320,49 @@ Permissive:
       ML-DSA, EdDSA, ECDSA and RSA test vectors through /tls's key-share checks
       and /pki's and /ca's checks; nothing of it is built into an image or the
       page.
+  * boulder          — MPL-2.0           © 2016 Internet Security Research Group
+      Built only by the CI job boulder, from its own source, to run Let's
+      Encrypt's CA software against /ca's ACME client and to verify /ca's Merkle
+      Tree certificates; nothing of it is built into an image or the page, and
+      its source is not changed.
+  * botan            — BSD-2-Clause      © 1999-2026 The Botan Authors
+      Built only by the CI job enterprise-pki, as a minimal static library and a
+      small TLS server, to check /tls's handshake; nothing of it is built into an
+      image or the page.
+  * go-crypto        — BSD-3-Clause      © 2009 The Go Authors
+      Built only by the CI job enterprise-pki, to read and write OpenPGP data with
+      /pgp; nothing of it is built into an image or the page.
+  * mldsa-native     — Apache-2.0 OR ISC OR MIT
+                                         © The mldsa-native project authors
+                                           (each file's header names its holders)
+      Built only by the CI job enterprise-pki, to check /pki's ML-DSA against
+      it; nothing of it is built into an image or the page.
+  * mlkem-native     — Apache-2.0 OR ISC OR MIT
+                                         © The mlkem-native project authors
+                                           (each file's header names its holders)
+      Built only by the CI job enterprise-pki, to check /tls's ML-KEM against
+      it; nothing of it is built into an image or the page.
+  * pkcs11-provider  — Apache-2.0        © 2022 Simo Sorce
+      Built only by the CI job enterprise-pki, so that OpenSSL 4.1.1 signs and
+      decrypts with keys held in Kryoptic for /ca's checks; nothing of it is
+      built into an image or the page.
+  * rpgp             — MIT OR Apache-2.0 the rPGP contributors (its licence files
+                                         name no copyright holder)
+      Built only by the CI job enterprise-pki, with crates pinned by
+      tools/rpgp/Cargo.lock, to read and write OpenPGP data with /pgp; nothing
+      of it is built into an image or the page.
+  * s2n-tls          — Apache-2.0        © 2014-2015 Amazon.com, Inc. or its affiliates
+      Built only by the CI job tls-demo, with AWS-LC pinned by commit, as a TLS
+      1.3 client and server for /tls's checks; nothing of it is built into an
+      image or the page.
+  * softhsmv2        — BSD-2-Clause      © 2010 .SE, The Internet Infrastructure Foundation;
+                                         © 2010 SURFnet bv
+      Built only by the CI job enterprise-pki, as a second PKCS#11 token for
+      /ca's model of a CA key in a token; nothing of it is built into an image or
+      the page.
+  * zlint            — Apache-2.0        © 2026 Regents of the University of Michigan
+      Built only by the CI job enterprise-pki, to lint /ca's certificates and
+      CRLs; nothing of it is built into an image or the page.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project
