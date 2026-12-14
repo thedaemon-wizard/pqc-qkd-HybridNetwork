@@ -50,7 +50,7 @@ export default function InteropMatrix() {
       <Panel title="The comparisons" style={{ marginBottom: 12 }}>
         <p aria-live="polite" style={{ ...text, marginTop: 0 }}>
           {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations; ${summary.differences} known `
-            + `differences, ${summary.upstream} of them reported upstream. Showing ${shown.length}.` : "Loading the matrix."}
+            + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}.` : "Loading the matrix."}
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
           <label style={{ ...text, display: "flex", gap: 4, alignItems: "center" }}>Lab
