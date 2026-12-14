@@ -7,6 +7,7 @@
 import { KEY_BITS, PER_SYMBOL_MAX, SHOWN_SYMBOLS, blockSplit, linearModel, quadraturesPerSymbol, type BlockResult,
          type RunLink, type RunSettings } from "./cvqkdRun";
 import { CHECK_MARGIN, checkThreshold, receiverOf } from "./cvqkdReceiver";
+import { phaseOf } from "./cvqkdPhase";
 import type { RunState } from "./cvqkdRunner";
 
 export type StageId = "alice" | "channel" | "bob" | "estimation" | "reconciliation" | "amplification" | "store";
@@ -135,6 +136,24 @@ export function receiverComparison(block: BlockResult, link: RunLink) {
     sentence = `The estimate is not biased here: Bob's values stay inside his linear range, and the excess noise comes out at `
       + `${fmtSnu(e.xi)} SNU, the simulated channel's ${fmtSnu(r.trueXi)}.`;
   }
+  return { rows, sentence, linkXi: link.xi };
+}
+
+/** With the phase model on: the residual phase noise's terms and the excess noise it adds, beside the estimate. */
+export function phaseComparison(block: BlockResult, link: RunLink) {
+  const p = block.phase;
+  if (!p) return null;
+  const e = block.estimates;
+  const rows = [
+    { what: "Residual phase variance V_est (rad^2)", value: p.vEst.toExponential(2) },
+    { what: "Excess noise it adds (SNU at the channel's input)", value: fmtSnu(p.xiPhase) },
+    { what: "The channel's excess noise with it", value: fmtSnu(p.trueXi) },
+    { what: "Alice and Bob estimate", value: `${fmtSnu(e.xi)} (at most ${fmtSnu(e.xiMax)})` },
+  ];
+  const sentence = `The residual phase noise adds ${fmtSnu(p.xiPhase)} SNU at the channel's input: V_est = `
+    + `${p.vEst.toExponential(2)} rad^2, the drift's ${p.vDrift.toExponential(2)} over the interval between a reference `
+    + `pulse and its signal, and the reference's estimation ${p.vError.toExponential(2)} after averaging. The channel then `
+    + `carries ${fmtSnu(p.trueXi)} SNU, and the block's estimate comes out at ${fmtSnu(e.xi)} SNU.`;
   return { rows, sentence, linkXi: link.xi };
 }
 
@@ -270,6 +289,16 @@ export function runLogLines(state: RunState, link: RunLink, s: RunSettings, leng
     `# blocks: ${state.blocks}, with key: ${state.keyed}; store: ${fmtCount(state.storeBits)} bits, ${fmtCount(state.keys)} keys of ${KEY_BITS} bits (a count; no key is made)`,
   ];
   const model = receiverOf(s.receiver);
+  const phase = phaseOf(s.phase);
+  if (phase.on) {
+    head.push(
+      "# Bob's local oscillator generated locally, its phase tracked from reference pulses: a model of this page's "
+        + "simulation, after Marie and Alleaume (2017); not a test of any device",
+      `# combined linewidth ${phase.linewidthHz} Hz, symbol rate ${phase.symbolRateHz} Hz, a reference every `
+        + `${phase.pilotInterval} symbols, ${phase.pilotPhotons} photons per reference, ${phase.pilotsAveraged} averaged; `
+        + "the residual phase's excess noise is added at the channel's input",
+    );
+  }
   if (model.on) {
     head.push(
       "# Bob's receiver outside its linear range: a model of this page's simulated receiver, after Qin et al. (2018); not a test of any device",
@@ -279,7 +308,8 @@ export function runLogLines(state: RunState, link: RunLink, s: RunSettings, leng
     );
   }
   head.push("#", "# block\tT_est\tT_min\tT_max\txi_est\txi_max\tbeta_I\tchi_worst\tdelta\trate_bits_per_symbol\tfinal_bits\tno_key_because"
-    + (model.on ? "\tcheck_values\tcheck_outside\tcheck_discarded\txi_simulated\trate_without_check\tbits_without_check" : ""));
+    + (model.on ? "\tcheck_values\tcheck_outside\tcheck_discarded\txi_simulated\trate_without_check\tbits_without_check" : "")
+    + (phase.on ? "\tV_est_rad2\txi_phase_snu\txi_channel_with_phase_snu" : ""));
   const rows = state.history.map((r) => [
     r.n, r.transmittance, r.transmittanceMin, r.transmittanceMax, r.xi, r.xiMax ?? "not bounded", r.betaIAb,
     r.chiWorst ?? "not computed", r.delta, r.rate, r.finalBits,
@@ -287,6 +317,7 @@ export function runLogLines(state: RunState, link: RunLink, s: RunSettings, leng
       : r.reason === "check" ? "discarded by the linear-range check" : "worst-case rate not positive",
     ...(model.on && r.check ? [r.check.values, r.check.outside, r.check.flagged ? "yes" : "no", r.check.trueXi ?? "",
                                 r.check.uncheckedRate ?? "", r.check.uncheckedBits ?? ""] : []),
+    ...(phase.on && r.phase ? [r.phase.vEst, r.phase.xiPhase, r.phase.trueXi] : []),
   ].join("\t"));
   return [...head, ...rows];
 }

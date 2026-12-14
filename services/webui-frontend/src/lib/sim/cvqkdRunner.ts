@@ -58,6 +58,20 @@ export interface BlockRow {
    * block would have counted. Optional so that a row written by hand without it is still a row.
    */
   check?: RowCheck;
+  /**
+   * The phase model's terms, only with the option on: the residual phase's variance, what it adds
+   * at the channel's input and what the channel then carries. Optional as the check is.
+   */
+  phase?: RowPhase;
+}
+
+/** With the phase model on: the residual phase variance (rad^2), its split, the excess noise it adds and the channel's. */
+export interface RowPhase {
+  vDrift: number;
+  vError: number;
+  vEst: number;
+  xiPhase: number;
+  trueXi: number;
 }
 
 export interface RowCheck {
@@ -226,6 +240,12 @@ export class CvRunner {
         trueXi: block.receiver?.trueXi ?? null, uncheckedRate: block.receiver?.unchecked.rate ?? null,
         uncheckedBits: block.receiver?.uncheckedBits ?? null,
       },
+      ...(block.phase ? {
+        phase: {
+          vDrift: block.phase.vDrift, vError: block.phase.vError, vEst: block.phase.vEst,
+          xiPhase: block.phase.xiPhase, trueXi: block.phase.trueXi,
+        },
+      } : {}),
     };
     const storeBits = this.state.storeBits + block.finalBits;
     this.set({

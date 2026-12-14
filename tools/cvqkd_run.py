@@ -263,6 +263,8 @@ def finite_rate(e: dict, link: dict, split: dict, s: dict) -> dict:
 
 def expected_finite_rate(link: dict, s: dict) -> dict:
     """The rate when the estimators take their expected values: k_1 of Leverrier et al.'s Eq. (30)."""
+    phase = phase_of(s.get("phase"))
+    link = dict(link, xi=link["xi"] + phase_excess(link, phase)) if phase["on"] else link
     split = block_split(s, link["detection"])
     return finite_rate(estimate(expected_stats(link, split["disclosed_pairs"]), link, s["eps_pe"]), link, split, s)
 
@@ -336,6 +338,7 @@ RECEIVER_DEFAULTS = {"on": False, "linear_range": PAPER_LINEAR_RANGE, "offset": 
                      "added_noise": INTERCEPT_RESEND_NOISE}
 
 RECEIVER_GOLDEN = GOLDEN.parent / "cvqkdReceiverGolden.json"
+PHASE_GOLDEN = GOLDEN.parent / "cvqkdPhaseGolden.json"
 
 
 def normal_cdf(x: float) -> float:
@@ -587,6 +590,55 @@ def draw_receiver_sums(rng, link: dict, model: dict, pairs: int) -> dict:
 
 # ---- the golden file ----
 
+PHASE_DEFAULTS = {"on": False, "linewidth_hz": 1e4, "symbol_rate_hz": 1e9, "pilot_interval": 10.0,
+                  "pilot_photons": 1e3, "pilots_averaged": 10.0}
+
+
+def phase_of(m: dict | None) -> dict:
+    """The phase model of a run's settings: the defaults where none is set."""
+    return dict(PHASE_DEFAULTS) if m is None else m
+
+
+def phase_variances(link: dict, m: dict) -> dict:
+    """V_est and its parts (rad^2), and chi of Marie and Alleaume's Eq. (2), for a pulse meeting the receiver."""
+    delta = quadratures_per_symbol(link["detection"])
+    chi = (delta - link["eta"]) / link["eta"] + link["v_el"] / link["eta"]
+    v_drift = 2 * math.pi * m["linewidth_hz"] * (m["pilot_interval"] / m["symbol_rate_hz"])
+    v_error = (chi + 1) / (m["pilots_averaged"] * m["pilot_photons"])
+    return {"v_drift": v_drift, "v_error": v_error, "v_est": v_drift + v_error, "chi": chi}
+
+
+def phase_excess(link: dict, m: dict) -> float:
+    """The excess noise the residual phase adds, at the channel's input (SNU): Marie and Alleaume's Eq. (8)."""
+    return 2 * link["v_a"] * (1 - math.exp(-phase_variances(link, m)["v_est"] / 2))
+
+
+def phase_golden() -> dict:
+    cases = []
+    for detection in wdm.DETECTIONS:
+        for length_km in (0.0, 10.0, 20.0, 50.0):
+            link = page_link(detection, length_km)
+            for factor in (0.5, 2.0):
+                for key in ("linewidth_hz", "symbol_rate_hz", "pilot_interval", "pilot_photons", "pilots_averaged"):
+                    m = dict(PHASE_DEFAULTS, on=True, **{key: PHASE_DEFAULTS[key] * factor})
+                    v = phase_variances(link, m)
+                    cases.append({"link": link, "model": m, **v, "xi_phase": phase_excess(link, m)})
+    limits = [{"v_est": v, "exact": 2 * 10.0 * (1 - math.exp(-v / 2)), "linear": 10.0 * v,
+               "relative": abs(2 * 10.0 * (1 - math.exp(-v / 2)) - 10.0 * v) / (10.0 * v)}
+              for v in (1e-6, 1e-5, 1e-4, 1e-3)]
+    null_key = [{"v_a": va, "xi_phase": 2 * va * (1 - math.exp(-(0.1 / va) / 2)),
+                 "linear": 0.1 * (1 - 0.025 / va)} for va in (1.0, 4.0, 10.0, 40.0)]
+    rates = []
+    for linewidth in (1e3, 1e4, 1e5, 1e6):
+        link = page_link("homodyne", 20.0)
+        s = dict(RUN_DEFAULTS)
+        off = expected_finite_rate(link, s)
+        on = expected_finite_rate(link, dict(s, phase=dict(PHASE_DEFAULTS, on=True, linewidth_hz=linewidth)))
+        rates.append({"linewidth_hz": linewidth, "xi_phase": phase_excess(link, dict(PHASE_DEFAULTS, linewidth_hz=linewidth)),
+                      "rate_off": off["rate"], "rate_on": on["rate"]})
+    return {"_": "Written by tools/cvqkd_run.py --write. cvqkdPhase.test.ts holds the browser port to it.",
+            "cases": cases, "limits": limits, "null_key": null_key, "rates": rates}
+
 def _links() -> list[dict]:
     """Links the golden cases are computed at: the page's defaults along the fibre, and receivers and noises about them."""
     qi = dict(wdm.QI2010_FIG4)
@@ -772,9 +824,11 @@ if __name__ == "__main__":
     ap.add_argument("--write", action="store_true", help="rewrite the golden files")
     text = json.dumps(golden(), indent=1) + "\n"
     receiver_text = json.dumps(receiver_golden(), indent=1) + "\n"
+    phase_text = json.dumps(phase_golden(), indent=1) + "\n"
     if ap.parse_args().write:
         GOLDEN.write_text(text, encoding="utf-8")
         RECEIVER_GOLDEN.write_text(receiver_text, encoding="utf-8")
-        print(f"wrote {GOLDEN} and {RECEIVER_GOLDEN}")
+        PHASE_GOLDEN.write_text(phase_text, encoding="utf-8")
+        print(f"wrote {GOLDEN}, {RECEIVER_GOLDEN} and {PHASE_GOLDEN}")
     else:
         print(text, end="")

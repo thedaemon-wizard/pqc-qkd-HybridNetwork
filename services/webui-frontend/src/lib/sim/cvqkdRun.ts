@@ -25,6 +25,7 @@ import {
   trueAsymptoticRate, type ReceiverModel,
 } from "./cvqkdReceiver";
 import { excessNoise, fibreTransmittance, gg02Terms, type CvParams, type Detection } from "./cvqkdWdm";
+import { phaseExcess, phaseOf, phaseVariances, type PhaseModel } from "./cvqkdPhase";
 
 /** The link one block is drawn through, as the model has it. */
 export interface RunLink {
@@ -60,6 +61,11 @@ export interface RunSettings {
    * is the one this file drew before the option existed, number for number.
    */
   receiver?: ReceiverModel;
+  /**
+   * Bob's local oscillator generated at the receiver, its phase tracked from reference pulses
+   * (cvqkdPhase.ts). Absent, or off, the run is the one this file drew without it, number for number.
+   */
+  phase?: PhaseModel;
 }
 
 /** The link at one fibre length for the page's parameters, with the classical channels' Raman noise or without. */
@@ -346,8 +352,10 @@ export function finiteRate(e: Estimates, link: RunLink, split: BlockSplit, s: Ru
 
 /** The rate a block of this size gives when its estimators take their expected values: k_1 of Leverrier et al.'s Eq. (30). */
 export function expectedFiniteRate(link: RunLink, s: RunSettings): RateTerms {
-  const split = blockSplit(s, link.detection);
-  return finiteRate(estimate(expectedStats(link, split.disclosedPairs), link, s.epsPe), link, split, s);
+  const ph = phaseOf(s.phase);
+  const linkEff = ph.on ? { ...link, xi: link.xi + phaseExcess(link, ph) } : link;
+  const split = blockSplit(s, linkEff.detection);
+  return finiteRate(estimate(expectedStats(linkEff, split.disclosedPairs), linkEff, s.epsPe), linkEff, split, s);
 }
 
 /** beta I(A:B) - chi(B:E) at the link's own parameters: the asymptotic rate, as cvqkdWdm.ts computes it. */
@@ -488,6 +496,21 @@ export interface ReceiverOutcome {
   insideShare: number;
 }
 
+/** With the phase model on: the residual phase noise's terms and the excess noise it adds. */
+export interface PhaseOutcome {
+  model: PhaseModel;
+  /** The drift's variance over the interval between a reference and its signal (rad^2). */
+  vDrift: number;
+  /** The reference measurement's estimation variance, averaged over the pilots (rad^2). */
+  vError: number;
+  /** Their sum, V_est. */
+  vEst: number;
+  /** The excess noise it adds, at the channel's input (SNU): the first source's Eq. (8). */
+  xiPhase: number;
+  /** The channel's own excess noise with it. */
+  trueXi: number;
+}
+
 export interface BlockResult {
   index: number;
   seed: number;
@@ -504,6 +527,8 @@ export interface BlockResult {
   check: CheckResult;
   /** Null with the receiver model off. */
   receiver: ReceiverOutcome | null;
+  /** Null with the phase model off. */
+  phase: PhaseOutcome | null;
 }
 
 export interface BlockOptions {
@@ -513,16 +538,30 @@ export interface BlockOptions {
   shown?: number;
 }
 
+/** The phase model's terms and the excess noise it adds, from the link as it is (cvqkdPhase.ts). */
+export function phaseOutcomeOf(link: RunLink, m: PhaseModel): PhaseOutcome {
+  const v = phaseVariances(link, m);
+  return { model: { ...m }, vDrift: v.vDrift, vError: v.vError, vEst: v.vEst,
+                   xiPhase: phaseExcess(link, m), trueXi: link.xi + phaseExcess(link, m) };
+}
+
 /** One block, whole: its symbols or sums drawn, its channel estimated, its key counted. */
 export function runBlock(link: RunLink, s: RunSettings, baseSeed: number, index: number, o: BlockOptions = {}): BlockResult {
-  if (s.receiver?.on) return runReceiverBlock(link, s, s.receiver, baseSeed, index, o);
-  const split = blockSplit(s, link.detection);
-  const { slope, noiseVar } = linearModel(link);
+  const ph = phaseOf(s.phase);
+  const outcome = ph.on ? phaseOutcomeOf(link, ph) : null;
+  const linkEff: RunLink = ph.on ? { ...link, xi: link.xi + outcome!.xiPhase } : link;
+  if (s.receiver?.on) {
+    const r = runReceiverBlock(linkEff, s, s.receiver, baseSeed, index, o);
+    r.phase = outcome;
+    return r;
+  }
+  const split = blockSplit(s, linkEff.detection);
+  const { slope, noiseVar } = linearModel(linkEff);
   const seed = blockSeed(baseSeed, index);
   const rng = new Rng(seed);
-  const sdA = Math.sqrt(link.vA);
+  const sdA = Math.sqrt(linkEff.vA);
   const sdZ = Math.sqrt(noiseVar);
-  const homodyne = link.detection === "homodyne";
+  const homodyne = linkEff.detection === "homodyne";
   const shown = Math.min(split.disclosed, o.shown ?? SHOWN_SYMBOLS);
   const every = o.path === "every symbol" || (o.path !== "block sums" && split.disclosed <= PER_SYMBOL_MAX);
   const drawn = every ? split.disclosed : shown;
@@ -551,17 +590,18 @@ export function runBlock(link: RunLink, s: RunSettings, baseSeed: number, index:
       if (i < shown) { sample.xA.push(xA); sample.pA.push(pA); sample.yX.push(yX); sample.yP.push(yP); }
     }
   }
-  const perSymbol: BlockStats = { pairs: quadraturesPerSymbol(link.detection) * drawn, sxx, sxy, syy };
+  const perSymbol: BlockStats = { pairs: quadraturesPerSymbol(linkEff.detection) * drawn, sxx, sxy, syy };
   const stats = every ? perSymbol
-    : addStats(perSymbol, drawStats(rng, split.disclosedPairs - perSymbol.pairs, link.vA, slope, noiseVar));
-  const estimates = estimate(stats, link, s.epsPe);
-  const rate = finiteRate(estimates, link, split, s);
+    : addStats(perSymbol, drawStats(rng, split.disclosedPairs - perSymbol.pairs, linkEff.vA, slope, noiseVar));
+  const estimates = estimate(stats, linkEff, s.epsPe);
+  const rate = finiteRate(estimates, linkEff, split, s);
   return {
     index, seed, path: every ? "every symbol" : "block sums", split, drawnSymbols: drawn, stats, estimates, rate,
     finalBits: Math.floor(rate.rate * split.symbols), sample,
-    check: { modelled: false, threshold: null, values: quadraturesPerSymbol(link.detection) * split.symbols, outside: 0,
+    check: { modelled: false, threshold: null, values: quadraturesPerSymbol(linkEff.detection) * split.symbols, outside: 0,
              flagged: false, chance: 0 },
     receiver: null,
+    phase: outcome,
   };
 }
 
@@ -654,7 +694,7 @@ function runReceiverBlock(link: RunLink, s: RunSettings, model: ReceiverModel, b
   };
   return {
     index, seed, path: every ? "every symbol" : "block sums", split, drawnSymbols: drawn, stats, estimates, rate,
-    finalBits: Math.floor(rate.rate * split.symbols), sample, check, receiver,
+    finalBits: Math.floor(rate.rate * split.symbols), sample, check, receiver, phase: null,
   };
 }
 
