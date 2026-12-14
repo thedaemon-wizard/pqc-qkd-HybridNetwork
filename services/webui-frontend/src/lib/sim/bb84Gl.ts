@@ -128,7 +128,7 @@ export class Bb84Gl {
    * One draw of vertices `first` to `first + count - 1` with an explicit seed,
    * returning the summed counters.
    *
-   * `runRound` is this from vertex 0 with a random seed. Public so that
+   * `runRound` is this from vertex 0 with the round's seed. Public so that
    * `scripts/bb84_shader_replay_check.py` can run the shader through this same
    * uniform setup and compare it with `countsFromGlRound`, one vertex at a time
    * as well as whole rounds.
@@ -157,10 +157,18 @@ export class Bb84Gl {
     return { sifted, errors };
   }
 
-  runRound(cfg: Bb84Cfg): RoundResult {
+  /**
+   * One round, drawn from `seed`: vertex `v` seeds its generator with
+   * `seed ^ (v * 2654435761 + 1)` and simulates one pulse, so every pulse of
+   * the round is a function of the seed and its vertex, and nothing else. The
+   * engine passes the run's seed for the round (runSeed.ts, `roundSeed`).
+   * Until 2026-12-14 this drew its own seed from Math.random(), so a page
+   * opened with `?seed=` gave other rounds on this tier on every visit.
+   */
+  runRound(cfg: Bb84Cfg, seed: number): RoundResult {
     const t0 = performance.now();
-    // Held in a local as well as a uniform: the frame replay needs the same seed.
-    const seed = (Math.random() * 0xffffffff) >>> 0;
+    // The uniform and the frame replay take the same seed.
+    seed >>>= 0;
     const { sifted, errors } = this.countsForSeed(cfg, seed, 0, cfg.pulsesPerRound);
     const dt = Math.max(performance.now() - t0, 1e-3);
     const qber = roundQber(sifted, errors);

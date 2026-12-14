@@ -99,11 +99,13 @@ export function stageTexts(channel: Bb84Channel, eve: EveSetting, state: Bb84Run
   const reached = stagesReached(last);
   const notReached = "not reached in this round";
   const { click } = clickThresholds(channel);
-  // The clicks the page's table lists of the round, so the figure and the table under it count the same rows.
+  // The clicks the page's table lists of the round, so the figure and the table under it count the same rows. "of 14",
+  // not "of the 14": with ten or more of them kept, which about one round in eleven has, that line was 30 characters,
+  // one more than a box holds.
   const shown = last ? framesShown(last.frames) : [];
   const sifting = !last ? ["bases compared: matches kept", "about half the clicks match"]
     : last.outcome === "empty" ? ["bases compared: matches kept", "nothing kept in this round"]
-      : ["bases compared: matches kept", `kept ${framesKept(shown)} of the ${shown.length} clicks shown`];
+      : ["bases compared: matches kept", `kept ${framesKept(shown)} of ${shown.length} clicks shown`];
   const estimation = !last ? ["QBER of every sifted bit", `aborts above ${fmtCeiling(channel.qberAbort)}`]
     : last.qber === null ? [notReached, "no sifted bit, so no QBER"]
       : [`QBER ${fmtPct(last.qber)}, all sifted bits`,
@@ -168,6 +170,18 @@ export function figureLine(state: Bb84RunState, qberAbort: number): string {
     return `Round ${fmtCount(r.n)}: no key. QBER ${fmtPct(r.qber)} is above the ceiling of ${fmtCeiling(qberAbort)}, so the round is aborted.`;
   }
   return `Round ${fmtCount(r.n)}: QBER ${fmtPct(r.qber)}, under the ceiling of ${fmtCeiling(qberAbort)}; the pool counts ${poolText(r.pool)}.`;
+}
+
+/**
+ * What the page says of the run's seed. Every engine draws round i of the run from
+ * `roundSeed(seed, i)` and from nothing else (bb84Sim.ts), so the seed and the engine
+ * that ran a round give that round again: pinned by the address, on every visit; drawn
+ * for the visit, by pinning it.
+ */
+export function seedLine(seed: number, pinned: boolean): string {
+  return pinned
+    ? `Seed ${seed}, pinned by ?seed= in the address: the same rounds on every visit, from the same engine.`
+    : `Seed ${seed}, drawn for this visit: add ?seed=${seed} to the address to run the same rounds again.`;
 }
 
 /** What the run's first card says under its count of rounds. */

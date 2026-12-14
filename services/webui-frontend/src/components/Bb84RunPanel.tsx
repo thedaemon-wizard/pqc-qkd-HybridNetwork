@@ -9,7 +9,7 @@ import { narrowColumns } from "../lib/layout";
 import { KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, KEY_POOL_YIELD } from "../lib/sim/bb84Channel";
 import type { Bb84RunState, EveSetting } from "../lib/sim/bb84Run";
 import {
-  figureLine, fmtCeiling, fmtCount, fmtPct, roundsLabel, runLine, stageTexts, type Bb84Channel,
+  figureLine, fmtCeiling, fmtCount, fmtPct, roundsLabel, runLine, seedLine, stageTexts, type Bb84Channel,
 } from "../lib/sim/bb84RunView";
 
 /** How often the engines run a round while the run is running (bb84Sim.ts and bb84.worker.ts: 250 ms). */
@@ -24,13 +24,16 @@ const FIGURE_MIN_PX = 704;
  * state. The page's own charts, its photon table and its engine's numbers stay on the
  * page, under this panel, as they were.
  */
-export default function Bb84RunPanel({ channel, eve, run, running, controls, settings, narrow, reducedMotion }: {
+export default function Bb84RunPanel({ channel, eve, run, running, seed, pinned, controls, settings, narrow, reducedMotion }: {
   /** The channel the engine is configured with. */
   channel: Bb84Channel;
   /** The Eve setting the controls hold, which the next round is run under. */
   eve: EveSetting;
   run: Bb84RunState;
   running: boolean;
+  /** The run's seed, and whether the address pinned it (?seed=) or it was drawn for the visit. */
+  seed: number;
+  pinned: boolean;
   /** The page's Run, Pause, Step and Reset buttons: the page has them, as every page with a Run button does. */
   controls: ReactNode;
   /** The page's Eve controls, its engine badge and its record of the accelerators tried. */
@@ -52,6 +55,9 @@ export default function Bb84RunPanel({ channel, eve, run, running, controls, set
       <p aria-live={running ? "off" : "polite"} data-run-line style={{ fontSize: 12, color: stopped ? colors.danger : colors.textSec,
                                                                margin: "0 0 8px", lineHeight: 1.5 }}>
         {runLine(run, running, channel.qberAbort)}
+      </p>
+      <p data-run-seed style={{ fontSize: 12, color: colors.textSec, margin: "0 0 8px", lineHeight: 1.5 }}>
+        {seedLine(seed, pinned)}
       </p>
 
       {/* The wide figure is not drawn under FIGURE_MIN_PX, where its text would be too small to read: on a tablet
@@ -92,6 +98,11 @@ export default function Bb84RunPanel({ channel, eve, run, running, controls, set
           Pause stops asking and keeps the pool&apos;s count; Step asks for one round; Reset goes back to before the
           first round, the count at nothing. A change of Eve&apos;s setting takes effect from the next round and starts
           nothing over.</div>
+        <div><b>The seed.</b> Every engine draws a round&apos;s pulses from the run&apos;s seed and the round&apos;s place
+          in the run, and from nothing else, so Reset and the same seed give the same rounds again. The CPU worker and the
+          WASM kernel run the same generator and give the same round for a seed; a GPU shader runs another, and gives
+          another sample of the same channel from it. Which engine runs the rounds after Run is pressed is measured on
+          your device.</div>
       </div>
     </Panel>
   );

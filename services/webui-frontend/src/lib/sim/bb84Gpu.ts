@@ -147,7 +147,7 @@ export class Bb84Gpu {
   /**
    * One dispatch of the shader with an explicit seed, returning its counters.
    *
-   * `runRound` is this with a random seed. Public so that
+   * `runRound` is this with the round's seed. Public so that
    * `scripts/bb84_shader_replay_check.py` can run the shader through this
    * same uniform layout and compare it with `countsFromGpuRound`.
    */
@@ -177,10 +177,19 @@ export class Bb84Gpu {
     return { sifted, errors };
   }
 
-  async runRound(cfg: Bb84Cfg): Promise<RoundResult> {
+  /**
+   * One round, drawn from `seed`: the shader seeds invocation `id`'s generator
+   * with `seed ^ (id * 2654435761 + 1)`, so every pulse of the round is a
+   * function of the seed, the invocation and its place in that invocation's
+   * loop, and nothing else. The engine passes the run's seed for the round
+   * (runSeed.ts, `roundSeed`). Until 2026-12-14 this drew its own seed from
+   * Math.random(), so a page opened with `?seed=` gave other rounds on this
+   * tier on every visit.
+   */
+  async runRound(cfg: Bb84Cfg, seed: number): Promise<RoundResult> {
     const pulsesPerThread = Math.max(1, Math.floor(cfg.pulsesPerRound / THREADS));
     const totalPulses = pulsesPerThread * THREADS;
-    const seed = (Math.random() * 0xffffffff) >>> 0;
+    seed >>>= 0;
     const t0 = performance.now();
     const { sifted, errors } = await this.countsForSeed(cfg, seed, pulsesPerThread);
     const dt = Math.max(performance.now() - t0, 1e-3);

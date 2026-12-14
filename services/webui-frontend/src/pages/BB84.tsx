@@ -9,7 +9,7 @@ import { channelOf } from "../lib/sim/bb84RunView";
 import { Bb84Engine, type TierTrial, type Bb84Frame } from "../lib/sim/bb84Sim";
 import { engineChoiceSummary } from "../lib/sim/engineChoice";
 import { BUNDLED_PARAMS, channelFromParams } from "../lib/sim/keyrate";
-import { seedFromLocation } from "../lib/sim/runSeed";
+import { drawSeed, seedFromLocation } from "../lib/sim/runSeed";
 import Bb84RunPanel from "../components/Bb84RunPanel";
 import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
@@ -71,13 +71,17 @@ const SHOR_PRESKILL_QBER = 0.11;
 const SHOR_PRESKILL_TOLERANCE = 0.0005;
 
 export default function BB84() {
-  // Read once; the URL does not change under the page.
-  const pinnedSeed = seedFromLocation();
+  // Read once; the URL does not change under the page. Without ?seed= a seed is drawn for the visit and shown, as on
+  // /cv-qkd: every engine draws its rounds from it (lib/sim/bb84Sim.ts), so adding it to the address replays them.
+  const [pinnedSeed] = useState(() => seedFromLocation());
+  const [seed] = useState(() => pinnedSeed ?? drawSeed());
   // null entries are rounds that sifted nothing: no QBER was measured.
   const [qberHistory, setQberHistory] = useState<(number | null)[]>([]);
   /** Rounds since the page loaded; the histories hold the last HISTORY_ROUNDS. */
   const [roundsTotal, setRoundsTotal] = useState(0);
   const [poolHistory, setPoolHistory] = useState<number[]>([]);
+  /** The seed each round of the histories was drawn from: roundSeed(seed, round). */
+  const [seedHistory, setSeedHistory] = useState<number[]>([]);
   const [frames, setFrames] = useState<Bb84Frame[]>([]);
   const [eveOn, setEveOn] = useState(false);
   const [eveProb, setEveProb] = useState(EVE_SLIDER_START);
@@ -108,6 +112,7 @@ export default function BB84() {
     const eng = new Bb84Engine((u) => {
       setQberHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.qber]);
       setPoolHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.pool_size]);
+      setSeedHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.roundSeed]);
       setRoundsTotal((n) => n + 1);
       setFrames(u.frames);
       setEngineName(u.engine);
@@ -117,7 +122,7 @@ export default function BB84() {
       setTierTrials(u.tierTrials);
       setWorkerPps(u.workerPulsesPerSec);
       setRun((r) => takeRound(r, u, abortRef.current, eveRef.current));
-    });
+    }, { seed });
     engineRef.current = eng;
     // Load editable config defaults (falls back to bundled defaults offline).
     (async () => {
@@ -169,7 +174,7 @@ export default function BB84() {
   function resetIt() {
     engineRef.current?.reset();
     setRunning(false);
-    setQberHistory([]); setPoolHistory([]); setRoundsTotal(0); setFrames([]);
+    setQberHistory([]); setPoolHistory([]); setSeedHistory([]); setRoundsTotal(0); setFrames([]);
     setPps(null); setLastQber(null); setPool(0);
     setRun(EMPTY_BB84_RUN);
   }
@@ -185,6 +190,7 @@ export default function BB84() {
       "# BB84 live simulation run log",
       `# generated:   ${new Date().toISOString()}`,
       `# engine:      ${engineName}`,
+      `# seed:        ${seed} (${pinnedSeed !== null ? "pinned by ?seed= in the address" : `drawn for this visit; /bb84?seed=${seed} runs the same rounds`})`,
       `# throughput:  ${pps === null ? "(not reported yet)" : pps.toLocaleString()} pulses/s`,
       `# eve:         ${eveOn ? `on, P(intercept)=${eveProb}` : "off"}`,
       `# abort thr.:  ${qberThreshold}`,
@@ -192,11 +198,11 @@ export default function BB84() {
       // only, numbered by their round in the run, not from 0 in the window.
       `# rounds:      last ${qberHistory.length} of ${roundsTotal}`,
       "#",
-      "# round\tqber\tpool_size",
+      "# round\tqber\tpool_size\tround_seed",
     ];
     const first = roundsTotal - qberHistory.length;
     qberHistory.forEach((q, i) => {
-      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}`);
+      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}\t${seedHistory[i] ?? ""}`);
     });
     lines.push("#", "# last photon frames (i, a_bit, a_basis, b_basis, b_bit, match)");
     frames.forEach((f) => {
@@ -258,9 +264,17 @@ export default function BB84() {
             qber_history: qberHistory,
             pool_history: poolHistory,
             frames,
+            // The run's seed, whether the address pinned it, and the seed of each round of the histories. Every
+            // engine draws round i from roundSeed(seed, i) alone, so `reproducible` -- this address gives these
+            // rounds again on the same engine -- is true exactly when the address pinned the seed.
+            seed,
+            seed_pinned: pinnedSeed !== null,
+            reproducible: pinnedSeed !== null,
+            round_seeds: seedHistory,
           })}
           csvProvider={() => qberHistory.map((q, i) => ({
             round: roundsTotal - qberHistory.length + i, qber: q, pool_size: poolHistory[i] ?? null,
+            round_seed: seedHistory[i] ?? null,
           }))}
         />
       </div>
@@ -281,7 +295,8 @@ export default function BB84() {
       </p>
 
       <Bb84RunPanel
-        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} running={running} narrow={narrow} reducedMotion={reduced}
+        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} running={running} seed={seed} pinned={pinnedSeed !== null}
+        narrow={narrow} reducedMotion={reduced}
         controls={<>
           <Button onClick={runIt} disabled={running}>▶ Run</Button>
           <Button variant="secondary" onClick={pauseIt} disabled={!running}>⏸ Pause</Button>
@@ -429,10 +444,12 @@ export default function BB84() {
                         overflowX: "auto", maxWidth: "100%" }}>
 {JSON.stringify({
   engine: engineName,
-  // Present only when the run is reproducible. Absent is the honest value
-  // for an unpinned run: reporting `seed: null` beside real numbers invites
-  // the reading that a seed was used and happened to be null.
-  ...(pinnedSeed !== null ? { seed: pinnedSeed, reproducible: true } : {}),
+  // The seed every engine draws the rounds from, pinned or drawn for the visit. `reproducible` says whether this
+  // address gives these rounds again: true only when ?seed= pinned the seed. Until 2026-12-14 it was printed for
+  // a pinned run on every engine while only the WASM kernel drew from the seed.
+  seed,
+  seed_pinned: pinnedSeed !== null,
+  reproducible: pinnedSeed !== null,
   pulses_per_sec: pps,
   last_qber: lastQber === null ? null : Number(lastQber.toFixed(4)),
   key_pool_bits: pool,
