@@ -6,8 +6,8 @@ them, so it runs with the rest of tests/:
 
   * the grid is the one written down before the first comparison, and the page's export loops as it does;
   * the lab's closed form for the Holevo bound, in double precision, is the same closed form in 50-digit decimal
-    arithmetic to 1e-10 bit, except at T = 1 and xi = 0, where it is 0 exactly and the lab is up to 1.6e-7 below
-    (lab.py's rule for a point over the tolerance rests on this, and names that exception);
+    arithmetic to 1e-10 bit, and at T = 1 and xi = 0, where the bound is 0, it is 0 exactly (lab.py's rule for a
+    point over the tolerance rests on this; until 2026-12-14 the lab was up to 1.52e-7 below 0 there, heterodyne);
   * with a perfect receiver the lab's bound is the covariance matrix's, by a closed form and by NumPy's eigenvalues;
   * the packages are pinned with hashes, named with one version everywhere, and reach no image, no service's
     requirements and nothing the page is built from: QOSST is GPL, and stays in CI;
@@ -79,8 +79,10 @@ def test_the_pages_export_reads_the_same_grid_in_the_same_order():
 # ---- the rule for a point over the tolerance -----------------------------------------------------------------------
 
 def test_the_closed_form_in_doubles_is_the_closed_form_at_fifty_digits():
-    """And where it is not: at T = 1 and xi = 0, heterodyne, by the lab's rounding of C^2 - 4D = 0."""
-    assert (lab.TOLERANCE, lab.EXACT_TOLERANCE, lab.ROUNDING_LIMIT, lab.PURE_STATE_LIMIT) == (1e-9, 1e-10, 1e-8, 2e-7)
+    """And at the pure state, T = 1 and xi = 0, the bound is 0 exactly, heterodyne as well: until 2026-12-14 the lab
+    took the square root of what rounding left of C^2 - 4D = 0 there and was up to 1.52e-7 bit below 0 at 62 points."""
+    assert (lab.TOLERANCE, lab.EXACT_TOLERANCE, lab.ROUNDING_LIMIT) == (1e-9, 1e-10, 1e-8)
+    assert not hasattr(lab, "PURE_STATE_LIMIT"), "the rule's exception for the lab's rounding at the pure state is gone"
     worst = worst_pure = 0.0
     pure_over = dict.fromkeys(lab.DETECTIONS, 0)
     points = sorted({p[:5] for p in lab.rate_points()})
@@ -95,10 +97,9 @@ def test_the_closed_form_in_doubles_is_the_closed_form_at_fifty_digits():
                 pure_over[detection] += abs(ours) > lab.TOLERANCE
             else:
                 worst = max(worst, abs(ours - exact))
-    assert worst <= lab.EXACT_TOLERANCE, worst          # measured 2.9e-12
-    assert worst_pure <= lab.PURE_STATE_LIMIT, worst_pure  # measured 1.52e-7
-    # The exception is real and is the heterodyne form's alone: were it gone, the rule should lose it too.
-    assert pure_over == {"homodyne": 0, "heterodyne": 62}, pure_over
+    assert worst <= lab.EXACT_TOLERANCE, worst  # measured 2.9e-12
+    assert worst_pure == 0.0, worst_pure         # 1.52e-7 before 2026-12-14
+    assert pure_over == {"homodyne": 0, "heterodyne": 0}, pure_over  # 62 heterodyne points before 2026-12-14
 
 
 def test_agreement_judges_a_point_over_the_tolerance_by_fifty_digit_arithmetic():
@@ -117,9 +118,11 @@ def test_agreement_judges_a_point_over_the_tolerance_by_fifty_digit_arithmetic()
     assert judged(exact[1] + 5e-8).failures, "a package 5e-8 off is not rounding"
     assert judged(exact[1], ours_chi=exact[1] + 5e-9).failures, "the lab 5e-9 off the 50-digit value is a disagreement"
     pure = (10.0, 1.0, 0.0, 0.6, 0.01)
-    assert judged(0.0, ours_chi=-1.5e-7, point=pure).our_rounding == 1
-    assert judged(0.0, ours_chi=-3e-7, point=pure).failures
-    assert judged(1e-8, ours_chi=-1.5e-7, point=pure).failures
+    assert lab.wdm.gg02_terms(*pure, 1.0, "heterodyne")["chi_be"] == 0.0
+    assert judged(0.0, ours_chi=0.0, point=pure).failures == []
+    # The lab off 0 at the pure state is a disagreement, as anywhere else: the rule had an exception for it until
+    # 2026-12-14, when the lab's form was fixed.
+    assert judged(0.0, ours_chi=-1.5e-7, point=pure).failures
     a = lab.Agreement("a test")
     a.add((1.0, 0.5), (1.0 + 2e-9, 0.5), at, "heterodyne")
     assert a.failures and "I(A:B)" in a.failures[0]

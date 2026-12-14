@@ -3673,10 +3673,6 @@
    {
     "summary": "qosst-skr raises (a math domain error, or a complex number) at a share of the points where a symplectic eigenvalue is exactly 1 or two are equal: no excess noise, a perfect receiver, or no loss with V equal to the receiver's noise. The page returns a number there.",
     "upstream": null
-   },
-   {
-    "summary": "With no loss and no excess noise the Holevo bound is 0 exactly; the page's heterodyne form is up to 1.6e-7 bit below 0 there, by the rounding of a double root, where qosst-skr, when it returns, gives 0.",
-    "upstream": null
    }
   ],
   "notes": [

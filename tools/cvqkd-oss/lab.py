@@ -8,7 +8,7 @@ same order, so a list here and a list in what it writes are index for index.
 
 The rule (Agreement). An outside package's I(A:B), Holevo bound and rate are held to the lab's to TOLERANCE,
 1e-9 bit, written down before the first comparison (2026-12-13). The first run found points over it, and the rule
-below, with its three limits, was made then, from what was measured; the tolerance was not changed. The packages
+below, with its limits, was made then, from what was measured; the tolerance was not changed. The packages
 and the lab evaluate the same closed form in double precision in different algebraic forms, and near a pure state,
 where a symplectic eigenvalue nears 1 and the entropy's slope has no bound, the form decides the last digits. So
 a point over the tolerance is not waved through: holevo_exact evaluates the lab's closed form there in 50-digit
@@ -16,11 +16,14 @@ decimal arithmetic, and the point is
 
   - "their rounding" if the lab is within EXACT_TOLERANCE of the 50-digit value, and then the package is still
     held to ROUNDING_LIMIT, far below what any difference of convention would give;
-  - "our rounding at the pure state" if T = 1 and xi = 0, where chi(B:E) is 0 exactly (lambda_1 = lambda_2 = 1 and
-    C^2 = 4D in Fossier et al.'s Eqs. (9) and (15) to (17)): the lab takes the square root of what rounding leaves
-    of C^2 - 4D and is up to 1.6e-7 bit below 0 for heterodyne detection; it is held to PURE_STATE_LIMIT of the
-    50-digit value, and the package to TOLERANCE of it;
   - a disagreement otherwise.
+
+Until 2026-12-14 the rule had a third case, the lab's own rounding at the pure state: at T = 1 and xi = 0, where
+chi(B:E) is 0 exactly (lambda_1 = lambda_2 = 1 and C^2 = 4D in Fossier et al.'s Eqs. (9) and (15) to (17)), the lab
+took the square root of what rounding left of C^2 - 4D and was up to 1.52e-7 bit below 0 for heterodyne detection,
+and it was held to 2e-7 of the 50-digit value there. Near a double root the lab now takes that pair from the
+difference of its two eigenvalues, which has a closed form without the cancellation (docs/keyrate.md section 10.1),
+and it is 0 at the pure state exactly; the case is gone, and a lab off the 50-digit value there is a disagreement.
 
 Standard library only: each checker imports the outside package it is about, and nothing here does.
 """
@@ -128,7 +131,6 @@ def holevo_exact(v_a: float, t: float, xi: float, eta: float, v_el: float, detec
 TOLERANCE = 1e-9
 EXACT_TOLERANCE = 1e-10
 ROUNDING_LIMIT = 1e-8
-PURE_STATE_LIMIT = 2e-7
 
 
 class Agreement:
@@ -136,8 +138,8 @@ class Agreement:
 
     def __init__(self, what: str):
         self.what = what
-        self.points = self.their_rounding = self.our_rounding = 0
-        self.worst = self.worst_rounding = self.worst_pure = 0.0
+        self.points = self.their_rounding = 0
+        self.worst = self.worst_rounding = 0.0
         self.failures: list[str] = []
 
     def add(self, ours: tuple, theirs: tuple, exact_at: tuple, detection: str) -> None:
@@ -152,14 +154,9 @@ class Agreement:
             self.failures.append(f"FAIL {self.what}: beta I(A:B) {ours[0]!r} against {theirs[0]!r} at {exact_at}")
             return
         exact = holevo_exact(*exact_at, detection)
-        ours_off, theirs_off = abs(ours[1] - exact), abs(theirs[1] - exact)
-        _v_a, t, xi, _eta, _v_el = exact_at
-        if ours_off <= EXACT_TOLERANCE and worst <= ROUNDING_LIMIT:
+        if abs(ours[1] - exact) <= EXACT_TOLERANCE and worst <= ROUNDING_LIMIT:
             self.their_rounding += 1
             self.worst_rounding = max(self.worst_rounding, worst)
-        elif t == 1.0 and xi == 0.0 and ours_off <= PURE_STATE_LIMIT and theirs_off <= TOLERANCE:
-            self.our_rounding += 1
-            self.worst_pure = max(self.worst_pure, ours_off)
         else:
             self.failures.append(f"FAIL {self.what}: chi(B:E) {ours[1]!r} against {theirs[1]!r} at {exact_at}; "
                                  f"in 50-digit arithmetic {exact!r}")
@@ -171,9 +168,7 @@ class Agreement:
         if self.their_rounding:
             pinned += (f"; {self.their_rounding} more by its rounding, to {self.worst_rounding:.3g} "
                        f"(the lab is the 50-digit value there)")
-        if self.our_rounding:
-            pinned += f"; {self.our_rounding} more at the pure state, where the lab is {self.worst_pure:.3g} from 0"
-        return (f"ok   {self.what}: {self.points - self.their_rounding - self.our_rounding} points within "
+        return (f"ok   {self.what}: {self.points - self.their_rounding} points within "
                 f"{TOLERANCE:g}, worst {self.worst:.3g}{pinned}")
 
 

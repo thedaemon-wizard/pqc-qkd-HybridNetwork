@@ -12,7 +12,10 @@ use its own closed forms:
   * three papers' published numbers: the curves of Qi et al. (2010), Fig. 4, read
     from the figure; the 120 km key rate of Hajomer et al. (2025); the shape of
     Kumar et al.'s Raman noise, from their text and Fig. 2b;
-  * the KME's own cvqkd backend, which is the special case of a perfect receiver.
+  * the KME's own cvqkd backend, which is the special case of a perfect receiver;
+  * near a double root of the heterodyne pair, the form the reference takes it in instead
+    (docs/keyrate.md section 10.1), in 50-digit arithmetic, and the pure state's bound,
+    which is 0 exactly.
 
 A control for each source: a Raman coefficient twice the sources' moves Qi et al.'s
 reach and Kumar et al.'s numbers outside their tolerances, and the two ways of
@@ -127,6 +130,51 @@ def test_the_closed_forms_are_the_states_entropies(detection, v_a, t, xi, eta, v
     terms = cw.gg02_terms(v_a, t, xi, eta, v_el, 1.0, detection)
     assert terms["i_ab"] == pytest.approx(i_ab, rel=1e-9, abs=1e-12)
     assert terms["chi_be"] == pytest.approx(chi_be, rel=1e-8, abs=1e-10)
+
+
+def test_c_less_twice_the_root_of_d_is_the_square_the_reference_takes_lambda_3_less_lambda_4_from():
+    """Heterodyne detection, Eq. (17): C - 2 sqrt(D) = ((V - T(V + chi_line)) chi_het + sqrt(B) - 1)^2 / den^2,
+    den = T(V + chi_tot), so lambda_3 - lambda_4 is that over den with no square root of C^2 - 4D, which near a
+    double root keeps only half the digits C and D have. Checked in 50-digit arithmetic, not with the form itself."""
+    from decimal import Decimal, localcontext
+
+    rng = np.random.default_rng(20261214)
+    with localcontext() as ctx:
+        ctx.prec = 50
+        for _ in range(500):
+            v_a, t, xi, eta, v_el = (rng.uniform(0.5, 40), rng.uniform(1e-3, 1), rng.uniform(0, 0.5),
+                                     rng.uniform(0.3, 1), rng.uniform(0, 0.5))
+            v, t, xi = Decimal(v_a) + 1, Decimal(t), Decimal(xi)
+            chi_line = 1 / t - 1 + xi
+            chi_het = Decimal(cw.detection_noise("heterodyne", eta, v_el))
+            a = v * v * (1 - 2 * t) + 2 * t + t * t * (v + chi_line) ** 2
+            b = t * t * (v * chi_line + 1) ** 2
+            sb = b.sqrt()
+            den = t * (v + chi_line + chi_het / t)
+            c = (a * chi_het ** 2 + b + 1 + 2 * chi_het * (v * sb + t * (v + chi_line)) + 2 * t * (v * v - 1)) / den ** 2
+            d = ((v + sb * chi_het) / den) ** 2
+            square = (((v - t * (v + chi_line)) * chi_het + sb - 1) / den) ** 2
+            assert abs((c - 2 * d.sqrt()) - square) <= Decimal("1e-40") * c
+
+
+@pytest.mark.parametrize("detection", cw.DETECTIONS)
+def test_the_pure_state_gives_eve_nothing_exactly(detection):
+    """At T = 1 and xi = 0 the state is pure and chi(B:E) = 0: lambda_1 = lambda_2 = 1 and C^2 = 4D. Taken from
+    C^2 - 4D, the heterodyne pair put lambda_3 a part in 1e8 above 1, and the bound was up to 1.52e-7 bit below 0;
+    near a double root the reference takes it from lambda_3 - lambda_4 and is 0 at every point here."""
+    for v_a in (0.5, 1.0, 2.0, 3.3, 4.71, 10.0, 20.0, 40.0, 123.4):
+        for eta in (0.3, 0.426, 0.6, 0.685, 0.9, 1.0):
+            for v_el in (0.0, 0.001, 0.01, 0.0313, 0.1, 0.5):
+                assert cw.gg02_terms(v_a, 1.0, 0.0, eta, v_el, 1.0, detection)["chi_be"] == 0.0, (v_a, eta, v_el)
+
+
+def test_a_double_root_away_from_the_pure_state_is_the_states_entropy():
+    """At T = 1 with V = chi_het the heterodyne pair has a double root above 1 (lambda_3 = lambda_4 = sqrt(sqrt(D)));
+    the form taken there gives the covariance matrices' bound."""
+    for v_a, xi, eta, v_el in [(2.0, 0.05, 0.5, 0.0), (2.0, 0.2, 0.5, 0.0)]:  # chi_het = (1 + 0.5) / 0.5 = 3 = V
+        assert cw.detection_noise("heterodyne", eta, v_el) == v_a + 1.0
+        _i_ab, chi_be = _by_matrices(v_a, 1.0, xi, eta, v_el, "heterodyne")
+        assert cw.gg02_terms(v_a, 1.0, xi, eta, v_el, 1.0, "heterodyne")["chi_be"] == pytest.approx(chi_be, rel=1e-12)
 
 
 def test_a_perfect_receiver_is_the_kmes_backend():

@@ -820,6 +820,25 @@ The homodyne half is also Qi *et al.* (2010), Eqs. (21) to (23), who take it, an
 receiver's values, from a field test by Fossier *et al.* (2009b). The code takes the smaller root of each pair as $`\lambda_2^2 = B/\lambda_1^2`$
 and $`\lambda_4^2 = D/\lambda_3^2`$, which keeps its digits when $`A^2 \gg 4B`$.
 
+**Near a double root**, $`C^2 \approx 4D`$, the square root of $`C^2 - 4D`$ keeps about
+half the digits $`C`$ and $`D`$ have: their rounding error, a part in $`10^{16}`$, becomes a
+part in $`10^8`$ of the roots. For heterodyne detection the difference of the two
+eigenvalues has a closed form without that cancellation. With $`\lambda_3\lambda_4 = \sqrt{D}`$,
+
+```math
+C - 2\sqrt{D} = (\lambda_3 - \lambda_4)^2 = \left(\frac{\bigl[V - T(V + \chi_{\text{line}})\bigr]\chi_{\text{het}} + \sqrt{B} - 1}{T(V + \chi_{\text{tot}})}\right)^2
+```
+
+which follows from Eq. (17)'s $`C`$ and $`D`$ by algebra alone (`tests/test_cvqkd_wdm.py`
+checks it in 50-digit arithmetic). Where $`C^2 - 4D`$ is below
+$`10^{-8}C^2`$, the code takes $`\lambda_3`$ and $`\lambda_4`$ from that difference and their
+product (since 2026-12-14); elsewhere it keeps the form above, so that no other value
+changes in its last bit. The pure state, $`T = 1`$ and $`\xi = 0`$, is such a point: there
+both eigenvalues are 1 and $`\chi_{BE}`$ is 0 exactly, where the form above put
+$`\lambda_3`$ a part in $`10^8`$ above 1 and $`\chi_{BE}`$ up to $`1.52\times10^{-7}`$ bit
+below 0 (section 10.8). The homodyne pair and Alice and Bob's pair need no such form there:
+their $`C`$ and $`D`$, and $`A`$ and $`B`$, are 2 and 1 to the last bit at the pure state.
+
 **The backend's rate is a special case.** With $`\eta = 1`$ and $`v_{\text{el}} = 0`$,
 $`\chi_{\text{hom}} = 0`$, one of $`\lambda_{3,4}`$ is 1 and the other is
 $`\sqrt{V(V\chi_{\text{line}} + 1)/(V + \chi_{\text{line}})}`$: this is
@@ -948,6 +967,11 @@ numbers 2.2 times off; each fails its test.
   $`I_{AB}`$ and $`\chi_{BE}`$ to $`10^{-8}`$ for both detections at six sets of parameters.
 - **The Raman noise against its integral**, along the fibre by Simpson's rule, to $`10^{-9}`$.
 - **The backend's rate**, as section 10.1 says.
+- **The double root.** The square that $`C - 2\sqrt{D}`$ is, in 50-digit arithmetic at 500
+  points; the pure state's $`\chi_{BE}`$, 0 exactly for both detections at 324 sets of
+  $`V_A`$, $`\eta`$ and $`v_{\text{el}}`$ (and in `cvqkdWdm.test.ts`, the port's); and the
+  covariance matrices' bound where the heterodyne pair has a double root above 1, at $`T = 1`$
+  with $`V = \chi_{\text{het}}`$.
 
 ### 10.5 What this model does not include
 
@@ -1275,10 +1299,14 @@ and its Wigner function is section 10.6's at the same coordinates.
   where a symplectic eigenvalue nears 1 the entropy's slope has no bound, so the form
   decides the last digits. The lab's Holevo bound was therefore evaluated again in
   50-digit decimal arithmetic at every point of the grid: it is the lab's double-precision
-  value to $`2.9\times10^{-12}`$ bit, with one exception. At $`T = 1`$ and $`\xi = 0`$
-  the state is pure, $`\chi_{BE} = 0`$ exactly and $`C^2 = 4D`$ in Eq. (17): the lab takes
-  the square root of what rounding leaves of $`C^2 - 4D`$ and is $`1.5\times10^{-7}`$ bit
-  below 0 at 62 of the 210 such points for heterodyne detection (none for homodyne).
+  value to $`2.9\times10^{-12}`$ bit, and at $`T = 1`$ and $`\xi = 0`$, where the state is
+  pure and $`\chi_{BE} = 0`$, it is 0 exactly. That was not so on 2026-12-13: there
+  $`C^2 = 4D`$ in Eq. (17), the lab took the square root of what rounding left of
+  $`C^2 - 4D`$ and was up to $`1.52\times10^{-7}`$ bit below 0 at 62 of the 210 such points
+  for heterodyne detection (none for homodyne), and the rule for a point over the tolerance
+  had an exception for it. On 2026-12-14 the lab took the pair near a double root from the
+  difference of its eigenvalues instead (section 10.1), which changed no value away from a
+  double root and none of the golden files, and the exception was taken out of the rule.
   qosst-skr returns 0 there, where it returns. qosst-sim forms the smaller eigenvalue by
   subtraction and is $`3.7\times10^{-9}`$ bit off at $`V_A = 40`$, $`T = 1`$,
   $`\xi = 0.001`$, where the lab is the 50-digit value.

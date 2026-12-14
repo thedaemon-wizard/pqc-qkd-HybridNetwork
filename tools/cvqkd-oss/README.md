@@ -79,6 +79,12 @@ run:
   was kept; `lab.py` now judges such a point by 50-digit arithmetic, and its three limits
   (1e-10 for the lab against the 50-digit value, 1e-8 for a package's rounding, 2e-7 for the
   lab at the pure state) were set then, from what was measured.
+- **The lab's bound at the pure state** (2026-12-14). The 1.5e-7 was the lab's own: at
+  T = 1 and xi = 0 it took the square root of what rounding left of C^2 - 4D = 0 and was
+  up to 1.52e-7 bit below the exact 0, at 62 points for heterodyne detection. Near a double
+  root the lab now takes that pair from the difference of its eigenvalues
+  (`docs/keyrate.md` section 10.1) and is 0 there exactly, and the third limit, the rule's
+  exception for it, was taken out: a lab off the 50-digit value there is a disagreement.
 - **The links' seeds.** One seed for all four links gave each the same standardised
   deviations (the slope 2.1 standard errors low in every one), so each link has its own
   seed; the thresholds are unchanged.

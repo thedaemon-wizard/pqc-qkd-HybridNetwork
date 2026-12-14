@@ -90,6 +90,21 @@ function pair(a: number, b: number): [number, number] {
   return [big, big > 0 ? b / big : 0];
 }
 
+/** Below this share of C^2, C^2 - 4D is taken to be at a double root (docs/keyrate.md section 10.1). */
+export const CLOSE_ROOTS = 1e-8;
+
+/**
+ * The squares of two symplectic eigenvalues from their difference and their product, largest first. Near a double root
+ * x^2 - C x + D = 0 cannot give them: C^2 - 4D is the difference of two nearly equal numbers, and its square root carries
+ * its rounding error as a part in 1e8. From lambda_3 - lambda_4 and lambda_3 lambda_4, each computed without that
+ * cancellation, they keep their digits, and at a double root they are equal: both 1 for a pure state, whose entropy is 0.
+ */
+function closePair(diff: number, product: number): [number, number] {
+  const big = (Math.sqrt(diff * diff + 4 * product) + diff) / 2;
+  const small = product / big;
+  return [big * big, small * small];
+}
+
 export interface Gg02Terms { iAb: number; chiBe: number; rate: number }
 
 /** I(A:B), the Holevo bound chi(B:E) and beta I(A:B) - chi(B:E), in bits per symbol; the rate negative where there is no key. */
@@ -117,7 +132,13 @@ export function gg02Terms(vA: number, t: number, xi: number, eta: number, vEl: n
          + 2 * t * (v * v - 1)) / (den * den);
     d = ((v + sb * chiDet) / den) ** 2;
   }
-  const [l3, l4] = pair(c, d);
+  let [l3, l4] = pair(c, d);
+  if (detection === "heterodyne" && c * c - 4 * d < CLOSE_ROOTS * c * c) {
+    // C - 2 sqrt(D) is a square, ((V - T(V + chi_line)) chi_het + sqrt(B) - 1)^2 / (T(V + chi_tot))^2, so lambda_3 -
+    // lambda_4 needs no square root of C^2 - 4D; lambda_3 lambda_4 is sqrt(D). At T = 1 and xi = 0 both are 1 exactly,
+    // where the earlier form put lambda_3 a part in 1e8 above 1 and chi(B:E) up to 1.52e-7 bit below 0.
+    [l3, l4] = closePair(Math.abs((v - t * (v + chiLine)) * chiDet + (sb - 1)) / den, (v + sb * chiDet) / den);
+  }
   const chiBe = (g(Math.sqrt(l1)) + g(Math.sqrt(l2))) - (g(Math.sqrt(l3)) + g(Math.sqrt(l4)));
   return { iAb, chiBe, rate: beta * iAb - chiBe };
 }
