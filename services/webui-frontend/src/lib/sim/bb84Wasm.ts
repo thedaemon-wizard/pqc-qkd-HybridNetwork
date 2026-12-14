@@ -107,14 +107,29 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** The worker's `runRound` counting loop, in isolation, for the same check. */
-export function referenceRound(seed: number, cfg: {
+type WorkerCfg = {
   etaTotal: number; mu: number; eD: number; Y0: number;
   eveOn: boolean; eveProb: number; pulsesPerRound: number;
-}): WasmRoundResult {
+};
+
+/** A detected pulse as the worker records it: `i` counts the round's pulses from 0. */
+export interface WorkerFrame {
+  i: number; alice_bit: number; alice_basis: number;
+  bob_basis: number; bob_bit: number; basis_match: boolean;
+}
+
+/**
+ * The worker's `runRound` loop, in isolation: the round's counts, and its
+ * first `frameCount` detected pulses as the worker records them. With
+ * `framesOnly` it stops once it has them, for a tier that took the counts
+ * from elsewhere.
+ */
+function workerLoop(seed: number, cfg: WorkerCfg, frameCount: number, framesOnly: boolean):
+  { sifted: number; errors: number; frames: WorkerFrame[] } {
   const rnd = mulberry32(seed);
   const bit = () => (rnd() < 0.5 ? 0 : 1);
   let sifted = 0, errors = 0;
+  const frames: WorkerFrame[] = [];
   const { signal, click } = clickThresholds(cfg);
   for (let i = 0; i < cfg.pulsesPerRound; i++) {
     const u = rnd();
@@ -135,10 +150,36 @@ export function referenceRound(seed: number, cfg: {
         ? (rnd() < cfg.eD ? carriedBit ^ 1 : carriedBit)
         : bit();
     }
-    if (aBasis === bBasis) {
+    const match = aBasis === bBasis;
+    if (match) {
       sifted++;
       if (aBit !== bBit) errors++;
     }
+    if (frames.length < frameCount) {
+      frames.push({ i, alice_bit: aBit, alice_basis: aBasis, bob_basis: bBasis, bob_bit: bBit, basis_match: match });
+    } else if (framesOnly) {
+      break;
+    }
   }
+  return { sifted, errors, frames };
+}
+
+/** The worker's `runRound` counting loop, in isolation, for the same check. */
+export function referenceRound(seed: number, cfg: WorkerCfg): WasmRoundResult {
+  const { sifted, errors } = workerLoop(seed, cfg, 0, false);
   return { sifted, errors, qber: roundQber(sifted, errors) };
+}
+
+/**
+ * The round's first `n` detected pulses, as the worker records them for the
+ * same seed: the photon table of a round of the WASM tier.
+ *
+ * The kernel returns counts only. Until 2026-12-14 the tier's table was
+ * replayed from the shaders' generator (`framesFromGpuRound`, xorshift32),
+ * which is not the generator the kernel runs, so the rows beside a WASM
+ * round's QBER were pulses no tier had simulated. The kernel runs the worker's
+ * mulberry32 pulse for pulse, so the worker's loop gives the pulses it did.
+ */
+export function framesFromWorkerRound(seed: number, cfg: WorkerCfg, n: number): WorkerFrame[] {
+  return workerLoop(seed, cfg, n, true).frames;
 }

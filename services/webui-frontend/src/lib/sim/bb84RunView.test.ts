@@ -3,14 +3,14 @@
  * it got, the text of the figure's eight stages, the run's line and the figure's.
  *
  * The rounds here are real ones: the WASM kernel's counts for a seed, the shared pool
- * rule and the replayed frames, put together as the engine's WASM tier puts them
- * (bb84Sim.ts, wasmRound). Nothing in bb84Run.ts or bb84RunView.ts computes a QBER or a
+ * rule and the worker's frames for the same seed (the kernel runs the worker's
+ * generator), put together as the engine's WASM tier puts them (bb84Sim.ts, wasmRound). Nothing in bb84Run.ts or bb84RunView.ts computes a QBER or a
  * pool, so every number of a round they show must be one of these.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  advanceKeyPool, clickThresholds, framesFromGpuRound, KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, PULSES_PER_ROUND,
+  advanceKeyPool, clickThresholds, KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, PULSES_PER_ROUND,
   type ChannelCfg,
 } from "./bb84Channel";
 import { BB84_GPU_THREADS } from "./bb84Gpu";
@@ -21,7 +21,7 @@ import {
   STAGES, STAGES_WHEN_ABORTED, STAGES_WHEN_NOTHING_SIFTED, channelOf, figureLine, fmtCeiling, fmtCount, fmtNum, fmtPct,
   roundsLabel, runLine, stageTexts, stagesReached, type Bb84Channel,
 } from "./bb84RunView";
-import { Bb84Wasm } from "./bb84Wasm";
+import { Bb84Wasm, framesFromWorkerRound } from "./bb84Wasm";
 import { bb84KernelWasm, BB84_KERNEL_WASM_BYTES } from "./generated/bb84KernelWasm";
 import { BUNDLED_PARAMS, bundledChannel, gainQmu, totalTransmittance } from "./keyrate";
 
@@ -51,7 +51,7 @@ function round(seed: number, eve: EveSetting, pool: number, over: Partial<Channe
   return {
     sifted: r.sifted, errors: r.errors,
     update: { qber: r.qber, pool_size: advanceKeyPool(pool, r.sifted, r.qber, ABORT),
-              frames: framesFromGpuRound(cfg, seed, pulses, 16), engine: WASM_TIER, pulsesPerSec: 3e8 },
+              frames: framesFromWorkerRound(seed, cfg, 16), engine: WASM_TIER, pulsesPerSec: 3e8 },
   };
 }
 /** A link that detects nothing in a short round: no click, so nothing sifted. */
@@ -207,7 +207,7 @@ describe("the eight stages", () => {
     const r = kept.last!;
     const t = text(kept);
     expect(t.source.lines[2]).toBe("1,000,000 pulses this round");
-    expect(t.sifting.lines[1]).toBe(`kept ${r.frames.slice(0, 14).filter((f) => f.basis_match).length} of the 14 clicks shown`);
+    expect(t.sifting.lines[1]).toBe(`kept ${r.frames.slice(0, 14).filter((f) => f.basis_match).length} of 14 clicks shown`);
     expect(t.estimation.lines).toEqual([`QBER ${(r.qber! * 100).toFixed(2)} %, all sifted bits`, "ceiling 11.0 %: under it"]);
     expect(t.correction.lines[1]).toBe("no bit is corrected");
     expect(t.amplification.lines[1]).toBe(`0.25·(1 − 2·QBER) = ${Number((0.25 * (1 - 2 * r.qber!)).toPrecision(4))}`);
@@ -264,6 +264,17 @@ describe("the eight stages", () => {
       }
     }
     expect(text(many).source.lines[2]).toBe("999,424 pulses this round");
+  });
+
+  it("keep the sifting line inside its box however many of the clicks shown were kept, all 14 included", () => {
+    const kept = states().kept;
+    const frame = (match: boolean, i: number) => ({ i, alice_bit: 0, alice_basis: 0, bob_basis: match ? 0 : 1, bob_bit: 0, basis_match: match });
+    for (let n = 0; n <= FRAMES_SHOWN; n++) {
+      const frames = Array.from({ length: 16 }, (_, i) => frame(i < n, i));
+      const t = text({ ...kept, last: { ...kept.last!, frames } });
+      expect(t.sifting.lines[1]).toBe(`kept ${n} of 14 clicks shown`);
+      expect(t.sifting.lines[1].length).toBeLessThanOrEqual(29);
+    }
   });
 });
 

@@ -17,14 +17,25 @@
  * and the tiers' record, `step` asks the engine in use for one round, and
  * `reset` goes back to before the first round. None of them touches a round's
  * arithmetic: a stepped round is the loop's round, asked for once.
+ *
+ * Every round is drawn from the run's seed. Round i of the run (from 0, counted
+ * over whichever tiers ran the rounds before it) is drawn from
+ * `roundSeed(seed, i)` (runSeed.ts) on every tier: the CPU worker, the WASM
+ * kernel and both shaders take that seed and draw nothing else. So the same
+ * `?seed=` gives the same rounds on every visit, on the same tier. Until
+ * 2026-12-14 only the WASM kernel did: the worker seeded itself from the clock
+ * and both shaders from Math.random(), while the page said `reproducible: true`.
+ * The worker and the kernel run the same generator and give the same round for
+ * the same seed; a shader's round is another sample of the same channel from
+ * that seed (bb84Channel.ts).
  */
 import { Bb84Gpu, type Bb84Cfg } from "./bb84Gpu";
 import { Bb84Gl } from "./bb84Gl";
-import { Bb84Wasm } from "./bb84Wasm";
+import { Bb84Wasm, framesFromWorkerRound } from "./bb84Wasm";
 import { BB84_KERNEL_WASM_BYTES, bb84KernelWasm } from "./generated/bb84KernelWasm";
 import { BUNDLED_PARAMS, bundledChannel } from "./keyrate";
-import { RunSeeds } from "./runSeed";
-import { advanceKeyPool, framesFromGpuRound, PULSES_PER_ROUND, type ChannelCfg } from "./bb84Channel";
+import { drawSeed, roundSeed, seedFromLocation } from "./runSeed";
+import { advanceKeyPool, PULSES_PER_ROUND } from "./bb84Channel";
 
 /** The WASM tier's name, with the kernel's size read from the generated module. */
 const WASM_TIER = `WASM (Rust, ${BB84_KERNEL_WASM_BYTES} B)`;
@@ -62,6 +73,8 @@ export interface Bb84Update {
   /** Null for a round that sifted nothing: no QBER was measured. */
   qber: number | null; pool_size: number; frames: Bb84Frame[];
   engine: string; pulsesPerSec: number;
+  /** The round's place in the run, from 0, and the seed it was drawn from: `roundSeed(run seed, round)`. */
+  round: number; roundSeed: number;
   /** Empty until the upgrade pass has run; never undefined. */
   tierTrials: TierTrial[];
   /** The CPU rate the tiers were compared against, once known. */
@@ -91,11 +104,14 @@ export class Bb84Engine {
    * pool depended on which accelerator won, which it must not.
    */
   private lastPool = 0;
-  /** Per-round seeds. Deterministic when the page was opened with ?seed=,
-   *  Math.random() otherwise -- the default path is byte-for-byte what it was,
-   *  which matters because the demo's headline throughput figures were
-   *  measured on it. */
-  private seeds = RunSeeds.fromLocation();
+  /**
+   * The run's seed: the one the page passes (its `?seed=`, or one it drew for
+   * the visit), else the address's, else one drawn here. Round i is drawn from
+   * `roundSeed(seed, i)` on whichever tier runs it.
+   */
+  readonly seed: number;
+  /** The next round's place in the run: one more than the last emitted, 0 after a Reset. */
+  private round = 0;
   private running = false;
   private upgraded = false;
   /** Every tier tried, in order, with the rate it achieved. Surfaced. */
@@ -115,7 +131,10 @@ export class Bb84Engine {
   private workerPps = 0;
   private onUpdate: (u: Bb84Update) => void;
 
-  constructor(onUpdate: (u: Bb84Update) => void) { this.onUpdate = onUpdate; }
+  constructor(onUpdate: (u: Bb84Update) => void, opts: { seed?: number } = {}) {
+    this.onUpdate = onUpdate;
+    this.seed = (opts.seed ?? seedFromLocation() ?? drawSeed()) >>> 0;
+  }
 
   setConfig(partial: Partial<Bb84Cfg>) {
     this.cfg = { ...this.cfg, ...partial };
@@ -179,7 +198,8 @@ export class Bb84Engine {
 
   /**
    * Reset: back to before the first round, paused. The pool's count starts
-   * again from nothing and so do the per-round seeds; the engine in use and
+   * again from nothing and the rounds from round 0 of the same seed, so the
+   * same rounds come again on the same tier; the engine in use and
    * the tiers' record are kept, since the machine is the same. The CPU worker
    * is ended with its pool and whatever round it was computing, and the next
    * Run or Step makes another.
@@ -192,7 +212,7 @@ export class Bb84Engine {
     this.wasmPool = 0;
     this.gpu?.seedPool(0);
     this.gl?.seedPool(0);
-    this.seeds.reset();
+    this.round = 0;
   }
 
   /**
@@ -221,7 +241,8 @@ export class Bb84Engine {
     try {                                                 // ── WebGPU ──
       const gpu = new Bb84Gpu();
       if (await gpu.init()) {
-        const r = await gpu.runRound(this.cfg);           // one benchmark round
+        // A benchmark probe, from no round of the run: see the WASM probe below.
+        const r = await gpu.runRound(this.cfg, drawSeed());
         if (r.pulsesPerSec >= target) {
           this.record({ tier: GPU, pulsesPerSec: r.pulsesPerSec, adopted: true });
           this.adoptGpu(gpu); return;
@@ -243,7 +264,7 @@ export class Bb84Engine {
     try {                                                 // ── WebGL2 GPGPU ──
       const gl = new Bb84Gl();
       if (gl.init()) {
-        const r = gl.runRound(this.cfg);                  // one benchmark round
+        const r = gl.runRound(this.cfg, drawSeed());      // one benchmark probe
         if (r.pulsesPerSec >= target) {
           this.record({ tier: GL, pulsesPerSec: r.pulsesPerSec, adopted: true });
           this.adoptGl(gl); return;
@@ -272,11 +293,12 @@ export class Bb84Engine {
       const wasm = new Bb84Wasm();
       if (await wasm.init(bb84KernelWasm())) {
         const t0 = performance.now();
-        // Benchmark probe, deliberately NOT from `seeds`: it runs a variable
-        // number of times depending on which tiers are probed, so drawing
-        // from the run sequence would make a pinned seed's output depend on
-        // the machine's GPU support.
-        wasm.runRound((Math.random() * 0xffffffff) >>> 0, this.cfg);
+        // Benchmark probe, deliberately NOT a round of the run: it runs a
+        // variable number of times depending on which tiers are probed, so
+        // drawing it from the run's seeds would make a pinned seed's output
+        // depend on the machine's GPU support. The same holds of the two
+        // GPU probes above.
+        wasm.runRound(drawSeed(), this.cfg);
         const dt = Math.max(performance.now() - t0, 1e-3);
         const pps = Math.round(this.cfg.pulsesPerRound / (dt / 1000));
         if (pps >= target) {
@@ -296,9 +318,13 @@ export class Bb84Engine {
     // else: keep the CPU Worker (already running)
   }
 
-  /** Attach the selection record to every update, so the page can show it. */
+  /**
+   * Attach the selection record to every update, so the page can show it. The
+   * next round is the one after this one, whichever tier runs it.
+   */
   private emit(u: Omit<Bb84Update, "tierTrials" | "workerPulsesPerSec">) {
     this.lastPool = u.pool_size;
+    this.round = u.round + 1;
     this.onUpdate({ ...u, tierTrials: [...this.trials],
                     workerPulsesPerSec: this.workerPps || null });
   }
@@ -359,11 +385,12 @@ export class Bb84Engine {
    * counter and would have made the key pool depend on which accelerator won a
    * benchmark -- the one number on this page that must not.
    *
-   * Frames come from `framesFromGpuRound`, the shared replay helper, for the
-   * same reason the GPU tier uses it: the kernel returns counts only (that is
-   * why it is about a kilobyte and allocates nothing), and the 16-row strip is a
-   * cosmetic sample. Replaying it from the seed keeps the rows consistent with
-   * the round that was actually run instead of showing stale worker frames.
+   * Frames come from `framesFromWorkerRound`: the kernel returns counts only
+   * (that is why it is about a kilobyte and allocates nothing), and it runs the
+   * worker's generator pulse for pulse, so the worker's loop for the same seed
+   * gives the pulses it simulated. Until 2026-12-14 they were replayed with the
+   * shaders' generator, `framesFromGpuRound`, which is not the kernel's: the
+   * rows beside a WASM round's QBER were pulses no tier had run.
    */
   private wasmLoop(engine: string) {
     if (!this.running || !this.wasm) return;
@@ -375,7 +402,8 @@ export class Bb84Engine {
   private wasmRound(engine: string): boolean {
     if (!this.wasm) return false;
     try {
-      const seed = this.seeds.next();
+      const round = this.round;
+      const seed = roundSeed(this.seed, round);
       const t0 = performance.now();
       const r = this.wasm.runRound(seed, this.cfg);
       const dt = Math.max(performance.now() - t0, 1e-3);
@@ -383,10 +411,10 @@ export class Bb84Engine {
       this.emit({
         qber: r.qber,
         pool_size: this.wasmPool,
-        frames: framesFromGpuRound(this.cfg as ChannelCfg, seed,
-                                   this.cfg.pulsesPerRound, 16),
+        frames: framesFromWorkerRound(seed, this.cfg, 16),
         engine,
         pulsesPerSec: Math.round(this.cfg.pulsesPerRound / (dt / 1000)),
+        round, roundSeed: seed,
       });
       return true;
     } catch (e) {
@@ -411,10 +439,13 @@ export class Bb84Engine {
     const gpu = this.gpu;
     if (!gpu) return false;
     const epoch = this.epoch;
+    // The round this one is: a round dropped by a Reset is not counted, and the next one is asked for anew.
+    const round = this.round;
+    const seed = roundSeed(this.seed, round);
     this.gpuBusy = true;
     try {
-      const r = await gpu.runRound(this.cfg);
-      if (epoch === this.epoch && !this.disposed) this.emit({ ...r, engine });
+      const r = await gpu.runRound(this.cfg, seed);
+      if (epoch === this.epoch && !this.disposed) this.emit({ ...r, engine, round, roundSeed: seed });
       else gpu.seedPool(this.lastPool);
       return true;
     } catch (e) {
@@ -436,8 +467,10 @@ export class Bb84Engine {
   private glRound(engine: string): boolean {
     if (!this.gl) return false;
     try {
-      const r = this.gl.runRound(this.cfg);
-      this.emit({ ...r, engine });
+      const round = this.round;
+      const seed = roundSeed(this.seed, round);
+      const r = this.gl.runRound(this.cfg, seed);
+      this.emit({ ...r, engine, round, roundSeed: seed });
       return true;
     } catch (e) {
       console.warn("[bb84] WebGL runRound failed — reverting to Worker:", e);
@@ -446,7 +479,14 @@ export class Bb84Engine {
     }
   }
 
-  /** The CPU worker, made when it is first needed. It runs nothing until it is asked to. */
+  /**
+   * The CPU worker, made when it is first needed. It runs nothing until it is
+   * asked to. It is told the run's seed, the round it goes on from and the
+   * pool it adds to, and computes each round's seed itself (bb84.worker.ts);
+   * the rounds it posts name the round, which the engine goes on from. While a
+   * worker lives no other tier runs a round, and a round it posts after it is
+   * ended is dropped, so the run's rounds are counted once.
+   */
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = new Worker(new URL("./bb84.worker.ts", import.meta.url), { type: "module" });
@@ -457,10 +497,11 @@ export class Bb84Engine {
         this.stepAwaited = false;
         this.workerPps = m.pulsesPerSec;
         this.emit({ qber: m.qber, pool_size: m.pool_size, frames: m.frames,
-          engine: m.engine, pulsesPerSec: m.pulsesPerSec });
+          engine: m.engine, pulsesPerSec: m.pulsesPerSec, round: m.round, roundSeed: m.seed });
       }
     };
     worker.postMessage({ type: "config", params: this.cfg });
+    worker.postMessage({ type: "resume", base: this.seed, from: this.round, pool: this.lastPool });
     this.worker = worker;
     return worker;
   }

@@ -16,6 +16,13 @@ written -- and requires, for every case:
            `countsFromGlRound` replays, for whole rounds and for each of the
            first vertices drawn one at a time.
 
+And for each API, a round as the page's engine asks for one: `runRound`
+given round 0 of `?seed=7` (`roundSeed(7, 0)` in `runSeed.ts`) twice gives
+the same QBER and the same photon frames both times, those of the replay of
+that seed, and given round 1 another round. Until 2026-12-14 `runRound`
+drew its own seed from Math.random(), so the page's `?seed=` did not reach
+either GPU tier.
+
 The cases cover the click model's three branches (no click, a signal click
 carrying Alice's bit, a background click with Bob's own bit), Eve on and off,
 and the bundled channel. The golden counts and frames in
@@ -70,8 +77,9 @@ GL_ONE_BY_ONE = 256         # the first vertices, each drawn alone
 ENTRY = r"""
 import { Bb84Gpu, BB84_GPU_THREADS } from "__SIM__/bb84Gpu";
 import { Bb84Gl } from "__SIM__/bb84Gl";
-import { countsFromGpuRound, countsFromGlRound, f32Thresholds } from "__SIM__/bb84Channel";
+import { countsFromGpuRound, countsFromGlRound, f32Thresholds, framesFromGpuRound, framesFromGlRound, roundQber } from "__SIM__/bb84Channel";
 import { bundledChannel, BUNDLED_PARAMS } from "__SIM__/keyrate";
+import { roundSeed } from "__SIM__/runSeed";
 
 const CASES = __CASES__;
 const PPT = __PPT__, GLN = __GLN__, ONE = __ONE__;
@@ -124,6 +132,25 @@ async function run() {
                    oneByOne: ONE, oneByOneDiffer: one };
     }
     out.cases.push(r);
+  }
+  // A round as the engine asks for one: the bundled channel, round 0 of ?seed=7 twice, then round 1.
+  const run = { ...bundledChannel(), eveOn: false, eveProb: 1.0, pulsesPerRound: GLN,
+                qberAbort: BUNDLED_PARAMS.qberThresholdAbort };
+  const s0 = roundSeed(7, 0), s1 = roundSeed(7, 1);
+  const pick = (x) => ({ qber: x.qber, frames: x.frames });
+  out.runRound = { seeds: [s0, s1] };
+  if (gpuOk) {
+    const ppt = Math.max(1, Math.floor(GLN / BB84_GPU_THREADS));
+    const c = countsFromGpuRound(run, s0, ppt, BB84_GPU_THREADS);
+    out.runRound.webgpu = { first: pick(await gpu.runRound(run, s0)), again: pick(await gpu.runRound(run, s0)),
+                            next: pick(await gpu.runRound(run, s1)),
+                            replay: { qber: roundQber(c.sifted, c.errors), frames: framesFromGpuRound(run, s0, ppt, 16) } };
+  }
+  if (glOk) {
+    const c = countsFromGlRound(run, s0, GLN);
+    out.runRound.webgl2 = { first: pick(gl.runRound(run, s0)), again: pick(gl.runRound(run, s0)),
+                            next: pick(gl.runRound(run, s1)),
+                            replay: { qber: roundQber(c.sifted, c.errors), frames: framesFromGlRound(run, s0, GLN, 16) } };
   }
   gpu.dispose(); gl.dispose();
   return out;
@@ -286,6 +313,24 @@ def judge(result: dict) -> tuple[list[str], list[str]]:
                              f"{'all agree' if not d else f'{len(d)} DIFFER, first {d[0]}'}")
                 if d:
                     failures.append(f"webgl2 {c['name']}: {len(d)} single vertices differ")
+    rr = result.get("runRound") or {}
+    for api in ("webgpu", "webgl2"):
+        r = rr.get(api)
+        if r is None:
+            continue
+        s0, s1 = rr["seeds"]
+        same = r["first"] == r["again"]
+        replayed = r["first"] == r["replay"]
+        other = r["next"] != r["first"]
+        lines.append(f"{api:7s} runRound, round 0 of ?seed=7 (seed {s0}): QBER {r['first']['qber']} twice -- "
+                     f"{'the same' if same else 'DIFFERENT'}, {'the replay' if replayed else 'NOT THE REPLAY'}; "
+                     f"round 1 (seed {s1}): QBER {r['next']['qber']} -- {'another round' if other else 'THE SAME ROUND'}")
+        if not same:
+            failures.append(f"{api} runRound: the same seed gave two rounds: {r['first']['qber']} and {r['again']['qber']}")
+        if not replayed:
+            failures.append(f"{api} runRound: the round is not the replay of its seed: {r['first']['qber']} != {r['replay']['qber']}")
+        if not other:
+            failures.append(f"{api} runRound: rounds 0 and 1 of the seed gave the same round")
     return lines, failures
 
 
@@ -333,7 +378,8 @@ def main() -> int:
         print(json.dumps(result, indent=2))
     lines, failures = judge(result)
     print("\n".join(lines))
-    ran = sum(1 for c in result["cases"] for api in ("webgpu", "webgl2") if c.get(api) is not None)
+    ran = sum(1 for c in result["cases"] for api in ("webgpu", "webgl2") if c.get(api) is not None) \
+        + sum(1 for api in ("webgpu", "webgl2") if (result.get("runRound") or {}).get(api) is not None)
     missing = sorted(api for api in required if result[api] != "available")
     if missing or ran == 0:
         print(f"cannot run: {', '.join(missing) or 'neither API'} did not initialise "

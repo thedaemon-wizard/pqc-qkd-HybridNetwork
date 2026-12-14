@@ -10,12 +10,17 @@
  * says. Its arithmetic is deliberately not BB84's: each round adds ten bits to its pool,
  * so a round counted twice, dropped, or added to the wrong pool shows as a number. What
  * is held is the engine's control (bb84Sim.ts), not a round's numbers, which
- * scripts/bb84_shader_replay_check.py holds for the shader itself.
+ * scripts/bb84_shader_replay_check.py holds for the shader itself. What the stand-in
+ * does record is the seed each round is asked for: since 2026-12-14 the engine hands
+ * the tier round i's seed, roundSeed(run seed, i), where the tier drew its own from
+ * Math.random() and the page's `?seed=` did not reach it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface FakeGpu {
   pool: number; disposed: boolean; asked: number;
+  /** The seed of every round asked for, in order: the trial's probe first. */
+  seeds: number[];
   land(): void; fail(message: string): void;
 }
 const made: FakeGpu[] = [];
@@ -25,11 +30,13 @@ vi.mock("./bb84Gpu", () => {
     pool = 0;
     disposed = false;
     asked = 0;
+    seeds: number[] = [];
     private waiting: { resolve: (r: unknown) => void; reject: (e: Error) => void }[] = [];
     constructor() { made.push(this); }
     async init() { return true; }
-    runRound() {
+    runRound(_cfg: unknown, seed: number) {
       this.asked++;
+      this.seeds.push(seed);
       return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }));
     }
     /** The oldest round out comes back: the pool moves when the counts arrive, as the real tier's does. */
@@ -46,19 +53,31 @@ vi.mock("./bb84Gpu", () => {
 });
 
 import { Bb84Engine, type Bb84Update } from "./bb84Sim";
+import { roundSeed } from "./runSeed";
 
 const GPU = "WebGPU (compute shader)";
+/** The run's seed in these tests, given as the page gives it. */
+const SEED = 42;
 
 class FakeWorker {
   static made: FakeWorker[] = [];
   sent: string[] = [];
+  /** What the engine's "resume" told it: the run's seed, the round it goes on from and its pool. */
+  resumed: { base: number; from: number; pool: number } | null = null;
+  private next = 0;
   terminated = false;
   onmessage: ((ev: { data: unknown }) => void) | null = null;
   constructor() { FakeWorker.made.push(this); }
-  postMessage(m: { type: string }) { this.sent.push(m.type); }
+  postMessage(m: { type: string; base?: number; from?: number; pool?: number }) {
+    this.sent.push(m.type);
+    if (m.type === "resume") { this.resumed = { base: m.base!, from: m.from!, pool: m.pool! }; this.next = m.from!; }
+  }
   terminate() { this.terminated = true; }
+  /** A round, numbered and seeded as bb84.worker.ts numbers and seeds the rounds it posts. */
   answer(pool: number, pulsesPerSec: number) {
-    this.onmessage?.({ data: { type: "frames", qber: 0.015, pool_size: pool, frames: [], pulsesPerSec, engine: "Worker (CPU)" } });
+    const round = this.next++;
+    this.onmessage?.({ data: { type: "frames", qber: 0.015, pool_size: pool, frames: [], pulsesPerSec, engine: "Worker (CPU)",
+                               round, seed: roundSeed(this.resumed!.base, round) } });
   }
 }
 
@@ -73,7 +92,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 /** An engine whose WebGPU tier won its trial against one slow worker round at pool 100, with its first round out. */
 async function adopted() {
   const updates: Bb84Update[] = [];
-  const eng = new Bb84Engine((u) => updates.push(u));
+  const eng = new Bb84Engine((u) => updates.push(u), { seed: SEED });
   eng.start();
   FakeWorker.made[0].answer(100, 1);
   fire(1300);
@@ -209,8 +228,11 @@ describe("a tier that throws", () => {
     await settle();
     expect(gpu.disposed).toBe(true);
     expect(FakeWorker.made).toHaveLength(2);
-    expect(FakeWorker.made[1].sent).toEqual(["config", "start"]);
+    expect(FakeWorker.made[1].sent).toEqual(["config", "resume", "start"]);
+    // It goes on from the round the tier owed, round 1, and from the pool the run had reached.
+    expect(FakeWorker.made[1].resumed).toEqual({ base: SEED, from: 1, pool: 100 });
     FakeWorker.made[1].answer(0, 5e7);
+    expect([updates[1].round, updates[1].roundSeed]).toEqual([1, roundSeed(SEED, 1)]);
     expect(updates[1].engine).toBe("Worker (CPU)");
     expect(updates[1].tierTrials[0]).toMatchObject({ tier: GPU, adopted: false });
     expect(updates[1].tierTrials[0].error).toMatch(/adopted, then failed mid-run and reverted to the CPU worker: Error: device lost/);
@@ -225,8 +247,39 @@ describe("a tier that throws", () => {
     gpu.fail("device lost");
     await settle();
     expect(FakeWorker.made).toHaveLength(2);
-    expect(FakeWorker.made[1].sent).toEqual(["config", "step"]);
+    expect(FakeWorker.made[1].sent).toEqual(["config", "resume", "step"]);
+    expect(FakeWorker.made[1].resumed).toEqual({ base: SEED, from: 2, pool: 110 });
     expect(pending.size).toBe(0);
+  });
+});
+
+describe("the run's seed reaches the tier", () => {
+  it("round i of the run is asked for with roundSeed(seed, i), counted over the worker's rounds before it", async () => {
+    const { eng, updates, gpu } = await adopted();
+    // The trial's probe is no round of the run; the worker ran round 0, so the tier's first is round 1.
+    expect(gpu.seeds).toHaveLength(2);
+    expect(gpu.seeds.slice(0, 1)).not.toEqual([roundSeed(SEED, 0)]);
+    expect(gpu.seeds[1]).toBe(roundSeed(SEED, 1));
+    gpu.land();
+    await settle();
+    eng.pause();
+    eng.step();
+    gpu.land();
+    await settle();
+    expect(gpu.seeds.slice(1)).toEqual([1, 2].map((i) => roundSeed(SEED, i)));
+    expect(updates.map((u) => [u.round, u.roundSeed])).toEqual([0, 1, 2].map((i) => [i, roundSeed(SEED, i)]));
+  });
+
+  it("a round a Reset drops is not counted: the next is round 0 of the same seed", async () => {
+    const { eng, updates, gpu } = await adopted();
+    eng.reset();
+    gpu.land(); // round 1, back after the reset: dropped
+    await settle();
+    eng.step();
+    gpu.land();
+    await settle();
+    expect(gpu.seeds.at(-1)).toBe(roundSeed(SEED, 0));
+    expect([updates.at(-1)!.round, updates.at(-1)!.roundSeed]).toEqual([0, roundSeed(SEED, 0)]);
   });
 });
 

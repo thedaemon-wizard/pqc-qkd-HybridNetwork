@@ -16,9 +16,20 @@
  * Unlike the GPU tiers this loop records its frames inline as it runs, so the
  * photon table is the run by construction. The key-pool model is shared with
  * them via bb84Channel.ts, where it used to be a third verbatim copy.
+ *
+ * Every round is drawn from its own seed, round i's being `roundSeed(base, i)`
+ * (runSeed.ts): the engine tells the worker the run's base seed, the round it
+ * starts at and the pool it starts from ("resume"), and each round it posts
+ * names the round and the seed it was drawn from. Until 2026-12-14 the generator was seeded once, from the
+ * clock, when the worker loaded, and ran on from round to round, so the page's
+ * `?seed=` did not reach this tier at all: the same address gave other rounds
+ * on every visit. A round's generator is mulberry32 started at its seed, which
+ * is what the WASM kernel runs for the same seed (wasmAgreesWithWorker.test.ts),
+ * so the two tiers give the same round for the same seed.
  */
 import { advanceKeyPool, clickThresholds, PULSES_PER_ROUND, roundQber } from "./bb84Channel";
 import { BUNDLED_PARAMS, bundledChannel } from "./keyrate";
+import { roundSeed } from "./runSeed";
 
 interface Cfg {
   etaTotal: number; mu: number; eD: number; Y0: number;
@@ -44,8 +55,17 @@ let running = false;
 let pool = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * The run's base seed and the index of the next round. The engine sends both,
+ * with the pool, when it makes the worker; until it does, a round is drawn
+ * from a base seed of the worker's own, which is never what a page shows.
+ */
+let base = (Math.random() * 4294967296) >>> 0;
+let round = 0;
+
 // Fast seedable PRNG (mulberry32) — far faster than Math.random in tight loops.
-let rngState = (Date.now() ^ 0x9e3779b9) >>> 0;
+// Started at each round's seed by runRound.
+let rngState = 0;
 function rnd(): number {
   rngState |= 0; rngState = (rngState + 0x6d2b79f5) | 0;
   let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
@@ -54,7 +74,11 @@ function rnd(): number {
 }
 const bit = () => (rnd() < 0.5 ? 0 : 1);
 
-function runRound(): { qber: number | null; pool_size: number; frames: Frame[]; pulses: number } {
+function runRound(): { qber: number | null; pool_size: number; frames: Frame[]; pulses: number;
+                       round: number; seed: number } {
+  const index = round++;
+  const seed = roundSeed(base, index);
+  rngState = seed;
   const { eD, eveOn, eveProb, pulsesPerRound } = cfg;
   let sifted = 0, errors = 0;
   const frames: Frame[] = [];
@@ -93,7 +117,7 @@ function runRound(): { qber: number | null; pool_size: number; frames: Frame[]; 
   }
   const qber = roundQber(sifted, errors);
   pool = advanceKeyPool(pool, sifted, qber, cfg.qberAbort);
-  return { qber, pool_size: pool, frames, pulses: pulsesPerRound };
+  return { qber, pool_size: pool, frames, pulses: pulsesPerRound, round: index, seed };
 }
 
 /** One round, timed and posted: what the loop does on each tick, and what a Step asks for once. */
@@ -104,6 +128,7 @@ function postRound() {
   (self as DedicatedWorkerGlobalScope).postMessage({
     type: "frames", qber: r.qber, pool_size: r.pool_size, frames: r.frames,
     pulsesPerSec: Math.round(r.pulses / (dt / 1000)), engine: "Worker (CPU)",
+    round: r.round, seed: r.seed,
   });
 }
 
@@ -115,6 +140,15 @@ function loop() {
 self.onmessage = (ev: MessageEvent) => {
   const m = ev.data;
   if (m.type === "config") { cfg = { ...cfg, ...m.params }; }
+  else if (m.type === "resume") {
+    // The run's base seed, the round this worker's first round is and the pool
+    // it adds to: a worker made after another tier ran rounds (one that threw
+    // mid-run) goes on from where they left off, and one made after a Reset
+    // from round 0 and an empty pool.
+    base = m.base >>> 0;
+    round = m.from;
+    pool = m.pool;
+  }
   else if (m.type === "start") {
     running = true;
     if (timer === null) timer = setInterval(loop, 250);

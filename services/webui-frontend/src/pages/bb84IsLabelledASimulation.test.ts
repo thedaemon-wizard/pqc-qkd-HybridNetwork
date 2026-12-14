@@ -164,7 +164,7 @@ describe("Run, Pause, Step and Reset", () => {
 
   it("Reset empties what the page shows of the run and keeps the record of the accelerators tried", () => {
     const reset = PAGE.slice(PAGE.indexOf("function resetIt()"), PAGE.indexOf("/**", PAGE.indexOf("function resetIt()")));
-    for (const cleared of ["setQberHistory([])", "setPoolHistory([])", "setRoundsTotal(0)", "setFrames([])", "setPps(null)",
+    for (const cleared of ["setQberHistory([])", "setPoolHistory([])", "setSeedHistory([])", "setRoundsTotal(0)", "setFrames([])", "setPps(null)",
                            "setLastQber(null)", "setPool(0)", "setRun(EMPTY_BB84_RUN)", "setRunning(false)"]) {
       expect(reset, cleared).toContain(cleared);
     }
@@ -223,18 +223,64 @@ describe("what the page had before, it still has", () => {
     expect(PAGE.match(/<Plot\n/g)).toHaveLength(2);
   });
 
-  it("its four exports, with the keys and the columns they had", () => {
+  it("its four exports, with the keys and the columns they had, and since 2026-12-14 the run's seed", () => {
     for (const provider of ["logProvider={runLog}", "jsonProvider={() => ({", "csvProvider={() => qberHistory.map((q, i) => ({"]) {
       expect(PAGE, provider).toContain(provider);
     }
     const json = PAGE.slice(PAGE.indexOf("jsonProvider={() => ({"), PAGE.indexOf("csvProvider="));
     const keys = [...json.matchAll(/^\s{12}(\w+)(?=[:,])/gm)].map((m) => m[1]);
     expect(keys).toEqual(["engine", "pulses_per_sec", "accelerator_trials", "worker_pulses_per_sec", "eve", "qber_threshold_abort",
-                          "last_qber", "pool_size", "rounds_total", "qber_history", "pool_history", "frames"]);
-    expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i, qber: q, pool_size: poolHistory\[i\] \?\? null,/);
+                          "last_qber", "pool_size", "rounds_total", "qber_history", "pool_history", "frames",
+                          "seed", "seed_pinned", "reproducible", "round_seeds"]);
+    expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i, qber: q, pool_size: poolHistory\[i\] \?\? null,\s+round_seed: seedHistory\[i\] \?\? null,/);
+    expect(PAGE).toContain('"# round\\tqber\\tpool_size\\tround_seed"');
     expect(PAGE).toContain('"# BB84 live simulation run log"');
     // PNG, WebM and GIF take the page, as before: no target of their own is named.
     expect(PAGE).not.toContain("pngTargetSelector");
+  });
+});
+
+describe("the run's seed", () => {
+  it("without ?seed=, one is drawn for the visit and shown, with how to pin it, and the run is not called reproducible", () => {
+    const m = /Seed (\d+), drawn for this visit: add \?seed=(\d+) to the address to run the same rounds again\./.exec(shown);
+    expect(m, "the seed line").not.toBeNull();
+    expect(m![1]).toBe(m![2]);
+    // The stats card names the same seed, says the address did not pin it, and does not call the run reproducible.
+    expect(shown).toContain(`"seed": ${m![1]}`);
+    expect(shown).toContain('"seed_pinned": false');
+    expect(shown).toContain('"reproducible": false');
+  });
+
+  it("with ?seed= in the address, that seed, pinned, and the run called reproducible", () => {
+    vi.stubGlobal("window", { location: { search: "?seed=7" } });
+    try {
+      const pinned = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(BB84)))
+        .replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+      expect(pinned).toContain("Seed 7, pinned by ?seed= in the address: the same rounds on every visit, from the same engine.");
+      expect(pinned).toContain('"seed": 7');
+      expect(pinned).toContain('"seed_pinned": true');
+      expect(pinned).toContain('"reproducible": true');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("is the seed the engine draws from: the page passes it, and every tier's rounds are drawn from it", () => {
+    expect(PAGE).toMatch(/\}, \{ seed \}\);/);
+    expect(PAGE).toMatch(/const \[seed\] = useState\(\(\) => pinnedSeed \?\? drawSeed\(\)\);/);
+    expect(RUN.panel).toContain("{seedLine(seed, pinned)}");
+    expect(shown).toMatch(/The seed\. Every engine draws a round's pulses from the run's seed and the round's place in the run, and from nothing else/);
+    // No tier draws a round from the clock or from Math.random(), in its code as opposed to its comments, which say
+    // that it did. The worker's own base seed, used only before the engine has told it the run's, is the one exception.
+    const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
+    for (const src of [WORKER, ENGINE, read("../lib/sim/bb84Gpu.ts"), read("../lib/sim/bb84Gl.ts")]) {
+      expect(code(src)).not.toMatch(/Date\.now\(\)/);
+    }
+    for (const src of [ENGINE, read("../lib/sim/bb84Gpu.ts"), read("../lib/sim/bb84Gl.ts")]) {
+      expect(code(src)).not.toMatch(/Math\.random\(\)/);
+    }
+    expect(code(WORKER).match(/Math\.random\(\)/g)).toHaveLength(1);
+    expect(code(WORKER)).toMatch(/rngState = seed;/);
   });
 });
 

@@ -640,7 +640,7 @@ jobs:
           cat "$RUNNER_TEMP/rcgen-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rcgen-test.txt" | grep -qE "Tests +14 passed"
 
-      # s2n-tls 1.7.15 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
+      # s2n-tls 1.7.16 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
       # (aws/aws-lc; Apache-2.0 OR ISC, its BoringSSL and OpenSSL parts under their own terms), both from their own source
       # at the release commits, CI only: nothing of them is shipped. AWS-LC is not a submodule: its release commit is
       # fetched by its id alone into a directory of the runner, so no checkout of this repository's submodules carries its
@@ -651,31 +651,31 @@ jobs:
         id: s2n-os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache s2nc and s2nd (s2n-tls 1.7.15, AWS-LC 5.15.0)
+      - name: Cache s2nc and s2nd (s2n-tls 1.7.16, AWS-LC 5.15.0)
         id: s2n-cache
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/s2n-tls-1.7.15
-          key: s2n-tls-1.7.15-814e7df1-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
+          path: ${{ runner.temp }}/s2n-tls-1.7.16
+          key: s2n-tls-1.7.16-a2b91239-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
 
-      - name: Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0
+      - name: Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0
         if: steps.s2n-cache.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/s2n-tls
-          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = 814e7df1ecdbeb5b0e392747c68936c801447641
+          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = a2b91239cc587b818c4d44b6a369410be27350f1
           src="$RUNNER_TEMP/aws-lc-src"
           git init -q "$src"
           git -C "$src" fetch -q --depth 1 https://github.com/aws/aws-lc.git 4378134b6206a0a0fa62f31367d0729ca0780e4c
           git -C "$src" checkout -q FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = 4378134b6206a0a0fa62f31367d0729ca0780e4c
-          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.15"
+          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.16"
 
       # s2nc sends a ClientHello under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq to
       # tools/s2n-tls/client_hello_capture.py, which keeps its bytes; the page's ClientHello reader then reads them, and
       # the groups, the key shares and their lengths, and whether the x25519 share is the hybrid's X25519 part, must be
       # those of groupChoice.ts's two s2n-tls clients (groupChoiceMatchesS2n.test.ts, row 4.4g.25). The control swaps the
       # two profiles' names, and both comparisons must then fail.
-      - name: s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
+      - name: s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2n-hello"
@@ -685,7 +685,7 @@ jobs:
             python3 ../../tools/s2n-tls/client_hello_capture.py "$1" "$2" "$w/hellos.jsonl" > "$w/capture-$2.log" 2>&1 &
             capture=$!
             for i in $(seq 1 40); do grep -q listening "$w/capture-$2.log" && break; sleep 0.25; done
-            "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
+            "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
             wait "$capture"
             cat "$w/capture-$2.log"
           done
@@ -707,7 +707,7 @@ jobs:
       # Finished (serverFlight.test.ts with TLS_ECHO=s2nd, row 4.4g.26); then what it does with a reused x25519 share and
       # with x25519 offered twice (row 4.4g.24); and told a certificate s2nd was not given, the handshake check fails at
       # the certificate and nowhere else.
-      - name: The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65
+      - name: The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2nd-tls"
@@ -718,7 +718,7 @@ jobs:
             docker run --rm --user "$(id -u):$(id -g)" -v "$w:/w" -w /w pqcqkd/pqc-tls-demo-native:ci \
               openssl req -config req.cnf -new -x509 -key "${name}key.pem" -out "${name}cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
           done
-          "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
+          "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
             --key-log="$w/keys.txt" 127.0.0.1 4443 > "$w/server.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2> /dev/null || true' EXIT
@@ -730,7 +730,7 @@ jobs:
           NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
           cat "$w/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
-          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.15 4443 "$w/keys.txt" hybrid hybrid
+          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.16 4443 "$w/keys.txt" hybrid hybrid
           if NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
             cat "$w/flight-other.txt"; echo "the check passed with a certificate s2nd was not given"; exit 1
           fi
@@ -1188,15 +1188,15 @@ jobs:
           cat "$RUNNER_TEMP/pgp-from-bc.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
-      # rPGP 0.22.0 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
-      # the v0.22.0 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
+      # rPGP 0.22.1 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
+      # the v0.22.1 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
       # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
       # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
       # detached text signature for the lab to read.
-      - name: Check out rPGP at v0.22.0 and build its checker
+      - name: Check out rPGP at v0.22.1 and build its checker
         run: |
           git submodule update --init --depth 1 submodules/rpgp
-          test "$(git -C submodules/rpgp rev-parse HEAD)" = a6450a78bfb61f144a9b26d559aff5f5fc8da827
+          test "$(git -C submodules/rpgp rev-parse HEAD)" = a5988a8823f5263ed1208eb082b297de82066f32
           cargo --version
           cargo build --locked --release --manifest-path tools/rpgp/Cargo.toml --target-dir "$RUNNER_TEMP/rpgp-target"
 
@@ -1649,15 +1649,15 @@ jobs:
           cat "$RUNNER_TEMP/ejbca-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ejbca-test.txt" | grep -qE "Tests +22 passed"
 
-      # zlint, from its own source at the v3.7.4-rc1 tag (submodules/zlint, Apache-2.0), built with
-      # the Go 1.27 set up for cfssl above: its x509 parser (zcrypto) reads ML-DSA keys through
-      # Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS 140-3 module
-      # without ML-DSA, fails on every ML-DSA certificate. It lints what /ca makes with the lints of
+      # zlint, from its own source at the v3.7.4 tag (submodules/zlint, Apache-2.0; the release of 2026-12-13, at the
+      # commit of its release candidate v3.7.4-rc1), built with the Go 1.27 set up for cfssl above: its x509 parser
+      # (zcrypto) reads ML-DSA keys through Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS
+      # 140-3 module without ML-DSA, fails on every ML-DSA certificate. It lints what /ca makes with the lints of
       # RFC 5280 and RFC 9881 (row 4.4h.86): nothing above pass, except a composite root, which it
       # does not take as self-signed since it verifies no composite signature, and the two broken
       # hierarchies whose fault is in one certificate, which it must name. RFC 9881's lints must
       # apply and pass on every ML-DSA key, ML-DSA certificate signature and ML-DSA CRL signature.
-      - name: Check out zlint at the v3.7.4-rc1 tag and build it
+      - name: Check out zlint at the v3.7.4 tag and build it
         run: |
           git submodule update --init --depth 1 submodules/zlint
           test "$(git -C submodules/zlint rev-parse HEAD)" = 8ee844c396d3bd5efb36390a0744ba6d25fe1327
@@ -1670,7 +1670,7 @@ jobs:
         run: |
           python3 tools/enterprise-pki/zlint_agrees.py "$RUNNER_TEMP/zlint" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/zlint.txt" || { cat "$RUNNER_TEMP/zlint.txt"; exit 1; }
           cat "$RUNNER_TEMP/zlint.txt"
-          grep -qx "zlint 3.7.4-rc1 (RFC5280,RFC9881) agrees with /ca: 148 certificates and 31 CRLs; RFC 9881's lints apply and pass on 47 ML-DSA keys, 51 ML-DSA certificate signatures and 11 ML-DSA CRL signatures; 4 broken certificates named for the fault /ca names, and otherwise only what it cannot verify: 20 composite roots it does not take as self-signed" "$RUNNER_TEMP/zlint.txt"
+          grep -qx "zlint 3.7.4 (RFC5280,RFC9881) agrees with /ca: 148 certificates and 31 CRLs; RFC 9881's lints apply and pass on 47 ML-DSA keys, 51 ML-DSA certificate signatures and 11 ML-DSA CRL signatures; 4 broken certificates named for the fault /ca names, and otherwise only what it cannot verify: 20 composite roots it does not take as self-signed" "$RUNNER_TEMP/zlint.txt"
 
       - name: The zlint checker refuses two mislabelled cases
         run: |

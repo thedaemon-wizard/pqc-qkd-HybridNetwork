@@ -82,7 +82,12 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             lights all eight stages; with Eve switched on a round is aborted
             at parameter estimation, the fifth, and the page says why; and
             left for /hil while it runs, the tab leaves nothing running there
-            (4.6.33)
+            (4.6.33). And /bb84?seed=7 replays: two Steps give a line and a
+            photon table, a reload and two Steps the same line and table, from
+            the same engine, and the page says the seed is pinned; then Run
+            until the accelerators are tried, Pause, Reset and two Steps on the
+            engine Run kept, on two visits, give the same when both visits keep
+            the same engine (4.6.37)
 
 A tab that draws one of several views behind a tab list of its own (VIEWS:
 /qkd-protocols has a discrete-variable view, a continuous-variable view and the
@@ -1639,6 +1644,8 @@ RUNS = {
         "restarts": False,
         "no_key_says": ("No key from this round", "aborted at parameter estimation"),
         "engine": "Worker (CPU)",
+        # The seed the address pins, and what the page then says of it (src/lib/sim/bb84RunView.ts, seedLine).
+        "seeded": ("7", ("lib/sim/bb84RunView.ts", r'`(Seed \$\{seed\}, pinned by \?seed= in the address:[^`]+)`')),
     },
 }
 #: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
@@ -1670,6 +1677,140 @@ def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         except Hung as e:
             rep.check(f"{href}: the run", [f"the page stopped answering ({e})"])
             t.reopen(href)
+        if run.get("seeded"):
+            try:
+                seed_replays(t, rep, href, run)
+            except Hung as e:
+                rep.check(f"{href}?seed=: the same rounds again", [f"the page stopped answering ({e})"])
+                t.reopen(href)
+
+
+#: What the page shows of where its run stands: the run's line, its seed's line, the round its figure shows, the
+#: engine its badge names, the rows of its photon table, whether its stats call the run reproducible, and whether the
+#: accelerators were tried. The line gives the QBER to two decimals and the pool's count, which a round fills: two
+#: different rounds can share it, and they do not share their table's 14 rows of bits and bases.
+SEEDED_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
+  const seed = document.querySelector('main [data-run-seed]');
+  const badge = [...document.querySelectorAll('main span')].find((e) => e.textContent.trim().startsWith('\\u26a1'));
+  const stats = [...document.querySelectorAll('main pre')].map((e) => e.textContent).find((x) => x.includes('"reproducible"')) || '';
+  if (!svg || !line || !seed || !badge) return null;
+  return { line: line.textContent.trim(), seed: seed.textContent.trim(), block: Number(svg.getAttribute(__COUNTER__)),
+           engine: badge.textContent.trim().replace(/^\\u26a1\\s*/, '').split(' \\u00b7 ')[0],
+           frames: [...document.querySelectorAll('main table')].filter((t) => t.innerText.includes('A basis'))
+             .flatMap((t) => [...t.querySelectorAll('tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())),
+           reproducible: /"reproducible": true/.test(stats),
+           tried: document.querySelector('main').innerText.includes('Accelerator selection') }; })()"""
+#: How long Run is given for the accelerators to be tried: the trial starts 1.3 s after Run (src/lib/sim/bb84Sim.ts).
+SEEDED_TRIAL_S = 20
+#: The engines that draw a round as the CPU worker does, generator and all, and so give its rounds for a seed.
+SAME_ROUNDS_AS_THE_WORKER = ("Worker (CPU)", "WASM (Rust, ")
+
+
+def seed_replays(t: Tabs, rep: plab.Report, href: str, run: dict) -> None:
+    """`href?seed=7` gives the same rounds on a second visit (checklist row 4.6.37). Until 2026-12-14 /bb84 did on the
+    WASM kernel alone: the CPU worker seeded itself from the clock and both GPU tiers from Math.random(), so the same
+    address gave another QBER on every visit while the page said `reproducible: true`."""
+    seed, (src, pattern) = run["seeded"]
+    says = plab.literal(SRC / src, pattern).replace("${seed}", seed)
+    probe = SEEDED_JS.replace("__ID__", json.dumps(run["svg"])).replace("__COUNTER__", json.dumps(run["counter"]))
+    unit = run["unit"]
+    bad: list[str] = []
+    notes: list[str] = []
+
+    def press(label: str) -> bool:
+        b = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+                  and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+        if not b or t.call("press", b["key"]) != "ok":
+            bad.append(f"no {label} button of the run's that can be pressed")
+            return False
+        return True
+
+    def at(n: int) -> dict | None:
+        deadline = time.monotonic() + RUN_BLOCK_S
+        now = t.js(probe)
+        while now and now["block"] != n and time.monotonic() < deadline:
+            time.sleep(0.05)
+            now = t.js(probe)
+        if not now or now["block"] != n:
+            bad.append(f"{unit.lower()} {n} was not drawn in {RUN_BLOCK_S} s")
+            return None
+        return now
+
+    def two_steps() -> dict | None:
+        got = None
+        for n in (1, 2):
+            if not press("Step") or not (got := at(n)):
+                return None
+        return got
+
+    def visit(what: str) -> dict | None:
+        """A visit: the page loaded anew at ?seed=, and two Steps."""
+        t.load(f"{href}?seed={seed}")
+        got = two_steps()
+        if got:
+            if not got["frames"]:
+                bad.append(f"{what}: the photon table lists no row after two Steps")
+            if got["seed"] != says:
+                bad.append(f"{what}: the page says {got['seed']!r} of its seed, not {says!r}")
+            if not got["reproducible"]:
+                bad.append(f"{what}: the stats do not call a run the address pinned reproducible")
+        return got
+
+    first = visit("the first visit")
+    again = visit("a second visit")
+    if first and again:
+        if (again["line"], again["engine"]) != (first["line"], first["engine"]):
+            bad.append(f"two visits to {href}?seed={seed}, two Steps each, gave {first['engine']}: {first['line'][:90]!r} and "
+                       f"{again['engine']}: {again['line'][:90]!r}")
+        elif again["frames"] != first["frames"]:
+            bad.append(f"two visits to {href}?seed={seed}, two Steps each, gave the same line and other photon frames: "
+                       f"{first['frames'][:2]} and {again['frames'][:2]}")
+        else:
+            notes.append(f"two Steps on {first['engine']}, on two visits: {first['line'][:60]}; the same "
+                         f"{len(first['frames'])} photon frames")
+
+    def on_the_engine_in_use(what: str) -> dict | None:
+        """A visit: Run until the accelerators are tried, Pause, Reset, and two Steps on the engine Run kept."""
+        t.load(f"{href}?seed={seed}")
+        if not press("Run"):
+            return None
+        deadline = time.monotonic() + SEEDED_TRIAL_S
+        while time.monotonic() < deadline and not (t.js(probe) or {}).get("tried"):
+            time.sleep(0.2)
+        time.sleep(0.6)  # an adopted tier's first round
+        press("Pause")
+        t.call("settle")
+        now = t.js(probe)
+        if not now or not now["tried"]:
+            bad.append(f"{what}: the accelerators were not tried in {SEEDED_TRIAL_S} s of Run")
+            return None
+        if press("Reset"):
+            t.call("settle")
+        return two_steps()
+
+    a = on_the_engine_in_use("Run, a first visit")
+    b = on_the_engine_in_use("Run, a second visit")
+    if a and b:
+        if a["engine"] != b["engine"]:
+            notes.append(f"Run kept {a['engine']} on one visit and {b['engine']} on the other (measured): not compared")
+        elif (a["line"], a["frames"]) != (b["line"], b["frames"]):
+            bad.append(f"on {a['engine']}, Reset and two Steps gave {a['line'][:90]!r} and {b['line'][:90]!r}"
+                       + ("" if a["line"] != b["line"] else ", with other photon frames"))
+        else:
+            notes.append(f"after Run, Reset and two Steps on {a['engine']}, on two visits: the same line")
+        # On the engine the opening's Steps ran, Reset gives the opening's rounds again; and so does the WASM kernel,
+        # which runs the worker's generator (src/lib/sim/bb84Wasm.ts). A GPU shader's rounds are other samples.
+        same_generator = all(e.startswith(SAME_ROUNDS_AS_THE_WORKER) for e in (a["engine"], first["engine"] if first else ""))
+        if first and (a["engine"] == first["engine"] or same_generator):
+            if (a["line"], a["frames"]) != (first["line"], first["frames"]):
+                bad.append(f"on {a['engine']}, Reset and two Steps gave {a['line'][:90]!r}, not the opening's on "
+                           f"{first['engine']}, {first['line'][:90]!r}"
+                           + ("" if a["line"] != first["line"] else ", or not its photon frames"))
+            elif a["engine"] != first["engine"]:
+                notes.append(f"{a['engine']} gave the rounds {first['engine']} gave")
+    bad += t.problems()
+    t.go(QUIET)
+    rep.check(f"{href}?seed={seed}: the same rounds again", bad, "; ".join(notes))
 
 
 def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base: dict | None = None) -> None:

@@ -406,6 +406,21 @@ the public demo that currently keeps the Worker, and the console records why --
 > identical means one PRNG in three languages. The seed buys reproducibility,
 > not tier equivalence -- do not conflate them.
 >
+> **Correction, 2026-12-14: that closure held on one rung of four.** The
+> per-round seeds reached the WASM kernel alone: the Worker seeded its
+> mulberry32 from the clock when it loaded and ran on, and both shaders drew a
+> seed from `Math.random()` every round, so `?seed=` replayed nothing on three
+> rungs while the panel said `reproducible: true` (measured 2026-12-13:
+> `/bb84?seed=7`, one Step on the Worker, QBER 1.39 % and then 1.53 %). Every
+> rung now draws round *i* from `roundSeed(seed, i)`, counted over the rungs
+> that ran the rounds before it, and nothing else. The Worker and the WASM
+> kernel, both mulberry32 started at the round's seed, now agree bit for bit;
+> the shaders still give another sample, so cross-rung agreement remains open
+> for them alone. Without `?seed=` the page now draws one seed for the visit
+> and shows it, as `/cv-qkd` does, where the Worker's draws came from the
+> clock and the shaders' from `Math.random()`; the draws are the same
+> generators, so the throughput figures are not affected.
+>
 > What IS bit-exact is narrower and worth keeping straight: `Xorshift32` in
 > `bb84Channel.ts` reproduces the shader PRNG exactly, so the photon-frame
 > replay shows the pulses the shader actually computed rather than an unrelated
