@@ -14,7 +14,7 @@
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
  * 0.23.49 writes a ClientHello with each provider's defaults, and one with a key-share selector of the checker's, and
  * the page's own reader reads them back (checklist rows 4.4g.20 and 4.4g.22, groupChoiceMatchesRustls.test.ts), and
- * s2n-tls 1.7.15's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
+ * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 
@@ -98,25 +98,26 @@ export const CLIENTS: readonly ClientProfile[] = [
     reusesHybridClassicalKey: true,
   },
   /*
-   * s2n-tls 1.7.15 (2026-12-04): a client sends one share for its most preferred hybrid and one for its most preferred
-   * elliptic curve (`tls/extensions/s2n_client_key_share.c` at v1.7.15). Since 1.7.14, when that curve is the hybrid's
-   * classical curve it reuses the hybrid's key for it, which here happens only where x25519 is the policy's first curve
-   * (26 of the 68 policies that offer X25519MLKEM768; in CI the ClientHellos of the two policies below, row 4.4g.25).
+   * s2n-tls 1.7.16 (2026-12-11): a client sends one share for its most preferred hybrid and one for its most preferred
+   * elliptic curve (`tls/extensions/s2n_client_key_share.c` at v1.7.16, as at v1.7.15). Since 1.7.14, when that curve
+   * is the hybrid's classical curve it reuses the hybrid's key for it, which here happens only where x25519 is the
+   * policy's first curve (25 of the 68 selectable policies that offer X25519MLKEM768, as its `policy` tool prints them
+   * at v1.7.15 and at v1.7.16; in CI the ClientHellos of the two policies below, row 4.4g.25).
    */
   {
     id: "s2n-tls-cloudfront-2019",
-    label: "s2n-tls 1.7.15, policy CloudFront-TLS-1-2-2019-no-sha1",
+    label: "s2n-tls 1.7.16, policy CloudFront-TLS-1-2-2019-no-sha1",
     supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "x25519", "secp256r1", "secp384r1"],
     keyShares: ["X25519MLKEM768", "x25519"],
-    source: "s2n-tls v1.7.15: tls/s2n_security_policies.c (CloudFront-TLS-1-2-2019-no-sha1) and tls/extensions/s2n_client_key_share.c",
+    source: "s2n-tls v1.7.16: tls/s2n_security_policies.c (CloudFront-TLS-1-2-2019-no-sha1) and tls/extensions/s2n_client_key_share.c",
     reusesHybridClassicalKey: true,
   },
   {
     id: "s2n-tls-default-pq",
-    label: "s2n-tls 1.7.15, policy default_pq",
+    label: "s2n-tls 1.7.16, policy default_pq",
     supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp256r1", "x25519", "secp384r1", "secp521r1"],
     keyShares: ["X25519MLKEM768", "secp256r1"],
-    source: "s2n-tls v1.7.15: tls/s2n_security_policies.c (default_pq) and tls/extensions/s2n_client_key_share.c",
+    source: "s2n-tls v1.7.16: tls/s2n_security_policies.c (default_pq) and tls/extensions/s2n_client_key_share.c",
   },
 ];
 

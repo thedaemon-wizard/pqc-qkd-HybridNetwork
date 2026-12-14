@@ -2532,8 +2532,8 @@
  {
   "id": "ca-zlint",
   "implementation": "zlint",
-  "version": "3.7.4-rc1 (tag v3.7.4-rc1, commit 8ee844c396d3bd5efb36390a0744ba6d25fe1327)",
-  "version_source": "submodules/zlint gitlink 8ee844c3, where the tag v3.7.4-rc1 points; ci.yml job enterprise-pki, step \"Check out zlint at the v3.7.4-rc1 tag and build it\", tests that commit and builds it with Go 1.27; docs/THIRD_PARTY_NOTICES.md row `zlint`",
+  "version": "3.7.4 (tag v3.7.4, commit 8ee844c396d3bd5efb36390a0744ba6d25fe1327, the commit of its release candidate v3.7.4-rc1)",
+  "version_source": "submodules/zlint gitlink 8ee844c3, where the tags v3.7.4 and v3.7.4-rc1 point; ci.yml job enterprise-pki, step \"Check out zlint at the v3.7.4 tag and build it\", tests that commit and builds it with Go 1.27; docs/THIRD_PARTY_NOTICES.md row `zlint`",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `zlint`",
   "lab": "/ca",
@@ -2551,7 +2551,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out zlint at the v3.7.4-rc1 tag and build it"
+    "step": "Check out zlint at the v3.7.4 tag and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2569,7 +2569,7 @@
    }
   ],
   "notes": [
-   "Its OCSP lints are not run: this version refuses -includeSources RFC6960, which zmap/zlint#1138 proposes to accept."
+   "Its OCSP lints are not run: this version refuses -includeSources RFC6960; zmap/zlint#1138, which makes it accept that source, was merged on 2026-12-13, after v3.7.4."
   ]
  },
  {
@@ -3040,8 +3040,8 @@
  {
   "id": "tls-s2n-tls",
   "implementation": "s2n-tls",
-  "version": "1.7.15 (commit 814e7df1ecdbeb5b0e392747c68936c801447641), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
-  "version_source": "submodules/s2n-tls gitlink 814e7df1; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
+  "version": "1.7.16 (commit a2b91239cc587b818c4d44b6a369410be27350f1), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
+  "version_source": "submodules/s2n-tls gitlink a2b91239; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
   "licence": "Apache-2.0 (AWS-LC: Apache-2.0 OR ISC for its own files, its BoringSSL and OpenSSL parts under their original terms)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `s2n-tls` and its AWS-LC paragraph",
   "lab": "/tls",
@@ -3057,11 +3057,11 @@
   "ci_steps": [
    {
     "job": "tls-demo",
-    "step": "s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
+    "step": "s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
    },
    {
     "job": "tls-demo",
-    "step": "The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65"
+    "step": "The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65"
    }
   ],
   "known_differences": [
@@ -3071,7 +3071,7 @@
    }
   ],
   "notes": [
-   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c).",
+   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); v1.7.16 changes neither policy nor the shares a client sends (in those files it takes the null policy out of the selectable ones and records the key shares a server receives).",
    "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
    "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
   ]
@@ -3347,8 +3347,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.22.0 (commit a6450a78bfb61f144a9b26d559aff5f5fc8da827, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.0 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
-  "version_source": "submodules/rpgp gitlink a6450a78; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.22.1 (commit a5988a8823f5263ed1208eb082b297de82066f32, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
+  "version_source": "submodules/rpgp gitlink a5988a88; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -3366,7 +3366,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.22.0 and build its checker"
+    "step": "Check out rPGP at v0.22.1 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -3383,7 +3383,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "rPGP 0.22.0 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-10."
+   "rPGP 0.22.1 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates, rpgp/rpgp#970 (which replaced #916), was merged into its main on 2026-12-12, after v0.22.1, and is not in a release yet (checked 2026-12-14)."
   ]
  },
  {
