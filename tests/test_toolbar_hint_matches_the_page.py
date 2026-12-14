@@ -1,11 +1,12 @@
 """The "Press Run first" hint must only appear on pages that have a Run button.
 
 `ExportToolbar` ended both animation tooltips with "Press Run first."
-unconditionally. Nine pages mount that toolbar and only two -- `/e2e` and
-`/paper-flow` -- have a Run control, so on the other seven the hint instructed
+unconditionally. Nine pages mounted that toolbar then and only two -- `/e2e` and
+`/paper-flow` -- had a Run control, so on the other seven the hint instructed
 the reader to press something that does not exist. `/bb84` in particular
-animates continuously and has no start button at all; its WebM tooltip still
-said to press Run.
+animated continuously and had no start button at all; its WebM tooltip still
+said to press Run. (Since 2026-12-13 `/bb84`'s run starts with a Run button, as
+`/cv-qkd`'s does, and the page opts in.)
 
 Nothing caught it because the string is correct in the component that owns it
 and only wrong in combination with the page that mounts it. That is the same
@@ -90,7 +91,7 @@ def test_exactly_the_expected_pages_opt_in():
     """
     opted = {p.name for p in _pages() if OPT_IN.search(_read(p))}
     assert opted == {"QuantumSecureE2E.tsx", "PaperDataExchange.tsx", "ProtocolLab.tsx", "QkdProtocols.tsx",
-                     "CvQkdLab.tsx"}, (
+                     "CvQkdLab.tsx", "BB84.tsx"}, (
         f"pages opting into the Run hint changed: {sorted(opted)}. If a page "
         "gained or lost a Run control this is expected -- update the set."
     )

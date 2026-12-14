@@ -71,7 +71,18 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and Pause stops it; the figure's parts move with motion allowed
             and not at all with "reduce motion" emulated, a Step still giving
             a block; and on a 320 px screen (emulated) the figure draws its
-            narrow layout without scrolling sideways (4.4l.11)
+            narrow layout without scrolling sideways (4.4l.11). With the
+            receiver model ticked (its checkbox read from the source), a Step
+            draws a block the linear-range check discards at parameter
+            estimation, the page says so, and it sets the block's estimates
+            beside the channel as simulated; cleared, a block has key again
+            and the check passes (4.4l.20). On /bb84, the run from pulses to
+            a count of key bits, the same with rounds: no round before Run or
+            Step is pressed; a Step is one round from the CPU worker and
+            lights all eight stages; with Eve switched on a round is aborted
+            at parameter estimation, the fifth, and the page says why; and
+            left for /hil while it runs, the tab leaves nothing running there
+            (4.6.33)
 
 A tab that draws one of several views behind a tab list of its own (VIEWS:
 /qkd-protocols has a discrete-variable view, a continuous-variable view and the
@@ -1587,48 +1598,91 @@ def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
 
 
-#: Tabs whose run is drawn block by block in a figure: the figure's id, the stages it lights in order, the number
-#: input that sets the block's size, and a size whose worst case leaves no key at the tab's defaults (/cv-qkd:
-#: src/components/CvQkdRunSvg.tsx, src/lib/sim/cvqkdRunView.ts, and cvqkdRun.test.ts's gate iv for the size).
+#: Tabs whose run is drawn step by step in a figure, a block at a time on /cv-qkd and a round at a time on /bb84:
+#: the figure's id, the attribute that counts its steps and the word the page's line begins with, where the line
+#: that waits for the first step is written, the stages the figure lights in order, how many of them a step without
+#: key lights, the control that makes a step give no key (and, set back, a key again), whether a change of that
+#: control starts the run over, what the line then says, and what the page says of where a step is computed.
+#: /cv-qkd: a number input, the block's size, and a size whose worst case leaves no key at the tab's defaults
+#: (src/components/CvQkdRunSvg.tsx, src/lib/sim/cvqkdRunView.ts, and cvqkdRun.test.ts's gate iv for the size).
+#: /bb84: a checkbox, Eve's intercept-resend, which at its starting probability of 1 puts a round's QBER near 0.26,
+#: above the abort ceiling (src/components/Bb84RunSvg.tsx, src/lib/sim/bb84RunView.ts; checklist row 4.6.28); the
+#: engine before any tier is tried is the CPU worker, which the page's badge names.
 RUNS = {
     "/cv-qkd": {
         "svg": "cvqkd-run-svg",
+        "counter": "data-block",
+        "unit": "Block",
+        "waiting": ("lib/sim/cvqkdRunView.ts", r'"(No block yet: [^"]+)"'),
         "stages": ["alice", "channel", "bob", "estimation", "reconciliation", "amplification", "store"],
         "without_key": 4,
-        "block": "Symbols in a block (N)",
-        "no_key_size": "1000000",
+        "no_key_with": ("number", "Symbols in a block (N)", "1000000"),
+        "restarts": True,
         "no_key_says": ("No key from this block", "stop before reconciliation"),
         "engine": "Blocks are computed in a Web Worker.",
+        # The receiver model (src/components/CvQkdReceiverPart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox, what
+        # the page's line says of a block the check discards, and what the check's line says with the model off.
+        "receiver": {
+            "option": ("components/CvQkdReceiverPart.tsx", r'export const RECEIVER_LABEL = "([^"]+)"'),
+            "discarded_says": ("the linear-range check's interval", "Alice and Bob discard it before reconciliation"),
+            "off_says": "with the receiver model off",
+        },
+    },
+    "/bb84": {
+        "svg": "bb84-run-svg",
+        "counter": "data-round",
+        "unit": "Round",
+        "waiting": ("lib/sim/bb84RunView.ts", r'"(No round yet: [^"]+)"'),
+        "stages": ["source", "fibre", "detectors", "sifting", "estimation", "correction", "amplification", "store"],
+        "without_key": 5,
+        "no_key_with": ("checkbox", "Enable Eve (intercept-resend)", True),
+        "restarts": False,
+        "no_key_says": ("No key from this round", "aborted at parameter estimation"),
+        "engine": "Worker (CPU)",
     },
 }
+#: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
+#: sentence beside the table, and the table's rows.
+RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
+  const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
+  return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
+           rows: el.querySelectorAll('tbody tr').length }; })()"""
 RUN_BLOCK_S = 15
 RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
   if (!svg || !line) return null;
-  return { line: line.textContent.trim(), block: Number(svg.getAttribute('data-block')), reached: Number(svg.getAttribute('data-reached')),
+  return { line: line.textContent.trim(), block: Number(svg.getAttribute(__COUNTER__)), reached: Number(svg.getAttribute('data-reached')),
            lit: [...svg.querySelectorAll('g[data-stage]')].filter((g) => g.getAttribute('data-lit') === 'true').map((g) => g.getAttribute('data-stage')),
            name: svg.getAttribute('aria-label') || '', engine: document.querySelector('main').innerText.includes(__ENGINE__) }; })()"""
 
 
 def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
-    print("run: the run from symbols to key, block by block")
-    waiting = plab.literal(SRC / "lib/sim/cvqkdRunView.ts", r'"(No block yet: [^"]+)"')
+    print("run: each run a step at a time, from before its first")
+    # What QUIET runs by itself, against which a run left running is measured (as `leave` measures every tab).
+    t.go(QUIET)
+    time.sleep(0.8)
+    base = t.window()
     for href, run in RUNS.items():
         if href not in menu:
             continue
+        waiting = plab.literal(SRC / run["waiting"][0], run["waiting"][1])
         try:
-            run_one(t, rep, href, run, waiting)
+            run_one(t, rep, href, run, waiting, base)
         except Hung as e:
             rep.check(f"{href}: the run", [f"the page stopped answering ({e})"])
             t.reopen(href)
 
 
-def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> None:
+def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base: dict | None = None) -> None:
+    """One tab's run. `base` is what QUIET runs by itself: given, the tab is left for QUIET at the end with its run
+    running, and nothing of the run may still run there."""
     # The run is checked from before its first block, so its tab is reached anew. Checked alone (--tabs), the tab is
     # still open from the phases before this one, with the blocks `exports` stepped: it is left for QUIET first.
     if t.call("at")["path"] == href:
         t.go(QUIET)
     t.go(href)
-    probe = RUN_STATE_JS.replace("__ID__", json.dumps(run["svg"])).replace("__ENGINE__", json.dumps(run["engine"]))
+    probe = (RUN_STATE_JS.replace("__ID__", json.dumps(run["svg"])).replace("__COUNTER__", json.dumps(run["counter"]))
+             .replace("__ENGINE__", json.dumps(run["engine"])))
+    unit = run["unit"]
     bad: list[str] = []
     notes: list[str] = []
 
@@ -1659,8 +1713,8 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> No
     def lights(at: dict, count: int, what: str) -> None:
         if at["reached"] != count or at["lit"] != run["stages"][:count]:
             bad.append(f"{what}: the figure lights {at['lit']}, not the {count} stages {run['stages'][:count]}")
-        if f"Block {at['block']}:" not in at["line"] or f"Block {at['block']}:" not in at["name"]:
-            bad.append(f"{what}: the page's line or the figure's name does not say block {at['block']}")
+        if f"{unit} {at['block']}:" not in at["line"] or f"{unit} {at['block']}:" not in at["name"]:
+            bad.append(f"{what}: the page's line or the figure's name does not say {unit.lower()} {at['block']}")
 
     start = t.js(probe)
     if not start:
@@ -1681,32 +1735,73 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> No
         if back["block"] != 0 or back["lit"] or back["line"] != waiting:
             bad.append(f"Reset left block {back['block']}, lit {back['lit']}, and the line {back['line'][:60]!r}")
 
-    # A block too short for a key stops at parameter estimation, and the page says why.
-    size = next((c for c in t.call("controls") if c["kind"] == "number" and c["label"] == run["block"]), None)
-    if not size:
-        bad.append(f"no number input {run['block']!r}")
+    # A step without key stops short, and the page says why: on /cv-qkd a block too short for one, at parameter
+    # estimation; on /bb84 a round with Eve intercepting, aborted there. The control set back, a step has key again.
+    kind, label, value = run["no_key_with"]
+    control = next((c for c in t.call("controls") if c["kind"] == kind and c["label"] == label), None)
+    if not control:
+        bad.append(f"no {kind} {label!r}")
     else:
-        t.call("type", size["key"], run["no_key_size"])
-        t.call("settle")
-        if press("Step") and (at := block(1)):
-            lights(at, run["without_key"], f"a block of {run['no_key_size']} symbols")
-            bad += [f"a block without key: the line does not say {say!r}: {at['line'][:80]!r}" for say in run["no_key_says"]
+        def set_to(v) -> None:
+            if kind == "checkbox":
+                if t.call("control", control["key"])["value"] != v:
+                    t.call("press", control["key"])
+            else:
+                t.call("type", control["key"], v)
+            t.call("settle")
+
+        # A change of the control starts /cv-qkd's run over at block 1; /bb84's goes on from where it is.
+        after = (lambda: 1) if run["restarts"] else (lambda: t.js(probe)["block"] + 1)
+        set_to(value)
+        n = after()
+        if press("Step") and (at := block(n)):
+            lights(at, run["without_key"], f"{label!r} set to {value!r}")
+            bad += [f"a step without key: the line does not say {say!r}: {at['line'][:80]!r}" for say in run["no_key_says"]
                     if say not in at["line"]]
-        t.call("type", size["key"], size["value"])
-        t.call("settle")
-        if press("Step") and (at := block(1)):
-            lights(at, len(run["stages"]), "the block's size set back")
+        set_to(control["value"])
+        n = after()
+        if press("Step") and (at := block(n)):
+            lights(at, len(run["stages"]), f"{label!r} set back")
+
+    # The receiver model: ticked, a Step draws a block the linear-range check discards before key is counted; cleared,
+    # a block has key again. A change of the model starts the run over, so each Step draws block 1.
+    if rcv := run.get("receiver"):
+        option = plab.literal(SRC / rcv["option"][0], rcv["option"][1])
+        box = next((c for c in t.call("controls") if c["kind"] == "checkbox" and c["label"] == option), None)
+        if not box:
+            bad.append(f"no checkbox {option!r}")
+        else:
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, run["without_key"], "a block with the receiver outside its linear range")
+                bad += [f"a block the check discards: the line does not say {say!r}: {at['line'][:80]!r}"
+                        for say in rcv["discarded_says"] if say not in at["line"]]
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "true":
+                    bad.append(f"the receiver model's readout does not say the check discarded the block: {info}")
+                elif info["rows"] != 4 or "biased" not in info["sentence"] or "would not be secret" not in info["sentence"]:
+                    bad.append(f"the estimates are not set beside the channel as simulated, with what that means: {info}")
+                else:
+                    notes.append(f"the check discarded a block: {info['check'][:90]}")
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "the receiver model off again")
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
+                    bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
     # Run goes on, Pause stops it.
-    if press("Run") and (at := block(4, at_least=True)):
+    if press("Run") and (at := block(t.js(probe)["block"] + 3, at_least=True)):
         press("Pause")
         time.sleep(0.6)
         held = t.js(probe)["block"]
         time.sleep(1.5)
         later = t.js(probe)["block"]
         if later != held:
-            bad.append(f"paused at block {held}, the run went on to block {later}")
-        notes.append(f"ran to block {held} and paused")
+            bad.append(f"paused at {unit.lower()} {held}, the run went on to {unit.lower()} {later}")
+        notes.append(f"ran to {unit.lower()} {held} and paused")
 
     # Its parts move with motion allowed, and not at all with reduce motion asked for, a Step still giving a block.
     motion = MOTION_JS.replace("__ID__", json.dumps(run["svg"]))
@@ -1730,6 +1825,22 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str) -> No
     bad += figure_on_a_phone(t, run["svg"], "the run", notes)
     press("Reset")
     bad += t.problems()
+    # Left while it runs: nothing of the run may still run on QUIET, which runs nothing (as `leave`, for this tab alone).
+    if base is not None and press("Run") and block(1, at_least=True):
+        time.sleep(RUN_S)
+        t.go(QUIET)
+        time.sleep(0.8)
+        left = t.window()
+        if left["intervals"] > base["intervals"]:
+            bad.append(f"left running: {left['intervals'] - base['intervals']} interval(s) still set on {QUIET}")
+        if left["sockets"] > base["sockets"]:
+            bad.append(f"left running: {left['sockets'] - base['sockets']} socket(s) still open on {QUIET}")
+        if left["frames"] > base["frames"] + 1:
+            bad.append(f"left running: {left['frames']} animation frames in {WINDOW_S:g} s on {QUIET}, which draws {base['frames']}")
+        if left["timers"] > base["timers"] + 1:
+            bad.append(f"left running: {left['timers']} timers set in {WINDOW_S:g} s on {QUIET}, which sets {base['timers']}")
+        bad += t.problems()
+        notes.append(f"left for {QUIET} while running: nothing of it runs there")
     rep.check(f"{href}: the run", bad, "; ".join(notes))
 
 

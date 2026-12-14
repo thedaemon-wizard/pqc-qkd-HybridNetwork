@@ -820,6 +820,25 @@ The homodyne half is also Qi *et al.* (2010), Eqs. (21) to (23), who take it, an
 receiver's values, from a field test by Fossier *et al.* (2009b). The code takes the smaller root of each pair as $`\lambda_2^2 = B/\lambda_1^2`$
 and $`\lambda_4^2 = D/\lambda_3^2`$, which keeps its digits when $`A^2 \gg 4B`$.
 
+**Near a double root**, $`C^2 \approx 4D`$, the square root of $`C^2 - 4D`$ keeps about
+half the digits $`C`$ and $`D`$ have: their rounding error, a part in $`10^{16}`$, becomes a
+part in $`10^8`$ of the roots. For heterodyne detection the difference of the two
+eigenvalues has a closed form without that cancellation. With $`\lambda_3\lambda_4 = \sqrt{D}`$,
+
+```math
+C - 2\sqrt{D} = (\lambda_3 - \lambda_4)^2 = \left(\frac{\bigl[V - T(V + \chi_{\text{line}})\bigr]\chi_{\text{het}} + \sqrt{B} - 1}{T(V + \chi_{\text{tot}})}\right)^2
+```
+
+which follows from Eq. (17)'s $`C`$ and $`D`$ by algebra alone (`tests/test_cvqkd_wdm.py`
+checks it in 50-digit arithmetic). Where $`C^2 - 4D`$ is below
+$`10^{-8}C^2`$, the code takes $`\lambda_3`$ and $`\lambda_4`$ from that difference and their
+product (since 2026-12-14); elsewhere it keeps the form above, so that no other value
+changes in its last bit. The pure state, $`T = 1`$ and $`\xi = 0`$, is such a point: there
+both eigenvalues are 1 and $`\chi_{BE}`$ is 0 exactly, where the form above put
+$`\lambda_3`$ a part in $`10^8`$ above 1 and $`\chi_{BE}`$ up to $`1.52\times10^{-7}`$ bit
+below 0 (section 10.8). The homodyne pair and Alice and Bob's pair need no such form there:
+their $`C`$ and $`D`$, and $`A`$ and $`B`$, are 2 and 1 to the last bit at the pure state.
+
 **The backend's rate is a special case.** With $`\eta = 1`$ and $`v_{\text{el}} = 0`$,
 $`\chi_{\text{hom}} = 0`$, one of $`\lambda_{3,4}`$ is 1 and the other is
 $`\sqrt{V(V\chi_{\text{line}} + 1)/(V + \chi_{\text{line}})}`$: this is
@@ -948,6 +967,11 @@ numbers 2.2 times off; each fails its test.
   $`I_{AB}`$ and $`\chi_{BE}`$ to $`10^{-8}`$ for both detections at six sets of parameters.
 - **The Raman noise against its integral**, along the fibre by Simpson's rule, to $`10^{-9}`$.
 - **The backend's rate**, as section 10.1 says.
+- **The double root.** The square that $`C - 2\sqrt{D}`$ is, in 50-digit arithmetic at 500
+  points; the pure state's $`\chi_{BE}`$, 0 exactly for both detections at 324 sets of
+  $`V_A`$, $`\eta`$ and $`v_{\text{el}}`$ (and in `cvqkdWdm.test.ts`, the port's); and the
+  covariance matrices' bound where the heterodyne pair has a double root above 1, at $`T = 1`$
+  with $`V = \chi_{\text{het}}`$.
 
 ### 10.5 What this model does not include
 
@@ -1241,6 +1265,318 @@ The steps that follow, parameter estimation, reverse reconciliation and privacy
 amplification (Laudenbach *et al.* 2018, section 3.2), act on many rounds: the view
 names them in order and runs none of them, keeps no count of bits, and makes no key.
 
+### 10.8 Held to three other packages, and two published data sets
+
+Sections 10.4 and 10.6 hold the model to its papers and to itself. Since 2026-12-13 the CI
+job `cvqkd-oss` also holds it to three packages written elsewhere, which share none of
+its code ([`tools/cvqkd-oss`](../tools/cvqkd-oss/README.md)). They run in that job alone:
+QOSST is GPL, and nothing of any of them is in an image, in the page or in the KME, whose
+`cvqkd` backend is unchanged. The tolerances and the grid were written down before the
+first comparison was run; the rule for a point over a tolerance, further down, was made
+after it, when such points were found. The grid: 45,360 points for each detection, over $`V_A`$ from
+0.5 to 40, 0 to 200 km of fibre at 0.2 dB/km, $`\xi`$ from 0 to 0.5, $`\eta`$ from 0.3 to 1,
+$`v_{\text{el}}`$ from 0 to 0.5 and $`\beta`$ from 0.8 to 1. The page's TypeScript is
+compared as the Python reference is: a test writes what `gg02Terms`, `linearModel` and
+`wignerSurface` compute at the same points, and each checker reads that file.
+
+| Package | What is compared | Agreement |
+|---|---|---|
+| qosst-skr 0.10.0 (QOSST, GPL-3.0-or-later) | Its trusted homodyne and heterodyne calculators against section 10.1: $`\beta I_{AB}`$, $`\chi_{BE}`$ and the rate, at every point of the grid | To $`10^{-9}`$ bit wherever it returns a number: at most $`1.4\times10^{-12}`$ |
+| qosst-sim 0.10.0 (QOSST, GPL-3.0-or-later) | Heterodyne detection, the only one it has. Its channel and detector draw 400 blocks of 50,000 symbols for each of four links, which section 10.6's estimators read; its `snr()` reads symbols of section 10.6's linear model; and its asymptotic calculator, whose Holevo bound is in another algebraic form than Fossier *et al.*'s, at 11,340 points | The four estimators within 4 standard errors (at most 2.3) and spread as their closed forms; `snr()` the estimators' own value to a relative $`10^{-13}`$; $`I_{AB}`$ to $`10^{-15}`$ bit and $`\chi_{BE}`$ to $`10^{-9}`$ bit without electronic noise |
+| Piquasso 8.1.0 (Apache-2.0) | The Gaussian state its simulator builds for one symbol, through an attenuator with a thermal environment for the channel and another for the receiver, at six sets of parameters and both detections | Mean, covariance and Wigner function to $`10^{-12}`$; $`I_{AB}`$ and $`\chi_{BE}`$ computed from the entanglement-based state it builds and conditions, to $`10^{-8}`$ bit (at most $`1.4\times10^{-14}`$); 20,000 shots a state and 40 blocks of 2,000 homodyne symbols through the estimators within 4 standard errors (at most 2.5) |
+
+**Piquasso's units.** Its quadratures are $`x = \sqrt{\hbar/2}\,(a + a^\dagger)`$ and its
+covariance matrix is $`\sigma_{ij} = \langle R_iR_j + R_jR_i\rangle - 2\langle R_i\rangle\langle R_j\rangle`$,
+twice the covariance, $`\hbar`$ for the vacuum. With $`\hbar = 2`$, its default, its means
+are those of this section's shot-noise units, half its covariance matrix is this
+section's variance, a symbol $`(x_A, p_A)`$ is the coherent state $`\alpha = (x_A + ip_A)/2`$,
+and its Wigner function is section 10.6's at the same coordinates.
+
+**What differs, each pinned by its checker so that a later version that changes it fails:**
+
+- **A point over the tolerance is judged, not waved through.** The packages and the lab
+  evaluate the same closed form in double precision in different algebraic forms, and
+  where a symplectic eigenvalue nears 1 the entropy's slope has no bound, so the form
+  decides the last digits. The lab's Holevo bound was therefore evaluated again in
+  50-digit decimal arithmetic at every point of the grid: it is the lab's double-precision
+  value to $`2.9\times10^{-12}`$ bit, and at $`T = 1`$ and $`\xi = 0`$, where the state is
+  pure and $`\chi_{BE} = 0`$, it is 0 exactly. That was not so on 2026-12-13: there
+  $`C^2 = 4D`$ in Eq. (17), the lab took the square root of what rounding left of
+  $`C^2 - 4D`$ and was up to $`1.52\times10^{-7}`$ bit below 0 at 62 of the 210 such points
+  for heterodyne detection (none for homodyne), and the rule for a point over the tolerance
+  had an exception for it. On 2026-12-14 the lab took the pair near a double root from the
+  difference of its eigenvalues instead (section 10.1), which changed no value away from a
+  double root and none of the golden files, and the exception was taken out of the rule.
+  qosst-skr returns 0 there, where it returns. qosst-sim forms the smaller eigenvalue by
+  subtraction and is $`3.7\times10^{-9}`$ bit off at $`V_A = 40`$, $`T = 1`$,
+  $`\xi = 0.001`$, where the lab is the 50-digit value.
+- **qosst-skr raises where a symplectic eigenvalue is exactly 1**, or two are equal:
+  without excess noise, with a perfect receiver, or without loss when $`V`$ equals the
+  receiver's noise. Its entropy function has no branch for an argument a rounding error
+  below zero, and it ends in a math domain error or a complex number at about a fifth of
+  those points for homodyne detection and three in ten for heterodyne, and at no other
+  point of the grid.
+- **qosst-skr's untrusted homodyne bound has no square roots.** With every noise the
+  eavesdropper's, which for the lab is $`\eta = 1`$ and $`v_{\text{el}} = 0`$, its
+  $`I_{AB}`$ is the lab's, and its Holevo bound gives the entropy function the squares of
+  the symplectic eigenvalues where its two trusted calculators take the roots. It differs
+  from the lab's at 1,420 of the 1,436 points it returns at, by up to 2.2 bit, and its rate
+  is the lower wherever the two differ. Which is the entropy is settled without either
+  closed form: NumPy's eigenvalues of the covariance matrix of Alice and Bob, and of
+  Alice's once Bob's quadrature is measured, give the lab's bound to $`3\times10^{-12}`$
+  bit, and leaving the three square roots out of that closed form gives qosst-skr's.
+- **qosst-sim's bound leaves the electronic noise out.** Its heterodyne detector computes
+  the variance of the receiver's EPR pair, $`1 + 2v_{\text{el}}/(1 - \eta)`$, and then
+  sets it to 1. Its bound with $`v_{\text{el}} > 0`$ is the lab's at $`v_{\text{el}} = 0`$,
+  to $`10^{-9}`$ bit, and is above the lab's at that $`v_{\text{el}}`$: trusted noise at
+  the receiver lowers what the eavesdropper learns of Bob's data. Its $`I_{AB}`$ and its
+  samples carry the electronic noise.
+- **Piquasso 8.1.0 draws heterodyne outcomes with twice their covariance.** The samples'
+  mean is the model's and their variance twice the model's, in every one of the twelve
+  quadratures checked. Piquasso's main branch has the correction, made two days after
+  8.1.0 (Budapest-Quantum-Computing-Group/piquasso#663); no release has it yet. The state
+  a heterodyne measurement leaves is right, which the rate above uses, and the
+  estimators are run on homodyne samples only.
+- **Piquasso's general channel refuses a loss.** Given as $`X = \sqrt{T}\,I`$ and
+  $`Y = (1 - T + T\xi)\,I`$, the channel above is refused by
+  `DeterministicGaussianChannel`, whose validation tests another inequality than its
+  documentation gives; unvalidated it yields the attenuator's state to $`10^{-12}`$.
+
+**The controls.** Each checker must fail when a convention is misread: qosst-skr given the
+excess noise at the channel's output, or $`I_{AB}`$ without $`\beta`$; qosst-sim's
+heterodyne draws read with the homodyne slope $`\sqrt{\eta T}`$; Piquasso's numbers read
+as if $`\hbar`$ were 1. And one value of the page's export changed by a part in a million
+must be found, and nothing else with it.
+
+**What this is not.** Agreement with a package is agreement between two programs on the
+same formulas; it says nothing of a system, and the packages' authors have not reviewed
+any of it. Nothing here was reported to them.
+
+**Two published data sets** are shown under the page's reported results, as their authors
+report them, and none of it is computed here: five points of the composable key fraction
+against the number of symbols of Jain *et al.* (2022), their Fig. 3a, and the key rates of
+the 37 measurements of Hajomer *et al.*'s chip-based system (2025), grouped. Both are
+licensed CC BY 4.0, and the page names each data set, its creators and its source
+([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). The second file's excess noise is
+not shown: its header says "% SNU" and its values are those the paper's table gives in
+mSNU. The run of section 10.6 reproduces neither: its rate is not composable, and it has
+no discrete modulation.
+
+### 10.9 The run with Bob's receiver outside its linear range
+
+An option of the run at the top of `/cv-qkd`, off by default: **a model of the page's own
+simulated receiver, after Qin *et al.* (2018); not a test of any device.** Nothing in it is
+measured, it is computed in the reader's browser like the rest of the run, and it says
+nothing of how to build, test or drive a real receiver. With it off, the run is the one of
+section 10.6, number for number. Its two sources were read in their arXiv versions, whose
+equation numbers these are:
+
+- H. Qin, R. Kumar, V. Makarov, R. Alléaume, *Homodyne-detector-blinding attack in
+  continuous-variable quantum key distribution*, Phys. Rev. A **98**, 012312 (2018),
+  arXiv:1805.01620v2, "Qin *et al.* (2018)" below;
+- H. Qin, R. Kumar, R. Alléaume, *Quantum hacking: saturation attack on practical
+  continuous-variable quantum key distribution*, Phys. Rev. A **94**, 012325 (2016),
+  arXiv:1511.01007v1, the first's reference [29], "Qin *et al.* (2016)" below.
+
+**Why.** The estimators of section 10.6 assume that Bob's receiver answers linearly to what
+reaches it and that its shot noise is calibrated. A real receiver is linear only over a
+range of its output. Qin *et al.* (2016, Sec. V A, Eq. (8); 2018, Sec. III A, Eq. (9)) model
+it as the identity inside $`[-\alpha, \alpha]`$ and the nearest limit outside it, and show
+that values pushed against the limit make the variance Bob measures, and with it the
+excess noise Alice and Bob estimate, smaller than the channel's (2016, Sec. VII A; 2018,
+Sec. V C): with an intercept and resend, which adds at least 2 SNU of excess noise and
+leaves no key (2018, Sec. II B and V B), the estimate can be brought below the noise at
+which the key ends, and the key Alice and Bob would then count is not secret.
+
+**The model**, per quadrature Bob measures, in the units of section 10.6:
+
+```math
+y = t\,x + D + z, \qquad z \sim \mathcal{N}\!\left(0,\ 1 + v_{\text{el}} + t^2(\xi + \xi_E)\right), \qquad
+y_c = \min\!\left(\alpha, \max(-\alpha, y)\right)
+```
+
+with $`t^2 = \eta T/k`$ as before. $`\alpha`$ is Bob's linear range (2018, Sec. V A: 20
+$`\sqrt{N_0}`$, the page's default); $`D`$ an offset of his values before the limit, which in
+the 2016 paper is the displacement Eve gives her resent states and in the 2018 paper the
+offset her blinding light gives the receiver's output (its Eq. (20)); $`\xi_E`$ excess noise
+in the channel that the estimate should show, 2 SNU by default, the least an intercept and
+resend adds (2018, Sec. V B). The page's model has no light, no local oscillator and no
+electronics: $`D`$, $`\alpha`$ and $`\xi_E`$ are numbers in shot-noise units, set by the reader.
+With heterodyne detection each of the two arms is clipped alike, with the same offset and
+range: this document's reading, since both papers treat homodyne detection. Alice and Bob
+estimate from central moments, the sums centred on their own means, as both papers'
+estimators do (2018, Eqs. (1) to (4); 2016, Eqs. (2) to (7)): an offset alone then costs
+nothing, and only the limit biases the estimate. Without the option the zero-mean
+estimators of section 10.6 are kept as they were.
+
+**The closed form** (this document's derivation). $`x`$ and $`y`$ are jointly normal, so
+$`x = \beta(y - D) + r`$ with $`\beta = tV_A/s^2`$, $`s^2 = t^2V_A + \sigma^2`$ the variance of $`y`$,
+and $`r \sim \mathcal{N}(0, V_A\sigma^2/s^2)`$ independent of $`y`$. Every moment
+$`\mathrm{E}[x^a w^c]`$, $`w = y_c - \mathrm{E}[y_c]`$, is then a sum of integrals of polynomials
+in $`u = (y - D)/s`$ against the normal density over the three parts of the line the limit
+makes, each a partial moment
+
+```math
+M_j(a, b) = \int_a^b u^j \varphi(u)\,du, \qquad
+M_j = (j-1)M_{j-2} + a^{j-1}\varphi(a) - b^{j-1}\varphi(b), \qquad a, b = \frac{\mp\alpha - D}{s}
+```
+
+with $`M_0 = \Phi(b) - \Phi(a)`$ and $`M_1 = \varphi(a) - \varphi(b)`$. Two results are worth
+writing out. By Stein's identity, $`\operatorname{Cov}(x, y_c) = tV_A\,[\Phi(b) - \Phi(a)]`$, so
+that
+
+```math
+\hat T = T\,[\Phi(b) - \Phi(a)]^2, \qquad
+\hat\xi = \frac{\operatorname{Var}(y_c) - 1 - v_{\text{el}}}{\hat t^{\,2}} - V_A
+```
+
+at the expected sums; and $`\operatorname{Var}(y_c)`$ is the variance of a normal censored at
+both ends. Where the lower limit takes nothing ($`\Phi(a) \to 0`$), these are the 2016 paper's
+Eq. (16) and its Eq. (B14) put through its Eq. (7); `tests/test_cvqkd_receiver.py` holds the
+two to a relative $`10^{-12}`$ at 24 points. As printed in arXiv:1511.01007v1, its Eq. (17)
+has $`\operatorname{Var}(X_{B_{lin}})(1 + A - B^2/\pi)`$ where its own Eq. (B14) and the limit it
+states after Eq. (18) need twice that; this document's reading is that the factor 2 was
+lost in print, and the test shows the printed form missing that limit. The fourth moments
+give the covariance of the five per-pair terms a block sums, $`(x, w, x^2, xw, w^2)`$, and
+with it the delta method's spread of every estimator.
+
+**What it does at the page's defaults** (20 km, homodyne, Qi *et al.*'s receiver, the
+classical channel counted, so that the link's own excess noise is 0.0232 SNU; $`\alpha = 20`$,
+$`\xi_E = 2`$, blocks of $`10^8`$, the estimators at their expected values):
+
+| Offset $`D`$ | Values inside $`\pm\alpha`$ | $`\hat T`$ | $`\hat\xi`$ | $`\xi_{\max}`$ | Rate from the estimates | Share outside $`\pm 17`$ |
+|---|---|---|---|---|---|---|
+| 0 | 1.0000 | 0.3802 | 2.02 | 2.04 | none | 4.8e-23 |
+| 15 | 0.9982 | 0.3788 | 2.01 | 2.02 | none | 0.122 |
+| 18 | 0.8776 | 0.2928 | 0.954 | 0.968 | none | 0.720 |
+| 18.5 | 0.8085 | 0.2485 | 0.158 | 0.171 | none | 0.808 |
+| 18.56 | 0.7988 | 0.2426 | 0.0276 | 0.0403 | 0.00021 | 0.818 |
+| **18.57** | 0.7972 | 0.2416 | 0.00485 | 0.0176 | 0.00544 | 0.819 |
+| 19 | 0.7196 | 0.1968 | -1.30 | -1.28 | 0.02309 | 0.878 |
+| 20.87 | 0.3065 | 0.0357 | -43.6 | -43.4 | 0.06920 | 0.988 |
+
+The channel as simulated has 2.02 SNU of excess noise, at which
+$`\beta I_{AB} - \chi_{BE} = -0.439`$ bits per symbol: it allows no key at any block size. From
+18.56 on, the estimate says otherwise. The page's default offset, 18.57 (bold), is the least
+to a hundredth at which the expected $`\hat\xi`$ is no more than the link's own 0.0232 SNU: the
+2 SNU added are hidden, and a block would count 0.00544 bits per symbol, against 0.0174
+honestly, with $`\hat T`$ at 0.24 for a true 0.38. The page computes the same offset for any link
+on request ("Set the offset that hides the added noise at this link"). As the table shows,
+a hundredth of a shot-noise unit of offset moves $`\hat\xi`$ by about 0.02 SNU here, as the
+2018 paper says of the precision the attack needs (Sec. V C). Past about 18.58 the estimate of
+the noise is below the shot noise, which no physical channel gives; the run has no check for
+that, and the largest key the model would count, at 20.87, has $`\hat\xi = -43.6`$ SNU. Such a
+check would not catch 18.57, where $`\hat\xi`$ is small and positive.
+
+**The 2018 paper's Fig. 5** is reproduced from that figure's own numbers. Its legends give,
+at 25 km, the estimates without a limit (the linear case, $`\hat T_i`$ and $`\hat\xi_i`$) and with
+$`\alpha = 20`$ ($`\hat T_r`$ and $`\hat\xi_r`$) for $`R = 0.11`$ and $`0.1274`$, from $`10^7`$ simulated
+values; the offset is its Eq. (20), $`D = R\sqrt{\eta I_{lo}}(1 - 2T_{ext})`$ with
+$`I_{lo} = 10^8`$ and $`T_{ext} = 0.49`$ (Sec. V A). Its text gives $`\eta = 0.6`$ and its Fig. 7's
+caption 0.55; with 0.6 no modulation variance reaches the legend's $`\hat T_r`$ of panel (b),
+which would need $`s^2 < 1`$, so the comparison takes 0.55. $`V_A`$ is not stated: it is fitted
+so that the closed form's $`\hat T_r`$ is panel (b)'s, which gives $`V_A = 9.40`$. The channel of
+each panel is taken as its linear-case legend values. Then, against the paper:
+
+| Fig. 5 | The paper | This model | Standard error | |
+|---|---|---|---|---|
+| (b) $`\hat\xi_r`$, $`R = 0.1274`$ | 0.036678 | 0.01744 | 0.00757 | +2.54 |
+| (a) $`\hat T_r`$, $`R = 0.11`$ | 0.28944 | 0.28939 | 0.00025 | +0.20 (not blind) |
+| (a) $`\hat\xi_r`$, $`R = 0.11`$ | 2.5813 | 2.5819 | 0.00607 | -0.10 |
+
+The standard error combines the estimator's own spread at $`10^7`$ values with that of the
+legend numbers the prediction is made from, propagated (their correlations ignored); the
+threshold, 4, was set before the model was run. The comparison of panel (a)'s $`\hat T_r`$ is not
+blind: the fit was first tried by hand on both panels' $`\hat T_r`$ before the threshold was set.
+The paper's null-key noise at 25 km, 0.1013, is not reproduced (0.1425 at $`\hat T_r`$ of panel
+(a) and the fitted $`V_A`$ with this page's rate): its receiver model for that number is not
+stated, and the page sets no threshold on it.
+
+**The check** is the one Qin *et al.* (2016) propose and call radical post-selection
+(Sec. VIII b): Bob's linear range is calibrated beforehand, and a block is discarded if any of
+his values in it falls outside a confidence interval $`[-(\alpha - \beta), \alpha - \beta]`$ inside
+it. The 2018 paper proposes the same test with a tolerated share of values outside, whose
+setting it leaves to further work (Sec. VI); the page tolerates none, as the 2016 paper does.
+The margin is the page's choice, $`\beta = 3\sqrt{N_0}`$, so that the interval is $`\pm 17`$ at the
+default $`\alpha = 20`$. The check reads every value Bob measured in the block, the kept
+symbols' included, so a block of $`N`$ symbols is discarded with probability
+
+```math
+P_{\text{discard}} = 1 - (1 - q)^{kN}, \qquad q = P(y > \alpha - \beta) + P(y < -(\alpha - \beta))
+```
+
+($`\alpha > \alpha - \beta`$, so the limit moves no value across the interval's edge). A block
+it discards stops at parameter estimation, before reconciliation, and counts no key; the
+page sets beside it what the block would have counted without the check. At the page's
+defaults with the option on and no offset or added noise, an honest receiver with a limit,
+the chance of discarding a block is $`1.1\times 10^{-21}`$ at $`10^4`$ symbols and
+$`1.1\times 10^{-13}`$ at $`10^{12}`$ (homodyne; $`4\times 10^{-24}`$ heterodyne): none of the blocks the
+tests draw. It rises fast where Bob's values come near the interval: at 0 km it is
+$`1.3\times 10^{-5}`$ at $`10^8`$ symbols and 0.125 at $`10^{12}`$ (homodyne), and with $`\alpha = 11.05`$ at
+20 km it is one block in two at $`10^6`$ symbols. The 2016 paper's caveat applies: the check discards blocks
+of an honest receiver whose range is too narrow for its values. The others the two papers
+discuss are not computed: the shot-noise calibration in real time of Jouguet, Kunz-Jacques
+and Diamanti (2013), reference [19] of the 2018 paper, is taken there as untouched by the
+attack (Sec. V A), and on the page the shot noise is known exactly, so it would find nothing;
+the active test of linearity with a modulator of Kunz-Jacques and Jouguet (2015), its
+reference [53], and the light monitors of its Sec. VI need hardware the page does not model;
+and the 2016 paper's Gaussian post-selection (Sec. VIII c) is not implemented.
+
+**How a block is drawn.** Up to a million disclosed symbols each is drawn, as in section
+10.6, and its value offset and clipped. Above that, the leading 400 are drawn for the
+phase-space plot, and the five sums of the others are drawn at once from the normal
+distribution the central limit theorem gives them, with the closed form's means and
+covariance (five draws, a Cholesky factor whose pivots at or below $`10^{-13}`$ of their diagonal
+are left at zero). This is an approximation, unlike section 10.6's exact draw, and at a
+million values far inside the estimators' own spread; the tests compare it with drawing every
+symbol at $`10^5`$. The check's count of the values not drawn one by one, the kept symbols' and,
+above a million, the rest of the disclosed ones', is drawn from a stream of its own seeded
+from the block's, Poisson of mean $`-n\log(1-q)`$ (whose chance of none is $`(1-q)^n`$ exactly)
+below a mean of 50 and the binomial's normal approximation above; its correlation with the
+sums is not kept, which changes neither the share of blocks discarded nor the estimates'
+distribution. With the option off nothing of this is drawn and the block's own stream is
+untouched.
+
+**Checks.** The thresholds were written into a registration before either implementation of
+the model was first run (2026-12-13; its SHA-256 is named in `tests/test_cvqkd_receiver.py`,
+the text kept outside the repository), and what had been seen before is said in the rows.
+
+| What | Threshold | Measured |
+|---|---|---|
+| TS against the reference: $`\Phi`$, erfc, the partial moments, the moments and the five sums' covariance at 42 links and models, the check's share and chance, the spread, the expected estimates and rates at 3 block sizes, 12 sets of centred sums, the hiding offset, the 2018 paper's Eq. (20) | relative $`10^{-9}`$ | within it; the rate's terms also to an absolute $`10^{-12}`$ bits per symbol, set after the first run, at which one Holevo bound of 1.3e-10 (an offset of 26, $`\hat T`$ 4e-11, a difference of entropies of order 1) differed by 4e-15 |
+| The closed form against the 2016 paper's Eqs. (16) and (B14) where the lower limit takes nothing | relative $`10^{-12}`$, 20 points or more | 24 points |
+| The means of $`\hat T`$, $`\hat\xi`$, $`\operatorname{Var}(y_c)`$ and $`\operatorname{Cov}(x, y_c)`$ over 2,000 blocks of 20,000 disclosed symbols, each drawn, and of 5,000,000, their sums drawn: the 2018 paper's Fig. 5(b) and two offsets at the page's defaults, both detections | within 4 standard errors of the closed form, the delta method's | browser port -2.06 to +0.71 standard errors, reference -2.27 to +1.40, 40 means each |
+| Their spread, of $`\hat T`$ and $`\hat\xi`$ | within 10 % of the delta method's | -2.4 % to +2.0 %; reference -2.5 % to +2.5 % |
+| The sums drawn at once against every symbol drawn, 100,000 disclosed symbols, 1,000 blocks each, Kolmogorov-Smirnov | below 0.0872 | 0.031 to 0.051; reference 0.027 to 0.047 |
+| The control: the option off against on | above 0.9 | 0.938 and 1.0; reference 0.945 and 1.0 |
+| The 2018 paper's Fig. 5 | within 4 combined standard errors | +2.54, +0.20, -0.10 (above) |
+| With the option off, every field the run returned on `main` at 6395773, 24 blocks of both detections and both paths, recorded before the change | bit for bit | the same |
+| The check discards every block at the 2018 paper's Fig. 5(b) and at the page's defaults with its default offset, $`10^4`$ to $`10^{12}`$ symbols | all of 2,000 | all |
+| Where the expected estimates would count more key than the channel allows, offsets 0 to 30 by 0.05 at four block sizes | $`P_{\text{discard}} \ge 1 - 10^{-12}`$ | everywhere |
+| An honest receiver with a limit, the page's defaults, $`10^4`$ to $`10^{12}`$ symbols | none of 2,000 | none |
+| The count's sampler, where $`P_{\text{discard}} = 0.505`$ ($`\alpha = 11.05`$, $`10^6`$ symbols) | within $`4\sqrt{P(1-P)/n}`$ | 0.494 of 4,000 blocks with their sums drawn and 0.528 of 400 drawn symbol by symbol (tolerances 0.032 and 0.100); reference 0.500 and 0.501 of 4,000 each |
+
+`tests/test_cvqkd_receiver.py` draws them with NumPy's generator and binomial, and
+`cvqkdReceiver.test.ts` and `cvqkdReceiverDraws.test.ts` with the port's own. Where a block of
+a million symbols has each of them drawn, the port draws 200 and 400 blocks rather than the
+registered 2,000 and 4,000, for time; the reference draws the registered numbers. The default
+offset was registered as the one at which the rate from the expected estimates is largest;
+that offset, 20.87, puts $`\hat\xi`$ at -43.6 SNU, so the page's default is the hiding offset
+instead, chosen after seeing it (the reference's test checks both).
+
+**What this does not include.**
+
+- **A real receiver.** No photodiodes, amplifiers, digitiser, bandwidth or common-mode
+  rejection: the limit is a number in shot-noise units, as in both papers' models.
+- **The attack's own light.** The 2018 paper adds the shot noise and the intensity noise of
+  the blinding light (its Eqs. (15) to (19)) and technical noise; the page has one input for
+  the noise added, which the reader can raise.
+- **A finite-size treatment of the check.** The check's interval and its tolerance of none
+  are the 2016 paper's; neither paper sets them with finite-size statistics, which the 2018
+  paper leaves to further work.
+- **A proof.** The check rules out a block taken outside the linear range; it does not make
+  the rest of the run a security proof, which section 10.6 says it is not.
+
 ---
 
 ## 11. References
@@ -1295,6 +1631,13 @@ Full citations in [`references.md`](references.md).
 - M. J. Wichura, Appl. Stat. **37**, 477 (1988), Algorithm AS 241 — the normal quantile of
   section 10.6. G. Marsaglia, W. W. Tsang, ACM Trans. Math. Softw. **26**, 363 (2000) — its
   chi-squared draws.
+- H. Qin, R. Kumar, V. Makarov, R. Alléaume, Phys. Rev. A **98**, 012312 (2018),
+  arXiv:1805.01620v2 — section 10.9: the receiver's linear range (Eq. (9)), the estimators
+  (Eqs. (1) to (4)), the offset (Eq. (20)), the excess noise of an intercept and resend
+  (Sec. V B), Fig. 5's numbers and the check of Sec. VI.
+- H. Qin, R. Kumar, R. Alléaume, Phys. Rev. A **94**, 012325 (2016), arXiv:1511.01007v1 —
+  section 10.9: the saturation model (Eq. (8)), the closed forms of Eqs. (16), (17), (A5) and
+  (B14), and the radical post-selection of Sec. VIII b, the page's check.
 - F. Laudenbach *et al.*, Adv. Quantum Technol. **1**, 1800011 (2018), arXiv:1703.09278 —
   their Eq. (9.63), which counts twice section 10.2's Raman noise.
 - T. Kawakami, H. Kawahara, T. Okamura, W. Maeda, Entropy **27**, 45 (2025) — an S-band
@@ -1311,3 +1654,7 @@ Full citations in [`references.md`](references.md).
 - ETSI GR QKD 003 V2.1.1 (2018), section 5.2.5, and ETSI GS QKD 012 V1.1.1 (2019), section
   5.3.3; ITU-T X.1711 (03/2026), section 7.4.2 — what is counted as Eve's, and the shared
   fibre without numbers.
+- N. Jain *et al.*, Nat. Commun. **13**, 4740 (2022), arXiv:2110.09262, with its Fig. 3 data,
+  doi:10.11583/DTU.20198891.v1; A. A. E. Hajomer *et al.*, arXiv:2504.09308 (2025), with its
+  data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
+  and not reproduced.

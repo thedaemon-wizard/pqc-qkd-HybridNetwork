@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { colors } from "../lib/commonStyles";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
+import { EMPTY_BB84_RUN, framesShown, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
+import { channelOf } from "../lib/sim/bb84RunView";
 import { Bb84Engine, type TierTrial, type Bb84Frame } from "../lib/sim/bb84Sim";
 import { engineChoiceSummary } from "../lib/sim/engineChoice";
 import { BUNDLED_PARAMS, channelFromParams } from "../lib/sim/keyrate";
 import { seedFromLocation } from "../lib/sim/runSeed";
+import Bb84RunPanel from "../components/Bb84RunPanel";
+import Button from "../components/Button";
+import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
+import PageHeader from "../components/PageHeader";
 
 /**
  * BB84 Live — the photon-level Monte-Carlo runs CLIENT-SIDE in a Web
  * Worker (or WebGPU compute shader when available), so a public demo puts NO
  * load on the backend. Channel params (η_total, μ, e_d, Y0) come from the
  * editable config defaults; Eve controls reconfigure the engine live.
+ *
+ * Since 2026-12-13 the page is in the frame of /cv-qkd's run, its
+ * continuous-variable counterpart: the same header and banner, Run, Pause, Step
+ * and Reset in the same order, and a figure of the run's stages that lights
+ * what the latest round computed (components/Bb84RunPanel.tsx). The run starts
+ * when Run or Step is pressed, where it used to start with the page. No number
+ * an engine computes changed: the engines' rounds are what they were, and a
+ * stepped round is the loop's round asked for once (lib/sim/bb84Sim.ts).
  */
 
 /**
@@ -42,6 +58,9 @@ const EVE_SLIDER_START = 1.0;
 /** Rounds kept for the charts and the exports; `roundsTotal` counts them all. */
 const HISTORY_ROUNDS = 60;
 
+/** What the engine badge and the exports name before any round: no engine has run one. */
+const NO_ENGINE_YET = "not started";
+
 /**
  * The Shor-Preskill BB84 bound, about 11 %. The chart names it only when the
  * configured ceiling IS it: the label said "Shor-Preskill" whatever
@@ -62,7 +81,7 @@ export default function BB84() {
   const [frames, setFrames] = useState<Bb84Frame[]>([]);
   const [eveOn, setEveOn] = useState(false);
   const [eveProb, setEveProb] = useState(EVE_SLIDER_START);
-  const [engineName, setEngineName] = useState("starting…");
+  const [engineName, setEngineName] = useState(NO_ENGINE_YET);
   // null until the engine reports: a 0 here printed "0.0M pulses/s" and
   // `last_qber: 0` before the first round, which read as measurements.
   const [pps, setPps] = useState<number | null>(null);
@@ -71,8 +90,19 @@ export default function BB84() {
   const [tierTrials, setTierTrials] = useState<TierTrial[]>([]);
   const [workerPps, setWorkerPps] = useState<number | null>(null);
   const [qberThreshold, setQberThreshold] = useState(DEFAULT_PARAMS.qberThresholdAbort);
+  /** The parameters the engine is configured with: the stack's when its backend answers, else the bundled ones. */
+  const [params, setParams] = useState<typeof DEFAULT_PARAMS>(DEFAULT_PARAMS);
+  /** Whether Run was pressed and Pause, Step or Reset has not been since. */
+  const [running, setRunning] = useState(false);
+  /** What the run's figure, line and cards are drawn from: the rounds as the engine reported them. */
+  const [run, setRun] = useState<Bb84RunState>(EMPTY_BB84_RUN);
   const engineRef = useRef<Bb84Engine | null>(null);
+  // What a round is sorted by when it arrives: the ceiling the engine holds and the Eve setting of the moment.
+  const abortRef = useRef(DEFAULT_PARAMS.qberThresholdAbort);
+  const eveRef = useRef<EveSetting>({ on: false, prob: EVE_SLIDER_START });
   const narrow = useNarrowLayout();
+  const reduced = usePrefersReducedMotion();
+  const channel = useMemo(() => channelOf(params), [params]);
 
   useEffect(() => {
     const eng = new Bb84Engine((u) => {
@@ -86,6 +116,7 @@ export default function BB84() {
       setPool(u.pool_size);
       setTierTrials(u.tierTrials);
       setWorkerPps(u.workerPulsesPerSec);
+      setRun((r) => takeRound(r, u, abortRef.current, eveRef.current));
     });
     engineRef.current = eng;
     // Load editable config defaults (falls back to bundled defaults offline).
@@ -113,17 +144,34 @@ export default function BB84() {
         }
       } catch { /* offline → bundled defaults */ }
       setQberThreshold(p.qberThresholdAbort);
+      abortRef.current = p.qberThresholdAbort;
+      setParams(p);
       const { etaTotal, Y0 } = channelFromParams(p);
+      // Eve's setting is the controls', which the reader may have moved while the parameters were on their way.
       eng.setConfig({ etaTotal, Y0, mu: p.intensitySignalMu, eD: p.misalignmentErrorEd,
-                      eveOn, eveProb, qberAbort: p.qberThresholdAbort });
-      eng.start();
+                      eveOn: eveRef.current.on, eveProb: eveRef.current.prob, qberAbort: p.qberThresholdAbort });
+      // No round until Run or Step is pressed, as on /cv-qkd.
     })();
+    // Leaving the page ends the engine: its worker, its timers and any tier it adopted.
     return () => eng.dispose();
   }, []);
 
   function updateEve(on: boolean, prob: number) {
     setEveOn(on); setEveProb(prob);
+    eveRef.current = { on, prob };
     engineRef.current?.setConfig({ eveOn: on, eveProb: prob });
+  }
+
+  function runIt() { engineRef.current?.start(); setRunning(true); }
+  function pauseIt() { engineRef.current?.pause(); setRunning(false); }
+  function stepIt() { engineRef.current?.step(); setRunning(false); }
+  /** Back to before the first round. The engine in use and the record of the accelerators tried are kept. */
+  function resetIt() {
+    engineRef.current?.reset();
+    setRunning(false);
+    setQberHistory([]); setPoolHistory([]); setRoundsTotal(0); setFrames([]);
+    setPps(null); setLastQber(null); setPool(0);
+    setRun(EMPTY_BB84_RUN);
   }
 
   /**
@@ -161,13 +209,38 @@ export default function BB84() {
 
   return (
     <div>
-      <h2 style={{ marginTop: 0 }}>BB84 Live Simulation</h2>
+      <PageHeader
+        title="BB84 Live (a Monte-Carlo run of BB84, from pulses to a count of key bits)"
+        subtitle={<>BB84 with weak coherent pulses and no decoys, pulse by pulse: a run that draws rounds of about a
+          million pulses, sifts the clicks, takes each round&apos;s QBER and counts the bits a round would add to a key
+          pool, with an intercept-resend eavesdropper to switch on. Its continuous-variable counterpart is the run
+          on <Link to="/cv-qkd">/cv-qkd</Link>; one idealised round at a time is
+          on <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state key rate of the same channel
+          on <Link to="/physics">/physics</Link>.{" "}
+          <E2eStepLink route="/bb84" /></>}
+      />
+
+      <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
+                                 color: colors.textPri, borderRadius: 8, padding: "10px 12px",
+                                 fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
+        described below. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
+        computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
+        neither error correction nor privacy amplification is run, and the key store is a count of bits that an
+        illustrative yield fills and a fixed draw empties. Nothing physical is measured: the pulses per second, and
+        the rates of the accelerators tried, are the speed of this simulation in your browser. None of it is a key
+        rate, a security proof, a prediction for any product or network, or a statement of conformance to any
+        standard. The channel&apos;s parameters are the running stack&apos;s configured ones when its backend answers
+        and the bundled copies of them when it does not; nothing else is read from the stack, and no key from this
+        page reaches it.
+      </div>
 
       {/* This page produced QBER, key-pool and photon-frame data with no way to
           export any of it, while five other routes had a toolbar. */}
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
           name="bb84"
+          hasRunControl
           logProvider={runLog}
           jsonProvider={() => ({
             engine: engineName,
@@ -207,6 +280,16 @@ export default function BB84() {
         signal clicks alone.
       </p>
 
+      <Bb84RunPanel
+        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} running={running} narrow={narrow} reducedMotion={reduced}
+        controls={<>
+          <Button onClick={runIt} disabled={running}>▶ Run</Button>
+          <Button variant="secondary" onClick={pauseIt} disabled={!running}>⏸ Pause</Button>
+          <Button variant="secondary" onClick={stepIt} disabled={running} title="Run one round and stop">⏭ Step</Button>
+          <Button variant="ghost" onClick={resetIt} disabled={roundsTotal === 0 && !running}
+                  title="Back to before the first round: the charts, the round count and the pool's count start again">⏹ Reset</Button>
+        </>}
+        settings={<>
       {/* Controls */}
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16, flexWrap: "wrap" }}>
         <label style={{ fontSize: 13 }}>
@@ -252,6 +335,8 @@ export default function BB84() {
           ))}
         </div>
       )}
+        </>}
+      />
 
       {/* Plots. Side by side from 768px up; one column below it (lib/layout.ts).
           At 375px each chart card got half of a 343px column, about 164px, and
@@ -322,7 +407,7 @@ export default function BB84() {
                 </tr>
               </thead>
               <tbody>
-                {frames.slice(0, 14).map((f) => (
+                {framesShown(frames).map((f) => (
                   <tr key={f.i} style={{ background: f.basis_match ? "transparent" : "#1a1124" }}>
                     <td>{f.i}</td>
                     <td>{f.alice_bit}</td>

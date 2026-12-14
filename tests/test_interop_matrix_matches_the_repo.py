@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "services" / "webui-frontend" / "src" / "lib" / "interop" / "interopMatrix.json"
-LABS = {"/pki", "/ca", "/tls", "/pgp", "/dnssec", "CBOM"}
+LABS = {"/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"}
 DIRECTIONS = {"both", "they read ours", "we read theirs"}
 REF = re.compile(r"\b[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+")
 

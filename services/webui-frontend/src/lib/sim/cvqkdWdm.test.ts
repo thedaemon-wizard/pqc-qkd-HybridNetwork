@@ -35,6 +35,18 @@ describe("the rate's two halves", () => {
   });
 });
 
+describe("the pure state, T = 1 and xi = 0", () => {
+  // The bound is 0 there: lambda_1 = lambda_2 = 1 and C^2 = 4D. Taken from C^2 - 4D, the heterodyne pair put lambda_3 a
+  // part in 1e8 above 1 and the bound up to 1.52e-7 bit below 0 (docs/keyrate.md section 10.8); near a double root the
+  // port, as the reference, takes it from lambda_3 - lambda_4 (section 10.1).
+  it.each(["homodyne", "heterodyne"] as Detection[])("gives Eve nothing, exactly, %s", (detection) => {
+    for (const vA of [0.5, 1, 2, 3.3, 4.71, 10, 20, 40, 123.4])
+      for (const eta of [0.3, 0.426, 0.6, 0.685, 0.9, 1])
+        for (const vEl of [0, 0.001, 0.01, 0.0313, 0.1, 0.5])
+          expect(gg02Terms(vA, 1, 0, eta, vEl, 1, detection).chiBe, `${vA} ${eta} ${vEl}`).toBe(0);
+  });
+});
+
 describe("the Raman noise", () => {
   it.each(golden.raman_cases)("at $length_km km", (c) => {
     const at = ramanAtReceiver(c.length_km, c.alpha_db_per_km, c.lambda_nm, c.raman_coefficient, c.forward_w, c.backward_w);

@@ -21,6 +21,25 @@ Non-software content
       text is docs/pqcmm/LICENSE. docs/pqcmm-evidence-map.md cites its
       questions; it is not covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/sim/cvqkdReportedData.json
+      A few numbers of two published data sets, which /cv-qkd shows as their
+      authors report them and does not reproduce; the file gives each set's
+      title, creators, source and licence, and says what was changed.
+      (1) N. Jain, T. Gehring, H.-M. Chin, H. Mani, C. Lupo, D. S. Nikolic,
+      A. Kordts, T. B. Pedersen, S. Pirandola, C. Pacher and U. L. Andersen,
+      "Raw data used in Figure 3 of practical continuous-variable quantum key
+      distribution with composable security", Technical University of Denmark
+      (2022), https://doi.org/10.11583/DTU.20198891.v1: five of the 25
+      experimental points of each of two files, the one value of a third and
+      the one point of a fourth, the numbers unchanged.
+      (2) I. Derkach and A. Hajomer, 'Data summary for "Chip-based 16 GBaud
+      Continuous-Variable Quantum Key Distribution"', Zenodo (2026),
+      https://doi.org/10.5281/zenodo.19698433: seven of the 13 columns of
+      its 37 rows, the numbers unchanged.
+      Both are licensed CC BY 4.0
+      (https://creativecommons.org/licenses/by/4.0/). The file is in the
+      page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
+
 Code Components copied from IETF RFCs and Internet-Drafts
 ---------------------------------------------------------
 

@@ -13,7 +13,7 @@ import { matrixSummary, type InteropEntry, upstreamUrl } from "../lib/interop/in
  * elsewhere. Checklist rows 7.30 and 4.4k.1.
  */
 
-const LABS = ["/pki", "/ca", "/tls", "/pgp", "/dnssec", "CBOM"] as const;
+const LABS = ["/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"] as const;
 const DIRECTIONS = { both: "Both ways", "they read ours": "It reads the lab's output", "we read theirs": "The lab reads its output" } as const;
 type Direction = keyof typeof DIRECTIONS;
 
@@ -50,7 +50,7 @@ export default function InteropMatrix() {
       <Panel title="The comparisons" style={{ marginBottom: 12 }}>
         <p aria-live="polite" style={{ ...text, marginTop: 0 }}>
           {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations; ${summary.differences} known `
-            + `differences, ${summary.upstream} of them reported upstream. Showing ${shown.length}.` : "Loading the matrix."}
+            + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}.` : "Loading the matrix."}
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
           <label style={{ ...text, display: "flex", gap: 4, alignItems: "center" }}>Lab
