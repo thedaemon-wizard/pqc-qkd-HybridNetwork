@@ -1685,6 +1685,69 @@ text kept outside the repository).
 
 ---
 
+### 10.11 The keys the run can hand out: a simulated key manager
+
+Below the run, `/cv-qkd` has a **Key Lab**, off nothing and a simulation like the rest of the page:
+**the run counts bits and makes no key material; the Key Lab derives simulated keys from the run's
+own seed** and lets the reader change how they are made, named and taken, so that `/tls`'s external
+PSK can take one by its ID instead of a fixed test value. No key is sent anywhere and no live KME is
+read. Its shapes are the published ones, read in their sources:
+
+- **ETSI GS QKD 014's Get Key** returns a Key Container, `{"keys": [{"key_ID", "key"}]}`, the key
+  Base64 and its length in bits (A. C. H. Chen, arXiv:2611.38056v1, section IV and Figs. 10 to 12:
+  a 256-bit shared secret and a 36-byte Key ID);
+- **a TLS external PSK is a small fixed-size key**: 32 bytes in Prévost *et al.*, arXiv:2506.19409v1,
+  section 3.1 ("cuts them into sections of 32 bytes") and section 3.2.8 ("fixed to 256 bits"), and
+  RFC 9257 section 6 wants at least 128 bits, from at least 128 bits of entropy, known to one client
+  and one server;
+- the QKD shared secrets compared in the first source are **128, 192 and 256 bits** (section IV A).
+
+**The model.** A key is a pure function of the run's seed, the block and a key index, under a label
+that names the template, so the same inputs give the same key, and a different template gives a
+different one:
+
+```math
+k = \mathrm{KDF}_{T}\bigl(\text{seed} \,\|\, \text{block} \,\|\, \text{index}\bigr), \qquad
+\mathrm{KDF}_{T} = \mathrm{SHA256}\ \text{or}\ \mathrm{HKDF}\text{-}\mathrm{SHA256/384}
+```
+
+cut to the key's length, with the template's id and KDF in the domain label. A plain SHA-256 cannot
+make more than 256 bits, so a longer key needs HKDF; the page says so instead of silently hashing
+again. The ID is the first bytes of a separate hash of the same inputs, written as a UUID-like 36
+characters, a short sequence number or 16 hex digits.
+
+**What the reader sets.** The template (`etsi014-256`, `rfc9257-psk-256`, `raw-128`, `hkdf-384`),
+the key length (128 to 1024 bits), the KDF, the ID's form, one use or reuse, an expiry in blocks, and
+how a block fills the pool: `floor(counted bits / key length)` or a fixed number per block, under a
+cap (256 by default, 4096 at most). A reader-made template keeps these settings under a name. A key
+carries the template and KDF it was made under, so changing the settings afterwards does not change
+keys already in the pool.
+
+**Consumption.** `/tls`'s external-PSK section offers "the lab's fixed test value" or "one key from
+the Key Lab", the latter taking the first live key (or a named one) under the single-use or reuse
+setting; the identity offered is `keylab:<Key ID>` and the schedule uses the key's bytes. The page
+says it is a simulated key and that nothing is sent. When the pool is empty the choice is disabled
+and says why.
+
+**Checks.** `src/lib/sim/keyLab.test.ts` (11 tests): the derivation's determinism and length per
+template, a plain SHA-256 template refusing more than 256 bits, the three ID forms, keys per block by
+count and by fixed number with the cap, a block counted once, the pool cap and expiry, single use
+leaving the pool and reuse counting, expiry refusing a key, the container's shape with each key's
+bytes the deriver's, and the PSK's identity and 128-bit floor. `src/components/cvQkdKeyLabSection.test.ts`
+renders the section: its title and the simulation note, the four templates, an empty pool before a
+block, and the container area. `src/components/externalPskPanelIsModelled.test.ts` holds the PSK
+panel's note to the new wording (the fixed value is public; a Key Lab key is simulated). The
+every-tab gate's `controls` phase switches the template and the one-use setting; its `run` phase
+checks that a block with key fills the pool and that `/tls`'s choice appears only when it can.
+
+**What this does not include.** A real key manager (no storage, no authentication, no KME API call;
+the Key Container is a display), real entropy (the keys are derived from the run's seed and are public
+here), key delivery to a live TLS stack (nothing on the page reaches the running stack), and any
+statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are followed, and the page says
+"a simulated key manager".
+
+---
+
 ## 11. References
 
 Full citations in [`references.md`](references.md).

@@ -1636,6 +1636,9 @@ RUNS = {
             "discarded_says": ("the linear-range check's interval", "Alice and Bob discard it before reconciliation"),
             "off_says": "with the receiver model off",
         },
+        # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills its pool and the ETSI 014 container holds
+        # the keys by their IDs.
+        "keylab": True,
         # The phase model (src/components/CvQkdPhasePart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox and what its
         # readout's line says of the latest block.
         "phase": {
@@ -1664,6 +1667,12 @@ RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver
   const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
   return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
            rows: el.querySelectorAll('tbody tr').length }; })()"""
+#: The Key Lab's pool and its Key Container: the live keys' IDs and whether the container parses.
+KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool]'); if (!t) return null;
+  const c = document.querySelector('main [data-keylab-container]');
+  let keys = null; try { keys = JSON.parse((c ? c.textContent : '') || '{}').keys; } catch (e) {}
+  return { rows: t.querySelectorAll('tbody tr').length, containerKeys: Array.isArray(keys) ? keys.length : null,
+           hasKeyId: !!(keys && keys[0] && typeof keys[0].key_ID === 'string' && typeof keys[0].key === 'string') }; })()"""
 #: What the phase model's readout says of the latest block: its line and the rows of its table.
 PHASE_JS = """(() => { const el = document.querySelector('main [data-phase-readout]'); if (!el) return null;
   const n = el.querySelector('[data-phase-line]'); return { line: n ? n.textContent.trim() : '',
@@ -1947,6 +1956,17 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
                     bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
+    # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills the pool, and its Key Container holds the
+    # keys by their IDs, ETSI GS QKD 014's shape. It is counted from the run's own block, so a Step is enough.
+    if run.get("keylab"):
+        press("Reset")
+        t.call("settle")
+        if press("Step") and (at := block(1)):
+            info = t.js(KEYLAB_JS)
+            if not info or info["rows"] < 1 or info["containerKeys"] < 1 or not info["hasKeyId"]:
+                bad.append(f"the Key Lab's pool or its Key Container is not filled by a block with key: {info}")
+            else:
+                notes.append(f"the Key Lab holds {info['rows']} key(s) in ETSI 014's container")
     # The phase model: ticked, a Step's block carries the excess noise the residual phase adds and the readout sets
     # V_est and it beside the estimate; cleared, the readout is gone. A change of the model starts the run over.
     if ph := run.get("phase"):
