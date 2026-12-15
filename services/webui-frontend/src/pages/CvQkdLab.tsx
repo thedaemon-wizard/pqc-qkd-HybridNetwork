@@ -4,6 +4,7 @@ import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS } from "../components/CvQkdRunPanel";
+import KeyLabSection from "../components/KeyLabSection";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
@@ -368,6 +369,8 @@ export default function CvQkdLab() {
           </label>
         </>}
       />
+
+      <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
 
       <Panel title="The fibre and its classical channels" style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>

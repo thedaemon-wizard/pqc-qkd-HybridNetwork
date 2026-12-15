@@ -36,11 +36,11 @@ describe("the note", () => {
     expect(shown()).toContain("An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser");
   });
 
-  it("says both ends run here, nothing is sent, the PSK is public, and no key comes from a key manager", () => {
+  it("says both ends run here, nothing is sent, and where the PSK comes from: a public value or the Key Lab", () => {
     expect(note).toMatch(/Both ends of this handshake run in this tab and nothing is sent/);
-    expect(note).toMatch(/it is public and protects nothing here/);
+    expect(note).toMatch(/which is public and protects nothing here/);
     expect(note).toMatch(/RFC 9257 section 6/);
-    expect(note).toMatch(/Nothing on this page takes a key from a key manager/);
+    expect(note).toMatch(/taken from \/cv-qkd&apos;s Key Lab in this tab: derived from the run&apos;s seed, not a real key manager and not sent anywhere/);
   });
 });
 
