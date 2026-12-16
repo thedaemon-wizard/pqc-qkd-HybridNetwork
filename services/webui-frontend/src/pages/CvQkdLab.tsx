@@ -482,9 +482,9 @@ export default function CvQkdLab() {
                   onKeyDown={(e) => tabKey(e, t)}
                   style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, cursor: "pointer", border: `1px solid ${colors.border}`,
                            background: tab === t ? colors.panelDark : "transparent", color: tab === t ? colors.textPri : colors.textSec }}>
-            {t === "a" ? "\u5358\u65B9\u5411CV-QKD \uFF0B \u53CC\u65B9\u5411\u53E4\u5178\u901A\u4FE1"
-              : t === "b" ? "\u5358\u65B9\u5411CV-QKD \u00D7 2\u7CFB\u7D71\uFF08\u9006\u5411\u304D\u4E26\u8D70\uFF09"
-              : "Two-way CV-QKD\uFF08\u91CF\u5B50\u5C64\u304C\u53CC\u65B9\u5411\uFF09"}
+            {t === "a" ? "Single-direction CV-QKD + two-way classical communication"
+              : t === "b" ? "Single-direction CV-QKD x 2 links (opposite directions)"
+              : "Two-way CV-QKD (two-way quantum layer)"}
           </button>
         ))}
       </div>

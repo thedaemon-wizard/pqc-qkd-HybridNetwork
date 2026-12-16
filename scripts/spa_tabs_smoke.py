@@ -185,7 +185,7 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
     # ?tab=b, ?tab=c); the first view is the bare address.
     "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
-    "/cv-qkd": (("\u5358\u65B9\u5411CV-QKD \uFF0B \u53CC\u65B9\u5411\u53E4\u5178\u901A\u4FE1", ""), ("\u5358\u65B9\u5411CV-QKD \u00D7 2\u7CFB\u7D71\uFF08\u9006\u5411\u304D\u4E26\u8D70\uFF09", "?tab=b"), ("Two-way CV-QKD\uFF08\u91CF\u5B50\u5C64\u304C\u53CC\u65B9\u5411\uFF09", "?tab=c")),
+    "/cv-qkd": (("Single-direction CV-QKD + two-way classical communication", ""), ("Single-direction CV-QKD x 2 links (opposite directions)", "?tab=b"), ("Two-way CV-QKD (two-way quantum layer)", "?tab=c")),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.

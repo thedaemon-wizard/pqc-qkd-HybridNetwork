@@ -107,7 +107,7 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     assert set(smoke.VIEWS) == {"/qkd-protocols", "/protocol-lab", "/cv-qkd"}
     # The two state-only tab pages: their tabs' labels are the source's own.
     assert [n for n, _ in smoke.VIEWS["/protocol-lab"]] == ["Topology: the key relay (simulation)", "Routing on levels (this project's model)"]
-    assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["\u5358\u65B9\u5411CV-QKD \uFF0B \u53CC\u65B9\u5411\u53E4\u5178\u901A\u4FE1", "\u5358\u65B9\u5411CV-QKD \u00D7 2\u7CFB\u7D71\uFF08\u9006\u5411\u304D\u4E26\u8D70\uFF09", "Two-way CV-QKD\uFF08\u91CF\u5B50\u5C64\u304C\u53CC\u65B9\u5411\uFF09"]
+    assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["Single-direction CV-QKD + two-way classical communication", "Single-direction CV-QKD x 2 links (opposite directions)", "Two-way CV-QKD (two-way quantum layer)"]
     for route in smoke.VIEWS:
         assert f'<Route path="{route}"' in app, f"{route} is no longer a route"
     views = smoke.VIEWS["/qkd-protocols"]

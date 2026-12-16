@@ -1750,10 +1750,10 @@ statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are follo
 
 ### 10.12 The block in both directions, the keys it hands out, and the three tabs
 
-`/cv-qkd` puts its three views in a tab bar (2026-12-16): **A, single-direction CV-QKD with bidirectional classical communication** (the
+`/cv-qkd` puts its three views in a tab bar (2026-12-16): **A, Single-direction CV-QKD + two-way classical communication** (the
 seven-stage run, section 10.6, the E2E figure, the Key Lab of section 10.11 and the classical network's
-key assignment), **B, two independent unidirectional CV-QKD links (opposite directions)** (two independent unidirectional runs, Alice to
-Bob on fibre 1 and Bob to Alice on fibre 2), and **C, two-way CV-QKD (the quantum layer is two-way)** (the improved
+key assignment), **B, Single-direction CV-QKD x 2 links (opposite directions)** (two independent unidirectional runs, Alice to
+Bob on fibre 1 and Bob to Alice on fibre 2), and **C, Two-way CV-QKD (two-way quantum layer)** (the improved
 two-way protocol in continuous-mode form, section 10.13). The Key Lab is no longer a tab of its own: it sits
 inside tab A, with the classical network's send and receive lanes.
 

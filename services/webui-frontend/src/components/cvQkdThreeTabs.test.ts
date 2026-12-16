@@ -28,13 +28,13 @@ const shown = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&qu
 
 describe("the three tabs", () => {
   it("names the tabs as the owner named them, in order a, b, c", () => {
-    expect(PAGE).toContain('t === "a" ? "\\u5358\\u65B9\\u5411CV-QKD \\uFF0B \\u53CC\\u65B9\\u5411\\u53E4\\u5178\\u901A\\u4FE1"');
-    expect(PAGE).toContain('t === "b" ? "\\u5358\\u65B9\\u5411CV-QKD \\u00D7 2\\u7CFB\\u7D71\\uFF08\\u9006\\u5411\\u304D\\u4E26\\u8D70\\uFF09"');
-    expect(PAGE).toContain('"Two-way CV-QKD\\uFF08\\u91CF\\u5B50\\u5C64\\u304C\\u53CC\\u65B9\\u5411\\uFF09"');
+    expect(PAGE).toContain('t === "a" ? "Single-direction CV-QKD + two-way classical communication"');
+    expect(PAGE).toContain('t === "b" ? "Single-direction CV-QKD x 2 links (opposite directions)"');
+    expect(PAGE).toContain('"Two-way CV-QKD (two-way quantum layer)"');
     expect(PAGE).toMatch(/const order: TabId\[\] = \["a", "b", "c"\];/);
-    expect(shown).toContain("\u5358\u65B9\u5411CV-QKD \uFF0B \u53CC\u65B9\u5411\u53E4\u5178\u901A\u4FE1");
-    expect(shown).toContain("\u5358\u65B9\u5411CV-QKD \u00D7 2\u7CFB\u7D71\uFF08\u9006\u5411\u304D\u4E26\u8D70\uFF09");
-    expect(shown).toContain("Two-way CV-QKD\uFF08\u91CF\u5B50\u5C64\u304C\u53CC\u65B9\u5411\uFF09");
+    expect(shown).toContain("Single-direction CV-QKD + two-way classical communication");
+    expect(shown).toContain("Single-direction CV-QKD x 2 links (opposite directions)");
+    expect(shown).toContain("Two-way CV-QKD (two-way quantum layer)");
   });
 
   it("has no Key Lab tab of its own: the Key Lab sits inside tab A", () => {
