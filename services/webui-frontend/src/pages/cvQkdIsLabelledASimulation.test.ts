@@ -27,6 +27,8 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 import CvQkdLab from "./CvQkdLab";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
+import { CVQKD_TWO_LINK_SVG_ID } from "../components/CvQkdTwoLinkSvg";
+import { CVQKD_TWO_WAY_SVG_ID } from "../components/CvQkdTwoWaySvg";
 import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
 import { KIND_BADGE, PAGES } from "../lib/labMap";
 import { ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
@@ -130,9 +132,9 @@ describe("what an export carries", () => {
   });
 
   it("exports one of the two SVGs it draws, the run's unless the reader picks the replay's, and each id is unique", () => {
-    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "run" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\)/);
-    expect(PAGE).toContain(': tab === "e2e" ? `#${CVQKD_E2E_SVG_ID}` : undefined}');
-    expect(PAGE).toMatch(/csvProvider=\{saved === "run" \? runRows : csvRows\}/);
+    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "a" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\)/);
+    expect(PAGE).toContain(': tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}');
+    expect(PAGE).toMatch(/csvProvider=\{tab === "a" \? \(saved === "run" \? runRows : csvRows\)/);
     expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
     expect(RAMAN_SVG_ID).toBe("cvqkd-raman-svg");
     expect(CVQKD_RUN_SVG_ID).toBe("cvqkd-run-svg");

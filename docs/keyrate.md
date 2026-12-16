@@ -1748,42 +1748,120 @@ statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are follo
 
 ---
 
-### 10.12 The block in both directions, and the keys it hands out
+### 10.12 The block in both directions, the keys it hands out, and the three tabs
 
-`/cv-qkd` puts its three views in a tab bar: **Run** (the seven stages, section 10.6), **E2E, both
-directions**, and **Key Lab** (section 10.11). The second view draws one block of the run in both
-directions, with no new physics:
+`/cv-qkd` puts its three views in a tab bar (2026-12-16): **A, single-direction CV-QKD with bidirectional classical communication** (the
+seven-stage run, section 10.6, the E2E figure, the Key Lab of section 10.11 and the classical network's
+key assignment), **B, two independent unidirectional CV-QKD links (opposite directions)** (two independent unidirectional runs, Alice to
+Bob on fibre 1 and Bob to Alice on fibre 2), and **C, two-way CV-QKD (the quantum layer is two-way)** (the improved
+two-way protocol in continuous-mode form, section 10.13). The Key Lab is no longer a tab of its own: it sits
+inside tab A, with the classical network's send and receive lanes.
+
+Tab A's E2E figure draws one block of the run in both directions, with no new physics:
 
 - the **quantum signal goes one way, Alice to Bob** (modulation, fibre, Bob's measurement);
 - the **classical messages go back, Bob to Alice**: the disclosed symbols of parameter estimation and
   the reconciliation messages of reverse reconciliation;
 - the **keys the Key Lab can hand out** sit at the right end, where `/tls` and `/e2e` take one by its
-  ID.
+  ID, and the classical network's send and receive lanes take them below.
 
-The page says this is not a two-way quantum channel, and that nothing is measured or sent. The
-figure is drawn from the latest block's numbers (transmittance, excess noise, counted bits) and the
-Key Lab's live keys; its lanes light once a block is computed. The arrows sit in the gaps between
-the boxes, never over a box or its text; with motion allowed a dot runs along each lane once per
-block, by CSS transitions alone (two copies of every dot take turns, as the run figure does), and
-with "reduce motion" asked for nothing moves. The Run, Pause, Step, Reset buttons and the speed
-select sit in one bar above the tab bar, so the run can be started and stepped from any of the three
-views; a recording (WebM or GIF) of the E2E figure therefore shows the dots moving. `/e2e`'s QKD layer can take its key
-from the Key Lab too: the page's "QKD source" choice is the simulation's own pool by default, or one
-simulated key from the Key Lab, whose key_id is the Key Lab's ID and whose detail carries the run's
-counted bits as provenance; the choice is refused mid-cycle, as the mode is, so one cycle never
-mixes two sources. Nothing reaches the running stack.
+The page says this is not a two-way quantum channel, and that nothing is measured or sent. The figure is
+drawn from the latest block's numbers (transmittance, excess noise, counted bits) and the Key Lab's live
+keys; its lanes light once a block is computed. The arrows sit in the gaps between the boxes, never over a
+box or its text; with motion allowed a dot runs along each lane once per block, by CSS transitions alone
+(two copies of every dot take turns, as the run figure does), and with "reduce motion" asked for nothing
+moves. The Run, Pause, Step, Reset buttons and the speed select sit in one bar above the tab bar; Run starts
+both runs and steps the two-way figure once, Pause pauses both runs, Step advances both runs and the two-way
+figure once, Reset resets both runs and the two-way figure. `/e2e`'s QKD layer can take its key from the Key
+Lab too: the page's "QKD source" choice is the simulation's own pool by default, or one simulated key from
+the Key Lab, whose key_id is the Key Lab's ID and whose detail carries the run's counted bits as provenance;
+the choice is refused mid-cycle, as the mode is, so one cycle never mixes two sources. Nothing reaches the
+running stack.
 
-**Checks.** `src/lib/sim/e2eQkdSource.test.ts` (4 tests): the own-pool default draws a UUID key_id
-and 32 bytes with no counted bits; a Key Lab key gives its key_id and the counted bits in the detail
-in modes A and C, and mode B draws none; the key bytes change the derived secret; the source is
-refused mid-cycle. `src/pages/protocolLabTabs.test.ts` (2 tests) holds Protocol Lab's tab bar: a
-tablist with two tabs, selected state, controls and arrow keys, each figure in its own tabpanel,
-the relay tab first. The every-tab gate's `run` phase, on `/cv-qkd`, clicks the E2E tab after one
-Step and reads the figure (block 1, its lanes lit, the Key Lab's keys) and sends ArrowRight to move
-the selection; its `figures` phase, on `/protocol-lab`, clicks the levels tab and measures that
-figure and replay, then sends ArrowLeft and requires the relay tab selected again. On a 320 px
-screen the figures draw their narrow layout and the tables scroll in their own boxes; the smallest
-text and contrast are measured by the layout sweep and the figure's phone check, not by a new rule.
+**Tab A's classical network key assignment.** The keys the run counts into the Key Lab's pool are assigned
+to the classical network's send and receive lanes: IPsec send key, IPsec receive key, WireGuard send key and
+WireGuard receive key. The reader presses "Assign one key to each lane"; each lane takes one key from the
+pool in lane order, and a lane with no key left is left unassigned. The key manager's buffer holds keys until
+a consumer fetches one; the defaults are the SD-KMS implementation's reported rates (arXiv:2611.15374v1):
+0.5 keys per minute per node, a buffer of 10,000 keys of 256 bits, a fetch of 1 key per second, IPsec VPN
+tunnels. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over Berlin-Bonn, 923 km, are the other published
+shape (arXiv:2503.21186v1). The buffer drains when the fetch rate exceeds the supply rate; the page shows how
+long it lasts at the rates set above. This is a simulation: no key is sent and no live KME is read.
+
+**Tab B's two independent links.** Each lane is one direction only: Alice sends to Bob on fibre 1 (WDM band
+1), Bob sends to Alice on fibre 2 (WDM band 2). The two runs are independent: their own seeds, their own
+fibre lengths and their own counted bits; no quantum state goes round a fibre (this is not the round-trip
+protocol of tab C). The reported results are the authors' published numbers, not computed here: the
+polychromatic CV-QKD network (arXiv:2503.04399v2) reports 19 users, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps
+at 120 km finite-size, 89.10 Mbps at 40 km composable and 13.66 Mbps at 40 km composable finite-size; the
+round-trip multi-band network (arXiv:2305.05919v1) reports 600 bps under 30 km with excess-noise suppression.
+
+**Checks.** `src/lib/sim/e2eQkdSource.test.ts` (4 tests): the own-pool default draws a UUID key_id and 32
+bytes with no counted bits; a Key Lab key gives its key_id and the counted bits in the detail in modes A and
+C, and mode B draws none; the key bytes change the derived secret; the source is refused mid-cycle.
+`src/lib/sim/classicalKeyAssignment.test.ts` (9 tests) holds the SD-KMS rates, the drain time, the lane
+assignment and the pool fill. `src/components/cvQkdThreeTabs.test.ts` (16 tests) holds the tab labels, the
+order a, b, c, the Key Lab inside tab A, the shared bar's handlers and the panels' honest limits. The
+every-tab gate's `run` phase, on `/cv-qkd`, after one Step clicks tab A and reads the E2E figure (block 1,
+its lanes lit, the Key Lab's keys), clicks tab B and reads the two-link figure (block 1, both lanes lit,
+moving dots, arrows clear of text), clicks tab C and reads the two-way figure, sends ArrowRight from tab A
+to tab B and again to tab C, then reads the Key Lab and presses the lane-assignment button. Its `figures`
+phase measures each tab's figures; `views` checks the three views and their addresses `?tab=b` and `?tab=c`;
+`exports` checks Logs, JSON, CSV and PNG on each tab (tab B's PNG is the two-link figure, tab C's the
+two-way figure). On a 320 px screen the figures draw their narrow layout and the tables scroll in their own
+boxes; the smallest text and contrast are measured by the layout sweep and the figure's phone check, not by
+a new rule.
+
+---
+
+### 10.13 The improved two-way CV-QKD protocol in continuous-mode form (tab C)
+
+Tab C models the improved two-way CV-QKD protocol in its continuous-mode form, after Sun, Ma, Wang, Yu,
+Chen and Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode Analysis of Improved Two-way CV-QKD",
+equation numbers as in that arXiv version. Both parties prepare continuous-mode coherent states; Bob sends
+his state (ξ_B) to Alice; Alice interferes it with her own state (ξ_A) through a beam splitter of
+transmittance T_A; Alice measures one output with homodyne detection and sends the other back to Bob, who
+measures it with heterodyne detection (T_B = 1/2). The quantum layer is two-way: states go Bob to Alice and
+back Alice to Bob. The residual continuous-mode mismatch is modelled by the four mode-matching coefficients
+ηm_AA, ηm_AB, ηm_BA and ηm_BB (Table 1, Eq. (6)), each the squared overlap of the state's envelope ξ and the
+detector's effective envelope Ξ_DSP; σ_SNU (Eq. (2)) normalizes the receiver's shot noise.
+
+**What the page computes.** `src/lib/sim/cvqkdTwoWay.ts` computes the continuous-mode quantities the paper
+derives: the channel transmittance T = 10^(-α L / 10), χ = (1 − T)/T + ε (Eq. (19)), the mode-matching
+coefficients (Eq. (6)), σ_SNU (Eq. (2)), the finite-size bounds t_min and σ_max² (Eqs. (13)-(14), with z from
+Eqs. (15)-(16)), the ideal covariance matrix's elements (Eqs. (17)-(18)), the finite-size adaptive-normalization
+covariance matrix's elements (Eqs. (20)-(21)), the mutual information I_AB (Eq. (23)) and Δ(n) (Eq. (8)). The
+defaults are the paper's simulation parameters (section 4): α = 0.2 dB/km, V_A = V_B = 20, T_A = 0.8,
+ε = 0.1, β_R = 0.95, mode matching 0.97, N = 1e8, m = 5e7, ε_PE = 1e-10.
+
+**What the page does not compute.** The Holevo bound (Eqs. (24)-(31)) needs the symplectic eigenvalues of the
+covariance matrices and the conditional matrix of Eq. (30); that part is not reproduced here, and the page
+says so. The paper's reported numerical points (section 4, Figs. 3 to 5) are shown as the authors report
+them, not computed: ideal scenario 48.27 km, practical scenario 31.38 km, one-way protocol 25.27 km, about
+24 % higher, and about three times the excess-noise tolerance at 50 km, at mode matching 0.97 and N = 1e8.
+Nothing is measured, no light is sent, and no key is made.
+
+**Reference and golden.** `tools/cvqkd_two_way.py` is the reference; it writes
+`services/webui-frontend/src/lib/sim/cvqkdTwoWayGolden.json` (36 parameter cases). The port's test
+`src/lib/sim/cvqkdTwoWay.test.ts` holds every golden case to a relative 1e-9, checks the mode-matching
+coefficient's Gaussian overlap and symmetry, erfc and z, the finite-size bounds' monotonicity, the ideal and
+fan covariance elements, I_AB's dependence on ηm_AB and ε, Δ(n), σ_SNU's scaling, and the reported constants.
+The reference's z uses `math.erfc` directly, not `1 − math.erf`, because the subtraction loses the tail's
+digits at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integral.
+
+**Figure.** `src/components/CvQkdTwoWaySvg.tsx` draws the protocol's two lanes: Bob prepares a continuous-mode
+coherent state and sends it to Alice on the fibre; Alice interferes it with her own state through the beam
+splitter T_A and measures one output with homodyne detection; the other output returns Alice to Bob, where
+Bob measures it with heterodyne detection. Arrows sit in the gaps between boxes, never over a box or its
+text; with motion allowed a dot runs along each lane once per block by CSS transitions alone, and with
+"reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB.
+
+**Checks.** `src/lib/sim/cvqkdTwoWay.test.ts` (11 tests) holds the port to the golden cases and the closed
+forms. `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: the Holevo bound is not
+reproduced, the reported points are the authors', and the equations computed are listed. The every-tab
+gate's `run` phase clicks tab C after one Step and reads the figure (block 1, both lanes lit, moving dots,
+arrows clear of text); its `exports` phase exports tab C's PNG (the two-way figure) and CSV (the summary
+rows). The layout sweep measures tab C at 320 px.
 
 ---
 
@@ -1866,3 +1944,9 @@ Full citations in [`references.md`](references.md).
   doi:10.11583/DTU.20198891.v1; A. A. E. Hajomer *et al.*, arXiv:2504.09308 (2025), with its
   data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
   and not reproduced.
+
+- Y. Sun, X. Ma, P. Wang, Y. Yu, X. Chen, Q. Guo, *Continuous-mode Analysis of Improved Two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8). The Holevo bound (Eqs. (24)-(31)) is not reproduced.
+- A. Xu *et al.*, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 600 bps under 30 km with excess-noise suppression.
+- A. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: 19 users, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
+- G. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: 0.5 key/min per node, 10,000-key buffer of 256-bit keys, 1 key/s fetch, IPsec VPN tunnels.
+- M. Horoschenkoff *et al.*, *DemoQuanDT: A Carrier-Grade QKD Network*, arXiv:2503.21186v1 (2025-03-27) — section 10.12: UKMS/AKMS/CKMS trusted nodes over Berlin-Bonn, 923 km.

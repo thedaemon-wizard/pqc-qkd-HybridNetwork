@@ -137,10 +137,10 @@ describe("Run, Pause, Step and Reset", () => {
     expect(disabled(PAGE, "⏸ Pause")).toBe("!running");
     expect(disabled(PAGE, "⏭ Step")).toBe("running");
     expect(disabled(PAGE, "⏹ Reset")).toBe("roundsTotal === 0 && !running");
-    expect(disabled(CV, "▶ Run")).toBe("run.state.running");
-    expect(disabled(CV, "⏸ Pause")).toBe("!run.state.running");
-    expect(disabled(CV, "⏭ Step")).toBe("run.state.running");
-    expect(disabled(CV, "⏹ Reset")).toBe("run.state.blocks === 0 && !run.state.running");
+    expect(disabled(CV, "▶ Run")).toBe("run.state.running || runB.state.running");
+    expect(disabled(CV, "⏸ Pause")).toBe("!run.state.running && !runB.state.running");
+    expect(disabled(CV, "⏭ Step")).toBe("run.state.running || runB.state.running");
+    expect(disabled(CV, "⏹ Reset")).toBe("run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0");
     // As drawn before anything is pressed: Pause and Reset are the two that cannot be.
     const off = [...html.matchAll(/<button([^>]*)>(?:<!-- -->)?([^<]*)<\/button>/g)].filter((m) => / disabled=""/.test(m[1])).map((m) => m[2]);
     expect(off).toEqual(["⏸ Pause", "⏹ Reset"]);

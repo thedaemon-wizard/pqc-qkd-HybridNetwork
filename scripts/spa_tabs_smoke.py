@@ -183,9 +183,9 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
-    # ?tab=e2e, ?tab=keylab); the first view is the bare address.
+    # ?tab=b, ?tab=c); the first view is the bare address.
     "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
-    "/cv-qkd": (("Run: symbols to key (the 7 stages)", ""), ("E2E, both directions", "?tab=e2e"), ("Key Lab", "?tab=keylab")),
+    "/cv-qkd": (("\u5358\u65B9\u5411CV-QKD \uFF0B \u53CC\u65B9\u5411\u53E4\u5178\u901A\u4FE1", ""), ("\u5358\u65B9\u5411CV-QKD \u00D7 2\u7CFB\u7D71\uFF08\u9006\u5411\u304D\u4E26\u8D70\uFF09", "?tab=b"), ("Two-way CV-QKD\uFF08\u91CF\u5B50\u5C64\u304C\u53CC\u65B9\u5411\uFF09", "?tab=c")),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
@@ -297,7 +297,7 @@ HELPER = r"""
 
   const frame = () => new Promise((r) => orig.raf(() => r()));
   const sleep = (ms) => new Promise((r) => orig.setTimeout(r, ms));
-  const word = (s) => (s || "").trim().replace(/\s+/g, " ").replace(/^[^A-Za-z0-9(]+/, "");
+  const word = (s) => (s || "").trim().replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}(]+/u, "");
   // The accessible name, then the visible text, then a tooltip: an export button
   // reads "PNG" and carries its description as a title.
   const labelOf = (el) => word(el.getAttribute("aria-label")
@@ -1748,6 +1748,38 @@ CVQKD_E2E_JS = """(() => { const svg = document.getElementById('cvqkd-e2e-svg');
            lit: [...svg.querySelectorAll('[data-lane]')].filter((g) => g.getAttribute('data-lit') === 'true').length,
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
            label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab B's figure: two independent unidirectional links, their lanes, dots and arrows clear of text.
+CVQKD_TWO_LINK_JS = """(() => { const svg = document.getElementById('cvqkd-two-link-svg'); if (!svg) return null;
+  const dots = [...svg.querySelectorAll('[data-dot]')];
+  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
+           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
+           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab C's figure: the two-way protocol, its lanes, dots and arrows clear of text.
+CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-way-svg'); if (!svg) return null;
+  const dots = [...svg.querySelectorAll('[data-dot]')];
+  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
+           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
+           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab A's classical network lanes: the four lanes and their assigned keys.
+CLASSICAL_JS = """(() => { const t = document.querySelector('main [data-classical-lanes]'); if (!t) return null;
+  const rows = [...t.querySelectorAll('tbody tr')];
+  const ids = rows.map((r) => { const c = r.querySelector('code'); return c ? c.textContent.trim() : ''; });
+  const status = rows.map((r) => r.lastElementChild ? r.lastElementChild.textContent.trim() : '');
+  return { rows: rows.length, ids, assigned: ids.filter((x) => x && x !== '—').length, status }; })()"""
 #: The Key Lab's pool and its Key Container: the live keys' IDs and whether the container parses.
 KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool]'); if (!t) return null;
   const c = document.querySelector('main [data-keylab-container]');
@@ -2037,44 +2069,82 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
                     bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
-    # The CV-QKD page's tabs (src/pages/CvQkdLab.tsx): after a Step the E2E tab's figure shows block 1 with its lanes lit
-    # (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys), and the arrow keys move the selection.
+    # The CV-QKD page's three tabs (src/pages/CvQkdLab.tsx): after a Step tab A's E2E figure shows block 1 with its
+    # lanes lit (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys); tab B's figure shows the two
+    # independent links; tab C's figure shows the two-way protocol; and the arrow keys move the selection.
     if href == "/cv-qkd":
         press("Reset"); t.call("settle")
         if press("Step") and (at := block(1)):
-            clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-e2e\"]'); if (!b) return false; b.click(); return true; })()")
+            clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
             info = t.js(CVQKD_E2E_JS) if clicked else None
             if not info:
-                bad.append("the E2E tab or its figure is not there")
+                bad.append("tab A or its E2E figure is not there")
             elif info["block"] != "1" or info["lanes"] != 3 or info["lit"] != 3 or info["dots"] != 6 or info["dotsOn"] < 3 \
                     or info["arrows"] != 4 or info["overlaps"] != 0 or "both directions" not in info["label"]:
-                bad.append(f"the E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
+                bad.append(f"tab A's E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
             else:
-                notes.append(f"the E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['keys']} Key Lab key(s)")
-            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-e2e\"]');"
-                        " if (!a) return false; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+                notes.append(f"tab A's E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['keys']} Key Lab key(s)")
+            # Tab B: two independent unidirectional links, block 1, both lanes lit, dots moving, arrows clear of text.
+            clicked_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
-            sel = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-keylab\"]'); return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
-            if sel != "true":
-                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection: {sel}")
-            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-run\"]'); if (b) b.click(); return !!b; })()")
+            info_b = t.js(CVQKD_TWO_LINK_JS) if clicked_b else None
+            if not info_b:
+                bad.append("tab B or its two-link figure is not there")
+            elif info_b["block"] != "1" or info_b["lit"] != "true" or info_b["lanes"] != 2 or info_b["dots"] != 4 \
+                    or info_b["dotsOn"] < 2 or info_b["arrows"] != 4 or info_b["overlaps"] != 0 \
+                    or "Two independent unidirectional CV-QKD links" not in info_b["label"]:
+                bad.append(f"tab B's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_b}")
+            else:
+                notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text")
+            # Tab C: the improved two-way protocol, block 1, both lanes lit, dots moving, arrows clear of text.
+            clicked_c = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); if (!b) return false; b.click(); return true; })()")
+            t.call("settle")
+            info_c = t.js(CVQKD_TWO_WAY_JS) if clicked_c else None
+            if not info_c:
+                bad.append("tab C or its two-way figure is not there")
+            elif info_c["block"] != "1" or info_c["lit"] != "true" or info_c["lanes"] != 2 or info_c["dots"] != 4 \
+                    or info_c["dotsOn"] < 2 or info_c["arrows"] != 4 or info_c["overlaps"] != 0 \
+                    or "improved two-way CV-QKD protocol" not in info_c["label"]:
+                bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
+            else:
+                notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text")
+            # Arrow keys move the selection from tab A to tab B, and from tab B to tab C.
+            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]');"
+                        " if (!a) return false; a.click(); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+            t.call("settle")
+            sel_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
+            if sel_b != "true":
+                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection to tab B: {sel_b}")
+            sent2 = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]');"
+                         " if (!b) return false; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+            t.call("settle")
+            sel_c = t.js("(() => { const c = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); return c ? c.getAttribute('aria-selected') : null; })()") if sent2 else None
+            if sel_c != "true":
+                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection to tab C: {sel_c}")
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
             t.call("settle")
     # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills the pool, and its Key Container holds the
-    # keys by their IDs, ETSI GS QKD 014's shape. It is counted from the run's own block, so a Step is enough.
+    # keys by their IDs, ETSI GS QKD 014's shape. It sits inside tab A (no tab of its own), counted from the run's
+    # own block, so a Step is enough. Tab A's classical network lanes take keys from the same pool.
     if run.get("keylab"):
         press("Reset")
         t.call("settle")
         if press("Step") and (at := block(1)):
-            # The Key Lab sits in its own tab of the page (src/pages/CvQkdLab.tsx): choose it, read it, and go back.
-            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-keylab\"]'); if (b) b.click(); return !!b; })()")
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
             t.call("settle")
             info = t.js(KEYLAB_JS)
             if not info or info["rows"] < 1 or info["containerKeys"] < 1 or not info["hasKeyId"]:
                 bad.append(f"the Key Lab's pool or its Key Container is not filled by a block with key: {info}")
             else:
                 notes.append(f"the Key Lab holds {info['rows']} key(s) in ETSI 014's container")
-            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-run\"]'); if (b) b.click(); return !!b; })()")
+            assign = t.js("(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Assign one key to each lane'); if (!b || b.disabled) return false; b.click(); return true; })()")
+            t.call("settle")
+            lanes = t.js(CLASSICAL_JS) if assign else None
+            if not lanes or lanes["rows"] != 4 or lanes["assigned"] != 4 or lanes["status"] != ["assigned", "assigned", "assigned", "assigned"]:
+                bad.append(f"tab A's classical network lanes did not take one key each from the Key Lab's pool: {lanes}")
+            else:
+                notes.append(f"tab A's classical network lanes: {lanes['assigned']} of {lanes['rows']} lanes assigned a key")
             t.call("settle")
     # The phase model: ticked, a Step's block carries the excess noise the residual phase adds and the readout sets
     # V_est and it beside the estimate; cleared, the readout is gone. A change of the model starts the run over.
