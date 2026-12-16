@@ -26,6 +26,7 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 
 import CvQkdLab from "./CvQkdLab";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
+import { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
 import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
 import { KIND_BADGE, PAGES } from "../lib/labMap";
 import { ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
@@ -129,7 +130,8 @@ describe("what an export carries", () => {
   });
 
   it("exports one of the two SVGs it draws, the run's unless the reader picks the replay's, and each id is unique", () => {
-    expect(PAGE).toMatch(/pngTargetSelector=\{saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\}/);
+    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "run" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\)/);
+    expect(PAGE).toContain(': tab === "e2e" ? `#${CVQKD_E2E_SVG_ID}` : undefined}');
     expect(PAGE).toMatch(/csvProvider=\{saved === "run" \? runRows : csvRows\}/);
     expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
     expect(RAMAN_SVG_ID).toBe("cvqkd-raman-svg");
@@ -291,7 +293,8 @@ describe("registration", () => {
 describe("on a phone", () => {
   it("lets every table scroll in its own named box", () => {
     const boxes = (src: string) => src.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
-    expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length);
+    // One more than the tables: the E2E tab's figure scrolls in its own named box too.
+    expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length + 1);
     // The run's panel has one more: its figure's, for a tablet.
     expect(boxes(RUN.panel)).toBe(RUN.panel.match(/<table/g)!.length + 1);
   });

@@ -182,6 +182,10 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
 #: and so is a tab not named here that has a tab list: the checks would otherwise stop reaching a view.
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
+    # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
+    # ?tab=e2e, ?tab=keylab); the first view is the bare address.
+    "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
+    "/cv-qkd": (("Run: symbols to key (the 7 stages)", ""), ("E2E, both directions", "?tab=e2e"), ("Key Lab", "?tab=keylab")),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
@@ -376,7 +380,7 @@ HELPER = r"""
         panels: main.querySelectorAll('[role="tabpanel"]').length,
         panel: panel ? { role: panel.getAttribute("role"), labelledBy: panel.getAttribute("aria-labelledby") || "" } : null,
         search: location.search, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
-        headings: [...main.querySelectorAll("h3")].map((x) => word(x.textContent)),
+        headings: panel ? [...panel.querySelectorAll("h3")].map((x) => word(x.textContent)) : [],
       };
     },
     /** Press a key on the chosen tab, as a reader moving through a tab list does. */
@@ -1365,6 +1369,66 @@ def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[s
     if figs or steps or bad:
         rep.check(f"{label_of(href, view)}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
 
+    # A page whose figures sit in tabs (src/pages/ProtocolLab.tsx): the second tab's figure and replay are measured
+    # too, and the tab bar's arrow keys move the selection. The first tab is restored afterwards.
+    if href == "/protocol-lab":
+        clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-levels\"]');"
+                       " if (!b) return false; b.click(); return true; })()")
+        t.call("settle")
+        if not clicked:
+            bad2 = ["the levels tab is not there"]
+        else:
+            figs2 = t.js("""(() => [...document.querySelectorAll('main [role="tabpanel"] svg[role="img"]')]
+                .filter((s) => s.getClientRects().length)
+                .map((s) => ({ id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
+                               w: Math.round(s.getBoundingClientRect().width), h: Math.round(s.getBoundingClientRect().height) })))()""")
+            bad2 = [f"a figure {f['id'] or '(no id)'} in the levels tab has no accessible name" for f in figs2 if not f["label"]]
+            bad2 += [f"the levels tab's figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs2 if f["w"] < 40 or f["h"] < 10]
+            steps2 = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
+            if not steps2:
+                bad2.append("no replay Step in the levels tab")
+            else:
+                step2 = steps2[0]
+                line2 = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step2['title'])});"
+                         " if (!b) return null; const box = b.closest('div').parentElement;"
+                         " const p = box.querySelector('p[aria-live]');"
+                         " let n = box.nextElementSibling, svg = null;"
+                         " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
+                         " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
+                         " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
+                first2 = t.js(line2)
+                if not first2:
+                    bad2.append("the levels replay's Step went away")
+                else:
+                    seen = [first2[0]]; seen_figs = {first2[1]}
+                    for _ in range(FIGURE_STEPS):
+                        t.call("press", step2["key"])
+                        t.call("settle")
+                        time.sleep(0.15)
+                        now = t.js(line2)
+                        if not now:
+                            bad2.append("the levels replay's Step went away after a step"); break
+                        if now[0] == seen[-1]:
+                            bad2.append(f"the levels replay's Step left its line as it was ({now[0][:60]!r})")
+                        seen.append(now[0]); seen_figs.add(now[1])
+                    if first2[1] and len(seen_figs) < 2:
+                        bad2.append(f"the levels replay: {FIGURE_STEPS} Steps did not change its figure")
+            # The arrow keys move the selection: focus the levels tab and send ArrowLeft; the relay tab must be selected.
+            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-levels\"]');"
+                        " const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]');"
+                        " if (!a || !b) return false; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));"
+                        " return true; })()")
+            t.call("settle")
+            moved = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]');"
+                         " return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
+            if moved != "true":
+                bad2.append(f"the tab bar's arrow keys did not move the selection: {moved}")
+            # restore the first tab
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
+        bad2 += t.problems()
+        rep.check(f"{label_of(href, view)}: figures (levels tab)", bad2, f"{len(figs2) if clicked else 0} drawn; the tab bar's arrow keys")
+
 
 def figure_motion(t: Tabs, svg_id: str, step: dict, line: str, what: str, notes: list[str]) -> list[str]:
     """A figure whose parts move must move with motion allowed, and with "reduce motion" emulated move nothing while
@@ -1667,6 +1731,11 @@ RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver
   const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
   return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
            rows: el.querySelectorAll('tbody tr').length }; })()"""
+#: The CV-QKD page's second figure in its E2E tab: the block it shows and how many lanes are lit.
+CVQKD_E2E_JS = """(() => { const svg = document.getElementById('cvqkd-e2e-svg'); if (!svg) return null;
+  return { block: svg.getAttribute('data-block'), keys: svg.getAttribute('data-keys'),
+           lit: [...svg.querySelectorAll('[data-lane]')].filter((g) => g.getAttribute('data-lit') === 'true').length,
+           lanes: svg.querySelectorAll('[data-lane]').length, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: The Key Lab's pool and its Key Container: the live keys' IDs and whether the container parses.
 KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool]'); if (!t) return null;
   const c = document.querySelector('main [data-keylab-container]');
@@ -1956,17 +2025,44 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
                     bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
+    # The CV-QKD page's tabs (src/pages/CvQkdLab.tsx): after a Step the E2E tab's figure shows block 1 with its lanes lit
+    # (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys), and the arrow keys move the selection.
+    if href == "/cv-qkd":
+        press("Reset"); t.call("settle")
+        if press("Step") and (at := block(1)):
+            clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-e2e\"]'); if (!b) return false; b.click(); return true; })()")
+            t.call("settle")
+            info = t.js(CVQKD_E2E_JS) if clicked else None
+            if not info:
+                bad.append("the E2E tab or its figure is not there")
+            elif info["block"] != "1" or info["lanes"] != 7 or info["lit"] < 5 or "both directions" not in info["label"]:
+                bad.append(f"the E2E figure does not show block 1 with its lanes lit: {info}")
+            else:
+                notes.append(f"the E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['keys']} Key Lab key(s)")
+            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-e2e\"]');"
+                        " if (!a) return false; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+            t.call("settle")
+            sel = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-keylab\"]'); return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
+            if sel != "true":
+                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection: {sel}")
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-run\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
     # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills the pool, and its Key Container holds the
     # keys by their IDs, ETSI GS QKD 014's shape. It is counted from the run's own block, so a Step is enough.
     if run.get("keylab"):
         press("Reset")
         t.call("settle")
         if press("Step") and (at := block(1)):
+            # The Key Lab sits in its own tab of the page (src/pages/CvQkdLab.tsx): choose it, read it, and go back.
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-keylab\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
             info = t.js(KEYLAB_JS)
             if not info or info["rows"] < 1 or info["containerKeys"] < 1 or not info["hasKeyId"]:
                 bad.append(f"the Key Lab's pool or its Key Container is not filled by a block with key: {info}")
             else:
                 notes.append(f"the Key Lab holds {info['rows']} key(s) in ETSI 014's container")
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-run\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
     # The phase model: ticked, a Step's block carries the excess noise the residual phase adds and the readout sets
     # V_est and it beside the estimate; cleared, the readout is gone. A change of the model starts the run over.
     if ph := run.get("phase"):

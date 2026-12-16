@@ -104,7 +104,10 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     app = (SRC / "App.tsx").read_text(encoding="utf-8")
     families = (SRC / "lib" / "sim" / "qkdFamilies.ts").read_text(encoding="utf-8")
     page = (SRC / "pages" / "QkdProtocols.tsx").read_text(encoding="utf-8")
-    assert set(smoke.VIEWS) == {"/qkd-protocols"}
+    assert set(smoke.VIEWS) == {"/qkd-protocols", "/protocol-lab", "/cv-qkd"}
+    # The two state-only tab pages: their tabs' labels are the source's own.
+    assert [n for n, _ in smoke.VIEWS["/protocol-lab"]] == ["Topology: the key relay (simulation)", "Routing on levels (this project's model)"]
+    assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["Run: symbols to key (the 7 stages)", "E2E, both directions", "Key Lab"]
     for route in smoke.VIEWS:
         assert f'<Route path="{route}"' in app, f"{route} is no longer a route"
     views = smoke.VIEWS["/qkd-protocols"]
@@ -120,8 +123,9 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     # The page draws them as a tab list with a tab each, which is what the helper in the page looks for.
     assert 'role="tablist"' in page and 'role="tab"' in page and 'role="tabpanel"' in page
     # No other page has a tab list: `tabs` reports one that VIEWS does not name, and so would this.
+    tab_pages = {"QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
     for other in (SRC / "pages").glob("*.tsx"):
-        if other.name != "QkdProtocols.tsx":
+        if other.name not in tab_pages:
             assert 'role="tablist"' not in other.read_text(encoding="utf-8"), f"{other.name} has views VIEWS does not name"
     for component in (SRC / "components").glob("*.tsx"):
         assert 'role="tablist"' not in component.read_text(encoding="utf-8"), f"{component.name} draws a tab list"

@@ -1748,6 +1748,40 @@ statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are follo
 
 ---
 
+### 10.12 The block in both directions, and the keys it hands out
+
+`/cv-qkd` puts its three views in a tab bar: **Run** (the seven stages, section 10.6), **E2E, both
+directions**, and **Key Lab** (section 10.11). The second view draws one block of the run in both
+directions, with no new physics:
+
+- the **quantum signal goes one way, Alice to Bob** (modulation, fibre, Bob's measurement);
+- the **classical messages go back, Bob to Alice**: the disclosed symbols of parameter estimation and
+  the reconciliation messages of reverse reconciliation;
+- the **keys the Key Lab can hand out** sit at the right end, where `/tls` and `/e2e` take one by its
+  ID.
+
+The page says this is not a two-way quantum channel, and that nothing is measured or sent. The
+figure is drawn from the latest block's numbers (transmittance, excess noise, counted bits) and the
+Key Lab's live keys; its lanes light once a block is computed. `/e2e`'s QKD layer can take its key
+from the Key Lab too: the page's "QKD source" choice is the simulation's own pool by default, or one
+simulated key from the Key Lab, whose key_id is the Key Lab's ID and whose detail carries the run's
+counted bits as provenance; the choice is refused mid-cycle, as the mode is, so one cycle never
+mixes two sources. Nothing reaches the running stack.
+
+**Checks.** `src/lib/sim/e2eQkdSource.test.ts` (4 tests): the own-pool default draws a UUID key_id
+and 32 bytes with no counted bits; a Key Lab key gives its key_id and the counted bits in the detail
+in modes A and C, and mode B draws none; the key bytes change the derived secret; the source is
+refused mid-cycle. `src/pages/protocolLabTabs.test.ts` (2 tests) holds Protocol Lab's tab bar: a
+tablist with two tabs, selected state, controls and arrow keys, each figure in its own tabpanel,
+the relay tab first. The every-tab gate's `run` phase, on `/cv-qkd`, clicks the E2E tab after one
+Step and reads the figure (block 1, its lanes lit, the Key Lab's keys) and sends ArrowRight to move
+the selection; its `figures` phase, on `/protocol-lab`, clicks the levels tab and measures that
+figure and replay, then sends ArrowLeft and requires the relay tab selected again. On a 320 px
+screen the figures draw their narrow layout and the tables scroll in their own boxes; the smallest
+text and contrast are measured by the layout sweep and the figure's phone check, not by a new rule.
+
+---
+
 ## 11. References
 
 Full citations in [`references.md`](references.md).

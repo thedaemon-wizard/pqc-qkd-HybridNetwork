@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
+import { useMemo, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import {
-  EMPTY_KEYLAB, EXPIRY_MAX, ID_FORM_CHOICES, KDF_CHOICES, KEY_BITS_CHOICES, KEY_TEMPLATES, KEYS_PER_BLOCK_MAX, POOL_MAX,
-  addBlockKeys, containerOf, consumeKey, keysFromBlock, liveKeys, settingsOfTemplate,
+  EXPIRY_MAX, ID_FORM_CHOICES, KDF_CHOICES, KEY_BITS_CHOICES, KEY_TEMPLATES, KEYS_PER_BLOCK_MAX, POOL_MAX,
+  containerOf, consumeKey, keysFromBlock, liveKeys, settingsOfTemplate,
   type KeyLabSettings, type KeyTemplate, type PoolKey,
 } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
@@ -52,17 +52,7 @@ export default function KeyLabSection({ lastBits, block, seed }: {
   const [taken, setTaken] = useState<{ keyId: string; bits: number } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // Each new block of the run is counted into the pool once.
-  useEffect(() => {
-    if (block >= 1 && lastBits !== null) updateKeyLab((s) => addBlockKeys(s, seed, block, lastBits));
-  }, [seed, block, lastBits]);
 
-  // A Reset of the run (blocks falling from a count to 0) starts the pool over too.
-  const wasBlock = useRef(block);
-  useEffect(() => {
-    if (wasBlock.current > 0 && block === 0) updateKeyLab(() => EMPTY_KEYLAB);
-    wasBlock.current = block;
-  }, [block]);
 
   const set = (patch: Partial<KeyLabSettings>) => updateKeyLab((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   const take = (keyId?: string) => {

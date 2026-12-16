@@ -68,7 +68,7 @@ const PAPER_HISTORY: PaperFlowState["history"] = [
 /** The header row of /e2e's CSV export for one healthy cycle, column for column. */
 const E2E_CSV_HEADER =
   "step,name,started_at,completed_at,ui_dwell_ms,nominal_dwell_ms,"
-  + "alice_pool,key_id,qkd_key_len,psk_prefix,qkd_bytes,pqc_bytes,"
+  + "alice_pool,key_id,qkd_key_len,cv_counted_bits,psk_prefix,qkd_bytes,pqc_bytes,"
   + "packets,bytes,rate_mbps";
 
 /** One full /e2e cycle, driven through the real simulator. */
