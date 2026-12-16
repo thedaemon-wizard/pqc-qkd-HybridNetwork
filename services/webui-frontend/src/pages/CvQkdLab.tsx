@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import CvQkdReportedData from "../components/CvQkdReportedData";
-import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS } from "../components/CvQkdRunPanel";
+import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
 import CvQkdE2eSvg, { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
 import { EMPTY_KEYLAB, addBlockKeys, liveKeys } from "../lib/sim/keyLab";
@@ -375,6 +375,21 @@ export default function CvQkdLab() {
         </label>
       </div>
 
+      <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+        <Button onClick={run.run} disabled={run.state.running}>▶ Run</Button>
+        <Button variant="secondary" onClick={run.pause} disabled={!run.state.running}>⏸ Pause</Button>
+        <Button variant="secondary" onClick={run.step} disabled={run.state.running} title="Run one block and stop">⏭ Step</Button>
+        <Button variant="ghost" onClick={run.reset} disabled={run.state.blocks === 0 && !run.state.running}
+                title="Back to before the run's opening block; the same seed gives the same blocks again">⏹ Reset</Button>
+        <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
+          Speed
+          <select aria-label="Run speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}
+                  style={{ maxWidth: "100%", minWidth: 0 }}>
+            {RUN_SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+
       <div role="tablist" aria-label="Which view of the CV-QKD Lab" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         {(["run", "e2e", "keylab"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} id={`cvqkd-tab-${t}`} aria-controls={`cvqkd-panel-${t}`}
@@ -392,14 +407,7 @@ export default function CvQkdLab() {
       <CvQkdRunPanel
         params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
         withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
-        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} reducedMotion={reduced}
-        controls={<>
-          <Button onClick={run.run} disabled={run.state.running}>▶ Run</Button>
-          <Button variant="secondary" onClick={run.pause} disabled={!run.state.running}>⏸ Pause</Button>
-          <Button variant="secondary" onClick={run.step} disabled={run.state.running} title="Run one block and stop">⏭ Step</Button>
-          <Button variant="ghost" onClick={run.reset} disabled={run.state.blocks === 0 && !run.state.running}
-                  title="Back to before the run's opening block; the same seed gives the same blocks again">⏹ Reset</Button>
-        </>}
+        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} reducedMotion={reduced} showSpeed={false}
         linkInputs={<>
           <label style={fieldStyle}>
             Detection
@@ -428,7 +436,9 @@ export default function CvQkdLab() {
           </div>
           <ScrollRegion aria-label="The CV-QKD block in both directions">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <CvQkdE2eSvg block={run.state.last} link={link} keys={liveKeys(keyLabState, run.state.blocks).length} narrow={narrow} />
+              <CvQkdE2eSvg block={run.state.last} link={link} keys={liveKeys(keyLabState, run.state.blocks).length}
+                           blocks={run.state.blocks} periodMs={run.state.running ? speedMs : DEFAULT_RUN_SPEED_MS}
+                           narrow={narrow} reducedMotion={reduced} />
             </div>
           </ScrollRegion>
         </Panel>

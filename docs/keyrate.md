@@ -1762,7 +1762,12 @@ directions, with no new physics:
 
 The page says this is not a two-way quantum channel, and that nothing is measured or sent. The
 figure is drawn from the latest block's numbers (transmittance, excess noise, counted bits) and the
-Key Lab's live keys; its lanes light once a block is computed. `/e2e`'s QKD layer can take its key
+Key Lab's live keys; its lanes light once a block is computed. The arrows sit in the gaps between
+the boxes, never over a box or its text; with motion allowed a dot runs along each lane once per
+block, by CSS transitions alone (two copies of every dot take turns, as the run figure does), and
+with "reduce motion" asked for nothing moves. The Run, Pause, Step, Reset buttons and the speed
+select sit in one bar above the tab bar, so the run can be started and stepped from any of the three
+views; a recording (WebM or GIF) of the E2E figure therefore shows the dots moving. `/e2e`'s QKD layer can take its key
 from the Key Lab too: the page's "QKD source" choice is the simulation's own pool by default, or one
 simulated key from the Key Lab, whose key_id is the Key Lab's ID and whose detail carries the run's
 counted bits as provenance; the choice is refused mid-cycle, as the mode is, so one cycle never

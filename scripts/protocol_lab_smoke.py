@@ -355,12 +355,17 @@ HELPER = r"""
         running: lines.reduce((n, l) => n + l.getAnimations().filter((a) => a.playState === "running").length, 0),
         dashed: lines.filter((l) => getComputedStyle(l).strokeDasharray !== "none").length,
         band: fig ? [...fig.querySelectorAll("text[data-band]")].map((t) => [t.dataset.band, t.textContent || ""]) : [],
-        playing: Boolean(panel && [...panel.querySelectorAll("button")].some((b) => word(b) === "Pause")),
+        playing: Boolean(fig && fig.getAttribute("data-playing") === "true"),
       };
     },
     levelsClick(label) {
-      const b = [...(lab.levelsPanel()?.querySelectorAll("button") ?? [])].find((x) => word(x) === label);
-      if (!b) throw new Error(`no "${label}" button in the level-routing section`);
+      // The page's one bar drives both simulations (src/pages/ProtocolLab.tsx): Play is its Run, and Step, Reset and
+      // Pause are the same buttons.
+      const name = label === "Play" ? "Run" : label;
+      const bar = document.querySelector("[data-unified-controls]");
+      const b = [...(bar?.querySelectorAll("button") ?? [])].find((x) => word(x) === name);
+      if (!b) throw new Error(`no "${label}" button in the page's one bar`);
+      if (b.disabled) throw new Error(`"${label}" is disabled`);
       b.click();
     },
     async settle(n = 3) { for (let i = 0; i < n; i++) await frame(); },

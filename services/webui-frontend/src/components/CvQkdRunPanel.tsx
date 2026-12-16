@@ -76,7 +76,7 @@ function useWebGl(): boolean | null {
  */
 export default function CvQkdRunPanel({
   params, lengthKm, link, raman, settings, onSettings, withClassical, onWithClassical, speedMs, onSpeed, seed, pinned,
-  run, controls, linkInputs, narrow, reducedMotion,
+  run, controls, linkInputs, narrow, reducedMotion, showSpeed,
 }: {
   params: CvParams;
   lengthKm: number;
@@ -94,7 +94,9 @@ export default function CvQkdRunPanel({
   pinned: boolean;
   run: CvRun;
   /** The page's Run, Pause, Step and Reset buttons: the page has them, as every page with a Run button does. */
-  controls: ReactNode;
+  controls?: ReactNode;
+  /** Whether the panel draws the speed select; the page's shared bar draws it when this is false. */
+  showSpeed?: boolean;
   /** The page's inputs for the receiver and the length, which the curves below share. */
   linkInputs: ReactNode;
   narrow: boolean;
@@ -270,6 +272,7 @@ export default function CvQkdRunPanel({
     <Panel title="The run: symbols to key, block by block (simulated)" style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         {controls}
+        {showSpeed !== false && (
         <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
           Speed
           <select aria-label="Run speed" value={speedMs} onChange={(e) => onSpeed(Number(e.target.value))}
@@ -277,6 +280,7 @@ export default function CvQkdRunPanel({
             {RUN_SPEEDS.map((s) => <option key={s.ms} value={s.ms}>{s.label}</option>)}
           </select>
         </label>
+        )}
       </div>
       {/* Read out when a block is stepped or the run stops, not four times a second while it runs. */}
       <p aria-live={state.running ? "off" : "polite"} data-run-line style={{ fontSize: 12, color: last && last.finalBits === 0 ? colors.danger : colors.textSec,
