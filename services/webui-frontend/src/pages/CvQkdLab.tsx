@@ -1,10 +1,13 @@
-import { useMemo, useState, type ChangeEvent } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useRef, useState, type ChangeEvent, useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
+import CvQkdE2eSvg, { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
+import { EMPTY_KEYLAB, addBlockKeys, liveKeys } from "../lib/sim/keyLab";
+import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
@@ -158,6 +161,25 @@ export default function CvQkdLab() {
   const [withClassical, setWithClassical] = useState(true);
   const [speedMs, setSpeedMs] = useState<number>(DEFAULT_RUN_SPEED_MS);
   const [saved, setSaved] = useState<Saved>("run");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const tab: "run" | "e2e" | "keylab" = tabParam === "e2e" ? "e2e" : tabParam === "keylab" ? "keylab" : "run";
+  function setTab(next: "run" | "e2e" | "keylab") {
+    const q = new URLSearchParams(searchParams);
+    if (next === "run") q.delete("tab"); else q.set("tab", next);
+    setSearchParams(q, { replace: true });
+    document.getElementById(`cvqkd-tab-${next}`)?.focus();
+  }
+  function tabKey(e: { key: string; preventDefault: () => void }, t: "run" | "e2e" | "keylab") {
+    const order: ("run" | "e2e" | "keylab")[] = ["run", "e2e", "keylab"];
+    const i = order.indexOf(t);
+    const next = e.key === "ArrowRight" ? order[(i + 1) % 3] : e.key === "ArrowLeft" ? order[(i - 1 + 3) % 3]
+      : e.key === "Home" ? order[0] : e.key === "End" ? order[2] : null;
+    if (next) { e.preventDefault(); setTab(next); }
+  }
+  const [keyLabState, setKeyLabState] = useState(getKeyLabState());
+  useEffect(() => subscribeKeyLab(() => setKeyLabState(getKeyLabState())), []);
+
   // Read once; the address does not change under the page. Without ?seed= a seed is drawn for the visit and shown.
   const [pinned] = useState(() => seedFromLocation());
   const [seed] = useState(() => pinned ?? ((Math.random() * 4294967296) >>> 0));
@@ -197,6 +219,15 @@ export default function CvQkdLab() {
 
   const link = useMemo(() => linkAt(params, lengthKm, withClassical), [params, lengthKm, withClassical]);
   const run = useCvRun(link, settings, seed, speedMs);
+  // Every block of the run is counted into the Key Lab's pool once, whichever tab is shown; a Reset starts the pool over.
+  const wasBlocks = useRef(run.state.blocks);
+  useEffect(() => {
+    if (run.state.blocks >= 1 && run.state.last) updateKeyLab((s) => addBlockKeys(s, seed, run.state.blocks, run.state.last!.finalBits));
+  }, [run.state.blocks, run.state.last, seed]);
+  useEffect(() => {
+    if (wasBlocks.current > 0 && run.state.blocks === 0) updateKeyLab(() => EMPTY_KEYLAB);
+    wasBlocks.current = run.state.blocks;
+  }, [run.state.blocks]);
   const runRaman = withClassical ? ramanF + ramanB : 0;
 
   const { dark, states } = useMemo(() => ramanStates(params, lengthKm), [params, lengthKm]);
@@ -319,7 +350,8 @@ export default function CvQkdLab() {
           name="cv-qkd"
           hasRunControl
           logProvider={runLog}
-          pngTargetSelector={saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`}
+          pngTargetSelector={tab === "run" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`)
+            : tab === "e2e" ? `#${CVQKD_E2E_SVG_ID}` : undefined}
           jsonProvider={() => ({
             params, length_km: lengthKm, reach_km: reach, null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: ramanF, backward: ramanB }, replay: states,
@@ -343,6 +375,20 @@ export default function CvQkdLab() {
         </label>
       </div>
 
+      <div role="tablist" aria-label="Which view of the CV-QKD Lab" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+        {(["run", "e2e", "keylab"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} id={`cvqkd-tab-${t}`} aria-controls={`cvqkd-panel-${t}`}
+                  tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
+                  onKeyDown={(e) => tabKey(e, t)}
+                  style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, cursor: "pointer", border: `1px solid ${colors.border}`,
+                           background: tab === t ? colors.panelDark : "transparent", color: tab === t ? colors.textPri : colors.textSec }}>
+            {t === "run" ? "Run: symbols to key (the 7 stages)" : t === "e2e" ? "E2E, both directions" : "Key Lab"}
+          </button>
+        ))}
+      </div>
+
+      {tab === "run" && (
+      <div role="tabpanel" id="cvqkd-panel-run" aria-labelledby="cvqkd-tab-run">
       <CvQkdRunPanel
         params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
         withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
@@ -369,8 +415,31 @@ export default function CvQkdLab() {
           </label>
         </>}
       />
+      </div>
+      )}
 
-      <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
+      {tab === "e2e" && (
+      <div role="tabpanel" id="cvqkd-panel-e2e" aria-labelledby="cvqkd-tab-e2e">
+        <Panel title="E2E, both directions: the quantum signal Alice to Bob, the classical messages Bob to Alice (simulation)" style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
+            The quantum signal goes one way, Alice to Bob; the classical messages go back, Bob to Alice (the disclosed
+            symbols and the reconciliation messages). This is not a two-way quantum channel. The keys the Key Lab can
+            hand out sit at the right end, where /tls and /e2e take one by its ID. Nothing is measured and nothing is sent.
+          </div>
+          <ScrollRegion aria-label="The CV-QKD block in both directions">
+            <div style={{ minWidth: narrow ? 360 : undefined }}>
+              <CvQkdE2eSvg block={run.state.last} link={link} keys={liveKeys(keyLabState, run.state.blocks).length} narrow={narrow} />
+            </div>
+          </ScrollRegion>
+        </Panel>
+      </div>
+      )}
+
+      {tab === "keylab" && (
+      <div role="tabpanel" id="cvqkd-panel-keylab" aria-labelledby="cvqkd-tab-keylab">
+        <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
+      </div>
+      )}
 
       <Panel title="The fibre and its classical channels" style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>

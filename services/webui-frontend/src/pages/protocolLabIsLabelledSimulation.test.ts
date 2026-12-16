@@ -53,7 +53,7 @@ describe("labels", () => {
   });
 
   it("exports the SVG it draws, and that id is unique in the repository", () => {
-    expect(PAGE).toMatch(/pngTargetSelector="#protocol-lab-topology-svg"/);
+    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "relay" \? "#protocol-lab-topology-svg" : "#protocol-lab-level-routing-svg"\}/);
     expect(SVG).toMatch(/id="protocol-lab-topology-svg"/);
     const hits = execFileSync("git", ["grep", "--untracked", "-l", 'id="protocol-lab-topology-svg"', "--", "services/webui-frontend/src", ":!*.test.ts"],
       { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter(Boolean);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
@@ -77,6 +77,22 @@ function RouteSupply({ state, preset }: { state: ProtocolLabState; preset: Topol
 export default function ProtocolLab() {
   const narrow = useNarrowLayout();
   const [state, setState] = useState<ProtocolLabState | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("figure");
+  const tab: "relay" | "levels" = tabParam === "levels" ? "levels" : "relay";
+  function setTab(next: "relay" | "levels") {
+    const q = new URLSearchParams(searchParams);
+    if (next === "levels") q.set("figure", "levels"); else q.delete("figure");
+    setSearchParams(q, { replace: true });
+    document.getElementById(`protocol-lab-tab-${next}`)?.focus();
+  }
+  function tabKey(e: { key: string; preventDefault: () => void }, t: "relay" | "levels") {
+    const order: ("relay" | "levels")[] = ["relay", "levels"];
+    const i = order.indexOf(t);
+    const next = e.key === "ArrowRight" ? order[(i + 1) % 2] : e.key === "ArrowLeft" ? order[(i - 1 + 2) % 2]
+      : e.key === "Home" ? order[0] : e.key === "End" ? order[1] : null;
+    if (next) { e.preventDefault(); setTab(next); }
+  }
   const [target, setTarget] = useState<string>("");
   const [rate, setRate] = useState<string>("1");
   const simRef = useRef<ProtocolLabSim | null>(null);
@@ -166,7 +182,7 @@ export default function ProtocolLab() {
           name="protocol-lab"
           hasRunControl
           logProvider={runLog}
-          pngTargetSelector="#protocol-lab-topology-svg"
+          pngTargetSelector={tab === "relay" ? "#protocol-lab-topology-svg" : "#protocol-lab-level-routing-svg"}
           jsonProvider={() => state ? { network: preset.meta, scenario, ...state } : { status: "loading" }}
           csvProvider={() => state ? protocolLabCsvRows(state) : []}
         />
@@ -212,6 +228,21 @@ export default function ProtocolLab() {
           : `${state.requests_ok} / ${state.requests_failed}`} />
       </div>
 
+      <div role="tablist" aria-label="Which figure to show" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+        {(["relay", "levels"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} id={`protocol-lab-tab-${t}`}
+                  aria-controls={`protocol-lab-panel-${t}`} tabIndex={tab === t ? 0 : -1}
+                  onClick={() => setTab(t)}
+                  onKeyDown={(e) => tabKey(e, t)}
+                  style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, cursor: "pointer",
+                           border: `1px solid ${colors.border}`, background: tab === t ? colors.panelDark : "transparent",
+                           color: tab === t ? colors.textPri : colors.textSec }}>
+            {t === "relay" ? "Topology: the key relay (simulation)" : "Routing on levels (this project's model)"}
+          </button>
+        ))}
+      </div>
+      {tab === "relay" && (
+        <div role="tabpanel" id="protocol-lab-panel-relay" aria-labelledby="protocol-lab-tab-relay">
       <Panel title={`Topology: ${preset.meta.title} (this project's layout, not the source's figure)`} style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
           <Button onClick={() => ctl("start")} disabled={status === "running"}>▶ Run</Button>
@@ -246,6 +277,8 @@ export default function ProtocolLab() {
         </div>
         {state?.seed_pinned && <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }}>Random outages pinned by ?seed={state.seed}</div>}
       </Panel>
+        </div>
+      )}
 
       {/* The 300px minimum is wider than a 320px phone's content box (288px
           after the 16px gutters), so the one column auto-fit made there was
@@ -326,7 +359,11 @@ export default function ProtocolLab() {
       )}
 
       {/* Its own model on this network's layout, with drawn readings: the replay above is untouched by it. */}
-      <LevelRoutingSection preset={preset} narrow={narrow} />
+      {tab === "levels" && (
+        <div role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels">
+          <LevelRoutingSection preset={preset} narrow={narrow} />
+        </div>
+      )}
     </div>
   );
 }
