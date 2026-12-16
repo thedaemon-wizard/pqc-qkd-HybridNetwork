@@ -5,7 +5,12 @@ import Button from "../components/Button";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
-import CvQkdE2eSvg, { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
+import ClassicalKeyAssignment from "../components/ClassicalKeyAssignment";
+import CvQkdTwoLinkPanel from "../components/CvQkdTwoLinkPanel";
+import CvQkdTwoWayPanel from "../components/CvQkdTwoWayPanel";
+import { CVQKD_TWO_LINK_SVG_ID } from "../components/CvQkdTwoLinkSvg";
+import { CVQKD_TWO_WAY_SVG_ID } from "../components/CvQkdTwoWaySvg";
+import CvQkdE2eSvg from "../components/CvQkdE2eSvg";
 import { EMPTY_KEYLAB, addBlockKeys, liveKeys } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
@@ -23,7 +28,8 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
-import { RUN_DEFAULTS, expectedFiniteRate, linkAt, type RunSettings } from "../lib/sim/cvqkdRun";
+import { RUN_DEFAULTS, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
+import { TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams } from "../lib/sim/cvqkdTwoWay";
 import { runLogLines } from "../lib/sim/cvqkdRunView";
 import {
   CURVE_MAX_KM, PAGE_DEFAULTS, PAGE_LENGTH_KM, POWER_MAX_DBM, POWER_MIN_DBM, QI2010_FIG4, curveLengths, curvePowers,
@@ -142,6 +148,7 @@ const ETSI_003 = "https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_
 
 /** What the toolbar's PNG, recordings and CSV save: the page has two figures and two tables. */
 type Saved = "run" | "coexistence";
+type TabId = "a" | "b" | "c";
 const SAVED_LABEL = "What PNG, the recordings and CSV save";
 const SAVED_NAMES: Record<Saved, string> = {
   run: "The run: its figure, and a row per block",
@@ -157,21 +164,24 @@ export default function CvQkdLab() {
   const reduced = usePrefersReducedMotion();
   const [params, setParams] = useState<CvParams>({ ...PAGE_DEFAULTS });
   const [lengthKm, setLengthKm] = useState<number>(PAGE_LENGTH_KM);
+  const [lengthBA, setLengthBA] = useState<number>(PAGE_LENGTH_KM);
+  const [twoWayParams, setTwoWayParams] = useState<TwoWayParams>({ ...TWO_WAY_DEFAULTS });
+  const [twoWayBlocks, setTwoWayBlocks] = useState(0);
   const [settings, setSettings] = useState<RunSettings>({ ...RUN_DEFAULTS });
   const [withClassical, setWithClassical] = useState(true);
   const [speedMs, setSpeedMs] = useState<number>(DEFAULT_RUN_SPEED_MS);
   const [saved, setSaved] = useState<Saved>("run");
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: "run" | "e2e" | "keylab" = tabParam === "e2e" ? "e2e" : tabParam === "keylab" ? "keylab" : "run";
-  function setTab(next: "run" | "e2e" | "keylab") {
+  const tab: TabId = tabParam === "b" ? "b" : tabParam === "c" ? "c" : "a";
+  function setTab(next: TabId) {
     const q = new URLSearchParams(searchParams);
-    if (next === "run") q.delete("tab"); else q.set("tab", next);
+    if (next === "a") q.delete("tab"); else q.set("tab", next);
     setSearchParams(q, { replace: true });
     document.getElementById(`cvqkd-tab-${next}`)?.focus();
   }
-  function tabKey(e: { key: string; preventDefault: () => void }, t: "run" | "e2e" | "keylab") {
-    const order: ("run" | "e2e" | "keylab")[] = ["run", "e2e", "keylab"];
+  function tabKey(e: { key: string; preventDefault: () => void }, t: TabId) {
+    const order: TabId[] = ["a", "b", "c"];
     const i = order.indexOf(t);
     const next = e.key === "ArrowRight" ? order[(i + 1) % 3] : e.key === "ArrowLeft" ? order[(i - 1 + 3) % 3]
       : e.key === "Home" ? order[0] : e.key === "End" ? order[2] : null;
@@ -219,6 +229,11 @@ export default function CvQkdLab() {
 
   const link = useMemo(() => linkAt(params, lengthKm, withClassical), [params, lengthKm, withClassical]);
   const run = useCvRun(link, settings, seed, speedMs);
+  // Tab B: the second independent unidirectional link, Bob to Alice on fibre 2, with its own seed and length.
+  const seedBA = (seed ^ 0x9e3779b9) >>> 0;
+  const linkBA = useMemo(() => linkAt(params, lengthBA, withClassical), [params, lengthBA, withClassical]);
+  const runB = useCvRun(linkBA, settings, seedBA, speedMs);
+  const twoWay = useMemo(() => twoWaySummary(twoWayParams), [twoWayParams]);
   // Every block of the run is counted into the Key Lab's pool once, whichever tab is shown; a Reset starts the pool over.
   const wasBlocks = useRef(run.state.blocks);
   useEffect(() => {
@@ -281,6 +296,42 @@ export default function CvQkdLab() {
       } : {}),
     }));
   }
+  function twoLinkRows() {
+    const rows = (hist: typeof run.state.history, linkOf: RunLink, seedOf: number, km: number, lane: string) =>
+      hist.map((r) => ({
+        lane, block: r.n, length_km: km, seed: seedOf, transmittance_estimate: r.transmittance,
+        excess_noise_estimate_snu: r.xi, rate_bits_per_symbol: r.rate, final_bits: r.finalBits,
+        beta_i_ab_bits_per_symbol: r.betaIAb, finite_size_term_bits_per_symbol: r.delta,
+        no_key_because: r.reason ?? "", ...linkOf, block_symbols: settings.blockSymbols,
+        disclosed_fraction: settings.disclosedFraction, eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth,
+        eps_pa: settings.epsPa,
+      }));
+    return [
+      ...rows(run.state.history, link, seed, lengthKm, "Alice to Bob (fibre 1)"),
+      ...rows(runB.state.history, linkBA, seedBA, lengthBA, "Bob to Alice (fibre 2)"),
+    ];
+  }
+  function twoWayRows() {
+    const s = twoWay;
+    return [
+      { quantity: "T", value: s.T, ...twoWayParams },
+      { quantity: "chi", value: s.chi, ...twoWayParams },
+      { quantity: "eta_aa", value: s.eta.aa, ...twoWayParams },
+      { quantity: "eta_ab", value: s.eta.ab, ...twoWayParams },
+      { quantity: "eta_ba", value: s.eta.ba, ...twoWayParams },
+      { quantity: "eta_bb", value: s.eta.bb, ...twoWayParams },
+      { quantity: "sigma_snu", value: s.sigmaSnu, ...twoWayParams },
+      { quantity: "z", value: s.bounds.z, ...twoWayParams },
+      { quantity: "t_min", value: s.bounds.tMin, ...twoWayParams },
+      { quantity: "sigma_max2", value: s.bounds.sigmaMax2, ...twoWayParams },
+      { quantity: "iab", value: s.iab, ...twoWayParams },
+      { quantity: "delta", value: s.delta, ...twoWayParams },
+      { quantity: "ideal_VB2", value: s.ideal.VB2, ...twoWayParams },
+      { quantity: "ideal_VA2", value: s.ideal.VA2, ...twoWayParams },
+      { quantity: "fan_VB2", value: s.fan.VB2, ...twoWayParams },
+      { quantity: "fan_VA2", value: s.fan.VA2, ...twoWayParams },
+    ];
+  }
   function runLog(): string {
     return [
       "# CV-QKD Lab: a run of GG02 and its key rate next to classical channels (a simulation and a model; nothing here is measured)",
@@ -295,6 +346,15 @@ export default function CvQkdLab() {
         + `highest power per channel with key ${topPower === null ? "none" : `${topPower.toFixed(2)} dBm`}`,
       "",
       ...steps.map((s, i) => `step ${i + 1}: ${s.text}`),
+      "",
+      "# The two independent links (tab B)",
+      `# fibre 1 Alice to Bob: length ${lengthKm} km, seed ${seed}, blocks ${run.state.blocks}, store bits ${run.state.storeBits}`,
+      `# fibre 2 Bob to Alice: length ${lengthBA} km, seed ${seedBA}, blocks ${runB.state.blocks}, store bits ${runB.state.storeBits}`,
+      "",
+      "# The improved two-way CV-QKD protocol in continuous-mode form (tab C)",
+      `# parameters: ${JSON.stringify(twoWayParams)}`,
+      `# T ${twoWay.T}, chi ${twoWay.chi}, eta_ab ${twoWay.eta.ab}, sigma_SNU ${twoWay.sigmaSnu}, I_AB ${twoWay.iab}, delta ${twoWay.delta}`,
+      `# t_min ${twoWay.bounds.tMin}, sigma_max2 ${twoWay.bounds.sigmaMax2}; reported points (authors' reported results, not computed): ideal ${TWO_WAY_REPORTED.idealMaxKm} km, practical ${TWO_WAY_REPORTED.practicalMaxKm} km, one-way ${TWO_WAY_REPORTED.oneWayMaxKm} km`,
       "",
     ].join("\n");
   }
@@ -318,15 +378,23 @@ export default function CvQkdLab() {
     legend: { orientation: "h" as const, y: narrow ? -0.5 : -0.22 },
   });
 
+  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); }
+  function pauseAll() { run.pause(); runB.pause(); }
+  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); }
+  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); }
+
   return (
     <div>
       <PageHeader
         title="CV-QKD Lab (GG02: a run from symbols to key, and the key rate beside classical channels)"
-        subtitle={<>Gaussian-modulated coherent states, GG02: a run that draws blocks of symbols, estimates the channel
-          from them and counts the key each block would give, and under it the key rate when classical channels share
-          the fibre, against length, against the classical channels' power, and step by step as that power rises. The
-          discrete-variable families are on <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84
-          rate behind the running stack's keys on <Link to="/physics">/physics</Link>.{" "}
+        subtitle={<>Gaussian-modulated coherent states, GG02: three tabs. Tab A is a single-direction run, Alice to Bob,
+          with the classical messages going back Bob to Alice and the keys assigned to the classical network's send and
+          receive lanes; tab B is two independent unidirectional runs, Alice to Bob on fibre 1 and Bob to Alice on fibre
+          2; tab C is the improved two-way CV-QKD protocol in continuous-mode form, where states go Bob to Alice and
+          back. Under tab A's run is the key rate when classical channels share the fibre, against length, against the
+          classical channels' power, and step by step as that power rises. The discrete-variable families are on
+          <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84 rate behind the running stack's keys
+          on <Link to="/physics">/physics</Link>.{" "}
           <E2eStepLink route="/cv-qkd" /></>}
       />
 
@@ -336,13 +404,14 @@ export default function CvQkdLab() {
         <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the formulas cited below. The
         run draws each block's symbols from a seeded random number generator, estimates the channel from them and
         computes a finite-size key rate under collective attacks: no light is sent, neither reconciliation nor privacy
-        amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. The
-        curves under it are a model: the asymptotic GG02 key rate with reverse reconciliation under collective attacks,
-        the receiver's efficiency and electronic noise trusted, and the Raman noise of the classical channels counted
-        as the eavesdropper's, at the parameters shown. None of it is measured, a composable security proof, a
-        prediction for any product or network, or a statement of conformance to any standard. The running stack's
-        cvqkd backend uses a simpler form of the same rate, with neither the receiver's noise nor Raman noise, and no
-        key from this page reaches it.
+        amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. Tab B runs
+        two independent unidirectional links; tab C models the improved two-way protocol in continuous-mode form and
+        does not reproduce its Holevo bound (Eqs. (24)-(31)). The curves under it are a model: the asymptotic GG02
+        key rate with reverse reconciliation under collective attacks, the receiver's efficiency and electronic noise
+        trusted, and the Raman noise of the classical channels counted as the eavesdropper's, at the parameters shown.
+        None of it is measured, a composable security proof, a prediction for any product or network, or a statement of
+        conformance to any standard. The running stack's cvqkd backend uses a simpler form of the same rate, with neither
+        the receiver's noise nor Raman noise, and no key from this page reaches it.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -350,8 +419,8 @@ export default function CvQkdLab() {
           name="cv-qkd"
           hasRunControl
           logProvider={runLog}
-          pngTargetSelector={tab === "run" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`)
-            : tab === "e2e" ? `#${CVQKD_E2E_SVG_ID}` : undefined}
+          pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`)
+            : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}
           jsonProvider={() => ({
             params, length_km: lengthKm, reach_km: reach, null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: ramanF, backward: ramanB }, replay: states,
@@ -363,8 +432,21 @@ export default function CvQkdLab() {
               keys_of_256_bits: run.state.keys, all_blocks_together: run.state.pooled, history: run.state.history,
               latest_block: run.state.last,
             },
+            two_link: {
+              what: "two independent unidirectional runs: Alice to Bob on fibre 1, Bob to Alice on fibre 2; no quantum state goes round a fibre",
+              seed_ab: seed, seed_ba: seedBA, computed_in_ab: run.engine, computed_in_ba: runB.engine,
+              length_ab_km: lengthKm, length_ba_km: lengthBA, link_ab: link, link_ba: linkBA, settings,
+              blocks_ab: run.state.blocks, blocks_ba: runB.state.blocks, store_bits_ab: run.state.storeBits,
+              store_bits_ba: runB.state.storeBits, history_ab: run.state.history, history_ba: runB.state.history,
+              latest_block_ab: run.state.last, latest_block_ba: runB.state.last,
+            },
+            two_way: {
+              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21) and (23) of Sun et al., arXiv:2601.19348v1; Holevo Eqs. (24)-(31) not reproduced; reported points are the authors' reported results",
+              params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED, blocks: twoWayBlocks,
+            },
           })}
-          csvProvider={saved === "run" ? runRows : csvRows}
+          csvProvider={tab === "a" ? (saved === "run" ? runRows : csvRows)
+            : tab === "b" ? twoLinkRows : twoWayRows}
         />
         <label style={{ ...fieldStyle, marginTop: 6, maxWidth: 520 }}>
           {SAVED_LABEL}
@@ -376,11 +458,14 @@ export default function CvQkdLab() {
       </div>
 
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-        <Button onClick={run.run} disabled={run.state.running}>▶ Run</Button>
-        <Button variant="secondary" onClick={run.pause} disabled={!run.state.running}>⏸ Pause</Button>
-        <Button variant="secondary" onClick={run.step} disabled={run.state.running} title="Run one block and stop">⏭ Step</Button>
-        <Button variant="ghost" onClick={run.reset} disabled={run.state.blocks === 0 && !run.state.running}
-                title="Back to before the run's opening block; the same seed gives the same blocks again">⏹ Reset</Button>
+        <Button onClick={runAll} disabled={run.state.running || runB.state.running}>▶ Run</Button>
+        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running}>⏸ Pause</Button>
+        <Button variant="secondary" onClick={stepAll}
+                disabled={run.state.running || runB.state.running}
+                title="Run one block of both runs and stop; step the two-way figure once">⏭ Step</Button>
+        <Button variant="ghost" onClick={resetAll}
+                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0}
+                title="Back to before the runs' opening block; the same seeds give the same blocks again">⏹ Reset</Button>
         <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
           Speed
           <select aria-label="Run speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}
@@ -391,19 +476,21 @@ export default function CvQkdLab() {
       </div>
 
       <div role="tablist" aria-label="Which view of the CV-QKD Lab" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-        {(["run", "e2e", "keylab"] as const).map((t) => (
+        {(["a", "b", "c"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} id={`cvqkd-tab-${t}`} aria-controls={`cvqkd-panel-${t}`}
                   tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
                   onKeyDown={(e) => tabKey(e, t)}
                   style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, cursor: "pointer", border: `1px solid ${colors.border}`,
                            background: tab === t ? colors.panelDark : "transparent", color: tab === t ? colors.textPri : colors.textSec }}>
-            {t === "run" ? "Run: symbols to key (the 7 stages)" : t === "e2e" ? "E2E, both directions" : "Key Lab"}
+            {t === "a" ? "Single-direction CV-QKD + two-way classical communication"
+              : t === "b" ? "Single-direction CV-QKD x 2 links (opposite directions)"
+              : "Two-way CV-QKD (two-way quantum layer)"}
           </button>
         ))}
       </div>
 
-      {tab === "run" && (
-      <div role="tabpanel" id="cvqkd-panel-run" aria-labelledby="cvqkd-tab-run">
+      {tab === "a" && (
+      <div role="tabpanel" id="cvqkd-panel-a" aria-labelledby="cvqkd-tab-a">
       <CvQkdRunPanel
         params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
         withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
@@ -423,16 +510,12 @@ export default function CvQkdLab() {
           </label>
         </>}
       />
-      </div>
-      )}
-
-      {tab === "e2e" && (
-      <div role="tabpanel" id="cvqkd-panel-e2e" aria-labelledby="cvqkd-tab-e2e">
         <Panel title="E2E, both directions: the quantum signal Alice to Bob, the classical messages Bob to Alice (simulation)" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
             The quantum signal goes one way, Alice to Bob; the classical messages go back, Bob to Alice (the disclosed
             symbols and the reconciliation messages). This is not a two-way quantum channel. The keys the Key Lab can
-            hand out sit at the right end, where /tls and /e2e take one by its ID. Nothing is measured and nothing is sent.
+            hand out sit at the right end, where /tls and /e2e take one by its ID, and the classical network's send and
+            receive lanes take them below. Nothing is measured and nothing is sent.
           </div>
           <ScrollRegion aria-label="The CV-QKD block in both directions">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
@@ -442,12 +525,25 @@ export default function CvQkdLab() {
             </div>
           </ScrollRegion>
         </Panel>
+        <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
+        <ClassicalKeyAssignment block={run.state.blocks} />
       </div>
       )}
 
-      {tab === "keylab" && (
-      <div role="tabpanel" id="cvqkd-panel-keylab" aria-labelledby="cvqkd-tab-keylab">
-        <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
+      {tab === "b" && (
+      <div role="tabpanel" id="cvqkd-panel-b" aria-labelledby="cvqkd-tab-b">
+        <CvQkdTwoLinkPanel params={params} lengthAB={lengthKm} lengthBA={lengthBA} onLengthAB={setLengthKm}
+                           onLengthBA={setLengthBA} linkAB={link} linkBA={linkBA} runAB={run} runBA={runB}
+                           settings={settings} seedAB={seed} seedBA={seedBA} speedMs={speedMs} narrow={narrow}
+                           reducedMotion={reduced} />
+      </div>
+      )}
+
+      {tab === "c" && (
+      <div role="tabpanel" id="cvqkd-panel-c" aria-labelledby="cvqkd-tab-c">
+        <CvQkdTwoWayPanel params={twoWayParams} onParams={setTwoWayParams} blocks={twoWayBlocks}
+                           periodMs={(run.state.running || runB.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS}
+                           narrow={narrow} reducedMotion={reduced} />
       </div>
       )}
 

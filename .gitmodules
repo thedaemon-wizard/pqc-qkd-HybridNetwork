@@ -161,3 +161,6 @@
 	path = submodules/sequoia-sq
 	url = https://gitlab.com/sequoia-pgp/sequoia-sq.git
 	shallow = true
+[submodule "submodules/qfabric"]
+	path = submodules/qfabric
+	url = https://github.com/kthare10/qfabric.git

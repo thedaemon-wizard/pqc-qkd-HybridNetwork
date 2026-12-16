@@ -1,0 +1,146 @@
+import { colors } from "../lib/commonStyles";
+import { fmtCount, fmtT } from "../lib/sim/cvqkdRunView";
+import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
+
+/** The figure's id, which the page's PNG export captures. */
+export const CVQKD_TWO_LINK_SVG_ID = "cvqkd-two-link-svg";
+
+/**
+ * Tab B's figure: two independent unidirectional CV-QKD links, Alice to Bob on fibre 1 (WDM band 1) and Bob to Alice
+ * on fibre 2 (WDM band 2). Each lane is one direction only; no quantum state goes round a fibre. Arrows sit in the
+ * gaps between boxes, never over a box or its text; with motion allowed a dot runs along each lane once per block
+ * by CSS transitions alone (two copies take turns), and with "reduce motion" asked for nothing moves.
+ */
+export function cvqkdTwoLinkLabel(ab: BlockResult | null, ba: BlockResult | null): string {
+  const head = "Two independent unidirectional CV-QKD links: Alice to Bob on fibre 1, Bob to Alice on fibre 2";
+  const one = (b: BlockResult | null, name: string) => b
+    ? `${name}: block ${b.index + 1}, ${fmtT(b.estimates.transmittance)} transmittance, ${fmtCount(b.finalBits)} bits counted`
+    : `${name}: no block yet`;
+  return `${head}; ${one(ab, "Alice to Bob")}; ${one(ba, "Bob to Alice")}`;
+}
+
+interface Box { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface Lane { id: string; boxes: Box[] }
+
+function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, linkBA: RunLink, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
+  const rows: { id: string; items: { id: string; lines: string[] }[] }[] = [
+    { id: "ab", items: [
+      { id: "alice-ab", lines: ["Alice, fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
+      { id: "fibre-ab", lines: ["Fibre 1, WDM band 1, Alice to Bob", `T = ${fmtT(linkAB.transmittance)}`] },
+      { id: "bob-ab", lines: ["Bob measures, fibre 1", ab ? `${fmtCount(ab.finalBits)} bits counted` : "no block yet"] },
+    ] },
+    { id: "ba", items: [
+      { id: "bob-ba", lines: ["Bob, fibre 2: Gaussian modulation", `V_A = ${linkBA.vA} SNU`] },
+      { id: "fibre-ba", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
+      { id: "alice-ba", lines: ["Alice measures, fibre 2", ba ? `${fmtCount(ba.finalBits)} bits counted` : "no block yet"] },
+    ] },
+  ];
+  if (narrow) {
+    const W = 360, boxH = 52, gap = 18, top = 44, x = 20, w = W - 40;
+    const out: Lane[] = [];
+    let y = top;
+    for (const row of rows) {
+      const boxes: Box[] = [];
+      for (const it of row.items) { boxes.push({ ...it, x, y, w, h: boxH }); y += boxH + gap; }
+      out.push({ id: row.id, boxes });
+    }
+    return { W, H: y + 14, lanes: out };
+  }
+  const W = 880, boxH = 56, gapX = 18, gapY = 12, top = 44, margin = 12;
+  const out: Lane[] = [];
+  rows.forEach((row, r) => {
+    const w = (W - 2 * margin - (row.items.length - 1) * gapX) / row.items.length;
+    const boxes: Box[] = row.items.map((it, i) => ({ ...it, x: margin + i * (w + gapX), y: top + r * (boxH + gapY), w, h: boxH }));
+    out.push({ id: row.id, boxes });
+  });
+  return { W, H: top + 2 * (boxH + gapY) + 16, lanes: out };
+}
+
+function rail(lane: Lane, narrow: boolean): { from: { x: number; y: number }; to: { x: number; y: number } } {
+  const first = lane.boxes[0], last = lane.boxes[lane.boxes.length - 1];
+  if (narrow) {
+    const x = first.x + first.w / 2;
+    return { from: { x, y: first.y + first.h + 8 }, to: { x, y: last.y + last.h + 8 } };
+  }
+  const y = first.y + first.h + 8;
+  return { from: { x: first.x + first.w / 2, y }, to: { x: last.x + last.w / 2, y } };
+}
+
+function arrowBetween(a: Box, b: Box, narrow: boolean, lit: boolean): JSX.Element {
+  const opacity = lit ? 1 : 0.35;
+  if (narrow) {
+    const x = a.x + a.w / 2;
+    return <line data-arrow x1={x} y1={a.y + a.h + 3} x2={x} y2={b.y - 3} stroke={colors.accent} strokeWidth={2} opacity={opacity}
+                 markerEnd="url(#cvqkd-two-link-arrow)" />;
+  }
+  const y = a.y + a.h / 2;
+  const x0 = a.x + a.w + 3, x1 = b.x - 3;
+  return <line data-arrow x1={x0} y1={y} x2={x1} y2={y} stroke={colors.accent} strokeWidth={2} opacity={opacity}
+               markerEnd="url(#cvqkd-two-link-arrow)" />;
+}
+
+export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, periodMs, reducedMotion, narrow }: {
+  ab: BlockResult | null;
+  ba: BlockResult | null;
+  linkAB: RunLink;
+  linkBA: RunLink;
+  blocks: number;
+  periodMs: number;
+  reducedMotion: boolean;
+  narrow: boolean;
+}) {
+  const v = lanes(ab, ba, linkAB, linkBA, narrow);
+  const turn = blocks % 2;
+  const span = Math.max(200, Math.min(periodMs, 2400) * 0.8);
+  const lit = blocks > 0;
+  const label = cvqkdTwoLinkLabel(ab, ba);
+  const font = narrow ? 13 : 12, title = narrow ? 14 : 13, line = narrow ? 17 : 16;
+  return (
+    <svg id={CVQKD_TWO_LINK_SVG_ID} data-two-link-svg data-layout={narrow ? "narrow" : "wide"} data-block={blocks}
+         data-lit={lit ? "true" : "false"} role="img" aria-label={label}
+         viewBox={`0 0 ${v.W} ${v.H}`} width="100%" style={{ display: "block", maxWidth: v.W }}>
+      <defs>
+        <marker id="cvqkd-two-link-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" fill={colors.accent} />
+        </marker>
+      </defs>
+      <text x={narrow ? 12 : 10} y={22} fontSize={title} fontWeight={700} fill={colors.textPri}>
+        {ab || ba ? `Two independent unidirectional links, block ${Math.max(ab ? ab.index + 1 : 0, ba ? ba.index + 1 : 0)}` : "Two independent unidirectional links"}
+      </text>
+      {v.lanes.map((lane, li) => {
+        const r = rail(lane, narrow);
+        return (
+          <g key={lane.id} data-lane={lane.id}>
+            {lane.boxes.map((box, bi) => (
+              <g key={box.id} data-box={box.id}>
+                <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={6}
+                      fill={colors.panelDark} stroke={colors.border} strokeWidth={1} />
+                {box.lines.map((t, k) => (
+                  <text key={k} x={box.x + box.w / 2} y={box.y + (narrow ? 22 : 20) + k * line} fontSize={font}
+                        textAnchor="middle" fill={k === 0 ? colors.textPri : colors.textSec}>{t}</text>
+                ))}
+              </g>
+            ))}
+            {lane.boxes.slice(0, -1).map((box, bi) => (
+              <g key={`arrow-${bi}`} data-gap>
+                {arrowBetween(box, lane.boxes[bi + 1], narrow, lit)}
+              </g>
+            ))}
+            {[0, 1].map((copy) => (
+              <circle key={`dot-${copy}`} data-dot data-lane-dot={lane.id} data-copy={copy} r={4}
+                      cx={copy === turn ? r.from.x : r.to.x} cy={copy === turn ? r.from.y : r.to.y}
+                      fill={colors.accent} opacity={!reducedMotion && lit && copy === turn ? 1 : 0}
+                      style={{ transition: reducedMotion ? "none" : `transform ${span}ms linear, opacity ${span}ms linear` }}
+                      transform={`translate(${(copy === turn ? r.to.x : r.from.x) - (copy === turn ? r.from.x : r.to.x)}, ${(copy === turn ? r.to.y : r.from.y) - (copy === turn ? r.from.y : r.to.y)})`} />
+            ))}
+            {li === 0 && narrow === false && (
+              <text x={lane.boxes[0].x} y={lane.boxes[0].y + lane.boxes[0].h + 20} fontSize={11} fill={colors.textMute}>
+                {lane.id === "ab" ? "One direction only: Alice → Bob" : "One direction only: Bob → Alice"}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

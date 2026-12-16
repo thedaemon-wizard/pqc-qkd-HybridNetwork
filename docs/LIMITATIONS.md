@@ -13,10 +13,10 @@ When citing or releasing the PoC, **please always disclose the limitations below
 - **Reinforced from seven complementary backends**:
   - `qutip` — lightweight, educational, photon-level
   - `simqn` — SimQN quantum channel, fibre attenuation and sifting (`submodules/SimQN`, 2026-05-25 active). SimQN's own BB84 post-processing (Cascade and Toeplitz over its simulated classical channel) is bypassed; the reason is in the docstring of `_run_one_round_sync` in `services/bb84-kme/app/backends/simqn_backend.py`. Post-processing is this project's `reconciliation.py` instead: a heuristic entropy margin and a Toeplitz hash, with **no Cascade** error correction ([`keyrate.md`](keyrate.md) section 7).
-  - `sequence` — the SeQUeNCe physical-layer model (`submodules/SeQUeNCe`, v1.0.0 of 2026-06-17, active, Argonne National Lab)
+  - `sequence` — the SeQUeNCe physical-layer model (`submodules/SeQUeNCe`, v1.3.1 of 2026-10-17, active, Argonne National Lab)
   - `cvqkd` — Strawberry Fields GG02 continuous-variable QKD (`submodules/strawberryfields`)
   - `composite_sim_to_net` — SimQN physical layer feeding that same second
-    ETSI 014 server over REST. **No NS-3 runs.** The image compiles NS-3 v3.46 and
+    ETSI 014 server over REST. **No NS-3 runs.** The image compiles NS-3 v3.48 and
     qkdnetsim and copies the binaries into its runtime stage, but the
     entrypoint is the Flask app named below, which fills a key buffer from a
     CSPRNG at the rate SimQN computes. What this backend adds over `simqn`

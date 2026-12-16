@@ -271,7 +271,7 @@ HELPER = r"""
   document.addEventListener("securitypolicyviolation", (e) =>
     csp.push(`${e.effectiveDirective} refused ${e.blockedURI || "inline"} (${e.sourceFile || "?"}:${e.lineNumber || 0})`));
   const sel = (aria) => document.querySelector(`select[aria-label="${aria}"]`);
-  const word = (b) => (b.textContent || "").trim().replace(/^[^A-Za-z0-9]+/, "");
+  const word = (b) => (b.textContent || "").trim().replace(/^[^\p{L}\p{N}]+/u, "");
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const lab = {
     takeCsp() { return csp.splice(0); },

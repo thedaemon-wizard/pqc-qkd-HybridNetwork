@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Four of the submodules, shallowly -- not `submodules:
+      # Seven of the submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -82,6 +82,14 @@ jobs:
       #                                what makes it fail (1.7M shallow)
       #   arnika                       NOTICE must reproduce the pinned
       #                                arnika NOTICE line for line
+      #   qkdnetsim                    the source-read guard holds v3.1.5's
+      #                                ComputePqcMixing and the ETSI 004 auth tag
+      #                                default (CI-only; no binary is run)
+      #   SeQUeNCe                     the pin/numpy guard reads v1.3.1's
+      #                                pyproject and licence; the `images` job
+      #                                builds the bb84-kme image with it
+      #   qfabric                      the reference guard reads v1.0.0.2's
+      #                                licence and README claims (not run)
       #
       # strongswan is deliberately NOT added: it is 183 MB, and the `go` job
       # already checks it out recursively, so the notify-payload guard runs
@@ -92,7 +100,10 @@ jobs:
             submodules/rosenpass \
             submodules/tno-qkd-key-rate \
             submodules/qkd-pqc-paper-supplementary \
-            submodules/arnika
+            submodules/arnika \
+            submodules/qkdnetsim \
+            submodules/SeQUeNCe \
+            submodules/qfabric
 
       # benchmarks/results/ is gitignored, so this artefact never exists on a
       # fresh checkout and all four guards in
