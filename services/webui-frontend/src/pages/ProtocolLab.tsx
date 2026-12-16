@@ -4,7 +4,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
-import LevelRoutingSection from "../components/LevelRoutingSection";
+import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
@@ -15,6 +15,7 @@ import LoadPresetDropdown from "../components/LoadPresetDropdown";
 import MessageTimeline from "../components/MessageTimeline";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
+import { DEFAULT_REPLAY_MS, REPLAY_SPEEDS, type ReplayState } from "../lib/replay/replay";
 import { formatRate, formatReported } from "../lib/formatRate";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
@@ -96,6 +97,8 @@ export default function ProtocolLab() {
   const [target, setTarget] = useState<string>("");
   const [rate, setRate] = useState<string>("1");
   const simRef = useRef<ProtocolLabSim | null>(null);
+  const replayRef = useRef<LevelsReplayHandle | null>(null);
+  const [replayInfo, setReplayInfo] = useState<{ state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number } | null>(null);
 
   useEffect(() => {
     const sim = new ProtocolLabSim(setState, { presetId: DEFAULT_PRESET_ID, paceMs: DEFAULT_PACE_MS });
@@ -128,6 +131,16 @@ export default function ProtocolLab() {
     const [kind, id] = target.split(":");
     const t: FailureTarget = kind === "node" ? { kind: "node", id } : { kind: "link", id, reason: "outage" };
     simRef.current?.injectFailure(t);
+  }
+
+  const replayPlaying = replayInfo?.playing ?? false;
+  /** One bar drives both simulations: Run starts the relay and the levels replay, Step advances both. */
+  function unified(action: "run" | "pause" | "resume" | "step" | "reset") {
+    if (action === "run") { simRef.current?.start(); replayRef.current?.play(); }
+    else if (action === "pause") { simRef.current?.pause(); replayRef.current?.pause(); }
+    else if (action === "resume") { simRef.current?.resume(); replayRef.current?.play(); }
+    else if (action === "step") { simRef.current?.step(); replayRef.current?.step(); }
+    else { simRef.current?.reset(); replayRef.current?.reset(); }
   }
 
   function runLog(): string {
@@ -228,6 +241,33 @@ export default function ProtocolLab() {
           : `${state.requests_ok} / ${state.requests_failed}`} />
       </div>
 
+      <div data-unified-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+        <Button onClick={() => unified("run")} disabled={status === "running" && replayPlaying}>▶ Run</Button>
+        <Button variant="secondary" onClick={() => unified("pause")} disabled={status !== "running" && !replayPlaying}>⏸ Pause</Button>
+        <Button variant="secondary" onClick={() => unified("resume")} disabled={status !== "paused" && !replayPlaying}>▶ Resume</Button>
+        <Button variant="secondary" onClick={() => unified("step")} disabled={status === "running" && replayPlaying}
+                title="Show the next step of the decisions whose routes differ">⏭ Step</Button>
+        <Button variant="ghost" onClick={() => unified("reset")}
+                title="Reset the replay of the decisions whose routes differ to before its first step, and reset the relay">⏹ Reset</Button>
+        <label style={{ fontSize: 12, color: colors.textSec }}>Relay speed{" "}
+          <select aria-label="Simulation speed" value={state?.nominal_dwell_ms ?? DEFAULT_PACE_MS}
+                  onChange={(e) => simRef.current?.setPace(Number(e.target.value))}>
+            {TICK_PACES.map((p) => <option key={p.id} value={p.ms}>{p.label}</option>)}
+          </select>
+        </label>
+        <label style={{ fontSize: 12, color: colors.textSec }}>Replay speed{" "}
+          <select aria-label="Replay speed" value={replayInfo?.stepMs ?? DEFAULT_REPLAY_MS}
+                  onChange={(e) => replayRef.current?.setSpeed(Number(e.target.value))}>
+            {REPLAY_SPEEDS.map((s2) => <option key={s2.ms} value={s2.ms}>{s2.label}</option>)}
+          </select>
+        </label>
+        <span style={{ fontSize: 12, color: colors.textSec }}>status: <b>{status}</b>; tick {state?.tick ?? 0} = {state?.tick_s ?? 0} s each</span>
+        <span style={{ fontSize: 12, color: colors.textSec }}>replay: {replayInfo?.playing ? "playing" : "stopped"} at step {replayInfo?.cursor ?? -1}</span>
+      </div>
+      <p aria-live="polite" data-replay-line="the decisions whose routes differ" style={{ fontSize: 12, color: colors.textSec, margin: "0 0 8px" }}>
+        {replayInfo?.line ?? "Before the first step: press Run or Step."}
+      </p>
+
       <div role="tablist" aria-label="Which figure to show" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         {(["relay", "levels"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} id={`protocol-lab-tab-${t}`}
@@ -241,23 +281,11 @@ export default function ProtocolLab() {
           </button>
         ))}
       </div>
-      {tab === "relay" && (
-        <div role="tabpanel" id="protocol-lab-panel-relay" aria-labelledby="protocol-lab-tab-relay">
+      <div style={{ fontSize: 11, color: colors.textMute, marginBottom: 8 }} data-tabs-live>
+        Both simulations stay live while hidden: switching tabs does not stop the relay run or the levels replay.
+      </div>
+      <div role="tabpanel" id="protocol-lab-panel-relay" aria-labelledby="protocol-lab-tab-relay" hidden={tab !== "relay"}>
       <Panel title={`Topology: ${preset.meta.title} (this project's layout, not the source's figure)`} style={{ marginBottom: 12 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-          <Button onClick={() => ctl("start")} disabled={status === "running"}>▶ Run</Button>
-          <Button variant="secondary" onClick={() => ctl("pause")} disabled={status !== "running"}>⏸ Pause</Button>
-          <Button variant="secondary" onClick={() => ctl("resume")} disabled={status !== "paused"}>▶ Resume</Button>
-          <Button variant="secondary" onClick={() => ctl("step")} disabled={status === "running"}>⏭ Step</Button>
-          <Button variant="ghost" onClick={() => ctl("reset")}>⏹ Reset</Button>
-          <label style={{ fontSize: 12, color: colors.textSec }}>Speed{" "}
-            <select aria-label="Simulation speed" value={state?.nominal_dwell_ms ?? DEFAULT_PACE_MS}
-                    onChange={(e) => simRef.current?.setPace(Number(e.target.value))}>
-              {TICK_PACES.map((p) => <option key={p.id} value={p.ms}>{p.label}</option>)}
-            </select>
-          </label>
-          <span style={{ fontSize: 12, color: colors.textSec }}>status: <b>{status}</b>; tick {state?.tick ?? 0} = {state?.tick_s ?? 0} s each</span>
-        </div>
         {state && <LiveTopology preset={preset} state={state} compact={narrow} scaleBits={scaleBits} />}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
           <select aria-label="Failure target" value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -277,8 +305,7 @@ export default function ProtocolLab() {
         </div>
         {state?.seed_pinned && <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }}>Random outages pinned by ?seed={state.seed}</div>}
       </Panel>
-        </div>
-      )}
+      </div>
 
       {/* The 300px minimum is wider than a 320px phone's content box (288px
           after the 16px gutters), so the one column auto-fit made there was
@@ -359,11 +386,9 @@ export default function ProtocolLab() {
       )}
 
       {/* Its own model on this network's layout, with drawn readings: the replay above is untouched by it. */}
-      {tab === "levels" && (
-        <div role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels">
-          <LevelRoutingSection preset={preset} narrow={narrow} />
-        </div>
-      )}
+      <div role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels" hidden={tab !== "levels"}>
+        <LevelRoutingSection preset={preset} narrow={narrow} sharedControls replayRef={replayRef} onReplay={setReplayInfo} />
+      </div>
     </div>
   );
 }

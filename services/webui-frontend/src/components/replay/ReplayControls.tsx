@@ -37,7 +37,7 @@ export default function ReplayControls({ steps, state, dispatch, stepMs, setStep
           </select>
         </label>
       </div>
-      <p aria-live="polite" style={{ fontSize: 12, color: colors.textSec, margin: "6px 0 0" }}>{replayLine(steps, state)}</p>
+      <p aria-live="polite" data-replay-line={what} style={{ fontSize: 12, color: colors.textSec, margin: "6px 0 0" }}>{replayLine(steps, state)}</p>
     </div>
   );
 }

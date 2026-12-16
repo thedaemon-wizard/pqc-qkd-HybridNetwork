@@ -28,8 +28,13 @@ describe("the tab bar", () => {
     expect(PAGE).toMatch(/q\.set\("figure", "levels"\)/);
     expect(PAGE).toMatch(/role="tabpanel" id="protocol-lab-panel-relay"/);
     expect(PAGE).toMatch(/role="tabpanel" id="protocol-lab-panel-levels"/);
-    expect(PAGE).toMatch(/\{tab === "relay" && \(/);
-    expect(PAGE).toMatch(/\{tab === "levels" && \(/);
+    // Both panels stay mounted, hidden when their tab is not chosen, so neither simulation stops on a switch.
+    expect(PAGE).toMatch(/role="tabpanel" id="protocol-lab-panel-relay" aria-labelledby="protocol-lab-tab-relay" hidden=\{tab !== "relay"\}/);
+    expect(PAGE).toMatch(/role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels" hidden=\{tab !== "levels"\}/);
+    expect(PAGE).toMatch(/data-unified-controls/);
+    expect(PAGE).toMatch(/function unified\(action: "run" \| "pause" \| "resume" \| "step" \| "reset"\)/);
+    expect(PAGE).toMatch(/sharedControls replayRef=\{replayRef\} onReplay=\{setReplayInfo\}/);
+    expect(PAGE).toMatch(/data-tabs-live/);
     expect(PAGE.indexOf('role="tabpanel" id="protocol-lab-panel-relay"')).toBeLessThan(PAGE.indexOf('<LevelRoutingSection'));
   });
 });

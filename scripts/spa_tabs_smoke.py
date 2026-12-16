@@ -377,7 +377,7 @@ HELPER = r"""
         name: list.getAttribute("aria-label") || "",
         tabs: all.map((x) => ({ label: word(x.textContent), selected: x.getAttribute("aria-selected") === "true",
                                 stop: x.tabIndex, controls: x.getAttribute("aria-controls") || "", id: x.id })),
-        panels: main.querySelectorAll('[role="tabpanel"]').length,
+        panels: [...main.querySelectorAll('[role="tabpanel"]')].filter((p) => p.getClientRects().length).length,
         panel: panel ? { role: panel.getAttribute("role"), labelledBy: panel.getAttribute("aria-labelledby") || "" } : null,
         search: location.search, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
         headings: panel ? [...panel.querySelectorAll("h3")].map((x) => word(x.textContent)) : [],
@@ -1315,11 +1315,12 @@ def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[s
         what = step["title"][len(REPLAY_STEP_TITLE):]
         # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
         # the line is their live region, the figure the next drawn svg after them.
-        line = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
+        line = (f"(() => {{ const what = {json.dumps(what)}; const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
                 " if (!b) return null; const box = b.closest('div').parentElement;"
-                " const p = box.querySelector('p[aria-live]');"
-                " let n = box.nextElementSibling, svg = null;"
-                " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
+                " const p = document.querySelector('main p[data-replay-line=\"' + what + '\"]') || box.querySelector('p[aria-live]');"
+                " let svg = document.querySelector('main svg[data-replay-what=\"' + what + '\"]');"
+                " if (!svg) { let n = box.nextElementSibling;"
+                "   while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; } }"
                 " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
                 " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
         first = t.js(line)
@@ -1389,11 +1390,13 @@ def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[s
                 bad2.append("no replay Step in the levels tab")
             else:
                 step2 = steps2[0]
-                line2 = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step2['title'])});"
+                what2 = step2["title"][len(REPLAY_STEP_TITLE):]
+                line2 = (f"(() => {{ const what = {json.dumps(what2)}; const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step2['title'])});"
                          " if (!b) return null; const box = b.closest('div').parentElement;"
-                         " const p = box.querySelector('p[aria-live]');"
-                         " let n = box.nextElementSibling, svg = null;"
-                         " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
+                         " const p = document.querySelector('main p[data-replay-line=\"' + what + '\"]') || box.querySelector('p[aria-live]');"
+                         " let svg = document.querySelector('main svg[data-replay-what=\"' + what + '\"]');"
+                         " if (!svg) { let n = box.nextElementSibling;"
+                         "   while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; } }"
                          " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
                          " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
                 first2 = t.js(line2)
@@ -1733,9 +1736,18 @@ RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver
            rows: el.querySelectorAll('tbody tr').length }; })()"""
 #: The CV-QKD page's second figure in its E2E tab: the block it shows and how many lanes are lit.
 CVQKD_E2E_JS = """(() => { const svg = document.getElementById('cvqkd-e2e-svg'); if (!svg) return null;
+  const dots = [...svg.querySelectorAll('[data-moves="dot"]')];
+  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
   return { block: svg.getAttribute('data-block'), keys: svg.getAttribute('data-keys'),
            lit: [...svg.querySelectorAll('[data-lane]')].filter((g) => g.getAttribute('data-lit') === 'true').length,
-           lanes: svg.querySelectorAll('[data-lane]').length, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
+           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: The Key Lab's pool and its Key Container: the live keys' IDs and whether the container parses.
 KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool]'); if (!t) return null;
   const c = document.querySelector('main [data-keylab-container]');
@@ -2035,10 +2047,11 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             info = t.js(CVQKD_E2E_JS) if clicked else None
             if not info:
                 bad.append("the E2E tab or its figure is not there")
-            elif info["block"] != "1" or info["lanes"] != 7 or info["lit"] < 5 or "both directions" not in info["label"]:
-                bad.append(f"the E2E figure does not show block 1 with its lanes lit: {info}")
+            elif info["block"] != "1" or info["lanes"] != 3 or info["lit"] != 3 or info["dots"] != 6 or info["dotsOn"] < 3 \
+                    or info["arrows"] != 4 or info["overlaps"] != 0 or "both directions" not in info["label"]:
+                bad.append(f"the E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
             else:
-                notes.append(f"the E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['keys']} Key Lab key(s)")
+                notes.append(f"the E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['keys']} Key Lab key(s)")
             sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-e2e\"]');"
                         " if (!a) return false; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
             t.call("settle")

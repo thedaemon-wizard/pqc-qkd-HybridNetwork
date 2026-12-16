@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import LevelRoutingSvg from "./LevelRoutingSvg";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -7,7 +7,7 @@ import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { usePrefersReducedMotion } from "../lib/layout";
 import { formatBitRate, formatBits, formatShare, levelRoutingSteps } from "../lib/replay/levelRoutingSteps";
-import { shownUpTo } from "../lib/replay/replay";
+import { replayLine, shownUpTo, type ReplayAction, type ReplayState } from "../lib/replay/replay";
 import {
   HORIZON_S, LEVEL_ROUTING_SEED, LEVEL_ROUTING_TRIALS, LEVEL_TABLES, PAGE_TABLES, QBER_RANGE, RATE_RANGE, STORE_RANGE,
   SUPPLY_RANGE, compareTables, levelEdges, type Comparison, type LevelTable, type ReadingRange,
@@ -53,7 +53,19 @@ const qber = (x: number) => `${(x * 100).toFixed(2)} %`;
 /** A level's edge, to two significant figures: 2.2 %, 11 %. */
 const qberEdge = (x: number) => `${Number((x * 100).toPrecision(2))} %`;
 
-export default function LevelRoutingSection({ preset, narrow }: { preset: TopologyPreset; narrow: boolean }) {
+/** What the page's one control bar drives in this section: the replay's actions and its state. */
+export interface LevelsReplayHandle {
+  play(): void; pause(): void; step(): void; reset(): void; setSpeed(ms: number): void;
+  state(): ReplayState; line(): string;
+}
+
+export default function LevelRoutingSection({ preset, narrow, sharedControls, replayRef, onReplay }: {
+  preset: TopologyPreset; narrow: boolean;
+  /** The page's one bar drives this replay too; the section then draws no controls of its own. */
+  sharedControls?: boolean;
+  replayRef?: MutableRefObject<LevelsReplayHandle | null>;
+  onReplay?: (info: { state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number }) => void;
+}) {
   const reduced = usePrefersReducedMotion();
   const [tableId, setTableId] = useState<LevelTable>("three");
   // Every table on the same draws, once per network: about 20 ms for SECOQC's 13 pairs of five routes each.
@@ -61,6 +73,22 @@ export default function LevelRoutingSection({ preset, narrow }: { preset: Topolo
   const shown = comparisons.find((c) => c.table === tableId && !c.upsideDown)!;
   const steps = useMemo(() => levelRoutingSteps(preset, shown), [preset, shown]);
   const replay = useReplay(steps);
+  const line = replayLine(steps, replay.state);
+  useEffect(() => {
+    if (!replayRef) return;
+    replayRef.current = {
+      play: () => replay.dispatch({ type: replay.state.playing ? "pause" : "play" }),
+      pause: () => replay.dispatch({ type: "pause" }),
+      step: () => replay.dispatch({ type: "step" }),
+      reset: () => replay.dispatch({ type: "reset" }),
+      setSpeed: (ms: number) => replay.setStepMs(ms),
+      state: () => replay.state,
+      line: () => replayLine(steps, replay.state),
+    };
+  }, [replayRef, replay, steps]);
+  useEffect(() => {
+    onReplay?.({ state: replay.state, line, cursor: replay.state.cursor, playing: replay.state.playing, stepMs: replay.stepMs });
+  }, [onReplay, replay.state, line, replay.stepMs]);
   const at = shownUpTo(steps, replay.state.cursor);
   const ex = at >= 0 ? shown.examples[at] : undefined;
   const byKey = Object.fromEntries(comparisons.map((c) => [rowKey(c), c])) as Record<string, Comparison>;
@@ -144,10 +172,10 @@ export default function LevelRoutingSection({ preset, narrow }: { preset: Topolo
             The replay shows the first {shown.examples.length} decisions, in the order they were drawn, where the two controllers
             chose differently with the levels chosen above.
           </p>
-          <ReplayControls steps={steps} {...replay} what="the decisions whose routes differ" />
+          {sharedControls ? null : <ReplayControls steps={steps} {...replay} what="the decisions whose routes differ" />}
           <LevelRoutingSvg id="protocol-lab-level-routing-svg" title={`${preset.meta.title}: a route by the numbers and a route by the levels`}
                            preset={preset} steps={steps} examples={shown.examples} cursor={replay.state.cursor}
-                           compact={narrow} reducedMotion={reduced} />
+                           compact={narrow} reducedMotion={reduced} playing={replay.state.playing} />
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: colors.textMute, marginTop: 4 }}>
             <span style={{ color: colors.success }}>green: the route the numbers controller takes</span>
             <span style={{ color: colors.warn }}>amber: the route the levels controller takes</span>

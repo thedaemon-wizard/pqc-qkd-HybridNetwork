@@ -25,7 +25,8 @@ import {
  *
  * Its text alternative is its title and the replay's line, so it changes with the step.
  */
-export default function LevelRoutingSvg({ id, title, preset, steps, examples, cursor: asked, compact, reducedMotion }: {
+export default function LevelRoutingSvg({ id, title, preset, steps, examples, cursor: asked, compact, reducedMotion, playing }: {
+  playing?: boolean;
   id: string;
   title: string;
   preset: TopologyPreset;
@@ -82,6 +83,7 @@ export default function LevelRoutingSvg({ id, title, preset, steps, examples, cu
 
   return (
     <svg ref={svg} id={id} viewBox={`0 0 ${W} ${H + bandH}`} role="img" aria-label={label} data-cursor={cursor}
+         data-replay-what="the decisions whose routes differ" data-playing={playing ? "true" : "false"}
          style={{ width: "100%", height: "auto", display: "block", background: colors.panelDark, borderRadius: 8 }}>
       {preset.links.map((l) => {
         const e = linkEnds(preset, l, nodeFont);
