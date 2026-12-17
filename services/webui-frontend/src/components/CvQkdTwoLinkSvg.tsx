@@ -28,14 +28,14 @@ function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, 
   // fibre 2 right to left.
   const rows: { id: string; arrow: "right" | "left"; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
     { id: "ab", arrow: "right", items: [
-      { id: "alice-ab", icon: "laser", lines: ["Alice sends on fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
+      { id: "alice-ab", icon: "laser", lines: ["Alice sends on fibre 1", `Gaussian modulation, V_A = ${linkAB.vA} SNU`] },
       { id: "fibre-ab", icon: "fibre", lines: ["Fibre 1, WDM band 1, Alice to Bob", `T = ${fmtT(linkAB.transmittance)}`] },
       { id: "bob-ab", icon: "detector", lines: ["Bob measures, fibre 1", ab ? `${fmtCount(ab.finalBits)} bits counted` : "no block yet"] },
     ] },
     { id: "ba", arrow: "left", items: [
       { id: "alice-ba", icon: "detector", lines: ["Alice measures, fibre 2", ba ? `${fmtCount(ba.finalBits)} bits counted` : "no block yet"] },
       { id: "fibre-ba", icon: "fibre", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
-      { id: "bob-ba", icon: "laser", lines: ["Bob sends on fibre 2: Gaussian modulation", `V_B = ${linkBA.vA} SNU`] },
+      { id: "bob-ba", icon: "laser", lines: ["Bob sends on fibre 2", `Gaussian modulation, V_B = ${linkBA.vA} SNU`] },
     ] },
   ];
   if (narrow) {

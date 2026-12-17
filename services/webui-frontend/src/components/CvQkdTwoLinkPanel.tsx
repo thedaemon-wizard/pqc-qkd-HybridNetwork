@@ -13,7 +13,7 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { DEFAULT_RUN_SPEED_MS } from "./CvQkdRunPanel";
 import type { RunLink, RunSettings } from "../lib/sim/cvqkdRun";
-import { fmtBits, fmtCount, fmtShort, figureLine, runLine, stageTexts } from "../lib/sim/cvqkdRunView";
+import { BOB_TO_ALICE, fmtBits, fmtCount, fmtShort, figureLine, runLine, stageTexts } from "../lib/sim/cvqkdRunView";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
 
 export const TWO_LINK_TITLE = "Two independent unidirectional links: Alice to Bob on fibre 1, Bob to Alice on fibre 2 (simulation)";
@@ -75,7 +75,8 @@ export default function CvQkdTwoLinkPanel({
     if (e.target.value !== "" && Number.isFinite(v) && v >= 0 && v <= LENGTH_MAX_KM) on(v);
   };
   const stagesAB = stageTexts(linkAB, settings, lengthAB, 0, params.forwardChannels + params.backwardChannels, runAB.state);
-  const stagesBA = stageTexts(linkBA, settings, lengthBA, 0, params.forwardChannels + params.backwardChannels, runBA.state);
+  const stagesBA = stageTexts(linkBA, settings, lengthBA, 0, params.forwardChannels + params.backwardChannels, runBA.state,
+                              BOB_TO_ALICE);
   const lastAB = runAB.state.last, lastBA = runBA.state.last;
   const blocks = Math.max(runAB.state.blocks, runBA.state.blocks);
   const period = (runAB.state.running || runBA.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS;
@@ -137,7 +138,7 @@ export default function CvQkdTwoLinkPanel({
             <CvQkdRunSvg stages={stagesBA} blocks={runBA.state.blocks}
                          last={lastBA ? { index: lastBA.index, finalBits: lastBA.finalBits } : null}
                          readout={figureLine(runBA.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow}
-                         svgId={CVQKD_RUN_SVG_ID_BA} />
+                         svgId={CVQKD_RUN_SVG_ID_BA} sender={BOB_TO_ALICE.sender} />
           </div>
         </div>
       </ScrollRegion>

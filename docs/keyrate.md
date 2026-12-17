@@ -1818,7 +1818,8 @@ fibre lengths and their own counted bits; no quantum state goes round a fibre (t
 protocol of tab C). The figure draws Alice on the left and Bob on the right on both lanes, as tab C's figure
 does: fibre 1 runs left to right and fibre 2 right to left, and the second lane's sender is labelled V_B.
 The two runs' figures have their own ids (`cvqkd-run-svg-ab`, `cvqkd-run-svg-ba`; tab A's keeps
-`cvqkd-run-svg`), so no id is used twice on the page. The reported results are the authors' published
+`cvqkd-run-svg`), so no id is used twice on the page, and fibre 2's run figure names Bob as its sender and
+Alice as its receiver. The reported results are the authors' published
 numbers, not computed here, and neither experiment is this page's two-link set-up: the polychromatic CV-QKD
 network of Y. Xu *et al.* (arXiv:2503.04399v2) reports a network capacity of 19 users and the total secret
 key rate of the whole network, not per user: 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size,
@@ -1911,7 +1912,7 @@ with none of the paper's closed forms (two-mode squeezed vacua, the two passes t
 entangling-cloner attacks, Alice's beam splitter, the heterodynes as 50:50 beam splitters, Bob's processing
 as two QND gates), and checks that Eq. (18) is that construction's covariance matrix element by element
 (reading C_B2A2 as √(T(1 − T_A)T_A) (V_A − T(V_B + χ))), that the ideal Holevo bound and I_AB(ηm = 1) are
-its bound and mutual information, the forms of Eqs. (14) and (29), the golden file, the longest fibre and the
+its bound and mutual information, the forms of Eqs. (14) and (29), the golden file (to a relative 1e-9: numpy's last digits depend on the CPU), the longest fibre and the
 most tolerable excess noise against the reported points, and that the finite-size matrix is a state at the
 paper's parameters. The port's test `src/lib/sim/cvqkdTwoWay.test.ts` (20 tests) holds every golden case to
 a relative 1e-12 for the closed-form fields and 1e-9 for the symplectic eigenvalues, the Holevo bounds and

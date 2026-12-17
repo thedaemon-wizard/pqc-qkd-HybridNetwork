@@ -190,8 +190,13 @@ export interface StageText {
  * The figure's seven boxes. A stage the latest block did not reach says so; before any
  * block each says what it will do.
  */
+/** Who sends and who measures, and the sender's modulation variance's name: Alice to Bob unless a run says otherwise. */
+export interface RunParties { sender: string; receiver: string; variance: string }
+export const ALICE_TO_BOB: Readonly<RunParties> = Object.freeze({ sender: "Alice", receiver: "Bob", variance: "V_A" });
+export const BOB_TO_ALICE: Readonly<RunParties> = Object.freeze({ sender: "Bob", receiver: "Alice", variance: "V_B" });
+
 export function stageTexts(link: RunLink, s: RunSettings, lengthKm: number, raman: number, classicalChannels: number,
-                           state: RunState): StageText[] {
+                           state: RunState, who: RunParties = ALICE_TO_BOB): StageText[] {
   const split = blockSplit(s, link.detection);
   const last = state.last;
   const reached = stagesReached(last);
@@ -219,8 +224,8 @@ export function stageTexts(link: RunLink, s: RunSettings, lengthKm: number, rama
     `${fmtShort(state.keys)} keys of ${KEY_BITS} bits`,
   ];
   return [
-    { id: "alice", title: "Alice", lines: [
-      `Gaussian modulation, V_A = ${link.vA} SNU`,
+    { id: "alice", title: who.sender, lines: [
+      `Gaussian modulation, ${who.variance} = ${link.vA} SNU`,
       last ? `block ${last.index + 1}: ${fmtShort(last.split.symbols)} symbols` : `blocks of ${fmtShort(split.symbols)} symbols`,
     ] },
     { id: "channel", title: `Fibre, ${lengthKm} km`, lines: [
@@ -228,7 +233,7 @@ export function stageTexts(link: RunLink, s: RunSettings, lengthKm: number, rama
       `excess noise ${fmtSnu(model.on ? link.xi + model.addedNoise : link.xi)} SNU at its input`,
       model.on ? `${fmtSnu(model.addedNoise)} of it added by the model` : ramanLine,
     ] },
-    { id: "bob", title: "Bob", lines: [
+    { id: "bob", title: who.receiver, lines: [
       detectionLine(link),
       `η = ${link.eta}, v_el = ${link.vEl} SNU, trusted`,
       ...(model.on ? [`limit ±${fmtRoot(model.linearRange)}, offset ${fmtRoot(model.offset)} (a model)`] : []),

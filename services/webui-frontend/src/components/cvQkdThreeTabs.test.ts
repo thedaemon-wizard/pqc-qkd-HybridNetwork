@@ -131,6 +131,9 @@ describe("one id per element on every tab", () => {
       if (tab === "b") {
         expect(all).toContain("cvqkd-run-svg-ab");
         expect(all).toContain("cvqkd-run-svg-ba");
+        // fibre 2's run is Bob's: its figure says so, and names its sender and receiver
+        expect(page).toContain('aria-label="The run from Bob to the key store.');
+        expect(page).toContain("Gaussian modulation, V_B = ");
       }
     });
   }

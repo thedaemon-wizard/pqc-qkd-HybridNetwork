@@ -182,8 +182,25 @@ def test_eq14_and_eq29_are_the_papers():
     assert np.allclose(a1[8:, 8:], a2[8:, 8:])
 
 
+def close(a, b, rel: float = 1e-9, path: str = "") -> list[str]:
+    """Where two JSON values differ: numbers to a relative `rel` (the reference's eigenvalues come from numpy, whose
+    last digits depend on the CPU and its BLAS), everything else exactly."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        if a.keys() != b.keys():
+            return [f"{path}: keys {sorted(a)} != {sorted(b)}"]
+        return [d for k in a for d in close(a[k], b[k], rel, f"{path}.{k}")]
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return [f"{path}: length {len(a)} != {len(b)}"]
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in close(x, y, rel, f"{path}[{i}]")]
+    if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return [] if a == b else [f"{path}: {a!r} != {b!r}"]
+    return [] if math.isclose(a, b, rel_tol=rel, abs_tol=1e-12) else [f"{path}: {a!r} != {b!r}"]
+
+
 def test_the_golden_file_is_what_the_reference_writes():
-    assert json.loads(json.dumps(tw.golden())) == GOLDEN, "run: python3 tools/cvqkd_two_way.py --write"
+    diffs = close(json.loads(json.dumps(tw.golden())), GOLDEN)
+    assert not diffs, f"run: python3 tools/cvqkd_two_way.py --write; first differences: {diffs[:5]}"
     assert len(GOLDEN["cases"]) == 60
 
 
@@ -196,8 +213,8 @@ def test_the_longest_fibre_against_the_papers_reported_points():
     assert practical == pytest.approx(31.485, abs=0.002)
     assert abs(ideal - tw.REPORTED["idealMaxKm"]) / tw.REPORTED["idealMaxKm"] < 0.01
     assert abs(practical - tw.REPORTED["practicalMaxKm"]) / tw.REPORTED["practicalMaxKm"] < 0.01
-    assert GOLDEN["reproduced"]["idealMaxKm"] == ideal
-    assert GOLDEN["reproduced"]["practicalMaxKm"] == practical
+    assert GOLDEN["reproduced"]["idealMaxKm"] == pytest.approx(ideal, rel=1e-9)
+    assert GOLDEN["reproduced"]["practicalMaxKm"] == pytest.approx(practical, rel=1e-9)
 
 
 def test_the_most_tolerable_excess_noise_against_the_papers_reported_points():
@@ -208,9 +225,9 @@ def test_the_most_tolerable_excess_noise_against_the_papers_reported_points():
     assert at30 > tw.REPORTED["tolerableEpsAt30KmAbove"]
     assert at50 > tw.REPORTED["tolerableEpsAt50KmAbove"]
     assert 2.5 < at50 / tw.REPORTED["oneWayTolerableEpsAt50Km"] < 3.5
-    assert GOLDEN["reproduced"] == {"idealMaxKm": GOLDEN["reproduced"]["idealMaxKm"],
-                                    "practicalMaxKm": GOLDEN["reproduced"]["practicalMaxKm"],
-                                    "tolerableEpsAt30Km": at30, "tolerableEpsAt50Km": at50}
+    assert sorted(GOLDEN["reproduced"]) == ["idealMaxKm", "practicalMaxKm", "tolerableEpsAt30Km", "tolerableEpsAt50Km"]
+    assert GOLDEN["reproduced"]["tolerableEpsAt30Km"] == pytest.approx(at30, rel=1e-9)
+    assert GOLDEN["reproduced"]["tolerableEpsAt50Km"] == pytest.approx(at50, rel=1e-9)
 
 
 def test_the_finite_size_covariance_is_physical_at_the_paper_parameters():

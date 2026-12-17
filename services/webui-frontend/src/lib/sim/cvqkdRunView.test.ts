@@ -10,6 +10,7 @@ import { RUN_DEFAULTS, expectedFiniteRate, linearModel, linkAt, runBlock, type B
 import { bobPoints, circle, phaseSpaceRadii, rateCurves, wignerSurface } from "./cvqkdRunFigures";
 import { EMPTY_RUN, type RunState } from "./cvqkdRunner";
 import {
+  BOB_TO_ALICE,
   drawPathText, figureLine, fmtBits, fmtCount, fmtShort, fmtSnu, fmtT, noKeyText, runLine, runLogLines, stageTexts,
 } from "./cvqkdRunView";
 import { PAGE_DEFAULTS, PAGE_LENGTH_KM, nullKeyExcessNoise } from "./cvqkdWdm";
@@ -81,6 +82,14 @@ describe("the run in a line", () => {
 });
 
 describe("the stages' text", () => {
+  it("names the sender and receiver: Alice to Bob by default, Bob to Alice for tab B's second run", () => {
+    const ab = stageTexts(LINK, RUN_DEFAULTS, 20, 0, 0, EMPTY_RUN);
+    expect([ab[0].title, ab[2].title, ab[0].lines[0]]).toEqual(["Alice", "Bob", "Gaussian modulation, V_A = 10 SNU"]);
+    const ba = stageTexts(LINK, RUN_DEFAULTS, 20, 0, 0, EMPTY_RUN, BOB_TO_ALICE);
+    expect([ba[0].title, ba[2].title, ba[0].lines[0]]).toEqual(["Bob", "Alice", "Gaussian modulation, V_B = 10 SNU"]);
+    expect(ba.map((x) => x.id)).toEqual(ab.map((x) => x.id));
+  });
+
   it("before any block says what each stage will do, and counts nothing", () => {
     const s = stageTexts(LINK, RUN_DEFAULTS, 20, 0.0132, 1, EMPTY_RUN);
     expect(s.map((x) => x.title)).toEqual(["Alice", "Fibre, 20 km", "Bob", "Parameter estimation", "Reconciliation",
