@@ -330,6 +330,10 @@ export default function CvQkdLab() {
       { quantity: "ideal_VA2", value: s.ideal.VA2, ...twoWayParams },
       { quantity: "fan_VB2", value: s.fan.VB2, ...twoWayParams },
       { quantity: "fan_VA2", value: s.fan.VA2, ...twoWayParams },
+      { quantity: "holevo_ideal_entropy_E", value: s.holevoIdeal ? s.holevoIdeal.entropyE : null, ...twoWayParams },
+      { quantity: "holevo_ideal_entropy_cond", value: s.holevoIdeal ? s.holevoIdeal.entropyCond : null, ...twoWayParams },
+      { quantity: "holevo_ideal_bound", value: s.holevoIdeal ? s.holevoIdeal.holevo : null, ...twoWayParams },
+      { quantity: "holevo_fan_bound", value: s.holevoFan ? s.holevoFan.holevo : null, ...twoWayParams },
     ];
   }
   function runLog(): string {
@@ -406,7 +410,9 @@ export default function CvQkdLab() {
         computes a finite-size key rate under collective attacks: no light is sent, neither reconciliation nor privacy
         amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. Tab B runs
         two independent unidirectional links; tab C models the improved two-way protocol in continuous-mode form and
-        does not reproduce its Holevo bound (Eqs. (24)-(31)). The curves under it are a model: the asymptotic GG02
+        computes the ideal Holevo bound (Eqs. (24)-(31)) from the ideal covariance matrix; its finite-size covariance
+        matrix is not physical at the paper's defaults, so the practical Holevo bound cannot be evaluated as written.
+        The curves under it are a model: the asymptotic GG02
         key rate with reverse reconciliation under collective attacks, the receiver's efficiency and electronic noise
         trusted, and the Raman noise of the classical channels counted as the eavesdropper's, at the parameters shown.
         None of it is measured, a composable security proof, a prediction for any product or network, or a statement of
@@ -441,7 +447,7 @@ export default function CvQkdLab() {
               latest_block_ab: run.state.last, latest_block_ba: runB.state.last,
             },
             two_way: {
-              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21) and (23) of Sun et al., arXiv:2601.19348v1; Holevo Eqs. (24)-(31) not reproduced; reported points are the authors' reported results",
+              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal Holevo bound Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1; the finite-size covariance matrix is not physical at the defaults, so the practical Holevo bound is not evaluated; reported points are the authors' reported results",
               params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED, blocks: twoWayBlocks,
             },
           })}

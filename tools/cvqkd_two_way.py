@@ -23,6 +23,8 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
 GOLDEN = Path(__file__).resolve().parent.parent / "services" / "webui-frontend" / "src" / "lib" / "sim" / "cvqkdTwoWayGolden.json"
 
 DEFAULTS = {
@@ -84,8 +86,7 @@ def ideal_covariance_elements(T: float, p: dict) -> dict:
     VA1 = p["VA"]
     CB2B1 = T * math.sqrt(p["TA"] * (p["VB"] * p["VB"] - 1))
     CB1A2 = -math.sqrt(T * (1 - p["TA"]) * (p["VB"] * p["VB"] - 1))
-    arg = T * (1 - p["TA"]) * p["TA"] * (p["VB"] - T * (p["VB"] + chi_v))
-    CB2A2 = math.sqrt(max(arg, 0.0))
+    CB2A2 = math.sqrt(T * (1 - p["TA"]) * p["TA"]) * (p["VA"] - T * (p["VB"] + chi_v))
     CB2A1 = math.sqrt(T * (1 - p["TA"]) * (p["VA"] * p["VA"] - 1))
     CA2A1 = math.sqrt(p["TA"] * (p["VA"] * p["VA"] - 1))
     return {"VB1": VB1, "VB2": VB2, "VA2": VA2, "VA1": VA1, "CB2B1": CB2B1, "CB1A2": CB1A2,
@@ -122,16 +123,161 @@ def delta_of(n: float) -> float:
     return 7 * math.sqrt(math.log2(2 / 1e-10) / n) + (2 / n) * math.log2(1 / 1e-10)
 
 
+
+def scalar_covariance(e: dict) -> np.ndarray:
+    """The four-mode covariance matrix Eq. (17)/(20) as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]."""
+    g = np.zeros((8, 8))
+    diag = [e["VB2"], e["VB2"], e["VB1"], e["VB1"], e["VA2"], e["VA2"], e["VA1"], e["VA1"]]
+    for i, d in enumerate(diag):
+        g[i, i] = d
+
+    def pair(i: int, j: int, v: float) -> None:
+        g[i, j] = v
+        g[j, i] = v
+
+    pair(0, 2, e["CB2B1"]); pair(1, 3, -e["CB2B1"])
+    pair(0, 4, e["CB2A2"]); pair(1, 5, e["CB2A2"])
+    pair(0, 6, e["CB2A1"]); pair(1, 7, -e["CB2A1"])
+    pair(2, 4, e["CB1A2"]); pair(3, 5, -e["CB1A2"])
+    pair(4, 6, e["CA2A1"]); pair(5, 7, -e["CA2A1"])
+    return g
+
+
+def seven_mode_covariance(e: dict) -> np.ndarray:
+    """Eq. (5)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P (after the heterodyne beam splitters)."""
+    i2 = np.eye(2)
+    c = np.zeros((14, 14))
+
+    def block(i: int, j: int, b: np.ndarray) -> None:
+        c[2 * i:2 * i + 2, 2 * j:2 * j + 2] = b
+        c[2 * j:2 * j + 2, 2 * i:2 * i + 2] = b.T
+
+    block(0, 0, (1 + e["VB2"]) / 2 * i2)
+    block(1, 1, (1 + e["VB2"]) / 2 * i2)
+    block(2, 2, (1 + e["VB1"]) / 2 * i2)
+    block(3, 3, (1 + e["VB1"]) / 2 * i2)
+    block(4, 4, e["VA2"] * i2)
+    block(5, 5, (1 + e["VA1"]) / 2 * i2)
+    block(6, 6, (1 + e["VA1"]) / 2 * i2)
+    block(0, 1, (1 - e["VB2"]) / 2 * i2)
+    c1 = np.diag([e["CB2B1"] / 2, -e["CB2B1"] / 2])
+    block(0, 2, c1); block(0, 3, -c1); block(1, 2, -c1); block(1, 3, c1)
+    c2 = e["CB2A2"] / math.sqrt(2) * i2
+    block(0, 4, c2); block(1, 4, -c2)
+    c3 = np.diag([e["CB2A1"] / 2, -e["CB2A1"] / 2])
+    block(0, 5, c3); block(0, 6, -c3); block(1, 5, -c3); block(1, 6, c3)
+    block(2, 3, (1 - e["VB1"]) / 2 * i2)
+    c4 = np.diag([e["CB1A2"] / math.sqrt(2), -e["CB1A2"] / math.sqrt(2)])
+    block(2, 4, c4); block(3, 4, -c4)
+    c5 = np.diag([e["CA2A1"] / math.sqrt(2), -e["CA2A1"] / math.sqrt(2)])
+    block(4, 5, c5); block(4, 6, -c5)
+    block(5, 6, (1 - e["VA1"]) / 2 * i2)
+    return c
+
+
+def transformed_covariance(e: dict, T: float, VB: float) -> np.ndarray:
+    """Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P."""
+    c = seven_mode_covariance(e)
+    perm = [0, 1, 4, 5, 6, 7, 2, 3, 8, 9, 10, 11, 12, 13]
+    cin = c[np.ix_(perm, perm)]
+    k = T * math.sqrt(e["TA"] if "TA" in e else 0.0) * math.sqrt((VB - 1) / (VB + 1))  # TA is not in e; caller passes it below
+    return cin, k
+
+
+def transformed_covariance_with_ta(e: dict, T: float, TA: float, VB: float) -> np.ndarray:
+    cin, _ = transformed_covariance(e, T, VB)
+    k = T * math.sqrt(TA) * math.sqrt((VB - 1) / (VB + 1))
+    gk = np.array([[1, 0, -k, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, k, 0, 1]], float)
+    u = np.zeros((14, 14))
+    u[0:4, 0:4] = gk
+    u[4:8, 4:8] = gk
+    u[8:14, 8:14] = np.eye(6)
+    return u @ cin @ u.T
+
+
+def conditional_covariance(ab: np.ndarray) -> np.ndarray:
+    """Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6)."""
+    rem = [2, 3, 6, 7, 8, 9, 10, 11, 12, 13]
+    b4 = [0, 1]
+    b6 = [4, 5]
+    c_b4 = ab[np.ix_(rem, b4)]
+    c_b6 = ab[np.ix_(rem, b6)]
+    gamma_b4 = ab[np.ix_(b4, b4)]
+    gamma_b6 = ab[np.ix_(b6, b6)]
+    xx = np.diag([1.0, 0.0])
+    xp = np.diag([0.0, 1.0])
+    return ab[np.ix_(rem, rem)] - c_b4 @ np.linalg.pinv(xx @ gamma_b4 @ xx) @ c_b4.T \
+        - c_b6 @ np.linalg.pinv(xp @ gamma_b6 @ xp) @ c_b6.T
+
+
+def symplectic_eigenvalues(gamma: np.ndarray, n_modes: int) -> list[float] | None:
+    """The n positive symplectic eigenvalues of a 2n x 2n covariance matrix (eigenvalues of i Omega gamma); None if not physical."""
+    omega = np.zeros((2 * n_modes, 2 * n_modes))
+    for i in range(0, 2 * n_modes, 2):
+        omega[i, i + 1] = 1.0
+        omega[i + 1, i] = -1.0
+    vals = np.linalg.eigvals(1j * omega @ gamma)
+    out = []
+    for x in vals:
+        if abs(x.imag) > 1e-7:
+            return None
+        if x.real > 0:
+            out.append(float(x.real))
+    if len(out) != n_modes:
+        return None
+    return sorted(out)
+
+
+def g_of(lam: float) -> float:
+    if lam <= 1:
+        return 0.0
+    a = (lam + 1) / 2
+    b = (lam - 1) / 2
+    return a * math.log2(a) - b * math.log2(b)
+
+
+def holevo_ideal(T: float, p: dict) -> dict | None:
+    """Eqs. (24)-(31) on the ideal covariance matrix Eq. (17)-(18): S(E) - S(E|xB,pB)."""
+    e = ideal_covariance_elements(T, p)
+    l = symplectic_eigenvalues(scalar_covariance(e), 4)
+    if l is None:
+        return None
+    ab = transformed_covariance_with_ta(e, T, p["TA"], p["VB"])
+    lc = symplectic_eigenvalues(conditional_covariance(ab), 5)
+    if lc is None:
+        return None
+    se = sum(g_of(x) for x in l)
+    sc = sum(g_of(x) for x in lc)
+    return {"symplectic": l, "entropyE": se, "conditionalSymplectic": lc, "entropyCond": sc, "holevo": se - sc}
+
+
+def holevo_fan(t_min: float, sigma_max2: float, p: dict, eta: dict) -> dict | None:
+    """Eqs. (24)-(31) on the finite-size covariance matrix Eq. (20)-(21); None when that matrix is not physical."""
+    e = fan_covariance_elements(t_min * t_min, sigma_max2, p, eta)
+    l = symplectic_eigenvalues(scalar_covariance(e), 4)
+    if l is None:
+        return None
+    ab = transformed_covariance_with_ta(e, transmittance(p), p["TA"], p["VB"])
+    lc = symplectic_eigenvalues(conditional_covariance(ab), 5)
+    if lc is None:
+        return None
+    se = sum(g_of(x) for x in l)
+    sc = sum(g_of(x) for x in lc)
+    return {"symplectic": l, "entropyE": se, "conditionalSymplectic": lc, "entropyCond": sc, "holevo": se - sc}
+
 def summary(p: dict) -> dict:
     T = transmittance(p)
     eta = mode_coefficients(p)
     bounds = finite_size_bounds(T, p["eps"], p)
     ideal = ideal_covariance_elements(T, p)
-    fan = fan_covariance_elements(bounds["tMin"], bounds["sigmaMax2"], p, eta)
+    fan = fan_covariance_elements(bounds["tMin"] * bounds["tMin"], bounds["sigmaMax2"], p, eta)
     iab = mutual_information(T, p, eta["ab"])
     n = max(1.0, p["N"] - p["m"])
+    holevo_ideal_v = holevo_ideal(T, p)
+    holevo_fan_v = holevo_fan(bounds["tMin"], bounds["sigmaMax2"], p, eta)
     return {"T": T, "chi": chi(T, p["eps"]), "eta": eta, "sigmaSnu": snu_normalization(p), "bounds": bounds,
-            "ideal": ideal, "fan": fan, "iab": iab, "delta": delta_of(n)}
+            "ideal": ideal, "fan": fan, "iab": iab, "delta": delta_of(n), "holevoIdeal": holevo_ideal_v,
+            "holevoFan": holevo_fan_v}
 
 
 def golden() -> dict:

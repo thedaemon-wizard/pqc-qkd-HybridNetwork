@@ -3,8 +3,10 @@
  * tools/cvqkd_two_way.py's cvqkdTwoWayGolden.json to a relative 1e-9, the mode-matching coefficient's Gaussian
  * overlap, the finite-size bounds' monotonicity, and the reported constants shown as the authors report them.
  *
- * The reference computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21) and (23) of Sun et al.,
- * arXiv:2601.19348v1. The Holevo bound (Eqs. (24)-(31)) is not reproduced; the reported points are not computed.
+ * The reference computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal
+ * Holevo bound Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1. The finite-size covariance matrix Eqs. (20)-(21)
+ * is not physical at the paper's own defaults (complex symplectic eigenvalues), so its Holevo bound is null there;
+ * the reported points are not computed.
  */
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +14,7 @@ import golden from "./cvqkdTwoWayGolden.json";
 import {
   TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, chiOf, deltaOf, erfcOf, fanCovarianceElements, finiteSizeBounds,
   idealCovarianceElements, modeCoefficients, modeMatching, mutualInformation, snuNormalization, transmittanceOf,
-  twoWaySummary, zOf, type TwoWayParams,
+  twoWaySummary, zOf, type TwoWayParams, holevoIdeal, holevoFan, symplecticEigenvalues, scalarCovariance,
 } from "./cvqkdTwoWay";
 
 const REL = 1e-9;
@@ -36,6 +38,22 @@ describe("cvqkdTwoWay against the Python reference", () => {
       for (const k of ["VB1", "VB2", "VA2", "VA1", "CB2B1", "CB1A2", "CB2A2", "CB2A1", "CA2A1"] as const) {
         near(got.ideal[k], c.ideal[k]);
         near(got.fan[k], c.fan[k]);
+      }
+      if (c.holevoIdeal === null) expect(got.holevoIdeal).toBeNull();
+      else {
+        expect(got.holevoIdeal).not.toBeNull();
+        near(got.holevoIdeal!.holevo, c.holevoIdeal.holevo, 1e-6);
+        near(got.holevoIdeal!.entropyE, c.holevoIdeal.entropyE, 1e-6);
+        near(got.holevoIdeal!.entropyCond, c.holevoIdeal.entropyCond, 1e-6);
+        for (const [i, x] of c.holevoIdeal.symplectic.entries()) near(got.holevoIdeal!.symplectic[i], x, 1e-6);
+        for (const [i, x] of c.holevoIdeal.conditionalSymplectic.entries()) near(got.holevoIdeal!.conditionalSymplectic[i], x, 1e-6);
+      }
+      if (c.holevoFan === null) expect(got.holevoFan).toBeNull();
+      else {
+        expect(got.holevoFan).not.toBeNull();
+        near(got.holevoFan!.holevo, c.holevoFan.holevo, 1e-6);
+        near(got.holevoFan!.entropyE, c.holevoFan.entropyE, 1e-6);
+        near(got.holevoFan!.entropyCond, c.holevoFan.entropyCond, 1e-6);
       }
     }
     expect(golden.cases.length).toBe(36);
@@ -91,7 +109,7 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(e.VB1).toBe(p.VB);
     expect(e.VA1).toBe(p.VA);
     expect(e.VA2).toBe(p.TA * p.VA + T * (1 - p.TA) * (p.VB + chiOf(T, p.eps)));
-    expect(e.CB2A2).toBeGreaterThanOrEqual(0);
+    expect(e.CB2A2).toBe(Math.sqrt(T * (1 - p.TA) * p.TA) * (p.VA - T * (p.VB + chiOf(T, p.eps))));
   });
 
   it("fan covariance uses Tmin and σmax² and the mode coefficients", () => {
@@ -99,7 +117,7 @@ describe("cvqkdTwoWay's closed forms", () => {
     const T = transmittanceOf(p);
     const eta = modeCoefficients(p);
     const b = finiteSizeBounds(T, p.eps, p);
-    const f = fanCovarianceElements(b.tMin, b.sigmaMax2, p, eta);
+    const f = fanCovarianceElements(b.tMin * b.tMin, b.sigmaMax2, p, eta);
     expect(f.VB1).toBe(p.VB);
     expect(f.VA1).toBe(p.VA);
     expect(f.VB2).toBeGreaterThan(0);

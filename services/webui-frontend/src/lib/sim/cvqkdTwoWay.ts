@@ -14,10 +14,13 @@
  * shot-noise normalization, the covariance matrices of the ideal scenario (Eqs. (17) and (18)) and of finite-size
  * adaptive normalization (Eqs. (20) and (21)), the finite-size bounds t_min and σ_max² (Eqs. (13) and (14), with
  * z from Eqs. (15) and (16)), and the mutual information I_AB (Eq. (23)). The paper's Holevo bound (Eqs. (24) to
- * (31)) needs the symplectic eigenvalues of the covariance matrices and the conditional matrix of Eq. (30); that
- * part is not reproduced here, and the paper's reported numerical points (48.27 km ideal, 31.38 km practical,
- * 25.27 km one-way, about 24 % higher, about three times the excess-noise tolerance at 50 km) are shown as the
- * authors report them, not computed. tools/cvqkd_two_way.py is the reference and writes cvqkdTwoWayGolden.json.
+ * (31)) is evaluated on the ideal covariance matrix (Eqs. (17)-(18)): S(E) - S(E|xB,pB) from the symplectic
+ * eigenvalues of the seven-mode covariance matrix after the gamma_k transform (Eqs. (27)-(29)) and the conditional
+ * covariance of Eq. (30). The finite-size covariance matrix (Eqs. (20)-(21)) is not positive semidefinite at the
+ * paper's own parameters, so its symplectic eigenvalues are complex and the practical Holevo bound cannot be
+ * evaluated as written; the reported numerical points (48.27 km ideal, 31.38 km practical, 25.27 km one-way,
+ * about 24 % higher, about three times the excess-noise tolerance at 50 km) are shown as the authors report them,
+ * not computed. tools/cvqkd_two_way.py is the reference and writes cvqkdTwoWayGolden.json.
  */
 
 /** The reader's parameters; defaults are the paper's simulation parameters (section 4). */
@@ -145,8 +148,7 @@ export function idealCovarianceElements(T: number, p: Pick<TwoWayParams, "VA" | 
   const VA1 = p.VA;
   const CB2B1 = T * Math.sqrt(p.TA * (p.VB * p.VB - 1));
   const CB1A2 = -Math.sqrt(T * (1 - p.TA) * (p.VB * p.VB - 1));
-  const arg = T * (1 - p.TA) * p.TA * (p.VB - T * (p.VB + chi));
-  const CB2A2 = Math.sqrt(Math.max(arg, 0));
+  const CB2A2 = Math.sqrt(T * (1 - p.TA) * p.TA) * (p.VA - T * (p.VB + chi));
   const CB2A1 = Math.sqrt(T * (1 - p.TA) * (p.VA * p.VA - 1));
   const CA2A1 = Math.sqrt(p.TA * (p.VA * p.VA - 1));
   return { VB1, VB2, VA2, VA1, CB2B1, CB1A2, CB2A2, CB2A1, CA2A1, chi };
@@ -193,6 +195,226 @@ export const TWO_WAY_REPORTED = Object.freeze({
   excessNoiseRatioAt50Km: 3, modeMatching: 0.97, N: 1e8,
 });
 
+type Matrix = number[][];
+
+function matMul(A: Matrix, B: Matrix): Matrix {
+  const n = A.length, m = B[0].length, k = B.length;
+  const C = Array.from({ length: n }, () => Array(m).fill(0));
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    let s = 0;
+    for (let t = 0; t < k; t++) s += A[i][t] * B[t][j];
+    C[i][j] = s;
+  }
+  return C;
+}
+
+function transpose(A: Matrix): Matrix {
+  return A[0].map((_, j) => A.map((row) => row[j]));
+}
+
+function trace(A: Matrix): number {
+  let s = 0;
+  for (let i = 0; i < A.length; i++) s += A[i][i];
+  return s;
+}
+
+/** Characteristic polynomial of A: x^n + c1 x^(n-1) + ... + cn, from Newton identities on traces of A^k. */
+function characteristicPolynomial(A: Matrix): number[] {
+  const n = A.length;
+  const p = [0];
+  let M = A;
+  for (let k = 1; k <= n; k++) { p[k] = trace(M); M = matMul(M, A); }
+  const c = [1];
+  for (let k = 1; k <= n; k++) {
+    let s = p[k];
+    for (let i = 1; i < k; i++) s += c[i] * p[k - i];
+    c[k] = -s / k;
+  }
+  return c;
+}
+
+interface Complex { re: number; im: number }
+function cMul(a: Complex, b: Complex): Complex { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
+function cSub(a: Complex, b: Complex): Complex { return { re: a.re - b.re, im: a.im - b.im }; }
+function cDiv(a: Complex, b: Complex): Complex {
+  const d = b.re * b.re + b.im * b.im;
+  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+}
+function evalPoly(c: number[], z: Complex): Complex {
+  let re = c[0], im = 0;
+  for (let k = 1; k < c.length; k++) {
+    const nr = re * z.re - im * z.im + c[k];
+    const ni = re * z.im + im * z.re;
+    re = nr; im = ni;
+  }
+  return { re, im };
+}
+
+/** Durand-Kerner roots of a real polynomial, coefficients descending. */
+function polynomialRoots(c: number[]): Complex[] {
+  const n = c.length - 1;
+  let max = 1;
+  for (const x of c) max = Math.max(max, Math.abs(x));
+  const R = Math.pow(max, 1 / n) + 1;
+  let roots: Complex[] = [];
+  for (let i = 0; i < n; i++) {
+    const ang = 2 * Math.PI * i / n;
+    roots.push({ re: R * Math.cos(ang), im: R * Math.sin(ang) });
+  }
+  for (let it = 0; it < 200; it++) {
+    let maxDelta = 0;
+    const next: Complex[] = [];
+    for (let i = 0; i < n; i++) {
+      const pv = evalPoly(c, roots[i]);
+      let den: Complex = { re: 1, im: 0 };
+      for (let j = 0; j < n; j++) if (j !== i) den = cMul(den, cSub(roots[i], roots[j]));
+      const q = cDiv(pv, den);
+      const nr = cSub(roots[i], q);
+      maxDelta = Math.max(maxDelta, Math.hypot(q.re, q.im));
+      next.push(nr);
+    }
+    roots = next;
+    if (maxDelta < 1e-12) break;
+  }
+  return roots;
+}
+
+/** The n positive symplectic eigenvalues of a 2n x 2n covariance matrix; null if the matrix is not physical. */
+export function symplecticEigenvalues(gamma: Matrix, n: number): number[] | null {
+  const omega = Array.from({ length: 2 * n }, () => Array(2 * n).fill(0));
+  for (let i = 0; i < 2 * n; i += 2) { omega[i][i + 1] = 1; omega[i + 1][i] = -1; }
+  const roots = polynomialRoots(characteristicPolynomial(matMul(omega, gamma)));
+  const out: number[] = [];
+  for (const r of roots) {
+    if (Math.abs(r.re) > 1e-7) return null;
+    if (r.im > 0) out.push(r.im);
+  }
+  if (out.length !== n) return null;
+  return out.sort((a, b) => a - b);
+}
+
+/** Eq. (17)/(20)'s four-mode covariance matrix as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]. */
+export function scalarCovariance(e: {
+  VB1: number; VB2: number; VA2: number; VA1: number;
+  CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
+}): Matrix {
+  const g = Array.from({ length: 8 }, () => Array(8).fill(0));
+  const diag = [e.VB2, e.VB2, e.VB1, e.VB1, e.VA2, e.VA2, e.VA1, e.VA1];
+  for (let i = 0; i < 8; i++) g[i][i] = diag[i];
+  const pair = (i: number, j: number, v: number) => { g[i][j] = v; g[j][i] = v; };
+  pair(0, 2, e.CB2B1); pair(1, 3, -e.CB2B1);
+  pair(0, 4, e.CB2A2); pair(1, 5, e.CB2A2);
+  pair(0, 6, e.CB2A1); pair(1, 7, -e.CB2A1);
+  pair(2, 4, e.CB1A2); pair(3, 5, -e.CB1A2);
+  pair(4, 6, e.CA2A1); pair(5, 7, -e.CA2A1);
+  return g;
+}
+
+/** Eq. (5)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P after the heterodyne beam splitters. */
+export function sevenModeCovariance(e: {
+  VB1: number; VB2: number; VA2: number; VA1: number;
+  CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
+}): Matrix {
+  const c = Array.from({ length: 14 }, () => Array(14).fill(0));
+  const diag2 = (v: number): Matrix => [[v, 0], [0, v]];
+  const diagMat = (a: number, b: number): Matrix => [[a, 0], [0, b]];
+  const block = (i: number, j: number, B: Matrix) => {
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      c[2 * i + a][2 * j + b] = B[a][b];
+      c[2 * j + b][2 * i + a] = B[b][a];
+    }
+  };
+  block(0, 0, diag2((1 + e.VB2) / 2)); block(1, 1, diag2((1 + e.VB2) / 2));
+  block(2, 2, diag2((1 + e.VB1) / 2)); block(3, 3, diag2((1 + e.VB1) / 2));
+  block(4, 4, diag2(e.VA2)); block(5, 5, diag2((1 + e.VA1) / 2)); block(6, 6, diag2((1 + e.VA1) / 2));
+  block(0, 1, diag2((1 - e.VB2) / 2));
+  const c1 = diagMat(e.CB2B1 / 2, -e.CB2B1 / 2);
+  block(0, 2, c1); block(0, 3, diagMat(-c1[0][0], -c1[1][1])); block(1, 2, diagMat(-c1[0][0], -c1[1][1])); block(1, 3, c1);
+  const c2 = diag2(e.CB2A2 / Math.SQRT2);
+  block(0, 4, c2); block(1, 4, diagMat(-c2[0][0], -c2[1][1]));
+  const c3 = diagMat(e.CB2A1 / 2, -e.CB2A1 / 2);
+  block(0, 5, c3); block(0, 6, diagMat(-c3[0][0], -c3[1][1])); block(1, 5, diagMat(-c3[0][0], -c3[1][1])); block(1, 6, c3);
+  block(2, 3, diag2((1 - e.VB1) / 2));
+  const c4 = diagMat(e.CB1A2 / Math.SQRT2, -e.CB1A2 / Math.SQRT2);
+  block(2, 4, c4); block(3, 4, diagMat(-c4[0][0], -c4[1][1]));
+  const c5 = diagMat(e.CA2A1 / Math.SQRT2, -e.CA2A1 / Math.SQRT2);
+  block(4, 5, c5); block(4, 6, diagMat(-c5[0][0], -c5[1][1]));
+  block(5, 6, diag2((1 - e.VA1) / 2));
+  return c;
+}
+
+/** Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P. */
+export function transformedCovariance(e: {
+  VB1: number; VB2: number; VA2: number; VA1: number;
+  CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
+}, T: number, TA: number, VB: number): Matrix {
+  const c = sevenModeCovariance(e);
+  const perm = [0, 1, 4, 5, 6, 7, 2, 3, 8, 9, 10, 11, 12, 13];
+  const cin = perm.map((i) => perm.map((j) => c[i][j]));
+  const k = T * Math.sqrt(TA) * Math.sqrt((VB - 1) / (VB + 1));
+  const gk = [[1, 0, -k, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, k, 0, 1]];
+  const u = Array.from({ length: 14 }, () => Array(14).fill(0));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) u[i][j] = gk[i][j];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) u[4 + i][4 + j] = gk[i][j];
+  for (let i = 8; i < 14; i++) u[i][i] = 1;
+  return matMul(matMul(u, cin), transpose(u));
+}
+
+/** Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6). */
+export function conditionalCovariance(ab: Matrix): Matrix {
+  const rem = [2, 3, 6, 7, 8, 9, 10, 11, 12, 13];
+  const b4 = [0, 1], b6 = [4, 5];
+  const block = (rows: number[], cols: number[]) => rows.map((r) => cols.map((c) => ab[r][c]));
+  const cb4 = block(rem, b4), cb6 = block(rem, b6);
+  const gb4 = block(b4, b4), gb6 = block(b6, b6);
+  const out = block(rem, rem);
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+    out[i][j] -= cb4[i][0] * cb4[j][0] / gb4[0][0];
+    out[i][j] -= cb6[i][1] * cb6[j][1] / gb6[1][1];
+  }
+  return out;
+}
+
+/** Eq. (26): G(lambda). */
+export function gOf(lam: number): number {
+  if (lam <= 1) return 0;
+  const a = (lam + 1) / 2, b = (lam - 1) / 2;
+  return a * Math.log2(a) - b * Math.log2(b);
+}
+
+/** Eqs. (24)-(31) on the ideal covariance matrix Eqs. (17)-(18). */
+export function holevoIdeal(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">): {
+  symplectic: number[]; entropyE: number; conditionalSymplectic: number[]; entropyCond: number; holevo: number;
+} | null {
+  const e = idealCovarianceElements(T, p);
+  const l = symplecticEigenvalues(scalarCovariance(e), 4);
+  if (l === null) return null;
+  const ab = transformedCovariance(e, T, p.TA, p.VB);
+  const lc = symplecticEigenvalues(conditionalCovariance(ab), 5);
+  if (lc === null) return null;
+  const se = l.reduce((s, x) => s + gOf(x), 0);
+  const sc = lc.reduce((s, x) => s + gOf(x), 0);
+  return { symplectic: l, entropyE: se, conditionalSymplectic: lc, entropyCond: sc, holevo: se - sc };
+}
+
+/** Eqs. (24)-(31) on the finite-size covariance matrix Eqs. (20)-(21); null when that matrix is not physical. */
+export function holevoFan(Tmin: number, sigmaMax2: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps" | "lengthKm" | "alphaDbPerKm">,
+                          eta: { aa: number; ab: number; ba: number; bb: number }): {
+  symplectic: number[]; entropyE: number; conditionalSymplectic: number[]; entropyCond: number; holevo: number;
+} | null {
+  const e = fanCovarianceElements(Tmin, sigmaMax2, p, eta);
+  const l = symplecticEigenvalues(scalarCovariance(e), 4);
+  if (l === null) return null;
+  const T = transmittanceOf(p);
+  const ab = transformedCovariance(e, T, p.TA, p.VB);
+  const lc = symplecticEigenvalues(conditionalCovariance(ab), 5);
+  if (lc === null) return null;
+  const se = l.reduce((s, x) => s + gOf(x), 0);
+  const sc = lc.reduce((s, x) => s + gOf(x), 0);
+  return { symplectic: l, entropyE: se, conditionalSymplectic: lc, entropyCond: sc, holevo: se - sc };
+}
+
+
 /** Everything the page shows for one set of parameters. */
 export function twoWaySummary(p: TwoWayParams): {
   T: number; chi: number; eta: { aa: number; ab: number; ba: number; bb: number }; sigmaSnu: number;
@@ -200,13 +422,18 @@ export function twoWaySummary(p: TwoWayParams): {
   ideal: ReturnType<typeof idealCovarianceElements>;
   fan: ReturnType<typeof fanCovarianceElements>;
   iab: number; delta: number;
+  holevoIdeal: ReturnType<typeof holevoIdeal>;
+  holevoFan: ReturnType<typeof holevoFan>;
 } {
   const T = transmittanceOf(p);
   const eta = modeCoefficients(p);
   const bounds = finiteSizeBounds(T, p.eps, p);
   const ideal = idealCovarianceElements(T, p);
-  const fan = fanCovarianceElements(bounds.tMin, bounds.sigmaMax2, p, eta);
+  const fan = fanCovarianceElements(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
   const iab = mutualInformation(T, p, eta.ab);
   const n = Math.max(1, p.N - p.m);
-  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, delta: deltaOf(n) };
+  const holevoIdealV = holevoIdeal(T, p);
+  const holevoFanV = holevoFan(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
+  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, delta: deltaOf(n),
+           holevoIdeal: holevoIdealV, holevoFan: holevoFanV };
 }

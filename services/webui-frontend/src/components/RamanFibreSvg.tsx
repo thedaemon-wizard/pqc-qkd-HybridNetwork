@@ -1,5 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { replayLine, shownUpTo, type ReplayStep } from "../lib/replay/replay";
+import { CvQkdIcon } from "./CvQkdArchitectureIcons";
 import { dotPositions, fmtDbm, fmtNoise, fmtRate, litDots, type RamanState } from "../lib/replay/ramanSteps";
 
 /** The figure's id, which the page's PNG export captures. */
@@ -86,15 +87,19 @@ export default function RamanFibreSvg({ steps, cursor: asked, dark, states, leng
       {/* Alice and Bob, and the fibre between them, with its kilometres. */}
       {narrow ? (
         <>
-          <text x={v.left} y={v.fibreY - 58} fontSize={v.font} fontWeight={600} fill={colors.textPri}>Alice</text>
-          <text x={v.right} y={v.fibreY - 58} textAnchor="end" fontSize={v.font} fontWeight={600} fill={colors.textPri}>Bob</text>
+          <CvQkdIcon kind="person" x={v.left} y={v.fibreY - 82} size={14} />
+          <text x={v.left + 20} y={v.fibreY - 52} fontSize={v.font} fontWeight={600} fill={colors.textPri}>Alice</text>
+          <CvQkdIcon kind="person" x={v.right - 14} y={v.fibreY - 82} size={14} />
+          <text x={v.right} y={v.fibreY - 52} textAnchor="end" fontSize={v.font} fontWeight={600} fill={colors.textPri}>Bob</text>
         </>
       ) : (
         <>
           <rect x={8} y={v.fibreY - 28} width={96} height={56} rx={6} fill={colors.panelBg} stroke={colors.accent} />
+          <CvQkdIcon kind="person" x={14} y={v.fibreY - 20} size={16} />
           <text x={56} y={v.fibreY - 4} textAnchor="middle" fontSize={v.font} fontWeight={600} fill={colors.textPri}>Alice</text>
           <text x={56} y={v.fibreY + 13} textAnchor="middle" fontSize={v.small - 1} fill={colors.textSec}>CV-QKD sender</text>
           <rect x={v.right + 4} y={v.fibreY - 28} width={104} height={56} rx={6} fill={colors.panelBg} stroke={colors.accent} />
+          <CvQkdIcon kind="person" x={v.right + 10} y={v.fibreY - 20} size={16} />
           <text x={v.right + 56} y={v.fibreY - 4} textAnchor="middle" fontSize={v.font} fontWeight={600} fill={colors.textPri}>Bob</text>
           <text x={v.right + 56} y={v.fibreY + 13} textAnchor="middle" fontSize={v.small - 1} fill={colors.textSec}>LO picks a mode</text>
         </>

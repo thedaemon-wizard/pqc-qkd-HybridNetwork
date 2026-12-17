@@ -21,6 +21,12 @@ const PAGE = read("../pages/CvQkdLab.tsx");
 const TWO_WAY_PANEL = read("./CvQkdTwoWayPanel.tsx");
 const TWO_LINK_PANEL = read("./CvQkdTwoLinkPanel.tsx");
 const CLASSICAL = read("./ClassicalKeyAssignment.tsx");
+const E2E = read("./CvQkdE2eSvg.tsx");
+const RUN = read("./CvQkdRunSvg.tsx");
+const TWO_LINK = read("./CvQkdTwoLinkSvg.tsx");
+const TWO_WAY = read("./CvQkdTwoWaySvg.tsx");
+const RAMAN = read("./RamanFibreSvg.tsx");
+const ICONS = read("./CvQkdArchitectureIcons.tsx");
 
 const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CvQkdLab)));
 const shown = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
@@ -57,16 +63,30 @@ describe("the three tabs", () => {
   });
 });
 
+describe("the architecture icons", () => {
+  it("draws icons in every CV-QKD figure and keeps them clear of the text", () => {
+    for (const src of [E2E, RUN, TWO_LINK, TWO_WAY, RAMAN]) expect(src).toContain("CvQkdIcon");
+    expect(E2E).toContain('icon: "laser"'); expect(E2E).toContain('icon: "fibre"'); expect(E2E).toContain('icon: "detector"');
+    expect(E2E).toContain('icon: "key"'); expect(E2E).toContain('icon: "tunnel"');
+    expect(RUN).toContain('STAGE_ICON'); expect(RUN).toContain('alice: "laser"'); expect(RUN).toContain('store: "rack"');
+    expect(TWO_LINK).toContain('icon: "laser"'); expect(TWO_LINK).toContain('icon: "fibre"'); expect(TWO_LINK).toContain('icon: "detector"');
+    expect(TWO_WAY).toContain('icon: "beamSplitter"'); expect(TWO_WAY).toContain('icon: "detector"');
+    expect(RAMAN).toContain('kind="person"');
+    expect(ICONS).toContain('data-icon={kind}');
+  });
+});
+
 describe("tab C's honest limits", () => {
-  it("says the Holevo bound Eqs. (24)-(31) is not reproduced and reported points are the authors'", () => {
-    expect(TWO_WAY_PANEL).toMatch(/The Holevo bound \(Eqs\. \(24\)-\(31\)\) is not reproduced here/);
-    expect(TWO_WAY_PANEL).toMatch(/The reported points below are shown as the\s+authors report them, not computed/);
-    expect(TWO_WAY_PANEL).toMatch(/Nothing is measured, no light is sent, and no key is made/);
+  it("says the ideal Holevo bound Eqs. (24)-(31) is computed and the finite-size covariance is not physical at defaults", () => {
+    expect(TWO_WAY_PANEL).toMatch(/ideal Holevo bound Eqs\. \(24\)-\(31\)/);
+    expect(TWO_WAY_PANEL).toMatch(/finite-size covariance matrix Eqs\. \(20\)-\(21\)\s+is not positive semidefinite/);
+    expect(TWO_WAY_PANEL).toMatch(/The\s+reported points below are shown as the\s+authors report them, not computed/);
+    expect(TWO_WAY_PANEL).toMatch(/Nothing is measured, no light is\s+sent, and no key is made/);
     expect(TWO_WAY_PANEL).toContain("arXiv:2601.19348v1");
   });
 
   it("lists the equations the module computes", () => {
-    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\), \(17\)-\(18\), \(20\)-\(21\) and \(23\)/);
+    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\),\s+\(17\)-\(18\), \(20\)-\(21\), \(23\) and the ideal Holevo bound Eqs\. \(24\)-\(31\)/);
   });
 
   it("tab B says the two links are independent and no quantum state goes round a fibre", () => {

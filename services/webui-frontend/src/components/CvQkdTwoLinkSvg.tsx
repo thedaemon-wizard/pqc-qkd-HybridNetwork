@@ -1,5 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { fmtCount, fmtT } from "../lib/sim/cvqkdRunView";
+import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
 
 /** The figure's id, which the page's PNG export captures. */
@@ -19,24 +20,24 @@ export function cvqkdTwoLinkLabel(ab: BlockResult | null, ba: BlockResult | null
   return `${head}; ${one(ab, "Alice to Bob")}; ${one(ba, "Bob to Alice")}`;
 }
 
-interface Box { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface Box { id: string; icon: CvQkdIconKind; x: number; y: number; w: number; h: number; lines: string[] }
 interface Lane { id: string; boxes: Box[] }
 
 function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, linkBA: RunLink, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
-  const rows: { id: string; items: { id: string; lines: string[] }[] }[] = [
+  const rows: { id: string; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
     { id: "ab", items: [
-      { id: "alice-ab", lines: ["Alice, fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
-      { id: "fibre-ab", lines: ["Fibre 1, WDM band 1, Alice to Bob", `T = ${fmtT(linkAB.transmittance)}`] },
-      { id: "bob-ab", lines: ["Bob measures, fibre 1", ab ? `${fmtCount(ab.finalBits)} bits counted` : "no block yet"] },
+      { id: "alice-ab", icon: "laser", lines: ["Alice, fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
+      { id: "fibre-ab", icon: "fibre", lines: ["Fibre 1, WDM band 1, Alice to Bob", `T = ${fmtT(linkAB.transmittance)}`] },
+      { id: "bob-ab", icon: "detector", lines: ["Bob measures, fibre 1", ab ? `${fmtCount(ab.finalBits)} bits counted` : "no block yet"] },
     ] },
     { id: "ba", items: [
-      { id: "bob-ba", lines: ["Bob, fibre 2: Gaussian modulation", `V_A = ${linkBA.vA} SNU`] },
-      { id: "fibre-ba", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
-      { id: "alice-ba", lines: ["Alice measures, fibre 2", ba ? `${fmtCount(ba.finalBits)} bits counted` : "no block yet"] },
+      { id: "bob-ba", icon: "laser", lines: ["Bob, fibre 2: Gaussian modulation", `V_A = ${linkBA.vA} SNU`] },
+      { id: "fibre-ba", icon: "fibre", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
+      { id: "alice-ba", icon: "detector", lines: ["Alice measures, fibre 2", ba ? `${fmtCount(ba.finalBits)} bits counted` : "no block yet"] },
     ] },
   ];
   if (narrow) {
-    const W = 360, boxH = 52, gap = 18, top = 44, x = 20, w = W - 40;
+    const W = 360, boxH = 58, gap = 18, top = 44, x = 20, w = W - 40;
     const out: Lane[] = [];
     let y = top;
     for (const row of rows) {
@@ -46,7 +47,7 @@ function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, 
     }
     return { W, H: y + 14, lanes: out };
   }
-  const W = 880, boxH = 56, gapX = 18, gapY = 12, top = 44, margin = 12;
+  const W = 880, boxH = 64, gapX = 18, gapY = 12, top = 44, margin = 12;
   const out: Lane[] = [];
   rows.forEach((row, r) => {
     const w = (W - 2 * margin - (row.items.length - 1) * gapX) / row.items.length;
@@ -115,9 +116,10 @@ export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, period
               <g key={box.id} data-box={box.id}>
                 <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={6}
                       fill={colors.panelDark} stroke={colors.border} strokeWidth={1} />
+                <CvQkdIcon kind={box.icon} x={box.x + 8} y={box.y + 10} size={narrow ? 16 : 20} lit={lit} />
                 {box.lines.map((t, k) => (
-                  <text key={k} x={box.x + box.w / 2} y={box.y + (narrow ? 22 : 20) + k * line} fontSize={font}
-                        textAnchor="middle" fill={k === 0 ? colors.textPri : colors.textSec}>{t}</text>
+                  <text key={k} x={box.x + (narrow ? 30 : 34)} y={box.y + 24 + k * line} fontSize={font}
+                        fill={k === 0 ? colors.textPri : colors.textSec}>{t}</text>
                 ))}
               </g>
             ))}
