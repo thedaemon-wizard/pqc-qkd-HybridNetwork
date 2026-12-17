@@ -1813,6 +1813,20 @@ This is a simulation: no key is sent and no live KME is read. (Before 2026-12-17
 0.5 key per minute per node as the supply and its 1 key per second as the consumers' fetch, so its buffer
 always drained; the paper says the opposite, and the panel now follows the paper.)
 
+**Tab A's three-layer key-flow figure.** Above the rates, `src/components/KeyFlowFigure.tsx` draws the flow as
+SD-KMS's Fig. 1 draws its network side: a QKD layer (the link, and the QKD provider's buffer with a fill bar), a
+KMS layer (the agents) and an application layer (the IPsec encryptors). `src/lib/sim/keyFlowClock.ts` gives the
+stores t seconds into a run that starts empty: the buffer grows at generation minus the agents' fetch until it is
+full (a key generated into a full buffer is not counted), the agents get only what arrives once the buffer is
+empty, and the agents' store has no stated capacity, so it is not capped. One block of the run above is six minutes
+of the SD-KMS run (an hour is ten blocks), so the shared Run, Step and Reset drive it. Boxes, words and arrows are
+SVG, so they are read aloud, found by search and measured by the gates; the moving keys are drawn on a Canvas laid
+over it, hidden from assistive technology, at a density that follows the logarithm of each stream's keys per second
+(the order of the three rates is kept; the ratio is not to scale). With "reduce motion" asked for, or the figure
+off screen, nothing moves. Measured in headless Chrome on 2026-12-17, a Canvas frame of 50 particles took 0.1 ms,
+of 500 0.4 ms and of 5,000 1.3 ms (95th percentile), and SVG dots moved by CSS cost nothing measurable up to 500:
+the two ways do not differ in speed at this figure's size, and the SVG keeps the text accessible.
+
 **Tab B's two independent links.** Each lane is one direction only: Alice sends to Bob on fibre 1 (WDM band
 1), Bob sends to Alice on fibre 2 (WDM band 2). The two runs are independent: their own seeds, their own
 fibre lengths and their own counted bits; no quantum state goes round a fibre (this is not the round-trip
@@ -1820,7 +1834,10 @@ protocol of tab C). The figure draws Alice on the left and Bob on the right on b
 does: fibre 1 runs left to right and fibre 2 right to left, and the second lane's sender is labelled V_B.
 The two runs' figures have their own ids (`cvqkd-run-svg-ab`, `cvqkd-run-svg-ba`; tab A's keeps
 `cvqkd-run-svg`), so no id is used twice on the page, and fibre 2's run figure names Bob as its sender and
-Alice as its receiver. The reported results are the authors' published
+Alice as its receiver. The classical-channel section under the tabs (the curves, the replay and the Raman table)
+is the single-direction GG02 model of tab A's run, at tab A's fibre; on tab B a select gives it fibre 2's length
+instead, and tab A's run keeps its own Raman terms either way. On tab C a note says that this model does not apply
+to the two-way protocol, whose paper gives no model of Raman noise from classical channels. The reported results are the authors' published
 numbers, not computed here, and neither experiment is this page's two-link set-up: the polychromatic CV-QKD
 network of Y. Xu *et al.* (arXiv:2503.04399v2) reports a network capacity of 19 users and the total secret
 key rate of the whole network, not per user: 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size,
@@ -1884,7 +1901,9 @@ per symbol, so the ideal rate is 0.1099; β_R I_AB = 0.7393, the finite-size Hol
 Δ(n) = 0.0058, so the practical rate is (1/2)(0.7393 − 0.6798 − 0.0058) = 0.0268 bits per symbol.
 
 **Against the reported points.** Under its parameters the page computes, by bisection on the length and on
-ε, the quantities the paper reports, and sets them beside the reported ones (section 4, Figs. 3 to 5):
+ε, the quantities the paper reports, and sets them beside the reported ones (section 4, Figs. 3 to 5). The
+bisections (about 0.3 s) run in a Web Worker (`src/lib/sim/cvqkdTwoWay.worker.ts`), and the table says "computing
+in a Web Worker" until the reply:
 
 | | reported | this model (paper's parameters, m = N/2, ε_PE = 1e-10) |
 |---|---|---|
@@ -1924,11 +1943,24 @@ at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integra
 **Figure.** `src/components/CvQkdTwoWaySvg.tsx` draws the protocol as the paper's Fig. 1 lays it out, Alice on
 the left and Bob on the right: on the upper lane Bob prepares ξ_B and sends it right to left on the fibre to
 Alice's beam splitter T_A; on the lower lane Alice's homodyne takes one output and the other returns left to
-right on the same fibre to Bob's heterodyne. Each box carries a small architecture icon (laser, fibre, beam
+right on the same fibre to Bob's heterodyne. Bob's heterodyne is drawn as the paper draws it, a T_B = 1/2 splitter feeding two
+detectors (the `heterodyne` icon). Each box carries a small architecture icon (laser, fibre, beam
 splitter or detector) at its left, clear of the text, drawn in the page's secondary text colour before the
 first block and in the accent colour after it; arrows sit in the gaps between boxes, never over a box or its
 text; with motion allowed a dot runs along each lane once per block by CSS transitions alone, and with
-"reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB.
+"reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB. Under the figure, "Show the layout in 3D (simple shapes)" loads
+`src/components/TwoWay3dView.tsx` and three.js 0.187.0 (MIT) only when pressed: `src/lib/three/twoWayScene.ts` builds
+the same layout from boxes, cylinders and a tube (Alice, Bob, Bob's laser, the splitters, three detectors, the fibre
+with a spool, a forward and a return pulse), a sketch and not a model of any device, with a legend under it naming
+each shape. It asks for a WebGL 2 context before three.js does, so a browser without one gets a line on the page
+and no errors in its console (three.js logs two when it cannot make a context), and the SVG stays the figure. The
+camera sways ±0.3 rad about the front view, so Alice stays on the left and Bob on the right as in the SVG, and every
+part stays inside the frame (a test projects the corners of every part at every quarter second of a minute); with
+"reduce motion" the camera and pulses stand still, off screen nothing is drawn, and leaving the view frees its GPU
+resources. In headless Chrome 157 with SwiftShader, under the site's enforced CSP (local build, 2026-12-17), the view
+drew 40 frames on an 880 × 370 canvas within 10 s of the press, with no CSP violation, and its chunk was fetched only
+on the press. No licence-compatible 3D models of the optical parts were found on 2026-12-17 (only paid libraries
+and models with no stated licence), so the shapes are drawn in code.
 
 **Checks.** `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: what is computed, that each
 matrix is checked to be a state, Eq. (7)'s n/N, that m and ε_PE are the page's choices, the four reproduced

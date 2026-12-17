@@ -1,12 +1,18 @@
-import { useDeferredValue, useMemo, type ChangeEvent } from "react";
+import { Suspense, lazy, useMemo, useState, type ChangeEvent } from "react";
 import CvQkdTwoWaySvg from "./CvQkdTwoWaySvg";
+import { useTwoWayReproduction } from "./useTwoWayReproduction";
+
+// three.js is loaded only when the reader asks for the 3D sketch.
+const TwoWay3dView = lazy(() => import("./TwoWay3dView"));
+export const SHOW_3D_LABEL = "Show the layout in 3D (simple shapes)";
+export const HIDE_3D_LABEL = "Hide the 3D sketch";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
-  TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWayReproduction, twoWaySummary, type TwoWayParams,
+  TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams,
 } from "../lib/sim/cvqkdTwoWay";
 import { fmtSnu, fmtT } from "../lib/sim/cvqkdRunView";
 
@@ -64,10 +70,14 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
   narrow: boolean;
   reducedMotion: boolean;
 }) {
+  const [show3d, setShow3d] = useState(false);
   const summary = useMemo(() => twoWaySummary(params), [params]);
   // The searches run on a deferred copy of the parameters, so typing stays responsive (about 0.3 s each time).
-  const deferred = useDeferredValue(params);
-  const repro = useMemo(() => twoWayReproduction(deferred), [deferred]);
+  const reproduction = useTwoWayReproduction(params);
+  const NONE = { idealMaxKm: null, practicalMaxKm: null, tolerableEpsAt30Km: null, tolerableEpsAt50Km: null };
+  const repro = reproduction.result ?? NONE;
+  const show = (v: number | null, format: (x: number | null) => string) => reproduction.computing ? "computing in a Web Worker…"
+    : reproduction.error ? `not computed: ${reproduction.error}` : format(v);
   const take = (f: Field) => (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     const v = Number(raw);
@@ -103,6 +113,25 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
                          reducedMotion={reducedMotion} narrow={narrow} />
         </div>
       </ScrollRegion>
+      <div style={{ margin: "6px 0 10px" }}>
+        <button type="button" onClick={() => setShow3d((v) => !v)} aria-pressed={show3d}
+                style={{ background: "transparent", color: colors.accent, border: `1px solid ${colors.border}`, borderRadius: 4,
+                         padding: "4px 10px", fontSize: 12, cursor: "pointer" }}>
+          {show3d ? HIDE_3D_LABEL : SHOW_3D_LABEL}
+        </button>
+        {show3d && (
+          <Suspense fallback={<div style={{ fontSize: 12, color: colors.textSec }}>Loading three.js…</div>}>
+            <div style={{ marginTop: 6 }}><TwoWay3dView reducedMotion={reducedMotion} /></div>
+            <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }}>
+              A sketch in simple shapes, drawn with three.js in WebGL: the same layout as the figure above, not a model of
+              any device. Left, Alice: her beam splitter T_A (blue cube) and homodyne detector (grey). Right, Bob: his laser
+              (orange), his T_B = 1/2 splitter (blue cube) and two detectors (grey). The orange pulse goes from Bob to Alice;
+              the blue one returns from Alice to Bob on the same fibre, drawn with a spool. The camera sways slowly unless
+              the browser asks for reduced motion.
+            </div>
+          </Suspense>
+        )}
+      </div>
 
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(5, minmax(0, 1fr))"), gap: 12, margin: "12px 0" }}>
         <KPI value={fmtT(summary.T)} label="Channel transmittance T" />
@@ -167,20 +196,20 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
       <div style={{ fontSize: 13, color: colors.textPri, fontWeight: 600, margin: "12px 0 4px" }}>{REPRODUCTION_LABEL}</div>
       <ScrollRegion aria-label="The two-way protocol's reported points against this model">
         <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
-                        minWidth: narrow ? 640 : undefined }} data-two-way-reproduction>
+                        minWidth: narrow ? 640 : undefined }} data-two-way-reproduction data-reproduction-state={reproduction.computing ? "computing" : reproduction.error ? "error" : "done"}>
           <thead><tr>{["What the paper reports (section 4)", "Reported", "This model, at the parameters above", "This model minus reported"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
           <tbody>
             <tr data-reproduced="idealMaxKm"><td style={cell}>Longest fibre with key, ideal scenario (ηm = 1, asymptotic; Fig. 3)</td>
-              <td style={cell}>{TWO_WAY_REPORTED.idealMaxKm} km</td><td style={cell}>{km(repro.idealMaxKm)}</td>
+              <td style={cell}>{TWO_WAY_REPORTED.idealMaxKm} km</td><td style={cell}>{show(repro.idealMaxKm, km)}</td>
               <td style={cell}>{diff(repro.idealMaxKm, TWO_WAY_REPORTED.idealMaxKm, "km")}</td></tr>
             <tr data-reproduced="practicalMaxKm"><td style={cell}>Longest fibre with key, practical scenario (ηm = 0.97, N = 1e8; Figs. 3 and 4)</td>
-              <td style={cell}>{TWO_WAY_REPORTED.practicalMaxKm} km</td><td style={cell}>{km(repro.practicalMaxKm)}</td>
+              <td style={cell}>{TWO_WAY_REPORTED.practicalMaxKm} km</td><td style={cell}>{show(repro.practicalMaxKm, km)}</td>
               <td style={cell}>{diff(repro.practicalMaxKm, TWO_WAY_REPORTED.practicalMaxKm, "km")}</td></tr>
             <tr data-reproduced="tolerableEpsAt30Km"><td style={cell}>Most tolerable excess noise at 30 km, practical scenario (Fig. 5)</td>
-              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt30KmAbove} SNU</td><td style={cell}>{snu(repro.tolerableEpsAt30Km)}</td>
+              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt30KmAbove} SNU</td><td style={cell}>{show(repro.tolerableEpsAt30Km, snu)}</td>
               <td style={cell}>{repro.tolerableEpsAt30Km === null ? "" : repro.tolerableEpsAt30Km > TWO_WAY_REPORTED.tolerableEpsAt30KmAbove ? "above, as reported" : "not above"}</td></tr>
             <tr data-reproduced="tolerableEpsAt50Km"><td style={cell}>Most tolerable excess noise at 50 km, practical scenario (Fig. 5)</td>
-              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt50KmAbove} SNU</td><td style={cell}>{snu(repro.tolerableEpsAt50Km)}</td>
+              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt50KmAbove} SNU</td><td style={cell}>{show(repro.tolerableEpsAt50Km, snu)}</td>
               <td style={cell}>{repro.tolerableEpsAt50Km === null ? "" : repro.tolerableEpsAt50Km > TWO_WAY_REPORTED.tolerableEpsAt50KmAbove ? "above, as reported" : "not above"}</td></tr>
             <tr><td style={cell}>The one-way coherent-state heterodyne protocol, practical scenario: longest fibre; tolerable noise at 30 and 50 km</td>
               <td style={cell}>{TWO_WAY_REPORTED.oneWayMaxKm} km; {TWO_WAY_REPORTED.oneWayTolerableEpsAt30Km} and {TWO_WAY_REPORTED.oneWayTolerableEpsAt50Km} SNU</td>
@@ -193,7 +222,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
           ? "At the paper's section 4 parameters (V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, α = 0.2 dB/km, ηm = 0.97, N = 1e8) and this page's m = N/2 and ε_PE = 1e-10. "
           : "The parameters above differ from the paper's section 4 parameters, so the reported column is not what they would give. "}
         Read from the paper's arXiv version (2026-01-27) on 2026-12-17: the reported points are the authors' simulation
-        results, read from their text; this model's are computed in this browser by bisection on the length and on ε.
+        results, read from their text; this model's are computed in this browser, in a Web Worker, by bisection on the length and on ε.
         The paper's own curves are not reproduced point by point. Check the source before repeating a number.
       </div>
     </Panel>

@@ -19,6 +19,7 @@ import {
   NARROW_COLUMN, NARROW_LAYOUT_MAX_PX, NARROW_LAYOUT_QUERY, NARROW_MAIN_PADDING,
   createNarrowLayoutStore, narrowColumns, readNarrowLayout, subscribeNarrowLayout,
   type MediaQuerySource,
+  latestIntersection,
 } from "./layout";
 
 describe("the breakpoint", () => {
@@ -158,4 +159,24 @@ describe("no other file has a breakpoint of its own", () => {
       expect(text).not.toMatch(/\((?:max|min)-width\s*:/);
     });
   }
+});
+
+describe("latestIntersection", () => {
+  const e = (...on: boolean[]) => on.map((isIntersecting) => ({ isIntersecting }));
+  it("reads the last of a batch: a target queued off screen and then scrolled into view is on screen", () => {
+    expect(latestIntersection(e(false, true))).toBe(true);
+    expect(latestIntersection(e(true, false))).toBe(false);
+    expect(latestIntersection(e(false))).toBe(false);
+  });
+  it("answers the fallback with no entry", () => {
+    expect(latestIntersection([])).toBe(true);
+    expect(latestIntersection([], false)).toBe(false);
+  });
+  it("is what both animated figures that pause off screen use", () => {
+    for (const f of ["../components/KeyFlowFigure.tsx", "../components/TwoWay3dView.tsx"]) {
+      const src = readFileSync(new URL(f, import.meta.url), "utf8");
+      expect(src, f).toContain("latestIntersection(e)");
+      expect(src, f).not.toMatch(/e\[0\]\??\.isIntersecting/);
+    }
+  });
 });

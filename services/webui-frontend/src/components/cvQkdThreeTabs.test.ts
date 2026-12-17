@@ -14,7 +14,7 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("react-plotly.js", () => ({ default: () => null }));
 
-import CvQkdLab from "../pages/CvQkdLab";
+import CvQkdLab, { COEX_FIBRE_LABEL, COEX_TWO_WAY_NOTE } from "../pages/CvQkdLab";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
@@ -26,6 +26,7 @@ const E2E = read("./CvQkdE2eSvg.tsx");
 const RUN = read("./CvQkdRunSvg.tsx");
 const TWO_LINK = read("./CvQkdTwoLinkSvg.tsx");
 const TWO_WAY = read("./CvQkdTwoWaySvg.tsx");
+const REPRO_HOOK = read("./useTwoWayReproduction.ts");
 const RAMAN = read("./RamanFibreSvg.tsx");
 const ICONS = read("./CvQkdArchitectureIcons.tsx");
 
@@ -72,6 +73,8 @@ describe("the architecture icons", () => {
     expect(RUN).toContain('STAGE_ICON'); expect(RUN).toContain('alice: "laser"'); expect(RUN).toContain('store: "rack"');
     expect(TWO_LINK).toContain('icon: "laser"'); expect(TWO_LINK).toContain('icon: "fibre"'); expect(TWO_LINK).toContain('icon: "detector"');
     expect(TWO_WAY).toContain('icon: "beamSplitter"'); expect(TWO_WAY).toContain('icon: "detector"');
+    // Bob's receiver as the paper draws it: a T_B = 1/2 splitter feeding two detectors
+    expect(TWO_WAY).toContain('icon: "heterodyne"'); expect(ICONS).toContain('kind === "heterodyne"');
     expect(RAMAN).toContain('kind="person"');
     expect(ICONS).toContain('data-icon={kind}');
   });
@@ -100,6 +103,22 @@ describe("tab C's honest limits", () => {
     expect(TWO_WAY_PANEL).toMatch(/not computed here: the one-way coherent-state heterodyne protocol/);
   });
 
+  it("offers a 3D sketch that loads three.js only when asked for", () => {
+    expect(TWO_WAY_PANEL).toContain('const TwoWay3dView = lazy(() => import("./TwoWay3dView"));');
+    const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ["/cv-qkd?tab=c"] }, createElement(CvQkdLab)));
+    expect(page).toContain("Show the layout in 3D (simple shapes)");
+    expect(page).not.toContain("data-two-way-3d");
+  });
+
+  it("computes the reproduction in a Web Worker, and says so until the reply comes", () => {
+    expect(REPRO_HOOK).toMatch(/new Worker\(new URL\("\.\.\/lib\/sim\/cvqkdTwoWay\.worker\.ts", import\.meta\.url\), \{ type: "module" \}\)/);
+    expect(TWO_WAY_PANEL).toContain("useTwoWayReproduction(params)");
+    expect(TWO_WAY_PANEL).not.toContain("twoWayReproduction(");
+    const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ["/cv-qkd?tab=c"] }, createElement(CvQkdLab)));
+    expect(page).toContain('data-reproduction-state="computing"');
+    expect(page).toContain("computing in a Web Worker");
+  });
+
   it("tab B says the two links are independent and what each reported experiment is", () => {
     expect(TWO_LINK_PANEL).toMatch(/Each lane is one direction only/);
     expect(TWO_LINK_PANEL).toMatch(/No quantum state goes round a fibre: this is not the round-trip\s+protocol of tab C/);
@@ -117,6 +136,24 @@ describe("tab C's honest limits", () => {
     expect(CLASSICAL).toMatch(/a third is this page's reading of that\s+schedule, not the paper's number/);
     expect(CLASSICAL).toMatch(/This is a simulation, not a measurement or a statement about any product/);
     expect(CLASSICAL).toMatch(/no key is sent\s+and no live KME is read/);
+  });
+});
+
+describe("the classical-channel model under the tabs", () => {
+  const at = (tab: string) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
+  it("on tab B can take fibre 2's length, on tab C says it is not the two-way model, and on tab A is tab A's fibre", () => {
+    const a = at("a"), b = at("b"), c = at("c");
+    expect(b).toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
+    expect(b).toContain("Fibre 2, Bob to Alice");
+    expect(a).not.toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
+    expect(c).not.toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
+    expect(c).toContain("data-coexistence-two-way-note");
+    expect(c.replace(/&#x27;/g, "'")).toContain(COEX_TWO_WAY_NOTE);
+    expect(a).not.toContain("data-coexistence-two-way-note");
+    // tab A's run keeps its own Raman terms; the section's length is the chosen one
+    expect(PAGE).toContain('const coexLengthKm = tab === "b" && coexFibre === "ba" ? lengthBA : lengthKm;');
+    expect(PAGE).toContain("const runRaman = withClassical ? ramanF + ramanB : 0;");
+    expect(PAGE).toContain("ramanTerms(params, lengthKm)");
   });
 });
 
