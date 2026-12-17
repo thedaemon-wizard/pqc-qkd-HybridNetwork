@@ -330,6 +330,14 @@ export default function CvQkdLab() {
       { quantity: "ideal_VA2", value: s.ideal.VA2, ...twoWayParams },
       { quantity: "fan_VB2", value: s.fan.VB2, ...twoWayParams },
       { quantity: "fan_VA2", value: s.fan.VA2, ...twoWayParams },
+      { quantity: "holevo_ideal_entropy_E", value: s.holevoIdeal ? s.holevoIdeal.entropyE : null, ...twoWayParams },
+      { quantity: "holevo_ideal_entropy_cond", value: s.holevoIdeal ? s.holevoIdeal.entropyCond : null, ...twoWayParams },
+      { quantity: "holevo_ideal_bound", value: s.holevoIdeal ? s.holevoIdeal.holevo : null, ...twoWayParams },
+      { quantity: "holevo_fan_entropy_E", value: s.holevoFan ? s.holevoFan.entropyE : null, ...twoWayParams },
+      { quantity: "holevo_fan_entropy_cond", value: s.holevoFan ? s.holevoFan.entropyCond : null, ...twoWayParams },
+      { quantity: "holevo_fan_bound", value: s.holevoFan ? s.holevoFan.holevo : null, ...twoWayParams },
+      { quantity: "ideal_asymptotic_rate", value: s.idealRate, ...twoWayParams },
+      { quantity: "finite_size_key_rate", value: s.finiteRate, ...twoWayParams },
     ];
   }
   function runLog(): string {
@@ -378,10 +386,10 @@ export default function CvQkdLab() {
     legend: { orientation: "h" as const, y: narrow ? -0.5 : -0.22 },
   });
 
-  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); }
-  function pauseAll() { run.pause(); runB.pause(); }
-  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); }
-  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); }
+  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); replay.dispatch({ type: "play" }); }
+  function pauseAll() { run.pause(); runB.pause(); replay.dispatch({ type: "pause" }); }
+  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); replay.dispatch({ type: "step" }); }
+  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); replay.dispatch({ type: "reset" }); }
 
   return (
     <div>
@@ -406,7 +414,9 @@ export default function CvQkdLab() {
         computes a finite-size key rate under collective attacks: no light is sent, neither reconciliation nor privacy
         amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits. Tab B runs
         two independent unidirectional links; tab C models the improved two-way protocol in continuous-mode form and
-        does not reproduce its Holevo bound (Eqs. (24)-(31)). The curves under it are a model: the asymptotic GG02
+        computes the ideal and finite-size Holevo bounds (Eqs. (24)-(31)); Eq. (21)'s bracket and T_min = (t_min)^2
+        make the finite-size covariance positive semidefinite, and Eq. (7) multiplies all three terms by n/N.
+        The curves under it are a model: the asymptotic GG02
         key rate with reverse reconciliation under collective attacks, the receiver's efficiency and electronic noise
         trusted, and the Raman noise of the classical channels counted as the eavesdropper's, at the parameters shown.
         None of it is measured, a composable security proof, a prediction for any product or network, or a statement of
@@ -441,7 +451,7 @@ export default function CvQkdLab() {
               latest_block_ab: run.state.last, latest_block_ba: runB.state.last,
             },
             two_way: {
-              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21) and (23) of Sun et al., arXiv:2601.19348v1; Holevo Eqs. (24)-(31) not reproduced; reported points are the authors' reported results",
+              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and finite-size Holevo bounds Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1; Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance positive semidefinite, and Eq. (7) multiplies all three terms by n/N; reported points are the authors' reported results",
               params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED, blocks: twoWayBlocks,
             },
           })}
@@ -458,14 +468,16 @@ export default function CvQkdLab() {
       </div>
 
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-        <Button onClick={runAll} disabled={run.state.running || runB.state.running}>▶ Run</Button>
-        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running}>⏸ Pause</Button>
+        <Button onClick={runAll} disabled={run.state.running || runB.state.running}
+                title="Run both runs and the classical-power replay">▶ Run</Button>
+        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running && !replay.state.playing}
+                title="Pause both runs and the classical-power replay">⏸ Pause</Button>
         <Button variant="secondary" onClick={stepAll}
                 disabled={run.state.running || runB.state.running}
-                title="Run one block of both runs and stop; step the two-way figure once">⏭ Step</Button>
+                title="Run one block of both runs and stop; step the two-way figure once and the classical-power replay once">⏭ Step</Button>
         <Button variant="ghost" onClick={resetAll}
-                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0}
-                title="Back to before the runs' opening block; the same seeds give the same blocks again">⏹ Reset</Button>
+                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0 && replay.state.cursor < 0}
+                title="Back to before the runs' opening block and the replay's first step; the same seeds give the same blocks again">⏹ Reset</Button>
         <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
           Speed
           <select aria-label="Run speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}
@@ -666,6 +678,10 @@ export default function CvQkdLab() {
       </Panel>
 
       <Panel title="Raising the classical power, step by step" style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 6 }}>
+          The shared Run/Pause/Step/Reset bar above the tabs also drives this replay; the replay's own controls below
+          remain for its speed and its step-by-step log line.
+        </div>
         <ReplayControls steps={steps} {...replay} what="the classical power rising" />
         <RamanFibreSvg steps={steps} cursor={replay.state.cursor} dark={dark} states={states} lengthKm={lengthKm}
                        alphaDbPerKm={params.alphaDbPerKm} forwardChannels={params.forwardChannels}

@@ -1,5 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { fmtCount, fmtSnu, fmtT } from "../lib/sim/cvqkdRunView";
+import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
 
 /** The figure's id, which the page's PNG export captures. */
@@ -21,28 +22,28 @@ export function cvqkdE2eLabel(block: BlockResult | null, keys: number): string {
   return block ? `${head}; block ${block.index + 1}: ${fmtT(block.estimates.transmittance)} transmittance, ${fmtSnu(block.estimates.xi)} SNU excess noise, ${fmtCount(block.finalBits)} bits counted, ${keys} key(s) in the Key Lab` : `${head}; no block yet`;
 }
 
-interface Box { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface Box { id: string; icon: CvQkdIconKind; x: number; y: number; w: number; h: number; lines: string[] }
 interface Lane { id: string; arrow: "right" | "left"; boxes: Box[] }
 
 function lanes(block: BlockResult | null, link: RunLink, keys: number, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
   const e = block?.estimates;
-  const rows: { id: string; arrow: "right" | "left"; items: { id: string; lines: string[] }[] }[] = [
+  const rows: { id: string; arrow: "right" | "left"; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
     { id: "quantum", arrow: "right", items: [
-      { id: "alice", lines: ["Alice: Gaussian modulation", `V_A = ${fmtSnu(link.vA)} SNU`] },
-      { id: "fibre", lines: ["Fibre, Alice to Bob", `T = ${fmtT(link.transmittance)}`] },
-      { id: "bob", lines: ["Bob measures", `eta = ${fmtT(link.eta)}`] },
+      { id: "alice", icon: "laser", lines: ["Alice: Gaussian modulation", `V_A = ${fmtSnu(link.vA)} SNU`] },
+      { id: "fibre", icon: "fibre", lines: ["Fibre, Alice to Bob", `T = ${fmtT(link.transmittance)}`] },
+      { id: "bob", icon: "detector", lines: ["Bob measures", `eta = ${fmtT(link.eta)}`] },
     ] },
     { id: "classical", arrow: "left", items: [
-      { id: "estimation", lines: ["Disclosed symbols, Bob to Alice", e ? `${fmtCount(block!.split.disclosed)} disclosed` : "no block yet"] },
-      { id: "reconciliation", lines: ["Reconciliation messages, Bob to Alice", e ? `beta = ${fmtT(link.beta)}` : "no block yet"] },
+      { id: "estimation", icon: "message", lines: ["Disclosed symbols, Bob to Alice", e ? `${fmtCount(block!.split.disclosed)} disclosed` : "no block yet"] },
+      { id: "reconciliation", icon: "message", lines: ["Reconciliation messages, Bob to Alice", e ? `beta = ${fmtT(link.beta)}` : "no block yet"] },
     ] },
     { id: "keys", arrow: "right", items: [
-      { id: "keylab", lines: ["Key Lab: keys the run can hand out", `${keys} key(s)`] },
-      { id: "consumers", lines: ["/tls and /e2e take one by its ID", "simulated keys; nothing sent"] },
+      { id: "keylab", icon: "key", lines: ["Key Lab: keys the run can hand out", `${keys} key(s)`] },
+      { id: "consumers", icon: "tunnel", lines: ["/tls and /e2e take one by its ID", "simulated keys; nothing sent"] },
     ] },
   ];
   if (narrow) {
-    const W = 360, boxH = 52, gap = 18, top = 44, x = 20, w = W - 40;
+    const W = 360, boxH = 58, gap = 18, top = 44, x = 20, w = W - 40;
     const out: Lane[] = [];
     let y = top;
     for (const row of rows) {
@@ -52,7 +53,7 @@ function lanes(block: BlockResult | null, link: RunLink, keys: number, narrow: b
     }
     return { W, H: y + 14, lanes: out };
   }
-  const W = 880, boxH = 56, gapX = 18, gapY = 12, top = 44, margin = 12;
+  const W = 880, boxH = 64, gapX = 18, gapY = 12, top = 44, margin = 12;
   const out: Lane[] = [];
   rows.forEach((row, r) => {
     const w = (W - 2 * margin - (row.items.length - 1) * gapX) / row.items.length;
@@ -132,9 +133,10 @@ export default function CvQkdE2eSvg({ block, link, keys, blocks, periodMs, narro
               <g key={b.id} data-box={b.id}>
                 <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} fill={lit ? colors.panelDark : "transparent"}
                       stroke={colors.border} strokeWidth={1} />
+                <CvQkdIcon kind={b.icon} x={b.x + 8} y={b.y + 10} size={narrow ? 16 : 20} lit={lit} />
                 {b.lines.map((line, i) => (
-                  <text key={i} x={b.x + 10} y={b.y + 18 + i * 16} fontSize={narrow ? 12 : 11}
-                        fill={lit ? colors.textPri : colors.textMute}>{line}</text>
+                  <text key={i} x={b.x + (narrow ? 30 : 34)} y={b.y + 24 + i * (narrow ? 17 : 16)}
+                        fontSize={narrow ? 12 : 11} fill={lit ? colors.textPri : colors.textMute}>{line}</text>
                 ))}
               </g>
             ))}

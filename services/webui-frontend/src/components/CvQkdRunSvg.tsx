@@ -1,5 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { STAGES, stagesReached, type StageId, type StageText } from "../lib/sim/cvqkdRunView";
+import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 
 /** The figure's id, which the page's PNG export captures. */
 export const CVQKD_RUN_SVG_ID = "cvqkd-run-svg";
@@ -44,6 +45,10 @@ function narrow(): View {
 /** When each stage lights after a block arrives, as a share of the time the figure takes over a block. */
 const LIGHTS_AT: Record<StageId, number> = {
   alice: 0, channel: 0.12, bob: 0.3, estimation: 0.42, reconciliation: 0.56, amplification: 0.7, store: 0.84,
+};
+const STAGE_ICON: Record<StageId, CvQkdIconKind> = {
+  alice: "laser", channel: "fibre", bob: "detector", estimation: "message", reconciliation: "message",
+  amplification: "key", store: "rack",
 };
 const STAGE_COLOUR: Record<StageId, string> = {
   alice: colors.accent, channel: colors.accent, bob: colors.accent, estimation: colors.warn,
@@ -165,11 +170,12 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
                       }} />
               );
             })}
-            <text x={b.x + 10} y={b.y + 20} fontSize={v.title} fontWeight={700} fill={lit ? colors.textPri : colors.textSec}>
+            <CvQkdIcon kind={STAGE_ICON[s.id]} x={b.x + 8} y={b.y + 8} size={isNarrow ? 16 : 20} lit={lit} />
+            <text x={b.x + (isNarrow ? 30 : 34)} y={b.y + 24} fontSize={v.title} fontWeight={700} fill={lit ? colors.textPri : colors.textSec}>
               {`${i + 1}. ${s.title}`}
             </text>
             {s.lines.map((line, k) => (
-              <text key={k} x={b.x + 10} y={b.y + 20 + (k + 1) * v.line} fontSize={v.font}
+              <text key={k} x={b.x + (isNarrow ? 30 : 34)} y={b.y + 24 + (k + 1) * v.line} fontSize={v.font}
                     fill={lit ? colors.textPri : colors.textMute}>{line}</text>
             ))}
           </g>

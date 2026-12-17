@@ -55,11 +55,17 @@ const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
  * Tab C: the improved two-way CV-QKD protocol in its continuous-mode form. Both parties prepare continuous-mode
  * coherent states; Bob sends his to Alice, Alice interferes it with her own state through a beam splitter T_A,
  * measures one output with homodyne detection and sends the other back to Bob, who measures it with heterodyne
- * detection. The model computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21) and (23) of Sun et
- * al., arXiv:2601.19348v1: mode-matching coefficients ηm, σ_SNU, finite-size bounds, the ideal and finite-size
- * covariance elements, I_AB and Δ(n). The Holevo bound (Eqs. (24)-(31)) is not reproduced here; the reported points
- * are shown as the authors report them. tools/cvqkd_two_way.py is the reference and cvqkdTwoWayGolden.json holds
- * the port to 1e-9.
+ * detection. The model computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the
+ * Holevo bound Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1: mode-matching coefficients ηm, σ_SNU, finite-size
+ * bounds, the ideal and finite-size covariance elements, I_AB, Δ(n), and the Holevo bound from the symplectic
+ * eigenvalues of Eqs. (27)-(29) and the conditional matrix of Eq. (30), conditioned on xB (B4) and pB (B6) with
+ * Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P. Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size
+ * covariance matrix positive semidefinite, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all
+ * three terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is
+ * 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the finite-size Holevo
+ * bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The reported points are shown as
+ * the authors report them. tools/cvqkd_two_way.py is the reference and cvqkdTwoWayGolden.json holds the port
+ * (Holevo fields to 1e-6).
  */
 export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, narrow, reducedMotion }: {
   params: TwoWayParams;
@@ -87,10 +93,13 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
         (T_B = 1/2). The quantum layer is two-way: states go Bob to Alice and back Alice to Bob. The residual
         continuous-mode mismatch is modelled by the four mode-matching coefficients ηm (Table 1, Eq. (6)), and σ_SNU
         (Eq. (2)) normalizes the receiver's shot noise. The page computes Eqs. (2), (6), (8), (13)-(14), (15)-(16),
-        (17)-(18), (20)-(21) and (23) of <a href={SUN_2601} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Sun
-        et al., arXiv:2601.19348v1</a>. The Holevo bound (Eqs. (24)-(31)) is not reproduced here: it needs the
-        symplectic eigenvalues and the conditional matrix of Eq. (30). The reported points below are shown as the
-        authors report them, not computed. Nothing is measured, no light is sent, and no key is made.
+        (17)-(18), (20)-(21), (23) and the Holevo bound Eqs. (24)-(31) of <a href={SUN_2601} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Sun
+        et al., arXiv:2601.19348v1</a>. Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance matrix
+        positive semidefinite, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all three terms by
+        n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is below
+        β_R I_AB, so the ideal asymptotic rate is positive; the finite-size Holevo bound and finite-size rate are
+        also positive. The reported points below are shown as the authors report them, not computed. Nothing is
+        measured, no light is sent, and no key is made.
       </div>
 
       <ScrollRegion aria-label="The two-way CV-QKD protocol's figure">
@@ -134,6 +143,14 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
             <tr><td style={cell}>Finite-size covariance: V_B2 (Eq. (21))</td><td style={cell}>{fmtSnu(f.VB2)}</td></tr>
             <tr><td style={cell}>Finite-size covariance: V_A2 (Eq. (21))</td><td style={cell}>{fmtSnu(f.VA2)}</td></tr>
             <tr><td style={cell}>Finite-size covariance: C_B2A2 (Eq. (21))</td><td style={cell}>{fmtSnu(f.CB2A2)}</td></tr>
+            <tr><td style={cell}>Ideal S(E) (Eq. (25))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.entropyE) : "not physical"}</td></tr>
+            <tr><td style={cell}>Ideal S(E|xB,pB) (Eq. (31))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.entropyCond) : "not physical"}</td></tr>
+            <tr><td style={cell}>Ideal Holevo bound S(E) − S(E|xB,pB) (Eq. (24))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.holevo) : "not physical"}</td></tr>
+            <tr><td style={cell}>Ideal asymptotic rate β_R I_AB − Holevo</td><td style={cell}>{summary.idealRate === null ? "not physical" : fmtT(summary.idealRate)}</td></tr>
+            <tr><td style={cell}>Finite-size S(E) (Eq. (25))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.entropyE) : "not physical at these parameters"}</td></tr>
+            <tr><td style={cell}>Finite-size S(E|xB,pB) (Eq. (31))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.entropyCond) : "not physical at these parameters"}</td></tr>
+            <tr><td style={cell}>Finite-size Holevo bound S(E) − S(E|xB,pB) (Eq. (24))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.holevo) : "not physical at these parameters"}</td></tr>
+            <tr><td style={cell}>Finite-size key rate (n/N) [β_R I_AB − Holevo − Δ(n)] (Eq. (7))</td><td style={cell}>{summary.finiteRate === null ? "not physical at these parameters" : fmtT(summary.finiteRate)}</td></tr>
           </tbody>
         </table>
       </ScrollRegion>
@@ -156,7 +173,9 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
       </ScrollRegion>
       <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
         Reported on 2026-12-16 from the paper's arXiv version; the numerical points are the authors' reported results
-        and are not computed by this page. Check the source before repeating a number.
+        and are not computed by this page. The ideal and finite-size Holevo bounds are computed from Eqs. (24)-(31),
+        with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite; Eq. (7)
+        multiplies all three terms by n/N. Check the source before repeating a number.
       </div>
     </Panel>
   );

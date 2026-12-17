@@ -1,5 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { fmtSnu, fmtT } from "../lib/sim/cvqkdRunView";
+import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 import type { TwoWayParams, twoWaySummary } from "../lib/sim/cvqkdTwoWay";
 
 /** The figure's id, which the page's PNG export captures. */
@@ -21,24 +22,24 @@ export function cvqkdTwoWayLabel(summary: ReturnType<typeof twoWaySummary> | nul
   return summary ? `${head}; T = ${fmtT(summary.T)}, ηm_AB = ${fmtT(summary.eta.ab)}, σ_SNU = ${fmtSnu(summary.sigmaSnu)}, I_AB = ${fmtT(summary.iab)} bits per symbol` : head;
 }
 
-interface Box { id: string; x: number; y: number; w: number; h: number; lines: string[] }
+interface Box { id: string; icon: CvQkdIconKind; x: number; y: number; w: number; h: number; lines: string[] }
 interface Lane { id: string; arrow: "right" | "left"; boxes: Box[] }
 
 function lanes(summary: ReturnType<typeof twoWaySummary> | null, p: TwoWayParams, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
-  const rows: { id: string; arrow: "right" | "left"; items: { id: string; lines: string[] }[] }[] = [
+  const rows: { id: string; arrow: "right" | "left"; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
     { id: "forward", arrow: "right", items: [
-      { id: "bob-prepare", lines: ["Bob prepares a continuous-mode coherent state", `V_B = ${fmtSnu(p.VB)} SNU, ξ_B`] },
-      { id: "fibre-ba", lines: ["Fibre, Bob to Alice", `T = ${fmtT(summary?.T ?? 0)}`] },
-      { id: "alice-bs", lines: ["Alice interferes with her state ξ_A", `beam splitter T_A = ${fmtT(p.TA)}`] },
+      { id: "bob-prepare", icon: "laser", lines: ["Bob prepares coherent state ξ_B", `V_B = ${fmtSnu(p.VB)} SNU`] },
+      { id: "fibre-ba", icon: "fibre", lines: ["Fibre, Bob to Alice", `T = ${fmtT(summary?.T ?? 0)}`] },
+      { id: "alice-bs", icon: "beamSplitter", lines: ["Alice interferes with ξ_A", `beam splitter T_A = ${fmtT(p.TA)}`] },
     ] },
     { id: "return", arrow: "left", items: [
-      { id: "alice-homodyne", lines: ["Alice measures one output", "homodyne detection"] },
-      { id: "fibre-ab", lines: ["The other output returns, Alice to Bob", "same fibre"] },
-      { id: "bob-heterodyne", lines: ["Bob measures it", `heterodyne detection, T_B = 1/2`] },
+      { id: "alice-homodyne", icon: "detector", lines: ["Alice measures one output", "homodyne detection"] },
+      { id: "fibre-ab", icon: "fibre", lines: ["The other output returns, Alice to Bob", "same fibre"] },
+      { id: "bob-heterodyne", icon: "detector", lines: ["Bob measures it", `heterodyne detection, T_B = 1/2`] },
     ] },
   ];
   if (narrow) {
-    const W = 360, boxH = 52, gap = 18, top = 44, x = 20, w = W - 40;
+    const W = 360, boxH = 58, gap = 18, top = 44, x = 20, w = W - 40;
     const out: Lane[] = [];
     let y = top;
     for (const row of rows) {
@@ -48,7 +49,7 @@ function lanes(summary: ReturnType<typeof twoWaySummary> | null, p: TwoWayParams
     }
     return { W, H: y + 14, lanes: out };
   }
-  const W = 880, boxH = 56, gapX = 18, gapY = 12, top = 44, margin = 12;
+  const W = 880, boxH = 64, gapX = 18, gapY = 12, top = 44, margin = 12;
   const out: Lane[] = [];
   rows.forEach((row, r) => {
     const w = (W - 2 * margin - (row.items.length - 1) * gapX) / row.items.length;
@@ -120,9 +121,10 @@ export default function CvQkdTwoWaySvg({ summary, params, blocks, periodMs, redu
               <g key={box.id} data-box={box.id}>
                 <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={6}
                       fill={colors.panelDark} stroke={colors.border} strokeWidth={1} />
+                <CvQkdIcon kind={box.icon} x={box.x + 8} y={box.y + 10} size={narrow ? 16 : 20} lit={lit} />
                 {box.lines.map((t, k) => (
-                  <text key={k} x={box.x + box.w / 2} y={box.y + (narrow ? 22 : 20) + k * line} fontSize={font}
-                        textAnchor="middle" fill={k === 0 ? colors.textPri : colors.textSec}>{t}</text>
+                  <text key={k} x={box.x + (narrow ? 30 : 34)} y={box.y + 24 + k * line} fontSize={font}
+                        fill={k === 0 ? colors.textPri : colors.textSec}>{t}</text>
                 ))}
               </g>
             ))}

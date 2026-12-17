@@ -1739,41 +1739,50 @@ CVQKD_E2E_JS = """(() => { const svg = document.getElementById('cvqkd-e2e-svg');
   const dots = [...svg.querySelectorAll('[data-moves="dot"]')];
   const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
   const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
   const texts = [...svg.querySelectorAll('text')];
-  let overlaps = 0;
+  let overlaps = 0, iconTextOverlaps = 0;
   for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
     const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
     if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
   return { block: svg.getAttribute('data-block'), keys: svg.getAttribute('data-keys'),
            lit: [...svg.querySelectorAll('[data-lane]')].filter((g) => g.getAttribute('data-lit') === 'true').length,
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
-           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: Tab B's figure: two independent unidirectional links, their lanes, dots and arrows clear of text.
 CVQKD_TWO_LINK_JS = """(() => { const svg = document.getElementById('cvqkd-two-link-svg'); if (!svg) return null;
   const dots = [...svg.querySelectorAll('[data-dot]')];
   const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
   const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
   const texts = [...svg.querySelectorAll('text')];
-  let overlaps = 0;
+  let overlaps = 0, iconTextOverlaps = 0;
   for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
     const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
     if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
   return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
-           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: Tab C's figure: the two-way protocol, its lanes, dots and arrows clear of text.
 CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-way-svg'); if (!svg) return null;
   const dots = [...svg.querySelectorAll('[data-dot]')];
   const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
   const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
   const texts = [...svg.querySelectorAll('text')];
-  let overlaps = 0;
+  let overlaps = 0, iconTextOverlaps = 0;
   for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
     const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
     if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
   return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
-           label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: Tab A's classical network lanes: the four lanes and their assigned keys.
 CLASSICAL_JS = """(() => { const t = document.querySelector('main [data-classical-lanes]'); if (!t) return null;
   const rows = [...t.querySelectorAll('tbody tr')];
@@ -2081,10 +2090,11 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             if not info:
                 bad.append("tab A or its E2E figure is not there")
             elif info["block"] != "1" or info["lanes"] != 3 or info["lit"] != 3 or info["dots"] != 6 or info["dotsOn"] < 3 \
-                    or info["arrows"] != 4 or info["overlaps"] != 0 or "both directions" not in info["label"]:
+                    or info["arrows"] != 4 or info["overlaps"] != 0 or info["icons"] != 7 or info["iconTextOverlaps"] != 0 \
+                    or "both directions" not in info["label"]:
                 bad.append(f"tab A's E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
             else:
-                notes.append(f"tab A's E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['keys']} Key Lab key(s)")
+                notes.append(f"tab A's E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['icons']} icons clear of text, {info['keys']} Key Lab key(s)")
             # Tab B: two independent unidirectional links, block 1, both lanes lit, dots moving, arrows clear of text.
             clicked_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
@@ -2093,10 +2103,11 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append("tab B or its two-link figure is not there")
             elif info_b["block"] != "1" or info_b["lit"] != "true" or info_b["lanes"] != 2 or info_b["dots"] != 4 \
                     or info_b["dotsOn"] < 2 or info_b["arrows"] != 4 or info_b["overlaps"] != 0 \
+                    or info_b["icons"] != 6 or info_b["iconTextOverlaps"] != 0 \
                     or "Two independent unidirectional CV-QKD links" not in info_b["label"]:
                 bad.append(f"tab B's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_b}")
             else:
-                notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text")
+                notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text, {info_b['icons']} icons clear of text")
             # Tab C: the improved two-way protocol, block 1, both lanes lit, dots moving, arrows clear of text.
             clicked_c = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
@@ -2105,10 +2116,11 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append("tab C or its two-way figure is not there")
             elif info_c["block"] != "1" or info_c["lit"] != "true" or info_c["lanes"] != 2 or info_c["dots"] != 4 \
                     or info_c["dotsOn"] < 2 or info_c["arrows"] != 4 or info_c["overlaps"] != 0 \
+                    or info_c["icons"] != 6 or info_c["iconTextOverlaps"] != 0 \
                     or "improved two-way CV-QKD protocol" not in info_c["label"]:
                 bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
             else:
-                notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text")
+                notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
             # Arrow keys move the selection from tab A to tab B, and from tab B to tab C.
             sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]');"
                         " if (!a) return false; a.click(); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
