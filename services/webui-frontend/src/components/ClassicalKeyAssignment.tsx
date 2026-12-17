@@ -125,8 +125,8 @@ export default function ClassicalKeyAssignment({ block }: { block: number }) {
         while the link is idle; and the IPsec encryptors request 0.5 key per minute per node. Consumption stayed below
         generation, so every buffer filled toward its capacity during the one-hour run. Only two of the six links were
         active at a time, so the share of time a link generates is an input: a third is this page's reading of that
-        schedule, not the paper's number. All four users' detectors shared one cryostat, which separates the users in
-        the protocol only. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over Berlin-Bonn, 923 km, are the other
+        schedule, not the paper's number. All four users' detectors sat in one cryostat on one time tagger, so the users
+        were separated logically, at the protocol level. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over Berlin-Bonn, 923 km, are the other
         published shape (<a href={DEMOQUANDT} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2503.21186</a>).
         The figures above follow from the rates set: whether the provider's buffer fills or empties, and how fast.
         Each lane takes one key from the Key Lab's pool, which is a count of simulated keys: no key is sent

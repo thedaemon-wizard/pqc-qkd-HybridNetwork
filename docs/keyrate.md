@@ -1803,7 +1803,8 @@ from that buffer, even while the link is idle; and the IPsec encryptors request 
 Consumption stayed below generation, so every buffer "accumulated a surplus" toward its capacity during the
 one-hour run. Only two of the six links were active at a time, so the share of time a link generates is an
 input; a third is this page's reading of that schedule, not a number the paper gives. All four users'
-detectors shared one cryostat, which separates the users in the protocol only. The page computes, at the
+detectors sat in one cryostat on one time tagger, so the users were separated logically, at the protocol
+level. The page computes, at the
 rates set, whether the provider's buffer fills (and in how many minutes from empty) or empties (from full),
 and the encryptors' consumption against generation: at the defaults the buffer fills in about 39 minutes
 and generation is about 160 times what the four encryptors request. DemoQuanDT's trusted nodes (UKMS, AKMS,
