@@ -99,19 +99,32 @@ def finite_size_bounds(T: float, eps: float, p: dict) -> dict:
     return {"tMin": t_min, "sigmaMax2": sigma_max2, "z": z, "sigma2": sigma2}
 
 
-def ideal_covariance_elements(T: float, p: dict) -> dict:
-    chi_v = chi(T, p["eps"])
+def ideal_covariance_elements(T: float, p: dict, legs: tuple[float, float] | None = None) -> dict:
+    """Eq. (18). With `legs` = (eps_f, eps_r), this page's assumption, not the paper's: the forward leg (Bob to Alice)
+    and the return leg (Alice to Bob) each have their own excess noise referred to their input (a fibre that carries
+    classical channels, whose Raman noise differs by direction). The forward leg's noise enters every term the mode
+    sent by Bob carries (VA2, CB2A2 and the T T_A (V_B + chi) of VB2); the return leg's only VB2's other chi. Without
+    `legs` both are p["eps"], as in the paper, and the result is the same to the last bit."""
+    if legs is None:
+        chi_f = chi_r = chi(T, p["eps"])
+    else:
+        chi_f, chi_r = chi(T, legs[0]), chi(T, legs[1])
     VB1 = p["VB"]
-    VB2 = T * ((1 - p["TA"]) * p["VA"] + chi_v + T * p["TA"] * (p["VB"] + chi_v))
-    VA2 = p["TA"] * p["VA"] + T * (1 - p["TA"]) * (p["VB"] + chi_v)
+    VB2 = T * ((1 - p["TA"]) * p["VA"] + chi_r + T * p["TA"] * (p["VB"] + chi_f))
+    VA2 = p["TA"] * p["VA"] + T * (1 - p["TA"]) * (p["VB"] + chi_f)
     VA1 = p["VA"]
     CB2B1 = T * math.sqrt(p["TA"] * (p["VB"] * p["VB"] - 1))
     CB1A2 = -math.sqrt(T * (1 - p["TA"]) * (p["VB"] * p["VB"] - 1))
-    CB2A2 = math.sqrt(T * (1 - p["TA"]) * p["TA"]) * (p["VA"] - T * (p["VB"] + chi_v))
+    CB2A2 = math.sqrt(T * (1 - p["TA"]) * p["TA"]) * (p["VA"] - T * (p["VB"] + chi_f))
     CB2A1 = math.sqrt(T * (1 - p["TA"]) * (p["VA"] * p["VA"] - 1))
     CA2A1 = math.sqrt(p["TA"] * (p["VA"] * p["VA"] - 1))
-    return {"VB1": VB1, "VB2": VB2, "VA2": VA2, "VA1": VA1, "CB2B1": CB2B1, "CB1A2": CB1A2,
-            "CB2A2": CB2A2, "CB2A1": CB2A1, "CA2A1": CA2A1, "chi": chi_v}
+    out = {"VB1": VB1, "VB2": VB2, "VA2": VA2, "VA1": VA1, "CB2B1": CB2B1, "CB1A2": CB1A2,
+           "CB2A2": CB2A2, "CB2A1": CB2A1, "CA2A1": CA2A1}
+    if legs is None:
+        out["chi"] = chi_f
+    else:
+        out["chiF"], out["chiR"] = chi_f, chi_r
+    return out
 
 
 def fan_covariance_elements(t_min: float, sigma_max2: float, p: dict, eta: dict) -> dict:
@@ -133,10 +146,16 @@ def fan_covariance_elements(t_min: float, sigma_max2: float, p: dict, eta: dict)
             "CB2A2": CB2A2, "CB2A1": CB2A1, "CA2A1": CA2A1}
 
 
-def mutual_information(T: float, p: dict, eta_ab: float) -> float:
-    chi_v = chi(T, p["eps"])
-    num = T * T * p["TA"] * (chi_v + 1) + T * chi_v + 1 + T * (1 - p["TA"]) * (eta_ab * p["VA"] + 1 - eta_ab)
-    den = T * T * p["TA"] * (chi_v + 1) + T * chi_v + 1 + T * (1 - p["TA"])
+def mutual_information(T: float, p: dict, eta_ab: float, legs: tuple[float, float] | None = None) -> float:
+    """Eq. (23); with `legs` = (eps_f, eps_r), this page's assumption (see ideal_covariance_elements): the forward
+    leg's chi is the one Alice's beam splitter passes on (T^2 T_A (chi + 1)), the return leg's the one added on the
+    way back (T chi)."""
+    if legs is None:
+        chi_f = chi_r = chi(T, p["eps"])
+    else:
+        chi_f, chi_r = chi(T, legs[0]), chi(T, legs[1])
+    num = T * T * p["TA"] * (chi_f + 1) + T * chi_r + 1 + T * (1 - p["TA"]) * (eta_ab * p["VA"] + 1 - eta_ab)
+    den = T * T * p["TA"] * (chi_f + 1) + T * chi_r + 1 + T * (1 - p["TA"])
     return math.log2(num / den)
 
 
@@ -253,9 +272,10 @@ def g_of(lam: float) -> float:
     return a * math.log2(a) - b * math.log2(b)
 
 
-def holevo_ideal(T: float, p: dict) -> dict | None:
-    """Eqs. (24)-(31) on the ideal covariance matrix Eq. (17)-(18): S(E) - S(E|xB,pB)."""
-    e = ideal_covariance_elements(T, p)
+def holevo_ideal(T: float, p: dict, legs: tuple[float, float] | None = None) -> dict | None:
+    """Eqs. (24)-(31) on the ideal covariance matrix Eq. (17)-(18): S(E) - S(E|xB,pB); `legs` as in
+    ideal_covariance_elements (Eve purifies both legs' noise, so the bound is still S(AB) - S(AB|xB,pB))."""
+    e = ideal_covariance_elements(T, p, legs)
     l = symplectic_eigenvalues(scalar_covariance(e), 4)
     if l is None:
         return None
@@ -301,6 +321,42 @@ def summary(p: dict) -> dict:
     return {"T": T, "chi": chi(T, p["eps"]), "eta": eta, "sigmaSnu": snu_normalization(p), "bounds": bounds,
             "ideal": ideal, "fan": fan, "iab": iab, "iabIdeal": iab_ideal, "delta": delta, "holevoIdeal": holevo_ideal_v,
             "holevoFan": holevo_fan_v, "idealRate": ideal_rate, "finiteRate": finite_rate}
+
+
+_WDM = None
+
+
+def _wdm():
+    """tools/cvqkd_wdm.py, the one-way model's reference beside this file, loaded by its path as the tests load this one."""
+    global _WDM
+    if _WDM is None:
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location("cvqkd_wdm", Path(__file__).with_name("cvqkd_wdm.py"))
+        _WDM = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_WDM)
+    return _WDM
+
+
+def ideal_rate_with_legs(p: dict, legs: tuple[float, float]) -> float | None:
+    """This page's assumption, not the paper's: the ideal-scenario rate (perfect mode matching, asymptotic) when the
+    forward and return legs have excess noise eps_f and eps_r referred to their inputs. None when not physical."""
+    T = transmittance(p)
+    h = holevo_ideal(T, p, legs)
+    return None if h is None else p["beta"] * mutual_information(T, p, 1.0, legs) - h["holevo"]
+
+
+def leg_raman(p: dict, wdm: dict) -> tuple[float, float]:
+    """The Raman noise of each leg, referred to its input, from the classical channels in tab C's fibre (this page's
+    assumption): `wdm` holds the shared section's channels in tools/cvqkd_wdm.py's keys, forward_channels running
+    A to B and backward_channels B to A, as on tab A. The return leg (A to B) has forward_channels with it and
+    backward_channels against it; the forward leg (B to A) the other way round. Length and loss are tab C's own.
+    Returns (xi_f, xi_r)."""
+    wd = _wdm()
+    q = dict(wdm, alpha_db_per_km=p["alphaDbPerKm"])
+    with_r, against_r = wd.raman_terms(q, p["lengthKm"])
+    swapped = dict(q, forward_channels=wdm["backward_channels"], backward_channels=wdm["forward_channels"])
+    with_f, against_f = wd.raman_terms(swapped, p["lengthKm"])
+    return with_f + against_f, with_r + against_r
 
 
 LENGTH_MAX_KM = 200.0
@@ -361,7 +417,24 @@ def golden() -> dict:
                 cases.append({"params": p, **summary(p)})
     reproduced = {"idealMaxKm": max_distance_km(DEFAULTS, "ideal"), "practicalMaxKm": max_distance_km(DEFAULTS, "practical"),
                   "tolerableEpsAt30Km": max_excess_noise(DEFAULTS, 30.0), "tolerableEpsAt50Km": max_excess_noise(DEFAULTS, 50.0)}
-    return {"cases": cases, "reported": REPORTED, "reproduced": reproduced}
+    # This page's assumption (not the paper's): each leg's own Raman noise from classical channels in the fibre.
+    legs = []
+    wdm = _wdm()
+    for length in (5.0, 20.0, 40.0):
+        for fwd, bwd, dbm, ref in ((1, 0, 0.0, "received"), (0, 1, 0.0, "received"), (1, 1, -5.0, "launch"), (3, 2, 2.0, "received")):
+            p = dict(DEFAULTS, lengthKm=length)
+            w = dict(wdm.PAGE_DEFAULTS, forward_channels=fwd, backward_channels=bwd, power_dbm=dbm, power_reference=ref)
+            xi_f, xi_r = leg_raman(p, w)
+            T = transmittance(p)
+            lg = (p["eps"] + xi_f, p["eps"] + xi_r)
+            h = holevo_ideal(T, p, lg)
+            legs.append({"params": p,
+                         "wdm": {"lambdaNm": w["lambda_nm"], "ramanCoefficient": w["raman_coefficient"],
+                                 "forwardChannels": fwd, "backwardChannels": bwd, "powerDbm": dbm, "powerReference": ref},
+                         "xiF": xi_f, "xiR": xi_r, "ideal": ideal_covariance_elements(T, p, lg),
+                         "iabIdeal": mutual_information(T, p, 1.0, lg), "holevo": h["holevo"] if h else None,
+                         "rate": ideal_rate_with_legs(p, lg)})
+    return {"cases": cases, "reported": REPORTED, "reproduced": reproduced, "legs": legs}
 
 
 def write_golden() -> None:

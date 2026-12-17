@@ -28,6 +28,8 @@
  * Eq. (18), the ideal Holevo bound and I_AB against it.
  */
 
+import { ramanTerms, type CvParams } from "./cvqkdWdm";
+
 /** The reader's parameters; defaults are the paper's section 4 parameters, with m = N/2 and ε_PE = 1e-10, which it does not give. */
 export interface TwoWayParams {
   /** Alice's TCMSV variance V_A and Bob's V_B (SNU). */
@@ -152,22 +154,33 @@ export function finiteSizeBounds(T: number, eps: number, p: Pick<TwoWayParams, "
   return { tMin, sigmaMax2, z, sigma2 };
 }
 
-/** The ideal covariance matrix's individual elements (Eq. (18)); T is the channel transmittance. */
-export function idealCovarianceElements(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">): {
+/**
+ * This page's assumption, not the paper's: [eps_f, eps_r], the excess noise of the forward leg (Bob to Alice) and of
+ * the return leg (Alice to Bob), each referred to its input, for a fibre that carries classical channels whose Raman
+ * noise differs by direction (tools/cvqkd_two_way.py, docs/keyrate.md section 10.14).
+ */
+export type LegNoise = readonly [number, number];
+
+/** The ideal covariance matrix's individual elements (Eq. (18)); T is the channel transmittance. With `legs`, the
+ * forward leg's chi enters VA2, CB2A2 and VB2's T T_A (V_B + chi), the return leg's VB2's other chi; without, both are
+ * p.eps, as in the paper, to the last bit. */
+export function idealCovarianceElements(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">, legs?: LegNoise): {
   VB1: number; VB2: number; VA2: number; VA1: number;
-  CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number; chi: number;
+  CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number; chi: number; chiF?: number; chiR?: number;
 } {
-  const chi = chiOf(T, p.eps);
+  const chiF = chiOf(T, legs ? legs[0] : p.eps);
+  const chiR = legs ? chiOf(T, legs[1]) : chiF;
   const VB1 = p.VB;
-  const VB2 = T * ((1 - p.TA) * p.VA + chi + T * p.TA * (p.VB + chi));
-  const VA2 = p.TA * p.VA + T * (1 - p.TA) * (p.VB + chi);
+  const VB2 = T * ((1 - p.TA) * p.VA + chiR + T * p.TA * (p.VB + chiF));
+  const VA2 = p.TA * p.VA + T * (1 - p.TA) * (p.VB + chiF);
   const VA1 = p.VA;
   const CB2B1 = T * Math.sqrt(p.TA * (p.VB * p.VB - 1));
   const CB1A2 = -Math.sqrt(T * (1 - p.TA) * (p.VB * p.VB - 1));
-  const CB2A2 = Math.sqrt(T * (1 - p.TA) * p.TA) * (p.VA - T * (p.VB + chi));
+  const CB2A2 = Math.sqrt(T * (1 - p.TA) * p.TA) * (p.VA - T * (p.VB + chiF));
   const CB2A1 = Math.sqrt(T * (1 - p.TA) * (p.VA * p.VA - 1));
   const CA2A1 = Math.sqrt(p.TA * (p.VA * p.VA - 1));
-  return { VB1, VB2, VA2, VA1, CB2B1, CB1A2, CB2A2, CB2A1, CA2A1, chi };
+  const out = { VB1, VB2, VA2, VA1, CB2B1, CB1A2, CB2A2, CB2A1, CA2A1, chi: chiF };
+  return legs ? { ...out, chiF, chiR } : out;
 }
 
 /** The finite-size adaptive-normalization covariance matrix's individual elements (Eq. (21)); Tmin and σmax² from Eqs. (13)-(14). */
@@ -192,11 +205,13 @@ export function fanCovarianceElements(Tmin: number, sigmaMax2: number, p: Pick<T
   return { VB1, VB2, VA2, VA1, CB2B1, CB1A2, CB2A2, CB2A1, CA2A1 };
 }
 
-/** The mutual information I_AB of Eq. (23), with the ηm_AB coefficient. */
-export function mutualInformation(T: number, p: Pick<TwoWayParams, "VA" | "TA" | "eps">, etaAb: number): number {
-  const chi = chiOf(T, p.eps);
-  const num = T * T * p.TA * (chi + 1) + T * chi + 1 + T * (1 - p.TA) * (etaAb * p.VA + 1 - etaAb);
-  const den = T * T * p.TA * (chi + 1) + T * chi + 1 + T * (1 - p.TA);
+/** The mutual information I_AB of Eq. (23), with the ηm_AB coefficient; with `legs`, the forward leg's chi is the one
+ * Alice's beam splitter passes on (T² T_A (chi + 1)), the return leg's the one added on the way back (T chi). */
+export function mutualInformation(T: number, p: Pick<TwoWayParams, "VA" | "TA" | "eps">, etaAb: number, legs?: LegNoise): number {
+  const chiF = chiOf(T, legs ? legs[0] : p.eps);
+  const chiR = legs ? chiOf(T, legs[1]) : chiF;
+  const num = T * T * p.TA * (chiF + 1) + T * chiR + 1 + T * (1 - p.TA) * (etaAb * p.VA + 1 - etaAb);
+  const den = T * T * p.TA * (chiF + 1) + T * chiR + 1 + T * (1 - p.TA);
   return Math.log2(num / den);
 }
 
@@ -389,10 +404,10 @@ export function gOf(lam: number): number {
 }
 
 /** Eqs. (24)-(31) on the ideal covariance matrix Eqs. (17)-(18). */
-export function holevoIdeal(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">): {
+export function holevoIdeal(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">, legs?: LegNoise): {
   symplectic: number[]; entropyE: number; conditionalSymplectic: number[]; entropyCond: number; holevo: number;
 } | null {
-  const e = idealCovarianceElements(T, p);
+  const e = idealCovarianceElements(T, p, legs);
   const l = symplecticEigenvalues(scalarCovariance(e), 4);
   if (l === null) return null;
   const ab = transformedCovariance(e, T, p.TA, p.VB);
@@ -449,6 +464,27 @@ export function twoWaySummary(p: TwoWayParams): {
   const finiteRate = n > 0 && holevoFanV ? (n / p.N) * (p.beta * iab - holevoFanV.holevo - delta) : null;
   return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, iabIdeal, delta,
            holevoIdeal: holevoIdealV, holevoFan: holevoFanV, idealRate, finiteRate };
+}
+
+/** This page's assumption, not the paper's: the ideal-scenario rate (perfect mode matching, asymptotic) with each leg's
+ * own excess noise; null when the matrix is not physical. With legs = [eps, eps] it is rateAt(p, "ideal"). */
+export function idealRateWithLegs(p: TwoWayParams, legs: LegNoise): number | null {
+  const T = transmittanceOf(p);
+  const h = holevoIdeal(T, p, legs);
+  return h === null ? null : p.beta * mutualInformation(T, p, 1, legs) - h.holevo;
+}
+
+/**
+ * This page's assumption: each leg's Raman noise, referred to its input, from the classical channels in tab C's fibre
+ * (the shared section's channels, forwardChannels running Alice to Bob and backwardChannels Bob to Alice, as on tab A).
+ * The return leg (Alice to Bob) has forwardChannels with it and backwardChannels against it; the forward leg (Bob to
+ * Alice) the other way round. Length and loss are tab C's own. Returns [xi_f, xi_r].
+ */
+export function legRaman(p: Pick<TwoWayParams, "lengthKm" | "alphaDbPerKm">, wdm: CvParams): [number, number] {
+  const q = { ...wdm, alphaDbPerKm: p.alphaDbPerKm };
+  const [withR, againstR] = ramanTerms(q, p.lengthKm);
+  const [withF, againstF] = ramanTerms({ ...q, forwardChannels: wdm.backwardChannels, backwardChannels: wdm.forwardChannels }, p.lengthKm);
+  return [withF + againstF, withR + againstR];
 }
 
 /** The upper end of the lengths the longest-fibre search looks at (km), and the halvings of each search. */
