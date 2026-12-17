@@ -912,8 +912,10 @@ is the same as the second.
   $`\xi`$ rises (checked on a grid), so bisection to a relative $`10^{-12}`$.
 - **The highest power per channel with key** there: $`\xi_R`$ is linear in that power, so it
   is the null-key excess noise less $`\xi_0`$, over the Raman noise of one watt.
-- **The replay**: the power per channel from -20 to +10 dBm in 5 dB steps at the chosen
-  length, each step's Raman noise, total and rate.
+- **The what-if powers**: the power per channel from -20 to +10 dBm in 5 dB steps at the chosen
+  length, each one's Raman noise, total and rate. The physical layer (section 10.12) draws one of
+  them when its own control picks it, a what-if at that length and not a time sequence (the Run bar
+  does not drive it), and the logs list them all.
 
 ### 10.4 Golden vectors and checks
 
@@ -1761,27 +1763,59 @@ Bob on fibre 1 and Bob to Alice on fibre 2), and **C, Two-way CV-QKD (two-way qu
 two-way protocol in continuous-mode form, section 10.13). The Key Lab is no longer a tab of its own: it sits
 inside tab A, with the classical network's send and receive lanes.
 
-Tab A's E2E figure draws one block of the run in both directions, with no new physics:
+Each tab draws its link by the layers of ITU-T Y.3800 (10/2019, with Corrigendum 1 of 04/2020), Fig. 3, with
+the line names of ITU-T Y.3802 (`src/components/QkdnLayersFigure.tsx`, filled by `src/lib/sim/layersContent.ts`);
+nothing here claims conformance to either. Four bands, top to bottom:
 
-- the **quantum signal goes one way, Alice to Bob** (modulation, fibre, Bob's measurement);
-- the **classical messages go back, Bob to Alice**: the disclosed symbols of parameter estimation and
-  the reconciliation messages of reverse reconciliation;
-- the **keys the Key Lab can hand out** sit at the right end, where `/tls` and `/e2e` take one by its
-  ID, and the classical network's send and receive lanes take them below.
+- the **service layer**: the applications at each end and the application link **Ax** (IPsec, TLS);
+- the **key management layer**: a key manager at each node (Y.3803's key management agent and key supply agent),
+  the KM link **Kx-1** between them, and **Ak** up to the applications. A dashed line between these two layers is
+  the security boundary, where Y.3803 section 7.4 places it: keys leave the network only at Ak;
+- the **QKDN control layer**: a controller joined by **Ck** and **Cq**, which never handles a key (Y.3804, 04/2025,
+  section 8);
+- the **quantum layer**: the QKD modules and the QKD link's channels, **Qqc** (the quantum channel) and the
+  classical channel's **Qsync** (synchronisation, here the phase reference) and **Qdist** (distillation), with
+  **Kq-1** up to the key managers.
 
-The page says this is not a two-way quantum channel, and that nothing is measured or sent. The figure is
-drawn from the latest block's numbers (transmittance, excess noise, counted bits) and the Key Lab's live
-keys; its lanes light once a block is computed. The arrows sit in the gaps between the boxes, never over a
-box or its text; with motion allowed a dot runs along each lane once per block, by CSS transitions alone
-(two copies of every dot take turns, as the run figure does), and with "reduce motion" asked for nothing
-moves. The Run, Pause, Step, Reset buttons and the speed select sit in one bar above the tab bar; Run starts
-both runs, steps the two-way figure once and plays the classical-power replay, Pause pauses both runs and the
-replay, Step advances both runs, the two-way figure and the replay once, Reset resets both runs, the two-way
-figure and the replay. The replay keeps its own controls for its speed and step-by-step log line. The E2E figure
-is a protocol-flow diagram, not a physical optical layout: its boxes carry laser, fibre, detector, message, key
-and tunnel icons; the physical prepare-and-measure scheme (laser source, mode-affecting, beam splitter TA/TB,
-homodyne/heterodyne detectors) is shown by tab C's figure with laser, fibre, beam splitter and detector icons
-(the physical layout is Sun *et al.*'s Fig. 1).
+Lines that carry keys (Kq-1, Kx-1, Ak, the reference points Q.4160 Table 1 gives keys to) are solid; lines that
+carry synchronisation or control only are dotted, as Y.3803 Fig. 4 draws them; the quantum channel is in the
+accent colour and application data thin. On tab A the quantum signal goes one way, Alice to Bob (Qqc), and the
+classical messages come back, Bob to Alice (Qdist: the disclosed symbols of parameter estimation and the
+reconciliation messages of reverse reconciliation); the page says this is not a two-way quantum channel. Tab A's
+figure carries the latest block (its counted bits), the Key Lab's live keys, and the key flow of the SD-KMS
+testbed (N. Makris et al., arXiv:2611.15374v1, Fig. 1) on the block's clock, one block being six minutes of the
+SD-KMS run (`src/lib/sim/keyFlowClock.ts`): the QKD provider's buffer at Bob's QKD module, the KMS agents' store at
+his key manager, the keys the encryptors have taken among his applications; this figure replaces the separate E2E
+and key-flow figures. Tab B's figure has two QKD links in opposite directions, one per fibre, and both links' bits
+going up Kq-1; tab C's has the two-way link (Qqc forward, Bob to Alice, and back on the same fibre), and its key
+management and service layers are drawn dimmed, because the tab computes its paper's rate and makes no key. Boxes,
+words and lines are SVG; the moving symbols (along Qqc) and keys (up Kq-1 and Ak, tab A only, at the SD-KMS rates)
+are drawn on a Canvas laid over it, hidden from assistive technology, while a run runs and for a moment after a
+block (or after the tab is opened); off screen or with "reduce motion" asked for, nothing moves. On a phone each
+band stacks Alice's box above Bob's and lists its lines under them. Precedents for a logical stack beside the
+physical link are the Tokyo QKD Network (Sasaki et al., Opt. Express 19, 10387 (2011), Figs. 2 and 3), SECOQC (Peev
+et al., New J. Phys. 11, 075001 (2009)) and MadQCI (npj Quantum Inf. 10, 80 (2024), Fig. 1).
+
+**The physical layer.** Under each tab's layers, `src/components/FibreLayerSvg.tsx` draws each fibre (one on tab A,
+two on tab B, one there and back on tab C, built by `src/lib/sim/fibreRows.ts`): the classical WDM channels in it
+by direction (Alice to Bob above the fibre, Bob to Alice below), the quantum leg or legs in it, the Raman noise each
+leg takes from the channels running with it (spread along the fibre) and against it (gathered at that leg's
+receiver), and a gauge per leg of the excess noise at its input against where its key ends, with a marker at the
+latest block's estimate (tabs A and B). Y.3800 Appendix II says the QKD link's channels need not share one physical
+link: the logical lanes above (Qdist among them) may run elsewhere, and the physical layer draws only what shares
+this fibre. Each row says how ETSI GS QKD 012 (V1.1.1, 2019) reads its power: below 0 dBm per channel, a QKD
+operator's own distillation channel (section 5.3.2, QKD-only multiplexed); at 0 dBm or more, external WDM traffic
+(section 5.3.3, fully multiplexed); the standard sorts its layouts by who runs the channels and prescribes no
+direction. The row's own controls (`src/components/FibreLayerPanel.tsx`) are a what-if power, which redraws the
+fibre at another power per channel without changing the run, and three presets of the channels' directions: Qi et
+al. (2010)'s Fig. 4, one channel with the signal, the page's default; Kumar, Qin and Alléaume (2015)'s backward case,
+one against it; and one each way. The same direction is what the ITU-T Focus Group QIT4N's technical report D2.4
+(2021, a report, not a Recommendation) prefers. On tab B the shared section's channels are read relative to each
+fibre's own quantum signal, as a duplex fibre pair carries them. The Run, Pause, Step, Reset buttons and the speed
+select sit in one bar above the tab bar; Run starts both runs and steps the two-way figure once, Pause pauses both
+runs, Step advances both runs and the two-way figure once, Reset resets them; none of them drives the physical
+layer's what-if, which was a replay stepped by the same bar until 2026-12-17. The power curve below the tabs shades
+the two ETSI layouts and marks the power set with a dotted line.
 Latest research checked on 2026-12-17 by arXiv abstracts: the layered QKD+PQC architecture of arXiv:2604.05599
 supports the Key Lab/consumers split; multimode CV-QKD (arXiv:2610.35410), calibrated coherent-state
 characterization (arXiv:2612.26589), 1D CV-QKD (arXiv:2611.17250), MIMO CV-QKD (arXiv:2611.26066), CV-TF-QKD
@@ -1813,20 +1847,6 @@ This is a simulation: no key is sent and no live KME is read. (Before 2026-12-17
 0.5 key per minute per node as the supply and its 1 key per second as the consumers' fetch, so its buffer
 always drained; the paper says the opposite, and the panel now follows the paper.)
 
-**Tab A's three-layer key-flow figure.** Above the rates, `src/components/KeyFlowFigure.tsx` draws the flow as
-SD-KMS's Fig. 1 draws its network side: a QKD layer (the link, and the QKD provider's buffer with a fill bar), a
-KMS layer (the agents) and an application layer (the IPsec encryptors). `src/lib/sim/keyFlowClock.ts` gives the
-stores t seconds into a run that starts empty: the buffer grows at generation minus the agents' fetch until it is
-full (a key generated into a full buffer is not counted), the agents get only what arrives once the buffer is
-empty, and the agents' store has no stated capacity, so it is not capped. One block of the run above is six minutes
-of the SD-KMS run (an hour is ten blocks), so the shared Run, Step and Reset drive it. Boxes, words and arrows are
-SVG, so they are read aloud, found by search and measured by the gates; the moving keys are drawn on a Canvas laid
-over it, hidden from assistive technology, at a density that follows the logarithm of each stream's keys per second
-(the order of the three rates is kept; the ratio is not to scale). With "reduce motion" asked for, or the figure
-off screen, nothing moves. Measured in headless Chrome on 2026-12-17, a Canvas frame of 50 particles took 0.1 ms,
-of 500 0.4 ms and of 5,000 1.3 ms (95th percentile), and SVG dots moved by CSS cost nothing measurable up to 500:
-the two ways do not differ in speed at this figure's size, and the SVG keeps the text accessible.
-
 **Tab B's two independent links.** Each lane is one direction only: Alice sends to Bob on fibre 1 (WDM band
 1), Bob sends to Alice on fibre 2 (WDM band 2). The two runs are independent: their own seeds, their own
 fibre lengths and their own counted bits; no quantum state goes round a fibre (this is not the round-trip
@@ -1834,7 +1854,7 @@ protocol of tab C). The figure draws Alice on the left and Bob on the right on b
 does: fibre 1 runs left to right and fibre 2 right to left, and the second lane's sender is labelled V_B.
 The two runs' figures have their own ids (`cvqkd-run-svg-ab`, `cvqkd-run-svg-ba`; tab A's keeps
 `cvqkd-run-svg`), so no id is used twice on the page, and fibre 2's run figure names Bob as its sender and
-Alice as its receiver. The classical-channel section under the tabs (the curves, the replay and the Raman table)
+Alice as its receiver. The classical-channel section under the tabs (the curves and the Raman table)
 is the single-direction GG02 model of tab A's run, at tab A's fibre; on tab B a select gives it fibre 2's length
 instead, and tab A's run keeps its own Raman terms either way. On tab C a note says that this model does not apply
 to the two-way protocol, whose paper gives no model of Raman noise from classical channels. The reported results are the authors' published
@@ -1970,6 +1990,42 @@ phase exports tab C's PNG (the two-way figure) and CSV (the summary rows). The l
 320 px.
 
 ---
+
+
+### 10.14 Tab C beside classical channels: this page's assumption, not the paper's
+
+Sun *et al.* give no model of classical channels sharing the fibre. Tab C's physical layer (section 10.12) uses this
+page's assumption: each leg's Raman noise is added to that leg's excess noise referred to its input,
+$`\epsilon_f = \epsilon + \xi_f`$ for the forward leg (Bob to Alice) and $`\epsilon_r = \epsilon + \xi_r`$ for the
+return leg (Alice to Bob). Each $`\xi`$ is the one-way model's (section 10.2, Kumar *et al.*, Eqs. (6) and (7)) at
+tab C's length and loss, with the shared section's channels: those running Alice to Bob run with the return leg and
+against the forward leg, and those running Bob to Alice the other way round (`legRaman` in
+`src/lib/sim/cvqkdTwoWay.ts`, `leg_raman` in `tools/cvqkd_two_way.py`).
+
+With $`\chi_f = (1 - T)/T + \epsilon_f`$ and $`\chi_r = (1 - T)/T + \epsilon_r`$, Eq. (18)'s elements become
+
+```math
+V_{B2} = T\left[(1 - T_A) V_A + \chi_r + T T_A (V_B + \chi_f)\right],\quad
+V_{A2} = T_A V_A + T (1 - T_A)(V_B + \chi_f),\quad
+C_{B2A2} = \sqrt{T (1 - T_A) T_A}\,\left(V_A - T (V_B + \chi_f)\right),
+```
+
+and the other elements do not involve $`\chi`$. In Eq. (23) the forward leg's $`\chi`$ is in
+$`T^2 T_A (\chi + 1)`$ and the return leg's in $`T\chi`$. The forward leg's noise reaches every term the mode
+Bob sent carries through Alice's beam splitter; the return leg's is added on the way back only. The Holevo bound
+follows from these elements as before (Eve purifies both legs' noise). The rate shown is the ideal scenario's
+(perfect mode matching, asymptotic); the paper's finite-size estimator, Eqs. (13) and (14), assumes one
+$`\epsilon`$ for both legs, so no finite-size rate is given with the classical channels.
+
+Checks. `tests/test_cvqkd_two_way.py` builds the entanglement-based scheme mode by mode, with an entangling cloner of
+its own per leg, and holds the covariance matrix, the Holevo bound and $`I_{AB}`$ to it for five pairs
+$`(\epsilon_f, \epsilon_r)`$, three lengths and two parameter sets (30 cases, relative $`10^{-12}`$ and
+$`10^{-9}`$); with $`\epsilon_f = \epsilon_r = \epsilon`$ the elements and the ideal rate are the paper's to the last
+bit; swapping the legs changes $`V_{A2}`$ and the rate; each leg's Raman noise is the one-way model's with the
+directions swapped; more classical power never raises the rate. The golden file's `legs` section (12 cases) holds
+the browser port (`src/lib/sim/cvqkdTwoWay.test.ts`) at $`10^{-9}`$. At the defaults (20 km, 0.2 dB/km, one channel
+Alice to Bob at 0 dBm at its far end) $`\xi_f = 0.0144`$ SNU and $`\xi_r = 0.0126`$ SNU, and the ideal rate falls
+from 0.110 to 0.0936 bits per symbol.
 
 ## 11. References
 

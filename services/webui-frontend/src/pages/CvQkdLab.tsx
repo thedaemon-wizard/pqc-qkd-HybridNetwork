@@ -10,7 +10,6 @@ import CvQkdTwoLinkPanel from "../components/CvQkdTwoLinkPanel";
 import CvQkdTwoWayPanel from "../components/CvQkdTwoWayPanel";
 import { CVQKD_TWO_LINK_SVG_ID } from "../components/CvQkdTwoLinkSvg";
 import { CVQKD_TWO_WAY_SVG_ID } from "../components/CvQkdTwoWaySvg";
-import CvQkdE2eSvg from "../components/CvQkdE2eSvg";
 import { EMPTY_KEYLAB, addBlockKeys, liveKeys } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
@@ -19,9 +18,12 @@ import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
-import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
-import ReplayControls from "../components/replay/ReplayControls";
-import { useReplay } from "../components/replay/useReplay";
+import FibreLayerPanel from "../components/FibreLayerPanel";
+import { FIBRE_LAYER_SVG_ID } from "../components/FibreLayerSvg";
+import QkdnLayersFigure from "../components/QkdnLayersFigure";
+import { atPower, oneWayRow, roundTripRow } from "../lib/sim/fibreRows";
+import { layersForTabA, layersForTabB, layersForTabC } from "../lib/sim/layersContent";
+import { NETWORK_DEFAULTS, type NetworkSettings } from "../lib/sim/classicalKeyAssignment";
 import ScrollRegion from "../components/ScrollRegion";
 import { useCvRun } from "../components/useCvRun";
 import { colors } from "../lib/commonStyles";
@@ -41,8 +43,8 @@ import { seedFromLocation } from "../lib/sim/runSeed";
 /**
  * CV-QKD Lab: a run of GG02 from symbols to key, block by block, and under it the key
  * rate next to classical channels in the same fibre, against length and against the
- * classical channels' power, with a replay of what raising that power does to the excess
- * noise.
+ * classical channels' power. Each tab draws its link by ITU-T Y.3800's layers and the fibre
+ * under them, with a what-if power of its own that is not a time sequence.
  *
  * Everything here is computed in the browser, and the page makes no request of its own
  * (exports excepted, as on every page). The banner says what it is before anything is
@@ -80,7 +82,7 @@ const FIBRE_FIELDS: Field[] = [
   { key: "backwardChannels", label: "Classical channels against it", min: 0, max: 200, step: 1, integer: true },
   { key: "powerDbm", label: "Power per classical channel (dBm)", min: -40, max: 25, step: 0.1 },
 ];
-const LENGTH_LABEL = "Fibre length for the run, the power curve and the replay (km)";
+const LENGTH_LABEL = "Fibre length for the run, the power curve and the fibre (km)";
 const LENGTH_MAX_KM = 200;
 
 const DETECTION_NAMES: Record<Detection, string> = {
@@ -148,11 +150,16 @@ const ETSI_003 = "https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_
 
 /** What the toolbar's PNG, recordings and CSV save: the page has two figures and two tables. */
 type Saved = "run" | "coexistence";
+
+/** A one-way row's readout, with a word when the run above leaves the classical channels out. */
+function withRunNote<T extends { readout: string }>(r: T, withClassical: boolean): T {
+  return withClassical ? r : { ...r, readout: `${r.readout} The run above leaves the classical channels out.` };
+}
 type TabId = "a" | "b" | "c";
 const SAVED_LABEL = "What PNG, the recordings and CSV save";
 const SAVED_NAMES: Record<Saved, string> = {
   run: "The run: its figure, and a row per block",
-  coexistence: "Coexistence: the Raman replay's figure, and the curves against length",
+  coexistence: "Coexistence: tab A's fibre, and the curves against length",
 };
 
 const sameReceiver = (a: CvParams, b: CvParams) =>
@@ -160,8 +167,8 @@ const sameReceiver = (a: CvParams, b: CvParams) =>
   && a.beta === b.beta && a.alphaDbPerKm === b.alphaDbPerKm;
 
 /** Tab B's choice of fibre for the classical-channel model, and tab C's note that the model is not the two-way one. */
-export const COEX_FIBRE_LABEL = "The classical-channel curves and the replay below use";
-export const COEX_TWO_WAY_NOTE = "This is the single-direction GG02 model of tab A's run, at tab A's fibre length: it does not apply to tab C's two-way protocol, whose paper gives no model of Raman noise from classical channels.";
+export const COEX_FIBRE_LABEL = "The classical-channel curves and the table below use";
+export const COEX_TWO_WAY_NOTE = "The curves and the table below are the single-direction GG02 model of tab A's run, at tab A's fibre length. Tab C's fibre above takes these channels with this page's assumption, not its paper's, which gives no model of Raman noise from classical channels.";
 
 export default function CvQkdLab() {
   const narrow = useNarrowLayout();
@@ -177,6 +184,10 @@ export default function CvQkdLab() {
   const [withClassical, setWithClassical] = useState(true);
   const [speedMs, setSpeedMs] = useState<number>(DEFAULT_RUN_SPEED_MS);
   const [saved, setSaved] = useState<Saved>("run");
+  // The physical layer's what-if power (dBm), its own control; null for the power set below. Not a time sequence.
+  const [whatIf, setWhatIf] = useState<number | null>(null);
+  // The classical network's settings, which the layered figure's key flow and the key assignment both read.
+  const [network, setNetwork] = useState<NetworkSettings>({ ...NETWORK_DEFAULTS });
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const tab: TabId = tabParam === "b" ? "b" : tabParam === "c" ? "c" : "a";
@@ -254,9 +265,9 @@ export default function CvQkdLab() {
   }, [run.state.blocks]);
   const runRaman = withClassical ? ramanF + ramanB : 0;
 
-  const { dark, states } = useMemo(() => ramanStates(params, coexLengthKm), [params, coexLengthKm]);
+  // The what-if powers' sentences, for the logs: what each power per channel would do at this length.
+  const { states } = useMemo(() => ramanStates(params, coexLengthKm), [params, coexLengthKm]);
   const steps = useMemo(() => ramanSteps(params, states), [params, states]);
-  const replay = useReplay(steps);
 
   const channels = params.forwardChannels + params.backwardChannels;
   const powerAxis = params.powerReference === "launch"
@@ -355,7 +366,7 @@ export default function CvQkdLab() {
       `# generated: ${new Date().toISOString()}`,
       ...runLogLines(run.state, link, settings, lengthKm, seed, pinned !== null, run.engine),
       "",
-      "# The curves and the replay",
+      "# The curves and the what-if powers",
       `# parameters: ${JSON.stringify(params)}`,
       `# longest fibre with key, this model (km): without classical channels ${reach.without}, with them ${reach.with}`,
       `# at ${lengthKm} km: Raman noise ${fmtNoise(ramanF)} (with) + ${fmtNoise(ramanB)} (against) SNU at the input; `
@@ -395,10 +406,10 @@ export default function CvQkdLab() {
     legend: { orientation: "h" as const, y: narrow ? -0.5 : -0.22 },
   });
 
-  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); replay.dispatch({ type: "play" }); }
-  function pauseAll() { run.pause(); runB.pause(); replay.dispatch({ type: "pause" }); }
-  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); replay.dispatch({ type: "step" }); }
-  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); replay.dispatch({ type: "reset" }); }
+  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); }
+  function pauseAll() { run.pause(); runB.pause(); }
+  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); }
+  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); }
 
   return (
     <div>
@@ -438,12 +449,12 @@ export default function CvQkdLab() {
           name="cv-qkd"
           hasRunControl
           logProvider={runLog}
-          pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`)
+          pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${FIBRE_LAYER_SVG_ID}-a`)
             : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}
           jsonProvider={() => ({
             params, length_km: coexLengthKm, coexistence_fibre: tab === "b" ? coexFibre : "ab", reach_km: reach,
             null_key_excess_noise: nullKey, max_power_dbm: topPower,
-            raman_at_length: { forward: coexRamanF, backward: coexRamanB }, replay: states,
+            raman_at_length: { forward: coexRamanF, backward: coexRamanB }, what_if_powers: states, what_if_dbm: whatIf,
             run: {
               what: "a simulation: symbols drawn from a seeded generator, no key made",
               seed, seed_pinned: pinned !== null, computed_in: run.engine, link, settings,
@@ -479,15 +490,15 @@ export default function CvQkdLab() {
 
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <Button onClick={runAll} disabled={run.state.running || runB.state.running}
-                title="Run both runs and the classical-power replay">▶ Run</Button>
-        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running && !replay.state.playing}
-                title="Pause both runs and the classical-power replay">⏸ Pause</Button>
+                title="Run both runs; the two-way figure steps once">▶ Run</Button>
+        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running}
+                title="Pause both runs">⏸ Pause</Button>
         <Button variant="secondary" onClick={stepAll}
                 disabled={run.state.running || runB.state.running}
-                title="Run one block of both runs and stop; step the two-way figure once and the classical-power replay once">⏭ Step</Button>
+                title="Run one block of both runs and stop; step the two-way figure once">⏭ Step</Button>
         <Button variant="ghost" onClick={resetAll}
-                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0 && replay.state.cursor < 0}
-                title="Back to before the runs' opening block and the replay's first step; the same seeds give the same blocks again">⏹ Reset</Button>
+                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0}
+                title="Back to before the runs' opening block; the same seeds give the same blocks again">⏹ Reset</Button>
         <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
           Speed
           <select aria-label="Run speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}
@@ -532,23 +543,30 @@ export default function CvQkdLab() {
           </label>
         </>}
       />
-        <Panel title="E2E, both directions: the quantum signal Alice to Bob, the classical messages Bob to Alice (simulation)" style={{ marginBottom: 12 }}>
+        <Panel title="The QKD network by its layers, and the fibre under it (simulation)" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
-            The quantum signal goes one way, Alice to Bob; the classical messages go back, Bob to Alice (the disclosed
-            symbols and the reconciliation messages). This is not a two-way quantum channel. The keys the Key Lab can
-            hand out sit at the right end, where /tls and /e2e take one by its ID, and the classical network's send and
-            receive lanes take them below. Nothing is measured and nothing is sent.
+            The layers of ITU-T Y.3800 Fig. 3, with the line names of ITU-T Y.3802. The quantum signal goes one way, Alice
+            to Bob (Qqc); the classical messages go back, Bob to Alice (Qdist: the disclosed symbols and the reconciliation
+            messages). This is not a two-way quantum channel. Keys go up from the QKD modules to the key managers (Kq-1)
+            and leave the network only at Ak, to /tls, /e2e and the classical network's lanes below; the key flow's stores
+            follow the SD-KMS testbed (Makris et al., Fig. 1). Under the layers, the fibre itself, with the classical
+            channels that share it. Nothing is measured and nothing is sent.
           </div>
-          <ScrollRegion aria-label="The CV-QKD block in both directions">
+          <ScrollRegion aria-label="The QKD network's layers">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <CvQkdE2eSvg block={run.state.last} link={link} keys={liveKeys(keyLabState, run.state.blocks).length}
-                           blocks={run.state.blocks} periodMs={run.state.running ? speedMs : DEFAULT_RUN_SPEED_MS}
-                           narrow={narrow} reducedMotion={reduced} />
+              <QkdnLayersFigure content={layersForTabA({ block: run.state.last, blocks: run.state.blocks, link,
+                                                          keys: liveKeys(keyLabState, run.state.blocks).length, settings: network })}
+                                block={run.state.blocks} running={run.state.running} reducedMotion={reduced} narrow={narrow} />
             </div>
           </ScrollRegion>
+          <FibreLayerPanel tab="a" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
+                           reducedMotion={reduced}
+                           rows={[withRunNote(oneWayRow("a", `The fibre: the quantum signal Alice to Bob, ${lengthKm} km`, atPower(params, whatIf),
+                                                        lengthKm, "Alice", "Bob", whatIf === null ? (run.state.last?.estimates.xi ?? null) : null),
+                                              withClassical)]} />
         </Panel>
         <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
-        <ClassicalKeyAssignment block={run.state.blocks} running={run.state.running} reducedMotion={reduced} />
+        <ClassicalKeyAssignment block={run.state.blocks} settings={network} onSettings={setNetwork} />
       </div>
       )}
 
@@ -558,6 +576,23 @@ export default function CvQkdLab() {
                            onLengthBA={setLengthBA} linkAB={link} linkBA={linkBA} runAB={run} runBA={runB}
                            settings={settings} seedAB={seed} seedBA={seedBA} speedMs={speedMs} narrow={narrow}
                            reducedMotion={reduced} />
+        <Panel title="The two links by their layers, and the two fibres under them (simulation)" style={{ marginBottom: 12 }}>
+          <ScrollRegion aria-label="The QKD network's layers, two links">
+            <div style={{ minWidth: narrow ? 360 : undefined }}>
+              <QkdnLayersFigure content={layersForTabB({ blockAB: run.state.last, blockBA: runB.state.last })}
+                                block={run.state.blocks + runB.state.blocks} running={run.state.running || runB.state.running}
+                                reducedMotion={reduced} narrow={narrow} />
+            </div>
+          </ScrollRegion>
+          <FibreLayerPanel tab="b" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
+                           reducedMotion={reduced}
+                           rows={[
+                             withRunNote(oneWayRow("ab", `Fibre 1: the quantum signal Alice to Bob, ${lengthKm} km`, atPower(params, whatIf), lengthKm,
+                                                   "Alice", "Bob", whatIf === null ? (run.state.last?.estimates.xi ?? null) : null), withClassical),
+                             withRunNote(oneWayRow("ba", `Fibre 2: the quantum signal Bob to Alice, ${lengthBA} km`, atPower(params, whatIf), lengthBA,
+                                                   "Bob", "Alice", whatIf === null ? (runB.state.last?.estimates.xi ?? null) : null), withClassical),
+                           ]} />
+        </Panel>
       </div>
       )}
 
@@ -566,6 +601,23 @@ export default function CvQkdLab() {
         <CvQkdTwoWayPanel params={twoWayParams} onParams={setTwoWayParams} blocks={twoWayBlocks}
                            periodMs={(run.state.running || runB.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS}
                            narrow={narrow} reducedMotion={reduced} />
+        <Panel title="The two-way link by its layers, and the fibre under it (simulation; this page's assumption)" style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
+            The paper gives no model of classical channels in the fibre. The fibre below uses this page's assumption, not
+            the paper's: each leg takes the Raman noise of the channels running with it and against it, referred to its own
+            input, and the rate is the ideal scenario's (perfect mode matching, asymptotic). A channel running Alice to Bob
+            runs with the return leg and against the forward leg.
+          </div>
+          <ScrollRegion aria-label="The QKD network's layers, the two-way link">
+            <div style={{ minWidth: narrow ? 360 : undefined }}>
+              <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB })} block={twoWayBlocks}
+                                running={run.state.running || runB.state.running} reducedMotion={reduced} narrow={narrow} />
+            </div>
+          </ScrollRegion>
+          <FibreLayerPanel tab="c" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
+                           reducedMotion={reduced}
+                           rows={[roundTripRow("c", `The fibre, there and back: ${twoWayParams.lengthKm} km`, twoWayParams, atPower(params, whatIf))]} />
+        </Panel>
       </div>
       )}
 
@@ -681,11 +733,36 @@ export default function CvQkdLab() {
             name: `At ${coexLengthKm} km`, line: { color: colors.warn, width: 2 },
             hovertemplate: "%{x} dBm: %{y:.3e} bits per symbol<extra></extra>",
           }]}
-          layout={layout(powerAxis, "Secret-key rate (bits per symbol)", [POWER_MIN_DBM, POWER_MAX_DBM])}
+          layout={{
+            ...layout(powerAxis, "Secret-key rate (bits per symbol)", [POWER_MIN_DBM, POWER_MAX_DBM]),
+            // ETSI GS QKD 012's two multiplexed layouts read by power, and the power set below.
+            shapes: [
+              { type: "rect" as const, xref: "x" as const, yref: "paper" as const, x0: POWER_MIN_DBM, x1: 0, y0: 0, y1: 1,
+                fillcolor: "rgba(124,92,255,0.08)", line: { width: 0 }, layer: "below" as const },
+              { type: "rect" as const, xref: "x" as const, yref: "paper" as const, x0: 0, x1: POWER_MAX_DBM, y0: 0, y1: 1,
+                fillcolor: "rgba(245,166,35,0.08)", line: { width: 0 }, layer: "below" as const },
+              { type: "line" as const, xref: "x" as const, yref: "paper" as const, x0: params.powerDbm, x1: params.powerDbm, y0: 0, y1: 1,
+                line: { color: colors.textSec, width: 1, dash: "dot" as const } },
+            ],
+            annotations: [
+              { x: POWER_MIN_DBM / 2, y: 1, xref: "x" as const, yref: "paper" as const, yanchor: "top" as const, showarrow: false,
+                text: narrow ? "QKD-only (5.3.2)" : "QKD-only multiplexed (ETSI GS QKD 012, 5.3.2)", font: { size: 11, color: colors.textMute } },
+              { x: POWER_MAX_DBM / 2, y: 1, xref: "x" as const, yref: "paper" as const, yanchor: "top" as const, showarrow: false,
+                text: narrow ? "fully (5.3.3)" : "fully multiplexed (5.3.3)", font: { size: 11, color: colors.textMute } },
+              { x: params.powerDbm, y: 0, xref: "x" as const, yref: "paper" as const, yanchor: "bottom" as const, xanchor: "left" as const,
+                showarrow: false, text: "set", font: { size: 11, color: colors.textSec } },
+            ],
+          }}
           config={PLOT_CONFIG}
           style={{ width: "100%" }}
           useResizeHandler
         />
+        <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }} data-power-regimes>
+          The shaded halves read the power as ETSI GS QKD 012 (V1.1.1, 2019) describes the two multiplexed layouts: below 0 dBm,
+          a QKD operator's own distillation channel (section 5.3.2, QKD-only multiplexed); at 0 dBm or more, external WDM
+          traffic (section 5.3.3, fully multiplexed). A reading of the power only: the standard sorts the layouts by who runs
+          the channels, and prescribes no direction. The dotted line is the power set above.
+        </div>
         <ScrollRegion aria-label="Excess noise at this length" style={{ marginTop: 6 }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
             <thead><tr>{[`At ${coexLengthKm} km, referred to the channel input`, "SNU"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
@@ -700,28 +777,6 @@ export default function CvQkdLab() {
             </tbody>
           </table>
         </ScrollRegion>
-      </Panel>
-
-      <Panel title="Raising the classical power, step by step" style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 6 }}>
-          The shared Run/Pause/Step/Reset bar above the tabs also drives this replay; the replay's own controls below
-          remain for its speed and its step-by-step log line.
-        </div>
-        <ReplayControls steps={steps} {...replay} what="the classical power rising" />
-        <RamanFibreSvg steps={steps} cursor={replay.state.cursor} dark={dark} states={states} lengthKm={coexLengthKm}
-                       alphaDbPerKm={params.alphaDbPerKm} forwardChannels={params.forwardChannels}
-                       backwardChannels={params.backwardChannels} reducedMotion={reduced} narrow={narrow} />
-        <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
-          <div>Each step sets every classical channel to the power named, at the length set above, and draws what reaches
-            the receiver. The dots stand for the Raman noise, not for single photons: the channels running with the signal
-            send the receiver as much from every kilometre, since light scattered at z has z behind it and L − z to go,
-            so their dots spread along the fibre; the channels running against it scatter back from near the receiver,
-            where they are strongest, so theirs gather at Bob's end. Each direction lights all its dots once its noise
-            alone would use up what the key can bear.</div>
-          <div>The receiver's local oscillator selects one mode, of one polarisation, out of all the light that reaches it,
-            so only the Raman light in that mode counts; the classical channels' own light, outside the quantum channel's
-            band, is left to the demultiplexer.</div>
-        </div>
       </Panel>
 
       <Panel title="Read these together" style={{ marginBottom: 12 }}>

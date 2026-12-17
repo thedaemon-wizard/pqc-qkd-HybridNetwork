@@ -1734,23 +1734,34 @@ RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver
   const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
   return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
            rows: el.querySelectorAll('tbody tr').length }; })()"""
-#: The CV-QKD page's second figure in its E2E tab: the block it shows and how many lanes are lit.
-CVQKD_E2E_JS = """(() => { const svg = document.getElementById('cvqkd-e2e-svg'); if (!svg) return null;
-  const dots = [...svg.querySelectorAll('[data-moves="dot"]')];
-  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
-  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+#: Each CV-QKD tab's layered figure (src/components/QkdnLayersFigure.tsx), after ITU-T Y.3800 Fig. 3: its bands, boxes,
+#: the Y.3802 names of its lines, whether any text overlaps a line or an icon, and the frames its Canvas has drawn.
+LAYERS_JS = """((tab) => { const w = document.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`); if (!w) return null;
+  const svg = w.querySelector('svg'); const arrows = [...svg.querySelectorAll('[data-arrow]')], texts = [...svg.querySelectorAll('text')];
   const icons = [...svg.querySelectorAll('[data-icon]')];
-  const texts = [...svg.querySelectorAll('text')];
   let overlaps = 0, iconTextOverlaps = 0;
   for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
     const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
     if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
   for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
     if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
-  return { block: svg.getAttribute('data-block'), keys: svg.getAttribute('data-keys'),
-           lit: [...svg.querySelectorAll('[data-lane]')].filter((g) => g.getAttribute('data-lit') === 'true').length,
-           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
-           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+  const dim = [...svg.querySelectorAll('[data-box]')].filter((g) => g.getAttribute('opacity') === '0.45').length;
+  return { bands: svg.querySelectorAll('[data-band]').length, boxes: svg.querySelectorAll('[data-box]').length, dim,
+           links: [...svg.querySelectorAll('[data-link]')].map((g) => g.getAttribute('data-link')), overlaps, iconTextOverlaps,
+           canvas: !!w.querySelector('canvas[data-qkdn-particles][aria-hidden="true"]'), frames: Number(w.getAttribute('data-particle-frames') || 0),
+           label: (svg.getAttribute('aria-label') || '').trim() }; })"""
+#: Each CV-QKD tab's physical layer (src/components/FibreLayerSvg.tsx): its fibres, their legs and gauges, the block's
+#: estimate, whether any text overlaps a line, the what-if power it draws, and its readouts.
+FIBRE_JS = """((tab) => { const svg = document.getElementById(`cvqkd-fibre-layer-svg-${tab}`); if (!svg) return null;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')], texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  return { rows: [...svg.querySelectorAll('[data-fibre-row]')].map((g) => `${g.getAttribute('data-fibre-row')}:${g.getAttribute('data-legs')}`),
+           gauges: svg.querySelectorAll('[data-gauge]').length, estimates: svg.querySelectorAll('[data-estimate]').length, overlaps,
+           whatIf: svg.getAttribute('data-what-if'), text: [...svg.querySelectorAll('[data-row-text] text')].map((t) => t.textContent).join(' '),
+           channels: [...svg.querySelectorAll('[data-direction] text')].map((t) => t.textContent), label: (svg.getAttribute('aria-label') || '').trim() }; })"""
 #: Tab B's figure: two independent unidirectional links, their lanes, dots and arrows clear of text.
 CVQKD_TWO_LINK_JS = """(() => { const svg = document.getElementById('cvqkd-two-link-svg'); if (!svg) return null;
   const dots = [...svg.querySelectorAll('[data-dot]')];
@@ -1783,18 +1794,6 @@ CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-wa
   return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
            icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
-#: Tab A's three-layer key-flow figure (src/components/KeyFlowFigure.tsx): its clock, boxes, arrows, whether any text
-#: overlaps an arrow, and how many frames its Canvas has drawn particles in.
-KEY_FLOW_JS = """(() => { const w = document.querySelector('[data-key-flow-figure]'); if (!w) return null;
-  const svg = w.querySelector('svg'); const arrows = [...svg.querySelectorAll('[data-arrow]')]; const texts = [...svg.querySelectorAll('text')];
-  let overlaps = 0;
-  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
-    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
-    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
-  const c = w.querySelector('canvas[data-key-flow-particles]');
-  return { minutes: w.getAttribute('data-minutes'), boxes: svg.querySelectorAll('[data-box]').length, arrows: arrows.length, overlaps,
-           canvas: !!c && c.getAttribute('aria-hidden') === 'true', frames: Number(w.getAttribute('data-particle-frames') || 0),
-           label: (svg.getAttribute('aria-label') || '').slice(0, 80) }; })()"""
 #: Tab A's classical network lanes: the four lanes and their assigned keys.
 CLASSICAL_JS = """(() => { const t = document.querySelector('main [data-classical-lanes]'); if (!t) return null;
   const rows = [...t.querySelectorAll('tbody tr')];
@@ -1817,6 +1816,68 @@ RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const li
   return { line: line.textContent.trim(), block: Number(svg.getAttribute(__COUNTER__)), reached: Number(svg.getAttribute('data-reached')),
            lit: [...svg.querySelectorAll('g[data-stage]')].filter((g) => g.getAttribute('data-lit') === 'true').map((g) => g.getAttribute('data-stage')),
            name: svg.getAttribute('aria-label') || '', engine: document.querySelector('main').innerText.includes(__ENGINE__) }; })()"""
+
+
+def layers_and_fibre(t: Tabs, tab: str, notes: list[str], links: list[str], rows: list[str], estimates: int,
+                     particles: bool, dim: int = 0, readout: str | None = None) -> list[str]:
+    """The tab's layered figure (its 4 bands, its boxes, the named lines, no text over a line or an icon, and moving
+    particles once in view) and its physical layer (its fibres and legs, a gauge per leg, the block's estimate)."""
+    bad = []
+    t.js(f"(() => {{ const w = document.querySelector('[data-qkdn-layers][data-tab=\"{tab}\"]'); if (w) w.scrollIntoView({{ block: 'center' }}); return !!w; }})()")
+    info = None
+    for _ in range(15):
+        info = t.js(f"({LAYERS_JS})({json.dumps(tab)})")
+        if not info or not particles or info["frames"] > 0:
+            break
+        time.sleep(0.2)
+    if not info:
+        return [f"tab {tab.upper()}'s layered figure is not there"]
+    missing = [n for n in links if n not in info["links"]]
+    if info["bands"] != 4 or info["boxes"] != 6 or missing or info["overlaps"] or info["iconTextOverlaps"] or not info["canvas"] \
+            or (particles and info["frames"] <= 0) or info["dim"] != dim or "after ITU-T Y.3800 Fig. 3" not in info["label"]:
+        bad.append(f"tab {tab.upper()}'s layered figure does not show its 4 bands, 6 boxes and named lines clear of text"
+                   f"{' and moving particles' if particles else ''}: missing {missing}, {info}")
+    else:
+        notes.append(f"tab {tab.upper()}'s layers: {info['bands']} bands, {info['boxes']} boxes ({info['dim']} dimmed), "
+                     f"{len(info['links'])} named lines clear of text, particles in {info['frames']} frames")
+    f = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not f or f["rows"] != rows or f["gauges"] != sum(int(r.split(":")[1]) for r in rows) or f["estimates"] != estimates \
+            or f["overlaps"] or f["whatIf"] != "" or "ETSI GS QKD 012" not in f["text"] or (readout and readout not in f["text"]):
+        bad.append(f"tab {tab.upper()}'s physical layer does not show its fibres {rows}, a gauge per leg and {estimates} estimate(s), clear of text: {f}")
+    else:
+        notes.append(f"tab {tab.upper()}'s fibres: {', '.join(f['rows'])}, {f['gauges']} gauge(s), {f['estimates']} estimate(s)")
+    return bad
+
+
+def what_if_and_presets(t: Tabs, tab: str, notes: list[str], restep) -> list[str]:
+    """The physical layer's own controls: the what-if power redraws the fibre at +10 dBm and back, and a direction
+    preset sets one channel each way and the default back; neither is the Run bar. A preset changes the links, which
+    starts both runs over, so `restep` (Reset and one Step) brings back block 1 for the checks that follow."""
+    bad = []
+    sel = f"[data-fibre-layer-panel=\"{tab}\"] select"
+    t.js(f"(() => {{ const s = document.querySelector('{sel}'); if (!s) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, '10'); s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()")
+    t.call("settle")
+    f = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not f or f["whatIf"] != "10" or "What if each classical channel were at +10 dBm" not in f["label"]:
+        bad.append(f"tab {tab.upper()}'s what-if power does not redraw the fibre at +10 dBm: {f}")
+    t.js(f"(() => {{ const s = document.querySelector('{sel}'); if (!s) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, ''); s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()")
+    t.call("settle")
+    back = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not back or back["whatIf"] != "":
+        bad.append(f"tab {tab.upper()}'s what-if power does not go back to the power set: {back}")
+    press = lambda preset: t.js(f"(() => {{ const b = document.querySelector('[data-fibre-layer-panel=\"{tab}\"] [data-preset=\"{preset}\"]'); if (!b) return false; b.click(); return true; }})()")
+    press("both"); t.call("settle")
+    both = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    press("qi2010"); t.call("settle")
+    dflt = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not both or not any(c.startswith("1 classical channel Bob to Alice") for c in both["channels"]) \
+            or not dflt or not any(c.startswith("no classical channel Bob to Alice") for c in dflt["channels"]):
+        bad.append(f"tab {tab.upper()}'s direction presets do not set one channel each way and the default back: {both} {dflt}")
+    if not restep():
+        bad.append(f"after tab {tab.upper()}'s presets, Reset and Step do not bring back block 1")
+    if not bad:
+        notes.append(f"tab {tab.upper()}'s what-if power +10 dBm and back, and the presets each way and back")
+    return bad
 
 
 def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
@@ -2098,29 +2159,13 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
         if press("Step") and (at := block(1)):
             clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
-            info = t.js(CVQKD_E2E_JS) if clicked else None
-            if not info:
-                bad.append("tab A or its E2E figure is not there")
-            elif info["block"] != "1" or info["lanes"] != 3 or info["lit"] != 3 or info["dots"] != 6 or info["dotsOn"] < 3 \
-                    or info["arrows"] != 4 or info["overlaps"] != 0 or info["icons"] != 7 or info["iconTextOverlaps"] != 0 \
-                    or "both directions" not in info["label"]:
-                bad.append(f"tab A's E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
-            else:
-                notes.append(f"tab A's E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['icons']} icons clear of text, {info['keys']} Key Lab key(s)")
-            # Tab A's key flow: one Step is six minutes of the SD-KMS run; its Canvas draws particles for a few seconds.
-            flow = None
-            # nothing moves off screen: bring the figure into view, which replays the latest block's flow briefly
-            t.js("(() => { const w = document.querySelector('[data-key-flow-figure]'); if (w) w.scrollIntoView({ block: 'center' }); return !!w; })()")
-            for _ in range(15):
-                flow = t.js(KEY_FLOW_JS)
-                if flow and flow.get("frames", 0) > 0:
-                    break
-                time.sleep(0.2)
-            if not flow or flow["minutes"] != "6" or flow["boxes"] != 4 or flow["arrows"] != 3 or flow["overlaps"] != 0 \
-                    or not flow["canvas"] or flow["frames"] <= 0 or "SD-KMS's key flow" not in flow["label"]:
-                bad.append(f"tab A's key-flow figure does not show 6 minutes, its 4 boxes and 3 arrows clear of text and moving particles: {flow}")
-            else:
-                notes.append(f"tab A's key-flow figure: {flow['minutes']} min, {flow['boxes']} boxes, {flow['arrows']} arrows clear of text, particles drawn in {flow['frames']} frames")
+            bad.extend(layers_and_fibre(t, "a", notes, ["Qqc", "Qsync", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["a:1"], estimates=1, particles=True) if clicked else ["tab A or its layered figure is not there"])
+            def restep() -> bool:
+                ok = press("Reset")
+                t.call("settle")
+                return bool(ok and press("Step") and block(1))
+            bad.extend(what_if_and_presets(t, "a", notes, restep))
             # Tab B: two independent unidirectional links, block 1, both lanes lit, dots moving, arrows clear of text.
             clicked_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
@@ -2134,6 +2179,8 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"tab B's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_b}")
             else:
                 notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text, {info_b['icons']} icons clear of text")
+            bad.extend(layers_and_fibre(t, "b", notes, ["Qqc-1", "Qqc-2", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["ab:1", "ba:1"], estimates=2, particles=True))
             # Tab C: the improved two-way protocol, block 1, both lanes lit, dots moving, arrows clear of text.
             clicked_c = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
@@ -2147,6 +2194,8 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
             else:
                 notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
+            bad.extend(layers_and_fibre(t, "c", notes, ["Qqc-f", "Qqc-r", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["c:2"], estimates=0, particles=True, dim=4, readout="This page's assumption, not the paper's"))
             # Tab C's reproduction runs in a Web Worker (src/lib/sim/cvqkdTwoWay.worker.ts): within 5 s its table
             # must leave "computing" and show four numbers, the longest fibre with key (ideal, practical) and the
             # most tolerable excess noise at 30 and 50 km, which the page sets beside the paper's reported points.

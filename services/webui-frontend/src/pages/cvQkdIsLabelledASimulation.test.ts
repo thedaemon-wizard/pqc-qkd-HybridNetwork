@@ -26,18 +26,19 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 
 import CvQkdLab from "./CvQkdLab";
 import { CVQKD_RUN_SVG_ID } from "../components/CvQkdRunSvg";
-import { CVQKD_E2E_SVG_ID } from "../components/CvQkdE2eSvg";
 import { CVQKD_TWO_LINK_SVG_ID } from "../components/CvQkdTwoLinkSvg";
 import { CVQKD_TWO_WAY_SVG_ID } from "../components/CvQkdTwoWaySvg";
-import RamanFibreSvg, { RAMAN_SVG_ID } from "../components/RamanFibreSvg";
+import FibreLayerSvg, { FIBRE_DOTS, FIBRE_LAYER_SVG_ID } from "../components/FibreLayerSvg";
+import QkdnLayersFigure, { QKDN_LAYERS_SVG_ID } from "../components/QkdnLayersFigure";
 import { KIND_BADGE, PAGES } from "../lib/labMap";
-import { ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
-import { PAGE_DEFAULTS } from "../lib/sim/cvqkdWdm";
+import { PAGE_DEFAULTS, REPLAY_POWERS_DBM } from "../lib/sim/cvqkdWdm";
+import { atPower, oneWayRow } from "../lib/sim/fibreRows";
+import { layersForTabC } from "../lib/sim/layersContent";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("CvQkdLab.tsx");
-const SVG = read("../components/RamanFibreSvg.tsx");
+const SVG = read("../components/FibreLayerSvg.tsx");
 const STEPS = read("../lib/replay/ramanSteps.ts");
 const MODEL = read("../lib/sim/cvqkdWdm.ts");
 /** The run's files: its panel, figure and hook, and its engine, worker, runner, text and plots. */
@@ -117,28 +118,31 @@ describe("what the page shows at its defaults", () => {
 });
 
 describe("what an export carries", () => {
-  it("says inside the SVG that it is a simulation in the browser, not a measurement", () => {
-    const { dark, states } = ramanStates({ ...PAGE_DEFAULTS }, 20);
-    const steps = ramanSteps({ ...PAGE_DEFAULTS }, states);
+  it("says inside each SVG it draws that it is a simulation in the browser, not a measurement", () => {
     for (const narrow of [false, true]) {
-      const svg = renderToStaticMarkup(createElement(RamanFibreSvg, {
-        steps, cursor: -1, dark, states, lengthKm: 20, alphaDbPerKm: 0.21, forwardChannels: 1, backwardChannels: 0,
-        reducedMotion: false, narrow,
-      }));
-      expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeGreaterThan(-1);
-      expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeLessThan(svg.indexOf("</svg>"));
-      expect(svg).toMatch(/aria-label="Raman noise from the classical channels over 20 km of fibre\. Before the first step: press Play or Step\."/);
+      const rows = [oneWayRow("a", "The fibre: the quantum signal Alice to Bob, 20 km", PAGE_DEFAULTS, 20, "Alice", "Bob")];
+      const fibre = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: `${FIBRE_LAYER_SVG_ID}-a`, rows, narrow, reducedMotion: false, whatIf: null }));
+      const layers = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: layersForTabC({ TA: 0.8, VB: 20 }), block: 0,
+                                                                            running: false, reducedMotion: false, narrow }));
+      for (const svg of [fibre, layers]) {
+        expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeGreaterThan(-1);
+        expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeLessThan(svg.indexOf("</svg>"));
+      }
+      expect(fibre).toMatch(/aria-label="The physical layer, after ITU-T Y\.3800 Appendix II: The fibre: the quantum signal Alice to Bob, 20 km: 1 classical channel\(s\) Alice to Bob/);
+      expect(layers).toMatch(/aria-label="The QKD network&#x27;s layers, after ITU-T Y\.3800 Fig\. 3/);
     }
   });
 
-  it("exports one of the two SVGs it draws, the run's unless the reader picks the replay's, and each id is unique", () => {
-    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "a" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{RAMAN_SVG_ID\}`\)/);
+  it("exports one of the two SVGs tab A draws, the run's unless the reader picks the fibre's, and each id is unique", () => {
+    expect(PAGE).toMatch(/pngTargetSelector=\{tab === "a" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{FIBRE_LAYER_SVG_ID\}-a`\)/);
     expect(PAGE).toContain(': tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}');
     expect(PAGE).toMatch(/csvProvider=\{tab === "a" \? \(saved === "run" \? runRows : csvRows\)/);
     expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
-    expect(RAMAN_SVG_ID).toBe("cvqkd-raman-svg");
+    expect(FIBRE_LAYER_SVG_ID).toBe("cvqkd-fibre-layer-svg");
+    expect(QKDN_LAYERS_SVG_ID).toBe("cvqkd-qkdn-layers-svg");
     expect(CVQKD_RUN_SVG_ID).toBe("cvqkd-run-svg");
-    expect(html.match(/id="cvqkd-raman-svg"/g)).toHaveLength(1);
+    expect(html.match(/id="cvqkd-fibre-layer-svg-a"/g)).toHaveLength(1);
+    expect(html.match(/id="cvqkd-qkdn-layers-svg-a"/g)).toHaveLength(1);
     expect(html.match(/id="cvqkd-run-svg"/g)).toHaveLength(1);
     expect(shown).toContain("What PNG, the recordings and CSV save");
   });
@@ -150,36 +154,38 @@ describe("what an export carries", () => {
   });
 });
 
-describe("the replay", () => {
-  const { dark, states } = ramanStates({ ...PAGE_DEFAULTS }, 20);
-  const steps = ramanSteps({ ...PAGE_DEFAULTS }, states);
-  const draw = (cursor: number, reducedMotion: boolean) => renderToStaticMarkup(createElement(RamanFibreSvg, {
-    steps, cursor, dark, states, lengthKm: 20, alphaDbPerKm: 0.21, forwardChannels: 1, backwardChannels: 0,
-    reducedMotion, narrow: false,
+describe("the physical layer", () => {
+  const draw = (whatIf: number | null, reducedMotion: boolean) => renderToStaticMarkup(createElement(FibreLayerSvg, {
+    svgId: "x", rows: [oneWayRow("a", "The fibre", atPower(PAGE_DEFAULTS, whatIf), 20, "Alice", "Bob")],
+    narrow: false, reducedMotion, whatIf,
   }));
 
   it("moves its parts by CSS transitions with motion allowed, and not at all with reduce motion asked for", () => {
-    const moving = draw(4, false);
-    const still = draw(4, true);
-    expect(moving.match(/data-moves="(noise|gauge)"/g)!.length).toBe(123);
+    const moving = draw(0, false);
+    const still = draw(0, true);
+    expect(moving.match(/data-moves="(noise|gauge)"/g)!.length).toBe(2 * FIBRE_DOTS + 3);
     expect(moving).toMatch(/transition:opacity 320ms ease-out/);
     expect(moving).toMatch(/transition:transform 320ms ease-out/);
     expect(still).not.toMatch(/transition:(opacity|transform)/);
   });
 
-  it("draws each step differently, and lights more dots as the power rises", () => {
+  it("draws each what-if power differently, and lights more dots as the power rises", () => {
     const lit = (svg: string) => (svg.match(/data-lit="true"/g) ?? []).length;
-    const drawn = [-1, 0, 1, 2, 3, 4, 5, 6].map((c) => draw(c, false));
+    const drawn = REPLAY_POWERS_DBM.map((p) => draw(p, false));
     expect(new Set(drawn).size).toBe(drawn.length);
     const counts = drawn.map(lit);
-    expect(counts[0]).toBe(0);
     for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThanOrEqual(counts[i - 1]);
-    expect(counts.at(-1)).toBe(60);
+    expect(counts.at(-1)).toBe(FIBRE_DOTS);
+    expect(drawn.at(-1)).toContain("What if each classical channel were at +10 dBm");
   });
 
-  it("uses the shared replay controls, whose Step and Reset the every-tab gate presses", () => {
-    expect(PAGE).toMatch(/<ReplayControls steps=\{steps\} \{\.\.\.replay\} what="the classical power rising" \/>/);
-    expect(PAGE).toMatch(/const replay = useReplay\(steps\);/);
+  it("has its own controls and is not driven by the Run/Pause/Step/Reset bar", () => {
+    expect(PAGE).not.toMatch(/useReplay|ReplayControls|replay\.dispatch/);
+    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); \}/);
+    expect(PAGE.match(/<FibreLayerPanel tab="[abc]"/g)).toHaveLength(3);
+    expect(shown).toContain("What if each classical channel were at");
+    expect(shown).toContain("A what-if at this length, not a time sequence");
+    expect(shown).not.toContain("Raising the classical power, step by step");
   });
 });
 
@@ -199,7 +205,7 @@ describe("the run", () => {
     for (const name of [
       "Run speed", "Detection", "Modulation variance V_A (SNU)", "Receiver efficiency, trusted", "Electronic noise, trusted (SNU)",
       "The system's own excess noise, at the input (SNU)", "Reconciliation efficiency",
-      "Fibre length for the run, the power curve and the replay (km)", "Symbols in a block (N)",
+      "Fibre length for the run, the power curve and the fibre (km)", "Symbols in a block (N)",
       "Share of a block disclosed for parameter estimation", "Failure probability of parameter estimation (ε_PE)",
       "Smoothing parameter of the correction (ε̄)", "Failure probability of privacy amplification (ε_PA)",
       "Count the Raman noise of the classical channels set below",
@@ -252,7 +258,7 @@ describe("what it does not do", () => {
     }
   });
 
-  it("starts no timer or frame of its own: the replay's one timer is useReplay's, and the run's one interval its runner's", () => {
+  it("starts no timer or frame of its own: the run's one interval is its runner's", () => {
     for (const src of [PAGE, SVG, STEPS, RUN.panel, RUN.svg, RUN.hook, RUN.engine, RUN.worker, RUN.view, RUN.figures]) {
       expect(src).not.toMatch(/requestAnimationFrame|setInterval|setTimeout/);
     }
@@ -295,8 +301,10 @@ describe("registration", () => {
 describe("on a phone", () => {
   it("lets every table scroll in its own named box", () => {
     const boxes = (src: string) => src.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
-    // One more than the tables: the E2E tab's figure scrolls in its own named box too.
-    expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length + 1);
+    // Three more than the tables: each tab's layered figure scrolls in its own named box too; the physical layer's
+    // figure scrolls in one of its own panel's.
+    expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length + 3);
+    expect(read("../components/FibreLayerPanel.tsx")).toMatch(/<ScrollRegion aria-label="The physical layer: the fibre and what shares it">/);
     // The run's panel has one more: its figure's, for a tablet.
     expect(boxes(RUN.panel)).toBe(RUN.panel.match(/<table/g)!.length + 1);
   });

@@ -13,10 +13,11 @@ import { describe, expect, it } from "vitest";
 import golden from "./cvqkdTwoWayGolden.json";
 import {
   TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, chiOf, deltaOf, erfcOf, fanCovarianceElements, finiteSizeBounds,
-  idealCovarianceElements, jacobiEigen, maxDistanceKm, maxExcessNoise, modeCoefficients, modeMatching,
+  holevoIdeal, idealCovarianceElements, idealRateWithLegs, jacobiEigen, legRaman, maxDistanceKm, maxExcessNoise, modeCoefficients, modeMatching,
   mutualInformation, rateAt, snuNormalization, transmittanceOf, twoWayReproduction, twoWaySummary, zOf,
   type TwoWayParams, symplecticEigenvalues, conditionalCovariance, transformedCovariance,
 } from "./cvqkdTwoWay";
+import { PAGE_DEFAULTS, type CvParams } from "./cvqkdWdm";
 
 const REL = 1e-12;
 const near = (a: number, b: number, rel = REL) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
@@ -243,5 +244,43 @@ describe("cvqkdTwoWay's closed forms", () => {
   it("σ_SNU scales with √μ_LO and 1/Δt_s", () => {
     expect(snuNormalization({ muLo: 1e4, dtS: 1e-9, gDsp: 1 })).toBe(Math.sqrt(1e4 / 1e-18));
     expect(snuNormalization({ muLo: 4e4, dtS: 1e-9, gDsp: 1 })).toBe(2 * snuNormalization({ muLo: 1e4, dtS: 1e-9, gDsp: 1 }));
+  });
+});
+
+describe("this page's assumption: each leg with its own Raman noise (not the paper's)", () => {
+  it("holds every per-leg golden case to 1e-9", () => {
+    expect(golden.legs.length).toBe(12);
+    for (const c of golden.legs) {
+      const p = c.params as TwoWayParams;
+      const wdm = { ...PAGE_DEFAULTS, ...c.wdm } as CvParams;
+      const [xiF, xiR] = legRaman(p, wdm);
+      near(xiF, c.xiF, 1e-9);
+      near(xiR, c.xiR, 1e-9);
+      const legs = [p.eps + xiF, p.eps + xiR] as const;
+      const T = transmittanceOf(p);
+      const e = idealCovarianceElements(T, p, legs) as unknown as Record<string, number>;
+      for (const [k, v] of Object.entries(c.ideal)) near(e[k], v as number, 1e-9);
+      near(mutualInformation(T, p, 1, legs), c.iabIdeal, 1e-9);
+      near(holevoIdeal(T, p, legs)!.holevo, c.holevo!, 1e-9);
+      near(idealRateWithLegs(p, legs)!, c.rate!, 1e-9);
+    }
+  });
+
+  it("equal legs are the paper's ideal rate to the last bit, and no classical channel gives no Raman noise", () => {
+    for (const lengthKm of [0.5, 20, 50]) {
+      const p = { ...TWO_WAY_DEFAULTS, lengthKm };
+      expect(idealRateWithLegs(p, [p.eps, p.eps])).toBe(rateAt(p, "ideal"));
+    }
+    expect(legRaman(TWO_WAY_DEFAULTS, { ...PAGE_DEFAULTS, forwardChannels: 0, backwardChannels: 0 })).toEqual([0, 0]);
+  });
+
+  it("a channel running Alice to Bob is with the return leg and against the forward leg", () => {
+    const one = legRaman(TWO_WAY_DEFAULTS, { ...PAGE_DEFAULTS, forwardChannels: 1, backwardChannels: 0 });
+    const other = legRaman(TWO_WAY_DEFAULTS, { ...PAGE_DEFAULTS, forwardChannels: 0, backwardChannels: 1 });
+    // the two directions swap the legs' noise exactly
+    near(one[0], other[1]);
+    near(one[1], other[0]);
+    // against a leg (backscatter gathering at its receiver) and with it (spread along the fibre) are not the same here
+    expect(one[0]).not.toBeCloseTo(one[1], 6);
   });
 });

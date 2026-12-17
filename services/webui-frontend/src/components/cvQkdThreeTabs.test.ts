@@ -22,12 +22,12 @@ const PAGE = read("../pages/CvQkdLab.tsx");
 const TWO_WAY_PANEL = read("./CvQkdTwoWayPanel.tsx");
 const TWO_LINK_PANEL = read("./CvQkdTwoLinkPanel.tsx");
 const CLASSICAL = read("./ClassicalKeyAssignment.tsx");
-const E2E = read("./CvQkdE2eSvg.tsx");
+const LAYERS = read("./QkdnLayersFigure.tsx");
 const RUN = read("./CvQkdRunSvg.tsx");
 const TWO_LINK = read("./CvQkdTwoLinkSvg.tsx");
 const TWO_WAY = read("./CvQkdTwoWaySvg.tsx");
 const REPRO_HOOK = read("./useTwoWayReproduction.ts");
-const RAMAN = read("./RamanFibreSvg.tsx");
+const FIBRE = read("./FibreLayerSvg.tsx");
 const ICONS = read("./CvQkdArchitectureIcons.tsx");
 
 const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CvQkdLab)));
@@ -57,25 +57,28 @@ describe("the three tabs", () => {
     expect(PAGE).toMatch(/if \(next === "a"\) q\.delete\("tab"\); else q\.set\("tab", next\);/);
   });
 
-  it("the shared run bar drives both runs and steps the two-way figure", () => {
-    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); replay\.dispatch\(\{ type: "play" \}\); \}/);
-    expect(PAGE).toMatch(/function pauseAll\(\) \{ run\.pause\(\); runB\.pause\(\); replay\.dispatch\(\{ type: "pause" \}\); \}/);
-    expect(PAGE).toMatch(/function stepAll\(\) \{ run\.step\(\); runB\.step\(\); setTwoWayBlocks\(\(b\) => b \+ 1\); replay\.dispatch\(\{ type: "step" \}\); \}/);
-    expect(PAGE).toMatch(/function resetAll\(\) \{ run\.reset\(\); runB\.reset\(\); setTwoWayBlocks\(0\); replay\.dispatch\(\{ type: "reset" \}\); \}/);
+  it("the shared run bar drives both runs and steps the two-way figure, and no sweep over power", () => {
+    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); \}/);
+    expect(PAGE).toMatch(/function pauseAll\(\) \{ run\.pause\(\); runB\.pause\(\); \}/);
+    expect(PAGE).toMatch(/function stepAll\(\) \{ run\.step\(\); runB\.step\(\); setTwoWayBlocks\(\(b\) => b \+ 1\); \}/);
+    expect(PAGE).toMatch(/function resetAll\(\) \{ run\.reset\(\); runB\.reset\(\); setTwoWayBlocks\(0\); \}/);
+    // the what-if power is the physical layer's own control, a state of its own
+    expect(PAGE).toMatch(/const \[whatIf, setWhatIf\] = useState<number \| null>\(null\);/);
   });
 });
 
 describe("the architecture icons", () => {
   it("draws icons in every CV-QKD figure and keeps them clear of the text", () => {
-    for (const src of [E2E, RUN, TWO_LINK, TWO_WAY, RAMAN]) expect(src).toContain("CvQkdIcon");
-    expect(E2E).toContain('icon: "laser"'); expect(E2E).toContain('icon: "fibre"'); expect(E2E).toContain('icon: "detector"');
-    expect(E2E).toContain('icon: "key"'); expect(E2E).toContain('icon: "tunnel"');
+    for (const src of [LAYERS, RUN, TWO_LINK, TWO_WAY, FIBRE]) expect(src).toContain("CvQkdIcon");
+    // The layered figure: applications, key managers, a controller, and the QKD modules (laser and detector, or on
+    // tab C a beam splitter and a laser)
+    for (const kind of ['"tunnel"', '"key"', '"node"', '"laser"', '"detector"', '"beamSplitter"']) expect(LAYERS).toContain(kind);
     expect(RUN).toContain('STAGE_ICON'); expect(RUN).toContain('alice: "laser"'); expect(RUN).toContain('store: "rack"');
     expect(TWO_LINK).toContain('icon: "laser"'); expect(TWO_LINK).toContain('icon: "fibre"'); expect(TWO_LINK).toContain('icon: "detector"');
     expect(TWO_WAY).toContain('icon: "beamSplitter"'); expect(TWO_WAY).toContain('icon: "detector"');
     // Bob's receiver as the paper draws it: a T_B = 1/2 splitter feeding two detectors
     expect(TWO_WAY).toContain('icon: "heterodyne"'); expect(ICONS).toContain('kind === "heterodyne"');
-    expect(RAMAN).toContain('kind="person"');
+    expect(FIBRE).toContain('kind="person"');
     expect(ICONS).toContain('data-icon={kind}');
   });
 });

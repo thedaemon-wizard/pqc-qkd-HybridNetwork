@@ -173,7 +173,7 @@ describe("latestIntersection", () => {
     expect(latestIntersection([], false)).toBe(false);
   });
   it("is what both animated figures that pause off screen use", () => {
-    for (const f of ["../components/KeyFlowFigure.tsx", "../components/TwoWay3dView.tsx"]) {
+    for (const f of ["../components/QkdnLayersFigure.tsx", "../components/TwoWay3dView.tsx"]) {
       const src = readFileSync(new URL(f, import.meta.url), "utf8");
       expect(src, f).toContain("latestIntersection(e)");
       expect(src, f).not.toMatch(/e\[0\]\??\.isIntersecting/);

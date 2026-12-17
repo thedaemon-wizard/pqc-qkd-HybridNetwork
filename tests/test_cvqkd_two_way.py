@@ -96,15 +96,16 @@ def entropy(g: np.ndarray) -> float:
     return sum(((v + 1) / 2) * math.log2((v + 1) / 2) - ((v - 1) / 2) * math.log2((v - 1) / 2) for v in nus if v > 1 + 1e-12)
 
 
-def first_principles(VA: float, VB: float, TA: float, T: float, eps: float) -> dict:
+def first_principles(VA: float, VB: float, TA: float, T: float, eps: float, eps_r: float | None = None) -> dict:
     """The EB scheme of section 2.2: returns the four-mode covariance matrix (B2, B1, A2, A1), the Holevo bound
-    and I_AB, from operations alone."""
+    and I_AB, from operations alone. With eps_r, the return leg has its own excess noise and eps is the forward
+    leg's (this page's assumption for a fibre with classical channels)."""
     st = Gaussian(["B1", "B2", "A1", "Ap"])          # "B2" is Bob's travelling mode, B_out, then A_in, A_out, B2
     st.tmsv("B1", "B2", VB)
     st.tmsv("A1", "Ap", VA)
     st.channel("B2", T, eps, "1")                     # B_out -> A_in
     st.beam_splitter("B2", "Ap", TA)                  # A_out = √T_A A_in + √(1-T_A) A',  A2 = -√(1-T_A) A_in + √T_A A'
-    st.channel("B2", T, eps, "2")                     # A_out -> B2
+    st.channel("B2", T, eps if eps_r is None else eps_r, "2")   # A_out -> B2
     cm4 = st.block(["B2", "B1", "Ap", "A1"])
     s_e = entropy(cm4)
     for v in ("v1", "v2", "v3"):
@@ -158,6 +159,68 @@ def test_the_ideal_holevo_bound_and_mutual_information_are_the_first_principles_
     assert s["holevoIdeal"]["holevo"] == pytest.approx(fp["holevo"], rel=1e-9, abs=1e-11)
     assert s["iabIdeal"] == pytest.approx(fp["iab"], rel=1e-12)
     assert s["holevoIdeal"]["entropyE"] == pytest.approx(fp["S_E"], rel=1e-9)
+
+
+# ---- this page's assumption: each leg with its own excess noise (a fibre that carries classical channels) ----------
+
+LEGS = [(0.1, 0.1), (0.1, 0.13), (0.14, 0.1), (0.02, 0.2), (0.25, 0.0)]
+
+
+@pytest.mark.parametrize("va,vb,ta,eps", PARAMS[:2])
+@pytest.mark.parametrize("length", [0.5, 20.0, 50.0])
+@pytest.mark.parametrize("eps_f,eps_r", LEGS)
+def test_each_legs_noise_is_where_the_first_principles_covariance_puts_it(va, vb, ta, eps, length, eps_f, eps_r):
+    p = dict(tw.DEFAULTS, VA=va, VB=vb, TA=ta, eps=eps, lengthKm=length)
+    T = tw.transmittance(p)
+    fp = first_principles(va, vb, ta, T, eps_f, eps_r)
+    legs = tw.scalar_covariance(tw.ideal_covariance_elements(T, p, (eps_f, eps_r)))
+    assert np.allclose(fp["cm4"], legs, rtol=1e-12, atol=1e-10)
+    h = tw.holevo_ideal(T, p, (eps_f, eps_r))
+    assert h["holevo"] == pytest.approx(fp["holevo"], rel=1e-9, abs=1e-11)
+    assert tw.mutual_information(T, p, 1.0, (eps_f, eps_r)) == pytest.approx(fp["iab"], rel=1e-12)
+
+
+def test_the_two_legs_are_not_interchangeable():
+    """The forward leg's noise passes through Alice's beam splitter to her homodyne, the return leg's does not: swapping
+    them changes A2's variance and the rate (a check that the assignment is not symmetric by construction)."""
+    p = dict(tw.DEFAULTS)
+    T = tw.transmittance(p)
+    a, b = tw.ideal_covariance_elements(T, p, (0.02, 0.2)), tw.ideal_covariance_elements(T, p, (0.2, 0.02))
+    assert a["VA2"] < b["VA2"]
+    assert tw.ideal_rate_with_legs(p, (0.02, 0.2)) != pytest.approx(tw.ideal_rate_with_legs(p, (0.2, 0.02)), rel=1e-6)
+
+
+def test_equal_legs_are_the_paper_to_the_last_bit():
+    for length in LENGTHS:
+        p = dict(tw.DEFAULTS, lengthKm=length)
+        T = tw.transmittance(p)
+        e = tw.ideal_covariance_elements(T, p)
+        f = tw.ideal_covariance_elements(T, p, (p["eps"], p["eps"]))
+        assert all(e[k] == f[k] for k in e if k != "chi")
+        assert tw.ideal_rate_with_legs(p, (p["eps"], p["eps"])) == tw.rate_at(p, "ideal")
+
+
+def test_each_legs_raman_noise_is_the_one_way_models_with_the_directions_swapped():
+    wd = tw._wdm()
+    p = dict(tw.DEFAULTS, lengthKm=25.0)
+    for fwd, bwd in [(1, 0), (0, 1), (2, 3)]:
+        w = dict(wd.PAGE_DEFAULTS, forward_channels=fwd, backward_channels=bwd, power_dbm=-3.0)
+        xf, xr = tw.leg_raman(p, w)
+        q = dict(w, alpha_db_per_km=p["alphaDbPerKm"])
+        assert xr == sum(wd.raman_terms(q, 25.0))
+        assert xf == sum(wd.raman_terms(dict(q, forward_channels=bwd, backward_channels=fwd), 25.0))
+    none = dict(wd.PAGE_DEFAULTS, forward_channels=0, backward_channels=0)
+    assert tw.leg_raman(p, none) == (0.0, 0.0)
+
+
+def test_more_classical_power_never_raises_the_rate():
+    wd = tw._wdm()
+    p = dict(tw.DEFAULTS)
+    rates = []
+    for dbm in (-20.0, -10.0, 0.0, 5.0, 10.0):
+        xf, xr = tw.leg_raman(p, dict(wd.PAGE_DEFAULTS, power_dbm=dbm, backward_channels=1))
+        rates.append(tw.ideal_rate_with_legs(p, (p["eps"] + xf, p["eps"] + xr)))
+    assert all(r is None or r <= q for q, r in zip(rates, rates[1:]))
 
 
 def test_the_ideal_rate_is_perfect_mode_matching_and_the_finite_one_uses_the_set_coefficients():
