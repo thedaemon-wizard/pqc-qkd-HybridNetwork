@@ -271,7 +271,7 @@ HELPER = r"""
   document.addEventListener("securitypolicyviolation", (e) =>
     csp.push(`${e.effectiveDirective} refused ${e.blockedURI || "inline"} (${e.sourceFile || "?"}:${e.lineNumber || 0})`));
   const sel = (aria) => document.querySelector(`select[aria-label="${aria}"]`);
-  const word = (b) => (b.textContent || "").trim().replace(/^[^A-Za-z0-9]+/, "");
+  const word = (b) => (b.textContent || "").trim().replace(/^[^\p{L}\p{N}]+/u, "");
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const lab = {
     takeCsp() { return csp.splice(0); },
@@ -355,12 +355,17 @@ HELPER = r"""
         running: lines.reduce((n, l) => n + l.getAnimations().filter((a) => a.playState === "running").length, 0),
         dashed: lines.filter((l) => getComputedStyle(l).strokeDasharray !== "none").length,
         band: fig ? [...fig.querySelectorAll("text[data-band]")].map((t) => [t.dataset.band, t.textContent || ""]) : [],
-        playing: Boolean(panel && [...panel.querySelectorAll("button")].some((b) => word(b) === "Pause")),
+        playing: Boolean(fig && fig.getAttribute("data-playing") === "true"),
       };
     },
     levelsClick(label) {
-      const b = [...(lab.levelsPanel()?.querySelectorAll("button") ?? [])].find((x) => word(x) === label);
-      if (!b) throw new Error(`no "${label}" button in the level-routing section`);
+      // The page's one bar drives both simulations (src/pages/ProtocolLab.tsx): Play is its Run, and Step, Reset and
+      // Pause are the same buttons.
+      const name = label === "Play" ? "Run" : label;
+      const bar = document.querySelector("[data-unified-controls]");
+      const b = [...(bar?.querySelectorAll("button") ?? [])].find((x) => word(x) === name);
+      if (!b) throw new Error(`no "${label}" button in the page's one bar`);
+      if (b.disabled) throw new Error(`"${label}" is disabled`);
       b.click();
     },
     async settle(n = 3) { for (let i = 0; i < n; i++) await frame(); },
@@ -852,6 +857,9 @@ def check_levels(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
     select = page.lit["levels_select"]
     for cfg in [c for c in cfgs if not c[1]]:
         go(page, cfg)
+        # The level-routing section sits in its own tab of the page (src/pages/ProtocolLab.tsx): choose it first.
+        page.js("(() => { const b = [...document.querySelectorAll('[role=\"tab\"]')].find((x) => (x.textContent || '').trim() === \"Routing on levels (this project's model)\"); if (b) b.click(); return !!b; })()")
+        page.call("settle")
         lv = page.call("levels")
         bad: list[str] = []
         detail = ""
@@ -896,16 +904,22 @@ def check_levels(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
                     bad.append(f"{table}: {r2['running']} hops still tracing and {r2['dashed']} not drawn whole after the trace")
                 detail += f"{table}: {r1['numbers']} and {r1['levels']} hops; "
         rep.check(f"{cfg[0]}: routing on levels", page.problems() + bad, detail.rstrip("; "))
+        page.js("(() => { const b = [...document.querySelectorAll('[role=\"tab\"]')].find((x) => (x.textContent || '').trim() === \"Topology: the key relay (simulation)\"); if (b) b.click(); return !!b; })()")
+        page.call("settle")
 
     # The network changed while the section's replay plays: the replay of the new network is shown whole and stops.
     with_choice = []
     for c in [c for c in cfgs if not c[1]]:
         go(page, c)
+        page.js("(() => { const b = [...document.querySelectorAll('[role=\"tab\"]')].find((x) => (x.textContent || '').trim() === \"Routing on levels (this project's model)\"); if (b) b.click(); return !!b; })()")
+        page.call("settle")
         if not page.call("levels")["noChoice"]:
             with_choice.append(c)
     if len(with_choice) >= 2:
         a, b = with_choice[0], with_choice[1]
         go(page, a)
+        page.js("(() => { const b = [...document.querySelectorAll('[role=\"tab\"]')].find((x) => (x.textContent || '').trim() === \"Routing on levels (this project's model)\"); if (b) b.click(); return !!b; })()")
+        page.call("settle")
         page.call("levelsClick", "Reset")
         page.call("levelsClick", "Play")
         time.sleep(1.0)

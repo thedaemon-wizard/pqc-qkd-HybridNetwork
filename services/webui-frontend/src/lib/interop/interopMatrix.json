@@ -761,6 +761,46 @@
   "notes": []
  },
  {
+  "id": "ca-bouncy-castle-cmp-pbmac1",
+  "implementation": "Bouncy Castle",
+  "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
+  "version_source": "submodules/bc-java gitlink dd1e61c2, where the tag r1rv87 points; ci.yml job enterprise-pki, step \"Check out Bouncy Castle at the 1.87 tag\", builds the bc*-jdk18on-1.87.jar files with Temurin JDK 25 (actions/setup-java java-version \"25\"); docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `bc-java`",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): a first certificate, every message protected with PBMAC1 from a shared secret",
+  "direction": "both",
+  "what_is_checked": "With the lab's published secret, Bouncy Castle verifies the PBMAC1 of every message of /ca's 17 exchanges (JcePBMac1CalculatorProviderBuilder), each proof of possession, each path to the root in caPubs and each certHash, reads the errors /ca's CA signs and the ip that rejects, and refuses each broken exchange where /ca stops it; /ca's checks read the 10 exchanges Bouncy Castle makes playing both parties (JcePBMac1CalculatorBuilder), its builder's defaults among them.",
+  "checklist_rows": [
+   "4.4h.102"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 and /ca read each other's CMP exchanges protected with PBMAC1"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The PBMAC1 checkers refuse two mislabelled exchanges and another secret"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It verifies a PBMAC1 of 100 PBKDF2 iterations and one with a 4-octet salt, and completes exchanges of its own with 100 iterations; /ca's CA refuses both as under what RFC 8018 sections 4.1 and 4.2 recommend. RFC 9481 sets no minimum for either.",
+    "upstream": null
+   },
+   {
+    "summary": "It completes an exchange whose PBMAC1 key is 20 octets for HMAC-SHA-256 (the least it takes) and one whose PBKDF2 PRF is HMAC-SHA-1; /ca's parties ask for a key as long as the MAC's output and a SHA-2 PRF, limits of this lab's own.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The request /ca protects with PasswordBasedMac verifies with Bouncy Castle's PKMACBuilder: a correct MAC of the older kind, which /ca's CA refuses for its algorithm.",
+   "ProtectedPKIMessage.hasPasswordBasedMacProtection() is true for PasswordBasedMac alone; a PBMAC1-protected message is told by its protection algorithm's identifier."
+  ]
+ },
+ {
   "id": "ca-bouncy-castle-mtc",
   "implementation": "Bouncy Castle",
   "version": "1.87 (tag r1rv87, commit dd1e61c26066d0793d3f348bf6b4d9b73b701e77)",
@@ -1361,8 +1401,8 @@
  {
   "id": "ca-lego",
   "implementation": "lego",
-  "version": "v5.10.0 (commit 7a00e061d1210bc79df07beb9523801e6831c596), built with Go 1.27",
-  "version_source": "submodules/lego gitlink 7a00e061; ci.yml job enterprise-pki, step \"Check out lego at v5.10.0 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "version": "v5.10.2 (commit 377f9d99dc5be639d969b373c5c5f0b9dbc61a6e), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 377f9d99; ci.yml job enterprise-pki, step \"Check out lego at v5.10.2 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
@@ -1377,7 +1417,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out lego at v5.10.0 and build it"
+    "step": "Check out lego at v5.10.2 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -1660,6 +1700,41 @@
   "notes": [
    "Its first run found that OpenSSL wants digitalSignature in the keyUsage of the certificate that protects a CMP message (RFC 9483 sections 1.2 and 3.5), which /ca's issuing CA did not assert; it now does.",
    "OpenSSL's cmp client cannot replay /ca's exchanges from files (with -rspin it makes its own requests), so only this live exchange is run (row 4.4h.32)."
+  ]
+ },
+ {
+  "id": "ca-openssl-4.1.1-cmp-shared-secret",
+  "implementation": "OpenSSL",
+  "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",
+  "version_source": "ci.yml job enterprise-pki, step \"Build OpenSSL 4.1.1 from its release tarball\" (OPENSSL_SHA256); docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSL 4.1.1 paragraph",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810): openssl cmp with a shared secret as client of /ca's issuing CA",
+  "direction": "both",
+  "what_is_checked": "openssl cmp -cmd ir, given the lab's reference number and published secret and no certificate, asks /ca's issuing CA, served on the runner's loopback address, for an ML-DSA-65 certificate. Its request is protected with PasswordBasedMac, whose value is the one the test computes itself for the secret, and with -mac hmacWithSHA256 the one /ca's own code computes; given another secret it is not. /ca's CA fails the request's version and algorithm checks and no other, and answers with an error it signs, badAlg and unsupportedVersion, which OpenSSL verifies with the CA's certificate pinned and reports.",
+  "checklist_rows": [
+   "4.4h.103"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "Build OpenSSL 4.1.1 from its release tarball"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "OpenSSL 4.1.1's cmp client, given the shared secret, sends PasswordBasedMac, which /ca's issuing CA refuses"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It has no PBMAC1 for CMP: given a secret it protects its messages with PasswordBasedMac (RFC 9810 section 5.1.3 on shared secret information; SHA-256 as the one-way function, 1,024 times, HMAC-SHA1 unless -mac names another), in cmp2000. /ca's CA takes PBMAC1 alone, in cmp2021. RFC 9481 section 7.1 lists PBMAC1 as mandatory and PasswordBasedMac as optional, and recommends PBMAC1.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "With the secret alone and no certificate pinned, OpenSSL reports that it has no trust store nor pinned sender certificate to verify the signed error with: what /ca says of its own end entity, which holds no trust anchor."
   ]
  },
  {
@@ -2194,6 +2269,94 @@
   ]
  },
  {
+  "id": "ca-strongswan-pki",
+  "implementation": "strongSwan (pki)",
+  "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
+  "version_source": "submodules/strongswan gitlink c9ee45a6, where the tag 6.2.0 points; ci.yml job images, step \"strongSwan node\", builds the image the IPsec lane ships; docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "licence": "GPL-2.0-or-later with the OpenSSL and LGPL linking exception (the image the IPsec lane already ships; run here in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "lab": "/ca",
+  "topic": "Certificate hierarchies, requests and CRLs with ML-DSA and RFC 10073's composite ML-DSA",
+  "direction": "both",
+  "what_is_checked": "strongSwan's pki verifies the paths of /ca's 31 hierarchies (ML-DSA alone and the composite default, each good and broken ten ways, and nine that rotate all 18 composites through the tiers) a minute after they were made, reads each tier's key type, verifies their 93 requests and RFC 10073 Appendix E's 21 self-signed samples, and says of 19 hierarchies what /ca says and of 12 what is pinned; pki makes an ML-DSA hierarchy of /ca's shape from requests, its issuing CA's two CRLs, and for each of the 18 composites a self-signed CA certificate, a request and an end entity, which /ca's checks read.",
+  "checklist_rows": [
+   "4.4h.98"
+  ],
+  "ci_job": "images",
+  "ci_steps": [
+   {
+    "job": "images",
+    "step": "The hierarchies /ca makes, written out for strongSwan"
+   },
+   {
+    "job": "images",
+    "step": "strongSwan 6.2.0's pki reads /ca's hierarchies and RFC 10073's samples"
+   },
+   {
+    "job": "images",
+    "step": "The strongSwan checker refuses changed signature bytes and a mislabelled CRL, and nothing else"
+   },
+   {
+    "job": "images",
+    "step": "strongSwan 6.2.0's pki makes certificates, requests and CRLs, and /ca's checks read them"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It passes the issuing CA without keyCertSign: its certificate issuer check asks for cA alone, by design (its keyUsage parser skips keyCertSign: \"we use the caBasicConstraint, MUST be set\"), where RFC 5280 section 6.1.4 (n) has a CA's keyUsage, if present, assert keyCertSign.",
+    "upstream": null
+   },
+   {
+    "summary": "It does not use the stale CRL, the CRL signed with another key or the CRL of an issuer without cRLSign, so the end entity's status is undetermined (RFC 5280 section 6.3.3); pki --verify, which has no strict revocation policy, still says \"certificate trusted\".",
+    "upstream": null
+   },
+   {
+    "summary": "It passes the end entity that outlives its issuer and the CRL whose number does not increase, as Bouncy Castle, pyca and the JDK do.",
+    "upstream": null
+   },
+   {
+    "summary": "6.2.0's pki --issue and --signcrl cannot sign as a composite CA: they load the CA key with the type of the CA certificate's key, and no 6.2.0 plugin loads a composite private key of that type from a file. strongSwan's master registers those loaders in its pem and pkcs8 plugins (2026-12-11), after the release, so the composites pki makes are self-signed roots, requests and end entities under an ML-DSA CA.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "pki has no option for the time a path is checked at; tools/strongswan-pki/fixed_time.c, loaded with LD_PRELOAD, fixes its wall clock to a minute after each hierarchy was made.",
+   "pki --verify takes a certificate given as its own anchor as trusted without checking its signature, so Appendix E's self-signed samples are read with pki --print, whose x509 plugin marks a certificate self-signed only when its signature verifies.",
+   "The 18 composites go through compsigs, which hands the ML-DSA half to the openssl plugin (OpenSSL 3.5) and the traditional half to the same plugin."
+  ]
+ },
+ {
+  "id": "ca-strongswan-ikev2",
+  "implementation": "strongSwan (charon)",
+  "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
+  "version_source": "submodules/strongswan gitlink c9ee45a6, where the tag 6.2.0 points; ci.yml job images, step \"strongSwan node\", builds the image the IPsec lane ships; docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "licence": "GPL-2.0-or-later with the OpenSSL and LGPL linking exception (the image the IPsec lane already ships; run here in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `strongswan`",
+  "lab": "/ca",
+  "topic": "IKEv2 signature authentication with ML-DSA-65 and composite ML-DSA end-entity certificates",
+  "direction": "both",
+  "what_is_checked": "pki makes two peers' ML-DSA-65 keys and their id-MLDSA65-ECDSA-P384-SHA512 keys and requests; /ca checks each request and issues its certificate under its ML-DSA hierarchy and its default composite one; two charon daemons authenticate each other with auth = pubkey over ECP-256 then ML-KEM-768 (RFC 9370), with no PPK and no child SA, logging ML_DSA_65 and MLDSA65_ECDSA_P384, and a responder trusting other CAs refuses the initiator.",
+  "checklist_rows": [
+   "4.4h.99"
+  ],
+  "ci_job": "images",
+  "ci_steps": [
+   {
+    "job": "images",
+    "step": "Two charon daemons authenticate each other with ML-DSA-65 and composite certificates /ca issued"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "An interop observation of certificates and signature authentication only, in CI; the IPsec lane's own configuration (its proposals and its PPK) is not changed.",
+   "When the peer's certificate requests name a CA it does not hold, charon sends its issuing and intermediate CAs' certificates too: with ML-DSA the IKE_AUTH message reaches 21.9 kB, which a receiver at max_packet 12000 drops, so the run sets 32000."
+  ]
+ },
+ {
   "id": "ca-wolfpkcs11",
   "implementation": "wolfPKCS11",
   "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
@@ -2369,8 +2532,8 @@
  {
   "id": "ca-zlint",
   "implementation": "zlint",
-  "version": "3.7.4-rc1 (tag v3.7.4-rc1, commit 8ee844c396d3bd5efb36390a0744ba6d25fe1327)",
-  "version_source": "submodules/zlint gitlink 8ee844c3, where the tag v3.7.4-rc1 points; ci.yml job enterprise-pki, step \"Check out zlint at the v3.7.4-rc1 tag and build it\", tests that commit and builds it with Go 1.27; docs/THIRD_PARTY_NOTICES.md row `zlint`",
+  "version": "3.7.4 (tag v3.7.4, commit 8ee844c396d3bd5efb36390a0744ba6d25fe1327, the commit of its release candidate v3.7.4-rc1)",
+  "version_source": "submodules/zlint gitlink 8ee844c3, where the tags v3.7.4 and v3.7.4-rc1 point; ci.yml job enterprise-pki, step \"Check out zlint at the v3.7.4 tag and build it\", tests that commit and builds it with Go 1.27; docs/THIRD_PARTY_NOTICES.md row `zlint`",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `zlint`",
   "lab": "/ca",
@@ -2388,7 +2551,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out zlint at the v3.7.4-rc1 tag and build it"
+    "step": "Check out zlint at the v3.7.4 tag and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2406,7 +2569,7 @@
    }
   ],
   "notes": [
-   "Its OCSP lints are not run: this version refuses -includeSources RFC6960, which zmap/zlint#1138 proposes to accept."
+   "Its OCSP lints are not run: this version refuses -includeSources RFC6960; zmap/zlint#1138, which makes it accept that source, was merged on 2026-12-13, after v3.7.4."
   ]
  },
  {
@@ -2592,6 +2755,32 @@
   ]
  },
  {
+  "id": "tls-go-crypto-tls-hello-retry",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27 (actions/setup-go go-version \"1.27\", the latest 1.27.x; patch level not pinned)",
+  "version_source": "ci.yml job enterprise-pki, actions/setup-go go-version \"1.27\"; row 4.4g.38 records a local run with Go 1.27.4",
+  "licence": null,
+  "licence_source": "Go's standard library is not listed in docs/THIRD_PARTY_NOTICES.md",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake through a HelloRetryRequest",
+  "direction": "both",
+  "what_is_checked": "The page's TLS code sends Go's server, whose three groups are RFC 10024's hybrids, a ClientHello with an x25519 share alone; Go asks for the hybrid with a HelloRetryRequest that passes the page's client checks, and the client and server handshake traffic secrets the page computes from Go's ServerHello, over the transcript that starts with message_hash, are the ones Go logs. Computed with the first ClientHello itself, or from the second ClientHello on, they are not.",
+  "checklist_rows": [
+   "4.4g.38"
+  ],
+  "ci_job": "enterprise-pki",
+  "ci_steps": [
+   {
+    "job": "enterprise-pki",
+    "step": "The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets through a HelloRetryRequest"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Nothing past the ServerHello is read: the handshake traffic secrets need only the transcript to the ServerHello."
+  ]
+ },
+ {
   "id": "tls-jdk-sunjsse",
   "implementation": "JDK (OpenJDK, Eclipse Temurin)",
   "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
@@ -2740,6 +2929,46 @@
   ]
  },
  {
+  "id": "tls-openssl-3.5-hello-retry",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.36 used 3.5.10, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 handshake through a HelloRetryRequest",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code sends openssl s_server (the three hybrids, P-256 and P-384) a ClientHello with an x25519 share alone; the server's HelloRetryRequest passes the page's checks, the handshake is completed for each of the five groups over a transcript that starts with message_hash, and the five secrets the server logs are the page's. With -stateless the HelloRetryRequest carries a cookie, with and without a group, the page copies it, and the server rebuilds its transcript from it. As the server, the page's code retries openssl s_client to each of the five groups with a cookie of its own; the client's second ClientHello passes the page's comparison, the client verifies the page's ML-DSA chain, CertificateVerify and Finished, and logs the page's secrets. Each end refuses what the page's refuse, with the same alerts: a second HelloRetryRequest (unexpected_message), a retry for a group already shared or not listed, a second ClientHello with two key shares or a share of another group, and a changed cookie (illegal_parameter). Hashed with the first ClientHello itself where message_hash belongs, every handshake fails.",
+  "checklist_rows": [
+   "4.4g.36"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code and OpenSSL 3.5 retry each other through a HelloRetryRequest, with the same secrets and the same alerts"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server takes a second ClientHello whose random is not the first's and answers with a ServerHello; the page's server compares the two ClientHellos and refuses it with illegal_parameter. RFC 9846 section 4.2.2's list of what a ClientHello sent after a HelloRetryRequest may change binds the client and names no check for a server.",
+    "upstream": null
+   },
+   {
+    "summary": "Its client answers a server that hashed the first ClientHello itself, where message_hash belongs, with bad_record_mac, since it cannot open the server's flight; the page, which leaves the record layer out, stops at the CertificateVerify with decrypt_error.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "s_server honours -stateless only without -rev, and only for its first handshake (apps/s_server.c sets its stateless flag back once one is done), so CI starts one server for each such test.",
+   "RFC 9846 names no alert for a second ClientHello that keeps its first key share, or for a cookie the server did not make; OpenSSL sends illegal_parameter for both, which is what the page's server sends."
+  ]
+ },
+ {
   "id": "tls-openssl-3.5-key-schedule",
   "implementation": "OpenSSL",
   "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
@@ -2773,14 +3002,14 @@
  {
   "id": "tls-rustls",
   "implementation": "rustls",
-  "version": "0.23.48 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
-  "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.48 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
+  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
+  "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.49 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "Apache-2.0 OR ISC OR MIT (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state; ring: Apache-2.0 AND ISC)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "lab": "/tls",
   "topic": "ClientHello supported_groups and key shares (the group-choice model of RFC 9846 and RFC 10024)",
   "direction": "both",
-  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its two rustls clients; swapping the providers' names makes both comparisons fail. As a server (tools/rustls-hello/src/bin/rustls-server.rs, the aws-lc-rs provider's default groups), rustls takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, its key log agreeing, and refuses one that offers x25519 twice (OfferedDuplicateKeyShares, illegal_parameter).",
+  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHellos rustls writes with each crypto provider's default groups and default key-share selector, and one with the aws-lc-rs provider's default groups and a selector for X25519MLKEM768 and X25519, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its three rustls clients; rotating the three names makes every comparison fail. As a server (tools/rustls-hello/src/bin/rustls-server.rs, the aws-lc-rs provider's default groups), rustls takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, its key log agreeing, and refuses one that offers x25519 twice (OfferedDuplicateKeyShares, illegal_parameter).",
   "checklist_rows": [
    "4.4g.20",
    "4.4g.22",
@@ -2790,26 +3019,29 @@
   "ci_steps": [
    {
     "job": "tls-demo",
-    "step": "rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients"
+    "step": "rustls 0.23.49's ClientHellos carry the groups and key shares /tls's group choice gives its three rustls clients"
    },
    {
     "job": "tls-demo",
-    "step": "rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice"
+    "step": "rustls 0.23.49's server takes a reused x25519 share and refuses x25519 offered twice"
    }
   ],
   "known_differences": [],
   "notes": [
-   "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.48.",
-   "rustls 0.23.48 marks its ring provider deprecated (\"no support for post-quantum algorithms\").",
-   "tools/rustls-hello (the ClientHello writer and the server) is this repository's own code; nothing of rustls is shipped.",
-   "The aws-lc-rs provider's x25519 share reuses its X25519MLKEM768 share's X25519 key, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not (row 4.4g.22)."
+   "The group-choice model (row 4.4g.19) was read from rustls's source at v/0.23.49.",
+   "From 0.23.49 the default key-share selector (PostQuantumAndClassical) sends X25519MLKEM768 and P-384 with the aws-lc-rs provider's defaults, where 0.23.48 sent X25519MLKEM768 and its X25519 part (row 4.4g.20).",
+   "rustls marks its ring provider deprecated from 0.23.48 (\"no support for post-quantum algorithms\").",
+   "tools/rustls-hello (the ClientHello writer, its key-share selector and the server) is this repository's own code; nothing of rustls is shipped.",
+   "With a key-share selector for X25519MLKEM768 and X25519 the aws-lc-rs provider's x25519 share reuses its X25519MLKEM768 share's X25519 key, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not; the default selector no longer gives such a ClientHello (row 4.4g.22).",
+   "From 0.23.49 the server takes, of the client's groups it has, the one it ranks most secure, where 0.23.48 took the client's first; the ClientHellos of row 4.4g.24 list X25519MLKEM768 first, which both rules take.",
+   "Not modelled: with the aws-lc-rs provider's ALL_KX_GROUPS the default selector sends X25519MLKEM768 and SecP384r1MLKEM1024 shares and no classical one, as 0.23.49 does not count SecP384r1MLKEM1024 as post-quantum (rustls/rustls#3525, open on 2026-12-13; row 4.4g.20)."
   ]
  },
  {
   "id": "tls-s2n-tls",
   "implementation": "s2n-tls",
-  "version": "1.7.15 (commit 814e7df1ecdbeb5b0e392747c68936c801447641), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
-  "version_source": "submodules/s2n-tls gitlink 814e7df1; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
+  "version": "1.7.16 (commit a2b91239cc587b818c4d44b6a369410be27350f1), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
+  "version_source": "submodules/s2n-tls gitlink a2b91239; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
   "licence": "Apache-2.0 (AWS-LC: Apache-2.0 OR ISC for its own files, its BoringSSL and OpenSSL parts under their original terms)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `s2n-tls` and its AWS-LC paragraph",
   "lab": "/tls",
@@ -2825,11 +3057,11 @@
   "ci_steps": [
    {
     "job": "tls-demo",
-    "step": "s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
+    "step": "s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
    },
    {
     "job": "tls-demo",
-    "step": "The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65"
+    "step": "The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65"
    }
   ],
   "known_differences": [
@@ -2839,7 +3071,7 @@
    }
   ],
   "notes": [
-   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c).",
+   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); v1.7.16 changes neither policy nor the shares a client sends (in those files it takes the null policy out of the selectable ones and records the key shares a server receives).",
    "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
    "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
   ]
@@ -3115,8 +3347,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.22.0 (commit a6450a78bfb61f144a9b26d559aff5f5fc8da827, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.0 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
-  "version_source": "submodules/rpgp gitlink a6450a78; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.22.1 (commit a5988a8823f5263ed1208eb082b297de82066f32, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
+  "version_source": "submodules/rpgp gitlink a5988a88; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -3134,7 +3366,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.22.0 and build its checker"
+    "step": "Check out rPGP at v0.22.1 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -3151,7 +3383,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "rPGP 0.22.0 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates is rpgp/rpgp#916, open on 2026-12-10."
+   "rPGP 0.22.1 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates, rpgp/rpgp#970 (which replaced #916), was merged into its main on 2026-12-12, after v0.22.1, and is not in a release yet (checked 2026-12-14)."
   ]
  },
  {
@@ -3397,6 +3629,167 @@
   ]
  },
  {
+  "id": "cvqkd-qosst-skr",
+  "implementation": "qosst-skr",
+  "version": "0.10.0 (PyPI wheel, SHA-256 a8c6c84daeaa19f2334556c1b6bd81e3b99d359c461c5f65e52d21291c31c391), with qosst-core 0.10.1",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "licence": "GPL-3.0-or-later (CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "lab": "/cv-qkd",
+  "topic": "The asymptotic GG02 key rate with a trusted receiver, homodyne and heterodyne (Fossier et al. 2009)",
+  "direction": "both",
+  "what_is_checked": "At 45,360 points for each detection, qosst-skr's beta I(A:B), Holevo bound and key rate and those of the page's gg02Terms and of its Python reference are the same to 1e-9 bit wherever qosst-skr returns a number; a point over that is judged by 50-digit arithmetic. Its untrusted homodyne calculator is compared with the page's rate for a perfect receiver at 1,512 points.",
+  "checklist_rows": [
+   "4.4l.13"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "qosst-skr gives /cv-qkd's rate at every point of the grid, or differs as pinned"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The qosst-skr comparison fails on a misread convention and on one changed value"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "qosst-skr's untrusted homodyne Holevo bound gives the entropy function the squares of the symplectic eigenvalues, where its two trusted calculators take the square roots: it differs from the page's bound for a perfect receiver at almost every point (by up to 2.2 bit on the grid), and its rate is the lower of the two. NumPy's eigenvalues of the covariance matrices give the page's.",
+    "upstream": null
+   },
+   {
+    "summary": "qosst-skr raises (a math domain error, or a complex number) at a share of the points where a symplectic eigenvalue is exactly 1 or two are equal: no excess noise, a perfect receiver, or no loss with V equal to the receiver's noise. The page returns a number there.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its I(A:B) includes the reconciliation efficiency beta and its rate is 0 where negative; the page's I(A:B) does not and its rate goes negative. The comparison allows for both.",
+   "QOSST is GPL: it is installed in the CI job's own environment and nowhere else."
+  ]
+ },
+ {
+  "id": "cvqkd-qosst-sim",
+  "implementation": "qosst-sim",
+  "version": "0.10.0 (PyPI wheel, SHA-256 5f58cd5f2d3dc3bf862e184935b16a906652ba2602d71768f61b35d971445c79), with qosst-core 0.10.1 and NumPy 1.26.4",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "licence": "GPL-3.0-or-later (CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "lab": "/cv-qkd",
+  "topic": "Heterodyne detection: a Gaussian channel's samples, an estimator of the signal-to-noise ratio, and an asymptotic GG02 rate",
+  "direction": "both",
+  "what_is_checked": "qosst-sim's channel and detector draw 400 blocks of 50,000 symbols for each of four links, and the run's estimators recover the slope, the noise variance, the transmittance and the excess noise within 4 standard errors; its snr() on symbols of the run's linear model is the run's own estimate to 1e-9; and its asymptotic calculator's I(A:B) and Holevo bound, in another algebraic form than the page's, are the page's to 1e-9 bit at 11,340 points.",
+  "checklist_rows": [
+   "4.4l.14"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "qosst-sim's draws through the lab's estimators, the lab's symbols through its snr(), and its asymptotic rate"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The qosst-sim comparison fails when its heterodyne draws are read with the homodyne slope"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its NoisyHeterodyneDetector computes the variance of the receiver's EPR pair from the electronic noise and then sets it to 1, so its Holevo bound for a receiver with electronic noise is the bound without it: larger than the page's at the same v_el, and the page's at v_el = 0.",
+    "upstream": null
+   },
+   {
+    "summary": "With an efficiency of 1 and electronic noise that detector's bound divides by zero; only I(A:B) is compared there.",
+    "upstream": null
+   },
+   {
+    "summary": "It forms the smaller symplectic eigenvalue by subtraction: at 26 points of the grid (no loss, V_A = 40, an excess noise of 0.001) its bound is 3.7e-9 bit from the page's, which is the 50-digit value there.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It has no homodyne detector, so the comparison is for heterodyne detection alone.",
+   "Its symbols are coherent amplitudes with a mean photon number of V_A / 2: twice a real part is a quadrature in shot-noise units.",
+   "Its estimator is called on an instance made without its constructor, which draws its own symbols."
+  ]
+ },
+ {
+  "id": "cvqkd-piquasso",
+  "implementation": "Piquasso",
+  "version": "8.1.0 (PyPI wheel for CPython 3.12, SHA-256 97732feb8c87230a91ad9631eab4fc5cacb0d4caf30f18de56dd90e78312a9c3), with NumPy 2.5.5",
+  "version_source": "tools/cvqkd-oss/piquasso-requirements.txt; ci.yml job cvqkd-oss, step \"Install Piquasso 8.1.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
+  "lab": "/cv-qkd",
+  "topic": "The Gaussian state of one symbol through the channel and the receiver: its moments, its Wigner function, the rate from its covariance matrices, and its homodyne and heterodyne samples",
+  "direction": "we read theirs",
+  "what_is_checked": "Piquasso's Gaussian simulator builds the state the page's model describes, at six sets of parameters and both detections. Its mean, covariance and Wigner function are the page's to 1e-12; I(A:B) and the Holevo bound computed from the entanglement-based state it builds and conditions are the page's closed forms to 1e-8 bit; 20,000 shots a state have the model's mean and variance within 4 standard errors; and 40 blocks of 2,000 homodyne symbols, each a run of the simulator, go through the run's estimators within 4 standard errors.",
+  "checklist_rows": [
+   "4.4l.15"
+  ],
+  "ci_job": "cvqkd-oss",
+  "ci_steps": [
+   {
+    "job": "cvqkd-oss",
+    "step": "What /cv-qkd's code computes on the grid, written out"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Install Piquasso 8.1.0, pinned by hash"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "Piquasso's state has the moments, the Wigner function and the rate of /cv-qkd's model, and its samples the lab's statistics"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The Piquasso comparison fails when its numbers are read with another hbar, and on one changed value"
+   },
+   {
+    "job": "cvqkd-oss",
+    "step": "The package tests run here, where a skip fails"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Piquasso 8.1.0 draws heterodyne outcomes with twice their covariance: the samples' mean is the model's and their variance twice the model's. Fixed on Piquasso's main branch two days after 8.1.0, and in no release yet.",
+    "upstream": "Budapest-Quantum-Computing-Group/piquasso#663"
+   },
+   {
+    "summary": "Its DeterministicGaussianChannel refuses the loss channel given as the matrices X = sqrt(T) I and Y = (1 - T + T xi) I, which its Attenuator applies: the validation tests another inequality than its documentation gives. Unvalidated, it gives the Attenuator's state.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The page's shot-noise units are Piquasso's quadratures at hbar = 2, its default; Piquasso's covariance matrix is twice the covariance.",
+   "The KME's cvqkd backend still runs Strawberry Fields; this comparison changes nothing in it."
+  ]
+ },
+ {
   "id": "cbom-ajv-cyclonedx-schema",
   "implementation": "ajv (with the CycloneDX 1.7.2 schema)",
   "version": "ajv 8.20.0 and ajv-formats 3.0.1; the CycloneDX specification at tag 1.7.2 (commit 349314a9d7671d7d2ca5b711a725f49a73979da6)",
@@ -3443,11 +3836,12 @@
   "lab": "CBOM",
   "topic": "CycloneDX 1.7 CBOM validation by a second (.NET) implementation of the schema",
   "direction": "they read ours",
-  "what_is_checked": "The official CycloneDX CLI validates as 1.7 each of the 48 CBOMs the unit tests write out for /pki, /tls, /ca, /pgp and /dnssec, and refuses one broken on purpose.",
+  "what_is_checked": "The official CycloneDX CLI validates as 1.7 each of the 51 CBOMs the unit tests write out for /pki, /tls, /ca, /pgp and /dnssec, and refuses one broken on purpose.",
   "checklist_rows": [
    "4.4f.12",
    "4.4h.46",
    "4.4h.47",
+   "4.4h.104",
    "4.4i.8",
    "4.4j.7"
   ],
@@ -3460,7 +3854,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "The step fails unless exactly 48 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
+   "The step fails unless exactly 51 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
   ]
  }
 ]

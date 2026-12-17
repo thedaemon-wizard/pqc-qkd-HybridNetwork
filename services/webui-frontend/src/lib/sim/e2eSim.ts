@@ -206,6 +206,8 @@ export class E2ESim {
   // Uint8Array<ArrayBuffer>, while @noble's helpers return the general
   // Uint8Array<ArrayBufferLike>, so inference alone makes assignment fail.
   private qkdKey: Uint8Array = new Uint8Array(0);
+  /** A simulated key taken from /cv-qkd's Key Lab for the QKD layer, or null for the simulation's own pool. */
+  private qkdSource: { keyId: string; key: Uint8Array; bits: number; countedBits: number | null } | null = null;
   private pqcSecret: Uint8Array = new Uint8Array(0);
   private derived: Uint8Array = new Uint8Array(0);
   private keyId = "";
@@ -343,6 +345,18 @@ export class E2ESim {
    * step 2 and step 3: a QKD key drawn under C, then HKDF(qkd || pqc) derived
    * with info "mode-B" in a PQC-only mode -- a cycle that was neither mode.
    */
+  /**
+   * Set where the QKD layer's key comes from: the simulation's own pool (null), or one simulated key taken from
+   * /cv-qkd's Key Lab in this tab. Refused mid-cycle, as setMode is, so one cycle never mixes two sources.
+   */
+  setQkdSource(src: { keyId: string; key: Uint8Array; bits: number; countedBits: number | null } | null): boolean {
+    if (this.s.current_step !== 0) return false;
+    this.qkdSource = src;
+    this.record(src ? `qkd source ${src.keyId}` : "qkd source own pool");
+    this.emit();
+    return true;
+  }
+
   setMode(m: Mode): boolean {
     if (this.s.current_step !== 0) return false;
     this.record(`mode ${m}`);
@@ -379,6 +393,7 @@ export class E2ESim {
    *  worth not forming. */
   private clearKeyMaterial() {
     this.qkdKey.fill(0); this.pqcSecret.fill(0); this.derived.fill(0);
+    this.qkdSource?.key.fill(0);
     this.qkdKey = new Uint8Array(0);
     this.pqcSecret = new Uint8Array(0);
     this.derived = new Uint8Array(0);
@@ -499,15 +514,21 @@ export class E2ESim {
           break;
         }
         if (mode === "A" || mode === "C") {
-          this.qkdKey = randomBytes(32);
-          this.keyId = crypto.randomUUID();
+          if (this.qkdSource) {
+            this.qkdKey = this.qkdSource.key.slice();
+            this.keyId = this.qkdSource.keyId;
+          } else {
+            this.qkdKey = randomBytes(32);
+            this.keyId = crypto.randomUUID();
+          }
           // The ETSI 014 exchange consumes one key from the pool. Modes that
           // use no QKD key draw nothing, which is why the depth differs
           // between modes rather than drifting the same way in all of them.
           this.alicePool = Math.max(0, this.alicePool - 1);
         } else { this.qkdKey = new Uint8Array(0); this.keyId = "(PQC-only mode)"; }
         this.exit({ key_id: this.keyId, qkd_key_len: this.qkdKey.length,
-                    alice_pool: this.alicePool });
+                    alice_pool: this.alicePool,
+                    cv_counted_bits: this.qkdSource ? this.qkdSource.countedBits : null });
         break;
       case 3:
         this.pqcSecret = (this.s.failed_layer === "pqc" || mode === "A")

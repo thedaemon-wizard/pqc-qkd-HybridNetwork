@@ -1,6 +1,6 @@
 /**
- * Checklist row 4.4g.25: the two s2n-tls clients of groupChoice.ts are what s2n-tls 1.7.15 sends. groupChoice.ts reads
- * them from s2n-tls's source; here s2nc, built in the CI job tls-demo from s2n-tls 1.7.15 and AWS-LC 5.15.0
+ * Checklist row 4.4g.25: the two s2n-tls clients of groupChoice.ts are what s2n-tls 1.7.16 sends. groupChoice.ts reads
+ * them from s2n-tls's source; here s2nc, built in the CI job tls-demo from s2n-tls 1.7.16 and AWS-LC 5.15.0
  * (submodules/s2n-tls, submodules/aws-lc), sends a ClientHello under each policy to tools/s2n-tls/client_hello_capture.py,
  * and the page's own ClientHello reader reads it: the groups in "supported_groups", in order, and the groups and
  * lengths of the key shares in "key_share" must be the profile's, and whether the x25519 share is the last 32 bytes of
@@ -32,7 +32,7 @@ function readSupportedGroups(data: Uint8Array): number[] {
 
 const PROFILES = ["s2n-tls-cloudfront-2019", "s2n-tls-default-pq"] as const;
 
-describe.skipIf(!PATH)("groupChoice's s2n-tls clients are what s2n-tls 1.7.15's s2nc sends", () => {
+describe.skipIf(!PATH)("groupChoice's s2n-tls clients are what s2n-tls 1.7.16's s2nc sends", () => {
   const hellos = PATH ? readFileSync(PATH, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { profile: string; client_hello: string }) : [];
 
   it.each(PROFILES)("%s: the ClientHello has the profile's groups, shares, share lengths and reuse", (profile) => {

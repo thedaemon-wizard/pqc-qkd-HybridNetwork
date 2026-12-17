@@ -48,7 +48,7 @@ CASES = [
     (0.000, 0.0,    0.015, 0.50, 0.10, 0.0, 1.16),   # dark channel, q == 0
     # nu2 > 0. Every case above pinned nu2 = 0.0, and so did every other test
     # in the suite -- which is why 301 of them passed over a Y1 denominator
-    # that was the nu2 = 0 special case of Ma Eq. (18) while the numerator kept
+    # that was the nu2 = 0 special case of Ma Eq. (21) while the numerator kept
     # its (nu1^2 - nu2^2) term. Correct at the default, wrong above it.
     #
     # Not a hypothetical input: config/qkd_params.yaml gives the optimiser the
@@ -56,6 +56,11 @@ CASES = [
     (0.020, 1.0e-6, 0.015, 0.50, 0.10, 0.01, 1.16),  # optimiser grid point
     (0.020, 1.0e-6, 0.015, 0.50, 0.10, 0.05, 1.16),  # nu1 + nu2 still < mu
     (0.045, 1.7e-6, 0.033, 0.48, 0.05, 0.02, 1.22),  # GYS with a second decoy
+    # Every nu2 > 0 case above has Y0^L = 0 (Ma et al. Eq. (18) is crude: its
+    # neglected multi-photon terms outweigh Y0 wherever eta >> Y0). Here, at
+    # about 200 km of the shipped channel, Y0^L lies strictly between 0 and Y0,
+    # the case where using the configured Y0 instead mattered.
+    (2.0e-5, 1.0e-7, 0.015, 0.50, 0.10, 0.01, 1.16),
 ]
 
 
@@ -95,7 +100,7 @@ def _run_driver(driver_js: str):
 
 def _run_ts(cases) -> list[dict]:
     return _run_driver(f"""
-        import {{ gainQmu, qberEmu, asymptoticSkrPerPulse, skrFinite }}
+        import {{ gainQmu, qberEmu, asymptoticSkrPerPulse, skrFinite, twoDecoyBounds }}
           from "./keyrate.js";
         const cases = {json.dumps(cases)};
         // The FINITE cases too. Until this was added the guard compared
@@ -107,6 +112,7 @@ def _run_ts(cases) -> list[dict]:
           gain: gainQmu(Y0, etaTotal, mu),
           qber: qberEmu(Y0, etaTotal, eD, mu),
           rate: asymptoticSkrPerPulse({{ Y0, etaTotal, eD, mu, nu1, nu2, fEC }}),
+          bounds: twoDecoyBounds({{ Y0, etaTotal, eD, mu, nu1, nu2 }}),
           finite: [1e7, 1e9, 1e12].map((N) => skrFinite({{
             Y0, etaTotal, eD, mu, nu1, nu2, fEC, N, eps: 1e-10,
             qx: 0.5, pMu: 0.70, pNu1: 0.15, pNu2: 0.15, epsCor: 1e-15,
@@ -128,6 +134,14 @@ def test_typescript_port_matches_python_reference():
         assert got["gain"] == pytest.approx(py_gain, rel=1e-12), f"Q_mu drift @ {label}"
         assert got["qber"] == pytest.approx(py_qber, rel=1e-12), f"E_mu drift @ {label}"
         assert got["rate"] == pytest.approx(py_rate, rel=1e-9), f"rate drift @ {label}"
+        # The decoy bounds themselves, Y0^L included, so a port that kept the
+        # configured Y0 in Y1^L cannot hide behind a rate that rounds alike.
+        py_b = _skr.two_decoy_bounds(Y0=Y0, eta_total=eta, e_d=e_d, mu=mu, nu1=nu1, nu2=nu2)
+        if py_b is None:
+            assert got["bounds"] is None, f"bounds drift @ {label}: ts {got['bounds']}"
+        else:
+            ts_b = (got["bounds"]["Y0_L"], got["bounds"]["Y1_L"], got["bounds"]["e1_U"])
+            assert ts_b == pytest.approx(py_b, rel=1e-9, abs=1e-300), f"bounds drift @ {label}"
 
         # Lim et al. finite-key, across three block sizes. This is the number
         # /physics renders, so a drift here is visible to every visitor.

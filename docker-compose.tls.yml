@@ -1,0 +1,70 @@
+# =====================================================================
+# Override file: one PQC TLS lane, chosen by PQC_PROVIDER.
+#
+#   PQC_PROVIDER=oqs    docker compose -f docker-compose.tls.yml --profile tls up -d
+#   PQC_PROVIDER=native docker compose -f docker-compose.tls.yml --profile tls up -d
+#   make up-tls PQC_PROVIDER=oqs          # the same, through the Makefile
+#
+# Whichever value is given, one container answers TLS 1.3 at pqc-tls:4433 on
+# the tls-net network, so a client names the same host, port and group either
+# way and only what serves them changes:
+#
+#   oqs     services/pqc-tls-demo/Dockerfile.oqs-provider -- OpenSSL 3.5 with
+#           the pinned oqs-provider loaded beside the default provider, and the
+#           groups that provider adds (p384_mlkem768, FrodoKEM, HQC); an
+#           RSA-2048 self-signed certificate, CN=tls-oqs.pqcqkd.local
+#   native  services/pqc-tls-demo/Dockerfile.openssl35-native -- OpenSSL 3.5's
+#           default provider alone, the three hybrids of RFC 10024; an
+#           ML-DSA-44 certificate under an ML-DSA-65 root, CN=tls35.pqcqkd.local
+#
+# Any other value is refused before anything is built or started, by every
+# compose command that loads this file: unset or empty fails the `:?` below,
+# and any other value names no lane (`service "<value>" not found in
+# services/pqc-tls-demo/pqc-providers.yml`). There is no default on purpose,
+# which is also why PQC_PROVIDER is not in .env.example.
+#
+# What the switch does not change: over X25519MLKEM768 the key exchange is
+# OpenSSL's default provider's in both lanes. The pinned oqs-provider turns its
+# own X25519MLKEM768 off when it loads into OpenSSL 3.5 or later
+# (oqsprov/oqsprov.c, where it fills rt_disabled_algs), so what the oqs lane
+# adds is the groups OpenSSL does not ship. CI's tls-demo job checks both lanes
+# behind the switch (VERIFICATION_CHECKLIST row 4.4g.33).
+#
+# RFC 7696 section 2.1 asks a protocol to carry an identifier for the
+# algorithm in use. TLS 1.3 carries the group's (NamedGroup X25519MLKEM768 in
+# supported_groups and key_share), so the client needs no change when the
+# implementation behind that name does; section 1 asks implementations to be
+# modular enough to take new algorithms, which is what the provider mechanism
+# does for the oqs lane without rebuilding OpenSSL.
+#
+# Not part of the public demo: nothing under deploy/ loads this file, it
+# publishes no host port, and tls-net is internal (the lane makes no outbound
+# connection). It can be used alone, as above, or layered on docker-compose.yml.
+# =====================================================================
+name: pqcqkd
+
+services:
+  pqc-tls:
+    profiles: ["tls"]
+    extends:
+      file: services/pqc-tls-demo/pqc-providers.yml
+      service: "${PQC_PROVIDER:?set PQC_PROVIDER to oqs or native}"
+    container_name: pqc-tls
+    hostname: pqc-tls
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      tls-net: {}
+    # Both images listen on 4433 and offer X25519MLKEM768 first, so one probe
+    # serves either lane.
+    healthcheck:
+      test: ["CMD-SHELL", "openssl s_client -tls1_3 -groups X25519MLKEM768 -connect 127.0.0.1:4433 < /dev/null > /dev/null 2>&1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+networks:
+  tls-net:
+    internal: true

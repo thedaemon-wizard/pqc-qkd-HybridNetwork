@@ -1,5 +1,5 @@
 /**
- * The group choice of RFC 9846 (groupChoice.ts): what each server policy takes from the clients rustls 0.23.48's source
+ * The group choice of RFC 9846 (groupChoice.ts): what each server policy takes from the clients rustls 0.23.49's source
  * describes, when a HelloRetryRequest costs a round trip, and the checks either side makes.
  */
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,8 @@ const RUSTLS = CLIENTS.filter((c) => c.id.startsWith("rustls-"));
 const S2N_CF = CLIENTS.find((c) => c.id === "s2n-tls-cloudfront-2019")!;
 const S2N_PQ = CLIENTS.find((c) => c.id === "s2n-tls-default-pq")!;
 const RING = CLIENTS.find((c) => c.id === "rustls-ring")!;
+/** The aws-lc-rs provider with a key-share selector for X25519MLKEM768 and X25519: rustls 0.23.48's default shares. */
+const SEL = CLIENTS.find((c) => c.id === "rustls-aws-lc-rs-hybrid-and-x25519")!;
 const POLICIES: ServerPolicy[] = ["client-order", "server-order", "share-first"];
 const server = (groups: NamedGroupName[], policy: ServerPolicy) => ({ groups, policy });
 
@@ -26,14 +28,21 @@ describe("the code points", () => {
   });
 });
 
-describe("the clients as rustls 0.23.48's source has them", () => {
+describe("the clients as rustls 0.23.49's source has them", () => {
   it("keep the rules of supported_groups and key_share", () => {
     for (const c of CLIENTS) expect(offerFault(c), c.id).toBeNull();
   });
 
-  it("aws-lc-rs: X25519MLKEM768 first, then P-384 ahead of X25519 and P-256; shares for the hybrid and its X25519 part", () => {
+  it("aws-lc-rs: X25519MLKEM768 first, then P-384 ahead of X25519 and P-256; shares for the hybrid and P-384, the default selector's post-quantum and classical picks", () => {
     expect(AWS.supportedGroups).toEqual(["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"]);
-    expect(AWS.keyShares).toEqual(["X25519MLKEM768", "x25519"]);
+    expect(AWS.keyShares).toEqual(["X25519MLKEM768", "secp384r1"]);
+    expect(AWS.reusesHybridClassicalKey).toBeUndefined();
+  });
+
+  it("aws-lc-rs with a selector for X25519MLKEM768 and X25519: the same groups, 0.23.48's two shares, the X25519 one the hybrid's", () => {
+    expect(SEL.supportedGroups).toEqual(AWS.supportedGroups);
+    expect(SEL.keyShares).toEqual(["X25519MLKEM768", "x25519"]);
+    expect(SEL.reusesHybridClassicalKey).toBe(true);
   });
 
   it("ring: no post-quantum group, P-384 first and its only share", () => {
@@ -45,9 +54,11 @@ describe("the clients as rustls 0.23.48's source has them", () => {
 describe("a server with the hybrid takes it at once, whatever its policy", () => {
   for (const policy of POLICIES) {
     it(policy, () => {
-      expect(choose(AWS, server(["X25519MLKEM768", "x25519", "secp256r1"], policy))).toMatchObject({
-        kind: "server-hello", group: "X25519MLKEM768", flights: 1,
-      });
+      for (const c of [AWS, SEL]) {
+        expect(choose(c, server(["X25519MLKEM768", "x25519", "secp256r1"], policy)), c.id).toMatchObject({
+          kind: "server-hello", group: "X25519MLKEM768", flights: 1,
+        });
+      }
     });
   }
 });
@@ -55,17 +66,21 @@ describe("a server with the hybrid takes it at once, whatever its policy", () =>
 describe("a server with P-384 and X25519 but no hybrid: the policy decides between a share and a round trip", () => {
   const groups: NamedGroupName[] = ["secp384r1", "x25519"];
 
-  it("the client's order takes P-384, for which no share came: a HelloRetryRequest", () => {
-    expect(choose(AWS, server(groups, "client-order"))).toMatchObject({ kind: "hello-retry", group: "secp384r1", flights: 2 });
+  it("the client's order takes P-384: at once from the default selector's P-384 share, after a HelloRetryRequest from 0.23.48's shares", () => {
+    expect(choose(AWS, server(groups, "client-order"))).toMatchObject({ kind: "server-hello", group: "secp384r1", flights: 1 });
+    expect(choose(SEL, server(groups, "client-order"))).toMatchObject({ kind: "hello-retry", group: "secp384r1", flights: 2 });
   });
 
-  it("a share first takes X25519, a less preferred group, and saves the round trip", () => {
-    expect(choose(AWS, server(groups, "share-first"))).toMatchObject({ kind: "server-hello", group: "x25519", flights: 1 });
+  it("a share first takes P-384 from the default selector, and X25519, a less preferred group, from 0.23.48's shares, each at once", () => {
+    expect(choose(AWS, server(groups, "share-first"))).toMatchObject({ kind: "server-hello", group: "secp384r1", flights: 1 });
+    expect(choose(SEL, server(groups, "share-first"))).toMatchObject({ kind: "server-hello", group: "x25519", flights: 1 });
   });
 
-  it("the server's order takes its first, P-384: a HelloRetryRequest", () => {
-    expect(choose(AWS, server(groups, "server-order"))).toMatchObject({ kind: "hello-retry", group: "secp384r1" });
-    expect(choose(AWS, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "server-hello", group: "x25519" });
+  it("the server's order takes its first: P-384 at once, or X25519, for which the default selector sent no share, after a HelloRetryRequest", () => {
+    expect(choose(AWS, server(groups, "server-order"))).toMatchObject({ kind: "server-hello", group: "secp384r1" });
+    expect(choose(AWS, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "hello-retry", group: "x25519", flights: 2 });
+    expect(choose(SEL, server(groups, "server-order"))).toMatchObject({ kind: "hello-retry", group: "secp384r1" });
+    expect(choose(SEL, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "server-hello", group: "x25519" });
   });
 
   it("the ring client, whose share is P-384, gets it at once from every policy but a server that puts X25519 first", () => {
@@ -75,7 +90,7 @@ describe("a server with P-384 and X25519 but no hybrid: the policy decides betwe
 });
 
 describe("no overlap, and broken offers and retries", () => {
-  it("a server with only SecP384r1MLKEM1024 has nothing in common with either rustls client: handshake_failure", () => {
+  it("a server with only SecP384r1MLKEM1024 has nothing in common with any rustls client: handshake_failure", () => {
     for (const c of RUSTLS) {
       expect(choose(c, server(["SecP384r1MLKEM1024"], "client-order"))).toMatchObject({ kind: "abort", by: "server", alert: "handshake_failure" });
     }
@@ -115,8 +130,10 @@ describe("no overlap, and broken offers and retries", () => {
 
   it("the client aborts a retry for a group it sent a share for, or one it did not list", () => {
     const s = server(["secp384r1", "x25519"], "client-order");
-    expect(choose(AWS, s, "x25519")).toMatchObject({ kind: "abort", by: "client", alert: "illegal_parameter", why: expect.stringMatching(/already sent a share/) });
+    expect(choose(AWS, s, "secp384r1")).toMatchObject({ kind: "abort", by: "client", alert: "illegal_parameter", why: expect.stringMatching(/already sent a share/) });
+    expect(choose(SEL, s, "x25519")).toMatchObject({ kind: "abort", by: "client", alert: "illegal_parameter", why: expect.stringMatching(/already sent a share/) });
     expect(choose(AWS, s, "SecP384r1MLKEM1024")).toMatchObject({ kind: "abort", by: "client", alert: "illegal_parameter", why: expect.stringMatching(/did not list/) });
+    expect(choose(AWS, s, "x25519")).toMatchObject({ kind: "hello-retry", group: "x25519" });
     expect(choose(AWS, s, "secp256r1")).toMatchObject({ kind: "hello-retry", group: "secp256r1" });
   });
 });

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { RunSeeds, seedFromLocation } from "./runSeed";
+import { RunSeeds, drawSeed, roundSeed, seedFromLocation } from "./runSeed";
 
 describe("parsing ?seed=", () => {
   it("reads decimal and hex", () => {
@@ -71,6 +71,35 @@ describe("a pinned run replays exactly", () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(0xffffffff);
     }
+  });
+});
+
+describe("roundSeed: round i's seed, without the counter", () => {
+  it("is the pinned sequence, round for round, so a worker computing its own seeds gives the page's", () => {
+    for (const base of [0, 7, 42, 12345, 0xffffffff]) {
+      const s = new RunSeeds(base);
+      for (let i = 0; i < 64; i++) expect(roundSeed(base, i), `base ${base}, round ${i}`).toBe(s.next());
+    }
+  });
+
+  it("is the splitmix32 finalizer of (base + i x golden ratio), past where i x golden ratio leaves a double's integers", () => {
+    // The sequence before 2026-12-14 summed in doubles: exact below 2^53 / 0x9e3779b9, about 3.4 million rounds.
+    const before = (base: number, i: number) => {
+      let x = (base + i * 0x9e3779b9) >>> 0;
+      x = Math.imul(x ^ (x >>> 16), 0x21f0aaad) >>> 0;
+      x = Math.imul(x ^ (x >>> 15), 0x735a2d97) >>> 0;
+      return (x ^ (x >>> 15)) >>> 0;
+    };
+    for (const i of [0, 1, 2, 1000, 123456, 3_000_000]) expect(roundSeed(12345, i)).toBe(before(12345, i));
+    // ?seed=12345 and ?seed=999, round 0: the seeds of the stepped rounds bb84WorkerStepIsTheLoopsRound.test.ts records.
+    expect(roundSeed(12345, 0)).toBe(2258480790);
+    expect(roundSeed(999, 0)).toBe(3452913412);
+  });
+
+  it("drawSeed gives a uint32, another on each call", () => {
+    const a = Array.from({ length: 8 }, drawSeed);
+    for (const v of a) expect(Number.isInteger(v) && v >= 0 && v <= 0xffffffff).toBe(true);
+    expect(new Set(a).size).toBeGreaterThan(1);
   });
 });
 

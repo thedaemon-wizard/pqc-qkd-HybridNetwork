@@ -7,7 +7,12 @@
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
-// so that overlap is measured on all five networks. Exit status 1 if anything is found.
+// so that overlap is measured on all five networks, the tabs of a page's own view
+// switch (/qkd-protocols: DV, CV and the two compared), so that each view is measured
+// and not only the one a bare address shows, and the Step of /cv-qkd's run and of
+// /bb84's, pressed once so that the run's figure is measured before its first step and
+// with a step's numbers in it (a block or a round is computed in the browser; nothing
+// is sent). Exit status 1 if anything is found.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +22,10 @@ const ROUTES = ["/", "/e2e", "/paper-flow", "/bb84", "/keyflow", "/topology", "/
   "/physics", "/pqc", "/verify", "/hil", "/vpn", "/protocol-lab", "/qkd-protocols", "/pki", "/tls", "/ca", "/pgp", "/dnssec",
   "/interop", "/cv-qkd"];
 const WIDTHS = [320, 375, 768, 1280];
+// Pages whose run is drawn in a figure, a step at a time: the figure's id, the attribute that counts its steps
+// and what a step is called.
+const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
+const STEP_WAIT_MS = 6000;
 const SETTLE_MS = 2500;
 const PORT = 9347;
 
@@ -114,6 +123,30 @@ for (const width of widths) {
         checks.push(await evaluate(MEASURE));
       }
     }
+    // A page with views of its own: each view after the first, chosen by its tab, then the first again.
+    const views = await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]').length`);
+    for (let v = 1; v <= views; v++) {
+      await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
+      await sleep(SETTLE_MS);
+      if (v < views) checks.push(await evaluate(MEASURE));
+    }
+    if (RUN_FIGURES[route]) {
+      const [figure, counter, unit] = RUN_FIGURES[route];
+      const count = `document.getElementById(${JSON.stringify(figure)})?.getAttribute(${JSON.stringify(counter)}) ?? ""`;
+      // What was measured above is the run before its first step: the figure must say so.
+      const before = await evaluate(count);
+      if (before !== "0") errors.push(`${route}'s figure shows ${unit} ${before || "?"} before Step is pressed`);
+      // The run's Step, not the replay's under it: the first button that reads Step.
+      const stepped = await evaluate(`(() => { const b = [...document.querySelectorAll("main button")]
+        .find((x) => x.textContent.trim().replace(/^[^A-Za-z]+/, "") === "Step");
+        if (!b || b.disabled) return false; b.click(); return true; })()`);
+      // The step is computed in a Web Worker: wait for the figure to show it, then for its stages to finish lighting.
+      let drawn = await evaluate(count);
+      for (let waited = 0; drawn !== "1" && waited < STEP_WAIT_MS; waited += 100) { await sleep(100); drawn = await evaluate(count); }
+      await sleep(1500);
+      if (!stepped || drawn !== "1") errors.push(`${route}'s Step drew no ${unit} (the figure shows ${unit} ${drawn || "?"})`);
+      checks.push(await evaluate(MEASURE));
+    }
     layouts += 1;
     const found = [];
     for (const c of checks) {
@@ -125,7 +158,7 @@ for (const width of widths) {
     }
     for (const e of errors) found.push(`error: ${e}`);
     const unique = [...new Set(found)];
-    console.log(`${String(width).padStart(4)} ${route.padEnd(16)} ${unique.length ? unique.join("; ") : "ok"}`);
+    console.log(`${String(width).padStart(4)} ${route.padEnd(16)} ${unique.length ? unique.join("; ") : "ok"}${views ? ` (${views} views)` : ""}`);
     if (unique.length) findings.push({ width, route, found: unique });
   }
 }

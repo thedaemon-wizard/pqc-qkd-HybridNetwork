@@ -1,0 +1,32 @@
+# =====================================================================
+# The two PQC TLS lanes, one per value of PQC_PROVIDER.
+#
+# Not a compose project of its own: docker-compose.tls.yml's `pqc-tls` service
+# extends the entry named by PQC_PROVIDER, and nothing loads this file with -f.
+# Each entry's name IS the value that selects it, so a value with no entry
+# here stops compose with `service "<value>" not found in
+# services/pqc-tls-demo/pqc-providers.yml` before anything is built or started.
+# Add a lane by adding an entry; tests/test_pqc_provider_selects_one_tls_lane.py
+# pins the two there are.
+#
+# Paths are relative to this file, so the build context `../..` is the
+# repository root, as for `make pqc-tls-demo-both`, which builds the same two
+# images under the same tags.
+# =====================================================================
+services:
+  # OpenSSL 3.5 with the pinned oqs-provider loaded beside the default
+  # provider: the groups of its TLS_GROUPS, an RSA-2048 self-signed certificate
+  # (CN=tls-oqs.pqcqkd.local).
+  oqs:
+    build:
+      context: ../..
+      dockerfile: services/pqc-tls-demo/Dockerfile.oqs-provider
+    image: pqcqkd/pqc-tls-demo-oqs:local
+
+  # OpenSSL 3.5's default provider alone: the three hybrids of RFC 10024, an
+  # ML-DSA-44 certificate under an ML-DSA-65 root (CN=tls35.pqcqkd.local).
+  native:
+    build:
+      context: ../..
+      dockerfile: services/pqc-tls-demo/Dockerfile.openssl35-native
+    image: pqcqkd/pqc-tls-demo-native:local

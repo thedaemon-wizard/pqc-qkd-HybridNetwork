@@ -67,7 +67,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Four of the submodules, shallowly -- not `submodules:
+      # Seven of the submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -82,6 +82,14 @@ jobs:
       #                                what makes it fail (1.7M shallow)
       #   arnika                       NOTICE must reproduce the pinned
       #                                arnika NOTICE line for line
+      #   qkdnetsim                    the source-read guard holds v3.1.5's
+      #                                ComputePqcMixing and the ETSI 004 auth tag
+      #                                default (CI-only; no binary is run)
+      #   SeQUeNCe                     the pin/numpy guard reads v1.3.1's
+      #                                pyproject and licence; the `images` job
+      #                                builds the bb84-kme image with it
+      #   qfabric                      the reference guard reads v1.0.0.2's
+      #                                licence and README claims (not run)
       #
       # strongswan is deliberately NOT added: it is 183 MB, and the `go` job
       # already checks it out recursively, so the notify-payload guard runs
@@ -92,7 +100,10 @@ jobs:
             submodules/rosenpass \
             submodules/tno-qkd-key-rate \
             submodules/qkd-pqc-paper-supplementary \
-            submodules/arnika
+            submodules/arnika \
+            submodules/qkdnetsim \
+            submodules/SeQUeNCe \
+            submodules/qfabric
 
       # benchmarks/results/ is gitignored, so this artefact never exists on a
       # fresh checkout and all four guards in
@@ -193,11 +204,22 @@ jobs:
         run: npm test
         working-directory: services/webui-frontend
 
+      # /bb84's photon table on the WebGPU and WebGL2 tiers is a CPU replay of the
+      # shaders' PRNG (src/lib/sim/bb84Channel.ts), and the golden frames in
+      # bb84Channel.test.ts pin that replay, not the shaders. This runs the shipped
+      # WGSL and GLSL through the shipped engine classes in headless Chrome on its
+      # own SwiftShader, which compiles the shader text as written, and requires
+      # their counters to equal the replay's for four channels, and for each of the
+      # first 256 WebGL2 vertices alone (VERIFICATION_CHECKLIST row 4.6.29). A few
+      # seconds; served from 127.0.0.1, nothing fetched.
+      - name: The /bb84 shaders and their CPU replay agree
+        run: python3 scripts/bb84_shader_replay_check.py --no-sandbox
+
       # A second, independent reading of the same schema: the official CycloneDX CLI,
       # a .NET implementation, at a pinned release whose binary is checked against
       # its SHA-256 before it runs. The unit tests write out each CBOM they check
-      # (CBOM_EXPORT_DIR): each of the 48 (/pki, /tls, /ca, /pgp and /dnssec) must validate as 1.7, and one
-      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47, 4.4i.8 and 4.4j.7). The binary
+      # (CBOM_EXPORT_DIR): each of the 51 (/pki, /tls, /ca, /pgp and /dnssec) must validate as 1.7, and one
+      # broken on purpose must not (VERIFICATION_CHECKLIST rows 4.4f.12, 4.4h.46, 4.4h.47, 4.4h.104, 4.4i.8 and 4.4j.7). The binary
       # is downloaded here, never committed or shipped.
       - name: The CycloneDX CLI validates the CBOMs the tests made
         working-directory: services/webui-frontend
@@ -218,7 +240,7 @@ jobs:
             n=$((n+1))
           done
           echo "$n CBOMs validated by the CycloneDX CLI"
-          test "$n" -eq 48
+          test "$n" -eq 51
           python3 -c 'import json, sys; b = json.load(open(sys.argv[1])); b["components"][0]["cryptoProperties"]["assetType"] = "algorithms"; json.dump(b, open(sys.argv[2], "w"))' \
             "$RUNNER_TEMP/cbom/tls_x25519.cdx.json" "$RUNNER_TEMP/broken.cdx.json"
           if "$cli" validate --input-file "$RUNNER_TEMP/broken.cdx.json" --input-format json --input-version v1_7 --fail-on-errors; then
@@ -322,9 +344,20 @@ jobs:
       # above did not: /qkd-protocols froze for good on a detector efficiency of
       # 0, and every PNG export had failed since the policy was enforced on
       # 2026-11-20 (connect-src refused the fetch of its own data: URL). About
-      # four minutes here.
+      # four minutes here when it was written, and 629 s on main on 2026-12-13.
+      # Since that day it also walks /qkd-protocols view by view (row 4.4e.15),
+      # uses /tls's retried handshake and /ca's PBMAC1 exchange (rows 4.4g.37
+      # and 4.4h.101), and steps, resets, runs and pauses /cv-qkd's run, whose
+      # blocks a Web Worker computes (row 4.4l.11): 711, 717 and 734 s with all
+      # three, on a host where the views alone took it to 639 s and the run alone
+      # to 622 and 631 s. Hence 20 minutes, not 15. /bb84's run is checked the
+      # same way since (row 4.6.33), and the run phase leaves each of the two
+      # for /hil while it runs: 718 s on that host, within its spread. With
+      # /cv-qkd's receiver option stepped in the same phase (row 4.4l.20) as
+      # well, 754 s in each of two runs on that host on 2026-12-14, which 20
+      # minutes still covers.
       - name: Every tab survives its controls, stops what it started and exports
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox
 
       # ... and it can fail: under a policy without the inline-style hash the first
@@ -347,7 +380,8 @@ jobs:
   tls-demo:
     name: TLS demo — X25519MLKEM768 with an ML-DSA chain, checked both ways with /pki
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 20 until 2026-12-12, when the oqs-provider lane's build (liboqs from source) joined the job.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -428,36 +462,98 @@ jobs:
             "$(printf 'pskOpenssl.test.ts:%s:\n' "$thrown" "$first" | sort -u | tr '\n' ' ')"
           echo "given another PSK, the three handshakes failed with decrypt_error at their first record (line $first), and nowhere else"
 
-      # rustls 0.23.48 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
-      # the ClientHello it makes with each crypto provider's default groups: tools/rustls-hello, this repository's own
-      # code, its crates pinned by its Cargo.lock and built --locked; nothing of it is shipped. The page's own ClientHello
-      # reader then reads both, and the groups in supported_groups and key_share, and the shares' lengths, must be those
-      # src/lib/tls/groupChoice.ts gives its two rustls clients (groupChoiceMatchesRustls.test.ts, row 4.4g.20). The
-      # negative control swaps the two providers' names, and both comparisons must then fail.
-      - name: rustls 0.23.48's ClientHellos carry the groups and key shares /tls's group choice gives its two rustls clients
+      # A handshake through a HelloRetryRequest, both ways with the image's OpenSSL 3.5 (row 4.4g.36). First the page's
+      # code as the client (src/lib/tls/helloRetryOpenssl.test.ts): an s_server with the three hybrids, P-256 and P-384
+      # and no x25519, which the page's ClientHello sends its one share for, so the server asks for each of its five
+      # groups in turn; and three s_servers with -stateless, which answer a first ClientHello with a HelloRetryRequest
+      # that carries a cookie (s_server honours -stateless for its first handshake only, so each test has its own, and
+      # only without -rev, so its output goes to a file the test reads the page's line in; "sleep infinity |" keeps its
+      # standard input open, which it stops at the end of). Each handshake is completed with the page's code over a
+      # transcript that starts with message_hash, and the server's key log must hold the page's secrets; the second
+      # ClientHellos the page's server refuses get illegal_parameter from OpenSSL too, but for one with a new random,
+      # which OpenSSL takes: pinned. The control: with TLS_HRR_TRANSCRIPT=without-message-hash the page hashes the first
+      # ClientHello itself, and the seven handshakes must fail at the first record of the server's flight, which does
+      # not open, and nowhere else. Then the page's code as the server (helloRetryClientFlight.test.ts), for the image's
+      # s_client, run on the runner's network: it retries the client to each of the five groups with the page's cookie,
+      # and broken four ways it must draw unexpected_message, illegal_parameter twice and bad_record_mac.
+      - name: The page's TLS code and OpenSSL 3.5 retry each other through a HelloRetryRequest, with the same secrets and the same alerts
+        working-directory: services/webui-frontend
+        run: |
+          h="$RUNNER_TEMP/hrr"
+          mkdir -p "$h/first" "$h/control" "$h/client"
+          groups="X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:P-256:P-384"
+          trap 'docker rm -f tls-hrr tls-hrr-stateless tls-hrr-control > /dev/null 2>&1 || true' EXIT
+          docker run -d --name tls-hrr -p 127.0.0.1:4460:4433 -v "$h/first:/keylog" -e HRR_GROUPS="$groups" pqcqkd/pqc-tls-demo-native:ci \
+            sh -c 'openssl s_server -tls1_3 -groups "$HRR_GROUPS" -accept 0.0.0.0:4433 -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -keylogfile /keylog/keys.txt -rev'
+          # Three servers that keep no state, one per handshake, on the ports given: key log keys-P.txt, output output-P.txt.
+          stateless() {
+            docker run -d --name "$1" -p "127.0.0.1:$2-$4:$2-$4" -v "$5:/keylog" -e HRR_GROUPS="$groups" -e HRR_PORTS="$2 $3 $4" pqcqkd/pqc-tls-demo-native:ci \
+              sh -c 'for p in $HRR_PORTS; do sleep infinity | openssl s_server -tls1_3 -stateless -groups "$HRR_GROUPS" -accept "0.0.0.0:$p" -cert /etc/ssl/demo/server.pem -key /etc/ssl/demo/server.key -keylogfile "/keylog/keys-$p.txt" > "/keylog/output-$p.txt" 2>&1 & done; wait'
+            for p in "$2" "$3" "$4"; do for i in $(seq 1 50); do (echo > "/dev/tcp/127.0.0.1/$p") 2>/dev/null && break; sleep 0.2; done; done
+          }
+          stateless tls-hrr-stateless 4461 4462 4463 "$h/first"
+          for i in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/4460) 2>/dev/null && break; sleep 0.2; done
+          rc=0
+          NO_COLOR=1 TLS_HRR_PORT=4460 TLS_HRR_KEYLOG="$h/first/keys.txt" TLS_HRR_STATELESS_PORTS=4461,4462,4463 TLS_HRR_STATELESS_DIR="$h/first" \
+            npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$h/test.txt" 2>&1 || rc=$?
+          cat "$h/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/test.txt" | grep -qE "Tests +11 passed \| 3 skipped \(14\)"
+          grep -q "tls_parse_ctos_cookie:cookie mismatch" "$h/first/output-4463.txt"
+          # The control, with servers that have not yet answered anyone.
+          stateless tls-hrr-control 4464 4465 4466 "$h/control"
+          if NO_COLOR=1 TLS_HRR_TRANSCRIPT=without-message-hash TLS_HRR_PORT=4460 TLS_HRR_KEYLOG="$h/first/keys.txt" TLS_HRR_STATELESS_PORTS=4464,4465,4466 \
+            TLS_HRR_STATELESS_DIR="$h/control" npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$h/control.txt" 2>&1; then
+            cat "$h/control.txt"; echo "the check passed with the first ClientHello itself hashed where message_hash belongs"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$h/control.txt" > "$h/control-plain.txt"
+          cat "$h/control-plain.txt"
+          grep -qE "Tests +7 failed \| 7 skipped \(14\)" "$h/control-plain.txt"
+          test "$(grep -E '^(Assertion|Type|Range|Reference)?Error: ' "$h/control-plain.txt" | sort -u)" = \
+            "Error: the server's flight does not open under the page's handshake traffic key: aes-gcm: invalid tag"
+          echo "without message_hash, the seven handshakes failed at the first record of the server's flight, and nowhere else"
+          docker rm -f tls-hrr tls-hrr-stateless tls-hrr-control > /dev/null
+          # The other way: the page's code is the server, and retries OpenSSL's client.
+          NO_COLOR=1 TLS_HRR_OPENSSL="docker run --rm -i --network host -v $h/client:$h/client pqcqkd/pqc-tls-demo-native:ci openssl" TLS_HRR_WORK="$h/client" \
+            npx vitest run src/lib/tls/helloRetryClientFlight.test.ts > "$h/client.txt" 2>&1 || rc=$?
+          cat "$h/client.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/client.txt" | grep -qE "Tests +9 passed"
+
+      # rustls 0.23.49 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
+      # the ClientHello it makes with each crypto provider's default groups and default key-share selector, and one with
+      # the aws-lc-rs provider's default groups and a selector that picks X25519MLKEM768 and X25519, the two shares
+      # 0.23.48 sent by default: tools/rustls-hello, this repository's own code, its crates pinned by its Cargo.lock and
+      # built --locked; nothing of it is shipped. The page's own ClientHello reader then reads the three, and the groups
+      # in supported_groups and key_share, and the shares' lengths, must be those src/lib/tls/groupChoice.ts gives its
+      # three rustls clients, and the x25519 share must be the hybrid's X25519 part in the third only
+      # (groupChoiceMatchesRustls.test.ts, rows 4.4g.20 and 4.4g.22). The negative control rotates the three names, and
+      # every comparison must then fail.
+      - name: rustls 0.23.49's ClientHellos carry the groups and key shares /tls's group choice gives its three rustls clients
         working-directory: services/webui-frontend
         run: |
           cargo --version
-          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.48"'
+          grep -A1 '^name = "rustls"$' ../../tools/rustls-hello/Cargo.lock | grep -qx 'version = "0.23.49"'
           cargo build --locked --release --manifest-path ../../tools/rustls-hello/Cargo.toml --target-dir "$RUNNER_TEMP/rustls-hello-target"
           "$RUNNER_TEMP/rustls-hello-target/release/rustls-hello" > "$RUNNER_TEMP/rustls-hello.json"
           rc=0
           NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/rustls-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +3 passed"
-          jq 'map(.provider |= (if . == "ring" then "aws-lc-rs" else "ring" end))' "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +4 passed"
+          jq 'map(.provider |= ({"aws-lc-rs": "ring", "ring": "aws-lc-rs-hybrid-and-x25519", "aws-lc-rs-hybrid-and-x25519": "aws-lc-rs"}[.]))' \
+            "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
+          test "$(jq -r 'map(.provider) | join(" ")' "$RUNNER_TEMP/rustls-hello-swapped.json")" = "ring aws-lc-rs-hybrid-and-x25519 aws-lc-rs"
           if NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello-swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-swapped.txt" 2>&1; then
             cat "$RUNNER_TEMP/rustls-hello-swapped.txt"
-            echo "the swapped control passed: the check cannot tell the two providers apart"
+            echo "the rotated control passed: the check cannot tell the three ClientHellos apart"
             exit 1
           fi
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +3 failed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +4 failed"
 
-      # rustls 0.23.48 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
+      # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
-      # KeyLogFile, where SSLKEYLOGFILE points.
-      - name: rustls 0.23.48's server takes a reused x25519 share and refuses x25519 offered twice
+      # KeyLogFile, where SSLKEYLOGFILE points. From 0.23.49 it takes the client's group it ranks most secure, where
+      # 0.23.48 took the client's first; the ClientHellos here list X25519MLKEM768 first, which both rules take.
+      - name: rustls 0.23.49's server takes a reused x25519 share and refuses x25519 offered twice
         working-directory: services/webui-frontend
         run: |
           r="$RUNNER_TEMP/rustls-server"
@@ -469,8 +565,8 @@ jobs:
           server=$!
           trap 'kill "$server" 2> /dev/null || true' EXIT
           for i in $(seq 1 40); do grep -q listening "$r/server.log" && break; sleep 0.25; done
-          grep -qx "rustls 0.23.48, aws-lc-rs provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
-          sh ../../tools/tls/key_share_reuse.sh rustls-0.23.48 4440 "$r/keys.txt" hybrid alert:illegal_parameter
+          grep -qx "rustls 0.23.49, aws-lc-rs provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
+          sh ../../tools/tls/key_share_reuse.sh rustls-0.23.49 4440 "$r/keys.txt" hybrid alert:illegal_parameter
           cat "$r/server.log"
           grep -qx "connection ended: peer misbehaved: OfferedDuplicateKeyShares" "$r/server.log"
 
@@ -555,7 +651,7 @@ jobs:
           cat "$RUNNER_TEMP/rcgen-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rcgen-test.txt" | grep -qE "Tests +14 passed"
 
-      # s2n-tls 1.7.15 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
+      # s2n-tls 1.7.16 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
       # (aws/aws-lc; Apache-2.0 OR ISC, its BoringSSL and OpenSSL parts under their own terms), both from their own source
       # at the release commits, CI only: nothing of them is shipped. AWS-LC is not a submodule: its release commit is
       # fetched by its id alone into a directory of the runner, so no checkout of this repository's submodules carries its
@@ -566,31 +662,31 @@ jobs:
         id: s2n-os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache s2nc and s2nd (s2n-tls 1.7.15, AWS-LC 5.15.0)
+      - name: Cache s2nc and s2nd (s2n-tls 1.7.16, AWS-LC 5.15.0)
         id: s2n-cache
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/s2n-tls-1.7.15
-          key: s2n-tls-1.7.15-814e7df1-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
+          path: ${{ runner.temp }}/s2n-tls-1.7.16
+          key: s2n-tls-1.7.16-a2b91239-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
 
-      - name: Build s2nc and s2nd from s2n-tls 1.7.15 and AWS-LC 5.15.0
+      - name: Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0
         if: steps.s2n-cache.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/s2n-tls
-          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = 814e7df1ecdbeb5b0e392747c68936c801447641
+          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = a2b91239cc587b818c4d44b6a369410be27350f1
           src="$RUNNER_TEMP/aws-lc-src"
           git init -q "$src"
           git -C "$src" fetch -q --depth 1 https://github.com/aws/aws-lc.git 4378134b6206a0a0fa62f31367d0729ca0780e4c
           git -C "$src" checkout -q FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = 4378134b6206a0a0fa62f31367d0729ca0780e4c
-          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.15"
+          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.16"
 
       # s2nc sends a ClientHello under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq to
       # tools/s2n-tls/client_hello_capture.py, which keeps its bytes; the page's ClientHello reader then reads them, and
       # the groups, the key shares and their lengths, and whether the x25519 share is the hybrid's X25519 part, must be
       # those of groupChoice.ts's two s2n-tls clients (groupChoiceMatchesS2n.test.ts, row 4.4g.25). The control swaps the
       # two profiles' names, and both comparisons must then fail.
-      - name: s2n-tls 1.7.15's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
+      - name: s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2n-hello"
@@ -600,7 +696,7 @@ jobs:
             python3 ../../tools/s2n-tls/client_hello_capture.py "$1" "$2" "$w/hellos.jsonl" > "$w/capture-$2.log" 2>&1 &
             capture=$!
             for i in $(seq 1 40); do grep -q listening "$w/capture-$2.log" && break; sleep 0.25; done
-            "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
+            "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
             wait "$capture"
             cat "$w/capture-$2.log"
           done
@@ -622,7 +718,7 @@ jobs:
       # Finished (serverFlight.test.ts with TLS_ECHO=s2nd, row 4.4g.26); then what it does with a reused x25519 share and
       # with x25519 offered twice (row 4.4g.24); and told a certificate s2nd was not given, the handshake check fails at
       # the certificate and nowhere else.
-      - name: The page's TLS code and s2n-tls 1.7.15 reach the same secrets and complete a handshake with ML-DSA-65
+      - name: The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2nd-tls"
@@ -633,7 +729,7 @@ jobs:
             docker run --rm --user "$(id -u):$(id -g)" -v "$w:/w" -w /w pqcqkd/pqc-tls-demo-native:ci \
               openssl req -config req.cnf -new -x509 -key "${name}key.pem" -out "${name}cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
           done
-          "$RUNNER_TEMP/s2n-tls-1.7.15/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
+          "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
             --key-log="$w/keys.txt" 127.0.0.1 4443 > "$w/server.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2> /dev/null || true' EXIT
@@ -645,7 +741,7 @@ jobs:
           NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
           cat "$w/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
-          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.15 4443 "$w/keys.txt" hybrid hybrid
+          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.16 4443 "$w/keys.txt" hybrid hybrid
           if NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
             cat "$w/flight-other.txt"; echo "the check passed with a certificate s2nd was not given"; exit 1
           fi
@@ -735,6 +831,29 @@ jobs:
       # neither and uses X25519 (VERIFICATION_CHECKLIST row 1.30). The counting rules are tests/test_pq_client_census.py.
       - name: The client census counts each client's post-quantum offers from nginx's log
         run: sh tools/pq-client-census/ci.sh "nginx:1.31.10@sha256:a786635fd3c7b9a57ea089ab1c0713e510f3b548b65fe699ce3d59e4a926b37e" "$RUNNER_TEMP/pq-client-census"
+
+      # PQC_PROVIDER picks which of the two TLS lanes compose runs at pqc-tls:4433 (docker-compose.tls.yml, row 4.4g.33).
+      # This is the one job that builds the oqs-provider lane, so its submodules are checked out here, shallowly; its
+      # build compiles liboqs and negotiates each of its groups before the image is accepted. Both lanes are built through
+      # the compose file's own definitions (services/pqc-tls-demo/pqc-providers.yml), not with docker build.
+      - name: liboqs and oqs-provider for the oqs-provider TLS lane
+        run: git submodule update --init --depth 1 submodules/liboqs submodules/oqs-provider
+
+      - name: Build both TLS lanes through docker-compose.tls.yml
+        run: |
+          for lane in oqs native; do
+            PQC_PROVIDER="$lane" docker compose --env-file /dev/null -f docker-compose.tls.yml --profile tls build
+          done
+
+      # Five values that are not lanes must stop compose before it creates anything; then oqs and native, switched in
+      # place, each serve pqc-tls:4433 to the native image's s_client over X25519MLKEM768, and each must show what tells
+      # it from the other (certificate, the server command line s_server's -www page echoes, which provider its OpenSSL
+      # lists X25519MLKEM768 and p384_mlkem768 under) and fail the other's expectations (scripts/check_pqc_provider_switch.sh).
+      - name: PQC_PROVIDER selects the TLS lane at pqc-tls:4433, and any other value is refused
+        run: |
+          sh scripts/check_pqc_provider_switch.sh pqcqkd/pqc-tls-demo-native:ci > "$RUNNER_TEMP/provider-switch.txt" 2>&1 || { cat "$RUNNER_TEMP/provider-switch.txt"; exit 1; }
+          cat "$RUNNER_TEMP/provider-switch.txt"
+          grep -qx "PQC_PROVIDER: oqs and native each served pqc-tls:4433 over X25519MLKEM768, told apart by certificate, banner and provider; 5 values that are not lanes were refused before compose created anything" "$RUNNER_TEMP/provider-switch.txt"
 
   # Bouncy Castle 1.87, the one tool with all eighteen composites of RFC 10073 for certificates
   # and requests, checks what /ca makes (VERIFICATION_CHECKLIST row 4.4h.6). It is built from
@@ -1080,15 +1199,15 @@ jobs:
           cat "$RUNNER_TEMP/pgp-from-bc.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
-      # rPGP 0.22.0 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
-      # the v0.22.0 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
+      # rPGP 0.22.1 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
+      # the v0.22.1 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
       # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
       # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
       # detached text signature for the lab to read.
-      - name: Check out rPGP at v0.22.0 and build its checker
+      - name: Check out rPGP at v0.22.1 and build its checker
         run: |
           git submodule update --init --depth 1 submodules/rpgp
-          test "$(git -C submodules/rpgp rev-parse HEAD)" = a6450a78bfb61f144a9b26d559aff5f5fc8da827
+          test "$(git -C submodules/rpgp rev-parse HEAD)" = a5988a8823f5263ed1208eb082b297de82066f32
           cargo --version
           cargo build --locked --release --manifest-path tools/rpgp/Cargo.toml --target-dir "$RUNNER_TEMP/rpgp-target"
 
@@ -1341,6 +1460,80 @@ jobs:
           cat "$RUNNER_TEMP/cmp-openssl.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
 
+      # /ca's CMP exchange for an end entity that holds no certificate, every message protected with PBMAC1 from a
+      # shared secret (RFC 9481 section 6.1.2; VERIFICATION_CHECKLIST row 4.4h.102), both ways with Bouncy Castle 1.87.
+      # The secret is the lab's published test value. Seventeen exchanges /ca makes are written out
+      # (src/lib/pki/cmpMacExport.test.ts): seven that end with a published certificate, under an ML-DSA issuing CA
+      # with each of the three hashes and under four composite ones, and one for each of /ca's ten ways of breaking
+      # the exchange. Bouncy Castle verifies every MAC, proof of possession, path and certHash, and refuses the broken
+      # ones where /ca stops them, but for two it is recorded to take: 100 iterations and a 4-octet salt, which RFC
+      # 9481 does not rule out and /ca's CA refuses as under RFC 8018's recommendations
+      # (tools/enterprise-pki/CmpMacAgrees.java). Then Bouncy Castle plays both parties of ten exchanges
+      # (tools/enterprise-pki/CmpMacMakes.java) and /ca's checks read them: six pass whole, its builder's defaults
+      # among them, and four stop /ca's CA at the ir, three of them for parameters Bouncy Castle took.
+      - name: Bouncy Castle 1.87 and /ca read each other's CMP exchanges protected with PBMAC1
+        working-directory: services/webui-frontend
+        run: |
+          L=../../submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          NO_COLOR=1 CMP_MAC_EXPORT_DIR="$RUNNER_TEMP/cmp-mac" npx vitest run src/lib/pki/cmpMacExport.test.ts > "$RUNNER_TEMP/cmp-mac-export.txt" 2>&1 || { cat "$RUNNER_TEMP/cmp-mac-export.txt"; exit 1; }
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-export.txt" | grep -qE "Tests +17 passed"
+          java -cp "$CP" ../../tools/enterprise-pki/CmpMacAgrees.java "$RUNNER_TEMP/cmp-mac" > "$RUNNER_TEMP/cmp-mac.txt" || { cat "$RUNNER_TEMP/cmp-mac.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "Bouncy Castle 1.87 agrees with /ca on 17 CMP exchanges protected with PBMAC1: 7 complete, 33 MACs verify, 8 proofs of possession verify, 7 certificates chain to the root in caPubs, 7 certHashes verify (3 named in hashAlg, 4 by the signature algorithm); 8 broken ones are refused where /ca stops them, 8 signed errors and 1 rejecting ip read as /ca answers; 2 known differences" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "known difference broken-weak-iterations: ir: the MAC verifies with 100 iterations; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "known difference broken-short-salt: ir: the MAC verifies with a 4-octet salt; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          grep -qx "refused broken-password-based-mac: ir: the protection is PasswordBasedMac, a correct one for the secret; /ca's CA takes PBMAC1 alone; /ca's CA answers badAlg" "$RUNNER_TEMP/cmp-mac.txt"
+          java -cp "$CP" ../../tools/enterprise-pki/CmpMacMakes.java "$RUNNER_TEMP/bc-cmp-mac" > "$RUNNER_TEMP/bc-cmp-mac.txt" || { cat "$RUNNER_TEMP/bc-cmp-mac.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-cmp-mac.txt"
+          grep -qx "Bouncy Castle 1.87 made 10 CMP exchanges protected with PBMAC1: 9 to pkiconf, and 1 its own CA refused at the ir, each message read back by Bouncy Castle as its recipient would" "$RUNNER_TEMP/bc-cmp-mac.txt"
+          rc=0
+          NO_COLOR=1 BC_CMP_MAC_DIR="$RUNNER_TEMP/bc-cmp-mac" npx vitest run src/lib/pki/cmpMacFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-mac-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/bc-cmp-mac-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-test.txt" | grep -qE "Tests +14 passed"
+
+      # Both checkers are worth their green only if they can go red. A good exchange labelled as protected with
+      # another secret, and one whose ip has a changed MAC labelled good, must give Bouncy Castle's checker exactly
+      # those two disagreements. And /ca's reading of Bouncy Castle's exchanges, told another secret, must fail the six
+      # that passed and the comparison with the lab's secret, and nothing else: the four that stop at the ir stop there
+      # whatever the secret.
+      - name: The PBMAC1 checkers refuse two mislabelled exchanges and another secret
+        working-directory: services/webui-frontend
+        run: |
+          L=../../submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.87.jar"
+          cp -r "$RUNNER_TEMP/cmp-mac" "$RUNNER_TEMP/cmp-mac-mislabelled"
+          sed -i -e 's/^ml-dsa-sha-256\t-\t/ml-dsa-sha-256\twrong-secret\t/' -e 's/^broken-ip-mac\tip-mac\t/broken-ip-mac\t-\t/' "$RUNNER_TEMP/cmp-mac-mislabelled/cases.tsv"
+          if java -cp "$CP" ../../tools/enterprise-pki/CmpMacAgrees.java "$RUNNER_TEMP/cmp-mac-mislabelled" > "$RUNNER_TEMP/cmp-mac-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled exchanges"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/cmp-mac-mislabelled.txt")" = 2
+          grep -qx 'FAIL ml-dsa-sha-256: expected "ir: the MAC does not verify", got "complete"' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          grep -qx 'FAIL broken-ip-mac: ip: the MAC does not verify' "$RUNNER_TEMP/cmp-mac-mislabelled.txt"
+          cp -r "$RUNNER_TEMP/bc-cmp-mac" "$RUNNER_TEMP/bc-cmp-mac-other-secret"
+          printf 'pqcqkd-lab-device-0001\tnot-the-value-both-parties-used\n' > "$RUNNER_TEMP/bc-cmp-mac-other-secret/secrets.tsv"
+          if NO_COLOR=1 BC_CMP_MAC_DIR="$RUNNER_TEMP/bc-cmp-mac-other-secret" npx vitest run src/lib/pki/cmpMacFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt" 2>&1; then
+            cat "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt"; echo "/ca's reading passed with another secret"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-other-secret.txt" | grep -E "Tests +7 failed \| 7 passed \(14\)"
+          echo "the two mislabelled exchanges and the other secret are refused, and nothing else"
+
+      # OpenSSL 4.1.1's cmp client, given the reference number and the lab's secret and no certificate, live against
+      # /ca's issuing CA served on 127.0.0.1 (src/lib/pki/cmpMacOpenssl.test.ts, VERIFICATION_CHECKLIST row
+      # 4.4h.103). OpenSSL 4.1.1 has no PBMAC1 for CMP: it protects its ir with PasswordBasedMac, in cmp2000, a correct
+      # one for the secret, which the test computes itself. /ca's CA takes PBMAC1 alone, in cmp2021, and answers with
+      # an error it signs, badAlg and unsupportedVersion; OpenSSL verifies it with the CA's certificate pinned and
+      # reports it, and with the secret alone says it has nothing to verify a signature with. Given another secret,
+      # OpenSSL's MAC is not the lab's.
+      - name: OpenSSL 4.1.1's cmp client, given the shared secret, sends PasswordBasedMac, which /ca's issuing CA refuses
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 OPENSSL41="$RUNNER_TEMP/openssl41" npx vitest run src/lib/pki/cmpMacOpenssl.test.ts > "$RUNNER_TEMP/cmp-mac-openssl.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/cmp-mac-openssl.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-openssl.txt" | grep -qE "Tests +4 passed"
+
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
       # pair, the ML-KEM certificates of the CMP exchanges included (row 4.4h.15). It supports
@@ -1467,15 +1660,15 @@ jobs:
           cat "$RUNNER_TEMP/ejbca-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ejbca-test.txt" | grep -qE "Tests +22 passed"
 
-      # zlint, from its own source at the v3.7.4-rc1 tag (submodules/zlint, Apache-2.0), built with
-      # the Go 1.27 set up for cfssl above: its x509 parser (zcrypto) reads ML-DSA keys through
-      # Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS 140-3 module
-      # without ML-DSA, fails on every ML-DSA certificate. It lints what /ca makes with the lints of
+      # zlint, from its own source at the v3.7.4 tag (submodules/zlint, Apache-2.0; the release of 2026-12-13, at the
+      # commit of its release candidate v3.7.4-rc1), built with the Go 1.27 set up for cfssl above: its x509 parser
+      # (zcrypto) reads ML-DSA keys through Go 1.27's crypto/mldsa, and an older Go, or a Go building against a FIPS
+      # 140-3 module without ML-DSA, fails on every ML-DSA certificate. It lints what /ca makes with the lints of
       # RFC 5280 and RFC 9881 (row 4.4h.86): nothing above pass, except a composite root, which it
       # does not take as self-signed since it verifies no composite signature, and the two broken
       # hierarchies whose fault is in one certificate, which it must name. RFC 9881's lints must
       # apply and pass on every ML-DSA key, ML-DSA certificate signature and ML-DSA CRL signature.
-      - name: Check out zlint at the v3.7.4-rc1 tag and build it
+      - name: Check out zlint at the v3.7.4 tag and build it
         run: |
           git submodule update --init --depth 1 submodules/zlint
           test "$(git -C submodules/zlint rev-parse HEAD)" = 8ee844c396d3bd5efb36390a0744ba6d25fe1327
@@ -1488,7 +1681,7 @@ jobs:
         run: |
           python3 tools/enterprise-pki/zlint_agrees.py "$RUNNER_TEMP/zlint" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/zlint.txt" || { cat "$RUNNER_TEMP/zlint.txt"; exit 1; }
           cat "$RUNNER_TEMP/zlint.txt"
-          grep -qx "zlint 3.7.4-rc1 (RFC5280,RFC9881) agrees with /ca: 148 certificates and 31 CRLs; RFC 9881's lints apply and pass on 47 ML-DSA keys, 51 ML-DSA certificate signatures and 11 ML-DSA CRL signatures; 4 broken certificates named for the fault /ca names, and otherwise only what it cannot verify: 20 composite roots it does not take as self-signed" "$RUNNER_TEMP/zlint.txt"
+          grep -qx "zlint 3.7.4 (RFC5280,RFC9881) agrees with /ca: 148 certificates and 31 CRLs; RFC 9881's lints apply and pass on 47 ML-DSA keys, 51 ML-DSA certificate signatures and 11 ML-DSA CRL signatures; 4 broken certificates named for the fault /ca names, and otherwise only what it cannot verify: 20 composite roots it does not take as self-signed" "$RUNNER_TEMP/zlint.txt"
 
       - name: The zlint checker refuses two mislabelled cases
         run: |
@@ -1541,13 +1734,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.10.0 (go-acme/lego), an ACME client, from its own source at the v5.10.0 commit (submodules/lego, MIT),
+      # lego 5.10.2 (go-acme/lego), an ACME client, from its own source at the v5.10.2 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.10.0 and build it
+      - name: Check out lego at v5.10.2 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 7a00e061d1210bc79df07beb9523801e6831c596
+          test "$(git -C submodules/lego rev-parse HEAD)" = 377f9d99dc5be639d969b373c5c5f0b9dbc61a6e
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
@@ -1884,6 +2077,28 @@ jobs:
           sh ../../tools/tls/key_share_reuse.sh Go-1.27 4434 "$RUNNER_TEMP/go-keys.txt" hybrid hybrid || rc=1
           kill "$server" || true
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
+
+      # The same Go server through a HelloRetryRequest (row 4.4g.38): its three groups are the hybrids, and the page's
+      # ClientHello carries an x25519 share alone, so Go asks for the hybrid; the handshake traffic secrets the page
+      # computes from the ServerHello, over a transcript that starts with message_hash, must be the ones Go logs
+      # (src/lib/tls/helloRetryOpenssl.test.ts, its last block). The control hashes the first ClientHello itself there,
+      # and all three must fail.
+      - name: The page's TLS code and Go's crypto/tls reach the same handshake traffic secrets through a HelloRetryRequest
+        working-directory: services/webui-frontend
+        run: |
+          "$RUNNER_TEMP/go-keylog-server" 127.0.0.1:4434 "$RUNNER_TEMP/go-hrr-keys.txt" > "$RUNNER_TEMP/go-hrr-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          for i in $(seq 1 40); do grep -q listening "$RUNNER_TEMP/go-hrr-server.log" && break; sleep 0.25; done
+          rc=0
+          NO_COLOR=1 TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/go-hrr-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-test.txt" | grep -qE "Tests +3 passed \| 11 skipped \(14\)"
+          if NO_COLOR=1 TLS_HRR_TRANSCRIPT=without-message-hash TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" \
+            npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-control.txt" 2>&1; then
+            cat "$RUNNER_TEMP/go-hrr-control.txt"; echo "the check passed with the first ClientHello itself hashed where message_hash belongs"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-control.txt" | grep -qE "Tests +3 failed \| 11 skipped \(14\)"
 
       # Botan 3.14.1 (randombit/botan, BSD-2-Clause), a third TLS 1.3 implementation, from its own source at the 3.14.1
       # commit (submodules/botan): a minimized static build of its TLS 1.3 with the post-quantum hybrids (its module
@@ -3686,11 +3901,11 @@ jobs:
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +4 passed"
 
-  # NetBird 0.85.0's experimental ML-KEM pre-shared key (VERIFICATION_CHECKLIST row 3.7), observed between NetBird's
+  # NetBird 0.85.1's experimental ML-KEM pre-shared key (VERIFICATION_CHECKLIST row 3.7), observed between NetBird's
   # own peers: an outside implementation's post-quantum WireGuard PSK beside this repository's lane, not a comparison
-  # with any of its code. The client comes from the release archive netbird_0.85.0_linux_amd64.tar.gz (BSD-3-Clause),
+  # with any of its code. The client comes from the release archive netbird_0.85.1_linux_amd64.tar.gz (BSD-3-Clause),
   # checked against its SHA-256; the combined server (management, signal, relay and STUN; AGPL-3.0) from the image
-  # netbirdio/netbird-server:0.85.0 pinned by digest, run unchanged and only here. tools/netbird-mlkem/observe.py puts
+  # netbirdio/netbird-server:0.85.1 pinned by digest, run unchanged and only here. tools/netbird-mlkem/observe.py puts
   # the server and four peers on one Docker network created --internal, so nothing reaches NetBird's cloud or any
   # other host, the peers on userspace WireGuard: two in strict mode (--enable-pq-mlkem --pq-mlkem-strict), whose `wg`
   # PSKs must match, carry a fingerprint both log at the derivation, change after a WireGuard rekey and still match,
@@ -3698,7 +3913,7 @@ jobs:
   # it reaches the other. Most of its time is the wait for that rekey: NetBird rotates on the fresh handshake its
   # watcher sees, which it checks 210 s after the last one, and offers no way to force it.
   netbird-mlkem:
-    name: NetBird 0.85.0 — its ML-KEM pre-shared key between its own peers, strict mode, a rotation, an off peer refused
+    name: NetBird 0.85.1 — its ML-KEM pre-shared key between its own peers, strict mode, a rotation, an off peer refused
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -3706,6 +3921,179 @@ jobs:
 
       - name: NetBird's strict peers share an ML-KEM pre-shared key, rotate it after a rekey, and refuse a peer without it
         run: sh tools/netbird-mlkem/ci.sh "$RUNNER_TEMP/netbird-mlkem" --github
+
+  # /cv-qkd's formulas, estimators and moments against three outside packages (VERIFICATION_CHECKLIST rows 4.4l.13 to
+  # 4.4l.15), CI only. qosst-skr 0.10.0 and qosst-sim 0.10.0 are QOSST's key-rate and simulation modules
+  # (github.com/qosst, GPL-3.0-or-later): they run in this job's own virtual environment and nowhere else, and nothing
+  # of them is copied into this repository, an image or the page. Piquasso 8.1.0 (Apache-2.0) is a Gaussian-state
+  # simulator; it runs in a second environment, since it wants another NumPy than qosst-core takes. Every package is
+  # pinned with its hash (tools/cvqkd-oss/*-requirements.txt). The thresholds were written down before the first
+  # comparison (2026-12-13), and each checker's docstring says what was found and is pinned: qosst-skr's untrusted
+  # homodyne bound without its square roots, the electronic noise qosst-sim's bound leaves out, and Piquasso 8.1.0's
+  # heterodyne samples with twice their covariance. The KME's cvqkd backend and its image are not touched: it still
+  # runs Strawberry Fields.
+  cvqkd-oss:
+    name: CV-QKD — qosst-skr 0.10.0, qosst-sim 0.10.0 and Piquasso 8.1.0 check /cv-qkd's formulas, estimators and moments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # QOSST asks for a Python below 3.13, and the pinned wheels are CPython 3.12's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The page's own TypeScript at every point of tools/cvqkd-oss/grid.json: gg02Terms' three numbers for both
+      # detections (90,720 points), linearModel's slope and noise variance for the grid's links and states, and
+      # wignerSurface's two Gaussians for each state. The checkers below hold the packages to this file and to the
+      # Python reference alike, and refuse a file written from another grid.
+      - name: What /cv-qkd's code computes on the grid, written out
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 CVQKD_OSS_EXPORT="$RUNNER_TEMP/cvqkd-oss/page.json" npx vitest run src/lib/sim/cvqkdOssExport.test.ts > "$RUNNER_TEMP/cvqkd-oss-export.txt" 2>&1 || { cat "$RUNNER_TEMP/cvqkd-oss-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cvqkd-oss-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cvqkd-oss-export.txt" | grep -qE "Tests +1 passed"
+          test -s "$RUNNER_TEMP/cvqkd-oss/page.json"
+
+      # --no-deps: qosst-core also names qosst-hal, falcon-digital-signature, toml and requests, which nothing the
+      # two checkers import needs, so no network library is installed. The environment must hold these five and
+      # nothing else.
+      - name: Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qosst-venv"
+          "$RUNNER_TEMP/qosst-venv/bin/pip" install -q --require-hashes --only-binary=:all: --no-deps -r tools/cvqkd-oss/qosst-requirements.txt
+          "$RUNNER_TEMP/qosst-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/qosst-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/qosst-freeze.txt")" = "numpy==1.26.4 qosst-core==0.10.1 qosst-sim==0.10.0 qosst-skr==0.10.0 scipy==1.17.1 "
+
+      # Its two trusted calculators are Fossier et al.'s closed forms, as gg02Terms is: beta I(A:B), the Holevo bound
+      # and the rate must be the lab's to 1e-9 bit at 45,360 points a detection, the reference's and the port's, and
+      # a point over that is judged by 50-digit arithmetic (tools/cvqkd-oss/lab.py). Pinned: it raises only where a
+      # symplectic eigenvalue is exactly 1, and its untrusted homodyne bound is the covariance matrix's without the
+      # square roots, which NumPy's eigenvalues settle.
+      - name: qosst-skr gives /cv-qkd's rate at every point of the grid, or differs as pinned
+        run: |
+          "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/qosst-skr.txt" || { cat "$RUNNER_TEMP/qosst-skr.txt"; exit 1; }
+          cat "$RUNNER_TEMP/qosst-skr.txt"
+          grep -qx "qosst-skr 0.10.0 and /cv-qkd's rate at 45360 points for homodyne and for heterodyne detection, receiver trusted: beta I(A:B), the Holevo bound and the rate within 1e-09 bit or as 50-digit arithmetic settles, wherever qosst-skr returns a number, the reference and the page's port; untrusted homodyne at 1512 points: I(A:B) within 1e-09 bit, the Holevo bound as pinned; 12 golden rate cases within 1e-09 bit" "$RUNNER_TEMP/qosst-skr.txt"
+
+      # The comparison is worth its green only if it can go red: with the excess noise taken at the channel's output,
+      # as some tables give it, and with beta left out of I(A:B), it must fail; and with one value of the page's
+      # changed by a part in a million it must fail on that value, in the port's two comparisons and no other.
+      - name: The qosst-skr comparison fails on a misread convention and on one changed value
+        run: |
+          for misreading in xi-at-output beta-left-out; do
+            if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --misread "$misreading" > "$RUNNER_TEMP/qosst-skr-$misreading.txt"; then
+              echo "the comparison passed with $misreading"; exit 1
+            fi
+            grep -q "disagreements with qosst-skr that are not pinned" "$RUNNER_TEMP/qosst-skr-$misreading.txt"
+            echo "$misreading: $(grep -c '^FAIL ' "$RUNNER_TEMP/qosst-skr-$misreading.txt") lines fail"
+          done
+          python3 -I tools/cvqkd-oss/change_one_value.py "$RUNNER_TEMP/cvqkd-oss/page.json" "$RUNNER_TEMP/cvqkd-oss/page-rate.json" rate
+          if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_skr_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page-rate.json" > "$RUNNER_TEMP/qosst-skr-changed.txt"; then
+            echo "the comparison passed with one value of the page's changed"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/qosst-skr-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/qosst-skr-changed.txt")" = 3
+          test "$(grep -cE "^FAIL heterodyne, receiver trusted, the page's port against qosst-skr: 1 of [0-9]+ points disagree$" "$RUNNER_TEMP/qosst-skr-changed.txt")" = 1
+          test "$(grep -c "^FAIL heterodyne, the page's port against the reference: " "$RUNNER_TEMP/qosst-skr-changed.txt")" = 1
+          echo "the changed value is found by the port's two comparisons, and nothing else fails"
+
+      # Heterodyne detection, the only one it has. (a) Its GaussianChannel and NoisyHeterodyneDetector draw 400
+      # blocks of 50,000 symbols for each of four links, and tools/cvqkd_run.py's estimate must give the slope,
+      # the noise variance, the transmittance and the excess noise within 4 standard errors, spread as their closed
+      # forms say. (b) Its snr() on symbols of the lab's linear model is the lab's own estimate to 1e-9. (c) Its
+      # asymptotic calculator's I(A:B) and Holevo bound, an algebraic form that is not Fossier et al.'s, at 11,340
+      # points; pinned: it sets the receiver's EPR variance to 1, so its bound has no electronic noise in it.
+      - name: qosst-sim's draws through the lab's estimators, the lab's symbols through its snr(), and its asymptotic rate
+        run: |
+          "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_sim_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/qosst-sim.txt" || { cat "$RUNNER_TEMP/qosst-sim.txt"; exit 1; }
+          cat "$RUNNER_TEMP/qosst-sim.txt"
+          grep -qx "qosst-sim 0.10.0 and /cv-qkd's run, heterodyne detection: 4 links, 400 blocks of 50000 symbols each drawn by its channel and detector, the lab's four estimators within 4 standard errors and spread as their closed forms; its snr() the lab's on the same symbols to 1e-09; its asymptotic rate's two terms at 11340 points within 1e-09 bit or as 50-digit arithmetic settles, the reference and the page's port, the electronic noise in its Holevo bound as pinned" "$RUNNER_TEMP/qosst-sim.txt"
+
+      # And it can go red: read with the homodyne slope sqrt(eta T), where a heterodyne arm has sqrt(eta T / 2), the
+      # same draws must put the slope and the transmittance of every link outside the threshold.
+      - name: The qosst-sim comparison fails when its heterodyne draws are read with the homodyne slope
+        run: |
+          if "$RUNNER_TEMP/qosst-venv/bin/python" -I tools/cvqkd-oss/qosst_sim_agrees.py --parts draws --misread homodyne-slope > "$RUNNER_TEMP/qosst-sim-misread.txt"; then
+            echo "the comparison passed with the homodyne slope"; exit 1
+          fi
+          for link in A B C D; do
+            grep -q "^FAIL link $link, the slope t: " "$RUNNER_TEMP/qosst-sim-misread.txt"
+            grep -q "^FAIL link $link, the transmittance T: " "$RUNNER_TEMP/qosst-sim-misread.txt"
+          done
+          echo "the four links' slope and transmittance are refused"
+
+      # antlr4-python3-runtime 4.9.2, which Piquasso's quantum-blackbird pins, is published as a source distribution
+      # only (the bb84-kme image builds the same one for Strawberry Fields). setuptools is installed first, pinned,
+      # and the build runs without isolation, so nothing is fetched unpinned to build it.
+      - name: Install Piquasso 8.1.0, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/piquasso-venv"
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-oss/piquasso-build-requirements.txt
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" install -q --require-hashes --no-build-isolation -r tools/cvqkd-oss/piquasso-requirements.txt
+          "$RUNNER_TEMP/piquasso-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/piquasso-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/piquasso-freeze.txt")" = "antlr4-python3-runtime==4.9.2 llvmlite==0.50.0 mpmath==1.3.0 networkx==3.7 numba==0.68.1 numpy==2.5.5 piquasso==8.1.0 quantum-blackbird==0.5.0 scipy==1.18.1 setuptools==84.2.1 sympy==1.14.0 "
+
+      # Piquasso builds the state the page's model describes from its own instructions (a displaced vacuum through an
+      # attenuator with a thermal environment for the channel and another for the receiver), and at six states and
+      # both detections: its mean, covariance and Wigner function are the model's to 1e-12, with hbar = 2 and its
+      # covariance matrix twice the shot-noise one; I(A:B) and the Holevo bound from the entanglement-based state it
+      # builds and conditions are the closed forms' to 1e-8 bit; 20,000 shots a state and 40 blocks of 2,000 homodyne
+      # symbols through the lab's estimators are within 4 standard errors. Pinned: 8.1.0 draws heterodyne outcomes
+      # with twice their covariance (fixed on its main branch after 8.1.0, Budapest-Quantum-Computing-Group/piquasso#663),
+      # and its DeterministicGaussianChannel refuses the loss given as matrices.
+      - name: Piquasso's state has the moments, the Wigner function and the rate of /cv-qkd's model, and its samples the lab's statistics
+        run: |
+          "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --page-export "$RUNNER_TEMP/cvqkd-oss/page.json" > "$RUNNER_TEMP/piquasso.txt" || { cat "$RUNNER_TEMP/piquasso.txt"; exit 1; }
+          cat "$RUNNER_TEMP/piquasso.txt"
+          grep -qx "Piquasso 8.1.0 and /cv-qkd's model at 6 states, homodyne and heterodyne: the moments at the fibre's output and after the receiver, the Wigner function and the linear model within 1e-12, the reference and the page's port; I(A:B) and the Holevo bound from its covariance matrices within 1e-08 bit; 20000 shots a state within 4 standard errors, the heterodyne variance twice the lab's as pinned; 40 blocks of 2000 homodyne symbols through the lab's estimators within 4 standard errors" "$RUNNER_TEMP/piquasso.txt"
+
+      # And it can go red: read as if hbar were 1 while it runs with 2, every variance is double and every mean
+      # sqrt 2 too large; and one value of the page's Wigner function changed by a part in a million is found.
+      - name: The Piquasso comparison fails when its numbers are read with another hbar, and on one changed value
+        run: |
+          if "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --parts moments,rate --misread hbar-1 > "$RUNNER_TEMP/piquasso-misread.txt"; then
+            echo "the comparison passed with hbar read as 1"; exit 1
+          fi
+          grep -q "disagreements with Piquasso that are not pinned" "$RUNNER_TEMP/piquasso-misread.txt"
+          grep -q "^FAIL state 0, homodyne, fibre output by the Attenuator, variance x: " "$RUNNER_TEMP/piquasso-misread.txt"
+          python3 -I tools/cvqkd-oss/change_one_value.py "$RUNNER_TEMP/cvqkd-oss/page.json" "$RUNNER_TEMP/cvqkd-oss/page-wigner.json" wigner
+          if "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/cvqkd-oss/piquasso_agrees.py --parts moments --page-export "$RUNNER_TEMP/cvqkd-oss/page-wigner.json" > "$RUNNER_TEMP/piquasso-changed.txt"; then
+            echo "the comparison passed with one value of the page's Wigner function changed"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/piquasso-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/piquasso-changed.txt")" = "$(grep -c "^FAIL state 0, .*, the page's W of the symbol at (0, 0)$" "$RUNNER_TEMP/piquasso-changed.txt")"
+          echo "the changed value is found, and nothing else fails"
+
+      # The same comparisons as tests (tests/test_cvqkd_oss_packages.py), which skip where the packages are not and
+      # must not skip here. The long statistical parts ran once, above; these run each checker's closed-form parts
+      # and each control. What they rest on needs no package (tests/test_cvqkd_oss_checks.py) and runs in the
+      # `python` job with the rest of tests/.
+      - name: The package tests run here, where a skip fails
+        env:
+          CVQKD_OSS_REQUIRED: "1"
+        run: |
+          python3 -m pip install -q pytest numpy pyyaml
+          rc=0
+          CVQKD_OSS_QOSST_PYTHON="$RUNNER_TEMP/qosst-venv/bin/python" CVQKD_OSS_PIQUASSO_PYTHON="$RUNNER_TEMP/piquasso-venv/bin/python" \
+            CVQKD_OSS_EXPORT="$RUNNER_TEMP/cvqkd-oss/page.json" \
+            python3 -m pytest tests/test_cvqkd_oss_packages.py -v -p no:cacheprovider > "$RUNNER_TEMP/cvqkd-oss-tests.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/cvqkd-oss-tests.txt"
+          if grep -qE "^SKIPPED|[0-9]+ skipped" "$RUNNER_TEMP/cvqkd-oss-tests.txt"; then
+            echo "::error::a package test skipped in the job that installs the packages"
+            exit 1
+          fi
+          grep -qE "^=+ 11 passed" "$RUNNER_TEMP/cvqkd-oss-tests.txt"
+          exit "$rc"
 
   go:
     name: arnika VICI adapter — vet, build, test
@@ -4054,6 +4442,116 @@ jobs:
                 tests/test_agility_matrix_spans_two_families.py \
                 -q -p no:cacheprovider -o cache_dir=/tmp/pytest-cache
             '
+
+      # strongSwan 6.2.0 reads ML-DSA in X.509 (its openssl and ml plugins) and RFC 10073's composites (compsigs,
+      # built by default), so the image just built checks /ca's certificates both ways (rows 4.4h.98 and 4.4h.99).
+      # CI only, and nothing here changes what the lane loads (nodes/strongswan/strongswan.conf names neither) or how
+      # it is configured: pki runs in throwaway containers with no network, and the two charon daemons below take a
+      # strongswan.conf and a swanctl.conf of their own, with no PPK, no arnika and no KME.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The hierarchies /ca makes, written out for strongSwan
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
+
+      # 31 hierarchies: ML-DSA alone and the page's default composites, each good and broken ten ways, and nine that
+      # rotate the eighteen composites through the tiers. pki --verify a minute after each was made (fixed_time.c fixes
+      # the wall clock, as pki has no option for it), every request through pki --issue --type pkcs10, and RFC 10073
+      # Appendix E's 21 self-signed samples through pki --print. What it says of each breakage is pinned in the script,
+      # with the six that differ from /ca and why.
+      - name: strongSwan 6.2.0's pki reads /ca's hierarchies and RFC 10073's samples
+        run: |
+          cc -O2 -Wall -Werror -shared -fPIC -o "$RUNNER_TEMP/fixed_time.so" tools/strongswan-pki/fixed_time.c
+          python3 -I tools/strongswan-pki/swan_pki_agrees.py pqcqkd/strongswan:ci "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/fixed_time.so" > "$RUNNER_TEMP/swan.txt" || { cat "$RUNNER_TEMP/swan.txt"; exit 1; }
+          cat "$RUNNER_TEMP/swan.txt"
+          grep -qx "strongSwan 6.2.0's pki says of /ca's 31 hierarchies what is pinned: 19 as /ca says, 12 otherwise (beyond-issuer, no-cert-sign, stale-crl, crl-other-key, crl-number, no-crl-sign); 91 requests verify and 2 are refused where /ca broke them, 21 CRLs verify and 4 are refused; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/swan.txt"
+
+      # The checker is worth its green only if it can go red: the four bytes the enterprise-pki job changes (three of
+      # them read here, in the traditional halves of a certificate's, a request's and a CRL's composite signature;
+      # the fourth is in an Appendix E signature over the appendix's message, which pki does not read), one in the
+      # ML-DSA half of an Appendix E certificate's signature, and the crl-number case labelled stale-crl must give
+      # exactly those five disagreements.
+      - name: The strongSwan checker refuses changed signature bytes and a mislabelled CRL, and nothing else
+        run: |
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/swan-broken"
+          python3 -I tools/enterprise-pki/change_signature_bytes.py "$RUNNER_TEMP/swan-broken"
+          python3 -I - "$RUNNER_TEMP/swan-broken" <<'PY'
+          import base64, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          # The byte before the 64-byte Ed25519 signature is the last of the ML-DSA-44 one (RFC 10073 section 5.2).
+          p = d / "appendix-e" / "id-MLDSA44-Ed25519-SHA512.pem"
+          lines = p.read_text().splitlines()
+          der = bytearray(base64.b64decode("".join(lines[1:-1])))
+          der[-65] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          p.write_text("\n".join([lines[0], *[b64[i:i + 64] for i in range(0, len(b64), 64)], lines[-1]]) + "\n")
+          t = d / "cases.tsv"
+          t.write_text(t.read_text().replace("ml-dsa-crl-number\tcrl-number\t", "ml-dsa-crl-number\tstale-crl\t", 1))
+          PY
+          if python3 -I tools/strongswan-pki/swan_pki_agrees.py pqcqkd/strongswan:ci "$RUNNER_TEMP/swan-broken" "$RUNNER_TEMP/fixed_time.so" > "$RUNNER_TEMP/swan-broken.txt"; then
+            echo "the checker accepted a copy with five changes"; exit 1
+          fi
+          cat "$RUNNER_TEMP/swan-broken.txt"
+          printf '%s\n' \
+            "FAIL ml-dsa-crl-number: expected trusted (status unknown, the CRL is stale), got trusted (status good)" \
+            "FAIL default-good: expected trusted (status good), got untrusted (no issuer certificate found for the issuing CA, whose issuer is the intermediate CA)" \
+            "FAIL rotation-4: requests refused: ['intermediate']" \
+            "FAIL rotation-6: expected trusted (status good), got trusted (status not available, the CRL refused)" \
+            "FAIL Appendix E id-MLDSA44-Ed25519-SHA512: its self-signature does not verify" > "$RUNNER_TEMP/swan-expected.txt"
+          diff "$RUNNER_TEMP/swan-expected.txt" "$RUNNER_TEMP/swan-broken.txt" && echo "the five changes are refused, and nothing else"
+
+      # The other direction: pki makes an ML-DSA hierarchy of /ca's shape from requests, its issuing CA's two CRLs,
+      # and for each of the eighteen composites a self-signed CA certificate, a request and an end entity the ML-DSA
+      # issuing CA issues from it (tools/strongswan-pki/make_hierarchies.sh). A composite CA below a root it cannot
+      # make: 6.2.0's pki --issue cannot load a composite CA key from a file, which the script pins. /ca's checks read
+      # the set, and the one made on 2026-12-12 that fixtures/strongswan-6.2.0/ keeps.
+      - name: strongSwan 6.2.0's pki makes certificates, requests and CRLs, and /ca's checks read them
+        run: |
+          mkdir -p "$RUNNER_TEMP/swan-made"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/swan-made:/out" \
+            -v "$PWD/tools/strongswan-pki:/t:ro" --entrypoint sh pqcqkd/strongswan:ci /t/make_hierarchies.sh /out \
+            > "$RUNNER_TEMP/swan-made.txt"
+          cat "$RUNNER_TEMP/swan-made.txt"
+          grep -qx "strongSwan 6.2.0's pki made an ML-DSA hierarchy, its 3 requests and 2 CRLs, and 18 composites' self-signed CA certificates, requests and end entities; a composite CA's key it cannot load (loading CA private key failed)" "$RUNNER_TEMP/swan-made.txt"
+          cd services/webui-frontend
+          NO_COLOR=1 STRONGSWAN_DIR="$RUNNER_TEMP/swan-made" npx vitest run src/lib/pki/strongswanInterop.test.ts > "$RUNNER_TEMP/swan-test.txt" 2>&1 || { cat "$RUNNER_TEMP/swan-test.txt"; exit 1; }
+          cat "$RUNNER_TEMP/swan-test.txt"
+          grep -qE "Tests +126 passed" "$RUNNER_TEMP/swan-test.txt"
+
+      # IKEv2 between two charon daemons of the image, on a Docker network of their own: pki makes each peer's
+      # ML-DSA-65 key, and its ML-DSA-65 with ECDSA P-384 key (RFC 10073), and the requests; /ca checks each request
+      # and issues the certificate (strongswanIkeExport.test.ts); each pair authenticates with auth = pubkey over the
+      # lane's proposal, ECP-256 then ML-KEM-768, with no PPK and no child SA. A third pair, whose responder trusts the
+      # composite CAs, must be refused.
+      - name: Two charon daemons authenticate each other with ML-DSA-65 and composite certificates /ca issued
+        run: |
+          sh tools/strongswan-pki/ike_pair.sh requests pqcqkd/strongswan:ci "$RUNNER_TEMP/ike"
+          (cd services/webui-frontend && NO_COLOR=1 STRONGSWAN_IKE_DIR="$RUNNER_TEMP/ike" npx vitest run src/lib/pki/strongswanIkeExport.test.ts > "$RUNNER_TEMP/ike-test.txt" 2>&1) || { cat "$RUNNER_TEMP/ike-test.txt"; exit 1; }
+          grep -qE "Tests +2 passed" "$RUNNER_TEMP/ike-test.txt"
+          sh tools/strongswan-pki/ike_pair.sh run pqcqkd/strongswan:ci "$RUNNER_TEMP/ike" > "$RUNNER_TEMP/ike.txt" || { cat "$RUNNER_TEMP/ike.txt"; exit 1; }
+          cat "$RUNNER_TEMP/ike.txt"
+          grep -v "the largest message it reassembled" "$RUNNER_TEMP/ike.txt" > "$RUNNER_TEMP/ike-got.txt"
+          printf '%s\n' \
+            "ml-dsa alice: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated bob with ML_DSA_65" \
+            "ml-dsa bob: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated alice with ML_DSA_65" \
+            "composite alice: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated bob with MLDSA65_ECDSA_P384" \
+            "composite bob: IKE_SA established: yes; encr-alg=AES_GCM_16 prf-alg=PRF_HMAC_SHA2_384 dh-group=ECP_256 ake1=ML_KEM_768; authenticated alice with MLDSA65_ECDSA_P384" \
+            "ml-dsa-other-ca alice: IKE_SA established: no; no proposal; authenticated bob with nothing" \
+            "  ml-dsa-other-ca alice refused: received AUTHENTICATION_FAILED notify error" \
+            "ml-dsa-other-ca bob: IKE_SA established: no; no proposal; authenticated alice with nothing" \
+            "  ml-dsa-other-ca bob refused:   issuer is \"O=PQC-QKD Hybrid PoC lab, CN=Lab root CA (simulated)\"" \
+            "  ml-dsa-other-ca bob refused: no issuer certificate found for \"O=PQC-QKD Hybrid PoC lab, CN=Lab intermediate CA (simulated)\"" \
+            "  ml-dsa-other-ca bob refused: no trusted ML_DSA_65 public key found for 'O=PQC-QKD Hybrid PoC lab, OU=strongSwan IKEv2, CN=alice ml-dsa'" \
+            > "$RUNNER_TEMP/ike-expected.txt"
+          diff "$RUNNER_TEMP/ike-expected.txt" "$RUNNER_TEMP/ike-got.txt" && echo "both pairs authenticate, and the pair with other CAs is refused"
 
   live-stack:
     name: ETSI GS QKD 014 and 004 contract tests (live KMEs)

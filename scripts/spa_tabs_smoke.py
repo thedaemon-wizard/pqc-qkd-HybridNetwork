@@ -21,7 +21,8 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             that only a select's value enables (ENABLE_WITH: on /pki, the three
             ways of breaking a chain that only a composite root has, and the
             CMS section's three that only a composite end entity has; on /tls,
-            the two ways of breaking a P-256 or P-384 share; on /dnssec,
+            the two ways of breaking a P-256 or P-384 share, and the group
+            choice's button that runs a retry it found; on /dnssec,
             NSEC3's iterations, salt and Opt-Out flag) is used
             after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
@@ -62,6 +63,43 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             pass in this Chrome, which then has the algorithms, so a browser
             without them fails the phase rather than skipping it (4.4f.16,
             4.4g.12)
+  run       on /cv-qkd, the run from symbols to key (RUNS): Step computes one
+            block in the page's Web Worker and the figure lights all seven
+            stages; Reset takes it back to before any block; a block too
+            short for a key lights the four stages up to parameter estimation
+            and no more, and the page says why; Run goes on computing blocks
+            and Pause stops it; the figure's parts move with motion allowed
+            and not at all with "reduce motion" emulated, a Step still giving
+            a block; and on a 320 px screen (emulated) the figure draws its
+            narrow layout without scrolling sideways (4.4l.11). With the
+            receiver model ticked (its checkbox read from the source), a Step
+            draws a block the linear-range check discards at parameter
+            estimation, the page says so, and it sets the block's estimates
+            beside the channel as simulated; cleared, a block has key again
+            and the check passes (4.4l.20). With the phase model ticked (its
+            checkbox read from the source too), a Step's block carries the
+            excess noise the residual phase adds and the readout sets V_est
+            and it beside the estimate; cleared, the readout is gone (4.4l.24).
+            On /bb84, the run from pulses to
+            a count of key bits, the same with rounds: no round before Run or
+            Step is pressed; a Step is one round from the CPU worker and
+            lights all eight stages; with Eve switched on a round is aborted
+            at parameter estimation, the fifth, and the page says why; and
+            left for /hil while it runs, the tab leaves nothing running there
+            (4.6.33). And /bb84?seed=7 replays: two Steps give a line and a
+            photon table, a reload and two Steps the same line and table, from
+            the same engine, and the page says the seed is pinned; then Run
+            until the accelerators are tried, Pause, Reset and two Steps on the
+            engine Run kept, on two visits, give the same when both visits keep
+            the same engine (4.6.37)
+
+A tab that draws one of several views behind a tab list of its own (VIEWS:
+/qkd-protocols has a discrete-variable view, a continuous-variable view and the
+two compared) is used view by view: `tabs` chooses each view by its tab and by
+the arrow keys and holds the address, the menu and the panels to it, and
+`controls`, `leave`, `exports`, `figures` and `scroll` do their work in each
+view in turn (4.4e.11). The menu's links are read wherever they are in the
+menu, under whatever heading: its order is the page's, not this script's.
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -131,10 +169,23 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     # The three ways of breaking a chain that only a composite root has, then the CMS section's three breaks that only a
     # composite end entity's SignerInfo has.
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"), ("End-entity algorithm", "id-MLDSA65-ECDSA-P256-SHA512")),
-    # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have.
-    "/tls": (("Group", "SecP256r1MLKEM768"),),
+    # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have; then the group choice's
+    # button that runs a HelloRetryRequest with the lab's own keys, which is on only where the outcome is one: a server
+    # with P-256 alone asks the default client, which sends no P-256 share, to retry.
+    "/tls": (("Group", "SecP256r1MLKEM768"), ("Server's groups", "p256")),
     # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
     "/dnssec": (("Denial of existence", "nsec3"),),
+}
+#: Tabs that draw one of several views, chosen by a tab list of the page's own (role tablist) and named in the
+#: address, with each view's tab as its text names it (src/lib/sim/qkdFamilies.ts, VIEW_TABS) and the query that
+#: links it. The first is the view a menu link shows. A tab named here whose views are not these is a finding,
+#: and so is a tab not named here that has a tab list: the checks would otherwise stop reaching a view.
+VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
+    "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
+    # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
+    # ?tab=b, ?tab=c); the first view is the bare address.
+    "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
+    "/cv-qkd": (("Single-direction CV-QKD + two-way classical communication", ""), ("Single-direction CV-QKD x 2 links (opposite directions)", "?tab=b"), ("Two-way CV-QKD (two-way quantum layer)", "?tab=c")),
 }
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
@@ -246,7 +297,7 @@ HELPER = r"""
 
   const frame = () => new Promise((r) => orig.raf(() => r()));
   const sleep = (ms) => new Promise((r) => orig.setTimeout(r, ms));
-  const word = (s) => (s || "").trim().replace(/\s+/g, " ").replace(/^[^A-Za-z0-9(]+/, "");
+  const word = (s) => (s || "").trim().replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}(]+/u, "");
   // The accessible name, then the visible text, then a tooltip: an export button
   // reads "PNG" and carries its description as a title.
   const labelOf = (el) => word(el.getAttribute("aria-label")
@@ -313,6 +364,33 @@ HELPER = r"""
       const cur = [...document.querySelectorAll('#site-nav a[aria-current="page"]')].map((a) => a.getAttribute("href"));
       return { path: location.pathname, heading: h ? word(h.textContent) : null, current: cur, crashed: tabs.crashed() };
     },
+    /** The page's own view switch: its tab list's name, each tab, the panel the chosen tab names, and what is drawn. */
+    views() {
+      const main = document.querySelector("main");
+      const list = main ? main.querySelector('[role="tablist"]') : null;
+      if (!list) return null;
+      const all = [...list.querySelectorAll('[role="tab"]')];
+      const chosen = all.filter((x) => x.getAttribute("aria-selected") === "true");
+      const panelId = chosen.length === 1 ? chosen[0].getAttribute("aria-controls") : null;
+      const panel = panelId ? document.getElementById(panelId) : null;
+      return {
+        name: list.getAttribute("aria-label") || "",
+        tabs: all.map((x) => ({ label: word(x.textContent), selected: x.getAttribute("aria-selected") === "true",
+                                stop: x.tabIndex, controls: x.getAttribute("aria-controls") || "", id: x.id })),
+        panels: [...main.querySelectorAll('[role="tabpanel"]')].filter((p) => p.getClientRects().length).length,
+        panel: panel ? { role: panel.getAttribute("role"), labelledBy: panel.getAttribute("aria-labelledby") || "" } : null,
+        search: location.search, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
+        headings: panel ? [...panel.querySelectorAll("h3")].map((x) => word(x.textContent)) : [],
+      };
+    },
+    /** Press a key on the chosen tab, as a reader moving through a tab list does. */
+    viewKey(key) {
+      const tab = document.querySelector('main [role="tablist"] [role="tab"][aria-selected="true"]');
+      if (!tab) return "gone";
+      tab.focus();
+      tab.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      return "ok";
+    },
     links() {
       const main = document.querySelector("main");
       return main ? [...main.querySelectorAll("a[href]")].map((a) => [a.getAttribute("href"), a.target])
@@ -327,6 +405,7 @@ HELPER = r"""
     controls() {
       return enumerate().map(({ el, key, kind, label, text }) => ({
         key, kind, label, text, title: el.getAttribute("title") || "", skip: skipOf(kind, label, text),
+        role: el.getAttribute("role") || "", selected: el.getAttribute("aria-selected") === "true",
         disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
         opacity: opacity(el), cursor: getComputedStyle(el).cursor,
         value: kind === "checkbox" ? el.checked : (el.value === undefined ? null : el.value),
@@ -783,6 +862,127 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 rep.check(f"{href}: its link to {link}", [f"the page stopped answering ({e})"])
                 t.reopen(href)
     print(f"  {'links inside pages to other tabs:':<48} ok   {followed} followed")
+    check_views(t, rep, menu)
+
+
+# --- views (4.4e.11) ----------------------------------------------------------------------------------
+
+def view_tabs(t: Tabs) -> list[dict]:
+    """The tabs of the page's own view switch, as controls; none on a page with one view."""
+    return [c for c in t.call("controls") if c["role"] == "tab"]
+
+
+def each_view(t: Tabs, href: str, bad: list[str]):
+    """Go to `href` and yield each of its views' names, the view chosen; one "" for a tab with one view.
+
+    A view is chosen by its tab, as a reader chooses it; what the page reports on the way is added to `bad`.
+    After the last view the first is chosen again, so the tab is left as its menu link shows it.
+    """
+    t.go(href)
+    names = [c["label"] for c in view_tabs(t)]
+    if not names:
+        yield ""
+        return
+    for name in names:
+        bad += [f"view {name!r}: {p}" for p in choose_view(t, name)]
+        yield name
+    choose_view(t, names[0])
+
+
+def choose_view(t: Tabs, name: str) -> list[str]:
+    """Press the tab named `name` and wait for its view; what the page reported, and the tab not taking."""
+    tab = next((c for c in view_tabs(t) if c["label"] == name), None)
+    if tab is None:
+        return [f"no tab named {name!r}"]
+    if not tab["selected"]:
+        t.call("press", tab["key"])
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    found = t.problems()
+    now = next((c for c in view_tabs(t) if c["label"] == name), None)
+    if not now or not now["selected"]:
+        found.append("its tab was pressed and is not the chosen one")
+    return found
+
+
+def label_of(href: str, view: str) -> str:
+    return f"{href} [{view}]" if view else href
+
+
+def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """Each tab of VIEWS shows the views the table names, one at a time, and no other tab has a tab list."""
+    for href in menu:
+        t.go(href)
+        v = t.call("views")
+        if href not in VIEWS:
+            if v is not None:
+                rep.check(f"{href}: views", [f"it has a tab list ({[x['label'] for x in v['tabs']]}) that VIEWS does not name: "
+                                             "its other views would go unused"])
+            continue
+        want = VIEWS[href]
+        bad: list[str] = []
+        if v is None:
+            rep.check(f"{href}: views", ["no tab list in the page: the views VIEWS names cannot be reached"])
+            continue
+        if [x["label"] for x in v["tabs"]] != [name for name, _ in want]:
+            bad.append(f"its tabs are {[x['label'] for x in v['tabs']]}, not {[name for name, _ in want]}")
+        if not v["name"]:
+            bad.append("its tab list has no accessible name")
+        seen: dict[str, list[str]] = {}
+        for name, search in want:
+            bad += [f"view {name!r}: {p}" for p in choose_view(t, name)]
+            now = t.call("views")
+            at = t.call("at")
+            if not now:
+                bad.append(f"view {name!r}: the tab list went away")
+                break
+            chosen = [x for x in now["tabs"] if x["selected"]]
+            if [x["label"] for x in chosen] != [name]:
+                bad.append(f"view {name!r}: the chosen tabs are {[x['label'] for x in chosen]}")
+            if [x["label"] for x in now["tabs"] if x["stop"] == 0] != [name]:
+                bad.append(f"view {name!r}: the tabs that take a Tab stop are {[x['label'] for x in now['tabs'] if x['stop'] == 0]}")
+            if now["panels"] != 1 or not now["panel"] or now["panel"]["role"] != "tabpanel":
+                bad.append(f"view {name!r}: {now['panels']} panels drawn, and the chosen tab names {now['panel']}")
+            elif chosen and now["panel"]["labelledBy"] != chosen[0]["id"]:
+                bad.append(f"view {name!r}: its panel is labelled by {now['panel']['labelledBy']!r}, not by its tab")
+            if now["search"] != search:
+                bad.append(f"view {name!r}: the address reads {now['search']!r}, not {search!r}")
+            if at["path"] != href or at["current"] != [href]:
+                bad.append(f"view {name!r}: the path is {at['path']} and the menu marks {at['current']}")
+            if not now["headings"]:
+                bad.append(f"view {name!r}: no panel heading is drawn")
+            seen[name] = now["headings"]
+        # No panel of one view is drawn in another.
+        for a, ha in seen.items():
+            for b, hb in seen.items():
+                if a < b and set(ha) & set(hb):
+                    bad.append(f"views {a!r} and {b!r} both draw {sorted(set(ha) & set(hb))}")
+        # The arrow keys walk the tab list from the first view round to it again, focus going with the choice;
+        # Home and End go to its ends.
+        bad += [f"back to {want[0][0]!r}: {p}" for p in choose_view(t, want[0][0])]
+        order = [name for name, _ in want]
+        walk = [("ArrowRight", order[(i + 1) % len(order)]) for i in range(len(order))]
+        walk += [("ArrowLeft", order[-1]), ("Home", order[0]), ("End", order[-1]), ("Home", order[0])]
+        for key, expect in walk:
+            t.call("viewKey", key)
+            t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+            now = t.call("views")
+            chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
+            if chosen != [expect]:
+                bad.append(f"{key}: the chosen tabs are {chosen}, not [{expect!r}]")
+            elif now["focus"] != expect:
+                bad.append(f"{key}: focus is on {now['focus']!r}, not on the tab {expect!r}")
+        bad += t.problems()
+        # A link to a view opens it: the address alone chooses the view.
+        for name, search in want:
+            t.load(href + search)
+            now = t.call("views")
+            chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
+            if chosen != [name]:
+                bad.append(f"{href}{search} opens with {chosen} chosen, not [{name!r}]")
+            bad += [f"{href}{search}: {p}" for p in t.problems()]
+        t.go(QUIET)
+        rep.check(f"{href}: its {len(want)} views, by tab, by key and by address", bad,
+                  "; ".join(f"{name}: {len(h)} panels" for name, h in seen.items()))
 
 
 # --- controls (4.3.9) ---------------------------------------------------------------------------------
@@ -792,57 +992,71 @@ def check_controls(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     total = 0
     shared = dict.fromkeys(toolbar_selects(), "")  # label -> the tab they were set on
     for href in menu:
-        t.go(href)
-        done: set[str] = set()
-        once: set[str] = set()
-        bad: list[str] = []
-        looks: dict[str, str] = {}
-        actions = 0
-        for _ in range(4):  # a later round for what an earlier one enabled or revealed
-            progressed = False
-            for key in [c["key"] for c in t.call("controls")]:
-                # Read it again: an earlier control may have changed it (a network
-                # changes which nodes a demand can name) or removed it.
-                c = None if key in done else t.call("control", key)
-                if not c or c["skip"]:
-                    continue
-                if c["kind"] == "select" and shared.get(c["label"], href) not in ("", href):
-                    once.add(c["label"])
-                    continue
-                if c["disabled"]:
-                    if not (c["opacity"] < 1 and c["cursor"] == "not-allowed"):
-                        looks[c["key"]] = f"opacity {c['opacity']:.2f}, cursor {c['cursor']}"
-                    continue
-                n, found = exercise(t, href, c)
-                if c["kind"] == "select" and c["label"] in shared:
-                    shared[c["label"]] = href
-                done.add(c["key"])
-                actions += n
-                bad += found
-                progressed = True
-            if not progressed:
-                break
-        enabled_by = enable_the_rest(t, href, done, bad)
-        actions += sum(enabled_by.values())
-        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
-        time.sleep(1.0)
-        bad += [f"after its controls: {p}" for p in t.problems()]
-        bad += [f"{k} is disabled but does not look it ({v})" for k, v in looks.items()]
-        last = t.call("controls")
-        skipped = collections.Counter(c["skip"] for c in last if c["skip"])
-        never = sorted({c["label"] for c in last if not c["skip"] and c["key"] not in done and c["label"] not in once})
-        detail = f"{len(done)} controls, {actions} actions"
-        if once:
-            skipped[f"of the toolbar's recording selects (set on {shared[next(iter(once))]})"] = len(once)
-        if skipped:
-            detail += "; left alone: " + ", ".join(f"{n} {why}" for why, n in sorted(skipped.items()))
-        for what, n in enabled_by.items():
-            detail += f"; with {what}: {n} more actions"
-        if never:
-            detail += f"; never enabled: {', '.join(never)}"
-        rep.check(href, bad, detail)
-        total += actions
+        opening: list[str] = []
+        for view in each_view(t, href, opening):
+            total += controls_in_view(t, rep, href, view, shared, opening)
+            opening.clear()
     print(f"  {total} actions in all")
+
+
+def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: dict[str, str], opening: list[str]) -> int:
+    """Use every control of the view shown (the tab's only view when `view` is ""); returns the number of actions.
+
+    `opening` is what the page reported while the view was chosen, and `shared` which tab the toolbar's
+    recording selects were set on.
+    """
+    # The view's own tab list is not one of its controls: pressing a tab here would change the view
+    # under the rounds below. each_view presses every tab, and `tabs` holds the switch to its contract.
+    done: set[str] = {c["key"] for c in view_tabs(t)}
+    switch = len(done)
+    once: set[str] = set()
+    bad: list[str] = list(opening)
+    looks: dict[str, str] = {}
+    actions = 0
+    for _ in range(4):  # a later round for what an earlier one enabled or revealed
+        progressed = False
+        for key in [c["key"] for c in t.call("controls")]:
+            # Read it again: an earlier control may have changed it (a network
+            # changes which nodes a demand can name) or removed it.
+            c = None if key in done else t.call("control", key)
+            if not c or c["skip"]:
+                continue
+            if c["kind"] == "select" and shared.get(c["label"], href) not in ("", href):
+                once.add(c["label"])
+                continue
+            if c["disabled"]:
+                if not (c["opacity"] < 1 and c["cursor"] == "not-allowed"):
+                    looks[c["key"]] = f"opacity {c['opacity']:.2f}, cursor {c['cursor']}"
+                continue
+            n, found = exercise(t, href, c)
+            if c["kind"] == "select" and c["label"] in shared:
+                shared[c["label"]] = href
+            done.add(c["key"])
+            actions += n
+            bad += found
+            progressed = True
+        if not progressed:
+            break
+    enabled_by = enable_the_rest(t, href, done, bad)
+    actions += sum(enabled_by.values())
+    t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    time.sleep(1.0)
+    bad += [f"after its controls: {p}" for p in t.problems()]
+    bad += [f"{k} is disabled but does not look it ({v})" for k, v in looks.items()]
+    last = t.call("controls")
+    skipped = collections.Counter(c["skip"] for c in last if c["skip"])
+    never = sorted({c["label"] for c in last if not c["skip"] and c["key"] not in done and c["label"] not in once})
+    detail = f"{len(done) - switch} controls, {actions} actions"
+    if once:
+        skipped[f"of the toolbar's recording selects (set on {shared[next(iter(once))]})"] = len(once)
+    if skipped:
+        detail += "; left alone: " + ", ".join(f"{n} {why}" for why, n in sorted(skipped.items()))
+    for what, n in enabled_by.items():
+        detail += f"; with {what}: {n} more actions"
+    if never:
+        detail += f"; never enabled: {', '.join(never)}"
+    rep.check(label_of(href, view), bad, detail)
+    return actions
 
 
 def enable_the_rest(t: Tabs, href: str, done: set[str], bad: list[str]) -> dict[str, int]:
@@ -889,15 +1103,19 @@ def check_leave(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     for href in menu:
         if href == QUIET:
             continue
-        try:
-            leave_one(t, rep, href, base)
-        except Hung as e:
-            rep.check(f"{href}, left for {QUIET}", [f"the page stopped answering ({e})"])
-            t.reopen(QUIET)
+        t.go(href)
+        # Each view is left on its own, from a fresh arrival: what one view started must not be laid at another's door.
+        for view in [c["label"] for c in view_tabs(t)] or [""]:
+            try:
+                leave_one(t, rep, href, base, view)
+            except Hung as e:
+                rep.check(f"{label_of(href, view)}, left for {QUIET}", [f"the page stopped answering ({e})"])
+                t.reopen(QUIET)
 
 
-def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
+def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") -> None:
     t.go(href)
+    opening = choose_view(t, view) if view else []
     run = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == "Run" and not c["disabled"]), None)
     if run:
         t.call("press", run["key"])
@@ -906,7 +1124,7 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
     t.go(QUIET)
     time.sleep(0.8)
     left = t.window()
-    bad = t.problems()
+    bad = [f"view {view!r}: {p}" for p in opening] + t.problems()
     if left["intervals"] > base["intervals"]:
         bad.append(f"{left['intervals'] - base['intervals']} interval(s) still set on {QUIET}")
     if left["sockets"] > base["sockets"]:
@@ -915,7 +1133,7 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict) -> None:
         bad.append(f"{left['frames']} animation frames in {WINDOW_S:g} s on {QUIET}, which draws {base['frames']}")
     if left["timers"] > base["timers"] + 1:
         bad.append(f"{left['timers']} timers set in {WINDOW_S:g} s on {QUIET}, which sets {base['timers']}")
-    rep.check(f"{href}{' running' if run else ''}, left for {QUIET}", bad,
+    rep.check(f"{label_of(href, view)}{' running' if run else ''}, left for {QUIET}", bad,
               f"there {there['frames']} frames, {there['timers']} timers, {there['intervals']} intervals, "
               f"{there['sockets']} sockets; after: {left['frames']}, {left['timers']}, {left['intervals']}, {left['sockets']}")
 
@@ -972,7 +1190,10 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     tabs_with = 0
     for href in menu:
         try:
-            tabs_with += export_one(t, rep, href)
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                tabs_with += export_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: exports", [f"the page stopped answering ({e})"])
             tabs_with += 1
@@ -981,17 +1202,17 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         rep.check("exports: some tab offers them", ["no tab has an export button: the labels moved"])
 
 
-def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
-    """The exports of one tab; 1 if it has any, else 0."""
-    t.go(href)
+def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: list[str] | None = None) -> int:
+    """The exports of one tab, in the view it shows (each_view chose it); 1 if it has any, else 0."""
+    where = label_of(href, view)
     cs = t.call("controls")
     present = [c for c in cs if c["kind"] == "button" and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
     if not present:
         return 0
-    bad: list[str] = []
+    bad: list[str] = list(opening or [])
     gallery = next((c for c in cs if c["label"] == t.lit["gallery"]), None)
     if gallery and gallery["value"]:
-        rep.check(f"{href}: exports", [f"{t.lit['gallery']!r} is ticked when the tab opens"])
+        rep.check(f"{where}: exports", [f"{t.lit['gallery']!r} is ticked when the tab opens"])
         return 1
     # Something to export: three Steps where the tab steps, else one press of
     # its own "Run ..." button (/pqc's "Run round-trips"), as a reader would.
@@ -1031,7 +1252,7 @@ def export_one(t: Tabs, rep: plab.Report, href: str) -> int:
     failed = [a for a in t.call("alerts") if a.startswith(t.lit["exportFailed"].rstrip())]
     bad += [f"the toolbar reads {a!r}" for a in failed] + t.problems()
     first = " after 3 Steps" if step else f" after {runs['label']!r}" if runs else ""
-    rep.check(f"{href}: exports{first}", bad, "; ".join(made))
+    rep.check(f"{where}: exports{first}", bad, "; ".join(made))
     return 1
 
 
@@ -1070,76 +1291,146 @@ def check_figures(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("figures: every drawn figure on every tab, and each replay stepped")
     for href in menu:
         try:
-            t.go(href)
-            figs = t.js("""(() => [...document.querySelectorAll('main svg[role="img"]')]
-                .filter((s) => s.getClientRects().length)
-                .map((s) => { const r = s.getBoundingClientRect();
-                              return { id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
-                                       w: Math.round(r.width), h: Math.round(r.height) }; }))()""")
-            bad = [f"a figure {f['id'] or '(no id)'} has no accessible name" for f in figs if not f["label"]]
-            bad += [f"the figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs if f["w"] < 40 or f["h"] < 10]
-            steps = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
-            replays = []
-            for step in steps:
-                what = step["title"][len(REPLAY_STEP_TITLE):]
-                # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
-                # the line is their live region, the figure the next drawn svg after them.
-                line = (f"(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
-                        " if (!b) return null; const box = b.closest('div').parentElement;"
-                        " const p = box.querySelector('p[aria-live]');"
-                        " let n = box.nextElementSibling, svg = null;"
-                        " while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; }"
-                        " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
-                        " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
-                first = t.js(line)
-                if not first:
-                    bad.append(f"{what}: its Step button went away")
-                    continue
-                says = first[2] in SAYS_ITS_STEP
-                named = True
-                seen_lines, seen_figs, seen_names = [first[0]], {first[1]}, [first[3]]
-                for _ in range(FIGURE_STEPS):
-                    t.call("press", step["key"])
-                    t.call("settle")
-                    time.sleep(0.15)
-                    now = t.js(line)
-                    if not now:
-                        bad.append(f"{what}: its Step button went away after a step")
-                        break
-                    if now[0] == seen_lines[-1]:
-                        bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
-                    if says and (now[3] == seen_names[-1] or now[0] not in now[3]):
-                        named = False
-                        bad.append(f"{what}: the figure's text alternative does not say the step its line says ({now[3][:80]!r})")
-                    seen_lines.append(now[0])
-                    seen_figs.add(now[1])
-                    seen_names.append(now[3])
-                if first[1] and len(seen_figs) < 2:
-                    bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
-                notes = ["names its step"] if says and named else []
-                if first[2]:
-                    bad += figure_motion(t, first[2], step, line, what, notes)
-                if says:
-                    bad += figure_on_a_phone(t, first[2], what, notes)
-                # Its title goes on ("... to before its first step"): until 2026-12-04 this looked for the title
-                # exactly, found no button, and so never pressed one.
-                reset = next((c for c in t.call("controls") if c["kind"] == "button"
-                              and c["title"].startswith(f"{REPLAY_RESET_TITLE}{what} ")), None)
-                if not reset:
-                    bad.append(f"{what}: no Reset button")
-                elif t.call("enabled", reset["key"]):
-                    t.call("press", reset["key"])
-                    t.call("settle")
-                    back = t.js(line)
-                    if back and back[0] != t.lit["beforeFirst"]:
-                        bad.append(f"{what}: Reset did not take it back to before its first step ({back[0][:60]!r})")
-                replays.append(what + (f" ({'; '.join(notes)})" if notes else ""))
-            bad += t.problems()
-            if figs or steps:
-                rep.check(f"{href}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                figures_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: figures", [f"the page stopped answering ({e})"])
             t.reopen(href)
+
+
+def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[str]) -> None:
+    """The figures and replays of one tab, in the view it shows (each_view chose it)."""
+    figs = t.js("""(() => [...document.querySelectorAll('main svg[role="img"]')]
+        .filter((s) => s.getClientRects().length)
+        .map((s) => { const r = s.getBoundingClientRect();
+                      return { id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
+                               w: Math.round(r.width), h: Math.round(r.height) }; }))()""")
+    bad = list(opening) + [f"a figure {f['id'] or '(no id)'} has no accessible name" for f in figs if not f["label"]]
+    bad += [f"the figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs if f["w"] < 40 or f["h"] < 10]
+    steps = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
+    replays = []
+    for step in steps:
+        what = step["title"][len(REPLAY_STEP_TITLE):]
+        # The replay's controls (components/replay/ReplayControls.tsx) sit above its figure in the same panel:
+        # the line is their live region, the figure the next drawn svg after them.
+        line = (f"(() => {{ const what = {json.dumps(what)}; const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step['title'])});"
+                " if (!b) return null; const box = b.closest('div').parentElement;"
+                " const p = document.querySelector('main p[data-replay-line=\"' + what + '\"]') || box.querySelector('p[aria-live]');"
+                " let svg = document.querySelector('main svg[data-replay-what=\"' + what + '\"]');"
+                " if (!svg) { let n = box.nextElementSibling;"
+                "   while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; } }"
+                " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
+                " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
+        first = t.js(line)
+        if not first:
+            bad.append(f"{what}: its Step button went away")
+            continue
+        says = first[2] in SAYS_ITS_STEP
+        named = True
+        seen_lines, seen_figs, seen_names = [first[0]], {first[1]}, [first[3]]
+        for _ in range(FIGURE_STEPS):
+            t.call("press", step["key"])
+            t.call("settle")
+            time.sleep(0.15)
+            now = t.js(line)
+            if not now:
+                bad.append(f"{what}: its Step button went away after a step")
+                break
+            if now[0] == seen_lines[-1]:
+                bad.append(f"{what}: Step left the line as it was ({now[0][:60]!r})")
+            if says and (now[3] == seen_names[-1] or now[0] not in now[3]):
+                named = False
+                bad.append(f"{what}: the figure's text alternative does not say the step its line says ({now[3][:80]!r})")
+            seen_lines.append(now[0])
+            seen_figs.add(now[1])
+            seen_names.append(now[3])
+        if first[1] and len(seen_figs) < 2:
+            bad.append(f"{what}: {FIGURE_STEPS} Steps did not change its figure")
+        notes = ["names its step"] if says and named else []
+        if first[2]:
+            bad += figure_motion(t, first[2], step, line, what, notes)
+        if says:
+            bad += figure_on_a_phone(t, first[2], what, notes)
+        # Its title goes on ("... to before its first step"): until 2026-12-04 this looked for the title
+        # exactly, found no button, and so never pressed one.
+        reset = next((c for c in t.call("controls") if c["kind"] == "button"
+                      and c["title"].startswith(f"{REPLAY_RESET_TITLE}{what} ")), None)
+        if not reset:
+            bad.append(f"{what}: no Reset button")
+        elif t.call("enabled", reset["key"]):
+            t.call("press", reset["key"])
+            t.call("settle")
+            back = t.js(line)
+            if back and back[0] != t.lit["beforeFirst"]:
+                bad.append(f"{what}: Reset did not take it back to before its first step ({back[0][:60]!r})")
+        replays.append(what + (f" ({'; '.join(notes)})" if notes else ""))
+    bad += t.problems()
+    if figs or steps or bad:
+        rep.check(f"{label_of(href, view)}: figures", bad, f"{len(figs)} drawn" + (f"; replays of {', '.join(replays)}" if replays else ""))
+
+    # A page whose figures sit in tabs (src/pages/ProtocolLab.tsx): the second tab's figure and replay are measured
+    # too, and the tab bar's arrow keys move the selection. The first tab is restored afterwards.
+    if href == "/protocol-lab":
+        clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-levels\"]');"
+                       " if (!b) return false; b.click(); return true; })()")
+        t.call("settle")
+        if not clicked:
+            bad2 = ["the levels tab is not there"]
+        else:
+            figs2 = t.js("""(() => [...document.querySelectorAll('main [role="tabpanel"] svg[role="img"]')]
+                .filter((s) => s.getClientRects().length)
+                .map((s) => ({ id: s.id || '', label: (s.getAttribute('aria-label') || '').trim(),
+                               w: Math.round(s.getBoundingClientRect().width), h: Math.round(s.getBoundingClientRect().height) })))()""")
+            bad2 = [f"a figure {f['id'] or '(no id)'} in the levels tab has no accessible name" for f in figs2 if not f["label"]]
+            bad2 += [f"the levels tab's figure {f['id'] or f['label'][:40]} is drawn {f['w']}x{f['h']}" for f in figs2 if f["w"] < 40 or f["h"] < 10]
+            steps2 = [c for c in t.call("controls") if c["kind"] == "button" and c["title"].startswith(REPLAY_STEP_TITLE)]
+            if not steps2:
+                bad2.append("no replay Step in the levels tab")
+            else:
+                step2 = steps2[0]
+                what2 = step2["title"][len(REPLAY_STEP_TITLE):]
+                line2 = (f"(() => {{ const what = {json.dumps(what2)}; const b = [...document.querySelectorAll('main button')].find((x) => x.title === {json.dumps(step2['title'])});"
+                         " if (!b) return null; const box = b.closest('div').parentElement;"
+                         " const p = document.querySelector('main p[data-replay-line=\"' + what + '\"]') || box.querySelector('p[aria-live]');"
+                         " let svg = document.querySelector('main svg[data-replay-what=\"' + what + '\"]');"
+                         " if (!svg) { let n = box.nextElementSibling;"
+                         "   while (n && !svg) { svg = n.matches('svg[role=\"img\"]') ? n : n.querySelector('svg[role=\"img\"]'); n = n.nextElementSibling; } }"
+                         " return [p ? p.textContent.trim() : '', svg ? svg.innerHTML.length + ':' + svg.innerHTML.slice(-300) : '',"
+                         " svg ? svg.id : '', svg ? (svg.getAttribute('aria-label') || '') : ''];})()")
+                first2 = t.js(line2)
+                if not first2:
+                    bad2.append("the levels replay's Step went away")
+                else:
+                    seen = [first2[0]]; seen_figs = {first2[1]}
+                    for _ in range(FIGURE_STEPS):
+                        t.call("press", step2["key"])
+                        t.call("settle")
+                        time.sleep(0.15)
+                        now = t.js(line2)
+                        if not now:
+                            bad2.append("the levels replay's Step went away after a step"); break
+                        if now[0] == seen[-1]:
+                            bad2.append(f"the levels replay's Step left its line as it was ({now[0][:60]!r})")
+                        seen.append(now[0]); seen_figs.add(now[1])
+                    if first2[1] and len(seen_figs) < 2:
+                        bad2.append(f"the levels replay: {FIGURE_STEPS} Steps did not change its figure")
+            # The arrow keys move the selection: focus the levels tab and send ArrowLeft; the relay tab must be selected.
+            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-levels\"]');"
+                        " const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]');"
+                        " if (!a || !b) return false; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));"
+                        " return true; })()")
+            t.call("settle")
+            moved = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]');"
+                         " return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
+            if moved != "true":
+                bad2.append(f"the tab bar's arrow keys did not move the selection: {moved}")
+            # restore the first tab
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"protocol-lab-panel-relay\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
+        bad2 += t.problems()
+        rep.check(f"{label_of(href, view)}: figures (levels tab)", bad2, f"{len(figs2) if clicked else 0} drawn; the tab bar's arrow keys")
 
 
 def figure_motion(t: Tabs, svg_id: str, step: dict, line: str, what: str, notes: list[str]) -> list[str]:
@@ -1210,33 +1501,40 @@ def check_scroll(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("scroll: every tab from its top to its end and back")
     for href in menu:
         try:
-            t.go(href)
-            bad: list[str] = []
-            info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
-            steps = 0
-            while steps < SCROLL_STEPS_MAX:
-                at = t.js("(() => { window.scrollBy(0, Math.round(innerHeight * 0.9));"
-                          " return [Math.round(scrollY + innerHeight), document.scrollingElement.scrollHeight]; })()")
-                t.call("settle")
-                steps += 1
-                if at[0] >= at[1] - 2:
-                    break
-            end = t.js("(() => [document.scrollingElement.scrollHeight, Math.round(scrollY + innerHeight)])()")
-            if steps >= SCROLL_STEPS_MAX:
-                bad.append(f"the page kept growing: {SCROLL_STEPS_MAX} screens and no end ({info['h']} -> {end[0]} px)")
-            t.call("settle", 4)
-            again = t.js("document.scrollingElement.scrollHeight")
-            if abs(again - end[0]) > 4:
-                bad.append(f"its height moved after the end was reached: {end[0]} -> {again} px")
-            t.js("window.scrollTo(0, 0)")
-            t.call("settle")
-            if t.js("Math.round(scrollY)") != 0:
-                bad.append("it did not return to the top")
-            bad += t.problems()
-            rep.check(f"{href}: scroll", bad, f"{steps} screens, {end[0]} px", quiet=not bad)
+            opening: list[str] = []
+            for view in each_view(t, href, opening):
+                scroll_one(t, rep, href, view, opening)
+                opening.clear()
         except Hung as e:
             rep.check(f"{href}: scroll", [f"the page stopped answering ({e})"])
             t.reopen(href)
+
+
+def scroll_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[str]) -> None:
+    """One tab, in the view it shows, scrolled from its top to its end and back."""
+    bad: list[str] = list(opening)
+    info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
+    steps = 0
+    while steps < SCROLL_STEPS_MAX:
+        at = t.js("(() => { window.scrollBy(0, Math.round(innerHeight * 0.9));"
+                  " return [Math.round(scrollY + innerHeight), document.scrollingElement.scrollHeight]; })()")
+        t.call("settle")
+        steps += 1
+        if at[0] >= at[1] - 2:
+            break
+    end = t.js("(() => [document.scrollingElement.scrollHeight, Math.round(scrollY + innerHeight)])()")
+    if steps >= SCROLL_STEPS_MAX:
+        bad.append(f"the page kept growing: {SCROLL_STEPS_MAX} screens and no end ({info['h']} -> {end[0]} px)")
+    t.call("settle", 4)
+    again = t.js("document.scrollingElement.scrollHeight")
+    if abs(again - end[0]) > 4:
+        bad.append(f"its height moved after the end was reached: {end[0]} -> {again} px")
+    t.js("window.scrollTo(0, 0)")
+    t.call("settle")
+    if t.js("Math.round(scrollY)") != 0:
+        bad.append("it did not return to the top")
+    bad += t.problems()
+    rep.check(f"{label_of(href, view)}: scroll", bad, f"{steps} screens, {end[0]} px", quiet=not bad)
 
 
 def _armor(kind: str, b64: str) -> str:
@@ -1376,8 +1674,698 @@ def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
 
 
+#: Tabs whose run is drawn step by step in a figure, a block at a time on /cv-qkd and a round at a time on /bb84:
+#: the figure's id, the attribute that counts its steps and the word the page's line begins with, where the line
+#: that waits for the first step is written, the stages the figure lights in order, how many of them a step without
+#: key lights, the control that makes a step give no key (and, set back, a key again), whether a change of that
+#: control starts the run over, what the line then says, and what the page says of where a step is computed.
+#: /cv-qkd: a number input, the block's size, and a size whose worst case leaves no key at the tab's defaults
+#: (src/components/CvQkdRunSvg.tsx, src/lib/sim/cvqkdRunView.ts, and cvqkdRun.test.ts's gate iv for the size).
+#: /bb84: a checkbox, Eve's intercept-resend, which at its starting probability of 1 puts a round's QBER near 0.26,
+#: above the abort ceiling (src/components/Bb84RunSvg.tsx, src/lib/sim/bb84RunView.ts; checklist row 4.6.28); the
+#: engine before any tier is tried is the CPU worker, which the page's badge names.
+RUNS = {
+    "/cv-qkd": {
+        "svg": "cvqkd-run-svg",
+        "counter": "data-block",
+        "unit": "Block",
+        "waiting": ("lib/sim/cvqkdRunView.ts", r'"(No block yet: [^"]+)"'),
+        "stages": ["alice", "channel", "bob", "estimation", "reconciliation", "amplification", "store"],
+        "without_key": 4,
+        "no_key_with": ("number", "Symbols in a block (N)", "1000000"),
+        "restarts": True,
+        "no_key_says": ("No key from this block", "stop before reconciliation"),
+        "engine": "Blocks are computed in a Web Worker.",
+        # The receiver model (src/components/CvQkdReceiverPart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox, what
+        # the page's line says of a block the check discards, and what the check's line says with the model off.
+        "receiver": {
+            "option": ("components/CvQkdReceiverPart.tsx", r'export const RECEIVER_LABEL = "([^"]+)"'),
+            "discarded_says": ("the linear-range check's interval", "Alice and Bob discard it before reconciliation"),
+            "off_says": "with the receiver model off",
+        },
+        # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills its pool and the ETSI 014 container holds
+        # the keys by their IDs.
+        "keylab": True,
+        # The phase model (src/components/CvQkdPhasePart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox and what its
+        # readout's line says of the latest block.
+        "phase": {
+            "option": ("components/CvQkdPhasePart.tsx", r'export const PHASE_LABEL = "([^"]+)"'),
+            "says": "The residual phase noise adds",
+        },
+    },
+    "/bb84": {
+        "svg": "bb84-run-svg",
+        "counter": "data-round",
+        "unit": "Round",
+        "waiting": ("lib/sim/bb84RunView.ts", r'"(No round yet: [^"]+)"'),
+        "stages": ["source", "fibre", "detectors", "sifting", "estimation", "correction", "amplification", "store"],
+        "without_key": 5,
+        "no_key_with": ("checkbox", "Enable Eve (intercept-resend)", True),
+        "restarts": False,
+        "no_key_says": ("No key from this round", "aborted at parameter estimation"),
+        "engine": "Worker (CPU)",
+        # The seed the address pins, and what the page then says of it (src/lib/sim/bb84RunView.ts, seedLine).
+        "seeded": ("7", ("lib/sim/bb84RunView.ts", r'`(Seed \$\{seed\}, pinned by \?seed= in the address:[^`]+)`')),
+    },
+}
+#: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
+#: sentence beside the table, and the table's rows.
+RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
+  const text = (q) => { const n = el.querySelector(q); return n ? n.textContent.trim() : ''; };
+  return { flagged: el.getAttribute('data-check-flagged'), check: text('[data-check-line]'), sentence: text('[data-receiver-sentence]'),
+           rows: el.querySelectorAll('tbody tr').length }; })()"""
+#: Each CV-QKD tab's layered figure (src/components/QkdnLayersFigure.tsx), after ITU-T Y.3800 Fig. 3: its bands, boxes,
+#: the Y.3802 names of its lines, whether any text overlaps a line or an icon, and the frames its Canvas has drawn.
+LAYERS_JS = """((tab) => { const w = document.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`); if (!w) return null;
+  const svg = w.querySelector('svg'); const arrows = [...svg.querySelectorAll('[data-arrow]')], texts = [...svg.querySelectorAll('text')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
+  let overlaps = 0, iconTextOverlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
+  const dim = [...svg.querySelectorAll('[data-box]')].filter((g) => g.getAttribute('opacity') === '0.45').length;
+  return { bands: svg.querySelectorAll('[data-band]').length, boxes: svg.querySelectorAll('[data-box]').length, dim,
+           links: [...svg.querySelectorAll('[data-link]')].map((g) => g.getAttribute('data-link')), overlaps, iconTextOverlaps,
+           canvas: !!w.querySelector('canvas[data-qkdn-particles][aria-hidden="true"]'), frames: Number(w.getAttribute('data-particle-frames') || 0),
+           label: (svg.getAttribute('aria-label') || '').trim() }; })"""
+#: Each CV-QKD tab's physical layer (src/components/FibreLayerSvg.tsx): its fibres, their legs and gauges, the block's
+#: estimate, whether any text overlaps a line, the what-if power it draws, and its readouts.
+FIBRE_JS = """((tab) => { const svg = document.getElementById(`cvqkd-fibre-layer-svg-${tab}`); if (!svg) return null;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')], texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  return { rows: [...svg.querySelectorAll('[data-fibre-row]')].map((g) => `${g.getAttribute('data-fibre-row')}:${g.getAttribute('data-legs')}`),
+           gauges: svg.querySelectorAll('[data-gauge]').length, estimates: svg.querySelectorAll('[data-estimate]').length, overlaps,
+           whatIf: svg.getAttribute('data-what-if'), text: [...svg.querySelectorAll('[data-row-text] text')].map((t) => t.textContent).join(' '),
+           channels: [...svg.querySelectorAll('[data-direction] text')].map((t) => t.textContent), label: (svg.getAttribute('aria-label') || '').trim() }; })"""
+#: Tab B's figure: two independent unidirectional links, their lanes, dots and arrows clear of text.
+CVQKD_TWO_LINK_JS = """(() => { const svg = document.getElementById('cvqkd-two-link-svg'); if (!svg) return null;
+  const dots = [...svg.querySelectorAll('[data-dot]')];
+  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
+  const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0, iconTextOverlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
+  return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
+           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
+           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab C's figure: the two-way protocol, its lanes, dots and arrows clear of text.
+CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-way-svg'); if (!svg) return null;
+  const dots = [...svg.querySelectorAll('[data-dot]')];
+  const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
+  const arrows = [...svg.querySelectorAll('[data-arrow]')];
+  const icons = [...svg.querySelectorAll('[data-icon]')];
+  const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0, iconTextOverlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
+    if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
+  return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
+           lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
+           icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab A's classical network lanes: the four lanes and their assigned keys.
+CLASSICAL_JS = """(() => { const t = document.querySelector('main [data-classical-lanes]'); if (!t) return null;
+  const rows = [...t.querySelectorAll('tbody tr')];
+  const ids = rows.map((r) => { const c = r.querySelector('code'); return c ? c.textContent.trim() : ''; });
+  const status = rows.map((r) => r.lastElementChild ? r.lastElementChild.textContent.trim() : '');
+  return { rows: rows.length, ids, assigned: ids.filter((x) => x && x !== '—').length, status }; })()"""
+#: The Key Lab's pool and its Key Container: the live keys' IDs and whether the container parses.
+KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool]'); if (!t) return null;
+  const c = document.querySelector('main [data-keylab-container]');
+  let keys = null; try { keys = JSON.parse((c ? c.textContent : '') || '{}').keys; } catch (e) {}
+  return { rows: t.querySelectorAll('tbody tr').length, containerKeys: Array.isArray(keys) ? keys.length : null,
+           hasKeyId: !!(keys && keys[0] && typeof keys[0].key_ID === 'string' && typeof keys[0].key === 'string') }; })()"""
+#: What the phase model's readout says of the latest block: its line and the rows of its table.
+PHASE_JS = """(() => { const el = document.querySelector('main [data-phase-readout]'); if (!el) return null;
+  const n = el.querySelector('[data-phase-line]'); return { line: n ? n.textContent.trim() : '',
+           rows: el.querySelectorAll('tbody tr').length }; })()"""
+RUN_BLOCK_S = 15
+RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
+  if (!svg || !line) return null;
+  return { line: line.textContent.trim(), block: Number(svg.getAttribute(__COUNTER__)), reached: Number(svg.getAttribute('data-reached')),
+           lit: [...svg.querySelectorAll('g[data-stage]')].filter((g) => g.getAttribute('data-lit') === 'true').map((g) => g.getAttribute('data-stage')),
+           name: svg.getAttribute('aria-label') || '', engine: document.querySelector('main').innerText.includes(__ENGINE__) }; })()"""
+
+
+def layers_and_fibre(t: Tabs, tab: str, notes: list[str], links: list[str], rows: list[str], estimates: int,
+                     particles: bool, dim: int = 0, readout: str | None = None) -> list[str]:
+    """The tab's layered figure (its 4 bands, its boxes, the named lines, no text over a line or an icon, and moving
+    particles once in view) and its physical layer (its fibres and legs, a gauge per leg, the block's estimate)."""
+    bad = []
+    t.js(f"(() => {{ const w = document.querySelector('[data-qkdn-layers][data-tab=\"{tab}\"]'); if (w) w.scrollIntoView({{ block: 'center' }}); return !!w; }})()")
+    info = None
+    for _ in range(15):
+        info = t.js(f"({LAYERS_JS})({json.dumps(tab)})")
+        if not info or not particles or info["frames"] > 0:
+            break
+        time.sleep(0.2)
+    if not info:
+        return [f"tab {tab.upper()}'s layered figure is not there"]
+    missing = [n for n in links if n not in info["links"]]
+    if info["bands"] != 4 or info["boxes"] != 6 or missing or info["overlaps"] or info["iconTextOverlaps"] or not info["canvas"] \
+            or (particles and info["frames"] <= 0) or info["dim"] != dim or "after ITU-T Y.3800 Fig. 3" not in info["label"]:
+        bad.append(f"tab {tab.upper()}'s layered figure does not show its 4 bands, 6 boxes and named lines clear of text"
+                   f"{' and moving particles' if particles else ''}: missing {missing}, {info}")
+    else:
+        notes.append(f"tab {tab.upper()}'s layers: {info['bands']} bands, {info['boxes']} boxes ({info['dim']} dimmed), "
+                     f"{len(info['links'])} named lines clear of text, particles in {info['frames']} frames")
+    f = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not f or f["rows"] != rows or f["gauges"] != sum(int(r.split(":")[1]) for r in rows) or f["estimates"] != estimates \
+            or f["overlaps"] or f["whatIf"] != "" or "ETSI GS QKD 012" not in f["text"] or (readout and readout not in f["text"]):
+        bad.append(f"tab {tab.upper()}'s physical layer does not show its fibres {rows}, a gauge per leg and {estimates} estimate(s), clear of text: {f}")
+    else:
+        notes.append(f"tab {tab.upper()}'s fibres: {', '.join(f['rows'])}, {f['gauges']} gauge(s), {f['estimates']} estimate(s)")
+    return bad
+
+
+def what_if_and_presets(t: Tabs, tab: str, notes: list[str], restep) -> list[str]:
+    """The physical layer's own controls: the what-if power redraws the fibre at +10 dBm and back, and a direction
+    preset sets one channel each way and the default back; neither is the Run bar. A preset changes the links, which
+    starts both runs over, so `restep` (Reset and one Step) brings back block 1 for the checks that follow."""
+    bad = []
+    sel = f"[data-fibre-layer-panel=\"{tab}\"] select"
+    t.js(f"(() => {{ const s = document.querySelector('{sel}'); if (!s) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, '10'); s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()")
+    t.call("settle")
+    f = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not f or f["whatIf"] != "10" or "What if each classical channel were at +10 dBm" not in f["label"]:
+        bad.append(f"tab {tab.upper()}'s what-if power does not redraw the fibre at +10 dBm: {f}")
+    t.js(f"(() => {{ const s = document.querySelector('{sel}'); if (!s) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, ''); s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()")
+    t.call("settle")
+    back = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not back or back["whatIf"] != "":
+        bad.append(f"tab {tab.upper()}'s what-if power does not go back to the power set: {back}")
+    press = lambda preset: t.js(f"(() => {{ const b = document.querySelector('[data-fibre-layer-panel=\"{tab}\"] [data-preset=\"{preset}\"]'); if (!b) return false; b.click(); return true; }})()")
+    press("both"); t.call("settle")
+    both = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    press("qi2010"); t.call("settle")
+    dflt = t.js(f"({FIBRE_JS})({json.dumps(tab)})")
+    if not both or not any(c.startswith("1 classical channel Bob to Alice") for c in both["channels"]) \
+            or not dflt or not any(c.startswith("no classical channel Bob to Alice") for c in dflt["channels"]):
+        bad.append(f"tab {tab.upper()}'s direction presets do not set one channel each way and the default back: {both} {dflt}")
+    if not restep():
+        bad.append(f"after tab {tab.upper()}'s presets, Reset and Step do not bring back block 1")
+    if not bad:
+        notes.append(f"tab {tab.upper()}'s what-if power +10 dBm and back, and the presets each way and back")
+    return bad
+
+
+def check_run(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("run: each run a step at a time, from before its first")
+    # What QUIET runs by itself, against which a run left running is measured (as `leave` measures every tab).
+    t.go(QUIET)
+    time.sleep(0.8)
+    base = t.window()
+    for href, run in RUNS.items():
+        if href not in menu:
+            continue
+        waiting = plab.literal(SRC / run["waiting"][0], run["waiting"][1])
+        try:
+            run_one(t, rep, href, run, waiting, base)
+        except Hung as e:
+            rep.check(f"{href}: the run", [f"the page stopped answering ({e})"])
+            t.reopen(href)
+        if run.get("seeded"):
+            try:
+                seed_replays(t, rep, href, run)
+            except Hung as e:
+                rep.check(f"{href}?seed=: the same rounds again", [f"the page stopped answering ({e})"])
+                t.reopen(href)
+
+
+#: What the page shows of where its run stands: the run's line, its seed's line, the round its figure shows, the
+#: engine its badge names, the rows of its photon table, whether its stats call the run reproducible, and whether the
+#: accelerators were tried. The line gives the QBER to two decimals and the pool's count, which a round fills: two
+#: different rounds can share it, and they do not share their table's 14 rows of bits and bases.
+SEEDED_JS = """(() => { const svg = document.getElementById(__ID__); const line = document.querySelector('main [data-run-line]');
+  const seed = document.querySelector('main [data-run-seed]');
+  const badge = [...document.querySelectorAll('main span')].find((e) => e.textContent.trim().startsWith('\\u26a1'));
+  const stats = [...document.querySelectorAll('main pre')].map((e) => e.textContent).find((x) => x.includes('"reproducible"')) || '';
+  if (!svg || !line || !seed || !badge) return null;
+  return { line: line.textContent.trim(), seed: seed.textContent.trim(), block: Number(svg.getAttribute(__COUNTER__)),
+           engine: badge.textContent.trim().replace(/^\\u26a1\\s*/, '').split(' \\u00b7 ')[0],
+           frames: [...document.querySelectorAll('main table')].filter((t) => t.innerText.includes('A basis'))
+             .flatMap((t) => [...t.querySelectorAll('tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())),
+           reproducible: /"reproducible": true/.test(stats),
+           tried: document.querySelector('main').innerText.includes('Accelerator selection') }; })()"""
+#: How long Run is given for the accelerators to be tried: the trial starts 1.3 s after Run (src/lib/sim/bb84Sim.ts).
+SEEDED_TRIAL_S = 20
+#: The engines that draw a round as the CPU worker does, generator and all, and so give its rounds for a seed.
+SAME_ROUNDS_AS_THE_WORKER = ("Worker (CPU)", "WASM (Rust, ")
+
+
+def seed_replays(t: Tabs, rep: plab.Report, href: str, run: dict) -> None:
+    """`href?seed=7` gives the same rounds on a second visit (checklist row 4.6.37). Until 2026-12-14 /bb84 did on the
+    WASM kernel alone: the CPU worker seeded itself from the clock and both GPU tiers from Math.random(), so the same
+    address gave another QBER on every visit while the page said `reproducible: true`."""
+    seed, (src, pattern) = run["seeded"]
+    says = plab.literal(SRC / src, pattern).replace("${seed}", seed)
+    probe = SEEDED_JS.replace("__ID__", json.dumps(run["svg"])).replace("__COUNTER__", json.dumps(run["counter"]))
+    unit = run["unit"]
+    bad: list[str] = []
+    notes: list[str] = []
+
+    def press(label: str) -> bool:
+        b = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+                  and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+        if not b or t.call("press", b["key"]) != "ok":
+            bad.append(f"no {label} button of the run's that can be pressed")
+            return False
+        return True
+
+    def at(n: int) -> dict | None:
+        deadline = time.monotonic() + RUN_BLOCK_S
+        now = t.js(probe)
+        while now and now["block"] != n and time.monotonic() < deadline:
+            time.sleep(0.05)
+            now = t.js(probe)
+        if not now or now["block"] != n:
+            bad.append(f"{unit.lower()} {n} was not drawn in {RUN_BLOCK_S} s")
+            return None
+        return now
+
+    def two_steps() -> dict | None:
+        got = None
+        for n in (1, 2):
+            if not press("Step") or not (got := at(n)):
+                return None
+        return got
+
+    def visit(what: str) -> dict | None:
+        """A visit: the page loaded anew at ?seed=, and two Steps."""
+        t.load(f"{href}?seed={seed}")
+        got = two_steps()
+        if got:
+            if not got["frames"]:
+                bad.append(f"{what}: the photon table lists no row after two Steps")
+            if got["seed"] != says:
+                bad.append(f"{what}: the page says {got['seed']!r} of its seed, not {says!r}")
+            if not got["reproducible"]:
+                bad.append(f"{what}: the stats do not call a run the address pinned reproducible")
+        return got
+
+    first = visit("the first visit")
+    again = visit("a second visit")
+    if first and again:
+        if (again["line"], again["engine"]) != (first["line"], first["engine"]):
+            bad.append(f"two visits to {href}?seed={seed}, two Steps each, gave {first['engine']}: {first['line'][:90]!r} and "
+                       f"{again['engine']}: {again['line'][:90]!r}")
+        elif again["frames"] != first["frames"]:
+            bad.append(f"two visits to {href}?seed={seed}, two Steps each, gave the same line and other photon frames: "
+                       f"{first['frames'][:2]} and {again['frames'][:2]}")
+        else:
+            notes.append(f"two Steps on {first['engine']}, on two visits: {first['line'][:60]}; the same "
+                         f"{len(first['frames'])} photon frames")
+
+    def on_the_engine_in_use(what: str) -> dict | None:
+        """A visit: Run until the accelerators are tried, Pause, Reset, and two Steps on the engine Run kept."""
+        t.load(f"{href}?seed={seed}")
+        if not press("Run"):
+            return None
+        deadline = time.monotonic() + SEEDED_TRIAL_S
+        while time.monotonic() < deadline and not (t.js(probe) or {}).get("tried"):
+            time.sleep(0.2)
+        time.sleep(0.6)  # an adopted tier's first round
+        press("Pause")
+        t.call("settle")
+        now = t.js(probe)
+        if not now or not now["tried"]:
+            bad.append(f"{what}: the accelerators were not tried in {SEEDED_TRIAL_S} s of Run")
+            return None
+        if press("Reset"):
+            t.call("settle")
+        return two_steps()
+
+    a = on_the_engine_in_use("Run, a first visit")
+    b = on_the_engine_in_use("Run, a second visit")
+    if a and b:
+        if a["engine"] != b["engine"]:
+            notes.append(f"Run kept {a['engine']} on one visit and {b['engine']} on the other (measured): not compared")
+        elif (a["line"], a["frames"]) != (b["line"], b["frames"]):
+            bad.append(f"on {a['engine']}, Reset and two Steps gave {a['line'][:90]!r} and {b['line'][:90]!r}"
+                       + ("" if a["line"] != b["line"] else ", with other photon frames"))
+        else:
+            notes.append(f"after Run, Reset and two Steps on {a['engine']}, on two visits: the same line")
+        # On the engine the opening's Steps ran, Reset gives the opening's rounds again; and so does the WASM kernel,
+        # which runs the worker's generator (src/lib/sim/bb84Wasm.ts). A GPU shader's rounds are other samples.
+        same_generator = all(e.startswith(SAME_ROUNDS_AS_THE_WORKER) for e in (a["engine"], first["engine"] if first else ""))
+        if first and (a["engine"] == first["engine"] or same_generator):
+            if (a["line"], a["frames"]) != (first["line"], first["frames"]):
+                bad.append(f"on {a['engine']}, Reset and two Steps gave {a['line'][:90]!r}, not the opening's on "
+                           f"{first['engine']}, {first['line'][:90]!r}"
+                           + ("" if a["line"] != first["line"] else ", or not its photon frames"))
+            elif a["engine"] != first["engine"]:
+                notes.append(f"{a['engine']} gave the rounds {first['engine']} gave")
+    bad += t.problems()
+    t.go(QUIET)
+    rep.check(f"{href}?seed={seed}: the same rounds again", bad, "; ".join(notes))
+
+
+def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base: dict | None = None) -> None:
+    """One tab's run. `base` is what QUIET runs by itself: given, the tab is left for QUIET at the end with its run
+    running, and nothing of the run may still run there."""
+    # The run is checked from before its first block, so its tab is reached anew. Checked alone (--tabs), the tab is
+    # still open from the phases before this one, with the blocks `exports` stepped: it is left for QUIET first.
+    if t.call("at")["path"] == href:
+        t.go(QUIET)
+    t.go(href)
+    probe = (RUN_STATE_JS.replace("__ID__", json.dumps(run["svg"])).replace("__COUNTER__", json.dumps(run["counter"]))
+             .replace("__ENGINE__", json.dumps(run["engine"])))
+    unit = run["unit"]
+    bad: list[str] = []
+    notes: list[str] = []
+
+    def button(label: str) -> dict | None:
+        """The run's own button of this name: the replay under it has a Step and a Reset too, with its own titles."""
+        return next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+                     and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+
+    def press(label: str) -> bool:
+        b = button(label)
+        if not b or t.call("press", b["key"]) != "ok":
+            bad.append(f"no {label} button of the run's that can be pressed")
+            return False
+        return True
+
+    def block(n: int, at_least: bool = False) -> dict | None:
+        """The run's state once its figure shows block `n` (or a later one)."""
+        deadline = time.monotonic() + RUN_BLOCK_S
+        at = t.js(probe)
+        while at and not (at["block"] >= n if at_least else at["block"] == n) and time.monotonic() < deadline:
+            time.sleep(0.05)
+            at = t.js(probe)
+        if not at or (at["block"] < n if at_least else at["block"] != n):
+            bad.append(f"block {n} was not drawn in {RUN_BLOCK_S} s (the figure shows block {at['block'] if at else '?'})")
+            return None
+        return at
+
+    def lights(at: dict, count: int, what: str) -> None:
+        if at["reached"] != count or at["lit"] != run["stages"][:count]:
+            bad.append(f"{what}: the figure lights {at['lit']}, not the {count} stages {run['stages'][:count]}")
+        if f"{unit} {at['block']}:" not in at["line"] or f"{unit} {at['block']}:" not in at["name"]:
+            bad.append(f"{what}: the page's line or the figure's name does not say {unit.lower()} {at['block']}")
+
+    start = t.js(probe)
+    if not start:
+        rep.check(f"{href}: the run", ["no run figure or no line that says where the run is"])
+        return
+    if start["block"] != 0 or start["lit"] or start["line"] != waiting:
+        bad.append(f"before any block the figure shows block {start['block']}, lit {start['lit']}, and the line {start['line'][:60]!r}")
+
+    # Step, Step, Reset: two blocks with key, then back to before any.
+    for n in (1, 2):
+        if press("Step") and (at := block(n)):
+            lights(at, len(run["stages"]), f"block {n}")
+            if not at["engine"]:
+                bad.append(f"the page does not say {run['engine']!r}")
+    if press("Reset"):
+        t.call("settle")
+        back = t.js(probe)
+        if back["block"] != 0 or back["lit"] or back["line"] != waiting:
+            bad.append(f"Reset left block {back['block']}, lit {back['lit']}, and the line {back['line'][:60]!r}")
+
+    # A step without key stops short, and the page says why: on /cv-qkd a block too short for one, at parameter
+    # estimation; on /bb84 a round with Eve intercepting, aborted there. The control set back, a step has key again.
+    kind, label, value = run["no_key_with"]
+    control = next((c for c in t.call("controls") if c["kind"] == kind and c["label"] == label), None)
+    if not control:
+        bad.append(f"no {kind} {label!r}")
+    else:
+        def set_to(v) -> None:
+            if kind == "checkbox":
+                if t.call("control", control["key"])["value"] != v:
+                    t.call("press", control["key"])
+            else:
+                t.call("type", control["key"], v)
+            t.call("settle")
+
+        # A change of the control starts /cv-qkd's run over at block 1; /bb84's goes on from where it is.
+        after = (lambda: 1) if run["restarts"] else (lambda: t.js(probe)["block"] + 1)
+        set_to(value)
+        n = after()
+        if press("Step") and (at := block(n)):
+            lights(at, run["without_key"], f"{label!r} set to {value!r}")
+            bad += [f"a step without key: the line does not say {say!r}: {at['line'][:80]!r}" for say in run["no_key_says"]
+                    if say not in at["line"]]
+        set_to(control["value"])
+        n = after()
+        if press("Step") and (at := block(n)):
+            lights(at, len(run["stages"]), f"{label!r} set back")
+
+    # The receiver model: ticked, a Step draws a block the linear-range check discards before key is counted; cleared,
+    # a block has key again. A change of the model starts the run over, so each Step draws block 1.
+    if rcv := run.get("receiver"):
+        option = plab.literal(SRC / rcv["option"][0], rcv["option"][1])
+        box = next((c for c in t.call("controls") if c["kind"] == "checkbox" and c["label"] == option), None)
+        if not box:
+            bad.append(f"no checkbox {option!r}")
+        else:
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, run["without_key"], "a block with the receiver outside its linear range")
+                bad += [f"a block the check discards: the line does not say {say!r}: {at['line'][:80]!r}"
+                        for say in rcv["discarded_says"] if say not in at["line"]]
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "true":
+                    bad.append(f"the receiver model's readout does not say the check discarded the block: {info}")
+                elif info["rows"] != 4 or "biased" not in info["sentence"] or "would not be secret" not in info["sentence"]:
+                    bad.append(f"the estimates are not set beside the channel as simulated, with what that means: {info}")
+                else:
+                    notes.append(f"the check discarded a block: {info['check'][:90]}")
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "the receiver model off again")
+                info = t.js(RECEIVER_JS)
+                if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
+                    bad.append(f"with the receiver model off the check does not say it passes: {info}")
+
+    # The CV-QKD page's three tabs (src/pages/CvQkdLab.tsx): after a Step tab A's E2E figure shows block 1 with its
+    # lanes lit (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys); tab B's figure shows the two
+    # independent links; tab C's figure shows the two-way protocol; and the arrow keys move the selection.
+    if href == "/cv-qkd":
+        press("Reset"); t.call("settle")
+        if press("Step") and (at := block(1)):
+            clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (!b) return false; b.click(); return true; })()")
+            t.call("settle")
+            bad.extend(layers_and_fibre(t, "a", notes, ["Qqc", "Qsync", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["a:1"], estimates=1, particles=True) if clicked else ["tab A or its layered figure is not there"])
+            def restep() -> bool:
+                ok = press("Reset")
+                t.call("settle")
+                return bool(ok and press("Step") and block(1))
+            bad.extend(what_if_and_presets(t, "a", notes, restep))
+            # Tab B: two independent unidirectional links, block 1, both lanes lit, dots moving, arrows clear of text.
+            clicked_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); if (!b) return false; b.click(); return true; })()")
+            t.call("settle")
+            info_b = t.js(CVQKD_TWO_LINK_JS) if clicked_b else None
+            if not info_b:
+                bad.append("tab B or its two-link figure is not there")
+            elif info_b["block"] != "1" or info_b["lit"] != "true" or info_b["lanes"] != 2 or info_b["dots"] != 4 \
+                    or info_b["dotsOn"] < 2 or info_b["arrows"] != 4 or info_b["overlaps"] != 0 \
+                    or info_b["icons"] != 6 or info_b["iconTextOverlaps"] != 0 \
+                    or "Two independent unidirectional CV-QKD links" not in info_b["label"]:
+                bad.append(f"tab B's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_b}")
+            else:
+                notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text, {info_b['icons']} icons clear of text")
+            bad.extend(layers_and_fibre(t, "b", notes, ["Qqc-1", "Qqc-2", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["ab:1", "ba:1"], estimates=2, particles=True))
+            # Tab C: the improved two-way protocol, block 1, both lanes lit, dots moving, arrows clear of text.
+            clicked_c = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); if (!b) return false; b.click(); return true; })()")
+            t.call("settle")
+            info_c = t.js(CVQKD_TWO_WAY_JS) if clicked_c else None
+            if not info_c:
+                bad.append("tab C or its two-way figure is not there")
+            elif info_c["block"] != "1" or info_c["lit"] != "true" or info_c["lanes"] != 2 or info_c["dots"] != 4 \
+                    or info_c["dotsOn"] < 2 or info_c["arrows"] != 4 or info_c["overlaps"] != 0 \
+                    or info_c["icons"] != 6 or info_c["iconTextOverlaps"] != 0 \
+                    or "improved two-way CV-QKD protocol" not in info_c["label"]:
+                bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
+            else:
+                notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
+            bad.extend(layers_and_fibre(t, "c", notes, ["Qqc-f", "Qqc-r", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
+                                        ["c:2"], estimates=0, particles=True, dim=4, readout="This page's assumption, not the paper's"))
+            # Tab C's reproduction runs in a Web Worker (src/lib/sim/cvqkdTwoWay.worker.ts): within 5 s its table
+            # must leave "computing" and show four numbers, the longest fibre with key (ideal, practical) and the
+            # most tolerable excess noise at 30 and 50 km, which the page sets beside the paper's reported points.
+            repro = None
+            if info_c:
+                for _ in range(25):
+                    repro = t.js("(() => { const t = document.querySelector('[data-two-way-reproduction]'); if (!t) return null;"
+                                 " return { state: t.getAttribute('data-reproduction-state'), cells: [...t.querySelectorAll('[data-reproduced]')]"
+                                 ".map((r) => (r.querySelectorAll('td')[2] || {}).textContent || '') }; })()")
+                    if repro and repro.get("state") == "done":
+                        break
+                    time.sleep(0.2)
+            if not repro or repro.get("state") != "done" or len(repro.get("cells", [])) != 4 \
+                    or not all(re.match(r"^[0-9.]+ (km|SNU)$", c.strip()) for c in repro["cells"]):
+                bad.append(f"tab C's reproduction did not come back from its Web Worker with four numbers: {repro}")
+            else:
+                notes.append("tab C's reproduction from its Web Worker: " + ", ".join(c.strip() for c in repro["cells"]))
+            # Tab C's 3D sketch (src/components/TwoWay3dView.tsx) loads three.js only when its button is pressed: within
+            # 10 s it either draws frames on a WebGL canvas or says that WebGL 2 could not start (Chrome runs here with
+            # --disable-gpu, which some builds answer with a software WebGL and some with none); pressing the button again
+            # removes the view and its canvas. Off screen it draws nothing, so the view is brought into view first.
+            if info_c:
+                toggle = "(() => { const b = [...document.querySelectorAll('main button')].find((x) => /^(Show the layout in 3D|Hide the 3D sketch)/.test(x.textContent || '')); if (!b) return null; b.click(); return b.textContent; })()"
+                three_d = None
+                if t.js(toggle) is None:
+                    bad.append("tab C has no button for its 3D sketch")
+                else:
+                    for _ in range(50):
+                        t.js("(() => { const v = document.querySelector('[data-two-way-3d], [data-two-way-3d-failed]'); if (v) v.scrollIntoView({ block: 'center' }); return !!v; })()")
+                        three_d = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); const f = document.querySelector('[data-two-way-3d-failed]');"
+                                       " const c = document.querySelector('canvas[data-two-way-3d-canvas]');"
+                                       " return { frames: v ? Number(v.getAttribute('data-frames') || 0) : null, failed: f ? (f.textContent || '').slice(0, 80) : null,"
+                                       " canvas: c ? [c.width, c.height] : null, label: v ? (v.getAttribute('aria-label') || '').slice(0, 40) : null }; })()")
+                        if three_d and ((three_d["frames"] or 0) >= 10 or three_d["failed"]):
+                            break
+                        time.sleep(0.2)
+                    drew = bool(three_d and (three_d["frames"] or 0) >= 10 and three_d["canvas"] and min(three_d["canvas"]) > 0)
+                    fell_back = bool(three_d and three_d["failed"] and "could not start WebGL" in three_d["failed"])
+                    if not (drew or fell_back):
+                        why = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); const r = v ? v.getBoundingClientRect() : null;"
+                                   " return { top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, innerHeight, hidden: document.visibilityState,"
+                                   " reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }; })()")
+                        bad.append(f"tab C's 3D sketch neither drew frames nor said WebGL could not start: {three_d} {why}")
+                    else:
+                        t.js(toggle)
+                        t.call("settle")
+                        gone = t.js("!document.querySelector('[data-two-way-3d], [data-two-way-3d-failed], canvas[data-two-way-3d-canvas]')")
+                        if not gone:
+                            bad.append("tab C's 3D sketch is still there after its button is pressed again")
+                        elif drew:
+                            notes.append(f"tab C's 3D sketch: {three_d['frames']} frames on a {three_d['canvas'][0]}x{three_d['canvas'][1]} WebGL canvas, removed on Hide")
+                        else:
+                            notes.append("tab C's 3D sketch: no WebGL in this Chrome, so it says so and the SVG stays the figure; removed on Hide")
+            # Arrow keys move the selection from tab A to tab B, and from tab B to tab C.
+            sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]');"
+                        " if (!a) return false; a.click(); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+            t.call("settle")
+            sel_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); return b ? b.getAttribute('aria-selected') : null; })()") if sent else None
+            if sel_b != "true":
+                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection to tab B: {sel_b}")
+            sent2 = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]');"
+                         " if (!b) return false; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")
+            t.call("settle")
+            sel_c = t.js("(() => { const c = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); return c ? c.getAttribute('aria-selected') : null; })()") if sent2 else None
+            if sel_c != "true":
+                bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection to tab C: {sel_c}")
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
+    # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills the pool, and its Key Container holds the
+    # keys by their IDs, ETSI GS QKD 014's shape. It sits inside tab A (no tab of its own), counted from the run's
+    # own block, so a Step is enough. Tab A's classical network lanes take keys from the same pool.
+    if run.get("keylab"):
+        press("Reset")
+        t.call("settle")
+        if press("Step") and (at := block(1)):
+            t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
+            t.call("settle")
+            info = t.js(KEYLAB_JS)
+            if not info or info["rows"] < 1 or info["containerKeys"] < 1 or not info["hasKeyId"]:
+                bad.append(f"the Key Lab's pool or its Key Container is not filled by a block with key: {info}")
+            else:
+                notes.append(f"the Key Lab holds {info['rows']} key(s) in ETSI 014's container")
+            assign = t.js("(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Assign one key to each lane'); if (!b || b.disabled) return false; b.click(); return true; })()")
+            t.call("settle")
+            lanes = t.js(CLASSICAL_JS) if assign else None
+            if not lanes or lanes["rows"] != 4 or lanes["assigned"] != 4 or lanes["status"] != ["assigned", "assigned", "assigned", "assigned"]:
+                bad.append(f"tab A's classical network lanes did not take one key each from the Key Lab's pool: {lanes}")
+            else:
+                notes.append(f"tab A's classical network lanes: {lanes['assigned']} of {lanes['rows']} lanes assigned a key")
+            t.call("settle")
+    # The phase model: ticked, a Step's block carries the excess noise the residual phase adds and the readout sets
+    # V_est and it beside the estimate; cleared, the readout is gone. A change of the model starts the run over.
+    if ph := run.get("phase"):
+        option = plab.literal(SRC / ph["option"][0], ph["option"][1])
+        box = next((c for c in t.call("controls") if c["kind"] == "checkbox" and c["label"] == option), None)
+        if not box:
+            bad.append(f"no checkbox {option!r}")
+        else:
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "a block with the phase model on")
+                info = t.js(PHASE_JS)
+                if not info:
+                    bad.append("the phase model's readout is missing with the model on")
+                elif info["rows"] != 4 or ph["says"] not in info["line"]:
+                    bad.append(f"the phase model's readout does not set V_est and its excess noise beside the estimate: {info}")
+                else:
+                    notes.append(f"the phase model: {info['line'][:90]}")
+            t.call("press", box["key"])
+            t.call("settle")
+            if press("Step") and (at := block(1)):
+                lights(at, len(run["stages"]), "the phase model off again")
+                if t.js(PHASE_JS) is not None:
+                    bad.append("the phase model's readout is still there with the model off")
+
+    # Run goes on, Pause stops it.
+    if press("Run") and (at := block(t.js(probe)["block"] + 3, at_least=True)):
+        press("Pause")
+        time.sleep(0.6)
+        held = t.js(probe)["block"]
+        time.sleep(1.5)
+        later = t.js(probe)["block"]
+        if later != held:
+            bad.append(f"paused at {unit.lower()} {held}, the run went on to {unit.lower()} {later}")
+        notes.append(f"ran to {unit.lower()} {held} and paused")
+
+    # Its parts move with motion allowed, and not at all with reduce motion asked for, a Step still giving a block.
+    motion = MOTION_JS.replace("__ID__", json.dumps(run["svg"]))
+    allowed = t.js(motion)
+    if not allowed or not allowed["parts"] or not allowed["moving"]:
+        bad.append(f"with motion allowed none of the figure's {allowed['parts'] if allowed else 0} moving parts moves")
+    t.cdp.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]}, session=t.s)
+    try:
+        t.call("settle", 4)
+        before = t.js(probe)["block"]
+        if press("Step") and block(before + 1):
+            reduced = t.js(motion)
+            if not reduced or reduced["moving"]:
+                bad.append(f"with reduce motion asked for, {reduced['moving'] if reduced else '?'} of its parts still move")
+            elif allowed:
+                notes.append(f"{allowed['moving']} of {allowed['parts']} parts move, none with reduce motion")
+    finally:
+        t.cdp.send("Emulation.setEmulatedMedia", {"features": []}, session=t.s)
+        t.call("settle", 4)
+
+    bad += figure_on_a_phone(t, run["svg"], "the run", notes)
+    press("Reset")
+    bad += t.problems()
+    # Left while it runs: nothing of the run may still run on QUIET, which runs nothing (as `leave`, for this tab alone).
+    if base is not None and press("Run") and block(1, at_least=True):
+        time.sleep(RUN_S)
+        t.go(QUIET)
+        time.sleep(0.8)
+        left = t.window()
+        if left["intervals"] > base["intervals"]:
+            bad.append(f"left running: {left['intervals'] - base['intervals']} interval(s) still set on {QUIET}")
+        if left["sockets"] > base["sockets"]:
+            bad.append(f"left running: {left['sockets'] - base['sockets']} socket(s) still open on {QUIET}")
+        if left["frames"] > base["frames"] + 1:
+            bad.append(f"left running: {left['frames']} animation frames in {WINDOW_S:g} s on {QUIET}, which draws {base['frames']}")
+        if left["timers"] > base["timers"] + 1:
+            bad.append(f"left running: {left['timers']} timers set in {WINDOW_S:g} s on {QUIET}, which sets {base['timers']}")
+        bad += t.problems()
+        notes.append(f"left for {QUIET} while running: nothing of it runs there")
+    rep.check(f"{href}: the run", bad, "; ".join(notes))
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
-          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs}
+          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run}
 
 
 def main() -> int:

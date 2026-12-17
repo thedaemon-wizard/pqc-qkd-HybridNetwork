@@ -21,6 +21,25 @@ Non-software content
       text is docs/pqcmm/LICENSE. docs/pqcmm-evidence-map.md cites its
       questions; it is not covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/sim/cvqkdReportedData.json
+      A few numbers of two published data sets, which /cv-qkd shows as their
+      authors report them and does not reproduce; the file gives each set's
+      title, creators, source and licence, and says what was changed.
+      (1) N. Jain, T. Gehring, H.-M. Chin, H. Mani, C. Lupo, D. S. Nikolic,
+      A. Kordts, T. B. Pedersen, S. Pirandola, C. Pacher and U. L. Andersen,
+      "Raw data used in Figure 3 of practical continuous-variable quantum key
+      distribution with composable security", Technical University of Denmark
+      (2022), https://doi.org/10.11583/DTU.20198891.v1: five of the 25
+      experimental points of each of two files, the one value of a third and
+      the one point of a fourth, the numbers unchanged.
+      (2) I. Derkach and A. Hajomer, 'Data summary for "Chip-based 16 GBaud
+      Continuous-Variable Quantum Key Distribution"', Zenodo (2026),
+      https://doi.org/10.5281/zenodo.19698433: seven of the 13 columns of
+      its 37 rows, the numbers unchanged.
+      Both are licensed CC BY 4.0
+      (https://creativecommons.org/licenses/by/4.0/). The file is in the
+      page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
+
 Code Components copied from IETF RFCs and Internet-Drafts
 ---------------------------------------------------------
 
@@ -238,6 +257,20 @@ Code Components copied from IETF RFCs and Internet-Drafts
       2021). Only the tests import it; it is not part of the page and not
       covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/tls/vectors/rfc8448Section5.ts
+      The trace of RFC 8448, Section 5 ("HelloRetryRequest"): the client's
+      X25519 key pair, both ClientHellos, the HelloRetryRequest with its
+      cookie, the two P-256 key pairs, the ServerHello, EncryptedExtensions,
+      Certificate, CertificateVerify and Finished messages, and every secret,
+      traffic key and IV of the schedule, as test vectors: the hex copied
+      unchanged.
+      Copyright (c) 2019 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries (RFC 8448
+      calls it the Simplified BSD License, a name the Trust corrected in
+      2021). Only the tests import it; it is not part of the page and not
+      covered by the Apache-2.0 grant in LICENSE.
+
 Third-party software incorporated by reference (git submodules)
 ---------------------------------------------------------------
 
@@ -287,6 +320,49 @@ Permissive:
       ML-DSA, EdDSA, ECDSA and RSA test vectors through /tls's key-share checks
       and /pki's and /ca's checks; nothing of it is built into an image or the
       page.
+  * boulder          — MPL-2.0           © 2016 Internet Security Research Group
+      Built only by the CI job boulder, from its own source, to run Let's
+      Encrypt's CA software against /ca's ACME client and to verify /ca's Merkle
+      Tree certificates; nothing of it is built into an image or the page, and
+      its source is not changed.
+  * botan            — BSD-2-Clause      © 1999-2026 The Botan Authors
+      Built only by the CI job enterprise-pki, as a minimal static library and a
+      small TLS server, to check /tls's handshake; nothing of it is built into an
+      image or the page.
+  * go-crypto        — BSD-3-Clause      © 2009 The Go Authors
+      Built only by the CI job enterprise-pki, to read and write OpenPGP data with
+      /pgp; nothing of it is built into an image or the page.
+  * mldsa-native     — Apache-2.0 OR ISC OR MIT
+                                         © The mldsa-native project authors
+                                           (each file's header names its holders)
+      Built only by the CI job enterprise-pki, to check /pki's ML-DSA against
+      it; nothing of it is built into an image or the page.
+  * mlkem-native     — Apache-2.0 OR ISC OR MIT
+                                         © The mlkem-native project authors
+                                           (each file's header names its holders)
+      Built only by the CI job enterprise-pki, to check /tls's ML-KEM against
+      it; nothing of it is built into an image or the page.
+  * pkcs11-provider  — Apache-2.0        © 2022 Simo Sorce
+      Built only by the CI job enterprise-pki, so that OpenSSL 4.1.1 signs and
+      decrypts with keys held in Kryoptic for /ca's checks; nothing of it is
+      built into an image or the page.
+  * rpgp             — MIT OR Apache-2.0 the rPGP contributors (its licence files
+                                         name no copyright holder)
+      Built only by the CI job enterprise-pki, with crates pinned by
+      tools/rpgp/Cargo.lock, to read and write OpenPGP data with /pgp; nothing
+      of it is built into an image or the page.
+  * s2n-tls          — Apache-2.0        © 2014-2015 Amazon.com, Inc. or its affiliates
+      Built only by the CI job tls-demo, with AWS-LC pinned by commit, as a TLS
+      1.3 client and server for /tls's checks; nothing of it is built into an
+      image or the page.
+  * softhsmv2        — BSD-2-Clause      © 2010 .SE, The Internet Infrastructure Foundation;
+                                         © 2010 SURFnet bv
+      Built only by the CI job enterprise-pki, as a second PKCS#11 token for
+      /ca's model of a CA key in a token; nothing of it is built into an image or
+      the page.
+  * zlint            — Apache-2.0        © 2026 Regents of the University of Michigan
+      Built only by the CI job enterprise-pki, to lint /ca's certificates and
+      CRLs; nothing of it is built into an image or the page.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project

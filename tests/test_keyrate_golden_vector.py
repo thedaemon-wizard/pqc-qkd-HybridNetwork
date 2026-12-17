@@ -180,3 +180,71 @@ def test_more_pulses_never_lowers_the_finite_key_rate():
     ]
     assert rates == sorted(rates), rates
     assert rates[-1] > rates[0], "the rate did not grow with N at all"
+
+
+# --- Ma et al.'s own numerical example, arXiv:quant-ph/0503005v5 ------------
+# Section 3.6 and Figure 2: the Vacuum+Weak protocol on the GYS parameters of
+# its Table 1 (alpha 0.21 dB/km, e_detector 3.3 %, Y0 1.7e-6, eta_Bob 0.045)
+# with mu = 0.48 and f(e) = 1.22. These go through `two_decoy_bounds`, so they
+# hold the Vacuum+Weak path of the shipped estimator -- Y0^L = Q_vacuum
+# (Eqs. (18) and (33)), Y1^L by Eq. (34), e1^U by Eq. (37) -- to the paper's
+# figures, not to a copy of its formulas.
+GYS_ALPHA = 0.21
+
+
+def _gys_eta(L_km: float) -> float:
+    return _skr.total_transmittance(ETA, GYS_ALPHA, L_km)
+
+
+@pytest.mark.parametrize("L_km", [40.0, 140.0])
+def test_vacuum_weak_bounds_deviate_as_section_3_6_reports(L_km):
+    """"Even at nu/mu = 25%, the deviation is only 3.5%. The estimate for e1 is
+    slightly worse. The deviation will go to 16.8% when nu/mu = 25%." (Ma et al.
+    section 3.6; Eqs. (29) and (30), against Y1 = Y0 + eta and Eq. (9)'s e1).
+    Its Figure 1 draws 40 km and 140 km and says they "do not change much with
+    fiber length": beta_Y1 is 3.51 % and 3.46 %, beta_e1 16.78 % and 14.55 %
+    here, so the 16.8 % is read at 40 km."""
+    eta = _gys_eta(L_km)
+    y0_l, y1_l, e1_u = _skr.two_decoy_bounds(Y0=Y0, eta_total=eta, e_d=E_D, mu=MU,
+                                             nu1=0.25 * MU, nu2=0.0)
+    assert y0_l == Y0, "a vacuum decoy measures Y0 (Eq. (33))"
+    y1 = Y0 + eta
+    e1 = (0.5 * Y0 + E_D * eta) / y1
+    beta_y1 = (y1 - y1_l) / y1
+    beta_e1 = (e1_u - e1) / e1
+    assert beta_y1 == pytest.approx(0.035, abs=0.0006)
+    if L_km == 40.0:
+        assert beta_e1 == pytest.approx(0.168, abs=0.0006)
+    else:
+        assert 0.14 < beta_e1 < 0.168
+
+
+def _cut_off(rate_at) -> float:
+    lo, hi = 100.0, 200.0
+    for _ in range(60):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if rate_at(m) > 0 else (lo, m)
+    return lo
+
+
+def test_vacuum_weak_reach_is_figure_2s():
+    """Figure 2: "our Vacuum+Weak decoy method, Eq. (42), with mu = 0.48,
+    nu1 = 0.05 and nu2 = 0 ... its maximal distance is 140.55km", against
+    "a maximal secure distance of 142.05km" for infinitely many decoys. Here
+    140.62 km and 142.02 km: within 0.1 km of both, and the gap between them,
+    1.4 km against the paper's 1.5, has the paper's sign and size."""
+    vw = _cut_off(lambda L: _skr.asymptotic_skr_per_pulse(
+        Y0=Y0, eta_total=_gys_eta(L), e_d=E_D, mu=MU, nu1=0.05, nu2=0.0, f_EC=F_EC))
+
+    def ideal(L):
+        eta = _gys_eta(L)
+        q_mu = _skr.gain_Qmu(Y0, eta, MU)
+        e_mu = _skr.qber_Emu(Y0, eta, E_D, MU)
+        y1 = Y0 + eta
+        e1 = (0.5 * Y0 + E_D * eta) / y1
+        return Q_SIFT * (-q_mu * F_EC * _skr.H2(e_mu) + y1 * MU * math.exp(-MU) * (1 - _skr.H2(e1)))
+
+    inf = _cut_off(ideal)
+    assert vw == pytest.approx(140.55, abs=0.1), f"Vacuum+Weak reaches {vw:.3f} km"
+    assert inf == pytest.approx(142.05, abs=0.1), f"infinite decoys reach {inf:.3f} km"
+    assert 1.2 < inf - vw < 1.7

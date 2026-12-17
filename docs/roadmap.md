@@ -14,7 +14,10 @@ entries dated 2026-12-03 and 2026-12-04 with the browser labs' state, the
 entries dated 2026-12-10 with the relay that fakes announcements on
 `/qkd-protocols` and the decision not to build section C's detector, and the
 entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
-v2.0.0; each was checked against the tree that day. A review date older than
+v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
+asymptotic bound's estimate of $`Y_0`$, and the entries dated 2026-12-13 with the
+three views of `/qkd-protocols` and the navigation's groups, and with the run on
+`/cv-qkd`; each was checked against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -28,6 +31,8 @@ here so the roadmap does not keep proposing work that already exists.
 | Independent key-rate cross-check | TNO-Quantum backend, plus a golden vector pinned to Ma et al. 2005 in `tests/test_keyrate_golden_vector.py` |
 | CI enforcement of the ETSI 014 contract | `.github/workflows/ci.yml`, job `live-stack` |
 | A written key-rate derivation | [`keyrate.md`](keyrate.md) |
+| The asymptotic decoy bound bounds $`Y_0`$ from the decoys (2026-12-12). Was a known gap recorded 2026-09-25: `asymptotic_skr_per_pulse` and its TypeScript port put the configured dark-count yield into the bound on $`Y_1`$, where a real protocol has only $`Y_0^L`$. Both now take $`Y_0^L`$ by Ma et al.'s Eq. (18) (arXiv:quant-ph/0503005v5) and use it in Eq. (21), from the gains the intensities show; at the shipped vacuum decoy ($`\nu_2 = 0`$) it is the vacuum's own gain and the rate is bit-identical, and at $`\nu_2 > 0`$ the rate falls -- by less than a part in a thousand out to 150 km, by 8 % at 250 km and $`\nu_2 = 0.05`$, and the cut-off moves in by 0.19 km ([`keyrate.md`](keyrate.md) section 4 has the table). The bounds are now the large-block limit of the finite-key estimators on the same counts, which they were not before. The "configured $`Y_0`$" form is not kept: no page needs it, and the one test that compares with it rebuilds it. | `services/bb84-kme/app/backends/_skr.py` (`two_decoy_bounds`, `vacuum_yield_lower_bound`), `src/lib/sim/keyrate.ts`; `tests/test_asymptotic_bound_estimates_the_vacuum_yield.py` |
+| `/bb84` click model (2026-12-12). Was deferred from the 2026-09-25 batch: every engine clicked with `etaTotal + Y0`, leaving out the signal intensity $`\mu`$, and handed a dark count Alice's bit. All four -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- now click with $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$ ([`keyrate.md`](keyrate.md) section 2) from one draw against two thresholds computed once in f64, and a background click gives Bob a random bit ($`e_0 = \tfrac12`$). They still agree with each other (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`), and the shaders with their CPU replay (`scripts/bb84_shader_replay_check.py`, in the CI job `frontend`). | `src/lib/sim/bb84Channel.ts` (`clickThresholds`), `bb84.worker.ts`, `bb84Gpu.ts`, `bb84Gl.ts`, `wasm/bb84/src/lib.rs`; checklist row 4.6.29 |
 | Secret scanning in CI | `.github/workflows/ci.yml`, job `secrets` (was listed as "recommended" for months) |
 | Reproducible seeded simulation runs | `reconcile()` now takes an injectable RNG |
 | Userspace WireGuard fallback | The node image installs `wireguard-go` from Debian bookworm `main`, and `wg-quick` falls back to it with no configuration when the kernel module is absent. See [`BUILD.md`](BUILD.md) section 5.3 |
@@ -48,7 +53,6 @@ open" below.
 | ~~First-order finite-key term only~~ **CLOSED 2026-08-28** | Was "not a composable security proof". It now is one: Lim et al. PRA 89, 022307 (2014) with $`\varepsilon_{\text{sec}}`$ and $`\varepsilon_{\text{cor}}`$ tracked separately and a key LENGTH in bits. See [`keyrate.md`](keyrate.md) section 5. The residual caveat is different in kind and is stated there -- the counts fed to the estimators are EXPECTED under the channel model, not observed, so the output is an expected key length and the $`\varepsilon_{\text{sec}}`$ guarantee does not attach to a simulated number. |
 | ~~Upstream plans to remove the file-based PQC handover~~ **ADOPTED 2026-09-26** | arnika PR [#51](https://github.com/arnika-project/arnika/pull/51), *feat(keyreader): pqc-hpke (RFC 9180)*, replaced the file handover this PoC's PQC half used (Rosenpass wrote `/var/lib/rosenpass/pqc.psk`, arnika read it through `PQC_PSK_FILE`) with an in-band HPKE key agreement between the arnika peers. This repository pinned `f4cf9ba`, the PR's head as of 2026-09-24, ahead of its merge; #51 merged on 2026-11-20 as `c850db6`; from 2026-11-21 the pin was `0bb8401`, arnika's `main` after #51 and the key_id-exchange hardening of #54 to #57, and it is now `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries #60 (merged on 2026-12-01), which fixes each node's role by its configuration (checked 2026-12-11). Every arnika instance runs `PQC_ENABLED=true` with `QkdAndPqcRequired`, and Rosenpass keys the separate `wg1` data tunnel inside `wg0`, the layering of the reference paper. The three files the build asserts on moved as recorded here before (`repositories/kms/kms.go`, `repositories/wgnetlink/netlink.go`, `wire_wireguard_netlink.go`), and the VICI adapter moved to the one-method port. What remains open is listed under "Follow-ups from adopting arnika #51" below. |
 | Static channel model | Measured field data (arXiv:2608.18869): the mostly aerial link showed about twice the QBER of the mostly buried one despite lower attenuation, measured in separate campaigns, and its QBER correlates with wind speed (r = 0.78 at 15-minute resolution, section IV.B). See [`references.md`](references.md). The model cannot express that. |
-| The asymptotic decoy bound takes $`Y_0`$ as known | `asymptotic_skr_per_pulse` and its TypeScript port use the configured dark-count yield directly. A real protocol bounds it from the vacuum decoy ($`Y_0^L`$). The finite-key rate the backends report already estimates the vacuum term from decoy counts; see [`keyrate.md`](keyrate.md) sections 4 and 5. Recorded 2026-09-25. |
 | Rotation cadence set by policy, not by link capacity | At the measured 12-22 bit/s a 256-bit key needs 12-20 s to accumulate; `ARNIKA_INTERVAL` should be derived from measured SKR. |
 | RFC 9867 not available on this lane | Stated as two reproducible observations rather than the flat "no open-source IKEv2 implementation has it" that stood here -- that claim is not checkable, and the supporting one ("strongSwan marks it unsupported in its own features table") pointed at a file that is **not in the pinned tree**: it lives in the separate `strongswan/strongswan-docs` repository. What can be established: (1) `USE_PPK_INT` (16445) and `PPK_IDENTITY_KEY` (16446) appear nowhere under `submodules/strongswan/src/`, and **16444 is the highest Status Type** in `notify_payload.h`, so they sit immediately above the top of the range; (2) the `IKE_SA_INIT` response on this lane carries `N(USE_PPK)`, and RFC 9867 §3.1 has a responder return either that or `USE_PPK_INT`, never both. Both are pinned by `tests/test_claims_about_the_pinned_strongswan_hold.py`. Consuming fresh QKD material therefore needs a full reauthentication per rotation. See [`vici-ppk.md`](vici-ppk.md). |
 | ETSI `key_ID` not bound to the ciphertext | arXiv:2607.06602 binds it into the AEAD AAD; neither arnika nor this project does. |
@@ -261,10 +265,14 @@ Two more browser-only pages:
 - **`/ca`**: steps 3 and 4 are built: Bouncy Castle 1.87, pkilint, zlint and cfssl check what the page
   makes, OpenSSL reads its ML-KEM certificates, the page reads the CMP messages Bouncy Castle
   makes, the model of Merkle Tree Certificates, and its CBOM (checklist section 4.4h).
-  EJBCA joins at a later step. OCSP, a request protected with PBMAC1, name constraints,
-  certificate policies and cross-certification are candidates.
-- **`/tls`**: HelloRetryRequest (RFC 8448 section 5 traces one), and the pure ML-KEM
-  groups of draft-ietf-tls-mlkem once it is an RFC.
+  EJBCA Community Edition 9.6.3 makes hierarchies the page's checks read (row 4.4h.95),
+  OCSP with ML-DSA is built (rows 4.4h.79 to 4.4h.81), and so is a CMP exchange protected with
+  PBMAC1 from a shared secret, for an end entity that holds no certificate (rows 4.4h.100 to
+  4.4h.104). Name constraints, certificate policies and cross-certification are candidates.
+- **`/tls`**: a handshake through a HelloRetryRequest is built, held to RFC 8448 section 5
+  and run both ways with OpenSSL 3.5 (checklist rows 4.4g.34 to 4.4g.38). What remains: a
+  HelloRetryRequest in a handshake with a PSK, and the pure ML-KEM groups of
+  draft-ietf-tls-mlkem once it is an RFC.
 - **`/pki`**: composite ML-KEM, once draft-ietf-lamps-pq-composite-kem is an RFC.
 
 ### Candidates after `/ratchet` (not started)
@@ -363,9 +371,10 @@ Worker for the BB84 Monte-Carlo with optional **WASM**, WebGL2 and WebGPU
 compute paths for the pulse loop.
 
 **WASM was rejected below and later adopted.** The rejection rested on bundle
-cost. That prior was then measured -- the Rust kernel compiles to **907 bytes**
--- and the decision was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts`
-ships an engine named `WASM (Rust, 907 B)` and `/bb84` offers it in the
+cost. That prior was then measured -- the Rust kernel compiled to **907 bytes**,
+1090 since it took the background-click branch on 2026-12-12 -- and the decision
+was reversed; `services/webui-frontend/src/lib/sim/bb84Sim.ts` ships an engine
+named `WASM (Rust, <size> B)`, read from the generated module, and `/bb84` offers it in the
 accelerator picker. This section's summary was not updated at the time, and
 neither was checklist row 4.6.5, which went on asserting "zero occurrences" of
 WASM in the frontend source until 2026-08-29 while row 4.5.14b twelve lines
@@ -396,6 +405,21 @@ the public demo that currently keeps the Worker, and the console records why --
 > shader xorshift32 give the same seed different samples, and making them
 > identical means one PRNG in three languages. The seed buys reproducibility,
 > not tier equivalence -- do not conflate them.
+>
+> **Correction, 2026-12-14: that closure held on one rung of four.** The
+> per-round seeds reached the WASM kernel alone: the Worker seeded its
+> mulberry32 from the clock when it loaded and ran on, and both shaders drew a
+> seed from `Math.random()` every round, so `?seed=` replayed nothing on three
+> rungs while the panel said `reproducible: true` (measured 2026-12-13:
+> `/bb84?seed=7`, one Step on the Worker, QBER 1.39 % and then 1.53 %). Every
+> rung now draws round *i* from `roundSeed(seed, i)`, counted over the rungs
+> that ran the rounds before it, and nothing else. The Worker and the WASM
+> kernel, both mulberry32 started at the round's seed, now agree bit for bit;
+> the shaders still give another sample, so cross-rung agreement remains open
+> for them alone. Without `?seed=` the page now draws one seed for the visit
+> and shows it, as `/cv-qkd` does, where the Worker's draws came from the
+> clock and the shaders' from `Math.random()`; the draws are the same
+> generators, so the throughput figures are not affected.
 >
 > What IS bit-exact is narrower and worth keeping straight: `Xorshift32` in
 > `bb84Channel.ts` reproduces the shader PRNG exactly, so the photon-frame
@@ -517,11 +541,11 @@ or comes back as new work.
 
 | Item | Status | Reason |
 |---|---|---|
-| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre: see the record below. |
+| CV-QKD Lab page (homodyne histogram, PLOB bound curve) | Reopened 2026-12-11 as `/cv-qkd`, without the histogram; a run from symbols to key added 2026-12-13 | The `cvqkd` backend (GG02) is a full KME backend: whenever it is selected (`SIMULATOR_BACKEND=cvqkd`, which `deploy/.env.example` sets, or the `/physics` selector where live overrides are enabled), both KMEs produce keys with it and both VPN lanes draw from them. It is not the repository default (`simqn`). What was missing was the page: a teaching view would need its own key-rate model derived and tested first. That model now exists, beside classical channels in the same fibre, and since 2026-12-13 a run draws symbols through it: see the two records below. |
 | Protocol Zoo (B92, E91, SARG04) | Withdrawn | Only decoy-state BB84 is modelled end to end. Each further protocol needs its own derivation in [`keyrate.md`](keyrate.md) and a golden vector, which is the bar BB84 had to meet. BBM92 and MDI-QKD met that bar as rate curves on 2026-11-05: see the record below. |
 | MDI-QKD backend and its detector-side-channel immunity test | Withdrawn | Needs a two-sender channel model and a separate finite-key analysis, and nothing in the stack would consume its keys. Still true: the curve on `/qkd-protocols` is not a backend and has no finite-key analysis. |
 | Hardware-in-the-loop compose profile, dry-run test and a fake HIL device | Deferred | No hardware has been tested against this PoC, and a fake device would test the fake. Blocked on the ETSI 014 TLS gap listed under "Implementation gaps still open" below; `/hil` documents the manual path. |
-| QOSST (CV-QKD software stack) as a backend | Withdrawn | Not vendored; `cvqkd` already covers GG02 in simulation, and `/cv-qkd` (2026-12-11) is a model in the browser, not a backend. |
+| QOSST (CV-QKD software stack) as a backend | Withdrawn as a backend; adopted as a CI check on 2026-12-13 | Not vendored; `cvqkd` already covers GG02 in simulation, and `/cv-qkd` (2026-12-11) is a model in the browser, not a backend. That decision stands: QOSST is GPL-3.0-or-later and drives hardware, and nothing of it is in an image, a service or the page. What changed is that two of its modules now check `/cv-qkd` in the CI job `cvqkd-oss`, installed there from PyPI with their hashes and nowhere else: qosst-skr 0.10.0, whose trusted homodyne and heterodyne calculators are the same closed forms as the page's rate and agree with it to 1e-9 bit over a grid of 45,360 points a detection, and qosst-sim 0.10.0, whose heterodyne channel draws the samples the run's estimators recover the link from. Three differences are pinned, each found by the comparison: its untrusted homodyne bound takes no square roots, its simulated detector's bound leaves the electronic noise out, and it raises where a symplectic eigenvalue is exactly 1 ([`keyrate.md`](keyrate.md) section 10.8; checklist rows 4.4l.13 and 4.4l.14). None was reported upstream. |
 | Cross-validating the Rust ETSI 014 KME | Deferred | `submodules/qkd_kme_server` is vendored and in no compose profile ([`phases.md`](phases.md), Phase 14). Running `tests/test_etsi014_contract.py` against it needs a build stage and a service definition first. |
 | Paper-baseline overlay on `/benchmarks` | Withdrawn | `/benchmarks` shows live state only, and no local measurement exists to overlay ([`benchmarks.md`](benchmarks.md)). The paper's figures are on `/paper-flow` and `/verify`. |
 | Prometheus and Grafana containers | Deferred | The KMEs already expose `/metrics`; a scraper and dashboards would duplicate the WebUI's polling on a single-host demo. |
@@ -555,7 +579,8 @@ labelled a model before anything runs:
 no detector-side-channel test: the withdrawn immunity test stays withdrawn, because
 a page with no attack model cannot show what MDI-QKD removes. B92, SARG04, E91's
 rate, twin-field and CV-QKD are not modelled, and the CV-QKD Lab stays deferred (it was
-reopened on 2026-12-11; see the next record).
+reopened on 2026-12-11; see the next record, and the one after it for GG02 on this page
+since 2026-12-13).
 
 **Wording it keeps.** MDI-QKD targets attacks on the measurement unit, and its sources
 must still be trusted and characterised; it is not called immune. Its rate does not
@@ -615,23 +640,119 @@ sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre.
 so, as ETSI GR QKD 003 section 5.2.5 asks of any noise not attributed to Eve. A reach is a
 statement about these formulas at these parameters, and the page compares no products.
 
+## Decision record: DV, CV and a comparison on `/qkd-protocols`, and a grouped navigation (2026-12-13)
+
+**Why.** Two things read wrongly once `/cv-qkd` existed. `/qkd-protocols` listed GG02 as
+one line of a table of discrete-variable families, worded as its 2002 paper analysed it
+(individual attacks, a line transmission above 50 %), while `/cv-qkd` drew GG02's rate
+under collective attacks with reverse reconciliation: the same protocol at two levels,
+on two pages, with nothing to say they were one. And the sidebar was a flat list of 22
+links, each new route appended at its end, which put `/cv-qkd` last, far from the
+other QKD pages, and said nothing of which page reads the running stack. On 2026-12-13
+the project's owner chose a switch between a discrete-variable view, a
+continuous-variable view and a comparison on the same axes, and a grouped navigation
+with each page's kind beside its link.
+
+**What shipped.**
+
+- `/qkd-protocols` in three views, `?view=` naming the one shown. The discrete-variable
+  view is the page as it was, its numbers unchanged. The continuous-variable view plays
+  one idealised round of GG02 and draws its asymptotic rate for a homodyne and a
+  heterodyne receiver, which is `/cv-qkd`'s rate with no classical channel
+  ([`keyrate.md`](keyrate.md) section 10.7), from `/cv-qkd`'s functions and under its
+  conventions; its table gives the 2002 analysis as the 2002 paper's and each later step
+  with its own source. The comparison draws both families' curves over one fibre, with
+  their units, their assumptions and what differs between them.
+- One file, `src/lib/sim/qkdFamilies.ts`, through which all three views draw, with no
+  formula of its own, so the comparison cannot drift from either family's page.
+- The navigation in eight groups with a kind beside each link, from the table `/e2e`'s
+  guide reads (`src/lib/labMap.ts`); every address is what it was.
+
+**What it is not.** No new rate model and no new derivation: a curve added here would
+still need its own section of `keyrate.md` and its own golden vector. Discrete
+modulation, CV-MDI, finite-size keys and twin-field are not drawn; the first two are
+listed as not modelled, with one source each. The comparison is of two formulas at one
+parameter set each, in bits per pulse and bits per symbol: no clock rate, no bits per
+second, no finite key, no comparison of systems or of security, and no advice on which
+family suits a link.
+
+**Wording it keeps.** "Asymptotic", "collective attacks", "reverse reconciliation" and
+"trusted receiver" go together wherever GG02's curve is drawn, on both pages. A longer
+or a higher curve is a statement about these formulas at these parameters. A page that
+reads the running stack is "live" in the navigation, and no other page is.
+
+## Decision record: a run on `/cv-qkd`, from symbols to key (2026-12-13)
+
+**Why.** The page of 2026-12-11 evaluated formulas: it drew no symbol, estimated nothing and
+had no run, where `/e2e` and `/bb84` each have one. On 2026-12-13 the project's owner asked
+for a continuous run of the whole chain on the page, with a figure of it, and chose its
+scope: symbols, parameter estimation and a finite-size key, with the reconciliation
+efficiency an input.
+
+**What shipped**, above the curves of 2026-12-11, which are unchanged
+([`keyrate.md`](keyrate.md) section 10.6):
+
+- blocks of Gaussian-modulated coherent states drawn from a seeded generator in a Web
+  Worker, through the page's own link (its transmittance, its excess noise with the Raman
+  term, its trusted receiver), with homodyne detection of a quadrature chosen at random or
+  heterodyne detection of both;
+- parameter estimation on the share of a block that is disclosed: the estimators of
+  Leverrier, Grosshans and Grangier (2010) and of Jouguet *et al.* (2012), their confidence
+  bounds, and the transmittance and excess noise they give;
+- the finite-size rate of the same papers under collective attacks, from the largest Holevo
+  bound in the confidence region, and a count of the bits privacy amplification would
+  leave; a key store that is that count;
+- a figure of the seven stages that lights the stages the latest block computed and no
+  others, and four plots: phase space, the estimates block by block, the Wigner function of
+  the state that reaches Bob, and the finite-size and asymptotic rates against length;
+- blocks of up to 1e12 symbols, by drawing a block's sums from their exact distributions,
+  which the tests hold to drawing every symbol.
+
+**One departure from the source**, recorded because it is a finding and not a choice of
+style: Leverrier *et al.* evaluate the Holevo bound at the lower end of the confidence
+interval of the channel's gain, taking the bound to fall as the gain rises (their
+Eqs. (18) and (19)). For Gaussian modulation that holds only above a transmittance of
+about 0.5 to 0.7; below it the bound rises with the gain. The run therefore takes the
+largest bound over the whole interval, which is never below the source's and costs 2.2 %
+of the rate at the page's defaults for 1e8 symbols. The page says so and shows both.
+
+**What it is not.** Nothing is reconciled and no key is made: the reconciliation efficiency
+is an input, the correction term takes the raw key to be encoded on bits, and the store
+counts. No key-delivery interface is modelled, and the page links to `/e2e` for what a key
+is used for. The rate holds under collective attacks with a Gaussian channel and
+calibrated shot noise, efficiency and electronic noise: it is not a composable proof, it
+does not cover general attacks, and it reproduces no experiment's finite-size key. The
+`cvqkd` backend is untouched.
+
+**What the page is called.** With the run on it the banner begins "Simulation, not
+measurement." and calls the curves under the run a model, and the navigation and `/e2e`'s
+guide give the page's kind as simulation, as they give `/bb84`'s, which also draws
+samples; `/physics`, which draws curves alone, stays a model.
+
+**Left for later, and not started:** a pilot and phase recovery at the receiver; a real
+reconciliation, with a measured efficiency in place of the input; and an attack on the
+receiver, such as detector saturation. Setting discrete- and continuous-variable protocols
+side by side on `/qkd-protocols` and in the navigation, which this list named when it
+was written, shipped the same day (the record above).
+
 ## Deferred from the 2026-09-25 batch
 
 Found or decided during the 2026-09-25 batch and left for a later change of
 its own. Related items live elsewhere in this file and are not repeated:
-$`Y_0^L`$ in the asymptotic bound (Known gaps); the arnika bump past PR #51,
-done on 2026-09-26 (Known gaps, and its follow-ups below); Protocol Lab
+$`Y_0^L`$ in the asymptotic bound, done on 2026-12-12 (Completed, above); the
+arnika bump past PR #51, done on 2026-09-26 (Known gaps, and its follow-ups
+below); Protocol Lab
 maximum-flow capacity and concurrent demands, under that decision record's
 "Still open".
 
 | Item | What is wrong or missing | What closing it involves |
 |---|---|---|
-| `/bb84` click model | The per-pulse detection probability is `etaTotal + Y0`, which omits the signal intensity $`\mu`$ (section 2 of [`keyrate.md`](keyrate.md) has $`Q_\mu = Y_0 + 1 - e^{-\eta\mu}`$), and a dark-count click carries Alice's bit instead of a uniformly random one ($`e_0 = \tfrac12`$). | The same change in all four engines -- the TypeScript Worker, the WGSL and GLSL shaders and the WASM kernel -- which must keep agreeing (`wasmAgreesWithWorker.test.ts`, `bb84Channel.test.ts`). |
 | `/bb84` variability mode | The field data of arXiv:2608.18869 varies with time; `/bb84` draws every round from one static channel. | A mode drawing per-round parameters from a distribution. Deferred because the distribution's parameters would be this project's derivation, not the source's. |
-| SeQUeNCe v1.3.1 | The pin is `v1.0.0` (2026-06-17); v1.3.1 was released 2026-10-17 and is 84 commits ahead, after v1.2.0 (2026-09-12) and v1.3.0 (2026-10-10) ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); checked 2026-11-10). | A before/after on the `sequence` backend, and a check of v1.3.1's numpy range against the KME's `numpy==2.5.3` pin. |
+| ~~SeQUeNCe v1.3.1~~ **CLOSED 2026-12-16** | The pin was `v1.0.0` (`ffd7c837`, 2026-06-17); v1.3.1 (`6e548943`, 2026-10-17) was 84 commits ahead. | Done: the pin moved to v1.3.1; `tests/test_sequence_v131_pin_and_numpy.py` holds the pin, the licence and `numpy>=2.3.5` against the KME's `numpy==2.5.3` pin; the `sequence` backend's before/after run is CI's `test_sequence_backend_actually_uses_sequence.py` inside the `bb84-kme` image. |
 | ~~oqs-provider~~ **CLOSED 2026-11-10** | The pin was `5fd81fb` (2026-05-12), 37 commits past 0.10.0 on `main`, and lacked four fixes -- a heap overflow (#810), a double free (#816), a use-after-free (#829) and missing length checks on hybrid KEM public keys (#814). It is now the 0.12.0 release (`7e9d095`, 2026-10-08), which carries them and the re-activation of HQC (#787). | Done: rebuilt against the pinned liboqs 0.16.0; the Dockerfile's per-group negotiation check passes with `hqc1` added to `TLS_GROUPS`. |
-| qkdnetsim v3.1.5 | The pin `1cda34c` (2026-05-03) is three commits before v3.1.3 and four before v3.1.4 (2026-09-21). Those four add QKD+PQC key mixing to the key-management layer (`7a99fc17`) and move qkdnetsim to NS-3 v3.48, while `services/qkdnetsim-kme/Dockerfile` builds NS-3 v3.46; NS-3's own latest release is ns-3.49 (2026-10-07, checked 2026-11-10). v3.1.5 (2026-11-11) followed, still on NS-3 v3.48: its notes list a fix to the KMS application's PQC key generation and an ETSI 004 application whose authentication tag now defaults to "32 zeros" (checked 2026-11-29). | Low priority: nothing runs qkdnetsim. Bump the pin and `NS3_REF` together, and build the image by hand, since CI does not build it. |
-| Strawberry Fields | Archived upstream on 2026-01-16, and still installed in the `bb84-kme` image (editable, from `submodules/strawberryfields`) because the `cvqkd` backend runs its Gaussian simulator. It imports `pkg_resources`, which holds `setuptools<81` in `services/bb84-kme/requirements.txt` and `constraints.txt`. | Replace the dependency in `cvqkd_backend.py`, then drop the submodule and the `setuptools` hold. `tests/test_cvqkd_is_a_cv_protocol.py` must keep passing. |
+| ~~qkdnetsim v3.1.5~~ **CLOSED 2026-12-16** | The pin was `1cda34c` (2026-05-03), behind v3.1.3 and v3.1.4; v3.1.5 (`51ddeb07`, 2026-11-11) adds the KMS application's PQC key generation fix and the ETSI 004 application's authentication tag defaulting to 32 zeros, and runs on NS-3 v3.48. | Done: the pin moved to v3.1.5 and `NS3_REF` to ns-3.48; CI-only submodule read as source, not built or run (`tests/test_qkdnetsim_v315_source_read.py` holds the pin, the PQC mixing formula and the auth tag default). Building the image is still by hand, since CI does not build it. |
+| qfabric v1.0.0.2 | Added as a CI-only submodule on 2026-12-16 for reference, not run: it needs a FABRIC testbed slice, carries no photons or quantum states on the wire (a statistical model), slices are single-site by default, and it is cross-validated against SeQUeNCe and NetSquid ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). | Nothing to close: reference only (`tests/test_qfabric_reference_v1002.py` holds the pin, licence and README claims); cited in [`references.md`](references.md) and [`keyrate.md`](keyrate.md) section 10.12. |
+| Strawberry Fields | Archived upstream on 2026-01-16, and still installed in the `bb84-kme` image (editable, from `submodules/strawberryfields`) because the `cvqkd` backend runs its Gaussian simulator. It imports `pkg_resources`, which holds `setuptools<81` in `services/bb84-kme/requirements.txt` and `constraints.txt`. | Replace the dependency in `cvqkd_backend.py`, then drop the submodule and the `setuptools` hold. `tests/test_cvqkd_is_a_cv_protocol.py` must keep passing. A candidate was tried in CI only on 2026-12-13, with the backend and its image untouched: Piquasso 8.1.0 (Apache-2.0, maintained) builds the state `/cv-qkd`'s model describes and has its moments to 1e-12 and its rate to 1e-8 bit (checklist row 4.4l.15). Two things a replacement would have to work around were found there: 8.1.0 draws heterodyne outcomes with twice their covariance (corrected on its main branch, in no release yet), and its general Gaussian channel refuses a loss given as matrices, so the channel has to be its attenuator. |
 | Base images | The WireGuard node image (`nodes/alice/Dockerfile`) is still on bookworm: its runtime (`debian:bookworm-slim`), its Rust stage (`rust:1.90-bookworm`) and its arnika stage (`golang:1.27-bookworm`). The strongSwan node's runtime is on trixie, but its arnika stage is `golang:1.27-bookworm` too (`nodes/strongswan/Dockerfile`). `services/qkdnetsim-kme/Dockerfile` is on `ubuntu:22.04`. | Move the bookworm stages to trixie and the Rust stage to a current image, each verified by the `images` CI job. The Go stages must stay on Go 1.27.4 or later (the pin's `go.mod`; arnika uses `runtime/secret`). |
 | Frontend and backend frameworks | The frontend is on React 18, Vite 6, TypeScript 5.7 and `@vitejs/plugin-react` 4, while npm's latest are React 19.3.1, Vite 8.3.7, TypeScript 7.0.2 and plugin-react 6.3.0. The Python services pin FastAPI 0.141.1, Starlette 1.7.0, uvicorn 0.32.1 and pydantic 2.10.4, against 0.162.2, 1.10.0, 0.54.0 and 2.14.3 on PyPI (both checked 2026-11-10). A security fix that lands only in a newer major would need the bump first. | One framework at a time, each its own change with the full frontend suite, the layout sweep over all routes and the backend tests, starting with whichever a security advisory reaches first. |
 
@@ -732,10 +853,6 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 
 Re-verified 2026-09-25 against the code.
 
-- **`PQC_PROVIDER` is not implemented.** Withdrawn from the documentation
-  rather than faked; wiring the two TLS lanes into compose behind a real switch
-  is the remaining work for that RFC 7696 claim. Neither lane appears in any
-  compose file today.
 - **ETSI GS QKD 014 runs without TLS.** The KMEs serve plain HTTP and arnika
   connects without a client certificate, while ETSI 014 specifies mutually
   authenticated TLS between SAE and KME. arnika at the pin already reads
@@ -830,6 +947,20 @@ Re-verified 2026-09-25 against the code.
 
 Kept with their dates so the roadmap does not argue for work that exists.
 
+- **`PQC_PROVIDER` selects the TLS lane** (closed 2026-12-12). It had been
+  withdrawn from the documentation on 2026-08-21 rather than faked, because
+  neither TLS lane was in any compose file. `docker-compose.tls.yml` (profile
+  `tls`) now runs one container, `pqc-tls`, at `pqc-tls:4433` on an internal
+  network of its own: `PQC_PROVIDER=oqs` makes it the oqs-provider image,
+  `native` the OpenSSL 3.5 one, and any other value, or none, stops compose
+  before it creates anything. CI's `tls-demo` job runs both behind the switch
+  and tells them apart over a handshake from the native image's `s_client`
+  (checklist row 4.4g.33). It supports less than the withdrawn claim said: TLS
+  carries the group's identifier, so the client does not change when the
+  implementation behind it does (RFC 7696 section 2.1), and the oqs lane adds
+  groups through OpenSSL's provider mechanism, which is section 1's modular
+  implementation; over X25519MLKEM768 both lanes use OpenSSL's default
+  provider, and no WebUI page targets either lane.
 - ~~**Multi-hop cannot relay.**~~ **Done.** Every layer now carries a
   QKD-derived key, and each fix was smaller than the entry that preceded it
   claimed:

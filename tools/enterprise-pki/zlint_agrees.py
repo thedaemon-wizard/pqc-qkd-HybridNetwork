@@ -1,7 +1,7 @@
 """zlint agrees with /ca on what it makes (CI job enterprise-pki, checklist row 4.4h.86).
 
 Reads what src/lib/pki/enterprisePkiExport.test.ts writes under enterprise-pki/ (PKI_EXPORT_DIR) and lints each
-document with the zlint built from submodules/zlint (the tag v3.7.4-rc1), its command-line program run once per
+document with the zlint built from submodules/zlint (the tag v3.7.4), its command-line program run once per
 file with the lints of two sources, RFC 5280 and RFC 9881 (-includeSources RFC5280,RFC9881):
 
 - every certificate of every hierarchy, every issuing CA's CRL, and the issuing CA and ML-KEM certificate of each
@@ -23,7 +23,7 @@ What zlint can say about them, and so what this expects at info and above:
   ML-DSA key, e_mldsa_sig_alg_params_not_absent on every certificate an ML-DSA key signed, and
   e_crl_mldsa_sig_alg_params_not_absent on every CRL an ML-DSA key signed.
 
-zlint's OCSP lints are not run: v3.7.4-rc1 refuses -includeSources RFC6960, which zmap/zlint#1138 proposes to accept.
+zlint's OCSP lints are not run: v3.7.4 refuses -includeSources RFC6960, which zmap/zlint#1138 proposes to accept.
 
 Anything else is a FAIL line. The last line is the summary the CI step compares. Usage:
   python3 zlint_agrees.py <zlint binary> <enterprise-pki/>
@@ -178,7 +178,7 @@ def main(zlint: str, directory: str) -> int:
         print(f)
     if fails:
         return 1
-    print(f"zlint 3.7.4-rc1 ({SOURCES}) agrees with /ca: {counts['certificates']} certificates and {counts['crls']} CRLs; "
+    print(f"zlint 3.7.4 ({SOURCES}) agrees with /ca: {counts['certificates']} certificates and {counts['crls']} CRLs; "
           f"RFC 9881's lints apply and pass on {counts['keys']} ML-DSA keys, {counts['signatures']} ML-DSA certificate "
           f"signatures and {counts['crl_signatures']} ML-DSA CRL signatures; {counts['faults']} broken certificates "
           f"named for the fault /ca names, and otherwise only what it cannot verify: "

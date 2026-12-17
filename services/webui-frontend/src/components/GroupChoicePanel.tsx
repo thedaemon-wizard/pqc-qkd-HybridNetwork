@@ -5,14 +5,20 @@ import {
   CLIENTS, NAMED_GROUPS, NCSC_SERVER_GROUPS, SERVER_POLICIES, choose, parseOpenSslGroupList, type ClientOffer, type NamedGroupName,
   type Outcome, type ServerPolicy,
 } from "../lib/tls/groupChoice";
+import { retryCannotRun, type ListedGroupName, type RetryOffer } from "../lib/tls/helloRetryHandshake";
+import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 
 /**
  * /tls: which key exchange group a TLS 1.3 server takes from a ClientHello, and whether it has to send a
- * HelloRetryRequest (src/lib/tls/groupChoice.ts, RFC 9846). The clients are rustls 0.23.48's defaults as its source has
- * them and as it writes them (row 4.4g.20), and one that sends no share; the servers are a few lists of groups; the policies are readings of RFC 9846, not
- * products. Nothing is sent: this is the page's model of the choice, apart from the handshake above.
+ * HelloRetryRequest (src/lib/tls/groupChoice.ts, RFC 9846). The clients are rustls 0.23.49's defaults, and its aws-lc-rs
+ * provider with a key-share selector for 0.23.48's two shares, as its source has them and as it writes them (rows
+ * 4.4g.20 and 4.4g.22), s2n-tls 1.7.16 under two policies (row 4.4g.25), and one that sends no share; the servers are a
+ * few lists of groups; the policies are readings of RFC 9846, not products. Nothing is sent: this is the page's model of
+ * the choice, apart from the handshake above. Where the outcome is a HelloRetryRequest for a group the page runs, a
+ * button hands the client's two lists and that group to the section below (`onRetry`), which runs the retried
+ * handshake with the lab's own keys (row 4.4g.37).
  */
 
 const NARROW_TABLE_MIN_PX = 520;
@@ -26,8 +32,11 @@ const NO_SHARE_CLIENT = {
 };
 const CLIENT_CHOICES = [...CLIENTS, NO_SHARE_CLIENT];
 /** The short names the selects show; the table and the list beside them give the whole of each. */
-const SHORT_CLIENT: Record<string, string> = {
-  "rustls-aws-lc-rs": "rustls 0.23.48, aws-lc-rs", "rustls-ring": "rustls 0.23.48, ring", "no-share": "An empty key_share",
+export const SHORT_CLIENT: Record<string, string> = {
+  "rustls-aws-lc-rs": "rustls 0.23.49, aws-lc-rs", "rustls-ring": "rustls 0.23.49, ring",
+  "rustls-aws-lc-rs-hybrid-and-x25519": "rustls 0.23.49, aws-lc-rs, X25519 share",
+  "s2n-tls-cloudfront-2019": "s2n-tls 1.7.16, CloudFront 2019", "s2n-tls-default-pq": "s2n-tls 1.7.16, default_pq",
+  "no-share": "An empty key_share",
 };
 const SHORT_POLICY: Record<ServerPolicy, string> = {
   "client-order": "The client's order", "server-order": "The server's order", "share-first": "A share first",
@@ -69,7 +78,38 @@ export function describeOutcome(o: Outcome): string {
 const groupsText = (gs: readonly NamedGroupName[]) =>
   gs.length ? gs.map((g) => `${g} (0x${NAMED_GROUPS[g].toString(16).padStart(4, "0")})`).join(", ") : "none";
 
-export default function GroupChoicePanel() {
+/**
+ * The note on a client whose x25519 share is the X25519 part of its X25519MLKEM768 share (rows 4.4g.22 and 4.4g.25), and
+ * what RFC 9954 and RFC 9846 each say of that; nothing for another client.
+ */
+export function ReuseNote({ client }: { client: { id: string; reusesHybridClassicalKey?: true } }) {
+  if (!client.reusesHybridClassicalKey) return null;
+  return (
+    <li>
+      Its x25519 share is the X25519 part of its X25519MLKEM768 share, the same key. RFC 9954 allows a component&apos;s
+      share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says each key share MUST be generated
+      independently, and lets a server check that and abort. CI reads it from the client&apos;s own ClientHello
+      ({client.id.startsWith("s2n") ? "s2n-tls, row 4.4g.25" : "rustls, row 4.4g.22"}).
+      {client.id.startsWith("rustls") && (
+        <> rustls 0.23.48 sent these two shares by default. From 0.23.49 its default key-share selector sends P-384
+          beside the hybrid instead, so the X25519 share comes from the hybrid only with a selector that picks
+          X25519MLKEM768 and X25519, set as <code>ClientConfig::kx_selector</code>.</>
+      )}
+    </li>
+  );
+}
+
+/** What the button hands on: the client's lists, the group the HelloRetryRequest names, and both parties' names. */
+export interface ChosenRetry { offer: RetryOffer; group: ListedGroupName; label: string }
+
+/** Why the outcome cannot be run as a retried handshake, or null when it can. */
+export function retryUnavailable(offer: ClientOffer, o: Outcome): string | null {
+  if (o.kind !== "hello-retry") return "The outcome above is not a HelloRetryRequest";
+  const cannot = retryCannotRun(offer, o.group);
+  return cannot ? `The handshake cannot be run here: ${cannot}` : null;
+}
+
+export default function GroupChoicePanel({ onRetry }: { onRetry?: (r: ChosenRetry) => void }) {
   const narrow = useNarrowLayout();
   const [clientId, setClientId] = useState(CLIENT_CHOICES[0].id);
   const [serverId, setServerId] = useState("p384-x25519");
@@ -95,9 +135,10 @@ export default function GroupChoicePanel() {
         it, the server answers with a HelloRetryRequest and the handshake costs another flight, and if no group overlaps
         it aborts (RFC 9846 sections 4.2.1 and 4.2.4). How a server picks is up to it: RFC 9846 section 4.3.8 says one that
         respects the client&apos;s preferences SHOULD pick from supported_groups first, and that picking by the key shares
-        sent can give a less preferred group but saves the round trip. The clients are rustls 0.23.48&apos;s defaults, as
-        its source lists them and as it writes them (checklist row 4.4g.20); the servers and policies are examples, not
-        products. Nothing is sent.
+        sent can give a less preferred group but saves the round trip. The clients are rustls 0.23.49&apos;s defaults, its
+        aws-lc-rs provider with a key-share selector for the two shares 0.23.48 sent by default, and s2n-tls 1.7.16 under
+        two of its policies, as their source lists them and as they write them (checklist rows 4.4g.20, 4.4g.22 and
+        4.4g.25); the servers and policies are examples, not products. Nothing is sent.
       </p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <label style={label}>
@@ -131,14 +172,7 @@ export default function GroupChoicePanel() {
         <li>key_share: {groupsText(client.keyShares)}</li>
         <li>The server has: {groupsText(server.groups)}</li>
         <li>The client: {client.label}. Its lists come from {client.source}</li>
-        {"reusesHybridClassicalKey" in client && client.reusesHybridClassicalKey && (
-          <li>
-            Its x25519 share is the X25519 part of its X25519MLKEM768 share, the same key. RFC 9954 allows a component&apos;s
-            share to be reused within one ClientHello; RFC 9846 section 4.3.8 still says each key share MUST be generated
-            independently, and lets a server check that and abort. CI reads it from the client&apos;s own ClientHello
-            ({client.id.startsWith("s2n") ? "s2n-tls, row 4.4g.25" : "rustls, row 4.4g.22"}).
-          </li>
-        )}
+        <ReuseNote client={client} />
         <li>The server&apos;s policy: {SERVER_POLICIES[policy]}</li>
       </ul>
 
@@ -146,6 +180,19 @@ export default function GroupChoicePanel() {
         borderLeft: `3px solid ${color}`, paddingLeft: 8 }}>
         {describeOutcome(outcome)}.
       </p>
+      {onRetry && (() => {
+        const unavailable = retryUnavailable(client, outcome);
+        return (
+          <p style={{ fontSize: 12, color: colors.textMute, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Button disabled={!!unavailable} title={unavailable ?? undefined}
+                    onClick={() => outcome.kind === "hello-retry" && onRetry({ offer: { supportedGroups: client.supportedGroups, keyShares: client.keyShares },
+                      group: outcome.group, label: `${SHORT_CLIENT[client.id]}, and a server with ${server.label}` })}>
+              Run this retry with the lab&apos;s own keys
+            </Button>
+            <span>{unavailable ? `${unavailable}.` : "It runs in the section below: both ClientHellos, the HelloRetryRequest between them, and what changes in the transcript."}</span>
+          </p>
+        );
+      })()}
 
       <ScrollRegion aria-label="Each policy, for this client and server">
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined }}>
@@ -168,8 +215,9 @@ export default function GroupChoicePanel() {
       <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
         Mozilla wrote on 2026-12-03 that Firefox will keep preferring X25519MLKEM768 and put P-384 ahead of X25519 and
         P-256 where the hybrid is not available; it did not list the key shares Firefox will send, so Firefox is not one of
-        the clients here. rustls 0.23.48 (2026-12-03) made the same change to its defaults, and the ClientHellos it writes
-        carry both lists.
+        the clients here. rustls 0.23.48 (2026-12-03) made the same change to its default groups, and from 0.23.49
+        (2026-12-11) its client also sends a P-384 share beside the hybrid, where it sent the hybrid&apos;s X25519 part: a
+        server without the hybrid that takes P-384 then answers at once. The ClientHellos it writes carry both lists.
       </p>
     </Panel>
   );

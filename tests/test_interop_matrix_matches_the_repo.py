@@ -18,7 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "services" / "webui-frontend" / "src" / "lib" / "interop" / "interopMatrix.json"
-LABS = {"/pki", "/ca", "/tls", "/pgp", "/dnssec", "CBOM"}
+LABS = {"/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"}
 DIRECTIONS = {"both", "they read ours", "we read theirs"}
 REF = re.compile(r"\b[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+")
 
@@ -82,3 +82,17 @@ def test_each_row_is_held_to_the_repository(e):
             assert GITLINKS[f"submodules/{sub}"] in shas, f"submodules/{sub} is at {GITLINKS[f'submodules/{sub}']}, the row says {shas}"
     assert not re.search(r"\b(?<!\d\.)\d{1,3}(\.\d{1,3}){3}\b(?!\.\d)", text), "an IPv4-shaped string"
     assert not re.search(r"\b(validated|certified|compliant|approved)\b", text, re.I), "a word the labs do not use of themselves"
+
+
+def test_the_cbom_count_is_the_one_the_ci_step_requires():
+    """The CycloneDX CLI's row gives a number of CBOMs, and so does the step it names (`test "$n" -eq N`).
+
+    The row said 48 after the step had gone to 51 (2026-12-13): the count is in the row's prose, which the
+    checks above do not read as a number.
+    """
+    row = next(e for e in entries if e["id"] == "cbom-cyclonedx-cli")
+    step = next(s for s in ci["jobs"]["frontend"]["steps"] if s.get("name") == row["ci_steps"][0]["step"])
+    required = re.findall(r'test "\$n" -eq (\d+)', step["run"])
+    assert len(required) == 1, required
+    said = set(re.findall(r"(\d+) CBOMs", json.dumps(row)))
+    assert said == set(required), f"the row says {sorted(said)} CBOMs, the step requires {required[0]}"

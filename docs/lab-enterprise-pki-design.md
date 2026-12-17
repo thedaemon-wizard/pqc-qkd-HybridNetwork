@@ -2,7 +2,9 @@
 
 **Status: written 2026-11-29; steps 1 and 2 of section 8 built 2026-11-29, and step 3's parts,
 with their known answers, 2026-11-30; step 3's exchange, its page and Bouncy Castle's check of
-it are built, and, 2026-12-01, the page's check of the exchanges Bouncy Castle makes.** It proposes one page for the web UI, `/ca`,
+it are built, and, 2026-12-01, the page's check of the exchanges Bouncy Castle makes. A CMP
+exchange protected with PBMAC1, for an end entity without a certificate, was built 2026-12-13
+(section 14).** It proposes one page for the web UI, `/ca`,
 which takes the certificates of [`/pki`](lab-pki-tls-design.md) from a root and one end
 entity to the shape an organisation runs: three tiers of CA, certification requests,
 revocation lists, an encryption certificate for an ML-KEM key, and a model of Merkle Tree
@@ -66,7 +68,9 @@ advice on which algorithm to choose.
   pairing ML-DSA with ECDSA P-256 carries a note, not a check: from 2027-03-15 Chrome intends to
   block TLS server certificates that chain to a root in the Chrome Root Store when any CA
   certificate in the chain has an ECDSA P-256 key (Google, 2026-12-03; Chrome Root Program,
-  2026-12-04). `/ca`'s hierarchies are private, and that root program takes no composite keys.
+  2026-12-04). Google's post, updated on 2026-12-11, says the change will not block P-256 root
+  or intermediate CAs in locally trusted private PKIs. `/ca`'s hierarchies are private, and
+  that root program takes no composite keys.
 - **Path validation.** The checks of `/pki` along a chain of four: signature, name
   chaining, key identifiers, validity, basicConstraints with pathLenConstraint, the
   key usages RFC 9881 and RFC 10073 allow, and RFC 5280's profile rules (each extension
@@ -300,14 +304,14 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | ML-KEM keys and certificates | RFC 9935 Appendix C (keys in three forms, certificates, inconsistent keys); every case of Project Wycheproof's ML-KEM key generation, encapsulation and decapsulation files for the three sets, through the key checks and the CMS (row 4.4h.29) | Bouncy Castle 1.87; OpenSSL 3.5.9 verifies the paths of the certificates `/ca` issues by CMP, reads their keys in each form and refuses an inconsistent one, and encapsulates to them for the page to open (row 4.4h.14) |
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths ; and OpenSSL 4.1.1's cms opens the envelopes of `/ca`'s CMP exchanges and RFC 9936's example, and refuses the two `/ca` breaks (row 4.4h.32) |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
-| JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.10.0 signs with each (row 4.4h.40) |
-| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.10.0 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); eggsampler/acme v3.9.0, a library with ML-DSA account keys since that release, does the same in a third client (row 4.4h.87); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75); Let's Encrypt's Boulder v0.20261207.0, run in CI with its test/config-next configuration, which is not what Let's Encrypt runs in production, serves the page's client a Merkle Tree certificate under its profile mtcshortlived (row 4.4h.92) |
+| JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.10.2 signs with each (row 4.4h.40) |
+| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.10.2 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); eggsampler/acme v3.9.0, a library with ML-DSA account keys since that release, does the same in a third client (row 4.4h.87); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75); Let's Encrypt's Boulder v0.20261207.0, run in CI with its test/config-next configuration, which is not what Let's Encrypt runs in production, serves the page's client a Merkle Tree certificate under its profile mtcshortlived (row 4.4h.92) |
 | OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80). Bouncy Castle 1.87 does the same both ways, and verifies the composite answers of the page's default hierarchy (row 4.4h.82) |
 | The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64); wolfPKCS11 2.2.0 refuses the steps' key pairs for CKA_ALLOWED_MECHANISMS, which it does not take, and with keys made without that attribute answers all but six of the 32 steps as the text does, those pinned, `/ca`'s hierarchy and CMP exchange passing every check with its keys inside it (row 4.4h.94) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.134's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67); wolfSSL 5.9.4 signs two CRLs of `/ca`'s issuing CA with its ML-DSA-65 key (`wc_MakeCRL_ex` and `wc_SignCRL_ex2`), which `/ca`'s checks verify and fail on one thing alone, the authority key identifier they lack (row 4.4h.93) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
 | Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
-| Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does. zlint 3.7.4-rc1 (row 4.4h.86): its RFC 5280 and RFC 9881 lints over every certificate and CRL `/ca` makes, RFC 9881's three ML-DSA lints applying and passing on each ML-DSA key and signature; it names the same two faults, the second as a pathLenConstraint without keyCertSign |
+| Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does. zlint 3.7.4 (row 4.4h.86): its RFC 5280 and RFC 9881 lints over every certificate and CRL `/ca` makes, RFC 9881's three ML-DSA lints applying and passing on each ML-DSA key and signature; it names the same two faults, the second as a pathLenConstraint without keyCertSign |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, reads a CA ID from a UTF8String as well as a RELATIVE-OID, refuses a serial number of 0 at its own step 3 (rows 4.4h.27 and 4.4h.60, below), and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties; and BoringSSL's own test data (row 4.4h.68): 37 certificate cases made by the same demo, each verdict BoringSSL's tests give but two named (a CA certificate without key usage, which section 5.5 rules out and BoringSSL takes; an ECDSA-with-SHA1 CA cosigner, outside the page's ML-DSA), three gaps of the page's it found fixed (the outer signature algorithm, section 5.5's CA certificate rules, the year 0000), and its large-tree proof files; and BoringSSL's own verifier, built at the same commit (row 4.4h.69): its X509_verify_cert verifies the page's standalone certificates and refuses those the page refuses, and refuses the landmark-relative ones the page accepts, since its X509 API has no trusted subtrees; and the code of Let's Encrypt's Merkle Tree certificate CA, Boulder's trees/mtx509 at its release v0.20261201.0 (row 4.4h.70): its VerifyStandalone verifies the page's standalone certificates against the CA certificate and refuses those the page refuses, and refuses the landmark-relative ones, since it verifies standalone certificates only |
 
 What each tool cannot do is part of the record:
@@ -315,9 +319,10 @@ What each tool cannot do is part of the record:
 - pkilint does not verify post-quantum signatures (it reports them as an unsupported
   algorithm) and has no composite support.
 - zlint verifies no composite signature, so it does not take a root with a composite key as
-  self-signed and asks it for an authority key identifier (zmap/zlint#1132), and v3.7.4-rc1
-  does not let its OCSP lints be chosen by source (zmap/zlint#1138). Built by a Go whose FIPS
-  140-3 module has no ML-DSA (Red Hat's Go 1.27 by default), it reads no ML-DSA certificate.
+  self-signed and asks it for an authority key identifier (zmap/zlint#1132), and v3.7.4
+  does not let its OCSP lints be chosen by source (zmap/zlint#1138, merged after it). Built by
+  a Go whose FIPS 140-3 module has no ML-DSA (Red Hat's Go 1.27 by default), it reads no ML-DSA
+  certificate.
 - cfssl signs ML-DSA certificates and CRLs, but not composites or ML-KEM certificates,
   and makes its CRLs through Go's deprecated `CreateCRL`, which Go documents as not
   producing an RFC 5280 conformant v2 CRL. Its 1.7.2 CRLs are v2 and carry the authority
@@ -361,7 +366,7 @@ What each tool cannot do is part of the record:
 | Bouncy Castle (bc-java) | tag `r1rv87`, release 1.87 (its release notes: 2026-11-11; the tagged commit `dd1e61c2`: 2026-11-12) | MIT | Gradle wrapper 9.1 on JDK 25; only the provider, PKIX and utility jars, without the separate test-data repository; the first build fetches its plugins and dependencies. **In the job since 2026-11-29** (`submodules/bc-java`, checklist row 4.4h.6) |
 | pkilint | tag `v0.13.5`, its latest release (2026-11-30; the tagged commit `1e057c22`) | MIT | Python 3.10 or later, installed from the submodule into a virtual environment, its dependencies from PyPI. **In the job since 2026-12-01** (`submodules/pkilint`, checklist row 4.4h.15) |
 | cfssl | tag `v1.7.2`, its latest release (2026-11-19; the tagged commit `e67926cc`, 2026-11-18) | BSD-2-Clause | Go 1.27, which it needs for ML-DSA (`crypto/mldsa`); only `cfssl` and `cfssljson`. **In the job since 2026-12-01** (`submodules/cfssl`, checklist row 4.4h.16) |
-| zlint | tag `v3.7.4-rc1`, a release candidate (2026-12-05; the tagged commit `8ee844c3`), the first with RFC 9881's lints; its latest final release is v3.7.3 | Apache-2.0 | Go 1.27, whose `crypto/mldsa` its x509 parser (zcrypto) reads ML-DSA keys with; only `cmd/zlint`, its Go modules from the module proxy. **In the job since 2026-12-06** (`submodules/zlint`, checklist row 4.4h.86) |
+| zlint | tag `v3.7.4` (2026-12-13; the tagged commit `8ee844c3`, that of its release candidate v3.7.4-rc1 of 2026-12-05), the first with RFC 9881's lints | Apache-2.0 | Go 1.27, whose `crypto/mldsa` its x509 parser (zcrypto) reads ML-DSA keys with; only `cmd/zlint`, its Go modules from the module proxy. **In the job since 2026-12-06** (`submodules/zlint`, checklist row 4.4h.86) |
 
 They run in a CI job of their own, `enterprise-pki`, beside `tls-demo`, which already
 builds OpenSSL 3.5. Its time is to be measured on the first pull request; dependencies are
@@ -408,7 +413,7 @@ from source in a job of its own or otherwise, is decided when that step starts.
    ML-KEM structures and reports the composites as unsupported, until a release of it carries
    them (proposed upstream as digicert/pkilint#224). cfssl 1.7.2 joined the same day (row 4.4h.16),
    and Bouncy Castle 1.87 began making CMP exchanges for the page's checks to read (row 4.4h.17).
-   zlint 3.7.4-rc1 joined on 2026-12-06 (row 4.4h.86), the first zlint with RFC 9881's lints.
+   zlint 3.7.4-rc1 joined on 2026-12-06 (row 4.4h.86), the first zlint with RFC 9881's lints; its release v3.7.4 (2026-12-13) tags the same commit.
    A [negative corpus](../services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201/README.md)
    followed the same day (row 4.4h.19): 60 artifacts each with one field broken, published with
    what six tools and the lab's checks made of them.
@@ -433,13 +438,13 @@ Each step is its own pull request, with its tests and its checklist rows.
   requests), once released; and the LAMPS working group's reference implementation, at a
   fixed commit and not copied, for its strict encodings, since Bouncy Castle and certval
   accept non-canonical ones.
-- Whether the request in section 5 may instead be protected with a shared secret
+- ~~Whether the request in section 5 may instead be protected with a shared secret
   (PBMAC1, the MAC RFC 9481 makes mandatory), for an end entity without a signature
-  certificate.
-- Whether OCSP follows revocation lists in a later step.
+  certificate.~~ **Built (2026-12-13)**, as an exchange of its own beside section 5's, for
+  an end entity that holds no certificate at all: section 14.
+- ~~Whether OCSP follows revocation lists in a later step.~~ **Built (2026-12-06)**: section 13.
 - Name constraints, certificate policies and cross-certification, which an organisation's
-  CA uses, are not designed yet. Whether any of them, OCSP or PBMAC1 follows is decided
-  after the model of section 6.
+  CA uses, are not designed yet.
 - How each step is drawn: [`lab-diagrams-design.md`](lab-diagrams-design.md) replays the
   hierarchy and the CMP exchange part by part.
 
@@ -496,7 +501,7 @@ built with Go 1.27 for its ML-DSA account keys and an ML-DSA-65 CA, serves the p
 (row 4.4h.39): each account key gets a certificate, and of its answers to the six breakages two
 differ from the problems RFC 8555 names (a url mismatch is malformed where section 6.4 says
 unauthorized; a CSR missing the order's identifier is unauthorized where section 7.4 says
-badCSR). lego 5.10.0, an ACME client with ML-DSA keys, reads the server model in turn, behind
+badCSR). lego 5.10.2, an ACME client with ML-DSA keys, reads the server model in turn, behind
 a Node HTTPS server (row 4.4h.40): each account key registers and gets an ML-DSA certificate,
 the model's http-01 validation fetching the key authorization from lego's own challenge server.
 lego's requests leave the subject empty, which showed the model issuing the subjectAltName not
@@ -652,6 +657,100 @@ the delegate's key and certificate, its extendedKeyUsage and id-pkix-ocsp-nochec
 **What it is not.** A model of a responder, in the tab: it signs at once, keeps nothing and is on
 no network. The page asks only about the hierarchy's end entity.
 
+## 14. A first certificate by CMP, protected with PBMAC1 from a shared secret
+
+**What it shows.** Section 5's end entity already holds a signature certificate and signs its
+request. An end entity that holds none cannot. CMP's answer is secret information the end entity
+and the CA share, established out of band with a reference number, and a MAC from it on every
+message (RFC 9810 section 5.1.3 on shared secret information). The page runs the exchange end to end, both parties in the tab
+(`src/lib/pki/cmpMac.ts`, `src/components/CmpMacSection.tsx`): the four messages of RFC 9810
+Appendix C.4, the basic authenticated scheme.
+
+1. **ir.** One CertReqMsg (RFC 4211) with the end entity's name and a new ML-DSA key, ML-DSA-44,
+   -65 or -87, and proof of possession by a signature of that key over the DER of the certReq
+   (POPOSigningKey without poposkInput, RFC 9810 section 5.2.8 on POPOSigningKey).
+2. **ip.** The issuing CA of section 3 issues the certificate (digitalSignature alone) and returns
+   it in the clear, with the root in caPubs and the intermediate and issuing CA certificates in
+   extraCerts.
+3. **certConf** with the certificate's hash, as section 5 computes it, and 4. **pkiconf.**
+
+**The MAC is PBMAC1** (RFC 8018 section 7.1), the password-based MAC RFC 9481 section 6.1.2 gives
+CMP; its section 7.1 lists PBMAC1 as mandatory, with PBKDF2 and HMAC-SHA-256, lists the older
+PasswordBasedMac as optional, and recommends PBMAC1. The MAC key is PBKDF2 of the secret with a
+salt, an iteration count, a key length and a PRF, all carried in the message's protectionAlg (RFC
+8018 Appendices A.2 and A.5), and the MAC is an HMAC over the DER of the message's header and
+body. The reader picks HMAC-SHA-256, -384 or -512, for the PRF and the MAC alike, and 1,000,
+10,000 or 100,000 iterations; the salt is 16 new octets for each exchange. As RFC 9483 section
+4.1.5 has it for MAC-based protection, the end entity's sender name carries the reference number
+in a commonName alone, senderKID is the same reference, no message carries a protection
+certificate, and the CA answers with the request's parameters.
+
+**Where it leaves the RFCs' profiles**, and says so on the page:
+
+- Appendix C.4 assumes the end entity can authenticate the CA's signature by out-of-band means.
+  This one holds the secret and nothing else. It takes the root from caPubs, which RFC 9810
+  section 5.3.2 says may be directly trusted when the message is protected with shared secret
+  information, builds the path from the new certificate to that root through extraCerts, which no
+  protection covers, and checks it as section 3 checks one.
+- Every message is cmp2021, the one version the lab's CA supports (section 5), where RFC 9483
+  section 3.1 sends cmp2000 unless cmp2021 syntax is needed. Under an ML-DSA issuing CA the
+  certConf names SHA-512 in hashAlg, which is such syntax.
+
+**The parameters a party takes.** RFC 9481 sets no minimum for PBMAC1's parameters. The lab's
+parties take PBKDF2, the one key derivation function RFC 8018 section 7.1 allows, with
+HMAC-SHA-256, -384 or -512, a salt of at least eight octets and at least 1,000 iterations. The
+last two RFC 8018 sections 4.1 and 4.2 recommend and do not require, and the page says which.
+Two more limits are the lab's own: at most 1,000,000 iterations, so that a message nobody has
+authenticated yet cannot keep a party computing, and a key length that is given and is the MAC's
+output length.
+
+**The shared secret is a lab value**: the SHA-256 of a published sentence, written as 64
+hexadecimal characters, under the reference number `pqcqkd-lab-device-0001`. The page prints both
+and says it protects nothing. A real one comes from a random number generator, its entropy at
+least the security strength of the key material the operation manages, here the new key and the
+root (RFC 9810 section 8.7).
+
+**Break it.** Ten ways, each with what the page does and why:
+
+- another secret; the salt, or the iteration count, changed after the request was protected; the
+  MAC cut to half its length: the MAC does not verify, and the CA answers badMessageCheck, RFC
+  9810's failInfo for an integrity check that failed. The CA cannot tell these apart;
+- a reference number the CA does not know: badMessageCheck too (RFC 9483 section 3.5, a senderKID
+  that identifies no key material), and no MAC is computed;
+- the request protected with PasswordBasedMac (RFC 9810 section 5.1.3 on shared secret information), the older algorithm,
+  with a correct MAC for the same secret: the CA takes PBMAC1 alone, which RFC 9481 recommends
+  over it, and answers badAlg without computing it;
+- 100 iterations, or a 4-octet salt, each a correct PBMAC1: under what RFC 8018 recommends, and
+  the CA answers badAlg. Neither is a rule of RFC 9481;
+- a changed byte of the proof of possession: the request's MAC verified, so the CA answers with
+  an ip whose status is rejection, badPOP, still MAC-protected (RFC 9483 section 3.6.2), and the
+  end entity sends no certConf (section 4.1.1);
+- a changed byte of the ip's MAC: the end entity stops before it reads the certificate.
+
+The first eight the CA answers with an error message. RFC 9810 section 5.3.21 has a CA always sign
+one. The end entity, holding no trust anchor yet, cannot tell whose signature it is, and stops
+either way; the page says so in the check's detail.
+
+**Checked against** (rows 4.4h.100 to 4.4h.104). PBMAC1 against Node's own PBKDF2 and HMAC. Both
+ways with Bouncy Castle 1.87 in the CI job `enterprise-pki`: it verifies every MAC, proof of
+possession, path and certHash of seventeen exchanges the page makes, with the lab's secret, and
+refuses the broken ones where the page stops them; and the page's checks read ten exchanges Bouncy
+Castle makes as both parties. Two differences are recorded, and are differences of policy, not
+faults: Bouncy Castle verifies a PBMAC1 of 100 iterations, one with a 4-octet salt, one with a
+20-octet key for HMAC-SHA-256 and one whose PRF is HMAC-SHA-1, all of which the page's CA
+refuses. OpenSSL 4.1.1's cmp client, given the reference and the secret, has no PBMAC1 for CMP: it
+sends PasswordBasedMac in cmp2000, a correct one, which the test computes itself, and the page's
+CA answers badAlg and unsupportedVersion.
+
+**In the CBOM** (row 4.4h.104). A published run adds the protocol, PBMAC1 with the PBKDF2 and the
+HMAC it is made of, named by the CycloneDX registry's patterns with the hash, the iteration count
+and the key length the request chose, the new key's set, and the new certificate. The secret is
+not in it.
+
+**What it is not.** Not RFC 9483's Lightweight CMP Profile whole, and no claim of conformance to
+any profile. No central key generation, no polling, no implicit confirmation, no registration
+authority between the parties, and nothing on a network.
+
 ## Sources (read 2026-11-29)
 
 - RFC 5280; RFC 2986; RFC 4211; RFC 9810 (July 2025), its sections on KEM keys, on POP
@@ -659,6 +758,11 @@ no network. The page asks only about the hierarchy's end entity.
   RFC 9936 (March 2026); RFC 10073: <https://www.rfc-editor.org/>.
 - For section 13 (read 2026-12-06): RFC 6960; RFC 9654 (August 2024, obsoletes RFC 8954); RFC
   9919 (July 2026, obsoletes RFC 5019): <https://www.rfc-editor.org/>.
+- For section 14 (read 2026-12-13): RFC 9810 sections 5.1.1, 5.1.3 (its part on shared secret
+  information), 5.2.3, 5.2.8 (POPOSigningKey), 5.3.2, 5.3.18, 5.3.21, 7 and 8.7 and Appendix
+  C.4; RFC 9481 sections 4.4.1, 6.1, 6.2.1 and 7.1; RFC 9483 sections 3.1, 3.2, 3.5, 3.6 and
+  4.1.5; RFC 8018 sections 4.1, 4.2, 5.2 and 7.1 and Appendices A.2 and A.5; RFC 4211 section
+  4.4 and RFC 9045 for PasswordBasedMac: <https://www.rfc-editor.org/>.
 - draft-ietf-plants-merkle-tree-certs-09 (2026-12-02):
   <https://datatracker.ietf.org/doc/draft-ietf-plants-merkle-tree-certs/>.
 - draft-ietf-tls-trust-anchor-ids-08 (2026-12-02):
@@ -672,7 +776,7 @@ no network. The page asks only about the hierarchy's end entity.
   <https://github.com/bcgit/bc-java>.
 - pkilint v0.13.5: <https://github.com/digicert/pkilint>.
 - cfssl v1.7.2: <https://github.com/cloudflare/cfssl>.
-- zlint v3.7.4-rc1: <https://github.com/zmap/zlint>.
+- zlint v3.7.4: <https://github.com/zmap/zlint>.
 - EJBCA CE r9.6.3 and the EJBCA 9.6 documentation (installation prerequisites, post-quantum
   keys and signatures): <https://github.com/Keyfactor/ejbca-ce>,
   <https://docs.keyfactor.com/ejbca/9.6/post-quantum-cryptography-keys-and-signatures>.

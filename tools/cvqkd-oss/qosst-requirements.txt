@@ -1,0 +1,19 @@
+# The packages tools/cvqkd-oss/qosst_skr_agrees.py and qosst_sim_agrees.py run with, pinned with their hashes:
+# pip install --require-hashes --only-binary=:all: --no-deps -r this file, on CPython 3.12 (qosst asks for a Python
+# below 3.13). qosst-skr 0.10.0, qosst-sim 0.10.0 and qosst-core 0.10.1 are the releases of QOSST (github.com/qosst)
+# on PyPI, of 2024-04-29, GPL-3.0-or-later by their files' headers ("GPLv3" on PyPI); qosst-skr and qosst-sim import
+# qosst-core for the base class of their calculators. qosst-core 0.10.1 wants NumPy below 2, hence NumPy 1.26.4
+# (BSD-3-Clause) and SciPy 1.17.1 (BSD-3-Clause), the last SciPy line that takes it. --no-deps because qosst-core
+# also names qosst-hal, falcon-digital-signature, toml and requests, for its hardware layer, its authentication and
+# its configuration and notifications, and nothing these two checkers import needs them: no network library is
+# installed. CI only (job cvqkd-oss); nothing of QOSST is in an image, in the page or in this repository.
+qosst-skr==0.10.0 \
+    --hash=sha256:a8c6c84daeaa19f2334556c1b6bd81e3b99d359c461c5f65e52d21291c31c391
+qosst-sim==0.10.0 \
+    --hash=sha256:5f58cd5f2d3dc3bf862e184935b16a906652ba2602d71768f61b35d971445c79
+qosst-core==0.10.1 \
+    --hash=sha256:1ca14325b0d36d9f7fdba58190c5382c6205dda9c2ccf4ae491a0403e214ab09
+numpy==1.26.4 \
+    --hash=sha256:675d61ffbfa78604709862923189bad94014bef562cc35cf61d3a07bba02a7ed
+scipy==1.17.1 \
+    --hash=sha256:02ae3b274fde71c5e92ac4d54bc06c42d80e399fec704383dcd99b301df37458

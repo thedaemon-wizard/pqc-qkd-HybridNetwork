@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { equalBytes, hex } from "../lib/pki/der";
 import { PSK_LANES, PSK_SCHEDULE_ROWS, pskSteps } from "../lib/replay/pskSteps";
 import { HYBRIDS, sizesOf, type HybridName } from "../lib/tls/hybrid";
 import { LAB_PSK_IDENTITY, LAB_PSK_SENTENCE, labPsk } from "../lib/tls/psk";
+import { consumeKey, liveKeys, pskOf, type PoolKey } from "../lib/sim/keyLab";
+import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
 import {
   eavesdropperLabel, eavesdroppers, ecdhNameOf, PSK_GROUPS, PSK_TAMPERS, pskSchedulesAgree, runPskHandshake, type PskTamperId,
 } from "../lib/tls/pskHandshake";
@@ -46,15 +48,43 @@ function dependsOn(name: string, afterHybrid: boolean): string {
   return "the PSK, the hybrid secret, ClientHello...server Finished";
 }
 
+/** The Key Lab's pool for this tab, read live: its keys are what /cv-qkd's run made. */
+function useSyncKeyLab() {
+  const [state, setState] = useState(getKeyLabState());
+  useEffect(() => subscribeKeyLab(() => setState(getKeyLabState())), []);
+  return state;
+}
+
 export default function ExternalPskPanel() {
   const narrow = useNarrowLayout();
-  const psk = useMemo(() => labPsk(), []);
+  const [source, setSource] = useState<"lab" | "keylab">("lab");
+  const [fromLab, setFromLab] = useState<PoolKey | null>(null);
+  const [psk, setPsk] = useState(() => labPsk());
+  const keylab = useSyncKeyLab();
   const [group, setGroup] = useState<HybridName>("X25519MLKEM768");
   const [broken, setBroken] = useState<PskTamperId | null>(null);
   const [run, setRun] = useState(() => runPskHandshake("X25519MLKEM768", psk, random));
 
   function again(g = group, t: PskTamperId | null = broken) {
     setRun(runPskHandshake(g, psk, random, t ?? undefined));
+  }
+
+  /** Switch the PSK's source: the lab's fixed test value, or one key taken from /cv-qkd's Key Lab. */
+  function chooseSource(next: "lab" | "keylab") {
+    if (next === "lab") {
+      const p = labPsk();
+      setSource("lab"); setFromLab(null); setPsk(p);
+      setRun(runPskHandshake(group, p, random, broken ?? undefined));
+      return;
+    }
+    const st = getKeyLabState();
+    const got = consumeKey(st, st.last?.block ?? 0);
+    if (!got.key) return;
+    updateKeyLab(() => got.state);
+    const p = pskOf(got.state, got.key);
+    const taken = { identity: p.identity, key: p.key };
+    setSource("keylab"); setFromLab(got.key); setPsk(taken);
+    setRun(runPskHandshake(group, taken, random, broken ?? undefined));
   }
 
   const steps = useMemo(() => pskSteps(run), [run]);
@@ -75,10 +105,32 @@ export default function ExternalPskPanel() {
     <Panel title="An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser" style={{ marginBottom: 12 }}>
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark, color: colors.textPri,
                                  borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
-        <b>Modelled in your browser.</b> Both ends of this handshake run in this tab and nothing is sent. The PSK is the
-        lab&apos;s fixed configured value, printed below: it is public and protects nothing here. A real external PSK is
-        secret, made from at least 128 bits of entropy and known to one client and one server (RFC 9257 section 6). Nothing
-        on this page takes a key from a key manager.
+        <b>Modelled in your browser.</b> Both ends of this handshake run in this tab and nothing is sent. The PSK is
+        either the lab&apos;s fixed configured value, printed below, which is public and protects nothing here, or one
+        simulated key taken from /cv-qkd&apos;s Key Lab in this tab: derived from the run&apos;s seed, not a real key
+        manager and not sent anywhere. A real external PSK is secret, made from at least 128 bits of entropy and known
+        to one client and one server (RFC 9257 section 6).
+      </div>
+
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+        <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+          PSK source
+          <select aria-label="PSK source" value={source}
+                  onChange={(e) => chooseSource(e.target.value as "lab" | "keylab")}>
+            <option value="lab">the lab&apos;s fixed test value</option>
+            <option value="keylab" disabled={liveKeys(keylab, keylab.last?.block ?? 0).length === 0}>
+              Key Lab: one key from /cv-qkd&apos;s run{fromLab ? ` (${fromLab.keyId})` : ""}
+            </option>
+          </select>
+        </label>
+        {source === "keylab" && fromLab && (
+          <span style={{ fontSize: 12, color: colors.textSec }} data-psk-keylab={fromLab.keyId}>
+            taken {fromLab.keyId} ({fromLab.bits} bits) from the Key Lab; the key itself is derived from the run&apos;s seed
+          </span>
+        )}
+        {liveKeys(keylab, keylab.last?.block ?? 0).length === 0 && (
+          <span style={{ fontSize: 12, color: colors.textMute }}>no Key Lab keys in this tab: run a block on /cv-qkd first</span>
+        )}
       </div>
 
       <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>

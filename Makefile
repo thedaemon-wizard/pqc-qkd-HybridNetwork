@@ -226,12 +226,26 @@ down-ipsec: ## Stop the strongSwan lane
 
 .PHONY: pqc-tls-demo-both
 pqc-tls-demo-both: ## Build both PQC TLS lanes (oqs-provider + OpenSSL 3.5 native)
-	# Built directly, not through compose: no compose file defines a
-	# `pqc-tls-demo-oqs` service, so `$(COMPOSE) build pqc-tls-demo-oqs` could
-	# only ever fail into its own fallback. Both lanes are image-only build
-	# artefacts with no compose service, and are treated the same way.
+	# Built directly, not through compose: docker-compose.tls.yml runs one lane
+	# at a time, the one PQC_PROVIDER names, so a compose build covers only that
+	# one. These are the tags its two lanes (services/pqc-tls-demo/pqc-providers.yml)
+	# run, so `make up-tls` after this builds nothing.
 	docker build -t pqcqkd/pqc-tls-demo-oqs:local -f services/pqc-tls-demo/Dockerfile.oqs-provider .
 	docker build -t pqcqkd/pqc-tls-demo-native:local -f services/pqc-tls-demo/Dockerfile.openssl35-native .
+
+# PQC_PROVIDER is passed to compose as given, and compose is what refuses it:
+# unset, empty, or anything but oqs or native stops it before it builds or
+# starts anything (docker-compose.tls.yml). `make up-tls PQC_PROVIDER=native`
+# with the oqs lane up replaces it in place, under the same name.
+.PHONY: up-tls
+up-tls: ## Start one PQC TLS lane at pqc-tls:4433 on tls-net: PQC_PROVIDER=oqs or native
+	PQC_PROVIDER='$(PQC_PROVIDER)' $(COMPOSE) -f docker-compose.tls.yml --profile tls up -d --wait
+
+# Either value loads the file, and the container and network are the same
+# whichever lane runs, so down names one itself.
+.PHONY: down-tls
+down-tls: ## Stop the PQC TLS lane
+	PQC_PROVIDER=native $(COMPOSE) -f docker-compose.tls.yml --profile tls down
 
 .PHONY: paper-compare
 paper-compare: ## Compare benchmark results to Spooren et al. paper supplementary

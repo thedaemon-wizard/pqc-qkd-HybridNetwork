@@ -52,11 +52,15 @@ def test_the_payload_is_a_wasm_module():
 
 
 def test_the_bundle_cost_argument_still_holds():
-    """docs/roadmap.md rejected WASM on size; 907 bytes is the rebuttal."""
+    """docs/roadmap.md rejected WASM on size; 907 bytes was the rebuttal.
+
+    1090 since 2026-12-12, when the kernel took the background-click branch of
+    the click model (a dark count gives Bob a random bit).
+    """
     n = len(_committed())
     assert n < 2048, (
         f"the kernel is now {n} bytes. The roadmap's objection was bundle "
-        f"cost and the answer was under a kilobyte; past a couple of KB that "
+        f"cost and the answer was about a kilobyte; past a couple of KB that "
         f"argument needs re-making rather than assuming.")
 
 

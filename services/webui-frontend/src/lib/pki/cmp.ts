@@ -156,15 +156,25 @@ export function certHashFor(signatureOid: string): { hash: CertHash; inHashAlg: 
 
 export const pkiconfBody = () => context(BODY.pkiconf, tlv(TAG.NULL, new Uint8Array(0)));
 
+/** A PKIFailureInfo with the named bits `bits` set. It is a named BIT STRING, so DER drops its trailing zero bits. */
+export function failInfo(bits: readonly number[]): Uint8Array {
+  const top = Math.max(...bits);
+  const bytes = new Uint8Array((top >> 3) + 1);
+  for (const bit of bits) bytes[bit >> 3] |= 0x80 >> (bit & 7);
+  return tlv(TAG.BIT_STRING, Uint8Array.of(7 - (top & 7), ...bytes));
+}
+
+/** A PKIStatusInfo that rejects, with `why` as its statusString and the failInfo bits `bits` (RFC 9810 section 5.2.3). */
+export function rejection(bits: readonly number[], why: string): Uint8Array {
+  return seq(integer(REJECTION), seq(utf8String(why)), failInfo(bits));
+}
+
 /**
- * error: ErrorMsgContent, its PKIStatusInfo a rejection whose failInfo has the one named bit `bit` set, with `why` as
- * its statusString (RFC 9810 section 5.3.21). The failInfo is a named BIT STRING, so DER drops its trailing zero bits.
+ * error: ErrorMsgContent, its PKIStatusInfo a rejection whose failInfo has the named bit `bit` set, or each of several,
+ * with `why` as its statusString (RFC 9810 section 5.3.21).
  */
-export function errorBody(bit: number, why: string): Uint8Array {
-  const bytes = new Uint8Array((bit >> 3) + 1);
-  bytes[bit >> 3] = 0x80 >> (bit & 7);
-  const failInfo = tlv(TAG.BIT_STRING, Uint8Array.of(7 - (bit & 7), ...bytes));
-  return context(BODY.error, seq(seq(integer(REJECTION), seq(utf8String(why)), failInfo)));
+export function errorBody(bit: number | readonly number[], why: string): Uint8Array {
+  return context(BODY.error, seq(rejection(typeof bit === "number" ? [bit] : bit, why)));
 }
 
 // --- reading ------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { colors, radius, spacing } from "./lib/commonStyles";
 import {
   focusAfterCrossing, focusFallsFromPanel, focusLeftShell, focusWentWithLayout, isDismissKey, isOutside,
 } from "./lib/disclosure";
+import { KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES } from "./lib/labMap";
 import { NARROW_MAIN_PADDING, useNarrowLayout } from "./lib/layout";
 import Overview from "./pages/Overview";
 import BB84 from "./pages/BB84";
@@ -29,6 +30,13 @@ import DnssecLab from "./pages/DnssecLab";
 import InteropMatrix from "./pages/InteropMatrix";
 import CvQkdLab from "./pages/CvQkdLab";
 
+/**
+ * Every route with its label, in the order the sidebar listed them until
+ * 2026-12-13, each new route appended at its end, which is the order the
+ * checklist's rows 4.1.x number them in. It is not the order a reader sees: the
+ * sidebar and the phone's menu draw these links under the headings of NAV_GROUPS
+ * (lib/labMap.ts), each with its kind beside it from the same file.
+ */
 const nav = [
   { to: "/",            label: "Overview" },
   { to: "/e2e",         label: "Quantum-Secure E2E" },
@@ -43,8 +51,8 @@ const nav = [
   { to: "/verify",      label: "Verification" },
   { to: "/hil",         label: "Hardware-In-Loop" },
   { to: "/vpn",         label: "VPN Protocols" },
-  // Appended last so no existing checklist row that counts sidebar entries
-  // is renumbered.
+  // From here on, appended as each was added, so no checklist row that numbers
+  // the routes is renumbered.
   { to: "/protocol-lab", label: "Protocol Lab" },
   { to: "/qkd-protocols", label: "QKD Protocols" },
   { to: "/pki",         label: "PKI Lab" },
@@ -55,6 +63,30 @@ const nav = [
   { to: "/interop",     label: "Interop Matrix" },
   { to: "/cv-qkd",      label: "CV-QKD Lab" },
 ];
+
+/** Each route's label, for the navigation, which lists the routes in its own order. */
+const NAV_LABEL: Record<string, string> = Object.fromEntries(nav.map((n) => [n.to, n.label]));
+
+/**
+ * A heading of the navigation: text, not a link, and the name of the group of links
+ * under it. It is written as it is read: capitals set by a style became the group's
+ * accessible name too (Chrome 157 gave "RUNNING STACK" for "Running stack"), so the
+ * style sets none.
+ */
+const NAV_GROUP_TITLE: CSSProperties = {
+  fontSize: 11, fontWeight: 700, letterSpacing: 0.3, lineHeight: 1.4,
+  color: colors.textSec, padding: "0 12px", marginBottom: 2,
+};
+
+/**
+ * The kind beside a link (lib/labMap.ts). Its words are in the link's own colour,
+ * so they are as legible as the link; the kind's colour is the outline only. It
+ * goes to the line below when the label leaves it no room, never off the edge.
+ */
+const NAV_KIND: CSSProperties = {
+  marginLeft: "auto", flexShrink: 0, fontSize: 10, lineHeight: "14px", fontWeight: 400,
+  padding: "0 6px", borderRadius: 8, whiteSpace: "nowrap", color: colors.textSec,
+};
 
 /** The site name, suffixed to each route's title. */
 const SITE_TITLE = "PQC-QKD Hybrid PoC";
@@ -224,25 +256,43 @@ export default function App() {
   // menu panel below. One layout renders them, never both.
   const navContents = (
     <>
-      <nav ref={navRef} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {nav.map(n => (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            end={n.to === "/"}
-            // Also closes the menu when the link is the page already shown,
-            // which changes no path for the effect above to see.
-            onClick={() => setMenuOpen(false)}
-            style={({ isActive }) => ({
-              padding: "8px 12px",
-              borderRadius: 6,
-              textDecoration: "none",
-              color: isActive ? "#fff" : "#9aa9d8",
-              background: isActive ? "#1a2440" : "transparent",
+      <nav ref={navRef} aria-label="Pages" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {NAV_GROUPS.map((g) => (
+          // A group named by its heading: the heading is not a link and takes
+          // no Tab stop, and the links under it are the only ones.
+          <div key={g.id} role="group" aria-labelledby={`nav-group-${g.id}`}
+               style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <div id={`nav-group-${g.id}`} style={NAV_GROUP_TITLE}>{g.title}</div>
+            {g.routes.map((to) => {
+              const kind = PAGES[to].kind;
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === "/"}
+                  // Also closes the menu when the link is the page already shown,
+                  // which changes no path for the effect above to see.
+                  onClick={() => setMenuOpen(false)}
+                  style={({ isActive }) => ({
+                    display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 2,
+                    // A finger needs more room than a pointer: the phone's menu keeps the
+                    // taller link, and the sidebar, with its headings, a shorter one.
+                    padding: narrow ? "8px 12px" : "6px 12px",
+                    borderRadius: 6,
+                    textDecoration: "none",
+                    color: isActive ? "#fff" : "#9aa9d8",
+                    background: isActive ? "#1a2440" : "transparent",
+                  })}
+                >
+                  <span>{NAV_LABEL[to]}</span>
+                  <span title={`${kind}: ${KIND_MEANS[kind]}`}
+                        style={{ ...NAV_KIND, border: `1px solid ${KIND_COLOR[kind]}` }}>
+                    {KIND_BADGE[kind]}
+                  </span>
+                </NavLink>
+              );
             })}
-          >
-            {n.label}
-          </NavLink>
+          </div>
         ))}
       </nav>
       {/* Each algorithm is attributed to the lane that uses it. This block

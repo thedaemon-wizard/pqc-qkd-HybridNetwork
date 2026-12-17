@@ -1,6 +1,6 @@
 # =====================================================================
 # qkdnetsim-kme — Flask ETSI GS QKD 014 facade (kme_facade.py). The image also
-#                 compiles NS-3 v3.46 + qkdnetsim, which is NOT executed.
+#                 compiles NS-3 v3.48 + qkdnetsim, which is NOT executed.
 #
 # Build stages:
 #   1) builder : compile NS-3 + qkdnetsim from source
@@ -41,7 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /src
 
-ARG NS3_REF=ns-3.46
+ARG NS3_REF=ns-3.48
 RUN git clone --depth 1 -b ${NS3_REF} https://gitlab.com/nsnam/ns-3-dev.git ns-3-dev
 # ns-3's licence files (LICENSE, the GPL-2.0-only text, and REUSE-style
 # LICENSES/ for the code under other terms), taken from the clean clone before

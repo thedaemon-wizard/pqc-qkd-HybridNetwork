@@ -96,8 +96,72 @@ def test_the_figures_it_holds_to_their_step_are_drawn_and_move():
     assert "data-layout=" in chain
 
 
+def test_the_views_it_walks_are_the_ones_the_page_draws():
+    """`tabs` holds each tab of VIEWS to its views, and `controls`, `leave`, `exports`, `figures` and `scroll` work in
+    each view in turn. The names are the tabs' text and the queries the page's own (src/lib/sim/qkdFamilies.ts): a
+    renamed tab would be a finding in CI's frontend job after a build and minutes of Chrome, and is one here first."""
+    smoke = _smoke()
+    app = (SRC / "App.tsx").read_text(encoding="utf-8")
+    families = (SRC / "lib" / "sim" / "qkdFamilies.ts").read_text(encoding="utf-8")
+    page = (SRC / "pages" / "QkdProtocols.tsx").read_text(encoding="utf-8")
+    assert set(smoke.VIEWS) == {"/qkd-protocols", "/protocol-lab", "/cv-qkd"}
+    # The two state-only tab pages: their tabs' labels are the source's own.
+    assert [n for n, _ in smoke.VIEWS["/protocol-lab"]] == ["Topology: the key relay (simulation)", "Routing on levels (this project's model)"]
+    assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["Single-direction CV-QKD + two-way classical communication", "Single-direction CV-QKD x 2 links (opposite directions)", "Two-way CV-QKD (two-way quantum layer)"]
+    for route in smoke.VIEWS:
+        assert f'<Route path="{route}"' in app, f"{route} is no longer a route"
+    views = smoke.VIEWS["/qkd-protocols"]
+    order = re.search(r'export const QKD_VIEWS: readonly QkdView\[\] = \[([^\]]+)\];', families)
+    assert order, "QKD_VIEWS moved"
+    ids = re.findall(r'"(\w+)"', order.group(1))
+    names = dict(re.findall(r'^  (\w+): "([^"]+)",$', families[families.index("export const VIEW_TABS"):], re.M)[:len(ids)])
+    param = re.search(r'export const VIEW_PARAM = "(\w+)";', families)
+    assert param, "VIEW_PARAM moved"
+    # The first view is the one a bare address shows, so it needs no query; the others are named in it.
+    assert [name for name, _ in views] == [names[i] for i in ids]
+    assert [query for _, query in views] == [""] + [f"?{param.group(1)}={i}" for i in ids[1:]]
+    # The page draws them as a tab list with a tab each, which is what the helper in the page looks for.
+    assert 'role="tablist"' in page and 'role="tab"' in page and 'role="tabpanel"' in page
+    # No other page has a tab list: `tabs` reports one that VIEWS does not name, and so would this.
+    tab_pages = {"QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
+    for other in (SRC / "pages").glob("*.tsx"):
+        if other.name not in tab_pages:
+            assert 'role="tablist"' not in other.read_text(encoding="utf-8"), f"{other.name} has views VIEWS does not name"
+    for component in (SRC / "components").glob("*.tsx"):
+        assert 'role="tablist"' not in component.read_text(encoding="utf-8"), f"{component.name} draws a tab list"
+
+
+def test_it_reads_the_menu_wherever_its_links_are():
+    """The menu's links sit under headings since 2026-12-13. The gate reads every link of the navigation by its
+    address, in the page's order, so a heading, a group or a badge beside a link changes nothing it does."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert script.count('document.querySelectorAll("#site-nav a")') == 2
+    assert """document.querySelectorAll('#site-nav a[aria-current="page"]')""" in script
+    assert 'menu = [m["href"] for m in t.call("menu")]' in script
+    app = (SRC / "App.tsx").read_text(encoding="utf-8")
+    assert 'const NAV_ID = "site-nav";' in app
+    assert app.count("{navContents}") == 2
+
+
 def test_ci_runs_it_and_shows_that_it_can_fail():
     text = CI.read_text(encoding="utf-8")
     assert "run: python3 scripts/spa_tabs_smoke.py --no-sandbox\n" in text
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
+
+
+def test_the_receiver_model_it_ticks_on_the_run_is_the_one_the_page_draws():
+    """The `run` phase ticks /cv-qkd's receiver model by the label it reads from the source, and reads what the page's
+    line says of a block the linear-range check discards and what the check says with the model off (row 4.4l.20)."""
+    smoke = _smoke()
+    rcv = smoke.RUNS["/cv-qkd"]["receiver"]
+    path, pattern = rcv["option"]
+    label = re.search(pattern, (SRC / path).read_text(encoding="utf-8"))
+    assert label and label.group(1).startswith("Drive Bob's simulated receiver outside its linear range")
+    part = (SRC / path).read_text(encoding="utf-8")
+    assert 'type="checkbox" aria-label={RECEIVER_LABEL}' in part
+    for marker in ("data-receiver-readout", "data-check-flagged", "data-check-line", "data-receiver-sentence"):
+        assert marker in part and marker in smoke.RECEIVER_JS, marker
+    view = (SRC / "lib" / "sim" / "cvqkdRunView.ts").read_text(encoding="utf-8")
+    for say in (*rcv["discarded_says"], rcv["off_says"]):
+        assert say in view, say

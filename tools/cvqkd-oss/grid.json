@@ -1,0 +1,28 @@
+{
+ "comment": "The points the CV-QKD checks of tools/cvqkd-oss compare at, written on 2026-12-13 before any comparison was run. Read by lab.py and by services/webui-frontend/src/lib/sim/cvqkdOssExport.test.ts, which loop in the order of the keys of \"rates\": v_a outermost, beta innermost.",
+ "rates": {
+  "v_a": [0.5, 1, 2, 4.71, 10, 20, 40],
+  "length_km": [0, 5, 10, 20, 31.85, 50, 80, 120, 200],
+  "xi": [0, 0.001, 0.01, 0.05, 0.1, 0.5],
+  "eta": [0.3, 0.426, 0.6, 0.685, 0.9, 1],
+  "v_el": [0, 0.001, 0.01, 0.1, 0.5],
+  "beta": [0.8, 0.9, 0.95, 1]
+ },
+ "alpha_db_per_km": 0.2,
+ "links": {
+  "A": {"v_a": 10, "transmittance": 0.3802, "xi": 0.02, "eta": 0.426, "v_el": 0.01, "beta": 0.9},
+  "B": {"v_a": 4.71, "transmittance": 0.0096, "xi": 0.04625, "eta": 0.685, "v_el": 0.01899, "beta": 0.9373},
+  "C": {"v_a": 5, "transmittance": 0.631, "xi": 0.04876264781177618, "eta": 0.65, "v_el": 0.01, "beta": 0.95},
+  "D": {"v_a": 2, "transmittance": 0.9, "xi": 0.1, "eta": 0.9, "v_el": 0.1, "beta": 0.95}
+ },
+ "states": [
+  {"v_a": 10, "transmittance": 0.5, "xi": 0.01, "eta": 0.426, "v_el": 0.01},
+  {"v_a": 4.71, "transmittance": 0.0096, "xi": 0.04625, "eta": 0.685, "v_el": 0.01899},
+  {"v_a": 3.5, "transmittance": 0.3162, "xi": 0.03, "eta": 0.6, "v_el": 0.003},
+  {"v_a": 2, "transmittance": 0.0316, "xi": 0.05, "eta": 0.8, "v_el": 0.05},
+  {"v_a": 10, "transmittance": 0.9, "xi": 0.2, "eta": 0.5, "v_el": 0.1},
+  {"v_a": 25, "transmittance": 0.1, "xi": 0, "eta": 0.95, "v_el": 0.001}
+ ],
+ "symbol": [2, -1],
+ "wigner_points": 9
+}

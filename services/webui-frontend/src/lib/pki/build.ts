@@ -54,6 +54,9 @@ export const ALGORITHM_BY_OID: Record<string, LabAlg> = Object.fromEntries(ALGOR
  * that chain to a root in the Chrome Root Store when any CA certificate in the chain has an ECDSA P-256 key (Google,
  * "Keeping HTTPS Connections Safe in Chrome", 2026-12-03; the Chrome Root Program's post to the CCADB public group,
  * 2026-12-04), which /ca notes for its CA tiers. The rule is written for chains to that root store; /ca's are private.
+ * Google's post, updated on 2026-12-11, says the change affects only certificates that chain to a root in the Chrome
+ * Root Store, and that it will not block P-256 root or intermediate CAs in locally trusted private PKIs: Google's
+ * statement on Chrome, which /ca gives as Google's, dated, and does not extend to any other software.
  */
 export function pairsWithP256(name: string): boolean {
   const a = ALGORITHM_BY_NAME[name];

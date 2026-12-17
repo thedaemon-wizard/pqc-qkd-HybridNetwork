@@ -80,6 +80,23 @@ def _pair(a: float, b: float) -> tuple[float, float]:
     return big, (b / big if big > 0.0 else 0.0)
 
 
+#: Below this share of C^2, C^2 - 4D is taken to be at a double root (docs/keyrate.md section 10.1).
+CLOSE_ROOTS = 1e-8
+
+
+def _close_pair(diff: float, product: float) -> tuple[float, float]:
+    """The squares of two symplectic eigenvalues from their difference and their product, largest first.
+
+    Near a double root x^2 - C x + D = 0 cannot give them: C^2 - 4D is the difference of two nearly equal numbers,
+    its rounding error a part in 1e16 of C^2, and its square root carries that error as a part in 1e8. Given
+    lambda_3 - lambda_4 and lambda_3 lambda_4, each computed without that cancellation, they keep their digits, and
+    at a double root they are equal: both 1 for a pure state, whose entropy is then 0 exactly.
+    """
+    big = (math.sqrt(diff * diff + 4.0 * product) + diff) / 2.0
+    small = product / big
+    return big * big, small * small
+
+
 def gg02_terms(v_a: float, t: float, xi: float, eta: float, v_el: float, beta: float,
                detection: str = "homodyne") -> dict:
     """I(A:B), the Holevo bound chi(B:E) and the rate beta I(A:B) - chi(B:E), in bits per symbol.
@@ -109,6 +126,11 @@ def gg02_terms(v_a: float, t: float, xi: float, eta: float, v_el: float, beta: f
              + 2.0 * t * (v * v - 1.0)) / (den * den)
         d = ((v + sb * chi_det) / den) ** 2
     l3, l4 = _pair(c, d)
+    if detection == "heterodyne" and c * c - 4.0 * d < CLOSE_ROOTS * c * c:
+        # C - 2 sqrt(D) is a square, ((V - T(V + chi_line)) chi_het + sqrt(B) - 1)^2 / (T(V + chi_tot))^2, so
+        # lambda_3 - lambda_4 needs no square root of C^2 - 4D; lambda_3 lambda_4 is sqrt(D). At T = 1 and xi = 0
+        # both are 1 exactly, where the earlier form put lambda_3 a part in 1e8 above 1 and chi(B:E) up to 1.52e-7 bit below 0.
+        l3, l4 = _close_pair(abs((v - t * (v + chi_line)) * chi_det + (sb - 1.0)) / den, (v + sb * chi_det) / den)
     chi_be = (g(math.sqrt(l1)) + g(math.sqrt(l2))) - (g(math.sqrt(l3)) + g(math.sqrt(l4)))
     return {"i_ab": i_ab, "chi_be": chi_be, "rate": beta * i_ab - chi_be}
 

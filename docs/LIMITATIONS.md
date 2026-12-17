@@ -9,14 +9,14 @@ to it rather than repeating it. Planned work and closed gaps are tracked in
 When citing or releasing the PoC, **please always disclose the limitations below.**
 
 ### 1. QKD physical simulation
-- **`/qkd-protocols` is a teaching model, not a simulation of this stack.** Its MDI-QKD and BBM92 rates are asymptotic formulas in the browser ([`keyrate.md`](keyrate.md) section 9), with no finite-key analysis, and no attack model but one input: an MDI relay that fakes announcements, which the decoy estimates count as background and which can only lower the rate (section 9.6). Attacks on the detectors and on the senders are not modelled. No backend computes them, and no key comes from them.
+- **`/qkd-protocols` is a teaching model, not a simulation of this stack.** Its MDI-QKD and BBM92 rates are asymptotic formulas in the browser ([`keyrate.md`](keyrate.md) section 9), with no finite-key analysis, and no attack model but one input: an MDI relay that fakes announcements, which the decoy estimates count as background and which can only lower the rate (section 9.6). Attacks on the detectors and on the senders are not modelled. No backend computes them, and no key comes from them. Its continuous-variable view draws `/cv-qkd`'s asymptotic GG02 rate with no classical channel in the fibre (section 10.1), and its comparison draws both families' curves on the same axes: formulas at one parameter set each, in bits per pulse and bits per symbol. It compares no clock rates, no finite keys, no systems and no security, and ranks nothing.
 - **Reinforced from seven complementary backends**:
   - `qutip` — lightweight, educational, photon-level
   - `simqn` — SimQN quantum channel, fibre attenuation and sifting (`submodules/SimQN`, 2026-05-25 active). SimQN's own BB84 post-processing (Cascade and Toeplitz over its simulated classical channel) is bypassed; the reason is in the docstring of `_run_one_round_sync` in `services/bb84-kme/app/backends/simqn_backend.py`. Post-processing is this project's `reconciliation.py` instead: a heuristic entropy margin and a Toeplitz hash, with **no Cascade** error correction ([`keyrate.md`](keyrate.md) section 7).
-  - `sequence` — the SeQUeNCe physical-layer model (`submodules/SeQUeNCe`, v1.0.0 of 2026-06-17, active, Argonne National Lab)
+  - `sequence` — the SeQUeNCe physical-layer model (`submodules/SeQUeNCe`, v1.3.1 of 2026-10-17, active, Argonne National Lab)
   - `cvqkd` — Strawberry Fields GG02 continuous-variable QKD (`submodules/strawberryfields`)
   - `composite_sim_to_net` — SimQN physical layer feeding that same second
-    ETSI 014 server over REST. **No NS-3 runs.** The image compiles NS-3 v3.46 and
+    ETSI 014 server over REST. **No NS-3 runs.** The image compiles NS-3 v3.48 and
     qkdnetsim and copies the binaries into its runtime stage, but the
     entrypoint is the Flask app named below, which fills a key buffer from a
     CSPRNG at the rate SimQN computes. What this backend adds over `simqn`

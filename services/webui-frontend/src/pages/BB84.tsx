@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import Plot from "react-plotly.js";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { colors } from "../lib/commonStyles";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
+import { EMPTY_BB84_RUN, framesShown, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
+import { channelOf } from "../lib/sim/bb84RunView";
 import { Bb84Engine, type TierTrial, type Bb84Frame } from "../lib/sim/bb84Sim";
 import { engineChoiceSummary } from "../lib/sim/engineChoice";
 import { BUNDLED_PARAMS, channelFromParams } from "../lib/sim/keyrate";
-import { seedFromLocation } from "../lib/sim/runSeed";
+import { drawSeed, seedFromLocation } from "../lib/sim/runSeed";
+import Bb84RunPanel from "../components/Bb84RunPanel";
+import Button from "../components/Button";
+import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
+import PageHeader from "../components/PageHeader";
 
 /**
  * BB84 Live — the photon-level Monte-Carlo runs CLIENT-SIDE in a Web
  * Worker (or WebGPU compute shader when available), so a public demo puts NO
- * load on the backend. Channel params (η_total, e_d, Y0) come from the editable
- * config defaults; Eve controls reconfigure the engine live.
+ * load on the backend. Channel params (η_total, μ, e_d, Y0) come from the
+ * editable config defaults; Eve controls reconfigure the engine live.
+ *
+ * Since 2026-12-13 the page is in the frame of /cv-qkd's run, its
+ * continuous-variable counterpart: the same header and banner, Run, Pause, Step
+ * and Reset in the same order, and a figure of the run's stages that lights
+ * what the latest round computed (components/Bb84RunPanel.tsx). The run starts
+ * when Run or Step is pressed, where it used to start with the page. No number
+ * an engine computes changed: the engines' rounds are what they were, and a
+ * stepped round is the loop's round asked for once (lib/sim/bb84Sim.ts).
  */
 
 /**
@@ -42,6 +58,9 @@ const EVE_SLIDER_START = 1.0;
 /** Rounds kept for the charts and the exports; `roundsTotal` counts them all. */
 const HISTORY_ROUNDS = 60;
 
+/** What the engine badge and the exports name before any round: no engine has run one. */
+const NO_ENGINE_YET = "not started";
+
 /**
  * The Shor-Preskill BB84 bound, about 11 %. The chart names it only when the
  * configured ceiling IS it: the label said "Shor-Preskill" whatever
@@ -52,17 +71,21 @@ const SHOR_PRESKILL_QBER = 0.11;
 const SHOR_PRESKILL_TOLERANCE = 0.0005;
 
 export default function BB84() {
-  // Read once; the URL does not change under the page.
-  const pinnedSeed = seedFromLocation();
+  // Read once; the URL does not change under the page. Without ?seed= a seed is drawn for the visit and shown, as on
+  // /cv-qkd: every engine draws its rounds from it (lib/sim/bb84Sim.ts), so adding it to the address replays them.
+  const [pinnedSeed] = useState(() => seedFromLocation());
+  const [seed] = useState(() => pinnedSeed ?? drawSeed());
   // null entries are rounds that sifted nothing: no QBER was measured.
   const [qberHistory, setQberHistory] = useState<(number | null)[]>([]);
   /** Rounds since the page loaded; the histories hold the last HISTORY_ROUNDS. */
   const [roundsTotal, setRoundsTotal] = useState(0);
   const [poolHistory, setPoolHistory] = useState<number[]>([]);
+  /** The seed each round of the histories was drawn from: roundSeed(seed, round). */
+  const [seedHistory, setSeedHistory] = useState<number[]>([]);
   const [frames, setFrames] = useState<Bb84Frame[]>([]);
   const [eveOn, setEveOn] = useState(false);
   const [eveProb, setEveProb] = useState(EVE_SLIDER_START);
-  const [engineName, setEngineName] = useState("starting…");
+  const [engineName, setEngineName] = useState(NO_ENGINE_YET);
   // null until the engine reports: a 0 here printed "0.0M pulses/s" and
   // `last_qber: 0` before the first round, which read as measurements.
   const [pps, setPps] = useState<number | null>(null);
@@ -71,13 +94,25 @@ export default function BB84() {
   const [tierTrials, setTierTrials] = useState<TierTrial[]>([]);
   const [workerPps, setWorkerPps] = useState<number | null>(null);
   const [qberThreshold, setQberThreshold] = useState(DEFAULT_PARAMS.qberThresholdAbort);
+  /** The parameters the engine is configured with: the stack's when its backend answers, else the bundled ones. */
+  const [params, setParams] = useState<typeof DEFAULT_PARAMS>(DEFAULT_PARAMS);
+  /** Whether Run was pressed and Pause, Step or Reset has not been since. */
+  const [running, setRunning] = useState(false);
+  /** What the run's figure, line and cards are drawn from: the rounds as the engine reported them. */
+  const [run, setRun] = useState<Bb84RunState>(EMPTY_BB84_RUN);
   const engineRef = useRef<Bb84Engine | null>(null);
+  // What a round is sorted by when it arrives: the ceiling the engine holds and the Eve setting of the moment.
+  const abortRef = useRef(DEFAULT_PARAMS.qberThresholdAbort);
+  const eveRef = useRef<EveSetting>({ on: false, prob: EVE_SLIDER_START });
   const narrow = useNarrowLayout();
+  const reduced = usePrefersReducedMotion();
+  const channel = useMemo(() => channelOf(params), [params]);
 
   useEffect(() => {
     const eng = new Bb84Engine((u) => {
       setQberHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.qber]);
       setPoolHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.pool_size]);
+      setSeedHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.roundSeed]);
       setRoundsTotal((n) => n + 1);
       setFrames(u.frames);
       setEngineName(u.engine);
@@ -86,7 +121,8 @@ export default function BB84() {
       setPool(u.pool_size);
       setTierTrials(u.tierTrials);
       setWorkerPps(u.workerPulsesPerSec);
-    });
+      setRun((r) => takeRound(r, u, abortRef.current, eveRef.current));
+    }, { seed });
     engineRef.current = eng;
     // Load editable config defaults (falls back to bundled defaults offline).
     (async () => {
@@ -95,10 +131,10 @@ export default function BB84() {
         const r = await fetch("/api/sim/params");
         if (r.ok) {
           const j = await r.json();
-          // Spread first: BB84 only needs the seven channel fields, but
+          // Spread first: BB84 only needs the eight channel fields, but
           // BUNDLED_PARAMS now carries all fifteen editable ones for
-          // /physics. Rebuilding the object from scratch would drop the other
-          // eight and change its type.
+          // /physics. Rebuilding the object from scratch would drop the
+          // others and change its type.
           p = {
             ...p,
             detectorEfficiency: j.physical?.detector_efficiency ?? p.detectorEfficiency,
@@ -106,23 +142,41 @@ export default function BB84() {
             linkLengthKm: j.physical?.link_length_km ?? p.linkLengthKm,
             darkCountRateHz: j.physical?.dark_count_rate_hz ?? p.darkCountRateHz,
             pulseRateHz: j.source?.pulse_rate_hz ?? p.pulseRateHz,
+            intensitySignalMu: j.source?.intensity_signal_mu ?? p.intensitySignalMu,
             misalignmentErrorEd: j.physical?.misalignment_error_ed ?? p.misalignmentErrorEd,
             qberThresholdAbort: j.protocol?.qber_threshold_abort ?? p.qberThresholdAbort,
           };
         }
       } catch { /* offline → bundled defaults */ }
       setQberThreshold(p.qberThresholdAbort);
+      abortRef.current = p.qberThresholdAbort;
+      setParams(p);
       const { etaTotal, Y0 } = channelFromParams(p);
-      eng.setConfig({ etaTotal, Y0, eD: p.misalignmentErrorEd, eveOn, eveProb,
-                      qberAbort: p.qberThresholdAbort });
-      eng.start();
+      // Eve's setting is the controls', which the reader may have moved while the parameters were on their way.
+      eng.setConfig({ etaTotal, Y0, mu: p.intensitySignalMu, eD: p.misalignmentErrorEd,
+                      eveOn: eveRef.current.on, eveProb: eveRef.current.prob, qberAbort: p.qberThresholdAbort });
+      // No round until Run or Step is pressed, as on /cv-qkd.
     })();
+    // Leaving the page ends the engine: its worker, its timers and any tier it adopted.
     return () => eng.dispose();
   }, []);
 
   function updateEve(on: boolean, prob: number) {
     setEveOn(on); setEveProb(prob);
+    eveRef.current = { on, prob };
     engineRef.current?.setConfig({ eveOn: on, eveProb: prob });
+  }
+
+  function runIt() { engineRef.current?.start(); setRunning(true); }
+  function pauseIt() { engineRef.current?.pause(); setRunning(false); }
+  function stepIt() { engineRef.current?.step(); setRunning(false); }
+  /** Back to before the first round. The engine in use and the record of the accelerators tried are kept. */
+  function resetIt() {
+    engineRef.current?.reset();
+    setRunning(false);
+    setQberHistory([]); setPoolHistory([]); setSeedHistory([]); setRoundsTotal(0); setFrames([]);
+    setPps(null); setLastQber(null); setPool(0);
+    setRun(EMPTY_BB84_RUN);
   }
 
   /**
@@ -136,6 +190,7 @@ export default function BB84() {
       "# BB84 live simulation run log",
       `# generated:   ${new Date().toISOString()}`,
       `# engine:      ${engineName}`,
+      `# seed:        ${seed} (${pinnedSeed !== null ? "pinned by ?seed= in the address" : `drawn for this visit; /bb84?seed=${seed} runs the same rounds`})`,
       `# throughput:  ${pps === null ? "(not reported yet)" : pps.toLocaleString()} pulses/s`,
       `# eve:         ${eveOn ? `on, P(intercept)=${eveProb}` : "off"}`,
       `# abort thr.:  ${qberThreshold}`,
@@ -143,11 +198,11 @@ export default function BB84() {
       // only, numbered by their round in the run, not from 0 in the window.
       `# rounds:      last ${qberHistory.length} of ${roundsTotal}`,
       "#",
-      "# round\tqber\tpool_size",
+      "# round\tqber\tpool_size\tround_seed",
     ];
     const first = roundsTotal - qberHistory.length;
     qberHistory.forEach((q, i) => {
-      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}`);
+      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}\t${seedHistory[i] ?? ""}`);
     });
     lines.push("#", "# last photon frames (i, a_bit, a_basis, b_basis, b_bit, match)");
     frames.forEach((f) => {
@@ -160,13 +215,38 @@ export default function BB84() {
 
   return (
     <div>
-      <h2 style={{ marginTop: 0 }}>BB84 Live Simulation</h2>
+      <PageHeader
+        title="BB84 Live (a Monte-Carlo run of BB84, from pulses to a count of key bits)"
+        subtitle={<>BB84 with weak coherent pulses and no decoys, pulse by pulse: a run that draws rounds of about a
+          million pulses, sifts the clicks, takes each round&apos;s QBER and counts the bits a round would add to a key
+          pool, with an intercept-resend eavesdropper to switch on. Its continuous-variable counterpart is the run
+          on <Link to="/cv-qkd">/cv-qkd</Link>; one idealised round at a time is
+          on <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state key rate of the same channel
+          on <Link to="/physics">/physics</Link>.{" "}
+          <E2eStepLink route="/bb84" /></>}
+      />
+
+      <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark,
+                                 color: colors.textPri, borderRadius: 8, padding: "10px 12px",
+                                 fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
+        described below. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
+        computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
+        neither error correction nor privacy amplification is run, and the key store is a count of bits that an
+        illustrative yield fills and a fixed draw empties. Nothing physical is measured: the pulses per second, and
+        the rates of the accelerators tried, are the speed of this simulation in your browser. None of it is a key
+        rate, a security proof, a prediction for any product or network, or a statement of conformance to any
+        standard. The channel&apos;s parameters are the running stack&apos;s configured ones when its backend answers
+        and the bundled copies of them when it does not; nothing else is read from the stack, and no key from this
+        page reaches it.
+      </div>
 
       {/* This page produced QBER, key-pool and photon-frame data with no way to
           export any of it, while five other routes had a toolbar. */}
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
           name="bb84"
+          hasRunControl
           logProvider={runLog}
           jsonProvider={() => ({
             engine: engineName,
@@ -184,26 +264,47 @@ export default function BB84() {
             qber_history: qberHistory,
             pool_history: poolHistory,
             frames,
+            // The run's seed, whether the address pinned it, and the seed of each round of the histories. Every
+            // engine draws round i from roundSeed(seed, i) alone, so `reproducible` -- this address gives these
+            // rounds again on the same engine -- is true exactly when the address pinned the seed.
+            seed,
+            seed_pinned: pinnedSeed !== null,
+            reproducible: pinnedSeed !== null,
+            round_seeds: seedHistory,
           })}
           csvProvider={() => qberHistory.map((q, i) => ({
             round: roundsTotal - qberHistory.length + i, qber: q, pool_size: poolHistory[i] ?? null,
+            round_seed: seedHistory[i] ?? null,
           }))}
         />
       </div>
 
-      {/* The channel this page samples, stated. docs/keyrate.md's model is a
-          weak-coherent source with mean photon number mu; the four engines
-          here draw one photon per pulse and give a dark count Alice's bit. */}
+      {/* The channel this page samples, stated. Until 2026-12-12 the four
+          engines clicked with eta + Y0, leaving mu out, and gave a dark count
+          Alice's bit; they now sample docs/keyrate.md's gain and error rate. */}
       <p style={{ color: "#9aa9d8", fontSize: 12, maxWidth: 760, margin: "0 0 12px" }}>
-        This Monte-Carlo models an <b>ideal single-photon source</b>: each pulse is
-        detected with probability &eta;<sub>total</sub> + Y<sub>0</sub>, and a detection
-        carries Alice&apos;s bit with misalignment error e<sub>d</sub>, dark counts included.
-        It is not the weak-coherent decoy-state channel of <code>docs/keyrate.md</code>{" "}
-        (Q<sub>&mu;</sub> = Y<sub>0</sub> + 1 &minus; e<sup>&minus;&eta;&mu;</sup>, dark counts
-        at 50 % error) that <code>/physics</code> computes, so its gain and QBER are not
-        that model&apos;s, especially at long distance where dark counts dominate.
+        This Monte-Carlo samples the <b>weak-coherent channel</b> of{" "}
+        <code>docs/keyrate.md</code> that <code>/physics</code> computes: a pulse of mean
+        photon number &mu; clicks with probability Q<sub>&mu;</sub> = Y<sub>0</sub> + 1
+        &minus; e<sup>&minus;&eta;&mu;</sup>. A signal click carries Alice&apos;s bit with
+        misalignment error e<sub>d</sub>; a background click (Y<sub>0</sub>) gives Bob a
+        random bit, so dark counts are wrong half the time and the QBER rises with
+        distance. Every pulse is the signal intensity: no decoy pulses are sent, the
+        photon number of a pulse is not drawn, and Eve&apos;s intercept-resend acts on
+        signal clicks alone.
       </p>
 
+      <Bb84RunPanel
+        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} running={running} seed={seed} pinned={pinnedSeed !== null}
+        narrow={narrow} reducedMotion={reduced}
+        controls={<>
+          <Button onClick={runIt} disabled={running}>▶ Run</Button>
+          <Button variant="secondary" onClick={pauseIt} disabled={!running}>⏸ Pause</Button>
+          <Button variant="secondary" onClick={stepIt} disabled={running} title="Run one round and stop">⏭ Step</Button>
+          <Button variant="ghost" onClick={resetIt} disabled={roundsTotal === 0 && !running}
+                  title="Back to before the first round: the charts, the round count and the pool's count start again">⏹ Reset</Button>
+        </>}
+        settings={<>
       {/* Controls */}
       <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16, flexWrap: "wrap" }}>
         <label style={{ fontSize: 13 }}>
@@ -249,6 +350,8 @@ export default function BB84() {
           ))}
         </div>
       )}
+        </>}
+      />
 
       {/* Plots. Side by side from 768px up; one column below it (lib/layout.ts).
           At 375px each chart card got half of a 343px column, about 164px, and
@@ -319,7 +422,7 @@ export default function BB84() {
                 </tr>
               </thead>
               <tbody>
-                {frames.slice(0, 14).map((f) => (
+                {framesShown(frames).map((f) => (
                   <tr key={f.i} style={{ background: f.basis_match ? "transparent" : "#1a1124" }}>
                     <td>{f.i}</td>
                     <td>{f.alice_bit}</td>
@@ -341,10 +444,12 @@ export default function BB84() {
                         overflowX: "auto", maxWidth: "100%" }}>
 {JSON.stringify({
   engine: engineName,
-  // Present only when the run is reproducible. Absent is the honest value
-  // for an unpinned run: reporting `seed: null` beside real numbers invites
-  // the reading that a seed was used and happened to be null.
-  ...(pinnedSeed !== null ? { seed: pinnedSeed, reproducible: true } : {}),
+  // The seed every engine draws the rounds from, pinned or drawn for the visit. `reproducible` says whether this
+  // address gives these rounds again: true only when ?seed= pinned the seed. Until 2026-12-14 it was printed for
+  // a pinned run on every engine while only the WASM kernel drew from the seed.
+  seed,
+  seed_pinned: pinnedSeed !== null,
+  reproducible: pinnedSeed !== null,
   pulses_per_sec: pps,
   last_qber: lastQber === null ? null : Number(lastQber.toFixed(4)),
   key_pool_bits: pool,

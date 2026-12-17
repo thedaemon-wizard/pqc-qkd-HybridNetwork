@@ -1,7 +1,8 @@
-# The checker of VERIFICATION_CHECKLIST row 4.4g.20: the ClientHello rustls 0.23.48 writes with each of its two crypto
-# providers' default groups, for /tls's group-choice model (services/webui-frontend/src/lib/tls/groupChoice.ts) to be
-# compared with. CI-only: the job tls-demo builds it with --locked against this directory's Cargo.lock; nothing of it
-# is shipped. rustls is Apache-2.0 OR ISC OR MIT.
+# The checker of VERIFICATION_CHECKLIST rows 4.4g.20 and 4.4g.22: the ClientHello rustls 0.23.49 writes with each of
+# its two crypto providers' default groups, and with the aws-lc-rs provider's default groups and a key-share selector
+# for X25519MLKEM768 and X25519, for /tls's group-choice model (services/webui-frontend/src/lib/tls/groupChoice.ts) to
+# be compared with. CI-only: the job tls-demo builds it with --locked against this directory's Cargo.lock; nothing of
+# it is shipped. rustls is Apache-2.0 OR ISC OR MIT.
 [package]
 name = "rustls-hello"
 version = "0.0.0"
@@ -15,4 +16,4 @@ publish = false
 [dependencies]
 # rustls's default features (aws_lc_rs, logging, prefer-post-quantum, std, tls12) and its ring provider, at exactly the
 # version groupChoice.ts names.
-rustls = { version = "=0.23.48", features = ["ring"] }
+rustls = { version = "=0.23.49", features = ["ring"] }

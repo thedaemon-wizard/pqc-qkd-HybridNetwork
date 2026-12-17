@@ -103,10 +103,15 @@ describe("a network with no choice", () => {
 });
 
 describe("the page", () => {
-  it("shows the section under the replay of the published networks", () => {
+  it("shows the section in the levels tab of the page, under the replay of the published networks", () => {
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ProtocolLab)));
+    // The relay tab is the default; the levels section is in its tabpanel, mounted but hidden until chosen.
+    expect(html).toContain("Routing on levels (this project&#x27;s model)");
     expect(html).toContain("Routing on levels instead of numbers (a simulation in your browser)");
-    expect(html.indexOf("Links as published")).toBeLessThan(html.indexOf("Routing on levels instead of numbers"));
+    expect(html).toMatch(/id="protocol-lab-panel-levels"[^>]*hidden/);
+    const page = readFileSync(join(HERE, "..", "pages", "ProtocolLab.tsx"), "utf8");
+    expect(page).toMatch(/role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels" hidden=\{tab !== "levels"\}/);
+    expect(page.indexOf("Links as published")).toBeLessThan(page.indexOf("<LevelRoutingSection"));
   });
 
   it("gives the figure an id no other file uses", () => {
