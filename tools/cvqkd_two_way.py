@@ -12,9 +12,15 @@ envelope ξ and the detector's effective envelope Ξ_DSP (Eq. (6)); σ_SNU (Eq. 
 noise. This reference computes the mode-matching coefficients, σ_SNU, the covariance matrices' elements of the
 ideal scenario (Eqs. (17)-(18)) and of finite-size adaptive normalization (Eqs. (20)-(21)), the finite-size bounds
 t_min and σ_max² (Eqs. (13)-(14), z from Eqs. (15)-(16)), the mutual information I_AB (Eq. (23)) and Δ(n) (Eq. (8)).
-The Holevo bound (Eqs. (24)-(31)) needs symplectic eigenvalues and the conditional matrix of Eq. (30); that part is
-not reproduced here. The paper's reported numerical points (48.27 km ideal, 31.38 km practical, 25.27 km one-way,
-about 24 % higher, about three times the excess-noise tolerance at 50 km) are shown as the authors report them.
+The Holevo bound (Eqs. (24)-(31)) is evaluated on both covariance matrices: S(E) - S(E|xB,pB) from the symplectic
+eigenvalues of the seven-mode covariance matrix after the gamma_k transform (Eqs. (27)-(29)) and the conditional
+covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P.
+Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance matrix positive semidefinite, and Eq. (7)
+multiplies all three terms by n/N: K_finite = (n/N) [β_R I_AB - (S_BE)_εPE - Δ(n)]. At the defaults the ideal
+Holevo bound is 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the
+finite-size Holevo bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The paper's
+reported numerical points (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 % higher, about three
+times the excess-noise tolerance at 50 km) are shown as the authors report them.
 """
 
 from __future__ import annotations
@@ -102,8 +108,8 @@ def fan_covariance_elements(t_min: float, sigma_max2: float, p: dict, eta: dict)
     VA1 = p["VA"]
     CB2B1 = t_min * math.sqrt(p["TA"] * eta["bb"] * (p["VB"] * p["VB"] - 1))
     CB1A2 = -math.sqrt(t_min * (1 - p["TA"]) * eta["ba"] * (p["VB"] * p["VB"] - 1))
-    bracket = math.sqrt(eta["ab"] * eta["aa"] * p["VA"]) + math.sqrt(1 - eta["ab"]) * math.sqrt(1 - eta["aa"]) \
-        - (t_min * math.sqrt(eta["bb"] * eta["ba"] * p["VB"]) + t_min * math.sqrt(1 - eta["bb"]) * math.sqrt(1 - eta["ba"])
+    bracket = math.sqrt(eta["ab"] * eta["aa"]) * p["VA"] + math.sqrt(1 - eta["ab"]) * math.sqrt(1 - eta["aa"]) \
+        - (t_min * math.sqrt(eta["bb"] * eta["ba"]) * p["VB"] + t_min * math.sqrt(1 - eta["bb"]) * math.sqrt(1 - eta["ba"])
            + sigma_max2 - t_min)
     CB2A2 = math.sqrt(t_min * (1 - p["TA"]) * p["TA"]) * bracket
     CB2A1 = math.sqrt(t_min * (1 - p["TA"]) * eta["ab"] * (p["VA"] * p["VA"] - 1))
@@ -196,10 +202,11 @@ def transformed_covariance_with_ta(e: dict, T: float, TA: float, VB: float) -> n
 
 
 def conditional_covariance(ab: np.ndarray) -> np.ndarray:
-    """Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6)."""
-    rem = [2, 3, 6, 7, 8, 9, 10, 11, 12, 13]
+    """Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
+    Eq. (27)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]."""
+    rem = [2, 3, 4, 5, 8, 9, 10, 11, 12, 13]
     b4 = [0, 1]
-    b6 = [4, 5]
+    b6 = [6, 7]
     c_b4 = ab[np.ix_(rem, b4)]
     c_b6 = ab[np.ix_(rem, b6)]
     gamma_b4 = ab[np.ix_(b4, b4)]
@@ -272,12 +279,16 @@ def summary(p: dict) -> dict:
     ideal = ideal_covariance_elements(T, p)
     fan = fan_covariance_elements(bounds["tMin"] * bounds["tMin"], bounds["sigmaMax2"], p, eta)
     iab = mutual_information(T, p, eta["ab"])
-    n = max(1.0, p["N"] - p["m"])
+    n = max(0.0, p["N"] - p["m"])
+    delta = delta_of(n) if n > 0 else float("inf")
     holevo_ideal_v = holevo_ideal(T, p)
     holevo_fan_v = holevo_fan(bounds["tMin"], bounds["sigmaMax2"], p, eta)
+    ideal_rate = p["beta"] * iab - holevo_ideal_v["holevo"] if holevo_ideal_v else None
+    finite_rate = (n / p["N"]) * (p["beta"] * iab - holevo_fan_v["holevo"] - delta) \
+        if n > 0 and holevo_fan_v else None
     return {"T": T, "chi": chi(T, p["eps"]), "eta": eta, "sigmaSnu": snu_normalization(p), "bounds": bounds,
-            "ideal": ideal, "fan": fan, "iab": iab, "delta": delta_of(n), "holevoIdeal": holevo_ideal_v,
-            "holevoFan": holevo_fan_v}
+            "ideal": ideal, "fan": fan, "iab": iab, "delta": delta, "holevoIdeal": holevo_ideal_v,
+            "holevoFan": holevo_fan_v, "idealRate": ideal_rate, "finiteRate": finite_rate}
 
 
 def golden() -> dict:

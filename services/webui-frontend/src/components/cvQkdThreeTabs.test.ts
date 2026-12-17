@@ -56,10 +56,10 @@ describe("the three tabs", () => {
   });
 
   it("the shared run bar drives both runs and steps the two-way figure", () => {
-    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); \}/);
-    expect(PAGE).toMatch(/function pauseAll\(\) \{ run\.pause\(\); runB\.pause\(\); \}/);
-    expect(PAGE).toMatch(/function stepAll\(\) \{ run\.step\(\); runB\.step\(\); setTwoWayBlocks\(\(b\) => b \+ 1\); \}/);
-    expect(PAGE).toMatch(/function resetAll\(\) \{ run\.reset\(\); runB\.reset\(\); setTwoWayBlocks\(0\); \}/);
+    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); replay\.dispatch\(\{ type: "play" \}\); \}/);
+    expect(PAGE).toMatch(/function pauseAll\(\) \{ run\.pause\(\); runB\.pause\(\); replay\.dispatch\(\{ type: "pause" \}\); \}/);
+    expect(PAGE).toMatch(/function stepAll\(\) \{ run\.step\(\); runB\.step\(\); setTwoWayBlocks\(\(b\) => b \+ 1\); replay\.dispatch\(\{ type: "step" \}\); \}/);
+    expect(PAGE).toMatch(/function resetAll\(\) \{ run\.reset\(\); runB\.reset\(\); setTwoWayBlocks\(0\); replay\.dispatch\(\{ type: "reset" \}\); \}/);
   });
 });
 
@@ -77,16 +77,17 @@ describe("the architecture icons", () => {
 });
 
 describe("tab C's honest limits", () => {
-  it("says the ideal Holevo bound Eqs. (24)-(31) is computed and the finite-size covariance is not physical at defaults", () => {
-    expect(TWO_WAY_PANEL).toMatch(/ideal Holevo bound Eqs\. \(24\)-\(31\)/);
-    expect(TWO_WAY_PANEL).toMatch(/finite-size covariance matrix Eqs\. \(20\)-\(21\)\s+is not positive semidefinite/);
+  it("says the ideal and finite-size Holevo bounds Eqs. (24)-(31) are computed and Eq. (21) makes the finite-size covariance positive semidefinite", () => {
+    expect(TWO_WAY_PANEL).toMatch(/Holevo bound Eqs\. \(24\)-\(31\)/);
+    expect(TWO_WAY_PANEL).toMatch(/Eq\. \(21\)'s bracket and T_min = \(t_min\)\^2 make the finite-size covariance matrix\s+positive semidefinite/);
+    expect(TWO_WAY_PANEL).toMatch(/Eq\. \(7\) multiplies all three terms by\s+n\/N/);
     expect(TWO_WAY_PANEL).toMatch(/The\s+reported points below are shown as the\s+authors report them, not computed/);
-    expect(TWO_WAY_PANEL).toMatch(/Nothing is measured, no light is\s+sent, and no key is made/);
+    expect(TWO_WAY_PANEL).toMatch(/Nothing is\s+measured, no light is\s+sent, and no key is made/);
     expect(TWO_WAY_PANEL).toContain("arXiv:2601.19348v1");
   });
 
   it("lists the equations the module computes", () => {
-    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\),\s+\(17\)-\(18\), \(20\)-\(21\), \(23\) and the ideal Holevo bound Eqs\. \(24\)-\(31\)/);
+    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\),\s+\(17\)-\(18\), \(20\)-\(21\), \(23\) and the Holevo bound Eqs\. \(24\)-\(31\)/);
   });
 
   it("tab B says the two links are independent and no quantum state goes round a fibre", () => {

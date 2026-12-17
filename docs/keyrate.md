@@ -1771,8 +1771,17 @@ keys; its lanes light once a block is computed. The arrows sit in the gaps betwe
 box or its text; with motion allowed a dot runs along each lane once per block, by CSS transitions alone
 (two copies of every dot take turns, as the run figure does), and with "reduce motion" asked for nothing
 moves. The Run, Pause, Step, Reset buttons and the speed select sit in one bar above the tab bar; Run starts
-both runs and steps the two-way figure once, Pause pauses both runs, Step advances both runs and the two-way
-figure once, Reset resets both runs and the two-way figure. `/e2e`'s QKD layer can take its key from the Key
+both runs, steps the two-way figure once and plays the classical-power replay, Pause pauses both runs and the
+replay, Step advances both runs, the two-way figure and the replay once, Reset resets both runs, the two-way
+figure and the replay. The replay keeps its own controls for its speed and step-by-step log line. The E2E figure
+is a protocol-flow diagram, not a physical optical layout: its boxes carry laser, fibre, detector, message, key
+and tunnel icons; the physical PM scheme of Sun Fig1 (laser source, mode-affecting, beam splitter TA/TB,
+homodyne/heterodyne detectors) is shown by tab C's figure with laser, fibre, beam splitter and detector icons.
+Latest research checked on 2026-12-17 by arXiv abstracts: the layered QKD+PQC architecture of arXiv:2604.05599
+supports the Key Lab/consumers split; multimode CV-QKD (arXiv:2610.35410), calibrated coherent-state
+characterization (arXiv:2612.26589), 1D CV-QKD (arXiv:2611.17250), MIMO CV-QKD (arXiv:2611.26066), CV-TF-QKD
+(arXiv:2611.14044, arXiv:2611.17970) and the SPOQC transmitter (arXiv:2611.07861) are not modelled here.
+`/e2e`'s QKD layer can take its key from the Key
 Lab too: the page's "QKD source" choice is the simulation's own pool by default, or one simulated key from
 the Key Lab, whose key_id is the Key Lab's ID and whose detail carries the run's counted bits as provenance;
 the choice is refused mid-cycle, as the mode is, so one cycle never mixes two sources. Nothing reaches the
@@ -1831,30 +1840,40 @@ derives: the channel transmittance T = 10^(-α L / 10), χ = (1 − T)/T + ε (E
 coefficients (Eq. (6)), σ_SNU (Eq. (2)), the finite-size bounds t_min and σ_max² (Eqs. (13)-(14), with z from
 Eqs. (15)-(16)), the ideal covariance matrix's elements (Eqs. (17)-(18)), the finite-size adaptive-normalization
 covariance matrix's elements (Eqs. (20)-(21)), the mutual information I_AB (Eq. (23)), Δ(n) (Eq. (8)) and the
-ideal Holevo bound Eqs. (24)-(31): S(E) = Σ G(λ_i) over the seven-mode covariance matrix after the gamma_k
-transform (Eqs. (27)-(29)), S(E|xB,pB) = Σ G(λ'_i) over the conditional covariance of Eq. (30), and their difference
-(Eq. (24)). The defaults are the paper's simulation parameters (section 4): α = 0.2 dB/km, V_A = V_B = 20,
-T_A = 0.8, ε = 0.1, β_R = 0.95, mode matching 0.97, N = 1e8, m = 5e7, ε_PE = 1e-10.
+ideal and finite-size Holevo bounds Eqs. (24)-(31): S(E) = Σ G(λ_i) over the seven-mode covariance matrix after
+the gamma_k transform (Eqs. (27)-(29)), S(E|xB,pB) = Σ G(λ'_i) over the conditional covariance of Eq. (30),
+conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P, and their difference
+(Eq. (24)). Eq. (7) multiplies all three terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. The
+defaults are the paper's simulation parameters (section 4): α = 0.2 dB/km, V_A = V_B = 20, T_A = 0.8, ε = 0.1,
+β_R = 0.95, mode matching 0.97, N = 1e8, m = 5e7, ε_PE = 1e-10.
 
-**Paper inconsistencies found.** Eq. (18)'s C_B2A2 is √(T(1−T_A)T_A) · (V_A − T(V_B+χ)), not the square root of
-the whole product; the finite-size covariance matrix Eq. (20)-(21) uses T_min = (t_min)^2. At the paper's own
-defaults the finite-size covariance matrix is not positive semidefinite (negative eigenvalues, complex symplectic
-eigenvalues), so its Holevo bound cannot be evaluated as written. The ideal Holevo bound at the defaults is
-2.263 bits per symbol while β_R I_AB is 0.757 bits, so the ideal asymptotic rate is negative; the paper's plotted
-positive ideal curve is not reproduced. The reported numerical points (section 4, Figs. 3 to 5) are shown as the
-authors report them, not computed: ideal scenario 48.27 km, practical scenario 31.38 km, one-way protocol 25.27 km,
-about 24 % higher, and about three times the excess-noise tolerance at 50 km, at mode matching 0.97 and N = 1e8.
-Nothing is measured, no light is sent, and no key is made.
+**Paper inconsistencies found and fixed.** Eq. (18)'s C_B2A2 is √(T(1−T_A)T_A) · (V_A − T(V_B+χ)), not the square
+root of the whole product; Eq. (21)'s bracket is √(ηm_AB ηm_AA) V_A + √(1−ηm_AB)√(1−ηm_AA) − (T_min √(ηm_BB ηm_BA) V_B +
+T_min √(1−ηm_BB)√(1−ηm_BA) + σ_max² − T_min), with the square roots over the mode-matching products only and V_A,
+V_B outside; the finite-size covariance matrix Eq. (20)-(21) uses T_min = (t_min)^2. Eq. (27)'s output order is
+B4,B3,B5,B6,A2,A1X,A1P (the paper's I2 typo is I3, a 6×6 identity); Eq. (30)'s conditional covariance selects
+B3,B5,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7] in that order. Eq. (7) multiplies all three terms by n/N, not
+only β_R I_AB. With these corrections the finite-size covariance matrix is positive semidefinite at the defaults.
+At the defaults the ideal Holevo bound is 0.6469 bits per symbol, below β_R I_AB = 0.7392 bits, so the ideal
+asymptotic rate is +0.0923 bits per symbol; the finite-size Holevo bound is 0.6778 bits per symbol and the
+finite-size rate is (n/N)(0.7392 − 0.6778 − 0.0058) = +0.0278 bits per symbol. The paper's plotted positive ideal
+and practical curves are reproduced qualitatively. The reported numerical points (section 4, Figs. 3 to 5) are
+shown as the authors report them, not computed: ideal scenario 48.27 km, practical scenario 31.38 km, one-way
+protocol 25.27 km, about 24 % higher, and about three times the excess-noise tolerance at 50 km, at mode matching
+0.97 and N = 1e8. Nothing is measured, no light is sent, and no key is made.
 
 **Reference and golden.** `tools/cvqkd_two_way.py` is the reference; it writes
 `services/webui-frontend/src/lib/sim/cvqkdTwoWayGolden.json` (36 parameter cases). The port's test
-`src/lib/sim/cvqkdTwoWay.test.ts` holds every golden case to a relative 1e-9 for the closed-form fields and to
-1e-6 for the Holevo fields (the port's symplectic eigenvalues come from a polynomial root solver), checks the
+`src/lib/sim/cvqkdTwoWay.test.ts` holds every golden case to a relative 1e-9 for the closed-form fields, to
+1e-4 for the symplectic eigenvalues and to 1e-5 bits for the Holevo fields (the port's symplectic eigenvalues come
+from QR iteration on Ωγ² with Wilkinson shifts and a real-eigenvalue check), checks the
 mode-matching coefficient's Gaussian overlap and symmetry, erfc and z, the finite-size bounds' monotonicity, the
 ideal and fan covariance elements, I_AB's dependence on ηm_AB and ε, Δ(n), σ_SNU's scaling, and the reported
 constants.
 The reference's z uses `math.erfc` directly, not `1 − math.erf`, because the subtraction loses the tail's
-digits at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integral.
+digits at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integral. The port's
+symplectic eigenvalues are the eigenvalues of Ωγ² (each −λ_i² twice) by QR iteration with Wilkinson shifts;
+the QR residual is checked and the eigenvalues must be negative and at least 1 in magnitude.
 
 **Figure.** `src/components/CvQkdTwoWaySvg.tsx` draws the protocol's two lanes: Bob prepares a continuous-mode
 coherent state and sends it to Alice on the fibre; Alice interferes it with her own state through the beam
@@ -1864,10 +1883,11 @@ or detector) at its left, clear of the text; arrows sit in the gaps between boxe
 text; with motion allowed a dot runs along each lane once per block by CSS transitions alone, and with
 "reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB.
 
-**Checks.** `src/lib/sim/cvqkdTwoWay.test.ts` (11 tests) holds the port to the golden cases and the closed
-forms. `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: the ideal Holevo bound is computed,
-the finite-size covariance matrix is not physical at the defaults, the reported points are the authors', and the
-equations computed are listed. The every-tab
+**Checks.** `src/lib/sim/cvqkdTwoWay.test.ts` (13 tests) holds the port to the golden cases and the closed
+forms, including Eq. (27)'s output order for the conditional covariance and Eq. (7)'s n/N bracket. `src/components/cvQkdThreeTabs.test.ts`
+holds tab C's honest limits: the ideal and finite-size Holevo bounds are computed, Eq. (21) makes the finite-size
+covariance positive semidefinite, Eq. (7) multiplies all three terms by n/N, the reported points are the authors',
+and the equations computed are listed. The every-tab
 gate's `run` phase clicks tab C after one Step and reads the figure (block 1, both lanes lit, moving dots,
 arrows clear of text, 6 icons clear of text); its `exports` phase exports tab C's PNG (the two-way figure) and CSV
 (the summary rows). The layout sweep measures tab C at 320 px.
@@ -1954,7 +1974,7 @@ Full citations in [`references.md`](references.md).
   data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
   and not reproduced.
 
-- Y. Sun, X. Ma, P. Wang, Y. Yu, X. Chen, Q. Guo, *Continuous-mode Analysis of Improved Two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), the ideal Holevo bound (Eqs. (24)-(31)), and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8). The finite-size covariance matrix is not physical at the defaults, so the practical Holevo bound is not evaluated.
+- Y. Sun, X. Ma, P. Wang, Y. Yu, X. Chen, Q. Guo, *Continuous-mode Analysis of Improved Two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), the ideal and finite-size Holevo bounds (Eqs. (24)-(31)) with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (7)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8).
 - A. Xu *et al.*, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 600 bps under 30 km with excess-noise suppression.
 - A. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: 19 users, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
 - G. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: 0.5 key/min per node, 10,000-key buffer of 256-bit keys, 1 key/s fetch, IPsec VPN tunnels.

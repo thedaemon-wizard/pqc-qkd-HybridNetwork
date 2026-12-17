@@ -16,11 +16,15 @@
  * z from Eqs. (15) and (16)), and the mutual information I_AB (Eq. (23)). The paper's Holevo bound (Eqs. (24) to
  * (31)) is evaluated on the ideal covariance matrix (Eqs. (17)-(18)): S(E) - S(E|xB,pB) from the symplectic
  * eigenvalues of the seven-mode covariance matrix after the gamma_k transform (Eqs. (27)-(29)) and the conditional
- * covariance of Eq. (30). The finite-size covariance matrix (Eqs. (20)-(21)) is not positive semidefinite at the
- * paper's own parameters, so its symplectic eigenvalues are complex and the practical Holevo bound cannot be
- * evaluated as written; the reported numerical points (48.27 km ideal, 31.38 km practical, 25.27 km one-way,
- * about 24 % higher, about three times the excess-noise tolerance at 50 km) are shown as the authors report them,
- * not computed. tools/cvqkd_two_way.py is the reference and writes cvqkdTwoWayGolden.json.
+ * covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P.
+ * The finite-size covariance matrix (Eqs. (20)-(21)) is positive semidefinite after Eq. (21)'s bracket and
+ * T_min = (t_min)^2 are applied, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all three
+ * terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is
+ * 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the finite-size Holevo
+ * bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The reported numerical points
+ * (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 % higher, about three times the excess-noise
+ * tolerance at 50 km) are shown as the authors report them, not computed. tools/cvqkd_two_way.py is the reference
+ * and writes cvqkdTwoWayGolden.json.
  */
 
 /** The reader's parameters; defaults are the paper's simulation parameters (section 4). */
@@ -168,8 +172,8 @@ export function fanCovarianceElements(Tmin: number, sigmaMax2: number, p: Pick<T
   const VA1 = p.VA;
   const CB2B1 = Tmin * Math.sqrt(p.TA * eta.bb * (p.VB * p.VB - 1));
   const CB1A2 = -Math.sqrt(Tmin * (1 - p.TA) * eta.ba * (p.VB * p.VB - 1));
-  const bracket = Math.sqrt(eta.ab * eta.aa * p.VA) + Math.sqrt(1 - eta.ab) * Math.sqrt(1 - eta.aa)
-    - (Tmin * Math.sqrt(eta.bb * eta.ba * p.VB) + Tmin * Math.sqrt(1 - eta.bb) * Math.sqrt(1 - eta.ba) + sigmaMax2 - Tmin);
+  const bracket = Math.sqrt(eta.ab * eta.aa) * p.VA + Math.sqrt(1 - eta.ab) * Math.sqrt(1 - eta.aa)
+    - (Tmin * Math.sqrt(eta.bb * eta.ba) * p.VB + Tmin * Math.sqrt(1 - eta.bb) * Math.sqrt(1 - eta.ba) + sigmaMax2 - Tmin);
   const CB2A2 = Math.sqrt(Tmin * (1 - p.TA) * p.TA) * bracket;
   const CB2A1 = Math.sqrt(Tmin * (1 - p.TA) * eta.ab * (p.VA * p.VA - 1));
   const CA2A1 = Math.sqrt(p.TA * eta.aa * (p.VA * p.VA - 1));
@@ -212,84 +216,85 @@ function transpose(A: Matrix): Matrix {
   return A[0].map((_, j) => A.map((row) => row[j]));
 }
 
-function trace(A: Matrix): number {
-  let s = 0;
-  for (let i = 0; i < A.length; i++) s += A[i][i];
-  return s;
-}
-
-/** Characteristic polynomial of A: x^n + c1 x^(n-1) + ... + cn, from Newton identities on traces of A^k. */
-function characteristicPolynomial(A: Matrix): number[] {
+/** Householder QR decomposition of a real square matrix. */
+function qrDecompose(A: Matrix): { Q: Matrix; R: Matrix } {
   const n = A.length;
-  const p = [0];
-  let M = A;
-  for (let k = 1; k <= n; k++) { p[k] = trace(M); M = matMul(M, A); }
-  const c = [1];
-  for (let k = 1; k <= n; k++) {
-    let s = p[k];
-    for (let i = 1; i < k; i++) s += c[i] * p[k - i];
-    c[k] = -s / k;
-  }
-  return c;
-}
-
-interface Complex { re: number; im: number }
-function cMul(a: Complex, b: Complex): Complex { return { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }; }
-function cSub(a: Complex, b: Complex): Complex { return { re: a.re - b.re, im: a.im - b.im }; }
-function cDiv(a: Complex, b: Complex): Complex {
-  const d = b.re * b.re + b.im * b.im;
-  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
-}
-function evalPoly(c: number[], z: Complex): Complex {
-  let re = c[0], im = 0;
-  for (let k = 1; k < c.length; k++) {
-    const nr = re * z.re - im * z.im + c[k];
-    const ni = re * z.im + im * z.re;
-    re = nr; im = ni;
-  }
-  return { re, im };
-}
-
-/** Durand-Kerner roots of a real polynomial, coefficients descending. */
-function polynomialRoots(c: number[]): Complex[] {
-  const n = c.length - 1;
-  let max = 1;
-  for (const x of c) max = Math.max(max, Math.abs(x));
-  const R = Math.pow(max, 1 / n) + 1;
-  let roots: Complex[] = [];
-  for (let i = 0; i < n; i++) {
-    const ang = 2 * Math.PI * i / n;
-    roots.push({ re: R * Math.cos(ang), im: R * Math.sin(ang) });
-  }
-  for (let it = 0; it < 200; it++) {
-    let maxDelta = 0;
-    const next: Complex[] = [];
-    for (let i = 0; i < n; i++) {
-      const pv = evalPoly(c, roots[i]);
-      let den: Complex = { re: 1, im: 0 };
-      for (let j = 0; j < n; j++) if (j !== i) den = cMul(den, cSub(roots[i], roots[j]));
-      const q = cDiv(pv, den);
-      const nr = cSub(roots[i], q);
-      maxDelta = Math.max(maxDelta, Math.hypot(q.re, q.im));
-      next.push(nr);
+  const R = A.map((row) => row.slice());
+  const Q = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let i = 0; i < n; i++) Q[i][i] = 1;
+  for (let k = 0; k < n - 1; k++) {
+    let norm = 0;
+    for (let i = k; i < n; i++) norm += R[i][k] * R[i][k];
+    norm = Math.sqrt(norm);
+    if (norm === 0) continue;
+    const sign = R[k][k] >= 0 ? 1 : -1;
+    const alpha = -sign * norm;
+    const v = Array(n).fill(0);
+    v[k] = R[k][k] - alpha;
+    for (let i = k + 1; i < n; i++) v[i] = R[i][k];
+    const vnorm = v.reduce((s, x) => s + x * x, 0);
+    if (vnorm === 0) continue;
+    for (let j = k; j < n; j++) {
+      let dot = 0;
+      for (let i = k; i < n; i++) dot += v[i] * R[i][j];
+      const factor = 2 * dot / vnorm;
+      for (let i = k; i < n; i++) R[i][j] -= factor * v[i];
     }
-    roots = next;
-    if (maxDelta < 1e-12) break;
+    for (let i = 0; i < n; i++) {
+      let dot = 0;
+      for (let j = k; j < n; j++) dot += Q[i][j] * v[j];
+      const factor = 2 * dot / vnorm;
+      for (let j = k; j < n; j++) Q[i][j] -= factor * v[j];
+    }
   }
-  return roots;
+  return { Q, R };
 }
 
-/** The n positive symplectic eigenvalues of a 2n x 2n covariance matrix; null if the matrix is not physical. */
+/** Real eigenvalues of a square matrix by QR iteration with Wilkinson shifts; null if it does not converge to triangular. */
+function eigenvaluesByQR(A: Matrix, maxIter = 30000): number[] | null {
+  const n = A.length;
+  const B = A.map((row) => row.slice());
+  let maxLower = Infinity;
+  for (let it = 0; it < maxIter; it++) {
+    let shift = B[n - 1][n - 1];
+    if (n > 1) {
+      const a = B[n - 2][n - 2], b = B[n - 2][n - 1], c = B[n - 1][n - 2], d = B[n - 1][n - 1];
+      const tr = a + d, det = a * d - b * c;
+      const disc = tr * tr - 4 * det;
+      if (disc >= 0) {
+        const s = Math.sqrt(disc);
+        const r1 = (tr + s) / 2, r2 = (tr - s) / 2;
+        shift = Math.abs(r1 - d) <= Math.abs(r2 - d) ? r1 : r2;
+      }
+    }
+    for (let i = 0; i < n; i++) B[i][i] -= shift;
+    const { Q, R } = qrDecompose(B);
+    const next = matMul(R, Q);
+    for (let i = 0; i < n; i++) next[i][i] += shift;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) B[i][j] = next[i][j];
+    maxLower = 0;
+    for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) maxLower = Math.max(maxLower, Math.abs(B[i][j]));
+    if (maxLower < 1e-6) break;
+  }
+  if (maxLower > 1e-2) return null;
+  return Array.from({ length: n }, (_, i) => B[i][i]);
+}
+
+/** The n positive symplectic eigenvalues of a 2n x 2n covariance matrix; null if the matrix is not physical.
+ * Ωγ² has eigenvalues -λ_i², each twice; QR gives them as real diagonal entries, sorted and paired. */
 export function symplecticEigenvalues(gamma: Matrix, n: number): number[] | null {
   const omega = Array.from({ length: 2 * n }, () => Array(2 * n).fill(0));
   for (let i = 0; i < 2 * n; i += 2) { omega[i][i + 1] = 1; omega[i + 1][i] = -1; }
-  const roots = polynomialRoots(characteristicPolynomial(matMul(omega, gamma)));
+  const A = matMul(omega, gamma);
+  const eig = eigenvaluesByQR(matMul(A, A));
+  if (eig === null || eig.length !== 2 * n) return null;
+  const sorted = eig.slice().sort((a, b) => a - b);
   const out: number[] = [];
-  for (const r of roots) {
-    if (Math.abs(r.re) > 1e-7) return null;
-    if (r.im > 0) out.push(r.im);
+  for (let i = 0; i < n; i++) {
+    const e = sorted[2 * i];
+    if (e > -1 + 1e-6) return null;
+    out.push(Math.sqrt(-e));
   }
-  if (out.length !== n) return null;
   return out.sort((a, b) => a - b);
 }
 
@@ -360,10 +365,11 @@ export function transformedCovariance(e: {
   return matMul(matMul(u, cin), transpose(u));
 }
 
-/** Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6). */
+/** Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
+ * Eq. (27)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]. */
 export function conditionalCovariance(ab: Matrix): Matrix {
-  const rem = [2, 3, 6, 7, 8, 9, 10, 11, 12, 13];
-  const b4 = [0, 1], b6 = [4, 5];
+  const rem = [2, 3, 4, 5, 8, 9, 10, 11, 12, 13];
+  const b4 = [0, 1], b6 = [6, 7];
   const block = (rows: number[], cols: number[]) => rows.map((r) => cols.map((c) => ab[r][c]));
   const cb4 = block(rem, b4), cb6 = block(rem, b6);
   const gb4 = block(b4, b4), gb6 = block(b6, b6);
@@ -424,6 +430,7 @@ export function twoWaySummary(p: TwoWayParams): {
   iab: number; delta: number;
   holevoIdeal: ReturnType<typeof holevoIdeal>;
   holevoFan: ReturnType<typeof holevoFan>;
+  idealRate: number | null; finiteRate: number | null;
 } {
   const T = transmittanceOf(p);
   const eta = modeCoefficients(p);
@@ -431,9 +438,13 @@ export function twoWaySummary(p: TwoWayParams): {
   const ideal = idealCovarianceElements(T, p);
   const fan = fanCovarianceElements(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
   const iab = mutualInformation(T, p, eta.ab);
-  const n = Math.max(1, p.N - p.m);
+  const n = Math.max(0, p.N - p.m);
+  const delta = n > 0 ? deltaOf(n) : Infinity;
   const holevoIdealV = holevoIdeal(T, p);
   const holevoFanV = holevoFan(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
-  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, delta: deltaOf(n),
-           holevoIdeal: holevoIdealV, holevoFan: holevoFanV };
+  const idealRate = holevoIdealV ? p.beta * iab - holevoIdealV.holevo : null;
+  // Eq. (7): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)], all three terms inside the bracket.
+  const finiteRate = n > 0 && holevoFanV ? (n / p.N) * (p.beta * iab - holevoFanV.holevo - delta) : null;
+  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, delta,
+           holevoIdeal: holevoIdealV, holevoFan: holevoFanV, idealRate, finiteRate };
 }

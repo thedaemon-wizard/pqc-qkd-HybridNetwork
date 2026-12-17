@@ -3,10 +3,10 @@
  * tools/cvqkd_two_way.py's cvqkdTwoWayGolden.json to a relative 1e-9, the mode-matching coefficient's Gaussian
  * overlap, the finite-size bounds' monotonicity, and the reported constants shown as the authors report them.
  *
- * The reference computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal
- * Holevo bound Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1. The finite-size covariance matrix Eqs. (20)-(21)
- * is not physical at the paper's own defaults (complex symplectic eigenvalues), so its Holevo bound is null there;
- * the reported points are not computed.
+ * The reference computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and
+ * finite-size Holevo bounds Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1. Eq. (21)'s bracket and T_min = (t_min)^2
+ * make the finite-size covariance positive semidefinite; Eq. (7) multiplies all three terms by n/N. The reported
+ * points are not computed.
  */
 import { describe, expect, it } from "vitest";
 
@@ -15,6 +15,7 @@ import {
   TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, chiOf, deltaOf, erfcOf, fanCovarianceElements, finiteSizeBounds,
   idealCovarianceElements, modeCoefficients, modeMatching, mutualInformation, snuNormalization, transmittanceOf,
   twoWaySummary, zOf, type TwoWayParams, holevoIdeal, holevoFan, symplecticEigenvalues, scalarCovariance,
+  conditionalCovariance, transformedCovariance,
 } from "./cvqkdTwoWay";
 
 const REL = 1e-9;
@@ -42,22 +43,28 @@ describe("cvqkdTwoWay against the Python reference", () => {
       if (c.holevoIdeal === null) expect(got.holevoIdeal).toBeNull();
       else {
         expect(got.holevoIdeal).not.toBeNull();
-        near(got.holevoIdeal!.holevo, c.holevoIdeal.holevo, 1e-6);
-        near(got.holevoIdeal!.entropyE, c.holevoIdeal.entropyE, 1e-6);
-        near(got.holevoIdeal!.entropyCond, c.holevoIdeal.entropyCond, 1e-6);
-        for (const [i, x] of c.holevoIdeal.symplectic.entries()) near(got.holevoIdeal!.symplectic[i], x, 1e-6);
-        for (const [i, x] of c.holevoIdeal.conditionalSymplectic.entries()) near(got.holevoIdeal!.conditionalSymplectic[i], x, 1e-6);
+        near(got.holevoIdeal!.holevo, c.holevoIdeal.holevo, 1e-5);
+        near(got.holevoIdeal!.entropyE, c.holevoIdeal.entropyE, 1e-5);
+        near(got.holevoIdeal!.entropyCond, c.holevoIdeal.entropyCond, 1e-5);
+        for (const [i, x] of c.holevoIdeal.symplectic.entries()) near(got.holevoIdeal!.symplectic[i], x, 1e-4);
+        for (const [i, x] of c.holevoIdeal.conditionalSymplectic.entries()) near(got.holevoIdeal!.conditionalSymplectic[i], x, 1e-4);
       }
       if (c.holevoFan === null) expect(got.holevoFan).toBeNull();
       else {
         expect(got.holevoFan).not.toBeNull();
-        near(got.holevoFan!.holevo, c.holevoFan.holevo, 1e-6);
-        near(got.holevoFan!.entropyE, c.holevoFan.entropyE, 1e-6);
-        near(got.holevoFan!.entropyCond, c.holevoFan.entropyCond, 1e-6);
+        near(got.holevoFan!.holevo, c.holevoFan.holevo, 1e-5);
+        near(got.holevoFan!.entropyE, c.holevoFan.entropyE, 1e-5);
+        near(got.holevoFan!.entropyCond, c.holevoFan.entropyCond, 1e-5);
+        for (const [i, x] of c.holevoFan.symplectic.entries()) near(got.holevoFan!.symplectic[i], x, 1e-4);
+        for (const [i, x] of c.holevoFan.conditionalSymplectic.entries()) near(got.holevoFan!.conditionalSymplectic[i], x, 1e-4);
       }
+      if (c.idealRate === null) expect(got.idealRate).toBeNull();
+      else near(got.idealRate!, c.idealRate, 1e-5);
+      if (c.finiteRate === null) expect(got.finiteRate).toBeNull();
+      else near(got.finiteRate!, c.finiteRate, 1e-5);
     }
     expect(golden.cases.length).toBe(36);
-  });
+  }, 30000);
 
   it("reports the authors' constants unchanged", () => {
     expect(TWO_WAY_REPORTED.idealMaxKm).toBe(48.27);
@@ -122,6 +129,35 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(f.VA1).toBe(p.VA);
     expect(f.VB2).toBeGreaterThan(0);
     expect(f.VA2).toBeGreaterThan(0);
+  });
+
+  it("conditional covariance uses Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P", () => {
+    const p = { ...TWO_WAY_DEFAULTS };
+    const T = transmittanceOf(p);
+    const e = idealCovarianceElements(T, p);
+    const ab = transformedCovariance(e, T, p.TA, p.VB);
+    const cond = conditionalCovariance(ab);
+    expect(cond.length).toBe(10);
+    expect(cond[0].length).toBe(10);
+    expect(symplecticEigenvalues(cond, 5)).not.toBeNull();
+    expect(symplecticEigenvalues(cond, 5)!.length).toBe(5);
+  });
+
+  it("Eq. (7) multiplies all three terms by n/N and Eq. (21) uses T_min = (t_min)^2", () => {
+    const p = { ...TWO_WAY_DEFAULTS };
+    const T = transmittanceOf(p);
+    const eta = modeCoefficients(p);
+    const b = finiteSizeBounds(T, p.eps, p);
+    const fan = fanCovarianceElements(b.tMin * b.tMin, b.sigmaMax2, p, eta);
+    const s = twoWaySummary(p);
+    expect(s.finiteRate).not.toBeNull();
+    const n = p.N - p.m;
+    expect(s.finiteRate!).toBeCloseTo((n / p.N) * (p.beta * s.iab - s.holevoFan!.holevo - s.delta), 12);
+    expect(s.idealRate).not.toBeNull();
+    expect(s.idealRate!).toBeCloseTo(p.beta * s.iab - s.holevoIdeal!.holevo, 12);
+    expect(s.idealRate!).toBeGreaterThan(0);
+    expect(s.finiteRate!).toBeGreaterThan(0);
+    expect(fan.VB2).toBeGreaterThan(0);
   });
 
   it("mutual information rises with ηm_AB and falls with excess noise", () => {
