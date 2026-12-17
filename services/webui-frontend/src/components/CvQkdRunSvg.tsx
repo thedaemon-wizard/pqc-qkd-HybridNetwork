@@ -81,7 +81,8 @@ function wrapReadout(text: string, perLine: number): string[] {
  * each block shows at once. An export is this element serialised, so it says inside itself
  * that it is a simulation in the browser, not a measurement.
  */
-export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, reducedMotion, narrow: isNarrow }: {
+export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, reducedMotion, narrow: isNarrow, svgId = CVQKD_RUN_SVG_ID,
+                                      sender = "Alice" }: {
   stages: readonly StageText[];
   /** Blocks computed so far: its parity picks which copy of the moving parts shows this block. */
   blocks: number;
@@ -93,13 +94,17 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   periodMs: number;
   reducedMotion: boolean;
   narrow: boolean;
+  /** The figure's id: tab A's is CVQKD_RUN_SVG_ID; tab B's two figures take their own, so that no id is used twice. */
+  svgId?: string;
+  /** Who sends the run's symbols, for the text alternative (tab B's second run is Bob's). */
+  sender?: string;
 }) {
   const v = isNarrow ? narrow() : wide();
   const reached = stagesReached(last);
   const stopped = last !== null && last.finalBits === 0;
   const turn = blocks % 2;
   const span = Math.max(200, Math.min(periodMs, 2400) * 0.8);
-  const label = `The run from Alice to the key store. ${readout}`;
+  const label = `The run from ${sender} to the key store. ${readout}`;
   const lastReached: StageId | null = reached > 0 ? STAGES[reached - 1] : null;
   const from1 = v.rail("alice");
   const to1 = v.rail("bob");
@@ -125,7 +130,7 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   };
 
   return (
-    <svg id={CVQKD_RUN_SVG_ID} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={label}
+    <svg id={svgId} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={label}
          data-layout={isNarrow ? "narrow" : "wide"} data-block={last ? last.index + 1 : 0} data-reached={reached}
          style={{ display: "block", background: colors.panelDark, borderRadius: 8, maxWidth: isNarrow ? 460 : undefined,
                   margin: isNarrow ? "0 auto" : undefined }}>

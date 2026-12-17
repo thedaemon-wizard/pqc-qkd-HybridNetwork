@@ -7,11 +7,14 @@
  * by its ID instead of a fixed test value:
  *
  *   - ETSI GS QKD 014's Get Key returns a Key Container, {"keys": [{"key_ID", "key"}]}, its key Base64 and its
- *     length in bits (A. C. H. Chen, arXiv:2611.38056v1, section IV and Figs. 10 to 12: a 256-bit SS, a 36-byte Key ID);
- *   - a TLS external PSK is a small fixed-size key, 32 bytes in the implementation of Prevost et al.,
- *     arXiv:2506.19409v1, section 3.1 ("cuts them into sections of 32 bytes") and section 3.2.8 ("fixed to 256 bits"),
- *     and RFC 9257 section 6 wants at least 128 bits from at least 128 bits of entropy;
- *   - the QKD shared secrets compared there are 128, 192 and 256 bits (arXiv:2611.38056v1, section IV A).
+ *     length in bits (A. C. H. Chen, arXiv:2611.38056v1, section IV and Figs. 10 to 12, a QKD-256 case: a 256-bit
+ *     shared secret and a UUID Key ID written as a 36-character string);
+ *   - a QKD key handed to TLS is a small fixed-size key: the KME of T. Prevost, B. Martin and O. Alibart,
+ *     arXiv:2506.19409v1, "cuts them into sections of 32 bytes" (section 3.1) and their TLS-QKD's key size is
+ *     "fixed to 256 bits" (section 3.2.8). Theirs is a custom TLS 1.3 extension, not RFC 9257's external PSK ("we
+ *     do not rely on this standard"); RFC 9257 section 6 is the external-PSK guidance /tls follows: at least 128 bits,
+ *     from at least 128 bits of entropy;
+ *   - the QKD shared secrets compared in the first source are 128, 192 and 256 bits (arXiv:2611.38056v1, section IV A).
  *
  * Everything is a pure function of the run's seed, the block and a key index, under a domain-separation label that
  * names the template, so the same inputs give the same key and a different template gives a different one.

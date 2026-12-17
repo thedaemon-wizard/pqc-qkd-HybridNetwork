@@ -1,34 +1,42 @@
 /**
- * The classical network's key assignment (docs/keyrate.md section 10.13): the SD-KMS buffer and fetch rates, the
- * lanes that take keys from the Key Lab's pool, and the drain time when fetch exceeds supply.
+ * The classical network's key assignment (docs/keyrate.md section 10.13): the SD-KMS key flow (arXiv:2611.15374v1,
+ * pp. 2-3), the lanes that take keys from the Key Lab's pool, and whether the provider's buffer fills or empties.
  */
 import { describe, expect, it } from "vitest";
 
 import { EMPTY_KEYLAB, addBlockKeys } from "./keyLab";
 import {
-  NETWORK_DEFAULTS, NETWORK_LANES, assignLanes, bufferCoverage, laneKeyOf, poolFill,
+  NETWORK_DEFAULTS, NETWORK_LANES, assignLanes, keyFlow, laneKeyOf, poolFill,
 } from "./classicalKeyAssignment";
 
-describe("the key manager's buffer and fetch rates", () => {
-  it("at the SD-KMS defaults supply is 0.5 keys/min and fetch is 60 keys/min, so the buffer drains", () => {
-    const c = bufferCoverage({ ...NETWORK_DEFAULTS });
-    expect(c.supplyPerMin).toBe(0.5);
-    expect(c.fetchPerMin).toBe(60);
-    expect(c.deficitPerMin).toBe(59.5);
-    expect(c.steady).toBe(false);
-    expect(c.lastsMin).toBeCloseTo(10000 / 59.5, 9);
+describe("the key flow, as SD-KMS reports it", () => {
+  it("at the defaults the link out-generates the agents, so the provider's buffer fills, as the paper says it did", () => {
+    const f = keyFlow({ ...NETWORK_DEFAULTS });
+    expect(NETWORK_DEFAULTS).toMatchObject({ skrBitsPerSecond: 4060, keyBits: 256, bufferKeys: 10000, agentFetchPerSecond: 1,
+                                             encryptorPerMinPerNode: 0.5, nodes: 4 });
+    expect(f.generatedPerSecondActive).toBeCloseTo(4060 / 256, 12);
+    expect(f.generatedPerSecond).toBeCloseTo(4060 / 256 / 3, 12);
+    expect(f.bufferNetPerSecond).toBeCloseTo(4060 / 256 / 3 - 1, 12);
+    expect(f.bufferFills).toBe(true);
+    expect(f.bufferMinutes).toBeCloseTo(10000 / (4060 / 256 / 3 - 1) / 60, 9);
+    expect(f.encryptorPerSecond * 60).toBeCloseTo(2, 12);
+    expect(f.storeFills).toBe(true);
+    // the encryptors' consumption is far below generation: 0.5 key/min per node against 15.9 keys/s while active
+    expect(f.generationOverConsumption).toBeGreaterThan(100);
   });
 
-  it("is steady when supply covers fetch", () => {
-    const c = bufferCoverage({ keyRatePerMin: 60, bufferKeys: 10000, fetchPerSecond: 1 });
-    expect(c.steady).toBe(true);
-    expect(c.lastsMin).toBeNull();
+  it("the provider's buffer fills faster at the highest link's rate and empties when the agents out-fetch the link", () => {
+    const slow = keyFlow({ ...NETWORK_DEFAULTS });
+    const fast = keyFlow({ ...NETWORK_DEFAULTS, skrBitsPerSecond: 7081 });
+    expect(fast.bufferMinutes!).toBeLessThan(slow.bufferMinutes!);
+    const drained = keyFlow({ ...NETWORK_DEFAULTS, agentFetchPerSecond: 10 });
+    expect(drained.bufferFills).toBe(false);
+    expect(drained.bufferMinutes).toBeCloseTo(10000 / (10 - 4060 / 256 / 3) / 60, 9);
   });
 
-  it("a higher fetch rate drains the buffer sooner", () => {
-    const a = bufferCoverage({ ...NETWORK_DEFAULTS });
-    const b = bufferCoverage({ ...NETWORK_DEFAULTS, fetchPerSecond: 2 });
-    expect(b.lastsMin!).toBeLessThan(a.lastsMin!);
+  it("is steady when generation equals what the agents fetch", () => {
+    const f = keyFlow({ ...NETWORK_DEFAULTS, skrBitsPerSecond: 256, activeShare: 1, agentFetchPerSecond: 1 });
+    expect(f.bufferMinutes).toBeNull();
   });
 });
 

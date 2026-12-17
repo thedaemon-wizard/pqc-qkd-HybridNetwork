@@ -1,5 +1,9 @@
 import type { ChangeEvent, ReactNode } from "react";
 import CvQkdRunSvg from "./CvQkdRunSvg";
+
+/** Tab B's two run figures' ids (tab A's run figure keeps cvqkd-run-svg). */
+export const CVQKD_RUN_SVG_ID_AB = "cvqkd-run-svg-ab";
+export const CVQKD_RUN_SVG_ID_BA = "cvqkd-run-svg-ba";
 import CvQkdTwoLinkSvg, { CVQKD_TWO_LINK_SVG_ID } from "./CvQkdTwoLinkSvg";
 import KPI from "./KPI";
 import Panel from "./Panel";
@@ -9,7 +13,7 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { DEFAULT_RUN_SPEED_MS } from "./CvQkdRunPanel";
 import type { RunLink, RunSettings } from "../lib/sim/cvqkdRun";
-import { fmtBits, fmtCount, fmtShort, figureLine, runLine, stageTexts } from "../lib/sim/cvqkdRunView";
+import { BOB_TO_ALICE, fmtBits, fmtCount, fmtShort, figureLine, runLine, stageTexts } from "../lib/sim/cvqkdRunView";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
 
 export const TWO_LINK_TITLE = "Two independent unidirectional links: Alice to Bob on fibre 1, Bob to Alice on fibre 2 (simulation)";
@@ -20,16 +24,18 @@ const LENGTH_MAX_KM = 200;
 /** Reported results for two-direction CV-QKD networks, as the authors report them; none is computed by this page. */
 const TWO_LINK_REPORTED: { who: string; what: string; result: string; ref: string; url: string }[] = [
   {
-    who: "Polychromatic CV-QKD network (arXiv:2503.04399)",
-    what: "A network of CV-QKD links on separate wavelength bands; 19 users",
-    result: "8.75 Gbps at 5 km asymptotic; 0.82 Mbps at 120 km finite-size; 89.10 Mbps at 40 km composable; "
-      + "13.66 Mbps at 40 km composable finite-size",
+    who: "Xu et al., a polychromatic CV-QKD network (arXiv:2503.04399v2)",
+    what: "Frequency-comb modes as separate channels from a central node to users in a star; a network capacity of 19 users",
+    result: "Total secret key rate of the whole network, not per user: 8.75 Gbps at 5 km (asymptotic), 0.82 Mbps at 120 km "
+      + "(finite size), 89.10 Mbps at 40 km (composable), 13.66 Mbps at 40 km (composable, finite size)",
     ref: "arXiv:2503.04399", url: "https://arxiv.org/abs/2503.04399",
   },
   {
-    who: "Round-trip multi-band CV-QKD (arXiv:2305.05919)",
-    what: "Quantum states sent round a fibre in multiple bands; excess-noise suppression",
-    result: "600 bps under 30 km, with excess noise suppressed",
+    who: "Xu, Wang, Zhao, Huang and Zeng, a round-trip multi-band quantum access network (arXiv:2305.05919v1)",
+    what: "The outgoing light carries no data; each user modulates it, so the quantum signal crosses the fibre once, on the way "
+      + "back. The bands are 10, 20 and 30 MHz radio-frequency subcarriers on one optical carrier; three users at a time, in a lab",
+    result: "825.82, 674.46 and 635.95 bit/s for the three users over 30 km of fibre spool, asymptotic (the abstract rounds them "
+      + "to 600 bps); excess noise 0.0054, 0.0040 and 0.0059 SNU",
     ref: "arXiv:2305.05919", url: "https://arxiv.org/abs/2305.05919",
   },
 ];
@@ -69,7 +75,8 @@ export default function CvQkdTwoLinkPanel({
     if (e.target.value !== "" && Number.isFinite(v) && v >= 0 && v <= LENGTH_MAX_KM) on(v);
   };
   const stagesAB = stageTexts(linkAB, settings, lengthAB, 0, params.forwardChannels + params.backwardChannels, runAB.state);
-  const stagesBA = stageTexts(linkBA, settings, lengthBA, 0, params.forwardChannels + params.backwardChannels, runBA.state);
+  const stagesBA = stageTexts(linkBA, settings, lengthBA, 0, params.forwardChannels + params.backwardChannels, runBA.state,
+                              BOB_TO_ALICE);
   const lastAB = runAB.state.last, lastBA = runBA.state.last;
   const blocks = Math.max(runAB.state.blocks, runBA.state.blocks);
   const period = (runAB.state.running || runBA.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS;
@@ -123,13 +130,15 @@ export default function CvQkdTwoLinkPanel({
             <p style={{ margin: "0 0 4px", fontSize: 13, color: colors.textPri }}>Fibre 1: Alice to Bob</p>
             <CvQkdRunSvg stages={stagesAB} blocks={runAB.state.blocks}
                          last={lastAB ? { index: lastAB.index, finalBits: lastAB.finalBits } : null}
-                         readout={figureLine(runAB.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow} />
+                         readout={figureLine(runAB.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow}
+                         svgId={CVQKD_RUN_SVG_ID_AB} />
           </div>
           <div style={{ minWidth: 0 }}>
             <p style={{ margin: "0 0 4px", fontSize: 13, color: colors.textPri }}>Fibre 2: Bob to Alice</p>
             <CvQkdRunSvg stages={stagesBA} blocks={runBA.state.blocks}
                          last={lastBA ? { index: lastBA.index, finalBits: lastBA.finalBits } : null}
-                         readout={figureLine(runBA.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow} />
+                         readout={figureLine(runBA.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow}
+                         svgId={CVQKD_RUN_SVG_ID_BA} sender={BOB_TO_ALICE.sender} />
           </div>
         </div>
       </ScrollRegion>
@@ -137,7 +146,9 @@ export default function CvQkdTwoLinkPanel({
         <b>What this models.</b> Two independent GG02 runs, each with its own fibre length and seed, on two fibres or two
         wavelength bands. The key rate of each block is the finite-size GG02 rate under collective attacks, as tab A's
         run computes it; the two runs do not share a quantum channel and their keys are counted separately. The
-        reported results below are the authors' published numbers, not computed here.
+        reported results below are the authors' published numbers, not computed here; both are experiments, and
+        neither is this page's two-link set-up: one is a network rate summed over its users, the other a round trip
+        whose quantum signal goes one way.
       </div>
       <ScrollRegion aria-label="Reported two-direction CV-QKD network results" style={{ marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
@@ -156,8 +167,8 @@ export default function CvQkdTwoLinkPanel({
         </table>
       </ScrollRegion>
       <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
-        Selected on 2026-12-16 from what could be read at the source, and not a ranking: protocols, receivers, fibres and
-        key lengths differ. Check the source before repeating a number.
+        Selected on 2026-12-16 and checked against the papers' text on 2026-12-17, and not a ranking: protocols,
+        receivers, fibres and key lengths differ. Check the source before repeating a number.
       </div>
     </Panel>
   );

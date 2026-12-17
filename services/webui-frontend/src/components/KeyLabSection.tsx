@@ -22,6 +22,20 @@ export const EXPIRY_LABEL = "A key expires after this many blocks (blank: never)
 export const SOURCE_LABEL = "Keys per block";
 export const KEYS_PER_BLOCK_LABEL = "A fixed number per block";
 export const POOL_MAX_LABEL = "The pool keeps at most this many keys";
+
+/**
+ * The line above the Key Lab's settings: the run's latest block, the keys it adds and the pool. When the block's
+ * count would add more than the page's limit of KEYS_PER_BLOCK_MAX keys a block, the line says so with both numbers.
+ */
+export function keyLabBlockLine(block: number, lastBits: number | null, settings: KeyLabSettings, live: number): string {
+  const n = (v: number) => v.toLocaleString("en-US");
+  if (lastBits === null) return `from the run's block ${block}: no counted bits yet; pool has ${n(live)}`;
+  const added = keysFromBlock(lastBits, settings);
+  const uncapped = settings.source === "fixed" ? Math.floor(settings.keysPerBlock) : Math.floor(lastBits / settings.keyBits);
+  const how = settings.source === "fixed" ? `a fixed ${n(uncapped)} a block` : `floor(${n(lastBits)} / ${settings.keyBits}) = ${n(uncapped)}`;
+  const cap = uncapped > added ? `, capped at ${n(KEYS_PER_BLOCK_MAX)} a block (the page's limit)` : "";
+  return `from the run's block ${block}: ${n(lastBits)} counted bits; this block adds ${n(added)} key(s), ${how}${cap}; pool has ${n(live)}`;
+}
 export const TAKE_LABEL = "Take a key from the pool";
 export const CONTAINER_LABEL = "The live keys as ETSI GS QKD 014's Key Container";
 
@@ -105,7 +119,7 @@ export default function KeyLabSection({ lastBits, block, seed }: {
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 8, fontSize: 12, color: colors.textSec }}
            data-keylab-note>
         <span>{KEYLAB_NOTE}</span>
-        <span>from the run&apos;s block {block}: {lastBits === null ? "no counted bits yet" : `${lastBits} counted bits`}; this block adds {keysFromBlock(lastBits ?? 0, state.settings)} key(s); pool has {live.length}</span>
+        <span data-keylab-block-line>{keyLabBlockLine(block, lastBits, state.settings, live.length)}</span>
       </div>
 
       <div style={grid}>

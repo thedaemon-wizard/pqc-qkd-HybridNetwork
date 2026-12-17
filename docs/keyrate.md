@@ -1694,12 +1694,14 @@ PSK can take one by its ID instead of a fixed test value. No key is sent anywher
 read. Its shapes are the published ones, read in their sources:
 
 - **ETSI GS QKD 014's Get Key** returns a Key Container, `{"keys": [{"key_ID", "key"}]}`, the key
-  Base64 and its length in bits (A. C. H. Chen, arXiv:2611.38056v1, section IV and Figs. 10 to 12:
-  a 256-bit shared secret and a 36-byte Key ID);
-- **a TLS external PSK is a small fixed-size key**: 32 bytes in Prévost *et al.*, arXiv:2506.19409v1,
-  section 3.1 ("cuts them into sections of 32 bytes") and section 3.2.8 ("fixed to 256 bits"), and
-  RFC 9257 section 6 wants at least 128 bits, from at least 128 bits of entropy, known to one client
-  and one server;
+  Base64 and its length in bits (A. C. H. Chen, arXiv:2611.38056v1, section IV and Figs. 10 to 12, a
+  QKD-256 case: a 256-bit shared secret and a UUID Key ID written as a 36-character string);
+- **a QKD key handed to TLS is a small fixed-size key**: the KME of T. Prévost, B. Martin and
+  O. Alibart, arXiv:2506.19409v1, "cuts them into sections of 32 bytes" (section 3.1), and their
+  TLS-QKD's key size is "fixed to 256 bits" (section 3.2.8). Theirs is a custom TLS 1.3 extension, not
+  RFC 9257's external PSK ("we do not rely on this standard", section 1); RFC 9257 section 6 is the
+  external-PSK guidance `/tls` follows: at least 128 bits, from at least 128 bits of entropy, known
+  to one client and one server;
 - the QKD shared secrets compared in the first source are **128, 192 and 256 bits** (section IV A).
 
 **The model.** A key is a pure function of the run's seed, the block and a key index, under a label
@@ -1718,8 +1720,10 @@ characters, a short sequence number or 16 hex digits.
 
 **What the reader sets.** The template (`etsi014-256`, `rfc9257-psk-256`, `raw-128`, `hkdf-384`),
 the key length (128 to 1024 bits), the KDF, the ID's form, one use or reuse, an expiry in blocks, and
-how a block fills the pool: `floor(counted bits / key length)` or a fixed number per block, under a
-cap (256 by default, 4096 at most). A reader-made template keeps these settings under a name. A key
+how a block fills the pool: `floor(counted bits / key length)` or a fixed number per block, at most
+4,096 keys a block (the page's limit), into a pool of at most 256 keys by default (4,096 at most).
+When a block's count would add more than 4,096 keys, the line above the settings says so with both
+numbers (2026-12-17: a long block counts millions of bits, and the cap was silent before). A reader-made template keeps these settings under a name. A key
 carries the template and KDF it was made under, so changing the settings afterwards does not change
 keys already in the pool.
 
@@ -1775,8 +1779,9 @@ both runs, steps the two-way figure once and plays the classical-power replay, P
 replay, Step advances both runs, the two-way figure and the replay once, Reset resets both runs, the two-way
 figure and the replay. The replay keeps its own controls for its speed and step-by-step log line. The E2E figure
 is a protocol-flow diagram, not a physical optical layout: its boxes carry laser, fibre, detector, message, key
-and tunnel icons; the physical PM scheme of Sun Fig1 (laser source, mode-affecting, beam splitter TA/TB,
-homodyne/heterodyne detectors) is shown by tab C's figure with laser, fibre, beam splitter and detector icons.
+and tunnel icons; the physical prepare-and-measure scheme (laser source, mode-affecting, beam splitter TA/TB,
+homodyne/heterodyne detectors) is shown by tab C's figure with laser, fibre, beam splitter and detector icons
+(the physical layout is Sun *et al.*'s Fig. 1).
 Latest research checked on 2026-12-17 by arXiv abstracts: the layered QKD+PQC architecture of arXiv:2604.05599
 supports the Key Lab/consumers split; multimode CV-QKD (arXiv:2610.35410), calibrated coherent-state
 characterization (arXiv:2612.26589), 1D CV-QKD (arXiv:2611.17250), MIMO CV-QKD (arXiv:2611.26066), CV-TF-QKD
@@ -1790,27 +1795,52 @@ running stack.
 **Tab A's classical network key assignment.** The keys the run counts into the Key Lab's pool are assigned
 to the classical network's send and receive lanes: IPsec send key, IPsec receive key, WireGuard send key and
 WireGuard receive key. The reader presses "Assign one key to each lane"; each lane takes one key from the
-pool in lane order, and a lane with no key left is left unassigned. The key manager's buffer holds keys until
-a consumer fetches one; the defaults are the SD-KMS implementation's reported rates (arXiv:2611.15374v1):
-0.5 keys per minute per node, a buffer of 10,000 keys of 256 bits, a fetch of 1 key per second, IPsec VPN
-tunnels. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over Berlin-Bonn, 923 km, are the other published
-shape (arXiv:2503.21186v1). The buffer drains when the fetch rate exceeds the supply rate; the page shows how
-long it lasts at the rates set above. This is a simulation: no key is sent and no live KME is read.
+pool in lane order, and a lane with no key left is left unassigned. Beside it, the key flow one published
+implementation reports, the SD-KMS testbed of N. Makris *et al.*, arXiv:2611.15374v1 (pp. 2-3): each QKD
+link generates keys at 4,060 to 7,081 bit/s while it is active (the six links' means, Table 1); the keys,
+256 bits each, fill each user's QKD provider buffer of 10,000 keys; the KMS agents fetch 1 key per second
+from that buffer, even while the link is idle; and the IPsec encryptors request 0.5 key per minute per node.
+Consumption stayed below generation, so every buffer "accumulated a surplus" toward its capacity during the
+one-hour run. Only two of the six links were active at a time, so the share of time a link generates is an
+input; a third is this page's reading of that schedule, not a number the paper gives. All four users'
+detectors sat in one cryostat on one time tagger, so the users were separated logically, at the protocol
+level. The page computes, at the
+rates set, whether the provider's buffer fills (and in how many minutes from empty) or empties (from full),
+and the encryptors' consumption against generation: at the defaults the buffer fills in about 39 minutes
+and generation is about 160 times what the four encryptors request. DemoQuanDT's trusted nodes (UKMS, AKMS,
+CKMS) over Berlin-Bonn, 923 km, are the other published shape (P. Horoschenkoff *et al.*, arXiv:2503.21186v1).
+This is a simulation: no key is sent and no live KME is read. (Before 2026-12-17 the panel read SD-KMS's
+0.5 key per minute per node as the supply and its 1 key per second as the consumers' fetch, so its buffer
+always drained; the paper says the opposite, and the panel now follows the paper.)
 
 **Tab B's two independent links.** Each lane is one direction only: Alice sends to Bob on fibre 1 (WDM band
 1), Bob sends to Alice on fibre 2 (WDM band 2). The two runs are independent: their own seeds, their own
 fibre lengths and their own counted bits; no quantum state goes round a fibre (this is not the round-trip
-protocol of tab C). The reported results are the authors' published numbers, not computed here: the
-polychromatic CV-QKD network (arXiv:2503.04399v2) reports 19 users, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps
-at 120 km finite-size, 89.10 Mbps at 40 km composable and 13.66 Mbps at 40 km composable finite-size; the
-round-trip multi-band network (arXiv:2305.05919v1) reports 600 bps under 30 km with excess-noise suppression.
+protocol of tab C). The figure draws Alice on the left and Bob on the right on both lanes, as tab C's figure
+does: fibre 1 runs left to right and fibre 2 right to left, and the second lane's sender is labelled V_B.
+The two runs' figures have their own ids (`cvqkd-run-svg-ab`, `cvqkd-run-svg-ba`; tab A's keeps
+`cvqkd-run-svg`), so no id is used twice on the page, and fibre 2's run figure names Bob as its sender and
+Alice as its receiver. The reported results are the authors' published
+numbers, not computed here, and neither experiment is this page's two-link set-up: the polychromatic CV-QKD
+network of Y. Xu *et al.* (arXiv:2503.04399v2) reports a network capacity of 19 users and the total secret
+key rate of the whole network, not per user: 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size,
+89.10 Mbps at 40 km composable and 13.66 Mbps at 40 km composable finite-size; the round-trip multi-band
+quantum access network of Y. Xu, T. Wang, H. Zhao, P. Huang and G. Zeng (arXiv:2305.05919v1) sends light
+that carries no data, each user modulating it so the quantum signal crosses the fibre once, on the way back,
+on 10, 20 and 30 MHz radio-frequency subcarriers, and reports 825.82, 674.46 and 635.95 bit/s for its three
+users over 30 km of fibre spool, asymptotic (its abstract rounds them to 600 bps), with excess noise 0.0054,
+0.0040 and 0.0059 SNU.
 
 **Checks.** `src/lib/sim/e2eQkdSource.test.ts` (4 tests): the own-pool default draws a UUID key_id and 32
 bytes with no counted bits; a Key Lab key gives its key_id and the counted bits in the detail in modes A and
 C, and mode B draws none; the key bytes change the derived secret; the source is refused mid-cycle.
-`src/lib/sim/classicalKeyAssignment.test.ts` (9 tests) holds the SD-KMS rates, the drain time, the lane
-assignment and the pool fill. `src/components/cvQkdThreeTabs.test.ts` (9 tests) holds the tab labels, the
-order a, b, c, the Key Lab inside tab A, the shared bar's handlers and the panels' honest limits. The
+`src/lib/sim/classicalKeyAssignment.test.ts` (8 tests) holds SD-KMS's rates as the defaults, the buffer
+filling at them as the paper says it did, its filling faster at the highest link's rate and emptying when the
+agents out-fetch the link, the lane assignment and the pool fill. `src/components/cvQkdThreeTabs.test.ts`
+(13 tests) holds the tab labels, the order a, b, c, the Key Lab inside tab A, the shared bar's handlers, the
+panels' honest limits and one id per element on each of the three tabs.
+`src/components/cvQkdKeyLabSection.test.ts` holds the line that says how a block's count becomes keys and
+says the per-block limit when it bites. The
 every-tab gate's `run` phase, on `/cv-qkd`, after one Step clicks tab A and reads the E2E figure (block 1,
 its lanes lit, the Key Lab's keys), clicks tab B and reads the two-link figure (block 1, both lanes lit,
 moving dots, arrows clear of text), clicks tab C and reads the two-way figure, sends ArrowRight from tab A
@@ -1825,72 +1855,87 @@ a new rule.
 
 ### 10.13 The improved two-way CV-QKD protocol in continuous-mode form (tab C)
 
-Tab C models the improved two-way CV-QKD protocol in its continuous-mode form, after Sun, Ma, Wang, Yu,
-Chen and Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode Analysis of Improved Two-way CV-QKD",
-equation numbers as in that arXiv version. Both parties prepare continuous-mode coherent states; Bob sends
-his state (ξ_B) to Alice; Alice interferes it with her own state (ξ_A) through a beam splitter of
+Tab C models the improved two-way CV-QKD protocol in its continuous-mode form, after Y. Sun, J. Ma, X. Wang,
+S. Yu, Z. Chen and H. Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode analysis of improved two-way
+CV-QKD", equation numbers as in that arXiv version. Both parties prepare continuous-mode coherent states; Bob
+sends his state (ξ_B) to Alice; Alice interferes it with her own state (ξ_A) through a beam splitter of
 transmittance T_A; Alice measures one output with homodyne detection and sends the other back to Bob, who
 measures it with heterodyne detection (T_B = 1/2). The quantum layer is two-way: states go Bob to Alice and
 back Alice to Bob. The residual continuous-mode mismatch is modelled by the four mode-matching coefficients
-ηm_AA, ηm_AB, ηm_BA and ηm_BB (Table 1, Eq. (6)), each the squared overlap of the state's envelope ξ and the
-detector's effective envelope Ξ_DSP; σ_SNU (Eq. (2)) normalizes the receiver's shot noise.
+ηm_AA, ηm_AB, ηm_BA and ηm_BB (Table 1, Eq. (6)); σ_SNU (Eq. (2)) normalizes the receiver's shot noise.
 
-**What the page computes.** `src/lib/sim/cvqkdTwoWay.ts` computes the continuous-mode quantities the paper
-derives: the channel transmittance T = 10^(-α L / 10), χ = (1 − T)/T + ε (Eq. (19)), the mode-matching
-coefficients (Eq. (6)), σ_SNU (Eq. (2)), the finite-size bounds t_min and σ_max² (Eqs. (13)-(14), with z from
-Eqs. (15)-(16)), the ideal covariance matrix's elements (Eqs. (17)-(18)), the finite-size adaptive-normalization
-covariance matrix's elements (Eqs. (20)-(21)), the mutual information I_AB (Eq. (23)), Δ(n) (Eq. (8)) and the
-ideal and finite-size Holevo bounds Eqs. (24)-(31): S(E) = Σ G(λ_i) over the seven-mode covariance matrix after
-the gamma_k transform (Eqs. (27)-(29)), S(E|xB,pB) = Σ G(λ'_i) over the conditional covariance of Eq. (30),
-conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P, and their difference
-(Eq. (24)). Eq. (7) multiplies all three terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. The
-defaults are the paper's simulation parameters (section 4): α = 0.2 dB/km, V_A = V_B = 20, T_A = 0.8, ε = 0.1,
-β_R = 0.95, mode matching 0.97, N = 1e8, m = 5e7, ε_PE = 1e-10.
+**What the page computes.** `src/lib/sim/cvqkdTwoWay.ts`: the channel transmittance T = 10^(-α L / 10),
+χ = (1 − T)/T + ε (Eq. (19)), the mode-matching coefficients, σ_SNU, the finite-size bounds t_min and
+σ_max² = σ̂² + z σ̂² √(2/m) (Eqs. (13)-(14), z from Eqs. (15)-(16)), the ideal covariance matrix (Eqs.
+(17)-(18)), the finite-size covariance matrix (Eqs. (20)-(21)), the mutual information I_AB (Eq. (23)), Δ(n)
+(Eq. (8)) and the Holevo bounds of Eqs. (24)-(31): Bob's data processing as the symplectic map γ_k with
+k = T √T_A √ηm_BB √((V_B − 1)/(V_B + 1)) (Eqs. (27)-(29)), S(E) over the seven-mode matrix after it and
+S(E|x_B, p_B) over the conditional matrix of Eq. (30). Each matrix is checked to be a state (its symplectic
+eigenvalues, by Jacobi rotations of S Ωᵀ γ Ω S with S = γ^½, all at least 1) before its entropy is taken.
+The **ideal scenario** is the paper's (section 4): mode matching 1, asymptotic, K = β_R I_AB(ηm = 1) −
+S_BE. The **practical scenario** is Eq. (7): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)] with the four
+coefficients and the finite size. The defaults are the paper's section 4 parameters: α = 0.2 dB/km,
+V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, the four coefficients set to 0.97 (as the paper sets them;
+the page can instead compute them from Gaussian envelopes, Eq. (6)), N = 1e8. The paper gives neither m nor
+ε_PE; m = N/2 and ε_PE = 1e-10 are this page's choices.
 
-**Paper inconsistencies found and fixed.** Eq. (18)'s C_B2A2 is √(T(1−T_A)T_A) · (V_A − T(V_B+χ)), not the square
-root of the whole product; Eq. (21)'s bracket is √(ηm_AB ηm_AA) V_A + √(1−ηm_AB)√(1−ηm_AA) − (T_min √(ηm_BB ηm_BA) V_B +
-T_min √(1−ηm_BB)√(1−ηm_BA) + σ_max² − T_min), with the square roots over the mode-matching products only and V_A,
-V_B outside; the finite-size covariance matrix Eq. (20)-(21) uses T_min = (t_min)^2. Eq. (27)'s output order is
-B4,B3,B5,B6,A2,A1X,A1P (the paper's I2 typo is I3, a 6×6 identity); Eq. (30)'s conditional covariance selects
-B3,B5,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7] in that order. Eq. (7) multiplies all three terms by n/N, not
-only β_R I_AB. With these corrections the finite-size covariance matrix is positive semidefinite at the defaults.
-At the defaults the ideal Holevo bound is 0.6469 bits per symbol, below β_R I_AB = 0.7392 bits, so the ideal
-asymptotic rate is +0.0923 bits per symbol; the finite-size Holevo bound is 0.6778 bits per symbol and the
-finite-size rate is (n/N)(0.7392 − 0.6778 − 0.0058) = +0.0278 bits per symbol. The paper's plotted positive ideal
-and practical curves are reproduced qualitatively. The reported numerical points (section 4, Figs. 3 to 5) are
-shown as the authors report them, not computed: ideal scenario 48.27 km, practical scenario 31.38 km, one-way
-protocol 25.27 km, about 24 % higher, and about three times the excess-noise tolerance at 50 km, at mode matching
-0.97 and N = 1e8. Nothing is measured, no light is sent, and no key is made.
+At the defaults and 20 km: T = 0.3981, β_R I_AB(ηm = 1) = 0.7568 and the ideal Holevo bound 0.6469 bits
+per symbol, so the ideal rate is 0.1099; β_R I_AB = 0.7393, the finite-size Holevo bound 0.6798 and
+Δ(n) = 0.0058, so the practical rate is (1/2)(0.7393 − 0.6798 − 0.0058) = 0.0268 bits per symbol.
+
+**Against the reported points.** Under its parameters the page computes, by bisection on the length and on
+ε, the quantities the paper reports, and sets them beside the reported ones (section 4, Figs. 3 to 5):
+
+| | reported | this model (paper's parameters, m = N/2, ε_PE = 1e-10) |
+|---|---|---|
+| longest fibre with key, ideal (ηm = 1, asymptotic) | 48.27 km | 48.59 km (+0.7 %) |
+| longest fibre with key, practical (ηm = 0.97, N = 1e8) | 31.38 km | 31.49 km (+0.3 %) |
+| most tolerable excess noise at 30 km, practical | above 0.1 SNU | 0.1045 SNU |
+| most tolerable excess noise at 50 km, practical | above 0.05 SNU | 0.0556 SNU (3.05 times the reported one-way 0.0182) |
+| one-way protocol: 25.27 km; 0.08 and 0.0182 SNU | reported | not computed |
+
+The one-way coherent-state heterodyne protocol the paper compares with is not modelled on this tab, so its
+about 24 % shorter reach and about three times lower tolerance at 50 km are shown only as reported. The
+paper's own curves are not reproduced point by point; m, which the paper does not give, moves the practical
+distance by a few hundred metres. Nothing is measured, no light is sent, and no key is made.
+
+**Corrections of 2026-12-17.** Before this date the page and its reference read Eq. (14) as
+σ_max² = σ̂² + z √(2σ̂²/m) (it is z σ̂² √(2/m)), left √ηm_BB out of Eq. (29)'s k, and computed its "ideal"
+rate with I_AB at ηm_AB = 0.97 instead of 1; the port's symplectic eigenvalues came from a QR iteration
+accurate to about 1e-6. The reported points were shown, not computed. The reference is now held to a
+first-principles construction (below), the port to the reference to 1e-9, and the computed points sit
+within 1 % of the reported ones.
 
 **Reference and golden.** `tools/cvqkd_two_way.py` is the reference; it writes
-`services/webui-frontend/src/lib/sim/cvqkdTwoWayGolden.json` (36 parameter cases). The port's test
-`src/lib/sim/cvqkdTwoWay.test.ts` holds every golden case to a relative 1e-9 for the closed-form fields, to
-1e-4 for the symplectic eigenvalues and to 1e-5 bits for the Holevo fields (the port's symplectic eigenvalues come
-from QR iteration on Ωγ² with Wilkinson shifts and a real-eigenvalue check), checks the
-mode-matching coefficient's Gaussian overlap and symmetry, erfc and z, the finite-size bounds' monotonicity, the
-ideal and fan covariance elements, I_AB's dependence on ηm_AB and ε, Δ(n), σ_SNU's scaling, and the reported
-constants.
-The reference's z uses `math.erfc` directly, not `1 − math.erf`, because the subtraction loses the tail's
-digits at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integral. The port's
-symplectic eigenvalues are the eigenvalues of Ωγ² (each −λ_i² twice) by QR iteration with Wilkinson shifts;
-the QR residual is checked and the eigenvalues must be negative and at least 1 in magnitude.
+`services/webui-frontend/src/lib/sim/cvqkdTwoWayGolden.json` (60 parameter cases and the reproduced points).
+`tests/test_cvqkd_two_way.py` builds the entanglement-based scheme of the paper's section 2.2 a second way,
+with none of the paper's closed forms (two-mode squeezed vacua, the two passes through the channel as
+entangling-cloner attacks, Alice's beam splitter, the heterodynes as 50:50 beam splitters, Bob's processing
+as two QND gates), and checks that Eq. (18) is that construction's covariance matrix element by element
+(reading C_B2A2 as √(T(1 − T_A)T_A) (V_A − T(V_B + χ))), that the ideal Holevo bound and I_AB(ηm = 1) are
+its bound and mutual information, the forms of Eqs. (14) and (29), the golden file (to a relative 1e-9: numpy's last digits depend on the CPU), the longest fibre and the
+most tolerable excess noise against the reported points, and that the finite-size matrix is a state at the
+paper's parameters. The port's test `src/lib/sim/cvqkdTwoWay.test.ts` (20 tests) holds every golden case to
+a relative 1e-12 for the closed-form fields and 1e-9 for the symplectic eigenvalues, the Holevo bounds and
+the rates, the reproduced points to 1e-9, the reported points within 1 %, and the closed forms. The
+reference's z uses `math.erfc` directly, not `1 − math.erf`, because the subtraction loses the tail's digits
+at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integral.
 
-**Figure.** `src/components/CvQkdTwoWaySvg.tsx` draws the protocol's two lanes: Bob prepares a continuous-mode
-coherent state and sends it to Alice on the fibre; Alice interferes it with her own state through the beam
-splitter T_A and measures one output with homodyne detection; the other output returns Alice to Bob, where
-Bob measures it with heterodyne detection. Each box carries a small architecture icon (laser, fibre, beam splitter
-or detector) at its left, clear of the text; arrows sit in the gaps between boxes, never over a box or its
+**Figure.** `src/components/CvQkdTwoWaySvg.tsx` draws the protocol as the paper's Fig. 1 lays it out, Alice on
+the left and Bob on the right: on the upper lane Bob prepares ξ_B and sends it right to left on the fibre to
+Alice's beam splitter T_A; on the lower lane Alice's homodyne takes one output and the other returns left to
+right on the same fibre to Bob's heterodyne. Each box carries a small architecture icon (laser, fibre, beam
+splitter or detector) at its left, clear of the text, drawn in the page's secondary text colour before the
+first block and in the accent colour after it; arrows sit in the gaps between boxes, never over a box or its
 text; with motion allowed a dot runs along each lane once per block by CSS transitions alone, and with
 "reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB.
 
-**Checks.** `src/lib/sim/cvqkdTwoWay.test.ts` (13 tests) holds the port to the golden cases and the closed
-forms, including Eq. (27)'s output order for the conditional covariance and Eq. (7)'s n/N bracket. `src/components/cvQkdThreeTabs.test.ts`
-holds tab C's honest limits: the ideal and finite-size Holevo bounds are computed, Eq. (21) makes the finite-size
-covariance positive semidefinite, Eq. (7) multiplies all three terms by n/N, the reported points are the authors',
-and the equations computed are listed. The every-tab
-gate's `run` phase clicks tab C after one Step and reads the figure (block 1, both lanes lit, moving dots,
-arrows clear of text, 6 icons clear of text); its `exports` phase exports tab C's PNG (the two-way figure) and CSV
-(the summary rows). The layout sweep measures tab C at 320 px.
+**Checks.** `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: what is computed, that each
+matrix is checked to be a state, Eq. (7)'s n/N, that m and ε_PE are the page's choices, the four reproduced
+rows and the one-way row not computed. The every-tab gate's `run` phase clicks tab C after one Step and reads
+the figure (block 1, both lanes lit, moving dots, arrows clear of text, 6 icons clear of text); its `exports`
+phase exports tab C's PNG (the two-way figure) and CSV (the summary rows). The layout sweep measures tab C at
+320 px.
 
 ---
 
@@ -1974,8 +2019,8 @@ Full citations in [`references.md`](references.md).
   data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
   and not reproduced.
 
-- Y. Sun, X. Ma, P. Wang, Y. Yu, X. Chen, Q. Guo, *Continuous-mode Analysis of Improved Two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), the ideal and finite-size Holevo bounds (Eqs. (24)-(31)) with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (7)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8).
-- A. Xu *et al.*, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 600 bps under 30 km with excess-noise suppression.
-- A. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: 19 users, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
-- G. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: 0.5 key/min per node, 10,000-key buffer of 256-bit keys, 1 key/s fetch, IPsec VPN tunnels.
-- M. Horoschenkoff *et al.*, *DemoQuanDT: A Carrier-Grade QKD Network*, arXiv:2503.21186v1 (2025-03-27) — section 10.12: UKMS/AKMS/CKMS trusted nodes over Berlin-Bonn, 923 km.
+- Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen, H. Guo, *Continuous-mode analysis of improved two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), the ideal and finite-size Holevo bounds (Eqs. (24)-(31)) with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (7)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8).
+- Y. Xu, T. Wang, H. Zhao, P. Huang, G. Zeng, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 825.82, 674.46 and 635.95 bit/s for three users over 30 km, asymptotic (the abstract's 600 bps).
+- Y. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: a network capacity of 19 users and whole-network totals, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
+- N. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: links generating 4,060 to 7,081 bit/s, 10,000-key buffers of 256-bit keys, a 1 key/s agent fetch, 0.5 key/min per node for the IPsec encryptors.
+- P. Horoschenkoff *et al.*, *DemoQuanDT: A Carrier-Grade QKD Network*, arXiv:2503.21186v1 (2025-03-27) — section 10.12: UKMS/AKMS/CKMS trusted nodes over Berlin-Bonn, 923 km.

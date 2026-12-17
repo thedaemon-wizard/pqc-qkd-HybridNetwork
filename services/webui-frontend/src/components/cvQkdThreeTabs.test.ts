@@ -1,6 +1,7 @@
 /**
- * /cv-qkd's three tabs (docs/keyrate.md section 10.13): the labels the owner named, the tab order and keyboard
- * navigation, the Key Lab inside tab A rather than a tab of its own, and the two-way panel's honest limits.
+ * /cv-qkd's three tabs (docs/keyrate.md sections 10.12 and 10.13): the labels the owner named, the tab order and
+ * keyboard navigation, the Key Lab inside tab A rather than a tab of its own, the panels' honest limits, and one id
+ * per element on every tab.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -77,11 +78,11 @@ describe("the architecture icons", () => {
 });
 
 describe("tab C's honest limits", () => {
-  it("says the ideal and finite-size Holevo bounds Eqs. (24)-(31) are computed and Eq. (21) makes the finite-size covariance positive semidefinite", () => {
+  it("says what is computed, that each matrix is checked to be physical, and Eq. (7)'s n/N", () => {
     expect(TWO_WAY_PANEL).toMatch(/Holevo bound Eqs\. \(24\)-\(31\)/);
-    expect(TWO_WAY_PANEL).toMatch(/Eq\. \(21\)'s bracket and T_min = \(t_min\)\^2 make the finite-size covariance matrix\s+positive semidefinite/);
+    expect(TWO_WAY_PANEL).toMatch(/Each covariance matrix is checked to be physical, its symplectic\s+eigenvalues all at least 1/);
     expect(TWO_WAY_PANEL).toMatch(/Eq\. \(7\) multiplies all three terms by\s+n\/N/);
-    expect(TWO_WAY_PANEL).toMatch(/The\s+reported points below are shown as the\s+authors report them, not computed/);
+    expect(TWO_WAY_PANEL).toMatch(/The paper gives neither m nor ε_PE; m = N\/2 and ε_PE = 1e-10\s+are this page's choices/);
     expect(TWO_WAY_PANEL).toMatch(/Nothing is\s+measured, no light is\s+sent, and no key is made/);
     expect(TWO_WAY_PANEL).toContain("arXiv:2601.19348v1");
   });
@@ -90,17 +91,50 @@ describe("tab C's honest limits", () => {
     expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\),\s+\(17\)-\(18\), \(20\)-\(21\), \(23\) and the Holevo bound Eqs\. \(24\)-\(31\)/);
   });
 
-  it("tab B says the two links are independent and no quantum state goes round a fibre", () => {
+  it("sets this model's longest fibre and tolerable excess noise beside the reported points, and names the ideal scenario", () => {
+    for (const k of ["idealMaxKm", "practicalMaxKm", "tolerableEpsAt30Km", "tolerableEpsAt50Km"]) {
+      expect(TWO_WAY_PANEL).toContain(`data-reproduced="${k}"`);
+    }
+    expect(TWO_WAY_PANEL).toContain("ideal scenario (ηm = 1, asymptotic; Fig. 3)");
+    expect(TWO_WAY_PANEL).toMatch(/the reported points are the authors' simulation\s+results, read from their text/);
+    expect(TWO_WAY_PANEL).toMatch(/not computed here: the one-way coherent-state heterodyne protocol/);
+  });
+
+  it("tab B says the two links are independent and what each reported experiment is", () => {
     expect(TWO_LINK_PANEL).toMatch(/Each lane is one direction only/);
     expect(TWO_LINK_PANEL).toMatch(/No quantum state goes round a fibre: this is not the round-trip\s+protocol of tab C/);
+    expect(TWO_LINK_PANEL).toContain("Total secret key rate of the whole network, not per user");
+    expect(TWO_LINK_PANEL).toContain("The outgoing light carries no data");
+    expect(TWO_LINK_PANEL).toContain("825.82, 674.46 and 635.95 bit/s");
     expect(TWO_LINK_PANEL).toContain("arXiv:2503.04399");
     expect(TWO_LINK_PANEL).toContain("arXiv:2305.05919");
   });
 
-  it("tab A's classical assignment cites SD-KMS and DemoQuanDT and says it is a simulation", () => {
+  it("tab A's key flow follows SD-KMS's reported layers and says it is a simulation", () => {
     expect(CLASSICAL).toContain("arXiv:2611.15374");
     expect(CLASSICAL).toContain("arXiv:2503.21186");
+    expect(CLASSICAL).toMatch(/Consumption stayed below\s+generation/);
+    expect(CLASSICAL).toMatch(/a third is this page's reading of that\s+schedule, not the paper's number/);
     expect(CLASSICAL).toMatch(/This is a simulation, not a measurement or a statement about any product/);
-    expect(CLASSICAL).toMatch(/no key is sent and no live KME is read/);
+    expect(CLASSICAL).toMatch(/no key is sent\s+and no live KME is read/);
   });
+});
+
+describe("one id per element on every tab", () => {
+  const ids = (h: string) => [...h.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  for (const tab of ["a", "b", "c"]) {
+    it(`tab ${tab} uses no id twice`, () => {
+      const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
+      const all = ids(page);
+      const twice = all.filter((x, i) => all.indexOf(x) !== i);
+      expect(twice).toEqual([]);
+      if (tab === "b") {
+        expect(all).toContain("cvqkd-run-svg-ab");
+        expect(all).toContain("cvqkd-run-svg-ba");
+        // fibre 2's run is Bob's: its figure says so, and names its sender and receiver
+        expect(page).toContain('aria-label="The run from Bob to the key store.');
+        expect(page).toContain("Gaussian modulation, V_B = ");
+      }
+    });
+  }
 });

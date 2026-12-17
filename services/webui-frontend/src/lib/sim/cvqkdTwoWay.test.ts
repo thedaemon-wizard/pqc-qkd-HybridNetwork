@@ -1,24 +1,24 @@
 /**
  * The improved two-way CV-QKD protocol in continuous-mode form (docs/keyrate.md section 10.13): the port against
- * tools/cvqkd_two_way.py's cvqkdTwoWayGolden.json to a relative 1e-9, the mode-matching coefficient's Gaussian
- * overlap, the finite-size bounds' monotonicity, and the reported constants shown as the authors report them.
+ * tools/cvqkd_two_way.py's cvqkdTwoWayGolden.json, the closed forms, and the longest fibre and most tolerable excess
+ * noise against the points the paper reports.
  *
- * The reference computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and
- * finite-size Holevo bounds Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1. Eq. (21)'s bracket and T_min = (t_min)^2
- * make the finite-size covariance positive semidefinite; Eq. (7) multiplies all three terms by n/N. The reported
- * points are not computed.
+ * The reference follows Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen and H. Guo, arXiv:2601.19348v1: Eqs. (2), (6), (8),
+ * (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and finite-size Holevo bounds of Eqs. (24)-(31).
+ * Its ideal scenario is the paper's: mode matching 1, asymptotic (section 4). tests/test_cvqkd_two_way.py holds
+ * the reference's Eq. (18) and ideal Holevo bound to a first-principles construction.
  */
 import { describe, expect, it } from "vitest";
 
 import golden from "./cvqkdTwoWayGolden.json";
 import {
   TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, chiOf, deltaOf, erfcOf, fanCovarianceElements, finiteSizeBounds,
-  idealCovarianceElements, modeCoefficients, modeMatching, mutualInformation, snuNormalization, transmittanceOf,
-  twoWaySummary, zOf, type TwoWayParams, holevoIdeal, holevoFan, symplecticEigenvalues, scalarCovariance,
-  conditionalCovariance, transformedCovariance,
+  idealCovarianceElements, jacobiEigen, maxDistanceKm, maxExcessNoise, modeCoefficients, modeMatching,
+  mutualInformation, rateAt, snuNormalization, transmittanceOf, twoWayReproduction, twoWaySummary, zOf,
+  type TwoWayParams, symplecticEigenvalues, conditionalCovariance, transformedCovariance,
 } from "./cvqkdTwoWay";
 
-const REL = 1e-9;
+const REL = 1e-12;
 const near = (a: number, b: number, rel = REL) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
 
 describe("cvqkdTwoWay against the Python reference", () => {
@@ -34,6 +34,7 @@ describe("cvqkdTwoWay against the Python reference", () => {
       near(got.bounds.z, c.bounds.z);
       near(got.bounds.sigma2, c.bounds.sigma2);
       near(got.iab, c.iab);
+      near(got.iabIdeal, c.iabIdeal);
       near(got.delta, c.delta);
       for (const k of ["aa", "ab", "ba", "bb"] as const) near(got.eta[k], c.eta[k]);
       for (const k of ["VB1", "VB2", "VA2", "VA1", "CB2B1", "CB1A2", "CB2A2", "CB2A1", "CA2A1"] as const) {
@@ -43,27 +44,35 @@ describe("cvqkdTwoWay against the Python reference", () => {
       if (c.holevoIdeal === null) expect(got.holevoIdeal).toBeNull();
       else {
         expect(got.holevoIdeal).not.toBeNull();
-        near(got.holevoIdeal!.holevo, c.holevoIdeal.holevo, 1e-5);
-        near(got.holevoIdeal!.entropyE, c.holevoIdeal.entropyE, 1e-5);
-        near(got.holevoIdeal!.entropyCond, c.holevoIdeal.entropyCond, 1e-5);
-        for (const [i, x] of c.holevoIdeal.symplectic.entries()) near(got.holevoIdeal!.symplectic[i], x, 1e-4);
-        for (const [i, x] of c.holevoIdeal.conditionalSymplectic.entries()) near(got.holevoIdeal!.conditionalSymplectic[i], x, 1e-4);
+        near(got.holevoIdeal!.holevo, c.holevoIdeal.holevo, 1e-9);
+        near(got.holevoIdeal!.entropyE, c.holevoIdeal.entropyE, 1e-9);
+        near(got.holevoIdeal!.entropyCond, c.holevoIdeal.entropyCond, 1e-9);
+        for (const [i, x] of c.holevoIdeal.symplectic.entries()) near(got.holevoIdeal!.symplectic[i], x, 1e-9);
+        for (const [i, x] of c.holevoIdeal.conditionalSymplectic.entries()) near(got.holevoIdeal!.conditionalSymplectic[i], x, 1e-9);
       }
       if (c.holevoFan === null) expect(got.holevoFan).toBeNull();
       else {
         expect(got.holevoFan).not.toBeNull();
-        near(got.holevoFan!.holevo, c.holevoFan.holevo, 1e-5);
-        near(got.holevoFan!.entropyE, c.holevoFan.entropyE, 1e-5);
-        near(got.holevoFan!.entropyCond, c.holevoFan.entropyCond, 1e-5);
-        for (const [i, x] of c.holevoFan.symplectic.entries()) near(got.holevoFan!.symplectic[i], x, 1e-4);
-        for (const [i, x] of c.holevoFan.conditionalSymplectic.entries()) near(got.holevoFan!.conditionalSymplectic[i], x, 1e-4);
+        near(got.holevoFan!.holevo, c.holevoFan.holevo, 1e-9);
+        near(got.holevoFan!.entropyE, c.holevoFan.entropyE, 1e-9);
+        near(got.holevoFan!.entropyCond, c.holevoFan.entropyCond, 1e-9);
+        for (const [i, x] of c.holevoFan.symplectic.entries()) near(got.holevoFan!.symplectic[i], x, 1e-9);
+        for (const [i, x] of c.holevoFan.conditionalSymplectic.entries()) near(got.holevoFan!.conditionalSymplectic[i], x, 1e-9);
       }
       if (c.idealRate === null) expect(got.idealRate).toBeNull();
-      else near(got.idealRate!, c.idealRate, 1e-5);
+      else near(got.idealRate!, c.idealRate, 1e-9);
       if (c.finiteRate === null) expect(got.finiteRate).toBeNull();
-      else near(got.finiteRate!, c.finiteRate, 1e-5);
+      else near(got.finiteRate!, c.finiteRate, 1e-9);
     }
-    expect(golden.cases.length).toBe(36);
+    expect(golden.cases.length).toBe(60);
+  }, 30000);
+
+  it("computes the longest fibre and the most tolerable excess noise the reference computes", () => {
+    const got = twoWayReproduction({ ...TWO_WAY_DEFAULTS });
+    for (const k of ["idealMaxKm", "practicalMaxKm", "tolerableEpsAt30Km", "tolerableEpsAt50Km"] as const) {
+      expect(got[k]).not.toBeNull();
+      near(got[k]!, golden.reproduced[k], 1e-9);
+    }
   }, 30000);
 
   it("reports the authors' constants unchanged", () => {
@@ -72,8 +81,32 @@ describe("cvqkdTwoWay against the Python reference", () => {
     expect(TWO_WAY_REPORTED.oneWayMaxKm).toBe(25.27);
     expect(TWO_WAY_REPORTED.advantagePct).toBe(24);
     expect(TWO_WAY_REPORTED.excessNoiseRatioAt50Km).toBe(3);
+    expect(TWO_WAY_REPORTED.tolerableEpsAt30KmAbove).toBe(0.1);
+    expect(TWO_WAY_REPORTED.oneWayTolerableEpsAt30Km).toBe(0.08);
+    expect(TWO_WAY_REPORTED.tolerableEpsAt50KmAbove).toBe(0.05);
+    expect(TWO_WAY_REPORTED.oneWayTolerableEpsAt50Km).toBe(0.0182);
     expect(golden.reported).toEqual(TWO_WAY_REPORTED);
   });
+});
+
+describe("cvqkdTwoWay against the paper's reported points (section 4, Figs. 3 to 5)", () => {
+  const p = { ...TWO_WAY_DEFAULTS };
+  it("the longest fibre with key is within 1 % of the reported 48.27 km (ideal) and 31.38 km (practical)", () => {
+    const ideal = maxDistanceKm(p, "ideal")!, practical = maxDistanceKm(p, "practical")!;
+    expect(Math.abs(ideal - TWO_WAY_REPORTED.idealMaxKm) / TWO_WAY_REPORTED.idealMaxKm).toBeLessThan(0.01);
+    expect(Math.abs(practical - TWO_WAY_REPORTED.practicalMaxKm) / TWO_WAY_REPORTED.practicalMaxKm).toBeLessThan(0.01);
+    expect(rateAt({ ...p, lengthKm: practical - 0.05 }, "practical")!).toBeGreaterThan(0);
+    expect(rateAt({ ...p, lengthKm: practical + 0.05 }, "practical") ?? -1).toBeLessThanOrEqual(0);
+  }, 30000);
+
+  it("the most tolerable excess noise exceeds 0.1 at 30 km and 0.05 at 50 km, as reported", () => {
+    const at30 = maxExcessNoise(p, 30)!, at50 = maxExcessNoise(p, 50)!;
+    expect(at30).toBeGreaterThan(TWO_WAY_REPORTED.tolerableEpsAt30KmAbove);
+    expect(at50).toBeGreaterThan(TWO_WAY_REPORTED.tolerableEpsAt50KmAbove);
+    // about three times the one-way protocol's 0.0182 at 50 km (the one-way protocol is not computed here)
+    expect(at50 / TWO_WAY_REPORTED.oneWayTolerableEpsAt50Km).toBeGreaterThan(2.5);
+    expect(at50 / TWO_WAY_REPORTED.oneWayTolerableEpsAt50Km).toBeLessThan(3.5);
+  }, 30000);
 });
 
 describe("cvqkdTwoWay's closed forms", () => {
@@ -143,21 +176,55 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(symplecticEigenvalues(cond, 5)!.length).toBe(5);
   });
 
-  it("Eq. (7) multiplies all three terms by n/N and Eq. (21) uses T_min = (t_min)^2", () => {
+  it("Eq. (7) multiplies all three terms by n/N; the ideal rate is the paper's: mode matching 1, asymptotic", () => {
     const p = { ...TWO_WAY_DEFAULTS };
-    const T = transmittanceOf(p);
-    const eta = modeCoefficients(p);
-    const b = finiteSizeBounds(T, p.eps, p);
-    const fan = fanCovarianceElements(b.tMin * b.tMin, b.sigmaMax2, p, eta);
     const s = twoWaySummary(p);
-    expect(s.finiteRate).not.toBeNull();
     const n = p.N - p.m;
     expect(s.finiteRate!).toBeCloseTo((n / p.N) * (p.beta * s.iab - s.holevoFan!.holevo - s.delta), 12);
-    expect(s.idealRate).not.toBeNull();
-    expect(s.idealRate!).toBeCloseTo(p.beta * s.iab - s.holevoIdeal!.holevo, 12);
-    expect(s.idealRate!).toBeGreaterThan(0);
+    expect(s.idealRate!).toBeCloseTo(p.beta * s.iabIdeal - s.holevoIdeal!.holevo, 12);
+    expect(s.iabIdeal).toBe(mutualInformation(s.T, p, 1));
+    expect(s.iabIdeal).toBeGreaterThan(s.iab);
+    expect(s.idealRate!).toBeGreaterThan(s.finiteRate!);
     expect(s.finiteRate!).toBeGreaterThan(0);
-    expect(fan.VB2).toBeGreaterThan(0);
+  });
+
+  it("Eq. (14) is σ_max² = σ² + z σ² √(2/m)", () => {
+    const p = { ...TWO_WAY_DEFAULTS };
+    const b = finiteSizeBounds(transmittanceOf(p), p.eps, p);
+    expect(b.sigmaMax2).toBeCloseTo(b.sigma2 + b.z * b.sigma2 * Math.sqrt(2 / p.m), 14);
+    expect(b.sigmaMax2 - b.sigma2).toBeLessThan(0.01);
+  });
+
+  it("Eq. (29)'s k carries √ηm_BB: it changes the matrix only where γ_k acts", () => {
+    const p = { ...TWO_WAY_DEFAULTS };
+    const T = transmittanceOf(p);
+    const e = idealCovarianceElements(T, p);
+    const a1 = transformedCovariance(e, T, p.TA, p.VB, 1), a2 = transformedCovariance(e, T, p.TA, p.VB, 0.81);
+    expect(a1.some((row, i) => row.some((x, j) => x !== a2[i][j]))).toBe(true);
+    for (let i = 8; i < a1.length; i++) for (let j = 8; j < a1.length; j++) expect(a2[i][j]).toBe(a1[i][j]);
+  });
+
+  it("the mode-matching coefficients are set as the paper sets them, or computed from the envelopes", () => {
+    expect(modeCoefficients({ ...TWO_WAY_DEFAULTS })).toEqual({ aa: 0.97, ab: 0.97, ba: 0.97, bb: 0.97 });
+    const env = modeCoefficients({ ...TWO_WAY_DEFAULTS, etaSource: "envelopes" });
+    expect(env.ab).toBeCloseTo(modeMatching(TWO_WAY_DEFAULTS.sigmaA, TWO_WAY_DEFAULTS.sigmaDsp), 14);
+  });
+
+  it("Jacobi gives A = V diag(λ) Vᵀ, and the symplectic eigenvalues of a thermal state and of a pure state", () => {
+    const A = [[4, 1, 0.5], [1, 3, -0.2], [0.5, -0.2, 2]];
+    const { values, vectors } = jacobiEigen(A);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      let s = 0;
+      for (let k = 0; k < 3; k++) s += vectors[i][k] * values[k] * vectors[j][k];
+      expect(s).toBeCloseTo(A[i][j], 12);
+    }
+    expect(symplecticEigenvalues([[3, 0], [0, 3]], 1)![0]).toBeCloseTo(3, 12);
+    // a two-mode squeezed vacuum of variance V is pure: both symplectic eigenvalues are 1
+    const V = 20, c = Math.sqrt(V * V - 1);
+    const tmsv = [[V, 0, c, 0], [0, V, 0, -c], [c, 0, V, 0], [0, -c, 0, V]];
+    for (const nu of symplecticEigenvalues(tmsv, 2)!) expect(nu).toBeCloseTo(1, 9);
+    // not a state: a covariance below the vacuum
+    expect(symplecticEigenvalues([[0.5, 0], [0, 0.5]], 1)).toBeNull();
   });
 
   it("mutual information rises with ηm_AB and falls with excess noise", () => {

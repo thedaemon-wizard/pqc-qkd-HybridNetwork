@@ -6,7 +6,7 @@ import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
-  NETWORK_DEFAULTS, NETWORK_LANES, NETWORK_LIMITS, assignLanes, bufferCoverage, poolFill,
+  NETWORK_DEFAULTS, NETWORK_LANES, NETWORK_LIMITS, assignLanes, keyFlow, poolFill,
   type LaneAssignment, type NetworkSettings,
 } from "../lib/sim/classicalKeyAssignment";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
@@ -14,9 +14,16 @@ import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLab
 export const CLASSICAL_KEY_TITLE = "Classical network key assignment: the run's keys to IPsec and WireGuard send and receive lanes (simulation)";
 export const CLASSICAL_KEY_NOTE = "a simulated key manager: keys are taken from the Key Lab's pool, no key is sent and no live KME is read";
 export const ASSIGN_LABEL = "Assign one key to each lane";
-export const NETWORK_RATE_LABEL = "Keys a node supplies per minute";
-export const NETWORK_BUFFER_LABEL = "Keys the buffer holds";
-export const NETWORK_FETCH_LABEL = "Keys a consumer fetches per second";
+/** The key flow's inputs, in the order the panel draws them. */
+export const NETWORK_FIELDS: { key: keyof NetworkSettings; label: string; step: number }[] = [
+  { key: "skrBitsPerSecond", label: "The link's secret key rate while it generates (bit/s)", step: 1 },
+  { key: "keyBits", label: "Bits per key", step: 1 },
+  { key: "activeShare", label: "Share of the time the link generates", step: 0.001 },
+  { key: "bufferKeys", label: "Keys the QKD provider's buffer holds", step: 1 },
+  { key: "agentFetchPerSecond", label: "Keys the KMS agents fetch per second", step: 0.01 },
+  { key: "encryptorPerMinPerNode", label: "Keys an IPsec encryptor requests per minute, per node", step: 0.01 },
+  { key: "nodes", label: "Nodes with an encryptor", step: 1 },
+];
 
 const SD_KMS = "https://arxiv.org/abs/2611.15374";
 const DEMOQUANDT = "https://arxiv.org/abs/2503.21186";
@@ -37,7 +44,7 @@ export default function ClassicalKeyAssignment({ block }: { block: number }) {
   const [settings, setSettings] = useState<NetworkSettings>({ ...NETWORK_DEFAULTS });
   const [last, setLast] = useState<{ assignments: LaneAssignment[]; assigned: number; unassigned: number } | null>(null);
 
-  const coverage = bufferCoverage(settings);
+  const flow = keyFlow(settings);
   const fill = poolFill(state, block, settings.bufferKeys);
 
   const take = (key: keyof NetworkSettings) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -61,32 +68,24 @@ export default function ClassicalKeyAssignment({ block }: { block: number }) {
         <span>pool offers {fill.live} key(s) at block {block}</span>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
-        <KPI value={coverage.supplyPerMin.toFixed(2)} label="Supply, keys per minute" />
-        <KPI value={coverage.fetchPerMin.toFixed(1)} label="Fetch, keys per minute" />
-        <KPI value={coverage.lastsMin === null ? "steady" : coverage.lastsMin.toFixed(1)}
-             label={coverage.lastsMin === null ? "Buffer lasts: supply covers fetch" : "Buffer lasts at this fetch rate (min)"} />
+      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(4, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}
+           data-key-flow={flow.bufferFills ? "fills" : "empties"}>
+        <KPI value={flow.generatedPerSecond.toFixed(2)} label="Keys generated per second, over the link's duty" />
+        <KPI value={(flow.agentFetchPerSecond * 60).toFixed(1)} label="Keys the agents fetch per minute" />
+        <KPI value={(flow.encryptorPerSecond * 60).toFixed(2)} label="Keys the encryptors request per minute, all nodes" />
+        <KPI value={flow.bufferMinutes === null ? "steady" : flow.bufferMinutes.toFixed(1)}
+             label={flow.bufferMinutes === null ? "The provider's buffer neither fills nor empties"
+               : flow.bufferFills ? "The provider's buffer fills from empty in (min)" : "The provider's buffer empties from full in (min)"} />
       </div>
 
       <div style={grid}>
-        <label style={fieldStyle}>
-          {NETWORK_RATE_LABEL}
-          <input aria-label={NETWORK_RATE_LABEL} type="number" min={NETWORK_LIMITS.keyRatePerMin.min}
-                 max={NETWORK_LIMITS.keyRatePerMin.max} step={0.01} value={settings.keyRatePerMin}
-                 onChange={take("keyRatePerMin")} />
-        </label>
-        <label style={fieldStyle}>
-          {NETWORK_BUFFER_LABEL}
-          <input aria-label={NETWORK_BUFFER_LABEL} type="number" min={NETWORK_LIMITS.bufferKeys.min}
-                 max={NETWORK_LIMITS.bufferKeys.max} step={1} value={settings.bufferKeys}
-                 onChange={take("bufferKeys")} />
-        </label>
-        <label style={fieldStyle}>
-          {NETWORK_FETCH_LABEL}
-          <input aria-label={NETWORK_FETCH_LABEL} type="number" min={NETWORK_LIMITS.fetchPerSecond.min}
-                 max={NETWORK_LIMITS.fetchPerSecond.max} step={0.01} value={settings.fetchPerSecond}
-                 onChange={take("fetchPerSecond")} />
-        </label>
+        {NETWORK_FIELDS.map((fld) => (
+          <label key={fld.key} style={fieldStyle}>
+            {fld.label}
+            <input aria-label={fld.label} type="number" min={NETWORK_LIMITS[fld.key].min} max={NETWORK_LIMITS[fld.key].max}
+                   step={fld.step} value={Number(settings[fld.key].toPrecision(6))} onChange={take(fld.key)} />
+          </label>
+        ))}
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
@@ -119,14 +118,18 @@ export default function ClassicalKeyAssignment({ block }: { block: number }) {
       </ScrollRegion>
 
       <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
-        <b>What this models.</b> The key manager's buffer holds keys until a consumer fetches one; the fetch rate is one
-        key per second and the node supplies 0.5 keys per minute, as the SD-KMS implementation reports (
-        <a href={SD_KMS} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2611.15374</a>): a
-        buffer of 10,000 keys of 256 bits and IPsec VPN tunnels. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over
-        Berlin-Bonn, 923 km, are the other published shape (
-        <a href={DEMOQUANDT} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2503.21186</a>).
-        The buffer drains when the fetch rate exceeds the supply rate; the page shows how long it lasts at the rates
-        set above. Each lane takes one key from the Key Lab's pool, which is a count of simulated keys: no key is sent
+        <b>What this models.</b> The key flow one published implementation reports, the SD-KMS testbed of Makris et
+        al. (<a href={SD_KMS} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2611.15374</a>,
+        pp. 2-3): each QKD link generates keys at 4,060 to 7,081 bit/s while it is active (the six links' means); the
+        256-bit keys fill each user's QKD provider buffer of 10,000; the KMS agents fetch 1 key per second from it, even
+        while the link is idle; and the IPsec encryptors request 0.5 key per minute per node. Consumption stayed below
+        generation, so every buffer filled toward its capacity during the one-hour run. Only two of the six links were
+        active at a time, so the share of time a link generates is an input: a third is this page's reading of that
+        schedule, not the paper's number. All four users' detectors sat in one cryostat on one time tagger, so the users
+        were separated logically, at the protocol level. DemoQuanDT's trusted nodes (UKMS, AKMS, CKMS) over Berlin-Bonn, 923 km, are the other
+        published shape (<a href={DEMOQUANDT} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2503.21186</a>).
+        The figures above follow from the rates set: whether the provider's buffer fills or empties, and how fast.
+        Each lane takes one key from the Key Lab's pool, which is a count of simulated keys: no key is sent
         and no live KME is read. This is a simulation, not a measurement or a statement about any product.
       </div>
     </Panel>

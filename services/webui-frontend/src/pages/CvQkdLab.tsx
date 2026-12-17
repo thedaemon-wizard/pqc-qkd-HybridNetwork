@@ -399,8 +399,8 @@ export default function CvQkdLab() {
           with the classical messages going back Bob to Alice and the keys assigned to the classical network's send and
           receive lanes; tab B is two independent unidirectional runs, Alice to Bob on fibre 1 and Bob to Alice on fibre
           2; tab C is the improved two-way CV-QKD protocol in continuous-mode form, where states go Bob to Alice and
-          back. Under tab A's run is the key rate when classical channels share the fibre, against length, against the
-          classical channels' power, and step by step as that power rises. The discrete-variable families are on
+          back. Under the tabs, the same for all three, is the single-direction key rate when classical channels share
+          the fibre, against length, against the classical channels' power, and step by step as that power rises. The discrete-variable families are on
           <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84 rate behind the running stack's keys
           on <Link to="/physics">/physics</Link>.{" "}
           <E2eStepLink route="/cv-qkd" /></>}
