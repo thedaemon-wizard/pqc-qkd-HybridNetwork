@@ -1,9 +1,10 @@
 import { colors } from "../lib/commonStyles";
 
-/** The icon kinds the CV-QKD figures use: a person, a laser source, a fibre, a detector, a beam splitter, a key,
- * a message, an encrypted tunnel, a key-manager rack, a network node, an optical amplifier and a multiplexer. */
+/** The icon kinds the CV-QKD figures use: a person, a laser source, a fibre, a detector, a beam splitter, a
+ * heterodyne receiver (a beam splitter feeding two detectors), a key, a message, an encrypted tunnel, a key-manager
+ * rack, a network node, an optical amplifier and a multiplexer. */
 export type CvQkdIconKind =
-  | "person" | "laser" | "fibre" | "detector" | "beamSplitter" | "key" | "message"
+  | "person" | "laser" | "fibre" | "detector" | "beamSplitter" | "heterodyne" | "key" | "message"
   | "tunnel" | "rack" | "node" | "amplifier" | "multiplexer";
 
 /**
@@ -49,6 +50,16 @@ export function CvQkdIcon({ kind, x, y, size = 20, lit = true }: {
         <>
           <path d="M10 3l7 7-7 7-7-7z" />
           <path d="M10 3v14M3 10h14" />
+        </>
+      )}
+      {kind === "heterodyne" && (
+        <>
+          {/* a 50:50 splitter (T_B = 1/2) whose two outputs each reach a detector, as Sun et al.'s Fig. 1 draws Bob */}
+          <path d="M6 6l4 4-4 4-4-4z" />
+          <path d="M2 10h8M6 6v8" />
+          <path d="M12 4h6v4a3 3 0 0 1-6 0z" />
+          <path d="M12 12h6v4a3 3 0 0 1-6 0z" />
+          <path d="M10 10l2-4M10 10l2 4" />
         </>
       )}
       {kind === "key" && (

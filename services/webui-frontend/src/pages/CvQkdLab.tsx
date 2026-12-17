@@ -159,12 +159,18 @@ const sameReceiver = (a: CvParams, b: CvParams) =>
   a.detection === b.detection && a.vA === b.vA && a.eta === b.eta && a.vEl === b.vEl && a.xi0 === b.xi0
   && a.beta === b.beta && a.alphaDbPerKm === b.alphaDbPerKm;
 
+/** Tab B's choice of fibre for the classical-channel model, and tab C's note that the model is not the two-way one. */
+export const COEX_FIBRE_LABEL = "The classical-channel curves and the replay below use";
+export const COEX_TWO_WAY_NOTE = "This is the single-direction GG02 model of tab A's run, at tab A's fibre length: it does not apply to tab C's two-way protocol, whose paper gives no model of Raman noise from classical channels.";
+
 export default function CvQkdLab() {
   const narrow = useNarrowLayout();
   const reduced = usePrefersReducedMotion();
   const [params, setParams] = useState<CvParams>({ ...PAGE_DEFAULTS });
   const [lengthKm, setLengthKm] = useState<number>(PAGE_LENGTH_KM);
   const [lengthBA, setLengthBA] = useState<number>(PAGE_LENGTH_KM);
+  // Which of tab B's fibres the classical-channel model below uses (fibre 1 is tab A's run's fibre).
+  const [coexFibre, setCoexFibre] = useState<"ab" | "ba">("ab");
   const [twoWayParams, setTwoWayParams] = useState<TwoWayParams>({ ...TWO_WAY_DEFAULTS });
   const [twoWayBlocks, setTwoWayBlocks] = useState(0);
   const [settings, setSettings] = useState<RunSettings>({ ...RUN_DEFAULTS });
@@ -174,6 +180,8 @@ export default function CvQkdLab() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const tab: TabId = tabParam === "b" ? "b" : tabParam === "c" ? "c" : "a";
+  // The classical-channel model under the tabs is the single-direction GG02 model: tab A's fibre, or on tab B the fibre chosen.
+  const coexLengthKm = tab === "b" && coexFibre === "ba" ? lengthBA : lengthKm;
   function setTab(next: TabId) {
     const q = new URLSearchParams(searchParams);
     if (next === "a") q.delete("tab"); else q.set("tab", next);
@@ -216,12 +224,13 @@ export default function CvQkdLab() {
     without: lengths.map((l) => rateAt(params, l, false)),
     with: lengths.map((l) => rateAt(params, l)),
   }), [lengths, params]);
-  const byPower = useMemo(() => powers.map((dbm) => rateAt({ ...params, powerDbm: dbm }, lengthKm)), [powers, params, lengthKm]);
+  const byPower = useMemo(() => powers.map((dbm) => rateAt({ ...params, powerDbm: dbm }, coexLengthKm)), [powers, params, coexLengthKm]);
   const reach = useMemo(() => ({ without: maxDistanceKm(params, false), with: maxDistanceKm(params) }), [params]);
-  const nullKey = useMemo(() => nullKeyExcessNoise(params, lengthKm), [params, lengthKm]);
-  const topPower = useMemo(() => maxPowerDbm(params, lengthKm), [params, lengthKm]);
+  const nullKey = useMemo(() => nullKeyExcessNoise(params, coexLengthKm), [params, coexLengthKm]);
+  const topPower = useMemo(() => maxPowerDbm(params, coexLengthKm), [params, coexLengthKm]);
   const [ramanF, ramanB] = useMemo(() => ramanTerms(params, lengthKm), [params, lengthKm]);
-  const here = useMemo(() => ({ without: rateAt(params, lengthKm, false), with: rateAt(params, lengthKm) }), [params, lengthKm]);
+  const [coexRamanF, coexRamanB] = useMemo(() => ramanTerms(params, coexLengthKm), [params, coexLengthKm]);
+  const here = useMemo(() => ({ without: rateAt(params, coexLengthKm, false), with: rateAt(params, coexLengthKm) }), [params, coexLengthKm]);
   const fig4 = useMemo(() => ([0, 1, 38] as const).map((m) => ({
     m, read: QI_FIG4_READ[m], model: maxDistanceKm({ ...QI2010_FIG4, forwardChannels: m }),
   })), []);
@@ -245,7 +254,7 @@ export default function CvQkdLab() {
   }, [run.state.blocks]);
   const runRaman = withClassical ? ramanF + ramanB : 0;
 
-  const { dark, states } = useMemo(() => ramanStates(params, lengthKm), [params, lengthKm]);
+  const { dark, states } = useMemo(() => ramanStates(params, coexLengthKm), [params, coexLengthKm]);
   const steps = useMemo(() => ramanSteps(params, states), [params, states]);
   const replay = useReplay(steps);
 
@@ -432,8 +441,9 @@ export default function CvQkdLab() {
           pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${RAMAN_SVG_ID}`)
             : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}
           jsonProvider={() => ({
-            params, length_km: lengthKm, reach_km: reach, null_key_excess_noise: nullKey, max_power_dbm: topPower,
-            raman_at_length: { forward: ramanF, backward: ramanB }, replay: states,
+            params, length_km: coexLengthKm, coexistence_fibre: tab === "b" ? coexFibre : "ab", reach_km: reach,
+            null_key_excess_noise: nullKey, max_power_dbm: topPower,
+            raman_at_length: { forward: coexRamanF, backward: coexRamanB }, replay: states,
             run: {
               what: "a simulation: symbols drawn from a seeded generator, no key made",
               seed, seed_pinned: pinned !== null, computed_in: run.engine, link, settings,
@@ -538,7 +548,7 @@ export default function CvQkdLab() {
           </ScrollRegion>
         </Panel>
         <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
-        <ClassicalKeyAssignment block={run.state.blocks} />
+        <ClassicalKeyAssignment block={run.state.blocks} running={run.state.running} reducedMotion={reduced} />
       </div>
       )}
 
@@ -565,6 +575,21 @@ export default function CvQkdLab() {
           et al. (2010)</a>, Fig. 4: Table 2's fibre, and one classical channel at 0 dBm set at the fibre's far end. The
           receiver and the length are set with the run, above, and the curves below use them too.
         </div>
+        {tab === "b" && (
+          <label style={{ ...fieldStyle, marginBottom: 8, maxWidth: 520 }}>
+            {COEX_FIBRE_LABEL}
+            <select aria-label={COEX_FIBRE_LABEL} value={coexFibre} style={{ maxWidth: "100%", minWidth: 0 }}
+                    onChange={(e) => setCoexFibre(e.target.value === "ba" ? "ba" : "ab")}>
+              <option value="ab">{`Fibre 1, Alice to Bob (${lengthKm} km), tab A's fibre`}</option>
+              <option value="ba">{`Fibre 2, Bob to Alice (${lengthBA} km)`}</option>
+            </select>
+          </label>
+        )}
+        {tab === "c" && (
+          <div style={{ fontSize: 12, color: colors.warn, marginBottom: 8, lineHeight: 1.5 }} data-coexistence-two-way-note>
+            {COEX_TWO_WAY_NOTE}
+          </div>
+        )}
         <div style={grid}>
           {FIBRE_FIELDS.map(input)}
           <label style={fieldStyle}>
@@ -636,14 +661,14 @@ export default function CvQkdLab() {
         </ScrollRegion>
       </Panel>
 
-      <Panel title={`Key rate against the classical channels' power, at ${lengthKm} km`} style={{ marginBottom: 12 }}>
+      <Panel title={`Key rate against the classical channels' power, at ${coexLengthKm} km`} style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           <KPI value={topPower === null ? "none" : topPower.toFixed(2)}
-               label={`Highest power per channel with key at ${lengthKm} km, this model (dBm)`} />
+               label={`Highest power per channel with key at ${coexLengthKm} km, this model (dBm)`} />
           <KPI value={nullKey === null ? "no key" : fmtNoise(nullKey)}
-               label={`Excess noise at which the key ends at ${lengthKm} km (SNU, at the input)`} />
+               label={`Excess noise at which the key ends at ${coexLengthKm} km (SNU, at the input)`} />
           <KPI value={fmtNoise(ramanF + ramanB)}
-               label={`Raman noise at ${lengthKm} km at the power set above (SNU, at the input)`} />
+               label={`Raman noise at ${coexLengthKm} km at the power set above (SNU, at the input)`} />
         </div>
         {channels === 0 && (
           <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8 }}>
@@ -653,7 +678,7 @@ export default function CvQkdLab() {
         <Plot
           data={[{
             x: powers, y: byPower.map((r) => (r > 0 ? r : null)), type: "scatter" as const, mode: "lines" as const,
-            name: `At ${lengthKm} km`, line: { color: colors.warn, width: 2 },
+            name: `At ${coexLengthKm} km`, line: { color: colors.warn, width: 2 },
             hovertemplate: "%{x} dBm: %{y:.3e} bits per symbol<extra></extra>",
           }]}
           layout={layout(powerAxis, "Secret-key rate (bits per symbol)", [POWER_MIN_DBM, POWER_MAX_DBM])}
@@ -663,12 +688,12 @@ export default function CvQkdLab() {
         />
         <ScrollRegion aria-label="Excess noise at this length" style={{ marginTop: 6 }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
-            <thead><tr>{[`At ${lengthKm} km, referred to the channel input`, "SNU"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+            <thead><tr>{[`At ${coexLengthKm} km, referred to the channel input`, "SNU"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
             <tbody>
               <tr><td style={cell}>The system's own excess noise</td><td style={cell}>{fmtNoise(params.xi0)}</td></tr>
-              <tr><td style={cell}>Raman noise from the channels running with the signal</td><td style={cell}>{fmtNoise(ramanF)}</td></tr>
-              <tr><td style={cell}>Raman noise from the channels running against it</td><td style={cell}>{fmtNoise(ramanB)}</td></tr>
-              <tr><td style={cell}>Total</td><td style={cell}>{fmtNoise(params.xi0 + ramanF + ramanB)}</td></tr>
+              <tr><td style={cell}>Raman noise from the channels running with the signal</td><td style={cell}>{fmtNoise(coexRamanF)}</td></tr>
+              <tr><td style={cell}>Raman noise from the channels running against it</td><td style={cell}>{fmtNoise(coexRamanB)}</td></tr>
+              <tr><td style={cell}>Total</td><td style={cell}>{fmtNoise(params.xi0 + coexRamanF + coexRamanB)}</td></tr>
               <tr><td style={cell}>The excess noise at which the key ends</td><td style={cell}>{nullKey === null ? "no key even without it" : fmtNoise(nullKey)}</td></tr>
               <tr><td style={cell}>Key rate, without and with the classical channels</td>
                 <td style={cell}>{fmtRate(here.without)}; {fmtRate(here.with)}</td></tr>
@@ -683,7 +708,7 @@ export default function CvQkdLab() {
           remain for its speed and its step-by-step log line.
         </div>
         <ReplayControls steps={steps} {...replay} what="the classical power rising" />
-        <RamanFibreSvg steps={steps} cursor={replay.state.cursor} dark={dark} states={states} lengthKm={lengthKm}
+        <RamanFibreSvg steps={steps} cursor={replay.state.cursor} dark={dark} states={states} lengthKm={coexLengthKm}
                        alphaDbPerKm={params.alphaDbPerKm} forwardChannels={params.forwardChannels}
                        backwardChannels={params.backwardChannels} reducedMotion={reduced} narrow={narrow} />
         <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>

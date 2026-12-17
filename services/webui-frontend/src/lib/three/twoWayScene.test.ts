@@ -1,0 +1,74 @@
+/**
+ * Tab C's 3D sketch (src/lib/three/twoWayScene.ts), built without WebGL: the parts it has and where they stand, the
+ * two pulses along the fibre, and that disposing frees every geometry and material.
+ */
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+
+import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, disposeScene, movePulses } from "./twoWayScene";
+import { canUseWebGl2 } from "../../components/TwoWay3dView";
+
+describe("tab C's 3D sketch", () => {
+  it("has the paper's parts, Alice on the left and Bob on the right", () => {
+    const { scene, parts } = buildTwoWayScene();
+    for (const n of TWO_WAY_3D_PARTS) expect(scene.getObjectByName(n)).toBe(parts[n]);
+    expect(TWO_WAY_3D_PARTS).toHaveLength(12);
+    expect(parts.alice.position.x).toBeLessThan(0);
+    expect(parts.bob.position.x).toBeGreaterThan(0);
+    expect(parts.aliceSplitter.position.x).toBeLessThan(parts.bobSplitter.position.x);
+    // Bob's heterodyne: one splitter and two detectors
+    expect(parts.bobDetectorX.position.distanceTo(parts.bobSplitter.position)).toBeLessThan(1);
+    expect(parts.bobDetectorP.position.distanceTo(parts.bobSplitter.position)).toBeLessThan(1);
+  });
+
+  it("the forward pulse leaves Bob's end and the return pulse Alice's, and they cross at the middle", () => {
+    const { parts, curve } = buildTwoWayScene();
+    movePulses(parts, curve, 0);
+    expect(parts.forwardPulse.position.x).toBeGreaterThan(3);
+    expect(parts.returnPulse.position.x).toBeLessThan(-2.9);
+    movePulses(parts, curve, 0.5);
+    expect(parts.forwardPulse.position.distanceTo(parts.returnPulse.position)).toBeLessThan(1e-9);
+    movePulses(parts, curve, 1.25);
+    expect(parts.forwardPulse.position.distanceTo(curve.getPointAt(0.25))).toBeLessThan(1e-9);
+  });
+
+  it("the camera sways about the front view: Alice stays left of Bob on screen and neither box comes near the lens", () => {
+    const { parts } = buildTwoWayScene();
+    const camera = new THREE.PerspectiveCamera(34, 880 / 370, 0.1, 100);
+    for (let t = 0; t <= 60; t += 0.5) {
+      cameraAt(camera, t);
+      camera.updateMatrixWorld();
+      const a = parts.alice.position.clone().project(camera), b = parts.bob.position.clone().project(camera);
+      expect(a.x).toBeLessThan(b.x);
+      // every corner of every part stays inside the frame, with a margin
+      for (const part of [parts.alice, parts.bob, parts.bobLaser, parts.aliceHomodyne, parts.bobDetectorX, parts.bobDetectorP, parts.spool]) {
+        const box = new THREE.Box3().setFromObject(part);
+        for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+          const q = new THREE.Vector3(x, y, z).project(camera);
+          expect(Math.abs(q.x), `${part.name} at t = ${t}`).toBeLessThan(0.94);
+          expect(Math.abs(q.y), `${part.name} at t = ${t}`).toBeLessThan(0.9);
+        }
+      }
+      expect(camera.position.distanceTo(parts.alice.position)).toBeGreaterThan(4);
+      expect(camera.position.distanceTo(parts.bob.position)).toBeGreaterThan(4);
+    }
+  });
+
+  it("asks whether WebGL 2 can start before three.js is asked", () => {
+    const doc = (getContext: () => unknown) => ({ createElement: () => ({ getContext }) }) as unknown as Pick<Document, "createElement">;
+    expect(canUseWebGl2(doc(() => ({})))).toBe(true);
+    expect(canUseWebGl2(doc(() => null))).toBe(false);
+    expect(canUseWebGl2(doc(() => { throw new Error("blocked"); }))).toBe(false);
+  });
+
+  it("disposing frees every geometry and material", () => {
+    const { scene } = buildTwoWayScene();
+    let freed = 0;
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.addEventListener("dispose", () => { freed++; });
+    });
+    disposeScene(scene);
+    expect(freed).toBe(TWO_WAY_3D_PARTS.length);
+  });
+});

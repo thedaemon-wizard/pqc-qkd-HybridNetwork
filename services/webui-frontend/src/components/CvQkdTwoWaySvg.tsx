@@ -37,7 +37,7 @@ function lanes(summary: ReturnType<typeof twoWaySummary> | null, p: TwoWayParams
     { id: "return", arrow: "right", items: [
       { id: "alice-homodyne", icon: "detector", lines: ["Alice: homodyne on one output", "the other goes back to Bob"] },
       { id: "fibre-ab", icon: "fibre", lines: ["The other output returns, Alice to Bob", "same fibre"] },
-      { id: "bob-heterodyne", icon: "detector", lines: ["Bob measures it", `heterodyne detection, T_B = 1/2`] },
+      { id: "bob-heterodyne", icon: "heterodyne", lines: ["Bob measures it: heterodyne", "a T_B = 1/2 splitter, two detectors"] },
     ] },
   ];
   if (narrow) {

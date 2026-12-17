@@ -126,3 +126,13 @@ const motionStore = createMediaQueryStore(REDUCED_MOTION_QUERY, () => window);
 export function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(motionStore.subscribe, motionStore.getSnapshot, getServerSnapshot);
 }
+
+/**
+ * Whether the latest of an IntersectionObserver's entries says its target is on screen. A browser may hand one
+ * callback several entries for the same target, oldest first (one queued when observing began and one for a scroll
+ * since, say): the last one is the current state. With no entry the answer is `fallback`.
+ */
+export function latestIntersection(entries: readonly Pick<IntersectionObserverEntry, "isIntersecting">[], fallback = true): boolean {
+  const last = entries[entries.length - 1];
+  return last ? last.isIntersecting : fallback;
+}

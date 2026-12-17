@@ -1783,6 +1783,18 @@ CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-wa
   return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
            icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
+#: Tab A's three-layer key-flow figure (src/components/KeyFlowFigure.tsx): its clock, boxes, arrows, whether any text
+#: overlaps an arrow, and how many frames its Canvas has drawn particles in.
+KEY_FLOW_JS = """(() => { const w = document.querySelector('[data-key-flow-figure]'); if (!w) return null;
+  const svg = w.querySelector('svg'); const arrows = [...svg.querySelectorAll('[data-arrow]')]; const texts = [...svg.querySelectorAll('text')];
+  let overlaps = 0;
+  for (const t of texts) for (const l of arrows) { const a = t.getBoundingClientRect(), b = l.getBoundingClientRect();
+    const lx0 = Math.min(b.x, b.x + b.width), lx1 = Math.max(b.x, b.x + b.width), ly0 = Math.min(b.y, b.y + b.height), ly1 = Math.max(b.y, b.y + b.height);
+    if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
+  const c = w.querySelector('canvas[data-key-flow-particles]');
+  return { minutes: w.getAttribute('data-minutes'), boxes: svg.querySelectorAll('[data-box]').length, arrows: arrows.length, overlaps,
+           canvas: !!c && c.getAttribute('aria-hidden') === 'true', frames: Number(w.getAttribute('data-particle-frames') || 0),
+           label: (svg.getAttribute('aria-label') || '').slice(0, 80) }; })()"""
 #: Tab A's classical network lanes: the four lanes and their assigned keys.
 CLASSICAL_JS = """(() => { const t = document.querySelector('main [data-classical-lanes]'); if (!t) return null;
   const rows = [...t.querySelectorAll('tbody tr')];
@@ -2095,6 +2107,20 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"tab A's E2E figure does not show block 1 with its lanes lit, moving dots and arrows clear of text: {info}")
             else:
                 notes.append(f"tab A's E2E figure: block {info['block']}, {info['lit']} of {info['lanes']} lanes lit, {info['dotsOn']} of {info['dots']} dots moving, {info['arrows']} arrows clear of text, {info['icons']} icons clear of text, {info['keys']} Key Lab key(s)")
+            # Tab A's key flow: one Step is six minutes of the SD-KMS run; its Canvas draws particles for a few seconds.
+            flow = None
+            # nothing moves off screen: bring the figure into view, which replays the latest block's flow briefly
+            t.js("(() => { const w = document.querySelector('[data-key-flow-figure]'); if (w) w.scrollIntoView({ block: 'center' }); return !!w; })()")
+            for _ in range(15):
+                flow = t.js(KEY_FLOW_JS)
+                if flow and flow.get("frames", 0) > 0:
+                    break
+                time.sleep(0.2)
+            if not flow or flow["minutes"] != "6" or flow["boxes"] != 4 or flow["arrows"] != 3 or flow["overlaps"] != 0 \
+                    or not flow["canvas"] or flow["frames"] <= 0 or "SD-KMS's key flow" not in flow["label"]:
+                bad.append(f"tab A's key-flow figure does not show 6 minutes, its 4 boxes and 3 arrows clear of text and moving particles: {flow}")
+            else:
+                notes.append(f"tab A's key-flow figure: {flow['minutes']} min, {flow['boxes']} boxes, {flow['arrows']} arrows clear of text, particles drawn in {flow['frames']} frames")
             # Tab B: two independent unidirectional links, block 1, both lanes lit, dots moving, arrows clear of text.
             clicked_b = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-b\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
@@ -2121,6 +2147,59 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
             else:
                 notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
+            # Tab C's reproduction runs in a Web Worker (src/lib/sim/cvqkdTwoWay.worker.ts): within 5 s its table
+            # must leave "computing" and show four numbers, the longest fibre with key (ideal, practical) and the
+            # most tolerable excess noise at 30 and 50 km, which the page sets beside the paper's reported points.
+            repro = None
+            if info_c:
+                for _ in range(25):
+                    repro = t.js("(() => { const t = document.querySelector('[data-two-way-reproduction]'); if (!t) return null;"
+                                 " return { state: t.getAttribute('data-reproduction-state'), cells: [...t.querySelectorAll('[data-reproduced]')]"
+                                 ".map((r) => (r.querySelectorAll('td')[2] || {}).textContent || '') }; })()")
+                    if repro and repro.get("state") == "done":
+                        break
+                    time.sleep(0.2)
+            if not repro or repro.get("state") != "done" or len(repro.get("cells", [])) != 4 \
+                    or not all(re.match(r"^[0-9.]+ (km|SNU)$", c.strip()) for c in repro["cells"]):
+                bad.append(f"tab C's reproduction did not come back from its Web Worker with four numbers: {repro}")
+            else:
+                notes.append("tab C's reproduction from its Web Worker: " + ", ".join(c.strip() for c in repro["cells"]))
+            # Tab C's 3D sketch (src/components/TwoWay3dView.tsx) loads three.js only when its button is pressed: within
+            # 10 s it either draws frames on a WebGL canvas or says that WebGL 2 could not start (Chrome runs here with
+            # --disable-gpu, which some builds answer with a software WebGL and some with none); pressing the button again
+            # removes the view and its canvas. Off screen it draws nothing, so the view is brought into view first.
+            if info_c:
+                toggle = "(() => { const b = [...document.querySelectorAll('main button')].find((x) => /^(Show the layout in 3D|Hide the 3D sketch)/.test(x.textContent || '')); if (!b) return null; b.click(); return b.textContent; })()"
+                three_d = None
+                if t.js(toggle) is None:
+                    bad.append("tab C has no button for its 3D sketch")
+                else:
+                    for _ in range(50):
+                        t.js("(() => { const v = document.querySelector('[data-two-way-3d], [data-two-way-3d-failed]'); if (v) v.scrollIntoView({ block: 'center' }); return !!v; })()")
+                        three_d = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); const f = document.querySelector('[data-two-way-3d-failed]');"
+                                       " const c = document.querySelector('canvas[data-two-way-3d-canvas]');"
+                                       " return { frames: v ? Number(v.getAttribute('data-frames') || 0) : null, failed: f ? (f.textContent || '').slice(0, 80) : null,"
+                                       " canvas: c ? [c.width, c.height] : null, label: v ? (v.getAttribute('aria-label') || '').slice(0, 40) : null }; })()")
+                        if three_d and ((three_d["frames"] or 0) >= 10 or three_d["failed"]):
+                            break
+                        time.sleep(0.2)
+                    drew = bool(three_d and (three_d["frames"] or 0) >= 10 and three_d["canvas"] and min(three_d["canvas"]) > 0)
+                    fell_back = bool(three_d and three_d["failed"] and "could not start WebGL" in three_d["failed"])
+                    if not (drew or fell_back):
+                        why = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); const r = v ? v.getBoundingClientRect() : null;"
+                                   " return { top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, innerHeight, hidden: document.visibilityState,"
+                                   " reduce: matchMedia('(prefers-reduced-motion: reduce)').matches }; })()")
+                        bad.append(f"tab C's 3D sketch neither drew frames nor said WebGL could not start: {three_d} {why}")
+                    else:
+                        t.js(toggle)
+                        t.call("settle")
+                        gone = t.js("!document.querySelector('[data-two-way-3d], [data-two-way-3d-failed], canvas[data-two-way-3d-canvas]')")
+                        if not gone:
+                            bad.append("tab C's 3D sketch is still there after its button is pressed again")
+                        elif drew:
+                            notes.append(f"tab C's 3D sketch: {three_d['frames']} frames on a {three_d['canvas'][0]}x{three_d['canvas'][1]} WebGL canvas, removed on Hide")
+                        else:
+                            notes.append("tab C's 3D sketch: no WebGL in this Chrome, so it says so and the SVG stays the figure; removed on Hide")
             # Arrow keys move the selection from tab A to tab B, and from tab B to tab C.
             sent = t.js("(() => { const a = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]');"
                         " if (!a) return false; a.click(); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return true; })()")

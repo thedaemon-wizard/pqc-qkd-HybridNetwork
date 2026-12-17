@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore, type ChangeEvent } from "react";
 import Button from "./Button";
 import KPI from "./KPI";
 import Panel from "./Panel";
+import KeyFlowFigure from "./KeyFlowFigure";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -38,7 +39,7 @@ const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
  * send and receive lanes of IPsec and WireGuard, with the key manager's buffer and fetch rates shown. The reader
  * presses one button per assignment; the pool is the page's own, kept in sessionStorage.
  */
-export default function ClassicalKeyAssignment({ block }: { block: number }) {
+export default function ClassicalKeyAssignment({ block, running = false, reducedMotion = false }: { block: number; running?: boolean; reducedMotion?: boolean }) {
   const narrow = useNarrowLayout();
   const state = useSyncExternalStore(subscribeKeyLab, getKeyLabState, getKeyLabState);
   const [settings, setSettings] = useState<NetworkSettings>({ ...NETWORK_DEFAULTS });
@@ -68,6 +69,11 @@ export default function ClassicalKeyAssignment({ block }: { block: number }) {
         <span>pool offers {fill.live} key(s) at block {block}</span>
       </div>
 
+      <ScrollRegion aria-label="SD-KMS's key flow, in three layers">
+        <div style={{ minWidth: narrow ? 360 : undefined, marginBottom: 8 }}>
+          <KeyFlowFigure settings={settings} block={block} running={running} reducedMotion={reducedMotion} narrow={narrow} />
+        </div>
+      </ScrollRegion>
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(4, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}
            data-key-flow={flow.bufferFills ? "fills" : "empties"}>
         <KPI value={flow.generatedPerSecond.toFixed(2)} label="Keys generated per second, over the link's duty" />
