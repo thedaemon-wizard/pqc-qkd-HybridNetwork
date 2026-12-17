@@ -26,14 +26,16 @@ interface Box { id: string; icon: CvQkdIconKind; x: number; y: number; w: number
 interface Lane { id: string; arrow: "right" | "left"; boxes: Box[] }
 
 function lanes(summary: ReturnType<typeof twoWaySummary> | null, p: TwoWayParams, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
+  // As the paper's Fig. 1 draws it: Alice on the left, Bob on the right; Bob's state goes to Alice along the top,
+  // and the beam splitter's other output comes back to Bob along the bottom, Alice measuring her own output.
   const rows: { id: string; arrow: "right" | "left"; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
-    { id: "forward", arrow: "right", items: [
-      { id: "bob-prepare", icon: "laser", lines: ["Bob prepares coherent state ξ_B", `V_B = ${fmtSnu(p.VB)} SNU`] },
+    { id: "forward", arrow: "left", items: [
+      { id: "alice-bs", icon: "beamSplitter", lines: ["Alice interferes ξ_B with her ξ_A", `beam splitter T_A = ${fmtT(p.TA)}`] },
       { id: "fibre-ba", icon: "fibre", lines: ["Fibre, Bob to Alice", `T = ${fmtT(summary?.T ?? 0)}`] },
-      { id: "alice-bs", icon: "beamSplitter", lines: ["Alice interferes with ξ_A", `beam splitter T_A = ${fmtT(p.TA)}`] },
+      { id: "bob-prepare", icon: "laser", lines: ["Bob prepares coherent state ξ_B", `V_B = ${fmtSnu(p.VB)} SNU`] },
     ] },
-    { id: "return", arrow: "left", items: [
-      { id: "alice-homodyne", icon: "detector", lines: ["Alice measures one output", "homodyne detection"] },
+    { id: "return", arrow: "right", items: [
+      { id: "alice-homodyne", icon: "detector", lines: ["Alice: homodyne on one output", "the other goes back to Bob"] },
       { id: "fibre-ab", icon: "fibre", lines: ["The other output returns, Alice to Bob", "same fibre"] },
       { id: "bob-heterodyne", icon: "detector", lines: ["Bob measures it", `heterodyne detection, T_B = 1/2`] },
     ] },

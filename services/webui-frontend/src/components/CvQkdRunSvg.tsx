@@ -81,7 +81,7 @@ function wrapReadout(text: string, perLine: number): string[] {
  * each block shows at once. An export is this element serialised, so it says inside itself
  * that it is a simulation in the browser, not a measurement.
  */
-export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, reducedMotion, narrow: isNarrow }: {
+export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, reducedMotion, narrow: isNarrow, svgId = CVQKD_RUN_SVG_ID }: {
   stages: readonly StageText[];
   /** Blocks computed so far: its parity picks which copy of the moving parts shows this block. */
   blocks: number;
@@ -93,6 +93,8 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   periodMs: number;
   reducedMotion: boolean;
   narrow: boolean;
+  /** The figure's id: tab A's is CVQKD_RUN_SVG_ID; tab B's two figures take their own, so that no id is used twice. */
+  svgId?: string;
 }) {
   const v = isNarrow ? narrow() : wide();
   const reached = stagesReached(last);
@@ -125,7 +127,7 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   };
 
   return (
-    <svg id={CVQKD_RUN_SVG_ID} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={label}
+    <svg id={svgId} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={label}
          data-layout={isNarrow ? "narrow" : "wide"} data-block={last ? last.index + 1 : 0} data-reached={reached}
          style={{ display: "block", background: colors.panelDark, borderRadius: 8, maxWidth: isNarrow ? 460 : undefined,
                   margin: isNarrow ? "0 auto" : undefined }}>

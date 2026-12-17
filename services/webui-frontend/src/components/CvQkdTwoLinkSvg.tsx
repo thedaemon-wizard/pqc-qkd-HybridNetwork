@@ -21,19 +21,21 @@ export function cvqkdTwoLinkLabel(ab: BlockResult | null, ba: BlockResult | null
 }
 
 interface Box { id: string; icon: CvQkdIconKind; x: number; y: number; w: number; h: number; lines: string[] }
-interface Lane { id: string; boxes: Box[] }
+interface Lane { id: string; arrow: "right" | "left"; boxes: Box[] }
 
 function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, linkBA: RunLink, narrow: boolean): { W: number; H: number; lanes: Lane[] } {
-  const rows: { id: string; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
-    { id: "ab", items: [
-      { id: "alice-ab", icon: "laser", lines: ["Alice, fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
+  // Alice on the left and Bob on the right on both lanes, as in tab C's figure; fibre 1 runs left to right,
+  // fibre 2 right to left.
+  const rows: { id: string; arrow: "right" | "left"; items: { id: string; icon: CvQkdIconKind; lines: string[] }[] }[] = [
+    { id: "ab", arrow: "right", items: [
+      { id: "alice-ab", icon: "laser", lines: ["Alice sends on fibre 1: Gaussian modulation", `V_A = ${linkAB.vA} SNU`] },
       { id: "fibre-ab", icon: "fibre", lines: ["Fibre 1, WDM band 1, Alice to Bob", `T = ${fmtT(linkAB.transmittance)}`] },
       { id: "bob-ab", icon: "detector", lines: ["Bob measures, fibre 1", ab ? `${fmtCount(ab.finalBits)} bits counted` : "no block yet"] },
     ] },
-    { id: "ba", items: [
-      { id: "bob-ba", icon: "laser", lines: ["Bob, fibre 2: Gaussian modulation", `V_A = ${linkBA.vA} SNU`] },
-      { id: "fibre-ba", icon: "fibre", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
+    { id: "ba", arrow: "left", items: [
       { id: "alice-ba", icon: "detector", lines: ["Alice measures, fibre 2", ba ? `${fmtCount(ba.finalBits)} bits counted` : "no block yet"] },
+      { id: "fibre-ba", icon: "fibre", lines: ["Fibre 2, WDM band 2, Bob to Alice", `T = ${fmtT(linkBA.transmittance)}`] },
+      { id: "bob-ba", icon: "laser", lines: ["Bob sends on fibre 2: Gaussian modulation", `V_B = ${linkBA.vA} SNU`] },
     ] },
   ];
   if (narrow) {
@@ -43,7 +45,7 @@ function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, 
     for (const row of rows) {
       const boxes: Box[] = [];
       for (const it of row.items) { boxes.push({ ...it, x, y, w, h: boxH }); y += boxH + gap; }
-      out.push({ id: row.id, boxes });
+      out.push({ id: row.id, arrow: row.arrow, boxes });
     }
     return { W, H: y + 14, lanes: out };
   }
@@ -52,30 +54,35 @@ function lanes(ab: BlockResult | null, ba: BlockResult | null, linkAB: RunLink, 
   rows.forEach((row, r) => {
     const w = (W - 2 * margin - (row.items.length - 1) * gapX) / row.items.length;
     const boxes: Box[] = row.items.map((it, i) => ({ ...it, x: margin + i * (w + gapX), y: top + r * (boxH + gapY), w, h: boxH }));
-    out.push({ id: row.id, boxes });
+    out.push({ id: row.id, arrow: row.arrow, boxes });
   });
   return { W, H: top + 2 * (boxH + gapY) + 16, lanes: out };
 }
 
 function rail(lane: Lane, narrow: boolean): { from: { x: number; y: number }; to: { x: number; y: number } } {
   const first = lane.boxes[0], last = lane.boxes[lane.boxes.length - 1];
+  let a: { x: number; y: number }, b: { x: number; y: number };
   if (narrow) {
     const x = first.x + first.w / 2;
-    return { from: { x, y: first.y + first.h + 8 }, to: { x, y: last.y + last.h + 8 } };
+    a = { x, y: first.y + first.h + 8 }; b = { x, y: last.y + last.h + 8 };
+  } else {
+    const y = first.y + first.h + 8;
+    a = { x: first.x + first.w / 2, y }; b = { x: last.x + last.w / 2, y };
   }
-  const y = first.y + first.h + 8;
-  return { from: { x: first.x + first.w / 2, y }, to: { x: last.x + last.w / 2, y } };
+  return lane.arrow === "right" ? { from: a, to: b } : { from: b, to: a };
 }
 
-function arrowBetween(a: Box, b: Box, narrow: boolean, lit: boolean): JSX.Element {
+/** The arrow in the gap between two neighbouring boxes, pointing the lane's way. */
+function arrowBetween(a: Box, b: Box, dir: "right" | "left", narrow: boolean, lit: boolean): JSX.Element {
   const opacity = lit ? 1 : 0.35;
   if (narrow) {
     const x = a.x + a.w / 2;
-    return <line data-arrow x1={x} y1={a.y + a.h + 3} x2={x} y2={b.y - 3} stroke={colors.accent} strokeWidth={2} opacity={opacity}
+    const [y0, y1] = dir === "right" ? [a.y + a.h + 3, b.y - 3] : [b.y - 3, a.y + a.h + 3];
+    return <line data-arrow x1={x} y1={y0} x2={x} y2={y1} stroke={colors.accent} strokeWidth={2} opacity={opacity}
                  markerEnd="url(#cvqkd-two-link-arrow)" />;
   }
   const y = a.y + a.h / 2;
-  const x0 = a.x + a.w + 3, x1 = b.x - 3;
+  const [x0, x1] = dir === "right" ? [a.x + a.w + 3, b.x - 3] : [b.x - 3, a.x + a.w + 3];
   return <line data-arrow x1={x0} y1={y} x2={x1} y2={y} stroke={colors.accent} strokeWidth={2} opacity={opacity}
                markerEnd="url(#cvqkd-two-link-arrow)" />;
 }
@@ -125,7 +132,7 @@ export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, period
             ))}
             {lane.boxes.slice(0, -1).map((box, bi) => (
               <g key={`arrow-${bi}`} data-gap>
-                {arrowBetween(box, lane.boxes[bi + 1], narrow, lit)}
+                {arrowBetween(box, lane.boxes[bi + 1], lane.arrow, narrow, lit)}
               </g>
             ))}
             {[0, 1].map((copy) => (

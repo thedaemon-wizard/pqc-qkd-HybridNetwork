@@ -13,14 +13,18 @@ noise. This reference computes the mode-matching coefficients, σ_SNU, the covar
 ideal scenario (Eqs. (17)-(18)) and of finite-size adaptive normalization (Eqs. (20)-(21)), the finite-size bounds
 t_min and σ_max² (Eqs. (13)-(14), z from Eqs. (15)-(16)), the mutual information I_AB (Eq. (23)) and Δ(n) (Eq. (8)).
 The Holevo bound (Eqs. (24)-(31)) is evaluated on both covariance matrices: S(E) - S(E|xB,pB) from the symplectic
-eigenvalues of the seven-mode covariance matrix after the gamma_k transform (Eqs. (27)-(29)) and the conditional
-covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P.
-Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance matrix positive semidefinite, and Eq. (7)
-multiplies all three terms by n/N: K_finite = (n/N) [β_R I_AB - (S_BE)_εPE - Δ(n)]. At the defaults the ideal
-Holevo bound is 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the
-finite-size Holevo bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The paper's
-reported numerical points (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 % higher, about three
-times the excess-noise tolerance at 50 km) are shown as the authors report them.
+eigenvalues of the seven-mode covariance matrix (B2 and B1 split by Bob's heterodyne, A1 by Alice's, each adding a
+vacuum mode, which is why Eq. (25) sums seven terms) after the gamma_k transform of Eqs. (27)-(28) with k of Eq.
+(29), k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)), and the conditional covariance of Eq. (30), conditioned
+on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (31)'s five
+terms). A covariance matrix whose symplectic eigenvalues are not all at least 1 is not physical and gives None.
+The ideal scenario is the paper's: perfect mode matching (ηm = 1, so I_AB of Eq. (23) with ηm_AB = 1) and the
+asymptotic regime. The finite-size scenario uses Eqs. (13)-(14), sigma_max^2 = sigma^2 + z sigma^2 sqrt(2/m), and
+Eq. (7): K_finite = (n/N) [β_R I_AB - (S_BE)_εPE - Δ(n)]. m and ε_PE are not given in the paper; m = N/2 and
+ε_PE = 1e-10 are this repository's choices. The longest fibre with key in each scenario is found by bisection
+on the length; at the paper's parameters it is 48.59 km ideal and 31.49 km practical (m = N/2), against the
+48.27 km and 31.38 km the paper reports. tests/test_cvqkd_two_way.py builds the same state from first principles (two-mode
+squeezed vacua, beam splitters and entangling-cloner channels) and checks the paper's Eq. (18) against it.
 """
 
 from __future__ import annotations
@@ -33,14 +37,20 @@ import numpy as np
 
 GOLDEN = Path(__file__).resolve().parent.parent / "services" / "webui-frontend" / "src" / "lib" / "sim" / "cvqkdTwoWayGolden.json"
 
+# The paper's section 4 parameters (V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, α = 0.2 dB/km, N = 1e8 and the
+# four mode-matching coefficients 0.97 each), with m = N/2 and ε_PE = 1e-10, which the paper does not give, and
+# the page's own envelope model (σ_A, σ_B, σ_DSP) used only when etaSource is "envelopes".
 DEFAULTS = {
     "VA": 20.0, "VB": 20.0, "TA": 0.8, "eps": 0.1, "beta": 0.95, "N": 1e8, "m": 5e7, "epsPe": 1e-10,
+    "etaSource": "set", "etaSet": 0.97,
     "sigmaA": 1.0, "sigmaB": 1.0, "sigmaDsp": 0.78, "muLo": 1e4, "dtS": 1e-9, "gDsp": 1.0,
     "alphaDbPerKm": 0.2, "lengthKm": 20.0,
 }
 
 REPORTED = {"idealMaxKm": 48.27, "practicalMaxKm": 31.38, "oneWayMaxKm": 25.27, "advantagePct": 24,
-            "excessNoiseRatioAt50Km": 3, "modeMatching": 0.97, "N": 1e8}
+            "excessNoiseRatioAt50Km": 3, "modeMatching": 0.97, "N": 1e8,
+            "tolerableEpsAt30KmAbove": 0.1, "oneWayTolerableEpsAt30Km": 0.08,
+            "tolerableEpsAt50KmAbove": 0.05, "oneWayTolerableEpsAt50Km": 0.0182}
 
 
 def transmittance(p: dict) -> float:
@@ -56,6 +66,11 @@ def mode_matching(sigma_xi: float, sigma_dsp: float) -> float:
 
 
 def mode_coefficients(p: dict) -> dict:
+    """Table 1's four coefficients: set directly, as the paper's simulations set them (all four equal), or computed
+    from the page's Gaussian envelopes (Eq. (6) for two Gaussian envelopes)."""
+    if p.get("etaSource", "set") == "set":
+        v = p["etaSet"]
+        return {"aa": v, "ab": v, "ba": v, "bb": v}
     return {"aa": mode_matching(p["sigmaA"], p["sigmaDsp"]), "ab": mode_matching(p["sigmaA"], p["sigmaDsp"]),
             "ba": mode_matching(p["sigmaB"], p["sigmaDsp"]), "bb": mode_matching(p["sigmaB"], p["sigmaDsp"])}
 
@@ -80,7 +95,7 @@ def finite_size_bounds(T: float, eps: float, p: dict) -> dict:
     z = z_of(p["epsPe"])
     sigma2 = 1 + T * eps
     t_min = math.sqrt(T) - z * math.sqrt(sigma2 / (p["m"] * p["VA"]))
-    sigma_max2 = sigma2 + z * math.sqrt(2 * sigma2 / p["m"])
+    sigma_max2 = sigma2 + z * sigma2 * math.sqrt(2 / p["m"])
     return {"tMin": t_min, "sigmaMax2": sigma_max2, "z": z, "sigma2": sigma2}
 
 
@@ -181,18 +196,13 @@ def seven_mode_covariance(e: dict) -> np.ndarray:
     return c
 
 
-def transformed_covariance(e: dict, T: float, VB: float) -> np.ndarray:
-    """Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P."""
+def transformed_covariance(e: dict, T: float, TA: float, VB: float, eta_bb: float = 1.0) -> np.ndarray:
+    """Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave
+    A2,A1X,A1P; k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)) (Eq. (29))."""
     c = seven_mode_covariance(e)
     perm = [0, 1, 4, 5, 6, 7, 2, 3, 8, 9, 10, 11, 12, 13]
     cin = c[np.ix_(perm, perm)]
-    k = T * math.sqrt(e["TA"] if "TA" in e else 0.0) * math.sqrt((VB - 1) / (VB + 1))  # TA is not in e; caller passes it below
-    return cin, k
-
-
-def transformed_covariance_with_ta(e: dict, T: float, TA: float, VB: float) -> np.ndarray:
-    cin, _ = transformed_covariance(e, T, VB)
-    k = T * math.sqrt(TA) * math.sqrt((VB - 1) / (VB + 1))
+    k = T * math.sqrt(TA) * math.sqrt(eta_bb) * math.sqrt((VB - 1) / (VB + 1))
     gk = np.array([[1, 0, -k, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, k, 0, 1]], float)
     u = np.zeros((14, 14))
     u[0:4, 0:4] = gk
@@ -249,7 +259,7 @@ def holevo_ideal(T: float, p: dict) -> dict | None:
     l = symplectic_eigenvalues(scalar_covariance(e), 4)
     if l is None:
         return None
-    ab = transformed_covariance_with_ta(e, T, p["TA"], p["VB"])
+    ab = transformed_covariance(e, T, p["TA"], p["VB"])
     lc = symplectic_eigenvalues(conditional_covariance(ab), 5)
     if lc is None:
         return None
@@ -264,7 +274,7 @@ def holevo_fan(t_min: float, sigma_max2: float, p: dict, eta: dict) -> dict | No
     l = symplectic_eigenvalues(scalar_covariance(e), 4)
     if l is None:
         return None
-    ab = transformed_covariance_with_ta(e, transmittance(p), p["TA"], p["VB"])
+    ab = transformed_covariance(e, transmittance(p), p["TA"], p["VB"], eta["bb"])
     lc = symplectic_eigenvalues(conditional_covariance(ab), 5)
     if lc is None:
         return None
@@ -279,26 +289,79 @@ def summary(p: dict) -> dict:
     ideal = ideal_covariance_elements(T, p)
     fan = fan_covariance_elements(bounds["tMin"] * bounds["tMin"], bounds["sigmaMax2"], p, eta)
     iab = mutual_information(T, p, eta["ab"])
+    iab_ideal = mutual_information(T, p, 1.0)
     n = max(0.0, p["N"] - p["m"])
     delta = delta_of(n) if n > 0 else float("inf")
     holevo_ideal_v = holevo_ideal(T, p)
     holevo_fan_v = holevo_fan(bounds["tMin"], bounds["sigmaMax2"], p, eta)
-    ideal_rate = p["beta"] * iab - holevo_ideal_v["holevo"] if holevo_ideal_v else None
+    # The ideal scenario is perfect mode matching and the asymptotic regime: I_AB with ηm_AB = 1.
+    ideal_rate = p["beta"] * iab_ideal - holevo_ideal_v["holevo"] if holevo_ideal_v else None
     finite_rate = (n / p["N"]) * (p["beta"] * iab - holevo_fan_v["holevo"] - delta) \
         if n > 0 and holevo_fan_v else None
     return {"T": T, "chi": chi(T, p["eps"]), "eta": eta, "sigmaSnu": snu_normalization(p), "bounds": bounds,
-            "ideal": ideal, "fan": fan, "iab": iab, "delta": delta, "holevoIdeal": holevo_ideal_v,
+            "ideal": ideal, "fan": fan, "iab": iab, "iabIdeal": iab_ideal, "delta": delta, "holevoIdeal": holevo_ideal_v,
             "holevoFan": holevo_fan_v, "idealRate": ideal_rate, "finiteRate": finite_rate}
+
+
+LENGTH_MAX_KM = 200.0
+HALVINGS = 50
+
+
+def rate_at(p: dict, scenario: str) -> float | None:
+    """The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (7) at p; None when the matrix is not physical."""
+    T = transmittance(p)
+    if scenario == "ideal":
+        h = holevo_ideal(T, p)
+        return None if h is None else p["beta"] * mutual_information(T, p, 1.0) - h["holevo"]
+    eta = mode_coefficients(p)
+    n = max(0.0, p["N"] - p["m"])
+    if n <= 0:
+        return None
+    b = finite_size_bounds(T, p["eps"], p)
+    h = holevo_fan(b["tMin"], b["sigmaMax2"], p, eta)
+    return None if h is None else (n / p["N"]) * (p["beta"] * mutual_information(T, p, eta["ab"]) - h["holevo"] - delta_of(n))
+
+
+def _bisect(f, lo: float, hi: float) -> float | None:
+    if f(lo) <= 0 or f(hi) > 0:
+        return None
+    for _ in range(HALVINGS):
+        mid = (lo + hi) / 2
+        if f(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def max_distance_km(p: dict, scenario: str) -> float | None:
+    """The longest fibre with a positive rate in the ideal or finite-size scenario, by bisection on [0, 200] km;
+    None when there is no key at 0 km or still key at 200 km."""
+    def f(length: float) -> float:
+        r = rate_at(dict(p, lengthKm=length), scenario)
+        return -1.0 if r is None else r
+    return _bisect(f, 0.0, LENGTH_MAX_KM)
+
+
+def max_excess_noise(p: dict, length_km: float, scenario: str = "practical") -> float | None:
+    """The most tolerable excess noise at a length (the paper's Fig. 5), by bisection on ε in [0, 1]."""
+    def f(eps: float) -> float:
+        r = rate_at(dict(p, lengthKm=length_km, eps=eps), scenario)
+        return -1.0 if r is None else r
+    return _bisect(f, 0.0, 1.0)
 
 
 def golden() -> dict:
     cases = []
     for length in (0.0, 10.0, 20.0, 50.0):
         for va, vb, ta, eps in ((20.0, 20.0, 0.8, 0.1), (10.0, 20.0, 0.8, 0.1), (20.0, 20.0, 0.5, 0.2)):
-            for sigma_dsp in (0.78, 1.0, 0.6):
-                p = dict(DEFAULTS, lengthKm=length, VA=va, VB=vb, TA=ta, eps=eps, sigmaDsp=sigma_dsp)
+            for source, value in (("set", 0.97), ("set", 0.9), ("envelopes", 0.78), ("envelopes", 1.0), ("envelopes", 0.6)):
+                extra = {"etaSource": "set", "etaSet": value} if source == "set" else {"etaSource": "envelopes", "sigmaDsp": value}
+                p = dict(DEFAULTS, lengthKm=length, VA=va, VB=vb, TA=ta, eps=eps, **extra)
                 cases.append({"params": p, **summary(p)})
-    return {"cases": cases, "reported": REPORTED}
+    reproduced = {"idealMaxKm": max_distance_km(DEFAULTS, "ideal"), "practicalMaxKm": max_distance_km(DEFAULTS, "practical"),
+                  "tolerableEpsAt30Km": max_excess_noise(DEFAULTS, 30.0), "tolerableEpsAt50Km": max_excess_noise(DEFAULTS, 50.0)}
+    return {"cases": cases, "reported": REPORTED, "reproduced": reproduced}
 
 
 def write_golden() -> None:

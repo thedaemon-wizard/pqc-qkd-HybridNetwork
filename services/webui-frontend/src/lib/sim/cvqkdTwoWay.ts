@@ -13,21 +13,22 @@
  * This module computes the continuous-mode quantities the paper derives: the mode-matching coefficients, the
  * shot-noise normalization, the covariance matrices of the ideal scenario (Eqs. (17) and (18)) and of finite-size
  * adaptive normalization (Eqs. (20) and (21)), the finite-size bounds t_min and σ_max² (Eqs. (13) and (14), with
- * z from Eqs. (15) and (16)), and the mutual information I_AB (Eq. (23)). The paper's Holevo bound (Eqs. (24) to
- * (31)) is evaluated on the ideal covariance matrix (Eqs. (17)-(18)): S(E) - S(E|xB,pB) from the symplectic
- * eigenvalues of the seven-mode covariance matrix after the gamma_k transform (Eqs. (27)-(29)) and the conditional
- * covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P.
- * The finite-size covariance matrix (Eqs. (20)-(21)) is positive semidefinite after Eq. (21)'s bracket and
- * T_min = (t_min)^2 are applied, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all three
- * terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is
- * 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the finite-size Holevo
- * bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The reported numerical points
- * (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 % higher, about three times the excess-noise
- * tolerance at 50 km) are shown as the authors report them, not computed. tools/cvqkd_two_way.py is the reference
- * and writes cvqkdTwoWayGolden.json.
+ * z from Eqs. (15) and (16); σ_max² = σ² + z σ² √(2/m)), the mutual information I_AB (Eq. (23)) and the Holevo
+ * bound (Eqs. (24) to (31)) on both matrices: S(E) - S(E|xB,pB) from the symplectic eigenvalues of the seven-mode
+ * covariance matrix (B2 and B1 split by Bob's heterodyne and A1 by Alice's, each adding a vacuum mode, which is why
+ * Eq. (25) sums seven terms) after the gamma_k transform of Eqs. (27)-(28), with k = T √T_A √ηm_BB √((V_B-1)/(V_B+1))
+ * of Eq. (29), and the conditional covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output
+ * order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (31)'s five terms). A matrix whose symplectic eigenvalues are not
+ * all at least 1 is not physical and gives null. The ideal scenario is the paper's: perfect mode matching (I_AB
+ * with ηm_AB = 1) and the asymptotic regime; the finite-size one is Eq. (7), K_finite = (n/N) [β_R I_AB −
+ * (S_BE)_εPE − Δ(n)]. The longest fibre with key in each is found by bisection on the length: at the paper's
+ * parameters 48.59 km ideal and 31.49 km practical, against the 48.27 km and 31.38 km it reports; m = N/2 and
+ * ε_PE = 1e-10 are this page's choices, which the paper does not give. tools/cvqkd_two_way.py is the reference and
+ * writes cvqkdTwoWayGolden.json; tests/test_cvqkd_two_way.py builds the state from first principles and checks
+ * Eq. (18), the ideal Holevo bound and I_AB against it.
  */
 
-/** The reader's parameters; defaults are the paper's simulation parameters (section 4). */
+/** The reader's parameters; defaults are the paper's section 4 parameters, with m = N/2 and ε_PE = 1e-10, which it does not give. */
 export interface TwoWayParams {
   /** Alice's TCMSV variance V_A and Bob's V_B (SNU). */
   VA: number;
@@ -41,6 +42,12 @@ export interface TwoWayParams {
   N: number;
   m: number;
   epsPe: number;
+  /**
+   * Table 1's mode-matching coefficients: "set" gives all four the value etaSet, as the paper's simulations do
+   * (0.97 each); "envelopes" computes them from the page's Gaussian envelope widths below (Eq. (6)).
+   */
+  etaSource: "set" | "envelopes";
+  etaSet: number;
   /** The envelopes' widths (σ_A, σ_B) and the detectors' effective envelope width σ_DSP, in the model's time units. */
   sigmaA: number;
   sigmaB: number;
@@ -55,7 +62,7 @@ export interface TwoWayParams {
 }
 
 export const TWO_WAY_DEFAULTS: Readonly<TwoWayParams> = Object.freeze({
-  VA: 20, VB: 20, TA: 0.8, eps: 0.1, beta: 0.95, N: 1e8, m: 5e7, epsPe: 1e-10,
+  VA: 20, VB: 20, TA: 0.8, eps: 0.1, beta: 0.95, N: 1e8, m: 5e7, epsPe: 1e-10, etaSource: "set", etaSet: 0.97,
   sigmaA: 1, sigmaB: 1, sigmaDsp: 0.78, muLo: 1e4, dtS: 1e-9, gDsp: 1,
   alphaDbPerKm: 0.2, lengthKm: 20,
 });
@@ -63,6 +70,7 @@ export const TWO_WAY_DEFAULTS: Readonly<TwoWayParams> = Object.freeze({
 export const TWO_WAY_LIMITS = {
   VA: { min: 1, max: 100 }, VB: { min: 1, max: 100 }, TA: { min: 0.01, max: 1 }, eps: { min: 0, max: 1 },
   beta: { min: 0.01, max: 1 }, N: { min: 1e4, max: 1e12 }, m: { min: 1e3, max: 1e12 }, epsPe: { min: 1e-16, max: 0.5 },
+  etaSet: { min: 0.01, max: 1 },
   sigmaA: { min: 0.1, max: 10 }, sigmaB: { min: 0.1, max: 10 }, sigmaDsp: { min: 0.1, max: 10 },
   muLo: { min: 1, max: 1e12 }, dtS: { min: 1e-12, max: 1 }, gDsp: { min: 0.01, max: 100 },
   alphaDbPerKm: { min: 0, max: 2 }, lengthKm: { min: 0, max: 200 },
@@ -87,9 +95,13 @@ export function modeMatching(sigmaXi: number, sigmaDsp: number): number {
 }
 
 /** The four coefficients of Table 1: Alice's ξ_A against Alice's and Bob's detectors, Bob's ξ_B against both. */
-export function modeCoefficients(p: Pick<TwoWayParams, "sigmaA" | "sigmaB" | "sigmaDsp">): {
+export function modeCoefficients(p: Pick<TwoWayParams, "sigmaA" | "sigmaB" | "sigmaDsp"> & Partial<Pick<TwoWayParams, "etaSource" | "etaSet">>): {
   aa: number; ab: number; ba: number; bb: number;
 } {
+  if ((p.etaSource ?? "set") === "set" && p.etaSet !== undefined) {
+    const v = p.etaSet;
+    return { aa: v, ab: v, ba: v, bb: v };
+  }
   return {
     aa: modeMatching(p.sigmaA, p.sigmaDsp), ab: modeMatching(p.sigmaA, p.sigmaDsp),
     ba: modeMatching(p.sigmaB, p.sigmaDsp), bb: modeMatching(p.sigmaB, p.sigmaDsp),
@@ -129,14 +141,14 @@ export function zOf(epsPe: number): number {
   return (lo + hi) / 2;
 }
 
-/** The one-sided finite-size bounds (Eqs. (13) and (14)): t_min ≈ t̂ - z √(σ̂²/(m V_mod)), σ_max² ≈ σ̂² + z √(2 σ̂²/m). */
+/** The one-sided finite-size bounds (Eqs. (13) and (14)): t_min ≈ t̂ - z √(σ̂²/(m V_mod)), σ_max² ≈ σ̂² + z σ̂² √(2/m); V_mod is taken as V_A. */
 export function finiteSizeBounds(T: number, eps: number, p: Pick<TwoWayParams, "m" | "VA" | "epsPe">): {
   tMin: number; sigmaMax2: number; z: number; sigma2: number;
 } {
   const z = zOf(p.epsPe);
   const sigma2 = 1 + T * eps;
   const tMin = Math.sqrt(T) - z * Math.sqrt(sigma2 / (p.m * p.VA));
-  const sigmaMax2 = sigma2 + z * Math.sqrt(2 * sigma2 / p.m);
+  const sigmaMax2 = sigma2 + z * sigma2 * Math.sqrt(2 / p.m);
   return { tMin, sigmaMax2, z, sigma2 };
 }
 
@@ -197,6 +209,8 @@ export function deltaOf(n: number): number {
 export const TWO_WAY_REPORTED = Object.freeze({
   idealMaxKm: 48.27, practicalMaxKm: 31.38, oneWayMaxKm: 25.27, advantagePct: 24,
   excessNoiseRatioAt50Km: 3, modeMatching: 0.97, N: 1e8,
+  tolerableEpsAt30KmAbove: 0.1, oneWayTolerableEpsAt30Km: 0.08,
+  tolerableEpsAt50KmAbove: 0.05, oneWayTolerableEpsAt50Km: 0.0182,
 });
 
 type Matrix = number[][];
@@ -216,86 +230,72 @@ function transpose(A: Matrix): Matrix {
   return A[0].map((_, j) => A.map((row) => row[j]));
 }
 
-/** Householder QR decomposition of a real square matrix. */
-function qrDecompose(A: Matrix): { Q: Matrix; R: Matrix } {
+/**
+ * Eigenvalues and eigenvectors of a real symmetric matrix by the cyclic Jacobi method: each rotation zeroes one
+ * off-diagonal pair, and sweeps stop when the off-diagonal part is below 1e-30 of the matrix's square norm. For the
+ * 8x8 to 14x14 matrices here this is a few sweeps, accurate to the last digits.
+ */
+export function jacobiEigen(A: Matrix): { values: number[]; vectors: Matrix } {
   const n = A.length;
-  const R = A.map((row) => row.slice());
-  const Q = Array.from({ length: n }, () => Array(n).fill(0));
-  for (let i = 0; i < n; i++) Q[i][i] = 1;
-  for (let k = 0; k < n - 1; k++) {
-    let norm = 0;
-    for (let i = k; i < n; i++) norm += R[i][k] * R[i][k];
-    norm = Math.sqrt(norm);
-    if (norm === 0) continue;
-    const sign = R[k][k] >= 0 ? 1 : -1;
-    const alpha = -sign * norm;
-    const v = Array(n).fill(0);
-    v[k] = R[k][k] - alpha;
-    for (let i = k + 1; i < n; i++) v[i] = R[i][k];
-    const vnorm = v.reduce((s, x) => s + x * x, 0);
-    if (vnorm === 0) continue;
-    for (let j = k; j < n; j++) {
-      let dot = 0;
-      for (let i = k; i < n; i++) dot += v[i] * R[i][j];
-      const factor = 2 * dot / vnorm;
-      for (let i = k; i < n; i++) R[i][j] -= factor * v[i];
-    }
-    for (let i = 0; i < n; i++) {
-      let dot = 0;
-      for (let j = k; j < n; j++) dot += Q[i][j] * v[j];
-      const factor = 2 * dot / vnorm;
-      for (let j = k; j < n; j++) Q[i][j] -= factor * v[j];
-    }
-  }
-  return { Q, R };
-}
-
-/** Real eigenvalues of a square matrix by QR iteration with Wilkinson shifts; null if it does not converge to triangular. */
-function eigenvaluesByQR(A: Matrix, maxIter = 30000): number[] | null {
-  const n = A.length;
-  const B = A.map((row) => row.slice());
-  let maxLower = Infinity;
-  for (let it = 0; it < maxIter; it++) {
-    let shift = B[n - 1][n - 1];
-    if (n > 1) {
-      const a = B[n - 2][n - 2], b = B[n - 2][n - 1], c = B[n - 1][n - 2], d = B[n - 1][n - 1];
-      const tr = a + d, det = a * d - b * c;
-      const disc = tr * tr - 4 * det;
-      if (disc >= 0) {
-        const s = Math.sqrt(disc);
-        const r1 = (tr + s) / 2, r2 = (tr - s) / 2;
-        shift = Math.abs(r1 - d) <= Math.abs(r2 - d) ? r1 : r2;
+  const a = A.map((row) => row.slice());
+  const v: Matrix = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j): number => (i === j ? 1 : 0)));
+  let norm = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) norm += a[i][j] * a[i][j];
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += a[i][j] * a[i][j];
+    if (off <= 1e-30 * norm) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p][q];
+      if (apq === 0) continue;
+      const theta = (a[q][q] - a[p][p]) / (2 * apq);
+      const t = (theta >= 0 ? 1 : -1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+      const c = 1 / Math.sqrt(t * t + 1), sn = t * c;
+      for (let k = 0; k < n; k++) {
+        const akp = a[k][p], akq = a[k][q];
+        a[k][p] = c * akp - sn * akq; a[k][q] = sn * akp + c * akq;
+      }
+      for (let k = 0; k < n; k++) {
+        const apk = a[p][k], aqk = a[q][k];
+        a[p][k] = c * apk - sn * aqk; a[q][k] = sn * apk + c * aqk;
+      }
+      for (let k = 0; k < n; k++) {
+        const vkp = v[k][p], vkq = v[k][q];
+        v[k][p] = c * vkp - sn * vkq; v[k][q] = sn * vkp + c * vkq;
       }
     }
-    for (let i = 0; i < n; i++) B[i][i] -= shift;
-    const { Q, R } = qrDecompose(B);
-    const next = matMul(R, Q);
-    for (let i = 0; i < n; i++) next[i][i] += shift;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) B[i][j] = next[i][j];
-    maxLower = 0;
-    for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) maxLower = Math.max(maxLower, Math.abs(B[i][j]));
-    if (maxLower < 1e-6) break;
   }
-  if (maxLower > 1e-2) return null;
-  return Array.from({ length: n }, (_, i) => B[i][i]);
+  return { values: a.map((row, i) => row[i]), vectors: v };
 }
 
-/** The n positive symplectic eigenvalues of a 2n x 2n covariance matrix; null if the matrix is not physical.
- * Ωγ² has eigenvalues -λ_i², each twice; QR gives them as real diagonal entries, sorted and paired. */
+/**
+ * The n symplectic eigenvalues of a 2n x 2n covariance matrix γ, smallest first; null if γ is not positive definite
+ * or any of them is below 1 (the uncertainty principle), that is, if γ is not a physical covariance matrix.
+ * With S = γ^(1/2), the matrix S Ωᵀ γ Ω S is symmetric with eigenvalues ν_i², each twice (it is minus the square
+ * of the antisymmetric S Ω S, whose eigenvalues are ±i ν_i); both steps are symmetric eigenproblems.
+ */
 export function symplecticEigenvalues(gamma: Matrix, n: number): number[] | null {
-  const omega = Array.from({ length: 2 * n }, () => Array(2 * n).fill(0));
-  for (let i = 0; i < 2 * n; i += 2) { omega[i][i + 1] = 1; omega[i + 1][i] = -1; }
-  const A = matMul(omega, gamma);
-  const eig = eigenvaluesByQR(matMul(A, A));
-  if (eig === null || eig.length !== 2 * n) return null;
-  const sorted = eig.slice().sort((a, b) => a - b);
+  const m = 2 * n;
+  const g = jacobiEigen(gamma);
+  if (Math.min(...g.values) <= 0) return null;
+  const S = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => {
+    let x = 0;
+    for (let k = 0; k < m; k++) x += g.vectors[i][k] * Math.sqrt(g.values[k]) * g.vectors[j][k];
+    return x;
+  }));
+  // Ωᵀ γ Ω for Ω = ⊕ [[0, 1], [-1, 0]]: (Ωᵀ γ Ω)[i][j] = s(i) s(j) γ[i^1][j^1], with s = -1 on x rows and +1 on p rows.
+  const sign = (i: number) => (i % 2 === 0 ? -1 : 1);
+  const B = Array.from({ length: m }, (_, i) => Array.from({ length: m }, (_, j) => sign(i) * sign(j) * gamma[i ^ 1][j ^ 1]));
+  const M = matMul(matMul(S, B), S);
+  for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const x = (M[i][j] + M[j][i]) / 2; M[i][j] = x; M[j][i] = x; }
+  const mu = jacobiEigen(M).values.sort((a, b) => a - b);
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
-    const e = sorted[2 * i];
-    if (e > -1 + 1e-6) return null;
-    out.push(Math.sqrt(-e));
+    const nu = Math.sqrt(Math.max(0, (mu[2 * i] + mu[2 * i + 1]) / 2));
+    if (nu < 1 - 1e-9) return null;
+    out.push(nu);
   }
-  return out.sort((a, b) => a - b);
+  return out;
 }
 
 /** Eq. (17)/(20)'s four-mode covariance matrix as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]. */
@@ -348,15 +348,15 @@ export function sevenModeCovariance(e: {
   return c;
 }
 
-/** Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P. */
+/** Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P; k carries √ηm_BB (Eq. (29)). */
 export function transformedCovariance(e: {
   VB1: number; VB2: number; VA2: number; VA1: number;
   CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
-}, T: number, TA: number, VB: number): Matrix {
+}, T: number, TA: number, VB: number, etaBB = 1): Matrix {
   const c = sevenModeCovariance(e);
   const perm = [0, 1, 4, 5, 6, 7, 2, 3, 8, 9, 10, 11, 12, 13];
   const cin = perm.map((i) => perm.map((j) => c[i][j]));
-  const k = T * Math.sqrt(TA) * Math.sqrt((VB - 1) / (VB + 1));
+  const k = T * Math.sqrt(TA) * Math.sqrt(etaBB) * Math.sqrt((VB - 1) / (VB + 1));
   const gk = [[1, 0, -k, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, k, 0, 1]];
   const u = Array.from({ length: 14 }, () => Array(14).fill(0));
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) u[i][j] = gk[i][j];
@@ -412,7 +412,7 @@ export function holevoFan(Tmin: number, sigmaMax2: number, p: Pick<TwoWayParams,
   const l = symplecticEigenvalues(scalarCovariance(e), 4);
   if (l === null) return null;
   const T = transmittanceOf(p);
-  const ab = transformedCovariance(e, T, p.TA, p.VB);
+  const ab = transformedCovariance(e, T, p.TA, p.VB, eta.bb);
   const lc = symplecticEigenvalues(conditionalCovariance(ab), 5);
   if (lc === null) return null;
   const se = l.reduce((s, x) => s + gOf(x), 0);
@@ -427,7 +427,7 @@ export function twoWaySummary(p: TwoWayParams): {
   bounds: { tMin: number; sigmaMax2: number; z: number; sigma2: number };
   ideal: ReturnType<typeof idealCovarianceElements>;
   fan: ReturnType<typeof fanCovarianceElements>;
-  iab: number; delta: number;
+  iab: number; iabIdeal: number; delta: number;
   holevoIdeal: ReturnType<typeof holevoIdeal>;
   holevoFan: ReturnType<typeof holevoFan>;
   idealRate: number | null; finiteRate: number | null;
@@ -438,13 +438,66 @@ export function twoWaySummary(p: TwoWayParams): {
   const ideal = idealCovarianceElements(T, p);
   const fan = fanCovarianceElements(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
   const iab = mutualInformation(T, p, eta.ab);
+  // The ideal scenario is perfect mode matching and the asymptotic regime (the paper's section 4): ηm_AB = 1.
+  const iabIdeal = mutualInformation(T, p, 1);
   const n = Math.max(0, p.N - p.m);
   const delta = n > 0 ? deltaOf(n) : Infinity;
   const holevoIdealV = holevoIdeal(T, p);
   const holevoFanV = holevoFan(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
-  const idealRate = holevoIdealV ? p.beta * iab - holevoIdealV.holevo : null;
+  const idealRate = holevoIdealV ? p.beta * iabIdeal - holevoIdealV.holevo : null;
   // Eq. (7): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)], all three terms inside the bracket.
   const finiteRate = n > 0 && holevoFanV ? (n / p.N) * (p.beta * iab - holevoFanV.holevo - delta) : null;
-  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, delta,
+  return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, iabIdeal, delta,
            holevoIdeal: holevoIdealV, holevoFan: holevoFanV, idealRate, finiteRate };
+}
+
+/** The upper end of the lengths the longest-fibre search looks at (km), and the halvings of each search. */
+export const MAX_DISTANCE_SEARCH_KM = 200;
+export const SEARCH_HALVINGS = 50;
+
+/** The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (7) at p; null when the matrix is not physical. */
+export function rateAt(p: TwoWayParams, scenario: "ideal" | "practical"): number | null {
+  const T = transmittanceOf(p);
+  if (scenario === "ideal") {
+    const h = holevoIdeal(T, p);
+    return h === null ? null : p.beta * mutualInformation(T, p, 1) - h.holevo;
+  }
+  const eta = modeCoefficients(p);
+  const n = Math.max(0, p.N - p.m);
+  if (n <= 0) return null;
+  const b = finiteSizeBounds(T, p.eps, p);
+  const h = holevoFan(b.tMin * b.tMin, b.sigmaMax2, p, eta);
+  return h === null ? null : (n / p.N) * (p.beta * mutualInformation(T, p, eta.ab) - h.holevo - deltaOf(n));
+}
+
+function bisect(f: (x: number) => number, lo: number, hi: number): number | null {
+  if (f(lo) <= 0 || f(hi) > 0) return null;
+  for (let i = 0; i < SEARCH_HALVINGS; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * The longest fibre with a positive rate in the ideal or the finite-size scenario, by bisection on [0, 200] km, as
+ * tools/cvqkd_two_way.py's max_distance_km; null when there is no key at 0 km or still key at 200 km.
+ */
+export function maxDistanceKm(p: TwoWayParams, scenario: "ideal" | "practical"): number | null {
+  return bisect((lengthKm) => rateAt({ ...p, lengthKm }, scenario) ?? -1, 0, MAX_DISTANCE_SEARCH_KM);
+}
+
+/** The most tolerable excess noise at a length (the paper's Fig. 5), by bisection on ε in [0, 1]. */
+export function maxExcessNoise(p: TwoWayParams, lengthKm: number, scenario: "ideal" | "practical" = "practical"): number | null {
+  return bisect((eps) => rateAt({ ...p, lengthKm, eps }, scenario) ?? -1, 0, 1);
+}
+
+/** What the page sets beside the paper's reported points: the same quantities, computed at the reader's parameters. */
+export function twoWayReproduction(p: TwoWayParams): {
+  idealMaxKm: number | null; practicalMaxKm: number | null; tolerableEpsAt30Km: number | null; tolerableEpsAt50Km: number | null;
+} {
+  return {
+    idealMaxKm: maxDistanceKm(p, "ideal"), practicalMaxKm: maxDistanceKm(p, "practical"),
+    tolerableEpsAt30Km: maxExcessNoise(p, 30), tolerableEpsAt50Km: maxExcessNoise(p, 50),
+  };
 }

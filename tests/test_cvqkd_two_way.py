@@ -1,0 +1,221 @@
+"""/cv-qkd's tab C, the improved two-way CV-QKD protocol: the reference, held to first principles and to its paper.
+
+tools/cvqkd_two_way.py follows Sun, Ma, Wang, Yu, Chen and Guo, arXiv:2601.19348v1 (equation numbers as in that
+version). Here the entanglement-based scheme of its section 2.2 is built a second way, from first principles and
+with none of the paper's closed forms: Bob's and Alice's two-mode squeezed vacua, the forward and return passes
+through the same lossy channel as entangling-cloner attacks (an eavesdropper's two-mode squeezed vacuum mixed in
+at a beam splitter of transmittance T, its variance chosen so the excess noise referred to the input is ε),
+Alice's beam splitter of transmittance T_A, and Bob's and Alice's heterodynes as 50:50 beam splitters with a
+vacuum. Bob's data processing x_B = x_B2 - k x_B1 and p_B = p_B2 + k p_B1 is applied as two QND gates, and the
+Holevo bound is S(trusted) - S(trusted | x_B, p_B), the global state being pure.
+
+What this checks:
+  * the paper's Eq. (18) covariance matrix is the first-principles one, element by element;
+  * the reference's ideal Holevo bound (Eqs. (24)-(31) on Eq. (17)) is the first-principles bound;
+  * its I_AB of Eq. (23), with ηm_AB = 1, is the first-principles mutual information between Bob's (x_B, p_B)
+    and Alice's heterodyne outcomes;
+  * Eq. (14) is σ_max² = σ² + z σ² √(2/m) and Eq. (29)'s k carries √ηm_BB;
+  * the longest fibre with key, ideal and practical, at the paper's section 4 parameters, against the 48.27 km
+    and 31.38 km the paper reports, and the most tolerable excess noise at 30 and 50 km against its Fig. 5
+    (m = N/2 and ε_PE = 1e-10 are this repository's choices; the paper gives neither).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("cvqkd_two_way", ROOT / "tools" / "cvqkd_two_way.py")
+tw = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tw)
+
+GOLDEN = json.loads(tw.GOLDEN.read_text(encoding="utf-8"))
+
+
+# ---- a first-principles Gaussian state ------------------------------------------------------------------------
+
+class Gaussian:
+    """A covariance matrix over named modes, quadratures (x, p) per mode, vacuum = identity."""
+
+    def __init__(self, names: list[str]):
+        self.names = list(names)
+        self.g = np.eye(2 * len(names))
+
+    def i(self, name: str) -> int:
+        return 2 * self.names.index(name)
+
+    def add(self, name: str) -> None:
+        n = len(self.names)
+        g = np.eye(2 * (n + 1))
+        g[: 2 * n, : 2 * n] = self.g
+        self.g = g
+        self.names.append(name)
+
+    def tmsv(self, a: str, b: str, v: float) -> None:
+        ia, ib, c = self.i(a), self.i(b), math.sqrt(v * v - 1)
+        for k in (0, 1):
+            self.g[ia + k, ia + k] = self.g[ib + k, ib + k] = v
+        self.g[ia, ib] = self.g[ib, ia] = c
+        self.g[ia + 1, ib + 1] = self.g[ib + 1, ia + 1] = -c
+
+    def symplectic(self, s: np.ndarray) -> None:
+        self.g = s @ self.g @ s.T
+
+    def beam_splitter(self, a: str, b: str, tau: float) -> None:
+        """a' = √τ a + √(1-τ) b, b' = -√(1-τ) a + √τ b."""
+        s = np.eye(2 * len(self.names))
+        ia, ib, t, r = self.i(a), self.i(b), math.sqrt(tau), math.sqrt(1 - tau)
+        for k in (0, 1):
+            s[ia + k, ia + k], s[ia + k, ib + k], s[ib + k, ia + k], s[ib + k, ib + k] = t, r, -r, t
+        self.symplectic(s)
+
+    def channel(self, signal: str, T: float, eps: float, tag: str) -> None:
+        """An entangling cloner: excess noise ε referred to the input, so the output is T(V + χ), χ = (1-T)/T + ε."""
+        w = 1 + T * eps / (1 - T)
+        self.add("e" + tag)
+        self.add("E" + tag)
+        if w > 1:
+            self.tmsv("e" + tag, "E" + tag, w)
+        self.beam_splitter(signal, "E" + tag, T)
+
+    def block(self, names: list[str]) -> np.ndarray:
+        idx = sum(([self.i(n), self.i(n) + 1] for n in names), [])
+        return self.g[np.ix_(idx, idx)]
+
+
+def entropy(g: np.ndarray) -> float:
+    n = g.shape[0] // 2
+    omega = np.kron(np.eye(n), np.array([[0.0, 1.0], [-1.0, 0.0]]))
+    nus = np.sort(np.abs(np.linalg.eigvals(1j * omega @ g)))[::2]
+    return sum(((v + 1) / 2) * math.log2((v + 1) / 2) - ((v - 1) / 2) * math.log2((v - 1) / 2) for v in nus if v > 1 + 1e-12)
+
+
+def first_principles(VA: float, VB: float, TA: float, T: float, eps: float) -> dict:
+    """The EB scheme of section 2.2: returns the four-mode covariance matrix (B2, B1, A2, A1), the Holevo bound
+    and I_AB, from operations alone."""
+    st = Gaussian(["B1", "B2", "A1", "Ap"])          # "B2" is Bob's travelling mode, B_out, then A_in, A_out, B2
+    st.tmsv("B1", "B2", VB)
+    st.tmsv("A1", "Ap", VA)
+    st.channel("B2", T, eps, "1")                     # B_out -> A_in
+    st.beam_splitter("B2", "Ap", TA)                  # A_out = √T_A A_in + √(1-T_A) A',  A2 = -√(1-T_A) A_in + √T_A A'
+    st.channel("B2", T, eps, "2")                     # A_out -> B2
+    cm4 = st.block(["B2", "B1", "Ap", "A1"])
+    s_e = entropy(cm4)
+    for v in ("v1", "v2", "v3"):
+        st.add(v)
+    st.beam_splitter("B2", "v1", 0.5)                 # B2X, B2P
+    st.beam_splitter("B1", "v2", 0.5)                 # B1X, B1P
+    st.beam_splitter("A1", "v3", 0.5)                 # A1X, A1P
+    k = T * math.sqrt(TA) * math.sqrt((VB - 1) / (VB + 1))
+    s = np.eye(2 * len(st.names))
+    b2x, b1x, b2p, b1p = st.i("B2"), st.i("B1"), st.i("v1"), st.i("v2")
+    s[b2x, b1x] = -k                                  # x_B2X - k x_B1X, with p_B1X + k p_B2X its partner
+    s[b1x + 1, b2x + 1] = k
+    s[b2p + 1, b1p + 1] = k                           # p_B2P + k p_B1P, with x_B1P - k x_B2P its partner
+    s[b1p, b2p] = -k
+    st.symplectic(s)
+    keep = ["B1", "v2", "Ap", "A1", "v3"]
+    meas = [st.i("B2"), st.i("v1") + 1]
+    ik = sum(([st.i(n), st.i(n) + 1] for n in keep), [])
+    a, c, b = st.g[np.ix_(ik, ik)], st.g[np.ix_(ik, meas)], st.g[np.ix_(meas, meas)]
+    s_cond = entropy(a - c @ np.linalg.inv(b) @ c.T)
+    g = st.g
+
+    def mi(ib: int, ia: int) -> float:
+        return 0.5 * math.log2(g[ib, ib] / (g[ib, ib] - g[ib, ia] ** 2 / g[ia, ia]))
+
+    iab = mi(st.i("B2"), st.i("A1")) + mi(st.i("v1") + 1, st.i("v3") + 1)
+    return {"cm4": cm4, "holevo": s_e - s_cond, "iab": iab, "S_E": s_e}
+
+
+PARAMS = [(20.0, 20.0, 0.8, 0.1), (10.0, 20.0, 0.8, 0.1), (20.0, 20.0, 0.5, 0.2), (12.0, 30.0, 0.65, 0.05)]
+LENGTHS = [0.5, 10.0, 20.0, 35.0, 50.0]
+
+
+@pytest.mark.parametrize("va,vb,ta,eps", PARAMS)
+@pytest.mark.parametrize("length", LENGTHS)
+def test_eq18_is_the_first_principles_covariance(va, vb, ta, eps, length):
+    p = dict(tw.DEFAULTS, VA=va, VB=vb, TA=ta, eps=eps, lengthKm=length)
+    T = tw.transmittance(p)
+    fp = first_principles(va, vb, ta, T, eps)
+    paper = tw.scalar_covariance(tw.ideal_covariance_elements(T, p))
+    assert np.allclose(fp["cm4"], paper, rtol=1e-12, atol=1e-10)
+
+
+@pytest.mark.parametrize("va,vb,ta,eps", PARAMS)
+@pytest.mark.parametrize("length", LENGTHS)
+def test_the_ideal_holevo_bound_and_mutual_information_are_the_first_principles_ones(va, vb, ta, eps, length):
+    p = dict(tw.DEFAULTS, VA=va, VB=vb, TA=ta, eps=eps, lengthKm=length)
+    T = tw.transmittance(p)
+    fp = first_principles(va, vb, ta, T, eps)
+    s = tw.summary(p)
+    assert s["holevoIdeal"]["holevo"] == pytest.approx(fp["holevo"], rel=1e-9, abs=1e-11)
+    assert s["iabIdeal"] == pytest.approx(fp["iab"], rel=1e-12)
+    assert s["holevoIdeal"]["entropyE"] == pytest.approx(fp["S_E"], rel=1e-9)
+
+
+def test_the_ideal_rate_is_perfect_mode_matching_and_the_finite_one_uses_the_set_coefficients():
+    p = dict(tw.DEFAULTS)
+    s = tw.summary(p)
+    assert s["eta"] == {"aa": 0.97, "ab": 0.97, "ba": 0.97, "bb": 0.97}
+    assert s["idealRate"] == pytest.approx(p["beta"] * s["iabIdeal"] - s["holevoIdeal"]["holevo"], rel=1e-14)
+    assert s["iabIdeal"] > s["iab"]
+    n = p["N"] - p["m"]
+    assert s["finiteRate"] == pytest.approx((n / p["N"]) * (p["beta"] * s["iab"] - s["holevoFan"]["holevo"] - s["delta"]), rel=1e-14)
+
+
+def test_eq14_and_eq29_are_the_papers():
+    p = dict(tw.DEFAULTS)
+    T = tw.transmittance(p)
+    b = tw.finite_size_bounds(T, p["eps"], p)
+    assert b["sigmaMax2"] == pytest.approx(b["sigma2"] + b["z"] * b["sigma2"] * math.sqrt(2 / p["m"]), rel=1e-15)
+    e = tw.ideal_covariance_elements(T, p)
+    # k grows with √ηm_BB: a smaller ηm_BB changes the transformed matrix exactly where gamma_k acts
+    a1, a2 = tw.transformed_covariance(e, T, p["TA"], p["VB"], 1.0), tw.transformed_covariance(e, T, p["TA"], p["VB"], 0.81)
+    assert not np.allclose(a1, a2)
+    assert np.allclose(a1[8:, 8:], a2[8:, 8:])
+
+
+def test_the_golden_file_is_what_the_reference_writes():
+    assert json.loads(json.dumps(tw.golden())) == GOLDEN, "run: python3 tools/cvqkd_two_way.py --write"
+    assert len(GOLDEN["cases"]) == 60
+
+
+def test_the_longest_fibre_against_the_papers_reported_points():
+    """The paper (section 4, Figs. 3 and 4) reports 48.27 km ideal and 31.38 km practical; the reference gives
+    48.59 and 31.49 km at m = N/2 (the paper does not state m), within 1 % of each."""
+    ideal = tw.max_distance_km(tw.DEFAULTS, "ideal")
+    practical = tw.max_distance_km(tw.DEFAULTS, "practical")
+    assert ideal == pytest.approx(48.589, abs=0.002)
+    assert practical == pytest.approx(31.485, abs=0.002)
+    assert abs(ideal - tw.REPORTED["idealMaxKm"]) / tw.REPORTED["idealMaxKm"] < 0.01
+    assert abs(practical - tw.REPORTED["practicalMaxKm"]) / tw.REPORTED["practicalMaxKm"] < 0.01
+    assert GOLDEN["reproduced"]["idealMaxKm"] == ideal
+    assert GOLDEN["reproduced"]["practicalMaxKm"] == practical
+
+
+def test_the_most_tolerable_excess_noise_against_the_papers_reported_points():
+    """The paper (section 4, Fig. 5) reports a tolerable excess noise above 0.1 at 30 km and above 0.05 at 50 km for
+    the improved two-way protocol, about three times the one-way protocol's 0.0182 at 50 km."""
+    at30 = tw.max_excess_noise(tw.DEFAULTS, 30.0)
+    at50 = tw.max_excess_noise(tw.DEFAULTS, 50.0)
+    assert at30 > tw.REPORTED["tolerableEpsAt30KmAbove"]
+    assert at50 > tw.REPORTED["tolerableEpsAt50KmAbove"]
+    assert 2.5 < at50 / tw.REPORTED["oneWayTolerableEpsAt50Km"] < 3.5
+    assert GOLDEN["reproduced"] == {"idealMaxKm": GOLDEN["reproduced"]["idealMaxKm"],
+                                    "practicalMaxKm": GOLDEN["reproduced"]["practicalMaxKm"],
+                                    "tolerableEpsAt30Km": at30, "tolerableEpsAt50Km": at50}
+
+
+def test_the_finite_size_covariance_is_physical_at_the_paper_parameters():
+    p = dict(tw.DEFAULTS)
+    for length in (0.5, 10.0, 20.0, 31.0):
+        s = tw.summary(dict(p, lengthKm=length))
+        assert s["holevoFan"] is not None
+        assert min(s["holevoFan"]["symplectic"]) >= 1 - 1e-9

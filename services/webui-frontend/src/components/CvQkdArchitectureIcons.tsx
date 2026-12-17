@@ -14,8 +14,9 @@ export type CvQkdIconKind =
 export function CvQkdIcon({ kind, x, y, size = 20, lit = true }: {
   kind: CvQkdIconKind; x: number; y: number; size?: number; lit?: boolean;
 }): JSX.Element {
-  const colour = lit ? colors.accent : colors.borderLt;
-  const opacity = lit ? 1 : 0.35;
+  // Unlit icons stay readable on the dark panels (text-secondary grey); lit ones take the accent colour.
+  const colour = lit ? colors.accent : colors.textSec;
+  const opacity = lit ? 1 : 0.8;
   return (
     <g data-icon={kind} transform={`translate(${x},${y}) scale(${size / 20})`} opacity={opacity}
        stroke={colour} fill="none" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

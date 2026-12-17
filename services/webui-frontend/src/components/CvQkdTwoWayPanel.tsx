@@ -1,20 +1,24 @@
-import { useMemo, type ChangeEvent } from "react";
-import CvQkdTwoWaySvg, { CVQKD_TWO_WAY_SVG_ID } from "./CvQkdTwoWaySvg";
+import { useDeferredValue, useMemo, type ChangeEvent } from "react";
+import CvQkdTwoWaySvg from "./CvQkdTwoWaySvg";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
-  TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams,
+  TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWayReproduction, twoWaySummary, type TwoWayParams,
 } from "../lib/sim/cvqkdTwoWay";
 import { fmtSnu, fmtT } from "../lib/sim/cvqkdRunView";
 
 export const TWO_WAY_TITLE = "Two-way CV-QKD in continuous-mode form: Bob sends to Alice, Alice interferes and returns the other output to Bob (simulation)";
 export const TWO_WAY_NOTE = "a simulation of the continuous-mode model: no light is sent and nothing here is measured";
+export const ETA_SOURCE_LABEL = "Mode-matching coefficients (Table 1)";
+export const ETA_SET_LABEL = "ηm, all four, when set as the paper sets them";
+export const REPRODUCTION_LABEL = "This model against its source";
 const SUN_2601 = "https://arxiv.org/abs/2601.19348";
 
-interface Field { key: keyof TwoWayParams; label: string; step: number; integer?: boolean }
+type NumKey = Exclude<keyof TwoWayParams, "etaSource">;
+interface Field { key: NumKey; label: string; step: number; integer?: boolean }
 const FIELDS: Field[] = [
   { key: "VA", label: "Alice's modulation variance V_A (SNU)", step: 0.1 },
   { key: "VB", label: "Bob's modulation variance V_B (SNU)", step: 0.1 },
@@ -24,26 +28,14 @@ const FIELDS: Field[] = [
   { key: "lengthKm", label: "Fibre length L (km)", step: 0.1 },
   { key: "alphaDbPerKm", label: "Fibre loss α (dB/km)", step: 0.001 },
   { key: "N", label: "Signals exchanged N", step: 1, integer: true },
-  { key: "m", label: "Signals disclosed for parameter estimation m", step: 1, integer: true },
-  { key: "epsPe", label: "Failure probability of parameter estimation ε_PE", step: 1e-12 },
-  { key: "sigmaA", label: "Alice's envelope width σ_A (model time units)", step: 0.01 },
-  { key: "sigmaB", label: "Bob's envelope width σ_B (model time units)", step: 0.01 },
-  { key: "sigmaDsp", label: "Detectors' effective envelope width σ_DSP", step: 0.01 },
+  { key: "m", label: "Signals disclosed for parameter estimation m (the paper gives none; N/2 here)", step: 1, integer: true },
+  { key: "epsPe", label: "Failure probability of parameter estimation ε_PE (the paper gives none)", step: 1e-12 },
+  { key: "sigmaA", label: "Alice's envelope width σ_A (model time units; used when the coefficients come from the envelopes)", step: 0.01 },
+  { key: "sigmaB", label: "Bob's envelope width σ_B (model time units; used when the coefficients come from the envelopes)", step: 0.01 },
+  { key: "sigmaDsp", label: "Detectors' effective envelope width σ_DSP (used when the coefficients come from the envelopes)", step: 0.01 },
   { key: "muLo", label: "Mean photons per pulsed LO μ_LO", step: 1 },
   { key: "dtS", label: "Sampling interval Δt_s (s)", step: 1e-12 },
   { key: "gDsp", label: "DSP gain g_DSP", step: 0.01 },
-];
-
-const REPORTED: { who: string; what: string; result: string; ref: string; url: string }[] = [
-  {
-    who: "Sun, Ma, Wang, Yu, Chen and Guo (arXiv:2601.19348v1)",
-    what: "The improved two-way CV-QKD protocol in continuous-mode form; simulation parameters of section 4",
-    result: `Ideal scenario reaches ${TWO_WAY_REPORTED.idealMaxKm} km; practical scenario ${TWO_WAY_REPORTED.practicalMaxKm} km; `
-      + `one-way protocol ${TWO_WAY_REPORTED.oneWayMaxKm} km; about ${TWO_WAY_REPORTED.advantagePct} % higher; `
-      + `about ${TWO_WAY_REPORTED.excessNoiseRatioAt50Km} times the excess-noise tolerance at 50 km; `
-      + `mode matching ${TWO_WAY_REPORTED.modeMatching}; N = ${TWO_WAY_REPORTED.N}`,
-    ref: "arXiv:2601.19348v1", url: SUN_2601,
-  },
 ];
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
@@ -51,21 +43,18 @@ const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(17
 const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
+const km = (v: number | null) => (v === null ? "no key in 0 to 200 km" : `${v.toFixed(2)} km`);
+const snu = (v: number | null) => (v === null ? "no key at any ε" : `${v.toFixed(4)} SNU`);
+const diff = (model: number | null, reported: number, unit: string) =>
+  model === null ? "" : `${model - reported >= 0 ? "+" : ""}${(model - reported).toFixed(2)} ${unit} (${(((model - reported) / reported) * 100).toFixed(1)} %)`;
+
 /**
- * Tab C: the improved two-way CV-QKD protocol in its continuous-mode form. Both parties prepare continuous-mode
- * coherent states; Bob sends his to Alice, Alice interferes it with her own state through a beam splitter T_A,
- * measures one output with homodyne detection and sends the other back to Bob, who measures it with heterodyne
- * detection. The model computes Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the
- * Holevo bound Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1: mode-matching coefficients ηm, σ_SNU, finite-size
- * bounds, the ideal and finite-size covariance elements, I_AB, Δ(n), and the Holevo bound from the symplectic
- * eigenvalues of Eqs. (27)-(29) and the conditional matrix of Eq. (30), conditioned on xB (B4) and pB (B6) with
- * Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P. Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size
- * covariance matrix positive semidefinite, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all
- * three terms by n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is
- * 0.6469 bits/symbol, below β_R I_AB = 0.7392, and the ideal asymptotic rate is +0.0923; the finite-size Holevo
- * bound is 0.6778 bits/symbol and the finite-size rate is +0.0278 bits/symbol. The reported points are shown as
- * the authors report them. tools/cvqkd_two_way.py is the reference and cvqkdTwoWayGolden.json holds the port
- * (Holevo fields to 1e-6).
+ * Tab C: the improved two-way CV-QKD protocol in its continuous-mode form (Sun et al., arXiv:2601.19348v1). Both
+ * parties prepare continuous-mode coherent states; Bob sends his to Alice, Alice interferes it with her own state
+ * through a beam splitter T_A, measures one output with homodyne detection and sends the other back to Bob, who
+ * measures it with heterodyne detection. The ideal scenario is perfect mode matching (ηm = 1) in the asymptotic
+ * regime; the practical one has Table 1's four coefficients and the finite size of Eqs. (7)-(16) and (20)-(21).
+ * Under the parameters the page sets what the paper reports beside the same quantities computed here.
  */
 export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, narrow, reducedMotion }: {
   params: TwoWayParams;
@@ -76,6 +65,9 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
   reducedMotion: boolean;
 }) {
   const summary = useMemo(() => twoWaySummary(params), [params]);
+  // The searches run on a deferred copy of the parameters, so typing stays responsive (about 0.3 s each time).
+  const deferred = useDeferredValue(params);
+  const repro = useMemo(() => twoWayReproduction(deferred), [deferred]);
   const take = (f: Field) => (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     const v = Number(raw);
@@ -84,6 +76,9 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
     onParams({ ...params, [f.key]: v });
   };
   const e = summary.ideal, f = summary.fan;
+  const atPaper = (Object.keys(TWO_WAY_DEFAULTS) as (keyof TwoWayParams)[])
+    .filter((k) => k !== "lengthKm" && k !== "sigmaA" && k !== "sigmaB" && k !== "sigmaDsp" && k !== "muLo" && k !== "dtS" && k !== "gDsp")
+    .every((k) => params[k] === TWO_WAY_DEFAULTS[k]);
   return (
     <Panel title={TWO_WAY_TITLE} style={{ marginBottom: 12 }}>
       <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }} data-two-way-note>
@@ -94,12 +89,12 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
         continuous-mode mismatch is modelled by the four mode-matching coefficients ηm (Table 1, Eq. (6)), and σ_SNU
         (Eq. (2)) normalizes the receiver's shot noise. The page computes Eqs. (2), (6), (8), (13)-(14), (15)-(16),
         (17)-(18), (20)-(21), (23) and the Holevo bound Eqs. (24)-(31) of <a href={SUN_2601} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Sun
-        et al., arXiv:2601.19348v1</a>. Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance matrix
-        positive semidefinite, so the practical Holevo bound is evaluated too. Eq. (7) multiplies all three terms by
-        n/N: K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. At the defaults the ideal Holevo bound is below
-        β_R I_AB, so the ideal asymptotic rate is positive; the finite-size Holevo bound and finite-size rate are
-        also positive. The reported points below are shown as the authors report them, not computed. Nothing is
-        measured, no light is sent, and no key is made.
+        et al., arXiv:2601.19348v1</a>, on the ideal scenario (perfect mode matching, asymptotic) and on the practical one
+        (the four coefficients and the finite size). Each covariance matrix is checked to be physical, its symplectic
+        eigenvalues all at least 1, before its entropy is taken. Eq. (7) multiplies all three terms by n/N:
+        K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)]. The paper gives neither m nor ε_PE; m = N/2 and ε_PE = 1e-10
+        are this page's choices. Under the parameters, the page sets the longest fibre with key and the most tolerable
+        excess noise it computes beside what the paper reports. Nothing is measured, no light is sent, and no key is made.
       </div>
 
       <ScrollRegion aria-label="The two-way CV-QKD protocol's figure">
@@ -109,14 +104,28 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
         </div>
       </ScrollRegion>
 
-      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(4, minmax(0, 1fr))"), gap: 12, margin: "12px 0" }}>
+      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(5, minmax(0, 1fr))"), gap: 12, margin: "12px 0" }}>
         <KPI value={fmtT(summary.T)} label="Channel transmittance T" />
-        <KPI value={fmtT(summary.eta.ab)} label="Mode-matching coefficient ηm_AB" />
+        <KPI value={fmtT(summary.eta.ab)} label={params.etaSource === "set" ? "Mode matching ηm, all four (set)" : "Mode matching ηm_AB (from the envelopes)"} />
         <KPI value={fmtSnu(summary.sigmaSnu)} label="Receiver shot-noise normalization σ_SNU" />
-        <KPI value={fmtT(summary.iab)} label="Mutual information I_AB (bits per symbol)" />
+        <KPI value={fmtT(summary.iab)} label="I_AB with the coefficients set (bits per symbol)" />
+        <KPI value={fmtT(summary.iabIdeal)} label="I_AB with perfect mode matching, the ideal scenario" />
       </div>
 
       <div style={grid}>
+        <label style={fieldStyle}>
+          {ETA_SOURCE_LABEL}
+          <select aria-label={ETA_SOURCE_LABEL} value={params.etaSource}
+                  onChange={(ev) => onParams({ ...params, etaSource: ev.target.value === "envelopes" ? "envelopes" : "set" })}>
+            <option value="set">Set as the paper sets them: all four equal</option>
+            <option value="envelopes">From the Gaussian envelope widths below (Eq. (6))</option>
+          </select>
+        </label>
+        <label style={fieldStyle}>
+          {ETA_SET_LABEL}
+          <input aria-label={ETA_SET_LABEL} type="number" min={TWO_WAY_LIMITS.etaSet.min} max={TWO_WAY_LIMITS.etaSet.max}
+                 step={0.001} value={params.etaSet} onChange={take({ key: "etaSet", label: ETA_SET_LABEL, step: 0.001 })} />
+        </label>
         {FIELDS.map((fld) => (
           <label key={fld.key} style={fieldStyle}>
             {fld.label}
@@ -134,7 +143,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
             <tr><td style={cell}>χ = (1 − T)/T + ε (Eq. (19))</td><td style={cell}>{fmtSnu(summary.chi)}</td></tr>
             <tr><td style={cell}>{"z_{ε_PE/2}"} (Eq. (15))</td><td style={cell}>{fmtT(summary.bounds.z)}</td></tr>
             <tr><td style={cell}>t_min (Eq. (13))</td><td style={cell}>{fmtT(summary.bounds.tMin)}</td></tr>
-            <tr><td style={cell}>σ_max² (Eq. (14))</td><td style={cell}>{fmtSnu(summary.bounds.sigmaMax2)}</td></tr>
+            <tr><td style={cell}>σ_max² = σ² + z σ² √(2/m) (Eq. (14))</td><td style={cell}>{summary.bounds.sigmaMax2.toFixed(6)}</td></tr>
             <tr><td style={cell}>Δ(n) (Eq. (8))</td><td style={cell}>{fmtT(summary.delta)}</td></tr>
             <tr><td style={cell}>ηm_AA, ηm_AB, ηm_BA, ηm_BB (Table 1)</td>
               <td style={cell}>{fmtT(summary.eta.aa)}; {fmtT(summary.eta.ab)}; {fmtT(summary.eta.ba)}; {fmtT(summary.eta.bb)}</td></tr>
@@ -146,7 +155,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
             <tr><td style={cell}>Ideal S(E) (Eq. (25))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.entropyE) : "not physical"}</td></tr>
             <tr><td style={cell}>Ideal S(E|xB,pB) (Eq. (31))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.entropyCond) : "not physical"}</td></tr>
             <tr><td style={cell}>Ideal Holevo bound S(E) − S(E|xB,pB) (Eq. (24))</td><td style={cell}>{summary.holevoIdeal ? fmtT(summary.holevoIdeal.holevo) : "not physical"}</td></tr>
-            <tr><td style={cell}>Ideal asymptotic rate β_R I_AB − Holevo</td><td style={cell}>{summary.idealRate === null ? "not physical" : fmtT(summary.idealRate)}</td></tr>
+            <tr><td style={cell}>Ideal asymptotic rate β_R I_AB(ηm = 1) − Holevo</td><td style={cell}>{summary.idealRate === null ? "not physical" : fmtT(summary.idealRate)}</td></tr>
             <tr><td style={cell}>Finite-size S(E) (Eq. (25))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.entropyE) : "not physical at these parameters"}</td></tr>
             <tr><td style={cell}>Finite-size S(E|xB,pB) (Eq. (31))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.entropyCond) : "not physical at these parameters"}</td></tr>
             <tr><td style={cell}>Finite-size Holevo bound S(E) − S(E|xB,pB) (Eq. (24))</td><td style={cell}>{summary.holevoFan ? fmtT(summary.holevoFan.holevo) : "not physical at these parameters"}</td></tr>
@@ -155,28 +164,39 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
         </table>
       </ScrollRegion>
 
-      <ScrollRegion aria-label="Reported two-way CV-QKD results" style={{ marginTop: 8 }}>
+      <div style={{ fontSize: 13, color: colors.textPri, fontWeight: 600, margin: "12px 0 4px" }}>{REPRODUCTION_LABEL}</div>
+      <ScrollRegion aria-label="The two-way protocol's reported points against this model">
         <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
-                        minWidth: narrow ? 760 : undefined }}>
-          <thead><tr>{["Who", "What", "Result, as reported", "Source"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+                        minWidth: narrow ? 640 : undefined }} data-two-way-reproduction>
+          <thead><tr>{["What the paper reports (section 4)", "Reported", "This model, at the parameters above", "This model minus reported"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
           <tbody>
-            {REPORTED.map((r) => (
-              <tr key={r.url}>
-                <td style={{ ...cell, color: colors.textPri }}>{r.who}</td>
-                <td style={cell}>{r.what}</td>
-                <td style={cell}>{r.result}</td>
-                <td style={cell}><a href={r.url} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>{r.ref}</a></td>
-              </tr>
-            ))}
+            <tr data-reproduced="idealMaxKm"><td style={cell}>Longest fibre with key, ideal scenario (ηm = 1, asymptotic; Fig. 3)</td>
+              <td style={cell}>{TWO_WAY_REPORTED.idealMaxKm} km</td><td style={cell}>{km(repro.idealMaxKm)}</td>
+              <td style={cell}>{diff(repro.idealMaxKm, TWO_WAY_REPORTED.idealMaxKm, "km")}</td></tr>
+            <tr data-reproduced="practicalMaxKm"><td style={cell}>Longest fibre with key, practical scenario (ηm = 0.97, N = 1e8; Figs. 3 and 4)</td>
+              <td style={cell}>{TWO_WAY_REPORTED.practicalMaxKm} km</td><td style={cell}>{km(repro.practicalMaxKm)}</td>
+              <td style={cell}>{diff(repro.practicalMaxKm, TWO_WAY_REPORTED.practicalMaxKm, "km")}</td></tr>
+            <tr data-reproduced="tolerableEpsAt30Km"><td style={cell}>Most tolerable excess noise at 30 km, practical scenario (Fig. 5)</td>
+              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt30KmAbove} SNU</td><td style={cell}>{snu(repro.tolerableEpsAt30Km)}</td>
+              <td style={cell}>{repro.tolerableEpsAt30Km === null ? "" : repro.tolerableEpsAt30Km > TWO_WAY_REPORTED.tolerableEpsAt30KmAbove ? "above, as reported" : "not above"}</td></tr>
+            <tr data-reproduced="tolerableEpsAt50Km"><td style={cell}>Most tolerable excess noise at 50 km, practical scenario (Fig. 5)</td>
+              <td style={cell}>above {TWO_WAY_REPORTED.tolerableEpsAt50KmAbove} SNU</td><td style={cell}>{snu(repro.tolerableEpsAt50Km)}</td>
+              <td style={cell}>{repro.tolerableEpsAt50Km === null ? "" : repro.tolerableEpsAt50Km > TWO_WAY_REPORTED.tolerableEpsAt50KmAbove ? "above, as reported" : "not above"}</td></tr>
+            <tr><td style={cell}>The one-way coherent-state heterodyne protocol, practical scenario: longest fibre; tolerable noise at 30 and 50 km</td>
+              <td style={cell}>{TWO_WAY_REPORTED.oneWayMaxKm} km; {TWO_WAY_REPORTED.oneWayTolerableEpsAt30Km} and {TWO_WAY_REPORTED.oneWayTolerableEpsAt50Km} SNU</td>
+              <td style={cell} colSpan={2}>not computed here: the one-way coherent-state heterodyne protocol the paper compares with is not modelled on this tab, so neither the about {TWO_WAY_REPORTED.advantagePct} % longer reach nor the about {TWO_WAY_REPORTED.excessNoiseRatioAt50Km} times the tolerable noise at 50 km is computed here</td></tr>
           </tbody>
         </table>
       </ScrollRegion>
-      <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
-        Reported on 2026-12-16 from the paper's arXiv version; the numerical points are the authors' reported results
-        and are not computed by this page. The ideal and finite-size Holevo bounds are computed from Eqs. (24)-(31),
-        with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite; Eq. (7)
-        multiplies all three terms by n/N. Check the source before repeating a number.
+      <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }} data-two-way-reproduction-note>
+        {atPaper
+          ? "At the paper's section 4 parameters (V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, α = 0.2 dB/km, ηm = 0.97, N = 1e8) and this page's m = N/2 and ε_PE = 1e-10. "
+          : "The parameters above differ from the paper's section 4 parameters, so the reported column is not what they would give. "}
+        Read from the paper's arXiv version (2026-01-27) on 2026-12-17: the reported points are the authors' simulation
+        results, read from their text; this model's are computed in this browser by bisection on the length and on ε.
+        The paper's own curves are not reproduced point by point. Check the source before repeating a number.
       </div>
     </Panel>
   );
 }
+
