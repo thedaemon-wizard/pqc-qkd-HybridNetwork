@@ -1,5 +1,5 @@
-// The checker of VERIFICATION_CHECKLIST row 4.4h.90 (CI-only): cert-manager v1.22.0-beta.0 (Apache-2.0; a pre-release,
-// whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate, cert-manager/cert-manager#9469). This
+// The checker of VERIFICATION_CHECKLIST row 4.4h.90 (CI-only): cert-manager v1.22.0 (Apache-2.0; its ML-DSA private
+// keys are alpha, behind the MLDSAPrivateKeys feature gate, cert-manager/cert-manager#9469). This
 // program drives cert-manager's public package pkg/util/pki through the steps its controllers take for a Certificate whose
 // spec.privateKey.algorithm is MLDSA, and writes what they make as the Secret cert-manager would write; /ca's checks then
 // read it (src/lib/pki/certManagerInterop.test.ts).
@@ -15,7 +15,10 @@
 // (OUT/reverse); and it reads the key of /ca's OCSP delegate (ocsp/, src/lib/pki/ocspExport.test.ts), RFC 9881's seed
 // form, as a CA issuer's Secret would hold a key brought from elsewhere.
 //
-// The steps, each at the line of cert-manager v1.22.0-beta.0 that takes it:
+// The steps, each at the line of cert-manager v1.22.0 that takes it (each of these files is the same as at
+// v1.22.0-beta.0, which this program was written against; between the two, pkg/util/pki changed only in
+// certificatetemplate.go, which takes back beta.0's refusal of a request with an extended key usage cert-manager has no
+// name for, cert-manager/cert-manager#9745, and what this program prints is the same at both):
 //
 //	key manager      pkg/controller/certificates/keymanager/keymanager_controller.go:299 GeneratePrivateKeyForCertificate,
 //	                 :391 EncodePrivateKey(pk, PKCS8), the next private key's Secret

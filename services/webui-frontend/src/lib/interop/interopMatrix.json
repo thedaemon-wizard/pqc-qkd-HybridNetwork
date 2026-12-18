@@ -932,8 +932,8 @@
  {
   "id": "ca-cert-manager",
   "implementation": "cert-manager",
-  "version": "v1.22.0-beta.0 (its tag's commit e0a74e91047d764f52a5f58309df4c9b2914283c), a pre-release whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
-  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0-beta.0, with go.sum; ci.yml job enterprise-pki, step \"Pre-release: build the cert-manager v1.22.0-beta.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "version": "v1.22.0 (released 2026-12-17; its tag's commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
+  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0, with go.sum; ci.yml job enterprise-pki, step \"Build the cert-manager v1.22.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
   "lab": "/ca",
@@ -951,15 +951,15 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+    "step": "Build the cert-manager v1.22.0 checker"
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+    "step": "/ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+    "step": "The cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
    }
   ],
   "known_differences": [
@@ -969,7 +969,7 @@
    }
   ],
   "notes": [
-   "A pre-release check, to be moved to cert-manager's v1.22.0 tag once it is released.",
+   "Moved from the pre-release v1.22.0-beta.0 to the release v1.22.0 on 2026-12-18. Between the two, pkg/util/pki changed only to take back beta.0's refusal of a request with an extended key usage cert-manager has no name for (cert-manager/cert-manager#9745); the checker prints the same at both, and the controller files whose lines it follows are the same.",
    "The MLDSAPrivateKeys feature gate is checked by cert-manager's controllers and webhook, which are not run here; pkg/util/pki, which is, checks none.",
    "Its ML-DSA is Go 1.27's crypto/mldsa through crypto/x509, as for Go's crypto/x509 (row 4.4h.33), so its signatures are not independent of that row; the certificate and request profile is cert-manager's own: an ML-DSA CA gets digitalSignature and keyCertSign, without cRLSign, and no pathLenConstraint.",
    "Its chain assembly (ParseSingleCertificateChain) checks each certificate from the one above with Go's CheckSignatureFrom, so of /ca's broken hierarchies it refuses only a CA without cA and a CA without keyCertSign; path length, validity and revocation are not its to check.",

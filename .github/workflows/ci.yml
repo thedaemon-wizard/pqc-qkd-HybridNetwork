@@ -1994,30 +1994,33 @@ jobs:
           fi
           test "$(grep -c '^FAIL' "$RUNNER_TEMP/go-x509-swapped.txt")" -eq 1 && grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/go-x509-swapped.txt" && echo "the swapped hierarchy is refused, and nothing else"
 
-      # cert-manager v1.22.0-beta.0 (cert-manager/cert-manager, Apache-2.0): a pre-release, whose ML-DSA private keys are
-      # alpha, behind the MLDSAPrivateKeys feature gate (cert-manager/cert-manager#9469). tools/cert-manager-mldsa, this
-      # repository's own code built with the Go 1.27 set up for cfssl above against the module its go.mod and go.sum pin
+      # cert-manager v1.22.0 (cert-manager/cert-manager, Apache-2.0; released 2026-12-17, v1.22.0-beta.0 until 2026-12-18),
+      # whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate, off by default
+      # (cert-manager/cert-manager#9469). Between beta.0 and v1.22.0 pkg/util/pki changed only to take back beta.0's
+      # refusal of a request with an extended key usage cert-manager has no name for (cert-manager/cert-manager#9745); the
+      # checker prints the same at both. tools/cert-manager-mldsa, this repository's own code built with the Go 1.27 set
+      # up for cfssl above against the module its go.mod and go.sum pin
       # (cert-manager's go.mod asks Go 1.27.4 or later; nothing of it is shipped), calls cert-manager's public package
       # pkg/util/pki as its key manager, request manager, SelfSigned and CA issuers and issuing controller do, and writes
       # each Certificate's Secret and request for /ca's checks (row 4.4h.90). The other way, cert-manager reads /ca's eleven
       # ML-DSA hierarchies as /ca labels them, its CA issuer signs /ca's end entity's request, and it reads the seed-form key
       # of /ca's OCSP delegate, written out above. pkg/util/pki checks no feature gate; the controllers and the webhook,
       # which do, are not run.
-      - name: "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+      - name: Build the cert-manager v1.22.0 checker
         working-directory: tools/cert-manager-mldsa
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
-          grep -qxF "	github.com/cert-manager/cert-manager v1.22.0-beta.0" go.mod
+          grep -qxF "	github.com/cert-manager/cert-manager v1.22.0" go.mod
           CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/cert-manager-mldsa/run" .
           if go version -m "$RUNNER_TEMP/cert-manager-mldsa/run" | grep -qiE "GOFIPS140=v|fips140v"; then echo "built against a FIPS 140-3 module"; exit 1; fi
 
-      - name: "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+      - name: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's
         working-directory: services/webui-frontend
         run: |
           "$RUNNER_TEMP/cert-manager-mldsa/run" "$RUNNER_TEMP/cert-manager" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/cert-manager.txt" || { cat "$RUNNER_TEMP/cert-manager.txt"; exit 1; }
           cat "$RUNNER_TEMP/cert-manager.txt"
-          grep -qE "^cert-manager v1\.22\.0-beta\.0's pkg/util/pki \(go1\.27\.[0-9]+\) made 16 certificates as its SelfSigned and CA issuers do: an ML-DSA-44, -65 and -87 CA with an end entity each, a hierarchy of /ca's shape \(ML-DSA-87, -65, -65, -44\), two mixed chains with ECDSA and an end entity outliving its CA; it refused 3 Certificates$" "$RUNNER_TEMP/cert-manager.txt"
-          grep -qx "cert-manager v1.22.0-beta.0 reads /ca's 11 ML-DSA hierarchies: 32 of 33 requests make a CA issuer's template (refused: ml-dsa-request-signature end-entity), 9 of 11 chains assemble (refused: ml-dsa-intermediate-not-ca, ml-dsa-no-cert-sign); its CA issuer signed /ca's end entity's request; it reads /ca's seed-form ML-DSA-65 key, which matches its certificate" "$RUNNER_TEMP/cert-manager.txt"
+          grep -qE "^cert-manager v1\.22\.0's pkg/util/pki \(go1\.27\.[0-9]+\) made 16 certificates as its SelfSigned and CA issuers do: an ML-DSA-44, -65 and -87 CA with an end entity each, a hierarchy of /ca's shape \(ML-DSA-87, -65, -65, -44\), two mixed chains with ECDSA and an end entity outliving its CA; it refused 3 Certificates$" "$RUNNER_TEMP/cert-manager.txt"
+          grep -qx "cert-manager v1.22.0 reads /ca's 11 ML-DSA hierarchies: 32 of 33 requests make a CA issuer's template (refused: ml-dsa-request-signature end-entity), 9 of 11 chains assemble (refused: ml-dsa-intermediate-not-ca, ml-dsa-no-cert-sign); its CA issuer signed /ca's end entity's request; it reads /ca's seed-form ML-DSA-65 key, which matches its certificate" "$RUNNER_TEMP/cert-manager.txt"
           NO_COLOR=1 CERT_MANAGER_DIR="$RUNNER_TEMP/cert-manager" npx vitest run src/lib/pki/certManagerInterop.test.ts > "$RUNNER_TEMP/cert-manager-test.txt" 2>&1 || { cat "$RUNNER_TEMP/cert-manager-test.txt"; exit 1; }
           cat "$RUNNER_TEMP/cert-manager-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cert-manager-test.txt" | grep -qE "Tests +96 passed \| 4 skipped"
@@ -2025,7 +2028,7 @@ jobs:
       # Worth its green only if it can go red: one byte changed in an end entity's signature and one in another's seed must
       # fail exactly those two tests; /ca's good ML-DSA hierarchy labelled as having an intermediate without cA, and the one
       # with a changed request signature labelled good, must give exactly those two disagreements.
-      - name: "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+      - name: The cert-manager checks fail on two changed bytes and two mislabelled hierarchies
         run: |
           cp -r "$RUNNER_TEMP/cert-manager" "$RUNNER_TEMP/cert-manager-changed"
           python3 -I tools/cert-manager-mldsa/change_bytes.py "$RUNNER_TEMP/cert-manager-changed"
