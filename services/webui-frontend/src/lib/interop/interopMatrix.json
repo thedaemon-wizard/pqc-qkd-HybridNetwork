@@ -2229,8 +2229,8 @@
  {
   "id": "ca-softhsmv2",
   "implementation": "SoftHSMv2",
-  "version": "main at 8791ac1c497eb7e106b6a07a96954aca1184b137 (2026-11-25; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
-  "version_source": "submodules/softhsmv2 gitlink 8791ac1c; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's 8791ac1c and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "version": "main at ad79831aee06c4c6bde13c3f14d9cc6c4913281f (2026-12-09; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
+  "version_source": "submodules/softhsmv2 gitlink ad79831a; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's ad79831a and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "licence": "BSD-2-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "lab": "/ca",
@@ -2244,7 +2244,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out SoftHSMv2 at main's 8791ac1c and build it"
+    "step": "Check out SoftHSMv2 at main's ad79831a and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2254,18 +2254,18 @@
   "known_differences": [
    {
     "summary": "At two steps a private key's handle after C_Logout is refused with CKR_OBJECT_HANDLE_INVALID, while C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID; unlike Kryoptic it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
-    "upstream": null
+    "upstream": "softhsm/SoftHSMv2#955"
    },
    {
     "summary": "A ciphertext one byte short gets CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where the model and Kryoptic give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names.",
-    "upstream": null
+    "upstream": "softhsm/SoftHSMv2#955"
    }
   ],
   "notes": [
    "The same three differences show with SoftHSMv2 built against OpenSSL 3.5.8, so they are SoftHSMv2's.",
-   "Its CMake build does not check for OpenSSL 4's removed engine API, and its header tests OPENSSL_NO_ENGINES where OpenSSL defines OPENSSL_NO_ENGINE, so the job defines WITHOUT_OPENSSL_ENGINES; its source is not changed.",
+   "Its CMake build against OpenSSL 4 needed the job to define WITHOUT_OPENSSL_ENGINES until softhsm/SoftHSMv2#954, from this repository and merged on 2026-12-08, had its header test OPENSSL_NO_ENGINE, the macro OpenSSL defines, where it tested OPENSSL_NO_ENGINES; the pin builds without the flag, and its source is not changed.",
    "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented.",
-   "Its CMake build with OpenSSL 4 was reported upstream: softhsm/SoftHSMv2#954 (a pull request) and #955."
+   "The two return values above are asked about upstream in softhsm/SoftHSMv2#955, from this repository and still open."
   ]
  },
  {
