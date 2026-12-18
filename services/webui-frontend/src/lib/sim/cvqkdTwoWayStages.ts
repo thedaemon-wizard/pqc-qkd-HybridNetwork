@@ -28,6 +28,13 @@ export const TWO_WAY_STAGE_IDS: readonly TwoWayStageId[] = [
   "bob-prepares", "forward-leg", "alice-interferes", "alice-homodyne", "return-leg", "bob-heterodyne", "estimation", "key-rate",
 ];
 
+/**
+ * The stages that use the protocol's classical channel, Qdist on the layered figure: parameter estimation, whose m
+ * signals are disclosed over it, and the key rate, whose reconciliation (at the efficiency β_R) runs over it. They are
+ * the figure's "classical" lane (src/components/CvQkdTwoWaySvg.tsx); the six before them are the quantum exchange.
+ */
+export const CLASSICAL_STAGE_IDS: readonly TwoWayStageId[] = ["estimation", "key-rate"];
+
 /** The figure's box for each stage (src/components/CvQkdTwoWaySvg.tsx). */
 export const STAGE_BOX: Readonly<Record<TwoWayStageId, string>> = Object.freeze({
   "bob-prepares": "bob-prepare", "forward-leg": "fibre-ba", "alice-interferes": "alice-bs", "alice-homodyne": "alice-homodyne",

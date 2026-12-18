@@ -122,7 +122,7 @@ describe("what an export carries", () => {
     for (const narrow of [false, true]) {
       const rows = [oneWayRow("a", "The fibre: the quantum signal Alice to Bob, 20 km", PAGE_DEFAULTS, 20, "Alice", "Bob")];
       const fibre = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: `${FIBRE_LAYER_SVG_ID}-a`, rows, narrow, motion: "run", whatIf: null }));
-      const layers = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: layersForTabC({ TA: 0.8, VB: 20 }), block: 0,
+      const layers = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: layersForTabC({ TA: 0.8, VB: 20, m: 5e7, N: 1e8, beta: 0.95, stage: null }), block: 0,
                                                                             motion: "still", periodMs: 1000, narrow }));
       for (const svg of [fibre, layers]) {
         expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeGreaterThan(-1);

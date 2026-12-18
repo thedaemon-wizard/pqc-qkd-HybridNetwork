@@ -1793,7 +1793,16 @@ words and lines are SVG; the moving symbols (along Qqc) and keys (up Kq-1 and Ak
 are drawn on a Canvas laid over it, hidden from assistive technology, while the run runs and for one step's time
 after a Step; Pause holds them where they are, Reset clears them, and off screen or with "reduce motion" asked for,
 nothing moves (until 2026-12-18 they moved for 2.5 s after every block and after the tab was opened, and those on
-their rails ran on after Pause). On a phone each
+their rails ran on after Pause). The classical channel moves too (since 2026-12-18; before, nothing moved on it in
+any tab): on tab A, Qsync's phase reference goes out with the symbols; Qdist carries the protocol's messages, each
+way its arrow points, only in the part of a step that uses it: in each block of tabs A and B from parameter
+estimation to the end of reconciliation, at the shares of the block's motion the run figure lights those stages
+(`LIGHTS_AT` in `src/lib/sim/cvqkdRunView.ts`; a block without key stops at parameter estimation), and on tab C in
+stages 7 and 8 (parameter estimation and the key rate, `CLASSICAL_STAGE_IDS` in
+`src/lib/sim/cvqkdTwoWayStages.ts`) and no other, the messages still on it ending when the cycle starts over. Under
+Qdist the figure writes what it carries in numbers the page already computes: the symbols a block discloses
+(`blockSplit`) and β on tabs A and B, m of N and β_R on tab C, with reconciliation "not run", as the run figure says.
+The particles stand for messages, not a count of them, and no message length is computed. On a phone each
 band stacks Alice's box above Bob's and lists its lines under them. Precedents for a logical stack beside the
 physical link are the Tokyo QKD Network (Sasaki et al., Opt. Express 19, 10387 (2011), Figs. 2 and 3), SECOQC (Peev
 et al., New J. Phys. 11, 075001 (2009)) and MadQCI (npj Quantum Inf. 10, 80 (2024), Fig. 1).

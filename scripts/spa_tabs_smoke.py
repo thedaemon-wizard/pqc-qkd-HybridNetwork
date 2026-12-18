@@ -2448,10 +2448,14 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
 
 #: /cv-qkd's run, tab by tab (src/pages/CvQkdLab.tsx, src/lib/runMotion.ts): what counts each tab's steps (the run
 #: figure's blocks, tab B's two runs' blocks, tab C's stages lit) and the frame counters of its frame-by-frame figures.
+#: On tabs A and B the layered figure's classical channel moves in every block (Qsync with the symbols, and Qdist from
+#: parameter estimation to the end of reconciliation), so its counters are held to Run, Pause and Step as the others
+#: are; on tab C Qdist moves only in the stages that use it (`qdist_stages`: src/lib/sim/cvqkdTwoWayStages.ts,
+#: CLASSICAL_STAGE_IDS), which `motion_qdist_stages` measures on its own.
 MOTION_TABS = {
-    "a": {"query": "", "steps": ("block",), "frames": ("particles",)},
-    "b": {"query": "?tab=b", "steps": ("ab", "ba"), "frames": ("particles",)},
-    "c": {"query": "?tab=c", "steps": ("ticks",), "frames": ("particles", "three")},
+    "a": {"query": "", "steps": ("block",), "frames": ("particles", "classical", "qdist")},
+    "b": {"query": "?tab=b", "steps": ("ab", "ba"), "frames": ("particles", "qdist")},
+    "c": {"query": "?tab=c", "steps": ("ticks",), "frames": ("particles", "three"), "qdist_stages": (7, 8)},
 }
 #: The viewport the phase draws in: as tall as a tab, so every figure of it is on screen at once and its frames are
 #: drawn (a figure off screen draws none: GatedLoop's IntersectionObserver).
@@ -2461,8 +2465,9 @@ MOTION_SAMPLE_S = 0.2   # how often the running CSS transitions are counted
 MOTION_MARGIN_S = 0.6   # after Pause, before the window is read; and the window's margin past two periods
 #: Where the phase saves its screenshots (CDP Page.captureScreenshot): unset, it saves none. CI uploads them.
 SHOTS_ENV = "SPA_SMOKE_SCREENSHOTS"
-#: What a tab's panel shows of its run: its status line, its run log, each step counter, each frame counter, the
-#: figures' motion, and the CSS transitions running in the panel now.
+#: What a tab's panel shows of its run: its status line, its run log, each step counter, each frame counter (the
+#: layered figure's: every frame, those that moved a particle of the classical channel, and those that moved one on
+#: Qdist), the figures' motion, and the CSS transitions running in the panel now.
 CVQKD_MOTION_JS = """((tab) => { const panel = document.getElementById(`cvqkd-panel-${tab}`); if (!panel) return null;
   const status = panel.querySelector(`[data-run-status="${tab}"]`), log = panel.querySelector(`[data-run-log="${tab}"]`);
   const attr = (el, a) => (el ? Number(el.getAttribute(a) || 0) : null);
@@ -2476,6 +2481,8 @@ CVQKD_MOTION_JS = """((tab) => { const panel = document.getElementById(`cvqkd-pa
            ticks: attr(document.getElementById('cvqkd-two-way-svg'), 'data-ticks'),
            stage: attr(document.getElementById('cvqkd-two-way-svg'), 'data-stage'),
            particles: attr(panel.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`), 'data-particle-frames'),
+           classical: attr(panel.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`), 'data-classical-frames'),
+           qdist: attr(panel.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`), 'data-qdist-frames'),
            three: v3 ? attr(v3, 'data-frames') : null, threeFailed: !!panel.querySelector('[data-two-way-3d-failed]'),
            motion: [...new Set([...panel.querySelectorAll('[data-motion]')].map((e) => e.getAttribute('data-motion')))],
            transitions: panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
@@ -2523,6 +2530,12 @@ def check_motion(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             except Hung as e:
                 rep.check(f"{href}{spec['query']}: what moves when", [f"the page stopped answering ({e})"])
                 t.reopen(href)
+            if spec.get("qdist_stages"):
+                try:
+                    motion_qdist_stages(t, rep, href, tab, spec, saved)
+                except Hung as e:
+                    rep.check(f"{href}{spec['query']}: Qdist only at its stages", [f"the page stopped answering ({e})"])
+                    t.reopen(href)
     finally:
         t.cdp.send("Emulation.clearDeviceMetricsOverride", {}, session=t.s)
         t.call("settle", 4)
@@ -2530,23 +2543,31 @@ def check_motion(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         print(f"  screenshots in ${SHOTS_ENV}: {', '.join(saved)}")
 
 
-def motion_one(t: Tabs, rep: plab.Report, href: str, tab: str, spec: dict, saved: list[str]) -> None:
-    bad: list[str] = []
-    notes: list[str] = []
+def open_motion_tab(t: Tabs, href: str, tab: str) -> None:
+    """/cv-qkd afresh, on `tab`: from another tab if it is open already, so every run starts before its first step."""
     if t.call("at")["path"] == href:
         t.go(QUIET)
     t.go(href)
     t.js(f"(() => {{ const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-{tab}\"]'); if (b) b.click(); return !!b; }})()")
     t.call("settle")
-    probe = lambda: t.js(f"({CVQKD_MOTION_JS})({json.dumps(tab)})")
 
-    def press(label: str) -> bool:
-        b = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
-                  and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
-        if not b or t.call("press", b["key"]) != "ok":
-            bad.append(f"no {label} button of the run's that can be pressed")
-            return False
-        return True
+
+def press_run_bar(t: Tabs, label: str, bad: list[str]) -> bool:
+    """Presses the run bar's button `label` (not a replay's Step or Reset); says so in `bad` if there is none to press."""
+    b = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+              and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+    if not b or t.call("press", b["key"]) != "ok":
+        bad.append(f"no {label} button of the run's that can be pressed")
+        return False
+    return True
+
+
+def motion_one(t: Tabs, rep: plab.Report, href: str, tab: str, spec: dict, saved: list[str]) -> None:
+    bad: list[str] = []
+    notes: list[str] = []
+    open_motion_tab(t, href, tab)
+    probe = lambda: t.js(f"({CVQKD_MOTION_JS})({json.dumps(tab)})")
+    press = lambda label: press_run_bar(t, label, bad)
 
     steps = lambda m: tuple(m[k] for k in spec["steps"])
     frames = lambda m: {k: m[k] for k in spec["frames"] if m[k] is not None}
@@ -2650,6 +2671,106 @@ def motion_one(t: Tabs, rep: plab.Report, href: str, tab: str, spec: dict, saved
             notes.append("Reset: back to before the first step")
     bad += t.problems()
     rep.check(f"{href}{spec['query']}: what moves when", bad, "; ".join(notes))
+
+
+def motion_qdist_stages(t: Tabs, rep: plab.Report, href: str, tab: str, spec: dict, saved: list[str]) -> None:
+    """Tab C's classical channel, stage by stage (VERIFICATION_CHECKLIST row 4.4l.55): from the tab opened afresh, Run;
+    before the stages that use it (`qdist_stages`) no frame moves a particle on Qdist (`data-qdist-frames` holds) while
+    the quantum layer's particles move; in them Qdist's do; Pause holds them for two of the run's periods and a margin;
+    Run again, and once the next cycle's first stage is lit no frame moves one again, the cycle's messages having ended
+    with its last stage. A screenshot of the tab half a second into the classical stage that follows the Pause (the
+    reconciliation's, when the Pause came in parameter estimation's) goes to $SPA_SMOKE_SCREENSHOTS when it is set."""
+    stages = tuple(spec["qdist_stages"])
+    first, last = min(stages), max(stages)
+    bad: list[str] = []
+    notes: list[str] = []
+    open_motion_tab(t, href, tab)
+    probe = lambda: t.js(f"({CVQKD_MOTION_JS})({json.dumps(tab)})") or {}
+    start = probe()
+    if start.get("ticks") != 0 or start.get("qdist") is None:
+        rep.check(f"{href}{spec['query']}: Qdist only at stages {first} and {last}",
+                  [f"tab {tab.upper()} is not before its first stage with a Qdist frame counter: {start}"])
+        return
+    speed = start["speed"] / 1000
+    base = start["qdist"]
+    if not press_run_bar(t, "Run", bad):
+        rep.check(f"{href}{spec['query']}: Qdist only at stages {first} and {last}", bad)
+        return
+
+    # Before the classical stages: the quantum layer moves, Qdist does not.
+    m = probe()
+    before = m
+    seen: list[int] = []
+    deadline = time.monotonic() + first * speed + RUN_BLOCK_S
+    while m.get("stage", 0) not in stages and time.monotonic() < deadline:
+        if m.get("stage") and m["stage"] not in seen:
+            seen.append(m["stage"])
+        if m.get("qdist", base) != base:
+            bad.append(f"running, Qdist moved at stage {m.get('stage')}, before stage {first}: {base} -> {m['qdist']} frames")
+            base = m["qdist"]
+        before = m
+        time.sleep(0.1)
+        m = probe()
+    if m.get("stage", 0) not in stages:
+        bad.append(f"running for {first * speed + RUN_BLOCK_S:g} s tab {tab.upper()} did not reach stage {first}: {m}")
+    elif (before.get("particles") or 0) <= (start.get("particles") or 0):
+        bad.append(f"running through stages {seen}, the quantum layer's particles drew no frame: {start.get('particles')} -> {before.get('particles')}")
+
+    # In them: Qdist's particles move.
+    carried = None
+    deadline = time.monotonic() + (last - first + 1) * speed + MOTION_MARGIN_S
+    while time.monotonic() < deadline:
+        m = probe()
+        if m.get("qdist", base) > base:
+            carried = m
+            break
+        time.sleep(0.05)
+    if carried is None:
+        bad.append(f"running at stages {first} to {last}, Qdist moved in no frame ({base} -> {m.get('qdist')})")
+
+    # Pause holds them.
+    if press_run_bar(t, "Pause", bad):
+        time.sleep(MOTION_MARGIN_S)
+        held = probe()
+        time.sleep(2 * speed + MOTION_MARGIN_S)
+        later = probe()
+        if (later.get("qdist"), later.get("particles")) != (held.get("qdist"), held.get("particles")):
+            bad.append(f"paused at stage {held.get('stage')}, Qdist or the particles still moved over {2 * speed + MOTION_MARGIN_S:.1f} s: "
+                       f"qdist {held.get('qdist')} -> {later.get('qdist')}, particles {held.get('particles')} -> {later.get('particles')}")
+
+        # Run again (its first stage at once): half a second into a classical stage, the screenshot; then past the last
+        # classical stage, into the next cycle, Qdist moves in no frame.
+        if press_run_bar(t, "Run", bad):
+            time.sleep(0.5)
+            m = probe()
+            if m.get("stage", 0) in stages:
+                shot(t, tab, f"qdist-stage-{m['stage']}-running", saved)
+            deadline = time.monotonic() + 3 * speed + RUN_BLOCK_S
+            m = probe()
+            while not (m.get("ticks", 0) > held.get("ticks", 0) and m.get("stage", 0) not in stages) and time.monotonic() < deadline:
+                time.sleep(0.05)
+                m = probe()
+            if m.get("stage", 0) in stages or m.get("ticks", 0) <= held.get("ticks", 0):
+                bad.append(f"running again, tab {tab.upper()} did not leave stage {last}: {m}")
+            else:
+                time.sleep(0.4)  # the counters are written every ten frames: let the last stage's last count be written
+                q1 = probe()
+                time.sleep(0.6 * speed)
+                q2 = probe()
+                if q2.get("qdist") != q1.get("qdist"):
+                    bad.append(f"running at stage {q1.get('stage')} of cycle 2, Qdist moved: {q1.get('qdist')} -> {q2.get('qdist')} frames")
+                elif (q2.get("particles") or 0) <= (q1.get("particles") or 0):
+                    bad.append(f"running at stage {q1.get('stage')} of cycle 2, the particles drew no frame")
+                else:
+                    notes.append(f"from stage {last} to stage {q2.get('stage')} of the next cycle, Qdist held at {q2.get('qdist')} frames "
+                                 f"while the particles drew {q2['particles'] - q1['particles']}")
+    if carried is not None and not bad:
+        notes.insert(0, f"Run: through stages {seen} Qdist held at {before.get('qdist')} frames while the particles drew {before.get('particles')}; "
+                        f"at stage {carried['stage']} Qdist at {carried['qdist']}; Pause held it")
+    if press_run_bar(t, "Reset", bad):
+        t.call("settle")
+    bad += t.problems()
+    rep.check(f"{href}{spec['query']}: Qdist only at stages {first} and {last}", bad, "; ".join(notes))
 
 
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,

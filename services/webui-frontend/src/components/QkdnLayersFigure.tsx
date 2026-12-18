@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { colors } from "../lib/commonStyles";
 import { latestIntersection } from "../lib/layout";
-import { BROWSER_FRAMES, GatedLoop, type FigureMotion } from "../lib/runMotion";
+import { BROWSER_FRAMES, GatedLoop, motionSpanMs, type FigureMotion } from "../lib/runMotion";
 import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 
 /** The figure's id stem; each tab's figure adds its tab (`-a`, `-b`, `-c`), so no id is used twice on the page. */
@@ -20,8 +20,24 @@ export interface LayerLink {
   arrow: "end" | "start" | "both" | "none";
   label: string; lx: number; ly: number; anchor: "start" | "middle" | "end";
 }
-/** Where particles run, and which of the three rates drives them. */
-export interface Rail { x0: number; y0: number; x1: number; y1: number; rate: "generate" | "fetch" | "consume" }
+/**
+ * What drives a rail's particles. "generate", "fetch" and "consume" are the three rates: the symbols on the quantum
+ * channel, and the keys up Kq-1 and Ak. The two on the QKD link's classical channel: "with-symbols" (Qsync, the phase
+ * reference) goes out with the symbols, at their rate and speed; "messages" (Qdist) only while the step's protocol
+ * uses it (QdistWindow).
+ */
+export type RailRate = "generate" | "fetch" | "consume" | "with-symbols" | "messages";
+/** Where particles run, and what drives them. */
+export interface Rail { x0: number; y0: number; x1: number; y1: number; rate: RailRate }
+/** What a classical link of the quantum layer carries: the phase reference with the symbols, or the protocol's messages. */
+export type ClassicalMoves = "with-symbols" | "messages";
+
+/**
+ * When Qdist carries the protocol's messages in a step, as shares of the step's motion span (lib/runMotion.ts,
+ * motionSpanMs) counted from the step. Tabs A and B: from parameter estimation to the end of reconciliation, at the
+ * shares the run figure lights those stages (lib/sim/cvqkdRunView.ts, LIGHTS_AT). Tab C: the whole of a classical stage.
+ */
+export interface QdistWindow { from: number; to: number }
 
 /** What one tab puts in the layers. */
 export interface LayersContent {
@@ -29,21 +45,113 @@ export interface LayersContent {
   /** Lines of the four boxes that differ by tab. */
   appsA: string; appsB: string; kmA: string; kmB: string;
   qkdA: string[]; qkdB: string[];
-  /** The quantum layer's links between the two modules, top to bottom. */
-  quantum: { id: string; kind: LinkKind; arrow: LayerLink["arrow"]; label: string }[];
+  /** The quantum layer's links between the two modules, top to bottom; a classical one says what its particles carry. */
+  quantum: { id: string; kind: LinkKind; arrow: LayerLink["arrow"]; label: string; moves?: ClassicalMoves }[];
   /** True on tab C, which makes no key: its key management and service layers are drawn dimmed. */
   noKeys: boolean;
   /** Particles per second on each rail kind; 0 for none. */
   rates: { generate: number; fetch: number; consume: number };
+  /** When Qdist carries messages in this step; null when it carries none in it, and the messages still on it go. */
+  qdist: QdistWindow | null;
+  /** What Qdist carries, in numbers the page computes elsewhere: the lines written under it. */
+  qdistNote: string[];
   label: string;
+}
+
+/** Pixels a second: a symbol (and the phase reference beside it) and a key; a classical message, twice as fast. */
+export const SYMBOL_SPEED = 70;
+export const MESSAGE_SPEED = 140;
+/** Messages a second on each of Qdist's directions while it carries them: enough to see, not a count of messages. */
+export const MESSAGES_PER_SECOND = 12;
+
+const CLASSICAL_RATES: ReadonlySet<RailRate> = new Set<RailRate>(["with-symbols", "messages"]);
+
+/**
+ * The figure's particles apart from their drawing: where each one is on its rail, which rails send one in a frame,
+ * and how many frames moved a particle of the classical channel (Qsync or Qdist) and of Qdist alone. No DOM, so a
+ * test can step it frame by frame.
+ */
+export class LayerParticles {
+  readonly parts: { rail: number; s: number }[] = [];
+  /** Frames in which a particle on Qsync or Qdist moved. */
+  classicalFrames = 0;
+  /** Frames in which a particle on Qdist moved. */
+  qdistFrames = 0;
+  private readonly owed: number[];
+  private window: QdistWindow | null = null;
+  /** Seconds of motion since the step. */
+  private since = 0;
+  private opened = false;
+
+  constructor(readonly rails: readonly Rail[], private readonly rates: LayersContent["rates"]) {
+    this.owed = rails.map(() => 0);
+  }
+
+  /** A step: its clock starts at 0, with its window; a step without one ends the messages still on Qdist. */
+  step(window: QdistWindow | null): void {
+    this.window = window;
+    this.since = 0;
+    this.opened = false;
+    if (!window) {
+      for (let i = this.parts.length - 1; i >= 0; i--) if (this.rails[this.parts[i].rail].rate === "messages") this.parts.splice(i, 1);
+    }
+  }
+
+  /** Reset: no particle, and no step yet. */
+  clear(): void {
+    this.parts.length = 0;
+    this.owed.fill(0);
+    this.window = null;
+    this.since = 0;
+    this.opened = false;
+  }
+
+  /** Whether Qdist carries messages now, in a step whose motion takes `spanS` seconds. */
+  carrying(spanS: number): boolean {
+    const w = this.window;
+    return w !== null && this.since >= w.from * spanS && this.since < w.to * spanS;
+  }
+
+  private perSecond(rate: RailRate, carrying: boolean): number {
+    if (rate === "messages") return carrying ? MESSAGES_PER_SECOND : 0;
+    return rate === "fetch" ? this.rates.fetch : rate === "consume" ? this.rates.consume : this.rates.generate;
+  }
+
+  /** One frame, `dt` seconds of motion after the last: 0 is a still frame, which sends and moves nothing. */
+  advance(dt: number, spanS: number): void {
+    if (dt <= 0) return;
+    this.since += dt;
+    const carrying = this.carrying(spanS);
+    const opens = carrying && !this.opened;
+    if (carrying) this.opened = true;
+    this.rails.forEach((r, i) => {
+      // The step's first message leaves as Qdist opens, so a step with a short window still carries one.
+      if (opens && r.rate === "messages") this.owed[i] = Math.max(this.owed[i], 1);
+      else this.owed[i] += this.perSecond(r.rate, carrying) * dt;
+      while (this.owed[i] >= 1) { this.parts.push({ rail: i, s: 0 }); this.owed[i] -= 1; }
+    });
+    let classical = false, qdist = false;
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i], r = this.rails[p.rail];
+      p.s += ((r.rate === "messages" ? MESSAGE_SPEED : SYMBOL_SPEED) * dt) / Math.max(1, Math.hypot(r.x1 - r.x0, r.y1 - r.y0));
+      if (CLASSICAL_RATES.has(r.rate)) classical = true;
+      if (r.rate === "messages") qdist = true;
+      if (p.s >= 1) this.parts.splice(i, 1);
+    }
+    if (classical) this.classicalFrames++;
+    if (qdist) this.qdistFrames++;
+  }
 }
 
 const BAND_NAMES = ["Service layer", "Key management layer", "QKDN control layer", "Quantum layer"] as const;
 
+/** A line of text in the figure that is not a link's label; `id` "qdist" marks what Qdist carries. */
+export interface LayerNote { x: number; y: number; text: string; anchor: "start" | "middle" | "end"; tone: "danger" | "mute" | "sec"; id?: string }
+
 /** The figure's geometry: boxes, links and their labels, the bands, and the rails the particles run on. */
 export function layersLayout(c: LayersContent, narrow: boolean): {
   W: number; H: number; boxes: LayerBox[]; links: LayerLink[]; bands: { y: number; h: number; text: string }[];
-  notes: { x: number; y: number; text: string; anchor: "start" | "middle" | "end"; tone: "danger" | "mute" | "sec" }[]; rails: Rail[];
+  notes: LayerNote[]; rails: Rail[];
   /** Where the security boundary's dashed line runs, between the service and key management layers (wide only). */
   boundaryY: number | null;
 } {
@@ -52,7 +160,8 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     const W = 880;
     const L = { x: 132, w: 214 }, R = { x: 626, w: 238 };
     const gx0 = L.x + L.w + 6, gx1 = R.x - 6, mid = (gx0 + gx1) / 2;
-    const svc = { y: 62, h: 56 }, km = { y: 152, h: 56 }, ctl = { y: 222, h: 26 }, qk = { y: 262, h: 30 + qn * 24 };
+    const svc = { y: 62, h: 56 }, km = { y: 152, h: 56 }, ctl = { y: 222, h: 26 };
+    const qk = { y: 262, h: 30 + qn * 24 + (c.qdistNote.length > 0 ? 10 + (c.qdistNote.length - 1) * 14 : 0) };
     const H = qk.y + qk.h + 58;
     const box = (id: string, icon: CvQkdIconKind, at: { x: number; w: number }, band: { y: number; h: number }, lines: string[], dim?: boolean): LayerBox =>
       ({ id, icon, x: at.x, y: band.y, w: at.w, h: band.h, lines, dim });
@@ -96,14 +205,24 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
         rails.push({ x0: fwd ? l.x0 : l.x1, y0: l.y0, x1: fwd ? l.x1 : l.x0, y1: l.y1, rate: "generate" });
       }
     }
+    // The classical channel's links, each way its arrow points: Qsync with the symbols, Qdist the protocol's messages.
+    for (const q of c.quantum) {
+      const l = links.find((x) => x.id === q.id);
+      if (!l || !q.moves || (q.moves === "with-symbols" && c.rates.generate <= 0)) continue;
+      if (l.arrow !== "start") rails.push({ x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, rate: q.moves });
+      if (l.arrow === "start" || l.arrow === "both") rails.push({ x0: l.x1, y0: l.y1, x1: l.x0, y1: l.y0, rate: q.moves });
+    }
     if (c.rates.fetch > 0) rails.push({ x0: cxB, y0: qk.y - 4, x1: cxB, y1: km.y + km.h + 4, rate: "fetch" });
     if (c.rates.consume > 0) rails.push({ x0: cxB, y0: km.y - 4, x1: cxB, y1: svc.y + svc.h + 4, rate: "consume" });
     const bands = [svc, km, ctl, qk].map((b, i) => ({ y: b.y, h: b.h, text: BAND_NAMES[i] }));
-    const notes = [
+    const qdistLink = links.find((l) => l.id === "Qdist");
+    const notes: LayerNote[] = [
       { x: mid, y: svc.y + svc.h + 19, text: "security boundary: keys leave at Ak (Y.3803 section 7.4)", anchor: "middle" as const, tone: "danger" as const },
       { x: mid, y: ctl.y + 17, text: "the controller never handles a key (ITU-T Y.3804 section 8)", anchor: "middle" as const, tone: "sec" as const },
       { x: 12, y: H - 30, text: "Below this figure, the physical layer: the fibre and what shares it. The QKD link's channels need not share", anchor: "start" as const, tone: "mute" as const },
       { x: 12, y: H - 14, text: "one physical link (ITU-T Y.3800 Appendix II). " + QKDN_LAYERS_NAMES_NOTE, anchor: "start" as const, tone: "mute" as const },
+      // What Qdist carries, under its line and between the two modules.
+      ...(qdistLink ? c.qdistNote.map((text, k) => ({ x: mid, y: qdistLink.y0 + 15 + k * 14, text, anchor: "middle" as const, tone: "sec" as const, id: "qdist" })) : []),
     ];
     return { W, H, boxes, links, bands, notes, rails, boundaryY: svc.y + svc.h + 7 };
   }
@@ -120,13 +239,14 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     [c.tab === "c" ? "beamSplitter" : "laser", c.qkdA, c.tab === "c" ? "laser" : "detector", c.qkdB, false],
   ];
   const boxes: LayerBox[] = [], links: LayerLink[] = [], bands: { y: number; h: number; text: string }[] = [];
-  const notes: { x: number; y: number; text: string; anchor: "start" | "middle" | "end"; tone: "danger" | "mute" | "sec" }[] = [];
+  const notes: LayerNote[] = [];
   const rails: Rail[] = [];
   let y = 52;
   contents.forEach(([iA, lA, iB, lB, dim], bi) => {
     const hA = 14 + lA.length * 16, hB = bi === 2 ? 0 : 14 + lB.length * 16, gap = bi === 3 ? 30 : bi === 2 ? 0 : 10;
     const yA = y + 22, yB = yA + hA + gap, yL = yB + hB + 18;
-    const h = (yL - y) + lists[bi].length * 17 + 4;
+    const extra = bi === 3 ? c.qdistNote.length : 0;
+    const h = (yL - y) + (lists[bi].length + extra) * 17 + 4;
     bands.push({ y, h, text: BAND_NAMES[bi] });
     boxes.push({ id: `n${bi}a`, icon: iA, x, y: yA, w, h: hA, lines: lA, dim });
     // One controller, centralised or not (ITU-T Y.3800 section 8.2.3): drawn once.
@@ -137,6 +257,19 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
                    label: t, lx: x + 28, ly, anchor: "start" });
     });
     if (bi === 3 && c.rates.generate > 0) rails.push({ x0: W / 2, y0: yA + hA + 4, x1: W / 2, y1: yB - 4, rate: "generate" });
+    if (bi === 3) {
+      // Alice's module above Bob's: Alice to Bob runs down the gap, Bob to Alice up it, Qsync left of the symbols and
+      // Qdist right of them.
+      const down = (x0: number, rate: RailRate): Rail => ({ x0, y0: yA + hA + 4, x1: x0, y1: yB - 4, rate });
+      const up = (x0: number, rate: RailRate): Rail => ({ x0, y0: yB - 4, x1: x0, y1: yA + hA + 4, rate });
+      for (const q of c.quantum) {
+        if (!q.moves || (q.moves === "with-symbols" && c.rates.generate <= 0)) continue;
+        const x0 = W / 2 + (q.moves === "with-symbols" ? -36 : 36);
+        if (q.arrow === "both") rails.push(up(x0 - 6, q.moves), down(x0 + 6, q.moves));
+        else rails.push(q.arrow === "start" ? up(x0, q.moves) : down(x0, q.moves));
+      }
+      c.qdistNote.forEach((text, k) => notes.push({ x: x + 28, y: yL + (lists[bi].length + k) * 17, text, anchor: "start", tone: "sec", id: "qdist" }));
+    }
     y += h + 6;
   });
   notes.push({ x: 12, y: y + 12, text: "The physical layer is drawn below this figure.", anchor: "start", tone: "mute" });
@@ -159,11 +292,14 @@ const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
  * across the security boundary), the QKDN control layer (a controller that never handles a key, joined by Ck and Cq),
  * and the quantum layer (the QKD modules and the QKD link's channels: Qqc, the quantum channel; Qsync and Qdist, the
  * classical channel's synchronisation and distillation). The physical layer, the fibre and what shares it, is
- * components/FibreLayerSvg.tsx, drawn under this figure. Boxes, words and lines are SVG; the moving symbols and keys
- * are drawn on a Canvas laid over it, hidden from assistive technology, and move only while the page's run runs, or
- * for one step's time after a Step (`motion`, lib/runMotion.ts's GatedLoop): Pause holds them where they are, Reset
- * clears them, and off screen or with "reduce motion" asked for nothing moves. The frames drawn are counted in
- * data-particle-frames.
+ * components/FibreLayerSvg.tsx, drawn under this figure. Boxes, words and lines are SVG; the moving symbols, keys and
+ * classical messages are drawn on a Canvas laid over it, hidden from assistive technology, and move only while the
+ * page's run runs, or for one step's time after a Step (`motion`, lib/runMotion.ts's GatedLoop): Pause holds them
+ * where they are, Reset clears them, and off screen or with "reduce motion" asked for nothing moves. On the classical
+ * channel, Qsync's phase reference goes out with the symbols, and Qdist carries messages only in the part of each step
+ * that uses it (`content.qdist`, LayerParticles), with what it carries written under it. The frames drawn are counted
+ * in data-particle-frames, those that moved a particle of the classical channel in data-classical-frames, and those
+ * that moved one on Qdist in data-qdist-frames.
  */
 export default function QkdnLayersFigure({ content, block, motion, periodMs, narrow }: {
   content: LayersContent;
@@ -180,7 +316,7 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
   const wrap = useRef<HTMLDivElement | null>(null);
   const lastBlock = useRef(block);
   const loop = useRef<GatedLoop | null>(null);
-  const parts = useRef<{ rail: number; s: number }[]>([]);
+  const field = useRef<LayerParticles | null>(null);
   const live = useRef({ motion, periodMs });
   const { generate, fetch, consume } = content.rates;
   // The rails by value: the layout is computed anew on every render, and its loop should not be.
@@ -195,54 +331,55 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    parts.current = [];
-    const owed = rails.map(() => 0);
-    const perSecond = rails.map((r) => (r.rate === "generate" ? generate : r.rate === "fetch" ? fetch : consume));
-    const speed = 70;
+    const f = new LayerParticles(rails, { generate, fetch, consume });
+    field.current = f;
+    const fill: Record<RailRate, string> = {
+      generate: colors.accent, fetch: colors.success, consume: colors.success, "with-symbols": colors.textPri, messages: colors.warn,
+    };
     // dt is 0 on a still frame: what is drawn stays where it is.
     const draw = (dt: number) => {
-      const ps = parts.current;
       ctx.clearRect(0, 0, v.W, v.H);
-      if (dt > 0) rails.forEach((_, r) => {
-        owed[r] += perSecond[r] * dt;
-        while (owed[r] >= 1) { ps.push({ rail: r, s: 0 }); owed[r] -= 1; }
-      });
-      for (let i = ps.length - 1; i >= 0; i--) {
-        const p = ps[i], rl = rails[p.rail];
-        p.s += (speed * dt) / Math.max(1, Math.hypot(rl.x1 - rl.x0, rl.y1 - rl.y0));
-        if (p.s >= 1) { ps.splice(i, 1); continue; }
+      f.advance(dt, motionSpanMs(live.current.periodMs) / 1000);
+      for (const p of f.parts) {
+        const rl = rails[p.rail];
         ctx.beginPath();
-        ctx.arc(rl.x0 + (rl.x1 - rl.x0) * p.s, rl.y0 + (rl.y1 - rl.y0) * p.s, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = rl.rate === "generate" ? colors.accent : colors.success;
+        ctx.arc(rl.x0 + (rl.x1 - rl.x0) * p.s, rl.y0 + (rl.y1 - rl.y0) * p.s, rl.rate === "with-symbols" ? 2.2 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = fill[rl.rate];
         ctx.fill();
       }
     };
     const l = new GatedLoop(BROWSER_FRAMES, draw, (frames, moving) => {
-      if (!moving || frames % 10 === 0) w.setAttribute("data-particle-frames", String(frames));
+      if (moving && frames % 10 !== 0) return;
+      w.setAttribute("data-particle-frames", String(frames));
+      w.setAttribute("data-classical-frames", String(f.classicalFrames));
+      w.setAttribute("data-qdist-frames", String(f.qdistFrames));
     });
     loop.current = l;
     l.setMotion(live.current.motion, live.current.periodMs);
     const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => l.setVisible(latestIntersection(e))) : null;
     io?.observe(w);
-    return () => { l.dispose(); loop.current = null; io?.disconnect(); ctx.clearRect(0, 0, v.W, v.H); };
+    return () => { l.dispose(); loop.current = null; field.current = null; io?.disconnect(); ctx.clearRect(0, 0, v.W, v.H); };
   }, [v.W, v.H, railsKey, generate, fetch, consume]);
 
   useEffect(() => {
     live.current = { motion, periodMs };
     const stepped = block !== lastBlock.current;
     lastBlock.current = block;
-    const l = loop.current;
-    if (!l) return;
-    // Reset: the particles go, and the cleared Canvas is drawn once.
-    if (stepped && block === 0) { parts.current.length = 0; l.still(); }
+    const l = loop.current, f = field.current;
+    if (!l || !f) return;
+    // Reset: the particles go, and the cleared Canvas is drawn once. A step starts Qdist's window over.
+    if (stepped && block === 0) { f.clear(); l.still(); }
+    else if (stepped) f.step(content.qdist);
     l.setMotion(motion, periodMs, stepped && block > 0);
+    // content.qdist goes with the step: it is read when `block` changes, the render that brings the step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [motion, periodMs, block]);
 
   const font = narrow ? 12 : 12, small = narrow ? 11 : 11;
   const markerId = `${QKDN_LAYERS_SVG_ID}-${content.tab}-arrow`;
   return (
     <div ref={wrap} style={{ position: "relative", width: "100%", maxWidth: v.W }} data-qkdn-layers data-tab={content.tab}
-         data-particle-frames="0" data-motion={motion}>
+         data-particle-frames="0" data-classical-frames="0" data-qdist-frames="0" data-motion={motion}>
       <svg id={`${QKDN_LAYERS_SVG_ID}-${content.tab}`} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={content.label}
            data-layout={narrow ? "narrow" : "wide"} data-layers={v.bands.length}
            style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}>
@@ -297,7 +434,7 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
                 strokeDasharray="6 4" opacity={0.8} />
         )}
         {v.notes.map((n, k) => (
-          <text key={k} x={n.x} y={n.y} textAnchor={n.anchor} fontSize={small}
+          <text key={k} data-note={n.id} x={n.x} y={n.y} textAnchor={n.anchor} fontSize={small}
                 fill={n.tone === "danger" ? colors.danger : n.tone === "mute" ? colors.textMute : colors.textSec}>{n.text}</text>
         ))}
       </svg>

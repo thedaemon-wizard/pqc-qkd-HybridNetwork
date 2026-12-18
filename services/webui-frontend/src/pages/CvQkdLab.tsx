@@ -33,7 +33,7 @@ import { figureMotion, pageRunStatus, runStatusLine, type FigureMotion, type Run
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
-import { RUN_DEFAULTS, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
+import { RUN_DEFAULTS, blockSplit, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
 import { TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams } from "../lib/sim/cvqkdTwoWay";
 import { runLogLines } from "../lib/sim/cvqkdRunView";
 import { tabCLogLines } from "../lib/sim/cvqkdRunLog";
@@ -267,6 +267,8 @@ export default function CvQkdLab() {
   const seedBA = (seed ^ 0x9e3779b9) >>> 0;
   const linkBA = useMemo(() => linkAt(params, lengthBA, withClassical), [params, lengthBA, withClassical]);
   const runB = useCvRun(linkBA, settings, seedBA, speedMs);
+  // What a block discloses for parameter estimation, which Qdist carries on the layered figure; both links share it.
+  const disclosed = blockSplit(settings, link.detection).disclosed;
   const twoWay = useMemo(() => twoWaySummary(twoWayParams), [twoWayParams]);
   // Tab C: the protocol's stages, a tick each at the run's speed; its values are the model's, at the power set.
   const stages = useMemo(() => twoWayStages(twoWayParams, params, twoWay), [twoWayParams, params, twoWay]);
@@ -622,7 +624,7 @@ export default function CvQkdLab() {
           </div>
           <ScrollRegion aria-label="The QKD network's layers">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <QkdnLayersFigure content={layersForTabA({ block: run.state.last, blocks: run.state.blocks, link,
+              <QkdnLayersFigure content={layersForTabA({ block: run.state.last, blocks: run.state.blocks, link, disclosed,
                                                           keys: liveKeys(keyLabState, run.state.blocks).length, settings: network })}
                                 block={run.state.blocks} motion={motionA} periodMs={speedMs} narrow={narrow} />
             </div>
@@ -648,7 +650,7 @@ export default function CvQkdLab() {
         <Panel title="The two links by their layers, and the two fibres under them (simulation)" style={{ marginBottom: 12 }}>
           <ScrollRegion aria-label="The QKD network's layers, two links">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <QkdnLayersFigure content={layersForTabB({ blockAB: run.state.last, blockBA: runB.state.last })}
+              <QkdnLayersFigure content={layersForTabB({ blockAB: run.state.last, blockBA: runB.state.last, disclosed, beta: link.beta })}
                                 block={run.state.blocks + runB.state.blocks} motion={motionBoth} periodMs={speedMs}
                                 narrow={narrow} />
             </div>
@@ -679,7 +681,9 @@ export default function CvQkdLab() {
           </div>
           <ScrollRegion aria-label="The QKD network's layers, the two-way link">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB })} block={stageRun.state.ticks}
+              <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB, m: twoWayParams.m, N: twoWayParams.N,
+                                                          beta: twoWayParams.beta, stage: stageLit ? stageLit.id : null })}
+                                block={stageRun.state.ticks}
                                 motion={motionC} periodMs={speedMs} narrow={narrow} />
             </div>
           </ScrollRegion>
