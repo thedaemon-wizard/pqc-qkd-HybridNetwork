@@ -2027,6 +2027,147 @@ the browser port (`src/lib/sim/cvqkdTwoWay.test.ts`) at $`10^{-9}`$. At the defa
 Alice to Bob at 0 dBm at its far end) $`\xi_f = 0.0144`$ SNU and $`\xi_r = 0.0126`$ SNU, and the ideal rate falls
 from 0.110 to 0.0936 bits per symbol.
 
+### 10.15 Reconciliation efficiency against SNR: one LDPC code, simulated by HDirac in CI
+
+The run of section 10.6 takes the reconciliation efficiency $`\beta`$ as an input and runs no reconciliation: no
+code is decoded and no syndrome is sent. Since 2026-12-18 a table under the run, on tab A, shows what $`\beta`$
+means for one LDPC code at one reconciliation dimension, as [HDirac](https://github.com/aff3ct/HDirac) (MIT)
+simulates it. The page decodes nothing, and nothing on it reads the table: the run still uses the $`\beta`$ the
+reader sets. HDirac is the simulator of L. Martial, A. Rosio, E. Diamanti, A. Cassagne and B. Gouraud
+(arXiv:2606.02323), on AFF3CT (MIT) and Eigen (MPL-2.0). It is a CI-only submodule, built and run by the job
+`cv-reconciliation` and nowhere else ([`tools/cvqkd-reconciliation`](../tools/cvqkd-reconciliation/README.md)):
+`.gitmodules` sets `update = none` for it, so that the jobs and scripts that update every submodule recursively do
+not clone it, or AFF3CT's submodules and Eigen through it.
+
+**What HDirac simulates**, by its source and documentation at the pin, `8e3b2148`: Alice's Gaussian symbols
+through an additive Gaussian channel; Bob's frame cut into sub-vectors of dimension $`d`$, each mapped onto his
+random binary key vector by an orthogonal transform made of Householder reflections (for $`d = 64`$ the
+construction of cost $`O(d^2)`$, `src/Module/Rotation_vectors_computer.cpp`: a reflection for each dimension from
+$`d`$ down to 1, each drawn from a random Gaussian vector); the log-likelihood ratios of the virtual channel this makes, which
+approaches a binary-input Gaussian channel as $`d`$ grows; and the LDPC code decoded towards Bob's syndrome
+(the coset decoder: belief propagation, flooding schedule, sum-product, at most 500 iterations, set in
+`src/HDirac.cpp`). Each $`\beta`$ sets the SNR (`beta_to_snr` in `src/Tools/Helper.cpp`):
+
+```math
+\mathrm{SNR} = 2^{2R/\beta} - 1, \qquad\text{that is}\qquad R = \beta \cdot \tfrac{1}{2}\log_2(1 + \mathrm{SNR}),
+```
+
+$`\beta`$ being the code's rate over the capacity of a real Gaussian channel, which is how the rate of
+section 10.1 uses it for homodyne detection, where $`I_{AB} = \tfrac{1}{2}\log_2(1 + \mathrm{SNR})`$ per symbol.
+HDirac's report heads this SNR "Eb/N0". The table is one code at one SNR for each $`\beta`$; the run applies its
+$`\beta`$ at whatever SNR its link gives, where a code of another rate would be needed, which the page does not
+model.
+
+**The code and the reference file.** The regression's one test case decodes the code in
+`ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse`, which is in HDirac's repository:
+$`n = 204{,}800`$, $`k = 20{,}000`$, a syndrome of 184,800 bits, $`R = 0.09765625`$ (HDirac prints 0.0976562).
+HDirac's documentation says the codes of its examples are those of Çil and Schmalen's IR_for_CVQKD (GPL-3.0),
+converted to its format; the matrix is read by HDirac in CI only and no copy of it is made. The reference file,
+`ci/error_rate_references/LDPC/coset/householder_od2/sequence/n204800_r0p09765625_VC64_flooding_SPA.txt`, has a
+header for a sweep of $`\beta`$ from 100 % down to 85 % in steps of 1 %, each point run until 100 frames have
+failed or 1,000 have run, and sixteen rows, whose elapsed times add up to about 3 h 5 min. Its first line gives the
+regression's own command, $`\beta`$ from 1.0 to 0.90 in steps of 0.09, and its authors commented out fourteen of
+its rows: the regression reads two, $`\beta`$ = 100 % and 91 %, which took 19 minutes on their machine. The code
+the regression runs has not changed since the file was added on 2026-06-15 but for a declaration (`643b41d`) and
+the sign correction of the $`O(d^3)`$ construction's random matrix (`8e3b214`), which the regression does not use;
+HDirac's pins of AFF3CT (v4.2.1) and Eigen (5.0.1) are those of its tag v1.0.0.
+
+| $`\beta`$ | SNR (dB) | Reference file: frames failed | This repository's run, 2026-12-18 |
+|---|---|---|---|
+| 100 % | -8.39 | 100 of 100 | 100 of 101 (one decoded) |
+| 91 % | -7.95 | none of 1,000 | none of 1,000 |
+
+**How the regression is run here.** `ci/test-regression.py`, unmodified, from HDirac's root, with the arguments
+of its authors' GitLab CI but one (below), and HDirac built with their build script and the flags of their CI's
+build job. The binary the script is given, `tools/cvqkd-reconciliation/hdirac_parallel.py`, runs each $`\beta`$
+point the script asks for by HDirac processes of its own, at that $`\beta`$ alone, with the point's 1,000 frames
+and 100 failed frames shared among them, and adds their counts as AFF3CT's `Monitor_BFER` does (FER =
+FE/FRA, or 1/FRA where no frame failed). One process per point because in one process a point that follows one
+ended by its frame-error limit can stop after its first frame: AFF3CT's `Monitor_reduction` refreshes at most every
+500 ms (HDirac's `refresh_fcy`), HDirac resets the module's monitor between points but not the reduction's copy of
+it, and a first frame faster than that reads the previous point's count. On 2026-12-18 the point at 91 % stopped
+after one frame on a 5.1 GHz core and ran all its frames on a 3.9 GHz one; the script skips a point of fewer than
+50 frames, so on a fast machine it would check $`\beta`$ = 100 % alone. Several processes a point because the
+two points are 19 minutes on one core of the authors' machine. HDirac seeds its generators from `time(NULL)`, so
+the processes start at least a second apart, and their seeds, which each prints, must all differ.
+
+**The band.** The script holds each point to the reference row of the same SNR: it passes when
+
+```math
+|\mathrm{FER} - \mathrm{FER}_{\text{ref}}| \le s\,\sigma, \qquad
+\sigma = \sqrt{\mathrm{FER}_{\text{ref}}\,(1 - \mathrm{FER}_{\text{ref}})/\mathrm{FRA}_{\text{ref}}},
+```
+
+and where $`\mathrm{FER}_{\text{ref}} \ge 0.99`$ when the two differ by 0.01 at most. The reference row at 91 % has
+no failed frame, which HDirac prints as 1/FRA = $`10^{-3}`$, so $`\sigma = 9.995\times10^{-4}`$: with the authors'
+$`s = 1`$ a run passes with no failed frame or one, and fails with two. The first run here had two, each with about
+140 bit errors of 204,800, and failed the regression. At 91 % 8,000 more frames, in 16 processes of 500, had 5
+failed, a FER of $`6.3\times10^{-4}`$ (a 95 % Poisson interval of $`2.0\times10^{-4}`$ to $`1.5\times10^{-3}`$); at
+that FER, two or more failed frames in 1,000 come in 13 % of runs (from 1.8 % to 43 % over the interval). So the job
+runs the script at $`s = 3`$, its own default, which passes up to three failed frames and fails four (0.4 % of runs
+at that FER); its verdict is printed, and the job does not decide by it (below).
+
+**The script's verdict.** The script takes each FER from the three significant digits HDirac prints. At 100 %,
+where the reference's FER is 1 and the rule the fixed 0.01, one decoded frame in 101 is printed 9.90e-01, and
+$`1 - 0.99`$ is $`0.010000000000000009`$ in double precision: the script fails the point, though 100 failed frames of
+101 are within 0.01 of 1. HDirac decodes about one frame in 440 there (below), so the script's own verdict fails
+about one run in five that way, and the run this repository's table shows is one of them. The job therefore prints
+the script's verdict, requires that it read both points (50 frames or more each, as the script does before it
+compares), and decides with `hdirac_points.py --check`, by a threshold on each point's frame counts.
+
+**The thresholds.** At 91 % the count is $`X`$, the frames of the point's 1,000 that fail; at 100 % it is $`D`$, the
+frames that decode before the point's 100th failure, which is where the point stops. With $`p`$ the rate at which a
+frame fails at 91 % and $`q`$ the rate at which one decodes at 100 %, $`X`$ is binomial and $`D`$ negative binomial,
+$`P(D = d) = \binom{d+99}{d} q^d (1-q)^{100}`$, and $`D \ge k`$ exactly when at least $`k`$ of the first $`k + 99`$
+frames decode, so
+
+```math
+P(X \ge k) = \sum_{j \ge k} \binom{1000}{j} p^j (1-p)^{1000-j}, \qquad
+P(D \ge k) = \sum_{j \ge k} \binom{k+99}{j} q^j (1-q)^{k+99-j}.
+```
+
+The rates are those of runs made here to set the thresholds, apart from the regression: at 91 %, 16 processes of
+500 frames had 5 failed of 8,000, $`p = 5/8000`$; at 100 %, 16 processes of 64 frames had 2 decoded of 1,024,
+$`q = 2/1024`$ (from $`2.4\times10^{-4}`$ to $`7.0\times10^{-3}`$ at 95 %; with the authors' 100 and the 201 of this
+repository's two runs, 3 decoded of 1,325). The job may fail a run with nothing changed with a chance of at most
+1e-04, half of it at each point, and each point fails at the smallest count whose chance is within its half:
+
+| Point | Count | Fails at | Chance with nothing changed | One count lower |
+|---|---|---|---|---|
+| 91 % | $`X`$ of 1,000 failed | 6 | 4.80e-05 | 4.70e-04 |
+| 100 % | $`D`$ decoded before the 100th failure | 5 | 2.23e-06 | 5.51e-05 |
+
+so a run with nothing changed fails the job with a chance of $`1 - (1 - 4.80\times10^{-5})(1 - 2.23\times10^{-6})`$
+= 5.02e-05. A threshold of 4 at 100 % would be 5.51e-05 there, over its half, and 1.03e-04 for the run.
+`tools/cvqkd-reconciliation/hdirac_points.py` (`MEASURED`, `thresholds()`) computes them, the JSON carries them, and
+`tests/test_cvqkd_reconciliation.py` recomputes them exactly, in rational arithmetic, from the negative binomial's
+own sum rather than the identity above. They hold at the measured rates: at the upper 95 % bounds of the two
+(Clopper-Pearson, 1.46e-03 for $`p`$ and 7.04e-03 for $`q`$) the chances would be 3.86e-03 at 91 % and 8.91e-04 at
+100 %. What they catch is coarse: a change that made frames fail five times as often at 91 % would fail a run with a
+chance of about 10 %, ten times as often about 59 %. The job's log names a point that crosses its threshold and gives
+every process's counts.
+
+**Time.** In an ubuntu:24.04 container, the job's checkout of HDirac and of what it is built from took 28 s
+(143 MB), its build 217 s with 20 threads and 480 s with 4, and the regression 300 s on 4 CPUs (two cores and their
+second threads), on a machine other work was running on. On the runner the build is cached by HDirac's commit, its
+flags and the runner's system, and saved as soon as it is built; with it cached, the job's own time is mostly the
+regression's, and its timeout allows for a build from a cold cache.
+
+**What this is not.** A simulation, by HDirac, of one code at one dimension and two SNRs (and the authors' sixteen),
+not of a device or a link, and not a statement about any product. It replaces nothing on the page: the run's
+$`\beta`$ is still a number the reader sets, and no number the page computes reads the table.
+
+**Checks.** The job `cv-reconciliation` fails if HDirac does not build, if its regression does not read both
+points, if `tools/cvqkd-reconciliation/hdirac_points.py --check` finds that
+`src/lib/sim/cvqkdReconciliation.json`'s reference rows, pins, code and thresholds are not the submodule's and the
+measured rates', or that a point of the run, of the JSON's run or of the reference file crosses its threshold, or if
+any of three controls does not fail as it must, on that one thing alone (the JSON's point at 100 % given half its
+failed frames; one reference row changed; the run's point at 91 % given 6 failed frames, the smallest count its
+threshold fails). `tests/test_cvqkd_reconciliation.py` holds the JSON's pin, its sweep
+(HDirac's single-precision loop), its counts (AFF3CT's formulas) and its SNRs without a build, and the wrapper with
+a stand-in for HDirac; `src/components/cvQkdReconciliationTable.test.ts` holds the table to the JSON and its
+wording; `scripts/spa_tabs_smoke.py`'s run phase finds the table in the built page with its two columns apart.
+
 ## 11. References
 
 Full citations in [`references.md`](references.md).
@@ -2112,3 +2253,5 @@ Full citations in [`references.md`](references.md).
 - Y. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: a network capacity of 19 users and whole-network totals, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
 - N. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: links generating 4,060 to 7,081 bit/s, 10,000-key buffers of 256-bit keys, a 1 key/s agent fetch, 0.5 key/min per node for the IPsec encryptors.
 - P. Horoschenkoff *et al.*, *DemoQuanDT: A Carrier-Grade QKD Network*, arXiv:2503.21186v1 (2025-03-27) — section 10.12: UKMS/AKMS/CKMS trusted nodes over Berlin-Bonn, 923 km.
+- L. Martial, A. Rosio, E. Diamanti, A. Cassagne, B. Gouraud, *Multidimensional Reconciliation in Continuous-Variable QKD: Review, Coding Schemes, and Open-Source Simulation*, arXiv:2606.02323 (v1 2026-06-01; v3 2026-12-18) — section 10.15: the paper HDirac's README names; HDirac (github.com/aff3ct/HDirac, MIT) at `8e3b2148`, its regression's code and reference file.
+- A. Cassagne *et al.*, *AFF3CT: A Fast Forward Error Correction Toolbox!*, SoftwareX **10**, 100345 (2019) — section 10.15: the framework HDirac is built on (v4.2.1), and its `Monitor_BFER`'s FER and BER.
