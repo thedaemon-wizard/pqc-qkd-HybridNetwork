@@ -30,7 +30,7 @@
  * the handshake fails it prints wolfSSL's error and exits 1, after wolfSSL has sent the server its alert.
  *
  * Built with LAB_WOLFSSL_MASTER defined to the commit of wolfSSL's master it is built against (the CI job
- * mlkem1024x448, checklist rows 4.4g.44 to 4.4g.46), it also knows MLKEM1024X448 (4591, draft-preussmattsson-tls-
+ * mlkem1024x448, checklist rows 4.4g.44 to 4.4g.47), it also knows MLKEM1024X448 (4591, draft-preussmattsson-tls-
  * mlkem1024-x448), which master has from wolfSSL/wolfssl#12420 and 5.9.4 does not: the server offers it after the three
  * and says which commit it is, and the client takes it as a GROUP. There GROUP may also be "default": the client then
  * sets no group and no key share, so its ClientHello carries wolfSSL's own supported_groups and key_share, which the

@@ -658,7 +658,7 @@
  {
   "id": "ca-boringssl-mtc-test-data",
   "implementation": "BoringSSL",
-  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (crypto/x509/test/mtc, 56 files)",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (crypto/x509/test/mtc, 56 files)",
   "version_source": "services/webui-frontend/src/lib/pki/mtcFromBoringssl.test.ts BORINGSSL_COMMIT; each file checked against tools/boringssl-mtc/files.sha256; docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
@@ -691,13 +691,14 @@
    }
   ],
   "notes": [
-   "The first run found three gaps in /ca, now fixed and held by their own tests: step 1 did not compare signatureAlgorithm with the TBSCertificate's signature; the CA certificate reader took a minSerial below 2^48 and a certificate without basic constraints, with cA FALSE or without keyCertSign; the DER time reader read GeneralizedTime years 0000 to 0099 as 1900 to 1999."
+   "The first run found three gaps in /ca, now fixed and held by their own tests: step 1 did not compare signatureAlgorithm with the TBSCertificate's signature; the CA certificate reader took a minSerial below 2^48 and a certificate without basic constraints, with cA FALSE or without keyCertSign; the DER time reader read GeneralizedTime years 0000 to 0099 as 1900 to 1999.",
+   "Its commit moved on 2026-12-19 from 28b35f3b (2026-12-04) to 20608507 (2026-12-17), for the ClientHello of row 4.4g.47; the 56 files of crypto/x509/test/mtc are the same at both, and so is every verdict."
   ]
  },
  {
   "id": "ca-boringssl-x509-verify-cert",
   "implementation": "BoringSSL",
-  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (its crypto target)",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (its crypto target)",
   "version_source": "the BORINGSSL_COMMIT constant of src/lib/pki/mtcFromBoringssl.test.ts, which ci.yml job enterprise-pki reads in step \"The BoringSSL commit, for the verifier's cache key\"; tools/boringssl-mtc/build.sh checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, BoringSSL paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, BoringSSL's crypto library paragraph",
@@ -733,7 +734,9 @@
     "upstream": null
    }
   ],
-  "notes": []
+  "notes": [
+   "Its commit moved on 2026-12-19 from 28b35f3b (2026-12-04) to 20608507 (2026-12-17), for the ClientHello of row 4.4g.47; the 56 files of crypto/x509/test/mtc are the same at both, and so is every verdict."
+  ]
  },
  {
   "id": "ca-boulder-acme",
@@ -4425,11 +4428,12 @@
   "lab": "/tls",
   "topic": "MLKEM1024X448 (IANA 4591; draft-preussmattsson-tls-mlkem1024-x448): TLS 1.3 handshakes both ways, and with OpenSSL's master",
   "direction": "both",
-  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets wolfSSL's server logs and completes a handshake with it as the client, reading its 1624-byte share as the ML-KEM-1024 ciphertext then the X448 share and verifying its mldsa87 CertificateVerify and Finished; wolfSSL's client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs, five each way, is the page's. With OpenSSL's master it completes a handshake each way, and the two key logs hold the same five secrets.",
+  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets wolfSSL's server logs and completes a handshake with it as the client, reading its 1624-byte share as the ML-KEM-1024 ciphertext then the X448 share and verifying its mldsa87 CertificateVerify and Finished; wolfSSL's client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs, five each way, is the page's. With OpenSSL's master it completes a handshake each way, and the two key logs hold the same five secrets. With nothing configured, its client's ClientHello lists MLKEM1024X448 right after SecP384r1MLKEM1024, as the page's ClientHello reader reads it.",
   "checklist_rows": [
    "4.4g.44",
    "4.4g.45",
-   "4.4g.46"
+   "4.4g.46",
+   "4.4g.47"
   ],
   "ci_job": "mlkem1024x448",
   "ci_steps": [
@@ -4452,6 +4456,10 @@
    {
     "job": "mlkem1024x448",
     "step": "OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and BoringSSL main's default ClientHellos carry the lists pinned for them"
    }
   ],
   "known_differences": [],
@@ -4504,6 +4512,36 @@
    "openssl/openssl#33433 (merged 2026-12-08) put the group in libssl under the IANA name; OpenSSL 3.5's X448MLKEM1024 key exchange, ML-KEM's part first there too, stays an alias.",
    "Refusing the page's certificate or CertificateVerify, s_client sends its alert in the clear, as an unprotected alert record, where wolfSSL's client sends it under its handshake traffic key; the page's server reads either, and each run pins which.",
    "s_server logs four of the five secrets before the client's Finished: CLIENT_TRAFFIC_SECRET_0 only once it has it."
+  ]
+ },
+ {
+  "id": "tls-boringssl-main-client-hello",
+  "implementation": "BoringSSL",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (its bssl tool, built with its TLS library)",
+  "version_source": "the BORINGSSL_COMMIT constant of src/lib/pki/mtcFromBoringssl.test.ts, which ci.yml job mlkem1024x448 reads in step \"The BoringSSL commit, for the bssl cache key\"; tools/boringssl-mtc/build.sh checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, BoringSSL paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, BoringSSL's crypto library paragraph",
+  "lab": "/tls",
+  "topic": "The signature algorithms a TLS 1.3 client offers by default: ML-DSA first",
+  "direction": "we read theirs",
+  "what_is_checked": "The ClientHello its bssl client sends with nothing configured, read with the page's ClientHello reader, lists mldsa44, mldsa65 and mldsa87 first in signature_algorithms, then the classical schemes in the order of its kVerifySignatureAlgorithms; its supported_groups and key shares are pinned with it.",
+  "checklist_rows": [
+   "4.4g.47"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build BoringSSL's bssl tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and BoringSSL main's default ClientHellos carry the lists pinned for them"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "From df4897da95 (2026-12-11) on its main, in no tagged release yet; the commit also puts the three in the TLS 1.3 CertificateRequest, which is not checked here."
   ]
  }
 ]

@@ -918,7 +918,8 @@ jobs:
   enterprise-pki:
     name: Enterprise PKI — Bouncy Castle 1.87, pkilint 0.13.5 and cfssl 1.7.2 check /ca, and RFC 10073's samples
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 25 until 2026-12-19: a run took 22.4 minutes with every build cached, and a new BoringSSL pin rebuilds its verifier.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -4013,12 +4014,14 @@ jobs:
   # Internet-Draft, which IANA's entry cites at -01, and -04 of 2026-12-05 defines alike) is in no release yet: OpenSSL's
   # master has it from openssl/openssl#33433 (2026-12-08) and wolfSSL's from wolfSSL/wolfssl#12420 (2026-12-14). This job
   # builds each at the commit tools/mlkem1024x448/build.sh names and holds the page's TLS code to both, both ways, and
-  # the two to each other, both ways (checklist rows 4.4g.44 to 4.4g.46). The page does not offer the group: its TLS
-  # library computes it (src/lib/tls/hybrid.ts) for these checks and its unit tests. wolfSSL is GPL-3.0-or-later and
-  # runs here only; nothing of OpenSSL or wolfSSL is committed, built into an image or into the page's bundle. Every
-  # connection is between two processes of this runner, on its loopback address.
+  # the two to each other, both ways (checklist rows 4.4g.44 to 4.4g.46); and it reads the ClientHellos wolfSSL's master
+  # and BoringSSL's main (at the commit src/lib/pki/mtcFromBoringssl.test.ts names) send by default (row 4.4g.47). The
+  # page does not offer the group: its TLS library computes it (src/lib/tls/hybrid.ts) for these checks and its unit
+  # tests. wolfSSL is GPL-3.0-or-later and runs here only; nothing of OpenSSL, wolfSSL or BoringSSL is committed, built
+  # into an image or into the page's bundle. Every connection is between two processes of this runner, on its loopback
+  # address.
   mlkem1024x448:
-    name: MLKEM1024X448 — OpenSSL master and wolfSSL master with /tls and with each other, both ways
+    name: MLKEM1024X448 — OpenSSL master and wolfSSL master with /tls and with each other, both ways; BoringSSL main's ClientHello
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -4170,6 +4173,56 @@ jobs:
           fi
           grep -q "^FAIL [0-9a-f]\{16\}: EXPORTER_SECRET is not the same in the two logs$" "$w/agree-changed.txt"
           echo "a changed exporter secret is found, and the comparison fails"
+
+      # Each master's client with nothing configured but where to connect, its ClientHello kept by
+      # tools/s2n-tls/client_hello_capture.py and read with the page's reader (defaultClientHellos.test.ts): wolfSSL
+      # master's offers MLKEM1024X448 right after SecP384r1MLKEM1024, as wolfSSL/wolfssl#12420 says, and
+      # BoringSSL main's bssl, built at the BoringSSL commit the enterprise-pki job's verifier uses (tools/boringssl-mtc/build.sh
+      # bssl), lists mldsa44, mldsa65 and mldsa87 first in signature_algorithms (row 4.4g.47). Each list is pinned whole.
+      # The control swaps the two profiles' names, and both comparisons must then fail.
+      - name: The BoringSSL commit, for the bssl cache key
+        id: boringssl
+        run: echo "commit=$(sed -n 's/^export const BORINGSSL_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p' services/webui-frontend/src/lib/pki/mtcFromBoringssl.test.ts)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache BoringSSL's bssl tool
+        id: bssl
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/boringssl-bssl/bssl
+          key: boringssl-bssl-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ steps.boringssl.outputs.commit }}-${{ hashFiles('tools/boringssl-mtc/build.sh') }}
+
+      - name: Build BoringSSL's bssl tool
+        if: steps.bssl.outputs.cache-hit != 'true'
+        run: BUILD_JOBS="$(nproc)" sh tools/boringssl-mtc/build.sh "$RUNNER_TEMP/boringssl-bssl" bssl
+
+      - name: wolfSSL master's and BoringSSL main's default ClientHellos carry the lists pinned for them
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/mlkem1024x448/hello"
+          mkdir -p "$w"
+          for pair in "4463 wolfssl-master-default" "4464 boringssl-main-default"; do
+            set -- $pair
+            python3 ../../tools/s2n-tls/client_hello_capture.py "$1" "$2" "$w/hellos.jsonl" > "$w/capture-$2.log" 2>&1 &
+            capture=$!
+            for i in $(seq 1 40); do grep -q listening "$w/capture-$2.log" && break; sleep 0.25; done
+            if [ "$2" = wolfssl-master-default ]; then
+              timeout 30 "$RUNNER_TEMP/masters/wolfssl-keylog" client "$1" "$w/unused-keys.txt" "$RUNNER_TEMP/mlkem1024x448/chain/root.pem" default > "$w/client-$2.log" 2>&1 || true
+            else
+              timeout 30 "$RUNNER_TEMP/boringssl-bssl/bssl" client -connect "127.0.0.1:$1" > "$w/client-$2.log" 2>&1 || true
+            fi
+            wait "$capture"
+            cat "$w/capture-$2.log"
+          done
+          rc=0
+          NO_COLOR=1 CLIENT_HELLO_JSONL="$w/hellos.jsonl" npx vitest run src/lib/tls/defaultClientHellos.test.ts > "$w/test.txt" 2>&1 || rc=$?
+          cat "$w/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
+          sed -e 's/"wolfssl-master-default"/"was-wolfssl"/' -e 's/"boringssl-main-default"/"wolfssl-master-default"/' \
+            -e 's/"was-wolfssl"/"boringssl-main-default"/' "$w/hellos.jsonl" > "$w/swapped.jsonl"
+          if NO_COLOR=1 CLIENT_HELLO_JSONL="$w/swapped.jsonl" npx vitest run src/lib/tls/defaultClientHellos.test.ts > "$w/swapped.txt" 2>&1; then
+            cat "$w/swapped.txt"; echo "the swapped control passed: the check cannot tell the two clients apart"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/swapped.txt" | grep -qE "Tests +2 failed"
 
   # pyHanko 0.38.2 (MIT), a Python library for signing and validating PDFs, CI only: installed from PyPI with what it
   # requires, each pinned with its hashes in tools/pyhanko/requirements.txt, into a virtual environment of the job's.

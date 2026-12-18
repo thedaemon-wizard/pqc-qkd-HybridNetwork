@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the two implementations of MLKEM1024X448 (IANA TLS Supported Groups 4591, 0x11EF;
-# draft-preussmattsson-tls-mlkem1024-x448) for the CI job mlkem1024x448 (checklist rows 4.4g.44 to 4.4g.46). Neither
+# draft-preussmattsson-tls-mlkem1024-x448) for the CI job mlkem1024x448 (checklist rows 4.4g.44 to 4.4g.47). Neither
 # has it in a release yet, so each is built from a commit of its master branch, fetched by that commit and checked to be
 # it; nothing of either is committed here, built into an image or into the page's bundle.
 #
