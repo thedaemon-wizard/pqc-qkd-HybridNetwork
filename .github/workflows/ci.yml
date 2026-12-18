@@ -2507,7 +2507,7 @@ jobs:
 
       # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the code of its Merkle Tree certificate CA, the other
       # way round too (row 4.4h.70): tools/boulder-mtc, this repository's own code built with the Go 1.27 above against
-      # Boulder's release v0.20261201.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
+      # Boulder's release v0.20261214.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
       # /ca's Merkle Tree certificates with trees/mtx509.VerifyStandalone against the CA certificate. Every verdict
       # agrees but one named difference: VerifyStandalone verifies standalone certificates only, so it refuses the
       # landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree.
@@ -2515,7 +2515,7 @@ jobs:
         working-directory: tools/boulder-mtc
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
-          grep -qx 'require github.com/letsencrypt/boulder v0.20261201.0' go.mod
+          grep -qx 'require github.com/letsencrypt/boulder v0.20261214.0' go.mod
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/boulder-mtc/verify" .
 
       - name: Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates
@@ -2738,7 +2738,7 @@ jobs:
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-sequoia.txt" | grep -qE "Tests +5 passed"
 
   # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the software of its certificate authority, at its release
-  # v0.20261207.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
+  # v0.20261214.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
   # docker-compose.next.yml, which selects its test/config-next configuration, on the images its CI names, here pinned
   # by digest (tools/boulder-acme/compose.ci.yml). test/config-next is a test configuration of Boulder's, not what Let's
   # Encrypt runs in production: it is the one whose RA allows ML-DSA-44 account keys. tools/boulder-acme, this
@@ -2747,14 +2747,14 @@ jobs:
   # certificate (VERIFICATION_CHECKLIST row 4.4h.91). The page's own ACME client, asking for the profile that issues them,
   # gets one too and verifies it (row 4.4h.92). Nothing of Boulder is copied into this repository, an image or the bundle.
   boulder:
-    name: Boulder v0.20261207.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
+    name: Boulder v0.20261214.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       # The three image tags Boulder's own CI pins at that release, checked against its workflow in the first step;
       # tools/boulder-acme/compose.ci.yml pins each with its digest.
-      BOULDER_TOOLS_TAG: go1.27.4_2026-11-10
-      BOULDER_VTCOMBOSERVER_TAG: vitessv24.0.3_2026-10-30
+      BOULDER_TOOLS_TAG: go1.27.4_2026-12-10
+      BOULDER_VTCOMBOSERVER_TAG: vitessv24.0.3_2026-12-09
       BOULDER_SUNLIGHT_TAG: sunlightv0.10.2_2026-10-29
       COMPOSE_PROJECT_NAME: boulder
       # Relative to submodules/boulder, where every compose step runs.
@@ -2770,10 +2770,10 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: Check out Boulder at v0.20261207.0
+      - name: Check out Boulder at v0.20261214.0
         run: |
           git submodule update --init --depth 1 submodules/boulder
-          test "$(git -C submodules/boulder rev-parse HEAD)" = b06a254f0008818b08a701660118696249934eba
+          test "$(git -C submodules/boulder rev-parse HEAD)" = 68d322b22ccc1a65fc4a1a1bf7e60ec19c109e57
           ci=submodules/boulder/.github/workflows/boulder-ci.yml
           test "$(awk '/^ *BOULDER_TOOLS_TAG: *$/ { getline; sub(/^ *- */, ""); print; exit }' "$ci")" = "$BOULDER_TOOLS_TAG"
           grep -qxF "      BOULDER_VTCOMBOSERVER_TAG: $BOULDER_VTCOMBOSERVER_TAG" "$ci"
@@ -2809,7 +2809,7 @@ jobs:
         working-directory: submodules/boulder
         run: docker compose run --rm bsetup
 
-      # start.py builds Boulder from the submodule inside the boulder container and starts its 33 processes; it prints
+      # start.py builds Boulder from the submodule inside the boulder container and starts its 35 processes; it prints
       # "All servers running" once each has answered. The challenge test server's management API is the boulder service's
       # port 8055, which compose.ci.yml publishes.
       - name: Start Boulder from its own compose file with test/config-next

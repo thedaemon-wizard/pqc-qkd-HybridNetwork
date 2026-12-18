@@ -1,6 +1,6 @@
 // The checker of VERIFICATION_CHECKLIST row 4.4h.91 (CI-only): eggsampler/acme v3.9.0, the ACME client library with
 // ML-DSA account keys (eggsampler/acme#34, through Go 1.27's crypto/mldsa), drives Let's Encrypt's Boulder at its release
-// v0.20261207.0 (submodules/boulder), run by the CI job boulder from Boulder's own docker-compose.yml with its
+// v0.20261214.0 (submodules/boulder), run by the CI job boulder from Boulder's own docker-compose.yml with its
 // test/config-next configuration, and holds each answer to the outcome pinned below.
 //
 //	boulder-acme [-directory URL] [-challsrv URL] -out DIR [-mislabel]

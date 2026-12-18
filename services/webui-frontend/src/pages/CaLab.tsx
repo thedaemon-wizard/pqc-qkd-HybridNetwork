@@ -738,7 +738,7 @@ export default function CaLab() {
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
         another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.2
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261207.0, run in CI from its
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261214.0, run in CI from its
         own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
         takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
         profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party

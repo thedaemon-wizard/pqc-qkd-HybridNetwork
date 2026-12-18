@@ -579,8 +579,8 @@
  {
   "id": "ca-boulder-acme",
   "implementation": "Boulder",
-  "version": "v0.20261207.0 (commit b06a254f0008818b08a701660118696249934eba), run from its own docker-compose.yml with its test/config-next configuration",
-  "version_source": "submodules/boulder gitlink b06a254f, where the tag v0.20261207.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261207.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "version": "v0.20261214.0 (commit 68d322b22ccc1a65fc4a1a1bf7e60ec19c109e57), run from its own docker-compose.yml with its test/config-next configuration",
+  "version_source": "submodules/boulder gitlink 68d322b2, where the tag v0.20261214.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261214.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
@@ -595,7 +595,7 @@
   "ci_steps": [
    {
     "job": "boulder",
-    "step": "Check out Boulder at v0.20261207.0"
+    "step": "Check out Boulder at v0.20261214.0"
    },
    {
     "job": "boulder",
@@ -633,8 +633,8 @@
  {
   "id": "ca-boulder-mtc",
   "implementation": "Boulder",
-  "version": "v0.20261201.0 (its trees/mtx509 package)",
-  "version_source": "tools/boulder-mtc/go.mod: require github.com/letsencrypt/boulder v0.20261201.0, with go.sum; docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
+  "version": "v0.20261214.0 (its trees/mtx509 package)",
+  "version_source": "tools/boulder-mtc/go.mod: require github.com/letsencrypt/boulder v0.20261214.0, with go.sum; docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
   "lab": "/ca",
@@ -1883,7 +1883,7 @@
   "known_differences": [],
   "notes": [
    "go-jose's ML-DSA is Go 1.27's crypto/mldsa, not the page's @noble/post-quantum. It also verifies RFC 9964 Appendix A.1's three examples and makes their public keys from their seeds.",
-   "It is the JOSE library of Let's Encrypt's Boulder, whose go.mod at v0.20261207.0 names v4.1.8, the release that added ML-DSA. It is not imported by any page."
+   "It is the JOSE library of Let's Encrypt's Boulder, whose go.mod at v0.20261214.0 names v4.1.8, the release that added ML-DSA. It is not imported by any page."
   ]
  },
  {
