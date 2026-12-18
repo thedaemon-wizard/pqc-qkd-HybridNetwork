@@ -234,7 +234,7 @@ under an ML-DSA-65 root (RFC 9881), so both halves of its handshake are:
 
 | `PQC_PROVIDER` | Image | Algorithm space | Use |
 |---|---|---|---|
-| `oqs` | `services/pqc-tls-demo/Dockerfile.oqs-provider` | OpenSSL 3.5 plus the pinned oqs-provider (`976b509`, a `main` commit), for TLS groups OpenSSL does not ship: `p384_mlkem768`, FrodoKEM (`frodo640aes`) and HQC (`hqc1`); the build negotiates each of its groups before the image is accepted. It exposes **no Classic McEliece group**. Over `X25519MLKEM768` the key exchange is still the default provider's, because the provider turns its own off on OpenSSL 3.5 and later | Research: a local handshake with a self-signed certificate, not peers you do not control (the Dockerfile header says why) |
+| `oqs` | `services/pqc-tls-demo/Dockerfile.oqs-provider` | OpenSSL 3.5 plus the pinned oqs-provider (`0997910`, a `main` commit), for TLS groups OpenSSL does not ship: `p384_mlkem768`, FrodoKEM (`frodo640aes`) and HQC (`hqc1`); the build negotiates each of its groups before the image is accepted. It exposes **no Classic McEliece group**. Over `X25519MLKEM768` the key exchange is still the default provider's, because the provider turns its own off on OpenSSL 3.5 and later | Research: a local handshake with a self-signed certificate, not peers you do not control (the Dockerfile header says why) |
 | `native` | `services/pqc-tls-demo/Dockerfile.openssl35-native` | OpenSSL 3.5's own groups, the three ML-KEM hybrids of RFC 10024 (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) | Research. These are OpenSSL's default-provider implementations, **not a FIPS-validated module**, and no FIPS provider is configured |
 
 ```bash

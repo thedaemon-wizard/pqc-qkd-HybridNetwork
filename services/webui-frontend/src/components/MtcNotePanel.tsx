@@ -105,7 +105,7 @@ export default function MtcNotePanel({ world }: { world: World }) {
         <Button variant="ghost" onClick={() => downloadText("ca-mtc-checkpoint", "txt", shown)}>Save the note as text</Button>
       </div>
       <p style={{ ...text, marginBottom: 0 }}>
-        In CI, golang.org/x/mod/sumdb/note (at dd05bf97a6a5) and filippo.io/torchwood v0.10.0 give each of these the same
+        In CI, golang.org/x/mod/sumdb/note (at dd05bf97a6a5) and filippo.io/torchwood v0.11.0 give each of these the same
         verdict, torchwood verifies the subtree cosignatures the site&apos;s standalone certificates carry, and this page
         verifies notes each of them signs over the same checkpoint (row 4.4h.73). One difference is recorded, not hidden: a
         signature line whose base64 sets a spare bit, which this page refuses as c2sp.org/signed-note asks of a decoder, and

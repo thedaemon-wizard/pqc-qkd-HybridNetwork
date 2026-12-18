@@ -32,7 +32,7 @@ describe("the panel, as it opens", () => {
 
   it("names the C2SP documents and shows the checkpoint text and three signature lines", () => {
     for (const s of ["c2sp.org/mtc-tlog", "c2sp.org/tlog-checkpoint", "c2sp.org/signed-note", "c2sp.org/tlog-cosignature", "type 0x06",
-      "golang.org/x/mod/sumdb/note", "filippo.io/torchwood v0.10.0", "row 4.4h.73"]) expect(page).toContain(s);
+      "golang.org/x/mod/sumdb/note", "filippo.io/torchwood v0.11.0", "row 4.4h.73"]) expect(page).toContain(s);
     expect(page).toContain("oid/1.3.6.1.4.1.32473.1.0.1");
     expect((html.match(/— oid\/1\.3\.6\.1\.4\.1\.32473\./g) ?? []).length).toBe(3);
     expect(page).toContain("Accepted: 3 signatures verify, the CA, witness 1, witness 2.");

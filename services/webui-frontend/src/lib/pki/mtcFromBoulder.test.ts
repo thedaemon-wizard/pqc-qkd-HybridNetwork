@@ -1,10 +1,10 @@
 /**
  * Let's Encrypt's Boulder issues, and /ca's relying party verifies (checklist row 4.4h.91). The CI job boulder runs
- * Boulder v0.20261207.0 (submodules/boulder) from its own docker-compose.yml with its test/config-next configuration, a
+ * Boulder v0.20261214.0 (submodules/boulder) from its own docker-compose.yml with its test/config-next configuration, a
  * test configuration of Boulder's and not what Let's Encrypt runs in production; there tools/boulder-acme has an
  * ML-DSA-44 ACME account get a Merkle Tree certificate for an ML-DSA-44 key under the profile mtcshortlived. With
- * BOULDER_MTC_DIR naming a directory holding that certificate (mtc.pem) and Boulder's MTCA certificate (mtca.pem, made
- * afresh by Boulder's bsetup on each run), this reads the MTCA certificate as /ca's relying party is configured from one
+ * BOULDER_MTC_DIR naming a directory holding that certificate (mtc.pem) and the certificate of the MTCA that profile
+ * names, mtca-1 (mtca.pem, made afresh by Boulder's bsetup on each run), this reads the MTCA certificate as /ca's relying party is configured from one
  * (section 7.1 of draft-ietf-plants-merkle-tree-certs-09) and verifies the certificate by section 7.2: its CA ID is
  * 44947.4.1, its cosigner and subject keys ML-DSA-44, and the MTCA's own cosignature satisfies relyingPartyFromCa's
  * default policy. A copy with one byte of its ML-DSA-44 key changed gives another entry hash, so the cosignature no longer

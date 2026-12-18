@@ -1,6 +1,6 @@
 /**
  * /ca's issuance log checkpoint as a C2SP signed note, written out for golang.org/x/mod/sumdb/note and
- * filippo.io/torchwood v0.10.0 in the CI job `enterprise-pki` (tools/c2sp-note, checklist row 4.4h.73).
+ * filippo.io/torchwood v0.11.0 in the CI job `enterprise-pki` (tools/c2sp-note, checklist row 4.4h.73).
  *
  * With PKI_EXPORT_DIR set, this writes under enterprise-pki/mtc-note/:
  * - vkeys.txt: the verifier keys of the CA cosigner and the two witnesses, the CA's first;

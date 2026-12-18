@@ -373,7 +373,7 @@ describe("on a phone", () => {
 describe("Let's Encrypt's Boulder (row 4.4h.91)", () => {
   it("is named in the footnote with the configuration CI runs, which is not Let's Encrypt's production", () => {
     const text = shown().replace(/\s+/g, " ");
-    expect(text).toContain("Let's Encrypt's Boulder v0.20261207.0, run in CI from its own compose file with its "
+    expect(text).toContain("Let's Encrypt's Boulder v0.20261214.0, run in CI from its own compose file with its "
       + "test/config-next configuration, which is not what Let's Encrypt runs in production, takes an ML-DSA-44 account key "
       + "and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default profile, and under its "
       + "mtcshortlived profile issues a Merkle Tree certificate that this page's relying party verifies: row 4.4h.91.");
@@ -387,10 +387,10 @@ describe("Let's Encrypt's Boulder (row 4.4h.91)", () => {
   });
 });
 
-describe("NSS 3.134's verifiers (row 4.4h.67)", () => {
+describe("NSS 3.135's verifiers (row 4.4h.67)", () => {
   it("are named in the footnote, mozilla::pkix among them", () => {
     const text = shown().replace(/\s+/g, " ");
-    expect(text).toContain("NSS 3.134's three verifiers, mozilla::pkix among them, read this page's ML-DSA hierarchies "
+    expect(text).toContain("NSS 3.135's three verifiers, mozilla::pkix among them, read this page's ML-DSA hierarchies "
       + "and refuse each breakage of the path, and NSS's request and CRL checks refuse the broken request, the CRL signed "
       + "with another key and the CRL of a CA without cRLSign: row 4.4h.67.");
   });

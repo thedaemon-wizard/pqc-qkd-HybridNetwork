@@ -1,6 +1,6 @@
 /**
  * /ca's reader of checkpoint notes (mtcNote.ts) reads the notes golang.org/x/mod/sumdb/note and filippo.io/torchwood
- * v0.10.0 sign over /ca's own checkpoint, in the CI job `enterprise-pki` (tools/c2sp-note sign, checklist row 4.4h.73):
+ * v0.11.0 sign over /ca's own checkpoint, in the CI job `enterprise-pki` (tools/c2sp-note sign, checklist row 4.4h.73):
  * each verifies with the vkey its signer wrote, and not with a byte of its signature changed. Without MTC_NOTE_GO_DIR
  * the file is skipped.
  */

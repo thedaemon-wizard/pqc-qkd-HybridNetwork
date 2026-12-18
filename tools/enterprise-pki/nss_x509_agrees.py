@@ -1,4 +1,4 @@
-"""NSS 3.134 checks the ML-DSA hierarchies /ca makes, with each of its three verifiers (CI job nss, checklist row 4.4h.67).
+"""NSS 3.135 checks the ML-DSA hierarchies /ca makes, with each of its three verifiers (CI job nss, checklist row 4.4h.67).
 
     python3 -I tools/enterprise-pki/nss_x509_agrees.py NSS_DIR READS PKI_DIR
 
@@ -32,16 +32,17 @@ from pathlib import Path
 
 TIERS = ["root", "intermediate", "issuing", "end-entity"]
 
-# What NSS 3.134 says of each ML-DSA hierarchy, as the first run found it (2026-12-04). Its three verifiers refuse the
-# three breakages of the path, each for the reason /ca names, and pass the end entity that outlives its issuer, which
-# RFC 5280 does not make a rule (Go, Erlang, Bouncy Castle and OpenSSL pass it too, rows 4.4h.33, 4.4h.53, 4.4h.6 and
-# 4.4h.4). mozilla::pkix leaves revocation to its caller, so its path is good wherever only the CRL is broken. Of the
-# CRL's breakages, NSS's own reading finds three: the signature under another key and the issuing CA without cRLSign,
-# which crlutil would refuse to import, and the passed nextUpdate. With the CRL in the database, the classic verifier
-# and libpkix refuse the revoked end entity and pass it in those three cases, where the CRL does not list it: NSS's CRL
-# cache holds a CRL whose signature does not verify as invalid and the statuses it covers as unknown (lib/certdb/crl.c),
-# and neither verifier, as run here, refuses an unknown status or a stale CRL. The CRL number that does not increase
-# only a relying party that remembers the last number can tell.
+# What NSS says of each ML-DSA hierarchy, as the first run found it with 3.134 (2026-12-04); 3.135 says the same
+# (2026-12-18). Its three verifiers refuse the three breakages of the path, each for the reason /ca names, and pass
+# the end entity that outlives its issuer, which RFC 5280 does not make a rule (Go, Erlang, Bouncy Castle and OpenSSL
+# pass it too, rows 4.4h.33, 4.4h.53, 4.4h.6 and 4.4h.4). mozilla::pkix leaves revocation to its caller, so its path
+# is good wherever only the CRL is broken. Of the CRL's breakages, NSS's own reading finds three: the signature under
+# another key and the issuing CA without cRLSign, which crlutil would refuse to import, and the passed nextUpdate.
+# With the CRL in the database, the classic verifier and libpkix refuse the revoked end entity and pass it in those
+# three cases, where the CRL does not list it: NSS's CRL cache holds a CRL whose signature does not verify as invalid
+# and the statuses it covers as unknown (lib/certdb/crl.c), and neither verifier, as run here, refuses an unknown
+# status or a stale CRL. The CRL number that does not increase only a relying party that remembers the last number
+# can tell.
 CA_INVALID = "refused: -8156 Issuer certificate is invalid."
 PATH_LENGTH = "refused: -8155 Certificate path length constraint is invalid."
 NO_CERT_SIGN = "refused: -8102 Certificate key usage inadequate for attempted operation."

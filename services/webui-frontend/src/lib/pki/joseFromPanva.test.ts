@@ -1,5 +1,5 @@
 /**
- * /ca's ACME account keys and JWS (RFC 9964) and panva/jose 6.3.0 (MIT, an npm dev dependency only; a JavaScript JOSE
+ * /ca's ACME account keys and JWS (RFC 9964) and panva/jose 6.3.1 (MIT, an npm dev dependency only; a JavaScript JOSE
  * library that does ML-DSA through the runtime's Web Cryptography API) hold each other to the same answers: checklist
  * row 4.4h.48. For ML-DSA-44, -65 and -87:
  *   - jose verifies the page's flattened JWS with ACME's protected header (alg, nonce, url, jwk), taking the key from the
@@ -43,7 +43,7 @@ const flip = (b64: string, at = 10) => {
   return b64u(bytes);
 };
 
-describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.3.0 agree on ML-DSA (RFC 9964)", () => {
+describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.3.1 agree on ML-DSA (RFC 9964)", () => {
   beforeAll(async () => {
     try {
       await crypto.subtle.generateKey({ name: "ML-DSA-65" } as unknown as AlgorithmIdentifier, false, ["sign", "verify"]);
@@ -133,7 +133,7 @@ describe.skipIf(!RUN)("/ca's ACME JOSE and panva/jose 6.3.0 agree on ML-DSA (RFC
       expect(pageVerifies(parseCompact(ex.jws), pub)).toBe(true);
     });
 
-    it.each(RFC9964_JOSE.map((e) => [e.jwk.alg, e] as const))("%s: jose 6.3.0's importRawSeed makes the example's key from its seed, and importRawPublic verifies its JWS", async (_alg, ex) => {
+    it.each(RFC9964_JOSE.map((e) => [e.jwk.alg, e] as const))("%s: jose 6.3.1's importRawSeed makes the example's key from its seed, and importRawPublic verifies its JWS", async (_alg, ex) => {
       const pub = { kty: ex.jwk.kty, alg: ex.jwk.alg, pub: ex.jwk.pub };
       const fromSeed = await jose.importRawSeed(Uint8Array.from(Buffer.from(ex.priv, "hex")), ex.jwk.alg, { extractable: true });
       const exported = (await jose.exportJWK(fromSeed)) as jose.JWK & { pub?: string; priv?: string };
