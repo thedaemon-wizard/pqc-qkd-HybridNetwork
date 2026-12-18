@@ -269,6 +269,75 @@
   ]
  },
  {
+  "id": "pki-pyhanko-pdf-ml-dsa",
+  "implementation": "pyHanko",
+  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.1; its ML-DSA is pyca/cryptography 51.0.1's",
+  "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
+  "licence": "MIT; CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
+  "lab": "/pki",
+  "topic": "PDF signatures (ISO 32000-2 section 12.8): CMS SignedData with ML-DSA-65 (RFC 9882) over a PDF's /ByteRange, /adbe.pkcs7.detached and PAdES (/ETSI.CAdES.detached), on /ca's ML-DSA hierarchy",
+  "direction": "both",
+  "what_is_checked": "pyHanko signs a one-page PDF the job writes byte for byte, its SHA-256 pinned, as /ca's ML-DSA-65 end entity with SHA-512, with /adbe.pkcs7.detached and with PAdES; its own validator finds both intact, valid and trusted from /ca's root, and the page reads each SignedData out of the PDF with its own code and verifies it over the /ByteRange's bytes, with the path from the root through the certificates it carries. The other way, the page signs the byte range of a PDF pyHanko prepared for an external signer (detached, signed attributes with SHA-512 and CMSAlgorithmProtection), pyHanko's PdfTBSDocument.finish_signing embeds it, and pyHanko's validator finds it intact, valid and trusted. On both sides a byte of the page's text changed (not intact; the message-digest attribute), the wrong certificate named with the right key (not valid; the ML-DSA signature) and another root of the same name (no path; the intermediate's signature and key identifier) are refused by pyHanko and the page alike: 9 cases, 3 verified and 6 refused.",
+  "checklist_rows": [
+   "4.4f.31",
+   "4.4f.32"
+  ],
+  "ci_job": "pyhanko",
+  "ci_steps": [
+   {
+    "job": "pyhanko",
+    "step": "Install pyHanko 0.38.2 and what it requires, each pinned with its hashes"
+   },
+   {
+    "job": "pyhanko",
+    "step": "/ca's ML-DSA hierarchy and the end entity's key, written out for pyHanko"
+   },
+   {
+    "job": "pyhanko",
+    "step": "pyHanko signs a PDF with ML-DSA-65 and prepares one for the page to sign"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The page signs the byte range pyHanko prepared, and pyHanko embeds its SignedData"
+   },
+   {
+    "job": "pyhanko",
+    "step": "pyHanko 0.38.2 and the page agree on every PDF signature, both ways"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The pyHanko checker refuses two mislabelled cases"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The page's CMS checks read every PDF signature, pyHanko's and its own"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Asked for no digest, pyHanko 0.38.2 signs ML-DSA-65 with SHA-256 (select_suitable_signing_md falls back to its DEFAULT_MD for a key it does not size), which its own validator refuses as not among RFC 9882 Table 1's digests for ML-DSA-65; /pki verifies it with that note, as RFC 9882 section 3.3 lets a verifier refuse it (MAY) and does not require it to. The checks ask for SHA-512. pyHanko's master chooses SHA-384 for ML-DSA-65 from 2026-12-06 (commit 5140382c3c), after the release.",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko 0.38.2 writes SHA-512 with NULL parameters in SignerInfo.digestAlgorithm, SignedData.digestAlgorithms and CMSAlgorithmProtection (asn1crypto's DigestAlgorithm adds them); RFC 9882 section 3.3 says they MUST be omitted, and /pki accepts them with a note, as RFC 5754 section 2 has a verifier accept them. pyHanko's master omits them for ML-DSA from 2026-12-06 (the same commit).",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko's PAdES signature (/ETSI.CAdES.detached) carries no CMSAlgorithmProtection, which it adds only outside PAdES; RFC 9882 section 4 says it SHOULD be included, and /pki notes it.",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko's validator asks a signer's certificate for nonRepudiation by default; /ca's end entity asserts digitalSignature alone, so the checks ask pyHanko for digitalSignature, and with its default the good signature is intact and valid but untrusted, as the job pins.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "pyHanko signs and verifies ML-DSA through pyca/cryptography, pure ML-DSA with the empty context, as RFC 9882 section 3.2 says; it has ML-DSA-44, -65 and -87 and no composite ML-DSA (RFC 10073, RFC 10082) or SLH-DSA.",
+   "Its /adbe.pkcs7.detached signature's signed attributes are content-type, signing-time, CMSAlgorithmProtection, message-digest and signingCertificateV2; its PAdES one's content-type, message-digest and signingCertificateV2."
+  ]
+ },
+ {
   "id": "pki-openssh-ssh-host-keys",
   "implementation": "OpenSSH",
   "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",
@@ -485,6 +554,51 @@
    "tools/conscrypt/ConscryptChecker.java holds Conscrypt's provider as an object and never installs it in java.security, so every KeyFactory, KeyPairGenerator, Signature and CertificateFactory is Conscrypt's and nothing falls back to the JDK's own ML-DSA.",
    "Conscrypt names a composite as RFC 10073 section 6 does without its \"id-\", and gives it its OID as an alias in the plain form alone; an ML-DSA set has both the plain and the \"OID.\" form.",
    "Nothing of Conscrypt is copied into this repository, an image or the bundle, and the page never loads it."
+  ]
+ },
+ {
+  "id": "pki-symcrypt",
+  "implementation": "SymCrypt",
+  "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA keys and signatures (FIPS 204, RFC 9881) and RFC 10073's composite ML-DSA with ECDSA P-256 and P-384: Appendix E's samples, keys from seeds, signatures with and without a context, composite private keys, certificate chains",
+  "direction": "both",
+  "what_is_checked": "Of RFC 10073 Appendix E's 21 samples SymCrypt reads exactly its three ML-DSA sets and four composites, verifies each certificate and its signatures with and without the context, and refuses a changed byte; it verifies the page's signatures for the same seven and /pki's nine ML-DSA chains. The other way, its ML-DSA keys from the page's 15 seeds are the page's, in RFC 9881's seed form, its ML-DSA and composite signatures verify with the page's verifiers, its composite private keys are RFC 10073's and the page signs with them, and an ML-DSA-65 root over an ML-DSA-44 end entity it makes passes every check of /pki.",
+  "checklist_rows": [
+   "4.4f.30"
+  ],
+  "ci_job": "symcrypt",
+  "ci_steps": [
+   {
+    "job": "symcrypt",
+    "step": "Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them"
+   },
+   {
+    "job": "symcrypt",
+    "step": "RFC 10073 Appendix E, /pki's chains and the page's signatures, written out for SymCrypt"
+   },
+   {
+    "job": "symcrypt",
+    "step": "SymCrypt verifies RFC 10073 Appendix E's samples, the page's signatures and /pki's chains, and makes its own"
+   },
+   {
+    "job": "symcrypt",
+    "step": "/pki's verifiers read SymCrypt's keys, signatures and chain"
+   },
+   {
+    "job": "symcrypt",
+    "step": "Told two keys swapped and a signature changed, the SymCrypt checks fail there and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Through SymCrypt-OpenSSL 1.11.3 its ML-DSA signs hedged only: the provider refuses OpenSSL's deterministic parameter, so signatures are compared by verifying them; it takes a seed for an ML-DSA key and none for a composite key.",
+   "Its composites are the four with ECDSA P-256 and P-384, under RFC 10073's OIDs; it reads none of the brainpool, Ed25519, Ed448 and RSA ones. SymCrypt's library also has composite ML-KEM, HashML-DSA, XMSS and LMS, which are not checked here.",
+   "SymCrypt-OpenSSL 1.11.3 does not build against OpenSSL 4.x (its decoders use ASN1_STRING's fields, which OpenSSL 4 makes opaque), so the job builds OpenSSL 3.5.10 for it.",
+   "Built with FIPS off (no jitterentropy, no FIPS post-processing): this is not SymCrypt's FIPS module."
   ]
  },
  {
@@ -932,8 +1046,8 @@
  {
   "id": "ca-cert-manager",
   "implementation": "cert-manager",
-  "version": "v1.22.0-beta.0 (its tag's commit e0a74e91047d764f52a5f58309df4c9b2914283c), a pre-release whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
-  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0-beta.0, with go.sum; ci.yml job enterprise-pki, step \"Pre-release: build the cert-manager v1.22.0-beta.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
+  "version": "v1.22.0 (released 2026-12-17; its tag's commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature gate; its pkg/util/pki built with Go 1.27",
+  "version_source": "tools/cert-manager-mldsa/go.mod: require github.com/cert-manager/cert-manager v1.22.0, with go.sum; ci.yml job enterprise-pki, step \"Build the cert-manager v1.22.0 checker\"; docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, cert-manager paragraph",
   "lab": "/ca",
@@ -951,15 +1065,15 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: build the cert-manager v1.22.0-beta.0 checker"
+    "step": "Build the cert-manager v1.22.0 checker"
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: /ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
+    "step": "/ca's checks read the ML-DSA certificates cert-manager makes, and cert-manager reads /ca's"
    },
    {
     "job": "enterprise-pki",
-    "step": "Pre-release: the cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
+    "step": "The cert-manager checks fail on two changed bytes and two mislabelled hierarchies"
    }
   ],
   "known_differences": [
@@ -969,7 +1083,7 @@
    }
   ],
   "notes": [
-   "A pre-release check, to be moved to cert-manager's v1.22.0 tag once it is released.",
+   "Moved from the pre-release v1.22.0-beta.0 to the release v1.22.0 on 2026-12-18. Between the two, pkg/util/pki changed only to take back beta.0's refusal of a request with an extended key usage cert-manager has no name for (cert-manager/cert-manager#9745); the checker prints the same at both, and the controller files whose lines it follows are the same.",
    "The MLDSAPrivateKeys feature gate is checked by cert-manager's controllers and webhook, which are not run here; pkg/util/pki, which is, checks none.",
    "Its ML-DSA is Go 1.27's crypto/mldsa through crypto/x509, as for Go's crypto/x509 (row 4.4h.33), so its signatures are not independent of that row; the certificate and request profile is cert-manager's own: an ML-DSA CA gets digitalSignature and keyCertSign, without cRLSign, and no pathLenConstraint.",
    "Its chain assembly (ParseSingleCertificateChain) checks each certificate from the one above with Go's CheckSignatureFrom, so of /ca's broken hierarchies it refuses only a CA without cA and a CA without keyCertSign; path length, validity and revocation are not its to check.",
@@ -3094,6 +3208,47 @@
   ]
  },
  {
+  "id": "tls-libsodium",
+  "implementation": "libsodium",
+  "version": "1.0.22, built as a static library from its release tarball libsodium-1.0.22.tar.gz (SHA-256 adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349, which the release's minisign signature signs with the key libsodium's documentation publishes)",
+  "version_source": "ci.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "licence": "ISC",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "lab": "/tls",
+  "topic": "ML-KEM-768 (FIPS 203), the ML-KEM part of X25519MLKEM768 and SecP256r1MLKEM768: keys, ciphertexts, shared secrets and implicit rejection",
+  "direction": "both",
+  "what_is_checked": "For 20 seeds, libsodium's crypto_kem_mlkem768_seed_keypair and enc_deterministic give the keys, ciphertexts and shared secrets /tls's ML-KEM-768 makes from the same seeds, and each side decapsulates the other's; the page decapsulates what libsodium's randomized keypair and encapsulation make, and libsodium what the page encapsulates to its keys; libsodium is the other side's ML-KEM in X25519MLKEM768 through /tls's clientShare, serverRespond and clientFinish; a changed ciphertext gives both the implicit-rejection value J(z || c); and an encapsulation key with a coefficient of q or more is refused by the page's check, @noble/post-quantum and libsodium.",
+  "checklist_rows": [
+   "4.4g.40"
+  ],
+  "ci_job": "libsodium",
+  "ci_steps": [
+   {
+    "job": "libsodium",
+    "step": "Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature"
+   },
+   {
+    "job": "libsodium",
+    "step": "Build libsodium 1.0.22 and the harness"
+   },
+   {
+    "job": "libsodium",
+    "step": "libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its crypto_kem_mlkem768_dec makes no hash check of FIPS 203 section 7.3: given an expanded key whose H(ek) is changed, which the page's check and @noble/post-quantum refuse, it returns 0 and the implicit-rejection value J(z || c), since the changed H(ek) changes the re-encryption. FIPS 203 section 7.3 lets that key check be made other than by the decapsulating party, with assurance by other means (SP 800-227), and libsodium's documentation advises keeping the 64-byte seed and remaking the key with crypto_kem_mlkem768_seed_keypair, so this is a difference in where the check is made, not a claim that libsodium departs from FIPS 203.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its crypto_kem_mlkem768_enc and enc_deterministic check the encapsulation key's coefficients (FIPS 203 section 7.2) themselves and return -1 for one of q or more.",
+   "Its seed is d || z, 64 bytes, as FIPS 203's ML-KEM.KeyGen_internal takes them and @noble/post-quantum's keygen does; its expanded decapsulation key is FIPS 203's.",
+   "Its X-Wing (crypto_kem_*), the hybrid of ML-KEM-768 and X25519 its ChangeLog calls the recommended KEM for most applications, is not checked: /tls has no X-Wing, and X25519MLKEM768 is not X-Wing."
+  ]
+ },
+ {
   "id": "tls-nss",
   "implementation": "NSS",
   "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
@@ -3316,6 +3471,51 @@
    "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); v1.7.16 changes neither policy nor the shares a client sends (in those files it takes the null policy out of the selectable ones and records the key shares a server receives).",
    "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
    "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
+  ]
+ },
+ {
+  "id": "tls-symcrypt-openssl",
+  "implementation": "SymCrypt",
+  "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 over RFC 10024's hybrids with an ML-DSA-65 server certificate, on OpenSSL 3.5.10's libssl with SymCrypt's algorithms; the group libssl picks from a ClientHello against /tls's group-choice model",
+  "direction": "both",
+  "what_is_checked": "A server on OpenSSL 3.5.10's libssl whose library context has the SymCrypt and base providers alone reaches the page's handshake traffic secrets for each hybrid and completes a handshake with the page's TLS code, SymCrypt's ML-DSA-65 CertificateVerify verifying with the page's verifier and every secret it logs the page's; for the model's five clients and six more offers, the ServerHello group, the HelloRetryRequest group or the handshake_failure alert it answers with is what /tls's group choice gives for OpenSSL 3.5's tuples with NCSC's list.",
+  "checklist_rows": [
+   "4.4g.41",
+   "4.4g.42"
+  ],
+  "ci_job": "symcrypt",
+  "ci_steps": [
+   {
+    "job": "symcrypt",
+    "step": "Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them"
+   },
+   {
+    "job": "symcrypt",
+    "step": "The /pki chain the SymCrypt server serves, written out"
+   },
+   {
+    "job": "symcrypt",
+    "step": "The page's TLS code and OpenSSL 3.5.10 with SymCrypt alone reach the same secrets and complete a handshake with ML-DSA-65"
+   },
+   {
+    "job": "symcrypt",
+    "step": "Told another certificate, the SymCrypt handshake check fails at the certificate and nothing else"
+   },
+   {
+    "job": "symcrypt",
+    "step": "/tls's group choice for OpenSSL 3.5's tuples is what OpenSSL 3.5.10's libssl answers"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The handshake and the group choice are libssl's; the key exchanges, signatures, ciphers, digests and KDFs are the SymCrypt provider's, the only algorithm provider in the server's library context. The provider offers the three hybrids and pure ML-KEM as TLS groups and mldsa44, mldsa65 and mldsa87 as signature schemes.",
+   "The server logs the client's application traffic secret only once it has the client's Finished, the other four secrets by its own Finished.",
+   "Row 4.4g.21 holds the group-choice model to OpenSSL's manual; row 4.4g.42 asks a running libssl, told the tuples reversed as the control."
   ]
  },
  {

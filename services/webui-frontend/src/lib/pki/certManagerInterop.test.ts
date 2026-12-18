@@ -1,6 +1,6 @@
 /**
- * What cert-manager v1.22.0-beta.0 makes, read by /ca's checks (checklist row 4.4h.90). A pre-release, and its ML-DSA
- * private keys are alpha, behind the MLDSAPrivateKeys feature gate. tools/cert-manager-mldsa drives cert-manager's public
+ * What cert-manager v1.22.0 makes, read by /ca's checks (checklist row 4.4h.90). Its ML-DSA private keys are alpha,
+ * behind the MLDSAPrivateKeys feature gate. tools/cert-manager-mldsa drives cert-manager's public
  * package pkg/util/pki through the steps its key manager, request manager, SelfSigned and CA issuers and issuing controller
  * take, and writes each Certificate's Secret (tls.key, tls.crt and ca.crt) and its CertificateRequest's spec.request
  * (request.pem), with cases.tsv naming each and its issuer:
@@ -38,7 +38,7 @@ const OID: Record<string, string> = {
 
 interface Case { name: string; issuer: string; key: string; isCA: boolean }
 
-describe.skipIf(!DIR)("what cert-manager v1.22.0-beta.0's pkg/util/pki makes, read by /ca's checks", () => {
+describe.skipIf(!DIR)("what cert-manager v1.22.0's pkg/util/pki makes, read by /ca's checks", () => {
   const dir = DIR ?? "";
   // Vitest runs a skipped suite's body to collect it: without CERT_MANAGER_DIR there is nothing to read.
   const cases: Case[] = (DIR ? readFileSync(join(dir, "cases.tsv"), "utf8").trim().split("\n") : []).map((l) => {

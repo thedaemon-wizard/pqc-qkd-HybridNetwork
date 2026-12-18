@@ -356,11 +356,16 @@ export default function TlsLab() {
         that is released. NSS 3.135&apos;s selfserv, Mozilla&apos;s TLS code, completes it too, serving the TLS demo&apos;s
         ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. A wolfSSL 5.9.4 server completes it with
         an ML-DSA-87 end entity this lab&apos;s code made, and wolfSSL&apos;s client completes it the other way, with the
-        page&apos;s code as the server, checking an end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31. The
+        page&apos;s code as the server, checking an end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31. An OpenSSL 3.5
+        server whose every algorithm is SymCrypt&apos;s, through SymCrypt&apos;s provider, completes it too, signing with
+        ML-DSA-65: row 4.4g.41; and given NCSC&apos;s list, it answers each ClientHello as this page&apos;s group choice says
+        OpenSSL 3.5&apos;s tuples do: row 4.4g.42. The
         comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
-        as the pages&apos; in CI: row 4.4g.13. The three rustls clients of the group choice are what rustls 0.23.49
+        as the pages&apos; in CI: row 4.4g.13. So does libsodium 1.0.22, whose ML-KEM-768 is new in that release, and it is
+        the other side&apos;s ML-KEM-768 in X25519MLKEM768 through this page&apos;s code; its decapsulation makes no hash check
+        of FIPS 203 section 7.3, which the page&apos;s does: row 4.4g.40. The three rustls clients of the group choice are what rustls 0.23.49
         writes: in CI it writes a ClientHello with each provider&apos;s default groups and key-share selector, and one with
         a selector for X25519MLKEM768 and X25519, and the page&apos;s own reader reads them back: rows 4.4g.20 and
         4.4g.22. The handshake through a HelloRetryRequest reproduces RFC 8448 Section 5 byte for byte, its transcript with

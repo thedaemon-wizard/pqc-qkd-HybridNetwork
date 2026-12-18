@@ -444,7 +444,10 @@ export default function PkiLab() {
         5753), of RFC 5752&apos;s multiple-signatures attribute and of RFC 3161 time-stamp tokens, each with a control that
         does not pass: row 4.4f.24; Bouncy Castle 1.87 checks the page&apos;s of each kind and makes its own, which the page checks, in
         CI: row 4.4f.25. wolfSSL 5.9.4 verifies the page&apos;s SignedData with ML-DSA alone, for each set, and makes its own,
-        which the page checks, in CI: row 4.4f.27.
+        which the page checks, in CI: row 4.4f.27. SymCrypt, Microsoft&apos;s library, through its provider for OpenSSL 3.5,
+        verifies RFC 10073&apos;s examples for its three ML-DSA sets and four composites with ECDSA, the page&apos;s
+        signatures for those seven and the page&apos;s chains; its keys from the page&apos;s seeds are the page&apos;s, and its
+        signatures, composite private keys and chain pass the page&apos;s checks, in CI: row 4.4f.30.
       </p>
     </div>
   );

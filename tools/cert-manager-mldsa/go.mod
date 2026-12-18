@@ -1,12 +1,12 @@
-// The checker of VERIFICATION_CHECKLIST row 4.4h.90 (CI-only): cert-manager v1.22.0-beta.0 (its tag's commit
-// e0a74e91047d764f52a5f58309df4c9b2914283c), a pre-release whose ML-DSA private keys are alpha, behind the
-// MLDSAPrivateKeys feature gate; its public package pkg/util/pki, as its controllers call it.
+// The checker of VERIFICATION_CHECKLIST row 4.4h.90 (CI-only): cert-manager v1.22.0 (its tag's commit
+// 33474b711d73750e9b912e0a4f5daf22cb9aff4d), whose ML-DSA private keys are alpha, behind the MLDSAPrivateKeys feature
+// gate; its public package pkg/util/pki, as its controllers call it. v1.22.0-beta.0 until 2026-12-18.
 module pqcqkd/tools/cert-manager-mldsa
 
 go 1.27.4
 
 require (
-	github.com/cert-manager/cert-manager v1.22.0-beta.0
+	github.com/cert-manager/cert-manager v1.22.0
 	k8s.io/apimachinery v0.37.4
 )
 
