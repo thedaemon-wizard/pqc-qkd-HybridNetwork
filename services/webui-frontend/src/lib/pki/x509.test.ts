@@ -10,7 +10,10 @@ import {
 } from "./der";
 import { ML_DSA, readPrivateKeyInfo } from "./mldsaKeys";
 import { OID } from "./oids";
-import { basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, type Certificate } from "./x509";
+import { basicConstraints, checkCertificate, keyUsage, nameText, readCertificate, rfc4514Name, type Certificate } from "./x509";
+import { unsignedPlaceholderName } from "./mtcCert";
+import { taiName } from "./tai";
+import { EXAMPLE_ID, EXAMPLE_NAME } from "./vectors/taiDraft08";
 import { CERTIFICATES, PRIVATE_KEYS, PUBLIC_KEYS, type MlDsaSetName } from "./vectors/rfc9881AppendixC";
 
 const SETS: MlDsaSetName[] = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
@@ -128,5 +131,37 @@ describe("a certificate built here", () => {
     const c = build([0]);
     expect(concat(c.tbs).length).toBe(c.tbs.length);
     expect(decode(c.raw).children[0].raw).toEqual(c.tbs);
+  });
+});
+
+describe("names, as text and as RFC 4514 writes them", () => {
+  const fromHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+  const atv = (type: string, value: Uint8Array) => seq(oid(type), value);
+  const name = (...rdns: Uint8Array[][]) => decode(seq(...rdns.map((r) => set(...r))));
+  const EMAIL = "1.2.840.113549.1.9.1";
+
+  it("a trust anchor ID's name is draft-08 section 4.1's string, not its RELATIVE-OID decoded as text", () => {
+    const n = decode(taiName(fromHex(EXAMPLE_ID.binary)));
+    expect(rfc4514Name(n)).toBe(EXAMPLE_NAME);
+    expect(nameText(n)).toBe(EXAMPLE_NAME);
+    expect(rfc4514Name(n) + nameText(n)).not.toContain("\ufffd");
+  });
+
+  it("RFC 4514 section 2.4 writes a dotted-decimal type's value as # and its DER, even when it is text", () => {
+    const n = name([atv(OID.commonName, utf8String("Lab"))], [atv(EMAIL, tlv(0x16, new TextEncoder().encode("a.b")))]);
+    expect(rfc4514Name(n)).toBe(`${EMAIL}=#1603612e62,CN=Lab`);
+    expect(nameText(n)).toBe(`CN=Lab, ${EMAIL}=a.b`);
+  });
+
+  it("the unsigned CA certificate's placeholder name (RFC 9925) is a dotted type with an empty UTF8String", () => {
+    const n = decode(unsignedPlaceholderName());
+    expect(rfc4514Name(n)).toBe("1.3.6.1.5.5.7.25.1=#0c00");
+    expect(nameText(n)).toBe("1.3.6.1.5.5.7.25.1=");
+  });
+
+  it("a short-named type keeps its text and its escapes; a BMPString is read as UTF-16, and any other value is hex", () => {
+    const bmp = tlv(0x1e, Uint8Array.from([0x00, 0xd6, 0x00, 0x6c]));
+    expect(rfc4514Name(name([atv(OID.organizationName, utf8String("A, B"))], [atv(OID.commonName, bmp)]))).toBe("CN=Öl,O=A\\, B");
+    expect(rfc4514Name(name([atv(OID.commonName, tlv(0x04, Uint8Array.from([1, 2])))]))).toBe("CN=#04020102");
   });
 });

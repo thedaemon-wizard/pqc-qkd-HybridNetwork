@@ -128,6 +128,11 @@ function problems(bom: Cbom): string[] {
   const used: [string, string][] = [];
   for (const c of bom.components) {
     const cp = c.cryptoProperties;
+    // A certificate's names are RFC 4514 strings: a value that is not text (a trust anchor ID's RELATIVE-OID) is "#"
+    // and hex, never its octets decoded as UTF-8, which left U+FFFD and control characters in the MTC CA's name.
+    for (const [field, v] of [["subjectName", cp?.certificateProperties?.subjectName], ["issuerName", cp?.certificateProperties?.issuerName]]) {
+      if (v !== undefined && /[�\u0000-\u001F\u007F]/.test(v)) bad.push(`${c["bom-ref"]}'s ${field} is not an RFC 4514 string: ${JSON.stringify(v)}`);
+    }
     for (const r of cp?.certificateProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
     for (const r of cp?.relatedCryptoMaterialProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
     for (const r of cp?.protocolProperties?.relatedCryptographicAssets ?? []) used.push([c.name, r.ref]);
@@ -735,6 +740,13 @@ describe("the CBOM of what /ca made", () => {
     expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [...seen, ...c.seen])]).toEqual([]);
     exportBom("ca with the token section and MTC", bom);
     const byRef = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!;
+    // The CA's name is its trust anchor ID's (draft-ietf-tls-trust-anchor-ids section 4.1), written as RFC 4514
+    // section 2.4 writes a value that is not text; the site's certificate names it as its issuer, and the CA's own
+    // issuer is RFC 9925's placeholder, an empty UTF8String under id-rdna-unsigned.
+    const names = (ref: string) => byRef(ref).cryptoProperties!.certificateProperties!;
+    expect(names("certificate/mtc-ca").subjectName).toMatch(/^1\.3\.6\.1\.5\.5\.7\.25\.3=#0d[0-9a-f]+$/);
+    expect(names("certificate/mtc-site").issuerName).toBe(names("certificate/mtc-ca").subjectName);
+    expect(names("certificate/mtc-ca").issuerName).toBe("1.3.6.1.5.5.7.25.1=#0c00");
     expect(bom.components.filter((x) => x.cryptoProperties?.assetType === "certificate").map((x) => x["bom-ref"]).slice(6)).toEqual([
       "certificate/token-root", "certificate/token-intermediate", "certificate/token-issuing-ca", "certificate/token-end-entity",
       "certificate/mtc-ca", "certificate/mtc-site"]);
