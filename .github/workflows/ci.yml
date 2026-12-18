@@ -2587,7 +2587,7 @@ jobs:
           NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
           grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
 
-      # panva/jose 6.3.0 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
+      # panva/jose 6.3.1 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
       # in the job but for the Tink step below, which reads JWTs with it too, so that no earlier step runs on Node 24.

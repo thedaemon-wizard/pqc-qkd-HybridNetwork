@@ -1831,8 +1831,8 @@
  {
   "id": "ca-panva-jose",
   "implementation": "panva/jose",
-  "version": "6.3.0 (npm dev dependency pinned exactly), run on Node 24",
-  "version_source": "services/webui-frontend/package.json \"jose\": \"6.3.0\" and package-lock.json node_modules/jose 6.3.0; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
+  "version": "6.3.1 (npm dev dependency pinned exactly), run on Node 24",
+  "version_source": "services/webui-frontend/package.json \"jose\": \"6.3.1\" and package-lock.json node_modules/jose 6.3.1; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `jose` (npm)",
   "lab": "/ca",
