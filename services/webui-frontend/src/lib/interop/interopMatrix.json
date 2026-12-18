@@ -4414,5 +4414,96 @@
   "notes": [
    "The step fails unless exactly 51 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
   ]
+ },
+ {
+  "id": "tls-wolfssl-master-mlkem1024x448",
+  "implementation": "wolfSSL",
+  "version": "master at commit dedb56f87ed907d8a94c340ab3d269d7f8b0acf3 (2026-12-17, its version string still 5.9.4), in no release: built from source with TLS 1.3, ML-KEM's hybrids, X448, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
+  "version_source": "WOLFSSL_COMMIT in tools/mlkem1024x448/build.sh, which ci.yml job mlkem1024x448 runs in step \"Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool\" and which checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "lab": "/tls",
+  "topic": "MLKEM1024X448 (IANA 4591; draft-preussmattsson-tls-mlkem1024-x448): TLS 1.3 handshakes both ways, and with OpenSSL's master",
+  "direction": "both",
+  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets wolfSSL's server logs and completes a handshake with it as the client, reading its 1624-byte share as the ML-KEM-1024 ciphertext then the X448 share and verifying its mldsa87 CertificateVerify and Finished; wolfSSL's client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs, five each way, is the page's. With OpenSSL's master it completes a handshake each way, and the two key logs hold the same five secrets.",
+  "checklist_rows": [
+   "4.4g.44",
+   "4.4g.45",
+   "4.4g.46"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The /pki chain the two servers serve, written out"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The page's TLS code reaches the secrets of, and completes a handshake with, wolfSSL master and OpenSSL master over MLKEM1024X448"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and OpenSSL master's clients complete handshakes with the page's TLS code as the server"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "wolfSSL/wolfssl#12420 (merged 2026-12-14) added the group; it leaves it out of a FIPS build, and draft -04's MLKEM768X448 waits for a code point.",
+   "The page does not offer MLKEM1024X448: its TLS library computes it for these checks and for its unit tests, which include Wycheproof's ML-KEM-1024 files and x448_test.json through the group's code."
+  ]
+ },
+ {
+  "id": "tls-openssl-master-mlkem1024x448",
+  "implementation": "OpenSSL",
+  "version": "master at commit 3288865622d88a81e97c387b3e2a8d9223969c37 (2026-12-18, OpenSSL 4.2.0-dev), in no release: built from source with no-docs and no-tests",
+  "version_source": "OPENSSL_COMMIT in tools/mlkem1024x448/build.sh, which ci.yml job mlkem1024x448 runs in step \"Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool\" and which checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "lab": "/tls",
+  "topic": "MLKEM1024X448 (IANA 4591; draft-preussmattsson-tls-mlkem1024-x448): TLS 1.3 handshakes both ways, and with wolfSSL's master",
+  "direction": "both",
+  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets OpenSSL's s_server logs and completes a handshake with it as the client (s_server -rev answering the line reversed), verifying its mldsa87 CertificateVerify and Finished; OpenSSL's s_client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs is the page's. With wolfSSL's master it completes a handshake each way, and the two key logs hold the same five secrets.",
+  "checklist_rows": [
+   "4.4g.44",
+   "4.4g.45",
+   "4.4g.46"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The /pki chain the two servers serve, written out"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The page's TLS code reaches the secrets of, and completes a handshake with, wolfSSL master and OpenSSL master over MLKEM1024X448"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and OpenSSL master's clients complete handshakes with the page's TLS code as the server"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "openssl/openssl#33433 (merged 2026-12-08) put the group in libssl under the IANA name; OpenSSL 3.5's X448MLKEM1024 key exchange, ML-KEM's part first there too, stays an alias.",
+   "Refusing the page's certificate or CertificateVerify, s_client sends its alert in the clear, as an unprotected alert record, where wolfSSL's client sends it under its handshake traffic key; the page's server reads either, and each run pins which.",
+   "s_server logs four of the five secrets before the client's Finished: CLIENT_TRAFFIC_SECRET_0 only once it has it."
+  ]
  }
 ]

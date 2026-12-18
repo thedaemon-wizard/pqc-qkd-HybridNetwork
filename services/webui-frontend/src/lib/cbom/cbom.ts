@@ -276,6 +276,15 @@ const ML_KEM_1024: Alg = { name: "ML-KEM-1024", primitive: "kem", family: "ML-KE
 const ML_KEM_512: Alg = { name: "ML-KEM-512", primitive: "kem", family: "ML-KEM", parameterSetIdentifier: "512",
   oid: "2.16.840.1.101.3.4.4.1", nistQuantumSecurityLevel: 1, description: "FIPS 203", by: ["@noble/post-quantum"] };
 const ML_KEM: Record<MlKemSetName, Alg> = { "ML-KEM-512": ML_KEM_512, "ML-KEM-768": ML_KEM_768, "ML-KEM-1024": ML_KEM_1024 };
+/** id-X448 ::= { 1 3 101 111 } (RFC 8410 section 3); the registry's ECDH variant "x25519|x448", its curve Curve448. */
+const X448: Alg = { name: "x448", primitive: "key-agree", family: "ECDH", ellipticCurve: "other/Curve448",
+  oid: `${ID_EDWARDS}.111`, nistQuantumSecurityLevel: 0, description: "RFC 7748, with the all-zero check of RFC 9846 section 7.4.2",
+  by: ["@noble/curves"] };
+/** An Internet-Draft's group, not RFC 10024's; the /tls page does not offer it, so no CBOM of the page names it. */
+const MLKEM1024X448: Alg = { name: "MLKEM1024X448", primitive: "combiner",
+  description: "draft-preussmattsson-tls-mlkem1024-x448 section 3: the ML-KEM-1024 encapsulation key and an X448 share from the "
+    + "client, the ciphertext and an X448 share from the server, and the 88-byte shared secret ML-KEM's then X448's",
+  parts: [{ alg: ML_KEM_1024, fns: same }, { alg: X448, fns: () => ["keygen", "keyderive"] }], by: ["page"] };
 /** id-ecDH (RFC 5480 section 2.1.2) on a NIST curve, ephemeral in TLS 1.3; the registry's ECDH variant "ECDH[E][-{ellipticCurve}]". */
 const ecdhe = (c: "P-256" | "P-384"): Alg => ({ name: `ECDHE-${c}`, primitive: "key-agree", family: "ECDH", ellipticCurve: CURVE[c].enum,
   oid: "1.3.132.1.12", nistQuantumSecurityLevel: 0,
@@ -556,7 +565,8 @@ export function pkiCbom(chain: Chain, at = new Date(), random = browserRandom): 
 export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), random = browserRandom): Cbom {
   if (run.alert || !run.client?.schedule) throw new Error("the handshake did not finish, so there is no handshake to describe");
   const inv = new Inventory();
-  const group: Alg = { x25519: X25519, X25519MLKEM768, SecP256r1MLKEM768: SECP256R1MLKEM768, SecP384r1MLKEM1024: SECP384R1MLKEM1024 }[run.group];
+  const group: Alg = { x25519: X25519, X25519MLKEM768, SecP256r1MLKEM768: SECP256R1MLKEM768, SecP384r1MLKEM1024: SECP384R1MLKEM1024,
+    MLKEM1024X448 }[run.group];
   const groupRef = inv.algorithm(group, group === X25519 ? ["keygen", "keyderive"] : ["keygen", "encapsulate", "decapsulate"]);
   const hkdf = inv.algorithm(HKDF_SHA256, ["keyderive"]);
   const hmac = inv.algorithm(HMAC_SHA256, ["tag", "verify"]);

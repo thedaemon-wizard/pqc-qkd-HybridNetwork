@@ -9,7 +9,8 @@
  * conscrypt, tools/conscrypt/ConscryptTlsServer.java, row 4.4g.39).
  *
  * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024 (or those TLS_GROUPS
- * names, separated by spaces: Conscrypt's BoringSSL has X25519MLKEM768 alone of the three), a ClientHello this code
+ * names, separated by spaces: Conscrypt's BoringSSL has X25519MLKEM768 alone of the three, and the CI job
+ * mlkem1024x448 names MLKEM1024X448 for OpenSSL's and wolfSSL's master branches, row 4.4g.45), a ClientHello this code
  * makes (offering the ML-DSA signature schemes only, unless the server is one that signs with ECDSA, below) goes to the
  * server over TCP; from the ServerHello the client's side of /tls computes the shared secret and the server's handshake
  * traffic key, and with it this test opens the records that
@@ -30,6 +31,7 @@
  * and gnutls-serv's echo mode sends the bytes back as they came, so its run sets it empty). With TLS_ECHO=selfserv the
  * server is NSS's selfserv, which reads a request up to an empty line and answers with a fixed HTTP/1.0 header, the
  * request as it came and "EOF" with three CRLFs (cmd/selfserv/selfserv.c), so the line goes with an empty line after it.
+ * With TLS_ECHO=rev the server is OpenSSL's s_server -rev, which sends the line back reversed (the CI job mlkem1024x448).
  * Every secret the server wrote to its key log for the connection (the handshake and application traffic secrets, and
  * the exporter secret where a server logs it: GnuTLS, Botan and NSS do, Erlang/OTP 29 does not) must be the one the
  * page's key schedule reaches from the same messages, and the answer must open with the server's application traffic
@@ -72,7 +74,7 @@ import {
   certificateVerifyContent, clientHelloExtensions, EXTENSION, extension, readCertificateMessage, readCertificateVerify,
   readFinished, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256, writeClientHello,
 } from "./messages";
-import { openRecord, RECORD, RecordReader, sealRecord, splitMessages } from "./testRecords";
+import { hybridsNamed, openRecord, RECORD, RecordReader, sealRecord, splitMessages } from "./testRecords";
 
 const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
@@ -98,8 +100,7 @@ const SELFSERV_END = "EOF\r\n\r\n\r\n";
 const LOGGED_BEFORE_CLIENT_FINISHED = labelSet(process.env.TLS_LOGGED_BEFORE_CLIENT_FINISHED);
 const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-const ALL_HYBRIDS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
-/** The hybrids to run, one ClientHello each: all three, or those TLS_GROUPS names, separated by spaces. */
+/** The hybrids to run, one ClientHello each: RFC 10024's three, or those TLS_GROUPS names, separated by spaces (testRecords.ts). */
 const HYBRID_GROUPS: HybridName[] = hybridsNamed(process.env.TLS_GROUPS);
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87, ...(ECDSA ? [ECDSA.scheme] : [])];
 const NEW_SESSION_TICKET = 4;
@@ -112,8 +113,14 @@ const SELFSERV = process.env.TLS_ECHO === "selfserv";
  * the cipher it negotiated: the answer is complete when the body is that long, and must name the group the run offered.
  */
 const S2ND = process.env.TLS_ECHO === "s2nd";
+/**
+ * With TLS_ECHO=rev the server is OpenSSL's s_server with -rev, which answers each line with its characters reversed
+ * and a newline (as pskOpenssl.test.ts reads it): the CI job mlkem1024x448 runs it built from OpenSSL's master.
+ */
+const REV = process.env.TLS_ECHO === "rev";
 const REQUEST = SELFSERV ? `${LINE}\n` : LINE;
-const ANSWER = SELFSERV ? `${SELFSERV_HEADER}${REQUEST}${SELFSERV_END}` : `${ECHO_PREFIX}${LINE}`;
+const ANSWER = SELFSERV ? `${SELFSERV_HEADER}${REQUEST}${SELFSERV_END}`
+  : REV ? `${[...LINE.trimEnd()].reverse().join("")}\n` : `${ECHO_PREFIX}${LINE}`;
 /** Whether the answer read so far is all of `answer`. */
 function complete(echo: string, answer: string): boolean {
   if (!S2ND) return echo.length >= answer.length;
@@ -142,15 +149,6 @@ function logged(clientRandom: Uint8Array): Map<string, string> {
     if (secret && random?.toLowerCase() === hex(clientRandom)) out.set(label, secret.toLowerCase());
   }
   return out;
-}
-
-/** The hybrids `names` lists, in its order, or all three where it is not set; a name that is none of them is an error. */
-function hybridsNamed(names: string | undefined): HybridName[] {
-  if (names === undefined) return ALL_HYBRIDS;
-  const listed = names.split(" ").filter((n) => n !== "");
-  const unknown = listed.filter((n) => !(ALL_HYBRIDS as string[]).includes(n));
-  if (unknown.length || !listed.length) throw new Error(`TLS_GROUPS names ${unknown.join(", ") || "no group"}; the hybrids are ${ALL_HYBRIDS.join(", ")}`);
-  return listed as HybridName[];
 }
 
 /** Labels separated by spaces, sorted; undefined where the variable is not set. */

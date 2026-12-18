@@ -49,7 +49,7 @@ export type TlsTamper = (typeof TLS_TAMPERS)[number];
 export function tamperApplies(t: TlsTamper, group: GroupName): boolean {
   const ecdh = ecdhOf(group).name;
   return t.for === "all" || (t.for === "hybrid" && isHybrid(group)) || (t.for === "x25519" && ecdh === "X25519")
-    || (t.for === "nist" && ecdh !== "X25519");
+    || (t.for === "nist" && (ecdh === "P-256" || ecdh === "P-384"));
 }
 
 /** Who the tamper is for, said for a button that does not apply. */

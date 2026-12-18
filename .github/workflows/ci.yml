@@ -4009,6 +4009,168 @@ jobs:
           cat "$RUNNER_TEMP/wolfpkcs11.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
 
+  # MLKEM1024X448 (IANA TLS Supported Groups 4591, 0x11EF, Recommended N; draft-preussmattsson-tls-mlkem1024-x448, an
+  # Internet-Draft, which IANA's entry cites at -01, and -04 of 2026-12-05 defines alike) is in no release yet: OpenSSL's
+  # master has it from openssl/openssl#33433 (2026-12-08) and wolfSSL's from wolfSSL/wolfssl#12420 (2026-12-14). This job
+  # builds each at the commit tools/mlkem1024x448/build.sh names and holds the page's TLS code to both, both ways, and
+  # the two to each other, both ways (checklist rows 4.4g.44 to 4.4g.46). The page does not offer the group: its TLS
+  # library computes it (src/lib/tls/hybrid.ts) for these checks and its unit tests. wolfSSL is GPL-3.0-or-later and
+  # runs here only; nothing of OpenSSL or wolfSSL is committed, built into an image or into the page's bundle. Every
+  # connection is between two processes of this runner, on its loopback address.
+  mlkem1024x448:
+    name: MLKEM1024X448 — OpenSSL master and wolfSSL master with /tls and with each other, both ways
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the cache keys
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # OpenSSL links the runner's C library and the wolfSSL tool links its static wolfSSL, so the key names the system,
+      # and the two files that say what is built and from which commits.
+      - name: Cache OpenSSL master, and the wolfSSL tool built on wolfSSL master
+        id: masters
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/masters/openssl
+            ${{ runner.temp }}/masters/wolfssl-keylog
+          key: mlkem1024x448-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/mlkem1024x448/build.sh', 'tools/tls/wolfssl_keylog.c') }}
+
+      - name: Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool
+        if: steps.masters.outputs.cache-hit != 'true'
+        run: BUILD_JOBS="$(nproc)" sh tools/mlkem1024x448/build.sh "$RUNNER_TEMP/masters"
+
+      - name: An openssl command for OpenSSL master
+        run: |
+          printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/masters/openssl/lib" exec "%s/masters/openssl/bin/openssl" "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" > "$RUNNER_TEMP/openssl-master"
+          chmod +x "$RUNNER_TEMP/openssl-master"
+          "$RUNNER_TEMP/openssl-master" version | tee "$RUNNER_TEMP/openssl-master-version.txt"
+          grep -q "^OpenSSL 4.2.0-dev " "$RUNNER_TEMP/openssl-master-version.txt"
+          "$RUNNER_TEMP/openssl-master" list -tls-groups -tls1_3 | tr ':' '\n' | grep -qx MLKEM1024X448
+
+      # The chain both servers serve, made by /pki's library (serverChainExport.test.ts): an ML-DSA-65 root over an
+      # ML-DSA-87 end entity, its key in RFC 9881's seed form, and another chain for the controls. OpenSSL is given the
+      # end entity with -cert and the root with -cert_chain, so both send the same two certificates.
+      - name: The /pki chain the two servers serve, written out
+        working-directory: services/webui-frontend
+        run: |
+          c="$RUNNER_TEMP/mlkem1024x448/chain"
+          NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$c" npx vitest run src/lib/tls/serverChainExport.test.ts
+          awk '/BEGIN CERTIFICATE/{n++} n==1' "$c/served.pem" > "$c/end-entity.pem"
+          awk '/BEGIN CERTIFICATE/{n++} n==2' "$c/served.pem" > "$c/root.pem"
+          test "$(grep -c 'BEGIN CERTIFICATE' "$c/end-entity.pem")" -eq 1 && test "$(grep -c 'BEGIN CERTIFICATE' "$c/root.pem")" -eq 1
+
+      # wolfSSL master's server (tools/tls/wolfssl_keylog.c, its four groups) and OpenSSL master's s_server (-groups
+      # MLKEM1024X448, -rev: each line answered reversed), each with its key log. Over MLKEM1024X448 alone the page's TLS
+      # code reaches the handshake traffic secrets each logs (opensslKeylog.test.ts) and completes a handshake with each
+      # (serverFlight.test.ts): it reads the 1624-byte server share as the ML-KEM-1024 ciphertext then the X448 share and
+      # puts the 88-byte shared secret together ML-KEM's first, verifies the mldsa87 CertificateVerify and the Finished,
+      # and every secret each logged is the page's. wolfSSL has logged all five before the client's Finished; OpenSSL
+      # all but the client application traffic secret, which it logs once it has the client's Finished (row 4.4g.44).
+      # Told a certificate neither server was given, each run fails at the end entity's comparison, and nowhere else.
+      # Both servers stay up for the next steps.
+      - name: The page's TLS code reaches the secrets of, and completes a handshake with, wolfSSL master and OpenSSL master over MLKEM1024X448
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/mlkem1024x448"
+          c="$w/chain"
+          "$RUNNER_TEMP/masters/wolfssl-keylog" server 4461 "$w/wolfssl-keys.txt" "$c/served.pem" "$c/served.key" > "$w/wolfssl-server.log" 2>&1 &
+          echo "$!" > "$w/wolfssl-server.pid"
+          "$RUNNER_TEMP/openssl-master" s_server -tls1_3 -groups MLKEM1024X448 -accept 127.0.0.1:4462 -cert "$c/end-entity.pem" \
+            -cert_chain "$c/root.pem" -key "$c/served.key" -keylogfile "$w/openssl-keys.txt" -rev > "$w/openssl-server.log" 2>&1 &
+          echo "$!" > "$w/openssl-server.pid"
+          for i in $(seq 1 40); do grep -q ", listening$" "$w/wolfssl-server.log" && (echo > /dev/tcp/127.0.0.1/4462) 2> /dev/null && break; sleep 0.25; done
+          grep -qx "wolfSSL 5.9.4, master at $(sed -n 's/^WOLFSSL_COMMIT=//p' ../../tools/mlkem1024x448/build.sh), listening" "$w/wolfssl-server.log" || { cat "$w/wolfssl-server.log"; exit 1; }
+          all="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          before_openssl="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          for peer in "wolfSSL-master 4461 wolfssl" "OpenSSL-master 4462 openssl"; do
+            set -- $peer
+            NO_COLOR=1 TLS_PEER="$1" TLS_GROUPS=MLKEM1024X448 TLS_INTEROP_PORT="$2" TLS_KEYLOG="$w/$3-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$w/$3-keylog-test.txt" 2>&1 || { cat "$w/$3-keylog-test.txt" "$w/$3-server.log"; exit 1; }
+            cat "$w/$3-keylog-test.txt"
+            sed -E 's/\x1b\[[0-9;]*m//g' "$w/$3-keylog-test.txt" | grep -qE "Tests +1 passed"
+            if [ "$3" = openssl ]; then echo_mode=rev; before="$before_openssl"; else echo_mode=""; before="$all"; fi
+            NO_COLOR=1 TLS_PEER="$1" TLS_ECHO="$echo_mode" TLS_ECHO_PREFIX="wolfSSL heard: " TLS_GROUPS=MLKEM1024X448 TLS_SERVER_SET=ML-DSA-87 TLS_LOGGED_BEFORE_CLIENT_FINISHED="$before" TLS_LOGGED_AT_END="$all" \
+              TLS_INTEROP_PORT="$2" TLS_KEYLOG="$w/$3-keys.txt" TLS_SERVER_CERT="$c/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/$3-flight-test.txt" 2>&1 || { cat "$w/$3-flight-test.txt" "$w/$3-server.log"; exit 1; }
+            cat "$w/$3-flight-test.txt"
+            sed -E 's/\x1b\[[0-9;]*m//g' "$w/$3-flight-test.txt" | grep -qE "Tests +1 passed"
+            if NO_COLOR=1 TLS_PEER="$1" TLS_ECHO="$echo_mode" TLS_ECHO_PREFIX="wolfSSL heard: " TLS_GROUPS=MLKEM1024X448 TLS_SERVER_SET=ML-DSA-87 TLS_INTEROP_PORT="$2" TLS_KEYLOG="$w/$3-keys.txt" TLS_SERVER_CERT="$c/other.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/$3-flight-other.txt" 2>&1; then
+              cat "$w/$3-flight-other.txt"; echo "the check passed with a certificate $1 was not given"; exit 1
+            fi
+            sed -E 's/\x1b\[[0-9;]*m//g' "$w/$3-flight-other.txt" > "$w/$3-flight-other-plain.txt"
+            grep -qE "Tests +1 failed \(1\)" "$w/$3-flight-other-plain.txt"
+            line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+            test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/$3-flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+            echo "$1: told another certificate, the run failed at the certificate (line $line), and nowhere else"
+          done
+          cat "$w/wolfssl-server.log"
+          # The one handshake it finished is the page's full one; the two others stopped where the page did.
+          test "$(grep -c '^handshake done: MLKEM1024X448, TLS13-AES128-GCM-SHA256$' "$w/wolfssl-server.log")" -eq 1
+
+      # The page's TLS code as the server (clientFlight.test.ts), for each master's client offering MLKEM1024X448 alone:
+      # the page reads the 1624-byte client share as the ML-KEM-1024 encapsulation key then the X448 share, checks the
+      # encapsulation key, and answers with its flight; the client verifies the page's ML-DSA-87 end entity against its
+      # root and the CertificateVerify, its Finished is the HMAC the page computes, and every secret it logged is the
+      # page's (row 4.4g.45). wolfSSL's is tools/tls/wolfssl_keylog.c; OpenSSL's is s_client
+      # (tools/mlkem1024x448/openssl_client.sh). Each refuses another root with unknown_ca and a changed CertificateVerify
+      # with decrypt_error and sends no Finished, over X25519MLKEM768; OpenSSL's s_client sends those alerts in the clear,
+      # wolfSSL under its handshake traffic key, and the runs pin which.
+      - name: wolfSSL master's and OpenSSL master's clients complete handshakes with the page's TLS code as the server
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/mlkem1024x448"
+          NO_COLOR=1 TLS_PEER=wolfSSL-master TLS_GROUPS=MLKEM1024X448 TLS_CLIENT="$RUNNER_TEMP/masters/wolfssl-keylog client" TLS_CLIENT_LOG="$w/wolfssl-client.log" npx vitest run src/lib/tls/clientFlight.test.ts > "$w/wolfssl-client-test.txt" 2>&1 || { cat "$w/wolfssl-client-test.txt" "$w/wolfssl-client.log"; exit 1; }
+          cat "$w/wolfssl-client-test.txt" "$w/wolfssl-client.log"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/wolfssl-client-test.txt" | grep -qE "Tests +3 passed"
+          grep -qx "wolfSSL-master (MLKEM1024X448) exited 0: handshake done: MLKEM1024X448, TLS13-AES128-GCM-SHA256" "$w/wolfssl-client.log"
+          grep -qx "read: the page heard: a line from wolfSSL's client" "$w/wolfssl-client.log"
+          OPENSSL="$RUNNER_TEMP/openssl-master" NO_COLOR=1 TLS_PEER=OpenSSL-master TLS_GROUPS=MLKEM1024X448 TLS_ALERTS_IN_THE_CLEAR=1 TLS_CLIENT="sh ../../tools/mlkem1024x448/openssl_client.sh" TLS_CLIENT_LOG="$w/openssl-client.log" npx vitest run src/lib/tls/clientFlight.test.ts > "$w/openssl-client-test.txt" 2>&1 || { cat "$w/openssl-client-test.txt" "$w/openssl-client.log"; exit 1; }
+          cat "$w/openssl-client-test.txt" "$w/openssl-client.log"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/openssl-client-test.txt" | grep -qE "Tests +3 passed"
+          grep -qx "OpenSSL-master (MLKEM1024X448) exited 0: read: the page heard: a line from OpenSSL's client" "$w/openssl-client.log"
+
+      # The two masters with each other, over MLKEM1024X448 alone, each way (row 4.4g.46): OpenSSL's s_client against the
+      # wolfSSL server above, and the wolfSSL client against OpenSSL's s_server above, each verifying the other's
+      # ML-DSA-87 end entity against the root. tools/mlkem1024x448/keylogs_agree.py then finds the connection in both key
+      # logs by its client random and the five secrets the same in both. Worth its green only if it can go red: a copy of
+      # a client's log with one secret changed must fail the comparison at that secret. The servers are stopped by the
+      # process IDs the step before kept.
+      - name: OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets
+        run: |
+          w="$RUNNER_TEMP/mlkem1024x448"
+          c="$w/chain"
+          printf 'a line from OpenSSL s_client\n' | timeout 30 "$RUNNER_TEMP/openssl-master" s_client -connect 127.0.0.1:4461 -tls1_3 -groups MLKEM1024X448 \
+            -CAfile "$c/root.pem" -verify_return_error -keylogfile "$w/s_client-keys.txt" -brief -ign_eof > "$w/s_client.txt" 2>&1 || { cat "$w/s_client.txt"; exit 1; }
+          cat "$w/s_client.txt"
+          grep -qx "Negotiated TLS1.3 group: MLKEM1024X448" "$w/s_client.txt"
+          grep -qx "Signature type: mldsa87" "$w/s_client.txt"
+          grep -qx "Verification: OK" "$w/s_client.txt"
+          grep -qx "wolfSSL heard: a line from OpenSSL s_client" "$w/s_client.txt"
+          python3 -I tools/mlkem1024x448/keylogs_agree.py "OpenSSL master" "$w/s_client-keys.txt" "wolfSSL master" "$w/wolfssl-keys.txt" 1 | tee "$w/agree-1.txt"
+          timeout 30 "$RUNNER_TEMP/masters/wolfssl-keylog" client 4462 "$w/wolfssl-client-keys.txt" "$c/root.pem" MLKEM1024X448 > "$w/wolfssl-to-openssl.txt" 2>&1 || { cat "$w/wolfssl-to-openssl.txt"; exit 1; }
+          cat "$w/wolfssl-to-openssl.txt"
+          grep -qx "handshake done: MLKEM1024X448, TLS13-AES256-GCM-SHA384" "$w/wolfssl-to-openssl.txt"
+          grep -qx "read: tneilc s'LSSflow morf enil a" "$w/wolfssl-to-openssl.txt"
+          python3 -I tools/mlkem1024x448/keylogs_agree.py "wolfSSL master" "$w/wolfssl-client-keys.txt" "OpenSSL master" "$w/openssl-keys.txt" 1 | tee "$w/agree-2.txt"
+          kill "$(cat "$w/wolfssl-server.pid")" "$(cat "$w/openssl-server.pid")"
+          python3 -I -c 'import sys; flip = lambda l: l[:-1] + ("1" if l.endswith("0") else "0") if l.startswith("EXPORTER_SECRET ") else l; sys.stdout.write("".join(flip(l) + "\n" for l in open(sys.argv[1]).read().splitlines()))' "$w/s_client-keys.txt" > "$w/s_client-keys-changed.txt"
+          if cmp -s "$w/s_client-keys.txt" "$w/s_client-keys-changed.txt"; then echo "no secret was changed"; exit 1; fi
+          if python3 -I tools/mlkem1024x448/keylogs_agree.py "OpenSSL master" "$w/s_client-keys-changed.txt" "wolfSSL master" "$w/wolfssl-keys.txt" 1 > "$w/agree-changed.txt" 2>&1; then
+            cat "$w/agree-changed.txt"; echo "the comparison passed with a secret changed"; exit 1
+          fi
+          grep -q "^FAIL [0-9a-f]\{16\}: EXPORTER_SECRET is not the same in the two logs$" "$w/agree-changed.txt"
+          echo "a changed exporter secret is found, and the comparison fails"
+
   # pyHanko 0.38.2 (MIT), a Python library for signing and validating PDFs, CI only: installed from PyPI with what it
   # requires, each pinned with its hashes in tools/pyhanko/requirements.txt, into a virtual environment of the job's.
   # A PDF signature is a CMS SignedData over the file's /ByteRange (ISO 32000-2 section 12.8), so this holds pyHanko's

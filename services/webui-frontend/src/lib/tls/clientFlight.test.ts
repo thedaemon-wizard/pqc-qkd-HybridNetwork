@@ -14,7 +14,8 @@
  * Finished, sealed under the server handshake traffic key the page derived (testRecords.ts: the page leaves the record
  * layer out). The client must take that flight and send its Finished, which must be the HMAC the page computes over the
  * transcript to the server's Finished; then a line under its application traffic key, which the page opens with the key
- * it derived and answers, "the page heard: " and the line, under the server's. The client must print the answer and
+ * it derived and answers, "the page heard: " and the line, under the server's, then sends close_notify and closes its
+ * side of the connection. The client must print the answer and
  * exit 0, and every secret it logged for the connection, under the random of the ClientHello the page read, must be the
  * page's.
  *
@@ -24,11 +25,14 @@
  * no Finished and exits 1. RFC 9846 section 4.5.2 makes the second alert decrypt_error, which the client MUST send if
  * it sends any; for the first the RFC names no alert, and the description of unknown_ca in section 6.2 fits it, which a
  * client SHOULD then send. TLS_ALERT_OTHER_ROOT and TLS_ALERT_CHANGED_SIGNATURE name the alerts the run expects (those
- * two unless they are set), so the CI step pins what the client sends.
+ * two unless they are set), so the CI step pins what the client sends. wolfSSL sends each under its handshake traffic
+ * key; OpenSSL's s_client (master, the CI job mlkem1024x448) sends each in the clear, as an unprotected alert record,
+ * which TLS_ALERTS_IN_THE_CLEAR=1 pins for its run.
  *
  * Runs only with TLS_CLIENT set: the client program and its first arguments, separated by spaces, to which the test
  * adds PORT KEYLOG ROOT_PEM GROUP; TLS_PEER names the client in the test's title, and TLS_CLIENT_LOG, when it is set,
- * is a file each run's output is appended to.
+ * is a file each run's output is appended to. TLS_GROUPS names the hybrids to run, separated by spaces (RFC 10024's
+ * three unless it is set; the CI job mlkem1024x448 names MLKEM1024X448 alone, with an ML-DSA-87 end entity, row 4.4g.45).
  */
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -45,7 +49,7 @@ import {
   readClientHello, readClientKeyShare, readFinished, serverKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256,
   writeServerHello,
 } from "./messages";
-import { ALERT_NAMES, openRecord, plainRecord, RECORD, RecordReader, sealRecord, splitMessages, type Keys } from "./testRecords";
+import { ALERT_NAMES, hybridsNamed, openRecord, plainRecord, RECORD, RecordReader, sealRecord, splitMessages, type Keys } from "./testRecords";
 
 const CLIENT = (process.env.TLS_CLIENT ?? "").split(/\s+/).filter((a) => a !== "");
 const PEER = process.env.TLS_PEER ?? "the client";
@@ -53,10 +57,15 @@ const PEER = process.env.TLS_PEER ?? "the client";
 const CLIENT_LOG = process.env.TLS_CLIENT_LOG ?? "";
 const ALERT_OTHER_ROOT = process.env.TLS_ALERT_OTHER_ROOT ?? "unknown_ca";
 const ALERT_CHANGED_SIGNATURE = process.env.TLS_ALERT_CHANGED_SIGNATURE ?? "decrypt_error";
+/** Whether the client sends those alerts in the clear (TLS_ALERTS_IN_THE_CLEAR=1, OpenSSL's) or under its handshake traffic key. */
+const ALERTS_IN_THE_CLEAR = process.env.TLS_ALERTS_IN_THE_CLEAR === "1";
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+/** RFC 10024's three hybrids, or those TLS_GROUPS names, separated by spaces (MLKEM1024X448 for the CI job mlkem1024x448). */
+const HYBRID_GROUPS = hybridsNamed(process.env.TLS_GROUPS);
 /** The end entity's ML-DSA set for each group, so that the three runs cover the three SignatureSchemes. */
-const SET_OF: Record<HybridName, SetName> = { X25519MLKEM768: "ML-DSA-44", SecP256r1MLKEM768: "ML-DSA-65", SecP384r1MLKEM1024: "ML-DSA-87" };
+const SET_OF: Record<HybridName, SetName> = {
+  X25519MLKEM768: "ML-DSA-44", SecP256r1MLKEM768: "ML-DSA-65", SecP384r1MLKEM1024: "ML-DSA-87", MLKEM1024X448: "ML-DSA-87",
+};
 const SCHEME_OF: Record<SetName, number> = {
   "ML-DSA-44": SIGNATURE_SCHEME.mldsa44, "ML-DSA-65": SIGNATURE_SCHEME.mldsa65, "ML-DSA-87": SIGNATURE_SCHEME.mldsa87,
 };
@@ -146,8 +155,9 @@ interface ServedRun {
   clientRandom: Uint8Array;
   /** The page's secrets, by the key log's labels. */
   secrets: Record<string, Uint8Array>;
-  /** The alert the client sent instead of its Finished, by name. */
+  /** The alert the client sent instead of its Finished, by name, and whether it came in the clear rather than under its key. */
   alert?: string;
+  alertInTheClear?: boolean;
   answer?: string;
 }
 
@@ -213,11 +223,19 @@ async function serve(group: HybridName, chain: Chain, broken?: Break): Promise<S
       EXPORTER_SECRET: flight.exporterSecret,
     };
 
-    // The client's Finished, under its handshake traffic key, or the alert it sends instead.
-    const first = await nextProtected(reader, trafficKeys(flight.clientHandshakeTrafficSecret), 0);
+    // The client's Finished, under its handshake traffic key, or the alert it sends instead: under that key, or in the
+    // clear, as OpenSSL's client sends it (row 4.4g.45).
+    let first: { type: number; content: Uint8Array };
+    try {
+      first = await nextProtected(reader, trafficKeys(flight.clientHandshakeTrafficSecret), 0);
+    } catch (e) {
+      if (!reader.clearAlert) throw e;
+      const d = reader.clearAlert.description;
+      return { client: await client, keylog, clientRandom: ch.random, secrets, alert: ALERT_NAMES[d] ?? `description ${d}`, alertInTheClear: true };
+    }
     if (first.type === RECORD.alert) {
       return { client: await client, keylog, clientRandom: ch.random, secrets,
-        alert: ALERT_NAMES[first.content[1]] ?? `description ${first.content[1]}` };
+        alert: ALERT_NAMES[first.content[1]] ?? `description ${first.content[1]}`, alertInTheClear: false };
     }
     expect(first.type).toBe(RECORD.handshake);
     expect(first.content[0]).toBe(HANDSHAKE.finished);
@@ -230,7 +248,11 @@ async function serve(group: HybridName, chain: Chain, broken?: Break): Promise<S
     const line = await nextProtected(reader, trafficKeys(flight.clientApplicationTrafficSecret), 0);
     expect(line.type).toBe(RECORD.applicationData);
     const answer = `${ANSWER_PREFIX}${new TextDecoder().decode(line.content)}`;
-    socket.write(sealRecord(trafficKeys(flight.serverApplicationTrafficSecret), 0, RECORD.applicationData, new TextEncoder().encode(answer)));
+    const serverApplication = trafficKeys(flight.serverApplicationTrafficSecret);
+    socket.write(sealRecord(serverApplication, 0, RECORD.applicationData, new TextEncoder().encode(answer)));
+    // Then close_notify (RFC 9846 section 6.1), a warning, and the end of the connection, so that a client that reads
+    // until the server closes (OpenSSL's s_client) stops; one that closes first (wolfSSL's) does not need it.
+    socket.end(sealRecord(serverApplication, 1, RECORD.alert, Uint8Array.of(1, 0)));
     return { client: await client, keylog, clientRandom: ch.random, secrets, answer };
   } finally {
     socket.destroy();
@@ -251,12 +273,14 @@ describe.skipIf(!CLIENT.length)(`the page's TLS code serves ${PEER} and checks i
   it(`refuses the page's certificate when it trusts another root: ${ALERT_OTHER_ROOT}, before any Finished`, async () => {
     const run = await serve("X25519MLKEM768", makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), "other-root");
     expect(run.alert).toBe(ALERT_OTHER_ROOT);
+    expect(run.alertInTheClear).toBe(ALERTS_IN_THE_CLEAR);
     expect(run.client.code).toBe(1);
   }, 30_000);
 
   it(`refuses a CertificateVerify with a changed byte: ${ALERT_CHANGED_SIGNATURE}, before any Finished`, async () => {
     const run = await serve("X25519MLKEM768", makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), "changed-signature");
     expect(run.alert).toBe(ALERT_CHANGED_SIGNATURE);
+    expect(run.alertInTheClear).toBe(ALERTS_IN_THE_CLEAR);
     expect(run.client.code).toBe(1);
   }, 30_000);
 });

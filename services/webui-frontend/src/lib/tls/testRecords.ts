@@ -8,6 +8,24 @@
 import { gcm } from "@noble/ciphers/aes.js";
 import type { Socket } from "node:net";
 import { concat } from "../pki/der";
+import type { HybridName } from "./hybrid";
+
+/** RFC 10024's three hybrids, which each test that meets another implementation runs unless TLS_GROUPS names others. */
+export const RFC10024_HYBRIDS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+/**
+ * The hybrids TLS_GROUPS may name: RFC 10024's, and MLKEM1024X448 (draft-preussmattsson-tls-mlkem1024-x448), which only
+ * OpenSSL's and wolfSSL's master branches have, so that it runs only where TLS_GROUPS names it (checklist row 4.4g.45).
+ */
+const NAMEABLE: HybridName[] = [...RFC10024_HYBRIDS, "MLKEM1024X448"];
+
+/** The hybrids `names` lists (separated by spaces), in its order, or RFC 10024's three where it is not set; a name that is none of them is an error. */
+export function hybridsNamed(names: string | undefined): HybridName[] {
+  if (names === undefined) return RFC10024_HYBRIDS;
+  const listed = names.split(" ").filter((n) => n !== "");
+  const unknown = listed.filter((n) => !(NAMEABLE as string[]).includes(n));
+  if (unknown.length || !listed.length) throw new Error(`TLS_GROUPS names ${unknown.join(", ") || "no group"}; the hybrids are ${NAMEABLE.join(", ")}`);
+  return listed as HybridName[];
+}
 
 export const RECORD = { changeCipherSpec: 20, alert: 21, handshake: 22, applicationData: 23 } as const;
 
@@ -42,8 +60,13 @@ export function plainRecord(type: number, content: Uint8Array): Uint8Array {
   return concat(Uint8Array.of(type, 0x03, 0x03, content.length >> 8, content.length & 0xff), content);
 }
 
-/** Reads whole records from a socket, one at a time; an alert in the clear is thrown, naming who sent it. */
+/**
+ * Reads whole records from a socket, one at a time; an alert in the clear is thrown, naming who sent it, and kept in
+ * `clearAlert` for a test that has to tell an alert in the clear from one under a key.
+ */
 export class RecordReader {
+  /** The level and description of the alert in the clear that next() threw, if it threw one. */
+  clearAlert?: { level: number; description: number };
   private buffer: Uint8Array = new Uint8Array(0);
   private waiting?: () => void;
   private ended?: Error;
@@ -62,7 +85,10 @@ export class RecordReader {
           const header = this.buffer.slice(0, 5);
           const body = this.buffer.slice(5, 5 + length);
           this.buffer = this.buffer.slice(5 + length);
-          if (header[0] === RECORD.alert) throw new Error(`${this.peer} sent an alert, level ${body[0]}, description ${body[1]}`);
+          if (header[0] === RECORD.alert) {
+            this.clearAlert = { level: body[0], description: body[1] };
+            throw new Error(`${this.peer} sent an alert, level ${body[0]}, description ${body[1]}`);
+          }
           return { type: header[0], header, body };
         }
       }
