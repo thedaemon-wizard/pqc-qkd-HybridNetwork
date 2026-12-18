@@ -3350,6 +3350,169 @@ jobs:
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
 
+  # Knot DNS 3.6.3 (CZ.NIC, released 2026-12-09, GPL-2.0-or-later), whose 3.6.3 is its first release with the DNSKEY
+  # algorithm ML-DSA-44 (18), its arithmetic GnuTLS's: the first DNSSEC comparison in which the other side makes the zone
+  # and the page reads it. Built from its release tarball, checked against the SHA-256 CZ.NIC publishes beside it and
+  # pinned here, in the image of tools/dnssec/knot/Dockerfile (Fedora 44's own GnuTLS 3.8.14, which bundles leancrypto,
+  # in the fedora:44 image pinned by digest), and run in it with `--network none`: its kzonesign signs lab.example.,
+  # which the page's code wrote unsigned, with each of the page's four algorithms (8, 13, 15 and 18), NSEC and NSEC3,
+  # with keys it makes, and the page's validator validates each from its DS (row 4.4j.10); and its kzonecheck checks
+  # the 84 zones /dnssec's code makes, as BIND, ldns and jdnssec-tools do in the job dnssec (row 4.4j.11). The zones are
+  # under lab.example., a name RFC 2606 reserves: nothing is asked of anyone's domain. GPL-2.0-or-later, so CI only:
+  # nothing of Knot is copied into this repository, built into an image the stack runs or the bundle; the scripts in
+  # tools/dnssec/knot are this repository's own code.
+  knot-dnssec:
+    name: Knot DNS 3.6.3 — kzonesign signs lab.example. for /dnssec's validator, and kzonecheck checks /dnssec's zones
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A and AAAA of www that the page signs
+      # (zone.ts's zoneData), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
+      - name: The lab's zone, unsigned, written out for Knot DNS to sign
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/knot-unsigned"
+          NO_COLOR=1 KNOT_UNSIGNED_DIR="$RUNNER_TEMP/knot-unsigned" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-unsigned.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-unsigned.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-unsigned.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-unsigned.txt" | grep -qE "Tests +1 passed [|] 1 skipped [(]2[)]"
+          cat "$RUNNER_TEMP/knot-unsigned/lab.example.zone"
+          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 6
+
+      # The 84 zones of the job dnssec, with their DS lines and cases.tsv, for kzonecheck (row 4.4j.11).
+      - name: The zones /dnssec makes, good and broken, written out
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 DNSSEC_EXPORT_DIR="$RUNNER_TEMP/dnssec-export" npx vitest run src/lib/dnssec/dnssecExport.test.ts > "$RUNNER_TEMP/dnssec-export.txt" 2>&1 || { cat "$RUNNER_TEMP/dnssec-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dnssec-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dnssec-export.txt" | grep -qE "Tests +1 passed"
+          test "$(ls "$RUNNER_TEMP"/dnssec-export/dnssec/*.zone | wc -l)" -eq 84
+
+      # The tarball must be the one CZ.NIC's knot-3.6.3.tar.xz.sha256 names, and must have the hash pinned here (its
+      # detached signature, knot-3.6.3.tar.xz.asc, was checked on 2026-12-18 with the key the Knot DNS download page
+      # links, knot-keyblock.asc: Daniel Salzman's, fingerprint 742FA4E95829B6C5EAC6B85710BB7AF6FEBBD6AB). The image
+      # builds Knot against Fedora's gnutls-3.8.14-1.fc44 and stops unless its configure says "ML-DSA-44 support: yes";
+      # kzonesign -VV, which prints that summary from the binary, is held to it again.
+      - name: Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)
+        env:
+          KNOT_SHA256: f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd
+        run: |
+          set -eu
+          ctx="$RUNNER_TEMP/knot-image"
+          mkdir -p "$ctx"
+          cp tools/dnssec/knot/Dockerfile tools/dnssec/knot/sign_zones.sh tools/dnssec/knot/check_zones.sh "$ctx/"
+          curl -fsSL -o "$ctx/knot-3.6.3.tar.xz.sha256" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz.sha256
+          curl -fsSL -o "$ctx/knot-3.6.3.tar.xz" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz
+          grep -qx "$KNOT_SHA256  knot-3.6.3.tar.xz" "$ctx/knot-3.6.3.tar.xz.sha256"
+          echo "$KNOT_SHA256  $ctx/knot-3.6.3.tar.xz" | sha256sum -c -
+          docker build -q -t pqcqkd-knot-dnssec "$ctx"
+          docker run --rm --network none pqcqkd-knot-dnssec kzonesign -VV > "$RUNNER_TEMP/knot-version.txt"
+          cat "$RUNNER_TEMP/knot-version.txt"
+          grep -qx "kzonesign, Knot DNS 3.6.3" "$RUNNER_TEMP/knot-version.txt"
+          grep -qE "^ +ML-DSA-44 support: +yes$" "$RUNNER_TEMP/knot-version.txt"
+          docker run --rm --network none pqcqkd-knot-dnssec rpm -q gnutls | grep -qx "gnutls-3.8.14-1.fc44.x86_64"
+
+      # tools/dnssec/knot/sign_zones.sh, with no network: for each of 8, 13, 15 and 18, with NSEC and with NSEC3, kzonesign
+      # signs the zone as if at 2026-12-04 00:00 UTC (-t 1796342400), with a KSK and a ZSK it makes in a KASP database
+      # of the case's own inside the container (it first says it has no keys, then makes them: the exception
+      # kzonesign's main.c makes for a zone's first signing), keymgr gives the KSK's DS with SHA-256, and kzonecheck
+      # checks the zone it signed. No private key leaves the container.
+      - name: Knot DNS 3.6.3, with no network, signs lab.example. with algorithms 8, 13, 15 and 18, NSEC and NSEC3
+        run: |
+          k="$RUNNER_TEMP/knot-signed"
+          mkdir -p "$k"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/knot-unsigned:/in:ro" -v "$k:/out" \
+            pqcqkd-knot-dnssec sh /opt/knot-check/sign_zones.sh /in /out 1796342400 > "$RUNNER_TEMP/knot-sign.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-sign.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-sign.txt"
+          cat "$k/cases.tsv"
+          for c in 8-nsec 8-nsec3 13-nsec 13-nsec3 15-nsec 15-nsec3 18-nsec 18-nsec3; do
+            grep -qx "=== $c kzonesign 0" "$RUNNER_TEMP/knot-sign.txt"
+            grep -qx "=== $c kzonecheck 0" "$RUNNER_TEMP/knot-sign.txt"
+            test -s "$k/$c.zone"
+            test -s "$k/$c.ds"
+          done
+          test "$(grep -cx '| No error found' "$RUNNER_TEMP/knot-sign.txt")" -eq 8
+          test "$(tail -n +2 "$k/cases.tsv" | wc -l)" -eq 8
+
+      # src/lib/dnssec/knotInterop.test.ts reads each zone and DS with the lab's zone file reader (zoneFile.ts) and holds
+      # what Knot made to what is pinned (two keys, each RRset signed once over Knot's default period, the lab's records
+      # as given, the NSEC or NSEC3 chain); the page's validator then takes each from its DS as RFC 4035 section 5 and
+      # RFC 5155 section 8 do, every step passing; and refuses each with a byte of the A RRset's RRSIG, or the DNSKEY
+      # RRset's, changed (row 4.4j.10).
+      - name: The page's validator validates each zone Knot signed from its DS, and refuses it with a byte of an RRSIG changed
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 KNOT_DIR="$RUNNER_TEMP/knot-signed" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-validate.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-validate.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-validate.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-validate.txt" | grep -qE "Tests +17 passed [|] 1 skipped [(]18[)]"
+
+      # The check is worth its green only if it can go red: one byte changed in the signature of the A RRset's RRSIG in
+      # Knot's ML-DSA-44 zone with NSEC must fail that zone's validation, at the step that checks every step passed, the
+      # A RRset's RRSIG refused, and nothing else.
+      - name: Told a changed byte of an RRSIG in Knot's ML-DSA-44 zone, the page's validator refuses that zone and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          b="$RUNNER_TEMP/knot-broken"
+          cp -r "$RUNNER_TEMP/knot-signed" "$b"
+          python3 -I - "$b/18-nsec.zone" <<'PY'
+          import base64, re, sys
+          p = sys.argv[1]
+          lines = open(p).read().split("\n")
+          hits = [i for i, line in enumerate(lines) if re.match(r"www\.lab\.example\.\s+\d+\s+RRSIG\s+A\s", line)]
+          assert len(hits) == 1, hits
+          last = lines[hits[0]].split()[-1]
+          sig = bytearray(base64.b64decode(last))
+          sig[-1] ^= 0x01
+          lines[hits[0]] = lines[hits[0]][: lines[hits[0]].rindex(last)] + base64.b64encode(bytes(sig)).decode()
+          open(p, "w").write("\n".join(lines))
+          PY
+          if NO_COLOR=1 KNOT_DIR="$b" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-broken.txt" 2>&1; then
+            cat "$RUNNER_TEMP/knot-broken.txt"; echo "the page validated a zone with a changed RRSIG"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-broken.txt" > "$RUNNER_TEMP/knot-broken-plain.txt"
+          cat "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -qE "Tests +1 failed [|] 16 passed [|] 1 skipped [(]18[)]" "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -q "^ FAIL .* > 18-nsec: Knot's zone (MLDSA44, NSEC) holds what is pinned, and validates from its DS, every step passing$" "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -q '"note": "the signature does not verify under the DNSKEY with key tag [0-9]*",' "$RUNNER_TEMP/knot-broken-plain.txt"
+          line=$(grep -n 'expect(v.steps.filter((s) => !s.ok)).toEqual(\[\]);' src/lib/dnssec/knotInterop.test.ts | cut -d: -f1)
+          test "$(grep -oE 'knotInterop\.test\.ts:[0-9]+:' "$RUNNER_TEMP/knot-broken-plain.txt" | sort -u)" = "knotInterop.test.ts:$line:"
+          echo "the zone with a changed RRSIG failed at its A RRset's RRSIG (line $line), and nothing else"
+
+      # tools/dnssec/knot/check_zones.sh runs kzonecheck -v -d on, at the validator's time, on each of the 84 zones;
+      # tools/dnssec/knot/kzonecheck_agrees.py holds each result to /dnssec's verdict and the words pinned for each break.
+      # kzonecheck takes no DS, so it accepts the zones whose DS was broken: a known difference, as with dnssec-verify and
+      # verifyzone. It refuses the chain of 501 iterations before any DNSSEC check: it loads no zone whose NSEC3PARAM has
+      # more than 256 (row 4.4j.11).
+      - name: Knot DNS 3.6.3's kzonecheck, with no network, holds each of /dnssec's zones as /dnssec does or as pinned
+        run: |
+          docker run --rm --network none -v "$RUNNER_TEMP/dnssec-export/dnssec:/zones:ro" pqcqkd-knot-dnssec sh /opt/knot-check/check_zones.sh /zones > "$RUNNER_TEMP/kzonecheck.txt" 2>&1 || { cat "$RUNNER_TEMP/kzonecheck.txt"; exit 1; }
+          python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$RUNNER_TEMP/kzonecheck-agree.txt" || { cat "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/kzonecheck-agree.txt"; exit 1; }
+          cat "$RUNNER_TEMP/kzonecheck-agree.txt"
+          grep -qx "Knot DNS 3.6.3's kzonecheck agrees with /dnssec on 84 zones of algorithms 8, 13, 15, 18, 52 of them with NSEC3: 68 results as /dnssec's, 16 known differences as pinned (kzonecheck takes no DS)" "$RUNNER_TEMP/kzonecheck-agree.txt"
+
+      # And it can go red: told that the good ML-DSA-44 zone is one whose A RRSIG had a byte changed, the comparison must
+      # fail that zone, and nothing else.
+      - name: The kzonecheck comparison fails on a mislabelled zone
+        run: |
+          cp -r "$RUNNER_TEMP/dnssec-export" "$RUNNER_TEMP/dnssec-mislabelled-knot"
+          sed -i "s/^18-good\t18\tgood\tsecure\t/18-good\t18\trrsig-byte\tThe A RRset's RRSIG\t/" "$RUNNER_TEMP/dnssec-mislabelled-knot/dnssec/cases.tsv"
+          if python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/dnssec-mislabelled-knot/dnssec/cases.tsv" > "$RUNNER_TEMP/kzonecheck-mislabelled.txt"; then
+            echo "the comparison accepted a mislabelled zone"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
+          test "$(grep -c '^FAIL 18-good knot: expected it refuses, it accepts (exit 0)' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
+          echo "the mislabelled zone is refused, and nothing else"
+
   # NSS 3.134 (Mozilla's Network Security Services, released 2026-11-18, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
   # checks: its selfserv as a sixth TLS 1.3 server for the page's TLS code, after OpenSSL, Go, Botan, Erlang and GnuTLS,

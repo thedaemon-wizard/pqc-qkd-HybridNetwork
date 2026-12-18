@@ -3587,6 +3587,94 @@
   ]
  },
  {
+  "id": "dnssec-knot-kzonecheck",
+  "implementation": "Knot DNS",
+  "version": "3.6.3, built in CI from its release tarball knot-3.6.3.tar.xz, SHA-256 f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd, against Fedora 44's gnutls-3.8.14-1.fc44 (which bundles leancrypto 1.6.0), in the fedora:44 image pinned by digest sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e; its kzonecheck",
+  "version_source": "ci.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "licence": "GPL-2.0-or-later (GnuTLS, which it links: LGPL-2.1-or-later)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "lab": "/dnssec",
+  "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
+  "direction": "they read ours",
+  "what_is_checked": "Knot's kzonecheck, with its DNSSEC checks on, at the validator's time and with no network, accepts every good zone of the 84 /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "checklist_rows": [
+   "4.4j.11"
+  ],
+  "ci_job": "knot-dnssec",
+  "ci_steps": [
+   {
+    "job": "knot-dnssec",
+    "step": "The zones /dnssec makes, good and broken, written out"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "Knot DNS 3.6.3's kzonecheck, with no network, holds each of /dnssec's zones as /dnssec does or as pinned"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "The kzonecheck comparison fails on a mislabelled zone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "kzonecheck checks a zone alone and takes no DS, so it accepts a zone whose DS was broken (its digest, or its key tag and algorithm), which /dnssec refuses.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It refuses the NSEC3 chain of 501 iterations, as /dnssec does, but before any DNSSEC check: it loads no zone whose NSEC3PARAM has more than 256 iterations (CONF_NSEC3_MAX_ITERS), where /dnssec's limit is RFC 9276 section 3.1's 0.",
+   "Of the ML-DSA-44 zones whose A RRSIG had a byte changed, its output also has a line from the leancrypto inside Fedora's GnuTLS (lc_dilithium_verify_internal_noahat, error -74): the signature was checked and did not verify."
+  ]
+ },
+ {
+  "id": "dnssec-knot-kzonesign",
+  "implementation": "Knot DNS",
+  "version": "3.6.3, built in CI from its release tarball knot-3.6.3.tar.xz, SHA-256 f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd, against Fedora 44's gnutls-3.8.14-1.fc44 (which bundles leancrypto 1.6.0), in the fedora:44 image pinned by digest sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e; its kzonesign and keymgr",
+  "version_source": "ci.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "licence": "GPL-2.0-or-later (GnuTLS, which it links: LGPL-2.1-or-later)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "lab": "/dnssec",
+  "topic": "DNSSEC signing: lab.example. signed with algorithms 8, 13, 15 and 18 (ML-DSA-44), NSEC and NSEC3",
+  "direction": "we read theirs",
+  "what_is_checked": "Knot's kzonesign signs the lab's zone with no network, with each of the four algorithms, once with NSEC and once with NSEC3, with a KSK and a ZSK it makes; the page reads each zone and the DS keymgr gives, holds what Knot made to what is pinned, validates it from the DS step by step as RFC 4035 section 5 and RFC 5155 section 8 do, every step passing and every answer secure, and refuses it with a byte of the A RRset's or the DNSKEY RRset's RRSIG changed.",
+  "checklist_rows": [
+   "4.4j.10"
+  ],
+  "ci_job": "knot-dnssec",
+  "ci_steps": [
+   {
+    "job": "knot-dnssec",
+    "step": "The lab's zone, unsigned, written out for Knot DNS to sign"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "Knot DNS 3.6.3, with no network, signs lab.example. with algorithms 8, 13, 15 and 18, NSEC and NSEC3"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "The page's validator validates each zone Knot signed from its DS, and refuses it with a byte of an RRSIG changed"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "Told a changed byte of an RRSIG in Knot's ML-DSA-44 zone, the page's validator refuses that zone and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The first comparison of /dnssec in which the other implementation makes the zone and the page reads it.",
+   "Its ML-DSA-44 is GnuTLS 3.8.14's, which Fedora builds with leancrypto 1.6.0; the page's ML-DSA-44, pure and with an empty context, verifies every signature it made.",
+   "kzonesign runs the signing code knotd runs (knot_dnssec_zone_sign); it first says it has no keys, then makes the zone's first KSK and ZSK and signs, the exception its main.c makes for a zone's first signing."
+  ]
+ },
+ {
   "id": "dnssec-ldns",
   "implementation": "ldns",
   "version": "1.9.2 (ldns-verify-zone), built in the BIND image from the release tarball ldns-1.9.2.tar.gz, SHA-256 b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d",

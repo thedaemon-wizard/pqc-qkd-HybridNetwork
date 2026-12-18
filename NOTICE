@@ -469,6 +469,9 @@ source, a vendored copy or a module linked into a binary
   * webui-frontend   npm/ (the npm packages whose code is in the bundle)
   * the zone checkers' image of the CI job dnssec (tools/dnssec)
                      ldns/
+  * Knot DNS's image of the CI job knot-dnssec (tools/dnssec/knot)
+                     knot/ (Knot DNS's COPYING, GPL-2.0-or-later; Knot runs
+                     in CI only, as separate programs)
 
 The Go, Rust and npm sets are gathered at build time, by tools/licences/ and
 services/webui-frontend/thirdPartyLicences.ts, from what the build linked; the

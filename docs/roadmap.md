@@ -17,7 +17,8 @@ entries dated 2026-12-11 with the re-pin of arnika to `6210bd8`, its release
 v2.0.0, and the entries dated 2026-12-12 with the `/bb84` click model and the
 asymptotic bound's estimate of $`Y_0`$, and the entries dated 2026-12-13 with the
 three views of `/qkd-protocols` and the navigation's groups, and with the run on
-`/cv-qkd`; each was checked against the tree that day. A review date older than
+`/cv-qkd`, and the entry dated 2026-12-18 with Knot DNS signing the DNSSEC lab's
+zone; each was checked against the tree that day. A review date older than
 the newest entry below is a defect in this file.
 
 ## Completed since this roadmap was written
@@ -308,8 +309,10 @@ erratum 4935 corrects it) and the draft, and in CI dnspython 2.9.2, BIND 9.21.28
 ldns-verify-zone and jdnssec-tools 0.22.1's verifyzone read the zones it makes, with no network (checklist rows 4.4j.1
 to 4.4j.7). Since then the zone can deny existence with NSEC3 (RFC 5155, at RFC 9276's parameters by default), with
 four ways of breaking it, and miekg/dns v0.6.153 (codeberg.org/miekg/dns, the library's version 2, whose Go code also has
-ML-DSA-44) is a fifth implementation in CI (rows 4.4j.8 and 4.4j.9). What remains: the page reading back a zone another
-tool signed.
+ML-DSA-44) is a fifth implementation in CI (rows 4.4j.8 and 4.4j.9). Since 2026-12-18 the page's validator reads back a
+zone another tool signed, in CI: Knot DNS 3.6.3 signs lab.example. with each of the four algorithms, NSEC and NSEC3;
+`src/lib/dnssec/zoneFile.ts` reads what it wrote, and the validator validates all eight from their DS (rows 4.4j.10 and
+4.4j.11). What remains: the page itself offering to read a zone a reader brings; the reader is not on it.
 
 ## Decision record: the word "phase" appears in three unrelated schemes
 
