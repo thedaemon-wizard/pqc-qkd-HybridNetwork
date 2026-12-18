@@ -17,6 +17,15 @@ export const STAGES: readonly StageId[] = ["alice", "channel", "bob", "estimatio
 export const STAGES_WITHOUT_KEY = 4;
 
 /**
+ * When each stage lights after a block arrives, as a share of the time the run figure takes over a block
+ * (lib/runMotion.ts, motionSpanMs). The layered figure reads the same shares for when Qdist, the classical channel,
+ * carries the block's messages: from parameter estimation to the end of reconciliation.
+ */
+export const LIGHTS_AT: Readonly<Record<StageId, number>> = Object.freeze({
+  alice: 0, channel: 0.12, bob: 0.3, estimation: 0.42, reconciliation: 0.56, amplification: 0.7, store: 0.84,
+});
+
+/**
  * How many stages the latest block computed: none before a block, the four up to parameter
  * estimation for a block whose worst case leaves no key (Alice and Bob abort before
  * reconciliation), all seven for a block with key. The figure lights these and no others.

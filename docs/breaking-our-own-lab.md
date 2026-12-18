@@ -18,7 +18,8 @@ with one field changed and signed again; no step describes a new attack.
   [corpus README](../services/webui-frontend/src/lib/pki/fixtures/negative-corpus-20261201/README.md)
   names each tool and version.
 - **Project Wycheproof.** ML-DSA verification: 631 cases over ML-DSA-44, -65
-  and -87 (row 4.4f.13). ML-DSA signing keys: 287 cases (row 4.4f.14). The
+  and -87 (row 4.4f.13). ML-DSA signing keys: 507 cases, 287 with the seed and 220 in the
+  expanded form (row 4.4f.14). The
   traditional halves of the composites: 3,962 cases (row 4.4f.15). Also the
   TLS key shares (row 4.4g.10), and ML-KEM keys and CMS (row 4.4h.29). The
   first run found one fault in the lab. noble's Ed25519 follows ZIP 215 by

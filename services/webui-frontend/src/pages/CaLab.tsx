@@ -368,11 +368,17 @@ export default function CaLab() {
         {algs.slice(0, 3).some(pairsWithP256) && (
           <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
             A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
-            From 15 March 2027, Chrome intends to block TLS server certificates that chain to a root in the Chrome Root Store
-            when any CA certificate in the chain has an ECDSA P-256 key (Google, 3 December 2026; Chrome Root Program, 4 December
-            2026). Google&apos;s post, updated on 11 December 2026, says the change will not block P-256 root or intermediate CAs
-            in locally trusted private PKIs. The hierarchies /ca makes are private, and that root program takes no composite
-            keys, so this is a note, not a check. The default hierarchy&apos;s CAs use P-384.
+            Three root programs have dated this, each for the CA certificates in its own program. From 15 March 2027, Chrome
+            intends to block TLS server certificates that chain to a root in the Chrome Root Store when any CA certificate in the
+            chain has an ECDSA P-256 key (Google, 3 December 2026; Chrome Root Program, 4 December 2026). Under Apple&apos;s Root
+            Program Policy 2.1 (effective 10 December 2026), a CA must not sign a subscriber certificate with an ECDSA P-256 key
+            from 15 January 2027, and on 15 March 2027 Apple will block every CA certificate in its program that has one.
+            Microsoft will remove trust in the ECDSA P-256 root certificates of its Trusted Root Program, in Windows on
+            23 February 2027 and in Microsoft Edge on 15 March 2027 (Microsoft, 4 December 2026). Google&apos;s post, updated on
+            11 December 2026, says Chrome&apos;s change will not block P-256 root or intermediate CAs in locally trusted private
+            PKIs; Apple&apos;s and Microsoft&apos;s statements name the certificates in their own programs only. The hierarchies
+            /ca makes are private, and none of those root programs takes composite keys, so this is a note, not a check. The
+            default hierarchy&apos;s CAs use P-384.
           </p>
         )}
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
@@ -717,7 +723,7 @@ export default function CaLab() {
         SHA-256 and AES key wrap, it reads HKDF with SHA-384 and SHA-512 and AES key wrap with padding: row 4.4h.52. Go&apos;s crypto/x509 reads its ML-DSA
         hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 51.0.1&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
         breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenBao
-        2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
+        2.7.4&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this
         code verify each other&apos;s ML-DSA-65 signatures, and Transit takes this code&apos;s key in the seed form alone: rows
         4.4h.65 and 4.4h.66. cert-manager v1.22.0-beta.0, a pre-release whose ML-DSA keys are alpha, makes ML-DSA CAs, end

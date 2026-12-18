@@ -13,12 +13,12 @@ import { layersForTabA, layersForTabB, layersForTabC } from "../lib/sim/layersCo
 import { NETWORK_DEFAULTS } from "../lib/sim/classicalKeyAssignment";
 import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
 
-const link = { vA: 10, transmittance: 0.38, eta: 0.426 } as unknown as RunLink;
+const link = { vA: 10, transmittance: 0.38, eta: 0.426, beta: 0.95 } as unknown as RunLink;
 const block = { index: 0, finalBits: 1_802_508 } as unknown as BlockResult;
 const TABS: [string, LayersContent][] = [
-  ["a", layersForTabA({ block, blocks: 1, link, keys: 256, settings: { ...NETWORK_DEFAULTS } })],
-  ["b", layersForTabB({ blockAB: block, blockBA: { ...block, finalBits: 1_000 } as BlockResult })],
-  ["c", layersForTabC({ TA: 0.8, VB: 20 })],
+  ["a", layersForTabA({ block, blocks: 1, link, keys: 256, settings: { ...NETWORK_DEFAULTS }, disclosed: 5e7 })],
+  ["b", layersForTabB({ blockAB: block, blockBA: { ...block, finalBits: 1_000 } as BlockResult, disclosed: 5e7, beta: 0.95 })],
+  ["c", layersForTabC({ TA: 0.8, VB: 20, m: 5e7, N: 1e8, beta: 0.95, stage: null })],
 ];
 /** A label's box, from its anchor and an 11 px font's width per character (generous: 6.4 px). */
 function labelBox(l: { lx: number; ly: number; anchor: string; label: string }) {

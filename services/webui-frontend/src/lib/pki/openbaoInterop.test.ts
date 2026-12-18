@@ -1,5 +1,5 @@
 /**
- * What OpenBao 2.7.3's PKI secrets engine makes, read by /ca's checks (checklist row 4.4h.65): an ML-DSA hierarchy of
+ * What OpenBao's PKI secrets engine makes (2.7.3 for the fixtures below, 2.7.4 in the CI job openbao), read by /ca's checks (checklist row 4.4h.65): an ML-DSA hierarchy of
  * /ca's shape -- a root (ML-DSA-87), an intermediate CA (ML-DSA-65, pathLen 1), an issuing CA (ML-DSA-65, pathLen 0)
  * and an end entity (ML-DSA-44) -- the requests OpenBao made for its two CAs below the root, a second end entity issued
  * by a role left with OpenBao's default key usage, and two CRLs of the issuing CA, before and after the end entity is
@@ -35,7 +35,7 @@ const ML_DSA = ["2.16.840.1.101.3.4.3.19", "2.16.840.1.101.3.4.3.18", "2.16.840.
 
 const dirs = [join(HERE, "fixtures", "openbao-2.7.3"), process.env.OPENBAO_DIR].filter((d): d is string => !!d);
 
-describe.each(dirs.map((d) => [d] as const))("what OpenBao 2.7.3 made, read by /ca's checks: %s", (dir) => {
+describe.each(dirs.map((d) => [d] as const))("what OpenBao made, read by /ca's checks: %s", (dir) => {
   const read = (name: string, label: string) => pemBlocks(readFileSync(join(dir, `${name}.pem`), "utf8"), label)[0];
   const certs: Certificate[] = FILES.map((f) => readCertificate(read(f, "CERTIFICATE")));
   const defaultUsage = readCertificate(read("3-end-entity-default-usage", "CERTIFICATE"));

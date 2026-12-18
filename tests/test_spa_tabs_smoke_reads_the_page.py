@@ -205,6 +205,16 @@ def test_the_motion_phase_reads_what_cv_qkd_draws():
     assert all(f'id="cvqkd-panel-{t}"' in page for t in smoke.MOTION_TABS) and "cvqkd-panel-${tab}" in js
     assert "data-run-log={tab}" in log and "data-run-log-row={r.key}" in log
     assert "data-particle-frames" in layers and "data-frames" in three and "data-motion={motion}" in layers
+    for counter in ("data-classical-frames", "data-qdist-frames"):
+        assert f'{counter}="0"' in layers and f'w.setAttribute("{counter}"' in layers and f"'{counter}'" in js, counter
+    # Tab C's stages that use the classical channel, as the gate holds Qdist to them and the page computes them.
+    stages_ts = (SRC / "lib" / "sim" / "cvqkdTwoWayStages.ts").read_text(encoding="utf-8")
+    ids = lambda name: re.findall(r'"([a-z-]+)"', re.search(rf"export const {name}[^=]*= \[([^\]]*)\]", stages_ts, re.S).group(1))
+    order, classical = ids("TWO_WAY_STAGE_IDS"), ids("CLASSICAL_STAGE_IDS")
+    assert classical and all(c in order for c in classical)
+    assert tuple(order.index(c) + 1 for c in classical) == smoke.MOTION_TABS["c"]["qdist_stages"] == (7, 8)
+    assert "qdist" in smoke.MOTION_TABS["a"]["frames"] and "qdist" in smoke.MOTION_TABS["b"]["frames"]
+    assert "qdist" not in smoke.MOTION_TABS["c"]["frames"]  # held to its stages by motion_qdist_stages instead
     assert "data-ticks={ticks}" in two_way and "data-stage={at.stage}" in two_way
     assert "data-block={last ? last.index + 1 : 0}" in run_svg
     assert 'aria-label="Run speed"' in page and 'select[aria-label="Run speed"]' in js

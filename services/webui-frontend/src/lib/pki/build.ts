@@ -56,7 +56,9 @@ export const ALGORITHM_BY_OID: Record<string, LabAlg> = Object.fromEntries(ALGOR
  * 2026-12-04), which /ca notes for its CA tiers. The rule is written for chains to that root store; /ca's are private.
  * Google's post, updated on 2026-12-11, says the change affects only certificates that chain to a root in the Chrome
  * Root Store, and that it will not block P-256 root or intermediate CAs in locally trusted private PKIs: Google's
- * statement on Chrome, which /ca gives as Google's, dated, and does not extend to any other software.
+ * statement on Chrome, which /ca gives as Google's, dated, and does not extend to any other software. Apple (Root
+ * Program Policy 2.1, section 1.7.1, effective 2026-12-10) and Microsoft (Trusted Root Program, 2026-12-04) set their own
+ * dates for the CA certificates in their programs; /ca's note gives each as that program's, dated.
  */
 export function pairsWithP256(name: string): boolean {
   const a = ALGORITHM_BY_NAME[name];

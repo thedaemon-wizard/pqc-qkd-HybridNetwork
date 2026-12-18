@@ -1,6 +1,6 @@
 import { colors } from "../lib/commonStyles";
 import { motionSpanMs, transitionFor, type FigureMotion } from "../lib/runMotion";
-import { STAGES, stagesReached, type StageId, type StageText } from "../lib/sim/cvqkdRunView";
+import { LIGHTS_AT, STAGES, stagesReached, type StageId, type StageText } from "../lib/sim/cvqkdRunView";
 import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 
 /** The figure's id, which the page's PNG export captures. */
@@ -43,10 +43,6 @@ function narrow(): View {
   };
 }
 
-/** When each stage lights after a block arrives, as a share of the time the figure takes over a block. */
-const LIGHTS_AT: Record<StageId, number> = {
-  alice: 0, channel: 0.12, bob: 0.3, estimation: 0.42, reconciliation: 0.56, amplification: 0.7, store: 0.84,
-};
 const STAGE_ICON: Record<StageId, CvQkdIconKind> = {
   alice: "laser", channel: "fibre", bob: "detector", estimation: "message", reconciliation: "message",
   amplification: "key", store: "rack",
