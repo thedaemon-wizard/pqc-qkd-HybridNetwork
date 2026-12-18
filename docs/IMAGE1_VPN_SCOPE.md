@@ -96,7 +96,7 @@ secrets into the WireGuard PSK channel. The closest alternative is
 | Origin | Originally CANCOM Converged Services GmbH (v1.x under EU EUROQCI / QCI-CAT); maintained at XBC Digital GmbH since Q2 2026. The pin is the release tag v2.0.0 (2026-12-07), which carries PR #60, merged on 2026-12-01; `main` has diverged from `v1.x` | Mullvad VPN |
 | Language | Go | Go |
 | License | Apache-2.0 | GPL-3.0 |
-| Pinned revision | `6210bd8`, v2.0.0 (2026-12-07) | `0080bf8` (2026-05-08) |
+| Pinned revision | `6210bd8`, v2.0.0 (2026-12-07) | `d2b724f`, v1.0.7 (2026-12-16) |
 | Key sources | QKD (ETSI 014) ‖ PQC (its own HPKE round with the peer, MLKEM1024-P384) | PQC handshake: Classic McEliece 460896 Round3 + ML-KEM-1024 (default `-kem cme-mlkem`; the Kyber1024 variants are listed as obsolete) |
 | KDF | HKDF-SHA3-256 (`submodules/arnika/kdf/kdf.go:14-33`) | embedded in `mullvad-upgrade-tunnel` |
 | WireGuard hook | `wgctrl` netlink, write `preshared-key` | `PostUp = mullvad-upgrade-tunnel -wg-interface %i` |

@@ -235,7 +235,7 @@ The order a change goes through:
 
 ```mermaid
 flowchart LR
-  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>python, keyrate, frontend, go,<br/>env-example, secrets, images,<br/>live-stack, ipsec"] --> d["Demo redeploy<br/>the changed services only"] --> e["Demo browser<br/>checklist rows, every route"]
+  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>unit tests, build, images,<br/>the live stack and the IPsec lane,<br/>interop checks with other implementations"] --> d["Demo redeploy<br/>the changed services only"] --> e["Demo browser<br/>checklist rows, every route"]
 ```
 
 ## 5. Paper mapping
