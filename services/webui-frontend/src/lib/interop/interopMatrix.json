@@ -1783,6 +1783,79 @@
   ]
  },
  {
+  "id": "ca-siemens-cmp-test-suite",
+  "implementation": "Siemens' CMP test suite (siemens/cmp-test-suite)",
+  "version": "commit 7787fb1bb324ef78576ee4ab1b5f576e1861074e of 2026-12-16 (VERSION 0.0.2; the repository has no tag or release), Robot Framework 7.5.1, liboqs 0.17.0 built with XMSS",
+  "version_source": "ci.yml job cmp-test-suite, step \"Fetch Siemens' CMP test suite at 7787fb1b\"; tools/cmp-test-suite/requirements.txt; docs/THIRD_PARTY_NOTICES.md, Siemens' CMP test suite paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, Siemens' CMP test suite paragraph",
+  "lab": "/ca",
+  "topic": "CMP (RFC 9810, RFC 9483): a CMP test suite as client of /ca's issuing CA, both exchanges",
+  "direction": "both",
+  "what_is_checked": "The suite's tests that apply to what /ca's issuing CA implements, 14 of its own and 4 written for the testbed with its keywords (tools/cmp-test-suite/selection.json), run against the CA served on the runner's loopback address under an ML-DSA hierarchy and under the page's default composite one: the PBMAC1 exchange whole (ir, ip, certConf, pkiconf), a changed MAC, a missing senderNonce, PBMAC1 with HMAC-SHA-256, -384 and -512 and a MAC that does not verify, unique senderNonces, bytes that are no PKIMessage, and the ML-KEM-768 exchange by the indirect method, its cp signed by the CA and its certificate opened from the KEMRecipientInfo by the suite's own code, and a cr whose signature does not verify. Each test must end as the selection pins it and the CA must have answered exactly the requests pinned; every other test of the suite's two server directories must be under a rule of why it does not apply (p10cr, kur, rr, genm, central key generation and others the CA does not implement).",
+  "checklist_rows": [
+   "4.4h.106"
+  ],
+  "ci_job": "cmp-test-suite",
+  "ci_steps": [
+   {
+    "job": "cmp-test-suite",
+    "step": "Fetch Siemens' CMP test suite at 7787fb1b"
+   },
+   {
+    "job": "cmp-test-suite",
+    "step": "Siemens' CMP test suite against /ca's issuing CA, each test as selection.json pins it"
+   },
+   {
+    "job": "cmp-test-suite",
+    "step": "The CMP test suite's comparison fails with another secret and with a mislabelled selection"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Where a test names no version, the suite sends cmp2000; /ca's CA supports cmp2021 alone and answers unsupportedVersion, as RFC 9810 section 7 has a server do. The runner tells the suite cmp2021; a probe gives it back cmp2000 and pins the CA's answer.",
+    "upstream": null
+   },
+   {
+    "summary": "Its PBMAC1 where a test names no hash is HMAC-SHA-512 with a 32-octet PBKDF2 key, and its HMAC-SHA-384 and -512 tests use 32 octets too; /ca's CA takes a key as long as the MAC's output alone, its own limit (RFC 9481 sets none; RFC 2104 section 3 strongly discourages a key shorter than the hash's output), and answers badAlg.",
+    "upstream": null
+   },
+   {
+    "summary": "Its senderKID for MAC-based protection is the sender's commonName written with \"CN=\" before it; RFC 9483 section 4.1.5 has it be the commonName's value, and /ca's CA finds no secret under the other (badMessageCheck). The runner gives the value; a probe gives the suite's form back.",
+    "upstream": null
+   },
+   {
+    "summary": "Its setup cannot confirm its first certificate with a CA that grants no implicit confirmation (it asks for a signature with a key it does not yet hold); the runner has that certConf MAC-protected, as the ir it answers.",
+    "upstream": null
+   },
+   {
+    "summary": "Its check that the pkiconf uses the MAC protection of the request refuses the same salt; RFC 9483 section 4.1.5 has such parameters remain constant throughout the operation, and /ca's CA keeps the ir's.",
+    "upstream": null
+   },
+   {
+    "summary": "Its check of an encrypted certificate's rid compares it with the SHA-1 of the key (the first of the two example methods RFC 5280 gives for the subject key identifier extension); /ca puts the certificate's subjectKeyIdentifier there, the leftmost 160 bits of SHA-256 (RFC 7093 section 2), and RFC 9810 lets the client ignore the rid. The suite opens the certificate when told to leave the rid alone.",
+    "upstream": null
+   },
+   {
+    "summary": "It requires HTTP 400 for bytes that are no PKIMessage; the server answers 200 with an error message the CA signs, badDataFormat. RFC 9811 section 3.1 says 4xx and 5xx codes MAY be used. The suite skips the test on its failure.",
+    "upstream": null
+   },
+   {
+    "summary": "It asks for a MAC-protected error message, as RFC 9483 sections 3.2 and 4.1.5 have every message of an operation protected alike; /ca's CA signs its errors, as RFC 9810 section 5.3.21 has a CA do. The suite skips the test on its failure.",
+    "upstream": null
+   },
+   {
+    "summary": "Its header test requires the implicitConfirm the CA does not grant, though RFC 9483 section 4.1.1 leaves that to the PKI management entity; the suite's test of the same request beside it skips when its configuration allows none.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The suite is fetched at the pinned commit by its id and run from a directory of the runner; nothing of it is copied into this repository. tools/cmp-test-suite/run_suite.py patches four of its defaults (above) with a Robot Framework listener and a variable file, and a test that gives a value explicitly keeps it.",
+   "liboqs is built for the job with XMSS key generation and signing on (the suite's setup loads its XMSS test keys); LMS stays off.",
+   "The suite's own mock CA was not run against the page's end entity."
+  ]
+ },
+ {
   "id": "ca-openssl-4.1.1-cms",
   "implementation": "OpenSSL",
   "version": "4.1.1 (release tarball openssl-4.1.1.tar.gz, SHA-256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62)",

@@ -4615,6 +4615,129 @@ jobs:
           grep -qE "^=+ 11 passed" "$RUNNER_TEMP/cvqkd-oss-tests.txt"
           exit "$rc"
 
+  # Siemens' CMP test suite (siemens/cmp-test-suite, Apache-2.0), a CMP client in Robot Framework with no tag or
+  # release, fetched at the commit pinned below by its id alone into a directory of the runner, run in a virtual
+  # environment of packages pinned by hash, against /ca's issuing CA served on the runner's loopback address
+  # (src/lib/pki/cmpServer.ts, the CA's own checks of its two exchanges). tools/cmp-test-suite/selection.json names
+  # the tests that apply to what the CA implements, what each must end as and why, and why every other test of the
+  # suite's tests and tests_pq_and_hybrid directories does not apply (row 4.4h.106). Nothing of the suite, its
+  # packages or this liboqs is copied into this repository, an image or the bundle.
+  cmp-test-suite:
+    name: CMP — Siemens' CMP test suite against /ca's issuing CA, both hierarchies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # The suite's floor is CPython 3.13 (its pyproject.toml), and the pinned wheels are 3.13's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: The runner's system, for the liboqs cache key
+        id: oqs-os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache liboqs 0.17.0 with XMSS
+        id: oqs-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/liboqs-xmss
+          key: liboqs-0.17.0-53cad902-xmss-${{ steps.oqs-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/cmp-test-suite/build_liboqs.sh') }}
+
+      # submodules/liboqs, the commit services/pqc-validator builds, with XMSS's key generation and signing on, which
+      # the suite's setup needs to load its XMSS test keys; LMS stays off (tools/cmp-test-suite/build_liboqs.sh).
+      - name: Build liboqs 0.17.0 with XMSS
+        if: steps.oqs-cache.outputs.cache-hit != 'true'
+        run: |
+          git submodule update --init --depth 1 submodules/liboqs
+          test "$(git -C submodules/liboqs rev-parse HEAD)" = 53cad902c0e2b9104de2497c0cf2c86d1f6a2b83
+          sh tools/cmp-test-suite/build_liboqs.sh submodules/liboqs "$RUNNER_TEMP/liboqs-build" "$RUNNER_TEMP/liboqs-xmss"
+
+      - name: Fetch Siemens' CMP test suite at 7787fb1b
+        run: |
+          src="$RUNNER_TEMP/cmp-test-suite"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/siemens/cmp-test-suite.git 7787fb1bb324ef78576ee4ab1b5f576e1861074e
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = 7787fb1bb324ef78576ee4ab1b5f576e1861074e
+          test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 85ec4864ef3b1decedfb726852916a17c9b0661c
+          test "$(cat "$src/VERSION")" = 0.0.2
+
+      # tinyec 0.4.0 is published as a source distribution only: setuptools is installed first, pinned, and the build
+      # runs without isolation, so nothing is fetched unpinned to build it. liboqs-python finds the liboqs above through
+      # OQS_INSTALL_PATH; were it not found there, it would fetch and build one of its own, so the version is checked.
+      - name: Install the suite's packages, pinned by hash
+        env:
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmp-suite-venv"
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cmp-test-suite/build-requirements.txt
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" install -q --require-hashes --no-build-isolation -r tools/cmp-test-suite/requirements.txt
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" freeze --exclude pip | LC_ALL=C sort | tr '\n' ' ' | tee "$RUNNER_TEMP/cmp-suite-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/cmp-suite-freeze.txt")" = "bitstring==5.0.0 certifi==2026.11.20 cffi==2.1.1 charset-normalizer==3.5.3 cryptography==51.0.1 idna==3.22 iso3166==3.0.0 iso4217==1.16.20260101 liboqs-python==0.16.0.2 pkilint==0.13.5 publicsuffixlist==1.1.2.20261216 pyasn1-fasder==0.1.3 pyasn1==0.6.5 pyasn1_alt_modules==0.4.10 pycparser==3.12 pycryptodome==4.7.0 pyhsslms==2.0.0 python-dateutil==4.0.0 python-iso639==2026.11.7 requests==2.34.2 robotframework-requests==0.9.7 robotframework==7.5.1 setuptools==84.2.1 tibs==2.0.2 tinyec==0.4.0 tzdata==2026.6 urllib3==2.8.1 validators==0.22.0 "
+          "$RUNNER_TEMP/cmp-suite-venv/bin/python" -I -c 'import oqs; print("liboqs", oqs.oqs_version())' 2> /dev/null | grep -x "liboqs 0.17.0"
+
+      # Against an ML-DSA hierarchy and the page's default composite one, the 18 selected tests (14 of the suite's, 4
+      # of tools/cmp-test-suite/lab_ml_kem_cr.robot, the ML-KEM exchange no test of the suite sends) must each end as
+      # selection.json pins it, the CA must have answered exactly the requests the test pins, and every test of the
+      # suite's two directories must be selected or under a rule of selection.json's; four probes each give the suite
+      # back one default run_suite.py overrides, and the CA's answer to the setup's first ir must be the one pinned.
+      - name: Siemens' CMP test suite against /ca's issuing CA, each test as selection.json pins it
+        working-directory: services/webui-frontend
+        env:
+          CMP_TEST_SUITE: ${{ runner.temp }}/cmp-test-suite
+          CMP_TEST_SUITE_PYTHON: ${{ runner.temp }}/cmp-suite-venv/bin/python
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          NO_COLOR=1 npx vitest run src/lib/pki/cmpSiemens.test.ts > "$RUNNER_TEMP/cmp-suite.txt" 2>&1 || { cat "$RUNNER_TEMP/cmp-suite.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cmp-suite.txt"
+          grep -qE "Tests +45 passed" "$RUNNER_TEMP/cmp-suite.txt"
+
+      # The comparison is worth its green only if it can go red. Told another secret than the CA's, the suite's setup
+      # gets no certificate: the 13 selected tests that need it or the secret must fail (the five of the MAC
+      # algorithms' file that need neither still end as pinned), and so must the tally of the CA's answers. With a
+      # selection that pins a test that passes as failing, one that fails as passing, and leaves the suite's kga.robot
+      # under no rule, exactly those three must fail.
+      - name: The CMP test suite's comparison fails with another secret and with a mislabelled selection
+        working-directory: services/webui-frontend
+        env:
+          CMP_TEST_SUITE: ${{ runner.temp }}/cmp-test-suite
+          CMP_TEST_SUITE_PYTHON: ${{ runner.temp }}/cmp-suite-venv/bin/python
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          if NO_COLOR=1 CMP_TEST_SUITE_SECRET=not-the-lab-secret npx vitest run src/lib/pki/cmpSiemens.test.ts -t "against an ML-DSA hierarchy" > "$RUNNER_TEMP/cmp-suite-secret.txt" 2>&1; then
+            cat "$RUNNER_TEMP/cmp-suite-secret.txt"; echo "the comparison passed with another secret"; exit 1
+          fi
+          grep -E "Tests +" "$RUNNER_TEMP/cmp-suite-secret.txt"
+          grep -qE "Tests +14 failed \| 6 passed \| 25 skipped \(45\)" "$RUNNER_TEMP/cmp-suite-secret.txt"
+          python3 -I -c '
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          for t in s["run"]:
+              if t["name"] == "CA MUST Accept PBMAC1-HMAC-SHA256 Protected Request": t.update(expect="FAIL", message="Response type mismatch")
+              if t["name"] == "CA pkiconf MUST Use the MAC Protection": t["expect"] = "PASS"; del t["message"]
+          s["notApplicable"] = [r for r in s["notApplicable"] if r["file"] != "tests/kga.robot"]
+          json.dump(s, open(sys.argv[2], "w"))
+          ' ../../tools/cmp-test-suite/selection.json "$RUNNER_TEMP/cmp-mislabelled-selection.json"
+          if NO_COLOR=1 CMP_TEST_SUITE_SELECTION="$RUNNER_TEMP/cmp-mislabelled-selection.json" npx vitest run src/lib/pki/cmpSiemens.test.ts -t "names every test|against an ML-DSA hierarchy" > "$RUNNER_TEMP/cmp-suite-mislabelled.txt" 2>&1; then
+            cat "$RUNNER_TEMP/cmp-suite-mislabelled.txt"; echo "the comparison passed with a mislabelled selection"; exit 1
+          fi
+          grep -E "^ FAIL " "$RUNNER_TEMP/cmp-suite-mislabelled.txt" | sed 's/.* > //' | sort | tee "$RUNNER_TEMP/cmp-suite-mislabelled-fails.txt"
+          printf '%s\n' "CA MUST Accept PBMAC1-HMAC-SHA256 Protected Request" "CA pkiconf MUST Use the MAC Protection" \
+            "selection.json names every test it runs once, and every other test of the suite's server directories is under a rule" | sort > "$RUNNER_TEMP/cmp-suite-mislabelled-expected.txt"
+          diff "$RUNNER_TEMP/cmp-suite-mislabelled-expected.txt" "$RUNNER_TEMP/cmp-suite-mislabelled-fails.txt"
+          grep -qE "Tests +3 failed \| 18 passed \| 24 skipped \(45\)" "$RUNNER_TEMP/cmp-suite-mislabelled.txt"
+          echo "another secret and a mislabelled selection are both refused"
+
   go:
     name: arnika VICI adapter — vet, build, test
     runs-on: ubuntu-24.04
