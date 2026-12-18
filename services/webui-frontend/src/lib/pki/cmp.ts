@@ -345,8 +345,9 @@ function breakProtection(der: Uint8Array): Uint8Array {
 // runCmp, which makes an exchange, and checkCmpExchange, which reads one another implementation
 // made, both go through these: a party checks a message the same way whoever made it.
 
-/** Where a run keeps its checks and where it stopped. */
-type Ledger = Pick<CmpRun, "checks" | "stop">;
+/** Where a run keeps its checks and where it stopped: a run's record, or one request's at a CA served over HTTP (cmpServer.ts). */
+export type KemLedger = Pick<CmpRun, "checks" | "stop">;
+type Ledger = KemLedger;
 
 function note(l: Ledger, by: CmpParty, on: MessageName, name: string, ok: boolean, detail: string): boolean {
   l.checks.push({ by, on, name, ok, detail });
@@ -500,6 +501,85 @@ export async function caAnswersCr(h: Hierarchy, set: MlKemSet, der: Uint8Array, 
   return { checks: l.checks, error: await unsupportedVersionError({ party: ca.party, der: ca.der }, request, random, at) };
 }
 
+/**
+ * What the issuing CA keeps of a cr it answered with a certificate, to read the certConf that follows and to answer it:
+ * the certificate, the cp's senderNonce, which certConf's recipNonce must be, the request's certReqId and
+ * transactionID, the end entity's certificate, which certConf's protection must verify with, and its name, the CA's
+ * recipient.
+ */
+export interface KemIssued {
+  certificate: Uint8Array;
+  cpNonce: Uint8Array;
+  certReqId: bigint;
+  transactionID: Uint8Array;
+  ee: { der: Uint8Array; cert: Certificate };
+  recipient: Uint8Array;
+}
+
+/** The header of a message the issuing CA sends in the operation `issued` opened, protected with its signature. */
+function caKemHeader(ca: Party, issued: KemIssued, senderNonce: Uint8Array, recipNonce: Uint8Array, at: Date): Uint8Array {
+  return encodeHeader({ sender: ca.name, recipient: issued.recipient, messageTime: at, protectionAlg: seq(oid(ca.alg.oid)),
+    senderKID: ca.keyId, transactionID: issued.transactionID, senderNonce, recipNonce });
+}
+
+/**
+ * The issuing CA of `h` answering the cr `cr` for an ML-KEM key of `set`, signed by `ee`: runCmp's CA, and the CA
+ * cmpServer.ts serves over HTTP. Its checks (caReadsCr) go into `l`; where they fail it stops there, and answers a
+ * request in another version with the error message RFC 9810 section 7 asks for, and any other with nothing, as
+ * runCmp's CA does. Otherwise it issues the certificate to `name` (keyEncipherment alone) and returns it encrypted to
+ * the template's key in a cp it signs. The page's tampers of cp ("kem-ciphertext", "wrapped-key", "cp-protection") are
+ * made here, where the CA makes cp.
+ */
+export async function caAnswersCrMessage(l: Ledger, h: Hierarchy, set: MlKemSet, cr: ReadMessage, ee: { der: Uint8Array; cert: Certificate },
+  name: Uint8Array, random: (n: number) => Uint8Array, at: Date, tamper?: CmpTamperId): Promise<{ message?: CmpMessage; issued?: KemIssued }> {
+  const ca = h.tiers[2];
+  if (!ca.cert || !ca.der) throw new Error("CMP needs the issuing CA's certificate");
+  const req = caReadsCr(l, cr, ee, ca.cert.publicKey, set, cr.transactionID ?? EMPTY, at);
+  if (stops(l, "issuing CA", "cr")) {
+    if (cr.pvno !== PVNO_CMP2021) {
+      return { message: { name: "error", from: "issuing CA", der: await unsupportedVersionError({ party: ca.party, der: ca.der }, cr, random, at) } };
+    }
+    return {};
+  }
+
+  // --- cp: the CA issues the certificate and returns it encrypted to the new key
+  const { publicKey } = readMlKemSpki(req.spki!);
+  const subject = { alg: { oid: set.oid }, publicKey, name, keyId: keyIdentifier(publicKey) };
+  const notAfter = new Date(Math.min(at.getTime() + 30 * 86_400_000, ca.cert.notAfter.getTime()));
+  const certificate = await issue({ subject, issuer: ca.party, notBefore: new Date(at.getTime() - 60_000), notAfter, ca: false,
+    usages: [KU.keyEncipherment], random });
+  const cipher = set.name === "ML-KEM-512" ? "aes128-cbc" : "aes256-cbc"; // the same key size as the wrap (RFC 9481)
+  const cek = random(CEK_BYTES(cipher));
+  const made = kemRecipientInfo({ set, publicKey, keyId: subject.keyId }, cek, { message: random(32) });
+  const wrap = MANDATORY_WRAP[set.name];
+  const recipientInfo = tamper === "kem-ciphertext" || tamper === "wrapped-key"
+    ? encodeKemRecipientInfo({ keyId: subject.keyId, set, kekLength: wrap.kekLength, wrapOid: wrap.oid,
+      kemct: tamper === "kem-ciphertext" ? flipAt(made.kemct, 100) : made.kemct,
+      encryptedKey: tamper === "wrapped-key" ? flipLast(made.encryptedKey) : made.encryptedKey })
+    : made.recipientInfo;
+  const enveloped = bareEnvelopedData([recipientInfo], CMS_OID.data, certificate, cek, random(16), cipher);
+  const cpNonce = random(16);
+  const issued: KemIssued = { certificate, cpNonce, certReqId: req.certReqId, transactionID: cr.transactionID!, ee, recipient: cr.sender.raw };
+  let cp = await protectedMessage(caKemHeader(ca.party, issued, cpNonce, cr.senderNonce!, at), cpBody(req.certReqId, enveloped), ca.party, [ca.der]);
+  if (tamper === "cp-protection") cp = breakProtection(cp);
+  return { message: { name: "cp", from: "issuing CA", der: cp }, issued };
+}
+
+/**
+ * The issuing CA of `h` answering a certConf in the operation `issued` opened: its checks (caReadsCertConf) go into
+ * `l`; where they fail it stops, and answers nothing, as runCmp's CA does; otherwise a pkiconf it signs. The certificate
+ * is published only then (RFC 9810 section 5.2.8.3.2).
+ */
+export async function caAnswersKemCertConf(l: Ledger, h: Hierarchy, issued: KemIssued, cc: ReadMessage, random: (n: number) => Uint8Array,
+  at: Date): Promise<CmpMessage | undefined> {
+  const ca = h.tiers[2];
+  if (!ca.der) throw new Error("CMP needs the issuing CA's certificate");
+  caReadsCertConf(l, cc, issued.ee.cert, ca.party.alg.oid, issued.certificate, issued.transactionID, issued.cpNonce);
+  if (stops(l, "issuing CA", "certConf")) return undefined;
+  const pkiconf = await protectedMessage(caKemHeader(ca.party, issued, random(16), cc.senderNonce!, at), pkiconfBody(), ca.party, [ca.der]);
+  return { name: "pkiconf", from: "issuing CA", der: pkiconf };
+}
+
 // --- the exchange -------------------------------------------------------------------------------
 
 /**
@@ -538,40 +618,20 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   if (tamper === "cr-protection") cr = breakProtection(cr);
   run.messages.push({ name: "cr", from: "end entity", der: cr });
   const crRead = readPkiMessage(cr);
-  const req = caReadsCr(run, crRead, { der: ee.der, cert: ee.cert }, ca.cert.publicKey, set, transactionID, at);
-  if (stops(run, "issuing CA", "cr")) {
-    if (crRead.pvno !== PVNO_CMP2021) {
-      const error = await unsupportedVersionError({ party: ca.party, der: ca.der }, crRead, random, at);
-      run.messages.push({ name: "error", from: "issuing CA", der: error });
-      eeReadsError(run, readPkiMessage(error), ca.cert, transactionID, crNonce);
+  const answer = await caAnswersCrMessage(run, h, set, crRead, { der: ee.der, cert: ee.cert }, ee.party.name, random, at, tamper);
+  if (!answer.issued) {
+    // Refused: in another version, the error message section 7 asks for, which the end entity reads; else nothing.
+    if (answer.message) {
+      run.messages.push(answer.message);
+      eeReadsError(run, readPkiMessage(answer.message.der), ca.cert, transactionID, crNonce);
     }
     return run;
   }
-
-  // --- cp: the CA issues the certificate and returns it encrypted to the new key
-  const subject = { alg: { oid: set.oid }, publicKey: keys.publicKey, name: ee.party.name, keyId: keyIdentifier(keys.publicKey) };
-  const notAfter = new Date(Math.min(at.getTime() + 30 * 86_400_000, ca.cert.notAfter.getTime()));
-  const certificate = await issue({ subject, issuer: ca.party, notBefore: new Date(at.getTime() - 60_000), notAfter, ca: false,
-    usages: [KU.keyEncipherment], random });
-  const cipher = set.name === "ML-KEM-512" ? "aes128-cbc" : "aes256-cbc"; // the same key size as the wrap (RFC 9481)
-  const cek = random(CEK_BYTES(cipher));
-  const made = kemRecipientInfo({ set, publicKey: keys.publicKey, keyId: subject.keyId }, cek, { message: random(32) });
-  const wrap = MANDATORY_WRAP[set.name];
-  const recipientInfo = tamper === "kem-ciphertext" || tamper === "wrapped-key"
-    ? encodeKemRecipientInfo({ keyId: subject.keyId, set, kekLength: wrap.kekLength, wrapOid: wrap.oid,
-      kemct: tamper === "kem-ciphertext" ? flipAt(made.kemct, 100) : made.kemct,
-      encryptedKey: tamper === "wrapped-key" ? flipLast(made.encryptedKey) : made.encryptedKey })
-    : made.recipientInfo;
-  const enveloped = bareEnvelopedData([recipientInfo], CMS_OID.data, certificate, cek, random(16), cipher);
-  const cpNonce = random(16);
-  const caHeader = (senderNonce: Uint8Array, recipNonce: Uint8Array) => encodeHeader({ sender: ca.party.name, recipient: ee.party.name,
-    messageTime: at, protectionAlg: seq(oid(ca.party.alg.oid)), senderKID: ca.party.keyId, transactionID, senderNonce, recipNonce });
-  let cp = await protectedMessage(caHeader(cpNonce, crRead.senderNonce!), cpBody(req.certReqId, enveloped), ca.party, [ca.der]);
-  if (tamper === "cp-protection") cp = breakProtection(cp);
-  run.messages.push({ name: "cp", from: "issuing CA", der: cp });
+  const issued = answer.issued;
+  run.messages.push(answer.message!);
 
   // --- the end entity reads cp and opens the certificate
-  const cpRead = readPkiMessage(cp);
+  const cpRead = readPkiMessage(answer.message!.der);
   let holder: Omit<KemKeyHolder, "keyId"> & { publicKey: Uint8Array };
   if (tamper === "other-key") {
     holder = { set, secretKey: set.impl.keygen(random(64)).secretKey, publicKey: keys.publicKey };
@@ -603,17 +663,16 @@ export async function runCmp(h: Hierarchy, set: MlKemSet, random: (n: number) =>
   if (tamper === "cert-hash") certHash = flipAt(certHash, 0);
   const ccNonce = random(16);
   const certConf = await protectedMessage(eeHeader(ccNonce, cpRead.senderNonce),
-    certConfBody(certHash, req.certReqId, mine.inHashAlg ? mine.hash.oid : undefined), ee.party, [ee.der]);
+    certConfBody(certHash, issued.certReqId, mine.inHashAlg ? mine.hash.oid : undefined), ee.party, [ee.der]);
   run.messages.push({ name: "certConf", from: "end entity", der: certConf });
   const ccRead = readPkiMessage(certConf);
-  caReadsCertConf(run, ccRead, ee.cert, ca.party.alg.oid, certificate, transactionID, cpNonce);
-  if (stops(run, "issuing CA", "certConf")) return run;
+  const pkiconf = await caAnswersKemCertConf(run, h, issued, ccRead, random, at);
+  if (!pkiconf) return run;
   run.published = true;
 
   // --- pkiconf
-  const pkiconf = await protectedMessage(caHeader(random(16), ccRead.senderNonce!), pkiconfBody(), ca.party, [ca.der]);
-  run.messages.push({ name: "pkiconf", from: "issuing CA", der: pkiconf });
-  received(run, "end entity", readPkiMessage(pkiconf), "pkiconf", ca.cert, transactionID, ccNonce);
+  run.messages.push(pkiconf);
+  received(run, "end entity", readPkiMessage(pkiconf.der), "pkiconf", ca.cert, transactionID, ccNonce);
   stops(run, "end entity", "pkiconf");
   return run;
 }
