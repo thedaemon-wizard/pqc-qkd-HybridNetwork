@@ -42,21 +42,21 @@
 #
 # VERSION COUPLING: liboqs-python never refuses a library it finds. It only
 # WARNS when major.minor differ (oqs.py, read in the 0.16.0.1 wheel on
-# 2026-09-25 and unchanged in 0.16.0.2), so any other mismatch surfaces as a
+# 2026-09-25, unchanged in 0.16.0.2 and in 0.17.0, read 2026-12-18), so any other
+# mismatch surfaces as a
 # missing ctypes symbol or a
 # crash, not a clear error. So the two are pinned together on purpose:
 #
 #     submodules/liboqs            -> tag 0.17.0 (2026-12-09)
-#     liboqs-python (requirements) -> ==0.16.0.2 (maintenance release of
-#                                     0.16.0, "still built for liboqs 0.16.0")
+#     liboqs-python (requirements) -> ==0.17.0 (2026-12-12, built for
+#                                     liboqs 0.17.0)
 #
-# They are one minor version apart, which the pairing exists to avoid: no
-# liboqs-python release was built for liboqs 0.17.0 when the submodule moved
-# to it (2026-12-10). The pair was read and run instead: the OQS_KEM and
-# OQS_SIG structs are laid out as in 0.16.0, every liboqs function the bindings
-# call is exported, and the smoke test below and CI's in-image tests pass.
-# `import oqs` warns that 0.17.0 differs. Move liboqs-python to a release built
-# for 0.17.0 when there is one.
+# One minor version again since 2026-12-18. From 2026-12-10, when the
+# submodule moved to 0.17.0, to 2026-12-18 the pair was 0.16.0.2 with liboqs
+# 0.17.0, one minor version apart because no liboqs-python release was yet
+# built for it; that pair was read and run (the OQS_KEM and OQS_SIG structs as
+# in 0.16.0, every function the bindings call exported, the smoke test below
+# and CI's in-image tests passing) and `import oqs` warned that 0.17.0 differed.
 #
 # Bump them together, and re-run the smoke test at the end of this file.
 # =====================================================================

@@ -50,7 +50,10 @@
  *     its pki package gives the CA certificates it makes no backdate: a certificate issued within a minute of the CA's
  *     making, as in CI, starts before its issuer, and the one check of /ca's path checks that fails is then "valid
  *     within its issuer's period", a CA practice and not a rule of RFC 5280; the test holds the validity to a day and a
- *     minute and that check to the two notBefore dates;
+ *     minute and that check to the two notBefore dates. The same package gives the root and the intermediate ten years
+ *     (10 * 365 * 24 hours, pki/pki.go) from the second it signs each: signed in different seconds, the intermediate
+ *     ends that second after the root and fails the same check (CI, 2026-12-18: 10:17:19 and 10:17:20); the test holds
+ *     the two lifetimes equal and that check to a lag of at most five seconds;
  *   - step-ca's CRL carries the issuing distribution point, marked critical as RFC 5280 section 5.2.5 has it, which
  *     /ca's CRL checks do not process: they fail "no critical extension it cannot process", as section 5.2 asks of a
  *     relying party that cannot process it, and "not revoked", as they must; every other check passes.
@@ -254,7 +257,15 @@ describe.skipIf(!DIRECTORY || !ROOT || !HTTP01_PORT || !DNS_PORT)("step-ca v0.31
     const checks = checkCertificatePath([root!, intermediate, ee], new Date(), { names: tiers.map((t) => (t === "end entity" ? t : `${t} CA`)) });
     const failing = checks.flatMap((list, i) => list.filter((x) => !x.ok).map((x) => `${tiers[i]}: ${x.name}`));
     const early = ee.notBefore < intermediate.notBefore;
-    expect(failing, JSON.stringify(checks.flat().filter((x) => !x.ok))).toEqual(early ? [`end entity: ${CHECK.within}`] : []);
+    // The root and the intermediate have the same lifetime from the second step-ca signed each: a second apart, the
+    // intermediate ends a second after the root, and the same check fails for it.
+    const lifetime = (c: { notBefore: Date; notAfter: Date }) => c.notAfter.getTime() - c.notBefore.getTime();
+    expect(lifetime(intermediate)).toBe(lifetime(root!));
+    const lag = intermediate.notBefore.getTime() - root!.notBefore.getTime();
+    expect(lag).toBeGreaterThanOrEqual(0);
+    expect(lag).toBeLessThanOrEqual(5_000);
+    const expected = [...(lag > 0 ? [`intermediate: ${CHECK.within}`] : []), ...(early ? [`end entity: ${CHECK.within}`] : [])];
+    expect(failing, JSON.stringify(checks.flat().filter((x) => !x.ok))).toEqual(expected);
   }, 60_000);
 
   for (const [tamper, expected] of BREAKAGES) it(`the breakage ${tamper}: ${expected}`, async () => {

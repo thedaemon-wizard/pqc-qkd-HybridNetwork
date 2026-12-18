@@ -13,9 +13,10 @@ pydantic==2.10.4
 # silently. Bump this and the
 # submodule together.
 #
-# Not moved with liboqs 0.17.0: no liboqs-python release is built for it yet,
-# so this stays on the 0.16.0 line. The Dockerfile's VERSION COUPLING note says
-# how the pair was checked. Move it when there is one.
+# Moved with liboqs 0.17.0 on 2026-12-18: liboqs-python 0.17.0 (2026-12-12) is
+# the first release built for it, so the pair is on one minor version again.
+# From 2026-12-10 to 2026-12-18 it was 0.16.0.2 with liboqs 0.17.0; the
+# Dockerfile's VERSION COUPLING note says how that pair was checked.
 #
 # The previous `>=0.14.0,<0.16` was a speculative cap from the initial commit.
 # It became unsatisfiable when PyPI stopped publishing anything below 0.16.0,
@@ -34,4 +35,10 @@ pydantic==2.10.4
 # and every other call uses keys the validator made itself. The wheel's only code
 # change is oqs/oqs.py, whose key and ciphertext methods now raise ValueError for
 # a wrong length; the loading and version-warning code is unchanged.
-liboqs-python==0.16.0.2
+# 0.17.0 (2026-12-12), built for liboqs 0.17.0: StatefulSignature holds a
+# per-instance lock, Signature.suf_cma is reported (it was always False), the
+# constructors free the native struct when they raise, and they raise
+# RuntimeError (was ValueError) when liboqs cannot create the native object. The
+# validator builds a KeyEncapsulation or Signature only for a mechanism it has
+# found enabled, so that last change does not reach its routes.
+liboqs-python==0.17.0

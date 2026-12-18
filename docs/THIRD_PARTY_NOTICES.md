@@ -22,8 +22,8 @@ are kept short; the longer history of a pin is under
 | `tno-qkd-key-rate` | Apache-2.0 | TNO (Netherlands Org. for Applied Scientific Research) | 8 | pinned to `7266c35e`, the tag **v2.0.5** (2026-11-18); `tno` backend and key-rate cross-check, and the values `/physics`'s TNO copy was made from ([below](#values-computed-with-a-dependency)). v2.0.5 fixes two errors in `BB84FiniteKeyRateEstimate` that overestimated finite BB84 rates; nothing here calls that class (`tno_backend.py` uses `BB84AsymptoticKeyRateEstimate`, then `BB84FullyAsymptoticKeyRateEstimate`), and on the shipped configuration the backend's rates and optimal intensities at 13 distances from 0 to 300 km are identical under v2.0.4 and v2.0.5 (compared 2026-11-25 in the `bb84-kme` image). |
 | `strongswan` | **GPL-2.0-or-later** (+ OpenSSL/LGPL linking exception; des/md4/md5 plugins differ) | strongSwan project | 9 | pinned to `c9ee45a6`, the annotated tag **6.2.0** (released 2026-12-07), moved up from 6.1.0 (whose `50177b40` still enforces `ppk_required` on the initiator, see [`vici-ppk.md`](vici-ppk.md)). 6.2.0 is now this lane's **security floor**: its release notes list CVE-2026-132811 to CVE-2026-132821, and it keeps 6.1.0's CVE-2026-78133 and CVE-2026-78127 fixes. It also adds ML-DSA for X.509 and IKEv2 and RFC 10073 composites (`compsigs`); this lane's own proposals are unchanged. Built into the `alice-ipsec` / `bob-ipsec` image only; in CI (job `images`) the same image's `pki` and two charon daemons with a configuration of their own also check `/ca`'s ML-DSA and composite certificates (rows 4.4h.98 and 4.4h.99). See [strongswan](#strongswan). |
 | `qkd-pqc-paper-supplementary` | **NONE — no licence file of any kind** | aparcar / Spooren et al. | 9 | pinned to `712e4b36`. Reference only: not redistributed, not built into any image, and not to be vendored into a derived work without the authors' permission. |
-| `wgephemeralpeer` | GPL-3.0 | Mullvad VPN | 11 | pinned to `0080bf8d` (2026-05-08), 45 commits past the latest release v1.0.6 (2025-02-03), which is an ancestor of the pin rather than a newer release. Vendored as a benchmark reference; not built or integrated. |
-| `qkd_kme_server` | MIT (`LICENSE`: "MIT License, Copyright (c) 2025 Thomas Prévost") | Thomas Prévost (`thomasarmel`) | 14 | pinned to `4d53a3dc` (2026-04-01), upstream HEAD, 80 commits past its only tag, the pre-release `v0.0.1-alpha`. No upstream commits since, so current rather than actively developed. Rust ETSI GS QKD 014 v1.1.1 KME, **vendored for reference and not built**: no Dockerfile, compose file or Makefile target compiles or runs it (checked 2026-09-25). |
+| `wgephemeralpeer` | GPL-3.0 | Mullvad VPN | 11 | pinned to `d2b724fc` (2026-12-16), the tag **v1.0.7**, whose changelog's Security section, dated 2026-12-15, moves it to Go 1.26.12 and updates its x/net, CIRCL and gRPC dependencies; the pin before it, `0080bf8d` (2026-05-08), is its ancestor. Vendored as a benchmark reference; not built or integrated. |
+| `qkd_kme_server` | MIT (`LICENSE`: "MIT License, Copyright (c) 2025 Thomas Prévost") | Thomas Prévost (`thomasarmel`) | 14 | pinned to `4d53a3dc` (2026-04-01), upstream HEAD, 80 commits past its only tag, the pre-release `v0.0.1-alpha`. Upstream has 10 commits since (to `3fcd7931`, 2026-11-11), not taken: the pin stays where it was read, since the KME is not built. Rust ETSI GS QKD 014 v1.1.1 KME, **vendored for reference and not built**: no Dockerfile, compose file or Makefile target compiles or runs it (checked 2026-09-25). |
 | `cyclonedx-specification` | Apache-2.0 ("Copyright (c) OWASP Foundation", README) | OWASP CycloneDX | 12 | pinned to `349314a9`, the tag **1.7.2** (2026-09-17), the latest release (checked 2026-11-29). Read by the WebUI's unit tests only: `src/lib/cbom/cbom.test.ts` validates the CBOMs `/pki` and `/tls` save against its `schema/bom-1.7.schema.json` (with `spdx.schema.json`, `jsf-0.82.schema.json` and `cryptography-defs.schema.json`) and names their algorithms by its Cryptography Registry (`schema/cryptography-defs.json`), after its own 1.7 examples under `tools/src/test/resources/1.7/` have shown the validator accepts the valid and refuses the invalid. Nothing of it is built into an image or the bundle. |
 | `bc-java` | MIT (`LICENSE.md`: "MIT License", Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.) | Legion of the Bouncy Castle Inc. | 12 | pinned to `dd1e61c2` (2026-11-12), the commit of the tag `r1rv87`, release 1.87 (its release notes date it 2026-11-11), the latest (checked 2026-11-29). Built only by the CI job `enterprise-pki`, with JDK 25 and the Gradle 9.1.0 its wrapper fetches, and only its provider, utility, PKIX and OpenPGP jars, without running its tests: `tools/enterprise-pki/CaAgrees.java` checks with them the hierarchies and requests `/ca` makes (`src/lib/pki/enterprisePkiExport.test.ts` writes them) and the 21 samples of RFC 10073 Appendix E, `CmpAgrees.java` and `CmpMakes.java` the CMP exchanges, `CmpMacAgrees.java` and `CmpMacMakes.java` the CMP exchanges protected with PBMAC1 (`src/lib/pki/cmpMacExport.test.ts` writes `/ca`'s, and `src/lib/pki/cmpMacFromBouncyCastle.test.ts` reads Bouncy Castle's), `MtcAgrees.java` the Merkle Tree certificates of `/ca`'s model (`src/lib/pki/mtcExport.test.ts` writes them), `PgpAgrees.java` the keys, message and signatures of `/pgp`'s code (`src/lib/pgp/pgpExport.test.ts` writes them), making a key, a message and a signature of its own that `src/lib/pgp/pgpFromBouncyCastle.test.ts` reads, and `OcspAgrees.java` the OCSP requests and answers of `/ca` (`src/lib/pki/ocspExport.test.ts` writes them), answering two as the CA's delegate, which `src/lib/pki/ocspFromBc.test.ts` reads. Nothing of it is built into an image or the bundle. |
 | `pkilint` | MIT (`LICENSE`: "MIT License", Copyright (c) 2020-2026 DigiCert, Inc.) | [digicert/pkilint](https://github.com/digicert/pkilint), DigiCert | 12 | pinned to `1e057c22` (2026-11-30), the tag **v0.13.5**, the latest release (checked 2026-12-01). Installed only by the CI job `enterprise-pki`, from the submodule into a virtual environment, with its dependencies from PyPI: `tools/enterprise-pki/pkilint_agrees.py` runs its `lint_pkix_cert`, `lint_crl` and `lint_pkix_signer_signee_cert_chain` over the certificates, CRLs and issuer-subject pairs `/ca` makes (`src/lib/pki/enterprisePkiExport.test.ts` writes them). It supports neither the composites of RFC 10073 as keys nor post-quantum signatures, and says so. Nothing of it is built into an image or the bundle. |
@@ -56,7 +56,7 @@ are kept short; the longer history of a pin is under
 | `caddy` (container image) | Apache-2.0 | Caddy project | deploy | `caddy:2-alpine`, pulled at deploy time by `deploy/docker-compose.cloud.yml` as the public TLS front end; not built or redistributed by this repository. A check on 2026-09-25 found it negotiating the hybrid TLS group X25519MLKEM768. |
 | `fastapi` (PyPI) | MIT | Sebastián Ramírez and contributors | 0–12 | v0.141.1 in `bb84-kme`, `pqc-validator` and `webui-backend`. Moved from 0.115.6 on 2026-09-25 because that release capped Starlette below 0.42 (next row). |
 | `starlette` (PyPI) | BSD-3-Clause | Encode OSS and contributors | 0–12 | v1.7.0, pinned next to fastapi in all three services. 0.41.3 carried seven published advisories on 2026-09-25, three HIGH, one of them an O(n^2) Range-header DoS in `FileResponse` that the public demo exposed through `/api/exports/download`. |
-| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.16.0.2; see the `liboqs` row for the version coupling. |
+| `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.17.0 (2026-12-12, built for liboqs 0.17.0); see the `liboqs` row for the version coupling. |
 | `html-to-image` (npm) | MIT | bubkoo et al. | 12 | v1.11.13; capture DOM to PNG for ExportToolbar PNG / Animation |
 | `modern-gif` (npm) | MIT | qq15725 | 12 | v2.1.0 (2026-04-16); encodes animated GIF exports in a worker. Replaced `gifshot`, which had not been released since 2017-12-18. |
 | `@noble/post-quantum` (npm) | MIT | Paul Miller | 12 | v0.7.1 (2026-08-27; enforces the digest lengths that pre-hash XOF OIDs promise and hardens WebCrypto input validation); in-browser ML-KEM, ML-DSA and SLH-DSA for the client-side PQC validator. Self-audited; makes no constant-time claim. |
@@ -243,20 +243,18 @@ builds install leaves LMS off.
 **Version coupling with `liboqs-python`.** The bindings never refuse a library
 they find and only warn when major.minor differ, so any other mismatch appears
 as a missing ctypes symbol rather than a clear error; that is why the two were
-bumped together. They are now one minor version apart. The `liboqs-python` pin
-in `services/pqc-validator/requirements.txt` is a maintenance release of 0.16.0
-that is "still built for liboqs 0.16.0": 0.16.0.1 fixed GHSA-pw23-r5gj-42g8
-(command injection in the automatic liboqs install, a path this image never
-takes because liboqs is already present), and 0.16.0.2 fixes GHSA-w696-4vrr-x6x3
-(a short public key was zero-padded to the algorithm's length; the validator's
-one route that takes a client key checks its length first). No release of the
-bindings was built for 0.17.0 on 2026-12-10. So the pair was read and run
-instead: the `OQS_KEM`
-and `OQS_SIG` structs are laid out as in 0.16.0, all 39 liboqs functions the
-bindings call are exported by 0.17.0, and the image's build-time check and the
-three in-image tests pass. `import oqs` warns that 0.17.0 differs from the
-bindings. Move `liboqs-python` to a release built for 0.17.0 when there is
-one.
+bumped together. Since 2026-12-18 they are on one minor version again: the
+`liboqs-python` pin in `services/pqc-validator/requirements.txt` is 0.17.0
+(2026-12-12), the first release of the bindings built for liboqs 0.17.0. From
+2026-12-10 to 2026-12-18 the pin was 0.16.0.2, a maintenance release of 0.16.0
+that is "still built for liboqs 0.16.0" (0.16.0.1 fixed GHSA-pw23-r5gj-42g8,
+command injection in the automatic liboqs install, a path this image never
+takes; 0.16.0.2 fixed GHSA-w696-4vrr-x6x3, a short public key zero-padded to
+the algorithm's length, which the validator's one route that takes a client key
+checks first). That pair was read and run: the `OQS_KEM` and `OQS_SIG` structs
+are laid out as in 0.16.0, all 39 liboqs functions the bindings call are
+exported by 0.17.0, and the image's build-time check and the three in-image
+tests passed, with `import oqs` warning that 0.17.0 differed.
 
 **GHSA-wh5q-mpc8-67wf** (published 2026-09-22, medium): a heap out-of-bounds
 read in LMS/HSS signature verification, affecting liboqs 0.11.0 through 0.16.0
@@ -762,7 +760,7 @@ liboqs, `ietf116` for oqs-provider and `6.0dr18` for strongSwan.
 
 | | commit | date |
 |---|---|---|
-| our pin | `0080bf8` | **2026-05-08** |
+| the pin then | `0080bf8` | **2026-05-08** |
 | `v1.0.6` | `8795a5a` | **2025-02-03** |
 
 `v1.0.6` is an **ancestor** of the pin: `git merge-base --is-ancestor` succeeds,
@@ -770,7 +768,9 @@ liboqs, `ietf116` for oqs-provider and `6.0dr18` for strongSwan.
 `git describe --tags` returns `v1.0.6-45-g0080bf8`, which only resolves for a
 descendant. Moving to the tag would be a strict fifteen-month downgrade. An
 earlier version of this passage called the two "divergent lines" and quoted a
-count that does not reproduce; 45 is the correct number.
+count that does not reproduce; 45 is the correct number. Since 2026-12-18 the
+pin is the tag `v1.0.7` (`d2b724fc`, 2026-12-16), which has `0080bf8` as an
+ancestor, 27 commits on; the trap above is kept as it was found.
 
 **3. Ancestry and counts are both meaningless in a shallow clone.** This is the
 trap that produced the numbers above, and it is easy to hit here: most
@@ -789,9 +789,6 @@ Deliberately not on a tag, one paragraph each. (Written as prose rather than a
 table: `tests/test_notices_match_the_pins.py` keys off any row whose first cell
 is a submodule name, and a second table of the same shape silently overrode the
 canonical one above -- it caught that on the first run of this section.)
-
-- **wgephemeralpeer**, pin `0080bf8`. Tag `v1.0.6` is fifteen months older --
-  see the dates above.
 
 - **oqs-provider**, pin `0997910`, `main` of 2026-12-17. Its latest release,
   0.12.0, does not compile against the liboqs pin, 0.17.0, and `pqc-tls-demo`
