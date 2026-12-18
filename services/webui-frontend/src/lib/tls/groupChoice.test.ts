@@ -15,6 +15,8 @@ const S2N_PQ = CLIENTS.find((c) => c.id === "s2n-tls-default-pq")!;
 const RING = CLIENTS.find((c) => c.id === "rustls-ring")!;
 /** The aws-lc-rs provider with a key-share selector for X25519MLKEM768 and X25519: rustls 0.23.48's default shares. */
 const SEL = CLIENTS.find((c) => c.id === "rustls-aws-lc-rs-hybrid-and-x25519")!;
+/** Go 1.27.5's crypto/tls client with a default tls.Config (row 4.4g.43). */
+const GO = CLIENTS.find((c) => c.id === "go-crypto-tls")!;
 const POLICIES: ServerPolicy[] = ["client-order", "server-order", "share-first"];
 const server = (groups: NamedGroupName[], policy: ServerPolicy) => ({ groups, policy });
 
@@ -86,6 +88,26 @@ describe("a server with P-384 and X25519 but no hybrid: the policy decides betwe
   it("the ring client, whose share is P-384, gets it at once from every policy but a server that puts X25519 first", () => {
     for (const policy of POLICIES) expect(choose(RING, server(groups, policy)), policy).toMatchObject({ kind: "server-hello", group: "secp384r1" });
     expect(choose(RING, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "hello-retry", group: "x25519" });
+  });
+});
+
+describe("the Go client as Go 1.27.5's source has it (row 4.4g.43)", () => {
+  it("lists the three hybrids, then P-384 and P-521 ahead of X25519 and P-256, and sends the X25519MLKEM768 and P-384 shares", () => {
+    expect(GO.supportedGroups).toEqual(["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp384r1", "secp521r1", "x25519", "secp256r1"]);
+    expect(GO.keyShares).toEqual(["X25519MLKEM768", "secp384r1"]);
+    expect(GO.supportedGroups).not.toContain("MLKEM1024");
+    expect(GO.reusesHybridClassicalKey).toBeUndefined();
+  });
+
+  it("gets the hybrid at once from a server with it, P-384 at once from one without it, and a retry where it listed a group but sent no share", () => {
+    for (const policy of POLICIES) {
+      expect(choose(GO, server(["X25519MLKEM768", "x25519", "secp256r1"], policy)), policy).toMatchObject({ kind: "server-hello", group: "X25519MLKEM768", flights: 1 });
+      expect(choose(GO, server(["secp384r1", "x25519"], policy)), policy).toMatchObject({ kind: "server-hello", group: "secp384r1", flights: 1 });
+      expect(choose(GO, server(["SecP384r1MLKEM1024"], policy)), policy).toMatchObject({ kind: "hello-retry", group: "SecP384r1MLKEM1024", flights: 2 });
+    }
+    expect(choose(GO, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "hello-retry", group: "x25519", flights: 2 });
+    const { tuples } = parseOpenSslGroupList(NCSC_SERVER_GROUPS);
+    expect(choose(GO, { groups: tuples.flat(), policy: "openssl-tuples", tuples })).toMatchObject({ kind: "server-hello", group: "X25519MLKEM768", flights: 1 });
   });
 });
 

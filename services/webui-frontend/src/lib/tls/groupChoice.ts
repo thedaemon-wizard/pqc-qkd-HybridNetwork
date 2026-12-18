@@ -14,7 +14,8 @@
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
  * 0.23.49 writes a ClientHello with each provider's defaults, and one with a key-share selector of the checker's, and
  * the page's own reader reads them back (checklist rows 4.4g.20 and 4.4g.22, groupChoiceMatchesRustls.test.ts), and
- * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). The
+ * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts), and Go
+ * 1.27.5's crypto/tls client sends one with a default tls.Config (row 4.4g.43, groupChoiceMatchesGo.test.ts). The
  * "openssl-tuples" policy, with NCSC's list, gives what a running OpenSSL 3.5.10 server answers to the clients here and to
  * offers for each of its outcomes (row 4.4g.42, groupChoiceMatchesOpenssl.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
@@ -120,6 +121,24 @@ export const CLIENTS: readonly ClientProfile[] = [
     supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp256r1", "x25519", "secp384r1", "secp521r1"],
     keyShares: ["X25519MLKEM768", "secp256r1"],
     source: "s2n-tls v1.7.16: tls/s2n_security_policies.c (default_pq) and tls/extensions/s2n_client_key_share.c",
+  },
+  /*
+   * Go 1.27.5 (2026-12-08): crypto/tls's default groups are curvePreferenceOrder() less what defaultCurveEnabled()
+   * leaves out, X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024, then P-384, P-521, X25519 and P-256
+   * (MLKEM1024 is in the order but not enabled by default; `src/crypto/tls/defaults.go` at go1.27.5). With no
+   * CurvePreferences set, clientKeyShares sends X25519MLKEM768 and P-384 shares and drops the hybrid's standalone
+   * X25519 share (`src/crypto/tls/handshake_client.go`), as the Go blog's "Go, 256-bit ECC, and Post-Quantum
+   * Cryptography" (2026-12-17) says of TLS 1.3 clients from Go 1.26.12 and 1.27.5. GODEBUG=tlsdemote256ecc=0 restores
+   * the earlier order, X25519 and P-256 ahead of P-384 and P-521, and the hybrid's share with its X25519 part; that
+   * client is not modelled, and CI reads its ClientHello only as the other half of row 4.4g.43. The two SecP hybrids
+   * are enabled by default only for a main module whose go line is 1.26 or later (tlssecpmlkem).
+   */
+  {
+    id: "go-crypto-tls",
+    label: "Go 1.27.5 crypto/tls, a default tls.Config",
+    supportedGroups: ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp384r1", "secp521r1", "x25519", "secp256r1"],
+    keyShares: ["X25519MLKEM768", "secp384r1"],
+    source: "Go go1.27.5: src/crypto/tls/defaults.go (curvePreferenceOrder, defaultCurveEnabled) and src/crypto/tls/handshake_client.go (clientKeyShares); the Go blog, \"Go, 256-bit ECC, and Post-Quantum Cryptography\" (2026-12-17)",
   },
 ];
 

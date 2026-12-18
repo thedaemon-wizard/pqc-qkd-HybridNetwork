@@ -561,6 +561,46 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-swapped.txt" | grep -qE "Tests +4 failed"
 
+      # Go 1.27.5's crypto/tls (BSD-3-Clause), in the official golang:1.27.5 image pinned by its digest, sends the
+      # ClientHello its client makes with a default tls.Config, and the one it makes under GODEBUG=tlsdemote256ecc=0, to a
+      # listener of its own on 127.0.0.1, with no network: tools/go-hello, this repository's own code and the standard
+      # library only, built and run in the container; nothing of it is shipped. The page's own ClientHello reader then
+      # reads the two, and the groups in supported_groups and key_share, and the shares' lengths, must be those
+      # src/lib/tls/groupChoice.ts gives its Go client, and for the second Go's earlier order, X25519 and P-256 ahead of
+      # P-384 and P-521, with an x25519 share that is the hybrid's X25519 part (groupChoiceMatchesGo.test.ts, row
+      # 4.4g.43). The negative control swaps the two ClientHellos between the entries, and both comparisons must then
+      # fail at supported_groups.
+      - name: Go 1.27.5's ClientHello carries the groups and key shares /tls's group choice gives its Go client
+        working-directory: services/webui-frontend
+        run: |
+          golang=golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+          g="$RUNNER_TEMP/go-hello"
+          mkdir -p "$g"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache \
+            -v "$GITHUB_WORKSPACE/tools/go-hello:/src:ro" -w /src "$golang" \
+            sh -c 'go version && go build -o /tmp/go-hello . && /tmp/go-hello' > "$g/out.txt" || { cat "$g/out.txt"; exit 1; }
+          cat "$g/out.txt"
+          head -1 "$g/out.txt" | grep -qx "go version go1.27.5 linux/amd64"
+          tail -1 "$g/out.txt" > "$g/hellos.json"
+          test "$(jq -r 'map(.client + " " + .go_version + " [" + .godebug + "]") | join(", ")' "$g/hellos.json")" \
+            = "go-default go1.27.5 [], go-tlsdemote256ecc-0 go1.27.5 [tlsdemote256ecc=0]"
+          rc=0
+          NO_COLOR=1 GO_HELLO_JSON="$g/hellos.json" npx vitest run src/lib/tls/groupChoiceMatchesGo.test.ts > "$g/test.txt" 2>&1 || rc=$?
+          cat "$g/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$g/test.txt" | grep -qE "Tests +2 passed \(2\)"
+          jq '[.[0] + {client_hello: .[1].client_hello}, .[1] + {client_hello: .[0].client_hello}]' "$g/hellos.json" > "$g/swapped.json"
+          if NO_COLOR=1 GO_HELLO_JSON="$g/swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesGo.test.ts > "$g/swapped.txt" 2>&1; then
+            cat "$g/swapped.txt"
+            echo "the swapped control passed: the check cannot tell the two ClientHellos apart"
+            exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$g/swapped.txt" > "$g/swapped-plain.txt"
+          cat "$g/swapped-plain.txt"
+          grep -qE "Tests +2 failed \(2\)" "$g/swapped-plain.txt"
+          line=$(grep -n 'expect(readSupportedGroups(groups!).map(named))' src/lib/tls/groupChoiceMatchesGo.test.ts | cut -d: -f1)
+          test "$(grep -oE 'groupChoiceMatchesGo\.test\.ts:[0-9]+:' "$g/swapped-plain.txt" | sort -u)" = "groupChoiceMatchesGo.test.ts:$line:"
+          echo "the two swapped ClientHellos failed at supported_groups (line $line), and nowhere else"
+
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
@@ -4650,11 +4690,11 @@ jobs:
           test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
           echo "the three runs failed at the certificate (line $line), and nowhere else"
 
-      # Row 4.4g.42: for the model's five clients and six offers, one for each of the tuple policy's outcomes, the first
+      # Row 4.4g.42: for the model's six clients and six offers, one for each of the tuple policy's outcomes, the first
       # record the server answers with (a ServerHello and its group, a HelloRetryRequest and the group it names, or an
       # alert) is what /tls's group choice gives for OpenSSL 3.5's tuples with the server's list
       # (groupChoiceMatchesOpenssl.test.ts). The control: told the list with its tuples reversed, the model's answers
-      # differ from the server's for exactly seven of the eleven. The server is stopped by the process ID kept above.
+      # differ from the server's for exactly eight of the twelve. The server is stopped by the process ID kept above.
       - name: /tls's group choice for OpenSSL 3.5's tuples is what OpenSSL 3.5.10's libssl answers
         working-directory: services/webui-frontend
         run: |
@@ -4662,15 +4702,15 @@ jobs:
           trap 'kill "$(cat "$w/server.pid")" 2> /dev/null || true' EXIT
           NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_GROUP_CHOICE_PORT=4471 TLS_SERVER_GROUPS="$SYMCRYPT_SERVER_GROUPS" npx vitest run src/lib/tls/groupChoiceMatchesOpenssl.test.ts > "$w/choice.txt" 2>&1 || { cat "$w/choice.txt" "$w/server.log"; exit 1; }
           cat "$w/choice.txt"
-          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice.txt" | grep -qE "Tests +12 passed \(12\)"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice.txt" | grep -qE "Tests +13 passed \(13\)"
           reversed="secp256r1:secp384r1/SecP384r1MLKEM1024:MLKEM1024/X25519MLKEM768:SecP256r1MLKEM768:MLKEM768"
           if NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_GROUP_CHOICE_PORT=4471 TLS_SERVER_GROUPS="$reversed" npx vitest run src/lib/tls/groupChoiceMatchesOpenssl.test.ts > "$w/choice-reversed.txt" 2>&1; then
             cat "$w/choice-reversed.txt"; echo "the model agreed with the server while told another list"; exit 1
           fi
-          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice-reversed.txt" | tee "$w/choice-reversed-plain.txt" | grep -qE "Tests +7 failed \| 5 passed \(12\)"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice-reversed.txt" | tee "$w/choice-reversed-plain.txt" | grep -qE "Tests +8 failed \| 5 passed \(13\)"
           tail -20 "$w/server.log"
           grep -qx "no handshake: no suitable key share" "$w/server.log"
-          echo "told the tuples reversed, the model differed from the server for seven offers, and agreed for the other four and the outcome check"
+          echo "told the tuples reversed, the model differed from the server for eight offers, and agreed for the other four and the outcome check"
 
   ssh-mldsa:
     name: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 — ML-DSA SSH host keys, and /pki's verifiers on them
