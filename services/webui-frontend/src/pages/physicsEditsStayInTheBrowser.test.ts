@@ -109,6 +109,14 @@ describe("qkdnetsim-dependent backends", () => {
   it("and the reason is visible text", () => {
     expect(PAGE).toMatch(/\{qkdnetsimWhy\}, and both forward every round to it\./);
   });
+
+  it("and a status not yet read is not reported as one that could not be read", () => {
+    // The first /api/stack answer can arrive after the form; until then the page says it has not asked yet.
+    expect(PAGE).toContain("useState<string | null | undefined>(undefined)");
+    expect(PAGE).toContain("status has not been read from /api/stack yet");
+    expect(PAGE).toContain("status could not be read from /api/stack");
+    expect(PAGE).not.toMatch(/const \[qkdnetsim, setQkdnetsim\] = useState<string \| null>\(null\)/);
+  });
 });
 
 describe("an absent parameter is not zero", () => {

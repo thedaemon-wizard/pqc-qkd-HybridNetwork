@@ -1529,6 +1529,10 @@ def check_scroll(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
 def scroll_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[str]) -> None:
     """One tab, in the view it shows, scrolled from its top to its end and back."""
     bad: list[str] = list(opening)
+    # The tab counts as open once its heading is drawn, but its own first requests may still be on their way
+    # (on /physics the /api/stack answer rewords a line, one line longer). Wait for them, as `choose_view`
+    # does after a press: a height that changes while the page loads is not a page that keeps growing.
+    t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
     info = t.js("(() => ({ h: document.scrollingElement.scrollHeight, v: innerHeight }))()")
     steps = 0
     while steps < SCROLL_STEPS_MAX:
