@@ -18,7 +18,9 @@ cmake -S "$src" -B "$build" \
   -DOQS_ENABLE_SIG_STFL_XMSS=ON \
   -DOQS_HAZARDOUS_EXPERIMENTAL_ENABLE_SIG_STFL_KEY_SIG_GEN=ON \
   -DCMAKE_INSTALL_PREFIX="$prefix" > "$build.cmake.log"
-cmake --build "$build" --parallel > "$build.build.log"
+# The job count is given: with no number, the Makefile generator runs make -j with no limit, and on a 4-vCPU runner
+# the whole of liboqs compiling at once ran it out of memory (2026-12-18, the runner was shut down mid-build).
+cmake --build "$build" --parallel "$(nproc)" > "$build.build.log"
 cmake --install "$build" > "$build.install.log"
 config="$prefix/include/oqs/oqsconfig.h"
 grep -qx '#define OQS_VERSION_TEXT "0.17.0"' "$config"
