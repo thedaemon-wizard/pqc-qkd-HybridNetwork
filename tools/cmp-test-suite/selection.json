@@ -1,5 +1,5 @@
 {
-  "about": "The tests of Siemens' CMP test suite that apply to what /ca's issuing CA implements, what each is pinned to and why, and why each of the others does not apply (checklist row 4.4h.106). run_suite.py runs those under run; src/lib/pki/cmpSiemens.test.ts holds each to expect and message (a part of robot's message), and every test of the suite's tests and tests_pq_and_hybrid directories to being under run or under a rule of notApplicable.",
+  "about": "The tests of Siemens' CMP test suite that apply to what /ca's issuing CA implements, what each is pinned to and why, and why each of the others does not apply (checklist row 4.4h.108). run_suite.py runs those under run; src/lib/pki/cmpSiemens.test.ts holds each to expect and message (a part of robot's message), and every test of the suite's tests and tests_pq_and_hybrid directories to being under run or under a rule of notApplicable.",
   "suite": {
     "repository": "https://github.com/siemens/cmp-test-suite",
     "commit": "7787fb1bb324ef78576ee4ab1b5f576e1861074e",

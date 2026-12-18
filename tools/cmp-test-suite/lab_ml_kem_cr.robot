@@ -4,7 +4,7 @@ Documentation       /ca's ML-KEM exchange, which no test of the suite sends: a c
 ...                 the certificate decrypted from the cp's EnvelopedData (RFC 9629, RFC 9936) with the suite's own
 ...                 KEMRecipientInfo code, and confirmed. Written for the testbed with the suite's keywords, as the
 ...                 suite's readme invites; tools/cmp-test-suite/run_suite.py copies it into the suite's directory
-...                 tests_pqcqkd_lab, so that its paths are the suite's own (checklist row 4.4h.106).
+...                 tests_pqcqkd_lab, so that its paths are the suite's own (checklist row 4.4h.108).
 
 Resource            ../resources/keywords.resource
 Library             Collections

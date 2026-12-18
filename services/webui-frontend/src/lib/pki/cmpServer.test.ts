@@ -2,7 +2,7 @@
  * /ca's issuing CA as a server (cmpServer.ts), with the page's own end entity's messages and with requests the page's
  * parties never send: each exchange served whole and read back by the page's own checks of the other party, its CA's
  * answers to the page's broken requests the same as in the page's run, and the answers that are the server's own
- * (checklist row 4.4h.106; the suite's run is cmpSiemens.test.ts).
+ * (checklist row 4.4h.108; the suite's run is cmpSiemens.test.ts).
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";

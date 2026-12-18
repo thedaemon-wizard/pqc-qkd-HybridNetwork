@@ -4620,7 +4620,7 @@ jobs:
   # environment of packages pinned by hash, against /ca's issuing CA served on the runner's loopback address
   # (src/lib/pki/cmpServer.ts, the CA's own checks of its two exchanges). tools/cmp-test-suite/selection.json names
   # the tests that apply to what the CA implements, what each must end as and why, and why every other test of the
-  # suite's tests and tests_pq_and_hybrid directories does not apply (row 4.4h.106). Nothing of the suite, its
+  # suite's tests and tests_pq_and_hybrid directories does not apply (row 4.4h.108). Nothing of the suite, its
   # packages or this liboqs is copied into this repository, an image or the bundle.
   cmp-test-suite:
     name: CMP — Siemens' CMP test suite against /ca's issuing CA, both hierarchies

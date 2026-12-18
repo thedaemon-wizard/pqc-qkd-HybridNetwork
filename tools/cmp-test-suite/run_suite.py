@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Siemens' CMP test suite against /ca's issuing CA, and write what each test did (checklist row 4.4h.106).
+"""Run Siemens' CMP test suite against /ca's issuing CA, and write what each test did (checklist row 4.4h.108).
 
 Usage: run_suite.py --suite DIR --url URL --secret TEXT --out OUT (--selection FILE | --files F ... [--test NAME ...])
                     [--version cmp2021|cmp2000] [--pbmac1 sha256|suite] [--sender-kid name|suite]

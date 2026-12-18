@@ -1794,7 +1794,7 @@
   "direction": "both",
   "what_is_checked": "The suite's tests that apply to what /ca's issuing CA implements, 14 of its own and 4 written for the testbed with its keywords (tools/cmp-test-suite/selection.json), run against the CA served on the runner's loopback address under an ML-DSA hierarchy and under the page's default composite one: the PBMAC1 exchange whole (ir, ip, certConf, pkiconf), a changed MAC, a missing senderNonce, PBMAC1 with HMAC-SHA-256, -384 and -512 and a MAC that does not verify, unique senderNonces, bytes that are no PKIMessage, and the ML-KEM-768 exchange by the indirect method, its cp signed by the CA and its certificate opened from the KEMRecipientInfo by the suite's own code, and a cr whose signature does not verify. Each test must end as the selection pins it and the CA must have answered exactly the requests pinned; every other test of the suite's two server directories must be under a rule of why it does not apply (p10cr, kur, rr, genm, central key generation and others the CA does not implement).",
   "checklist_rows": [
-   "4.4h.106"
+   "4.4h.108"
   ],
   "ci_job": "cmp-test-suite",
   "ci_steps": [

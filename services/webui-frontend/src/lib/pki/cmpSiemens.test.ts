@@ -1,6 +1,6 @@
 /**
  * Siemens' CMP test suite (github.com/siemens/cmp-test-suite, Apache-2.0), a CMP client written in Robot Framework,
- * against /ca's issuing CA served live over HTTP on 127.0.0.1 (the CI job cmp-test-suite, checklist row 4.4h.106).
+ * against /ca's issuing CA served live over HTTP on 127.0.0.1 (the CI job cmp-test-suite, checklist row 4.4h.108).
  *
  * labCmpServer (cmpServer.ts) serves the CA of an ML-DSA hierarchy and of the page's default composite one, each with
  * its two exchanges: PBMAC1 for an end entity that holds no certificate, and ML-KEM by the indirect method for one it

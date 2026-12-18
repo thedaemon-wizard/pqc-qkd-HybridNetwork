@@ -1,6 +1,6 @@
 *** Settings ***
 Documentation       The environment for /ca's issuing CA of the PQC-QKD testbed, served over HTTP on the runner's
-...                 loopback address by src/lib/pki/cmpSiemens.test.ts (checklist row 4.4h.106).
+...                 loopback address by src/lib/pki/cmpSiemens.test.ts (checklist row 4.4h.108).
 ...                 tools/cmp-test-suite/run_suite.py copies this file into the suite's config directory and gives
 ...                 the address and the lab's shared secret on the command line, so neither is written here.
 ...                 Each value below says what /ca's CA implements: the PBMAC1 exchange for an end entity that holds

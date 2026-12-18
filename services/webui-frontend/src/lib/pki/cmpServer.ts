@@ -1,7 +1,7 @@
 /**
  * /ca's issuing CA as a CMP server, for a client other than the page's own end entity: the CI's run of Siemens' CMP
  * test suite against it over HTTP on the runner's loopback address (cmpSiemens.test.ts, tools/cmp-test-suite/,
- * checklist row 4.4h.106). It serves the two exchanges /ca models, each with its own CA's checks and answers:
+ * checklist row 4.4h.108). It serves the two exchanges /ca models, each with its own CA's checks and answers:
  *
  *   ir        a first certificate for an end entity that holds none, every message protected with PBMAC1 from the
  *             shared secret (cmpMac.ts, caAnswersIrMessage);

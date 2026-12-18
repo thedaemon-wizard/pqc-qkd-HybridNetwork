@@ -1,5 +1,5 @@
 #!/bin/sh
-# liboqs for Siemens' CMP test suite (checklist row 4.4h.106): submodules/liboqs (0.17.0), the commit
+# liboqs for Siemens' CMP test suite (checklist row 4.4h.108): submodules/liboqs (0.17.0), the commit
 # services/pqc-validator builds, configured as that image's build is (a shared library, the library alone, Release),
 # with XMSS and its key generation and signing on, which the image leaves off. The suite's setup loads its XMSS and
 # XMSS^MT test keys through liboqs-python's StatefulSignature, and liboqs refuses those calls unless it is built with
