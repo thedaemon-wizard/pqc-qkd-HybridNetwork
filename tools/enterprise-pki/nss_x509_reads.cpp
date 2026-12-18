@@ -1,4 +1,4 @@
-// What NSS 3.134's libraries say of one hierarchy /ca makes, for tools/enterprise-pki/nss_x509_agrees.py (checklist
+// What NSS 3.135's libraries say of one hierarchy /ca makes, for tools/enterprise-pki/nss_x509_agrees.py (checklist
 // row 4.4h.67): mozilla::pkix's path, a request's signature as certutil checks it, and the issuing CA's CRL as crlutil
 // checks one before it imports it.
 //

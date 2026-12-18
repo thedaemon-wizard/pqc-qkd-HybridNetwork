@@ -6,8 +6,9 @@
 # without rebuilding OpenSSL. On OpenSSL 3.5 the default provider already
 # offers MLKEM768, X25519MLKEM768 and SecP256r1MLKEM768; the provider adds the
 # rest of the list below, such as p384_mlkem768, FrodoKEM and HQC (measured with
-# `openssl list -tls-groups` with and without it on OpenSSL 3.5.10, 2026-12-10:
-# 19 groups without, 75 with the pinned provider, of which 8 are HQC). It
+# `openssl list -tls-groups` with and without it on OpenSSL 3.5.10, 2026-12-10,
+# and again on 2026-12-18 at the pin below: 19 groups without, 75 with the
+# pinned provider, of which 8 are HQC). It
 # exposes no Classic McEliece group, although the architecture notes once
 # listed one for this lane.
 #
@@ -21,15 +22,17 @@
 # exchange is the default provider's here as in the native lane; the switch
 # changes which groups are on offer, not that one.
 #
-# The oqs-provider pin is a main commit, 976b509 (2026-12-08), not a release:
+# The oqs-provider pin is a main commit, 0997910 (2026-12-17), not a release:
 # its latest release, 0.12.0 (7e9d095), does not compile against liboqs 0.17.0,
 # the liboqs pinned here, which renamed SNOVA's parameter sets and replaced
 # MQOM v2 with v3. The pin holds all of 0.12.0's provider code, so it carries
-# the four fixes 0.12.0 brought over the pin before it, 5fd81fb: a heap
+# the four fixes 0.12.0 brought over 5fd81fb, the pin before 0.12.0: a heap
 # overflow in RSA-hybrid public-key reconstruction (#810, GHSA-2g5g-3c4v-v8pw),
 # a double free in oqsx_key_new (#816), a use-after-free in hybrid KEM
 # decapsulation (#829, GHSA-g63q-c378-wphj), and missing length checks on
-# hybrid KEM public keys (#814). It names HQC as liboqs 0.17.0 does (hqc1,
+# hybrid KEM public keys (#814). Since 2026-12-18 it also refuses an output
+# buffer too small for a hybrid KEM's ciphertext or shared secret (#866). It
+# names HQC as liboqs 0.17.0 does (hqc1,
 # hqc3, hqc5), at HQC v5.1, whose TLS code points are new, so hqc1 here does
 # not negotiate with a peer on 0.12.0. This demo lane is still for a local
 # handshake with a self-signed certificate, not for peers you do not control.

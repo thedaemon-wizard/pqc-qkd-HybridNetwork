@@ -15,7 +15,7 @@
  *   - Tink verifies Appendix E's signatures without a context for the three ML-DSA sets and its thirteen composites, and
  *     makes the three ML-DSA public keys from their seeds;
  *   - Tink's JWT ML-DSA tokens (RFC 9964's algorithm names) verify in the page's JOSE, in go-jose v4.1.9 (tools/go-jose)
- *     and in panva/jose 6.3.0, and Tink verifies JWTs each of the three signs; all refuse a changed signature byte and
+ *     and in panva/jose 6.3.1, and Tink verifies JWTs each of the three signs; all refuse a changed signature byte and
  *     a header naming another algorithm.
  * Known differences, pinned below: Tink's Signer and Verifier take no context string, so it signs and verifies ML-DSA
  * and SLH-DSA with the empty context (FIPS 204 section 5.2 and FIPS 205 section 10.2 allow one of up to 255 bytes) and

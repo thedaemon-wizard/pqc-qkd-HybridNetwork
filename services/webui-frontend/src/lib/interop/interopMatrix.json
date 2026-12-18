@@ -579,8 +579,8 @@
  {
   "id": "ca-boulder-acme",
   "implementation": "Boulder",
-  "version": "v0.20261207.0 (commit b06a254f0008818b08a701660118696249934eba), run from its own docker-compose.yml with its test/config-next configuration",
-  "version_source": "submodules/boulder gitlink b06a254f, where the tag v0.20261207.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261207.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "version": "v0.20261214.0 (commit 68d322b22ccc1a65fc4a1a1bf7e60ec19c109e57), run from its own docker-compose.yml with its test/config-next configuration",
+  "version_source": "submodules/boulder gitlink 68d322b2, where the tag v0.20261214.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261214.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
@@ -595,7 +595,7 @@
   "ci_steps": [
    {
     "job": "boulder",
-    "step": "Check out Boulder at v0.20261207.0"
+    "step": "Check out Boulder at v0.20261214.0"
    },
    {
     "job": "boulder",
@@ -633,8 +633,8 @@
  {
   "id": "ca-boulder-mtc",
   "implementation": "Boulder",
-  "version": "v0.20261201.0 (its trees/mtx509 package)",
-  "version_source": "tools/boulder-mtc/go.mod: require github.com/letsencrypt/boulder v0.20261201.0, with go.sum; docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
+  "version": "v0.20261214.0 (its trees/mtx509 package)",
+  "version_source": "tools/boulder-mtc/go.mod: require github.com/letsencrypt/boulder v0.20261214.0, with go.sum; docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Boulder paragraph",
   "lab": "/ca",
@@ -1362,7 +1362,7 @@
  {
   "id": "ca-lamps-reference",
   "implementation": "LAMPS reference implementation",
-  "version": "src/generate_test_vectors.py of lamps-wg/draft-composite-sigs at commit 7b2bf64dc4a7df710c19ca330adc15a4163100bb (draft-ietf-lamps-pq-composite-sigs-09), SHA-256 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f; run with cryptography 50.0.2, dilithium-py 1.5.1, pyasn1 0.6.5, pyasn1-alt-modules 0.4.10, cffi 2.1.1 and pycparser 3.12",
+  "version": "src/generate_test_vectors.py of lamps-wg/draft-composite-sigs at commit 7b2bf64dc4a7df710c19ca330adc15a4163100bb (draft-ietf-lamps-pq-composite-sigs-09), SHA-256 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f; run with cryptography 51.0.1, dilithium-py 1.5.1, pyasn1 0.6.5, pyasn1-alt-modules 0.4.10, cffi 2.1.1 and pycparser 3.12",
   "version_source": "ci.yml job enterprise-pki, step \"The LAMPS reference code agrees with /ca's composites and ML-DSA\" (LAMPS_COMMIT, LAMPS_SHA256); tools/enterprise-pki/lamps-requirements.txt (hash-pinned); docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
   "licence": "no licence file at the repository root (GitHub reports none; a LICENSE.md under .github/workflows/ says public domain); treated as an IETF Contribution (BCP 78 and BCP 79). The packages: cryptography Apache-2.0 or BSD-3-Clause, dilithium-py MIT, pyasn1 BSD-2-Clause, pyasn1-alt-modules BSD, cffi MIT-0, pycparser BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
@@ -1401,8 +1401,8 @@
  {
   "id": "ca-lego",
   "implementation": "lego",
-  "version": "v5.10.2 (commit 377f9d99dc5be639d969b373c5c5f0b9dbc61a6e), built with Go 1.27",
-  "version_source": "submodules/lego gitlink 377f9d99; ci.yml job enterprise-pki, step \"Check out lego at v5.10.2 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
+  "version": "v5.10.3 (commit 5a36ab2498a81306e1b71e893fe0123c6216dccc), built with Go 1.27",
+  "version_source": "submodules/lego gitlink 5a36ab24; ci.yml job enterprise-pki, step \"Check out lego at v5.10.3 and build it\"; docs/THIRD_PARTY_NOTICES.md row `lego`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
@@ -1417,7 +1417,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out lego at v5.10.2 and build it"
+    "step": "Check out lego at v5.10.3 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -1432,10 +1432,10 @@
  {
   "id": "ca-nss-x509",
   "implementation": "NSS",
-  "version": "3.134 with NSPR 4.41 (release tarball nss-3.134-with-nspr-4.41.tar.gz, SHA-256 d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f, also checked against the release's SHA256SUMS)",
-  "version_source": "ci.yml job nss, step \"Build NSS 3.134 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
+  "version_source": "ci.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "lab": "/ca",
   "topic": "ML-DSA certificate paths (its classic verifier, libpkix and mozilla::pkix), requests and CRLs",
   "direction": "they read ours",
@@ -1447,7 +1447,7 @@
   "ci_steps": [
    {
     "job": "nss",
-    "step": "Build NSS 3.134 with NSPR 4.41 from the release tarball"
+    "step": "Build NSS 3.135 with NSPR 4.41 from the release tarball"
    },
    {
     "job": "nss",
@@ -1831,8 +1831,8 @@
  {
   "id": "ca-panva-jose",
   "implementation": "panva/jose",
-  "version": "6.3.0 (npm dev dependency pinned exactly), run on Node 24",
-  "version_source": "services/webui-frontend/package.json \"jose\": \"6.3.0\" and package-lock.json node_modules/jose 6.3.0; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
+  "version": "6.3.1 (npm dev dependency pinned exactly), run on Node 24",
+  "version_source": "services/webui-frontend/package.json \"jose\": \"6.3.1\" and package-lock.json node_modules/jose 6.3.1; ci.yml job enterprise-pki, actions/setup-node node-version \"24\" for that step only; docs/THIRD_PARTY_NOTICES.md row `jose`",
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `jose` (npm)",
   "lab": "/ca",
@@ -1883,7 +1883,7 @@
   "known_differences": [],
   "notes": [
    "go-jose's ML-DSA is Go 1.27's crypto/mldsa, not the page's @noble/post-quantum. It also verifies RFC 9964 Appendix A.1's three examples and makes their public keys from their seeds.",
-   "It is the JOSE library of Let's Encrypt's Boulder, whose go.mod at v0.20261207.0 names v4.1.8, the release that added ML-DSA. It is not imported by any page."
+   "It is the JOSE library of Let's Encrypt's Boulder, whose go.mod at v0.20261214.0 names v4.1.8, the release that added ML-DSA. It is not imported by any page."
   ]
  },
  {
@@ -2082,8 +2082,8 @@
  {
   "id": "ca-pyca-cryptography",
   "implementation": "pyca/cryptography",
-  "version": "50.0.2 (the wheel pinned with its hash; its own OpenSSL is 4.0.3)",
-  "version_source": "tools/enterprise-pki/lamps-requirements.txt (cryptography==50.0.2 with hashes); ci.yml job enterprise-pki pinned output line; docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph; fixtures src/lib/pki/fixtures/pyca-50.0.2/ (made 2026-12-03)",
+  "version": "51.0.1 (the wheel pinned with its hash; its own OpenSSL is 4.1.1)",
+  "version_source": "tools/enterprise-pki/lamps-requirements.txt (cryptography==51.0.1 with hashes); ci.yml job enterprise-pki pinned output line; docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph; fixtures src/lib/pki/fixtures/pyca-50.0.2/ (made 2026-12-03 with 50.0.2, the wheel pinned until 2026-12-18)",
   "licence": "Apache-2.0 or BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph (the cryptography package)",
   "lab": "/ca",
@@ -2229,8 +2229,8 @@
  {
   "id": "ca-softhsmv2",
   "implementation": "SoftHSMv2",
-  "version": "main at 8791ac1c497eb7e106b6a07a96954aca1184b137 (2026-11-25; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
-  "version_source": "submodules/softhsmv2 gitlink 8791ac1c; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's 8791ac1c and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "version": "main at ad79831aee06c4c6bde13c3f14d9cc6c4913281f (2026-12-09; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
+  "version_source": "submodules/softhsmv2 gitlink ad79831a; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's ad79831a and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "licence": "BSD-2-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "lab": "/ca",
@@ -2244,7 +2244,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out SoftHSMv2 at main's 8791ac1c and build it"
+    "step": "Check out SoftHSMv2 at main's ad79831a and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2254,18 +2254,18 @@
   "known_differences": [
    {
     "summary": "At two steps a private key's handle after C_Logout is refused with CKR_OBJECT_HANDLE_INVALID, while C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID; unlike Kryoptic it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
-    "upstream": null
+    "upstream": "softhsm/SoftHSMv2#955"
    },
    {
     "summary": "A ciphertext one byte short gets CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where the model and Kryoptic give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names.",
-    "upstream": null
+    "upstream": "softhsm/SoftHSMv2#955"
    }
   ],
   "notes": [
    "The same three differences show with SoftHSMv2 built against OpenSSL 3.5.8, so they are SoftHSMv2's.",
-   "Its CMake build does not check for OpenSSL 4's removed engine API, and its header tests OPENSSL_NO_ENGINES where OpenSSL defines OPENSSL_NO_ENGINE, so the job defines WITHOUT_OPENSSL_ENGINES; its source is not changed.",
+   "Its CMake build against OpenSSL 4 needed the job to define WITHOUT_OPENSSL_ENGINES until softhsm/SoftHSMv2#954, from this repository and merged on 2026-12-08, had its header test OPENSSL_NO_ENGINE, the macro OpenSSL defines, where it tested OPENSSL_NO_ENGINES; the pin builds without the flag, and its source is not changed.",
    "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented.",
-   "Its CMake build with OpenSSL 4 was reported upstream: softhsm/SoftHSMv2#954 (a pull request) and #955."
+   "The two return values above are asked about upstream in softhsm/SoftHSMv2#955, from this repository and still open."
   ]
  },
  {
@@ -2416,7 +2416,7 @@
  {
   "id": "ca-torchwood",
   "implementation": "torchwood",
-  "version": "v0.10.0 (filippo.io/torchwood)",
+  "version": "v0.11.0 (filippo.io/torchwood)",
   "version_source": "tools/c2sp-note/go.mod, with go.sum; docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
@@ -2854,10 +2854,10 @@
  {
   "id": "tls-nss",
   "implementation": "NSS",
-  "version": "3.134 with NSPR 4.41 (release tarball nss-3.134-with-nspr-4.41.tar.gz, SHA-256 d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f, also checked against the release's SHA256SUMS)",
-  "version_source": "ci.yml job nss, step \"Build NSS 3.134 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
+  "version_source": "ci.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.134 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "lab": "/tls",
   "topic": "TLS 1.3 key schedule and a full handshake with an ML-DSA-44 server certificate, over RFC 10024's hybrids",
   "direction": "both",
@@ -2870,7 +2870,7 @@
   "ci_steps": [
    {
     "job": "nss",
-    "step": "Build NSS 3.134 with NSPR 4.41 from the release tarball"
+    "step": "Build NSS 3.135 with NSPR 4.41 from the release tarball"
    },
    {
     "job": "nss",
@@ -2882,7 +2882,7 @@
    },
    {
     "job": "nss",
-    "step": "The page's TLS code and NSS 3.134 reach the same secrets and complete a handshake with ML-DSA-44"
+    "step": "The page's TLS code and NSS 3.135 reach the same secrets and complete a handshake with ML-DSA-44"
    },
    {
     "job": "nss",
@@ -3432,7 +3432,7 @@
  {
   "id": "dnssec-dnspython",
   "implementation": "dnspython",
-  "version": "2.9.2, with cryptography 50.0.2, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
+  "version": "2.9.2, with cryptography 51.0.1, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
   "version_source": "tools/dnssec/requirements.txt; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
   "licence": "ISC (cryptography: Apache-2.0 OR BSD-3-Clause; cffi: MIT; pycparser: BSD-3-Clause)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
@@ -3461,7 +3461,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "Its ML-DSA-44 is cryptography 50.0.2's; the checker disables the socket module before it imports dnspython."
+   "Its ML-DSA-44 is cryptography 51.0.1's; the checker disables the socket module before it imports dnspython."
   ]
  },
  {

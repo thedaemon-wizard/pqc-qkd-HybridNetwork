@@ -966,7 +966,7 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/lamps-expected.txt"
           diff "$RUNNER_TEMP/lamps-expected.txt" "$RUNNER_TEMP/lamps-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
-      # pyca/cryptography 50.0.2, the wheel the LAMPS step above installs with its hash (lamps-requirements.txt),
+      # pyca/cryptography 51.0.1, the wheel the LAMPS step above installs with its hash (lamps-requirements.txt),
       # checks /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways: every request, the path
       # by pyca's X.509 verifier (its Web PKI CA policy; the end entity's extensions as they are, as it has no
       # subjectAltName) and, as pyca's verifier does not check revocation, the end entity's from the issuing CA's
@@ -976,7 +976,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/pyca_x509_agrees.py "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/pyca.txt" || { cat "$RUNNER_TEMP/pyca.txt"; exit 1; }
           cat "$RUNNER_TEMP/pyca.txt"
-          grep -qx "pyca/cryptography 50.0.2 agrees with /ca on 11 ML-DSA hierarchies: 32 requests verify, 8 broken ones are refused for the reason /ca names, 7 CRLs read; 20 with composites are left to Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/pyca.txt"
+          grep -qx "pyca/cryptography 51.0.1 agrees with /ca on 11 ML-DSA hierarchies: 32 requests verify, 8 broken ones are refused for the reason /ca names, 7 CRLs read; 20 with composites are left to Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/pyca.txt"
 
       # The pyca checker is worth its green only if it can go red: one byte changed in the good end entity's
       # signature, and the hierarchy whose CRL number does not increase labelled stale, must give exactly those two
@@ -1734,13 +1734,13 @@ jobs:
           cat "$RUNNER_TEMP/acme-pebble.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +7 passed"
 
-      # lego 5.10.2 (go-acme/lego), an ACME client, from its own source at the v5.10.2 commit (submodules/lego, MIT),
+      # lego 5.10.3 (go-acme/lego), an ACME client, from its own source at the v5.10.3 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
-      - name: Check out lego at v5.10.2 and build it
+      - name: Check out lego at v5.10.3 and build it
         run: |
           git submodule update --init --depth 1 submodules/lego
-          test "$(git -C submodules/lego rev-parse HEAD)" = 377f9d99dc5be639d969b373c5c5f0b9dbc61a6e
+          test "$(git -C submodules/lego rev-parse HEAD)" = 5a36ab2498a81306e1b71e893fe0123c6216dccc
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
           "$RUNNER_TEMP/lego" --version
@@ -1846,19 +1846,20 @@ jobs:
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
 
       # SoftHSMv2 (softhsm/SoftHSMv2, BSD-2-Clause), a PKCS#11 software token, from its own source at its main branch's
-      # 8791ac1c (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
-      # and linked to the OpenSSL 4.1.1 built above. Its CMake build has no check for OpenSSL 4's removed engine API, which
-      # its configure script has, and its header tests OPENSSL_NO_ENGINES where OpenSSL defines OPENSSL_NO_ENGINE; so the
-      # configure script's own WITHOUT_OPENSSL_ENGINES is defined here, and its source is not changed (row 4.4h.50).
-      - name: Check out SoftHSMv2 at main's 8791ac1c and build it
+      # ad79831a (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
+      # and linked to the OpenSSL 4.1.1 built above. Its CMake build needs no flag for OpenSSL 4 since softhsm/SoftHSMv2#954
+      # (merged on 2026-12-08), whose header tests OPENSSL_NO_ENGINE, the macro OpenSSL 4 defines, where it tested
+      # OPENSSL_NO_ENGINES and reached the removed engine API; the job defined WITHOUT_OPENSSL_ENGINES until then. Its source
+      # is not changed, and no engine symbol may be left in the library (row 4.4h.50).
+      - name: Check out SoftHSMv2 at main's ad79831a and build it
         run: |
           git submodule update --init --depth 1 submodules/softhsmv2
-          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = 8791ac1c497eb7e106b6a07a96954aca1184b137
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = ad79831aee06c4c6bde13c3f14d9cc6c4913281f
           cmake -S submodules/softhsmv2 -B "$RUNNER_TEMP/softhsm-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_MLDSA=ON -DENABLE_MLKEM=ON \
-            -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1" \
-            -DCMAKE_CXX_FLAGS=-DWITHOUT_OPENSSL_ENGINES=1
+            -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1"
           cmake --build "$RUNNER_TEMP/softhsm-build" -j "$(nproc)"
           ls -l "$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so"
+          if nm -D --undefined-only "$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" | grep -q 'ENGINE_'; then echo "the library still calls OpenSSL's engine API"; exit 1; fi
 
       # The second software token /ca's model is held to, for its signing and decapsulation steps alone (it backs no key
       # up and nothing crosses a QKD link: docs/threat-model.md section 7). SoftHSMv2 answers the steps as PKCS#11 3.2's
@@ -2506,7 +2507,7 @@ jobs:
 
       # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the code of its Merkle Tree certificate CA, the other
       # way round too (row 4.4h.70): tools/boulder-mtc, this repository's own code built with the Go 1.27 above against
-      # Boulder's release v0.20261201.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
+      # Boulder's release v0.20261214.0 (its go.mod and go.sum pin every module; nothing of it is shipped), verifies
       # /ca's Merkle Tree certificates with trees/mtx509.VerifyStandalone against the CA certificate. Every verdict
       # agrees but one named difference: VerifyStandalone verifies standalone certificates only, so it refuses the
       # landmark-relative certificates /ca's relying party accepts by a trusted landmark subtree.
@@ -2514,7 +2515,7 @@ jobs:
         working-directory: tools/boulder-mtc
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
-          grep -qx 'require github.com/letsencrypt/boulder v0.20261201.0' go.mod
+          grep -qx 'require github.com/letsencrypt/boulder v0.20261214.0' go.mod
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/boulder-mtc/verify" .
 
       - name: Boulder's mtx509.VerifyStandalone agrees with /ca's Merkle Tree certificates
@@ -2539,7 +2540,7 @@ jobs:
           echo "the two mislabelled certificates are refused, and nothing else"
 
       # golang.org/x/mod/sumdb/note at dd05bf97a6a5 (2026-12-03: ML-DSA-44 checkpoint cosignatures; the reader Go 1.27's go
-      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.10.0, both BSD-3-Clause, built with the
+      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.11.0, both BSD-3-Clause, built with the
       # Go 1.27 above (tools/c2sp-note: its go.mod and go.sum pin every module; nothing of it is shipped), read /ca's issuance
       # log checkpoint as a C2SP signed note, the form c2sp.org/mtc-tlog asks an issuance log to serve (row 4.4h.73). Each
       # note's verdict agrees with /ca's reader, by x/mod's verifiers and by torchwood's, but one named difference: a
@@ -2555,14 +2556,14 @@ jobs:
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           grep -qx '	golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5' go.mod
-          grep -qx '	filippo.io/torchwood v0.10.0' go.mod
+          grep -qx '	filippo.io/torchwood v0.11.0' go.mod
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/c2sp-note/c2sp-note" .
 
       - name: x/mod and torchwood agree with /ca's checkpoint notes
         run: |
           "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" > "$RUNNER_TEMP/c2sp-note.txt" || { cat "$RUNNER_TEMP/c2sp-note.txt"; exit 1; }
           cat "$RUNNER_TEMP/c2sp-note.txt"
-          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.10.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
+          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.11.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
           grep -q '^known difference lenient-base64 (lenient-base64): /ca says "malformed note", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-note.txt"
 
       # Worth its green only if it can go red: two notes relabelled must give exactly those two disagreements.
@@ -2586,7 +2587,7 @@ jobs:
           NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
           grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
 
-      # panva/jose 6.3.0 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
+      # panva/jose 6.3.1 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
       # in the job but for the Tink step below, which reads JWTs with it too, so that no earlier step runs on Node 24.
@@ -2737,7 +2738,7 @@ jobs:
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-sequoia.txt" | grep -qE "Tests +5 passed"
 
   # Let's Encrypt's Boulder (letsencrypt/boulder, MPL-2.0), the software of its certificate authority, at its release
-  # v0.20261207.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
+  # v0.20261214.0 (submodules/boulder), run as Boulder runs its own integration tests: its docker-compose.yml with
   # docker-compose.next.yml, which selects its test/config-next configuration, on the images its CI names, here pinned
   # by digest (tools/boulder-acme/compose.ci.yml). test/config-next is a test configuration of Boulder's, not what Let's
   # Encrypt runs in production: it is the one whose RA allows ML-DSA-44 account keys. tools/boulder-acme, this
@@ -2746,14 +2747,14 @@ jobs:
   # certificate (VERIFICATION_CHECKLIST row 4.4h.91). The page's own ACME client, asking for the profile that issues them,
   # gets one too and verifies it (row 4.4h.92). Nothing of Boulder is copied into this repository, an image or the bundle.
   boulder:
-    name: Boulder v0.20261207.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
+    name: Boulder v0.20261214.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       # The three image tags Boulder's own CI pins at that release, checked against its workflow in the first step;
       # tools/boulder-acme/compose.ci.yml pins each with its digest.
-      BOULDER_TOOLS_TAG: go1.27.4_2026-11-10
-      BOULDER_VTCOMBOSERVER_TAG: vitessv24.0.3_2026-10-30
+      BOULDER_TOOLS_TAG: go1.27.4_2026-12-10
+      BOULDER_VTCOMBOSERVER_TAG: vitessv24.0.3_2026-12-09
       BOULDER_SUNLIGHT_TAG: sunlightv0.10.2_2026-10-29
       COMPOSE_PROJECT_NAME: boulder
       # Relative to submodules/boulder, where every compose step runs.
@@ -2769,10 +2770,10 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: Check out Boulder at v0.20261207.0
+      - name: Check out Boulder at v0.20261214.0
         run: |
           git submodule update --init --depth 1 submodules/boulder
-          test "$(git -C submodules/boulder rev-parse HEAD)" = b06a254f0008818b08a701660118696249934eba
+          test "$(git -C submodules/boulder rev-parse HEAD)" = 68d322b22ccc1a65fc4a1a1bf7e60ec19c109e57
           ci=submodules/boulder/.github/workflows/boulder-ci.yml
           test "$(awk '/^ *BOULDER_TOOLS_TAG: *$/ { getline; sub(/^ *- */, ""); print; exit }' "$ci")" = "$BOULDER_TOOLS_TAG"
           grep -qxF "      BOULDER_VTCOMBOSERVER_TAG: $BOULDER_VTCOMBOSERVER_TAG" "$ci"
@@ -2808,7 +2809,7 @@ jobs:
         working-directory: submodules/boulder
         run: docker compose run --rm bsetup
 
-      # start.py builds Boulder from the submodule inside the boulder container and starts its 33 processes; it prints
+      # start.py builds Boulder from the submodule inside the boulder container and starts its 35 processes; it prints
       # "All servers running" once each has answered. The challenge test server's management API is the boulder service's
       # port 8055, which compose.ci.yml publishes.
       - name: Start Boulder from its own compose file with test/config-next
@@ -3060,7 +3061,7 @@ jobs:
       # order and dns.message) takes each zone through the steps /dnssec's validator takes, RFC 5155 section 8's for NSEC3,
       # and must stop where it stops, for the reason pinned for each break, with the same four verdicts (an Opt-Out NSEC3
       # leaves the NXDOMAIN insecure); checks every RRset and the NSEC or NSEC3 chain as a zone checker would; and builds
-      # the four answers, which must be as many octets as /dnssec computed (336). Its ML-DSA-44 is cryptography 50.0.2's.
+      # the four answers, which must be as many octets as /dnssec computed (336). Its ML-DSA-44 is cryptography 51.0.1's.
       - name: dnspython 2.9.2 agrees with /dnssec on every zone, every step and every answer's octets
         run: |
           python3 -m venv "$RUNNER_TEMP/dnspython-venv"
@@ -3178,7 +3179,7 @@ jobs:
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
 
-  # NSS 3.134 (Mozilla's Network Security Services, released 2026-11-18, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
+  # NSS 3.135 (Mozilla's Network Security Services, released 2026-12-04, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
   # checks: its selfserv as a sixth TLS 1.3 server for the page's TLS code, after OpenSSL, Go, Botan, Erlang and GnuTLS,
   # and the third the page completes a handshake with, whose ML-KEM and ML-DSA are a third source after the OpenSSL
@@ -3186,7 +3187,7 @@ jobs:
   # verifiers, mozilla::pkix among them, on /ca's ML-DSA hierarchies (row 4.4h.67). CI only: nothing of NSS is copied
   # into this repository, built into an image or the bundle.
   nss:
-    name: NSS 3.134 — selfserv completes handshakes with the page's TLS code, and its three verifiers read /ca
+    name: NSS 3.135 — selfserv completes handshakes with the page's TLS code, and its three verifiers read /ca
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -3200,17 +3201,17 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: The runner's system, for the NSS 3.134 cache key
+      - name: The runner's system, for the NSS 3.135 cache key
         id: os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache NSS 3.134
+      - name: Cache NSS 3.135
         id: nss
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/nss-3.134
+          path: ${{ runner.temp }}/nss-3.135
           # A build links against the runner's C library, so the key names the system it was built on.
-          key: nss-3.134-nspr-4.41-${{ steps.os.outputs.release }}-${{ runner.arch }}-d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f
+          key: nss-3.135-nspr-4.41-${{ steps.os.outputs.release }}-${{ runner.arch }}-3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
 
       # The tarball with NSPR must be the one the release's SHA256SUMS names, and must have the hash pinned here. NSS's
       # legacy make build, run serially as NSS's own CI runs it (in parallel, the rules of its shared libraries read the
@@ -3218,31 +3219,31 @@ jobs:
       # build leaves out of an optimized build unless asked, and without warnings as errors, which would tie the build to
       # the compilers NSS's own CI uses. It builds NSPR, libpkix and mozilla::pkix too. Kept: the five tools this job
       # runs, the shared libraries, the static mozilla::pkix and the public headers; the source is not changed.
-      - name: Build NSS 3.134 with NSPR 4.41 from the release tarball
+      - name: Build NSS 3.135 with NSPR 4.41 from the release tarball
         if: steps.nss.outputs.cache-hit != 'true'
         env:
-          NSS_SHA256: d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f
+          NSS_SHA256: 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
         run: |
           set -eu
-          release=https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_134_RTM/src
+          release=https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src
           mkdir -p "$RUNNER_TEMP/nss-download" && cd "$RUNNER_TEMP/nss-download"
           curl -fsSL -o SHA256SUMS "$release/SHA256SUMS"
-          curl -fsSL -o nss-3.134-with-nspr-4.41.tar.gz "$release/nss-3.134-with-nspr-4.41.tar.gz"
-          grep -qx "$NSS_SHA256  nss-3.134-with-nspr-4.41.tar.gz" SHA256SUMS
+          curl -fsSL -o nss-3.135-with-nspr-4.41.tar.gz "$release/nss-3.135-with-nspr-4.41.tar.gz"
+          grep -qx "$NSS_SHA256  nss-3.135-with-nspr-4.41.tar.gz" SHA256SUMS
           sha256sum -c --ignore-missing SHA256SUMS
-          mkdir -p "$RUNNER_TEMP/nss-src" && tar -xzf nss-3.134-with-nspr-4.41.tar.gz -C "$RUNNER_TEMP/nss-src"
-          cd "$RUNNER_TEMP/nss-src/nss-3.134/nss"
+          mkdir -p "$RUNNER_TEMP/nss-src" && tar -xzf nss-3.135-with-nspr-4.41.tar.gz -C "$RUNNER_TEMP/nss-src"
+          cd "$RUNNER_TEMP/nss-src/nss-3.135/nss"
           make nss_build_all USE_64=1 BUILD_OPT=1 NSS_DISABLE_GTESTS=1 NSS_ALLOW_SSLKEYLOGFILE=1 NSS_ENABLE_WERROR=0 \
             > "$RUNNER_TEMP/nss-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/nss-make.log"; exit 1; }
           cd ..
           obj=$(ls -d dist/Linux*_OPT.OBJ)
-          out="$RUNNER_TEMP/nss-3.134"
+          out="$RUNNER_TEMP/nss-3.135"
           mkdir -p "$out/bin" "$out/lib" "$out/include"
           for tool in certutil crlutil pk12util selfserv vfychain; do cp -L "$obj/bin/$tool" "$out/bin/"; done
           cp -L "$obj"/lib/*.so "$obj"/lib/*.chk "$obj/lib/libmozpkix.a" "$out/lib/"
           cp -rL dist/public/nss "$out/include/nss"
           cp -rL "$obj/include" "$out/include/nspr"
-          grep -q '#define NSS_VERSION "3.134"' "$out/include/nss/nss.h"
+          grep -q '#define NSS_VERSION "3.135"' "$out/include/nss/nss.h"
 
       - name: Build the TLS demo's image, whose ML-DSA chain NSS serves
         run: docker build -t pqcqkd/pqc-tls-demo-native:ci -f services/pqc-tls-demo/Dockerfile.openssl35-native .
@@ -3263,14 +3264,14 @@ jobs:
             openssl req -x509 -newkey mldsa44 -nodes -keyout /dev/null -subj "/CN=not the server" -days 1 -out /out/other-leaf.pem 2> /dev/null
             cat /out/other-leaf.pem root.pem > /out/other.pem
             chmod 644 /out/server.p12 /out/served.pem /out/other-leaf.pem /out/other.pem'
-          export LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.134/lib"
-          b="$RUNNER_TEMP/nss-3.134/bin"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.135/lib"
+          b="$RUNNER_TEMP/nss-3.135/bin"
           "$b/certutil" -N -d "sql:$n/db" --empty-password
           "$b/pk12util" -i "$n/server.p12" -d "sql:$n/db" -W ""
           "$b/certutil" -L -d "sql:$n/db"
           "$b/certutil" -K -d "sql:$n/db" | grep -E "^< ?0> mldsa +[0-9a-f]+ +tls-demo-server$"
 
-      # NSS 3.134's selfserv as the TLS 1.3 server (row 4.4g.18): TLS 1.3 only, RFC 10024's three hybrids and the three
+      # NSS 3.135's selfserv as the TLS 1.3 server (row 4.4g.18): TLS 1.3 only, RFC 10024's three hybrids and the three
       # ML-DSA schemes and nothing else, the TLS demo's chain with its ML-DSA-44 key, its key log written through
       # SSLKEYLOGFILE, which NSS reads when it is built to. selfserv has no option for its address: it listens on the
       # loopback address NSPR prefers, unless that is IPv6 on a host with IPv4 too, where it listens on every address
@@ -3281,11 +3282,11 @@ jobs:
       # page's Finished, and answers the line with selfserv's fixed reply under its application traffic key. NSS has
       # logged five secrets, the exporter secret among them, by the time its Finished has been checked, each of them the
       # page's. selfserv's own log must name each hybrid once and mldsa44 for each of the three handshakes.
-      - name: The page's TLS code and NSS 3.134 reach the same secrets and complete a handshake with ML-DSA-44
+      - name: The page's TLS code and NSS 3.135 reach the same secrets and complete a handshake with ML-DSA-44
         working-directory: services/webui-frontend
         run: |
           n="$RUNNER_TEMP/nss-tls"
-          LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.134/lib" SSLKEYLOGFILE="$n/keys.txt" "$RUNNER_TEMP/nss-3.134/bin/selfserv" -v \
+          LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.135/lib" SSLKEYLOGFILE="$n/keys.txt" "$RUNNER_TEMP/nss-3.135/bin/selfserv" -v \
             -d "sql:$n/db" -p 4439 -n tls-demo-server -V tls1.3:tls1.3 -I x25519mlkem768,secp256r1mlkem768,secp384r1mlkem1024 \
             -J mldsa44,mldsa65,mldsa87 > "$n/server.log" 2>&1 &
           echo "$!" > "$n/selfserv.pid"
@@ -3315,7 +3316,7 @@ jobs:
             cat "$n/flight-other.txt"; echo "the check passed with a certificate selfserv was not given"; exit 1
           fi
           # Row 4.4g.24, after the step above has counted selfserv's groups: a reused x25519 share, and x25519 offered twice.
-          sh ../../tools/tls/key_share_reuse.sh NSS-3.134 4439 "$n/keys.txt" hybrid hybrid
+          sh ../../tools/tls/key_share_reuse.sh NSS-3.135 4439 "$n/keys.txt" hybrid hybrid
           python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           kill "$(cat "$n/selfserv.pid")"
           sed -E 's/\x1b\[[0-9;]*m//g' "$n/flight-other.txt" > "$n/flight-other-plain.txt"
@@ -3333,12 +3334,12 @@ jobs:
       # mozilla::pkix's path building, which no NSS tool runs, and NSS's own checks of a request and of a CRL.
       - name: Build the NSS checker that asks mozilla::pkix and NSS's request and CRL checks
         run: |
-          i="$RUNNER_TEMP/nss-3.134"
+          i="$RUNNER_TEMP/nss-3.135"
           g++ --version | head -1
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -I"$i/include/nss" -I"$i/include/nspr" \
             tools/enterprise-pki/nss_x509_reads.cpp "$i/lib/libmozpkix.a" -L"$i/lib" -lnss3 -lnssutil3 -lnspr4 -o "$RUNNER_TEMP/nss-x509-reads"
 
-      # NSS 3.134 on /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways, at a minute after they
+      # NSS 3.135 on /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways, at a minute after they
       # were made (row 4.4h.67): the path by each of its three verifiers (the classic one and libpkix by vfychain,
       # mozilla::pkix by the checker), each request, the CRL by the checks crlutil makes before it imports one, and the
       # revocation the classic verifier and libpkix find with the CRL in the database. What NSS says of each case is
@@ -3346,14 +3347,14 @@ jobs:
       # two CAs must give exactly that one disagreement, as for Go and Erlang (rows 4.4h.33 and 4.4h.53).
       - name: NSS's three verifiers read /ca's ML-DSA hierarchies
         run: |
-          python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.134" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/nss-x509.txt" || { cat "$RUNNER_TEMP/nss-x509.txt"; exit 1; }
+          python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.135" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/nss-x509.txt" || { cat "$RUNNER_TEMP/nss-x509.txt"; exit 1; }
           cat "$RUNNER_TEMP/nss-x509.txt"
-          grep -qx "NSS 3.134 says of /ca's 11 ML-DSA hierarchies what is pinned, with its classic verifier, libpkix and mozilla::pkix" "$RUNNER_TEMP/nss-x509.txt"
+          grep -qx "NSS 3.135 says of /ca's 11 ML-DSA hierarchies what is pinned, with its classic verifier, libpkix and mozilla::pkix" "$RUNNER_TEMP/nss-x509.txt"
           cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/nss-x509-swapped"
           h="$RUNNER_TEMP/nss-x509-swapped/hierarchies"
           cp "$h/ml-dsa-path-length-1-intermediate.pem" "$h/ml-dsa-good-1-intermediate.pem"
           cp "$h/ml-dsa-path-length-2-issuing.pem" "$h/ml-dsa-good-2-issuing.pem"
-          if python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.134" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/nss-x509-swapped" > "$RUNNER_TEMP/nss-x509-swapped.txt"; then
+          if python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.135" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/nss-x509-swapped" > "$RUNNER_TEMP/nss-x509-swapped.txt"; then
             echo "the checker accepted a hierarchy whose CAs were swapped"; exit 1
           fi
           cat "$RUNNER_TEMP/nss-x509-swapped.txt"

@@ -1,6 +1,6 @@
 /**
  * Let's Encrypt's Boulder serves the page's ACME client (checklist row 4.4h.92). The CI job boulder runs Boulder
- * v0.20261207.0 (submodules/boulder) from its own docker-compose.yml with its test/config-next configuration, a test
+ * v0.20261214.0 (submodules/boulder) from its own docker-compose.yml with its test/config-next configuration, a test
  * configuration of Boulder's and not what Let's Encrypt runs in production. Its directory advertises the profile
  * mtcshortlived (draft-ietf-acme-profiles-03 section 3), which issues Merkle Tree certificates for ML-DSA-44 keys; its
  * default profile takes no ML-DSA certificate key, and its WFE takes ML-DSA-44 JWS and no other ML-DSA.
@@ -81,7 +81,7 @@ const CASES: Case[] = [
     profile: { name: "mtcnotoffered", mtc: true }, expected: "directory: profile not advertised" },
 ];
 
-describe.skipIf(!DIRECTORY || !CHALLSRV || !MTCA)("Boulder v0.20261207.0 serves the page's ACME client", () => {
+describe.skipIf(!DIRECTORY || !CHALLSRV || !MTCA)("Boulder v0.20261214.0 serves the page's ACME client", () => {
   const mtcCa = MTCA ? pemBlocks(readFileSync(MTCA, "utf8"), "CERTIFICATE")[0] : new Uint8Array(0);
 
   for (const c of CASES) it(c.name, async () => {

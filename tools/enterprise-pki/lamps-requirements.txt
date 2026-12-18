@@ -1,12 +1,14 @@
 # The packages tools/enterprise-pki/lamps_composite_agrees.py runs the LAMPS working group's reference code with
 # (src/generate_test_vectors.py of lamps-wg/draft-composite-sigs, whose own requirements.txt names them without versions),
 # pinned here with their hashes: pip install --require-hashes --only-binary=:all: -r this file. Each was released at
-# least two weeks before 2026-12-02; cryptography's 51.0.0 of that day is not taken. cffi and pycparser are
+# least two weeks before it was pinned here: the others before 2026-12-02, cryptography 51.0.1 on 2026-12-04 (taken on
+# 2026-12-18; 51.0.0 of 2026-12-01 was not taken). Its three hashes are those PyPI gives for its CPython 3.11 abi3
+# wheels for manylinux 2.28 and 2.34 on x86_64 and its source archive, as for 50.0.2 before it. cffi and pycparser are
 # cryptography's own requirements on CPython. CI only (job enterprise-pki); nothing of it is in an image or the page.
-cryptography==50.0.2 \
-    --hash=sha256:4061c0079120205fb760c58acab6443e217307dcf05e3702cf970e0689972856 \
-    --hash=sha256:9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079 \
-    --hash=sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5
+cryptography==51.0.1 \
+    --hash=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4 \
+    --hash=sha256:17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54 \
+    --hash=sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483
 cffi==2.1.1 \
     --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf \
     --hash=sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be
