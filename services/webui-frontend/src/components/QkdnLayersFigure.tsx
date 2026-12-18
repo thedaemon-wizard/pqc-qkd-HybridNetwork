@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { colors } from "../lib/commonStyles";
 import { latestIntersection } from "../lib/layout";
+import { BROWSER_FRAMES, GatedLoop, type FigureMotion } from "../lib/runMotion";
 import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 
 /** The figure's id stem; each tab's figure adds its tab (`-a`, `-b`, `-c`), so no id is used twice on the page. */
@@ -159,74 +160,89 @@ const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
  * and the quantum layer (the QKD modules and the QKD link's channels: Qqc, the quantum channel; Qsync and Qdist, the
  * classical channel's synchronisation and distillation). The physical layer, the fibre and what shares it, is
  * components/FibreLayerSvg.tsx, drawn under this figure. Boxes, words and lines are SVG; the moving symbols and keys
- * are drawn on a Canvas laid over it, hidden from assistive technology, while the run runs or for a moment after a
- * block; off screen or with "reduce motion" asked for nothing moves.
+ * are drawn on a Canvas laid over it, hidden from assistive technology, and move only while the page's run runs, or
+ * for one step's time after a Step (`motion`, lib/runMotion.ts's GatedLoop): Pause holds them where they are, Reset
+ * clears them, and off screen or with "reduce motion" asked for nothing moves. The frames drawn are counted in
+ * data-particle-frames.
  */
-export default function QkdnLayersFigure({ content, block, running, reducedMotion, narrow }: {
-  content: LayersContent; block: number; running: boolean; reducedMotion: boolean; narrow: boolean;
+export default function QkdnLayersFigure({ content, block, motion, periodMs, narrow }: {
+  content: LayersContent;
+  /** The tab's steps so far (blocks, or stages on tab C): a change is a new step, and 0 is before the first. */
+  block: number;
+  /** Whether it may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
+  /** The run's speed: how long a step's motion plays after a Step (ms). */
+  periodMs: number;
+  narrow: boolean;
 }) {
   const v = layersLayout(content, narrow);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const wrap = useRef<HTMLDivElement | null>(null);
   const lastBlock = useRef(block);
-  const activeUntil = useRef(0);
+  const loop = useRef<GatedLoop | null>(null);
+  const parts = useRef<{ rail: number; s: number }[]>([]);
+  const live = useRef({ motion, periodMs });
   const { generate, fetch, consume } = content.rates;
-
-  useEffect(() => {
-    if (lastBlock.current !== block) { lastBlock.current = block; activeUntil.current = performance.now() + 2500; }
-  }, [block]);
-  // Opened after a block (another tab's Step, say): the latest block's flow plays for a moment too.
-  useEffect(() => { if (lastBlock.current > 0) activeUntil.current = performance.now() + 2500; }, []);
+  // The rails by value: the layout is computed anew on every render, and its loop should not be.
+  const railsKey = JSON.stringify(v.rails);
 
   useEffect(() => {
     const c = canvas.current, w = wrap.current;
-    if (!c || !w || reducedMotion || v.rails.length === 0) return;
+    const rails: Rail[] = JSON.parse(railsKey);
+    if (!c || !w || rails.length === 0) return;
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(v.W * dpr); c.height = Math.round(v.H * dpr);
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    let visible = true;
-    const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => {
-      const now = latestIntersection(e);
-      if (now && !visible && lastBlock.current > 0) activeUntil.current = performance.now() + 2500;
-      visible = now;
-    }) : null;
-    io?.observe(w);
-    const parts: { rail: number; s: number }[] = [];
-    const owed = v.rails.map(() => 0);
-    const perSecond = v.rails.map((r) => (r.rate === "generate" ? generate : r.rate === "fetch" ? fetch : consume));
-    let frames = 0, raf = 0, last = performance.now();
+    parts.current = [];
+    const owed = rails.map(() => 0);
+    const perSecond = rails.map((r) => (r.rate === "generate" ? generate : r.rate === "fetch" ? fetch : consume));
     const speed = 70;
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      const on = visible && (running || now < activeUntil.current);
+    // dt is 0 on a still frame: what is drawn stays where it is.
+    const draw = (dt: number) => {
+      const ps = parts.current;
       ctx.clearRect(0, 0, v.W, v.H);
-      if (on) v.rails.forEach((_, r) => {
+      if (dt > 0) rails.forEach((_, r) => {
         owed[r] += perSecond[r] * dt;
-        while (owed[r] >= 1) { parts.push({ rail: r, s: 0 }); owed[r] -= 1; }
+        while (owed[r] >= 1) { ps.push({ rail: r, s: 0 }); owed[r] -= 1; }
       });
-      for (let i = parts.length - 1; i >= 0; i--) {
-        const p = parts[i], rl = v.rails[p.rail];
+      for (let i = ps.length - 1; i >= 0; i--) {
+        const p = ps[i], rl = rails[p.rail];
         p.s += (speed * dt) / Math.max(1, Math.hypot(rl.x1 - rl.x0, rl.y1 - rl.y0));
-        if (p.s >= 1) { parts.splice(i, 1); continue; }
+        if (p.s >= 1) { ps.splice(i, 1); continue; }
         ctx.beginPath();
         ctx.arc(rl.x0 + (rl.x1 - rl.x0) * p.s, rl.y0 + (rl.y1 - rl.y0) * p.s, 2.6, 0, Math.PI * 2);
         ctx.fillStyle = rl.rate === "generate" ? colors.accent : colors.success;
         ctx.fill();
       }
-      if (parts.length > 0) { frames++; if (frames % 10 === 0) w.setAttribute("data-particle-frames", String(frames)); }
-      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); io?.disconnect(); ctx.clearRect(0, 0, v.W, v.H); };
-  }, [v.W, v.H, v.rails, narrow, reducedMotion, running, generate, fetch, consume]);
+    const l = new GatedLoop(BROWSER_FRAMES, draw, (frames, moving) => {
+      if (!moving || frames % 10 === 0) w.setAttribute("data-particle-frames", String(frames));
+    });
+    loop.current = l;
+    l.setMotion(live.current.motion, live.current.periodMs);
+    const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => l.setVisible(latestIntersection(e))) : null;
+    io?.observe(w);
+    return () => { l.dispose(); loop.current = null; io?.disconnect(); ctx.clearRect(0, 0, v.W, v.H); };
+  }, [v.W, v.H, railsKey, generate, fetch, consume]);
+
+  useEffect(() => {
+    live.current = { motion, periodMs };
+    const stepped = block !== lastBlock.current;
+    lastBlock.current = block;
+    const l = loop.current;
+    if (!l) return;
+    // Reset: the particles go, and the cleared Canvas is drawn once.
+    if (stepped && block === 0) { parts.current.length = 0; l.still(); }
+    l.setMotion(motion, periodMs, stepped && block > 0);
+  }, [motion, periodMs, block]);
 
   const font = narrow ? 12 : 12, small = narrow ? 11 : 11;
   const markerId = `${QKDN_LAYERS_SVG_ID}-${content.tab}-arrow`;
   return (
     <div ref={wrap} style={{ position: "relative", width: "100%", maxWidth: v.W }} data-qkdn-layers data-tab={content.tab}
-         data-particle-frames="0">
+         data-particle-frames="0" data-motion={motion}>
       <svg id={`${QKDN_LAYERS_SVG_ID}-${content.tab}`} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={content.label}
            data-layout={narrow ? "narrow" : "wide"} data-layers={v.bands.length}
            style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}>

@@ -57,13 +57,38 @@ describe("the three tabs", () => {
     expect(PAGE).toMatch(/if \(next === "a"\) q\.delete\("tab"\); else q\.set\("tab", next\);/);
   });
 
-  it("the shared run bar drives both runs and steps the two-way figure, and no sweep over power", () => {
-    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); \}/);
-    expect(PAGE).toMatch(/function pauseAll\(\) \{ run\.pause\(\); runB\.pause\(\); \}/);
-    expect(PAGE).toMatch(/function stepAll\(\) \{ run\.step\(\); runB\.step\(\); setTwoWayBlocks\(\(b\) => b \+ 1\); \}/);
-    expect(PAGE).toMatch(/function resetAll\(\) \{ run\.reset\(\); runB\.reset\(\); setTwoWayBlocks\(0\); \}/);
+  it("the shared run bar drives the three runs, tab C's a stage a tick, and no sweep over power", () => {
+    expect(PAGE).toMatch(/function runAll\(\) \{ pressed\("run"\); run\.run\(\); runB\.run\(\); stageRun\.run\(\); \}/);
+    expect(PAGE).toMatch(/function pauseAll\(\) \{ pressed\("pause"\); run\.pause\(\); runB\.pause\(\); stageRun\.pause\(\); \}/);
+    expect(PAGE).toMatch(/function stepAll\(\) \{ pressed\("step"\); run\.step\(\); runB\.step\(\); stageRun\.step\(\); \}/);
+    expect(PAGE).toMatch(/function resetAll\(\) \{ pressed\("reset"\); run\.reset\(\); runB\.reset\(\); stageRun\.reset\(\); \}/);
+    expect(PAGE).not.toContain("twoWayBlocks");
     // the what-if power is the physical layer's own control, a state of its own
     expect(PAGE).toMatch(/const \[whatIf, setWhatIf\] = useState<number \| null>\(null\);/);
+  });
+});
+
+describe("each tab's status line and run log", () => {
+  for (const tab of ["a", "b", "c"]) {
+    it(`tab ${tab} says it is stopped before Run, in a status line, and shows an empty run log under its figure`, () => {
+      const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
+      expect(page).toMatch(new RegExp(`<div role="status" data-run-status="${tab}" data-status="stopped"[^>]*><span>Stopped\\. Press Run or Step\\.</span></div>`));
+      expect(page).toContain(`data-run-log="${tab}" data-run-log-rows="0"`);
+      expect(page).toContain("Run log (last 10)");
+      expect(page.indexOf(`data-run-status="${tab}"`)).toBeLessThan(page.indexOf(`data-run-log="${tab}"`));
+    });
+  }
+
+  it("draws the block or stage after Running for the eye only, so the line speaks when the run starts, pauses or stops", () => {
+    expect(PAGE).toContain('const said = text.startsWith("Running") ? "Running" : text;');
+    expect(PAGE).toContain('<span>{said}</span>{said !== text && <span aria-hidden="true">{text.slice(said.length)}</span>}');
+  });
+
+  it("says on tab C that its stages are the model's and that a per-block Monte Carlo is not part of it", () => {
+    const c = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ["/cv-qkd?tab=c"] }, createElement(CvQkdLab)));
+    expect(c).toContain("data-two-way-no-monte-carlo");
+    expect(c).toContain("A per-block Monte Carlo of the two-way scheme is not part of this tab yet: it is planned as separate, pre-registered work.");
+    expect(c).toContain('data-stage="0"');
   });
 });
 

@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 
-import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, disposeScene, movePulses } from "./twoWayScene";
+import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, disposeScene, movePulses, placePulses, pulsesAtStage } from "./twoWayScene";
+import { TWO_WAY_STAGE_IDS } from "../sim/cvqkdTwoWayStages";
 import { canUseWebGl2 } from "../../components/TwoWay3dView";
 
 describe("tab C's 3D sketch", () => {
@@ -30,6 +31,27 @@ describe("tab C's 3D sketch", () => {
     expect(parts.forwardPulse.position.distanceTo(parts.returnPulse.position)).toBeLessThan(1e-9);
     movePulses(parts, curve, 1.25);
     expect(parts.forwardPulse.position.distanceTo(curve.getPointAt(0.25))).toBeLessThan(1e-9);
+  });
+
+  it("follows the stage run: the forward pulse crosses in the forward leg, the return pulse in the return leg", () => {
+    const { parts, curve } = buildTwoWayScene();
+    expect(pulsesAtStage(null, 0)).toEqual({ forward: 0, back: 0 });
+    expect(pulsesAtStage("forward-leg", 0.5)).toEqual({ forward: 0.5, back: null });
+    expect(pulsesAtStage("return-leg", 2)).toEqual({ forward: null, back: 1 });
+    expect(pulsesAtStage("key-rate", 0.5)).toEqual({ forward: null, back: null });
+    // Every stage has a place for the pulses, and each pulse is in the fibre only around its own leg.
+    const forward = TWO_WAY_STAGE_IDS.filter((id) => pulsesAtStage(id, 0.5).forward !== null);
+    const back = TWO_WAY_STAGE_IDS.filter((id) => pulsesAtStage(id, 0.5).back !== null);
+    expect(forward).toEqual(["bob-prepares", "forward-leg", "alice-interferes"]);
+    expect(back).toEqual(["alice-homodyne", "return-leg", "bob-heterodyne"]);
+    placePulses(parts, curve, pulsesAtStage("forward-leg", 0));
+    expect(parts.forwardPulse.position.x).toBeGreaterThan(3);
+    expect(parts.returnPulse.visible).toBe(false);
+    placePulses(parts, curve, pulsesAtStage("forward-leg", 1));
+    expect(parts.forwardPulse.position.x).toBeLessThan(-2.9);
+    placePulses(parts, curve, pulsesAtStage("return-leg", 1));
+    expect(parts.returnPulse.position.x).toBeGreaterThan(3);
+    expect(parts.forwardPulse.visible).toBe(false);
   });
 
   it("the camera sways about the front view: Alice stays left of Bob on screen and neither box comes near the lens", () => {

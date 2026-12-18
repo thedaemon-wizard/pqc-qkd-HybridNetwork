@@ -59,7 +59,7 @@ describe("the layered figure", () => {
     expect(kind).toMatchObject({ Qqc: "quantum", Qsync: "sync", Qdist: "sync", "Kq-1-a": "key", "Kq-1-b": "key", "Kx-1": "key",
                                  "Ak-a": "key", "Ak-b": "key", Ax: "data", Ck: "control", Cq: "control" });
     expect(v.boundaryY).not.toBeNull();
-    const html = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: TABS[0][1], block: 1, running: false, reducedMotion: true, narrow: false }));
+    const html = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: TABS[0][1], block: 1, motion: "still", periodMs: 1000, narrow: false }));
     expect(html).toContain(QKDN_LAYERS_NAMES_NOTE.replace(/'/g, "&#x27;"));
     expect(html).toContain('stroke-dasharray="2 4"');
     expect(html).toContain('data-boundary');
@@ -67,7 +67,7 @@ describe("the layered figure", () => {
   });
 
   it("dims tab C's key management and service layers, and says why", () => {
-    const html = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: TABS[2][1], block: 0, running: false, reducedMotion: true, narrow: false }));
+    const html = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: TABS[2][1], block: 0, motion: "still", periodMs: 1000, narrow: false }));
     expect(html.match(/opacity="0\.45"/g)).toHaveLength(4);
     expect(TABS[2][1].label).toContain("makes no key");
     expect(TABS[2][1].rates).toEqual({ generate: 6, fetch: 0, consume: 0 });

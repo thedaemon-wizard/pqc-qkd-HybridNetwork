@@ -6,9 +6,12 @@ import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
 import { PhaseControls, PhaseReadout } from "./CvQkdPhasePart";
 import KPI from "./KPI";
 import Panel from "./Panel";
+import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import type { CvRun } from "./useCvRun";
 import { colors } from "../lib/commonStyles";
+import type { FigureMotion } from "../lib/runMotion";
+import { TAB_A_COLUMNS, tabALogRows } from "../lib/sim/cvqkdRunLog";
 import { narrowColumns } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import {
@@ -29,9 +32,7 @@ export const RUN_SPEEDS = [
   { label: "Fast: four blocks a second", ms: 250 },
 ] as const;
 export const DEFAULT_RUN_SPEED_MS = 1000;
-/** Blocks the table lists, latest on top. */
-const TABLE_BLOCKS = 8;
-const NARROW_TABLE_MIN_PX = 760;
+const NARROW_TABLE_MIN_PX = 900;
 /** The least width the wide figure is drawn at: its smallest text is then 8.8 px, the narrow figure's at 320 px. */
 const FIGURE_MIN_PX = 704;
 
@@ -67,16 +68,17 @@ function useWebGl(): boolean | null {
 }
 
 /**
- * /cv-qkd's run: its controls, its figure, what the latest block gave, its four plots and
- * its latest blocks. The run itself is the page's (useCvRun), so that the page's exports
- * carry it; everything drawn here is read from its state.
+ * /cv-qkd's run: its controls, its figure, what the latest block gave, its run log (the
+ * latest blocks, newest first) and its four plots. The run itself is the page's (useCvRun),
+ * so that the page's exports carry it; everything drawn here is read from its state, and
+ * the figure moves only while the page's run runs, and once after a Step (`motion`).
  *
  * Every plot and the figure say they are simulated; the Wigner function is drawn from the
  * model's Gaussian parameters and says so.
  */
 export default function CvQkdRunPanel({
   params, lengthKm, link, raman, settings, onSettings, withClassical, onWithClassical, speedMs, onSpeed, seed, pinned,
-  run, controls, linkInputs, narrow, reducedMotion, showSpeed,
+  run, controls, linkInputs, narrow, motion, showSpeed,
 }: {
   params: CvParams;
   lengthKm: number;
@@ -100,7 +102,8 @@ export default function CvQkdRunPanel({
   /** The page's inputs for the receiver and the length, which the curves below share. */
   linkInputs: ReactNode;
   narrow: boolean;
-  reducedMotion: boolean;
+  /** Whether the run's figure may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
 }) {
   const { state } = run;
   const last = state.last;
@@ -263,7 +266,6 @@ export default function CvQkdRunPanel({
     }] : []),
   ];
 
-  const shownRows = [...rows].reverse().slice(0, TABLE_BLOCKS);
   const worstEnd = last?.rate.worstAt === null || last?.rate.worstAt === undefined ? null
     : last.rate.worstAt === 0 ? "its lower end" : last.rate.worstAt === 1 ? "its upper end"
       : `${Math.round(last.rate.worstAt * WORST_CASE_STEPS)} of ${WORST_CASE_STEPS} steps along it`;
@@ -293,8 +295,7 @@ export default function CvQkdRunPanel({
       <ScrollRegion aria-label="The run's figure">
         <div style={{ minWidth: narrow ? undefined : FIGURE_MIN_PX }}>
           <CvQkdRunSvg stages={stages} blocks={state.blocks} last={last ? { index: last.index, finalBits: last.finalBits } : null}
-                       readout={figureLine(state)} periodMs={state.running ? speedMs : DEFAULT_RUN_SPEED_MS}
-                       reducedMotion={reducedMotion} narrow={narrow} />
+                       readout={figureLine(state)} periodMs={speedMs} motion={motion} narrow={narrow} />
         </div>
       </ScrollRegion>
 
@@ -305,6 +306,12 @@ export default function CvQkdRunPanel({
         <KPI value={fmtShort(state.storeBits)} label="Bits the key store counts (a count: no key is made)" />
         <KPI value={fmtShort(state.keys)} label={`Keys of ${KEY_BITS} bits that count would fill`} />
       </div>
+
+      <RunLogTable tab="a" columns={TAB_A_COLUMNS} rows={tabALogRows(rows)} narrow={narrow} minWidthNarrow={NARROW_TABLE_MIN_PX}
+                   empty="No block yet: press Run or Step."
+                   note={last && last.rate.chiWorst !== null && worstEnd !== null
+                     ? `Each row is one block: what its disclosed symbols gave, the key computed from them, and the estimates of every block so far taken together. In block ${last.index + 1} the largest Holevo bound in the confidence region, ${fmtBits(last.rate.chiWorst)} bits per symbol, is at ${worstEnd} of the interval of t; at its lower end, where Leverrier et al. evaluate it, it is ${fmtBits(last.rate.chiCorner)}.`
+                     : "Each row is one block: what its disclosed symbols gave, the key computed from them, and the estimates of every block so far taken together."} />
 
       <ReceiverReadout last={last} link={link} narrow={narrow} />
 
@@ -505,43 +512,6 @@ export default function CvQkdRunPanel({
           </div>
         </div>
       </div>
-
-      <div style={{ ...note, margin: "12px 0 4px" }}>
-        <b>The latest blocks.</b>{" "}
-        {last && last.rate.chiWorst !== null
-          ? <>In block {last.index + 1} the largest Holevo bound in the confidence region, {fmtBits(last.rate.chiWorst)} bits
-            per symbol, is at {worstEnd} of the interval of t; at its lower end, where Leverrier et al. evaluate it, it
-            is {fmtBits(last.rate.chiCorner)}.</>
-          : <>Each row is one block: what its disclosed symbols gave, and the key computed from them.</>}
-      </div>
-      <ScrollRegion aria-label="The run's latest blocks">
-        <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
-                        minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined }}>
-          <thead>
-            <tr>{["Block", "T, estimate (bounds)", "ξ in SNU, estimate (bounds)", "β·I(A:B)", "Holevo bound, worst case",
-                  "Finite-size term", "Key rate (bits per symbol)", "Bits"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {shownRows.length === 0 ? (
-              <tr><td style={cell} colSpan={8}>No block yet: press Run or Step.</td></tr>
-            ) : shownRows.map((r) => (
-              <tr key={r.n}>
-                <td style={cell}>{r.n}</td>
-                <td style={cell}>{fmtT(r.transmittance)} ({fmtT(r.transmittanceMin)} to {fmtT(r.transmittanceMax)})</td>
-                <td style={cell}>{fmtSnu(r.xi)} ({fmtSnu(r.xiMin)} to {fmtSnu(r.xiMax)})</td>
-                <td style={cell}>{fmtBits(r.betaIAb)}</td>
-                <td style={cell}>{r.chiWorst === null ? "not computed" : fmtBits(r.chiWorst)}</td>
-                <td style={cell}>{fmtBits(r.delta)}</td>
-                <td style={{ ...cell, color: r.rate > 0 ? colors.success : colors.danger }}>
-                  {r.rate > 0 ? fmtBits(r.rate) : r.reason === "slope" ? "no key: T not bounded above zero"
-                    : r.reason === "check" ? "no key: discarded by the check" : "no key: worst case not positive"}
-                </td>
-                <td style={cell}>{fmtCount(r.finalBits)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollRegion>
 
       <div style={{ ...note, marginTop: 12 }}>
         <div><b>A block.</b> Alice draws both quadratures of each symbol from a Gaussian of variance V_A. What Bob

@@ -8,8 +8,12 @@ export const SHOW_3D_LABEL = "Show the layout in 3D (simple shapes)";
 export const HIDE_3D_LABEL = "Hide the 3D sketch";
 import KPI from "./KPI";
 import Panel from "./Panel";
+import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
+import type { FigureMotion } from "../lib/runMotion";
+import { TAB_C_COLUMNS, tabCLogRows } from "../lib/sim/cvqkdRunLog";
+import { stageAt, type TwoWayStage } from "../lib/sim/cvqkdTwoWayStages";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
   TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams,
@@ -21,6 +25,8 @@ export const TWO_WAY_NOTE = "a simulation of the continuous-mode model: no light
 export const ETA_SOURCE_LABEL = "Mode-matching coefficients (Table 1)";
 export const ETA_SET_LABEL = "ηm, all four, when set as the paper sets them";
 export const REPRODUCTION_LABEL = "This model against its source";
+/** What tab C's run is, and is not: the closed-form model stepped through, not a Monte Carlo of the scheme. */
+export const NO_MONTE_CARLO_NOTE = "The run steps through the protocol and shows each stage's values from the closed-form model above; it draws no symbols, so every cycle shows the same numbers. A per-block Monte Carlo of the two-way scheme is not part of this tab yet: it is planned as separate, pre-registered work.";
 const SUN_2601 = "https://arxiv.org/abs/2601.19348";
 
 type NumKey = Exclude<keyof TwoWayParams, "etaSource">;
@@ -61,17 +67,28 @@ const diff = (model: number | null, reported: number, unit: string) =>
  * measures it with heterodyne detection. The ideal scenario is perfect mode matching (ηm = 1) in the asymptotic
  * regime; the practical one has Table 1's four coefficients and the finite size of Eqs. (7)-(16) and (20)-(21).
  * Under the parameters the page sets what the paper reports beside the same quantities computed here.
+ *
+ * The page's run bar drives a stage run here (lib/sim/stageRunner.ts): each tick at the run's speed lights the next
+ * stage of the protocol in the figure, with its values (lib/sim/cvqkdTwoWayStages.ts), and the run log under the
+ * figure lists the latest stages. The figure and the 3D sketch move only while the run runs, and once after a Step.
  */
-export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, narrow, reducedMotion }: {
+export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, periodMs, motion, narrow }: {
   params: TwoWayParams;
   onParams: (p: TwoWayParams) => void;
-  blocks: number;
+  /** The protocol's stages and their values at these parameters and the page's classical channels. */
+  stages: readonly TwoWayStage[];
+  /** Stages lit since the stage run was last set or reset. */
+  ticks: number;
+  /** The run's speed (ms). */
   periodMs: number;
+  /** Whether the figures may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
   narrow: boolean;
-  reducedMotion: boolean;
 }) {
   const [show3d, setShow3d] = useState(false);
   const summary = useMemo(() => twoWaySummary(params), [params]);
+  const at = stageAt(ticks, stages.length);
+  const litStage = at.index >= 0 ? stages[at.index] : null;
   // The searches run on a deferred copy of the parameters, so typing stays responsive (about 0.3 s each time).
   const reproduction = useTwoWayReproduction(params);
   const NONE = { idealMaxKm: null, practicalMaxKm: null, tolerableEpsAt30Km: null, tolerableEpsAt50Km: null };
@@ -109,10 +126,15 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
 
       <ScrollRegion aria-label="The two-way CV-QKD protocol's figure">
         <div style={{ minWidth: narrow ? 360 : undefined }}>
-          <CvQkdTwoWaySvg summary={summary} params={params} blocks={blocks} periodMs={periodMs}
-                         reducedMotion={reducedMotion} narrow={narrow} />
+          <CvQkdTwoWaySvg summary={summary} params={params} stages={stages} ticks={ticks} periodMs={periodMs}
+                         motion={motion} narrow={narrow} />
         </div>
       </ScrollRegion>
+      <div style={{ fontSize: 12, color: colors.warn, lineHeight: 1.5, margin: "6px 0 0" }} data-two-way-no-monte-carlo>
+        {NO_MONTE_CARLO_NOTE}
+      </div>
+      <RunLogTable tab="c" columns={TAB_C_COLUMNS} rows={tabCLogRows(ticks, stages)} narrow={narrow} minWidthNarrow={640}
+                   empty="No stage yet: press Run or Step." />
       <div style={{ margin: "6px 0 10px" }}>
         <button type="button" onClick={() => setShow3d((v) => !v)} aria-pressed={show3d}
                 style={{ background: "transparent", color: colors.accent, border: `1px solid ${colors.border}`, borderRadius: 4,
@@ -121,13 +143,17 @@ export default function CvQkdTwoWayPanel({ params, onParams, blocks, periodMs, n
         </button>
         {show3d && (
           <Suspense fallback={<div style={{ fontSize: 12, color: colors.textSec }}>Loading three.js…</div>}>
-            <div style={{ marginTop: 6 }}><TwoWay3dView reducedMotion={reducedMotion} /></div>
+            <div style={{ marginTop: 6 }}>
+              <TwoWay3dView motion={motion} periodMs={periodMs} stageId={litStage ? litStage.id : null} ticks={ticks} />
+            </div>
             <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }}>
               A sketch in simple shapes, drawn with three.js in WebGL: the same layout as the figure above, not a model of
               any device. Left, Alice: her beam splitter T_A (blue cube) and homodyne detector (grey). Right, Bob: his laser
               (orange), his T_B = 1/2 splitter (blue cube) and two detectors (grey). The orange pulse goes from Bob to Alice;
-              the blue one returns from Alice to Bob on the same fibre, drawn with a spool. The camera sways slowly unless
-              the browser asks for reduced motion.
+              the blue one returns from Alice to Bob on the same fibre, drawn with a spool. The pulses follow the stage
+              run: the orange one crosses in the forward leg, the blue one in the return leg. The camera sways slowly and
+              the pulses move only while the run runs, and for one stage after a Step; paused, stopped, or with reduced
+              motion asked for, the sketch stands still.
             </div>
           </Suspense>
         )}

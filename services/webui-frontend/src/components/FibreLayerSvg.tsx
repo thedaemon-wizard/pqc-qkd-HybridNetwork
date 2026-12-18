@@ -1,4 +1,5 @@
 import { colors } from "../lib/commonStyles";
+import { transitionFor, type FigureMotion } from "../lib/runMotion";
 import { dotPositions, fmtDbm, fmtNoise } from "../lib/replay/ramanSteps";
 import { CvQkdIcon } from "./CvQkdArchitectureIcons";
 
@@ -88,20 +89,22 @@ function rowHeight(r: FibreRow, narrow: boolean): number {
  * above, Bob to Alice below), the quantum leg or legs in it, the Raman noise each leg takes from the channels running
  * with it (spread along the fibre) and against it (gathered at that leg's receiver), and a gauge per leg against where
  * its key ends. It draws the classical power the page sets, or the what-if power the row's own control picks, never a
- * sweep over time. Dots and bars change by CSS transitions alone, so a tab that is left keeps no timer or frame; with
- * "reduce motion" asked for they change at once. Its export says inside itself that it is a simulation.
+ * sweep over time. Dots and bars change by CSS transitions alone, so a tab that is left keeps no timer or frame, and
+ * only while the page's run runs or once after a Step; paused, stopped, or with "reduce motion" asked for (`motion`
+ * "still", lib/runMotion.ts) they change at once. Its export says inside itself that it is a simulation.
  */
-export default function FibreLayerSvg({ svgId, rows, narrow, reducedMotion, whatIf }: {
+export default function FibreLayerSvg({ svgId, rows, narrow, motion, whatIf }: {
   svgId: string;
   rows: readonly FibreRow[];
   narrow: boolean;
-  reducedMotion: boolean;
+  /** Whether it may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
   /** The what-if power, when the row's control picks one (dBm); null for the power the page sets. */
   whatIf: number | null;
 }) {
   const v = narrow ? NARROW : WIDE;
   const span = v.right - v.left;
-  const motion = (what: string) => (reducedMotion ? "none" : what);
+  const moves = (what: string) => transitionFor(motion, what);
   const heights = rows.map((r) => rowHeight(r, narrow));
   const H = 46 + heights.reduce((a, b) => a + b, 0);
   const label = `The physical layer, after ITU-T Y.3800 Appendix II: ${rows.map(fibreRowLabel).join(" ")}`
@@ -111,6 +114,7 @@ export default function FibreLayerSvg({ svgId, rows, narrow, reducedMotion, what
   return (
     <svg id={svgId} viewBox={`0 0 ${v.W} ${H}`} width="100%" role="img" aria-label={label}
          data-fibre-layer data-layout={narrow ? "narrow" : "wide"} data-rows={rows.length} data-what-if={whatIf ?? ""}
+         data-motion={motion}
          style={{ display: "block", background: colors.panelDark, borderRadius: 8, maxWidth: narrow ? 460 : undefined,
                   margin: narrow ? "0 auto" : undefined }}>
       <text x={v.W / 2} y={18} textAnchor="middle" fontSize={v.small} fontWeight={600} fill={colors.warn}>
@@ -205,12 +209,12 @@ export default function FibreLayerSvg({ svgId, rows, narrow, reducedMotion, what
                   {spread.map((u, i) => (
                     <circle key={`w${i}`} data-moves="noise" data-lit={i < litW} cx={xOf(u)} cy={base + side * (((i * 7) % 4) - 1.5)}
                             r={narrow ? 2.4 : 2} fill={colors.warn}
-                            style={{ opacity: i < litW ? 1 : 0, transition: motion("opacity 320ms ease-out") }} />
+                            style={{ opacity: i < litW ? 1 : 0, transition: moves("opacity 320ms ease-out") }} />
                   ))}
                   {gathered.map((u, i) => (
                     <circle key={`a${i}`} data-moves="noise" data-lit={i < litA} cx={xOf(u)} cy={base + side * (((i * 3) % 4) - 1.5)}
                             r={narrow ? 2.4 : 2} fill={colors.vpn}
-                            style={{ opacity: i < litA ? 1 : 0, transition: motion("opacity 320ms ease-out") }} />
+                            style={{ opacity: i < litA ? 1 : 0, transition: moves("opacity 320ms ease-out") }} />
                   ))}
                 </g>
               );
@@ -233,7 +237,7 @@ export default function FibreLayerSvg({ svgId, rows, narrow, reducedMotion, what
                   {([[v.left, w0, colors.textMute], [v.left + w0, wf, colors.warn], [v.left + w0 + wf, wb, colors.vpn]] as const).map(([from, w, fill]) => (
                     <rect key={fill} data-moves="gauge" x={0} y={gy + 2} width={1} height={10} fill={fill}
                           style={{ transform: `translate(${from}px, 0px) scaleX(${w})`, transformBox: "view-box", transformOrigin: "0px 0px",
-                                   transition: motion("transform 320ms ease-out") }} />
+                                   transition: moves("transform 320ms ease-out") }} />
                   ))}
                   {nullX !== null && (
                     <g>
@@ -244,7 +248,7 @@ export default function FibreLayerSvg({ svgId, rows, narrow, reducedMotion, what
                   {est !== null && (
                     <g data-estimate>
                       <path d={`M ${est} ${gy + 15} l -5 8 h 10 Z`} fill={colors.textPri}
-                            style={{ transform: "translate(0px, 0px)", transition: motion("transform 320ms ease-out") }} />
+                            style={{ transform: "translate(0px, 0px)", transition: moves("transform 320ms ease-out") }} />
                       <text x={nullX !== null && Math.abs(est - nullX) < 90 ? Math.min(est, nullX) - 6 : est + 8} y={gy + 30}
                             textAnchor={nullX !== null && Math.abs(est - nullX) < 90 ? "end" : "start"} fontSize={v.small} fill={colors.textPri}>
                         {narrow ? "estimate" : "this block's estimate"}

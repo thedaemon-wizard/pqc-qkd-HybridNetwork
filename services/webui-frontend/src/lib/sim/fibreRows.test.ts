@@ -59,7 +59,7 @@ describe("the physical layer's figure", () => {
   const rowC = roundTripRow("c", "The fibre, there and back", TWO_WAY_DEFAULTS, { ...PAGE_DEFAULTS, backwardChannels: 1 });
 
   it("draws each row, its legs and their gauges, and says it is a simulation", () => {
-    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-a", rows: [rowA, rowC], narrow: false, reducedMotion: false, whatIf: null }));
+    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-a", rows: [rowA, rowC], narrow: false, motion: "run", whatIf: null }));
     expect(html).toContain('data-rows="2"');
     expect(html).toContain("A simulation in your browser, not a measurement");
     expect(html.match(/data-gauge=/g)).toHaveLength(3);
@@ -70,7 +70,7 @@ describe("the physical layer's figure", () => {
   });
 
   it("gathers the noise against a leg at that leg's receiver: Bob's end for Alice to Bob, Alice's for Bob to Alice", () => {
-    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-c", rows: [rowC], narrow: false, reducedMotion: false, whatIf: null }));
+    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-c", rows: [rowC], narrow: false, motion: "run", whatIf: null }));
     const xs = (leg: string) => [...html.matchAll(new RegExp(`data-leg-noise="${leg}">(.*?)</g>`, "g"))][0][1]
       .match(/<circle[^>]*fill="[^"]*"[^>]*>/g)!.slice(FIBRE_DOTS).map((c) => Number(/cx="([0-9.]+)"/.exec(c)![1]));
     const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
@@ -91,7 +91,7 @@ describe("the physical layer's figure", () => {
       for (const line of [...t.etsi, ...t.readout]) expect(line.length).toBeLessThanOrEqual(narrow ? 46 : 108);
     }
     expect(wrap("a b c", 3)).toEqual(["a b", "c"]);
-    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-a", rows: [rowA], narrow: true, reducedMotion: true, whatIf: 10 }));
+    const html = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: "x-a", rows: [rowA], narrow: true, motion: "still", whatIf: 10 }));
     expect(html).toContain('data-layout="narrow"');
     expect(html).toContain("What if each classical channel were at +10 dBm");
     expect(html).toContain("not a time sequence");

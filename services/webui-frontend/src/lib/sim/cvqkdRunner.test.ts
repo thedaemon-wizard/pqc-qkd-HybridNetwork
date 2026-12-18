@@ -166,6 +166,21 @@ describe("a block that takes longer than a tick", () => {
     expect(r.snapshot.blocks).toBe(1);
   });
 
+  it("is dropped at Pause, so nothing arrives after it, and the next Step asks for that same block", async () => {
+    const { r, asked, release, waiting } = runner(RUN_DEFAULTS, true);
+    r.run(1000);
+    expect(asked.map((a) => a.index)).toEqual([0]);
+    r.pause();
+    release(0);
+    await settle();
+    expect([r.snapshot.blocks, r.snapshot.running]).toEqual([0, false]);
+    r.step();
+    expect(asked.map((a) => a.index)).toEqual([0, 0]);
+    release(waiting.length - 1);
+    await settle();
+    expect(r.snapshot.blocks).toBe(1);
+  });
+
   it("stops the run and says why if it cannot be computed", async () => {
     const { r, timers, waiting } = runner(RUN_DEFAULTS, true);
     r.run(1000);

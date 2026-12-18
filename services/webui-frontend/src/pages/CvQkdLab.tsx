@@ -27,13 +27,17 @@ import { layersForTabA, layersForTabB, layersForTabC } from "../lib/sim/layersCo
 import { NETWORK_DEFAULTS, type NetworkSettings } from "../lib/sim/classicalKeyAssignment";
 import ScrollRegion from "../components/ScrollRegion";
 import { useCvRun } from "../components/useCvRun";
+import { useStageRun } from "../components/useStageRun";
 import { colors } from "../lib/commonStyles";
+import { figureMotion, pageRunStatus, runStatusLine, type FigureMotion, type RunAction } from "../lib/runMotion";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
 import { RUN_DEFAULTS, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
 import { TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams } from "../lib/sim/cvqkdTwoWay";
 import { runLogLines } from "../lib/sim/cvqkdRunView";
+import { tabCLogLines } from "../lib/sim/cvqkdRunLog";
+import { stageAt, twoWayStages } from "../lib/sim/cvqkdTwoWayStages";
 import {
   CURVE_MAX_KM, PAGE_DEFAULTS, PAGE_LENGTH_KM, POWER_MAX_DBM, POWER_MIN_DBM, QI2010_FIG4, curveLengths, curvePowers,
   fibreTransmittance, maxDistanceKm, maxPowerDbm, nullKeyExcessNoise, plobBound, ramanTerms, rateAt,
@@ -53,7 +57,13 @@ import { seedFromLocation } from "../lib/sim/runSeed";
  * for the curves, holds them to three papers' published numbers, and tools/cvqkd_run.py,
  * the reference for the run, holds its estimators and its finite-size rate to their
  * closed forms. The run's clock is its runner's (lib/sim/cvqkdRunner.ts), its blocks are
- * computed in a Web Worker, and this file starts no timer of its own.
+ * computed in a Web Worker, tab C's stages are counted by their own runner
+ * (lib/sim/stageRunner.ts), and this file starts no timer of its own.
+ *
+ * One status for the page (lib/runMotion.ts): running while any of the three runs runs,
+ * paused once one has gone a step, stopped before the first and after Reset. Every tab's
+ * status line and every figure read it, so a figure moves only while the run runs, and
+ * for that step's motion after a Step.
  */
 
 /** A number input: its key, label, limits and step. A value outside the limits, or none, is not taken. */
@@ -180,7 +190,10 @@ export default function CvQkdLab() {
   // Which of tab B's fibres the classical-channel model below uses (fibre 1 is tab A's run's fibre).
   const [coexFibre, setCoexFibre] = useState<"ab" | "ba">("ab");
   const [twoWayParams, setTwoWayParams] = useState<TwoWayParams>({ ...TWO_WAY_DEFAULTS });
-  const [twoWayBlocks, setTwoWayBlocks] = useState(0);
+  // What the reader pressed last on the run bar, and each run's count when it was pressed: a figure starts to move once
+  // its own run has gone a step since, so it never replays the step it already showed.
+  const [action, setAction] = useState<RunAction>("reset");
+  const [pressedAt, setPressedAt] = useState({ a: 0, ba: 0, c: 0 });
   const [settings, setSettings] = useState<RunSettings>({ ...RUN_DEFAULTS });
   const [withClassical, setWithClassical] = useState(true);
   const [speedMs, setSpeedMs] = useState<number>(DEFAULT_RUN_SPEED_MS);
@@ -255,6 +268,33 @@ export default function CvQkdLab() {
   const linkBA = useMemo(() => linkAt(params, lengthBA, withClassical), [params, lengthBA, withClassical]);
   const runB = useCvRun(linkBA, settings, seedBA, speedMs);
   const twoWay = useMemo(() => twoWaySummary(twoWayParams), [twoWayParams]);
+  // Tab C: the protocol's stages, a tick each at the run's speed; its values are the model's, at the power set.
+  const stages = useMemo(() => twoWayStages(twoWayParams, params, twoWay), [twoWayParams, params, twoWay]);
+  const stageRun = useStageRun(JSON.stringify([twoWayParams, params]), speedMs);
+  const stageNow = stageAt(stageRun.state.ticks, stages.length);
+  const stageLit = stageNow.index >= 0 ? stages[stageNow.index] : null;
+  // The page's one status, and what its figures may do.
+  const status = pageRunStatus([
+    { running: run.state.running, progress: run.state.blocks },
+    { running: runB.state.running, progress: runB.state.blocks },
+    { running: stageRun.state.running, progress: stageRun.state.ticks },
+  ]);
+  const motion = figureMotion(status, action, reduced);
+  // A figure moves once its own run has gone a step since the button was pressed: while running, any new step (a change
+  // of parameters starts a run over at 0, and it goes on); after a Step, only the step taken, not a run set anew.
+  const motionOf = (count: number, at: number): FigureMotion =>
+    (motion === "run" && count !== at) || (motion === "step" && count > at) ? motion : "still";
+  const motionA = motionOf(run.state.blocks, pressedAt.a);
+  const motionBA = motionOf(runB.state.blocks, pressedAt.ba);
+  const motionBoth = motionOf(run.state.blocks + runB.state.blocks, pressedAt.a + pressedAt.ba);
+  const motionC = motionOf(stageRun.state.ticks, pressedAt.c);
+  const blockAt = (s: typeof run.state) => (s.last ? `block ${s.last.index + 1}` : null);
+  const statusA = runStatusLine(status, blockAt(run.state), run.state.error);
+  const statusB = runStatusLine(status, run.state.last || runB.state.last
+    ? `${blockAt(run.state) ?? "no block"} (Alice to Bob), ${blockAt(runB.state) ?? "no block"} (Bob to Alice)` : null,
+    run.state.error ?? runB.state.error);
+  const statusC = runStatusLine(status, stageLit
+    ? `cycle ${stageNow.cycle}, stage ${stageNow.stage} of ${stages.length}: ${stageLit.title}` : null);
   // Every block of the run is counted into the Key Lab's pool once, whichever tab is shown; a Reset starts the pool over.
   const wasBlocks = useRef(run.state.blocks);
   useEffect(() => {
@@ -384,6 +424,9 @@ export default function CvQkdLab() {
       `# parameters: ${JSON.stringify(twoWayParams)}`,
       `# T ${twoWay.T}, chi ${twoWay.chi}, eta_ab ${twoWay.eta.ab}, sigma_SNU ${twoWay.sigmaSnu}, I_AB ${twoWay.iab}, delta ${twoWay.delta}`,
       `# t_min ${twoWay.bounds.tMin}, sigma_max2 ${twoWay.bounds.sigmaMax2}; reported points (authors' reported results, not computed): ideal ${TWO_WAY_REPORTED.idealMaxKm} km, practical ${TWO_WAY_REPORTED.practicalMaxKm} km, one-way ${TWO_WAY_REPORTED.oneWayMaxKm} km`,
+      "# the stage run: each stage's values are the closed-form model's at these parameters (no symbols drawn; no per-block Monte Carlo)",
+      `# status: ${statusC}`,
+      ...tabCLogLines(stageRun.state.ticks, stages),
       "",
     ].join("\n");
   }
@@ -407,10 +450,29 @@ export default function CvQkdLab() {
     legend: { orientation: "h" as const, y: narrow ? -0.5 : -0.22 },
   });
 
-  function runAll() { run.run(); runB.run(); setTwoWayBlocks(1); }
-  function pauseAll() { run.pause(); runB.pause(); }
-  function stepAll() { run.step(); runB.step(); setTwoWayBlocks((b) => b + 1); }
-  function resetAll() { run.reset(); runB.reset(); setTwoWayBlocks(0); }
+  // The bar drives the three runs together: tab A's, tab B's second and tab C's stages.
+  function pressed(next: RunAction) {
+    setAction(next);
+    setPressedAt({ a: run.state.blocks, ba: runB.state.blocks, c: stageRun.state.ticks });
+  }
+  function runAll() { pressed("run"); run.run(); runB.run(); stageRun.run(); }
+  function pauseAll() { pressed("pause"); run.pause(); runB.pause(); stageRun.pause(); }
+  function stepAll() { pressed("step"); run.step(); runB.step(); stageRun.step(); }
+  function resetAll() { pressed("reset"); run.reset(); runB.reset(); stageRun.reset(); }
+  const anyRunning = status === "running";
+  const statusStyle = { fontSize: 12, color: colors.textPri, border: `1px solid ${colors.border}`, borderRadius: 6,
+                        padding: "4px 8px", margin: "0 0 8px", overflowWrap: "anywhere" as const };
+  // A status line per tab. It speaks when the run starts, pauses or stops, and not on every block: while running, the
+  // block or stage after "Running" is drawn for the eye and hidden from assistive technology, whose live region keeps
+  // the one word until the run stops (the run log under the figure has every step).
+  const statusLine = (t: TabId, text: string) => {
+    const said = text.startsWith("Running") ? "Running" : text;
+    return (
+      <div role="status" data-run-status={t} data-status={status} style={statusStyle}>
+        <span>{said}</span>{said !== text && <span aria-hidden="true">{text.slice(said.length)}</span>}
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -474,7 +536,12 @@ export default function CvQkdLab() {
             },
             two_way: {
               what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and finite-size Holevo bounds Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1; Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance positive semidefinite, and Eq. (7) multiplies all three terms by n/N; reported points are the authors' reported results",
-              params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED, blocks: twoWayBlocks,
+              params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED,
+              stage_run: {
+                what: "the protocol's stages lit one a tick at the run's speed; each stage's values are the closed-form model's at these parameters, the same every cycle: no symbols are drawn and there is no per-block Monte Carlo of the two-way scheme",
+                status: statusC, ticks: stageRun.state.ticks, cycle: stageNow.cycle, stage: stageNow.stage,
+                stage_id: stageLit ? stageLit.id : null, stages,
+              },
             },
           })}
           csvProvider={tab === "a" ? (saved === "run" ? runRows : csvRows)
@@ -490,16 +557,14 @@ export default function CvQkdLab() {
       </div>
 
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-        <Button onClick={runAll} disabled={run.state.running || runB.state.running}
-                title="Run both runs; the two-way figure steps once">▶ Run</Button>
-        <Button variant="secondary" onClick={pauseAll} disabled={!run.state.running && !runB.state.running}
-                title="Pause both runs">⏸ Pause</Button>
-        <Button variant="secondary" onClick={stepAll}
-                disabled={run.state.running || runB.state.running}
-                title="Run one block of both runs and stop; step the two-way figure once">⏭ Step</Button>
-        <Button variant="ghost" onClick={resetAll}
-                disabled={run.state.blocks === 0 && runB.state.blocks === 0 && !run.state.running && !runB.state.running && twoWayBlocks === 0}
-                title="Back to before the runs' opening block; the same seeds give the same blocks again">⏹ Reset</Button>
+        <Button onClick={runAll} disabled={anyRunning}
+                title="Run the three runs: a block a tick on tabs A and B, a stage a tick on tab C">▶ Run</Button>
+        <Button variant="secondary" onClick={pauseAll} disabled={!anyRunning}
+                title="Pause the three runs where they are">⏸ Pause</Button>
+        <Button variant="secondary" onClick={stepAll} disabled={anyRunning}
+                title="One block of tab A's and tab B's runs and one stage of tab C's, then stop">⏭ Step</Button>
+        <Button variant="ghost" onClick={resetAll} disabled={status === "stopped"}
+                title="Back to before the runs' first step; the same seeds give the same blocks again">⏹ Reset</Button>
         <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", minWidth: 0 }}>
           Speed
           <select aria-label="Run speed" value={speedMs} onChange={(e) => setSpeedMs(Number(e.target.value))}
@@ -525,10 +590,11 @@ export default function CvQkdLab() {
 
       {tab === "a" && (
       <div role="tabpanel" id="cvqkd-panel-a" aria-labelledby="cvqkd-tab-a">
+      {statusLine("a", statusA)}
       <CvQkdRunPanel
         params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
         withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
-        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} reducedMotion={reduced} showSpeed={false}
+        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} motion={motionA} showSpeed={false}
         linkInputs={<>
           <label style={fieldStyle}>
             Detection
@@ -558,11 +624,11 @@ export default function CvQkdLab() {
             <div style={{ minWidth: narrow ? 360 : undefined }}>
               <QkdnLayersFigure content={layersForTabA({ block: run.state.last, blocks: run.state.blocks, link,
                                                           keys: liveKeys(keyLabState, run.state.blocks).length, settings: network })}
-                                block={run.state.blocks} running={run.state.running} reducedMotion={reduced} narrow={narrow} />
+                                block={run.state.blocks} motion={motionA} periodMs={speedMs} narrow={narrow} />
             </div>
           </ScrollRegion>
           <FibreLayerPanel tab="a" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
-                           reducedMotion={reduced}
+                           motion={motionA}
                            rows={[withRunNote(oneWayRow("a", `The fibre: the quantum signal Alice to Bob, ${lengthKm} km`, atPower(params, whatIf),
                                                         lengthKm, "Alice", "Bob", whatIf === null ? (run.state.last?.estimates.xi ?? null) : null),
                                               withClassical)]} />
@@ -574,20 +640,21 @@ export default function CvQkdLab() {
 
       {tab === "b" && (
       <div role="tabpanel" id="cvqkd-panel-b" aria-labelledby="cvqkd-tab-b">
+        {statusLine("b", statusB)}
         <CvQkdTwoLinkPanel params={params} lengthAB={lengthKm} lengthBA={lengthBA} onLengthAB={setLengthKm}
                            onLengthBA={setLengthBA} linkAB={link} linkBA={linkBA} runAB={run} runBA={runB}
                            settings={settings} seedAB={seed} seedBA={seedBA} speedMs={speedMs} narrow={narrow}
-                           reducedMotion={reduced} />
+                           motion={{ ab: motionA, ba: motionBA, both: motionBoth }} />
         <Panel title="The two links by their layers, and the two fibres under them (simulation)" style={{ marginBottom: 12 }}>
           <ScrollRegion aria-label="The QKD network's layers, two links">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
               <QkdnLayersFigure content={layersForTabB({ blockAB: run.state.last, blockBA: runB.state.last })}
-                                block={run.state.blocks + runB.state.blocks} running={run.state.running || runB.state.running}
-                                reducedMotion={reduced} narrow={narrow} />
+                                block={run.state.blocks + runB.state.blocks} motion={motionBoth} periodMs={speedMs}
+                                narrow={narrow} />
             </div>
           </ScrollRegion>
           <FibreLayerPanel tab="b" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
-                           reducedMotion={reduced}
+                           motion={motionBoth}
                            rows={[
                              withRunNote(oneWayRow("ab", `Fibre 1: the quantum signal Alice to Bob, ${lengthKm} km`, atPower(params, whatIf), lengthKm,
                                                    "Alice", "Bob", whatIf === null ? (run.state.last?.estimates.xi ?? null) : null), withClassical),
@@ -600,9 +667,9 @@ export default function CvQkdLab() {
 
       {tab === "c" && (
       <div role="tabpanel" id="cvqkd-panel-c" aria-labelledby="cvqkd-tab-c">
-        <CvQkdTwoWayPanel params={twoWayParams} onParams={setTwoWayParams} blocks={twoWayBlocks}
-                           periodMs={(run.state.running || runB.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS}
-                           narrow={narrow} reducedMotion={reduced} />
+        {statusLine("c", statusC)}
+        <CvQkdTwoWayPanel params={twoWayParams} onParams={setTwoWayParams} stages={stages} ticks={stageRun.state.ticks}
+                           periodMs={speedMs} motion={motionC} narrow={narrow} />
         <Panel title="The two-way link by its layers, and the fibre under it (simulation; this page's assumption)" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
             The paper gives no model of classical channels in the fibre. The fibre below uses this page's assumption, not
@@ -612,12 +679,12 @@ export default function CvQkdLab() {
           </div>
           <ScrollRegion aria-label="The QKD network's layers, the two-way link">
             <div style={{ minWidth: narrow ? 360 : undefined }}>
-              <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB })} block={twoWayBlocks}
-                                running={run.state.running || runB.state.running} reducedMotion={reduced} narrow={narrow} />
+              <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB })} block={stageRun.state.ticks}
+                                motion={motionC} periodMs={speedMs} narrow={narrow} />
             </div>
           </ScrollRegion>
           <FibreLayerPanel tab="c" params={params} onParams={setParams} whatIf={whatIf} onWhatIf={setWhatIf} narrow={narrow}
-                           reducedMotion={reduced}
+                           motion={motionC}
                            rows={[roundTripRow("c", `The fibre, there and back: ${twoWayParams.lengthKm} km`, twoWayParams, atPower(params, whatIf))]} />
         </Panel>
       </div>

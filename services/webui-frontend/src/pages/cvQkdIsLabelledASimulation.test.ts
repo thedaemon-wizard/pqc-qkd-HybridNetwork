@@ -121,9 +121,9 @@ describe("what an export carries", () => {
   it("says inside each SVG it draws that it is a simulation in the browser, not a measurement", () => {
     for (const narrow of [false, true]) {
       const rows = [oneWayRow("a", "The fibre: the quantum signal Alice to Bob, 20 km", PAGE_DEFAULTS, 20, "Alice", "Bob")];
-      const fibre = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: `${FIBRE_LAYER_SVG_ID}-a`, rows, narrow, reducedMotion: false, whatIf: null }));
+      const fibre = renderToStaticMarkup(createElement(FibreLayerSvg, { svgId: `${FIBRE_LAYER_SVG_ID}-a`, rows, narrow, motion: "run", whatIf: null }));
       const layers = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: layersForTabC({ TA: 0.8, VB: 20 }), block: 0,
-                                                                            running: false, reducedMotion: false, narrow }));
+                                                                            motion: "still", periodMs: 1000, narrow }));
       for (const svg of [fibre, layers]) {
         expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeGreaterThan(-1);
         expect(svg.indexOf("A simulation in your browser, not a measurement")).toBeLessThan(svg.indexOf("</svg>"));
@@ -157,7 +157,7 @@ describe("what an export carries", () => {
 describe("the physical layer", () => {
   const draw = (whatIf: number | null, reducedMotion: boolean) => renderToStaticMarkup(createElement(FibreLayerSvg, {
     svgId: "x", rows: [oneWayRow("a", "The fibre", atPower(PAGE_DEFAULTS, whatIf), 20, "Alice", "Bob")],
-    narrow: false, reducedMotion, whatIf,
+    narrow: false, motion: reducedMotion ? "still" : "run", whatIf,
   }));
 
   it("moves its parts by CSS transitions with motion allowed, and not at all with reduce motion asked for", () => {
@@ -181,7 +181,7 @@ describe("the physical layer", () => {
 
   it("has its own controls and is not driven by the Run/Pause/Step/Reset bar", () => {
     expect(PAGE).not.toMatch(/useReplay|ReplayControls|replay\.dispatch/);
-    expect(PAGE).toMatch(/function runAll\(\) \{ run\.run\(\); runB\.run\(\); setTwoWayBlocks\(1\); \}/);
+    expect(PAGE).toMatch(/function runAll\(\) \{ pressed\("run"\); run\.run\(\); runB\.run\(\); stageRun\.run\(\); \}/);
     expect(PAGE.match(/<FibreLayerPanel tab="[abc]"/g)).toHaveLength(3);
     expect(shown).toContain("What if each classical channel were at");
     expect(shown).toContain("A what-if at this length, not a time sequence");
@@ -305,8 +305,11 @@ describe("on a phone", () => {
     // figure scrolls in one of its own panel's.
     expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length + 3);
     expect(read("../components/FibreLayerPanel.tsx")).toMatch(/<ScrollRegion aria-label="The physical layer: the fibre and what shares it">/);
-    // The run's panel has one more: its figure's, for a tablet.
-    expect(boxes(RUN.panel)).toBe(RUN.panel.match(/<table/g)!.length + 1);
+    // The run's panel has one: its figure's, for a tablet; its run log is RunLogTable's table, in a box of its own.
+    expect(boxes(RUN.panel)).toBe((RUN.panel.match(/<table/g) ?? []).length + 1);
+    const log = read("../components/RunLogTable.tsx");
+    expect(log.match(/<table/g)).toHaveLength(1);
+    expect(log).toMatch(/<ScrollRegion aria-label=\{RUN_LOG_TITLE\}>\s+<table/);
   });
 
   it("draws the wide figure no narrower than its text can be read at, in a box of its own that scrolls, and the narrow one as it fits", () => {

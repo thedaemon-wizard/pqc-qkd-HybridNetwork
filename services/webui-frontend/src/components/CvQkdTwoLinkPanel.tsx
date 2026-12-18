@@ -7,11 +7,13 @@ export const CVQKD_RUN_SVG_ID_BA = "cvqkd-run-svg-ba";
 import CvQkdTwoLinkSvg, { CVQKD_TWO_LINK_SVG_ID } from "./CvQkdTwoLinkSvg";
 import KPI from "./KPI";
 import Panel from "./Panel";
+import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import type { CvRun } from "./useCvRun";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
-import { DEFAULT_RUN_SPEED_MS } from "./CvQkdRunPanel";
+import type { FigureMotion } from "../lib/runMotion";
+import { TAB_B_COLUMNS, tabBLogRows } from "../lib/sim/cvqkdRunLog";
 import type { RunLink, RunSettings } from "../lib/sim/cvqkdRun";
 import { BOB_TO_ALICE, fmtBits, fmtCount, fmtShort, figureLine, runLine, stageTexts } from "../lib/sim/cvqkdRunView";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
@@ -47,11 +49,13 @@ const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 /**
  * Tab B: two independent unidirectional CV-QKD runs, Alice to Bob on fibre 1 and Bob to Alice on fibre 2. Each run
  * has its own seed, its own fibre length and its own counted bits; neither quantum state goes round a fibre. The
- * page's shared Run/Pause/Step/Reset bar drives both runs together.
+ * page's shared Run/Pause/Step/Reset bar drives both runs together; the figures move only while it runs, and once
+ * after a Step (`motion`: one for each run's figure and one for the two-link figure, lib/runMotion.ts), and the run
+ * log under them lists the latest blocks of both directions.
  */
 export default function CvQkdTwoLinkPanel({
   params, lengthAB, lengthBA, onLengthAB, onLengthBA, linkAB, linkBA, runAB, runBA, settings, seedAB, seedBA,
-  speedMs, narrow, reducedMotion, controls,
+  speedMs, narrow, motion, controls,
 }: {
   params: CvParams;
   lengthAB: number;
@@ -67,7 +71,8 @@ export default function CvQkdTwoLinkPanel({
   seedBA: number;
   speedMs: number;
   narrow: boolean;
-  reducedMotion: boolean;
+  /** Whether each figure may move: Alice to Bob's run, Bob to Alice's, and the figure of both links. */
+  motion: { ab: FigureMotion; ba: FigureMotion; both: FigureMotion };
   controls?: ReactNode;
 }) {
   const take = (on: (km: number) => void) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -79,7 +84,7 @@ export default function CvQkdTwoLinkPanel({
                               BOB_TO_ALICE);
   const lastAB = runAB.state.last, lastBA = runBA.state.last;
   const blocks = Math.max(runAB.state.blocks, runBA.state.blocks);
-  const period = (runAB.state.running || runBA.state.running) ? speedMs : DEFAULT_RUN_SPEED_MS;
+  const period = speedMs;
 
   return (
     <Panel title={TWO_LINK_TITLE} style={{ marginBottom: 12 }}>
@@ -95,7 +100,7 @@ export default function CvQkdTwoLinkPanel({
       <ScrollRegion aria-label="The two independent links">
         <div style={{ minWidth: narrow ? 360 : undefined }}>
           <CvQkdTwoLinkSvg ab={lastAB} ba={lastBA} linkAB={linkAB} linkBA={linkBA} blocks={blocks} periodMs={period}
-                          reducedMotion={reducedMotion} narrow={narrow} />
+                          motion={motion.both} narrow={narrow} />
         </div>
       </ScrollRegion>
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, margin: "12px 0" }}>
@@ -130,18 +135,21 @@ export default function CvQkdTwoLinkPanel({
             <p style={{ margin: "0 0 4px", fontSize: 13, color: colors.textPri }}>Fibre 1: Alice to Bob</p>
             <CvQkdRunSvg stages={stagesAB} blocks={runAB.state.blocks}
                          last={lastAB ? { index: lastAB.index, finalBits: lastAB.finalBits } : null}
-                         readout={figureLine(runAB.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow}
+                         readout={figureLine(runAB.state)} periodMs={period} motion={motion.ab} narrow={narrow}
                          svgId={CVQKD_RUN_SVG_ID_AB} />
           </div>
           <div style={{ minWidth: 0 }}>
             <p style={{ margin: "0 0 4px", fontSize: 13, color: colors.textPri }}>Fibre 2: Bob to Alice</p>
             <CvQkdRunSvg stages={stagesBA} blocks={runBA.state.blocks}
                          last={lastBA ? { index: lastBA.index, finalBits: lastBA.finalBits } : null}
-                         readout={figureLine(runBA.state)} periodMs={period} reducedMotion={reducedMotion} narrow={narrow}
+                         readout={figureLine(runBA.state)} periodMs={period} motion={motion.ba} narrow={narrow}
                          svgId={CVQKD_RUN_SVG_ID_BA} sender={BOB_TO_ALICE.sender} />
           </div>
         </div>
       </ScrollRegion>
+      <RunLogTable tab="b" columns={TAB_B_COLUMNS} rows={tabBLogRows(runAB.state.history, runBA.state.history)} narrow={narrow}
+                   minWidthNarrow={900} empty="No block yet: press Run or Step."
+                   note="A row per block, both directions: each run's estimates with their bounds, its key rate and its bits. The two runs are computed apart, so a direction may answer a moment after the other." />
       <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
         <b>What this models.</b> Two independent GG02 runs, each with its own fibre length and seed, on two fibres or two
         wavelength bands. The key rate of each block is the finite-size GG02 rate under collective attacks, as tab A's

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { colors } from "../lib/commonStyles";
 import { latestIntersection } from "../lib/layout";
-import { buildTwoWayScene, cameraAt, disposeScene, movePulses } from "../lib/three/twoWayScene";
+import { BROWSER_FRAMES, GatedLoop, motionSpanMs, type FigureMotion } from "../lib/runMotion";
+import { buildTwoWayScene, cameraAt, disposeScene, placePulses, pulsesAtStage } from "../lib/three/twoWayScene";
 
 export const TWO_WAY_3D_LABEL = "Tab C's layout in simple shapes: Bob's laser on the right sends along the fibre to Alice's beam splitter on the left; Alice keeps one output for her homodyne detector and returns the other to Bob's splitter and two detectors. A sketch drawn with three.js, not a model of any device.";
 export const NO_WEBGL_TEXT = "This browser could not start WebGL 2, so there is no 3D sketch; the figure above is the same layout.";
@@ -21,13 +22,28 @@ export function canUseWebGl2(doc: Pick<Document, "createElement"> = document): b
 /**
  * Draws src/lib/three/twoWayScene.ts in WebGL. Loaded only when the reader asks for it (React.lazy in
  * CvQkdTwoWayPanel.tsx), so three.js is not in the page's first download. With no WebGL 2 the view says so and the
- * SVG figure above stays the figure; with "reduce motion" asked for, the camera and the pulses stand still; off
- * screen nothing is drawn. The camera sways about the front view, so Alice stays on the left and Bob on the right,
- * as in the figure above. Leaving the view stops its animation and frees its GPU resources.
+ * SVG figure above stays the figure.
+ *
+ * It follows the page's stage run: the pulses stand where the stage puts them (pulsesAtStage), the forward one
+ * crossing the fibre in the forward leg and the return one in the return leg, and the camera sways about the front
+ * view, so Alice stays on the left and Bob on the right, as in the figure above. It moves only while the page's run
+ * runs, and for one stage after a Step (lib/runMotion.ts, GatedLoop); paused, stopped, or with "reduce motion" asked
+ * for it draws one still frame and no more, and off screen it draws nothing. Its frames are counted in data-frames.
+ * Leaving the view stops its loop and frees its GPU resources.
  */
-export default function TwoWay3dView({ reducedMotion }: { reducedMotion: boolean }) {
+export default function TwoWay3dView({ motion, periodMs, stageId, ticks }: {
+  motion: FigureMotion;
+  periodMs: number;
+  /** The stage lit (lib/sim/cvqkdTwoWayStages.ts), null before the first. */
+  stageId: string | null;
+  /** Stages lit since the run was reset: a change is a new stage. */
+  ticks: number;
+}) {
   const host = useRef<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState<boolean>(() => typeof document !== "undefined" && !canUseWebGl2());
+  // Read by the loop, which outlives a render: the latest motion and stage.
+  const live = useRef({ motion, periodMs, stageId, ticks });
+  const view = useRef<{ loop: GatedLoop; stageChanged: (still: boolean, ticks: number) => void } | null>(null);
 
   useEffect(() => {
     const el = host.current;
@@ -52,23 +68,29 @@ export default function TwoWay3dView({ reducedMotion }: { reducedMotion: boolean
     el.appendChild(renderer.domElement);
     const { scene, parts, curve } = buildTwoWayScene(colors.accent);
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-    let frames = 0, raf = 0, visible = true;
-    const start = performance.now();
-    const draw = (now: number) => {
-      raf = 0;
-      const t = (now - start) / 1000;
-      cameraAt(camera, reducedMotion ? 0 : t);
-      movePulses(parts, curve, reducedMotion ? 0.3 : (t * 0.25) % 1);
+    // Seconds of motion so far, and when the current stage's began: nothing advances while the view may not move.
+    let moved = 0, stageFrom = 0;
+    const draw = (dt: number) => {
+      moved += dt;
+      const span = motionSpanMs(live.current.periodMs) / 1000;
+      cameraAt(camera, moved);
+      placePulses(parts, curve, pulsesAtStage(live.current.stageId, (moved - stageFrom) / span));
       renderer.render(scene, camera);
-      frames++;
-      if (frames % 10 === 0 || frames === 1) el.setAttribute("data-frames", String(frames));
-      if (!reducedMotion && visible) raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
-    const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => {
-      visible = latestIntersection(e);
-      if (visible && !raf) raf = requestAnimationFrame(draw);
-    }) : null;
+    const loop = new GatedLoop(BROWSER_FRAMES, draw, (frames, moving) => {
+      if (!moving || frames % 10 === 0) el.setAttribute("data-frames", String(frames));
+    });
+    // A new stage starts its motion now; one that comes while nothing may move is drawn where its motion ends. Reset
+    // (no stage) puts the camera back at the front view too.
+    const stageChanged = (still: boolean, ticks: number) => {
+      if (ticks === 0) moved = 0;
+      stageFrom = still ? moved - motionSpanMs(live.current.periodMs) / 1000 : moved;
+      if (still) loop.still();
+    };
+    view.current = { loop, stageChanged };
+    loop.setMotion(live.current.motion, live.current.periodMs);
+    loop.still();
+    const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => loop.setVisible(latestIntersection(e))) : null;
     io?.observe(el);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
       const [w, h] = size();
@@ -77,21 +99,33 @@ export default function TwoWay3dView({ reducedMotion }: { reducedMotion: boolean
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      if (!raf) raf = requestAnimationFrame(draw);
+      if (!loop.moving()) loop.still();
     }) : null;
     ro?.observe(el);
     return () => {
       io?.disconnect();
       ro?.disconnect();
-      if (raf) cancelAnimationFrame(raf);
+      loop.dispose();
+      view.current = null;
       disposeScene(scene);
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [reducedMotion, failed]);
+  }, [failed]);
+
+  useEffect(() => {
+    const was = live.current;
+    live.current = { motion, periodMs, stageId, ticks };
+    const v = view.current;
+    if (!v) return;
+    const changed = ticks !== was.ticks;
+    if (changed) v.stageChanged(motion === "still", ticks);
+    v.loop.setMotion(motion, periodMs, changed);
+  }, [motion, periodMs, stageId, ticks]);
 
   if (failed) {
     return <div style={{ fontSize: 12, color: colors.warn }} data-two-way-3d-failed>{NO_WEBGL_TEXT}</div>;
   }
-  return <div ref={host} role="img" aria-label={TWO_WAY_3D_LABEL} data-two-way-3d data-frames="0" style={{ width: "100%", maxWidth: 880 }} />;
+  return <div ref={host} role="img" aria-label={TWO_WAY_3D_LABEL} data-two-way-3d data-frames="0" data-motion={motion}
+              style={{ width: "100%", maxWidth: 880 }} />;
 }
