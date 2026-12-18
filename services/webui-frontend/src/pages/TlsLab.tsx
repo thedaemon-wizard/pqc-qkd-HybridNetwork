@@ -356,7 +356,10 @@ export default function TlsLab() {
         that is released. NSS 3.135&apos;s selfserv, Mozilla&apos;s TLS code, completes it too, serving the TLS demo&apos;s
         ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. A wolfSSL 5.9.4 server completes it with
         an ML-DSA-87 end entity this lab&apos;s code made, and wolfSSL&apos;s client completes it the other way, with the
-        page&apos;s code as the server, checking an end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31. The
+        page&apos;s code as the server, checking an end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31. An OpenSSL 3.5
+        server whose every algorithm is SymCrypt&apos;s, through SymCrypt&apos;s provider, completes it too, signing with
+        ML-DSA-65: row 4.4g.41; and given NCSC&apos;s list, it answers each ClientHello as this page&apos;s group choice says
+        OpenSSL 3.5&apos;s tuples do: row 4.4g.42. The
         comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets

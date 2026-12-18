@@ -14,7 +14,9 @@
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
  * 0.23.49 writes a ClientHello with each provider's defaults, and one with a key-share selector of the checker's, and
  * the page's own reader reads them back (checklist rows 4.4g.20 and 4.4g.22, groupChoiceMatchesRustls.test.ts), and
- * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). Nothing here is measured from a browser.
+ * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts). The
+ * "openssl-tuples" policy, with NCSC's list, gives what a running OpenSSL 3.5.10 server answers to the clients here and to
+ * offers for each of its outcomes (row 4.4g.42, groupChoiceMatchesOpenssl.test.ts). Nothing here is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 

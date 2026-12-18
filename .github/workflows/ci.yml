@@ -4373,6 +4373,200 @@ jobs:
           cat "$RUNNER_TEMP/libsodium.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium.txt" | grep -qE "Tests +7 passed"
 
+  # SymCrypt v103.13.1 (microsoft/SymCrypt, MIT; released 2026-12-08), Microsoft's cryptographic library, with ML-KEM,
+  # ML-DSA and four of RFC 10073's composite ML-DSA (with ECDSA P-256 and P-384), and SymCrypt-OpenSSL 1.11.3
+  # (microsoft/SymCrypt-OpenSSL, MIT; released 2026-11-18), its provider for OpenSSL 3, which offers those keys and
+  # signatures and RFC 10024's three hybrids as TLS groups, CI only (VERIFICATION_CHECKLIST rows 4.4f.30, 4.4g.41 and
+  # 4.4g.42). Both are submodules at their tags' commits, checked out here alone (update = none); tools/symcrypt/build.sh
+  # builds them with CMake, unchanged, against OpenSSL 3.5.10 (Apache-2.0), built from its release tarball whose SHA-256
+  # is pinned here and cached by it: SymCrypt-OpenSSL 1.11.3 does not build against OpenSSL 4.x. Everything is run with a
+  # configuration, or a library context, that has the SymCrypt provider and OpenSSL's base provider and no other, so
+  # every key, signature, key exchange, cipher and KDF is SymCrypt's. Nothing of either is copied into this repository,
+  # an image or the bundle.
+  symcrypt:
+    name: SymCrypt v103.13.1 and SymCrypt-OpenSSL 1.11.3 — ML-DSA and composites with /pki, and TLS 1.3 with /tls on OpenSSL 3.5.10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENSSL35_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+      # NCSC's server list ("Using TLS to protect data", version 1.2), which /tls's group choice reads as
+      # NCSC_SERVER_GROUPS: three tuples, the first two all post-quantum.
+      SYMCRYPT_SERVER_GROUPS: "*X25519MLKEM768:SecP256r1MLKEM768:MLKEM768/SecP384r1MLKEM1024:MLKEM1024/*secp256r1:secp384r1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL 3.5.10 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache OpenSSL 3.5.10
+        id: openssl35
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5.10
+          # A build links against the runner's C library, so the key names the system it was built on.
+          key: openssl-3.5.10-${{ steps.os.outputs.release }}-${{ runner.arch }}-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+
+      - name: Build OpenSSL 3.5.10 from its release tarball
+        if: steps.openssl35.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-3.5.10"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-3.5.10" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      - name: Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them
+        run: |
+          git submodule update --init --checkout --depth 1 submodules/SymCrypt submodules/SymCrypt-OpenSSL
+          test "$(git -C submodules/SymCrypt rev-parse HEAD)" = 4862cabd16a90f1bea8cd98dcfb0399b3196debd
+          test "$(git -C submodules/SymCrypt-OpenSSL rev-parse HEAD)" = dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5
+          cmake --version | head -1
+          sh tools/symcrypt/build.sh "$RUNNER_TEMP/openssl-3.5.10" "$RUNNER_TEMP/symcrypt"
+          cat "$RUNNER_TEMP/symcrypt/logs/providers.txt"
+
+      # What SymCrypt checks: RFC 10073 Appendix E's samples (enterprisePkiExport.test.ts writes them, appendix-e/),
+      # /pki's nine ML-DSA chains (opensslInterop.test.ts), and the page's own keys and signatures with the seeds SymCrypt
+      # is to make its keys from (symcryptInterop.test.ts).
+      - name: RFC 10073 Appendix E, /pki's chains and the page's signatures, written out for SymCrypt
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/symcrypt-pki/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts > /dev/null
+          NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/symcrypt-pki/chains" npx vitest run src/lib/pki/opensslInterop.test.ts > /dev/null
+          NO_COLOR=1 SYMCRYPT_EXPORT_DIR="$RUNNER_TEMP/symcrypt-pki/export" npx vitest run src/lib/pki/symcryptInterop.test.ts > /dev/null
+          ls "$RUNNER_TEMP/symcrypt-pki/pki/enterprise-pki/appendix-e/samples.tsv" "$RUNNER_TEMP/symcrypt-pki/export/seeds.tsv"
+
+      # tools/symcrypt/symcrypt_pki.py: of Appendix E's 21 samples SymCrypt reads the keys of its three ML-DSA sets and its
+      # four composites and no other, verifies each one's certificate and its signatures with and without Appendix E's
+      # context, and refuses each with a byte changed; it verifies the page's signatures for the same seven, and /pki's
+      # nine chains; it makes ML-DSA keys from the page's 15 seeds, a key of each composite, their signatures, and an
+      # ML-DSA-65 root over an ML-DSA-44 end entity as the TLS demo's image makes them.
+      - name: SymCrypt verifies RFC 10073 Appendix E's samples, the page's signatures and /pki's chains, and makes its own
+        run: |
+          s="$RUNNER_TEMP/symcrypt-pki"
+          python3 -I tools/symcrypt/symcrypt_pki.py "$RUNNER_TEMP/symcrypt/openssl-symcrypt" "$s/export" "$s/pki/enterprise-pki/appendix-e" \
+            "$s/chains" "$s/out" > "$s/checker.txt" || { cat "$s/checker.txt"; exit 1; }
+          cat "$s/checker.txt"
+          grep -qx "SymCrypt-OpenSSL 1.11.3 on OpenSSL 3.5.10: RFC 10073 Appendix E: 7 of 21 verified (its 3 ML-DSA sets and 4 composites), 14 it does not read; the page's 7 keys' signatures verified, with and without the context; /pki's 9 chains verified; it made 15 ML-DSA keys from the page's seeds, 4 composite keys, their signatures, and an ML-DSA-65 root over an ML-DSA-44 end entity; 0 disagreements" "$s/checker.txt"
+
+      # symcryptInterop.test.ts: SymCrypt's ML-DSA keys from the page's seeds are the page's, in RFC 9881's seed form; its
+      # signatures verify with the page's verifiers and fail with a bit changed; its composite keys are RFC 10073's, its
+      # signatures verify, and the page signs with its private key. opensslInterop.test.ts: the chain SymCrypt made passes
+      # every check of /pki.
+      - name: /pki's verifiers read SymCrypt's keys, signatures and chain
+        working-directory: services/webui-frontend
+        run: |
+          s="$RUNNER_TEMP/symcrypt-pki"
+          NO_COLOR=1 SYMCRYPT_DIR="$s/out" npx vitest run src/lib/pki/symcryptInterop.test.ts > "$s/read.txt" 2>&1 || { cat "$s/read.txt"; exit 1; }
+          cat "$s/read.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$s/read.txt" | grep -qE "Tests +7 passed \| 1 skipped \(8\)"
+          NO_COLOR=1 OPENSSL_CHAIN_DIR="$s/out/chain" npx vitest run src/lib/pki/opensslInterop.test.ts -t "a chain OpenSSL 3.5 made" > "$s/chain.txt" 2>&1 || { cat "$s/chain.txt"; exit 1; }
+          cat "$s/chain.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$s/chain.txt" | grep -qE "Tests +2 passed \| 25 skipped \(27\)"
+
+      # Worth its green only if it can go red: two of SymCrypt's ML-DSA-65 public keys swapped and a byte of one composite's
+      # signature with the context changed must fail exactly those two tests.
+      - name: Told two keys swapped and a signature changed, the SymCrypt checks fail there and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          s="$RUNNER_TEMP/symcrypt-pki"
+          cp -r "$s/out" "$s/out-changed"
+          m="$s/out-changed/mldsa"
+          cp "$m/ML-DSA-65-1.pub.der" "$m/swap" && cp "$m/ML-DSA-65-2.pub.der" "$m/ML-DSA-65-1.pub.der" && mv "$m/swap" "$m/ML-DSA-65-2.pub.der"
+          python3 -I -c 'import sys; p = sys.argv[1]; d = bytearray(open(p, "rb").read()); d[-1] ^= 1; open(p, "wb").write(d)' \
+            "$s/out-changed/composite/MLDSA65-ECDSA-P384-SHA512.sig-ctx"
+          if NO_COLOR=1 SYMCRYPT_DIR="$s/out-changed" npx vitest run src/lib/pki/symcryptInterop.test.ts > "$s/changed.txt" 2>&1; then
+            cat "$s/changed.txt"; echo "the checks passed with swapped keys and a changed signature"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$s/changed.txt" > "$s/changed-plain.txt"
+          cat "$s/changed-plain.txt"
+          grep -qE "Tests +2 failed \| 5 passed \| 1 skipped \(8\)" "$s/changed-plain.txt"
+          grep -q "^ FAIL .* > ML-DSA-65: SymCrypt's keys from the page's seeds are the page's" "$s/changed-plain.txt"
+          grep -q "^ FAIL .* > MLDSA65-ECDSA-P384-SHA512: SymCrypt's key and signatures are RFC 10073's" "$s/changed-plain.txt"
+          echo "the swapped keys and the changed signature are refused, and nothing else"
+
+      - name: The /pki chain the SymCrypt server serves, written out
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$RUNNER_TEMP/symcrypt-tls/chain" TLS_CHAIN_LEAF_SET=ML-DSA-65 npx vitest run src/lib/tls/serverChainExport.test.ts
+
+      # tools/symcrypt/symcrypt_tls_server.c, on OpenSSL 3.5.10's libssl in a library context with the SymCrypt and base
+      # providers alone (it refuses to start if the default or FIPS provider is there), serves /pki's ML-DSA-65 end
+      # entity and its root, its key decoded by SymCrypt from RFC 9881's seed form, with NCSC's group list (row 4.4g.41).
+      # The page's TLS code reaches the handshake traffic secrets it logs for each hybrid (opensslKeylog.test.ts) and
+      # completes a handshake with it (serverFlight.test.ts): SymCrypt's ML-DSA-65 CertificateVerify, verified with
+      # verifyMlDsa, both Finished, the line sent back under the application traffic key; by the server's Finished it has
+      # logged four secrets, the client's application traffic secret only once it has the client's Finished.
+      - name: The page's TLS code and OpenSSL 3.5.10 with SymCrypt alone reach the same secrets and complete a handshake with ML-DSA-65
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/symcrypt-tls"
+          "$RUNNER_TEMP/symcrypt/symcrypt-tls-server" "$RUNNER_TEMP/symcrypt/symcryptprovider.so" 4471 "$w/keys.txt" "$w/chain/served.pem" \
+            "$w/chain/served.key" "$SYMCRYPT_SERVER_GROUPS" > "$w/server.log" 2>&1 &
+          echo "$!" > "$w/server.pid"
+          for i in $(seq 1 40); do grep -q ", listening$" "$w/server.log" && break; sleep 0.25; done
+          grep -qx "OpenSSL 3.5.10 with the SymCrypt provider 1.11.3 and the base provider alone, listening" "$w/server.log" || { cat "$w/server.log"; exit 1; }
+          NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_INTEROP_PORT=4471 TLS_KEYLOG="$w/keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$w/keylog-test.txt" 2>&1 || { cat "$w/keylog-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/keylog-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/keylog-test.txt" | grep -qE "Tests +3 passed"
+          before="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_SERVER_SET=ML-DSA-65 TLS_LOGGED_BEFORE_CLIENT_FINISHED="$before" TLS_LOGGED_AT_END="$before CLIENT_TRAFFIC_SECRET_0" \
+            TLS_INTEROP_PORT=4471 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
+          cat "$w/flight-test.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
+          cat "$w/server.log"
+          for group in X25519MLKEM768 SecP256r1MLKEM768 SecP384r1MLKEM1024; do
+            grep -qx "handshake done: $group, TLS_AES_128_GCM_SHA256" "$w/server.log"
+          done
+
+      # Told a certificate the server was not given, the handshake check fails all three runs at the comparison of the end
+      # entity, and at nothing else.
+      - name: Told another certificate, the SymCrypt handshake check fails at the certificate and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/symcrypt-tls"
+          if NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_SERVER_SET=ML-DSA-65 TLS_INTEROP_PORT=4471 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/chain/other.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
+            cat "$w/flight-other.txt"; echo "the check passed with a certificate the server was not given"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-other.txt" > "$w/flight-other-plain.txt"
+          cat "$w/flight-other-plain.txt"
+          grep -qE "Tests +3 failed \(3\)" "$w/flight-other-plain.txt"
+          line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+          test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$w/flight-other-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+          echo "the three runs failed at the certificate (line $line), and nowhere else"
+
+      # Row 4.4g.42: for the model's five clients and six offers, one for each of the tuple policy's outcomes, the first
+      # record the server answers with (a ServerHello and its group, a HelloRetryRequest and the group it names, or an
+      # alert) is what /tls's group choice gives for OpenSSL 3.5's tuples with the server's list
+      # (groupChoiceMatchesOpenssl.test.ts). The control: told the list with its tuples reversed, the model's answers
+      # differ from the server's for exactly seven of the eleven. The server is stopped by the process ID kept above.
+      - name: /tls's group choice for OpenSSL 3.5's tuples is what OpenSSL 3.5.10's libssl answers
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/symcrypt-tls"
+          trap 'kill "$(cat "$w/server.pid")" 2> /dev/null || true' EXIT
+          NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_GROUP_CHOICE_PORT=4471 TLS_SERVER_GROUPS="$SYMCRYPT_SERVER_GROUPS" npx vitest run src/lib/tls/groupChoiceMatchesOpenssl.test.ts > "$w/choice.txt" 2>&1 || { cat "$w/choice.txt" "$w/server.log"; exit 1; }
+          cat "$w/choice.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice.txt" | grep -qE "Tests +12 passed \(12\)"
+          reversed="secp256r1:secp384r1/SecP384r1MLKEM1024:MLKEM1024/X25519MLKEM768:SecP256r1MLKEM768:MLKEM768"
+          if NO_COLOR=1 TLS_PEER=SymCrypt-OpenSSL TLS_GROUP_CHOICE_PORT=4471 TLS_SERVER_GROUPS="$reversed" npx vitest run src/lib/tls/groupChoiceMatchesOpenssl.test.ts > "$w/choice-reversed.txt" 2>&1; then
+            cat "$w/choice-reversed.txt"; echo "the model agreed with the server while told another list"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/choice-reversed.txt" | tee "$w/choice-reversed-plain.txt" | grep -qE "Tests +7 failed \| 5 passed \(12\)"
+          tail -20 "$w/server.log"
+          grep -qx "no handshake: no suitable key share" "$w/server.log"
+          echo "told the tuples reversed, the model differed from the server for seven offers, and agreed for the other four and the outcome check"
+
   ssh-mldsa:
     name: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04

@@ -180,3 +180,19 @@
 	# would also clone AFF3CT with its own submodules (its configuration files
 	# alone are 93 MB) and Eigen from gitlab.com.
 	update = none
+[submodule "submodules/SymCrypt"]
+	path = submodules/SymCrypt
+	url = https://github.com/microsoft/SymCrypt.git
+	shallow = true
+	# CI-only, as SymCrypt-OpenSSL below: the job symcrypt checks both out with
+	# `git submodule update --init --checkout --depth 1 <path>` and nothing else
+	# clones them. `update = none` keeps the four CI jobs that check out with
+	# `submodules: recursive`, and the deploy scripts and `make init`, which
+	# update every submodule recursively, from cloning them (SymCrypt would bring
+	# its jitterentropy submodule, which the job's build, without FIPS, needs not).
+	update = none
+[submodule "submodules/SymCrypt-OpenSSL"]
+	path = submodules/SymCrypt-OpenSSL
+	url = https://github.com/microsoft/SymCrypt-OpenSSL.git
+	shallow = true
+	update = none

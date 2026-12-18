@@ -488,6 +488,51 @@
   ]
  },
  {
+  "id": "pki-symcrypt",
+  "implementation": "SymCrypt",
+  "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA keys and signatures (FIPS 204, RFC 9881) and RFC 10073's composite ML-DSA with ECDSA P-256 and P-384: Appendix E's samples, keys from seeds, signatures with and without a context, composite private keys, certificate chains",
+  "direction": "both",
+  "what_is_checked": "Of RFC 10073 Appendix E's 21 samples SymCrypt reads exactly its three ML-DSA sets and four composites, verifies each certificate and its signatures with and without the context, and refuses a changed byte; it verifies the page's signatures for the same seven and /pki's nine ML-DSA chains. The other way, its ML-DSA keys from the page's 15 seeds are the page's, in RFC 9881's seed form, its ML-DSA and composite signatures verify with the page's verifiers, its composite private keys are RFC 10073's and the page signs with them, and an ML-DSA-65 root over an ML-DSA-44 end entity it makes passes every check of /pki.",
+  "checklist_rows": [
+   "4.4f.30"
+  ],
+  "ci_job": "symcrypt",
+  "ci_steps": [
+   {
+    "job": "symcrypt",
+    "step": "Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them"
+   },
+   {
+    "job": "symcrypt",
+    "step": "RFC 10073 Appendix E, /pki's chains and the page's signatures, written out for SymCrypt"
+   },
+   {
+    "job": "symcrypt",
+    "step": "SymCrypt verifies RFC 10073 Appendix E's samples, the page's signatures and /pki's chains, and makes its own"
+   },
+   {
+    "job": "symcrypt",
+    "step": "/pki's verifiers read SymCrypt's keys, signatures and chain"
+   },
+   {
+    "job": "symcrypt",
+    "step": "Told two keys swapped and a signature changed, the SymCrypt checks fail there and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Through SymCrypt-OpenSSL 1.11.3 its ML-DSA signs hedged only: the provider refuses OpenSSL's deterministic parameter, so signatures are compared by verifying them; it takes a seed for an ML-DSA key and none for a composite key.",
+   "Its composites are the four with ECDSA P-256 and P-384, under RFC 10073's OIDs; it reads none of the brainpool, Ed25519, Ed448 and RSA ones. SymCrypt's library also has composite ML-KEM, HashML-DSA, XMSS and LMS, which are not checked here.",
+   "SymCrypt-OpenSSL 1.11.3 does not build against OpenSSL 4.x (its decoders use ASN1_STRING's fields, which OpenSSL 4 makes opaque), so the job builds OpenSSL 3.5.10 for it.",
+   "Built with FIPS off (no jitterentropy, no FIPS post-processing): this is not SymCrypt's FIPS module."
+  ]
+ },
+ {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
   "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",
@@ -3357,6 +3402,51 @@
    "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); v1.7.16 changes neither policy nor the shares a client sends (in those files it takes the null policy out of the selectable ones and records the key shares a server receives).",
    "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
    "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
+  ]
+ },
+ {
+  "id": "tls-symcrypt-openssl",
+  "implementation": "SymCrypt",
+  "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
+  "lab": "/tls",
+  "topic": "TLS 1.3 over RFC 10024's hybrids with an ML-DSA-65 server certificate, on OpenSSL 3.5.10's libssl with SymCrypt's algorithms; the group libssl picks from a ClientHello against /tls's group-choice model",
+  "direction": "both",
+  "what_is_checked": "A server on OpenSSL 3.5.10's libssl whose library context has the SymCrypt and base providers alone reaches the page's handshake traffic secrets for each hybrid and completes a handshake with the page's TLS code, SymCrypt's ML-DSA-65 CertificateVerify verifying with the page's verifier and every secret it logs the page's; for the model's five clients and six more offers, the ServerHello group, the HelloRetryRequest group or the handshake_failure alert it answers with is what /tls's group choice gives for OpenSSL 3.5's tuples with NCSC's list.",
+  "checklist_rows": [
+   "4.4g.41",
+   "4.4g.42"
+  ],
+  "ci_job": "symcrypt",
+  "ci_steps": [
+   {
+    "job": "symcrypt",
+    "step": "Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them"
+   },
+   {
+    "job": "symcrypt",
+    "step": "The /pki chain the SymCrypt server serves, written out"
+   },
+   {
+    "job": "symcrypt",
+    "step": "The page's TLS code and OpenSSL 3.5.10 with SymCrypt alone reach the same secrets and complete a handshake with ML-DSA-65"
+   },
+   {
+    "job": "symcrypt",
+    "step": "Told another certificate, the SymCrypt handshake check fails at the certificate and nothing else"
+   },
+   {
+    "job": "symcrypt",
+    "step": "/tls's group choice for OpenSSL 3.5's tuples is what OpenSSL 3.5.10's libssl answers"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The handshake and the group choice are libssl's; the key exchanges, signatures, ciphers, digests and KDFs are the SymCrypt provider's, the only algorithm provider in the server's library context. The provider offers the three hybrids and pure ML-KEM as TLS groups and mldsa44, mldsa65 and mldsa87 as signature schemes.",
+   "The server logs the client's application traffic secret only once it has the client's Finished, the other four secrets by its own Finished.",
+   "Row 4.4g.21 holds the group-choice model to OpenSSL's manual; row 4.4g.42 asks a running libssl, told the tuples reversed as the control."
   ]
  },
  {

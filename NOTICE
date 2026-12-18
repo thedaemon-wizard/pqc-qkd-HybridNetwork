@@ -377,6 +377,15 @@ Permissive:
   * zlint            — Apache-2.0        © 2026 Regents of the University of Michigan
       Built only by the CI job enterprise-pki, to lint /ca's certificates and
       CRLs; nothing of it is built into an image or the page.
+  * SymCrypt         — MIT               © Microsoft Corporation (its NOTICE.txt
+                                           names FreeBSD's elfdefinitions.h, BSD-2-Clause,
+                                           © 2010 Joseph Koshy)
+  * SymCrypt-OpenSSL — MIT               © Microsoft Corporation
+      Both built only by the CI job symcrypt, SymCrypt's Linux module and the
+      SymCrypt provider for OpenSSL 3, against an OpenSSL 3.5.10 built from its
+      release tarball, to check /pki's ML-DSA and composite signatures and
+      /tls's handshakes and group choice against them; nothing of either is
+      built into an image or the page, and their sources are not changed.
   * strawberryfields — Apache-2.0        © Xanadu Quantum Technologies
   * tno-qkd-key-rate — Apache-2.0        © TNO
   * liboqs           — MIT               © Open Quantum Safe project
