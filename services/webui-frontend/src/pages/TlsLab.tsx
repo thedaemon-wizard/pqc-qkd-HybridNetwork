@@ -360,7 +360,9 @@ export default function TlsLab() {
         comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
-        as the pages&apos; in CI: row 4.4g.13. The three rustls clients of the group choice are what rustls 0.23.49
+        as the pages&apos; in CI: row 4.4g.13. So does libsodium 1.0.22, whose ML-KEM-768 is new in that release, and it is
+        the other side&apos;s ML-KEM-768 in X25519MLKEM768 through this page&apos;s code; its decapsulation makes no hash check
+        of FIPS 203 section 7.3, which the page&apos;s does: row 4.4g.40. The three rustls clients of the group choice are what rustls 0.23.49
         writes: in CI it writes a ClientHello with each provider&apos;s default groups and key-share selector, and one with
         a selector for X25519MLKEM768 and X25519, and the page&apos;s own reader reads them back: rows 4.4g.20 and
         4.4g.22. The handshake through a HelloRetryRequest reproduces RFC 8448 Section 5 byte for byte, its transcript with

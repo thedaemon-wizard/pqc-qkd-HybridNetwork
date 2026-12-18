@@ -3094,6 +3094,47 @@
   ]
  },
  {
+  "id": "tls-libsodium",
+  "implementation": "libsodium",
+  "version": "1.0.22, built as a static library from its release tarball libsodium-1.0.22.tar.gz (SHA-256 adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349, which the release's minisign signature signs with the key libsodium's documentation publishes)",
+  "version_source": "ci.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "licence": "ISC",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "lab": "/tls",
+  "topic": "ML-KEM-768 (FIPS 203), the ML-KEM part of X25519MLKEM768 and SecP256r1MLKEM768: keys, ciphertexts, shared secrets and implicit rejection",
+  "direction": "both",
+  "what_is_checked": "For 20 seeds, libsodium's crypto_kem_mlkem768_seed_keypair and enc_deterministic give the keys, ciphertexts and shared secrets /tls's ML-KEM-768 makes from the same seeds, and each side decapsulates the other's; the page decapsulates what libsodium's randomized keypair and encapsulation make, and libsodium what the page encapsulates to its keys; libsodium is the other side's ML-KEM in X25519MLKEM768 through /tls's clientShare, serverRespond and clientFinish; a changed ciphertext gives both the implicit-rejection value J(z || c); and an encapsulation key with a coefficient of q or more is refused by the page's check, @noble/post-quantum and libsodium.",
+  "checklist_rows": [
+   "4.4g.40"
+  ],
+  "ci_job": "libsodium",
+  "ci_steps": [
+   {
+    "job": "libsodium",
+    "step": "Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature"
+   },
+   {
+    "job": "libsodium",
+    "step": "Build libsodium 1.0.22 and the harness"
+   },
+   {
+    "job": "libsodium",
+    "step": "libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its crypto_kem_mlkem768_dec makes no hash check of FIPS 203 section 7.3: given an expanded key whose H(ek) is changed, which the page's check and @noble/post-quantum refuse, it returns 0 and the implicit-rejection value J(z || c), since the changed H(ek) changes the re-encryption.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its crypto_kem_mlkem768_enc and enc_deterministic check the encapsulation key's coefficients (FIPS 203 section 7.2) themselves and return -1 for one of q or more.",
+   "Its seed is d || z, 64 bytes, as FIPS 203's ML-KEM.KeyGen_internal takes them and @noble/post-quantum's keygen does; its expanded decapsulation key is FIPS 203's.",
+   "Its X-Wing (crypto_kem_*), the hybrid of ML-KEM-768 and X25519 its ChangeLog calls the recommended KEM for most applications, is not checked: /tls has no X-Wing, and X25519MLKEM768 is not X-Wing."
+  ]
+ },
+ {
   "id": "tls-nss",
   "implementation": "NSS",
   "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
