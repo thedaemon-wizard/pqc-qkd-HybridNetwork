@@ -21,6 +21,8 @@
  *
  *   java -cp bcprov.jar:bcutil.jar:bcpkix.jar tools/enterprise-pki/CaAgrees.java <PKI_EXPORT_DIR>/enterprise-pki
  *
+ * The provider must be Bouncy Castle 1.87, or the version -Dbc.version gives the start of.
+ *
  * Exits 1 on any disagreement, or when there is nothing to check.
  */
 import java.io.IOException;
@@ -87,8 +89,11 @@ public final class CaAgrees {
         BouncyCastleProvider bc = new BouncyCastleProvider();
         Security.addProvider(bc);
         x509 = CertificateFactory.getInstance("X.509", "BC");
-        if (!bc.getVersionStr().startsWith("1.87")) {
-            problem("the provider is Bouncy Castle " + bc.getVersionStr() + ", not 1.87");
+        // 1.87, the submodule's release; the CI job pki-upstream gives -Dbc.version=1.8799, what the provider of Bouncy Castle's
+        // main (1.88-SNAPSHOT) reports itself as (row 4.4h.110).
+        String version = System.getProperty("bc.version", "1.87");
+        if (!bc.getVersionStr().startsWith(version)) {
+            problem("the provider is Bouncy Castle " + bc.getVersionStr() + ", not " + version);
         }
         Path dir = Path.of(args[0]);
 

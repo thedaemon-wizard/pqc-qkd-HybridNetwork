@@ -5,7 +5,7 @@
  * half failing on its own when it is changed.
  */
 import { describe, expect, it } from "vitest";
-import { fromBase64, hex } from "./der";
+import { bitString, fromBase64, hex, octetString, seq } from "./der";
 import {
   COMPOSITES, COMPOSITE_BY_NAME, ID_PKIX_ALG, messageRepresentative, readCompositePrivateKey, signComposite, split,
   verifyComposite, verifyTraditional,
@@ -63,6 +63,18 @@ describe.each(COMPOSITE_CASES.map((t) => [t.tcId, t] as const))("Appendix E, %s"
     const tradBroken = s.slice();
     tradBroken[tradBroken.length - 3] ^= 0x01;
     expect(verifyComposite(alg, pk, M, tradBroken)).toMatchObject({ mldsa: true, traditional: false, ok: false });
+  });
+
+  it("takes the key as the concatenation alone: a SEQUENCE of its two halves does not verify (row 4.4h.110)", () => {
+    // Section 5.1 defines the key as mldsaPK || tradPK in the subjectPublicKey BIT STRING. Bouncy Castle 1.87's KeyFactory
+    // also read a SEQUENCE of the two as OCTET STRINGs or BIT STRINGs, a second SubjectPublicKeyInfo for one key; its
+    // main reads only the concatenation (bcgit/bc-java commit 7b6d1e7783). /ca splits the bytes it is given at the
+    // ML-DSA key's length, so neither SEQUENCE is the key.
+    const [mldsaPk, tradPk] = split(pk, alg.mldsa.pkBytes)!;
+    for (const form of [seq(octetString(mldsaPk), octetString(tradPk)), seq(bitString(mldsaPk), bitString(tradPk))]) {
+      expect(verifyComposite(alg, form, M, s).ok).toBe(false);
+    }
+    expect(verifyComposite(alg, pk, M, s).ok).toBe(true);
   });
 
   it("has a traditional half that does not verify as a plain signature over m", () => {

@@ -984,6 +984,19 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-expected.txt"
           diff "$RUNNER_TEMP/bc-expected.txt" "$RUNNER_TEMP/bc-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
+      # Row 4.4h.110: Bouncy Castle 1.87's composite KeyFactory reads each of the 18 composite keys of Appendix E as its
+      # certificate has it, the concatenation RFC 10073 section 5.1 defines, and also as a SEQUENCE of its two halves,
+      # as OCTET STRINGs and as BIT STRINGs (tools/enterprise-pki/CompositeKeyForms.java), a second SubjectPublicKeyInfo
+      # for one key, which /ca does not read as the key (composite.test.ts). The job pki-upstream asks Bouncy Castle's
+      # main the same, which from 7b6d1e7783 reads neither SEQUENCE.
+      - name: Bouncy Castle 1.87 reads a composite key as the concatenation, and as either SEQUENCE of its halves
+        run: |
+          L=submodules/bc-java
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.87.jar:$L/util/build/libs/bcutil-jdk18on-1.87.jar"
+          java -cp "$CP" -Dbc.sequence=18 tools/enterprise-pki/CompositeKeyForms.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc-forms.txt" || { cat "$RUNNER_TEMP/bc-forms.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-forms.txt"
+          grep -qx "Bouncy Castle 1.87 reads the 18 composite keys of RFC 10073 Appendix E as their certificates have them; a SEQUENCE of the two halves as OCTET STRINGs for 18, as BIT STRINGs for 18" "$RUNNER_TEMP/bc-forms.txt"
+
       # The LAMPS working group's reference code for composite ML-DSA, the code that made RFC 10073's
       # Appendix E (src/generate_test_vectors.py of lamps-wg/draft-composite-sigs), fetched at a fixed
       # commit and checked against its SHA-256, never copied here; its packages pinned with their hashes.
@@ -4224,14 +4237,16 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/swapped.txt" | grep -qE "Tests +2 failed"
 
-  # /ca held to another relying party's code, beside the ones the enterprise-pki job runs (row 4.4h.109): mtcs 0.4.0
-  # (canokeys/mtcs, Apache-2.0; on crates.io from 2026-12-15), a Rust relying party for Merkle Tree certificates, built
-  # with --locked against tools/mtcs/Cargo.lock, which pins it and RustCrypto's ml-dsa, p256, p384 and ed25519-dalek
-  # beneath it by their checksums: the only one in CI besides /ca's that verifies ML-DSA-65 and ML-DSA-87 cosignatures,
-  # and, unlike BoringSSL's and Boulder's, landmark-relative certificates by trusted subtrees. Nothing of it is
-  # committed, built into an image or into the bundle.
+  # /ca held to two more relying parties' code, beside the releases the enterprise-pki job pins (rows 4.4h.109 and
+  # 4.4h.110). mtcs 0.4.0 (canokeys/mtcs, Apache-2.0; on crates.io from 2026-12-15) is a Rust relying party for Merkle
+  # Tree certificates, built with --locked against tools/mtcs/Cargo.lock, which pins it and RustCrypto's ml-dsa, p256,
+  # p384 and ed25519-dalek beneath it by their checksums: the only one in CI besides /ca's that verifies ML-DSA-65 and
+  # ML-DSA-87 cosignatures, and, unlike BoringSSL's and Boulder's, landmark-relative certificates by trusted subtrees.
+  # Bouncy Castle's main (bcgit/bc-java, MIT), fetched by commit and built as the enterprise-pki job builds 1.87, its
+  # provider at 1.88-SNAPSHOT, which from 7b6d1e7783 (2026-12-12) reads a composite ML-DSA public key only as the
+  # concatenation RFC 10073 section 5.1 defines. Nothing of either is committed, built into an image or into the bundle.
   pki-upstream:
-    name: mtcs 0.4.0 — /ca's Merkle Tree certificates with ML-DSA-44, -65 and -87 cosigners, standalone and landmark-relative
+    name: mtcs 0.4.0 and Bouncy Castle main — /ca's Merkle Tree certificates, hierarchies and composite keys
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -4285,6 +4300,73 @@ jobs:
           grep -qx 'FAIL standalone-0 (standalone): /ca says 12., mtcs ok' "$RUNNER_TEMP/mtcs-mislabelled.txt"
           grep -q '^FAIL broken-key (standalone): /ca says ok, mtcs ' "$RUNNER_TEMP/mtcs-mislabelled.txt"
           echo "the two mislabelled certificates are refused, and nothing else"
+
+      - name: The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      # Bouncy Castle's main at bf18de6e (2026-12-12), fetched by that commit and checked to be it, after 7b6d1e7783;
+      # its version is 1.88-SNAPSHOT, which its provider reports as 1.8799. Only the provider, utility and PKIX jars are
+      # built, without its tests, as the enterprise-pki job builds 1.87 from submodules/bc-java.
+      - name: Fetch Bouncy Castle's main at bf18de6e and build its provider, utility and PKIX jars
+        env:
+          BC_MAIN: bf18de6ecbe984779609e940abcda8617a58854f
+        run: |
+          set -eu
+          src="$RUNNER_TEMP/bc-java-main"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/bcgit/bc-java.git
+          git -C "$src" fetch -q --depth 1 origin "$BC_MAIN"
+          git -C "$src" checkout -q --detach "$BC_MAIN"
+          test "$(git -C "$src" rev-parse HEAD)" = "$BC_MAIN"
+          grep -qx 'version=1.88-SNAPSHOT' "$src/gradle.properties"
+          (cd "$src" && ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar -x test)
+          ls -l "$src"/prov/build/libs/bcprov-jdk18on-1.88-SNAPSHOT.jar "$src"/util/build/libs/bcutil-jdk18on-1.88-SNAPSHOT.jar "$src"/pkix/build/libs/bcpkix-jdk18on-1.88-SNAPSHOT.jar
+
+      # The checker of row 4.4h.6 (tools/enterprise-pki/CaAgrees.java) with main's jars: the 31 hierarchies, their 91
+      # requests and 23 CRLs, ML-DSA alone and every composite of RFC 10073, and Appendix E's 21 samples, as 1.87 has
+      # them. Then the same four changed bytes as the enterprise-pki job's control must give the same four disagreements.
+      - name: Bouncy Castle main agrees with /ca and verifies RFC 10073's samples, and refuses four changed bytes
+        run: |
+          L="$RUNNER_TEMP/bc-java-main"
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.88-SNAPSHOT.jar:$L/util/build/libs/bcutil-jdk18on-1.88-SNAPSHOT.jar:$L/pkix/build/libs/bcpkix-jdk18on-1.88-SNAPSHOT.jar"
+          java -cp "$CP" -Dbc.version=1.8799 tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc-main.txt" || { cat "$RUNNER_TEMP/bc-main.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-main.txt"
+          grep -qx "Bouncy Castle 1.8799 agrees with /ca on 31 hierarchies: 91 requests verify, 16 broken ones are refused for the reason /ca names, 23 CRLs read; RFC 10073 Appendix E: 21 samples verify" "$RUNNER_TEMP/bc-main.txt"
+          cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/bc-main-broken"
+          python3 -I tools/enterprise-pki/change_signature_bytes.py "$RUNNER_TEMP/bc-main-broken"
+          if java -cp "$CP" -Dbc.version=1.8799 tools/enterprise-pki/CaAgrees.java "$RUNNER_TEMP/bc-main-broken" > "$RUNNER_TEMP/bc-main-broken.txt"; then
+            echo "the checker accepted a copy with four signatures broken"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/bc-main-broken.txt" > "$RUNNER_TEMP/bc-main-fails.txt"
+          printf '%s\n' \
+            "FAIL default-good: the path is refused at the issuing: Could not validate certificate signature. (certificate does not verify with supplied key)" \
+            "FAIL rotation-4: the intermediate request does not verify" \
+            "FAIL rotation-6: the path is refused at the end-entity: Cannot verify CRL. (CRL does not verify with supplied public key.)" \
+            "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/bc-main-expected.txt"
+          diff "$RUNNER_TEMP/bc-main-expected.txt" "$RUNNER_TEMP/bc-main-fails.txt" && echo "the four changed bytes are refused, and nothing else"
+
+      # Row 4.4h.110: tools/enterprise-pki/CompositeKeyForms.java asks main's composite KeyFactory for each of the 18
+      # composite keys of Appendix E as its certificate has it, the concatenation, and as a SEQUENCE of its two halves,
+      # as OCTET STRINGs and as BIT STRINGs. Main reads the first and neither SEQUENCE, for each of the 18; the
+      # enterprise-pki job asks 1.87 the same, which reads all three (bc.sequence=18 there).
+      - name: Bouncy Castle main reads a composite key only as the concatenation RFC 10073 section 5.1 defines
+        run: |
+          L="$RUNNER_TEMP/bc-java-main"
+          CP="$L/prov/build/libs/bcprov-jdk18on-1.88-SNAPSHOT.jar:$L/util/build/libs/bcutil-jdk18on-1.88-SNAPSHOT.jar"
+          java -cp "$CP" -Dbc.version=1.8799 -Dbc.sequence=0 tools/enterprise-pki/CompositeKeyForms.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc-main-forms.txt" || { cat "$RUNNER_TEMP/bc-main-forms.txt"; exit 1; }
+          cat "$RUNNER_TEMP/bc-main-forms.txt"
+          grep -qx "Bouncy Castle 1.8799 reads the 18 composite keys of RFC 10073 Appendix E as their certificates have them; a SEQUENCE of the two halves as OCTET STRINGs for 0, as BIT STRINGs for 0" "$RUNNER_TEMP/bc-main-forms.txt"
+          if java -cp "$CP" -Dbc.version=1.8799 -Dbc.sequence=18 tools/enterprise-pki/CompositeKeyForms.java "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/bc-main-forms-18.txt"; then
+            cat "$RUNNER_TEMP/bc-main-forms-18.txt"; echo "the check passed main as 1.87 reads the keys"; exit 1
+          fi
+          grep -qx "FAIL the SEQUENCE forms are read for 0 and 0 keys, not 18" "$RUNNER_TEMP/bc-main-forms-18.txt"
 
   # pyHanko 0.38.2 (MIT), a Python library for signing and validating PDFs, CI only: installed from PyPI with what it
   # requires, each pinned with its hashes in tools/pyhanko/requirements.txt, into a virtual environment of the job's.
