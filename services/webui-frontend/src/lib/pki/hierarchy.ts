@@ -43,9 +43,9 @@ export const COMMON_NAME: Record<Tier, string> = {
  * The page's default from the root down: a composite of RFC 10073 at every tier, ECDSA ones, which every tool the lab
  * is checked against covers (Bouncy Castle, strongSwan's composite plugin, and certval, which lacks the brainpool and
  * Ed448 ones), and whose keys need no RSA key generation. No CA key has a P-256 part: Chrome (Google, 2026-12-03), Apple
- * (Root Program Policy 2.1, section 1.7.1) and Microsoft (Trusted Root Program, 2026-12-04) each set dates in 2027 for
- * ending ECDSA P-256 CA keys in their own root programs. Composites are not in those programs, but the lab's default CA
- * tiers follow the same rule; only the end entity keeps P-256.
+ * (Root Program Policy 2.1, section 1.7.1), Microsoft (Trusted Root Program, 2026-12-04) and Mozilla (dev-security-policy,
+ * 2026-12-11) each set dates in 2027 for ending ECDSA P-256 CA keys in their own root programs. Composites are not in
+ * those programs, but the lab's default CA tiers follow the same rule; only the end entity keeps P-256.
  */
 export const COMPOSITE_DEFAULT: readonly string[] = [
   "id-MLDSA87-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA65-ECDSA-P384-SHA512", "id-MLDSA44-ECDSA-P256-SHA256",

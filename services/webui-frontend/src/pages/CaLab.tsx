@@ -368,17 +368,20 @@ export default function CaLab() {
         {algs.slice(0, 3).some(pairsWithP256) && (
           <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
             A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
-            Three root programs have dated this, each for the CA certificates in its own program. From 15 March 2027, Chrome
+            Four root programs have dated this, each for the CA certificates in its own program. From 15 March 2027, Chrome
             intends to block TLS server certificates that chain to a root in the Chrome Root Store when any CA certificate in the
             chain has an ECDSA P-256 key (Google, 3 December 2026; Chrome Root Program, 4 December 2026). Under Apple&apos;s Root
             Program Policy 2.1 (effective 10 December 2026), a CA must not sign a subscriber certificate with an ECDSA P-256 key
             from 15 January 2027, and on 15 March 2027 Apple will block every CA certificate in its program that has one.
-            Microsoft will remove trust in the ECDSA P-256 root certificates of its Trusted Root Program, in Windows on
-            23 February 2027 and in Microsoft Edge on 15 March 2027 (Microsoft, 4 December 2026). Google&apos;s post, updated on
-            11 December 2026, says Chrome&apos;s change will not block P-256 root or intermediate CAs in locally trusted private
-            PKIs; Apple&apos;s and Microsoft&apos;s statements name the certificates in their own programs only. The hierarchies
-            /ca makes are private, and none of those root programs takes composite keys, so this is a note, not a check. The
-            default hierarchy&apos;s CAs use P-384.
+            Microsoft plans to remove trust in the ECDSA P-256 root certificates of its Trusted Root Program, in Windows on
+            23 February 2027 and in Microsoft Edge on 15 March 2027 (Microsoft, 4 December 2026). On 15 March 2027 Firefox will
+            stop accepting publicly trusted certificate chains that include a P-256 signature, and will no longer trust
+            intermediate or root certificates with a P-256 key; leaf certificates with P-256 keys are not affected (Mozilla,
+            11 December 2026). Google&apos;s post, updated on 11 December 2026, says Chrome&apos;s change will not block P-256 root
+            or intermediate CAs in locally trusted private PKIs; Apple&apos;s and Microsoft&apos;s statements name the certificates
+            in their own programs only, and Mozilla&apos;s publicly trusted chains only. The hierarchies /ca makes are private,
+            and none of those root programs takes composite keys, so this is a note, not a check. The default hierarchy&apos;s
+            CAs use P-384.
           </p>
         )}
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
