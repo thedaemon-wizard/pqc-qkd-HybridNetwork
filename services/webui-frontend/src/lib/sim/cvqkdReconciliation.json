@@ -1,0 +1,340 @@
+{
+ "comment": "Written by tools/cvqkd-reconciliation/hdirac_points.py from HDirac's reference file and a run of its regression. A simulation of a reconciliation's error correction (HDirac's virtual channel and LDPC decoder), not a measurement of a device; /cv-qkd decodes nothing. Numbers are strings, as HDirac prints them; counts are integers.",
+ "hdirac": {
+  "repository": "https://github.com/aff3ct/HDirac",
+  "commit": "8e3b2148fbfd54189ce73e4133cb40fd660a30ef",
+  "commit_date": "2026-11-06",
+  "licence": "MIT",
+  "paper": {
+   "title": "Multidimensional Reconciliation in Continuous-Variable QKD: Review, Coding Schemes, and Open-Source Simulation",
+   "arxiv": "2606.02323",
+   "url": "https://arxiv.org/abs/2606.02323"
+  },
+  "aff3ct": {
+   "name": "AFF3CT",
+   "tag": "v4.2.1",
+   "licence": "MIT",
+   "url": "https://github.com/aff3ct/aff3ct",
+   "path": "lib/aff3ct",
+   "commit": "9c4c8ea1b4c5216bf9840763aa4d056513dec4f4"
+  },
+  "eigen": {
+   "name": "Eigen",
+   "tag": "5.0.1",
+   "licence": "MPL-2.0",
+   "url": "https://gitlab.com/libeigen/eigen",
+   "path": "lib/eigen",
+   "commit": "bc3b39870ecb690a623a3f49149a358b95c5781d"
+  }
+ },
+ "code": {
+  "matrix": "ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse",
+  "matrix_sha256": "927c1c0bc8e45002d7fa4904d8b74edb1fb837ffd12ed66f891e61fca76bd062",
+  "info_bits_k": 20000,
+  "frame_size_n": 204800,
+  "syndrome_size_r": 184800,
+  "rate": "0.0976562",
+  "dimension_d": 64,
+  "channel": "householder_od2",
+  "decoder": "coset",
+  "mode": "sequence",
+  "decoder_iterations": 500
+ },
+ "regression": {
+  "script": "ci/test-regression.py",
+  "refs_path": "ci/error_rate_references/LDPC/coset/householder_od2/sequence",
+  "beta_max": "1.00",
+  "beta_min": "0.90",
+  "beta_step": "0.09",
+  "max_error_frame": 100,
+  "max_frame": 1000,
+  "d": 64
+ },
+ "regression_arguments": {
+  "sensibility": 3.0,
+  "weak_rate": 0.9
+ },
+ "authors_ci_arguments": {
+  "sensibility": 1.0,
+  "weak_rate": 0.9
+ },
+ "snr_of_beta": "SNR = 2^(2R/beta) - 1, the SNR at which R is beta times (1/2) log2(1 + SNR) (src/Tools/Helper.cpp, beta_to_snr)",
+ "reference": {
+  "file": "ci/error_rate_references/LDPC/coset/householder_od2/sequence/n204800_r0p09765625_VC64_flooding_SPA.txt",
+  "file_sha256": "d19691e854529d2cab477b148479057f5fee69528bd3931e2d10797fca6afcae",
+  "command": "./bin/HDirac --file ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse --channel householder_od2 --decoder coset --mode sequence --d 64 --max-error-frame 100 --max-frame 1000 --beta-max 1.0 --beta-min 0.90 --beta-step 0.09",
+  "max_error_frames": 100,
+  "max_frames": 1000,
+  "beta_max": "100%",
+  "beta_min": "85%",
+  "beta_step": "1%",
+  "noise_seed": "122267123",
+  "rows": [
+   {
+    "beta_percent": "100.00",
+    "snr_linear": "0.1450",
+    "snr_db": "-8.39",
+    "fra": 100,
+    "be": 6512483,
+    "fe": 100,
+    "ber": "3.18e-01",
+    "fer": "1.00e+00",
+    "elapsed": "00h04'55",
+    "read_by_the_regression": true
+   },
+   {
+    "beta_percent": "99.00",
+    "snr_linear": "0.1465",
+    "snr_db": "-8.34",
+    "fra": 103,
+    "be": 5997436,
+    "fe": 100,
+    "ber": "2.84e-01",
+    "fer": "9.71e-01",
+    "elapsed": "00h04'49",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "98.00",
+    "snr_linear": "0.1481",
+    "snr_db": "-8.29",
+    "fra": 113,
+    "be": 5379687,
+    "fe": 100,
+    "ber": "2.32e-01",
+    "fer": "8.85e-01",
+    "elapsed": "00h05'07",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "97.00",
+    "snr_linear": "0.1498",
+    "snr_db": "-8.25",
+    "fra": 174,
+    "be": 4281940,
+    "fe": 100,
+    "ber": "1.20e-01",
+    "fer": "5.75e-01",
+    "elapsed": "00h06'55",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "96.00",
+    "snr_linear": "0.1514",
+    "snr_db": "-8.20",
+    "fra": 356,
+    "be": 4301703,
+    "fe": 100,
+    "ber": "5.90e-02",
+    "fer": "2.81e-01",
+    "elapsed": "00h10'48",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "95.00",
+    "snr_linear": "0.1532",
+    "snr_db": "-8.15",
+    "fra": 858,
+    "be": 4153660,
+    "fe": 100,
+    "ber": "2.36e-02",
+    "fer": "1.17e-01",
+    "elapsed": "00h20'29",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "94.00",
+    "snr_linear": "0.1549",
+    "snr_db": "-8.10",
+    "fra": 1000,
+    "be": 998691,
+    "fe": 21,
+    "ber": "4.88e-03",
+    "fer": "2.10e-02",
+    "elapsed": "00h18'32",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "93.00",
+    "snr_linear": "0.1567",
+    "snr_db": "-8.05",
+    "fra": 1000,
+    "be": 117857,
+    "fe": 4,
+    "ber": "5.75e-04",
+    "fer": "4.00e-03",
+    "elapsed": "00h16'07",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "92.00",
+    "snr_linear": "0.1585",
+    "snr_db": "-8.00",
+    "fra": 1000,
+    "be": 76982,
+    "fe": 3,
+    "ber": "3.76e-04",
+    "fer": "3.00e-03",
+    "elapsed": "00h14'47",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "91.00",
+    "snr_linear": "0.1604",
+    "snr_db": "-7.95",
+    "fra": 1000,
+    "be": 0,
+    "fe": 0,
+    "ber": "4.88e-09",
+    "fer": "1.00e-03",
+    "elapsed": "00h14'05",
+    "read_by_the_regression": true
+   },
+   {
+    "beta_percent": "90.00",
+    "snr_linear": "0.1623",
+    "snr_db": "-7.90",
+    "fra": 1000,
+    "be": 0,
+    "fe": 0,
+    "ber": "4.88e-09",
+    "fer": "1.00e-03",
+    "elapsed": "00h12'40",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "89.00",
+    "snr_linear": "0.1643",
+    "snr_db": "-7.84",
+    "fra": 1000,
+    "be": 0,
+    "fe": 0,
+    "ber": "4.88e-09",
+    "fer": "1.00e-03",
+    "elapsed": "00h12'26",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "88.00",
+    "snr_linear": "0.1663",
+    "snr_db": "-7.79",
+    "fra": 1000,
+    "be": 160,
+    "fe": 1,
+    "ber": "7.81e-07",
+    "fer": "1.00e-03",
+    "elapsed": "00h11'23",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "87.00",
+    "snr_linear": "0.1684",
+    "snr_db": "-7.74",
+    "fra": 1000,
+    "be": 0,
+    "fe": 0,
+    "ber": "4.88e-09",
+    "fer": "1.00e-03",
+    "elapsed": "00h10'54",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "86.00",
+    "snr_linear": "0.1705",
+    "snr_db": "-7.68",
+    "fra": 1000,
+    "be": 39,
+    "fe": 1,
+    "ber": "1.90e-07",
+    "fer": "1.00e-03",
+    "elapsed": "00h10'37",
+    "read_by_the_regression": false
+   },
+   {
+    "beta_percent": "85.00",
+    "snr_linear": "0.1727",
+    "snr_db": "-7.63",
+    "fra": 1000,
+    "be": 142,
+    "fe": 1,
+    "ber": "6.93e-07",
+    "fer": "1.00e-03",
+    "elapsed": "00h10'17",
+    "read_by_the_regression": false
+   }
+  ]
+ },
+ "thresholds": {
+  "false_failure_per_run": "1e-04",
+  "per_point": "5e-05",
+  "points": [
+   {
+    "beta_percent": "100.00",
+    "counted": "decoded",
+    "what": "decoded frames before the point's 100th failure",
+    "measured": {
+     "events": 2,
+     "frames": 1024
+    },
+    "fail_at": 5,
+    "false_failure": "2.23e-06",
+    "one_below": "5.51e-05"
+   },
+   {
+    "beta_percent": "91.00",
+    "counted": "failed",
+    "what": "failed frames of the point's 1000",
+    "measured": {
+     "events": 5,
+     "frames": 8000
+    },
+    "fail_at": 6,
+    "false_failure": "4.80e-05",
+    "one_below": "4.70e-04"
+   }
+  ],
+  "combined": "5.02e-05"
+ },
+ "run": {
+  "date": "2026-12-18",
+  "by": "this repository's job cv-reconciliation, its steps run in an ubuntu:24.04 container on x86-64 with 4 CPUs",
+  "script_verdict": "=> Test case FAILED  (matched 2/2 points, pass rate 0.50)",
+  "script_points": [
+   "[FAIL] Eb/N0=  -8.39 dB  Beta=100.00%  FER_sim=9.900e-01  FER_ref=1.000e+00  |diff|=1.000e-02  tol=1.000e-02 (0.0σ, σ=0.000e+00)",
+   "[PASS] Eb/N0=  -7.95 dB  Beta= 91.00%  FER_sim=1.000e-03  FER_ref=1.000e-03  |diff|=0.000e+00  tol=2.998e-03 (3.0σ, σ=9.995e-04)"
+  ],
+  "processes_per_point": 4,
+  "noise_seeds": [
+   "832666247",
+   "528881931",
+   "229785656",
+   "2069776725",
+   "954679632",
+   "642481366",
+   "38398308",
+   "1573281488"
+  ],
+  "points": [
+   {
+    "beta_percent": "100.00",
+    "snr_linear": "0.1450",
+    "snr_db": "-8.39",
+    "fra": 101,
+    "be": 6383375,
+    "fe": 100,
+    "ber": "3.09e-01",
+    "fer": "9.90e-01"
+   },
+   {
+    "beta_percent": "91.00",
+    "snr_linear": "0.1604",
+    "snr_db": "-7.95",
+    "fra": 1000,
+    "be": 0,
+    "fe": 0,
+    "ber": "4.88e-09",
+    "fer": "1.00e-03"
+   }
+  ]
+ }
+}

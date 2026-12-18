@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ChangeEvent, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
+import CvQkdReconciliationTable from "../components/CvQkdReconciliationTable";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
@@ -543,6 +544,7 @@ export default function CvQkdLab() {
           </label>
         </>}
       />
+        <CvQkdReconciliationTable narrow={narrow} />
         <Panel title="The QKD network by its layers, and the fibre under it (simulation)" style={{ marginBottom: 12 }}>
           <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
             The layers of ITU-T Y.3800 Fig. 3, with the line names of ITU-T Y.3802. The quantum signal goes one way, Alice

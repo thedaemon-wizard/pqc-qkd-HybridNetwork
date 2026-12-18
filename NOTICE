@@ -337,6 +337,15 @@ Permissive:
   * go-crypto        — BSD-3-Clause      © 2009 The Go Authors
       Built only by the CI job enterprise-pki, to read and write OpenPGP data with
       /pgp; nothing of it is built into an image or the page.
+  * HDirac           — MIT               © 2026 Exail - Sorbonne Université
+      Built only by the CI job cv-reconciliation, from its own source with its
+      two submodules, AFF3CT (MIT, © 2017-2026 aff3ct) and Eigen (MPL-2.0), and
+      AFF3CT's own (MIT, and rang, public domain by the Unlicense), to run its
+      own regression, whose points /cv-qkd's reconciliation table shows from a
+      JSON file this repository writes; nothing of it is built into an image or
+      the page, and its source is not changed. The matrix it decodes is in its
+      repository; its documentation says its examples' codes are those of Çil
+      and Schmalen's IR_for_CVQKD (GPL-3.0): read in that job only, not copied.
   * mldsa-native     — Apache-2.0 OR ISC OR MIT
                                          © The mldsa-native project authors
                                            (each file's header names its holders)

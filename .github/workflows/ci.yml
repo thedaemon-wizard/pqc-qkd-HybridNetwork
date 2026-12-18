@@ -4737,6 +4737,195 @@ jobs:
           diff "$RUNNER_TEMP/cmp-suite-mislabelled-expected.txt" "$RUNNER_TEMP/cmp-suite-mislabelled-fails.txt"
           grep -qE "Tests +3 failed \| 18 passed \| 24 skipped \(45\)" "$RUNNER_TEMP/cmp-suite-mislabelled.txt"
           echo "another secret and a mislabelled selection are both refused"
+  # HDirac (aff3ct/HDirac, MIT), a simulator of CV-QKD's multidimensional reconciliation on AFF3CT (MIT) and Eigen
+  # (MPL-2.0), at its commit 8e3b2148 (submodules/HDirac), built from source and run here alone: its own regression,
+  # ci/test-regression.py, unmodified and from its root, on its one code at d = 64; then the points /cv-qkd's
+  # reconciliation table shows (src/lib/sim/cvqkdReconciliation.json) held to the submodule, and every point of this
+  # run under a threshold on its frame counts (tools/cvqkd-reconciliation, VERIFICATION_CHECKLIST rows 4.4l.47 and
+  # 4.4l.48). The parity-check matrix it
+  # decodes is in HDirac's repository; its documentation says its examples' codes are those of Çil and Schmalen's
+  # IR_for_CVQKD (GPL-3.0). Nothing of it is built into an image or the bundle: the page reads only that JSON.
+  cv-reconciliation:
+    name: CV-QKD reconciliation — HDirac's own regression, and the points /cv-qkd's table shows
+    runs-on: ubuntu-24.04
+    # Its steps, run in an ubuntu:24.04 container on 4 CPUs on 2026-12-18: the regression 300 s, and from a cold
+    # cache the checkout of what HDirac is built from 28 s and its build 480 s. With the build in the cache the job is
+    # mostly the regression's 5 minutes; the timeout leaves room for a cold-cache build on a slower runner.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The regression reads HDirac's own tree only: its script, its code's matrix and its reference file. `--checkout`
+      # because .gitmodules sets `update = none` for it, so that no other checkout of the submodules fetches it.
+      - name: Check out HDirac at 8e3b2148
+        run: |
+          git submodule update --init --checkout --depth 1 submodules/HDirac
+          test "$(git -C submodules/HDirac rev-parse HEAD)" = 8e3b2148fbfd54189ce73e4133cb40fd660a30ef
+
+      - name: The runner's system, for the HDirac cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Restore HDirac's build
+        id: hdirac
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/hdirac-bin
+          # The binary is static: the key names the commit, which fixes AFF3CT's and Eigen's, the flags below and the
+          # runner's system, whose compiler built it.
+          key: hdirac-8e3b2148fbfd54189ce73e4133cb40fd660a30ef-gcc-avx2-fma-static-relwithdebinfo-${{ steps.os.outputs.release }}-${{ runner.arch }}
+
+      # AFF3CT v4.2.1 and Eigen 5.0.1 are HDirac's own pins of its two submodules. AFF3CT's own are fetched but its
+      # configuration files and error-rate references (conf/ and refs/, about 98 MB), which its CMake installs only
+      # where they are and does not build from.
+      - name: Check out what HDirac is built from
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        run: |
+          git -C submodules/HDirac submodule update --init --depth 1 lib/eigen lib/aff3ct
+          test "$(git -C submodules/HDirac/lib/aff3ct rev-parse HEAD)" = 9c4c8ea1b4c5216bf9840763aa4d056513dec4f4
+          test "$(git -C submodules/HDirac/lib/eigen rev-parse HEAD)" = bc3b39870ecb690a623a3f49149a358b95c5781d
+          git -C submodules/HDirac/lib/aff3ct submodule update --init --depth 1 lib/MIPP lib/cli lib/date lib/streampu
+          git -C submodules/HDirac/lib/aff3ct/lib/cli submodule update --init --depth 1 lib/rang
+          git -C submodules/HDirac/lib/aff3ct/lib/streampu submodule update --init --depth 1 lib/cpptrace lib/json lib/rang
+
+      # The authors' build script, ci/build-linux-macos.sh, with the flags of their GitLab CI's job
+      # build-linux-gcc-x64-avx2 and a thread per processor, as their CI's thread count gives (it counts the processors
+      # in /proc/cpuinfo). AFF3CT's version is given, as its CMake asks of a clone without its tags (this one is
+      # shallow); StreamPU's is the v0.0.0 their CI gives.
+      - name: Build HDirac with its authors' script and flags
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        working-directory: submodules/HDirac
+        env:
+          CC: gcc
+          CXX: g++
+          CFLAGS: -Wall -funroll-loops -m64 -mavx2 -mfma
+          LFLAGS: -static -static-libgcc -static-libstdc++ -Wl,--whole-archive -lrt -lpthread -Wl,--no-whole-archive
+          CMAKE_OPT: -DSPU_TESTS=OFF -DSPU_COMPILE_STATIC_LIB=ON -DSPU_COMPILE_SHARED_LIB=ON -DSPU_STACKTRACE=ON -DSPU_OVERRIDE_VERSION=v0.0.0 -DAFF3CT_OVERRIDE_VERSION=v4.2.1
+          NAME: build_linux_gcc_x64_avx2
+        run: |
+          g++ --version | head -1
+          cmake --version | head -1
+          export THREADS="$(grep -c ^processor /proc/cpuinfo)"
+          start=$(date +%s)
+          ./ci/build-linux-macos.sh > "$RUNNER_TEMP/hdirac-build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/hdirac-build.log"; exit 1; }
+          echo "HDirac built in $(( $(date +%s) - start )) s with $THREADS threads"
+          install -D build_linux_gcc_x64_avx2/bin/HDirac "$RUNNER_TEMP/hdirac-bin/HDirac"
+
+      # Saved as soon as it is built, so that a regression that fails does not cost the next run its build.
+      - name: Save HDirac's build
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/hdirac-bin
+          key: ${{ steps.hdirac.outputs.cache-primary-key }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install NumPy, which HDirac's regression script imports, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hdirac-venv"
+          "$RUNNER_TEMP/hdirac-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-reconciliation/requirements.txt
+          "$RUNNER_TEMP/hdirac-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/hdirac-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/hdirac-freeze.txt")" = "numpy==2.5.5 "
+
+      # ci/test-regression.py, unmodified, from HDirac's root with the arguments of its authors' GitLab CI (job
+      # test-regression) but --sensibility: theirs is 1, which takes two failed frames in 1,000 at beta 0.91 as a
+      # regression, and HDirac's own frames fail about that often there (docs/keyrate.md section 10.15); this is the
+      # script's own default, 3, which the script's printed verdict uses and the job's decision does not. Its binary is tools/cvqkd-reconciliation/hdirac_parallel.py, which runs each beta point
+      # the script asks for by HDirac processes of its own, $(nproc) at a time on their own seeds, and adds their counts:
+      # one process per point because a second point in one process can stop after its first frame on a fast core, and
+      # several because the two points take about 19 minutes on one core of the authors' machine. Both points keep the
+      # script's 100 failed frames and 1,000 frames; nothing else of its run is changed. The script must read both
+      # points; its own verdict is printed, and the next step decides, by a threshold on each point's frame counts.
+      - name: HDirac's own regression, from its root, its binary running each beta point in processes of its own
+        working-directory: submodules/HDirac
+        run: |
+          mkdir -p "$RUNNER_TEMP/hdirac-shim"
+          printf '#!/bin/sh\nexec python3 -I "%s/tools/cvqkd-reconciliation/hdirac_parallel.py" --hdirac "%s/hdirac-bin/HDirac" --keep "%s/hdirac-processes" --jobs %s -- "$@"\n' \
+            "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$RUNNER_TEMP" "$(nproc)" > "$RUNNER_TEMP/hdirac-shim/HDirac"
+          chmod +x "$RUNNER_TEMP/hdirac-shim/HDirac"
+          start=$(date +%s)
+          rc=0
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I ci/test-regression.py --refs-path ci/error_rate_references/LDPC/coset/householder_od2/sequence \
+            --results-path "$RUNNER_TEMP/hdirac-results" --build-path "$RUNNER_TEMP/hdirac-shim" --binary-path HDirac \
+            --sensibility 3 --weak-rate 0.9 --verbose 1 > "$RUNNER_TEMP/hdirac-regression.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/hdirac-regression.txt"
+          echo "the regression took $(( $(date +%s) - start )) s and exited $rc; each HDirac process's line, then their counts added:"
+          grep -H -v '^#' "$RUNNER_TEMP"/hdirac-processes/point*-process*.txt
+          cat "$RUNNER_TEMP/hdirac-results/n204800_r0p09765625_cil_RA_SPPCOM_2_output.txt"
+          grep -qE "^  => Test case (STRONG PASSED|WEAK PASSED|FAILED)  \(matched 2/2 points, " "$RUNNER_TEMP/hdirac-regression.txt"
+          grep -qE "^# 1 tests executed: " "$RUNNER_TEMP/hdirac-regression.txt"
+
+      # The decision. Each point fails only at a count that a run with nothing changed reaches with a chance of at most
+      # 5e-05, at the rates HDirac's frames had in runs made for this (tools/cvqkd-reconciliation/hdirac_points.py,
+      # MEASURED and thresholds()). At beta 0.91, X failed frames of 1,000, X ~ Binomial(1000, p) with p = 5/8000:
+      # P(X >= k) = sum_{j >= k} C(1000, j) p^j (1 - p)^(1000 - j), which is 4.80e-05 at k = 6 (4.70e-04 at 5), so 6 or
+      # more fail the point. At beta 1.00, D decoded frames before the 100th failure, D ~ NegativeBinomial(100, q) with
+      # q = 2/1024: P(D >= k) is the chance that at least k of the first k + 99 frames decode,
+      # sum_{j >= k} C(k + 99, j) q^j (1 - q)^(k + 99 - j), which is 2.23e-06 at k = 5 (5.51e-05 at 4), so 5 or more
+      # decoded fail it. A run with nothing changed fails the job with a chance of 1 - (1 - 4.80e-05)(1 - 2.23e-06) =
+      # 5.02e-05. The check also holds the JSON's run and the reference file's two rows under the same thresholds.
+      - name: The points /cv-qkd's table shows are this run's, and every point is under the job's thresholds
+        run: |
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I tools/cvqkd-reconciliation/hdirac_points.py --hdirac submodules/HDirac \
+            --results "$RUNNER_TEMP/hdirac-results" --sensibility 3 --weak-rate 0.9 \
+            --check services/webui-frontend/src/lib/sim/cvqkdReconciliation.json > "$RUNNER_TEMP/hdirac-points.txt" || { cat "$RUNNER_TEMP/hdirac-points.txt"; exit 1; }
+          cat "$RUNNER_TEMP/hdirac-points.txt"
+          grep -qE "^HDirac 8e3b2148's regression points are under the job's thresholds, which a run with nothing changed crosses with a chance of 5\.02e-05: beta 100\.00 %: [0-9]+ of [0-9]+ frames failed; beta 91\.00 %: [0-9]+ of [0-9]+ frames failed$" "$RUNNER_TEMP/hdirac-points.txt"
+
+      # And it can go red: with the table's point at beta 1.00 given half its failed frames, the check must fail on that
+      # point alone; with one reference row's failed frames changed, on the reference rows alone; and with the run's
+      # point at beta 0.91 given 6 failed frames of 1,000, the smallest count its threshold fails, on that point alone.
+      - name: The check fails on a changed point, a changed reference row and a changed run
+        run: |
+          json=services/webui-frontend/src/lib/sim/cvqkdReconciliation.json
+          jq '.run.points[0].fe = 50 | .run.points[0].fer = "5.00e-01"' "$json" > "$RUNNER_TEMP/changed-point.json"
+          jq '(.reference.rows[] | select(.beta_percent == "91.00")).fe = 1' "$json" > "$RUNNER_TEMP/changed-reference.json"
+          cp -r "$RUNNER_TEMP/hdirac-results" "$RUNNER_TEMP/hdirac-results-changed"
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I - "$RUNNER_TEMP/hdirac-results-changed/n204800_r0p09765625_cil_RA_SPPCOM_2_output.txt" <<'PY'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          text, n = re.subn(r"^(\s*0\.1604 \|\s*-7\.95 \|\s*91\.00 \|\|\s*1000 \|)\s*\d+ \|\s*\d+ \| \S+ \| \S+ ",
+                            r"\1     2000 |        6 | 9.77e-06 | 6.00e-03 ", text, flags=re.M)
+          assert n == 1, n
+          open(sys.argv[1], "w").write(text)
+          PY
+          cp "$json" "$RUNNER_TEMP/changed-run.json"
+          for changed in point reference run; do
+            results="$RUNNER_TEMP/hdirac-results"
+            if [ "$changed" = run ]; then results="$RUNNER_TEMP/hdirac-results-changed"; fi
+            if "$RUNNER_TEMP/hdirac-venv/bin/python" -I tools/cvqkd-reconciliation/hdirac_points.py --hdirac submodules/HDirac \
+                --results "$results" --sensibility 3 --weak-rate 0.9 \
+                --check "$RUNNER_TEMP/changed-$changed.json" > "$RUNNER_TEMP/hdirac-points-$changed.txt"; then
+              echo "the check passed with a changed $changed"; exit 1
+            fi
+            grep '^FAIL ' "$RUNNER_TEMP/hdirac-points-$changed.txt"
+          done
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-point.txt")" = 1
+          grep -qE "^FAIL beta 100\.00 %: the file's run's 50 of [0-9]+ frames failed, " "$RUNNER_TEMP/hdirac-points-point.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-reference.txt")" = 1
+          grep -q "^FAIL the file's reference rows are HDirac's reference file's" "$RUNNER_TEMP/hdirac-points-reference.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-run.txt")" = 1
+          grep -q "^FAIL beta 91\.00 %: the run's 6 of 1000 frames failed: 6 or more failed of 1000 fail the point " "$RUNNER_TEMP/hdirac-points-run.txt"
+          echo "each change is found, and nothing else fails"
+
+      # tests/test_cvqkd_reconciliation.py runs in the python job too, where the submodule is not checked out and its
+      # last test skips; here it must not.
+      - name: The reconciliation tests run here, where a skip fails
+        env:
+          CVQKD_RECONCILIATION_REQUIRED: "1"
+        run: |
+          python3 -m pip install -q pytest numpy
+          rc=0
+          python3 -m pytest tests/test_cvqkd_reconciliation.py -v -p no:cacheprovider > "$RUNNER_TEMP/hdirac-tests.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/hdirac-tests.txt"
+          if grep -qE "^SKIPPED|[0-9]+ skipped" "$RUNNER_TEMP/hdirac-tests.txt"; then
+            echo "::error::a reconciliation test skipped in the job that checks HDirac out"
+            exit 1
+          fi
+          exit "$rc"
 
   go:
     name: arnika VICI adapter — vet, build, test

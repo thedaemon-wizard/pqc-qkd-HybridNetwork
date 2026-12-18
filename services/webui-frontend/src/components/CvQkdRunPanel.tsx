@@ -569,7 +569,8 @@ export default function CvQkdRunPanel({
           the whole interval of t, at {WORST_CASE_STEPS + 1} points, which is never below the source's, and adds the
           interval's upper end to its bounds: three bounds, which hold together except with probability 3·ε_PE/2 at
           most.</div>
-        <div><b>What is not run.</b> Reconciliation: β is an input, and the 7 of Δ(n) is for one bit per raw-key value,
+        <div><b>What is not run.</b> Reconciliation: β is an input (the table under the run gives, for one simulated
+          code, the frames that fail at a few values of it), and the 7 of Δ(n) is for one bit per raw-key value,
           so where β·I(A:B) is above that, on short fibres at this V_A, the 7 does not apply as it stands: the
           dimension is larger, and the correction with it. Privacy amplification: the page counts ⌊rate × N⌋ bits per
           block and makes none. The key store is that count and how many keys of {KEY_BITS} bits it would fill: no key

@@ -165,3 +165,21 @@ def test_the_receiver_model_it_ticks_on_the_run_is_the_one_the_page_draws():
     view = (SRC / "lib" / "sim" / "cvqkdRunView.ts").read_text(encoding="utf-8")
     for say in (*rcv["discarded_says"], rcv["off_says"]):
         assert say in view, say
+
+
+def test_the_reconciliation_table_it_reads_is_the_one_the_page_draws():
+    """The `run` phase finds /cv-qkd's reconciliation table by the column labels it reads from the component, and by
+    markers the component and its probe share; its rows are counted against the JSON the page reads (row 4.4l.49)."""
+    smoke = _smoke()
+    rc = smoke.RUNS["/cv-qkd"]["reconciliation"]
+    found = {key: re.search(rc[key][1], (SRC / rc[key][0]).read_text(encoding="utf-8")) for key in
+             ("reference", "run", "not_run")}
+    assert all(found.values()), found
+    assert found["reference"].group(1) == "HDirac's reference file (its authors' run)"
+    assert found["run"].group(1) == "This repository's run ("
+    part = (SRC / "components" / "CvQkdReconciliationTable.tsx").read_text(encoding="utf-8")
+    for marker in ("data-reconciliation-table", "data-reconciliation-row", 'data-column="reference"', 'data-column="run"'):
+        assert marker in part, marker
+    for marker in ("table[data-reconciliation-table]", "tr[data-reconciliation-row]", "td[data-column="):
+        assert marker in smoke.RECONCILIATION_JS, marker
+    assert (SRC / rc["json"]).is_file()
