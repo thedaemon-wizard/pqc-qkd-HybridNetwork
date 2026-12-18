@@ -724,7 +724,7 @@ export default function CaLab() {
         entities and a hierarchy of this page&apos;s shape as its SelfSigned and CA issuers do, whose paths, requests and keys
         pass this page&apos;s checks but for an end entity it lets outlive its CA, a CA practice and not an RFC 5280 rule; and
         it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
-        3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
+        3.135&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.4 signs CRLs of the
         issuing CA with its ML-DSA-65 key; this page&apos;s checks verify them and name the one thing they lack, the authority

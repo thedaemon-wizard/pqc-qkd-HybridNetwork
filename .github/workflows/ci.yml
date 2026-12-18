@@ -3179,7 +3179,7 @@ jobs:
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
 
-  # NSS 3.134 (Mozilla's Network Security Services, released 2026-11-18, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
+  # NSS 3.135 (Mozilla's Network Security Services, released 2026-12-04, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
   # checks: its selfserv as a sixth TLS 1.3 server for the page's TLS code, after OpenSSL, Go, Botan, Erlang and GnuTLS,
   # and the third the page completes a handshake with, whose ML-KEM and ML-DSA are a third source after the OpenSSL
@@ -3187,7 +3187,7 @@ jobs:
   # verifiers, mozilla::pkix among them, on /ca's ML-DSA hierarchies (row 4.4h.67). CI only: nothing of NSS is copied
   # into this repository, built into an image or the bundle.
   nss:
-    name: NSS 3.134 — selfserv completes handshakes with the page's TLS code, and its three verifiers read /ca
+    name: NSS 3.135 — selfserv completes handshakes with the page's TLS code, and its three verifiers read /ca
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -3201,17 +3201,17 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: The runner's system, for the NSS 3.134 cache key
+      - name: The runner's system, for the NSS 3.135 cache key
         id: os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache NSS 3.134
+      - name: Cache NSS 3.135
         id: nss
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/nss-3.134
+          path: ${{ runner.temp }}/nss-3.135
           # A build links against the runner's C library, so the key names the system it was built on.
-          key: nss-3.134-nspr-4.41-${{ steps.os.outputs.release }}-${{ runner.arch }}-d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f
+          key: nss-3.135-nspr-4.41-${{ steps.os.outputs.release }}-${{ runner.arch }}-3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
 
       # The tarball with NSPR must be the one the release's SHA256SUMS names, and must have the hash pinned here. NSS's
       # legacy make build, run serially as NSS's own CI runs it (in parallel, the rules of its shared libraries read the
@@ -3219,31 +3219,31 @@ jobs:
       # build leaves out of an optimized build unless asked, and without warnings as errors, which would tie the build to
       # the compilers NSS's own CI uses. It builds NSPR, libpkix and mozilla::pkix too. Kept: the five tools this job
       # runs, the shared libraries, the static mozilla::pkix and the public headers; the source is not changed.
-      - name: Build NSS 3.134 with NSPR 4.41 from the release tarball
+      - name: Build NSS 3.135 with NSPR 4.41 from the release tarball
         if: steps.nss.outputs.cache-hit != 'true'
         env:
-          NSS_SHA256: d37c4871ec83d72f5b98450458d09eb57e068a0b148a7f7cf5f6fa928af9664f
+          NSS_SHA256: 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181
         run: |
           set -eu
-          release=https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_134_RTM/src
+          release=https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src
           mkdir -p "$RUNNER_TEMP/nss-download" && cd "$RUNNER_TEMP/nss-download"
           curl -fsSL -o SHA256SUMS "$release/SHA256SUMS"
-          curl -fsSL -o nss-3.134-with-nspr-4.41.tar.gz "$release/nss-3.134-with-nspr-4.41.tar.gz"
-          grep -qx "$NSS_SHA256  nss-3.134-with-nspr-4.41.tar.gz" SHA256SUMS
+          curl -fsSL -o nss-3.135-with-nspr-4.41.tar.gz "$release/nss-3.135-with-nspr-4.41.tar.gz"
+          grep -qx "$NSS_SHA256  nss-3.135-with-nspr-4.41.tar.gz" SHA256SUMS
           sha256sum -c --ignore-missing SHA256SUMS
-          mkdir -p "$RUNNER_TEMP/nss-src" && tar -xzf nss-3.134-with-nspr-4.41.tar.gz -C "$RUNNER_TEMP/nss-src"
-          cd "$RUNNER_TEMP/nss-src/nss-3.134/nss"
+          mkdir -p "$RUNNER_TEMP/nss-src" && tar -xzf nss-3.135-with-nspr-4.41.tar.gz -C "$RUNNER_TEMP/nss-src"
+          cd "$RUNNER_TEMP/nss-src/nss-3.135/nss"
           make nss_build_all USE_64=1 BUILD_OPT=1 NSS_DISABLE_GTESTS=1 NSS_ALLOW_SSLKEYLOGFILE=1 NSS_ENABLE_WERROR=0 \
             > "$RUNNER_TEMP/nss-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/nss-make.log"; exit 1; }
           cd ..
           obj=$(ls -d dist/Linux*_OPT.OBJ)
-          out="$RUNNER_TEMP/nss-3.134"
+          out="$RUNNER_TEMP/nss-3.135"
           mkdir -p "$out/bin" "$out/lib" "$out/include"
           for tool in certutil crlutil pk12util selfserv vfychain; do cp -L "$obj/bin/$tool" "$out/bin/"; done
           cp -L "$obj"/lib/*.so "$obj"/lib/*.chk "$obj/lib/libmozpkix.a" "$out/lib/"
           cp -rL dist/public/nss "$out/include/nss"
           cp -rL "$obj/include" "$out/include/nspr"
-          grep -q '#define NSS_VERSION "3.134"' "$out/include/nss/nss.h"
+          grep -q '#define NSS_VERSION "3.135"' "$out/include/nss/nss.h"
 
       - name: Build the TLS demo's image, whose ML-DSA chain NSS serves
         run: docker build -t pqcqkd/pqc-tls-demo-native:ci -f services/pqc-tls-demo/Dockerfile.openssl35-native .
@@ -3264,14 +3264,14 @@ jobs:
             openssl req -x509 -newkey mldsa44 -nodes -keyout /dev/null -subj "/CN=not the server" -days 1 -out /out/other-leaf.pem 2> /dev/null
             cat /out/other-leaf.pem root.pem > /out/other.pem
             chmod 644 /out/server.p12 /out/served.pem /out/other-leaf.pem /out/other.pem'
-          export LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.134/lib"
-          b="$RUNNER_TEMP/nss-3.134/bin"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.135/lib"
+          b="$RUNNER_TEMP/nss-3.135/bin"
           "$b/certutil" -N -d "sql:$n/db" --empty-password
           "$b/pk12util" -i "$n/server.p12" -d "sql:$n/db" -W ""
           "$b/certutil" -L -d "sql:$n/db"
           "$b/certutil" -K -d "sql:$n/db" | grep -E "^< ?0> mldsa +[0-9a-f]+ +tls-demo-server$"
 
-      # NSS 3.134's selfserv as the TLS 1.3 server (row 4.4g.18): TLS 1.3 only, RFC 10024's three hybrids and the three
+      # NSS 3.135's selfserv as the TLS 1.3 server (row 4.4g.18): TLS 1.3 only, RFC 10024's three hybrids and the three
       # ML-DSA schemes and nothing else, the TLS demo's chain with its ML-DSA-44 key, its key log written through
       # SSLKEYLOGFILE, which NSS reads when it is built to. selfserv has no option for its address: it listens on the
       # loopback address NSPR prefers, unless that is IPv6 on a host with IPv4 too, where it listens on every address
@@ -3282,11 +3282,11 @@ jobs:
       # page's Finished, and answers the line with selfserv's fixed reply under its application traffic key. NSS has
       # logged five secrets, the exporter secret among them, by the time its Finished has been checked, each of them the
       # page's. selfserv's own log must name each hybrid once and mldsa44 for each of the three handshakes.
-      - name: The page's TLS code and NSS 3.134 reach the same secrets and complete a handshake with ML-DSA-44
+      - name: The page's TLS code and NSS 3.135 reach the same secrets and complete a handshake with ML-DSA-44
         working-directory: services/webui-frontend
         run: |
           n="$RUNNER_TEMP/nss-tls"
-          LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.134/lib" SSLKEYLOGFILE="$n/keys.txt" "$RUNNER_TEMP/nss-3.134/bin/selfserv" -v \
+          LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.135/lib" SSLKEYLOGFILE="$n/keys.txt" "$RUNNER_TEMP/nss-3.135/bin/selfserv" -v \
             -d "sql:$n/db" -p 4439 -n tls-demo-server -V tls1.3:tls1.3 -I x25519mlkem768,secp256r1mlkem768,secp384r1mlkem1024 \
             -J mldsa44,mldsa65,mldsa87 > "$n/server.log" 2>&1 &
           echo "$!" > "$n/selfserv.pid"
@@ -3316,7 +3316,7 @@ jobs:
             cat "$n/flight-other.txt"; echo "the check passed with a certificate selfserv was not given"; exit 1
           fi
           # Row 4.4g.24, after the step above has counted selfserv's groups: a reused x25519 share, and x25519 offered twice.
-          sh ../../tools/tls/key_share_reuse.sh NSS-3.134 4439 "$n/keys.txt" hybrid hybrid
+          sh ../../tools/tls/key_share_reuse.sh NSS-3.135 4439 "$n/keys.txt" hybrid hybrid
           python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           kill "$(cat "$n/selfserv.pid")"
           sed -E 's/\x1b\[[0-9;]*m//g' "$n/flight-other.txt" > "$n/flight-other-plain.txt"
@@ -3334,12 +3334,12 @@ jobs:
       # mozilla::pkix's path building, which no NSS tool runs, and NSS's own checks of a request and of a CRL.
       - name: Build the NSS checker that asks mozilla::pkix and NSS's request and CRL checks
         run: |
-          i="$RUNNER_TEMP/nss-3.134"
+          i="$RUNNER_TEMP/nss-3.135"
           g++ --version | head -1
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -fno-exceptions -fno-rtti -I"$i/include/nss" -I"$i/include/nspr" \
             tools/enterprise-pki/nss_x509_reads.cpp "$i/lib/libmozpkix.a" -L"$i/lib" -lnss3 -lnssutil3 -lnspr4 -o "$RUNNER_TEMP/nss-x509-reads"
 
-      # NSS 3.134 on /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways, at a minute after they
+      # NSS 3.135 on /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways, at a minute after they
       # were made (row 4.4h.67): the path by each of its three verifiers (the classic one and libpkix by vfychain,
       # mozilla::pkix by the checker), each request, the CRL by the checks crlutil makes before it imports one, and the
       # revocation the classic verifier and libpkix find with the CRL in the database. What NSS says of each case is
@@ -3347,14 +3347,14 @@ jobs:
       # two CAs must give exactly that one disagreement, as for Go and Erlang (rows 4.4h.33 and 4.4h.53).
       - name: NSS's three verifiers read /ca's ML-DSA hierarchies
         run: |
-          python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.134" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/nss-x509.txt" || { cat "$RUNNER_TEMP/nss-x509.txt"; exit 1; }
+          python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.135" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/nss-x509.txt" || { cat "$RUNNER_TEMP/nss-x509.txt"; exit 1; }
           cat "$RUNNER_TEMP/nss-x509.txt"
-          grep -qx "NSS 3.134 says of /ca's 11 ML-DSA hierarchies what is pinned, with its classic verifier, libpkix and mozilla::pkix" "$RUNNER_TEMP/nss-x509.txt"
+          grep -qx "NSS 3.135 says of /ca's 11 ML-DSA hierarchies what is pinned, with its classic verifier, libpkix and mozilla::pkix" "$RUNNER_TEMP/nss-x509.txt"
           cp -r "$RUNNER_TEMP/pki/enterprise-pki" "$RUNNER_TEMP/nss-x509-swapped"
           h="$RUNNER_TEMP/nss-x509-swapped/hierarchies"
           cp "$h/ml-dsa-path-length-1-intermediate.pem" "$h/ml-dsa-good-1-intermediate.pem"
           cp "$h/ml-dsa-path-length-2-issuing.pem" "$h/ml-dsa-good-2-issuing.pem"
-          if python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.134" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/nss-x509-swapped" > "$RUNNER_TEMP/nss-x509-swapped.txt"; then
+          if python3 -I tools/enterprise-pki/nss_x509_agrees.py "$RUNNER_TEMP/nss-3.135" "$RUNNER_TEMP/nss-x509-reads" "$RUNNER_TEMP/nss-x509-swapped" > "$RUNNER_TEMP/nss-x509-swapped.txt"; then
             echo "the checker accepted a hierarchy whose CAs were swapped"; exit 1
           fi
           cat "$RUNNER_TEMP/nss-x509-swapped.txt"

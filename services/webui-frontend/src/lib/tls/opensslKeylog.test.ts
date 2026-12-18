@@ -25,7 +25,7 @@
  * and serverFlight.test.ts completes the handshake with it as well. Its ML-KEM and ML-DSA are leancrypto's, built into
  * libgnutls, and its ECDH is Nettle's, where Erlang's are the OpenSSL it links.
  *
- * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), Mozilla's TLS code built from its release tarball, serves the TLS
+ * NSS 3.135's selfserv (the CI job nss, row 4.4g.18), Mozilla's TLS code built from its release tarball, serves the TLS
  * demo's ML-DSA chain and signs with its ML-DSA-44 end entity; serverFlight.test.ts completes the handshake with it too.
  * Its ML-KEM and ML-DSA are NSS's freebl, vendored from libcrux.
  */

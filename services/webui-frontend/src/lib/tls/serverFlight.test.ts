@@ -3,7 +3,7 @@
  * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
  * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0),
- * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.16's s2nd with AWS-LC 5.15.0 (the CI job
+ * NSS 3.135's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.16's s2nd with AWS-LC 5.15.0 (the CI job
  * tls-demo, row 4.4g.26), a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30) and the
  * JDK's SunJSSE (the CI job jdk, tools/jdk/TlsEchoServer.java, row 4.4g.32).
  *
@@ -36,7 +36,7 @@
  * Which secrets a server logs, and when, is pinned where TLS_LOGGED_BEFORE_CLIENT_FINISHED and TLS_LOGGED_AT_END name
  * them (labels, separated by spaces): the first set is read once the server's Finished has been checked and before the
  * client's Finished is sent, the second after the echo. Erlang/OTP 29 has logged the two handshake traffic secrets by
- * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14, Botan and NSS 3.134
+ * then and its application traffic secrets only once it has the client's Finished; GnuTLS 3.8.14, Botan and NSS 3.135
  * have logged all five before the client's Finished, which the application traffic secrets and the exporter secret do
  * not depend on (RFC 9846 section 7.1: their transcript ends with the server's Finished).
  *
