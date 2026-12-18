@@ -271,7 +271,7 @@
  {
   "id": "pki-pyhanko-pdf-ml-dsa",
   "implementation": "pyHanko",
-  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.0; its ML-DSA is pyca/cryptography 51.0.1's",
+  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.1; its ML-DSA is pyca/cryptography 51.0.1's",
   "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
   "licence": "MIT; CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
