@@ -4115,6 +4115,191 @@ jobs:
           done
           docker stop jdk-tls > /dev/null; docker rm jdk-tls > /dev/null
 
+  # Conscrypt 2.10.0 (google/conscrypt, Apache-2.0; released 2026-11-23), Google's Java security provider over BoringSSL,
+  # CI only: the jar Maven Central publishes, org.conscrypt:conscrypt-openjdk-uber:2.10.0, with its native library for
+  # each platform inside, fetched and checked against the SHA-256 pinned here, which is the .sha256 Maven Central
+  # publishes beside it. Its manifest names the BoringSSL commit it was built from, the tag 0.20261105.0 of
+  # google/boringssl, which the checkers print and the tests pin. It runs on the jdk job's JDK, the eclipse-temurin
+  # image pinned by the same digest, with no network for the /pki checks; nothing of it is copied into this repository,
+  # an image or the bundle, and the page never loads it. tools/conscrypt is this repository's own code: the checker
+  # answers /pki's questions about ML-DSA and composite keys, signatures and certificates (row 4.4f.29), and the TLS
+  # server serves a /pki chain through Conscrypt's SSLServerSocket and its SSLEngine for the page's TLS code (row 4.4g.39).
+  conscrypt:
+    name: Conscrypt 2.10.0 — /pki's ML-DSA and composite signatures and certificates both ways, and TLS 1.3 with /tls over X25519MLKEM768
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The jdk job's image: OpenJDK 27.0.1 with its first emergency patch, build 4, as Eclipse Temurin builds it.
+      JDK_IMAGE: eclipse-temurin@sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351
+      CONSCRYPT_JAR_URL: https://repo1.maven.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.10.0/conscrypt-openjdk-uber-2.10.0.jar
+      CONSCRYPT_SHA256: 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b
+      # The label of the exporter tools/conscrypt/ConscryptTlsServer.java sends after the line it heard, the JDK job's.
+      CONSCRYPT_EXPORTER_LABEL: EXPERIMENTAL tls lab check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Pull the Temurin image pinned by digest
+        run: docker pull -q "$JDK_IMAGE"
+
+      - name: Fetch Conscrypt 2.10.0's jar from Maven Central and check its SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/conscrypt"
+          curl -fsSL -o "$RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" "$CONSCRYPT_JAR_URL"
+          curl -fsSL -o "$RUNNER_TEMP/conscrypt-jar.sha256" "$CONSCRYPT_JAR_URL.sha256"
+          test "$(tr -d ' \n' < "$RUNNER_TEMP/conscrypt-jar.sha256")" = "$CONSCRYPT_SHA256"
+          echo "$CONSCRYPT_SHA256  $RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" | sha256sum -c -
+
+      # tools/conscrypt/ConscryptChecker.java answers, one JSON line at a time, what
+      # src/lib/pki/conscryptInterop.test.ts asks, with Conscrypt's provider object and nothing of the JDK's own
+      # crypto: Conscrypt's provider has ML-DSA-44, -65 and -87 and 15 of RFC 10073's 18 composites under their names and
+      # OIDs, and refuses the brainpool and Ed448 ones by both; for the three sets and the fifteen, Conscrypt signs what
+      # the page verifies and the page signs what Conscrypt verifies, under the page's SubjectPublicKeyInfo and the raw
+      # key; Conscrypt's keys are RFC 9881's and RFC 10073's encodings, which the page reads and signs with; both refuse a
+      # changed bit of the message, of either half and a composite under another's label; Conscrypt re-encodes RFC 9881
+      # Appendix C's and RFC 10073 Appendix E's keys byte for byte, verifies their signatures and certificates, and signs
+      # with Appendix E's private keys; its CertificateFactory, KeyFactory and Signature verify /pki's roots and end
+      # entities, and certificates whose TBSCertificates it signs pass every check of /pki's. Known differences, pinned:
+      # no context string (it refuses Appendix E's sWithContext), and RFC 9881's seed form alone for a private key.
+      - name: /pki and Conscrypt check each other's ML-DSA and composite signatures and certificates
+        working-directory: services/webui-frontend
+        run: |
+          node --version
+          export CONSCRYPT="docker run --rm -i --network none --user $(id -u):$(id -g) -w /tmp -v $RUNNER_TEMP/conscrypt:/conscrypt:ro -v $GITHUB_WORKSPACE/tools/conscrypt:/checker:ro $JDK_IMAGE java --enable-native-access=ALL-UNNAMED -cp /conscrypt/conscrypt-openjdk-uber-2.10.0.jar /checker/ConscryptChecker.java"
+          NO_COLOR=1 npx vitest run src/lib/pki/conscryptInterop.test.ts > "$RUNNER_TEMP/conscrypt-pki.txt" 2>&1 || { cat "$RUNNER_TEMP/conscrypt-pki.txt"; exit 1; }
+          cat "$RUNNER_TEMP/conscrypt-pki.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/conscrypt-pki.txt" | grep -qE "Tests +98 passed"
+
+      - name: The /pki chains Conscrypt's TLS server serves, written out
+        working-directory: services/webui-frontend
+        run: |
+          for set in ML-DSA-44 ML-DSA-65 ML-DSA-87; do
+            NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$RUNNER_TEMP/conscrypt-tls/$set" TLS_CHAIN_LEAF_SET="$set" npx vitest run src/lib/tls/serverChainExport.test.ts
+          done
+
+      # tools/conscrypt/ConscryptTlsServer.java, for each of three /pki chains (an ML-DSA-65 root over an ML-DSA-44, -65
+      # or -87 end entity, the key in RFC 9881's seed form): TLS 1.3 only, Conscrypt's own default groups and signature
+      # algorithms, on port 4451 through Conscrypt's SSLServerSocket and on 4452 through its SSLEngine, which the file
+      # drives as the SSLEngine API asks, growing a buffer that wrap says is too small. The page's TLS code offers
+      # X25519MLKEM768 alone (TLS_GROUPS) and the ML-DSA schemes, opens the server's flight with the keys it derived,
+      # finds the chain the server was given, verifies its CertificateVerify with the end entity's scheme (mldsa44,
+      # mldsa65 or mldsa87) and its Finished, sends a Finished Conscrypt accepts and a line, and opens the answer: the line,
+      # and the exporter Conscrypt computed from its exporter_secret, which must be the page's (Conscrypt writes no key
+      # log). The engine reports the server's first flight: 14281, 15810 and 17790 bytes for the three chains. Known
+      # difference, pinned: through the SSLServerSocket, which always wraps Conscrypt's engine (ConscryptServerSocket's
+      # setUseEngineSocket does nothing), the ML-DSA-87 chain's handshake ends at "Unexpected engine result
+      # BUFFER_OVERFLOW": its first flight is more than the one buffer of the session's packet buffer size (16709 bytes)
+      # the socket gives wrap, and the engine hands BoringSSL's pending output over whole or not at all. Then, with the
+      # ML-DSA-65 chain, the two other hybrids of RFC 10024, which BoringSSL has no group for: a handshake_failure alert
+      # each time, through both, and row 4.4g.24.
+      - name: The page's TLS code completes TLS 1.3 handshakes with Conscrypt's server over X25519MLKEM768, ML-DSA-44, -65 and -87 end entities
+        working-directory: services/webui-frontend
+        run: |
+          c="$RUNNER_TEMP/conscrypt-tls"
+          flight() {
+            NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS=X25519MLKEM768 TLS_SERVER_SET="$2" TLS_EXPORTER_LABEL="$CONSCRYPT_EXPORTER_LABEL" \
+              TLS_INTEROP_PORT="$1" TLS_SERVER_CERT="$c/$2/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$3" 2>&1
+          }
+          # The ML-DSA-65 chain's server goes last and stays up for the steps that follow.
+          for set in ML-DSA-44 ML-DSA-87 ML-DSA-65; do
+            docker run -d --name "conscrypt-tls-$set" --network host --user "$(id -u):$(id -g)" -w /tmp \
+              -v "$RUNNER_TEMP/conscrypt:/conscrypt:ro" -v "$GITHUB_WORKSPACE/tools/conscrypt:/checker:ro" -v "$c/$set:/chain:ro" \
+              "$JDK_IMAGE" java --enable-native-access=ALL-UNNAMED -cp /conscrypt/conscrypt-openjdk-uber-2.10.0.jar \
+              /checker/ConscryptTlsServer.java 4451 4452 /chain/served.pem /chain/served.key > /dev/null
+            for i in $(seq 1 60); do test "$(docker logs "conscrypt-tls-$set" 2>&1 | grep -c listening)" -eq 2 && break; sleep 0.5; done
+            docker logs "conscrypt-tls-$set" > "$c/server-$set.log" 2>&1
+            cat "$c/server-$set.log"
+            for api in SSLServerSocket SSLEngine; do
+              grep -qxF "Conscrypt 2.10.0 (BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b), TLS 1.3, an $set end entity, its $api listening" "$c/server-$set.log"
+            done
+            flight 4452 "$set" "$c/flight-engine-$set.txt" || { cat "$c/flight-engine-$set.txt"; docker logs "conscrypt-tls-$set"; exit 1; }
+            cat "$c/flight-engine-$set.txt"
+            sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-engine-$set.txt" | grep -qE "Tests +1 passed"
+            if [ "$set" != ML-DSA-87 ]; then
+              flight 4451 "$set" "$c/flight-socket-$set.txt" || { cat "$c/flight-socket-$set.txt"; docker logs "conscrypt-tls-$set"; exit 1; }
+              cat "$c/flight-socket-$set.txt"
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-socket-$set.txt" | grep -qE "Tests +1 passed"
+            elif flight 4451 "$set" "$c/flight-socket-$set.txt"; then
+              cat "$c/flight-socket-$set.txt"; echo "Conscrypt's SSLServerSocket sent the ML-DSA-87 chain's first flight"; exit 1
+            else
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-socket-$set.txt" > "$c/flight-socket-$set-plain.txt"
+              cat "$c/flight-socket-$set-plain.txt"
+              grep -qE "Tests +1 failed \(1\)" "$c/flight-socket-$set-plain.txt"
+              test "$(grep -oE '^Error: .*' "$c/flight-socket-$set-plain.txt" | sort -u)" = "Error: the server closed the connection"
+            fi
+            docker logs "conscrypt-tls-$set" > "$c/server-$set.log" 2>&1
+            cat "$c/server-$set.log"
+            engine=$(grep -E '^engine: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, a first flight of [0-9]+ bytes' "$c/server-$set.log")
+            case "$set" in
+              ML-DSA-44) bytes=14281; wrap=16709 ;;
+              ML-DSA-65) bytes=15810; wrap=16709 ;;
+              *) bytes=17790; wrap=33418 ;;
+            esac
+            test "$engine" = "engine: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, a first flight of $bytes bytes, wrap asked for up to $wrap (the session's packet buffer size 16709), answered one line"
+            if [ "$set" = ML-DSA-87 ]; then
+              test "$(grep -c '^socket: ' "$c/server-$set.log")" -eq 1
+              grep -qx "socket: connection ended: javax.net.ssl.SSLException: Unexpected engine result BUFFER_OVERFLOW" "$c/server-$set.log"
+              docker stop "conscrypt-tls-$set" > /dev/null; docker rm "conscrypt-tls-$set" > /dev/null
+            else
+              grep -qx "socket: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, answered one line" "$c/server-$set.log"
+              if [ "$set" = ML-DSA-44 ]; then docker stop "conscrypt-tls-$set" > /dev/null; docker rm "conscrypt-tls-$set" > /dev/null; fi
+            fi
+          done
+          # SecP256r1MLKEM768 or SecP384r1MLKEM1024 alone: handshake_failure (40), through either API.
+          for port in 4451 4452; do
+            if NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS="SecP256r1MLKEM768 SecP384r1MLKEM1024" TLS_SERVER_SET=ML-DSA-65 TLS_EXPORTER_LABEL="$CONSCRYPT_EXPORTER_LABEL" \
+              TLS_INTEROP_PORT="$port" TLS_SERVER_CERT="$c/ML-DSA-65/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$c/flight-others-$port.txt" 2>&1; then
+              cat "$c/flight-others-$port.txt"; echo "Conscrypt completed a handshake over a hybrid it has no group for"; exit 1
+            fi
+            sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-others-$port.txt" > "$c/flight-others-$port-plain.txt"
+            cat "$c/flight-others-$port-plain.txt"
+            grep -qE "Tests +2 failed \(2\)" "$c/flight-others-$port-plain.txt"
+            test "$(grep -oE '^Error: .*' "$c/flight-others-$port-plain.txt" | sort -u)" = "Error: the server sent an alert, level 2, description 40"
+          done
+          docker logs conscrypt-tls-ML-DSA-65 > "$c/server-ML-DSA-65.log" 2>&1
+          for api in socket engine; do
+            test "$(grep -c "^$api: connection ended: .*OPENSSL_internal:NO_SHARED_GROUP" "$c/server-ML-DSA-65.log")" -eq 2
+          done
+          echo "offered SecP256r1MLKEM768 or SecP384r1MLKEM1024 alone, Conscrypt refused each with handshake_failure, BoringSSL's NO_SHARED_GROUP"
+          sh ../../tools/tls/key_share_reuse.sh Conscrypt-2.10.0 4451 "" hybrid hybrid
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Told a certificate Conscrypt was not given, the check fails at the comparison of the certificate, and told another
+      # exporter label, at the comparison of the answer, and nowhere else, through either API: the checks that pass above
+      # are not passing anything.
+      - name: Told another certificate or another exporter label, the Conscrypt handshake check fails there and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          c="$RUNNER_TEMP/conscrypt-tls"
+          for port in 4451 4452; do
+            for wrong in certificate exporter; do
+              cert="$c/ML-DSA-65/served.pem"; label="$CONSCRYPT_EXPORTER_LABEL"
+              if [ "$wrong" = certificate ]; then cert="$c/ML-DSA-65/other.pem"; else label="EXPERIMENTAL another label"; fi
+              if NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS=X25519MLKEM768 TLS_SERVER_SET=ML-DSA-65 TLS_EXPORTER_LABEL="$label" \
+                TLS_INTEROP_PORT="$port" TLS_SERVER_CERT="$cert" npx vitest run src/lib/tls/serverFlight.test.ts > "$c/flight-$wrong-$port.txt" 2>&1; then
+                cat "$c/flight-$wrong-$port.txt"; echo "the check passed with another $wrong"; exit 1
+              fi
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-$wrong-$port.txt" > "$c/flight-$wrong-$port-plain.txt"
+              cat "$c/flight-$wrong-$port-plain.txt"
+              grep -qE "Tests +1 failed \(1\)" "$c/flight-$wrong-$port-plain.txt"
+              if [ "$wrong" = certificate ]; then
+                line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+              else
+                line=$(grep -n 'expect(echo).toBe(answer);' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+              fi
+              test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$c/flight-$wrong-$port-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+              echo "port $port: told another $wrong, the run failed at line $line, and nowhere else"
+            done
+          done
+          docker stop conscrypt-tls-ML-DSA-65 > /dev/null; docker rm conscrypt-tls-ML-DSA-65 > /dev/null
+
   ssh-mldsa:
     name: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04

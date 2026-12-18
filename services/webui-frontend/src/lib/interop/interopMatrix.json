@@ -443,6 +443,51 @@
   ]
  },
  {
+  "id": "pki-conscrypt",
+  "implementation": "Conscrypt",
+  "version": "2.10.0, the jar Maven Central publishes (org.conscrypt:conscrypt-openjdk-uber:2.10.0, SHA-256 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b), whose manifest names BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b, the commit of google/boringssl's tag 0.20261105.0, run on OpenJDK 27.0.1 with its first emergency patch in the jdk job's eclipse-temurin image",
+  "version_source": "ci.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "licence": "Apache-2.0 (run in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "lab": "/pki",
+  "topic": "ML-DSA (FIPS 204, RFC 9881) and Composite ML-DSA (RFC 10073) keys, signatures and certificates, through Conscrypt's KeyFactory, KeyPairGenerator, Signature and CertificateFactory",
+  "direction": "both",
+  "what_is_checked": "With RFC 10073 Appendix E's message and the empty context, for ML-DSA-44, -65 and -87 and the fifteen composites Conscrypt has, Conscrypt makes a key and signs and /pki's verifiers take it, and /pki signs and Conscrypt's Signature takes it, under the SubjectPublicKeyInfo the page writes and under the raw key; Conscrypt's keys are RFC 9881's and RFC 10073's encodings, which the page reads and signs with; both refuse a changed bit of the message, of an ML-DSA signature and of either half of a composite, and a composite signed under another composite's label. Conscrypt reads RFC 9881 Appendix C's and RFC 10073 Appendix E's keys and writes them back byte for byte, verifies their signatures and certificates, and signs with their private keys what the page verifies. Its CertificateFactory, KeyFactory and Signature verify /pki's roots and end entities and refuse a changed signature byte; a root and an end entity whose TBSCertificates Conscrypt signs pass every check of /pki's.",
+  "checklist_rows": [
+   "4.4f.29"
+  ],
+  "ci_job": "conscrypt",
+  "ci_steps": [
+   {
+    "job": "conscrypt",
+    "step": "Fetch Conscrypt 2.10.0's jar from Maven Central and check its SHA-256"
+   },
+   {
+    "job": "conscrypt",
+    "step": "/pki and Conscrypt check each other's ML-DSA and composite signatures and certificates"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Conscrypt 2.10.0 has 15 of RFC 10073's 18 composites: none with a brainpool curve or Ed448 (id-MLDSA65-ECDSA-brainpoolP256r1-SHA512, id-MLDSA87-ECDSA-brainpoolP384r1-SHA512, id-MLDSA87-Ed448-SHAKE256), which it refuses by name and by OID; RFC 10073 section 10.4 lets an implementation offer fewer.",
+    "upstream": null
+   },
+   {
+    "summary": "Its ML-DSA and composite Signatures take no context string, so they sign with the empty one and refuse /pki's signatures made with a context and Appendix E's sWithContext (FIPS 204 allows a context of up to 255 bytes, and RFC 10073 section 3.2 lets the application give one).",
+    "upstream": null
+   },
+   {
+    "summary": "Its ML-DSA KeyFactory reads RFC 9881's seed form alone: it refuses Appendix C.1's expanded and both forms, and the three inconsistent keys of C.4 as it refuses any key in those forms, before any check of consistency.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "tools/conscrypt/ConscryptChecker.java holds Conscrypt's provider as an object and never installs it in java.security, so every KeyFactory, KeyPairGenerator, Signature and CertificateFactory is Conscrypt's and nothing falls back to the JDK's own ML-DSA.",
+   "Conscrypt names a composite as RFC 10073 section 6 does without its \"id-\", and gives it its OID as an alias in the plain form alone; an ML-DSA set has both the plain and the \"OID.\" form.",
+   "Nothing of Conscrypt is copied into this repository, an image or the bundle, and the page never loads it."
+  ]
+ },
+ {
   "id": "ca-dotnet-cms",
   "implementation": ".NET",
   "version": "11.0.1 (SDK 11.0.101) in mcr.microsoft.com/dotnet/sdk:11.0 pinned by digest sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d, with System.Security.Cryptography.Pkcs 11.0.0, whose assembly holds EnvelopedCms; the container's OpenSSL 3.5.5",
@@ -2727,6 +2772,55 @@
    "Botan links no other cryptography library: its TLS 1.3, ML-KEM, ML-DSA, X25519, P-256, P-384, AES-GCM and SHA-256 are its own.",
    "Botan logs five secrets, the exporter secret among them, all before the client's Finished, as GnuTLS does.",
    "Offered X25519MLKEM768 and an x25519 share that is the hybrid's own X25519 part, it takes the hybrid and its key log agrees; offered x25519 twice, it aborts with illegal_parameter (row 4.4g.24)."
+  ]
+ },
+ {
+  "id": "tls-conscrypt",
+  "implementation": "Conscrypt",
+  "version": "2.10.0, the jar Maven Central publishes (org.conscrypt:conscrypt-openjdk-uber:2.10.0, SHA-256 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b), whose manifest names BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b, the commit of google/boringssl's tag 0.20261105.0, run on OpenJDK 27.0.1 with its first emergency patch in the jdk job's eclipse-temurin image",
+  "version_source": "ci.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "licence": "Apache-2.0 (run in CI only)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "lab": "/tls",
+  "topic": "A full TLS 1.3 handshake over X25519MLKEM768 with ML-DSA server certificates, through Conscrypt's SSLServerSocket and its SSLEngine, and an exporter",
+  "direction": "both",
+  "what_is_checked": "Through Conscrypt's SSLEngine with /pki chains of an ML-DSA-65 root over an ML-DSA-44, -65 or -87 end entity, and through its SSLServerSocket with the first two, with Conscrypt's default groups and signature algorithms, the page's TLS code completes a TLS 1.3 handshake over X25519MLKEM768 as the client: it opens Conscrypt's flight, verifies its CertificateVerify (mldsa44, mldsa65 or mldsa87) and Finished, sends a Finished Conscrypt accepts, exchanges a line under the application traffic keys, and the exporter Conscrypt computes from its exporter_secret is the page's.",
+  "checklist_rows": [
+   "4.4g.39",
+   "4.4g.24"
+  ],
+  "ci_job": "conscrypt",
+  "ci_steps": [
+   {
+    "job": "conscrypt",
+    "step": "The /pki chains Conscrypt's TLS server serves, written out"
+   },
+   {
+    "job": "conscrypt",
+    "step": "The page's TLS code completes TLS 1.3 handshakes with Conscrypt's server over X25519MLKEM768, ML-DSA-44, -65 and -87 end entities"
+   },
+   {
+    "job": "conscrypt",
+    "step": "Told another certificate or another exporter label, the Conscrypt handshake check fails there and nothing else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Through its SSLServerSocket, which always wraps its SSLEngine, the handshake with the ML-DSA-87 chain ends at \"Unexpected engine result BUFFER_OVERFLOW\": the server's first flight is 17790 bytes, more than the one buffer of the session's packet buffer size (16709 bytes) the socket gives wrap, and the engine hands its pending output over whole or not at all. Through the SSLEngine, given a 33418-byte buffer, it completes.",
+    "upstream": null
+   },
+   {
+    "summary": "BoringSSL at its tag 0.20261105.0 has no SecP256r1MLKEM768 or SecP384r1MLKEM1024: offered either alone, Conscrypt answers with handshake_failure (NO_SHARED_GROUP), through each API.",
+    "upstream": null
+   },
+   {
+    "summary": "It writes no key log (its JNI code sets BoringSSL's key log callback only with key tracing, off at the tag), so its secrets are not compared by value: the traffic secrets are checked by what each side opens of the other's records, and the exporter_secret by an exporter (RFC 9846 section 7.5) it sends back.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "On OpenJDK Conscrypt's default named groups are X25519MLKEM768, X25519, P-256 and P-384, and its default signature algorithms list mldsa44, mldsa65 and mldsa87 first (NativeSsl at the tag).",
+   "Row 4.4g.24: through its SSLServerSocket it takes the hybrid from a reused x25519 share and from x25519 offered twice: BoringSSL's key_share parser refuses a second share only of the group it selected."
   ]
  },
  {

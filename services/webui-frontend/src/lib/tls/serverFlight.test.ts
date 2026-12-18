@@ -4,10 +4,12 @@
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
  * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0),
  * NSS 3.134's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.16's s2nd with AWS-LC 5.15.0 (the CI job
- * tls-demo, row 4.4g.26), a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30) and the
- * JDK's SunJSSE (the CI job jdk, tools/jdk/TlsEchoServer.java, row 4.4g.32).
+ * tls-demo, row 4.4g.26), a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30), the
+ * JDK's SunJSSE (the CI job jdk, tools/jdk/TlsEchoServer.java, row 4.4g.32) and Conscrypt 2.10.0's (the CI job
+ * conscrypt, tools/conscrypt/ConscryptTlsServer.java, row 4.4g.39).
  *
- * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024, a ClientHello this code
+ * opensslKeylog.test.ts stops at the ServerHello. This goes on. For each hybrid of RFC 10024 (or those TLS_GROUPS
+ * names, separated by spaces: Conscrypt's BoringSSL has X25519MLKEM768 alone of the three), a ClientHello this code
  * makes (offering the ML-DSA signature schemes only, unless the server is one that signs with ECDSA, below) goes to the
  * server over TCP; from the ServerHello the client's side of /tls computes the shared secret and the server's handshake
  * traffic key, and with it this test opens the records that
@@ -43,11 +45,11 @@
  * The JDK's SunJSSE has no ML-DSA SignatureScheme, so it serves an ECDSA P-256 end entity: with TLS_SERVER_SET=ECDSA-P256
  * the ClientHello offers ecdsa_secp256r1_sha256 after the ML-DSA schemes, and the CertificateVerify is verified with
  * that scheme by /pki's own ECDSA (verifyTraditional, the code that checks a composite's traditional half). The JDK writes
- * no key log either, so with TLS_EXPORTER_LABEL set the server is to send, after the echoed line, "exporter " and 32
- * bytes in hex of TLS-Exporter(that label, the line without its newline, 32) from its exporter_secret (RFC 9846 section
- * 7.5), and the page's must be the same: the exporter_secret depends on the shared secret and on every message up to the
- * server's Finished, and the records already show the four traffic secrets agree, each side opening what the other
- * sealed.
+ * no key log either, and nor does Conscrypt, so with TLS_EXPORTER_LABEL set the server is to send, after the echoed
+ * line, "exporter " and 32 bytes in hex of TLS-Exporter(that label, the line without its newline, 32) from its
+ * exporter_secret (RFC 9846 section 7.5), and the page's must be the same: the exporter_secret depends on the shared
+ * secret and on every message up to the server's Finished, and the records already show the four traffic secrets agree,
+ * each side opening what the other sealed.
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_SERVER_CERT (the PEM certificates it serves,
  * its end entity first) and TLS_KEYLOG (its key log) or TLS_EXPORTER_LABEL set; TLS_PEER names the server in the
@@ -96,7 +98,9 @@ const SELFSERV_END = "EOF\r\n\r\n\r\n";
 const LOGGED_BEFORE_CLIENT_FINISHED = labelSet(process.env.TLS_LOGGED_BEFORE_CLIENT_FINISHED);
 const LOGGED_AT_END = labelSet(process.env.TLS_LOGGED_AT_END);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+const ALL_HYBRIDS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+/** The hybrids to run, one ClientHello each: all three, or those TLS_GROUPS names, separated by spaces. */
+const HYBRID_GROUPS: HybridName[] = hybridsNamed(process.env.TLS_GROUPS);
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87, ...(ECDSA ? [ECDSA.scheme] : [])];
 const NEW_SESSION_TICKET = 4;
 const LINE = "a line from the page's TLS code\n";
@@ -138,6 +142,15 @@ function logged(clientRandom: Uint8Array): Map<string, string> {
     if (secret && random?.toLowerCase() === hex(clientRandom)) out.set(label, secret.toLowerCase());
   }
   return out;
+}
+
+/** The hybrids `names` lists, in its order, or all three where it is not set; a name that is none of them is an error. */
+function hybridsNamed(names: string | undefined): HybridName[] {
+  if (names === undefined) return ALL_HYBRIDS;
+  const listed = names.split(" ").filter((n) => n !== "");
+  const unknown = listed.filter((n) => !(ALL_HYBRIDS as string[]).includes(n));
+  if (unknown.length || !listed.length) throw new Error(`TLS_GROUPS names ${unknown.join(", ") || "no group"}; the hybrids are ${ALL_HYBRIDS.join(", ")}`);
+  return listed as HybridName[];
 }
 
 /** Labels separated by spaces, sorted; undefined where the variable is not set. */
