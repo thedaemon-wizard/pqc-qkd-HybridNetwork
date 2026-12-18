@@ -966,7 +966,7 @@ jobs:
             "FAIL Appendix E id-MLDSA65-ECDSA-P256-SHA512: s does not verify over m" > "$RUNNER_TEMP/lamps-expected.txt"
           diff "$RUNNER_TEMP/lamps-expected.txt" "$RUNNER_TEMP/lamps-fails.txt" && echo "the four changed bytes are refused, and nothing else"
 
-      # pyca/cryptography 50.0.2, the wheel the LAMPS step above installs with its hash (lamps-requirements.txt),
+      # pyca/cryptography 51.0.1, the wheel the LAMPS step above installs with its hash (lamps-requirements.txt),
       # checks /ca's eleven ML-DSA hierarchies, good and broken in each of /ca's ten ways: every request, the path
       # by pyca's X.509 verifier (its Web PKI CA policy; the end entity's extensions as they are, as it has no
       # subjectAltName) and, as pyca's verifier does not check revocation, the end entity's from the issuing CA's
@@ -976,7 +976,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/lamps-venv/bin/python" -I tools/enterprise-pki/pyca_x509_agrees.py "$RUNNER_TEMP/pki/enterprise-pki" > "$RUNNER_TEMP/pyca.txt" || { cat "$RUNNER_TEMP/pyca.txt"; exit 1; }
           cat "$RUNNER_TEMP/pyca.txt"
-          grep -qx "pyca/cryptography 50.0.2 agrees with /ca on 11 ML-DSA hierarchies: 32 requests verify, 8 broken ones are refused for the reason /ca names, 7 CRLs read; 20 with composites are left to Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/pyca.txt"
+          grep -qx "pyca/cryptography 51.0.1 agrees with /ca on 11 ML-DSA hierarchies: 32 requests verify, 8 broken ones are refused for the reason /ca names, 7 CRLs read; 20 with composites are left to Bouncy Castle and the LAMPS reference code" "$RUNNER_TEMP/pyca.txt"
 
       # The pyca checker is worth its green only if it can go red: one byte changed in the good end entity's
       # signature, and the hierarchy whose CRL number does not increase labelled stale, must give exactly those two
@@ -3061,7 +3061,7 @@ jobs:
       # order and dns.message) takes each zone through the steps /dnssec's validator takes, RFC 5155 section 8's for NSEC3,
       # and must stop where it stops, for the reason pinned for each break, with the same four verdicts (an Opt-Out NSEC3
       # leaves the NXDOMAIN insecure); checks every RRset and the NSEC or NSEC3 chain as a zone checker would; and builds
-      # the four answers, which must be as many octets as /dnssec computed (336). Its ML-DSA-44 is cryptography 50.0.2's.
+      # the four answers, which must be as many octets as /dnssec computed (336). Its ML-DSA-44 is cryptography 51.0.1's.
       - name: dnspython 2.9.2 agrees with /dnssec on every zone, every step and every answer's octets
         run: |
           python3 -m venv "$RUNNER_TEMP/dnspython-venv"

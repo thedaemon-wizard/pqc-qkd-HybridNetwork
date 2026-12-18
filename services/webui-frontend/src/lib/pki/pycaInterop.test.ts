@@ -1,5 +1,5 @@
 /**
- * What pyca/cryptography 50.0.2 makes, read by /ca's checks (checklist row 4.4h.49): an ML-DSA hierarchy of /ca's
+ * What pyca/cryptography makes, read by /ca's checks (checklist row 4.4h.49): an ML-DSA hierarchy of /ca's
  * shape -- a root (ML-DSA-87), an intermediate CA (ML-DSA-65, pathLen 1), an issuing CA (ML-DSA-65, pathLen 0) and an
  * end entity (ML-DSA-44) -- each tier but the root with the PKCS#10 request its issuer signed from, and two CRLs of
  * its issuing CA, one with no entry (cRLNumber 1) and the next listing the end entity (cRLNumber 2), as
@@ -10,9 +10,9 @@
  * revoked", as it must, with its number increasing on the empty one's.
  *
  * fixtures/pyca-50.0.2/ holds a set made on 2026-12-03 with the cryptography 50.0.2 wheel that
- * tools/enterprise-pki/lamps-requirements.txt pins with its hash (the certificates, the requests and the CRLs; the
- * private keys were not kept). With PYCA_DIR set, the set the CI job enterprise-pki makes with the same wheel is
- * checked too. Each set is checked at the time its CRLs were made, plus a minute, so the fixtures do not age out. The
+ * tools/enterprise-pki/lamps-requirements.txt pinned with its hash then (the certificates, the requests and the CRLs;
+ * the private keys were not kept). With PYCA_DIR set, the set the CI job enterprise-pki makes with the wheel that file
+ * pins now, 51.0.1 since 2026-12-18, is checked too. Each set is checked at the time its CRLs were made, plus a minute, so the fixtures do not age out. The
  * other direction, pyca's X.509 verifier on /ca's own hierarchies, is tools/enterprise-pki/pyca_x509_agrees.py.
  */
 import { describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const ML_DSA = ["2.16.840.1.101.3.4.3.19", "2.16.840.1.101.3.4.3.18", "2.16.840.
 
 const dirs = [join(HERE, "fixtures", "pyca-50.0.2"), process.env.PYCA_DIR].filter((d): d is string => !!d);
 
-describe.each(dirs.map((d) => [d] as const))("what pyca/cryptography 50.0.2 made, read by /ca's checks: %s", (dir) => {
+describe.each(dirs.map((d) => [d] as const))("what pyca/cryptography made, read by /ca's checks: %s", (dir) => {
   const read = (name: string, label: string) => pemBlocks(readFileSync(join(dir, `${name}.pem`), "utf8"), label)[0];
   const certs: Certificate[] = FILES.map((f) => readCertificate(read(f, "CERTIFICATE")));
   const empty = readCrl(read("crl-empty", "X509 CRL"));

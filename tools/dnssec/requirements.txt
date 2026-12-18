@@ -1,15 +1,16 @@
 # The packages tools/dnssec/dnspython_agrees.py runs with, pinned with their hashes:
 # pip install --require-hashes --only-binary=:all: -r this file. dnspython 2.9.2 (ISC, released 2026-11-04 JST) is the
 # version whose DNSSEC has ML-DSA-44, algorithm 18 (added in 2.9.0), through cryptography's ML-DSA, which its "dnssec"
-# extra asks to be 50 or later; cryptography 50.0.2 is the release tools/enterprise-pki/lamps-requirements.txt pins, with
-# the same hashes, and cffi and pycparser its own requirements on CPython. CI only (job dnssec); nothing of it is in an
-# image or the page.
+# extra asks to be 50 or later; cryptography 51.0.1 is the release tools/enterprise-pki/lamps-requirements.txt pins, with
+# the same hashes, and cffi and pycparser its own requirements on CPython. cryptography 51 deprecates DSA, so importing
+# dnspython's DSA module prints CryptographyDeprecationWarning on stderr; the checker uses no DSA. CI only (job dnssec);
+# nothing of it is in an image or the page.
 dnspython==2.9.2 \
     --hash=sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8
-cryptography==50.0.2 \
-    --hash=sha256:4061c0079120205fb760c58acab6443e217307dcf05e3702cf970e0689972856 \
-    --hash=sha256:9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079 \
-    --hash=sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5
+cryptography==51.0.1 \
+    --hash=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4 \
+    --hash=sha256:17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54 \
+    --hash=sha256:1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483
 cffi==2.1.1 \
     --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf \
     --hash=sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be

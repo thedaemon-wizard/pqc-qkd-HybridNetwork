@@ -715,7 +715,7 @@ export default function CaLab() {
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. .NET 11 opens them too, and this page opens what
         .NET seals to its ML-KEM certificates with HKDF with SHA-384: row 4.4h.51. Beside RFC 9936&apos;s mandatory HKDF with
         SHA-256 and AES key wrap, it reads HKDF with SHA-384 and SHA-512 and AES key wrap with padding: row 4.4h.52. Go&apos;s crypto/x509 reads its ML-DSA
-        hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
+        hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 51.0.1&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
         breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenBao
         2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this

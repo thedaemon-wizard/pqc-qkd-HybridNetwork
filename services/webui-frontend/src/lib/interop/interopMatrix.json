@@ -1362,7 +1362,7 @@
  {
   "id": "ca-lamps-reference",
   "implementation": "LAMPS reference implementation",
-  "version": "src/generate_test_vectors.py of lamps-wg/draft-composite-sigs at commit 7b2bf64dc4a7df710c19ca330adc15a4163100bb (draft-ietf-lamps-pq-composite-sigs-09), SHA-256 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f; run with cryptography 50.0.2, dilithium-py 1.5.1, pyasn1 0.6.5, pyasn1-alt-modules 0.4.10, cffi 2.1.1 and pycparser 3.12",
+  "version": "src/generate_test_vectors.py of lamps-wg/draft-composite-sigs at commit 7b2bf64dc4a7df710c19ca330adc15a4163100bb (draft-ietf-lamps-pq-composite-sigs-09), SHA-256 42e8b096fef27c5aa3fc24d73e0901c11bcbad1bca6a75c5c0a0b9f757ad784f; run with cryptography 51.0.1, dilithium-py 1.5.1, pyasn1 0.6.5, pyasn1-alt-modules 0.4.10, cffi 2.1.1 and pycparser 3.12",
   "version_source": "ci.yml job enterprise-pki, step \"The LAMPS reference code agrees with /ca's composites and ML-DSA\" (LAMPS_COMMIT, LAMPS_SHA256); tools/enterprise-pki/lamps-requirements.txt (hash-pinned); docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
   "licence": "no licence file at the repository root (GitHub reports none; a LICENSE.md under .github/workflows/ says public domain); treated as an IETF Contribution (BCP 78 and BCP 79). The packages: cryptography Apache-2.0 or BSD-3-Clause, dilithium-py MIT, pyasn1 BSD-2-Clause, pyasn1-alt-modules BSD, cffi MIT-0, pycparser BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph",
@@ -2082,8 +2082,8 @@
  {
   "id": "ca-pyca-cryptography",
   "implementation": "pyca/cryptography",
-  "version": "50.0.2 (the wheel pinned with its hash; its own OpenSSL is 4.0.3)",
-  "version_source": "tools/enterprise-pki/lamps-requirements.txt (cryptography==50.0.2 with hashes); ci.yml job enterprise-pki pinned output line; docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph; fixtures src/lib/pki/fixtures/pyca-50.0.2/ (made 2026-12-03)",
+  "version": "51.0.1 (the wheel pinned with its hash; its own OpenSSL is 4.1.1)",
+  "version_source": "tools/enterprise-pki/lamps-requirements.txt (cryptography==51.0.1 with hashes); ci.yml job enterprise-pki pinned output line; docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph; fixtures src/lib/pki/fixtures/pyca-50.0.2/ (made 2026-12-03 with 50.0.2, the wheel pinned until 2026-12-18)",
   "licence": "Apache-2.0 or BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, LAMPS paragraph (the cryptography package)",
   "lab": "/ca",
@@ -3432,7 +3432,7 @@
  {
   "id": "dnssec-dnspython",
   "implementation": "dnspython",
-  "version": "2.9.2, with cryptography 50.0.2, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
+  "version": "2.9.2, with cryptography 51.0.1, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
   "version_source": "tools/dnssec/requirements.txt; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
   "licence": "ISC (cryptography: Apache-2.0 OR BSD-3-Clause; cffi: MIT; pycparser: BSD-3-Clause)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
@@ -3461,7 +3461,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "Its ML-DSA-44 is cryptography 50.0.2's; the checker disables the socket module before it imports dnspython."
+   "Its ML-DSA-44 is cryptography 51.0.1's; the checker disables the socket module before it imports dnspython."
   ]
  },
  {
