@@ -2416,7 +2416,7 @@
  {
   "id": "ca-torchwood",
   "implementation": "torchwood",
-  "version": "v0.10.0 (filippo.io/torchwood)",
+  "version": "v0.11.0 (filippo.io/torchwood)",
   "version_source": "tools/c2sp-note/go.mod, with go.sum; docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, golang.org/x/mod and torchwood paragraph",

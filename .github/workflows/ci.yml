@@ -2540,7 +2540,7 @@ jobs:
           echo "the two mislabelled certificates are refused, and nothing else"
 
       # golang.org/x/mod/sumdb/note at dd05bf97a6a5 (2026-12-03: ML-DSA-44 checkpoint cosignatures; the reader Go 1.27's go
-      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.10.0, both BSD-3-Clause, built with the
+      # command checks sum.golang.org's signatures with) and filippo.io/torchwood v0.11.0, both BSD-3-Clause, built with the
       # Go 1.27 above (tools/c2sp-note: its go.mod and go.sum pin every module; nothing of it is shipped), read /ca's issuance
       # log checkpoint as a C2SP signed note, the form c2sp.org/mtc-tlog asks an issuance log to serve (row 4.4h.73). Each
       # note's verdict agrees with /ca's reader, by x/mod's verifiers and by torchwood's, but one named difference: a
@@ -2556,14 +2556,14 @@ jobs:
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
           grep -qx '	golang.org/x/mod v0.43.1-0.20261203225801-dd05bf97a6a5' go.mod
-          grep -qx '	filippo.io/torchwood v0.10.0' go.mod
+          grep -qx '	filippo.io/torchwood v0.11.0' go.mod
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/c2sp-note/c2sp-note" .
 
       - name: x/mod and torchwood agree with /ca's checkpoint notes
         run: |
           "$RUNNER_TEMP/c2sp-note/c2sp-note" verify "$RUNNER_TEMP/pki/enterprise-pki/mtc-note" > "$RUNNER_TEMP/c2sp-note.txt" || { cat "$RUNNER_TEMP/c2sp-note.txt"; exit 1; }
           cat "$RUNNER_TEMP/c2sp-note.txt"
-          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.10.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
+          grep -qx "golang.org/x/mod/sumdb/note and torchwood v0.11.0 agree with /ca on 9 checkpoint notes (2 accepted, 7 refused); torchwood verifies the 3 subtree cosignatures the site's standalone certificates carry; 1 known difference" "$RUNNER_TEMP/c2sp-note.txt"
           grep -q '^known difference lenient-base64 (lenient-base64): /ca says "malformed note", x/mod and torchwood "ok:' "$RUNNER_TEMP/c2sp-note.txt"
 
       # Worth its green only if it can go red: two notes relabelled must give exactly those two disagreements.
