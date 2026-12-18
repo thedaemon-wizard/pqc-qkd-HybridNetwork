@@ -13,7 +13,10 @@
  * value, computed here a third time; and an encapsulation key with a coefficient of q or more, which the page's check,
  * @noble/post-quantum and libsodium all refuse. One difference is pinned: libsodium's crypto_kem_mlkem768_dec makes no
  * hash check of FIPS 203 section 7.3, so an expanded key whose H(ek) is changed is not refused, and it returns the
- * implicit-rejection value, where the page's check and @noble/post-quantum refuse the key. X-Wing, libsodium's
+ * implicit-rejection value, where the page's check and @noble/post-quantum refuse the key. FIPS 203 section 7.3 lets
+ * that key check be made other than by the decapsulating party, with assurance by other means (SP 800-227), and
+ * libsodium's documentation advises keeping the seed and remaking the key with crypto_kem_mlkem768_seed_keypair: a
+ * difference in where the check is made, not a claim that libsodium departs from FIPS 203. X-Wing, libsodium's
  * crypto_kem_*, is not checked: /tls has no X-Wing.
  *
  * Runs only with LIBSODIUM_HARNESS set to the binary tools/libsodium/build.sh makes (the CI job libsodium).

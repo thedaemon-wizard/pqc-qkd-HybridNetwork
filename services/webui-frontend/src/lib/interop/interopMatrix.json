@@ -3238,7 +3238,7 @@
   ],
   "known_differences": [
    {
-    "summary": "Its crypto_kem_mlkem768_dec makes no hash check of FIPS 203 section 7.3: given an expanded key whose H(ek) is changed, which the page's check and @noble/post-quantum refuse, it returns 0 and the implicit-rejection value J(z || c), since the changed H(ek) changes the re-encryption.",
+    "summary": "Its crypto_kem_mlkem768_dec makes no hash check of FIPS 203 section 7.3: given an expanded key whose H(ek) is changed, which the page's check and @noble/post-quantum refuse, it returns 0 and the implicit-rejection value J(z || c), since the changed H(ek) changes the re-encryption. FIPS 203 section 7.3 lets that key check be made other than by the decapsulating party, with assurance by other means (SP 800-227), and libsodium's documentation advises keeping the 64-byte seed and remaking the key with crypto_kem_mlkem768_seed_keypair, so this is a difference in where the check is made, not a claim that libsodium departs from FIPS 203.",
     "upstream": null
    }
   ],
