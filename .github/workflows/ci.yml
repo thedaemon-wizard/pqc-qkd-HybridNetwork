@@ -2919,6 +2919,178 @@ jobs:
         working-directory: submodules/boulder
         run: docker compose --profile setup down -v --remove-orphans
 
+  # smallstep's step-ca v0.31.0 (smallstep/certificates, Apache-2.0), an open-source certificate authority with an ACME
+  # server, from its own source at the v0.31.0 commit (submodules/step-ca), built with Go 1.27: 0.31.0 takes ML-DSA keys
+  # when built with Go 1.27 or later, ML-DSA-44, -65 and -87 ACME account keys among them (smallstep/certificates#2882),
+  # and an older Go, or a Go building against a FIPS 140-3 module, has no ML-DSA to give it. Its CA is made by its own
+  # initializer, the pki package `step ca init` calls, which tools/stepca (this repository's own code) builds from the same
+  # submodule: an ML-DSA-65 root and intermediate, the ACME provisioner acme and a CRL on each revocation. It serves the
+  # page's own ACME client (src/lib/pki/acme.ts) on 127.0.0.1, whose test answers step-ca's http-01 validation and its DNS
+  # lookups itself (VERIFICATION_CHECKLIST rows 4.4h.106 and 4.4h.107). Nothing of step-ca is copied into this
+  # repository, an image or the bundle.
+  step-ca:
+    name: step-ca v0.31.0 — the page's ACME client with ML-DSA and ES256 account keys at smallstep's CA, its own CA ML-DSA-65
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Check out step-ca at v0.31.0
+        run: |
+          git submodule update --init --depth 1 submodules/step-ca
+          test "$(git -C submodules/step-ca rev-parse HEAD)" = ea547ee168211a4ec2bd44c647313ba9414c7295
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: |
+            submodules/step-ca/go.sum
+            tools/stepca/go.sum
+
+      # step-ca as its Makefile builds it, CGO_ENABLED=0 and the version in main.Version, its Go modules from the Go module
+      # proxy against its go.sum; the initializer against tools/stepca's go.sum, step-ca's own packages from the
+      # submodule. Either binary is refused if built against a FIPS 140-3 module, and step-ca's build information must
+      # name the pinned commit, unmodified.
+      - name: Build step-ca and its CA initializer
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd submodules/step-ca && CGO_ENABLED=0 go build -ldflags "-X main.Version=0.31.0" -o "$RUNNER_TEMP/step-ca-bin/step-ca" ./cmd/step-ca)
+          (cd tools/stepca && CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/step-ca-bin/stepca" .)
+          for b in step-ca stepca; do
+            if go version -m "$RUNNER_TEMP/step-ca-bin/$b" | grep -qiE "GOFIPS140=v|fips140v"; then echo "$b was built against a FIPS 140-3 module"; exit 1; fi
+          done
+          go version -m "$RUNNER_TEMP/step-ca-bin/step-ca" | grep -qE "^[[:space:]]+build[[:space:]]+vcs\.revision=ea547ee168211a4ec2bd44c647313ba9414c7295$"
+          go version -m "$RUNNER_TEMP/step-ca-bin/step-ca" | grep -qE "^[[:space:]]+build[[:space:]]+vcs\.modified=false$"
+          go version -m "$RUNNER_TEMP/step-ca-bin/stepca" | grep -qE "^[[:space:]]+=>[[:space:]]+\.\./\.\./submodules/step-ca[[:space:]]+\(devel\)[[:space:]]*$"
+          "$RUNNER_TEMP/step-ca-bin/step-ca" version
+
+      # The CA, made under STEPPATH by step-ca's pki package with pki.WithSignatureAlgorithm, which the step CLI's
+      # `step ca init --kty` offers only EC, OKP and RSA to: its keys encrypted with a password made for the run and never
+      # printed; the root and the intermediate ML-DSA-65 as Go's crypto/x509 reads them back, the intermediate verifying
+      # under the root; the provisioners admin (step-ca's default JWK one) and acme; and a CRL on each revocation.
+      - name: step-ca's own initializer makes an ML-DSA-65 root and intermediate and an ACME provisioner
+        run: |
+          (umask 077; python3 -I -c 'import secrets; print(secrets.token_hex(16))' > "$RUNNER_TEMP/step-ca-password")
+          echo "::add-mask::$(cat "$RUNNER_TEMP/step-ca-password")"
+          "$RUNNER_TEMP/step-ca-bin/stepca" -dir "$RUNNER_TEMP/step-ca" -password-file "$RUNNER_TEMP/step-ca-password" > "$RUNNER_TEMP/step-ca-init.txt" || { cat "$RUNNER_TEMP/step-ca-init.txt"; exit 1; }
+          cat "$RUNNER_TEMP/step-ca-init.txt"
+          grep -qx "github.com/smallstep/certificates v0.31.0's pki package made a root and an intermediate CA, an ML-DSA-65 key signed with ML-DSA-65, pathLen 1 and an ML-DSA-65 key signed with ML-DSA-65, pathLen 0; the provisioners admin (JWK) and acme (ACME); a CRL on each revocation; for https://127.0.0.1:9443" "$RUNNER_TEMP/step-ca-init.txt"
+
+      # step-ca on 127.0.0.1:9443, its http-01 validation on port 5402 in place of 80 (--acme-http-port, which needs
+      # --insecure) and its DNS lookups sent to 127.0.0.1:5453 (--resolver), where the test's own resolver answers. The
+      # runner's curl and openssl are on OpenSSL 3.0, which has no ML-DSA; Node 22 is on OpenSSL 3.5, and reads step-ca's
+      # health and directory, verifying step-ca's own TLS certificate, an EC P-256 key the intermediate signs with
+      # ML-DSA-65, under the root.
+      - name: Start step-ca on the runner's loopback address, its http-01 validation and DNS lookups sent to the test's own servers
+        run: |
+          (STEPPATH="$RUNNER_TEMP/step-ca" "$RUNNER_TEMP/step-ca-bin/step-ca" "$RUNNER_TEMP/step-ca/config/ca.json" --password-file "$RUNNER_TEMP/step-ca-password" \
+            --insecure --acme-http-port 5402 --resolver 127.0.0.1:5453 < /dev/null > "$RUNNER_TEMP/step-ca.log" 2>&1 & echo $! > "$RUNNER_TEMP/step-ca.pid")
+          for i in $(seq 1 40); do grep -q "Serving HTTPS on 127.0.0.1:9443 ..." "$RUNNER_TEMP/step-ca.log" && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/step-ca.log"
+          node -p 'process.version + " on OpenSSL " + process.versions.openssl'
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" node -e '
+            (async () => {
+              for (const url of process.argv.slice(1)) {
+                const res = await fetch(url);
+                const body = await res.text();
+                console.log(url, res.status, body);
+                if (!res.ok) process.exit(1);
+              }
+            })().catch((e) => { console.error(e.cause ?? e); process.exit(1); });
+          ' https://127.0.0.1:9443/health https://127.0.0.1:9443/acme/acme/directory > "$RUNNER_TEMP/step-ca-directory.txt"
+          cat "$RUNNER_TEMP/step-ca-directory.txt"
+          grep -qF '"keyChange":"https://127.0.0.1:9443/acme/acme/key-change"' "$RUNNER_TEMP/step-ca-directory.txt"
+
+      # The page's own ACME client against step-ca: twenty-one tests, each case's outcome pinned in the form of
+      # tools/boulder-acme (src/lib/pki/acmeStepCa.test.ts says why each is what it is). For each account key, ML-DSA-44,
+      # -65, -87 and ES256, a certificate of the account's set (ML-DSA-44 for ES256) whose path from step-ca's root passes
+      # /ca's path checks, step-ca having fetched the key authorization once from the test's server; the twelve breakages,
+      # among them a url not the request's answered malformed, an authorization left pending and the key change not
+      # implemented; a key change; two revocations, each on step-ca's CRL; step-ca's own TLS certificate; and the names
+      # the test's resolver was asked for.
+      - name: step-ca serves the page's ACME client with ML-DSA and ES256 account keys
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/acme-step-ca.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca.txt" | grep -qE "Tests +21 passed [(]21[)]"
+
+      # Worth its green only if it can go red: the same tests with the expected outcomes of the first issuance and of the
+      # key change swapped must fail on exactly those two, so an outcome that changes, a key change step-ca implements
+      # among them, turns the step above red.
+      - name: The step-ca tests fail on two swapped expectations
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 STEPCA_MISLABEL=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca-mislabelled.txt" 2>&1; then
+            cat "$RUNNER_TEMP/acme-step-ca-mislabelled.txt"; echo "the tests passed two swapped expectations"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca-mislabelled.txt" > "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          cat "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          grep -qE "Tests +2 failed [|] 19 passed [(]21[)]" "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          grep -E "^ FAIL .*acmeStepCa.test.ts > " "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt" \
+            | sed "s/.* serves the page's ACME client > //" | LC_ALL=C sort -u > "$RUNNER_TEMP/acme-step-ca-mislabelled-fails.txt"
+          printf '%s\n' \
+            "an ML-DSA-44 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-65 account asks to change its key (RFC 8555 section 7.3.5)" > "$RUNNER_TEMP/acme-step-ca-mislabelled-expected.txt"
+          diff "$RUNNER_TEMP/acme-step-ca-mislabelled-expected.txt" "$RUNNER_TEMP/acme-step-ca-mislabelled-fails.txt" && echo "the two swapped expectations failed, and nothing else"
+
+      # And the path checks: told a copy of step-ca's root with one byte of its ML-DSA-65 key changed, TLS still trusting
+      # the real root, the four issuances must fail, at the signatures that key verifies, and nothing else.
+      - name: Told a root with one byte of its key changed, the four issuances fail and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          python3 -I - "$RUNNER_TEMP/step-ca/certs/root_ca.crt" "$RUNNER_TEMP/step-ca-root-changed.pem" <<'PY'
+          import base64, sys
+          src, dst = sys.argv[1:3]
+          lines = open(src).read().splitlines()
+          der = bytearray(base64.b64decode("".join(l for l in lines if not l.startswith("-----"))))
+          # id-ml-dsa-65's AlgorithmIdentifier and the header of the BIT STRING holding its 1952-byte key (RFC 9881).
+          head = bytes.fromhex("0609608648016503040312038207a100")
+          assert der.count(head) == 1, der.count(head)
+          der[der.index(head) + len(head)] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          pem = ["-----BEGIN CERTIFICATE-----", *[b64[i:i + 64] for i in range(0, len(b64), 64)], "-----END CERTIFICATE-----"]
+          open(dst, "w").write("\n".join(pem) + "\n")
+          PY
+          if NO_COLOR=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca-root-changed.pem" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/acme-step-ca-changed.txt"; echo "the path checks passed under a root with another key"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca-changed.txt" > "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          cat "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -qE "Tests +4 failed [|] 17 passed [(]21[)]" "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -q "^AssertionError: .*\"name\":\"signature verifies over the TBSCertificate\",\"ok\":false" "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -E "^ FAIL .*acmeStepCa.test.ts > " "$RUNNER_TEMP/acme-step-ca-changed-plain.txt" \
+            | sed "s/.* serves the page's ACME client > //" | LC_ALL=C sort -u > "$RUNNER_TEMP/acme-step-ca-changed-fails.txt"
+          printf '%s\n' \
+            "an ES256 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-44 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-65 account gets an ML-DSA-65 certificate" \
+            "an ML-DSA-87 account gets an ML-DSA-87 certificate" > "$RUNNER_TEMP/acme-step-ca-changed-expected.txt"
+          diff "$RUNNER_TEMP/acme-step-ca-changed-expected.txt" "$RUNNER_TEMP/acme-step-ca-changed-fails.txt" && echo "the four issuances failed, and nothing else"
+
+      - name: step-ca's log, on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/step-ca.log"
+
+      - name: Stop step-ca
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/step-ca.pid" ]; then kill "$(cat "$RUNNER_TEMP/step-ca.pid")" || true; fi
+
   # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
   # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
   # run as `bao server -dev`: in-memory storage, on the runner's loopback address only, with a root token the job makes

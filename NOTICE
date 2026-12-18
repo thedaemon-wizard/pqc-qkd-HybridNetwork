@@ -325,6 +325,11 @@ Permissive:
       Encrypt's CA software against /ca's ACME client and to verify /ca's Merkle
       Tree certificates; nothing of it is built into an image or the page, and
       its source is not changed.
+  * step-ca          — Apache-2.0        © 2020 Smallstep Labs, Inc.
+      Built only by the CI job step-ca, from its own source with its Go
+      modules, to serve /ca's ACME client from a CA its pki package makes
+      (tools/stepca builds that package from the same source); nothing of it
+      is built into an image or the page, and its source is not changed.
   * botan            — BSD-2-Clause      © 1999-2026 The Botan Authors
       Built only by the CI job enterprise-pki, as a minimal static library and a
       small TLS server, to check /tls's handshake; nothing of it is built into an

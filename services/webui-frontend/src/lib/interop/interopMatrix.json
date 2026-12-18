@@ -2269,6 +2269,81 @@
   ]
  },
  {
+  "id": "ca-step-ca",
+  "implementation": "step-ca",
+  "version": "v0.31.0 (commit ea547ee168211a4ec2bd44c647313ba9414c7295), built with Go 1.27; its CA made by its own pki package, which tools/stepca builds from the same submodule",
+  "version_source": "submodules/step-ca gitlink ea547ee1, where the tag v0.31.0 points; ci.yml job step-ca, step \"Check out step-ca at v0.31.0\", and step \"Build step-ca and its CA initializer\", which reads the commit from the binary's build information; tools/stepca/go.mod, whose replace points at the submodule; docs/THIRD_PARTY_NOTICES.md row `step-ca`",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md row `step-ca`",
+  "lab": "/ca",
+  "topic": "ACME (RFC 8555) with ML-DSA and ES256 account keys (RFC 9964) at smallstep's CA, whose root and intermediate are ML-DSA-65: issuance after a real http-01 validation, revocation and its CRL, key change",
+  "direction": "both",
+  "what_is_checked": "step-ca, its CA an ML-DSA-65 root and intermediate that its own pki package made, serves the page's ACME client (src/lib/pki/acme.ts) with ML-DSA-44, -65, -87 and ES256 account keys: it validates http-01 by fetching the key authorization from the test's own server, through the test's own resolver for lab.example, and issues a certificate of the account's set (ML-DSA-44 for ES256) whose path from step-ca's root passes /ca's path checks; it answers the client's twelve breakages as pinned, among them a url that is not the request's malformed where RFC 8555 section 6.4 asks unauthorized, an authorization left pending where section 7.1.6 says it becomes invalid, and the three key-change breakages with the 501 of a key change it does not implement; it revokes by the account and by the certificate's own ML-DSA-44 key, and its CRL, signed with ML-DSA-65, lists each with the reason given and passes /ca's CRL checks but the critical extension they do not process. Node verifies step-ca's own TLS certificate, which its intermediate signs with ML-DSA-65.",
+  "checklist_rows": [
+   "4.4h.106",
+   "4.4h.107"
+  ],
+  "ci_job": "step-ca",
+  "ci_steps": [
+   {
+    "job": "step-ca",
+    "step": "Check out step-ca at v0.31.0"
+   },
+   {
+    "job": "step-ca",
+    "step": "Build step-ca and its CA initializer"
+   },
+   {
+    "job": "step-ca",
+    "step": "step-ca's own initializer makes an ML-DSA-65 root and intermediate and an ACME provisioner"
+   },
+   {
+    "job": "step-ca",
+    "step": "Start step-ca on the runner's loopback address, its http-01 validation and DNS lookups sent to the test's own servers"
+   },
+   {
+    "job": "step-ca",
+    "step": "step-ca serves the page's ACME client with ML-DSA and ES256 account keys"
+   },
+   {
+    "job": "step-ca",
+    "step": "The step-ca tests fail on two swapped expectations"
+   },
+   {
+    "job": "step-ca",
+    "step": "Told a root with one byte of its key changed, the four issuances fail and nothing else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "A JWS whose protected url is not the URL it was sent to is answered malformed, where RFC 8555 section 6.4 says the server MUST reject it as unauthorized.",
+    "upstream": null
+   },
+   {
+    "summary": "Served another account key's thumbprint, step-ca answers the challenge POST with the challenge invalid, its error rejectedIdentifier, and leaves the authorization pending, its dns-01 and tls-alpn-01 challenges pending, where RFC 8555 section 7.1.6 says the authorization transitions to invalid; the client polls it twenty times and stops.",
+    "upstream": null
+   },
+   {
+    "summary": "The key change (RFC 8555 section 7.3.5), whose URL the directory names, is answered 501, \"The requested operation is not implemented\", with the problem type rejectedIdentifier, which section 6.7 describes as \"The server will not issue certificates for the identifier\" (acme/errors.go gives its not-implemented error that type's string); section 7.1 names only the directory and newNonce resources as required. smallstep/certificates#2900 asks for key rollovers.",
+    "upstream": "smallstep/certificates#2900"
+   },
+   {
+    "summary": "It backdates what it issues by a minute and not the CA certificates its pki package makes, so a certificate issued in the CA's first minute starts before its issuer, and fails only /ca's check \"valid within its issuer's period (a CA practice)\", which RFC 5280 does not ask.",
+    "upstream": null
+   },
+   {
+    "summary": "Its CRL marks the issuing distribution point critical, as RFC 5280 section 5.2.5 has it, and /ca's CRL checks do not process that extension, so they fail \"no critical extension it cannot process\" and decline the CRL, as section 5.2 asks of such a relying party: a difference of /ca's.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "step-ca's ML-DSA is Go 1.27's crypto/mldsa (go.step.sm/crypto's mldsa package aliases it), as for Go's crypto/x509 (row 4.4h.33), so its signatures are not independent of that row.",
+   "Its CA was made with pki.WithSignatureAlgorithm, which takes ML-DSA when built with Go 1.27; the step CLI's `step ca init --kty` offers EC, OKP and RSA alone (its v0.31.1). step-ca's CRL setting is off by default; tools/stepca turns it on, generated on each revocation.",
+   "step-ca runs with --insecure --acme-http-port, so that its validation fetches from an unprivileged port, and --resolver, so that its DNS lookups reach the test's own resolver, which answers lab.example's names alone: nothing is asked of anyone's domain.",
+   "The certificates carry step-ca's own non-critical provisioner extension, which /ca's checks pass as an extension they need not process."
+  ]
+ },
+ {
   "id": "ca-strongswan-pki",
   "implementation": "strongSwan (pki)",
   "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
