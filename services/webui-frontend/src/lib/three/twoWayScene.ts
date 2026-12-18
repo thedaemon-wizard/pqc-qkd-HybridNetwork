@@ -67,6 +67,38 @@ export function movePulses(parts: Record<TwoWay3dPart, THREE.Object3D>, curve: T
   parts.returnPulse.position.copy(curve.getPointAt(1 - f));
 }
 
+/**
+ * Where the two pulses are at a stage of tab C's stage run (lib/sim/cvqkdTwoWayStages.ts), `progress` (0 to 1) of the
+ * way through the stage's motion: along the fibre from Bob's end (0) to Alice's (1) for the forward pulse, and from
+ * Alice's end (0) to Bob's (1) for the return pulse; null where a pulse is not drawn. Before the first stage both
+ * stand at their starts. The forward pulse waits at Bob while he prepares it, crosses in the forward leg and waits at
+ * Alice's splitter; the return pulse waits at her output, crosses in the return leg and waits at Bob's receiver; in
+ * parameter estimation and the key rate no pulse is in the fibre.
+ */
+export function pulsesAtStage(stage: string | null, progress: number): { forward: number | null; back: number | null } {
+  const p = Math.min(1, Math.max(0, progress));
+  switch (stage) {
+    case null: return { forward: 0, back: 0 };
+    case "bob-prepares": return { forward: 0, back: null };
+    case "forward-leg": return { forward: p, back: null };
+    case "alice-interferes": return { forward: 1, back: null };
+    case "alice-homodyne": return { forward: null, back: 0 };
+    case "return-leg": return { forward: null, back: p };
+    case "bob-heterodyne": return { forward: null, back: 1 };
+    default: return { forward: null, back: null };
+  }
+}
+
+/** The pulses where pulsesAtStage puts them: the forward one at `forward` of the way from Bob, the return one at
+ * `back` of the way from Alice, each hidden when null. */
+export function placePulses(parts: Record<TwoWay3dPart, THREE.Object3D>, curve: THREE.CatmullRomCurve3,
+                            at: { forward: number | null; back: number | null }): void {
+  parts.forwardPulse.visible = at.forward !== null;
+  parts.returnPulse.visible = at.back !== null;
+  if (at.forward !== null) parts.forwardPulse.position.copy(curve.getPointAt(at.forward));
+  if (at.back !== null) parts.returnPulse.position.copy(curve.getPointAt(1 - at.back));
+}
+
 /** Where the camera stands t seconds in: it sways ±0.3 rad about the front view at 8.4 units, looking at the middle,
  * so Alice stays on the left and Bob on the right, every part stays inside the frame (within 0.89 of its half-width
  * at a 880 × 370 canvas, src/lib/three/twoWayScene.test.ts) and neither box comes near the lens. */

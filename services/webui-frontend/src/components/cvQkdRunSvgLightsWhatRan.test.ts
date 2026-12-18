@@ -13,6 +13,7 @@ import CvQkdRunSvg, { CVQKD_RUN_SVG_ID } from "./CvQkdRunSvg";
 import { RUN_DEFAULTS, linkAt, runBlock, type BlockResult, type RunSettings } from "../lib/sim/cvqkdRun";
 import { EMPTY_RUN, type RunState } from "../lib/sim/cvqkdRunner";
 import { STAGES, STAGES_WITHOUT_KEY, figureLine, stageTexts, stagesReached } from "../lib/sim/cvqkdRunView";
+import type { FigureMotion } from "../lib/runMotion";
 import { PAGE_DEFAULTS, PAGE_LENGTH_KM } from "../lib/sim/cvqkdWdm";
 
 const LINK = linkAt(PAGE_DEFAULTS, PAGE_LENGTH_KM, true);
@@ -23,14 +24,14 @@ function stateAfter(blocks: BlockResult[]): RunState {
   return { ...EMPTY_RUN, blocks: blocks.length, keyed: blocks.filter((b) => b.finalBits > 0).length,
            last: blocks[blocks.length - 1] ?? null, storeBits: bits, keys: Math.floor(bits / 256) };
 }
-function draw(settings: RunSettings, blocks: number, o: { narrow?: boolean; reducedMotion?: boolean } = {}) {
+function draw(settings: RunSettings, blocks: number, o: { narrow?: boolean; reducedMotion?: boolean; motion?: FigureMotion } = {}) {
   const made = Array.from({ length: blocks }, (_, i) => runBlock(LINK, settings, SEED, i));
   const state = stateAfter(made);
   const last = state.last;
   return renderToStaticMarkup(createElement(CvQkdRunSvg, {
     stages: stageTexts(LINK, settings, PAGE_LENGTH_KM, 0.0132, 1, state), blocks: state.blocks,
     last: last ? { index: last.index, finalBits: last.finalBits } : null, readout: figureLine(state), periodMs: 1000,
-    reducedMotion: o.reducedMotion ?? false, narrow: o.narrow ?? false,
+    motion: o.reducedMotion ? "still" : (o.motion ?? "run"), narrow: o.narrow ?? false,
   }));
 }
 const lit = (svg: string) => [...svg.matchAll(/data-stage="([a-z]+)" data-lit="(true|false)"/g)].filter((m) => m[2] === "true").map((m) => m[1]);
@@ -129,6 +130,17 @@ describe("how it moves", () => {
     expect(still.match(/transition:none/g)!.length).toBe(18);
     expect([...still.matchAll(/data-moves="dot"[^>]*style="([^"]*)"/g)].every((m) => /opacity:0/.test(m[1]))).toBe(true);
     expect(lit(still)).toEqual([...STAGES]);
+  });
+
+  it("not while the run is paused or stopped: the page's one status says still, and nothing moves", () => {
+    const paused = draw(RUN_DEFAULTS, 3, { motion: "still" });
+    expect(paused).toContain('data-motion="still"');
+    expect(paused).not.toMatch(/transition:(opacity|transform) \d/);
+    expect([...paused.matchAll(/data-moves="dot"[^>]*style="([^"]*)"/g)].every((m) => /opacity:0/.test(m[1]))).toBe(true);
+    // A Step plays that block's motion: the same transitions as a running run.
+    const stepped = draw(RUN_DEFAULTS, 3, { motion: "step" });
+    expect(stepped).toContain('data-motion="step"');
+    expect(stepped).toMatch(/transition:transform \d+ms linear \d+ms/);
   });
 
   it("starts no timer or frame: the figure is drawn from what it is given", () => {

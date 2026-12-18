@@ -1,4 +1,5 @@
 import { colors } from "../lib/commonStyles";
+import { motionSpanMs, transitionFor, type FigureMotion } from "../lib/runMotion";
 import { fmtCount, fmtT } from "../lib/sim/cvqkdRunView";
 import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
@@ -9,8 +10,9 @@ export const CVQKD_TWO_LINK_SVG_ID = "cvqkd-two-link-svg";
 /**
  * Tab B's figure: two independent unidirectional CV-QKD links, Alice to Bob on fibre 1 (WDM band 1) and Bob to Alice
  * on fibre 2 (WDM band 2). Each lane is one direction only; no quantum state goes round a fibre. Arrows sit in the
- * gaps between boxes, never over a box or its text; with motion allowed a dot runs along each lane once per block
- * by CSS transitions alone (two copies take turns), and with "reduce motion" asked for nothing moves.
+ * gaps between boxes, never over a box or its text; while the page's run runs, and once after a Step, a dot runs
+ * along each lane once per block by CSS transitions alone (two copies take turns); paused, stopped or with "reduce
+ * motion" asked for (`motion` "still", lib/runMotion.ts) nothing moves.
  */
 export function cvqkdTwoLinkLabel(ab: BlockResult | null, ba: BlockResult | null): string {
   const head = "Two independent unidirectional CV-QKD links: Alice to Bob on fibre 1, Bob to Alice on fibre 2";
@@ -87,24 +89,26 @@ function arrowBetween(a: Box, b: Box, dir: "right" | "left", narrow: boolean, li
                markerEnd="url(#cvqkd-two-link-arrow)" />;
 }
 
-export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, periodMs, reducedMotion, narrow }: {
+export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, periodMs, motion, narrow }: {
   ab: BlockResult | null;
   ba: BlockResult | null;
   linkAB: RunLink;
   linkBA: RunLink;
   blocks: number;
   periodMs: number;
-  reducedMotion: boolean;
+  /** Whether it may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
   narrow: boolean;
 }) {
   const v = lanes(ab, ba, linkAB, linkBA, narrow);
   const turn = blocks % 2;
-  const span = Math.max(200, Math.min(periodMs, 2400) * 0.8);
+  const span = motionSpanMs(periodMs);
+  const still = motion === "still";
   const lit = blocks > 0;
   const label = cvqkdTwoLinkLabel(ab, ba);
   const font = narrow ? 13 : 12, title = narrow ? 14 : 13, line = narrow ? 17 : 16;
   return (
-    <svg id={CVQKD_TWO_LINK_SVG_ID} data-two-link-svg data-layout={narrow ? "narrow" : "wide"} data-block={blocks}
+    <svg id={CVQKD_TWO_LINK_SVG_ID} data-two-link-svg data-layout={narrow ? "narrow" : "wide"} data-block={blocks} data-motion={motion}
          data-lit={lit ? "true" : "false"} role="img" aria-label={label}
          viewBox={`0 0 ${v.W} ${v.H}`} width="100%" style={{ display: "block", maxWidth: v.W }}>
       <defs>
@@ -138,8 +142,8 @@ export default function CvQkdTwoLinkSvg({ ab, ba, linkAB, linkBA, blocks, period
             {[0, 1].map((copy) => (
               <circle key={`dot-${copy}`} data-dot data-lane-dot={lane.id} data-copy={copy} r={4}
                       cx={copy === turn ? r.from.x : r.to.x} cy={copy === turn ? r.from.y : r.to.y}
-                      fill={colors.accent} opacity={!reducedMotion && lit && copy === turn ? 1 : 0}
-                      style={{ transition: reducedMotion ? "none" : `transform ${span}ms linear, opacity ${span}ms linear` }}
+                      fill={colors.accent} opacity={!still && lit && copy === turn ? 1 : 0}
+                      style={{ transition: transitionFor(motion, `transform ${span}ms linear, opacity ${span}ms linear`) }}
                       transform={`translate(${(copy === turn ? r.to.x : r.from.x) - (copy === turn ? r.from.x : r.to.x)}, ${(copy === turn ? r.to.y : r.from.y) - (copy === turn ? r.from.y : r.to.y)})`} />
             ))}
             {li === 0 && narrow === false && (

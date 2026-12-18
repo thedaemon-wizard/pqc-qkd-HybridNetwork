@@ -1,4 +1,5 @@
 import { colors } from "../lib/commonStyles";
+import { motionSpanMs, transitionFor, type FigureMotion } from "../lib/runMotion";
 import { STAGES, stagesReached, type StageId, type StageText } from "../lib/sim/cvqkdRunView";
 import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 
@@ -74,14 +75,15 @@ function wrapReadout(text: string, perLine: number): string[] {
  * stagesReached): a block whose worst case leaves no key lights the four up to parameter
  * estimation, in the colour of a stop, and leaves the other three dim.
  *
- * With motion allowed a dot runs from Alice to Bob and another along the stages after,
- * and the stages light one after the other, by CSS transitions alone: two copies of every
- * moving part take turns, one per block, so each block starts from Alice again without a
- * timer or a frame of the figure's own. With "reduce motion" asked for nothing moves and
- * each block shows at once. An export is this element serialised, so it says inside itself
+ * While the page's run runs, and once after a Step, a dot runs from Alice to Bob and
+ * another along the stages after, and the stages light one after the other, by CSS
+ * transitions alone: two copies of every moving part take turns, one per block, so each
+ * block starts from Alice again without a timer or a frame of the figure's own. Paused,
+ * stopped, or with "reduce motion" asked for (`motion` "still", lib/runMotion.ts), nothing
+ * moves: a transition under way is cancelled and each block shows at once. An export is this element serialised, so it says inside itself
  * that it is a simulation in the browser, not a measurement.
  */
-export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, reducedMotion, narrow: isNarrow, svgId = CVQKD_RUN_SVG_ID,
+export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, motion, narrow: isNarrow, svgId = CVQKD_RUN_SVG_ID,
                                       sender = "Alice" }: {
   stages: readonly StageText[];
   /** Blocks computed so far: its parity picks which copy of the moving parts shows this block. */
@@ -90,9 +92,10 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   last: { index: number; finalBits: number } | null;
   /** The run's one line, drawn last in the figure. */
   readout: string;
-  /** The time the figure takes over one block (ms). */
+  /** The time the figure takes over one block (ms): the run's speed. */
   periodMs: number;
-  reducedMotion: boolean;
+  /** Whether it may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
   narrow: boolean;
   /** The figure's id: tab A's is CVQKD_RUN_SVG_ID; tab B's two figures take their own, so that no id is used twice. */
   svgId?: string;
@@ -103,7 +106,8 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   const reached = stagesReached(last);
   const stopped = last !== null && last.finalBits === 0;
   const turn = blocks % 2;
-  const span = Math.max(200, Math.min(periodMs, 2400) * 0.8);
+  const span = motionSpanMs(periodMs);
+  const still = motion === "still";
   const label = `The run from ${sender} to the key store. ${readout}`;
   const lastReached: StageId | null = reached > 0 ? STAGES[reached - 1] : null;
   const from1 = v.rail("alice");
@@ -115,7 +119,7 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
   /** One of the two copies of a dot: on its turn it runs from one end to the other; off it, it waits at the start, unseen. */
   const dot = (copy: number, from: { x: number; y: number }, to: { x: number; y: number }, start: number, takes: number,
                colour: string, name: string) => {
-    const on = !reducedMotion && reached > 0 && copy === turn;
+    const on = !still && reached > 0 && copy === turn;
     const at = on ? to : from;
     return (
       <circle key={`${name}${copy}`} data-moves="dot" data-dot={name} cx={0} cy={0} r={isNarrow ? 5 : 4.5} fill={colour}
@@ -131,7 +135,7 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
 
   return (
     <svg id={svgId} viewBox={`0 0 ${v.W} ${v.H}`} width="100%" role="img" aria-label={label}
-         data-layout={isNarrow ? "narrow" : "wide"} data-block={last ? last.index + 1 : 0} data-reached={reached}
+         data-layout={isNarrow ? "narrow" : "wide"} data-block={last ? last.index + 1 : 0} data-reached={reached} data-motion={motion}
          style={{ display: "block", background: colors.panelDark, borderRadius: 8, maxWidth: isNarrow ? 460 : undefined,
                   margin: isNarrow ? "0 auto" : undefined }}>
       <text x={v.W / 2} y={20} textAnchor="middle" fontSize={v.font - 1} fontWeight={600} fill={colors.warn}>
@@ -170,8 +174,8 @@ export default function CvQkdRunSvg({ stages, blocks, last, readout, periodMs, r
                       fillOpacity={0.12} stroke={colour} strokeWidth={2}
                       style={{
                         opacity: on ? 1 : 0,
-                        transition: reducedMotion ? "none"
-                          : on ? `opacity 180ms ease-out ${Math.round(LIGHTS_AT[s.id] * span)}ms` : "opacity 120ms ease-out",
+                        transition: transitionFor(motion,
+                          on ? `opacity 180ms ease-out ${Math.round(LIGHTS_AT[s.id] * span)}ms` : "opacity 120ms ease-out"),
                       }} />
               );
             })}

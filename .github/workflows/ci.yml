@@ -356,9 +356,22 @@ jobs:
       # /cv-qkd's receiver option stepped in the same phase (row 4.4l.20) as
       # well, 754 s in each of two runs on that host on 2026-12-14, which 20
       # minutes still covers.
+      # Its `motion` phase (row 4.4l.53) saves /cv-qkd's three tabs running and
+      # paused as screenshots, uploaded below as an artifact and never committed.
       - name: Every tab survives its controls, stops what it started and exports
         timeout-minutes: 20
+        env:
+          SPA_SMOKE_SCREENSHOTS: ${{ runner.temp }}/cvqkd-motion-screenshots
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox
+
+      - name: Upload /cv-qkd's running and paused screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cvqkd-motion-screenshots
+          path: ${{ runner.temp }}/cvqkd-motion-screenshots
+          if-no-files-found: warn
+          retention-days: 14
 
       # ... and it can fail: under a policy without the inline-style hash the first
       # tab reports a violation as it loads, so the check must exit 1. Every run

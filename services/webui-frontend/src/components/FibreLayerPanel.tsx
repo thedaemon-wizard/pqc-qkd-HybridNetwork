@@ -1,5 +1,6 @@
 import type { ChangeEvent } from "react";
 import { colors } from "../lib/commonStyles";
+import type { FigureMotion } from "../lib/runMotion";
 import { REPLAY_POWERS_DBM, type CvParams } from "../lib/sim/cvqkdWdm";
 import { fmtDbm } from "../lib/replay/ramanSteps";
 import FibreLayerSvg, { FIBRE_LAYER_SVG_ID, type FibreRow } from "./FibreLayerSvg";
@@ -20,9 +21,11 @@ export const DIRECTION_PRESETS: readonly { id: string; label: string; forward: n
 /**
  * A tab's physical layer (components/FibreLayerSvg.tsx) with its own controls: the what-if power, which redraws the
  * fibre at another power per channel without changing the run, and the direction presets, which set the shared
- * section's channel counts (and so the run's Raman noise). Nothing here is driven by the Run/Pause/Step/Reset bar.
+ * section's channel counts (and so the run's Raman noise). Neither is driven by the Run/Pause/Step/Reset bar; the bar
+ * only says whether the figure may move (`motion`): its dots and gauges change smoothly while the run runs and once
+ * after a Step, and at once otherwise.
  */
-export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, onWhatIf, narrow, reducedMotion }: {
+export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, onWhatIf, narrow, motion }: {
   tab: "a" | "b" | "c";
   rows: readonly FibreRow[];
   params: CvParams;
@@ -30,7 +33,8 @@ export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, o
   whatIf: number | null;
   onWhatIf: (p: number | null) => void;
   narrow: boolean;
-  reducedMotion: boolean;
+  /** Whether the fibre's figure may move: the page's one status (lib/runMotion.ts). */
+  motion: FigureMotion;
 }) {
   const pick = (e: ChangeEvent<HTMLSelectElement>) => onWhatIf(e.target.value === "" ? null : Number(e.target.value));
   const button = (on: boolean) => ({
@@ -60,7 +64,7 @@ export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, o
       <div style={{ fontSize: 11, color: colors.textMute, marginBottom: 6 }}>{WHAT_IF_NOTE} {DIRECTION_NOTE}</div>
       <ScrollRegion aria-label="The physical layer: the fibre and what shares it">
         <div style={{ minWidth: narrow ? 360 : undefined }}>
-          <FibreLayerSvg svgId={`${FIBRE_LAYER_SVG_ID}-${tab}`} rows={rows} narrow={narrow} reducedMotion={reducedMotion} whatIf={whatIf} />
+          <FibreLayerSvg svgId={`${FIBRE_LAYER_SVG_ID}-${tab}`} rows={rows} narrow={narrow} motion={motion} whatIf={whatIf} />
         </div>
       </ScrollRegion>
     </div>

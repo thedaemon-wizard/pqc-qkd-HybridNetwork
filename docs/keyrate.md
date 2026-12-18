@@ -1790,8 +1790,10 @@ and key-flow figures. Tab B's figure has two QKD links in opposite directions, o
 going up Kq-1; tab C's has the two-way link (Qqc forward, Bob to Alice, and back on the same fibre), and its key
 management and service layers are drawn dimmed, because the tab computes its paper's rate and makes no key. Boxes,
 words and lines are SVG; the moving symbols (along Qqc) and keys (up Kq-1 and Ak, tab A only, at the SD-KMS rates)
-are drawn on a Canvas laid over it, hidden from assistive technology, while a run runs and for a moment after a
-block (or after the tab is opened); off screen or with "reduce motion" asked for, nothing moves. On a phone each
+are drawn on a Canvas laid over it, hidden from assistive technology, while the run runs and for one step's time
+after a Step; Pause holds them where they are, Reset clears them, and off screen or with "reduce motion" asked for,
+nothing moves (until 2026-12-18 they moved for 2.5 s after every block and after the tab was opened, and those on
+their rails ran on after Pause). On a phone each
 band stacks Alice's box above Bob's and lists its lines under them. Precedents for a logical stack beside the
 physical link are the Tokyo QKD Network (Sasaki et al., Opt. Express 19, 10387 (2011), Figs. 2 and 3), SECOQC (Peev
 et al., New J. Phys. 11, 075001 (2009)) and MadQCI (npj Quantum Inf. 10, 80 (2024), Fig. 1).
@@ -1812,10 +1814,31 @@ al. (2010)'s Fig. 4, one channel with the signal, the page's default; Kumar, Qin
 one against it; and one each way. The same direction is what the ITU-T Focus Group QIT4N's technical report D2.4
 (2021, a report, not a Recommendation) prefers. On tab B the shared section's channels are read relative to each
 fibre's own quantum signal, as a duplex fibre pair carries them. The Run, Pause, Step, Reset buttons and the speed
-select sit in one bar above the tab bar; Run starts both runs and steps the two-way figure once, Pause pauses both
-runs, Step advances both runs and the two-way figure once, Reset resets them; none of them drives the physical
-layer's what-if, which was a replay stepped by the same bar until 2026-12-17. The power curve below the tabs shades
-the two ETSI layouts and marks the power set with a dotted line.
+select sit in one bar above the tab bar and drive the page's three runs together: tab A's, tab B's second, and tab
+C's stages (section 10.13); Run starts them, Pause holds them, Step adds one block to each block run and one stage to
+tab C's, Reset takes them back to before their first step. None of them drives the physical layer's what-if, which
+was a replay stepped by the same bar until 2026-12-17. Until 2026-12-18 Run set tab C's figure to "block 1" and
+only Step added to it, so under Run it stepped once and stayed.
+
+**One status, and what moves.** `src/lib/runMotion.ts` gives the page one status, running while any of the three
+runs runs, paused once one has gone a step, stopped before the first and after Reset, and from it, the last button
+and the reader's reduced-motion setting what the figures may do: move ("run"), play one step's motion and stop
+("step", after a Step), or nothing ("still"). Every figure on every tab reads it: the run figures, the two-link and
+two-way figures and the physical layer change by CSS transitions only while they may move (a transition under way is
+cancelled at Pause, and a value then changes at once); the layered figure's Canvas and the 3D sketch draw through
+one loop, `GatedLoop`, which asks for a frame only while they may move and they are on screen, and counts the frames
+it draws (`data-particle-frames`, `data-frames`). Pause drops a block still being computed, so none arrives after
+it, and the next Step computes that same block, which the seed and its index make the same. Each tab has a status
+line (`role="status"`, read out when the run starts, pauses or stops, not on every block): "Running — block 12",
+"Paused at block 12", "Stopped. Press Run or Step.", on tab B with both directions and on tab C with the cycle and
+stage. And each has a "Run log (last 10)" table under its figure, newest first, as `/e2e`'s step history
+(`src/lib/sim/cvqkdRunLog.ts`, `src/components/RunLogTable.tsx`): tab A a row per block with the numbers the Log
+download writes for it (its estimates and their bounds, β·I(A:B), the worst-case Holevo bound, Δ(n), the rate, the
+bits) and the estimates of all its blocks together, which the JSON's history carries; tab B a row per block number
+with both directions, "not computed yet" where one has not answered; tab C a row per stage with its tick, cycle and
+values, which the Log and the JSON now carry too.
+
+The power curve below the tabs shades the two ETSI layouts and marks the power set with a dotted line.
 Latest research checked on 2026-12-17 by arXiv abstracts: the layered QKD+PQC architecture of arXiv:2604.05599
 supports the Key Lab/consumers split; multimode CV-QKD (arXiv:2610.35410), calibrated coherent-state
 characterization (arXiv:2612.26589), 1D CV-QKD (arXiv:2611.17250), MIMO CV-QKD (arXiv:2611.26066), CV-TF-QKD
@@ -1964,28 +1987,60 @@ at ε_PE = 1e-10; the port computes erfc by Simpson's rule over the tail integra
 the left and Bob on the right: on the upper lane Bob prepares ξ_B and sends it right to left on the fibre to
 Alice's beam splitter T_A; on the lower lane Alice's homodyne takes one output and the other returns left to
 right on the same fibre to Bob's heterodyne. Bob's heterodyne is drawn as the paper draws it, a T_B = 1/2 splitter feeding two
-detectors (the `heterodyne` icon). Each box carries a small architecture icon (laser, fibre, beam
-splitter or detector) at its left, clear of the text, drawn in the page's secondary text colour before the
-first block and in the accent colour after it; arrows sit in the gaps between boxes, never over a box or its
-text; with motion allowed a dot runs along each lane once per block by CSS transitions alone, and with
-"reduce motion" asked for nothing moves. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB. Under the figure, "Show the layout in 3D (simple shapes)" loads
+detectors (the `heterodyne` icon). Under them a third row, what Alice and Bob do over the classical
+channel after the exchange: parameter estimation (m of N signals disclosed) and the key rate (the ideal and the
+finite-size rates). Each box carries a small architecture icon (laser, fibre, beam
+splitter, detector, message or key) at its left, clear of the text; arrows sit in the gaps between boxes, never over
+a box or its text.
+
+**The stage run (2026-12-18).** The page's Run, Pause, Step and Reset drive a stage run here
+(`src/lib/sim/stageRunner.ts`): each tick at the run's speed lights the next stage, in the order of the protocol,
+and the cycle starts over after the last. `src/lib/sim/cvqkdTwoWayStages.ts` lists the stages and gives each the
+values the model above computes for it at the parameters set, the same numbers the panel's table, its KPIs and the
+fibre's row show: 1, Bob prepares ξ_B (V_B; ηm_BA and ηm_BB, Table 1); 2, the forward leg (L; T = 10^(−αL/10); χ,
+Eq. (19); the leg's Raman noise, this page's assumption, section 10.14); 3, Alice's beam splitter (V_A; T_A; ηm_AA
+and ηm_AB); 4, her homodyne on one output (the ideal V_A2, Eq. (18), the output that stays with her: no return-leg
+factor); 5, the return leg (T; its Raman noise; the ideal V_B2, Eq. (18), the output that returns to Bob, with T and
+the return leg's χ); 6, Bob's heterodyne (σ_SNU, Eq. (2)); 7, parameter estimation (m of N; z, t_min and σ_max²,
+Eqs. (15), (13) and (14); Eq. (21)'s V_B2, V_A2 and C_B2A2, which take t_min and σ_max²); 8, the key rate (I_AB at
+ηm = 1 and with the coefficients, Eq. (23); the ideal and the finite-size Holevo bounds, Eqs. (24)-(31); Δ(n),
+Eq. (8); the ideal rate; the finite-size rate, Eq. (7); and the ideal rate with the classical channels, this page's
+assumption). At the defaults: T = 0.3981, χ = 1.61 SNU, the legs' Raman noise 0.0144 and 0.0126 SNU, the ideal rate
+0.1099, the finite-size rate 0.0268, Δ(n) = 0.0058 and the rate with the classical channels 0.0936 bits per symbol.
+The lit stage's box is outlined, the boxes before it in the cycle keep their icons lit, and the readout under the
+figure gives the stage's values with their sources; its height is the longest stage's, so the figure keeps its
+size. A dot crosses the fibre in the two legs' stages and runs to the key rate in the last, by CSS transitions,
+only while the run runs and once after a Step (section 10.12, "One status, and what moves"). **The stages draw no
+symbols:** each is the closed-form model's value, the same at every cycle until a parameter changes, and a change
+of a parameter starts the stage run over. A per-block Monte Carlo of the two-way scheme, symbols drawn and estimated
+block by block as tab A's run does, is not part of this tab; it is planned as separate work, registered before it is
+run, and the tab says so in one line. The figure's text alternative names T, ηm_AB, σ_SNU and I_AB. Under the figure, "Show the layout in 3D (simple shapes)" loads
 `src/components/TwoWay3dView.tsx` and three.js 0.187.0 (MIT) only when pressed: `src/lib/three/twoWayScene.ts` builds
 the same layout from boxes, cylinders and a tube (Alice, Bob, Bob's laser, the splitters, three detectors, the fibre
 with a spool, a forward and a return pulse), a sketch and not a model of any device, with a legend under it naming
 each shape. It asks for a WebGL 2 context before three.js does, so a browser without one gets a line on the page
 and no errors in its console (three.js logs two when it cannot make a context), and the SVG stays the figure. The
 camera sways ±0.3 rad about the front view, so Alice stays on the left and Bob on the right as in the SVG, and every
-part stays inside the frame (a test projects the corners of every part at every quarter second of a minute); with
-"reduce motion" the camera and pulses stand still, off screen nothing is drawn, and leaving the view frees its GPU
-resources. In headless Chrome 157 with SwiftShader, under the site's enforced CSP (local build, 2026-12-17), the view
+part stays inside the frame (a test projects the corners of every part at every quarter second of a minute). Since
+2026-12-18 the pulses follow the stage run (`pulsesAtStage`): the forward pulse waits at Bob while he prepares,
+crosses in the forward leg and waits at Alice's splitter, the return pulse waits at her output, crosses in the return
+leg and waits at Bob's receiver, and neither is in the fibre in the last two stages; the camera sways and the pulses
+move only while the run runs and for one stage after a Step, and paused, stopped or with "reduce motion" the sketch
+draws one still frame and no more (before, it moved whenever it was on screen); off screen nothing is drawn, and
+leaving the view frees its GPU resources. In headless Chrome 157 with SwiftShader, under the site's enforced CSP (local build, 2026-12-17), the view
 drew 40 frames on an 880 × 370 canvas within 10 s of the press, with no CSP violation, and its chunk was fetched only
 on the press. No licence-compatible 3D models of the optical parts were found on 2026-12-17 (only paid libraries
 and models with no stated licence), so the shapes are drawn in code.
 
 **Checks.** `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: what is computed, that each
 matrix is checked to be a state, Eq. (7)'s n/N, that m and ε_PE are the page's choices, the four reproduced
-rows and the one-way row not computed. The every-tab gate's `run` phase clicks tab C after one Step and reads
-the figure (block 1, both lanes lit, moving dots, arrows clear of text, 6 icons clear of text); its `exports`
+rows and the one-way row not computed. `src/lib/sim/cvqkdTwoWayStages.test.ts` holds the stage run: its clock (one interval,
+exactly one stage a Step, Pause holding, Reset to before the first, new parameters starting it over), the stages'
+order, every value to the summary's, `legRaman`'s and `idealRateWithLegs`'s number and the fibre's row, the page's
+writing of them at the defaults, the figure lighting each stage's box and moving its dot only while it may, its size
+the same at every stage, and the run log. The every-tab gate's `run` phase clicks tab C after one Step and reads
+the figure (stage 1, Bob's box alone lit, three lanes, five arrows and eight icons clear of text); its `motion`
+phase runs, pauses, steps and resets it (section 10.12); its `exports`
 phase exports tab C's PNG (the two-way figure) and CSV (the summary rows). The layout sweep measures tab C at
 320 px.
 

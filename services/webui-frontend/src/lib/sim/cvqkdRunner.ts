@@ -156,8 +156,13 @@ export class CvRunner {
     this.tick();
   }
 
+  /**
+   * Holds the run where it is: the interval is cleared, and a block still being computed is dropped, so nothing
+   * arrives after Pause. The next Step or Run asks for that block again; the same seed and index give the same block.
+   */
   pause(): void {
     this.stopTimer();
+    this.pending = null;
     if (this.state.running) this.set({ ...this.state, running: false });
   }
 
