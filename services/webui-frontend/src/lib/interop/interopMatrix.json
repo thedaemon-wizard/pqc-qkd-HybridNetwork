@@ -4543,5 +4543,44 @@
   "notes": [
    "From df4897da95 (2026-12-11) on its main, in no tagged release yet; the commit also puts the three in the TLS 1.3 CertificateRequest, which is not checked here."
   ]
+ },
+ {
+  "id": "ca-mtcs-mtc",
+  "implementation": "mtcs",
+  "version": "0.4.0 (crates.io, released 2026-12-15; the crate's checksum c3725bc913d02f01f853fe2e35eb478afad9a0c9b16a32aa8dd0450f02a1d2ea in tools/mtcs/Cargo.lock), with its default feature verify",
+  "version_source": "tools/mtcs/Cargo.toml (mtcs = \"=0.4.0\") and tools/mtcs/Cargo.lock, built --locked by ci.yml job pki-upstream, step \"Build the mtcs 0.4.0 checker\", which checks the lock names 0.4.0; docs/THIRD_PARTY_NOTICES.md, mtcs paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, mtcs paragraph",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates: mtcs's relying party, with ML-DSA-44, -65 and -87 cosigners",
+  "direction": "they read ours",
+  "what_is_checked": "Configured as /ca's relying party is (the CA certificate, the policy of the CA and one of two witnesses, the trusted landmark subtrees, the time of the export), mtcs verifies /ca's Merkle Tree certificates with /ca's verdicts, three times: with the CA and witnesses on ML-DSA-44, on ML-DSA-65 and on ML-DSA-87; 20 verified, 7 of them landmark-relative by a trusted subtree, and 14 refused, each time.",
+  "checklist_rows": [
+   "4.4h.109"
+  ],
+  "ci_job": "pki-upstream",
+  "ci_steps": [
+   {
+    "job": "pki-upstream",
+    "step": "The Merkle Tree certificates of /ca's model, written out with ML-DSA-44, -65 and -87 cosigners"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "Build the mtcs 0.4.0 checker"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "mtcs 0.4.0 agrees with /ca's Merkle Tree certificates, with ML-DSA-44, -65 and -87 cosigners"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "The mtcs checker refuses two mislabelled certificates"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The one verifier in CI besides /ca's that checks ML-DSA-65 and ML-DSA-87 cosignatures; its ML-DSA is RustCrypto's ml-dsa 0.1.3.",
+   "The repository canokeys/mtcs was made on 2026-10-18; its README says it follows draft-ietf-plants-merkle-tree-certs, its wire format that of -07 to -09."
+  ]
  }
 ]

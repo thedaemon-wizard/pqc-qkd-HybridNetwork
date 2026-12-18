@@ -1,0 +1,18 @@
+# The checker of VERIFICATION_CHECKLIST row 4.4h.109: mtcs 0.4.0 (canokeys/mtcs, Apache-2.0; on crates.io from
+# 2026-12-15), a Rust relying party for Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs, its wire format
+# that of -07 to -09), verifies /ca's Merkle Tree certificates. CI-only: the job pki-upstream builds it with --locked
+# against this directory's Cargo.lock; nothing of it is shipped.
+[package]
+name = "mtcs-agrees"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: no Cargo.toml above it is a workspace root.
+[workspace]
+
+[dependencies]
+# Its default feature, verify: cosignatures with ECDSA P-256 and P-384, Ed25519 and ML-DSA-44, -65 and -87 (RustCrypto's
+# p256, p384, ed25519-dalek and ml-dsa).
+mtcs = "=0.4.0"

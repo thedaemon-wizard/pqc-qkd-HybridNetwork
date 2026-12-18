@@ -4224,6 +4224,68 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/swapped.txt" | grep -qE "Tests +2 failed"
 
+  # /ca held to another relying party's code, beside the ones the enterprise-pki job runs (row 4.4h.109): mtcs 0.4.0
+  # (canokeys/mtcs, Apache-2.0; on crates.io from 2026-12-15), a Rust relying party for Merkle Tree certificates, built
+  # with --locked against tools/mtcs/Cargo.lock, which pins it and RustCrypto's ml-dsa, p256, p384 and ed25519-dalek
+  # beneath it by their checksums: the only one in CI besides /ca's that verifies ML-DSA-65 and ML-DSA-87 cosignatures,
+  # and, unlike BoringSSL's and Boulder's, landmark-relative certificates by trusted subtrees. Nothing of it is
+  # committed, built into an image or into the bundle.
+  pki-upstream:
+    name: mtcs 0.4.0 — /ca's Merkle Tree certificates with ML-DSA-44, -65 and -87 cosigners, standalone and landmark-relative
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # mtcExport.test.ts writes the Merkle Tree certificates of /ca's model three times (row 4.4h.27's export): with the
+      # CA cosigner and the two witnesses on ML-DSA-44 (enterprise-pki/mtc, what the enterprise-pki job's verifiers read),
+      # on ML-DSA-65 and on ML-DSA-87, each certificate first checked by /ca's relying party.
+      - name: The Merkle Tree certificates of /ca's model, written out with ML-DSA-44, -65 and -87 cosigners
+        working-directory: services/webui-frontend
+        run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki-mtc" npx vitest run src/lib/pki/mtcExport.test.ts
+
+      - name: Build the mtcs 0.4.0 checker
+        run: |
+          cargo --version
+          grep -A1 '^name = "mtcs"$' tools/mtcs/Cargo.lock | grep -qx 'version = "0.4.0"'
+          cargo build --locked --release --manifest-path tools/mtcs/Cargo.toml --target-dir "$RUNNER_TEMP/mtcs-target"
+
+      # tools/mtcs/src/main.rs configures mtcs's TrustStore as /ca's relying party is configured (the CA certificate; the
+      # policy "the CA and one of the two witnesses"; the landmark subtrees it trusts; the time of the export) and
+      # verifies each certificate; tools/mtcs/verify_agrees.py compares each verdict, and the kind each is verified as,
+      # with /ca's. No difference is expected, so none is named.
+      - name: mtcs 0.4.0 agrees with /ca's Merkle Tree certificates, with ML-DSA-44, -65 and -87 cosigners
+        run: |
+          for set in 44 65 87; do
+            d="$RUNNER_TEMP/pki-mtc/enterprise-pki/mtc"; [ "$set" = 44 ] || d="$d-ml-dsa-$set"
+            python3 -I tools/mtcs/verify_agrees.py "$RUNNER_TEMP/mtcs-target/release/mtcs-agrees" "$d" "ML-DSA-$set" > "$RUNNER_TEMP/mtcs-$set.txt" || { cat "$RUNNER_TEMP/mtcs-$set.txt"; exit 1; }
+            cat "$RUNNER_TEMP/mtcs-$set.txt"
+            grep -qx "mtcs 0.4.0 agrees with /ca's Merkle Tree certificates with ML-DSA-$set cosigners: 20 verified (7 by a trusted landmark subtree), 14 refused where /ca refuses them" "$RUNNER_TEMP/mtcs-$set.txt"
+          done
+
+      # Worth its green only if it can go red: the same two relabelled certificates as the enterprise-pki job's MTC
+      # checkers must give exactly those two disagreements.
+      - name: The mtcs checker refuses two mislabelled certificates
+        run: |
+          mkdir -p "$RUNNER_TEMP/mtcs-mislabelled" && cp -r "$RUNNER_TEMP/pki-mtc/enterprise-pki/mtc/." "$RUNNER_TEMP/mtcs-mislabelled/"
+          sed -i -e 's/^standalone-0\tstandalone\tok\t/standalone-0\tstandalone\t12.\t/' -e 's/^broken-key\tstandalone\t12\.\t/broken-key\tstandalone\tok\t/' "$RUNNER_TEMP/mtcs-mislabelled/cases.tsv"
+          if python3 -I tools/mtcs/verify_agrees.py "$RUNNER_TEMP/mtcs-target/release/mtcs-agrees" "$RUNNER_TEMP/mtcs-mislabelled" ML-DSA-44 > "$RUNNER_TEMP/mtcs-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled certificates"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/mtcs-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/mtcs-mislabelled.txt")" = 2
+          grep -qx 'FAIL standalone-0 (standalone): /ca says 12., mtcs ok' "$RUNNER_TEMP/mtcs-mislabelled.txt"
+          grep -q '^FAIL broken-key (standalone): /ca says ok, mtcs ' "$RUNNER_TEMP/mtcs-mislabelled.txt"
+          echo "the two mislabelled certificates are refused, and nothing else"
+
   # pyHanko 0.38.2 (MIT), a Python library for signing and validating PDFs, CI only: installed from PyPI with what it
   # requires, each pinned with its hashes in tools/pyhanko/requirements.txt, into a virtual environment of the job's.
   # A PDF signature is a CMS SignedData over the file's /ByteRange (ISO 32000-2 section 12.8), so this holds pyHanko's
