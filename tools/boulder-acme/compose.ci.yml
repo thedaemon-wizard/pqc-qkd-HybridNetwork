@@ -1,21 +1,22 @@
 # Read by the CI job boulder after Boulder's own docker-compose.yml and docker-compose.next.yml (VERIFICATION_CHECKLIST
 # row 4.4h.91). It changes three things and nothing else:
 #
-#   - every image Boulder v0.20261207.0 names is pinned by the digest it had when the job was written (2026-12-11), each
-#     under the tag Boulder's own CI pins at that release (.github/workflows/boulder-ci.yml), so a tag moved upstream
-#     cannot change what runs here (bpkimetal's image Boulder pins by digest already);
+#   - every image Boulder v0.20261214.0 names is pinned by a digest, each under the tag Boulder's own CI pins at that
+#     release (.github/workflows/boulder-ci.yml), so a tag moved upstream cannot change what runs here (bpkimetal's
+#     image Boulder pins by digest already): the build image's and Vitess's tags, new in that release, by the digests of
+#     their image indexes on 2026-12-18, the other seven by the digests they had when the job was written (2026-12-11);
 #   - the boulder service publishes its challenge test server's management API (port 8055) beside the ACME API (4001),
 #     so tools/boulder-acme answers http-01 and dns-01 through it from the runner;
 #   - PYTHONUNBUFFERED makes start.py print "All servers running" when it says it, which the job waits for.
 services:
   boulder:
-    image: letsencrypt/boulder-tools:go1.27.4_2026-11-10@sha256:925850758bab93d690eef740165032264ca72b1b052bdda205599ddcd5a7909f
+    image: letsencrypt/boulder-tools:go1.27.4_2026-12-10@sha256:8259116269d12c3957b1af60f3f03f2ff654ee135e8a269c95de4cbf69863277
     ports:
       - "8055:8055"
     environment:
       PYTHONUNBUFFERED: "1"
   bsetup:
-    image: letsencrypt/boulder-tools:go1.27.4_2026-11-10@sha256:925850758bab93d690eef740165032264ca72b1b052bdda205599ddcd5a7909f
+    image: letsencrypt/boulder-tools:go1.27.4_2026-12-10@sha256:8259116269d12c3957b1af60f3f03f2ff654ee135e8a269c95de4cbf69863277
   bmariadb:
     image: mariadb:10.11.13@sha256:24bb6e3d8e46f4581ddcc2b2c22fd78c99c77ac4e3fb7c9aba3a5c4c4d934ca2
   bproxysql:
@@ -29,7 +30,7 @@ services:
   bjaeger:
     image: jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
   bvitess:
-    image: letsencrypt/boulder-vtcomboserver:vitessv24.0.3_2026-10-30@sha256:8053671c9d67eac245e19ea21261036d5c5f3db8c7c0ce8d2866f5b70343f9af
+    image: letsencrypt/boulder-vtcomboserver:vitessv24.0.3_2026-12-09@sha256:8c5fe54a53338753df5d0d028494a004564f3d057087182f9e93c12b3d367a36
   bseaweedfs:
     image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
   bseaweedfs-configure:

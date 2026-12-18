@@ -205,7 +205,7 @@ there.
   Go 1.27's crypto/tls (`tools/tls/go_keylog_server.go`, row 4.4g.11), Botan 3.14.1
   (`tools/tls/botan_keylog_server.cpp`, row 4.4g.14), Erlang/OTP 29's ssl
   (`tools/tls/erlang_keylog_server.escript`, row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
-  (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16), NSS 3.134's selfserv (CI job `nss`,
+  (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16), NSS 3.135's selfserv (CI job `nss`,
   row 4.4g.18), a wolfSSL 5.9.4 server (`tools/tls/wolfssl_keylog.c`, CI job `wolfssl`,
   row 4.4g.30) and, ahead of Botan 3.15.0, the commit of Botan's master that adds ML-DSA
   to its TLS (the same server, row 4.4g.17, a pre-release check to be moved to the 3.15.0

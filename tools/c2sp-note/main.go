@@ -1,6 +1,6 @@
 // The checker of VERIFICATION_CHECKLIST row 4.4h.73 (CI-only): /ca's issuance log checkpoint as a C2SP signed note,
 // read by golang.org/x/mod/sumdb/note (the implementation Go 1.27's go command checks sum.golang.org's ML-DSA-44
-// signatures with) and by filippo.io/torchwood v0.10.0's cosignature verifier, and the other way round.
+// signatures with) and by filippo.io/torchwood v0.11.0's cosignature verifier, and the other way round.
 //
 //	c2sp-note verify <dir>      <dir> is what src/lib/pki/mtcNoteExport.test.ts writes (enterprise-pki/mtc-note)
 //	c2sp-note sign <dir> <out>  signs <dir>'s checkpoint with x/mod and with torchwood, for the page to read
@@ -188,7 +188,7 @@ func verify(dir string) int {
 	if known == 1 {
 		diffs = "known difference"
 	}
-	fmt.Printf("golang.org/x/mod/sumdb/note and torchwood v0.10.0 agree with /ca on %d checkpoint notes (%d accepted, %d refused); torchwood verifies the %d subtree cosignatures the site's standalone certificates carry; %d %s\n",
+	fmt.Printf("golang.org/x/mod/sumdb/note and torchwood v0.11.0 agree with /ca on %d checkpoint notes (%d accepted, %d refused); torchwood verifies the %d subtree cosignatures the site's standalone certificates carry; %d %s\n",
 		len(cases)-known, accepted, len(cases)-known-accepted, len(subs), known, diffs)
 	return 0
 }
@@ -255,7 +255,7 @@ func sign(dir, out string) error {
 			return err
 		}
 	}
-	fmt.Printf("x/mod and torchwood v0.10.0 each signed /ca's checkpoint (tree size %s) as %s and %s\n",
+	fmt.Printf("x/mod and torchwood v0.11.0 each signed /ca's checkpoint (tree size %s) as %s and %s\n",
 		strings.SplitN(text, "\n", 3)[1], xname, tname)
 	return nil
 }

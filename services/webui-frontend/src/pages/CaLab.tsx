@@ -715,7 +715,7 @@ export default function CaLab() {
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. .NET 11 opens them too, and this page opens what
         .NET seals to its ML-KEM certificates with HKDF with SHA-384: row 4.4h.51. Beside RFC 9936&apos;s mandatory HKDF with
         SHA-256 and AES key wrap, it reads HKDF with SHA-384 and SHA-512 and AES key wrap with padding: row 4.4h.52. Go&apos;s crypto/x509 reads its ML-DSA
-        hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 50.0.2&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
+        hierarchies: row 4.4h.33, and so does Erlang/OTP 29&apos;s public_key: row 4.4h.53. pyca/cryptography 51.0.1&apos;s X.509 verifier validates its ML-DSA hierarchies and refuses each
         breakage of the path, and this page&apos;s checks read the hierarchy, requests and CRLs pyca makes: row 4.4h.49. OpenBao
         2.7.3&apos;s PKI engine makes an ML-DSA hierarchy whose path, requests and CRLs pass this page&apos;s checks, but for an end
         entity of a role left with its default key usage, which RFC 9881 section 5 does not allow; its Transit engine and this
@@ -724,7 +724,7 @@ export default function CaLab() {
         entities and a hierarchy of this page&apos;s shape as its SelfSigned and CA issuers do, whose paths, requests and keys
         pass this page&apos;s checks but for an end entity it lets outlive its CA, a CA practice and not an RFC 5280 rule; and
         it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
-        3.134&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
+        3.135&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
         the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.4 signs CRLs of the
         issuing CA with its ML-DSA-65 key; this page&apos;s checks verify them and name the one thing they lack, the authority
@@ -734,17 +734,17 @@ export default function CaLab() {
         these checks to read; and OpenSSL 4.1.1&apos;s cmp client, given the secret, sends PasswordBasedMac, which this CA
         refuses: rows 4.4h.100 to 4.4h.103. The ACME client and the model of an ACME server, with ML-DSA and ES256 account keys, are
         held to RFC 9964&apos;s and RFC 7515&apos;s examples and to each breakage; Pebble 2.10.3 serves the client, and lego
-        5.10.2 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
+        5.10.3 gets certificates from the server: rows 4.4h.35 to 4.4h.40. The key change and the revocation are held to each
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
-        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.2
+        another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.3
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261207.0, run in CI from its
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261214.0, run in CI from its
         own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
         takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
         profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party
         verifies: row 4.4h.91. In CI it also serves the ACME client, which asks for that profile only because Boulder&apos;s
         directory names it, and takes the single Merkle Tree certificate it gets once this page&apos;s relying party verifies
-        it; on this page the client asks for no profile: row 4.4h.92. panva/jose 6.3.0, a JavaScript JOSE library
+        it; on this page the client asks for no profile: row 4.4h.92. panva/jose 6.3.1, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. go-jose v4.1.9, the Go JOSE library of Let&apos;s Encrypt&apos;s Boulder, does the same
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the
