@@ -3435,6 +3435,34 @@
   ]
  },
  {
+  "id": "tls-go-crypto-tls-client-hello",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27.5 (the official golang:1.27.5 image, pinned by its digest; the job checks go version prints go1.27.5)",
+  "version_source": "ci.yml job tls-demo, step \"Go 1.27.5's ClientHello carries the groups and key shares /tls's group choice gives its Go client\" (golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb); tools/go-hello/go.mod",
+  "licence": "BSD-3-Clause (Go's LICENSE, with its PATENTS grant)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the Go 1.27.5 paragraph of \"A tool CI installs without a submodule\"",
+  "lab": "/tls",
+  "topic": "ClientHello supported_groups and key shares (the group-choice model of RFC 9846 and RFC 10024)",
+  "direction": "we read theirs",
+  "what_is_checked": "The page's own readClientHello and readClientKeyShare read the ClientHello Go's crypto/tls client sends with a default tls.Config to a listener of the tool's on the loopback interface, and the groups, their order and the key shares and their lengths are those /tls's group-choice model gives its Go client: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, P-384, P-521, X25519 and P-256, with X25519MLKEM768 and P-384 shares. A second ClientHello, sent under GODEBUG=tlsdemote256ecc=0, lists X25519 and P-256 ahead of P-384 and P-521 and carries the hybrid's share and an x25519 share that is its X25519 part; swapping the two ClientHellos makes both comparisons fail at supported_groups.",
+  "checklist_rows": [
+   "4.4g.43"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Go 1.27.5's ClientHello carries the groups and key shares /tls's group choice gives its Go client"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The group-choice model's Go client (row 4.4g.43) was read from src/crypto/tls/defaults.go (curvePreferenceOrder, defaultCurveEnabled) and src/crypto/tls/handshake_client.go (clientKeyShares) at go1.27.5. MLKEM1024 is in Go's preference order but not enabled by default, and is not listed.",
+   "From Go 1.26.12 and 1.27.5 a TLS 1.3 client prefers P-384 and P-521 over X25519 and P-256 and sends X25519MLKEM768 and P-384 shares (the Go blog, \"Go, 256-bit ECC, and Post-Quantum Cryptography\", 2026-12-17); GODEBUG=tlsdemote256ecc=0 restores the earlier order and shares, the hybrid's X25519 part sent again as the x25519 share, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not.",
+   "SecP256r1MLKEM768 and SecP384r1MLKEM1024 are enabled by default only for a main module whose go line is 1.26 or later (the tlssecpmlkem setting); tools/go-hello's is 1.27. The tool is this repository's own code; nothing of Go is shipped."
+  ]
+ },
+ {
   "id": "tls-s2n-tls",
   "implementation": "s2n-tls",
   "version": "1.7.16 (commit a2b91239cc587b818c4d44b6a369410be27350f1), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
@@ -3483,7 +3511,7 @@
   "lab": "/tls",
   "topic": "TLS 1.3 over RFC 10024's hybrids with an ML-DSA-65 server certificate, on OpenSSL 3.5.10's libssl with SymCrypt's algorithms; the group libssl picks from a ClientHello against /tls's group-choice model",
   "direction": "both",
-  "what_is_checked": "A server on OpenSSL 3.5.10's libssl whose library context has the SymCrypt and base providers alone reaches the page's handshake traffic secrets for each hybrid and completes a handshake with the page's TLS code, SymCrypt's ML-DSA-65 CertificateVerify verifying with the page's verifier and every secret it logs the page's; for the model's five clients and six more offers, the ServerHello group, the HelloRetryRequest group or the handshake_failure alert it answers with is what /tls's group choice gives for OpenSSL 3.5's tuples with NCSC's list.",
+  "what_is_checked": "A server on OpenSSL 3.5.10's libssl whose library context has the SymCrypt and base providers alone reaches the page's handshake traffic secrets for each hybrid and completes a handshake with the page's TLS code, SymCrypt's ML-DSA-65 CertificateVerify verifying with the page's verifier and every secret it logs the page's; for the model's six clients and six more offers, the ServerHello group, the HelloRetryRequest group or the handshake_failure alert it answers with is what /tls's group choice gives for OpenSSL 3.5's tuples with NCSC's list.",
   "checklist_rows": [
    "4.4g.41",
    "4.4g.42"

@@ -62,12 +62,15 @@ describe("the note on ECDSA P-256 CA keys (row 4.4h.84)", () => {
     expect(COMPOSITE_DEFAULT.slice(0, 3).some(pairsWithP256)).toBe(false);
   });
 
-  it("gives each of the three root programs' dated statements for its own program, Google's on private PKIs, and no more", () => {
+  it("gives each of the four root programs' dated statements for its own program, Google's on private PKIs, and no more", () => {
     // Chrome: the Chrome Root Program's post (CCADB public group, 2026-12-04) blocks TLS server certificates that chain to
     // a root in the Chrome Root Store; Google's post, updated on 2026-12-11, adds that the change will not block P-256 root
     // or intermediate CAs in locally trusted private PKIs. Apple: Root Program Policy 2.1 (effective 2026-12-10), section
-    // 1.7.1. Microsoft: the Trusted Root Program's announcement of 2026-12-04. Each is given for its own program, dated;
-    // only Google says anything of private PKIs, and the page makes no general claim that private PKIs are unaffected.
+    // 1.7.1. Microsoft: the Trusted Root Program's announcement of 2026-12-04, which gives a "planned removal
+    // implementation timeline". Mozilla: its post to dev-security-policy of 2026-12-11 ("Mozilla's PQ Transition and Intent
+    // to Distrust P-256 CA Certificates for TLS in Firefox on March 15, 2027"), for publicly trusted chains, leaf
+    // certificates with P-256 keys not affected. Each is given for its own program, dated; only Google says anything of
+    // private PKIs, and the page makes no general claim that private PKIs are unaffected.
     const page = readFileSync(new URL("../../pages/CaLab.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
     const start = page.indexOf("A CA tier here pairs ML-DSA with ECDSA P-256");
     const end = page.indexOf("The default hierarchy&apos;s CAs use P-384.", start);
@@ -78,15 +81,23 @@ describe("the note on ECDSA P-256 CA keys (row 4.4h.84)", () => {
     expect(note).toContain("chain to a root in the Chrome Root Store");
     expect(note).toContain("Apple&apos;s Root Program Policy 2.1 (effective 10 December 2026)");
     expect(note).toContain("from 15 January 2027, and on 15 March 2027 Apple will block every CA certificate in its program");
+    expect(note).toContain("Microsoft plans to remove trust in the ECDSA P-256 root certificates of its Trusted Root Program");
     expect(note).toContain("in Windows on 23 February 2027 and in Microsoft Edge on 15 March 2027 (Microsoft, 4 December 2026)");
+    expect(note).toContain("On 15 March 2027 Firefox will stop accepting publicly trusted certificate chains that include a P-256"
+      + " signature, and will no longer trust intermediate or root certificates with a P-256 key; leaf certificates with P-256"
+      + " keys are not affected (Mozilla, 11 December 2026)");
     expect(note).toContain("Google&apos;s post, updated on 11 December 2026, says Chrome&apos;s change will not block P-256 root or"
       + " intermediate CAs in locally trusted private PKIs");
-    expect(note).toContain("Apple&apos;s and Microsoft&apos;s statements name the certificates in their own programs only");
+    expect(note).toContain("Apple&apos;s and Microsoft&apos;s statements name the certificates in their own programs only, and"
+      + " Mozilla&apos;s publicly trusted chains only");
     expect(note).toContain("The hierarchies /ca makes are private");
     expect(note).toContain("so this is a note, not a check");
     expect(page).not.toMatch(/stop trusting CA keys using ECDSA P-256/);
     expect(note).not.toMatch(/private PKIs? (is|are) not affected|does not affect private|unaffected/i);
-    expect(note).not.toMatch(/\b(Firefox|Mozilla|Safari|other browsers?|every browser|all browsers)\b/i);
+    expect(note).toContain("Four root programs have dated this");
+    expect(note).not.toMatch(/Microsoft will remove trust/);
+    expect(note).not.toMatch(/\b(Safari|other browsers?|every browser|all browsers)\b/i);
+    expect(note.match(/\b(Firefox|Mozilla)\b/g)).toEqual(["Firefox", "Mozilla", "Mozilla"]);
     expect(note.match(/private PKI/g)).toHaveLength(1);
   });
 });
