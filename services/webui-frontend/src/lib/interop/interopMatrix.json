@@ -269,6 +269,75 @@
   ]
  },
  {
+  "id": "pki-pyhanko-pdf-ml-dsa",
+  "implementation": "pyHanko",
+  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.0; its ML-DSA is pyca/cryptography 51.0.1's",
+  "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
+  "licence": "MIT; CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
+  "lab": "/pki",
+  "topic": "PDF signatures (ISO 32000-2 section 12.8): CMS SignedData with ML-DSA-65 (RFC 9882) over a PDF's /ByteRange, /adbe.pkcs7.detached and PAdES (/ETSI.CAdES.detached), on /ca's ML-DSA hierarchy",
+  "direction": "both",
+  "what_is_checked": "pyHanko signs a one-page PDF the job writes byte for byte, its SHA-256 pinned, as /ca's ML-DSA-65 end entity with SHA-512, with /adbe.pkcs7.detached and with PAdES; its own validator finds both intact, valid and trusted from /ca's root, and the page reads each SignedData out of the PDF with its own code and verifies it over the /ByteRange's bytes, with the path from the root through the certificates it carries. The other way, the page signs the byte range of a PDF pyHanko prepared for an external signer (detached, signed attributes with SHA-512 and CMSAlgorithmProtection), pyHanko's PdfTBSDocument.finish_signing embeds it, and pyHanko's validator finds it intact, valid and trusted. On both sides a byte of the page's text changed (not intact; the message-digest attribute), the wrong certificate named with the right key (not valid; the ML-DSA signature) and another root of the same name (no path; the intermediate's signature and key identifier) are refused by pyHanko and the page alike: 9 cases, 3 verified and 6 refused.",
+  "checklist_rows": [
+   "4.4f.31",
+   "4.4f.32"
+  ],
+  "ci_job": "pyhanko",
+  "ci_steps": [
+   {
+    "job": "pyhanko",
+    "step": "Install pyHanko 0.38.2 and what it requires, each pinned with its hashes"
+   },
+   {
+    "job": "pyhanko",
+    "step": "/ca's ML-DSA hierarchy and the end entity's key, written out for pyHanko"
+   },
+   {
+    "job": "pyhanko",
+    "step": "pyHanko signs a PDF with ML-DSA-65 and prepares one for the page to sign"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The page signs the byte range pyHanko prepared, and pyHanko embeds its SignedData"
+   },
+   {
+    "job": "pyhanko",
+    "step": "pyHanko 0.38.2 and the page agree on every PDF signature, both ways"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The pyHanko checker refuses two mislabelled cases"
+   },
+   {
+    "job": "pyhanko",
+    "step": "The page's CMS checks read every PDF signature, pyHanko's and its own"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Asked for no digest, pyHanko 0.38.2 signs ML-DSA-65 with SHA-256 (select_suitable_signing_md falls back to its DEFAULT_MD for a key it does not size), which its own validator refuses as not among RFC 9882 Table 1's digests for ML-DSA-65; /pki verifies it with that note, as RFC 9882 section 3.3 lets a verifier refuse it (MAY) and does not require it to. The checks ask for SHA-512. pyHanko's master chooses SHA-384 for ML-DSA-65 from 2026-12-06 (commit 5140382c3c), after the release.",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko 0.38.2 writes SHA-512 with NULL parameters in SignerInfo.digestAlgorithm, SignedData.digestAlgorithms and CMSAlgorithmProtection (asn1crypto's DigestAlgorithm adds them); RFC 9882 section 3.3 says they MUST be omitted, and /pki accepts them with a note, as RFC 5754 section 2 has a verifier accept them. pyHanko's master omits them for ML-DSA from 2026-12-06 (the same commit).",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko's PAdES signature (/ETSI.CAdES.detached) carries no CMSAlgorithmProtection, which it adds only outside PAdES; RFC 9882 section 4 says it SHOULD be included, and /pki notes it.",
+    "upstream": null
+   },
+   {
+    "summary": "pyHanko's validator asks a signer's certificate for nonRepudiation by default; /ca's end entity asserts digitalSignature alone, so the checks ask pyHanko for digitalSignature, and with its default the good signature is intact and valid but untrusted, as the job pins.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "pyHanko signs and verifies ML-DSA through pyca/cryptography, pure ML-DSA with the empty context, as RFC 9882 section 3.2 says; it has ML-DSA-44, -65 and -87 and no composite ML-DSA (RFC 10073, RFC 10082) or SLH-DSA.",
+   "Its /adbe.pkcs7.detached signature's signed attributes are content-type, signing-time, CMSAlgorithmProtection, message-digest and signingCertificateV2; its PAdES one's content-type, message-digest and signingCertificateV2."
+  ]
+ },
+ {
   "id": "pki-openssh-ssh-host-keys",
   "implementation": "OpenSSH",
   "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",

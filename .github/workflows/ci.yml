@@ -3969,6 +3969,111 @@ jobs:
           cat "$RUNNER_TEMP/wolfpkcs11.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
 
+  # pyHanko 0.38.2 (MIT), a Python library for signing and validating PDFs, CI only: installed from PyPI with what it
+  # requires, each pinned with its hashes in tools/pyhanko/requirements.txt, into a virtual environment of the job's.
+  # A PDF signature is a CMS SignedData over the file's /ByteRange (ISO 32000-2 section 12.8), so this holds pyHanko's
+  # ML-DSA (its 0.35.1; pyca/cryptography 51.0.1 signs and verifies for it) to /pki's CMS checks both ways, on /ca's
+  # ML-DSA hierarchy: pyHanko signs as /ca's end entity and the page reads the SignedData out of the PDF, and the page
+  # signs the byte range of a PDF pyHanko prepared and pyHanko validates what it embedded (rows 4.4f.31 and 4.4f.32).
+  # Nothing of pyHanko is copied into this repository, an image or the bundle; tools/pyhanko is this repository's own
+  # code, and opens no connection.
+  pyhanko:
+    name: pyHanko 0.38.2 — PDF signatures with ML-DSA-65, made by pyHanko and checked by /pki, and made by /pki and checked by pyHanko
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # pyHanko 0.38.2 wants Python 3.11 or later, and the pinned wheels are CPython 3.12's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pyHanko 0.38.2 and what it requires, each pinned with its hashes
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pyhanko-venv"
+          "$RUNNER_TEMP/pyhanko-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/pyhanko/requirements.txt
+          "$RUNNER_TEMP/pyhanko-venv/bin/python" -I -c 'from importlib.metadata import version; v = version("pyHanko"); print("pyHanko", v); assert v == "0.38.2", v'
+
+      # /ca's ML-DSA hierarchy (ML-DSA-87 at the root, ML-DSA-65 below it), its path checked by /ca first; the end
+      # entity's key in RFC 9881's seed form; another end entity of the same issuing CA, of the same subject, and the
+      # root of another hierarchy of the same name, for the refusals (src/lib/pki/pdfSignatureExport.test.ts).
+      - name: /ca's ML-DSA hierarchy and the end entity's key, written out for pyHanko
+        working-directory: services/webui-frontend
+        run: NO_COLOR=1 PYHANKO_EXPORT_DIR="$RUNNER_TEMP/pdf" npx vitest run src/lib/pki/pdfSignatureExport.test.ts
+
+      # A one-page PDF the script writes byte for byte, its SHA-256 pinned there; pyHanko signs it as the end entity
+      # with SHA-512, /adbe.pkcs7.detached and PAdES, names the wrong certificate with the right key, and signs it once
+      # with the digest it chooses itself; a copy has one byte of the page's text changed. pyHanko also prepares it for
+      # an external signer: the /ByteRange set and /Contents zeros, for the page to sign.
+      - name: pyHanko signs a PDF with ML-DSA-65 and prepares one for the page to sign
+        run: |
+          "$RUNNER_TEMP/pyhanko-venv/bin/python" -I tools/pyhanko/pyhanko_agrees.py sign "$RUNNER_TEMP/pdf/pyhanko" > "$RUNNER_TEMP/pyhanko-sign.txt" || { cat "$RUNNER_TEMP/pyhanko-sign.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyhanko-sign.txt"
+          grep -qx "pyHanko 0.38.2 signed test.pdf (SHA-256 b4654a95052e6187c9c6f2cb6dacae2074d69b1da99c13630f2264785a292bfd) four ways and prepared it for the lab: /Contents has room for 32768 octets" "$RUNNER_TEMP/pyhanko-sign.txt"
+
+      # The page reads the prepared PDF's /ByteRange itself and makes two detached SignedData over the bytes it names
+      # (ML-DSA-65 with signed attributes, SHA-512, CMSAlgorithmProtection), one naming the end entity and one the other
+      # end entity's certificate, each checked by the page first; pyHanko's PdfTBSDocument.finish_signing embeds each,
+      # once the script has found each message-digest attribute to be pyHanko's own SHA-512 of that range.
+      - name: The page signs the byte range pyHanko prepared, and pyHanko embeds its SignedData
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PYHANKO_LAB_SIGN_DIR="$RUNNER_TEMP/pdf" npx vitest run src/lib/pki/pdfSignatureExport.test.ts)
+          "$RUNNER_TEMP/pyhanko-venv/bin/python" -I tools/pyhanko/pyhanko_agrees.py embed "$RUNNER_TEMP/pdf/pyhanko" > "$RUNNER_TEMP/pyhanko-embed.txt" || { cat "$RUNNER_TEMP/pyhanko-embed.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyhanko-embed.txt"
+          grep -qx "pyHanko embedded the lab's two SignedData in lab-prepared.pdf; each message-digest is pyHanko's SHA-512 of the /ByteRange" "$RUNNER_TEMP/pyhanko-embed.txt"
+
+      # pyHanko's validator, with no fetching and the signer's keyUsage asked to be digitalSignature (the one /ca's end
+      # entity asserts), on the nine cases of cases.tsv: its own two good signatures and the page's verify; a byte changed
+      # (not intact), the wrong certificate (not valid) and another root of the same name (no path) are refused, its own
+      # and the page's alike. Then the two known differences, pinned with pyHanko's own reason: with its default key
+      # usage, nonRepudiation, the good signature is untrusted; and the SHA-256 it chooses for ML-DSA-65 when asked for no
+      # digest, not among RFC 9882 Table 1's, its own validator refuses (pyHanko's master changed both on 2026-12-06).
+      - name: pyHanko 0.38.2 and the page agree on every PDF signature, both ways
+        run: |
+          "$RUNNER_TEMP/pyhanko-venv/bin/python" -I tools/pyhanko/pyhanko_agrees.py check "$RUNNER_TEMP/pdf/pyhanko" > "$RUNNER_TEMP/pyhanko-check.txt" || { cat "$RUNNER_TEMP/pyhanko-check.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyhanko-check.txt"
+          grep -qx "pyHanko 0.38.2 agrees with the lab on 9 PDF signatures with ML-DSA-65: 3 verified (pyHanko's /adbe.pkcs7.detached and PAdES, the lab's), 6 refused (2 a byte changed in the signed range, 2 the wrong certificate named, 2 another trust anchor); with its default key usage, nonRepudiation, the good signature is untrusted, and the SHA-256 it chooses by default for ML-DSA-65 its own validator refuses" "$RUNNER_TEMP/pyhanko-check.txt"
+
+      # Worth its green only if it can go red: pyHanko's byte-changed PDF labelled verifies and the page's good one
+      # labelled refused give exactly those two FAIL lines.
+      - name: The pyHanko checker refuses two mislabelled cases
+        run: |
+          m="$RUNNER_TEMP/pdf-mislabelled"
+          cp -r "$RUNNER_TEMP/pdf/pyhanko" "$m"
+          sed -i -e 's/^\(pyhanko-byte-changed\.pdf\troot\.pem\t\)refused$/\1verifies/' \
+            -e 's/^\(lab-ml-dsa-65\.pdf\troot\.pem\t\)verifies$/\1refused/' "$m/cases.tsv"
+          if "$RUNNER_TEMP/pyhanko-venv/bin/python" -I tools/pyhanko/pyhanko_agrees.py check "$m" > "$RUNNER_TEMP/pyhanko-mislabelled.txt"; then
+            echo "the checker accepted two mislabelled cases"; exit 1
+          fi
+          sed -n '/^FAIL /p' "$RUNNER_TEMP/pyhanko-mislabelled.txt" > "$RUNNER_TEMP/pyhanko-fails.txt"
+          printf '%s\n' \
+            "FAIL pyhanko-byte-changed.pdf against root.pem: pyHanko refused (not intact: the signed range's digest does not match the message-digest attribute), the case says verifies" \
+            "FAIL lab-ml-dsa-65.pdf against root.pem: pyHanko verifies (intact, valid and trusted, over the entire file, SHA-512 and ML-DSA-65), the case says refused" > "$RUNNER_TEMP/pyhanko-expected.txt"
+          diff "$RUNNER_TEMP/pyhanko-expected.txt" "$RUNNER_TEMP/pyhanko-fails.txt" && echo "the two mislabelled cases are refused, and nothing else"
+
+      # The page's code reads each PDF itself (src/lib/pki/testPdfSignature.ts: the /ByteRange, which must leave out
+      # only /Contents, and the SignedData in it) and gives each case of cases.tsv its verdict, from verifySignedData on
+      # the /ByteRange's bytes and checkCertificatePath from the case's anchor through the certificates the SignedData
+      # carries, each refusal failing exactly the checks pinned in pdfSignatureFromPyhanko.test.ts; it verifies
+      # pyhanko-default-digest.pdf with the note RFC 9882 Table 1 gives, where pyHanko refuses it. Notes pinned there:
+      # pyHanko writes SHA-512 with NULL parameters (RFC 9882 section 3.3 says omit them) and its PAdES signature has no
+      # CMSAlgorithmProtection (section 4: SHOULD).
+      - name: The page's CMS checks read every PDF signature, pyHanko's and its own
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 PYHANKO_DIR="$RUNNER_TEMP/pdf/pyhanko" npx vitest run src/lib/pki/pdfSignatureFromPyhanko.test.ts > "$RUNNER_TEMP/pyhanko-read.txt" 2>&1 || { cat "$RUNNER_TEMP/pyhanko-read.txt"; exit 1; }
+          cat "$RUNNER_TEMP/pyhanko-read.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pyhanko-read.txt" | grep -qE "Tests +11 passed"
+
   # The JDK's own TLS 1.3 and X.509 code, CI only: OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH
   # element; version date 2026-11-17, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image
   # pinned by digest (GPL-2.0 with the Classpath Exception; its base Ubuntu 26.04, each package under its own licence).
