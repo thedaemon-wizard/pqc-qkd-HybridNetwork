@@ -170,8 +170,10 @@ export default function PhysicsParams() {
   const [opt, setOpt] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>("");
-  /** `qkdnetsim-kme`'s status from /api/stack, or null when it could not be read. */
-  const [qkdnetsim, setQkdnetsim] = useState<string | null>(null);
+  /** `qkdnetsim-kme`'s status from /api/stack: undefined until the first answer, null when it could not be read.
+   *  Two states, because "not asked yet" and "asked and failed" are different claims; the page used to start
+   *  at null and so said "could not be read" for as long as the first request was in flight. */
+  const [qkdnetsim, setQkdnetsim] = useState<string | null | undefined>(undefined);
   const live = useLiveParamOverrides();
   // Before the early return below: a hook must run on every render.
   const narrow = useNarrowLayout();
@@ -417,9 +419,11 @@ export default function PhysicsParams() {
   const kpi = (v: number | undefined, fmt: (x: number) => string) =>
     v === undefined ? "—" : fmt(v);
   const qkdnetsimUp = qkdnetsim === "running";
-  const qkdnetsimWhy = qkdnetsim === null
-    ? `${QKDNETSIM_SERVICE}'s status could not be read from /api/stack`
-    : `${QKDNETSIM_SERVICE} is ${qkdnetsim} on this host (it exists only in the crossvalidate compose overlay)`;
+  const qkdnetsimWhy = qkdnetsim === undefined
+    ? `${QKDNETSIM_SERVICE}'s status has not been read from /api/stack yet`
+    : qkdnetsim === null
+      ? `${QKDNETSIM_SERVICE}'s status could not be read from /api/stack`
+      : `${QKDNETSIM_SERVICE} is ${qkdnetsim} on this host (it exists only in the crossvalidate compose overlay)`;
 
   return (
     <div>
