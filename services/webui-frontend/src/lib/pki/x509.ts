@@ -93,24 +93,50 @@ const NAME_KEYS: Record<string, string> = {
   [OID.organizationName]: "O", [OID.organizationalUnitName]: "OU",
 };
 
-/** A Name as text, most significant RDN first ("C=FR, O=..., CN=..."). */
+/**
+ * The text of an attribute value that is a directory string the lab reads (UTF8String,
+ * PrintableString, IA5String or BMPString), or undefined for any other value, such as a
+ * trust anchor ID's RELATIVE-OID (draft-ietf-tls-trust-anchor-ids section 4.1), whose
+ * contents are not text.
+ */
+function directoryStringText(value: DerNode): string | undefined {
+  if (value.tag === TAG.UTF8String || value.tag === TAG.PrintableString || value.tag === TAG.IA5String) {
+    return new TextDecoder().decode(value.value);
+  }
+  if (value.tag === 0x1e) return new TextDecoder("utf-16be").decode(value.value); // BMPString
+  return undefined;
+}
+
+/** "#" and the hex of an attribute value's DER, as RFC 4514 section 2.4 writes a value it does not write as text. */
+const hexValue = (value: DerNode) => `#${Array.from(value.raw, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+
+/**
+ * A Name as text, most significant RDN first ("C=FR, O=..., CN=..."). A value that is not a
+ * directory string is shown as "#" and the hex of its DER, as RFC 4514 writes it, not
+ * decoded as text.
+ */
 export function nameText(name: DerNode): string {
   return name.children.flatMap((rdn) => rdn.children.map((atv) => {
     const type = readOid(atv.children[0]);
-    return `${NAME_KEYS[type] ?? type}=${new TextDecoder().decode(atv.children[1].value)}`;
+    return `${NAME_KEYS[type] ?? type}=${directoryStringText(atv.children[1]) ?? hexValue(atv.children[1])}`;
   })).join(", ");
 }
 
 /**
  * A Name as RFC 4514 writes it: the last RDN first, "," between RDNs and "+" inside
  * one, and in a value the characters of section 2.4 escaped with "\" (", + , ; < > \
- * anywhere, a leading space or "#" and a trailing space).
+ * anywhere, a leading space or "#" and a trailing space). Section 2.4 writes the value
+ * of a type in dotted-decimal form, and a value with no string representation, as "#"
+ * and the hex of its BER encoding (here its DER): a trust anchor ID's name is
+ * "1.3.6.1.5.5.7.25.3=#0d0481fd5901" (draft-ietf-tls-trust-anchor-ids section 4.1).
  */
 export function rfc4514Name(name: DerNode): string {
   const escape = (v: string) => v.replace(/["+,;<>\\]/g, (c) => `\\${c}`).replace(/^[ #]/, (c) => `\\${c}`).replace(/ $/, "\\ ");
   return [...name.children].reverse().map((rdn) => rdn.children.map((atv) => {
     const type = readOid(atv.children[0]);
-    return `${NAME_KEYS[type] ?? type}=${escape(new TextDecoder().decode(atv.children[1].value))}`;
+    const short = NAME_KEYS[type];
+    const text = short === undefined ? undefined : directoryStringText(atv.children[1]);
+    return `${short ?? type}=${text === undefined ? hexValue(atv.children[1]) : escape(text)}`;
   }).join("+")).join(",");
 }
 
