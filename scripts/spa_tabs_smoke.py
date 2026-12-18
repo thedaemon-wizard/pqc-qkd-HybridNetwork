@@ -68,7 +68,8 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             stages; Reset takes it back to before any block; a block too
             short for a key lights the four stages up to parameter estimation
             and no more, and the page says why; Run goes on computing blocks
-            and Pause stops it; the figure's parts move with motion allowed
+            and Pause stops it; after a Step the figure's parts move (on
+            /cv-qkd they move only while the run runs or for a Step's motion)
             and not at all with "reduce motion" emulated, a Step still giving
             a block; and on a 320 px screen (emulated) the figure draws its
             narrow layout without scrolling sideways (4.4l.11). With the
@@ -92,6 +93,19 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             until the accelerators are tried, Pause, Reset and two Steps on the
             engine Run kept, on two visits, give the same when both visits keep
             the same engine (4.6.37)
+  motion    on /cv-qkd, each of its three tabs as a reader watches its run, in a
+            viewport as tall as the tab so every figure is on screen: Run moves
+            the tab's steps on (tab A's blocks, both of tab B's runs' blocks, tab
+            C's stages), its frame-by-frame figures draw frames (the layered
+            figure's Canvas; tab C's 3D sketch), CSS transitions run in its other
+            figures, its "Run log (last 10)" fills and its status line says
+            "Running"; Pause holds every step counter, frame counter and log row,
+            with no transition running, for two of the run's periods and a
+            margin, and says "Paused at"; Step adds exactly one block (one each
+            way on tab B) or one stage, plays that step's motion and then draws
+            nothing more; Reset goes back to before the first step (4.4l.50 to
+            4.4l.53). With SPA_SMOKE_SCREENSHOTS set it saves each tab running
+            and paused there (CDP Page.captureScreenshot), which CI uploads
 
 A tab that draws one of several views behind a tab list of its own (VIEWS:
 /qkd-protocols has a discrete-variable view, a continuous-variable view and the
@@ -131,10 +145,12 @@ server, Chrome lookup and DevTools pipe it uses.
 from __future__ import annotations
 
 import argparse
+import base64
 import collections
 import functools
 import http.server
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1269,7 +1285,7 @@ PHONE_HEIGHT_PX = 812
 #: The smallest text a figure that fits a phone may draw there, in CSS px.
 PHONE_TEXT_MIN_PX = 8
 #: What moves in a figure, and how much: elements marked [data-moves], and how many have a transition that takes time.
-MOTION_JS = """(() => { const svg = document.getElementById(__ID__); if (!svg) return null;
+FIGURE_MOTION_JS = """(() => { const svg = document.getElementById(__ID__); if (!svg) return null;
   const els = [...svg.querySelectorAll('[data-moves]')];
   const takes = (el) => getComputedStyle(el).transitionDuration.split(',').some((d) => parseFloat(d) > 0);
   return { parts: els.length, moving: els.filter(takes).length }; })()"""
@@ -1436,7 +1452,7 @@ def figures_one(t: Tabs, rep: plab.Report, href: str, view: str, opening: list[s
 def figure_motion(t: Tabs, svg_id: str, step: dict, line: str, what: str, notes: list[str]) -> list[str]:
     """A figure whose parts move must move with motion allowed, and with "reduce motion" emulated move nothing while
     its replay still steps. A figure with no such part has nothing to check."""
-    probe = MOTION_JS.replace("__ID__", json.dumps(svg_id))
+    probe = FIGURE_MOTION_JS.replace("__ID__", json.dumps(svg_id))
     allowed = t.js(probe)
     if not allowed or not allowed["parts"]:
         return []
@@ -1793,7 +1809,7 @@ CVQKD_TWO_LINK_JS = """(() => { const svg = document.getElementById('cvqkd-two-l
   return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
            icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
-#: Tab C's figure: the two-way protocol, its lanes, dots and arrows clear of text.
+#: Tab C's figure: the two-way protocol stage by stage, its lanes, dots and arrows clear of text, and the box lit.
 CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-way-svg'); if (!svg) return null;
   const dots = [...svg.querySelectorAll('[data-dot]')];
   const on = dots.filter((d) => Number(getComputedStyle(d).opacity) > 0.5).length;
@@ -1806,7 +1822,8 @@ CVQKD_TWO_WAY_JS = """(() => { const svg = document.getElementById('cvqkd-two-wa
     if (a.x < lx1 && a.x + a.width > lx0 && a.y < ly1 && a.y + a.height > ly0) overlaps++; }
   for (const t of texts) for (const ic of icons) { const a = t.getBoundingClientRect(), b = ic.getBoundingClientRect();
     if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) iconTextOverlaps++; }
-  return { block: svg.getAttribute('data-block'), lit: svg.getAttribute('data-lit'),
+  return { stage: svg.getAttribute('data-stage'), ticks: svg.getAttribute('data-ticks'), lit: svg.getAttribute('data-lit'),
+           litBoxes: [...svg.querySelectorAll('[data-box][data-lit="true"]')].map((g) => g.getAttribute('data-box')),
            lanes: svg.querySelectorAll('[data-lane]').length, dots: dots.length, dotsOn: on, arrows: arrows.length, overlaps,
            icons: icons.length, iconTextOverlaps, label: (svg.getAttribute('aria-label') || '').trim() }; })()"""
 #: Tab A's classical network lanes: the four lanes and their assigned keys.
@@ -1835,8 +1852,9 @@ RUN_STATE_JS = """(() => { const svg = document.getElementById(__ID__); const li
 
 def layers_and_fibre(t: Tabs, tab: str, notes: list[str], links: list[str], rows: list[str], estimates: int,
                      particles: bool, dim: int = 0, readout: str | None = None) -> list[str]:
-    """The tab's layered figure (its 4 bands, its boxes, the named lines, no text over a line or an icon, and moving
-    particles once in view) and its physical layer (its fibres and legs, a gauge per leg, the block's estimate)."""
+    """The tab's layered figure (its 4 bands, its boxes, the named lines, no text over a line or an icon, and, with
+    `particles`, frames drawn once in view; paused, it draws none, and the `motion` phase measures it running) and its
+    physical layer (its fibres and legs, a gauge per leg, the block's estimate)."""
     bad = []
     t.js(f"(() => {{ const w = document.querySelector('[data-qkdn-layers][data-tab=\"{tab}\"]'); if (w) w.scrollIntoView({{ block: 'center' }}); return !!w; }})()")
     info = None
@@ -2072,6 +2090,18 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             return False
         return True
 
+    def reset() -> bool:
+        """Reset, where there is something to reset: on /cv-qkd a change of an input starts every run over before its
+        first step, and Reset is then disabled, as there is nothing to take back (src/lib/runMotion.ts, "stopped")."""
+        b = button("Reset")
+        if not b:
+            bad.append("no Reset button of the run's")
+            return False
+        if t.call("enabled", b["key"]) and t.call("press", b["key"]) != "ok":
+            bad.append("the run's Reset could not be pressed")
+            return False
+        return True
+
     def block(n: int, at_least: bool = False) -> dict | None:
         """The run's state once its figure shows block `n` (or a later one)."""
         deadline = time.monotonic() + RUN_BLOCK_S
@@ -2170,14 +2200,14 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
     # lanes lit (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys); tab B's figure shows the two
     # independent links; tab C's figure shows the two-way protocol; and the arrow keys move the selection.
     if href == "/cv-qkd":
-        press("Reset"); t.call("settle")
+        reset(); t.call("settle")
         if press("Step") and (at := block(1)):
             clicked = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
             bad.extend(layers_and_fibre(t, "a", notes, ["Qqc", "Qsync", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
-                                        ["a:1"], estimates=1, particles=True) if clicked else ["tab A or its layered figure is not there"])
+                                        ["a:1"], estimates=1, particles=False) if clicked else ["tab A or its layered figure is not there"])
             def restep() -> bool:
-                ok = press("Reset")
+                ok = reset()
                 t.call("settle")
                 return bool(ok and press("Step") and block(1))
             bad.extend(what_if_and_presets(t, "a", notes, restep))
@@ -2195,22 +2225,24 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             else:
                 notes.append(f"tab B's figure: block {info_b['block']}, {info_b['lanes']} lanes, {info_b['dotsOn']} of {info_b['dots']} dots moving, {info_b['arrows']} arrows clear of text, {info_b['icons']} icons clear of text")
             bad.extend(layers_and_fibre(t, "b", notes, ["Qqc-1", "Qqc-2", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
-                                        ["ab:1", "ba:1"], estimates=2, particles=True))
-            # Tab C: the improved two-way protocol, block 1, both lanes lit, dots moving, arrows clear of text.
+                                        ["ab:1", "ba:1"], estimates=2, particles=False))
+            # Tab C: the improved two-way protocol at its first stage (the Step stepped tab C's stage run once): Bob
+            # prepares his state, that box alone lit, three lanes and eight boxes, arrows and icons clear of text.
             clicked_c = t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-c\"]'); if (!b) return false; b.click(); return true; })()")
             t.call("settle")
             info_c = t.js(CVQKD_TWO_WAY_JS) if clicked_c else None
             if not info_c:
                 bad.append("tab C or its two-way figure is not there")
-            elif info_c["block"] != "1" or info_c["lit"] != "true" or info_c["lanes"] != 2 or info_c["dots"] != 4 \
-                    or info_c["dotsOn"] < 2 or info_c["arrows"] != 4 or info_c["overlaps"] != 0 \
-                    or info_c["icons"] != 6 or info_c["iconTextOverlaps"] != 0 \
-                    or "improved two-way CV-QKD protocol" not in info_c["label"]:
-                bad.append(f"tab C's figure does not show block 1 with both lanes lit, moving dots and arrows clear of text: {info_c}")
+            elif info_c["stage"] != "1" or info_c["ticks"] != "1" or info_c["litBoxes"] != ["bob-prepare"] \
+                    or info_c["lit"] != "true" or info_c["lanes"] != 3 or info_c["dots"] != 3 \
+                    or info_c["arrows"] != 5 or info_c["overlaps"] != 0 \
+                    or info_c["icons"] != 8 or info_c["iconTextOverlaps"] != 0 \
+                    or "improved two-way CV-QKD protocol" not in info_c["label"] or "Stage 1 of 8: Bob prepares" not in info_c["label"]:
+                bad.append(f"tab C's figure does not show stage 1 lit, its lanes, and arrows and icons clear of text: {info_c}")
             else:
-                notes.append(f"tab C's figure: block {info_c['block']}, {info_c['lanes']} lanes, {info_c['dotsOn']} of {info_c['dots']} dots moving, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
+                notes.append(f"tab C's figure: stage {info_c['stage']} ({info_c['litBoxes'][0]} lit), {info_c['lanes']} lanes, {info_c['arrows']} arrows clear of text, {info_c['icons']} icons clear of text")
             bad.extend(layers_and_fibre(t, "c", notes, ["Qqc-f", "Qqc-r", "Qdist", "Kq-1-a", "Kq-1-b", "Kx-1", "Ak-a", "Ak-b", "Ax", "Ck", "Cq"],
-                                        ["c:2"], estimates=0, particles=True, dim=4, readout="This page's assumption, not the paper's"))
+                                        ["c:2"], estimates=0, particles=False, dim=4, readout="This page's assumption, not the paper's"))
             # Tab C's reproduction runs in a Web Worker (src/lib/sim/cvqkdTwoWay.worker.ts): within 5 s its table
             # must leave "computing" and show four numbers, the longest fibre with key (ideal, practical) and the
             # most tolerable excess noise at 30 and 50 km, which the page sets beside the paper's reported points.
@@ -2229,9 +2261,10 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             else:
                 notes.append("tab C's reproduction from its Web Worker: " + ", ".join(c.strip() for c in repro["cells"]))
             # Tab C's 3D sketch (src/components/TwoWay3dView.tsx) loads three.js only when its button is pressed: within
-            # 10 s it either draws frames on a WebGL canvas or says that WebGL 2 could not start (Chrome runs here with
+            # 10 s it either draws a frame on a WebGL canvas or says that WebGL 2 could not start (Chrome runs here with
             # --disable-gpu, which some builds answer with a software WebGL and some with none); pressing the button again
-            # removes the view and its canvas. Off screen it draws nothing, so the view is brought into view first.
+            # removes the view and its canvas. The run is paused here, so it draws one still frame and no more (the
+            # `motion` phase measures it running).
             if info_c:
                 toggle = "(() => { const b = [...document.querySelectorAll('main button')].find((x) => /^(Show the layout in 3D|Hide the 3D sketch)/.test(x.textContent || '')); if (!b) return null; b.click(); return b.textContent; })()"
                 three_d = None
@@ -2244,10 +2277,15 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                                        " const c = document.querySelector('canvas[data-two-way-3d-canvas]');"
                                        " return { frames: v ? Number(v.getAttribute('data-frames') || 0) : null, failed: f ? (f.textContent || '').slice(0, 80) : null,"
                                        " canvas: c ? [c.width, c.height] : null, label: v ? (v.getAttribute('aria-label') || '').slice(0, 40) : null }; })()")
-                        if three_d and ((three_d["frames"] or 0) >= 10 or three_d["failed"]):
+                        if three_d and ((three_d["frames"] or 0) >= 1 or three_d["failed"]):
                             break
                         time.sleep(0.2)
-                    drew = bool(three_d and (three_d["frames"] or 0) >= 10 and three_d["canvas"] and min(three_d["canvas"]) > 0)
+                    drew = bool(three_d and (three_d["frames"] or 0) >= 1 and three_d["canvas"] and min(three_d["canvas"]) > 0)
+                    if drew:
+                        time.sleep(1.2)
+                        held = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); return v ? Number(v.getAttribute('data-frames') || 0) : null; })()")
+                        if held != three_d["frames"]:
+                            bad.append(f"tab C's 3D sketch drew frames while the run is paused: {three_d['frames']} -> {held}")
                     fell_back = bool(three_d and three_d["failed"] and "could not start WebGL" in three_d["failed"])
                     if not (drew or fell_back):
                         why = t.js("(() => { const v = document.querySelector('[data-two-way-3d]'); const r = v ? v.getBoundingClientRect() : null;"
@@ -2261,7 +2299,7 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                         if not gone:
                             bad.append("tab C's 3D sketch is still there after its button is pressed again")
                         elif drew:
-                            notes.append(f"tab C's 3D sketch: {three_d['frames']} frames on a {three_d['canvas'][0]}x{three_d['canvas'][1]} WebGL canvas, removed on Hide")
+                            notes.append(f"tab C's 3D sketch: {three_d['frames']} still frame(s) on a {three_d['canvas'][0]}x{three_d['canvas'][1]} WebGL canvas while paused, removed on Hide")
                         else:
                             notes.append("tab C's 3D sketch: no WebGL in this Chrome, so it says so and the SVG stays the figure; removed on Hide")
             # Arrow keys move the selection from tab A to tab B, and from tab B to tab C.
@@ -2303,7 +2341,7 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
     # keys by their IDs, ETSI GS QKD 014's shape. It sits inside tab A (no tab of its own), counted from the run's
     # own block, so a Step is enough. Tab A's classical network lanes take keys from the same pool.
     if run.get("keylab"):
-        press("Reset")
+        reset()
         t.call("settle")
         if press("Step") and (at := block(1)):
             t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
@@ -2358,8 +2396,13 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             bad.append(f"paused at {unit.lower()} {held}, the run went on to {unit.lower()} {later}")
         notes.append(f"ran to {unit.lower()} {held} and paused")
 
-    # Its parts move with motion allowed, and not at all with reduce motion asked for, a Step still giving a block.
-    motion = MOTION_JS.replace("__ID__", json.dumps(run["svg"]))
+    # Its parts move with motion allowed, and not at all with reduce motion asked for, a Step still giving a block. On
+    # /cv-qkd they move only while the run runs or for a Step's motion, so the figure is read after a Step.
+    motion = FIGURE_MOTION_JS.replace("__ID__", json.dumps(run["svg"]))
+    stepped_from = t.js(probe)["block"]
+    if press("Step"):
+        block(stepped_from + 1)
+        time.sleep(0.1)
     allowed = t.js(motion)
     if not allowed or not allowed["parts"] or not allowed["moving"]:
         bad.append(f"with motion allowed none of the figure's {allowed['parts'] if allowed else 0} moving parts moves")
@@ -2378,7 +2421,7 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
         t.call("settle", 4)
 
     bad += figure_on_a_phone(t, run["svg"], "the run", notes)
-    press("Reset")
+    reset()
     bad += t.problems()
     # Left while it runs: nothing of the run may still run on QUIET, which runs nothing (as `leave`, for this tab alone).
     if base is not None and press("Run") and block(1, at_least=True):
@@ -2399,8 +2442,214 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
     rep.check(f"{href}: the run", bad, "; ".join(notes))
 
 
+#: /cv-qkd's run, tab by tab (src/pages/CvQkdLab.tsx, src/lib/runMotion.ts): what counts each tab's steps (the run
+#: figure's blocks, tab B's two runs' blocks, tab C's stages lit) and the frame counters of its frame-by-frame figures.
+MOTION_TABS = {
+    "a": {"query": "", "steps": ("block",), "frames": ("particles",)},
+    "b": {"query": "?tab=b", "steps": ("ab", "ba"), "frames": ("particles",)},
+    "c": {"query": "?tab=c", "steps": ("ticks",), "frames": ("particles", "three")},
+}
+#: The viewport the phase draws in: as tall as a tab, so every figure of it is on screen at once and its frames are
+#: drawn (a figure off screen draws none: GatedLoop's IntersectionObserver).
+MOTION_VIEW = {"width": 1280, "height": 9000}
+MOTION_RUN_S = 3.0      # how long the run runs before it is read
+MOTION_SAMPLE_S = 0.2   # how often the running CSS transitions are counted
+MOTION_MARGIN_S = 0.6   # after Pause, before the window is read; and the window's margin past two periods
+#: Where the phase saves its screenshots (CDP Page.captureScreenshot): unset, it saves none. CI uploads them.
+SHOTS_ENV = "SPA_SMOKE_SCREENSHOTS"
+#: What a tab's panel shows of its run: its status line, its run log, each step counter, each frame counter, the
+#: figures' motion, and the CSS transitions running in the panel now.
+CVQKD_MOTION_JS = """((tab) => { const panel = document.getElementById(`cvqkd-panel-${tab}`); if (!panel) return null;
+  const status = panel.querySelector(`[data-run-status="${tab}"]`), log = panel.querySelector(`[data-run-log="${tab}"]`);
+  const attr = (el, a) => (el ? Number(el.getAttribute(a) || 0) : null);
+  const rows = log ? [...log.querySelectorAll('tbody tr[data-run-log-row]')] : [];
+  const v3 = panel.querySelector('[data-two-way-3d]');
+  return { status: status ? status.textContent.trim() : null, state: status ? status.getAttribute('data-status') : null,
+           log: log ? rows.length : null, top: rows.length ? rows[0].getAttribute('data-run-log-row') : null,
+           block: attr(document.getElementById('cvqkd-run-svg'), 'data-block'),
+           ab: attr(document.getElementById('cvqkd-run-svg-ab'), 'data-block'),
+           ba: attr(document.getElementById('cvqkd-run-svg-ba'), 'data-block'),
+           ticks: attr(document.getElementById('cvqkd-two-way-svg'), 'data-ticks'),
+           stage: attr(document.getElementById('cvqkd-two-way-svg'), 'data-stage'),
+           particles: attr(panel.querySelector(`[data-qkdn-layers][data-tab="${tab}"]`), 'data-particle-frames'),
+           three: v3 ? attr(v3, 'data-frames') : null, threeFailed: !!panel.querySelector('[data-two-way-3d-failed]'),
+           motion: [...new Set([...panel.querySelectorAll('[data-motion]')].map((e) => e.getAttribute('data-motion')))],
+           transitions: panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+           speed: Number((document.querySelector('main select[aria-label="Run speed"]') || {}).value || 1000) }; })"""
+
+
+def shot(t: Tabs, tab: str, name: str, saved: list[str]) -> None:
+    """The tab's panel as it is drawn now, saved to $SPA_SMOKE_SCREENSHOTS as cvqkd-tab-<tab>-<name>.png."""
+    folder = os.environ.get(SHOTS_ENV)
+    if not folder:
+        return
+    # Within the tall viewport only: capturing beyond it resizes the page's window for a moment (to 1 x 1 px in Chrome
+    # 157), which a page that lays out by width answers by drawing its narrow layout and back.
+    r = t.js(f"(() => {{ const p = document.getElementById('cvqkd-panel-{tab}'); if (!p) return null; const b = p.getBoundingClientRect();"
+             " return [b.left + scrollX, b.top + scrollY, b.width, Math.min(b.height, innerHeight - b.top)]; })()")
+    if not r:
+        return
+    x, y, w, h = r
+    out = t.cdp.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False,
+                                                "clip": {"x": x, "y": y, "width": w, "height": h, "scale": 1}},
+                     session=t.s, timeout=60)
+    path = Path(folder) / f"cvqkd-tab-{tab}-{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(base64.b64decode(out["data"]))
+    saved.append(path.name)
+
+
+def check_motion(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """On /cv-qkd, each tab's run as a reader watches it (VERIFICATION_CHECKLIST rows 4.4l.50 to 4.4l.53): Run moves
+    the tab's steps on, its frame-by-frame figures draw frames, its CSS figures move and its run log fills; Pause holds
+    every counter, every frame and every transition still for two of the run's periods and a margin; Step adds exactly
+    one block (both directions on tab B) or one stage, plays that step's motion and stops; Reset goes back to before
+    the first step. Each tab's status line says which. Screenshots of each tab running and paused go to
+    $SPA_SMOKE_SCREENSHOTS when it is set."""
+    href = "/cv-qkd"
+    if href not in menu:
+        return
+    print("motion: /cv-qkd's three tabs, Run, Pause, Step and Reset, and what moves")
+    saved: list[str] = []
+    t.cdp.send("Emulation.setDeviceMetricsOverride", {**MOTION_VIEW, "deviceScaleFactor": 1, "mobile": False}, session=t.s)
+    try:
+        for tab, spec in MOTION_TABS.items():
+            try:
+                motion_one(t, rep, href, tab, spec, saved)
+            except Hung as e:
+                rep.check(f"{href}{spec['query']}: what moves when", [f"the page stopped answering ({e})"])
+                t.reopen(href)
+    finally:
+        t.cdp.send("Emulation.clearDeviceMetricsOverride", {}, session=t.s)
+        t.call("settle", 4)
+    if saved:
+        print(f"  screenshots in ${SHOTS_ENV}: {', '.join(saved)}")
+
+
+def motion_one(t: Tabs, rep: plab.Report, href: str, tab: str, spec: dict, saved: list[str]) -> None:
+    bad: list[str] = []
+    notes: list[str] = []
+    if t.call("at")["path"] == href:
+        t.go(QUIET)
+    t.go(href)
+    t.js(f"(() => {{ const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-{tab}\"]'); if (b) b.click(); return !!b; }})()")
+    t.call("settle")
+    probe = lambda: t.js(f"({CVQKD_MOTION_JS})({json.dumps(tab)})")
+
+    def press(label: str) -> bool:
+        b = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == label
+                  and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+        if not b or t.call("press", b["key"]) != "ok":
+            bad.append(f"no {label} button of the run's that can be pressed")
+            return False
+        return True
+
+    steps = lambda m: tuple(m[k] for k in spec["steps"])
+    frames = lambda m: {k: m[k] for k in spec["frames"] if m[k] is not None}
+
+    if tab == "c":
+        # The 3D sketch counts its frames too; it loads three.js when its button is pressed.
+        t.js("(() => { const b = [...document.querySelectorAll('main button')].find((x) => /^Show the layout in 3D/.test(x.textContent || ''));"
+             " if (b) b.click(); return !!b; })()")
+        for _ in range(50):
+            m = probe()
+            if m and (m["three"] or m["threeFailed"]):
+                break
+            time.sleep(0.2)
+    start = probe()
+    if not start:
+        rep.check(f"{href}{spec['query']}: what moves when", [f"tab {tab.upper()}'s panel is not there"])
+        return
+    if start["state"] != "stopped" or not (start["status"] or "").startswith("Stopped") or start["log"] != 0 \
+            or any(steps(start)) or start["motion"] != ["still"]:
+        bad.append(f"before Run tab {tab.upper()} is not stopped with an empty log and still figures: {start}")
+    if tab == "c" and start["threeFailed"]:
+        notes.append("no WebGL in this Chrome: the 3D sketch says so, and its frames are not counted")
+
+    # Run: the steps go on, the frame-by-frame figures draw, the CSS figures move, the log fills.
+    if press("Run"):
+        seen = 0
+        deadline = time.monotonic() + MOTION_RUN_S
+        while time.monotonic() < deadline:
+            seen = max(seen, (probe() or {}).get("transitions", 0))
+            time.sleep(MOTION_SAMPLE_S)
+        ran = probe()
+        shot(t, tab, "running", saved)
+        if not all(b - a >= 2 for a, b in zip(steps(start), steps(ran))):
+            bad.append(f"running for {MOTION_RUN_S:g} s tab {tab.upper()} went from {steps(start)} to {steps(ran)}, not two steps on")
+        for k, n in frames(ran).items():
+            if n <= frames(start).get(k, 0):
+                bad.append(f"running, tab {tab.upper()}'s {k} figure drew no frame ({frames(start).get(k)} -> {n})")
+        if not seen:
+            bad.append(f"running, no CSS transition ran in tab {tab.upper()}'s figures in {MOTION_RUN_S:g} s")
+        if not ran["log"] or ran["log"] < 2 or ran["log"] > 10:
+            bad.append(f"running, tab {tab.upper()}'s run log shows {ran['log']} rows")
+        if ran["state"] != "running" or not ran["status"].startswith("Running — ") or ran["motion"] != ["run"]:
+            bad.append(f"running, tab {tab.upper()}'s status line or figures do not say so: {ran['status']!r}, {ran['motion']}")
+        notes.append(f"Run {MOTION_RUN_S:g} s: steps {steps(start)} -> {steps(ran)}, frames {frames(start)} -> {frames(ran)}, "
+                     f"up to {seen} CSS transitions at once, {ran['log']} log rows, {ran['status']!r}")
+
+    # Pause: nothing changes for two of the run's periods and a margin, and no transition runs.
+    if press("Pause"):
+        time.sleep(MOTION_MARGIN_S)
+        held = probe()
+        window = 2 * held["speed"] / 1000 + MOTION_MARGIN_S
+        moving = 0
+        deadline = time.monotonic() + window
+        while time.monotonic() < deadline:
+            moving = max(moving, (probe() or {}).get("transitions", 0))
+            time.sleep(MOTION_SAMPLE_S)
+        later = probe()
+        shot(t, tab, "paused", saved)
+        if steps(later) != steps(held) or frames(later) != frames(held) or later["log"] != held["log"]:
+            bad.append(f"paused, tab {tab.upper()} still changed over {window:.1f} s: steps {steps(held)} -> {steps(later)}, "
+                       f"frames {frames(held)} -> {frames(later)}, log {held['log']} -> {later['log']}")
+        if moving:
+            bad.append(f"paused, {moving} CSS transition(s) still ran in tab {tab.upper()}'s figures")
+        if later["state"] != "paused" or not later["status"].startswith("Paused at ") or later["motion"] != ["still"]:
+            bad.append(f"paused, tab {tab.upper()}'s status line or figures do not say so: {later['status']!r}, {later['motion']}")
+        notes.append(f"Pause {window:.1f} s: steps held at {steps(later)}, frames at {frames(later)}, no transition, {later['status']!r}")
+
+        # Step: exactly one more, its motion played, and then nothing.
+        if press("Step"):
+            want = tuple(n + 1 for n in steps(later))
+            deadline = time.monotonic() + RUN_BLOCK_S
+            m = probe()
+            while steps(m) != want and time.monotonic() < deadline:
+                time.sleep(0.05)
+                m = probe()
+            time.sleep(later["speed"] / 1000 + MOTION_MARGIN_S)
+            one = probe()
+            time.sleep(later["speed"] / 1000 + MOTION_MARGIN_S)
+            after = probe()
+            if steps(one) != want or steps(after) != want:
+                bad.append(f"Step took tab {tab.upper()} from {steps(later)} to {steps(one)}, then {steps(after)}, not to {want}")
+            if one["log"] != min(10, later["log"] + 1) or one["top"] != str(want[0]):
+                bad.append(f"Step added no row to tab {tab.upper()}'s run log, or not the step's: {later['log']} -> {one['log']}, top {one['top']}")
+            for k, n in frames(one).items():
+                if n <= frames(later).get(k, 0):
+                    bad.append(f"Step played no motion in tab {tab.upper()}'s {k} figure ({frames(later).get(k)} -> {n})")
+            if frames(after) != frames(one):
+                bad.append(f"after Step's motion tab {tab.upper()}'s figures still drew frames: {frames(one)} -> {frames(after)}")
+            if not one["status"].startswith("Paused at "):
+                bad.append(f"after Step tab {tab.upper()}'s status line says {one['status']!r}")
+            notes.append(f"Step: {steps(later)} -> {steps(after)}, frames {frames(later)} -> {frames(one)} and then held")
+
+    # Reset: back to before the first step.
+    if press("Reset"):
+        t.call("settle")
+        back = probe()
+        if any(steps(back)) or back["log"] != 0 or back["state"] != "stopped" or not back["status"].startswith("Stopped") \
+                or back["motion"] != ["still"] or (tab == "c" and back["stage"] != 0):
+            bad.append(f"Reset did not take tab {tab.upper()} back to before its first step: {back}")
+        else:
+            notes.append("Reset: back to before the first step")
+    bad += t.problems()
+    rep.check(f"{href}{spec['query']}: what moves when", bad, "; ".join(notes))
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
-          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run}
+          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion}
 
 
 def main() -> int:

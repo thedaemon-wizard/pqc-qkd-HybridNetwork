@@ -183,3 +183,35 @@ def test_the_reconciliation_table_it_reads_is_the_one_the_page_draws():
     for marker in ("table[data-reconciliation-table]", "tr[data-reconciliation-row]", "td[data-column="):
         assert marker in smoke.RECONCILIATION_JS, marker
     assert (SRC / rc["json"]).is_file()
+
+
+def test_the_motion_phase_reads_what_cv_qkd_draws():
+    """`motion` reads each /cv-qkd tab's status line, run log, step counters and frame counters by markers the page and
+    its figures draw, presses the run bar's four buttons by label, and saves screenshots CI uploads; a renamed marker
+    would leave a phase that measures nothing."""
+    smoke = _smoke()
+    assert "motion" in smoke.PHASES and smoke.PHASES["motion"] is smoke.check_motion
+    assert set(smoke.MOTION_TABS) == {"a", "b", "c"}
+    page = (SRC / "pages" / "CvQkdLab.tsx").read_text(encoding="utf-8")
+    log = (SRC / "components" / "RunLogTable.tsx").read_text(encoding="utf-8")
+    layers = (SRC / "components" / "QkdnLayersFigure.tsx").read_text(encoding="utf-8")
+    three = (SRC / "components" / "TwoWay3dView.tsx").read_text(encoding="utf-8")
+    two_way = (SRC / "components" / "CvQkdTwoWaySvg.tsx").read_text(encoding="utf-8")
+    run_svg = (SRC / "components" / "CvQkdRunSvg.tsx").read_text(encoding="utf-8")
+    motion = (SRC / "lib" / "runMotion.ts").read_text(encoding="utf-8")
+    js = smoke.CVQKD_MOTION_JS
+    assert "data-run-status={t}" in page and "[data-run-status=" in js
+    assert 'role="status"' in page and "data-status={status}" in page
+    assert all(f'id="cvqkd-panel-{t}"' in page for t in smoke.MOTION_TABS) and "cvqkd-panel-${tab}" in js
+    assert "data-run-log={tab}" in log and "data-run-log-row={r.key}" in log
+    assert "data-particle-frames" in layers and "data-frames" in three and "data-motion={motion}" in layers
+    assert "data-ticks={ticks}" in two_way and "data-stage={at.stage}" in two_way
+    assert "data-block={last ? last.index + 1 : 0}" in run_svg
+    assert 'aria-label="Run speed"' in page and 'select[aria-label="Run speed"]' in js
+    for said in ('`Running — ${at}`', '`Paused at ${at}`', '"Stopped. Press Run or Step."'):
+        assert said in motion, said
+    for label in ("▶ Run", "⏸ Pause", "⏭ Step", "⏹ Reset"):
+        assert f">{label}</Button>" in page, label
+    ci = CI.read_text(encoding="utf-8")
+    assert f"{smoke.SHOTS_ENV}: ${{{{ runner.temp }}}}/cvqkd-motion-screenshots" in ci
+    assert "uses: actions/upload-artifact@v7" in ci and "name: cvqkd-motion-screenshots" in ci
