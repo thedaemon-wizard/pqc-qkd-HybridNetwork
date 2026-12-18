@@ -384,6 +384,10 @@ Permissive:
   * openQKDsecurity  — MIT               © Optical Quantum Communication Theory group
   * qkd_kme_server   — MIT               © Thomas Prévost
   * rosenpass        — MIT OR Apache-2.0 © Rosenpass project
+  * qfabric          — Apache-2.0        © 2026 Komal Thareja
+      A CI-only submodule kept for reference and not run (it needs a FABRIC
+      testbed slice); the CI's guard reads its README and licence; nothing of
+      it is built into an image or the page.
   * SeQUeNCe         — BSD-3-clause-style open-source licence
                                          © UChicago Argonne, LLC
 

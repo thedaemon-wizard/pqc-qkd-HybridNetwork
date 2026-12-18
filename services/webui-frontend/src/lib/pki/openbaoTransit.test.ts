@@ -1,6 +1,6 @@
 /**
- * OpenBao 2.7.3's Transit secrets engine and the page's ML-DSA, both ways (checklist row 4.4h.66), against a
- * `bao server -dev` in OpenBao's own image of 2.7.3 (the CI job openbao). Transit's ML-DSA (its 2.7.0) signs pure
+ * OpenBao 2.7.4's Transit secrets engine and the page's ML-DSA, both ways (checklist row 4.4h.66), against a
+ * `bao server -dev` in OpenBao's own image of 2.7.4 (the CI job openbao). Transit's ML-DSA (its 2.7.0) signs pure
  * ML-DSA with the empty context, through Go 1.27's crypto/mldsa: what /ca's certificates, requests and CRLs carry, and
  * what the page's verifyMlDsa checks.
  *
@@ -19,7 +19,7 @@
  *   reads all three (row 4.4f.2).
  *
  * Runs only with OPENBAO_DEV_ADDR and OPENBAO_DEV_TOKEN set. Before it changes anything it asks the server
- * (sys/seal-status) and stops unless it reports version 2.7.3 and in-memory storage, so that a real OpenBao named by
+ * (sys/seal-status) and stops unless it reports version 2.7.4 and in-memory storage, so that a real OpenBao named by
  * mistake is left alone. Each run mounts Transit at a fresh path, with fresh keys.
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -76,7 +76,7 @@ function privateKeyInfo(form: "seed" | "expanded" | "both", seed: Uint8Array): U
   return seq(integer(0), seq(oid(ML_DSA_65.oid)), octetString(inner));
 }
 
-describe.skipIf(!ADDR || !TOKEN)("OpenBao 2.7.3's Transit and the page's ML-DSA, both ways", () => {
+describe.skipIf(!ADDR || !TOKEN)("OpenBao 2.7.4's Transit and the page's ML-DSA, both ways", () => {
   let mount = "";
 
   async function sign(key: string, msg: Uint8Array): Promise<Uint8Array> {
@@ -106,8 +106,8 @@ describe.skipIf(!ADDR || !TOKEN)("OpenBao 2.7.3's Transit and the page's ML-DSA,
 
   beforeAll(async () => {
     const status = await (await fetch(`${ADDR}/v1/sys/seal-status`)).json() as Record<string, unknown>;
-    if (status.version !== "2.7.3" || status.storage_type !== "inmem" || status.sealed !== false) {
-      throw new Error(`not an unsealed in-memory dev server of OpenBao 2.7.3 (version ${String(status.version)}, storage `
+    if (status.version !== "2.7.4" || status.storage_type !== "inmem" || status.sealed !== false) {
+      throw new Error(`not an unsealed in-memory dev server of OpenBao 2.7.4 (version ${String(status.version)}, storage `
         + `${String(status.storage_type)}): left alone`);
     }
     mount = `lab-transit-${randomBytes(4).toString("hex")}`;

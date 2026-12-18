@@ -3105,15 +3105,15 @@ jobs:
         if: always()
         run: if [ -f "$RUNNER_TEMP/step-ca.pid" ]; then kill "$(cat "$RUNNER_TEMP/step-ca.pid")" || true; fi
 
-  # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
-  # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
+  # OpenBao 2.7.4 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.4 pinned by digest (the image
+  # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.4 commit),
   # run as `bao server -dev`: in-memory storage, on the runner's loopback address only, with a root token the job makes
   # for the run and never prints. Its PKI secrets engine makes an ML-DSA hierarchy of /ca's shape and CRLs of its
   # issuing CA, which /ca's checks read (row 4.4h.65), and its Transit secrets engine and the page's ML-DSA verify each
   # other's signatures, Transit taking the page's key (row 4.4h.66). OCSP is not tried: OpenBao's changelog says Go's
   # OCSP cannot be used with an ML-DSA issuer. Nothing of OpenBao is copied into this repository, an image or the bundle.
   openbao:
-    name: OpenBao 2.7.3 — its PKI and Transit engines and the page's ML-DSA, both ways
+    name: OpenBao 2.7.4 — its PKI and Transit engines and the page's ML-DSA, both ways
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -3129,19 +3129,19 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: Start OpenBao 2.7.3's dev server from its pinned image
+      - name: Start OpenBao 2.7.4's dev server from its pinned image
         run: |
           umask 077
           python3 -I -c 'import secrets; print(secrets.token_hex(16))' > "$RUNNER_TEMP/openbao-token"
           echo "::add-mask::$(cat "$RUNNER_TEMP/openbao-token")"
           BAO_DEV_ROOT_TOKEN_ID="$(cat "$RUNNER_TEMP/openbao-token")" docker run -d --rm --name openbao --network host \
             -e BAO_DEV_ROOT_TOKEN_ID -e BAO_DEV_LISTEN_ADDRESS=localhost:8200 \
-            ghcr.io/openbao/openbao@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9 server -dev -dev-no-store-token
+            ghcr.io/openbao/openbao@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908 server -dev -dev-no-store-token
           for i in $(seq 1 60); do curl -sf "$OPENBAO_DEV_ADDR/v1/sys/seal-status" > "$RUNNER_TEMP/openbao-status.json" && break; sleep 0.5; done
           cat "$RUNNER_TEMP/openbao-status.json"; echo
-          python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); assert (s["version"], s["storage_type"], s["sealed"]) == ("2.7.3", "inmem", False), s' "$RUNNER_TEMP/openbao-status.json"
+          python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); assert (s["version"], s["storage_type"], s["sealed"]) == ("2.7.4", "inmem", False), s' "$RUNNER_TEMP/openbao-status.json"
           docker logs openbao 2>&1 | grep -E "^ +(Version|Version Sha|Go Version|Storage): "
-          docker logs openbao 2>&1 | grep -qx " *Version Sha: 0439ef5812538733afb277b4445a54706edc1db7"
+          docker logs openbao 2>&1 | grep -qx " *Version Sha: d4c90227aed1b223f313500d5aaccef7c39fdc3f"
 
       # tools/enterprise-pki/openbao_hierarchy.py drives the PKI engine over its HTTP API: a root (ML-DSA-87), an
       # intermediate CA (ML-DSA-65, pathLen 1) and an issuing CA (ML-DSA-65, pathLen 0), each made inside OpenBao, an end

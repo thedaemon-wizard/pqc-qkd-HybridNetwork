@@ -1,10 +1,10 @@
-"""OpenBao 2.7.3's PKI secrets engine makes an ML-DSA hierarchy of /ca's shape, for the page's checks to read (CI job
+"""OpenBao 2.7.4's PKI secrets engine makes an ML-DSA hierarchy of /ca's shape, for the page's checks to read (CI job
 openbao, checklist row 4.4h.65).
 
     OPENBAO_DEV_ADDR=http://localhost:8200 OPENBAO_DEV_TOKEN=... python3 -I tools/enterprise-pki/openbao_hierarchy.py <out>
 
 The server must be a `bao server -dev` that this run may change: it is asked first, and refused unless it reports version
-2.7.3 and in-memory storage (sys/seal-status), so that a real OpenBao named by mistake is left alone. The run mounts a PKI
+2.7.4 and in-memory storage (sys/seal-status), so that a real OpenBao named by mistake is left alone. The run mounts a PKI
 engine at a fresh path, and writes, as PEM:
   - 0-root.pem (ML-DSA-87, self-signed, root/generate/internal), 1-intermediate.pem (ML-DSA-65, pathLen 1) and
     2-issuing.pem (ML-DSA-65, pathLen 0), each CA below the root from the request intermediate/generate/internal makes,
@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-VERSION = "2.7.3"
+VERSION = "2.7.4"
 ORG = "PQC-QKD Hybrid PoC lab (made by OpenBao)"
 DOMAIN = "openbao.pqcqkd.local"
 
