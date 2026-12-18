@@ -164,3 +164,19 @@
 [submodule "submodules/qfabric"]
 	path = submodules/qfabric
 	url = https://github.com/kthare10/qfabric.git
+[submodule "submodules/step-ca"]
+	path = submodules/step-ca
+	url = https://github.com/smallstep/certificates.git
+	shallow = true
+[submodule "submodules/HDirac"]
+	path = submodules/HDirac
+	url = https://github.com/aff3ct/HDirac.git
+	shallow = true
+	# CI-only: the job cv-reconciliation checks it out, with
+	# `git submodule update --init --checkout --depth 1 submodules/HDirac`.
+	# `update = none` keeps every other `git submodule update` from cloning it:
+	# four CI jobs check out with `submodules: recursive`, and the deploy
+	# scripts and `make init` update every submodule recursively, which here
+	# would also clone AFF3CT with its own submodules (its configuration files
+	# alone are 93 MB) and Eigen from gitlab.com.
+	update = none

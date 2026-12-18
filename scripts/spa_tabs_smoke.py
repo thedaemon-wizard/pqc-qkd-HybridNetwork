@@ -1706,6 +1706,14 @@ RUNS = {
         # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills its pool and the ETSI 014 container holds
         # the keys by their IDs.
         "keylab": True,
+        # The reconciliation table (src/components/CvQkdReconciliationTable.tsx) on tab A: its two columns, labelled
+        # apart, and a row per row of the JSON it reads, this repository's run in a cell only where the run measured.
+        "reconciliation": {
+            "reference": ("components/CvQkdReconciliationTable.tsx", r'export const REFERENCE_COLUMN = "([^"]+)"'),
+            "run": ("components/CvQkdReconciliationTable.tsx", r'export const RUN_COLUMN = `(This repository\'s run \()'),
+            "not_run": ("components/CvQkdReconciliationTable.tsx", r'export const NOT_RUN = "([^"]+)"'),
+            "json": "lib/sim/cvqkdReconciliation.json",
+        },
         # The phase model (src/components/CvQkdPhasePart.tsx and src/lib/sim/cvqkdRunView.ts): the checkbox and what its
         # readout's line says of the latest block.
         "phase": {
@@ -1728,6 +1736,13 @@ RUNS = {
         "seeded": ("7", ("lib/sim/bb84RunView.ts", r'`(Seed \$\{seed\}, pinned by \?seed= in the address:[^`]+)`')),
     },
 }
+#: /cv-qkd's reconciliation table (src/components/CvQkdReconciliationTable.tsx): its headers, and each row's beta and
+#: its two columns' cells, each kept to the column its data-column names.
+RECONCILIATION_JS = """(() => { const t = document.querySelector('main table[data-reconciliation-table]'); if (!t) return null;
+  const cell = (r, c) => { const td = r.querySelector(`td[data-column="${c}"]`); return td ? td.textContent.trim() : null; };
+  return { headers: [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim()),
+           rows: [...t.querySelectorAll('tbody tr[data-reconciliation-row]')].map((r) => ({
+             beta: r.getAttribute('data-reconciliation-row'), reference: cell(r, 'reference'), run: cell(r, 'run') })) }; })()"""
 #: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
 #: sentence beside the table, and the table's rows.
 RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
@@ -2264,6 +2279,26 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"the CV-QKD tab bar's arrow keys did not move the selection to tab C: {sel_c}")
             t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
             t.call("settle")
+    # The reconciliation table on tab A: drawn from the JSON in the bundle, its two columns headed apart, a row for each
+    # row of HDirac's reference file, and this repository's run in its own column only at the points the run measured.
+    if rc := run.get("reconciliation"):
+        t.js("(() => { const b = document.querySelector('main [role=\"tab\"][aria-controls=\"cvqkd-panel-a\"]'); if (b) b.click(); return !!b; })()")
+        t.call("settle")
+        data = json.loads((SRC / rc["json"]).read_text(encoding="utf-8"))
+        ref_label, run_label, not_run = (plab.literal(SRC / rc[k][0], rc[k][1]) for k in ("reference", "run", "not_run"))
+        info = t.js(RECONCILIATION_JS)
+        measured = [p["beta_percent"] for p in data["run"]["points"]]
+        if not info:
+            bad.append("tab A has no reconciliation table")
+        elif len(info["headers"]) != 5 or info["headers"][3] != ref_label or not info["headers"][4].startswith(run_label):
+            bad.append(f"the reconciliation table's columns are not the reference file's and this repository's run, apart: {info['headers']}")
+        elif [r["beta"] for r in info["rows"]] != [r["beta_percent"] for r in data["reference"]["rows"]] \
+                or any(not r["reference"] for r in info["rows"]) \
+                or [r["beta"] for r in info["rows"] if r["run"] != not_run] != measured:
+            bad.append(f"the reconciliation table's rows are not the JSON's, or the run's cells are not where it measured: {info['rows']}")
+        else:
+            notes.append(f"the reconciliation table: {len(info['rows'])} rows of the reference file, the run's at beta "
+                         + ", ".join(f"{b} %" for b in measured) + f", under '{info['headers'][3]}' and '{info['headers'][4]}'")
     # The Key Lab (src/components/KeyLabSection.tsx): a block with key fills the pool, and its Key Container holds the
     # keys by their IDs, ETSI GS QKD 014's shape. It sits inside tab A (no tab of its own), counted from the run's
     # own block, so a Step is enough. Tab A's classical network lanes take keys from the same pool.

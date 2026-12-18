@@ -1,0 +1,218 @@
+{
+  "about": "The tests of Siemens' CMP test suite that apply to what /ca's issuing CA implements, what each is pinned to and why, and why each of the others does not apply (checklist row 4.4h.108). run_suite.py runs those under run; src/lib/pki/cmpSiemens.test.ts holds each to expect and message (a part of robot's message), and every test of the suite's tests and tests_pq_and_hybrid directories to being under run or under a rule of notApplicable.",
+  "suite": {
+    "repository": "https://github.com/siemens/cmp-test-suite",
+    "commit": "7787fb1bb324ef78576ee4ab1b5f576e1861074e",
+    "directories": ["tests", "tests_pq_and_hybrid"]
+  },
+  "run": [
+    {
+      "file": "tests/cert_conf_tests.robot",
+      "name": "CA MUST Accept Valid MAC Protected Issuing Process",
+      "expect": "PASS",
+      "why": "The PBMAC1 exchange whole: ir, ip, certConf and pkiconf, every message MAC-protected (RFC 9483 section 4.1.5)."
+    },
+    {
+      "file": "tests/cert_conf_tests.robot",
+      "name": "CA pkiconf MUST Use the MAC Protection",
+      "expect": "FAIL",
+      "message": "Mismatch in `keyDerivationFunc` field between the sent and server PBMAC1Parameters structures.",
+      "finding": "suite",
+      "why": "The CA answers with the ir's PBMAC1 parameters, its salt among them, and the suite's MAC Protection Algorithms Must Match (protectionutils, same_salt False by default) refuses a salt equal to the request's. RFC 9483 section 4.1.5: such parameters, \"like a salt and an iteration count\", \"should remain constant for message protection throughout this PKI management operation\"."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "name": "CA MUST Reject PKIMessage With Invalid MAC Protection Value",
+      "expect": "PASS",
+      "why": "An ir whose MAC is changed: an error message, badMessageCheck alone."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "name": "Response PKIMessage Header Must Include All Required Fields",
+      "expect": "FAIL",
+      "message": "The implicitConfirm extension was not found in the message",
+      "finding": "suite",
+      "why": "The test asks for implicit confirmation and requires the ip to grant it; the CA grants none, as it publishes a certificate only after its certConf. RFC 9483 section 4.1.1 leaves that choice to the PKI management entity, which then \"MUST NOT include the implicitConfirm extension\"; the suite's test of the same request beside it skips when ALLOW_IMPLICIT_CONFIRM is false, this one does not."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "name": "CA Must Validate The Received PKI Message",
+      "expect": "PASS",
+      "why": "The request is a signed ir, which this CA's ir refuses (it takes PBMAC1 alone); what the test checks is the header of the answer, an error message the CA signs."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "name": "CA Should Return A MAC protected Error Message",
+      "expect": "SKIP",
+      "message": "The server response was not MAC-based protected!",
+      "finding": "the RFCs differ",
+      "why": "A MAC-protected ir without senderNonce: the CA answers with an error it signs (badSenderNonce), as RFC 9810 section 5.3.21 has it (\"The CA MUST always sign it with a signature key\"); the test asks for MAC-based protection, as RFC 9483 sections 3.2 and 4.1.5 have every message of the operation protected the same way. The suite skips the test on its failure (robot:skip-on-failure)."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "name": "SenderNonces Must Be Cryptographically Secure",
+      "expect": "PASS",
+      "why": "The senderNonce of every answer the suite collected in the file is unique, and each pair at least 10 bits apart."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA MUST Accept PBMAC1-HMAC-SHA256 Protected Request",
+      "expect": "PASS",
+      "why": "PBMAC1 with HMAC-SHA-256, which RFC 9481 section 7.1 makes mandatory: the CA issues the certificate."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA Reject Invalid PBMAC1-HMAC-SHA256 Protected Request",
+      "expect": "PASS",
+      "why": "The same with a MAC that does not verify: badMessageCheck."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA MUST Accept PBMAC1-HMAC-SHA384 Protected Request",
+      "expect": "FAIL",
+      "message": "Response type mismatch: error != ip",
+      "finding": "the CA's own limit",
+      "why": "The suite derives a 32-octet PBKDF2 key for HMAC-SHA-384 (prepare_pbmac1_parameters' default length); the CA takes a key as long as the MAC's output alone, 48 octets, and answers badAlg. RFC 8018 section 7.1 leaves the key length to the MAC; RFC 2104 section 3 calls a key shorter than the hash's output \"strongly discouraged\"; RFC 9481 sets no length."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA Reject Invalid PBMAC1-HMAC-SHA384 Protected Request",
+      "expect": "FAIL",
+      "message": "The failInfo bit was not set correctly or absent.",
+      "finding": "the CA's own limit",
+      "why": "The same parameters with a MAC that does not verify: the CA refuses the parameters before it computes a MAC, badAlg, where the test asks for badMessageCheck."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA MUST Accept PBMAC1-HMAC-SHA512 Protected Request",
+      "expect": "FAIL",
+      "message": "Response type mismatch: error != ip",
+      "finding": "the CA's own limit",
+      "why": "As for HMAC-SHA-384: a 32-octet key, where the CA takes the MAC's 64 alone; badAlg."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "name": "CA Reject Invalid PBMAC1-HMAC-SHA512 Protected Request",
+      "expect": "FAIL",
+      "message": "The failInfo bit was not set correctly or absent.",
+      "finding": "the CA's own limit",
+      "why": "As for HMAC-SHA-384: badAlg before any MAC, where the test asks for badMessageCheck."
+    },
+    {
+      "file": "tests/basic.robot",
+      "name": "CA Must Reject Malformed Request",
+      "expect": "SKIP",
+      "message": "We expected status code 400, but got 200",
+      "finding": "suite",
+      "why": "Bytes that are no PKIMessage: the server answers HTTP 200 with an error message the CA signs, badDataFormat. The test requires 400; RFC 9811 section 3.1, which the test's own documentation quotes from RFC 6712, says 4xx and 5xx codes MAY be used. The suite skips the test on its failure."
+    },
+    {
+      "file": "tests_pqcqkd_lab/lab_ml_kem_cr.robot",
+      "name": "CA Issues An ML-KEM-768 Certificate By The Indirect Method To A CR Signed With A Certificate It Issued",
+      "expect": "PASS",
+      "why": "The ML-KEM exchange whole: the suite's ML-DSA-signed cr, the cp the CA signs with its certificate in a KEMRecipientInfo EnvelopedData the suite opens, the certConf and the pkiconf; the suite verifies the CA's ML-DSA or composite signatures."
+    },
+    {
+      "file": "tests_pqcqkd_lab/lab_ml_kem_cr.robot",
+      "name": "The Suite's KEM Check Of A cp Holds Its rid To The Key Identifier It Derives Itself",
+      "expect": "FAIL",
+      "message": "Expected RecipientIdentifier",
+      "finding": "suite",
+      "why": "The KEMRecipientInfo's rid is the subjectKeyIdentifier of the certificate the CA issued, the leftmost 160 bits of SHA-256 over the key (RFC 7093 section 2, method 1). The suite's Validate EncrCert For KEM compares it with the SHA-1 of the key it computes itself (the first of the two example methods RFC 5280 gives for the subject key identifier extension), not with the certificate's. RFC 5280 gives those methods as examples and accepts others; RFC 9810 section 5.2.8.3.2 has the sender \"populate the rid field as specified by CMS\" and lets the client ignore it."
+    },
+    {
+      "file": "tests_pqcqkd_lab/lab_ml_kem_cr.robot",
+      "name": "CA Refuses A CR For An ML-KEM-768 Key Whose Signature Does Not Verify",
+      "expect": "PASS",
+      "why": "The cr's signature broken: an error message the CA signs, badMessageCheck, which the suite verifies."
+    },
+    {
+      "file": "tests_pqcqkd_lab/lab_ml_kem_cr.robot",
+      "name": "The Suite's Keyword For Confirming An Encrypted Certificate",
+      "expect": "PASS",
+      "why": "The suite's Confirm EncrCert Certificate If Needed opens the cp and confirms the certificate; the CA answers pkiconf."
+    }
+  ],
+  "probes": [
+    {
+      "dialect": "--version cmp2000",
+      "name": "CA MUST Accept Valid MAC Protected Issuing Process",
+      "file": "tests/cert_conf_tests.robot",
+      "failed": ["the version is cmp2021"],
+      "failInfo": ["unsupportedVersion"],
+      "finding": "neither, by RFC 9810",
+      "why": "The suite sends cmp2000 where it names no version. The CA supports cmp2021 alone and answers unsupportedVersion, as RFC 9810 section 7 has a server do; a client then MAY retry in that version, and the suite does not. RFC 9483 section 3.1 has a client send cmp2000 unless cmp2021 syntax is needed, which the certConf of an ML-DSA certificate (hashAlg) and the cp of the ML-KEM exchange (EnvelopedData) are: this CA is not an RFC 9483 server whole (cmpMac.ts)."
+    },
+    {
+      "dialect": "--pbmac1 suite",
+      "name": "CA MUST Accept Valid MAC Protected Issuing Process",
+      "file": "tests/cert_conf_tests.robot",
+      "failed": ["PBMAC1's parameters are ones this party takes"],
+      "failInfo": ["badAlg"],
+      "finding": "the CA's own limit",
+      "why": "The suite's own PBMAC1 where it names no hash: HMAC-SHA-512 with a 32-octet PBKDF2 key, which the CA refuses as for the HMAC-SHA-512 tests above."
+    },
+    {
+      "dialect": "--sender-kid suite",
+      "name": "CA MUST Accept Valid MAC Protected Issuing Process",
+      "file": "tests/cert_conf_tests.robot",
+      "failed": ["senderKID names secret information this party holds"],
+      "failInfo": ["badMessageCheck"],
+      "finding": "suite",
+      "why": "The suite's senderKID for MAC-based protection is the sender's commonName in OpenSSL's notation, \"CN=pqcqkd-lab-device-0001\"; RFC 9483 section 4.1.5: \"The senderKID MUST contain the same name as in the commonName field of the sender field\". The CA finds no secret under that reference (RFC 9483 section 3.5, badMessageCheck)."
+    },
+    {
+      "dialect": "--first-confirm suite",
+      "name": "CA MUST Accept Valid MAC Protected Issuing Process",
+      "file": "tests/cert_conf_tests.robot",
+      "setupFails": "Variable '&{DEFAULT_PROTECTION_VALS}' not found.",
+      "finding": "suite",
+      "why": "The CA grants no implicit confirmation, so the suite's setup confirms its first certificate, before it defines the protection to confirm it with: its keywords file's CERT_CONF_DEF_VALS asks for a signature with a key not yet issued. RFC 9483 section 4.1.1 leaves implicit confirmation to the PKI management entity."
+    }
+  ],
+  "notApplicable": [
+    {
+      "file": "tests/basic.robot",
+      "why": "p10cr, kur and rr, which this CA does not implement, and ir and cr signed with the suite's certificate for a key that is not ML-KEM: this CA's ir takes PBMAC1 alone (RFC 9810 Appendix C.4) and its cr an ML-KEM key by the indirect method."
+    },
+    {
+      "file": "tests/cert_conf_tests.robot",
+      "why": "certConf after a signed ir (which this CA's ir refuses), after a p10cr, or after an ir protected with PasswordBasedMac, which this CA does not take (RFC 9481 section 7.1 makes it optional)."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "match": "implicitConfirm And PBMAC1",
+      "why": "Skipped by the suite when the CA grants no implicit confirmation (ALLOW_IMPLICIT_CONFIRM)."
+    },
+    {
+      "file": "tests/lwcmp.robot",
+      "why": "Header, protection and template checks made on a signed ir (which this CA's ir refuses for its protection before anything else, wrongIntegrity), on p10cr or kur, which this CA does not implement, or on keys it does not certify (RSA, ECDSA, EdDSA, DSA), or that need certificates of other PKI entities."
+    },
+    {
+      "file": "tests/mac_alg_pki_prot_tests.robot",
+      "why": "HMAC, KMAC, AES-GMAC and PasswordBasedMac, and PBMAC1 with HMAC-SHA-1, -SHA-224 and SHA-3: this CA takes PBMAC1 with HMAC-SHA-256, -384 or -512 alone (RFC 9481 section 7.1 makes PBMAC1 with HMAC-SHA256 mandatory and the rest optional)."
+    },
+    { "file": "tests/cross_certification.robot", "why": "ccr: not implemented." },
+    { "file": "tests/deprecated.robot", "why": "Deprecated proof-of-possession and request forms this CA does not implement." },
+    { "file": "tests/extra_issuing.robot", "why": "Proof of possession for key agreement keys (X25519, X448, ECDH) and challenge-response: not implemented." },
+    { "file": "tests/kga.robot", "why": "Central key generation: not implemented." },
+    { "file": "tests/pki_mgmt_entity_op.robot", "why": "Nested messages and RA operations: not implemented." },
+    { "file": "tests/revocation_tests.robot", "why": "rr: not implemented." },
+    { "file": "tests/smoke.robot", "why": "Checks of the suite's own environment, not of a CA." },
+    { "file": "tests/support_messages.robot", "why": "genm and genp: not implemented." },
+    { "file": "tests/trad_alg_pki_prot_tests.robot", "why": "Requests signed with RSA, ECDSA and EdDSA certificates: this CA's ir takes PBMAC1 alone, and its cr is signed with an ML-DSA or composite certificate it issued." },
+    { "file": "tests/verbose_cert_request_tests.robot", "why": "The verbose variants of basic.robot's signed requests and of p10cr." },
+    { "file": "tests/verbose_gen_msg_checks.robot", "why": "genm: not implemented." },
+    { "file": "tests_pq_and_hybrid/composite_sig_alg_tests.robot", "why": "Composite signature keys in a signed ir: this CA's ir certifies ML-DSA keys alone, under PBMAC1." },
+    { "file": "tests_pq_and_hybrid/hybrid_sig_chameleon.robot", "why": "Chameleon hybrid certificates: not implemented." },
+    { "file": "tests_pq_and_hybrid/hybrid_sig_tests.robot", "why": "Catalyst and other hybrid certificates: not implemented." },
+    { "file": "tests_pq_and_hybrid/kem_alg.robot", "why": "X-Wing, Chempat and composite KEMs: not implemented." },
+    { "file": "tests_pq_and_hybrid/kem_tests.robot", "why": "An ML-KEM certificate asked for in a signed ir (this CA takes it in a cr, which tests_pqcqkd_lab/lab_ml_kem_cr.robot sends), KEMBasedMAC (genm) and FrodoKEM, Classic McEliece and sntrup761: not implemented." },
+    { "file": "tests_pq_and_hybrid/pq_sig_alg.robot", "why": "ML-DSA, HashML-DSA, SLH-DSA and Falcon keys in a signed ir: this CA's ir takes PBMAC1 alone and certifies ML-DSA keys." },
+    { "file": "tests_pq_and_hybrid/pq_sig_pkiprotection.robot", "why": "Requests signed with certificates pq_sig_alg.robot is issued, which this CA does not issue to a signed ir." },
+    { "file": "tests_pq_and_hybrid/pq_sig_tests.robot", "why": "ML-DSA and SLH-DSA keys, their key usages and pre-hash variants, in a signed ir: this CA's ir takes PBMAC1 alone." },
+    { "file": "tests_pq_and_hybrid/pq_stateful_sig_alg.robot", "why": "XMSS, XMSS^MT and HSS keys: not implemented." },
+    { "file": "tests_pq_and_hybrid/pq_stateful_sig_tests.robot", "why": "XMSS, XMSS^MT and HSS keys: not implemented." },
+    { "file": "tests_pq_and_hybrid/rfc9783_related_certs.robot", "why": "RFC 9763 related certificates: not implemented." }
+  ]
+}

@@ -14,7 +14,7 @@
 // with a step's numbers in it (a block or a round is computed in the browser; nothing
 // is sent). Exit status 1 if anything is found.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,7 +27,6 @@ const WIDTHS = [320, 375, 768, 1280];
 const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
 const STEP_WAIT_MS = 6000;
 const SETTLE_MS = 2500;
-const PORT = 9347;
 
 const args = process.argv.slice(2);
 const base = args[0]?.replace(/\/$/, "");
@@ -38,14 +37,17 @@ const widths = opt("--widths")?.split(",").map(Number) ?? WIDTHS;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), "webui-sweep-"));
-const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", `--remote-debugging-port=${PORT}`,
+const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0",
   `--user-data-dir=${profile}`, "--disable-gpu", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
 
+// Port 0 lets Chrome pick a free port, which it writes to DevToolsActivePort in its own profile. A fixed port could
+// reach another browser already listening there and drive it instead of the one started here.
 let ws;
 for (let i = 0; i < 40 && !ws; i++) {
   await sleep(250);
   try {
-    const page = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find((t) => t.type === "page");
+    const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
+    const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
     if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
   } catch { /* Chrome is not up yet */ }
 }

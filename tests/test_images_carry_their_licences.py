@@ -16,8 +16,8 @@ the image's final stage:
   * a Rust binary (`cargo build`): the crates compiled into it, the liboqs that
     oqs-sys vendors and the Rust standard library
     (tools/licences/cargo_crate_licences.sh);
-  * a tree cloned or a release archive unpacked at build time (ns-3, ldns): its
-    licence files;
+  * a tree cloned or a release archive unpacked at build time (ns-3, ldns,
+    Knot DNS): its licence files;
   * the WebUI's bundle (`npm run build`): the npm packages whose code is in it,
     which services/webui-frontend/thirdPartyLicences.ts writes beside dist/.
 
@@ -71,7 +71,7 @@ KNOWN = {
     "services/pqc-tls-demo/Dockerfile.openssl35-native",
     "services/qkdnetsim-kme/Dockerfile", "services/stack-status/Dockerfile",
     "services/webui-backend/Dockerfile", "services/webui-frontend/Dockerfile",
-    "tools/dnssec/Dockerfile",
+    "tools/dnssec/Dockerfile", "tools/dnssec/knot/Dockerfile",
 }
 
 

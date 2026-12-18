@@ -374,7 +374,9 @@ export interface CmpMacRun {
   tamper?: CmpMacTamperId;
 }
 
-type Ledger = Pick<CmpMacRun, "checks" | "stop">;
+/** Where a party's checks go, and where it stopped: a run's record, or one request's at a CA served over HTTP (cmpServer.ts). */
+export type MacLedger = Pick<CmpMacRun, "checks" | "stop">;
+type Ledger = MacLedger;
 
 function note(l: Ledger, by: MacParty, on: MacMessageName, name: string, ok: boolean, detail: string): boolean {
   l.checks.push({ by, on, name, ok, detail });
@@ -448,7 +450,7 @@ function received(l: Ledger, by: MacParty, m: ReadMessage, name: MacMessageName,
  * PKIFailureInfo). A protection that is no password-based MAC at all is wrongIntegrity, "password based instead of
  * signature or vice versa"; a password-based MAC the CA does not take is badAlg.
  */
-function headerFailInfo(l: Ledger, on: MacMessageName, kind: ProtectionAlg["kind"] | undefined): number[] {
+export function headerFailInfo(l: Ledger, on: MacMessageName, kind: ProtectionAlg["kind"] | undefined): number[] {
   const failed = new Set(l.checks.filter((c) => c.by === "issuing CA" && c.on === on && !c.ok).map((c) => c.name));
   const bits: number[] = [];
   if (failed.has(CMP_MAC_CHECK.algorithm)) bits.push(bitOf(kind === "passwordBasedMac" ? "badAlg" : "wrongIntegrity"));
@@ -463,7 +465,7 @@ function headerFailInfo(l: Ledger, on: MacMessageName, kind: ProtectionAlg["kind
 }
 
 /** What kind of protection a message names, or undefined when its protectionAlg is absent or does not decode. */
-function protectionOf(m: ReadMessage): ProtectionAlg | undefined {
+export function protectionOf(m: ReadMessage): ProtectionAlg | undefined {
   try {
     return m.protectionAlg ? readProtectionAlg(m.protectionAlg) : undefined;
   } catch {
@@ -595,7 +597,7 @@ function eeReadsError(l: Ledger, m: ReadMessage, transactionID: Uint8Array, nonc
 }
 
 /** A sentence for an error's statusString: the checks that failed, with what the CA found. */
-function whyRefused(l: Ledger, on: MacMessageName): string {
+export function whyRefused(l: Ledger, on: MacMessageName): string {
   return l.checks.filter((c) => c.by === "issuing CA" && c.on === on && !c.ok).map((c) => `${c.name}: ${c.detail}`).join("; ").slice(0, 400);
 }
 
@@ -604,7 +606,7 @@ function whyRefused(l: Ledger, on: MacMessageName): string {
  * bits of the checks that failed, in cmp2021, answering the request's transaction and senderNonce, signed with the
  * CA's key, its certificate in extraCerts.
  */
-async function caError(ca: { party: Party; der: Uint8Array }, request: ReadMessage, bits: number[], why: string, random: (n: number) => Uint8Array,
+export async function caError(ca: { party: Party; der: Uint8Array }, request: ReadMessage, bits: number[], why: string, random: (n: number) => Uint8Array,
   at: Date): Promise<Uint8Array> {
   const header = encodeHeader({ sender: ca.party.name, recipient: request.sender.raw, messageTime: at,
     protectionAlg: seq(oid(ca.party.alg.oid)), senderKID: ca.party.keyId, transactionID: request.transactionID ?? EMPTY,
@@ -630,6 +632,97 @@ export async function caAnswersIr(h: Hierarchy, secrets: Secrets, der: Uint8Arra
   if (!bits.length) return { checks: l.checks, ...(protection ? { protection } : {}) };
   return { checks: l.checks, ...(protection ? { protection } : {}),
     error: await caError({ party: ca.party, der: ca.der }, request, bits, whyRefused(l, "ir"), random, at) };
+}
+
+/**
+ * PBMAC1 over `part` with the parameters of the AlgorithmIdentifier `alg`, as a sender computes it: a sender may choose
+ * parameters a recipient refuses, and the MAC is computed as PBMAC1 defines it either way.
+ */
+function macOver(secret: Uint8Array, alg: Uint8Array, part: Uint8Array): Uint8Array {
+  const a = readProtectionAlg(decode(alg));
+  if (a.kind !== "pbmac1") throw new Error("not PBMAC1");
+  return pbmac1(secret, a, part);
+}
+
+/**
+ * What the issuing CA keeps of an ir it answered with a certificate, to read the certConf that follows and to answer
+ * it: the certificate, the ip's senderNonce, which certConf's recipNonce must be, the request's certReqId, and the
+ * header fields its messages of the operation repeat (the request's protectionAlg, which stays constant through it,
+ * RFC 9483 section 4.1.5; its senderKID; its sender, as recipient; its transactionID).
+ */
+export interface MacIssued {
+  certificate: Uint8Array;
+  ipNonce: Uint8Array;
+  certReqId: bigint;
+  protectionAlg: Uint8Array;
+  senderKID: Uint8Array;
+  recipient: Uint8Array;
+  transactionID: Uint8Array;
+}
+
+/** The header of a message the issuing CA sends in the operation `issued` opened. */
+function caMacHeader(ca: Party, issued: MacIssued, senderNonce: Uint8Array, recipNonce: Uint8Array, at: Date): Uint8Array {
+  return encodeHeader({ sender: ca.name, recipient: issued.recipient, messageTime: at, protectionAlg: issued.protectionAlg,
+    senderKID: issued.senderKID, transactionID: issued.transactionID, senderNonce, recipNonce });
+}
+
+/**
+ * The issuing CA of `h` answering the ir `ir`: runCmpMac's CA, and the CA cmpServer.ts serves over HTTP. Its checks
+ * (caReadsIr) go into `l`; where they fail, it stops there, and answers with an error message it signs for a header
+ * or a protection it cannot take (RFC 9810 section 5.3.21), or with an ip that rejects, MAC-protected like the request,
+ * for a template or a proof of possession it refuses (RFC 9483 section 3.6.2). Otherwise it issues the certificate
+ * (digitalSignature alone) and returns it in an ip MAC-protected with the request's parameters, the root in caPubs
+ * and the two CA certificates between in extraCerts. `breakMac` changes one byte of that ip's MAC (the page's "ip-mac").
+ */
+export async function caAnswersIrMessage(l: Ledger, h: Hierarchy, secrets: Secrets, ir: ReadMessage, random: (n: number) => Uint8Array,
+  at: Date, breakMac = false): Promise<{ message: CmpMacMessage; issued?: MacIssued }> {
+  const [root, intermediate, ca] = h.tiers;
+  if (!root.der || !intermediate.der || !ca.cert || !ca.der) throw new Error("CMP needs the hierarchy's three CA certificates");
+  const got = caReadsIr(l, ir, secrets);
+  if (stops(l, "issuing CA", "ir")) {
+    const bits = headerFailInfo(l, "ir", protectionOf(ir)?.kind);
+    if (bits.length) {
+      // The header or the protection: an error message, signed (RFC 9810 section 5.3.21).
+      return { message: { name: "error", from: "issuing CA", der: await caError({ party: ca.party, der: ca.der }, ir, bits, whyRefused(l, "ir"), random, at) } };
+    }
+    // The request itself: an ip with status rejection, MAC-protected like the request (RFC 9483 section 3.6.2).
+    const failed = new Set(l.checks.filter((c) => c.on === "ir" && !c.ok).map((c) => c.name));
+    const header = encodeHeader({ sender: ca.party.name, recipient: ir.sender.raw, messageTime: at, protectionAlg: ir.protectionAlg!.raw,
+      senderKID: ir.senderKID!, transactionID: ir.transactionID!, senderNonce: random(16), recipNonce: ir.senderNonce! });
+    const rejected = ipRejectionBody(got.req?.certReqId ?? 0n, [bitOf(failed.has(CMP_MAC_CHECK.pop) && !failed.has(CMP_MAC_CHECK.template) ? "badPOP" : "badCertTemplate")],
+      whyRefused(l, "ir"));
+    return { message: { name: "ip", from: "issuing CA", der: macMessage(header, rejected, macOver(secrets[got.reference!], ir.protectionAlg!.raw, seq(header, rejected))) } };
+  }
+
+  // --- ip: the CA issues the certificate and returns it, with the root in caPubs and the two CAs between in extraCerts
+  const notAfter = new Date(Math.min(at.getTime() + 30 * 86_400_000, ca.cert.notAfter.getTime()));
+  const certificate = await issue({ subject: { alg: { oid: got.set!.oid }, publicKey: got.publicKey!, name: got.req!.subject!.raw, keyId: keyIdentifier(got.publicKey!) },
+    issuer: ca.party, notBefore: new Date(at.getTime() - 60_000), notAfter, ca: false, usages: [KU.digitalSignature], random });
+  const ipNonce = random(16);
+  // The CA answers with the request's parameters, which stay constant through the operation (RFC 9483 section 4.1.5).
+  const issued: MacIssued = { certificate, ipNonce, certReqId: got.req!.certReqId, protectionAlg: ir.protectionAlg!.raw, senderKID: ir.senderKID!,
+    recipient: ir.sender.raw, transactionID: ir.transactionID! };
+  const ipHeader = caMacHeader(ca.party, issued, ipNonce, ir.senderNonce!, at);
+  const ipBodyDer = ipBody(got.req!.certReqId, certificate, [root.der]);
+  let ipMac = macOver(secrets[got.reference!], issued.protectionAlg, seq(ipHeader, ipBodyDer));
+  if (breakMac) ipMac = Uint8Array.from(ipMac, (v, i) => (i === 0 ? v ^ 0x01 : v));
+  return { message: { name: "ip", from: "issuing CA", der: macMessage(ipHeader, ipBodyDer, ipMac, [ca.der, intermediate.der]) }, issued };
+}
+
+/**
+ * The issuing CA of `h` answering a certConf in the operation `issued` opened: its checks (caReadsCertConf) go into
+ * `l`; where they fail it stops, and answers nothing, as runCmpMac's CA does; otherwise a pkiconf MAC-protected with the
+ * request's parameters and the secret its senderKID names.
+ */
+export async function caAnswersMacCertConf(l: Ledger, h: Hierarchy, secrets: Secrets, issued: MacIssued, cc: ReadMessage,
+  random: (n: number) => Uint8Array, at: Date): Promise<CmpMacMessage | undefined> {
+  const ca = h.tiers[2];
+  caReadsCertConf(l, cc, secrets, issued.certificate, issued.transactionID, issued.ipNonce);
+  if (stops(l, "issuing CA", "certConf")) return undefined;
+  const header = caMacHeader(ca.party, issued, random(16), cc.senderNonce!, at);
+  const body = pkiconfBody();
+  const secret = secrets[new TextDecoder().decode(issued.senderKID)];
+  return { name: "pkiconf", from: "issuing CA", der: macMessage(header, body, macOver(secret, issued.protectionAlg, seq(header, body))) };
 }
 
 export interface CmpMacOptions {
@@ -673,12 +766,7 @@ export async function runCmpMac(h: Hierarchy, random: (n: number) => Uint8Array,
   const transactionID = random(16);
   const irNonce = random(16);
   const algorithm = pbmac1Algorithm(choice);
-  // A sender may choose parameters a recipient refuses: the MAC is computed as PBMAC1 defines it either way.
-  const mac = (secret: Uint8Array, alg: Uint8Array, part: Uint8Array) => {
-    const a = readProtectionAlg(decode(alg));
-    if (a.kind !== "pbmac1") throw new Error("not PBMAC1");
-    return pbmac1(secret, a, part);
-  };
+  const mac = macOver;
   const eeHeader = (protectionAlg: Uint8Array, senderNonce: Uint8Array, recipNonce?: Uint8Array) => encodeHeader({ sender: referenceName(reference),
     recipient: ca.party.name, messageTime: at, protectionAlg, senderKID: utf8(reference), transactionID, senderNonce, recipNonce });
   const body = irBody(certReq, seq(oid(set.oid)), popSignature);
@@ -698,45 +786,21 @@ export async function runCmpMac(h: Hierarchy, random: (n: number) => Uint8Array,
   }
   run.messages.push({ name: "ir", from: "end entity", der: ir });
   const irRead = readPkiMessage(ir);
-  const got = caReadsIr(run, irRead, caSecrets);
-  if (stops(run, "issuing CA", "ir")) {
-    const bits = headerFailInfo(run, "ir", protectionOf(irRead)?.kind);
-    if (bits.length) {
-      // The header or the protection: an error message, signed (RFC 9810 section 5.3.21).
-      const error = await caError({ party: ca.party, der: ca.der }, irRead, bits, whyRefused(run, "ir"), random, at);
-      run.messages.push({ name: "error", from: "issuing CA", der: error });
-      eeReadsError(run, readPkiMessage(error), transactionID, irNonce);
-      return run;
-    }
-    // The request itself: an ip with status rejection, MAC-protected like the request (RFC 9483 section 3.6.2).
+  const answer = await caAnswersIrMessage(run, h, caSecrets, irRead, random, at, tamper === "ip-mac");
+  run.messages.push(answer.message);
+  if (answer.message.name === "error") {
+    eeReadsError(run, readPkiMessage(answer.message.der), transactionID, irNonce);
+    return run;
+  }
+  if (!answer.issued) {
+    // The ip rejects the request: the end entity reads it, and the CA is where the exchange stopped.
     const failed = new Set(run.checks.filter((c) => c.on === "ir" && !c.ok).map((c) => c.name));
-    const header = encodeHeader({ sender: ca.party.name, recipient: irRead.sender.raw, messageTime: at, protectionAlg: irRead.protectionAlg!.raw,
-      senderKID: irRead.senderKID!, transactionID, senderNonce: random(16), recipNonce: irNonce });
-    const rejected = ipRejectionBody(got.req?.certReqId ?? 0n, [bitOf(failed.has(CMP_MAC_CHECK.pop) && !failed.has(CMP_MAC_CHECK.template) ? "badPOP" : "badCertTemplate")],
-      whyRefused(run, "ir"));
-    const ip = macMessage(header, rejected, mac(lab.secret, irRead.protectionAlg!.raw, seq(header, rejected)));
-    run.messages.push({ name: "ip", from: "issuing CA", der: ip });
-    eeReadsIp(run, readPkiMessage(ip), eeSecrets, transactionID, irNonce, { publicKey: keys.publicKey, subject }, at);
+    eeReadsIp(run, readPkiMessage(answer.message.der), eeSecrets, transactionID, irNonce, { publicKey: keys.publicKey, subject }, at);
     run.stop = { by: "issuing CA", on: "ir", why: [...failed].join("; ") };
     return run;
   }
-
-  // --- ip: the CA issues the certificate and returns it, with the root in caPubs and the two CAs between in extraCerts
-  const notAfter = new Date(Math.min(at.getTime() + 30 * 86_400_000, ca.cert.notAfter.getTime()));
-  const certificate = await issue({ subject: { alg: { oid: set.oid }, publicKey: got.publicKey!, name: got.req!.subject!.raw, keyId: keyIdentifier(got.publicKey!) },
-    issuer: ca.party, notBefore: new Date(at.getTime() - 60_000), notAfter, ca: false, usages: [KU.digitalSignature], random });
-  const ipNonce = random(16);
-  // The CA answers with the request's parameters, which stay constant through the operation (RFC 9483 section 4.1.5).
-  const caAlgorithm = irRead.protectionAlg!.raw;
-  const caHeader = (senderNonce: Uint8Array, recipNonce: Uint8Array) => encodeHeader({ sender: ca.party.name, recipient: irRead.sender.raw,
-    messageTime: at, protectionAlg: caAlgorithm, senderKID: irRead.senderKID!, transactionID, senderNonce, recipNonce });
-  const ipHeader = caHeader(ipNonce, irRead.senderNonce!);
-  const ipBodyDer = ipBody(got.req!.certReqId, certificate, [root.der]);
-  let ipMac = mac(lab.secret, caAlgorithm, seq(ipHeader, ipBodyDer));
-  if (tamper === "ip-mac") ipMac = Uint8Array.from(ipMac, (v, i) => (i === 0 ? v ^ 0x01 : v));
-  const ip = macMessage(ipHeader, ipBodyDer, ipMac, [ca.der, intermediate.der]);
-  run.messages.push({ name: "ip", from: "issuing CA", der: ip });
-  const ipRead = readPkiMessage(ip);
+  const issued = answer.issued;
+  const ipRead = readPkiMessage(answer.message.der);
   const taken = eeReadsIp(run, ipRead, eeSecrets, transactionID, irNonce, { publicKey: keys.publicKey, subject }, at);
   if (taken.certificate) run.certificate = taken.certificate;
   if (run.stop) return run;
@@ -746,20 +810,17 @@ export async function runCmpMac(h: Hierarchy, random: (n: number) => Uint8Array,
   const mine = certHashFor(readOid(taken.cert!.outerAlgorithm.children[0]));
   const ccNonce = random(16);
   const ccHeader = eeHeader(algorithm, ccNonce, ipRead.senderNonce);
-  const ccBody = certConfBody(mine.hash.hash(taken.certificate!), got.req!.certReqId, mine.inHashAlg ? mine.hash.oid : undefined);
+  const ccBody = certConfBody(mine.hash.hash(taken.certificate!), issued.certReqId, mine.inHashAlg ? mine.hash.oid : undefined);
   const certConf = macMessage(ccHeader, ccBody, mac(eeSecret, algorithm, seq(ccHeader, ccBody)));
   run.messages.push({ name: "certConf", from: "end entity", der: certConf });
   const ccRead = readPkiMessage(certConf);
-  caReadsCertConf(run, ccRead, caSecrets, certificate, transactionID, ipNonce);
-  if (stops(run, "issuing CA", "certConf")) return run;
+  const pkiconf = await caAnswersMacCertConf(run, h, caSecrets, issued, ccRead, random, at);
+  if (!pkiconf) return run;
   run.published = true;
 
   // --- pkiconf
-  const confHeader = caHeader(random(16), ccRead.senderNonce!);
-  const confBody = pkiconfBody();
-  const pkiconf = macMessage(confHeader, confBody, mac(lab.secret, caAlgorithm, seq(confHeader, confBody)));
-  run.messages.push({ name: "pkiconf", from: "issuing CA", der: pkiconf });
-  received(run, "end entity", readPkiMessage(pkiconf), "pkiconf", eeSecrets, transactionID, ccNonce);
+  run.messages.push(pkiconf);
+  received(run, "end entity", readPkiMessage(pkiconf.der), "pkiconf", eeSecrets, transactionID, ccNonce);
   stops(run, "end entity", "pkiconf");
   return run;
 }

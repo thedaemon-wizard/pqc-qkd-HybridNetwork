@@ -2920,6 +2920,178 @@ jobs:
         working-directory: submodules/boulder
         run: docker compose --profile setup down -v --remove-orphans
 
+  # smallstep's step-ca v0.31.0 (smallstep/certificates, Apache-2.0), an open-source certificate authority with an ACME
+  # server, from its own source at the v0.31.0 commit (submodules/step-ca), built with Go 1.27: 0.31.0 takes ML-DSA keys
+  # when built with Go 1.27 or later, ML-DSA-44, -65 and -87 ACME account keys among them (smallstep/certificates#2882),
+  # and an older Go, or a Go building against a FIPS 140-3 module, has no ML-DSA to give it. Its CA is made by its own
+  # initializer, the pki package `step ca init` calls, which tools/stepca (this repository's own code) builds from the same
+  # submodule: an ML-DSA-65 root and intermediate, the ACME provisioner acme and a CRL on each revocation. It serves the
+  # page's own ACME client (src/lib/pki/acme.ts) on 127.0.0.1, whose test answers step-ca's http-01 validation and its DNS
+  # lookups itself (VERIFICATION_CHECKLIST rows 4.4h.106 and 4.4h.107). Nothing of step-ca is copied into this
+  # repository, an image or the bundle.
+  step-ca:
+    name: step-ca v0.31.0 — the page's ACME client with ML-DSA and ES256 account keys at smallstep's CA, its own CA ML-DSA-65
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Check out step-ca at v0.31.0
+        run: |
+          git submodule update --init --depth 1 submodules/step-ca
+          test "$(git -C submodules/step-ca rev-parse HEAD)" = ea547ee168211a4ec2bd44c647313ba9414c7295
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: |
+            submodules/step-ca/go.sum
+            tools/stepca/go.sum
+
+      # step-ca as its Makefile builds it, CGO_ENABLED=0 and the version in main.Version, its Go modules from the Go module
+      # proxy against its go.sum; the initializer against tools/stepca's go.sum, step-ca's own packages from the
+      # submodule. Either binary is refused if built against a FIPS 140-3 module, and step-ca's build information must
+      # name the pinned commit, unmodified.
+      - name: Build step-ca and its CA initializer
+        run: |
+          go version | grep -qE " go1\.27(\.[0-9]+)? "
+          (cd submodules/step-ca && CGO_ENABLED=0 go build -ldflags "-X main.Version=0.31.0" -o "$RUNNER_TEMP/step-ca-bin/step-ca" ./cmd/step-ca)
+          (cd tools/stepca && CGO_ENABLED=0 go build -mod=readonly -o "$RUNNER_TEMP/step-ca-bin/stepca" .)
+          for b in step-ca stepca; do
+            if go version -m "$RUNNER_TEMP/step-ca-bin/$b" | grep -qiE "GOFIPS140=v|fips140v"; then echo "$b was built against a FIPS 140-3 module"; exit 1; fi
+          done
+          go version -m "$RUNNER_TEMP/step-ca-bin/step-ca" | grep -qE "^[[:space:]]+build[[:space:]]+vcs\.revision=ea547ee168211a4ec2bd44c647313ba9414c7295$"
+          go version -m "$RUNNER_TEMP/step-ca-bin/step-ca" | grep -qE "^[[:space:]]+build[[:space:]]+vcs\.modified=false$"
+          go version -m "$RUNNER_TEMP/step-ca-bin/stepca" | grep -qE "^[[:space:]]+=>[[:space:]]+\.\./\.\./submodules/step-ca[[:space:]]+\(devel\)[[:space:]]*$"
+          "$RUNNER_TEMP/step-ca-bin/step-ca" version
+
+      # The CA, made under STEPPATH by step-ca's pki package with pki.WithSignatureAlgorithm, which the step CLI's
+      # `step ca init --kty` offers only EC, OKP and RSA to: its keys encrypted with a password made for the run and never
+      # printed; the root and the intermediate ML-DSA-65 as Go's crypto/x509 reads them back, the intermediate verifying
+      # under the root; the provisioners admin (step-ca's default JWK one) and acme; and a CRL on each revocation.
+      - name: step-ca's own initializer makes an ML-DSA-65 root and intermediate and an ACME provisioner
+        run: |
+          (umask 077; python3 -I -c 'import secrets; print(secrets.token_hex(16))' > "$RUNNER_TEMP/step-ca-password")
+          echo "::add-mask::$(cat "$RUNNER_TEMP/step-ca-password")"
+          "$RUNNER_TEMP/step-ca-bin/stepca" -dir "$RUNNER_TEMP/step-ca" -password-file "$RUNNER_TEMP/step-ca-password" > "$RUNNER_TEMP/step-ca-init.txt" || { cat "$RUNNER_TEMP/step-ca-init.txt"; exit 1; }
+          cat "$RUNNER_TEMP/step-ca-init.txt"
+          grep -qx "github.com/smallstep/certificates v0.31.0's pki package made a root and an intermediate CA, an ML-DSA-65 key signed with ML-DSA-65, pathLen 1 and an ML-DSA-65 key signed with ML-DSA-65, pathLen 0; the provisioners admin (JWK) and acme (ACME); a CRL on each revocation; for https://127.0.0.1:9443" "$RUNNER_TEMP/step-ca-init.txt"
+
+      # step-ca on 127.0.0.1:9443, its http-01 validation on port 5402 in place of 80 (--acme-http-port, which needs
+      # --insecure) and its DNS lookups sent to 127.0.0.1:5453 (--resolver), where the test's own resolver answers. The
+      # runner's curl and openssl are on OpenSSL 3.0, which has no ML-DSA; Node 22 is on OpenSSL 3.5, and reads step-ca's
+      # health and directory, verifying step-ca's own TLS certificate, an EC P-256 key the intermediate signs with
+      # ML-DSA-65, under the root.
+      - name: Start step-ca on the runner's loopback address, its http-01 validation and DNS lookups sent to the test's own servers
+        run: |
+          (STEPPATH="$RUNNER_TEMP/step-ca" "$RUNNER_TEMP/step-ca-bin/step-ca" "$RUNNER_TEMP/step-ca/config/ca.json" --password-file "$RUNNER_TEMP/step-ca-password" \
+            --insecure --acme-http-port 5402 --resolver 127.0.0.1:5453 < /dev/null > "$RUNNER_TEMP/step-ca.log" 2>&1 & echo $! > "$RUNNER_TEMP/step-ca.pid")
+          for i in $(seq 1 40); do grep -q "Serving HTTPS on 127.0.0.1:9443 ..." "$RUNNER_TEMP/step-ca.log" && break; sleep 0.5; done
+          cat "$RUNNER_TEMP/step-ca.log"
+          node -p 'process.version + " on OpenSSL " + process.versions.openssl'
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" node -e '
+            (async () => {
+              for (const url of process.argv.slice(1)) {
+                const res = await fetch(url);
+                const body = await res.text();
+                console.log(url, res.status, body);
+                if (!res.ok) process.exit(1);
+              }
+            })().catch((e) => { console.error(e.cause ?? e); process.exit(1); });
+          ' https://127.0.0.1:9443/health https://127.0.0.1:9443/acme/acme/directory > "$RUNNER_TEMP/step-ca-directory.txt"
+          cat "$RUNNER_TEMP/step-ca-directory.txt"
+          grep -qF '"keyChange":"https://127.0.0.1:9443/acme/acme/key-change"' "$RUNNER_TEMP/step-ca-directory.txt"
+
+      # The page's own ACME client against step-ca: twenty-one tests, each case's outcome pinned in the form of
+      # tools/boulder-acme (src/lib/pki/acmeStepCa.test.ts says why each is what it is). For each account key, ML-DSA-44,
+      # -65, -87 and ES256, a certificate of the account's set (ML-DSA-44 for ES256) whose path from step-ca's root passes
+      # /ca's path checks, step-ca having fetched the key authorization once from the test's server; the twelve breakages,
+      # among them a url not the request's answered malformed, an authorization left pending and the key change not
+      # implemented; a key change; two revocations, each on step-ca's CRL; step-ca's own TLS certificate; and the names
+      # the test's resolver was asked for.
+      - name: step-ca serves the page's ACME client with ML-DSA and ES256 account keys
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/acme-step-ca.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca.txt" | grep -qE "Tests +21 passed [(]21[)]"
+
+      # Worth its green only if it can go red: the same tests with the expected outcomes of the first issuance and of the
+      # key change swapped must fail on exactly those two, so an outcome that changes, a key change step-ca implements
+      # among them, turns the step above red.
+      - name: The step-ca tests fail on two swapped expectations
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 STEPCA_MISLABEL=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca-mislabelled.txt" 2>&1; then
+            cat "$RUNNER_TEMP/acme-step-ca-mislabelled.txt"; echo "the tests passed two swapped expectations"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca-mislabelled.txt" > "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          cat "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          grep -qE "Tests +2 failed [|] 19 passed [(]21[)]" "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt"
+          grep -E "^ FAIL .*acmeStepCa.test.ts > " "$RUNNER_TEMP/acme-step-ca-mislabelled-plain.txt" \
+            | sed "s/.* serves the page's ACME client > //" | LC_ALL=C sort -u > "$RUNNER_TEMP/acme-step-ca-mislabelled-fails.txt"
+          printf '%s\n' \
+            "an ML-DSA-44 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-65 account asks to change its key (RFC 8555 section 7.3.5)" > "$RUNNER_TEMP/acme-step-ca-mislabelled-expected.txt"
+          diff "$RUNNER_TEMP/acme-step-ca-mislabelled-expected.txt" "$RUNNER_TEMP/acme-step-ca-mislabelled-fails.txt" && echo "the two swapped expectations failed, and nothing else"
+
+      # And the path checks: told a copy of step-ca's root with one byte of its ML-DSA-65 key changed, TLS still trusting
+      # the real root, the four issuances must fail, at the signatures that key verifies, and nothing else.
+      - name: Told a root with one byte of its key changed, the four issuances fail and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          python3 -I - "$RUNNER_TEMP/step-ca/certs/root_ca.crt" "$RUNNER_TEMP/step-ca-root-changed.pem" <<'PY'
+          import base64, sys
+          src, dst = sys.argv[1:3]
+          lines = open(src).read().splitlines()
+          der = bytearray(base64.b64decode("".join(l for l in lines if not l.startswith("-----"))))
+          # id-ml-dsa-65's AlgorithmIdentifier and the header of the BIT STRING holding its 1952-byte key (RFC 9881).
+          head = bytes.fromhex("0609608648016503040312038207a100")
+          assert der.count(head) == 1, der.count(head)
+          der[der.index(head) + len(head)] ^= 0x01
+          b64 = base64.b64encode(bytes(der)).decode()
+          pem = ["-----BEGIN CERTIFICATE-----", *[b64[i:i + 64] for i in range(0, len(b64), 64)], "-----END CERTIFICATE-----"]
+          open(dst, "w").write("\n".join(pem) + "\n")
+          PY
+          if NO_COLOR=1 NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_DIRECTORY=https://127.0.0.1:9443/acme/acme/directory \
+            STEPCA_ROOT="$RUNNER_TEMP/step-ca-root-changed.pem" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
+            npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/acme-step-ca-changed.txt"; echo "the path checks passed under a root with another key"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca-changed.txt" > "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          cat "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -qE "Tests +4 failed [|] 17 passed [(]21[)]" "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -q "^AssertionError: .*\"name\":\"signature verifies over the TBSCertificate\",\"ok\":false" "$RUNNER_TEMP/acme-step-ca-changed-plain.txt"
+          grep -E "^ FAIL .*acmeStepCa.test.ts > " "$RUNNER_TEMP/acme-step-ca-changed-plain.txt" \
+            | sed "s/.* serves the page's ACME client > //" | LC_ALL=C sort -u > "$RUNNER_TEMP/acme-step-ca-changed-fails.txt"
+          printf '%s\n' \
+            "an ES256 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-44 account gets an ML-DSA-44 certificate" \
+            "an ML-DSA-65 account gets an ML-DSA-65 certificate" \
+            "an ML-DSA-87 account gets an ML-DSA-87 certificate" > "$RUNNER_TEMP/acme-step-ca-changed-expected.txt"
+          diff "$RUNNER_TEMP/acme-step-ca-changed-expected.txt" "$RUNNER_TEMP/acme-step-ca-changed-fails.txt" && echo "the four issuances failed, and nothing else"
+
+      - name: step-ca's log, on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/step-ca.log"
+
+      - name: Stop step-ca
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/step-ca.pid" ]; then kill "$(cat "$RUNNER_TEMP/step-ca.pid")" || true; fi
+
   # OpenBao 2.7.3 (openbao/openbao, MPL-2.0), its own image ghcr.io/openbao/openbao:2.7.3 pinned by digest (the image
   # index, the same in the three registries OpenBao's install page lists; its revision label is the v2.7.3 commit),
   # run as `bao server -dev`: in-memory storage, on the runner's loopback address only, with a root token the job makes
@@ -3178,6 +3350,169 @@ jobs:
           test "$(grep -c '^FAIL 13-good: /dnssec refuses it at The A RRset.s RRSIG, miekg/dns accepts it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
+
+  # Knot DNS 3.6.3 (CZ.NIC, released 2026-12-09, GPL-2.0-or-later), whose 3.6.3 is its first release with the DNSKEY
+  # algorithm ML-DSA-44 (18), its arithmetic GnuTLS's: the first DNSSEC comparison in which the other side makes the zone
+  # and the page reads it. Built from its release tarball, checked against the SHA-256 CZ.NIC publishes beside it and
+  # pinned here, in the image of tools/dnssec/knot/Dockerfile (Fedora 44's own GnuTLS 3.8.14, which bundles leancrypto,
+  # in the fedora:44 image pinned by digest), and run in it with `--network none`: its kzonesign signs lab.example.,
+  # which the page's code wrote unsigned, with each of the page's four algorithms (8, 13, 15 and 18), NSEC and NSEC3,
+  # with keys it makes, and the page's validator validates each from its DS (row 4.4j.10); and its kzonecheck checks
+  # the 84 zones /dnssec's code makes, as BIND, ldns and jdnssec-tools do in the job dnssec (row 4.4j.11). The zones are
+  # under lab.example., a name RFC 2606 reserves: nothing is asked of anyone's domain. GPL-2.0-or-later, so CI only:
+  # nothing of Knot is copied into this repository, built into an image the stack runs or the bundle; the scripts in
+  # tools/dnssec/knot are this repository's own code.
+  knot-dnssec:
+    name: Knot DNS 3.6.3 — kzonesign signs lab.example. for /dnssec's validator, and kzonecheck checks /dnssec's zones
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A and AAAA of www that the page signs
+      # (zone.ts's zoneData), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
+      - name: The lab's zone, unsigned, written out for Knot DNS to sign
+        working-directory: services/webui-frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/knot-unsigned"
+          NO_COLOR=1 KNOT_UNSIGNED_DIR="$RUNNER_TEMP/knot-unsigned" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-unsigned.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-unsigned.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-unsigned.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-unsigned.txt" | grep -qE "Tests +1 passed [|] 1 skipped [(]2[)]"
+          cat "$RUNNER_TEMP/knot-unsigned/lab.example.zone"
+          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 6
+
+      # The 84 zones of the job dnssec, with their DS lines and cases.tsv, for kzonecheck (row 4.4j.11).
+      - name: The zones /dnssec makes, good and broken, written out
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 DNSSEC_EXPORT_DIR="$RUNNER_TEMP/dnssec-export" npx vitest run src/lib/dnssec/dnssecExport.test.ts > "$RUNNER_TEMP/dnssec-export.txt" 2>&1 || { cat "$RUNNER_TEMP/dnssec-export.txt"; exit 1; }
+          cat "$RUNNER_TEMP/dnssec-export.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dnssec-export.txt" | grep -qE "Tests +1 passed"
+          test "$(ls "$RUNNER_TEMP"/dnssec-export/dnssec/*.zone | wc -l)" -eq 84
+
+      # The tarball must be the one CZ.NIC's knot-3.6.3.tar.xz.sha256 names, and must have the hash pinned here (its
+      # detached signature, knot-3.6.3.tar.xz.asc, was checked on 2026-12-18 with the key the Knot DNS download page
+      # links, knot-keyblock.asc: Daniel Salzman's, fingerprint 742FA4E95829B6C5EAC6B85710BB7AF6FEBBD6AB). The image
+      # builds Knot against Fedora's gnutls-3.8.14-1.fc44 and stops unless its configure says "ML-DSA-44 support: yes";
+      # kzonesign -VV, which prints that summary from the binary, is held to it again.
+      - name: Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)
+        env:
+          KNOT_SHA256: f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd
+        run: |
+          set -eu
+          ctx="$RUNNER_TEMP/knot-image"
+          mkdir -p "$ctx"
+          cp tools/dnssec/knot/Dockerfile tools/dnssec/knot/sign_zones.sh tools/dnssec/knot/check_zones.sh "$ctx/"
+          curl -fsSL -o "$ctx/knot-3.6.3.tar.xz.sha256" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz.sha256
+          curl -fsSL -o "$ctx/knot-3.6.3.tar.xz" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz
+          grep -qx "$KNOT_SHA256  knot-3.6.3.tar.xz" "$ctx/knot-3.6.3.tar.xz.sha256"
+          echo "$KNOT_SHA256  $ctx/knot-3.6.3.tar.xz" | sha256sum -c -
+          docker build -q -t pqcqkd-knot-dnssec "$ctx"
+          docker run --rm --network none pqcqkd-knot-dnssec kzonesign -VV > "$RUNNER_TEMP/knot-version.txt"
+          cat "$RUNNER_TEMP/knot-version.txt"
+          grep -qx "kzonesign, Knot DNS 3.6.3" "$RUNNER_TEMP/knot-version.txt"
+          grep -qE "^ +ML-DSA-44 support: +yes$" "$RUNNER_TEMP/knot-version.txt"
+          docker run --rm --network none pqcqkd-knot-dnssec rpm -q gnutls | grep -qx "gnutls-3.8.14-1.fc44.x86_64"
+
+      # tools/dnssec/knot/sign_zones.sh, with no network: for each of 8, 13, 15 and 18, with NSEC and with NSEC3, kzonesign
+      # signs the zone as if at 2026-12-04 00:00 UTC (-t 1796342400), with a KSK and a ZSK it makes in a KASP database
+      # of the case's own inside the container (it first says it has no keys, then makes them: the exception
+      # kzonesign's main.c makes for a zone's first signing), keymgr gives the KSK's DS with SHA-256, and kzonecheck
+      # checks the zone it signed. No private key leaves the container.
+      - name: Knot DNS 3.6.3, with no network, signs lab.example. with algorithms 8, 13, 15 and 18, NSEC and NSEC3
+        run: |
+          k="$RUNNER_TEMP/knot-signed"
+          mkdir -p "$k"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/knot-unsigned:/in:ro" -v "$k:/out" \
+            pqcqkd-knot-dnssec sh /opt/knot-check/sign_zones.sh /in /out 1796342400 > "$RUNNER_TEMP/knot-sign.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-sign.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-sign.txt"
+          cat "$k/cases.tsv"
+          for c in 8-nsec 8-nsec3 13-nsec 13-nsec3 15-nsec 15-nsec3 18-nsec 18-nsec3; do
+            grep -qx "=== $c kzonesign 0" "$RUNNER_TEMP/knot-sign.txt"
+            grep -qx "=== $c kzonecheck 0" "$RUNNER_TEMP/knot-sign.txt"
+            test -s "$k/$c.zone"
+            test -s "$k/$c.ds"
+          done
+          test "$(grep -cx '| No error found' "$RUNNER_TEMP/knot-sign.txt")" -eq 8
+          test "$(tail -n +2 "$k/cases.tsv" | wc -l)" -eq 8
+
+      # src/lib/dnssec/knotInterop.test.ts reads each zone and DS with the lab's zone file reader (zoneFile.ts) and holds
+      # what Knot made to what is pinned (two keys, each RRset signed once over Knot's default period, the lab's records
+      # as given, the NSEC or NSEC3 chain); the page's validator then takes each from its DS as RFC 4035 section 5 and
+      # RFC 5155 section 8 do, every step passing; and refuses each with a byte of the A RRset's RRSIG, or the DNSKEY
+      # RRset's, changed (row 4.4j.10).
+      - name: The page's validator validates each zone Knot signed from its DS, and refuses it with a byte of an RRSIG changed
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 KNOT_DIR="$RUNNER_TEMP/knot-signed" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-validate.txt" 2>&1 || { cat "$RUNNER_TEMP/knot-validate.txt"; exit 1; }
+          cat "$RUNNER_TEMP/knot-validate.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-validate.txt" | grep -qE "Tests +17 passed [|] 1 skipped [(]18[)]"
+
+      # The check is worth its green only if it can go red: one byte changed in the signature of the A RRset's RRSIG in
+      # Knot's ML-DSA-44 zone with NSEC must fail that zone's validation, at the step that checks every step passed, the
+      # A RRset's RRSIG refused, and nothing else.
+      - name: Told a changed byte of an RRSIG in Knot's ML-DSA-44 zone, the page's validator refuses that zone and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          b="$RUNNER_TEMP/knot-broken"
+          cp -r "$RUNNER_TEMP/knot-signed" "$b"
+          python3 -I - "$b/18-nsec.zone" <<'PY'
+          import base64, re, sys
+          p = sys.argv[1]
+          lines = open(p).read().split("\n")
+          hits = [i for i, line in enumerate(lines) if re.match(r"www\.lab\.example\.\s+\d+\s+RRSIG\s+A\s", line)]
+          assert len(hits) == 1, hits
+          last = lines[hits[0]].split()[-1]
+          sig = bytearray(base64.b64decode(last))
+          sig[-1] ^= 0x01
+          lines[hits[0]] = lines[hits[0]][: lines[hits[0]].rindex(last)] + base64.b64encode(bytes(sig)).decode()
+          open(p, "w").write("\n".join(lines))
+          PY
+          if NO_COLOR=1 KNOT_DIR="$b" npx vitest run src/lib/dnssec/knotInterop.test.ts > "$RUNNER_TEMP/knot-broken.txt" 2>&1; then
+            cat "$RUNNER_TEMP/knot-broken.txt"; echo "the page validated a zone with a changed RRSIG"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-broken.txt" > "$RUNNER_TEMP/knot-broken-plain.txt"
+          cat "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -qE "Tests +1 failed [|] 16 passed [|] 1 skipped [(]18[)]" "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -q "^ FAIL .* > 18-nsec: Knot's zone (MLDSA44, NSEC) holds what is pinned, and validates from its DS, every step passing$" "$RUNNER_TEMP/knot-broken-plain.txt"
+          grep -q '"note": "the signature does not verify under the DNSKEY with key tag [0-9]*",' "$RUNNER_TEMP/knot-broken-plain.txt"
+          line=$(grep -n 'expect(v.steps.filter((s) => !s.ok)).toEqual(\[\]);' src/lib/dnssec/knotInterop.test.ts | cut -d: -f1)
+          test "$(grep -oE 'knotInterop\.test\.ts:[0-9]+:' "$RUNNER_TEMP/knot-broken-plain.txt" | sort -u)" = "knotInterop.test.ts:$line:"
+          echo "the zone with a changed RRSIG failed at its A RRset's RRSIG (line $line), and nothing else"
+
+      # tools/dnssec/knot/check_zones.sh runs kzonecheck -v -d on, at the validator's time, on each of the 84 zones;
+      # tools/dnssec/knot/kzonecheck_agrees.py holds each result to /dnssec's verdict and the words pinned for each break.
+      # kzonecheck takes no DS, so it accepts the zones whose DS was broken: a known difference, as with dnssec-verify and
+      # verifyzone. It refuses the chain of 501 iterations before any DNSSEC check: it loads no zone whose NSEC3PARAM has
+      # more than 256 (row 4.4j.11).
+      - name: Knot DNS 3.6.3's kzonecheck, with no network, holds each of /dnssec's zones as /dnssec does or as pinned
+        run: |
+          docker run --rm --network none -v "$RUNNER_TEMP/dnssec-export/dnssec:/zones:ro" pqcqkd-knot-dnssec sh /opt/knot-check/check_zones.sh /zones > "$RUNNER_TEMP/kzonecheck.txt" 2>&1 || { cat "$RUNNER_TEMP/kzonecheck.txt"; exit 1; }
+          python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$RUNNER_TEMP/kzonecheck-agree.txt" || { cat "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/kzonecheck-agree.txt"; exit 1; }
+          cat "$RUNNER_TEMP/kzonecheck-agree.txt"
+          grep -qx "Knot DNS 3.6.3's kzonecheck agrees with /dnssec on 84 zones of algorithms 8, 13, 15, 18, 52 of them with NSEC3: 68 results as /dnssec's, 16 known differences as pinned (kzonecheck takes no DS)" "$RUNNER_TEMP/kzonecheck-agree.txt"
+
+      # And it can go red: told that the good ML-DSA-44 zone is one whose A RRSIG had a byte changed, the comparison must
+      # fail that zone, and nothing else.
+      - name: The kzonecheck comparison fails on a mislabelled zone
+        run: |
+          cp -r "$RUNNER_TEMP/dnssec-export" "$RUNNER_TEMP/dnssec-mislabelled-knot"
+          sed -i "s/^18-good\t18\tgood\tsecure\t/18-good\t18\trrsig-byte\tThe A RRset's RRSIG\t/" "$RUNNER_TEMP/dnssec-mislabelled-knot/dnssec/cases.tsv"
+          if python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$RUNNER_TEMP/kzonecheck.txt" "$RUNNER_TEMP/dnssec-mislabelled-knot/dnssec/cases.tsv" > "$RUNNER_TEMP/kzonecheck-mislabelled.txt"; then
+            echo "the comparison accepted a mislabelled zone"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
+          test "$(grep -c '^FAIL 18-good knot: expected it refuses, it accepts (exit 0)' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
+          echo "the mislabelled zone is refused, and nothing else"
 
   # NSS 3.135 (Mozilla's Network Security Services, released 2026-12-04, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
@@ -3781,6 +4116,191 @@ jobs:
           done
           docker stop jdk-tls > /dev/null; docker rm jdk-tls > /dev/null
 
+  # Conscrypt 2.10.0 (google/conscrypt, Apache-2.0; released 2026-11-23), Google's Java security provider over BoringSSL,
+  # CI only: the jar Maven Central publishes, org.conscrypt:conscrypt-openjdk-uber:2.10.0, with its native library for
+  # each platform inside, fetched and checked against the SHA-256 pinned here, which is the .sha256 Maven Central
+  # publishes beside it. Its manifest names the BoringSSL commit it was built from, the tag 0.20261105.0 of
+  # google/boringssl, which the checkers print and the tests pin. It runs on the jdk job's JDK, the eclipse-temurin
+  # image pinned by the same digest, with no network for the /pki checks; nothing of it is copied into this repository,
+  # an image or the bundle, and the page never loads it. tools/conscrypt is this repository's own code: the checker
+  # answers /pki's questions about ML-DSA and composite keys, signatures and certificates (row 4.4f.29), and the TLS
+  # server serves a /pki chain through Conscrypt's SSLServerSocket and its SSLEngine for the page's TLS code (row 4.4g.39).
+  conscrypt:
+    name: Conscrypt 2.10.0 — /pki's ML-DSA and composite signatures and certificates both ways, and TLS 1.3 with /tls over X25519MLKEM768
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The jdk job's image: OpenJDK 27.0.1 with its first emergency patch, build 4, as Eclipse Temurin builds it.
+      JDK_IMAGE: eclipse-temurin@sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351
+      CONSCRYPT_JAR_URL: https://repo1.maven.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.10.0/conscrypt-openjdk-uber-2.10.0.jar
+      CONSCRYPT_SHA256: 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b
+      # The label of the exporter tools/conscrypt/ConscryptTlsServer.java sends after the line it heard, the JDK job's.
+      CONSCRYPT_EXPORTER_LABEL: EXPERIMENTAL tls lab check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Pull the Temurin image pinned by digest
+        run: docker pull -q "$JDK_IMAGE"
+
+      - name: Fetch Conscrypt 2.10.0's jar from Maven Central and check its SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/conscrypt"
+          curl -fsSL -o "$RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" "$CONSCRYPT_JAR_URL"
+          curl -fsSL -o "$RUNNER_TEMP/conscrypt-jar.sha256" "$CONSCRYPT_JAR_URL.sha256"
+          test "$(tr -d ' \n' < "$RUNNER_TEMP/conscrypt-jar.sha256")" = "$CONSCRYPT_SHA256"
+          echo "$CONSCRYPT_SHA256  $RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" | sha256sum -c -
+
+      # tools/conscrypt/ConscryptChecker.java answers, one JSON line at a time, what
+      # src/lib/pki/conscryptInterop.test.ts asks, with Conscrypt's provider object and nothing of the JDK's own
+      # crypto: Conscrypt's provider has ML-DSA-44, -65 and -87 and 15 of RFC 10073's 18 composites under their names and
+      # OIDs, and refuses the brainpool and Ed448 ones by both; for the three sets and the fifteen, Conscrypt signs what
+      # the page verifies and the page signs what Conscrypt verifies, under the page's SubjectPublicKeyInfo and the raw
+      # key; Conscrypt's keys are RFC 9881's and RFC 10073's encodings, which the page reads and signs with; both refuse a
+      # changed bit of the message, of either half and a composite under another's label; Conscrypt re-encodes RFC 9881
+      # Appendix C's and RFC 10073 Appendix E's keys byte for byte, verifies their signatures and certificates, and signs
+      # with Appendix E's private keys; its CertificateFactory, KeyFactory and Signature verify /pki's roots and end
+      # entities, and certificates whose TBSCertificates it signs pass every check of /pki's. Known differences, pinned:
+      # no context string (it refuses Appendix E's sWithContext), and RFC 9881's seed form alone for a private key.
+      - name: /pki and Conscrypt check each other's ML-DSA and composite signatures and certificates
+        working-directory: services/webui-frontend
+        run: |
+          node --version
+          export CONSCRYPT="docker run --rm -i --network none --user $(id -u):$(id -g) -w /tmp -v $RUNNER_TEMP/conscrypt:/conscrypt:ro -v $GITHUB_WORKSPACE/tools/conscrypt:/checker:ro $JDK_IMAGE java --enable-native-access=ALL-UNNAMED -cp /conscrypt/conscrypt-openjdk-uber-2.10.0.jar /checker/ConscryptChecker.java"
+          NO_COLOR=1 npx vitest run src/lib/pki/conscryptInterop.test.ts > "$RUNNER_TEMP/conscrypt-pki.txt" 2>&1 || { cat "$RUNNER_TEMP/conscrypt-pki.txt"; exit 1; }
+          cat "$RUNNER_TEMP/conscrypt-pki.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/conscrypt-pki.txt" | grep -qE "Tests +98 passed"
+
+      - name: The /pki chains Conscrypt's TLS server serves, written out
+        working-directory: services/webui-frontend
+        run: |
+          for set in ML-DSA-44 ML-DSA-65 ML-DSA-87; do
+            NO_COLOR=1 TLS_CHAIN_EXPORT_DIR="$RUNNER_TEMP/conscrypt-tls/$set" TLS_CHAIN_LEAF_SET="$set" npx vitest run src/lib/tls/serverChainExport.test.ts
+          done
+
+      # tools/conscrypt/ConscryptTlsServer.java, for each of three /pki chains (an ML-DSA-65 root over an ML-DSA-44, -65
+      # or -87 end entity, the key in RFC 9881's seed form): TLS 1.3 only, Conscrypt's own default groups and signature
+      # algorithms, on port 4451 through Conscrypt's SSLServerSocket and on 4452 through its SSLEngine, which the file
+      # drives as the SSLEngine API asks, growing a buffer that wrap says is too small. The page's TLS code offers
+      # X25519MLKEM768 alone (TLS_GROUPS) and the ML-DSA schemes, opens the server's flight with the keys it derived,
+      # finds the chain the server was given, verifies its CertificateVerify with the end entity's scheme (mldsa44,
+      # mldsa65 or mldsa87) and its Finished, sends a Finished Conscrypt accepts and a line, and opens the answer: the line,
+      # and the exporter Conscrypt computed from its exporter_secret, which must be the page's (Conscrypt writes no key
+      # log). The engine reports the server's first flight: 14281, 15810 and 17790 bytes for the three chains. Known
+      # difference, pinned: through the SSLServerSocket, which always wraps Conscrypt's engine (ConscryptServerSocket's
+      # setUseEngineSocket does nothing), the ML-DSA-87 chain's handshake ends at "Unexpected engine result
+      # BUFFER_OVERFLOW": its first flight is more than the one buffer of the session's packet buffer size (16709 bytes)
+      # the socket gives wrap, and the engine hands BoringSSL's pending output over whole or not at all. Then, with the
+      # ML-DSA-65 chain, the two other hybrids of RFC 10024, which BoringSSL has no group for: a handshake_failure alert
+      # each time, through both, and row 4.4g.24.
+      - name: The page's TLS code completes TLS 1.3 handshakes with Conscrypt's server over X25519MLKEM768, ML-DSA-44, -65 and -87 end entities
+        working-directory: services/webui-frontend
+        run: |
+          c="$RUNNER_TEMP/conscrypt-tls"
+          flight() {
+            NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS=X25519MLKEM768 TLS_SERVER_SET="$2" TLS_EXPORTER_LABEL="$CONSCRYPT_EXPORTER_LABEL" \
+              TLS_INTEROP_PORT="$1" TLS_SERVER_CERT="$c/$2/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$3" 2>&1
+          }
+          # The ML-DSA-65 chain's server goes last and stays up for the steps that follow.
+          for set in ML-DSA-44 ML-DSA-87 ML-DSA-65; do
+            docker run -d --name "conscrypt-tls-$set" --network host --user "$(id -u):$(id -g)" -w /tmp \
+              -v "$RUNNER_TEMP/conscrypt:/conscrypt:ro" -v "$GITHUB_WORKSPACE/tools/conscrypt:/checker:ro" -v "$c/$set:/chain:ro" \
+              "$JDK_IMAGE" java --enable-native-access=ALL-UNNAMED -cp /conscrypt/conscrypt-openjdk-uber-2.10.0.jar \
+              /checker/ConscryptTlsServer.java 4451 4452 /chain/served.pem /chain/served.key > /dev/null
+            for i in $(seq 1 60); do test "$(docker logs "conscrypt-tls-$set" 2>&1 | grep -c listening)" -eq 2 && break; sleep 0.5; done
+            docker logs "conscrypt-tls-$set" > "$c/server-$set.log" 2>&1
+            cat "$c/server-$set.log"
+            for api in SSLServerSocket SSLEngine; do
+              grep -qxF "Conscrypt 2.10.0 (BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b), TLS 1.3, an $set end entity, its $api listening" "$c/server-$set.log"
+            done
+            flight 4452 "$set" "$c/flight-engine-$set.txt" || { cat "$c/flight-engine-$set.txt"; docker logs "conscrypt-tls-$set"; exit 1; }
+            cat "$c/flight-engine-$set.txt"
+            sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-engine-$set.txt" | grep -qE "Tests +1 passed"
+            if [ "$set" != ML-DSA-87 ]; then
+              flight 4451 "$set" "$c/flight-socket-$set.txt" || { cat "$c/flight-socket-$set.txt"; docker logs "conscrypt-tls-$set"; exit 1; }
+              cat "$c/flight-socket-$set.txt"
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-socket-$set.txt" | grep -qE "Tests +1 passed"
+            elif flight 4451 "$set" "$c/flight-socket-$set.txt"; then
+              cat "$c/flight-socket-$set.txt"; echo "Conscrypt's SSLServerSocket sent the ML-DSA-87 chain's first flight"; exit 1
+            else
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-socket-$set.txt" > "$c/flight-socket-$set-plain.txt"
+              cat "$c/flight-socket-$set-plain.txt"
+              grep -qE "Tests +1 failed \(1\)" "$c/flight-socket-$set-plain.txt"
+              test "$(grep -oE '^Error: .*' "$c/flight-socket-$set-plain.txt" | sort -u)" = "Error: the server closed the connection"
+            fi
+            docker logs "conscrypt-tls-$set" > "$c/server-$set.log" 2>&1
+            cat "$c/server-$set.log"
+            engine=$(grep -E '^engine: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, a first flight of [0-9]+ bytes' "$c/server-$set.log")
+            case "$set" in
+              ML-DSA-44) bytes=14281; wrap=16709 ;;
+              ML-DSA-65) bytes=15810; wrap=16709 ;;
+              *) bytes=17790; wrap=33418 ;;
+            esac
+            test "$engine" = "engine: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, a first flight of $bytes bytes, wrap asked for up to $wrap (the session's packet buffer size 16709), answered one line"
+            if [ "$set" = ML-DSA-87 ]; then
+              test "$(grep -c '^socket: ' "$c/server-$set.log")" -eq 1
+              grep -qx "socket: connection ended: javax.net.ssl.SSLException: Unexpected engine result BUFFER_OVERFLOW" "$c/server-$set.log"
+              docker stop "conscrypt-tls-$set" > /dev/null; docker rm "conscrypt-tls-$set" > /dev/null
+            else
+              grep -qx "socket: handshake with TLSv1.3, TLS_AES_128_GCM_SHA256, X25519MLKEM768, answered one line" "$c/server-$set.log"
+              if [ "$set" = ML-DSA-44 ]; then docker stop "conscrypt-tls-$set" > /dev/null; docker rm "conscrypt-tls-$set" > /dev/null; fi
+            fi
+          done
+          # SecP256r1MLKEM768 or SecP384r1MLKEM1024 alone: handshake_failure (40), through either API.
+          for port in 4451 4452; do
+            if NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS="SecP256r1MLKEM768 SecP384r1MLKEM1024" TLS_SERVER_SET=ML-DSA-65 TLS_EXPORTER_LABEL="$CONSCRYPT_EXPORTER_LABEL" \
+              TLS_INTEROP_PORT="$port" TLS_SERVER_CERT="$c/ML-DSA-65/served.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$c/flight-others-$port.txt" 2>&1; then
+              cat "$c/flight-others-$port.txt"; echo "Conscrypt completed a handshake over a hybrid it has no group for"; exit 1
+            fi
+            sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-others-$port.txt" > "$c/flight-others-$port-plain.txt"
+            cat "$c/flight-others-$port-plain.txt"
+            grep -qE "Tests +2 failed \(2\)" "$c/flight-others-$port-plain.txt"
+            test "$(grep -oE '^Error: .*' "$c/flight-others-$port-plain.txt" | sort -u)" = "Error: the server sent an alert, level 2, description 40"
+          done
+          docker logs conscrypt-tls-ML-DSA-65 > "$c/server-ML-DSA-65.log" 2>&1
+          for api in socket engine; do
+            test "$(grep -c "^$api: connection ended: .*OPENSSL_internal:NO_SHARED_GROUP" "$c/server-ML-DSA-65.log")" -eq 2
+          done
+          echo "offered SecP256r1MLKEM768 or SecP384r1MLKEM1024 alone, Conscrypt refused each with handshake_failure, BoringSSL's NO_SHARED_GROUP"
+          sh ../../tools/tls/key_share_reuse.sh Conscrypt-2.10.0 4451 "" hybrid hybrid
+          python3 ../../tools/tls/key_share_reuse_table.py "$RUNNER_TEMP/key-share-reuse.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Told a certificate Conscrypt was not given, the check fails at the comparison of the certificate, and told another
+      # exporter label, at the comparison of the answer, and nowhere else, through either API: the checks that pass above
+      # are not passing anything.
+      - name: Told another certificate or another exporter label, the Conscrypt handshake check fails there and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          c="$RUNNER_TEMP/conscrypt-tls"
+          for port in 4451 4452; do
+            for wrong in certificate exporter; do
+              cert="$c/ML-DSA-65/served.pem"; label="$CONSCRYPT_EXPORTER_LABEL"
+              if [ "$wrong" = certificate ]; then cert="$c/ML-DSA-65/other.pem"; else label="EXPERIMENTAL another label"; fi
+              if NO_COLOR=1 TLS_PEER=Conscrypt TLS_GROUPS=X25519MLKEM768 TLS_SERVER_SET=ML-DSA-65 TLS_EXPORTER_LABEL="$label" \
+                TLS_INTEROP_PORT="$port" TLS_SERVER_CERT="$cert" npx vitest run src/lib/tls/serverFlight.test.ts > "$c/flight-$wrong-$port.txt" 2>&1; then
+                cat "$c/flight-$wrong-$port.txt"; echo "the check passed with another $wrong"; exit 1
+              fi
+              sed -E 's/\x1b\[[0-9;]*m//g' "$c/flight-$wrong-$port.txt" > "$c/flight-$wrong-$port-plain.txt"
+              cat "$c/flight-$wrong-$port-plain.txt"
+              grep -qE "Tests +1 failed \(1\)" "$c/flight-$wrong-$port-plain.txt"
+              if [ "$wrong" = certificate ]; then
+                line=$(grep -n 'expect(equalBytes(chain\[0\], pemBlocks(readFileSync(SERVER_CERT' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+              else
+                line=$(grep -n 'expect(echo).toBe(answer);' src/lib/tls/serverFlight.test.ts | cut -d: -f1)
+              fi
+              test "$(grep -oE 'serverFlight\.test\.ts:[0-9]+:' "$c/flight-$wrong-$port-plain.txt" | sort -u)" = "serverFlight.test.ts:$line:"
+              echo "port $port: told another $wrong, the run failed at line $line, and nowhere else"
+            done
+          done
+          docker stop conscrypt-tls-ML-DSA-65 > /dev/null; docker rm conscrypt-tls-ML-DSA-65 > /dev/null
+
   ssh-mldsa:
     name: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04
@@ -4094,6 +4614,318 @@ jobs:
             exit 1
           fi
           grep -qE "^=+ 11 passed" "$RUNNER_TEMP/cvqkd-oss-tests.txt"
+          exit "$rc"
+
+  # Siemens' CMP test suite (siemens/cmp-test-suite, Apache-2.0), a CMP client in Robot Framework with no tag or
+  # release, fetched at the commit pinned below by its id alone into a directory of the runner, run in a virtual
+  # environment of packages pinned by hash, against /ca's issuing CA served on the runner's loopback address
+  # (src/lib/pki/cmpServer.ts, the CA's own checks of its two exchanges). tools/cmp-test-suite/selection.json names
+  # the tests that apply to what the CA implements, what each must end as and why, and why every other test of the
+  # suite's tests and tests_pq_and_hybrid directories does not apply (row 4.4h.108). Nothing of the suite, its
+  # packages or this liboqs is copied into this repository, an image or the bundle.
+  cmp-test-suite:
+    name: CMP — Siemens' CMP test suite against /ca's issuing CA, both hierarchies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # The suite's floor is CPython 3.13 (its pyproject.toml), and the pinned wheels are 3.13's.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: The runner's system, for the liboqs cache key
+        id: oqs-os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Cache liboqs 0.17.0 with XMSS
+        id: oqs-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/liboqs-xmss
+          key: liboqs-0.17.0-53cad902-xmss-${{ steps.oqs-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/cmp-test-suite/build_liboqs.sh') }}
+
+      # submodules/liboqs, the commit services/pqc-validator builds, with XMSS's key generation and signing on, which
+      # the suite's setup needs to load its XMSS test keys; LMS stays off (tools/cmp-test-suite/build_liboqs.sh).
+      - name: Build liboqs 0.17.0 with XMSS
+        if: steps.oqs-cache.outputs.cache-hit != 'true'
+        run: |
+          git submodule update --init --depth 1 submodules/liboqs
+          test "$(git -C submodules/liboqs rev-parse HEAD)" = 53cad902c0e2b9104de2497c0cf2c86d1f6a2b83
+          sh tools/cmp-test-suite/build_liboqs.sh submodules/liboqs "$RUNNER_TEMP/liboqs-build" "$RUNNER_TEMP/liboqs-xmss"
+
+      - name: Fetch Siemens' CMP test suite at 7787fb1b
+        run: |
+          src="$RUNNER_TEMP/cmp-test-suite"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/siemens/cmp-test-suite.git 7787fb1bb324ef78576ee4ab1b5f576e1861074e
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = 7787fb1bb324ef78576ee4ab1b5f576e1861074e
+          test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 85ec4864ef3b1decedfb726852916a17c9b0661c
+          test "$(cat "$src/VERSION")" = 0.0.2
+
+      # tinyec 0.4.0 is published as a source distribution only: setuptools is installed first, pinned, and the build
+      # runs without isolation, so nothing is fetched unpinned to build it. liboqs-python finds the liboqs above through
+      # OQS_INSTALL_PATH; were it not found there, it would fetch and build one of its own, so the version is checked.
+      - name: Install the suite's packages, pinned by hash
+        env:
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmp-suite-venv"
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cmp-test-suite/build-requirements.txt
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" install -q --require-hashes --no-build-isolation -r tools/cmp-test-suite/requirements.txt
+          "$RUNNER_TEMP/cmp-suite-venv/bin/pip" freeze --exclude pip | LC_ALL=C sort | tr '\n' ' ' | tee "$RUNNER_TEMP/cmp-suite-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/cmp-suite-freeze.txt")" = "bitstring==5.0.0 certifi==2026.11.20 cffi==2.1.1 charset-normalizer==3.5.3 cryptography==51.0.1 idna==3.22 iso3166==3.0.0 iso4217==1.16.20260101 liboqs-python==0.16.0.2 pkilint==0.13.5 publicsuffixlist==1.1.2.20261216 pyasn1-fasder==0.1.3 pyasn1==0.6.5 pyasn1_alt_modules==0.4.10 pycparser==3.12 pycryptodome==4.7.0 pyhsslms==2.0.0 python-dateutil==4.0.0 python-iso639==2026.11.7 requests==2.34.2 robotframework-requests==0.9.7 robotframework==7.5.1 setuptools==84.2.1 tibs==2.0.2 tinyec==0.4.0 tzdata==2026.6 urllib3==2.8.1 validators==0.22.0 "
+          "$RUNNER_TEMP/cmp-suite-venv/bin/python" -I -c 'import oqs; print("liboqs", oqs.oqs_version())' 2> /dev/null | grep -x "liboqs 0.17.0"
+
+      # Against an ML-DSA hierarchy and the page's default composite one, the 18 selected tests (14 of the suite's, 4
+      # of tools/cmp-test-suite/lab_ml_kem_cr.robot, the ML-KEM exchange no test of the suite sends) must each end as
+      # selection.json pins it, the CA must have answered exactly the requests the test pins, and every test of the
+      # suite's two directories must be selected or under a rule of selection.json's; four probes each give the suite
+      # back one default run_suite.py overrides, and the CA's answer to the setup's first ir must be the one pinned.
+      - name: Siemens' CMP test suite against /ca's issuing CA, each test as selection.json pins it
+        working-directory: services/webui-frontend
+        env:
+          CMP_TEST_SUITE: ${{ runner.temp }}/cmp-test-suite
+          CMP_TEST_SUITE_PYTHON: ${{ runner.temp }}/cmp-suite-venv/bin/python
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          NO_COLOR=1 npx vitest run src/lib/pki/cmpSiemens.test.ts > "$RUNNER_TEMP/cmp-suite.txt" 2>&1 || { cat "$RUNNER_TEMP/cmp-suite.txt"; exit 1; }
+          cat "$RUNNER_TEMP/cmp-suite.txt"
+          grep -qE "Tests +45 passed" "$RUNNER_TEMP/cmp-suite.txt"
+
+      # The comparison is worth its green only if it can go red. Told another secret than the CA's, the suite's setup
+      # gets no certificate: the 13 selected tests that need it or the secret must fail (the five of the MAC
+      # algorithms' file that need neither still end as pinned), and so must the tally of the CA's answers. With a
+      # selection that pins a test that passes as failing, one that fails as passing, and leaves the suite's kga.robot
+      # under no rule, exactly those three must fail.
+      - name: The CMP test suite's comparison fails with another secret and with a mislabelled selection
+        working-directory: services/webui-frontend
+        env:
+          CMP_TEST_SUITE: ${{ runner.temp }}/cmp-test-suite
+          CMP_TEST_SUITE_PYTHON: ${{ runner.temp }}/cmp-suite-venv/bin/python
+          OQS_INSTALL_PATH: ${{ runner.temp }}/liboqs-xmss
+        run: |
+          if NO_COLOR=1 CMP_TEST_SUITE_SECRET=not-the-lab-secret npx vitest run src/lib/pki/cmpSiemens.test.ts -t "against an ML-DSA hierarchy" > "$RUNNER_TEMP/cmp-suite-secret.txt" 2>&1; then
+            cat "$RUNNER_TEMP/cmp-suite-secret.txt"; echo "the comparison passed with another secret"; exit 1
+          fi
+          grep -E "Tests +" "$RUNNER_TEMP/cmp-suite-secret.txt"
+          grep -qE "Tests +14 failed \| 6 passed \| 25 skipped \(45\)" "$RUNNER_TEMP/cmp-suite-secret.txt"
+          python3 -I -c '
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          for t in s["run"]:
+              if t["name"] == "CA MUST Accept PBMAC1-HMAC-SHA256 Protected Request": t.update(expect="FAIL", message="Response type mismatch")
+              if t["name"] == "CA pkiconf MUST Use the MAC Protection": t["expect"] = "PASS"; del t["message"]
+          s["notApplicable"] = [r for r in s["notApplicable"] if r["file"] != "tests/kga.robot"]
+          json.dump(s, open(sys.argv[2], "w"))
+          ' ../../tools/cmp-test-suite/selection.json "$RUNNER_TEMP/cmp-mislabelled-selection.json"
+          if NO_COLOR=1 CMP_TEST_SUITE_SELECTION="$RUNNER_TEMP/cmp-mislabelled-selection.json" npx vitest run src/lib/pki/cmpSiemens.test.ts -t "names every test|against an ML-DSA hierarchy" > "$RUNNER_TEMP/cmp-suite-mislabelled.txt" 2>&1; then
+            cat "$RUNNER_TEMP/cmp-suite-mislabelled.txt"; echo "the comparison passed with a mislabelled selection"; exit 1
+          fi
+          grep -E "^ FAIL " "$RUNNER_TEMP/cmp-suite-mislabelled.txt" | sed 's/.* > //' | sort | tee "$RUNNER_TEMP/cmp-suite-mislabelled-fails.txt"
+          printf '%s\n' "CA MUST Accept PBMAC1-HMAC-SHA256 Protected Request" "CA pkiconf MUST Use the MAC Protection" \
+            "selection.json names every test it runs once, and every other test of the suite's server directories is under a rule" | sort > "$RUNNER_TEMP/cmp-suite-mislabelled-expected.txt"
+          diff "$RUNNER_TEMP/cmp-suite-mislabelled-expected.txt" "$RUNNER_TEMP/cmp-suite-mislabelled-fails.txt"
+          grep -qE "Tests +3 failed \| 18 passed \| 24 skipped \(45\)" "$RUNNER_TEMP/cmp-suite-mislabelled.txt"
+          echo "another secret and a mislabelled selection are both refused"
+  # HDirac (aff3ct/HDirac, MIT), a simulator of CV-QKD's multidimensional reconciliation on AFF3CT (MIT) and Eigen
+  # (MPL-2.0), at its commit 8e3b2148 (submodules/HDirac), built from source and run here alone: its own regression,
+  # ci/test-regression.py, unmodified and from its root, on its one code at d = 64; then the points /cv-qkd's
+  # reconciliation table shows (src/lib/sim/cvqkdReconciliation.json) held to the submodule, and every point of this
+  # run under a threshold on its frame counts (tools/cvqkd-reconciliation, VERIFICATION_CHECKLIST rows 4.4l.47 and
+  # 4.4l.48). The parity-check matrix it
+  # decodes is in HDirac's repository; its documentation says its examples' codes are those of Çil and Schmalen's
+  # IR_for_CVQKD (GPL-3.0). Nothing of it is built into an image or the bundle: the page reads only that JSON.
+  cv-reconciliation:
+    name: CV-QKD reconciliation — HDirac's own regression, and the points /cv-qkd's table shows
+    runs-on: ubuntu-24.04
+    # Its steps, run in an ubuntu:24.04 container on 4 CPUs on 2026-12-18: the regression 300 s, and from a cold
+    # cache the checkout of what HDirac is built from 28 s and its build 480 s. With the build in the cache the job is
+    # mostly the regression's 5 minutes; the timeout leaves room for a cold-cache build on a slower runner.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # The regression reads HDirac's own tree only: its script, its code's matrix and its reference file. `--checkout`
+      # because .gitmodules sets `update = none` for it, so that no other checkout of the submodules fetches it.
+      - name: Check out HDirac at 8e3b2148
+        run: |
+          git submodule update --init --checkout --depth 1 submodules/HDirac
+          test "$(git -C submodules/HDirac rev-parse HEAD)" = 8e3b2148fbfd54189ce73e4133cb40fd660a30ef
+
+      - name: The runner's system, for the HDirac cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Restore HDirac's build
+        id: hdirac
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/hdirac-bin
+          # The binary is static: the key names the commit, which fixes AFF3CT's and Eigen's, the flags below and the
+          # runner's system, whose compiler built it.
+          key: hdirac-8e3b2148fbfd54189ce73e4133cb40fd660a30ef-gcc-avx2-fma-static-relwithdebinfo-${{ steps.os.outputs.release }}-${{ runner.arch }}
+
+      # AFF3CT v4.2.1 and Eigen 5.0.1 are HDirac's own pins of its two submodules. AFF3CT's own are fetched but its
+      # configuration files and error-rate references (conf/ and refs/, about 98 MB), which its CMake installs only
+      # where they are and does not build from.
+      - name: Check out what HDirac is built from
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        run: |
+          git -C submodules/HDirac submodule update --init --depth 1 lib/eigen lib/aff3ct
+          test "$(git -C submodules/HDirac/lib/aff3ct rev-parse HEAD)" = 9c4c8ea1b4c5216bf9840763aa4d056513dec4f4
+          test "$(git -C submodules/HDirac/lib/eigen rev-parse HEAD)" = bc3b39870ecb690a623a3f49149a358b95c5781d
+          git -C submodules/HDirac/lib/aff3ct submodule update --init --depth 1 lib/MIPP lib/cli lib/date lib/streampu
+          git -C submodules/HDirac/lib/aff3ct/lib/cli submodule update --init --depth 1 lib/rang
+          git -C submodules/HDirac/lib/aff3ct/lib/streampu submodule update --init --depth 1 lib/cpptrace lib/json lib/rang
+
+      # The authors' build script, ci/build-linux-macos.sh, with the flags of their GitLab CI's job
+      # build-linux-gcc-x64-avx2 and a thread per processor, as their CI's thread count gives (it counts the processors
+      # in /proc/cpuinfo). AFF3CT's version is given, as its CMake asks of a clone without its tags (this one is
+      # shallow); StreamPU's is the v0.0.0 their CI gives.
+      - name: Build HDirac with its authors' script and flags
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        working-directory: submodules/HDirac
+        env:
+          CC: gcc
+          CXX: g++
+          CFLAGS: -Wall -funroll-loops -m64 -mavx2 -mfma
+          LFLAGS: -static -static-libgcc -static-libstdc++ -Wl,--whole-archive -lrt -lpthread -Wl,--no-whole-archive
+          CMAKE_OPT: -DSPU_TESTS=OFF -DSPU_COMPILE_STATIC_LIB=ON -DSPU_COMPILE_SHARED_LIB=ON -DSPU_STACKTRACE=ON -DSPU_OVERRIDE_VERSION=v0.0.0 -DAFF3CT_OVERRIDE_VERSION=v4.2.1
+          NAME: build_linux_gcc_x64_avx2
+        run: |
+          g++ --version | head -1
+          cmake --version | head -1
+          export THREADS="$(grep -c ^processor /proc/cpuinfo)"
+          start=$(date +%s)
+          ./ci/build-linux-macos.sh > "$RUNNER_TEMP/hdirac-build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/hdirac-build.log"; exit 1; }
+          echo "HDirac built in $(( $(date +%s) - start )) s with $THREADS threads"
+          install -D build_linux_gcc_x64_avx2/bin/HDirac "$RUNNER_TEMP/hdirac-bin/HDirac"
+
+      # Saved as soon as it is built, so that a regression that fails does not cost the next run its build.
+      - name: Save HDirac's build
+        if: steps.hdirac.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/hdirac-bin
+          key: ${{ steps.hdirac.outputs.cache-primary-key }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install NumPy, which HDirac's regression script imports, pinned by hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hdirac-venv"
+          "$RUNNER_TEMP/hdirac-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-reconciliation/requirements.txt
+          "$RUNNER_TEMP/hdirac-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/hdirac-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/hdirac-freeze.txt")" = "numpy==2.5.5 "
+
+      # ci/test-regression.py, unmodified, from HDirac's root with the arguments of its authors' GitLab CI (job
+      # test-regression) but --sensibility: theirs is 1, which takes two failed frames in 1,000 at beta 0.91 as a
+      # regression, and HDirac's own frames fail about that often there (docs/keyrate.md section 10.15); this is the
+      # script's own default, 3, which the script's printed verdict uses and the job's decision does not. Its binary is tools/cvqkd-reconciliation/hdirac_parallel.py, which runs each beta point
+      # the script asks for by HDirac processes of its own, $(nproc) at a time on their own seeds, and adds their counts:
+      # one process per point because a second point in one process can stop after its first frame on a fast core, and
+      # several because the two points take about 19 minutes on one core of the authors' machine. Both points keep the
+      # script's 100 failed frames and 1,000 frames; nothing else of its run is changed. The script must read both
+      # points; its own verdict is printed, and the next step decides, by a threshold on each point's frame counts.
+      - name: HDirac's own regression, from its root, its binary running each beta point in processes of its own
+        working-directory: submodules/HDirac
+        run: |
+          mkdir -p "$RUNNER_TEMP/hdirac-shim"
+          printf '#!/bin/sh\nexec python3 -I "%s/tools/cvqkd-reconciliation/hdirac_parallel.py" --hdirac "%s/hdirac-bin/HDirac" --keep "%s/hdirac-processes" --jobs %s -- "$@"\n' \
+            "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$RUNNER_TEMP" "$(nproc)" > "$RUNNER_TEMP/hdirac-shim/HDirac"
+          chmod +x "$RUNNER_TEMP/hdirac-shim/HDirac"
+          start=$(date +%s)
+          rc=0
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I ci/test-regression.py --refs-path ci/error_rate_references/LDPC/coset/householder_od2/sequence \
+            --results-path "$RUNNER_TEMP/hdirac-results" --build-path "$RUNNER_TEMP/hdirac-shim" --binary-path HDirac \
+            --sensibility 3 --weak-rate 0.9 --verbose 1 > "$RUNNER_TEMP/hdirac-regression.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/hdirac-regression.txt"
+          echo "the regression took $(( $(date +%s) - start )) s and exited $rc; each HDirac process's line, then their counts added:"
+          grep -H -v '^#' "$RUNNER_TEMP"/hdirac-processes/point*-process*.txt
+          cat "$RUNNER_TEMP/hdirac-results/n204800_r0p09765625_cil_RA_SPPCOM_2_output.txt"
+          grep -qE "^  => Test case (STRONG PASSED|WEAK PASSED|FAILED)  \(matched 2/2 points, " "$RUNNER_TEMP/hdirac-regression.txt"
+          grep -qE "^# 1 tests executed: " "$RUNNER_TEMP/hdirac-regression.txt"
+
+      # The decision. Each point fails only at a count that a run with nothing changed reaches with a chance of at most
+      # 5e-05, at the rates HDirac's frames had in runs made for this (tools/cvqkd-reconciliation/hdirac_points.py,
+      # MEASURED and thresholds()). At beta 0.91, X failed frames of 1,000, X ~ Binomial(1000, p) with p = 5/8000:
+      # P(X >= k) = sum_{j >= k} C(1000, j) p^j (1 - p)^(1000 - j), which is 4.80e-05 at k = 6 (4.70e-04 at 5), so 6 or
+      # more fail the point. At beta 1.00, D decoded frames before the 100th failure, D ~ NegativeBinomial(100, q) with
+      # q = 2/1024: P(D >= k) is the chance that at least k of the first k + 99 frames decode,
+      # sum_{j >= k} C(k + 99, j) q^j (1 - q)^(k + 99 - j), which is 2.23e-06 at k = 5 (5.51e-05 at 4), so 5 or more
+      # decoded fail it. A run with nothing changed fails the job with a chance of 1 - (1 - 4.80e-05)(1 - 2.23e-06) =
+      # 5.02e-05. The check also holds the JSON's run and the reference file's two rows under the same thresholds.
+      - name: The points /cv-qkd's table shows are this run's, and every point is under the job's thresholds
+        run: |
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I tools/cvqkd-reconciliation/hdirac_points.py --hdirac submodules/HDirac \
+            --results "$RUNNER_TEMP/hdirac-results" --sensibility 3 --weak-rate 0.9 \
+            --check services/webui-frontend/src/lib/sim/cvqkdReconciliation.json > "$RUNNER_TEMP/hdirac-points.txt" || { cat "$RUNNER_TEMP/hdirac-points.txt"; exit 1; }
+          cat "$RUNNER_TEMP/hdirac-points.txt"
+          grep -qE "^HDirac 8e3b2148's regression points are under the job's thresholds, which a run with nothing changed crosses with a chance of 5\.02e-05: beta 100\.00 %: [0-9]+ of [0-9]+ frames failed; beta 91\.00 %: [0-9]+ of [0-9]+ frames failed$" "$RUNNER_TEMP/hdirac-points.txt"
+
+      # And it can go red: with the table's point at beta 1.00 given half its failed frames, the check must fail on that
+      # point alone; with one reference row's failed frames changed, on the reference rows alone; and with the run's
+      # point at beta 0.91 given 6 failed frames of 1,000, the smallest count its threshold fails, on that point alone.
+      - name: The check fails on a changed point, a changed reference row and a changed run
+        run: |
+          json=services/webui-frontend/src/lib/sim/cvqkdReconciliation.json
+          jq '.run.points[0].fe = 50 | .run.points[0].fer = "5.00e-01"' "$json" > "$RUNNER_TEMP/changed-point.json"
+          jq '(.reference.rows[] | select(.beta_percent == "91.00")).fe = 1' "$json" > "$RUNNER_TEMP/changed-reference.json"
+          cp -r "$RUNNER_TEMP/hdirac-results" "$RUNNER_TEMP/hdirac-results-changed"
+          "$RUNNER_TEMP/hdirac-venv/bin/python" -I - "$RUNNER_TEMP/hdirac-results-changed/n204800_r0p09765625_cil_RA_SPPCOM_2_output.txt" <<'PY'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          text, n = re.subn(r"^(\s*0\.1604 \|\s*-7\.95 \|\s*91\.00 \|\|\s*1000 \|)\s*\d+ \|\s*\d+ \| \S+ \| \S+ ",
+                            r"\1     2000 |        6 | 9.77e-06 | 6.00e-03 ", text, flags=re.M)
+          assert n == 1, n
+          open(sys.argv[1], "w").write(text)
+          PY
+          cp "$json" "$RUNNER_TEMP/changed-run.json"
+          for changed in point reference run; do
+            results="$RUNNER_TEMP/hdirac-results"
+            if [ "$changed" = run ]; then results="$RUNNER_TEMP/hdirac-results-changed"; fi
+            if "$RUNNER_TEMP/hdirac-venv/bin/python" -I tools/cvqkd-reconciliation/hdirac_points.py --hdirac submodules/HDirac \
+                --results "$results" --sensibility 3 --weak-rate 0.9 \
+                --check "$RUNNER_TEMP/changed-$changed.json" > "$RUNNER_TEMP/hdirac-points-$changed.txt"; then
+              echo "the check passed with a changed $changed"; exit 1
+            fi
+            grep '^FAIL ' "$RUNNER_TEMP/hdirac-points-$changed.txt"
+          done
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-point.txt")" = 1
+          grep -qE "^FAIL beta 100\.00 %: the file's run's 50 of [0-9]+ frames failed, " "$RUNNER_TEMP/hdirac-points-point.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-reference.txt")" = 1
+          grep -q "^FAIL the file's reference rows are HDirac's reference file's" "$RUNNER_TEMP/hdirac-points-reference.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-run.txt")" = 1
+          grep -q "^FAIL beta 91\.00 %: the run's 6 of 1000 frames failed: 6 or more failed of 1000 fail the point " "$RUNNER_TEMP/hdirac-points-run.txt"
+          echo "each change is found, and nothing else fails"
+
+      # tests/test_cvqkd_reconciliation.py runs in the python job too, where the submodule is not checked out and its
+      # last test skips; here it must not.
+      - name: The reconciliation tests run here, where a skip fails
+        env:
+          CVQKD_RECONCILIATION_REQUIRED: "1"
+        run: |
+          python3 -m pip install -q pytest numpy
+          rc=0
+          python3 -m pytest tests/test_cvqkd_reconciliation.py -v -p no:cacheprovider > "$RUNNER_TEMP/hdirac-tests.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/hdirac-tests.txt"
+          if grep -qE "^SKIPPED|[0-9]+ skipped" "$RUNNER_TEMP/hdirac-tests.txt"; then
+            echo "::error::a reconciliation test skipped in the job that checks HDirac out"
+            exit 1
+          fi
           exit "$rc"
 
   go:

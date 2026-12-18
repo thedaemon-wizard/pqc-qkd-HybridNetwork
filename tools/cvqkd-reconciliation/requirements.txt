@@ -1,0 +1,6 @@
+# What HDirac's regression script (submodules/HDirac/ci/test-regression.py) and hdirac_points.py, which loads it,
+# run with, pinned with its hash: pip install --require-hashes --only-binary=:all: -r this file, on CPython 3.12.
+# The script imports NumPy (BSD-3-Clause) for one square root; this is the NumPy 2.5.5 wheel for CPython 3.12 on
+# x86-64 Linux. CI only (job cv-reconciliation); nothing of it is in an image or the page.
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507

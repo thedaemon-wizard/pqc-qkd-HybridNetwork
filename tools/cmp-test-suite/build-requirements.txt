@@ -1,0 +1,6 @@
+# What builds the one source distribution of requirements.txt, tinyec 0.4.0, which has no wheel: setuptools 84.2.1
+# (MIT), the version and hash tools/cvqkd-oss/piquasso-build-requirements.txt pins, installed first with
+# pip install --require-hashes --only-binary=:all: -r this file, so that the build needs nothing fetched unpinned (the
+# second install runs with --no-build-isolation). CI only (job cmp-test-suite).
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
