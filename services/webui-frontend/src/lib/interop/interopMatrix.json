@@ -4808,8 +4808,8 @@
     "upstream": "OpenSC/OpenSC#3795"
    },
    {
-    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does.",
-    "upstream": null
+    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does. softhsm/SoftHSMv2#963 reports it.",
+    "upstream": "softhsm/SoftHSMv2#963"
    }
   ],
   "notes": [
