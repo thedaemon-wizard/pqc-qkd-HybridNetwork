@@ -3465,3 +3465,86 @@ jobs:
           grep -qE "Tests +4 failed \| 3 passed \(7\)" "$RUNNER_TEMP/opensc-swapped-plain.txt"
           if grep -q "^ FAIL .*writes the ML-DSA keys the page makes" "$RUNNER_TEMP/opensc-swapped-plain.txt"; then echo "a check both tokens pass failed"; exit 1; fi
           echo "the swapped tokens fail the four checks that tell them apart, and nothing else"
+
+  # Dogtag PKI 11.10.1 (dogtagpki/pki; GPL-2.0-only AND LGPL-2.0-only, its Fedora package says), the third open-source CA
+  # the PKI Consortium's PKI and trust services draft names (section 10.1) beside EJBCA Community Edition and step-ca, and
+  # /ca, each reading what the other makes (VERIFICATION_CHECKLIST rows 4.4h.112 and 4.4h.113). tools/dogtag/Dockerfile
+  # builds a CI-only image of Fedora 45, pinned by its digest, with Fedora's build of the release
+  # (dogtag-pki-ca-11.10.1-1.fc45) and 389 Directory Server from Fedora 45's frozen release repository, and
+  # tools/dogtag/dogtag_ca.sh runs it with no network: for ML-DSA-65 and for ML-DSA-87, pkispawn installs a CA from
+  # Dogtag's own sample configuration whose system certificates are all ML-DSA; the CA takes or refuses the page's
+  # PKCS#10 requests at its enrolment servlet, its administrator approves what it took, it revokes one certificate, and
+  # it serves its CRL and its OCSP answers. Dogtag and 389 Directory Server are GPL and run here only: the image is built
+  # on the runner and never pushed, and nothing of either is copied into this repository, an image it ships or the page.
+  dogtag:
+    name: Dogtag PKI 11.10.1 — its ML-DSA CAs take the page's requests, and /ca reads their certificates, CRLs and OCSP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # dogtagInterop.test.ts with DOGTAG_REQUESTS_OUT: an ML-DSA-44, -65 and -87 end entity's request and an ML-DSA-65
+      # CA's, each signed with the key it asks a certificate for, one ML-DSA-65 request with a bit of its signature changed
+      # and one for RFC 10073's MLDSA65-ECDSA-P384-SHA512; the same run checks the fixture set (27 tests).
+      - name: The page writes its certification requests for Dogtag
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 DOGTAG_REQUESTS_OUT="$RUNNER_TEMP/dogtag/requests" npx vitest run src/lib/pki/dogtagInterop.test.ts > "$RUNNER_TEMP/dogtag-requests.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/dogtag-requests.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-requests.txt" | grep -qE "Tests +28 passed \(28\)"
+          test "$(ls "$RUNNER_TEMP/dogtag/requests" | grep -c '\.csr$')" = 6
+
+      - name: Build the CI-only image of Fedora 45 with Dogtag PKI 11.10.1, and check its packages and their licences
+        run: |
+          set -eu
+          docker build -t dogtag-ci:11.10.1 tools/dogtag
+          docker run --rm dogtag-ci:11.10.1 rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE} %{LICENSE}\n' dogtag-pki-ca dogtag-jss 389-ds-base | tee "$RUNNER_TEMP/dogtag-packages.txt"
+          grep -qx 'dogtag-pki-ca-11.10.1-1.fc45 GPL-2.0-only AND LGPL-2.0-only' "$RUNNER_TEMP/dogtag-packages.txt"
+          grep -q '^389-ds-base-3.3.1-3.fc45 GPL-3.0-or-later WITH GPL-3.0-389-ds-base-exception' "$RUNNER_TEMP/dogtag-packages.txt"
+
+      # Each CA must have issued the three end-entity requests and the CA one and refused the other two; the script exits
+      # non-zero if pkispawn fails, a request it took is not issued, or the CA is not the set asked for.
+      - name: Dogtag PKI 11.10.1 installs ML-DSA-65 and ML-DSA-87 CAs, answers the page's requests, revokes, and serves its CRL and OCSP
+        run: |
+          set -eu
+          sh tools/dogtag/dogtag_ca.sh dogtag-ci:11.10.1 "$RUNNER_TEMP/dogtag/out" "$RUNNER_TEMP/dogtag/requests" ML-DSA-65 ML-DSA-87 \
+            | tee "$RUNNER_TEMP/dogtag-run.txt"
+          test "$(grep -cE '^Dogtag PKI 11\.10\.1 made the ML-DSA-(65|87) CA: 3 end-entity and 1 CA certificates, two CRLs, 2 refusals$' "$RUNNER_TEMP/dogtag-run.txt")" = 2
+          grep -qx 'dogtag-pki-ca-11.10.1-1.fc45.noarch' "$RUNNER_TEMP/dogtag/out/versions.txt"
+
+      # dogtagInterop.test.ts with DOGTAG_DIR: the fixture set and this run's, 27 tests each.
+      - name: /ca's checks read what Dogtag made, and Dogtag refused what it must
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 DOGTAG_DIR="$RUNNER_TEMP/dogtag/out" npx vitest run src/lib/pki/dogtagInterop.test.ts > "$RUNNER_TEMP/dogtag-check.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/dogtag-check.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-check.txt" | grep -qE "Tests +54 passed \| 1 skipped \(55\)"
+
+      # Worth its green only if it can go red: told each CA is the other, the checks of each root's key and of its own
+      # system certificates' keys must fail, and every check that reads a CA's set against itself must pass.
+      - name: Told the two CAs the wrong way round, the Dogtag check fails at their keys and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          s="$RUNNER_TEMP/dogtag/swapped"
+          mkdir -p "$s"
+          cp -r "$RUNNER_TEMP/dogtag/out/requests" "$s/requests"
+          cp -r "$RUNNER_TEMP/dogtag/out/ML-DSA-65" "$s/ML-DSA-87"
+          cp -r "$RUNNER_TEMP/dogtag/out/ML-DSA-87" "$s/ML-DSA-65"
+          if NO_COLOR=1 DOGTAG_DIR="$s" npx vitest run src/lib/pki/dogtagInterop.test.ts > "$RUNNER_TEMP/dogtag-swapped.txt" 2>&1; then
+            cat "$RUNNER_TEMP/dogtag-swapped.txt"; echo "the check passed with the CAs swapped"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-swapped.txt" > "$RUNNER_TEMP/dogtag-swapped-plain.txt"
+          cat "$RUNNER_TEMP/dogtag-swapped-plain.txt"
+          grep -qE "Tests +4 failed \| 50 passed \| 1 skipped \(55\)" "$RUNNER_TEMP/dogtag-swapped-plain.txt"
+          test "$(grep -cE '^ FAIL .*(its root is self-signed|its own system certificates)' "$RUNNER_TEMP/dogtag-swapped-plain.txt")" = 4
+          echo "the swapped CAs fail the four checks of their keys, and nothing else"

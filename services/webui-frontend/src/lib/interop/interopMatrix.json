@@ -2588,6 +2588,69 @@
   ]
  },
  {
+  "id": "ca-dogtag",
+  "implementation": "Dogtag PKI",
+  "version": "11.10.1 (the tag v11.10.1 at commit da07c70dec3ac4fe4917409f978f2ae2a06c3c2b, 2026-07-28), Fedora 45's build dogtag-pki-ca-11.10.1-1.fc45 with dogtag-jss 5.10.1-2.fc45, NSS 3.131.0 and 389 Directory Server 3.3.1-3.fc45, all from Fedora 45's frozen release repository, in a CI-only image built from fedora pinned by digest sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c",
+  "version_source": "ci-interop.yml job dogtag, step \"Build the CI-only image of Fedora 45 with Dogtag PKI 11.10.1, and check its packages and their licences\" (rpm -q must name dogtag-pki-ca-11.10.1-1.fc45); tools/dogtag/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Dogtag PKI 11.10.1 paragraph; fixtures src/lib/pki/fixtures/dogtag-11.10.1/ (made 2026-12-19)",
+  "licence": "GPL-2.0-only AND LGPL-2.0-only, as its Fedora package states it (CI only)",
+  "licence_source": "the image's rpm -q --qf %{LICENSE} dogtag-pki-ca, which the job checks; docs/THIRD_PARTY_NOTICES.md, Dogtag PKI 11.10.1 paragraph",
+  "lab": "/ca",
+  "topic": "ML-DSA certificate authorities: their certificates, CRLs and OCSP answers, and the page's PKCS#10 requests",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-65 and for ML-DSA-87, pkispawn installs a CA from Dogtag's own sample configuration (ca-pqc.cfg) whose system certificates are all ML-DSA, on keys its NSS database makes. Its enrolment servlet takes the page's PKCS#10 requests for an ML-DSA-44, -65 and -87 end entity (profile caMLDSAServerCert) and an ML-DSA-65 CA (caCACert), each signed with the key it asks a certificate for, and refuses one with a bit of its signature changed and one for RFC 10073's MLDSA65-ECDSA-P384-SHA512. /ca's checks pass the root, each certificate issued for the page's requests, which holds the request's key and subject, the CA certificate for the page's CA key and the CA's own system certificates, each on its path from the root; its CRL, a v2 CRL with a cRLNumber signed with the CA's set, passes for each end entity, and after the ML-DSA-44 certificate is revoked with reason keyCompromise fails only not revoked for it, with a higher number. Its OCSP responder's answer to OpenSSL's request about each end entity names the CertID the page computes for it, is signed by the CA's ML-DSA OCSP signing certificate, and gives good or revoked as the CRL does. A changed byte in an end-entity certificate's signature is refused. Told each CA is the other, the checks of each root's key and of its system certificates' keys fail and nothing else.",
+  "checklist_rows": [
+   "4.4h.112",
+   "4.4h.113"
+  ],
+  "ci_job": "dogtag",
+  "ci_steps": [
+   {
+    "job": "dogtag",
+    "step": "The page writes its certification requests for Dogtag"
+   },
+   {
+    "job": "dogtag",
+    "step": "Build the CI-only image of Fedora 45 with Dogtag PKI 11.10.1, and check its packages and their licences"
+   },
+   {
+    "job": "dogtag",
+    "step": "Dogtag PKI 11.10.1 installs ML-DSA-65 and ML-DSA-87 CAs, answers the page's requests, revokes, and serves its CRL and OCSP"
+   },
+   {
+    "job": "dogtag",
+    "step": "/ca's checks read what Dogtag made, and Dogtag refused what it must"
+   },
+   {
+    "job": "dogtag",
+    "step": "Told the two CAs the wrong way round, the Dogtag check fails at their keys and nowhere else"
+   },
+   {
+    "job": "frontend",
+    "step": "Unit tests"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "It has no RFC 10073 composite: its CA refuses the page's MLDSA65-ECDSA-P384-SHA512 request as an invalid request, its log giving \"no such algorithm: OID.1.3.6.1.5.5.7.6.46 for provider Mozilla-JSS\". The release's change notes for its PQC support (docs/changes/v11.10.1/, committed after the tag) name ML-DSA and ML-KEM alone.",
+    "upstream": null
+   },
+   {
+    "summary": "Its CA's OCSP answers carry no nextUpdate, which RFC 6960 section 2.4 makes optional and RFC 9919 section 3.2.4 requires in its profile, whose clients must reject an answer without one (section 4); /ca's client holds answers to that profile, so each fails that check alone.",
+    "upstream": null
+   },
+   {
+    "summary": "The end-entity certificates its caMLDSAServerCert profile issues carry no subjectKeyIdentifier, which RFC 5280 section 4.2.1 (subject key identifier) says SHOULD be included in an end-entity certificate; its other end-entity profiles in 11.10.1 have none either, and /ca's checks do not ask for one in an end entity.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "The job changes ca-pqc.cfg's ML-DSA-65 to ML-DSA-87 for the second CA, as Dogtag's own CI does. The system certificates read here, the CA signing, OCSP signing, audit signing, subsystem and SSL server ones, are then each of the CA's set, and each passes /ca's check of the key usages an ML-DSA key may carry (RFC 9881 section 5): 40d9178c, in 11.10.1, took keyAgreement out of Dogtag's ML-DSA system-certificate profiles.",
+   "The CA's enrolment servlet, not the pki command-line client, reads the page's requests (the client refuses the same two before sending them), and its administrator approves each it takes. Its OCSP signing certificate carries id-kp-OCSPSigning and no keyUsage; its revoked answer gives no revocationReason, which RFC 6960 section 4.2.1 makes optional.",
+   "The CA runs in a privileged container with systemd, which pkispawn starts the CA and 389 Directory Server with, and with no network; 389 Directory Server holds the CA's database.",
+   "Dogtag and 389 Directory Server are GPL and run in CI only; tools/dogtag is this repository's own code, the image is built on the runner and never pushed, and nothing of either is shipped."
+  ]
+ },
+ {
   "id": "ca-strongswan-pki",
   "implementation": "strongSwan (pki)",
   "version": "6.2.0 (tag 6.2.0, commit c9ee45a62acdf39abc0a4a8935d18e67901b8a00), built by nodes/strongswan/Dockerfile with its openssl and ml plugins and, by default, compsigs, against Debian trixie's OpenSSL",
