@@ -1638,11 +1638,12 @@ jobs:
         working-directory: services/webui-frontend
         run: PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/enterprisePkiExport.test.ts
 
+      # No `cache: gradle` here: setup-java keys that cache on Gradle files in the workspace, and Bouncy Castle's main is
+      # fetched below, outside it, so the key finds no file and the step fails (it is built fresh each run).
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
-          cache: gradle
 
       # Bouncy Castle's main at bf18de6e (2026-12-12), fetched by that commit and checked to be it, after 7b6d1e7783;
       # its version is 1.88-SNAPSHOT, which its provider reports as 1.8799. Only the provider, utility and PKIX jars are
