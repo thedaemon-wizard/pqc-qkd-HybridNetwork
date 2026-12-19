@@ -4676,5 +4676,48 @@
    "Traefik leaves its internal services out of its access log unless accessLog.addInternals is set; the job sets it, since its router answers with the internal noop service (418).",
    "tools/traefik (two dynamic configurations, serve.sh and the Go client) is this repository's own code; nothing of Traefik is shipped."
   ]
+ },
+ {
+  "id": "tls-graviola",
+  "implementation": "graviola",
+  "version": "0.4.6 (crates.io, released 2026-12-04, checksum a6544c0fd153728df3d9b4e9ff0137db211bd2922dc42fa818b86b19960ef12f) and rustls-graviola 0.4.6 (checksum 79daba81c4eb8e5ff0cd7288a6b04ea571a5a8ecbc04e2f5d3361955b0293893), its rustls CryptoProvider, with rustls 0.23.49 and none of rustls's own providers, pinned by tools/graviola/Cargo.lock",
+  "version_source": "tools/graviola/Cargo.lock; ci-interop.yml job graviola, step \"Build tools/graviola with graviola 0.4.6 and rustls 0.23.49 from its Cargo.lock, and no other provider\" (the lock's versions and checksums, and no ring or aws-lc-rs in cargo tree); docs/THIRD_PARTY_NOTICES.md, graviola 0.4.6 paragraph",
+  "licence": "Apache-2.0 OR ISC OR MIT-0 (graviola and rustls-graviola; the s2n-bignum code graviola incorporates is under the same three; rustls: Apache-2.0 OR ISC OR MIT)",
+  "licence_source": "graviola's README.md, \"License\", and each file's SPDX-License-Identifier; the crates' license fields; docs/THIRD_PARTY_NOTICES.md, graviola 0.4.6 paragraph",
+  "lab": "/tls",
+  "topic": "ClientHello supported_groups and key shares (the group-choice model), a TLS 1.3 handshake over X25519MLKEM768, and ML-KEM-768 (FIPS 203)",
+  "direction": "both",
+  "what_is_checked": "The ClientHello rustls writes with rustls-graviola's provider and rustls's default key-share selector, read by the page's own reader, has the groups, order, key shares and share lengths of the model's rustls client with the aws-lc-rs provider's defaults, and fails held to the ring client's. The page's TLS code completes a TLS 1.3 handshake over X25519MLKEM768 with a rustls server whose every algorithm is graviola's, verifies its ECDSA P-256 CertificateVerify with /pki's own ECDSA and its Finished, and every secret the server logs, all five before the client's Finished, is the page's. graviola's ML-KEM-768 gives the page's keys from the same d and z and the page's ciphertexts and shared secrets from the same m for 20 seeds, each side decapsulating the other's; graviola's random keys and encapsulation agree with the page; graviola is the other side's ML-KEM in X25519MLKEM768 through /tls's clientShare, serverRespond and clientFinish; a changed ciphertext gives both J(z || c); and graviola's EncapKey::from_bytes refuses an encapsulation key with a coefficient of q or more, as the page and @noble/post-quantum do. With every key and secret the harness gives one digit off, the four tests that compare them fail and the refusal test passes.",
+  "checklist_rows": [
+   "4.4g.49",
+   "4.4g.50",
+   "4.4g.51"
+  ],
+  "ci_job": "graviola",
+  "ci_steps": [
+   {
+    "job": "graviola",
+    "step": "Build tools/graviola with graviola 0.4.6 and rustls 0.23.49 from its Cargo.lock, and no other provider"
+   },
+   {
+    "job": "graviola",
+    "step": "rustls 0.23.49 on graviola 0.4.6 writes the ClientHello /tls's group choice gives its rustls aws-lc-rs client"
+   },
+   {
+    "job": "graviola",
+    "step": "The page's TLS code completes a handshake with rustls on graviola 0.4.6 over X25519MLKEM768, every logged secret the page's"
+   },
+   {
+    "job": "graviola",
+    "step": "graviola 0.4.6 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The model has no client of its own for graviola: rustls-graviola's ALL_KX_GROUPS (src/kx.rs at 0.4.6) has the groups and order of aws-lc-rs's DEFAULT_KX_GROUPS in rustls 0.23.49, and the key shares are chosen by rustls's own selector, whichever provider it runs on.",
+   "graviola has X25519MLKEM768 alone of RFC 10024's three hybrids, and signs with RSA, ECDSA P-256 and P-384 and Ed25519 but no ML-DSA, so its server serves an ECDSA P-256 test certificate made for the run.",
+   "The deterministic ML-KEM entry points the check uses (keygen_internal, encaps_internal, decaps_internal) are public in graviola but left out of its documentation, which says they are for its testing; graviola takes no expanded decapsulation key from outside, so FIPS 203 section 7.3's checks of one have no counterpart.",
+   "tools/graviola (the ClientHello writer, the server and the ML-KEM harness) is this repository's own code; nothing of graviola or rustls is shipped."
+  ]
  }
 ]

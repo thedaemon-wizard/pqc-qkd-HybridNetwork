@@ -1,0 +1,21 @@
+# The checkers of VERIFICATION_CHECKLIST rows 4.4g.49 to 4.4g.51: graviola 0.4.6 (ctz/graviola, Apache-2.0 OR ISC OR
+# MIT-0), a Rust cryptography library whose ML-KEM-768 construction is its own Rust over s2n-bignum's arithmetic, and
+# rustls-graviola 0.4.6, its rustls CryptoProvider, held to /tls: the ClientHello rustls 0.23.49 writes with that
+# provider, a rustls server on it that the page's TLS code completes handshakes with, and graviola's ML-KEM-768 against
+# the page's. CI-only: the job graviola builds it with --locked against this directory's Cargo.lock; nothing of it is
+# shipped. rustls's own aws-lc-rs and ring providers are left out, so every algorithm a connection uses is graviola's.
+[package]
+name = "graviola-tls"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: no Cargo.toml above it is a workspace root.
+[workspace]
+
+[dependencies]
+# rustls at the version groupChoice.ts names, without its default providers: rustls-graviola asks for std and tls12.
+rustls = { version = "=0.23.49", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "=0.4.6"
+graviola = "=0.4.6"
