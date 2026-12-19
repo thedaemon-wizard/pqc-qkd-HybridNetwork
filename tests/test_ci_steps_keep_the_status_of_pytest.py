@@ -18,6 +18,7 @@ import re
 from pathlib import Path
 
 import pytest
+from conftest import ci_jobs
 
 yaml = pytest.importorskip(
     "yaml",
@@ -27,7 +28,6 @@ yaml = pytest.importorskip(
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 
 # pytest, then a single `|` later on the same logical line. `||` is not a pipe.
 _PIPED_PYTEST = re.compile(r"\bpytest\b.*?(?<!\|)\|(?!\|)")
@@ -80,7 +80,7 @@ def test_the_pipe_pattern_matches_what_it_promises(line, hit):
 
 
 def test_the_contract_step_fails_when_its_tests_skip():
-    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    jobs = ci_jobs()
     steps = [s for s in jobs["live-stack"]["steps"]
              if isinstance(s, dict) and "test_etsi014_contract.py" in s.get("run", "")]
     assert len(steps) == 1, f"{len(steps)} live-stack steps run the 014 contract"

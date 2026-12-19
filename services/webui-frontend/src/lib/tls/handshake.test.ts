@@ -2,7 +2,8 @@
  * The handshake /tls runs. Its message encoders read and write RFC 8448's own
  * ClientHello and ServerHello back byte for byte; each hybrid of RFC 10024 section 4
  * has its sizes and its order of parts (ML-KEM first in X25519MLKEM768, ECDH first in
- * SecP256r1MLKEM768 and SecP384r1MLKEM1024) and both ends reach one schedule; the ECDH
+ * SecP256r1MLKEM768 and SecP384r1MLKEM1024), as MLKEM1024X448 has draft-preussmattsson-
+ * tls-mlkem1024-x448's (ML-KEM first; the page does not offer it), and both ends reach one schedule; the ECDH
  * part refuses what RFC 9846 refuses; and each way of breaking it stops the end RFC 10024
  * or RFC 9846 says, with the alert it names, where the group has the part it breaks.
  */
@@ -14,7 +15,7 @@ import { hex } from "../pki/der";
 import { makeMlDsaChain } from "../pki/build";
 import {
   clientFinish, clientShare, ecdhShared, encapsulationKeyCheck, GROUP_NAMES, GROUPS, HYBRIDS, partsOf, serverRespond, sizesOf, TlsAlert,
-  x25519Shared, type HybridName,
+  x25519Shared, x448Shared, type HybridName,
 } from "./hybrid";
 import { reusedX25519Entries, runHandshake, schedulesAgree, secondShareApplies, tamperApplies, TLS_TAMPERS } from "./handshake";
 import { readClientHello, readClientKeyShare, readServerHello, readServerKeyShare, writeClientHello, writeServerHello, EXTENSION, extension } from "./messages";
@@ -51,8 +52,11 @@ describe("the messages, held to RFC 8448 Section 3", () => {
 });
 
 describe("the groups' code points (IANA TLS Supported Groups, RFC 10024 section 7)", () => {
-  it("are x25519 0x001d, SecP256r1MLKEM768 0x11eb, X25519MLKEM768 0x11ec and SecP384r1MLKEM1024 0x11ed", () => {
-    expect(GROUPS).toEqual({ x25519: 0x001d, X25519MLKEM768: 0x11ec, SecP256r1MLKEM768: 0x11eb, SecP384r1MLKEM1024: 0x11ed });
+  it("are x25519 0x001d, SecP256r1MLKEM768 0x11eb, X25519MLKEM768 0x11ec, SecP384r1MLKEM1024 0x11ed and MLKEM1024X448 0x11ef", () => {
+    // MLKEM1024X448: 4591 in IANA's registry, which cites draft-preussmattsson-tls-mlkem1024-x448-01 (section 5.1 of -04).
+    expect(GROUPS).toEqual({ x25519: 0x001d, X25519MLKEM768: 0x11ec, SecP256r1MLKEM768: 0x11eb, SecP384r1MLKEM1024: 0x11ed,
+      MLKEM1024X448: 0x11ef });
+    expect(GROUPS.MLKEM1024X448).toBe(4591);
   });
 });
 
@@ -60,6 +64,8 @@ const HYBRID_CASES: [HybridName, number, number, number, string][] = [
   ["X25519MLKEM768", 1216, 1120, 64, "ML-KEM first"],
   ["SecP256r1MLKEM768", 1249, 1153, 64, "ECDH first"],
   ["SecP384r1MLKEM1024", 1665, 1665, 80, "ECDH first"],
+  // draft-preussmattsson-tls-mlkem1024-x448 Table 1 and sections 3.1 and 3.2.
+  ["MLKEM1024X448", 1624, 1624, 88, "ML-KEM first"],
 ];
 
 describe.each(HYBRID_CASES)("%s (RFC 10024 section 4)", (group, clientBytes, serverBytes, secretBytes, order) => {
@@ -97,6 +103,18 @@ describe.each(HYBRID_CASES)("%s (RFC 10024 section 4)", (group, clientBytes, ser
   if (h.ecdh.name === "X25519") {
     it("refuses an all-zero X25519 output", () => {
       expect(alertOf(() => x25519Shared(keys.ecdhPrivate, new Uint8Array(32)))).toBe("illegal_parameter");
+    });
+  } else if (h.ecdh.name === "X448") {
+    it("refuses an all-zero X448 output, and an X448 share of another length", () => {
+      expect(alertOf(() => x448Shared(keys.ecdhPrivate, new Uint8Array(56)))).toBe("illegal_parameter");
+      // u = p - 1 in RFC 7748's little-endian form, a low-order point (Wycheproof's x448_test.json has it): X448 gives all zero.
+      const minusOne = new Uint8Array(56).fill(0xff);
+      minusOne[0] = 0xfe;
+      minusOne[28] = 0xfe;
+      expect(alertOf(() => x448Shared(keys.ecdhPrivate, minusOne))).toBe("illegal_parameter");
+      expect(alertOf(() => ecdhShared(h.ecdh, keys.ecdhPrivate, keys.ecdhPublic.subarray(1)))).toBe("illegal_parameter");
+      const other = clientShare(group, seeded(`other ${group}`)).ecdhPublic;
+      expect(ecdhShared(h.ecdh, keys.ecdhPrivate, other)).toHaveLength(56);
     });
   } else {
     it(`sends its ${h.ecdh.name} share in uncompressed form, and refuses one that is compressed, off the curve or of another length`, () => {

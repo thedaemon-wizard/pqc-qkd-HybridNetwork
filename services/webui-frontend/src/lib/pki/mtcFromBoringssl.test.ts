@@ -24,8 +24,15 @@ import { OID } from "./oids";
 import { taiToDotted } from "./tai";
 import { readCertificate } from "./x509";
 
-/** google/boringssl's main on 2026-12-04 (21:18 UTC), the data and the tests the verdicts below are read from. */
-export const BORINGSSL_COMMIT = "28b35f3b3e55ea27a855a513bfe68bace2d56d66";
+/**
+ * google/boringssl's main on 2026-12-17 (23:08 UTC), the data and the tests the verdicts below are read from. It moved
+ * from 28b35f3b (2026-12-04) to take df4897da95 (2026-12-11), which puts ML-DSA-44, -65 and -87 first among the
+ * signature algorithms BoringSSL accepts by default in TLS 1.3, and so in its ClientHello's signature_algorithms
+ * (checklist row 4.4g.47); between the two, crypto/x509/test/mtc did not change (each file's SHA-256 in
+ * tools/boringssl-mtc/files.sha256 is the same), and no changed line of x509_test.cc or of the three pki unit tests
+ * below is about a Merkle Tree certificate.
+ */
+export const BORINGSSL_COMMIT = "206085077de9c59ee63cfa957e20ccd5d630299c";
 
 const DIR = process.env.BORINGSSL_MTC_DIR;
 const HERE = new URL(".", import.meta.url).pathname;

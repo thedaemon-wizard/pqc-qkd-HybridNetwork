@@ -28,6 +28,13 @@
  * lab's end entities carry none). Once the handshake is done it sends one line, prints the line it reads back, and
  * closes the connection with a close_notify. It prints the group and the cipher suite wolfSSL names, and exits 0; if
  * the handshake fails it prints wolfSSL's error and exits 1, after wolfSSL has sent the server its alert.
+ *
+ * Built with LAB_WOLFSSL_MASTER defined to the commit of wolfSSL's master it is built against (the CI job
+ * mlkem1024x448, checklist rows 4.4g.44 to 4.4g.47), it also knows MLKEM1024X448 (4591, draft-preussmattsson-tls-
+ * mlkem1024-x448), which master has from wolfSSL/wolfssl#12420 and 5.9.4 does not: the server offers it after the three
+ * and says which commit it is, and the client takes it as a GROUP. There GROUP may also be "default": the client then
+ * sets no group and no key share, so its ClientHello carries wolfSSL's own supported_groups and key_share, which the
+ * job reads with the page's ClientHello reader.
  */
 #include <wolfssl/options.h>
 #include <wolfssl/ssl.h>
@@ -52,7 +59,11 @@ static const struct { const char *name; int id; } GROUPS[] = {
     {"X25519MLKEM768", WOLFSSL_X25519MLKEM768},
     {"SecP256r1MLKEM768", WOLFSSL_SECP256R1MLKEM768},
     {"SecP384r1MLKEM1024", WOLFSSL_SECP384R1MLKEM1024},
+#ifdef LAB_WOLFSSL_MASTER
+    {"MLKEM1024X448", WOLFSSL_MLKEM1024X448},
+#endif
 };
+#define GROUP_COUNT ((int)(sizeof GROUPS / sizeof GROUPS[0]))
 
 /* The label of the NSS key log format for each secret wolfSSL gives its TLS 1.3 secret callback. */
 static const char *label_of(int id)
@@ -144,12 +155,16 @@ static WOLFSSL_CTX *context(WOLFSSL_METHOD *method, int *groups, int count)
 
 static int serve(int port, const char *chain, const char *key)
 {
-    int groups[3] = {WOLFSSL_X25519MLKEM768, WOLFSSL_SECP256R1MLKEM768, WOLFSSL_SECP384R1MLKEM1024};
-    WOLFSSL_CTX *ctx = context(wolfTLSv1_3_server_method(), groups, 3);
+    int groups[GROUP_COUNT];
+    WOLFSSL_CTX *ctx;
     struct sockaddr_in addr;
     int one = 1;
     int listener;
     int rc;
+    int i;
+
+    for (i = 0; i < GROUP_COUNT; i++) groups[i] = GROUPS[i].id;
+    ctx = context(wolfTLSv1_3_server_method(), groups, GROUP_COUNT);
 
     if ((rc = wolfSSL_CTX_use_certificate_chain_file(ctx, chain)) != WOLFSSL_SUCCESS) {
         fail_with("the certificate chain", rc);
@@ -175,7 +190,11 @@ static int serve(int port, const char *chain, const char *key)
         perror("bind or listen");
         return 1;
     }
+#ifdef LAB_WOLFSSL_MASTER
+    printf("wolfSSL %s, master at %s, listening\n", wolfSSL_lib_version(), LAB_WOLFSSL_MASTER);
+#else
     printf("wolfSSL %s, listening\n", wolfSSL_lib_version());
+#endif
     fflush(stdout);
 
     for (;;) {
@@ -207,6 +226,8 @@ static int serve(int port, const char *chain, const char *key)
 static int connect_to(int port, const char *root, const char *group_name)
 {
     int group = group_id(group_name);
+    /* wolfSSL's own groups and key share, with nothing set: what its ClientHello carries by default. */
+    int defaults = 0;
     WOLFSSL_CTX *ctx;
     WOLFSSL *ssl;
     struct sockaddr_in addr;
@@ -215,18 +236,29 @@ static int connect_to(int port, const char *root, const char *group_name)
     int fd;
     int rc;
 
-    if (group == 0) {
-        printf("%s is not one of RFC 10024's hybrids\n", group_name);
+#ifdef LAB_WOLFSSL_MASTER
+    defaults = strcmp(group_name, "default") == 0;
+#endif
+    if (group == 0 && !defaults) {
+        printf("%s is not one of the groups here\n", group_name);
         return 2;
     }
-    ctx = context(wolfTLSv1_3_client_method(), &group, 1);
+    if (defaults) {
+        ctx = wolfSSL_CTX_new(wolfTLSv1_3_client_method());
+        if (ctx == NULL) {
+            printf("wolfSSL_CTX_new failed\n");
+            return 1;
+        }
+    } else {
+        ctx = context(wolfTLSv1_3_client_method(), &group, 1);
+    }
     if ((rc = wolfSSL_CTX_load_verify_locations(ctx, root, NULL)) != WOLFSSL_SUCCESS) {
         fail_with("the root", rc);
         return 1;
     }
     wolfSSL_CTX_set_verify(ctx, WOLFSSL_VERIFY_PEER, NULL);
     ssl = wolfSSL_new(ctx);
-    if ((rc = wolfSSL_UseKeyShare(ssl, (word16)group)) != WOLFSSL_SUCCESS) {
+    if (!defaults && (rc = wolfSSL_UseKeyShare(ssl, (word16)group)) != WOLFSSL_SUCCESS) {
         fail_with("wolfSSL_UseKeyShare", rc);
         return 1;
     }

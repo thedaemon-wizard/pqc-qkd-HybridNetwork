@@ -216,7 +216,7 @@
   "id": "pki-wolfssl-cms-ml-dsa",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with PKCS #7",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/pki",
@@ -272,7 +272,7 @@
   "id": "pki-pyhanko-pdf-ml-dsa",
   "implementation": "pyHanko",
   "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.1; its ML-DSA is pyca/cryptography 51.0.1's",
-  "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
+  "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci-interop.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
   "licence": "MIT; CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
   "lab": "/pki",
@@ -341,7 +341,7 @@
   "id": "pki-openssh-ssh-host-keys",
   "implementation": "OpenSSH",
   "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",
-  "version_source": "ci.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "lab": "/pki",
@@ -380,7 +380,7 @@
   "id": "pki-go-x-crypto-ssh",
   "implementation": "Go x/crypto/ssh",
   "version": "v0.61.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
-  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.61.0) and tools/ssh-mldsa/xcrypto/go.sum; ci.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
+  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.61.0) and tools/ssh-mldsa/xcrypto/go.sum; ci-interop.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "lab": "/pki",
@@ -419,7 +419,7 @@
   "id": "pki-wolfssh-ssh-host-keys",
   "implementation": "wolfSSH",
   "version": "1.6.0 (the archive of the release tag v1.6.0-stable, SHA-256 e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56, which the release's .asc signs), built from source on a wolfSSL 5.9.4 of its own",
-  "version_source": "ci.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "licence": "GPL-3.0 (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "lab": "/pki",
@@ -515,7 +515,7 @@
   "id": "pki-conscrypt",
   "implementation": "Conscrypt",
   "version": "2.10.0, the jar Maven Central publishes (org.conscrypt:conscrypt-openjdk-uber:2.10.0, SHA-256 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b), whose manifest names BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b, the commit of google/boringssl's tag 0.20261105.0, run on OpenJDK 27.0.1 with its first emergency patch in the jdk job's eclipse-temurin image",
-  "version_source": "ci.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "version_source": "ci-interop.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
   "licence": "Apache-2.0 (run in CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
   "lab": "/pki",
@@ -560,7 +560,7 @@
   "id": "pki-symcrypt",
   "implementation": "SymCrypt",
   "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
-  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci-interop.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
   "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
   "lab": "/pki",
@@ -658,7 +658,7 @@
  {
   "id": "ca-boringssl-mtc-test-data",
   "implementation": "BoringSSL",
-  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (crypto/x509/test/mtc, 56 files)",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (crypto/x509/test/mtc, 56 files)",
   "version_source": "services/webui-frontend/src/lib/pki/mtcFromBoringssl.test.ts BORINGSSL_COMMIT; each file checked against tools/boringssl-mtc/files.sha256; docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"Data CI fetches without a submodule\"",
@@ -691,13 +691,14 @@
    }
   ],
   "notes": [
-   "The first run found three gaps in /ca, now fixed and held by their own tests: step 1 did not compare signatureAlgorithm with the TBSCertificate's signature; the CA certificate reader took a minSerial below 2^48 and a certificate without basic constraints, with cA FALSE or without keyCertSign; the DER time reader read GeneralizedTime years 0000 to 0099 as 1900 to 1999."
+   "The first run found three gaps in /ca, now fixed and held by their own tests: step 1 did not compare signatureAlgorithm with the TBSCertificate's signature; the CA certificate reader took a minSerial below 2^48 and a certificate without basic constraints, with cA FALSE or without keyCertSign; the DER time reader read GeneralizedTime years 0000 to 0099 as 1900 to 1999.",
+   "Its commit moved on 2026-12-19 from 28b35f3b (2026-12-04) to 20608507 (2026-12-17), for the ClientHello of row 4.4g.47; the 56 files of crypto/x509/test/mtc are the same at both, and so is every verdict."
   ]
  },
  {
   "id": "ca-boringssl-x509-verify-cert",
   "implementation": "BoringSSL",
-  "version": "commit 28b35f3b3e55ea27a855a513bfe68bace2d56d66 (its crypto target)",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (its crypto target)",
   "version_source": "the BORINGSSL_COMMIT constant of src/lib/pki/mtcFromBoringssl.test.ts, which ci.yml job enterprise-pki reads in step \"The BoringSSL commit, for the verifier's cache key\"; tools/boringssl-mtc/build.sh checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, BoringSSL paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, BoringSSL's crypto library paragraph",
@@ -733,13 +734,15 @@
     "upstream": null
    }
   ],
-  "notes": []
+  "notes": [
+   "Its commit moved on 2026-12-19 from 28b35f3b (2026-12-04) to 20608507 (2026-12-17), for the ClientHello of row 4.4g.47; the 56 files of crypto/x509/test/mtc are the same at both, and so is every verdict."
+  ]
  },
  {
   "id": "ca-boulder-acme",
   "implementation": "Boulder",
   "version": "v0.20261214.0 (commit 68d322b22ccc1a65fc4a1a1bf7e60ec19c109e57), run from its own docker-compose.yml with its test/config-next configuration",
-  "version_source": "submodules/boulder gitlink 68d322b2, where the tag v0.20261214.0 points; ci.yml job boulder, step \"Check out Boulder at v0.20261214.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
+  "version_source": "submodules/boulder gitlink 68d322b2, where the tag v0.20261214.0 points; ci-interop.yml job boulder, step \"Check out Boulder at v0.20261214.0\", which checks the commit and that Boulder's own .github/workflows/boulder-ci.yml names the job's three image tags, each pinned by digest in tools/boulder-acme/compose.ci.yml; docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
@@ -845,7 +848,8 @@
   "what_is_checked": "Bouncy Castle's PKIX CertPathValidator, its revocation checker and its PKCS#10 code reach /ca's verdicts on 31 hierarchies (ML-DSA alone and the composite default, each good and broken ten ways, and nine that rotate all 18 composites through the tiers), their 91 requests and 23 CRLs, refusing each breakage at the tier /ca names, and verify RFC 10073 Appendix E's 21 samples.",
   "checklist_rows": [
    "4.4h.6",
-   "4.4h.7"
+   "4.4h.7",
+   "4.4h.110"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -860,11 +864,19 @@
    {
     "job": "enterprise-pki",
     "step": "The checker refuses a changed byte in either half of a composite signature"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "Bouncy Castle 1.87 reads a composite key as the concatenation, and as either SEQUENCE of its halves"
    }
   ],
   "known_differences": [
    {
     "summary": "It finds the CRL whose number does not increase valid; only a relying party that remembers the last number can tell, and /ca refuses it once it has seen one.",
+    "upstream": null
+   },
+   {
+    "summary": "Its composite KeyFactory also reads a composite public key as a SEQUENCE of the key's two halves, two OCTET STRINGs or two BIT STRINGs, a second SubjectPublicKeyInfo for one key, where RFC 10073 section 5.1 defines the concatenation alone and /ca reads only that; Bouncy Castle's main reads only the concatenation from commit 7b6d1e7783 (row 4.4h.110).",
     "upstream": null
    }
   ],
@@ -1131,7 +1143,7 @@
   "id": "ca-wolfssl-crl",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with CRLs and certificate generation",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/ca",
@@ -1417,7 +1429,7 @@
   "id": "ca-jdk-certpath",
   "implementation": "JDK (OpenJDK, Eclipse Temurin)",
   "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
-  "version_source": "ci.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph; fixtures src/lib/pki/fixtures/jdk-27.0.1-patch1/ (made 2026-12-12)",
+  "version_source": "ci-interop.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph; fixtures src/lib/pki/fixtures/jdk-27.0.1-patch1/ (made 2026-12-12)",
   "licence": "GPL-2.0 with the Classpath Exception (run in CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
   "lab": "/ca",
@@ -1592,7 +1604,7 @@
   "id": "ca-nss-x509",
   "implementation": "NSS",
   "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
-  "version_source": "ci.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
+  "version_source": "ci-interop.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "lab": "/ca",
@@ -1639,7 +1651,7 @@
   "id": "ca-openbao-pki",
   "implementation": "OpenBao",
   "version": "2.7.4 (ghcr.io/openbao/openbao image pinned by digest sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908; Version Sha d4c90227aed1b223f313500d5aaccef7c39fdc3f, the v2.7.4 commit, built with Go 1.27.5)",
-  "version_source": "ci.yml job openbao, step \"Start OpenBao 2.7.4's dev server from its pinned image\" (the server must report version 2.7.4, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph; row 4.4h.65 for the Go version; fixtures src/lib/pki/fixtures/openbao-2.7.3/ (made 2026-12-04)",
+  "version_source": "ci-interop.yml job openbao, step \"Start OpenBao 2.7.4's dev server from its pinned image\" (the server must report version 2.7.4, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph; row 4.4h.65 for the Go version; fixtures src/lib/pki/fixtures/openbao-2.7.3/ (made 2026-12-04)",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph",
   "lab": "/ca",
@@ -1682,7 +1694,7 @@
   "id": "ca-openbao-transit",
   "implementation": "OpenBao",
   "version": "2.7.4 (ghcr.io/openbao/openbao image pinned by digest sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908; Version Sha d4c90227aed1b223f313500d5aaccef7c39fdc3f, the v2.7.4 commit, built with Go 1.27.5)",
-  "version_source": "ci.yml job openbao, step \"Start OpenBao 2.7.4's dev server from its pinned image\" (the server must report version 2.7.4, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph; row 4.4h.65 for the Go version",
+  "version_source": "ci-interop.yml job openbao, step \"Start OpenBao 2.7.4's dev server from its pinned image\" (the server must report version 2.7.4, inmem storage and that Version Sha); docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph; row 4.4h.65 for the Go version",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenBao 2.7.4 paragraph",
   "lab": "/ca",
@@ -1900,7 +1912,7 @@
   "id": "ca-siemens-cmp-test-suite",
   "implementation": "Siemens' CMP test suite (siemens/cmp-test-suite)",
   "version": "commit 7787fb1bb324ef78576ee4ab1b5f576e1861074e of 2026-12-16 (VERSION 0.0.2; the repository has no tag or release), Robot Framework 7.5.1, liboqs 0.17.0 built with XMSS",
-  "version_source": "ci.yml job cmp-test-suite, step \"Fetch Siemens' CMP test suite at 7787fb1b\"; tools/cmp-test-suite/requirements.txt; docs/THIRD_PARTY_NOTICES.md, Siemens' CMP test suite paragraph",
+  "version_source": "ci-interop.yml job cmp-test-suite, step \"Fetch Siemens' CMP test suite at 7787fb1b\"; tools/cmp-test-suite/requirements.txt; docs/THIRD_PARTY_NOTICES.md, Siemens' CMP test suite paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Siemens' CMP test suite paragraph",
   "lab": "/ca",
@@ -2504,7 +2516,7 @@
   "id": "ca-step-ca",
   "implementation": "step-ca",
   "version": "v0.31.0 (commit ea547ee168211a4ec2bd44c647313ba9414c7295), built with Go 1.27; its CA made by its own pki package, which tools/stepca builds from the same submodule",
-  "version_source": "submodules/step-ca gitlink ea547ee1, where the tag v0.31.0 points; ci.yml job step-ca, step \"Check out step-ca at v0.31.0\", and step \"Build step-ca and its CA initializer\", which reads the commit from the binary's build information; tools/stepca/go.mod, whose replace points at the submodule; docs/THIRD_PARTY_NOTICES.md row `step-ca`",
+  "version_source": "submodules/step-ca gitlink ea547ee1, where the tag v0.31.0 points; ci-interop.yml job step-ca, step \"Check out step-ca at v0.31.0\", and step \"Build step-ca and its CA initializer\", which reads the commit from the binary's build information; tools/stepca/go.mod, whose replace points at the submodule; docs/THIRD_PARTY_NOTICES.md row `step-ca`",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `step-ca`",
   "lab": "/ca",
@@ -2667,7 +2679,7 @@
   "id": "ca-wolfpkcs11",
   "implementation": "wolfPKCS11",
   "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
   "lab": "/ca",
@@ -2965,7 +2977,7 @@
   "id": "tls-conscrypt",
   "implementation": "Conscrypt",
   "version": "2.10.0, the jar Maven Central publishes (org.conscrypt:conscrypt-openjdk-uber:2.10.0, SHA-256 69bf993353dd86d493b3bf07152aa124a5de0adad92bec11ee77c10f9d78e59b), whose manifest names BoringSSL 3dc4b63808921e914a3fb1fa61869abc3938781b, the commit of google/boringssl's tag 0.20261105.0, run on OpenJDK 27.0.1 with its first emergency patch in the jdk job's eclipse-temurin image",
-  "version_source": "ci.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
+  "version_source": "ci-interop.yml job conscrypt (CONSCRYPT_JAR_URL and CONSCRYPT_SHA256; the checker's and the server's first lines name Conscrypt 2.10.0 and the BoringSSL commit); docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
   "licence": "Apache-2.0 (run in CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on Conscrypt 2.10.0",
   "lab": "/tls",
@@ -3140,7 +3152,7 @@
   "id": "tls-jdk-sunjsse",
   "implementation": "JDK (OpenJDK, Eclipse Temurin)",
   "version": "OpenJDK 27.0.1 with its first emergency patch (JEP 322's PATCH element 1, build 4), as Eclipse Temurin builds it, in the official eclipse-temurin image pinned by digest sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
-  "version_source": "ci.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
+  "version_source": "ci-interop.yml job jdk (JDK_IMAGE eclipse-temurin@sha256:aa7488ab…; the pinned output lines name \"JDK 27.0.1 patch 1, build 4 (Eclipse Adoptium)\"); docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
   "licence": "GPL-2.0 with the Classpath Exception (run in CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, JDK paragraph",
   "lab": "/tls",
@@ -3211,7 +3223,7 @@
   "id": "tls-libsodium",
   "implementation": "libsodium",
   "version": "1.0.22, built as a static library from its release tarball libsodium-1.0.22.tar.gz (SHA-256 adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349, which the release's minisign signature signs with the key libsodium's documentation publishes)",
-  "version_source": "ci.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
   "licence": "ISC",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
   "lab": "/tls",
@@ -3252,7 +3264,7 @@
   "id": "tls-nss",
   "implementation": "NSS",
   "version": "3.135 with NSPR 4.41 (release tarball nss-3.135-with-nspr-4.41.tar.gz, SHA-256 3662ca88eb5e9a8190e56e85a2894ad2c6bf16b5fbb7a4e75f860fd2cfaf6181, also checked against the release's SHA256SUMS)",
-  "version_source": "ci.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
+  "version_source": "ci-interop.yml job nss, step \"Build NSS 3.135 with NSPR 4.41 from the release tarball\" (NSS_SHA256); docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "licence": "MPL-2.0 (NSS and NSPR); its ML-KEM and ML-DSA are libcrux's, MIT or Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, NSS 3.135 paragraph",
   "lab": "/tls",
@@ -3505,7 +3517,7 @@
   "id": "tls-symcrypt-openssl",
   "implementation": "SymCrypt",
   "version": "SymCrypt v103.13.1 (commit 4862cabd16a90f1bea8cd98dcfb0399b3196debd) and SymCrypt-OpenSSL 1.11.3 (commit dd18fffe95f354c87ced21f2e6d3bbdc5c12dbb5), its provider for OpenSSL 3, built with CMake against OpenSSL 3.5.10 (its release tarball, SHA-256 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03), the SymCrypt provider and OpenSSL's base provider loaded alone",
-  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
+  "version_source": "submodules/SymCrypt gitlink 4862cabd, where the tag v103.13.1 points; submodules/SymCrypt-OpenSSL gitlink dd18fffe, the tag v1.11.3; ci-interop.yml job symcrypt, step \"Check out SymCrypt at v103.13.1 and SymCrypt-OpenSSL at v1.11.3, and build them\" (tools/symcrypt/build.sh requires the provider to report 1.11.3 and to be the only provider beside base) and env OPENSSL35_SHA256; docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`",
   "licence": "MIT (SymCrypt and SymCrypt-OpenSSL); OpenSSL 3.5.10 Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md rows `SymCrypt` and `SymCrypt-OpenSSL`, and its OpenSSL 3.5.10 paragraph",
   "lab": "/tls",
@@ -3577,7 +3589,7 @@
   "id": "tls-wolfssl",
   "implementation": "wolfSSL",
   "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with TLS 1.3, ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
-  "version_source": "ci.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
   "lab": "/tls",
@@ -3736,7 +3748,7 @@
   "id": "pgp-sequoia",
   "implementation": "Sequoia PGP (sq)",
   "version": "sq 1.5.1 (commit 863e7aec8bbd778b644a12672cff875bcc32a728, the tag sequoia-sq/v1.5.1), built with its own Cargo.lock: sequoia-openpgp 2.5.0 with its OpenSSL backend, over OpenSSL 4.1.1",
-  "version_source": "submodules/sequoia-sq gitlink 863e7aec, where the tag sequoia-sq/v1.5.1 points; ci.yml job sequoia, steps \"Build sq 1.5.1 with its own Cargo.lock and the OpenSSL backend\" (cargo build --locked, --no-default-features --features crypto-openssl) and \"sq 1.5.1 runs on sequoia-openpgp 2.5.0 and OpenSSL 4.1.1\"; docs/THIRD_PARTY_NOTICES.md row `sequoia-sq`",
+  "version_source": "submodules/sequoia-sq gitlink 863e7aec, where the tag sequoia-sq/v1.5.1 points; ci-interop.yml job sequoia, steps \"Build sq 1.5.1 with its own Cargo.lock and the OpenSSL backend\" (cargo build --locked, --no-default-features --features crypto-openssl) and \"sq 1.5.1 runs on sequoia-openpgp 2.5.0 and OpenSSL 4.1.1\"; docs/THIRD_PARTY_NOTICES.md row `sequoia-sq`",
   "licence": "LGPL-2.0-or-later",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `sequoia-sq`",
   "lab": "/pgp",
@@ -3860,7 +3872,7 @@
   "id": "dnssec-bind",
   "implementation": "BIND",
   "version": "9.21.28 (dnssec-verify), ISC's internetsystemsconsortium/bind9 image pinned by digest sha256:0fb42b0e9fd017d396d77ad5a9302dcf1087601a4792681906e8e0897df127b2 (Alpine 3.24, OpenSSL 3.5)",
-  "version_source": "tools/dnssec/Dockerfile ARG BIND_IMAGE; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version_source": "tools/dnssec/Dockerfile ARG BIND_IMAGE; ci-interop.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -3903,7 +3915,7 @@
   "id": "dnssec-dnspython",
   "implementation": "dnspython",
   "version": "2.9.2, with cryptography 51.0.1, cffi 2.1.1 and pycparser 3.12, each pinned with its hash",
-  "version_source": "tools/dnssec/requirements.txt; ci.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
+  "version_source": "tools/dnssec/requirements.txt; ci-interop.yml job dnssec pinned output line; docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
   "licence": "ISC (cryptography: Apache-2.0 OR BSD-3-Clause; cffi: MIT; pycparser: BSD-3-Clause)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, dnspython 2.9.2 paragraph",
   "lab": "/dnssec",
@@ -3938,7 +3950,7 @@
   "id": "dnssec-jdnssec-tools",
   "implementation": "jdnssec-tools",
   "version": "0.22.2 (verifyzone), release jar jdnssec-tools-0.22.2.jar, SHA-256 764f5dc25f3b9dbbd82d7f5b1f4528732101d5249fd477b4b777db9a78d08c84, which bundles Bouncy Castle 1.86 and dnsjava 3.7.1; run with Alpine's openjdk25-jre-headless",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version_source": "ci-interop.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (JDNSSEC_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "LGPL-2.1; bundled: Bouncy Castle 1.86 (MIT), dnsjava 3.7.1 (BSD), Apache Commons CLI 1.11.0 (Apache-2.0), SLF4J 1.7.36 (MIT)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -3985,7 +3997,7 @@
   "id": "dnssec-knot-kzonecheck",
   "implementation": "Knot DNS",
   "version": "3.6.3, built in CI from its release tarball knot-3.6.3.tar.xz, SHA-256 f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd, against Fedora 44's gnutls-3.8.14-1.fc44 (which bundles leancrypto 1.6.0), in the fedora:44 image pinned by digest sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e; its kzonecheck",
-  "version_source": "ci.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "version_source": "ci-interop.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
   "licence": "GPL-2.0-or-later (GnuTLS, which it links: LGPL-2.1-or-later)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
   "lab": "/dnssec",
@@ -4029,7 +4041,7 @@
   "id": "dnssec-knot-kzonesign",
   "implementation": "Knot DNS",
   "version": "3.6.3, built in CI from its release tarball knot-3.6.3.tar.xz, SHA-256 f757bdb6fe77c9818c503b7bdd6f7e11618cd26b4bcc00dbadb314b3b5fbfcdd, against Fedora 44's gnutls-3.8.14-1.fc44 (which bundles leancrypto 1.6.0), in the fedora:44 image pinned by digest sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e; its kzonesign and keymgr",
-  "version_source": "ci.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
+  "version_source": "ci-interop.yml job knot-dnssec, step \"Build Knot DNS 3.6.3's image (its release tarball, Fedora 44's GnuTLS 3.8.14)\" (KNOT_SHA256; kzonesign -VV, \"ML-DSA-44 support: yes\"); tools/dnssec/knot/Dockerfile; docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
   "licence": "GPL-2.0-or-later (GnuTLS, which it links: LGPL-2.1-or-later)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Knot DNS paragraph",
   "lab": "/dnssec",
@@ -4073,7 +4085,7 @@
   "id": "dnssec-ldns",
   "implementation": "ldns",
   "version": "1.9.2 (ldns-verify-zone), built in the BIND image from the release tarball ldns-1.9.2.tar.gz, SHA-256 b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d",
-  "version_source": "ci.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
+  "version_source": "ci-interop.yml job dnssec, step \"Build the zone checkers' image (BIND 9.21.28, ldns 1.9.2, jdnssec-tools 0.22.2)\" (LDNS_SHA256); tools/dnssec/Dockerfile; docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, zone checkers paragraph",
   "lab": "/dnssec",
@@ -4130,7 +4142,7 @@
   "id": "dnssec-miekg-dns",
   "implementation": "miekg/dns",
   "version": "v0.6.153 (codeberg.org/miekg/dns, the library's version 2), module hash h1:CNL6Ib5UPHcRIhKXiTWXbN7q8W9FLtQRaabFDx8Pgg0=, built with Go 1.27",
-  "version_source": "tools/dnssec/miekg/go.mod and go.sum; ci.yml job dnssec, step \"Build the miekg/dns checker\" (asserts Go 1.27 and v0.6.153 in the binary); docs/THIRD_PARTY_NOTICES.md, miekg/dns paragraph",
+  "version_source": "tools/dnssec/miekg/go.mod and go.sum; ci-interop.yml job dnssec, step \"Build the miekg/dns checker\" (asserts Go 1.27 and v0.6.153 in the binary); docs/THIRD_PARTY_NOTICES.md, miekg/dns paragraph",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, miekg/dns paragraph",
   "lab": "/dnssec",
@@ -4190,7 +4202,7 @@
   "id": "cvqkd-qosst-skr",
   "implementation": "qosst-skr",
   "version": "0.10.0 (PyPI wheel, SHA-256 a8c6c84daeaa19f2334556c1b6bd81e3b99d359c461c5f65e52d21291c31c391), with qosst-core 0.10.1",
-  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci-interop.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
   "licence": "GPL-3.0-or-later (CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
   "lab": "/cv-qkd",
@@ -4242,7 +4254,7 @@
   "id": "cvqkd-qosst-sim",
   "implementation": "qosst-sim",
   "version": "0.10.0 (PyPI wheel, SHA-256 5f58cd5f2d3dc3bf862e184935b16a906652ba2602d71768f61b35d971445c79), with qosst-core 0.10.1 and NumPy 1.26.4",
-  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
+  "version_source": "tools/cvqkd-oss/qosst-requirements.txt; ci-interop.yml job cvqkd-oss, step \"Install qosst-skr 0.10.0 and qosst-sim 0.10.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
   "licence": "GPL-3.0-or-later (CI only)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, QOSST paragraph",
   "lab": "/cv-qkd",
@@ -4299,7 +4311,7 @@
   "id": "cvqkd-piquasso",
   "implementation": "Piquasso",
   "version": "8.1.0 (PyPI wheel for CPython 3.12, SHA-256 97732feb8c87230a91ad9631eab4fc5cacb0d4caf30f18de56dd90e78312a9c3), with NumPy 2.5.5",
-  "version_source": "tools/cvqkd-oss/piquasso-requirements.txt; ci.yml job cvqkd-oss, step \"Install Piquasso 8.1.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
+  "version_source": "tools/cvqkd-oss/piquasso-requirements.txt; ci-interop.yml job cvqkd-oss, step \"Install Piquasso 8.1.0, pinned by hash\"; docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
   "licence": "Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, Piquasso paragraph",
   "lab": "/cv-qkd",
@@ -4413,6 +4425,210 @@
   "known_differences": [],
   "notes": [
    "The step fails unless exactly 51 CBOMs were written and passed the schema, and unless the one broken on purpose is refused."
+  ]
+ },
+ {
+  "id": "tls-wolfssl-master-mlkem1024x448",
+  "implementation": "wolfSSL",
+  "version": "master at commit dedb56f87ed907d8a94c340ab3d269d7f8b0acf3 (2026-12-17, its version string still 5.9.4), in no release: built from source with TLS 1.3, ML-KEM's hybrids, X448, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
+  "version_source": "WOLFSSL_COMMIT in tools/mlkem1024x448/build.sh, which ci-interop.yml job mlkem1024x448 runs in step \"Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool\" and which checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "lab": "/tls",
+  "topic": "MLKEM1024X448 (IANA 4591; draft-preussmattsson-tls-mlkem1024-x448): TLS 1.3 handshakes both ways, and with OpenSSL's master",
+  "direction": "both",
+  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets wolfSSL's server logs and completes a handshake with it as the client, reading its 1624-byte share as the ML-KEM-1024 ciphertext then the X448 share and verifying its mldsa87 CertificateVerify and Finished; wolfSSL's client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs, five each way, is the page's. With OpenSSL's master it completes a handshake each way, and the two key logs hold the same five secrets. With nothing configured, its client's ClientHello lists MLKEM1024X448 right after SecP384r1MLKEM1024, as the page's ClientHello reader reads it.",
+  "checklist_rows": [
+   "4.4g.44",
+   "4.4g.45",
+   "4.4g.46",
+   "4.4g.47"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The /pki chain the two servers serve, written out"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The page's TLS code reaches the secrets of, and completes a handshake with, wolfSSL master and OpenSSL master over MLKEM1024X448"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and OpenSSL master's clients complete handshakes with the page's TLS code as the server"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and BoringSSL main's default ClientHellos carry the lists pinned for them"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "wolfSSL/wolfssl#12420 (merged 2026-12-14) added the group; it leaves it out of a FIPS build, and draft -04's MLKEM768X448 waits for a code point.",
+   "The page does not offer MLKEM1024X448: its TLS library computes it for these checks and for its unit tests, which include Wycheproof's ML-KEM-1024 files and x448_test.json through the group's code."
+  ]
+ },
+ {
+  "id": "tls-openssl-master-mlkem1024x448",
+  "implementation": "OpenSSL",
+  "version": "master at commit 3288865622d88a81e97c387b3e2a8d9223969c37 (2026-12-18, OpenSSL 4.2.0-dev), in no release: built from source with no-docs and no-tests",
+  "version_source": "OPENSSL_COMMIT in tools/mlkem1024x448/build.sh, which ci-interop.yml job mlkem1024x448 runs in step \"Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool\" and which checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
+  "lab": "/tls",
+  "topic": "MLKEM1024X448 (IANA 4591; draft-preussmattsson-tls-mlkem1024-x448): TLS 1.3 handshakes both ways, and with wolfSSL's master",
+  "direction": "both",
+  "what_is_checked": "Over MLKEM1024X448 alone, the page's TLS code reaches the handshake traffic secrets OpenSSL's s_server logs and completes a handshake with it as the client (s_server -rev answering the line reversed), verifying its mldsa87 CertificateVerify and Finished; OpenSSL's s_client completes a handshake with the page's TLS code as the server and refuses another root and a changed CertificateVerify; every secret it logs is the page's. With wolfSSL's master it completes a handshake each way, and the two key logs hold the same five secrets.",
+  "checklist_rows": [
+   "4.4g.44",
+   "4.4g.45",
+   "4.4g.46"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The /pki chain the two servers serve, written out"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "The page's TLS code reaches the secrets of, and completes a handshake with, wolfSSL master and OpenSSL master over MLKEM1024X448"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and OpenSSL master's clients complete handshakes with the page's TLS code as the server"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "OpenSSL master and wolfSSL master complete handshakes with each other over MLKEM1024X448, each way, and log the same secrets"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "openssl/openssl#33433 (merged 2026-12-08) put the group in libssl under the IANA name; OpenSSL 3.5's X448MLKEM1024 key exchange, ML-KEM's part first there too, stays an alias.",
+   "Refusing the page's certificate or CertificateVerify, s_client sends its alert in the clear, as an unprotected alert record, where wolfSSL's client sends it under its handshake traffic key; the page's server reads either, and each run pins which.",
+   "s_server logs four of the five secrets before the client's Finished: CLIENT_TRAFFIC_SECRET_0 only once it has it."
+  ]
+ },
+ {
+  "id": "tls-boringssl-main-client-hello",
+  "implementation": "BoringSSL",
+  "version": "commit 206085077de9c59ee63cfa957e20ccd5d630299c (its bssl tool, built with its TLS library)",
+  "version_source": "the BORINGSSL_COMMIT constant of src/lib/pki/mtcFromBoringssl.test.ts, which ci-interop.yml job mlkem1024x448 reads in step \"The BoringSSL commit, for the bssl cache key\"; tools/boringssl-mtc/build.sh checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, BoringSSL paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, BoringSSL's crypto library paragraph",
+  "lab": "/tls",
+  "topic": "The signature algorithms a TLS 1.3 client offers by default: ML-DSA first",
+  "direction": "we read theirs",
+  "what_is_checked": "The ClientHello its bssl client sends with nothing configured, read with the page's ClientHello reader, lists mldsa44, mldsa65 and mldsa87 first in signature_algorithms, then the classical schemes in the order of its kVerifySignatureAlgorithms; its supported_groups and key shares are pinned with it.",
+  "checklist_rows": [
+   "4.4g.47"
+  ],
+  "ci_job": "mlkem1024x448",
+  "ci_steps": [
+   {
+    "job": "mlkem1024x448",
+    "step": "Build BoringSSL's bssl tool"
+   },
+   {
+    "job": "mlkem1024x448",
+    "step": "wolfSSL master's and BoringSSL main's default ClientHellos carry the lists pinned for them"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "From df4897da95 (2026-12-11) on its main, in no tagged release yet; the commit also puts the three in the TLS 1.3 CertificateRequest, which is not checked here."
+  ]
+ },
+ {
+  "id": "ca-mtcs-mtc",
+  "implementation": "mtcs",
+  "version": "0.4.0 (crates.io, released 2026-12-15; the crate's checksum c3725bc913d02f01f853fe2e35eb478afad9a0c9b16a32aa8dd0450f02a1d2ea in tools/mtcs/Cargo.lock), with its default feature verify",
+  "version_source": "tools/mtcs/Cargo.toml (mtcs = \"=0.4.0\") and tools/mtcs/Cargo.lock, built --locked by ci-interop.yml job pki-upstream, step \"Build the mtcs 0.4.0 checker\", which checks the lock names 0.4.0; docs/THIRD_PARTY_NOTICES.md, mtcs paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, mtcs paragraph",
+  "lab": "/ca",
+  "topic": "Merkle Tree Certificates: mtcs's relying party, with ML-DSA-44, -65 and -87 cosigners",
+  "direction": "they read ours",
+  "what_is_checked": "Configured as /ca's relying party is (the CA certificate, the policy of the CA and one of two witnesses, the trusted landmark subtrees, the time of the export), mtcs verifies /ca's Merkle Tree certificates with /ca's verdicts, three times: with the CA and witnesses on ML-DSA-44, on ML-DSA-65 and on ML-DSA-87; 20 verified, 7 of them landmark-relative by a trusted subtree, and 14 refused, each time.",
+  "checklist_rows": [
+   "4.4h.109"
+  ],
+  "ci_job": "pki-upstream",
+  "ci_steps": [
+   {
+    "job": "pki-upstream",
+    "step": "The Merkle Tree certificates of /ca's model, written out with ML-DSA-44, -65 and -87 cosigners"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "Build the mtcs 0.4.0 checker"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "mtcs 0.4.0 agrees with /ca's Merkle Tree certificates, with ML-DSA-44, -65 and -87 cosigners"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "The mtcs checker refuses two mislabelled certificates"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The one verifier in CI besides /ca's that checks ML-DSA-65 and ML-DSA-87 cosignatures; its ML-DSA is RustCrypto's ml-dsa 0.1.3.",
+   "The repository canokeys/mtcs was made on 2026-10-18; its README says it follows draft-ietf-plants-merkle-tree-certs, its wire format that of -07 to -09."
+  ]
+ },
+ {
+  "id": "ca-bouncy-castle-main-composites",
+  "implementation": "Bouncy Castle",
+  "version": "main at commit bf18de6ecbe984779609e940abcda8617a58854f (2026-12-12, 1.88-SNAPSHOT, which its provider reports as 1.8799), in no release",
+  "version_source": "BC_MAIN in ci-interop.yml job pki-upstream, step \"Fetch Bouncy Castle's main at bf18de6e and build its provider, utility and PKIX jars\", which checks the checkout is that commit and its gradle.properties says 1.88-SNAPSHOT; docs/THIRD_PARTY_NOTICES.md, the paragraph on Bouncy Castle's main",
+  "licence": "MIT",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on Bouncy Castle's main",
+  "lab": "/ca",
+  "topic": "Certificate hierarchies, requests and CRLs with ML-DSA and composite ML-DSA (RFC 10073), and the encodings of a composite public key its KeyFactory reads",
+  "direction": "they read ours",
+  "what_is_checked": "With main's jars, Bouncy Castle's PKIX CertPathValidator, revocation checker and PKCS#10 code reach /ca's verdicts on the 31 hierarchies, 91 requests and 23 CRLs of row 4.4h.6 and verify RFC 10073 Appendix E's 21 samples, as 1.87 does; its composite KeyFactory reads each of the 18 composite keys as its certificate has it, the concatenation, and neither SEQUENCE of the key's halves, which 1.87 reads.",
+  "checklist_rows": [
+   "4.4h.110"
+  ],
+  "ci_job": "pki-upstream",
+  "ci_steps": [
+   {
+    "job": "pki-upstream",
+    "step": "The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "Fetch Bouncy Castle's main at bf18de6e and build its provider, utility and PKIX jars"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "Bouncy Castle main agrees with /ca and verifies RFC 10073's samples, and refuses four changed bytes"
+   },
+   {
+    "job": "pki-upstream",
+    "step": "Bouncy Castle main reads a composite key only as the concatenation RFC 10073 section 5.1 defines"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Commit 7b6d1e7783 (2026-12-12) made the KeyFactory read only the concatenation; its release notes for 1.88, dated 2026, TBD, say Bouncy Castle has never written the SEQUENCE form under these OIDs.",
+   "Its other checks in the enterprise-pki job (CMP, Merkle Tree certificates, OCSP, OpenPGP) run with 1.87 only."
   ]
  }
 ]

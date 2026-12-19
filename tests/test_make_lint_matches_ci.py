@@ -35,25 +35,23 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
+from conftest import ci_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 MAKEFILE = ROOT / "Makefile"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _ci_ruff_paths() -> list[str]:
-    """The argument list of CI's `ruff check`, from the workflow itself."""
-    doc = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    """The argument list of CI's `ruff check`, from the CI workflow files themselves."""
     found: list[str] = []
-    for job in doc.get("jobs", {}).values():
+    for job in ci_jobs().values():
         for step in job.get("steps", []) or []:
             run = step.get("run") or ""
             for line in run.splitlines():
                 line = line.strip()
                 if line.startswith("ruff check"):
                     found.append(line[len("ruff check"):].strip())
-    assert found, "no `ruff check` step in ci.yml; this guard is checking nothing"
+    assert found, "no `ruff check` step in the CI workflows; this guard is checking nothing"
     assert len(found) == 1, f"expected one ruff check step, found {found}"
     return sorted(found[0].split())
 

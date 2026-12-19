@@ -32,6 +32,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import ci_text
 from test_compose_env_is_read_by_something import _ComposeLoader
 
 REPO = Path(__file__).resolve().parents[1]
@@ -97,7 +98,7 @@ def test_nothing_the_public_demo_runs_loads_it():
 
 
 def test_ci_runs_the_check_and_make_loads_the_file():
-    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    ci = ci_text()
     assert "sh scripts/check_pqc_provider_switch.sh" in ci
     assert (REPO / "scripts" / "check_pqc_provider_switch.sh").is_file()
     makefile = (REPO / "Makefile").read_text(encoding="utf-8")

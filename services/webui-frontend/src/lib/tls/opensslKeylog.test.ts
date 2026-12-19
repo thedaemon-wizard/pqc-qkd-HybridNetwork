@@ -9,7 +9,8 @@
  * the handshake traffic secrets need only these two messages, so the record layer the page leaves out is not needed.
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its key log) set; TLS_PEER names the
- * server in the test's title (OpenSSL by default).
+ * server in the test's title (OpenSSL by default), and TLS_GROUPS the hybrids to run, separated by spaces (RFC 10024's
+ * three unless it is set; the CI job mlkem1024x448 names MLKEM1024X448, rows 4.4g.44 and 4.4g.45).
  *
  * Botan 3.14.1 (the CI job enterprise-pki, tools/tls/botan_keylog_server.cpp, row 4.4g.14) does not sign with ML-DSA in
  * TLS, so with TLS_ALSO_OFFER_ECDSA=1 the ClientHello also offers ecdsa_secp256r1_sha256, after the ML-DSA schemes, and
@@ -33,12 +34,13 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { describe, expect, it } from "vitest";
 import { hex } from "../pki/der";
-import { clientFinish, clientShare, GROUPS, type HybridName } from "./hybrid";
+import { clientFinish, clientShare, GROUPS } from "./hybrid";
 import { keySchedule } from "./keySchedule";
 import {
   clientHelloExtensions, EXTENSION, extension, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256,
   writeClientHello,
 } from "./messages";
+import { hybridsNamed } from "./testRecords";
 
 const PORT = Number(process.env.TLS_INTEROP_PORT ?? 0);
 const KEYLOG = process.env.TLS_KEYLOG ?? "";
@@ -46,7 +48,8 @@ const PEER = process.env.TLS_PEER ?? "OpenSSL";
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** The random of a ServerHello that is a HelloRetryRequest: SHA-256 of "HelloRetryRequest" (RFC 9846 section 4.2.3). */
 const HELLO_RETRY = "cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c";
-const HYBRID_GROUPS: HybridName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"];
+/** RFC 10024's three hybrids, or those TLS_GROUPS names, separated by spaces (MLKEM1024X448 for the CI job mlkem1024x448). */
+const HYBRID_GROUPS = hybridsNamed(process.env.TLS_GROUPS);
 /** RFC 9846 section 4.3.3's ecdsa_secp256r1_sha256, offered only to a server that cannot sign with ML-DSA. */
 const ECDSA_SECP256R1_SHA256 = 0x0403;
 const SCHEMES = [SIGNATURE_SCHEME.mldsa44, SIGNATURE_SCHEME.mldsa65, SIGNATURE_SCHEME.mldsa87,

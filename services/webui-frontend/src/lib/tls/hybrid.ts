@@ -6,6 +6,14 @@
  *   X25519MLKEM768      ML-KEM-768    X25519     1216    1120      64  ML-KEM first
  *   SecP256r1MLKEM768   ML-KEM-768    P-256      1249    1153      64  ECDH first
  *   SecP384r1MLKEM1024  ML-KEM-1024   P-384      1665    1665      80  ECDH first
+ *   MLKEM1024X448       ML-KEM-1024   X448       1624    1624      88  ML-KEM first
+ *
+ * MLKEM1024X448 is not RFC 10024's: it is draft-preussmattsson-tls-mlkem1024-x448 (an Internet-Draft; IANA registered
+ * it as 4591, 0x11EF, Recommended N, citing draft -01; draft -04 of 2026-12-05 gives the same encoding), whose
+ * section 3 orders each share and the shared secret as the name does, ML-KEM first, and whose MUSTs are the ones below
+ * (the share lengths, the encapsulation key check, internal_error for a failed decapsulation, X448's all-zero check).
+ * The /tls page does not offer it; CI holds this code to OpenSSL's and wolfSSL's master branches, which have it and no
+ * release of either does yet (checklist rows 4.4g.44 to 4.4g.46).
  *
  * The client share is the encapsulation key and the ECDH share, the server share the
  * ciphertext and the server's ECDH share, and the shared secret the ML-KEM shared secret and
@@ -22,12 +30,18 @@
  * illegal_parameter.
  */
 import { x25519 } from "@noble/curves/ed25519.js";
+import { x448 } from "@noble/curves/ed448.js";
 import { p256, p384 } from "@noble/curves/nist.js";
 import { ml_kem1024, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { concat } from "../pki/der";
 
-/** NamedGroup values (IANA TLS Supported Groups): x25519 (RFC 9846) and the three hybrids (RFC 10024 section 7). */
-export const GROUPS = { x25519: 0x001d, X25519MLKEM768: 0x11ec, SecP256r1MLKEM768: 0x11eb, SecP384r1MLKEM1024: 0x11ed } as const;
+/**
+ * NamedGroup values (IANA TLS Supported Groups): x25519 (RFC 9846), the three hybrids (RFC 10024 section 7), and
+ * MLKEM1024X448 (4591, draft-preussmattsson-tls-mlkem1024-x448 section 5.1).
+ */
+export const GROUPS = {
+  x25519: 0x001d, X25519MLKEM768: 0x11ec, SecP256r1MLKEM768: 0x11eb, SecP384r1MLKEM1024: 0x11ed, MLKEM1024X448: 0x11ef,
+} as const;
 export type GroupName = keyof typeof GROUPS;
 export type HybridName = Exclude<GroupName, "x25519">;
 export const GROUP_NAMES = Object.keys(GROUPS) as GroupName[];
@@ -36,7 +50,7 @@ type Kem = typeof ml_kem768;
 type NistCurve = typeof p256;
 
 export interface EcdhPart {
-  name: "X25519" | "P-256" | "P-384";
+  name: "X25519" | "X448" | "P-256" | "P-384";
   /** The bytes of a share: a u-coordinate, or 4 and the point's two coordinates (uncompressed form). */
   share: number;
   /** The bytes of the shared secret: X25519's output, or the x-coordinate of the shared point. */
@@ -52,12 +66,15 @@ export interface Hybrid {
 
 const X25519_PART: EcdhPart = { name: "X25519", share: 32, secret: 32 };
 const ML_KEM_768 = { name: "ML-KEM-768", impl: ml_kem768, ek: 1184, ct: 1088, k: 3 } as const;
+const ML_KEM_1024 = { name: "ML-KEM-1024", impl: ml_kem1024, ek: 1568, ct: 1568, k: 4 } as const;
 
 export const HYBRIDS: Record<HybridName, Hybrid> = {
   X25519MLKEM768: { name: "X25519MLKEM768", kem: ML_KEM_768, ecdh: X25519_PART, kemFirst: true },
   SecP256r1MLKEM768: { name: "SecP256r1MLKEM768", kem: ML_KEM_768, ecdh: { name: "P-256", share: 65, secret: 32 }, kemFirst: false },
-  SecP384r1MLKEM1024: { name: "SecP384r1MLKEM1024", kem: { name: "ML-KEM-1024", impl: ml_kem1024, ek: 1568, ct: 1568, k: 4 },
-    ecdh: { name: "P-384", share: 97, secret: 48 }, kemFirst: false },
+  SecP384r1MLKEM1024: { name: "SecP384r1MLKEM1024", kem: ML_KEM_1024, ecdh: { name: "P-384", share: 97, secret: 48 }, kemFirst: false },
+  // draft-preussmattsson-tls-mlkem1024-x448 section 3.1: kem_key[1568] then ecdhe_key[56], kem_ciphertext[1568] then
+  // ecdhe_key[56]; section 3.2: the ML-KEM-1024 shared secret key then the 56-byte X448 shared secret.
+  MLKEM1024X448: { name: "MLKEM1024X448", kem: ML_KEM_1024, ecdh: { name: "X448", share: 56, secret: 56 }, kemFirst: true },
 };
 
 export const isHybrid = (group: GroupName): group is HybridName => group !== "x25519";
@@ -65,7 +82,10 @@ export const isHybrid = (group: GroupName): group is HybridName => group !== "x2
 /** The ECDH part of a group: x25519's, or the hybrid's. */
 export const ecdhOf = (group: GroupName): EcdhPart => (isHybrid(group) ? HYBRIDS[group].ecdh : X25519_PART);
 
-/** Each share's and the shared secret's length (RFC 10024 section 4). ML-KEM's shared secret is 32 bytes in every set. */
+/**
+ * Each share's and the shared secret's length (RFC 10024 section 4; draft-preussmattsson-tls-mlkem1024-x448 Table 1).
+ * ML-KEM's shared secret is 32 bytes in every set.
+ */
 export function sizesOf(group: GroupName) {
   if (!isHybrid(group)) return { clientShare: 32, serverShare: 32, sharedSecret: 32 };
   const h = HYBRIDS[group];
@@ -129,6 +149,24 @@ export function x25519Shared(privateKey: Uint8Array, peerShare: Uint8Array): Uin
   return out;
 }
 
+/**
+ * X448 as TLS 1.3 uses it for MLKEM1024X448: 56-byte shares, and the all-zero check of RFC 9846 section 7.4.2, which
+ * draft-preussmattsson-tls-mlkem1024-x448 section 3.2 makes a MUST with illegal_parameter (after RFC 7748 section 6).
+ */
+export function x448Shared(privateKey: Uint8Array, peerShare: Uint8Array): Uint8Array {
+  const zero = () => new TlsAlert("illegal_parameter",
+    "the X448 Diffie-Hellman shared secret is all zero, as a low-order peer share gives (RFC 9846 section 7.4.2, RFC 7748 section 6)");
+  if (peerShare.length !== 56) throw new TlsAlert("illegal_parameter", `an X448 share is 56 bytes, not ${peerShare.length}`);
+  let out: Uint8Array;
+  try {
+    out = x448.getSharedSecret(privateKey, peerShare);
+  } catch {
+    throw zero(); // @noble/curves refuses an all-zero output itself
+  }
+  if (out.every((b) => b === 0)) throw zero();
+  return out;
+}
+
 const NIST: Record<"P-256" | "P-384", { curve: NistCurve; seed: number }> = {
   "P-256": { curve: p256, seed: 48 },
   "P-384": { curve: p384, seed: 72 },
@@ -158,7 +196,9 @@ export function nistShared(part: EcdhPart, privateKey: Uint8Array, peerShare: Ui
 
 /** The shared secret of an ECDH part, with the checks its curve needs. */
 export function ecdhShared(part: EcdhPart, privateKey: Uint8Array, peerShare: Uint8Array): Uint8Array {
-  return part.name === "X25519" ? x25519Shared(privateKey, peerShare) : nistShared(part, privateKey, peerShare);
+  if (part.name === "X25519") return x25519Shared(privateKey, peerShare);
+  if (part.name === "X448") return x448Shared(privateKey, peerShare);
+  return nistShared(part, privateKey, peerShare);
 }
 
 /** A key pair of an ECDH part from `random`: its private key and its share (an uncompressed point on a NIST curve). */
@@ -166,6 +206,10 @@ export function ecdhKeyPair(part: EcdhPart, random: (n: number) => Uint8Array): 
   if (part.name === "X25519") {
     const privateKey = random(32);
     return { privateKey, share: x25519.getPublicKey(privateKey) };
+  }
+  if (part.name === "X448") {
+    const privateKey = random(56);
+    return { privateKey, share: x448.getPublicKey(privateKey) };
   }
   const { curve, seed } = NIST[part.name];
   const privateKey = curve.utils.randomSecretKey(random(seed));
@@ -219,7 +263,8 @@ export function serverRespond(group: GroupName, clientShareBytes: Uint8Array, ra
   const h = HYBRIDS[group];
   const expected = sizesOf(group).clientShare;
   if (clientShareBytes.length !== expected) {
-    throw new TlsAlert("illegal_parameter", `the client share is ${clientShareBytes.length} bytes, not ${expected} (RFC 10024 section 4.1)`);
+    throw new TlsAlert("illegal_parameter", `the client share is ${clientShareBytes.length} bytes, not ${expected} `
+      + `(${h.name !== "MLKEM1024X448" ? "RFC 10024 section 4.1" : "draft-preussmattsson-tls-mlkem1024-x448 section 3.1"})`);
   }
   const [ek, peer] = split(h, clientShareBytes, h.kem.ek);
   encapsulationKeyCheck(ek, h.kem);
@@ -239,14 +284,16 @@ export function clientFinish(keys: ClientKeys, serverShareBytes: Uint8Array):
   const expected = sizesOf(keys.group).serverShare;
   if (serverShareBytes.length !== expected) {
     throw new TlsAlert("illegal_parameter", `the server share is ${serverShareBytes.length} bytes, not ${expected}: `
-      + `its ciphertext's length does not match ${h.name} (RFC 10024 section 4.2)`);
+      + `its ciphertext's length does not match ${h.name} `
+      + `(${h.name !== "MLKEM1024X448" ? "RFC 10024 section 4.2" : "draft-preussmattsson-tls-mlkem1024-x448 section 3.1"})`);
   }
   const [ct, peer] = split(h, serverShareBytes, h.kem.ct);
   let kem: Uint8Array;
   try {
     kem = h.kem.impl.decapsulate(ct, keys.dk!);
   } catch (e) {
-    throw new TlsAlert("internal_error", `ML-KEM decapsulation failed (${(e as Error).message}; RFC 10024 section 4.2)`);
+    throw new TlsAlert("internal_error", `ML-KEM decapsulation failed (${(e as Error).message}; `
+      + `${h.name !== "MLKEM1024X448" ? "RFC 10024 section 4.2" : "draft-preussmattsson-tls-mlkem1024-x448 section 3.1"})`);
   }
   const e = ecdhShared(h.ecdh, keys.ecdhPrivate, peer);
   return { kemSharedSecret: kem, ecdhSharedSecret: e, sharedSecret: join(h, kem, e) };

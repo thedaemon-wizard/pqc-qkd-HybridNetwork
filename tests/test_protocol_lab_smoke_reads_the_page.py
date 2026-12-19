@@ -13,10 +13,11 @@ import importlib.util
 import re
 from pathlib import Path
 
+from conftest import ci_text
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "protocol_lab_smoke.py"
 NETWORKS = ROOT / "services/webui-frontend/src/lib/sim/protocolLab/publishedNetworks.ts"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 TAIL = " (derived, at 256 bits per key from this project's config)."
 
 
@@ -63,7 +64,7 @@ def test_the_supply_parser_reads_each_wording_the_page_prints():
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():
-    text = CI.read_text(encoding="utf-8")
+    text = ci_text()
     assert "run: python3 scripts/protocol_lab_smoke.py --no-sandbox\n" in text
     assert re.search(r"protocol_lab_smoke\.py --no-sandbox --only networks --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)

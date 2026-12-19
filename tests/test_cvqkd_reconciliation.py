@@ -29,6 +29,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from conftest import ci_text
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools" / "cvqkd-reconciliation"
@@ -36,7 +37,7 @@ SUB = ROOT / "submodules" / "HDirac"
 FRONTEND = ROOT / "services" / "webui-frontend"
 JSON_PATH = FRONTEND / "src" / "lib" / "sim" / "cvqkdReconciliation.json"
 DATA = json.loads(JSON_PATH.read_text(encoding="utf-8"))
-CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+CI = ci_text()
 REQUIRED = os.environ.get("CVQKD_RECONCILIATION_REQUIRED") == "1"
 
 
@@ -210,7 +211,7 @@ def test_the_thresholds_are_said_where_the_job_the_document_and_the_checklist_st
     row = next(line for line in (ROOT / "VERIFICATION_CHECKLIST.md").read_text(encoding="utf-8").splitlines()
                if line.startswith("| 4.4l.47 "))
     said = [t[k] for t in DATA["thresholds"]["points"] for k in ("false_failure", "one_below")]
-    for where, text in (("ci.yml", _job("cv-reconciliation")), ("keyrate.md 10.15", section), ("row 4.4l.47", row)):
+    for where, text in (("ci-interop.yml", _job("cv-reconciliation")), ("keyrate.md 10.15", section), ("row 4.4l.47", row)):
         for value in [*said, DATA["thresholds"]["combined"]]:
             assert value in text, (where, value)
     # And how far they hold: at the upper 95 % bounds of the two measured rates, the chances keyrate.md gives.

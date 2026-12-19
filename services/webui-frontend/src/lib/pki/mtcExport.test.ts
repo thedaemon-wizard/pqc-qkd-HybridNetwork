@@ -17,6 +17,10 @@
  * where /ca's relying party gets further (a serial number of 0, row 4.4h.60).
  * Each certificate is first checked by /ca's relying party, as mtcVerify.test.ts does. Without PKI_EXPORT_DIR the
  * file is skipped: mtcVerify.test.ts and mtcScenario.test.ts already make and check these.
+ *
+ * The same, with the CA cosigner and the two witnesses on ML-DSA-65 and on ML-DSA-87 (the cosigner sets /ca's reader may
+ * choose), goes under enterprise-pki/mtc-ml-dsa-65/ and enterprise-pki/mtc-ml-dsa-87/, for mtcs 0.4.0 in the CI job
+ * pki-upstream (tools/mtcs, row 4.4h.109), the one relying party in CI besides /ca's that verifies those cosignatures.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,6 +32,7 @@ import {
   readTbsCertificate,
 } from "./mtcCert";
 import { advance, CA_ID, MTC_TAMPERS, newWorld, updateRelyingParty, view } from "./mtcScenario";
+import type { CosignerSetName } from "./mtcCert";
 import { ID_RDNA_TRUST_ANCHOR_ID } from "./tai";
 import { findSubtrees } from "./mtcTree";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
@@ -47,12 +52,13 @@ function seeded(): (n: number) => Uint8Array {
 }
 
 describe.skipIf(!OUT)("the Merkle Tree certificates, written out for Bouncy Castle", () => {
-  it("writes the CA, its cosigners, standalone and landmark-relative certificates, broken ones, trusted subtrees and landmarks", () => {
-    const dir = join(OUT!, "enterprise-pki", "mtc");
+  it.each([["mtc", "ML-DSA-44"], ["mtc-ml-dsa-65", "ML-DSA-65"], ["mtc-ml-dsa-87", "ML-DSA-87"]] as [string, CosignerSetName][])(
+    "writes under %s the CA, its %s cosigners, standalone and landmark-relative certificates, broken ones, trusted subtrees and landmarks", (name, cosigners) => {
+    const dir = join(OUT!, "enterprise-pki", name);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     // An hour on, the relying party updates, and another two batches come after.
-    const { world } = updateRelyingParty(advance(newWorld("caAndOne", seeded()), 1));
+    const { world } = updateRelyingParty(advance(newWorld("caAndOne", seeded(), cosigners), 1));
     const w = advance(advance(world, 1), 1);
     const caId = w.issuer.caId;
     writeFileSync(join(dir, "ca.der"), w.caCertificate);

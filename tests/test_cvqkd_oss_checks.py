@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import ci_text
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools" / "cvqkd-oss"
@@ -45,7 +46,7 @@ lab = _load("cvqkd_oss_lab")
 skr = _load("cvqkd_oss_qosst_skr_agrees")
 reported = _load("cvqkd_oss_reported_data")
 
-CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+CI = ci_text()
 NOTICES = (ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 MATRIX = json.loads((FRONTEND / "src" / "lib" / "interop" / "interopMatrix.json").read_text(encoding="utf-8"))
 

@@ -16,10 +16,11 @@ import re
 import sys
 from pathlib import Path
 
+from conftest import ci_text
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "spa_tabs_smoke.py"
 SRC = ROOT / "services/webui-frontend/src"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _smoke():
@@ -144,7 +145,7 @@ def test_it_reads_the_menu_wherever_its_links_are():
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():
-    text = CI.read_text(encoding="utf-8")
+    text = ci_text()
     assert "run: python3 scripts/spa_tabs_smoke.py --no-sandbox\n" in text
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
@@ -222,6 +223,6 @@ def test_the_motion_phase_reads_what_cv_qkd_draws():
         assert said in motion, said
     for label in ("▶ Run", "⏸ Pause", "⏭ Step", "⏹ Reset"):
         assert f">{label}</Button>" in page, label
-    ci = CI.read_text(encoding="utf-8")
+    ci = ci_text()
     assert f"{smoke.SHOTS_ENV}: ${{{{ runner.temp }}}}/cvqkd-motion-screenshots" in ci
     assert "uses: actions/upload-artifact@v7" in ci and "name: cvqkd-motion-screenshots" in ci

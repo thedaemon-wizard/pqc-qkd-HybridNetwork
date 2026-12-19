@@ -25,10 +25,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 import pytest
+from conftest import ci_workflow_of
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "scan_published_text.py"
-CI = ROOT / ".github" / "workflows" / "ci.yml"
+# The CI workflow file whose `secrets` job runs the scanner over commit messages and PR text.
+CI = ci_workflow_of("secrets")
 AUDIT = ROOT / "scripts" / "audit_github_surface.sh"
 
 

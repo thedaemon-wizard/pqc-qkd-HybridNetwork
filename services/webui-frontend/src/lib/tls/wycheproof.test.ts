@@ -1,16 +1,18 @@
 /**
  * The key-share checks of /tls against Project Wycheproof (C2SP/wycheproof, Apache-2.0), read from the pinned
  * submodule submodules/wycheproof: every case of seven of its files, each run through the function the page runs for
- * that step rather than through the library alone (checklist row 4.4g.10).
+ * that step rather than through the library alone (checklist row 4.4g.10), and of an eighth, x448_test.json, for the
+ * X448 part of MLKEM1024X448, a group of an Internet-Draft the page does not offer (row 4.4g.44).
  *
  *   file                               cases  run through
  *   ecdh_secp256r1_ecpoint_test.json     355  nistShared, the P-256 part of SecP256r1MLKEM768
  *   ecdh_secp384r1_ecpoint_test.json     790  nistShared, the P-384 part of SecP384r1MLKEM1024
  *   x25519_test.json                     518  x25519Shared, x25519 alone and the X25519 part of X25519MLKEM768
  *   mlkem_768_encaps_test.json           265  serverRespond, over X25519MLKEM768 and over SecP256r1MLKEM768
- *   mlkem_1024_encaps_test.json          269  serverRespond, over SecP384r1MLKEM1024
+ *   mlkem_1024_encaps_test.json          269  serverRespond, over SecP384r1MLKEM1024 (and MLKEM1024X448)
  *   mlkem_768_test.json                  201  clientShare and clientFinish, over the same two groups as above
- *   mlkem_1024_test.json                 202  clientShare and clientFinish, over SecP384r1MLKEM1024
+ *   mlkem_1024_test.json                 202  clientShare and clientFinish, over SecP384r1MLKEM1024 (and MLKEM1024X448)
+ *   x448_test.json                       510  x448Shared, the X448 part of MLKEM1024X448
  *
  * Wycheproof's "acceptable" is the latitude a primitive may take; TLS 1.3 takes none in two places, so a result here
  * is what the page must do, not only what the primitive may do:
@@ -20,6 +22,8 @@
  *     uncompressed form only), so it ends in illegal_parameter too.
  *   - X25519: every "valid" case, and the "acceptable" ones that RFC 7748 computes (twist points, non-canonical u),
  *     give the shared secret. The 31 whose shared secret is all zero end in illegal_parameter: the check TLS 1.3 adds.
+ *   - X448: the same, with 11 all-zero shared secrets; its 12 "invalid" cases are 57-byte public keys, which a 56-byte
+ *     X448 part cannot be, so they end in illegal_parameter by the length check.
  *   - ML-KEM encapsulation: a "valid" key gives Wycheproof's ciphertext and shared secret for its m, which the page's
  *     random draws. A key with a coefficient not below q ends in the modulus check's illegal_parameter. A key of
  *     another length makes the client share another length, which ends in illegal_parameter first.
@@ -34,9 +38,10 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { x25519 } from "@noble/curves/ed25519.js";
+import { x448 } from "@noble/curves/ed448.js";
 import { p256, p384 } from "@noble/curves/nist.js";
 import { concat, hex } from "../pki/der";
-import { clientFinish, clientShare, HYBRIDS, nistShared, serverRespond, TlsAlert, x25519Shared, type HybridName } from "./hybrid";
+import { clientFinish, clientShare, HYBRIDS, nistShared, serverRespond, TlsAlert, x25519Shared, x448Shared, type HybridName } from "./hybrid";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FRONTEND = join(HERE, "../../..");
@@ -149,24 +154,57 @@ describe("Wycheproof's x25519_test.json through x25519Shared", () => {
   }, 60_000);
 });
 
-/** The first draw of each group's ECDH key pair: an X25519 private key, or the seed a NIST curve's scalar is made from. */
-const ECDH_DRAW: Record<HybridName, number> = { X25519MLKEM768: 32, SecP256r1MLKEM768: 48, SecP384r1MLKEM1024: 72 };
+describe("Wycheproof's x448_test.json through x448Shared (the X448 part of MLKEM1024X448)", () => {
+  const all = cases("x448_test.json");
+  const allZero = (c: Case) => c.flags.includes("ZeroSharedSecret");
+
+  it("holds the cases this test was written against", () => {
+    expect(tally(all)).toEqual({ valid: 253, acceptable: 245, invalid: 12 });
+    expect(all.filter(allZero).length).toBe(11);
+    expect(all.filter(allZero).every((c) => /^(00)+$/.test(field(c, "shared")))).toBe(true);
+    expect(all.filter((c) => c.result === "invalid")
+      .every((c) => c.flags.includes("PublicKeyTooLong") && bytes(field(c, "public")).length === 57)).toBe(true);
+  });
+
+  it("gives the shared secret for every valid case and every acceptable one RFC 7748 computes", () => {
+    const computed = all.filter((c) => !allZero(c) && c.result !== "invalid");
+    for (const c of computed) {
+      expect(hex(x448Shared(bytes(field(c, "private")), bytes(field(c, "public")))), `tcId ${c.tcId} ${c.flags.join(",")}`).toBe(field(c, "shared"));
+    }
+    expect(computed.length).toBe(487);
+  }, 60_000);
+
+  it("ends each of the 11 all-zero shared secrets, and each of the 12 57-byte public keys, in illegal_parameter", () => {
+    for (const c of all.filter(allZero)) {
+      expectIllegal(() => x448Shared(bytes(field(c, "private")), bytes(field(c, "public"))), /all zero/, `tcId ${c.tcId} ${c.comment}`);
+    }
+    for (const c of all.filter((c) => c.result === "invalid")) {
+      expectIllegal(() => x448Shared(bytes(field(c, "private")), bytes(field(c, "public"))), /an X448 share is 56 bytes, not 57/,
+        `tcId ${c.tcId} ${c.comment}`);
+    }
+  }, 60_000);
+});
+
+/** The first draw of each group's ECDH key pair: an X25519 or X448 private key, or the seed a NIST curve's scalar is made from. */
+const ECDH_DRAW: Record<HybridName, number> = { X25519MLKEM768: 32, SecP256r1MLKEM768: 48, SecP384r1MLKEM1024: 72, MLKEM1024X448: 56 };
 
 /** A valid ECDH share of the group, the peer's half of every hybrid share below. */
 function peerShare(group: HybridName, fill: number): Uint8Array {
   const draw = new Uint8Array(ECDH_DRAW[group]).fill(fill);
   if (group === "X25519MLKEM768") return x25519.getPublicKey(draw);
+  if (group === "MLKEM1024X448") return x448.getPublicKey(draw);
   const curve = group === "SecP256r1MLKEM768" ? p256 : p384;
   return curve.getPublicKey(curve.utils.randomSecretKey(draw), false);
 }
 
-/** The ML-KEM part and the ECDH part, in the group's order (RFC 10024: ML-KEM first only in X25519MLKEM768). */
+/** The ML-KEM part and the ECDH part, in the group's order (ML-KEM first in X25519MLKEM768 and MLKEM1024X448, not in the NIST-curve hybrids). */
 const inOrder = (group: HybridName, kemPart: Uint8Array, ecdhPart: Uint8Array) =>
   HYBRIDS[group].kemFirst ? concat(kemPart, ecdhPart) : concat(ecdhPart, kemPart);
 
 describe.each([
   { file: "mlkem_768_encaps_test.json", groups: ["X25519MLKEM768", "SecP256r1MLKEM768"] as HybridName[], counts: { valid: 133, invalid: 132 }, notReduced: 112 },
-  { file: "mlkem_1024_encaps_test.json", groups: ["SecP384r1MLKEM1024"] as HybridName[], counts: { valid: 133, invalid: 136 }, notReduced: 116 },
+  { file: "mlkem_1024_encaps_test.json", groups: ["SecP384r1MLKEM1024", "MLKEM1024X448"] as HybridName[], counts: { valid: 133, invalid: 136 },
+    notReduced: 116 },
 ])("Wycheproof's $file through serverRespond", ({ file, groups, counts, notReduced }) => {
   const all = cases(file);
 
@@ -201,7 +239,7 @@ describe.each([
 
 describe.each([
   { file: "mlkem_768_test.json", groups: ["X25519MLKEM768", "SecP256r1MLKEM768"] as HybridName[], counts: { valid: 161, invalid: 40 } },
-  { file: "mlkem_1024_test.json", groups: ["SecP384r1MLKEM1024"] as HybridName[], counts: { valid: 162, invalid: 40 } },
+  { file: "mlkem_1024_test.json", groups: ["SecP384r1MLKEM1024", "MLKEM1024X448"] as HybridName[], counts: { valid: 162, invalid: 40 } },
 ])("Wycheproof's $file through clientShare and clientFinish", ({ file, groups, counts }) => {
   const all = cases(file);
   const seed64 = (c: Case) => bytes(field(c, "seed")).length === 64;

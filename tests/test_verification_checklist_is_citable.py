@@ -23,11 +23,11 @@ import re
 from pathlib import Path
 
 import pytest
+from conftest import CI_WORKFLOWS, ci_jobs
 
 CHECKLIST = Path(__file__).resolve().parents[1] / "VERIFICATION_CHECKLIST.md"
 # Where committed screenshots live, under docs/images/.
 SHOT_DIRS = ("screenshots", "webui")
-CI_WORKFLOW = CHECKLIST.parent / ".github" / "workflows" / "ci.yml"
 
 # "CI job `ipsec`" and "CI `python`": the two ways a row names the job that
 # asserts it. They are also what the automation count below credits as
@@ -387,14 +387,14 @@ def test_every_ci_job_a_row_names_is_a_job_in_the_workflow():
     The counts above take "CI job `<name>`" as proof that a row is automated,
     and nothing checked the name. A renamed or deleted job would leave its rows
     counted as machine-checked with nothing running them. The job ids are read
-    from the workflow itself, not restated here.
+    from the CI workflow files themselves (both of them), not restated here.
     """
-    yaml = pytest.importorskip(
+    pytest.importorskip(
         "yaml",
         reason="pyyaml absent; it ships in services/bb84-kme/requirements.txt, "
                "which the CI python job installs, so this runs there",
     )
-    jobs = set(yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"])
+    jobs = set(ci_jobs())
 
     cited = [
         (n, name)
@@ -412,6 +412,6 @@ def test_every_ci_job_a_row_names_is_a_job_in_the_workflow():
     assert [CI_JOB_NAME.findall(g) for g in CI_JOB_CITATION.findall(
         "CI `images`, `go` and CI's `secrets`")] == [["images", "go"], ["secrets"]]
     assert not unknown, (
-        f"rows name CI jobs that {CI_WORKFLOW.name} does not define "
-        f"(it has {sorted(jobs)}):\n  " + "\n  ".join(unknown)
+        f"rows name CI jobs that {' and '.join(p.name for p in CI_WORKFLOWS)} do not define "
+        f"(they have {sorted(jobs)}):\n  " + "\n  ".join(unknown)
     )

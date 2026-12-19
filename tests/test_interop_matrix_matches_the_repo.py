@@ -2,9 +2,11 @@
 
 services/webui-frontend/src/lib/interop/interopMatrix.json lists the comparisons CI makes between the labs'
 code and other implementations. This holds each row to the repository: its checklist rows exist, its CI job
-and steps exist in .github/workflows/ci.yml, every upstream report it names is named elsewhere in the
-repository, every commit it names is in the repository's text or is the submodule's gitlink, and no string in
-it is shaped like an IPv4 address (VERIFICATION_CHECKLIST row 7.30).
+and steps exist in one of the CI workflow files (.github/workflows/ci.yml and ci-interop.yml, split because GitHub
+does not start a run for a workflow file over 500 KB), a workflow file it names beside a job is the one that
+defines that job, every upstream report it names is named elsewhere in the repository, every commit it names is
+in the repository's text or is the submodule's gitlink, and no string in it is shaped like an IPv4 address
+(VERIFICATION_CHECKLIST row 7.30).
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from conftest import CI_WORKFLOWS, ci_jobs, ci_workflow_of
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "services" / "webui-frontend" / "src" / "lib" / "interop" / "interopMatrix.json"
@@ -25,15 +27,17 @@ REF = re.compile(r"\b[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#\d+")
 entries = json.loads(DATA.read_text(encoding="utf-8"))
 checklist = (ROOT / "VERIFICATION_CHECKLIST.md").read_text(encoding="utf-8")
 ROW_IDS = set(re.findall(r"^\| (\d+\.\d+[a-z]?\.\d+|\d+\.\d+) \|", checklist, re.M))
-ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-JOB_STEPS = {j: {s.get("name") for s in v.get("steps", []) if s.get("name")} for j, v in ci["jobs"].items()}
+JOBS = ci_jobs()
+JOB_STEPS = {j: {s.get("name") for s in v.get("steps", []) if s.get("name")} for j, v in JOBS.items()}
+# "ci.yml job tls-demo", "ci-interop.yml job wolfssl": a workflow file named beside a job, as version_source does.
+WORKFLOW_JOB = re.compile(r"(?<![\w./-])(ci(?:-interop)?\.yml) job ([a-z0-9][a-z0-9-]*)")
 
 
 def _corpus() -> str:
     """The repository's own text, without the matrix itself."""
     parts = []
-    for p in ["VERIFICATION_CHECKLIST.md", ".github/workflows/ci.yml", "docs", "tools", "services/webui-frontend/src",
-              "services/pqc-tls-demo", "NOTICE", "README.md", "CHANGELOG.md"]:
+    for p in ["VERIFICATION_CHECKLIST.md", *(str(w.relative_to(ROOT)) for w in CI_WORKFLOWS), "docs", "tools",
+              "services/webui-frontend/src", "services/pqc-tls-demo", "NOTICE", "README.md", "CHANGELOG.md"]:
         path = ROOT / p
         files = [path] if path.is_file() else [f for f in path.rglob("*") if f.is_file() and f.stat().st_size < 3_000_000]
         for f in files:
@@ -70,6 +74,9 @@ def test_each_row_is_held_to_the_repository(e):
     for s in e["ci_steps"]:
         assert s["step"] in JOB_STEPS.get(s["job"], set()), f"no step {s['step']!r} in {s['job']}"
     text = json.dumps(e, ensure_ascii=False)
+    for workflow, job in WORKFLOW_JOB.findall(text):
+        assert job in JOB_STEPS, f"{workflow} job {job}: no such CI job"
+        assert ci_workflow_of(job).name == workflow, f"{workflow} job {job}: the job is in {ci_workflow_of(job).name}"
     for ref in set(REF.findall(text)):
         assert ref in CORPUS, f"{ref} is not named elsewhere in the repository"
     for row in re.findall(r"rows? (\d+\.\d+[a-z]\.\d+)", text):
@@ -91,7 +98,7 @@ def test_the_cbom_count_is_the_one_the_ci_step_requires():
     checks above do not read as a number.
     """
     row = next(e for e in entries if e["id"] == "cbom-cyclonedx-cli")
-    step = next(s for s in ci["jobs"]["frontend"]["steps"] if s.get("name") == row["ci_steps"][0]["step"])
+    step = next(s for s in JOBS["frontend"]["steps"] if s.get("name") == row["ci_steps"][0]["step"])
     required = re.findall(r'test "\$n" -eq (\d+)', step["run"])
     assert len(required) == 1, required
     said = set(re.findall(r"(\d+) CBOMs", json.dumps(row)))
