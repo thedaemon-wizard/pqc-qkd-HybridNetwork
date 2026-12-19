@@ -16,7 +16,8 @@ import ScrollRegion from "./ScrollRegion";
  * provider with a key-share selector for 0.23.48's two shares, as its source has them and as it writes them (rows
  * 4.4g.20 and 4.4g.22), s2n-tls 1.7.16 under two policies (row 4.4g.25), Go 1.27.5's crypto/tls with a default
  * tls.Config (row 4.4g.43), and one that sends no share; the servers are a
- * few lists of groups; the policies are readings of RFC 9846, not products. Nothing is sent: this is the page's model of
+ * few lists of groups; the policies are readings of RFC 9846, three of them no product's and two what OpenSSL 3.5's and
+ * Go 1.27.5's servers do (rows 4.4g.42 and 4.4g.48). Nothing is sent: this is the page's model of
  * the choice, apart from the handshake above. Where the outcome is a HelloRetryRequest for a group the page runs, a
  * button hands the client's two lists and that group to the section below (`onRetry`), which runs the retried
  * handshake with the lab's own keys (row 4.4g.37).
@@ -42,7 +43,7 @@ export const SHORT_CLIENT: Record<string, string> = {
 };
 const SHORT_POLICY: Record<ServerPolicy, string> = {
   "client-order": "The client's order", "server-order": "The server's order", "share-first": "A share first",
-  "openssl-tuples": "OpenSSL 3.5's tuples",
+  "openssl-tuples": "OpenSSL 3.5's tuples", "go-pq-share": "Go 1.27.5's crypto/tls",
 };
 const SELECT_STYLE = { maxWidth: "100%" } as const;
 
@@ -140,8 +141,9 @@ export default function GroupChoicePanel({ onRetry }: { onRetry?: (r: ChosenRetr
         sent can give a less preferred group but saves the round trip. The clients are rustls 0.23.49&apos;s defaults, its
         aws-lc-rs provider with a key-share selector for the two shares 0.23.48 sent by default, s2n-tls 1.7.16 under
         two of its policies, and Go 1.27.5&apos;s crypto/tls with a default configuration, as their source lists them and
-        as they write them (checklist rows 4.4g.20, 4.4g.22, 4.4g.25 and 4.4g.43); the servers and policies are
-        examples, not products. Nothing is sent.
+        as they write them (checklist rows 4.4g.20, 4.4g.22, 4.4g.25 and 4.4g.43); the servers are examples, and of
+        the policies two are what servers do, OpenSSL 3.5&apos;s group tuples and Go 1.27.5&apos;s crypto/tls, each
+        held in CI to a running server (rows 4.4g.42 and 4.4g.48). Nothing is sent.
       </p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <label style={label}>
@@ -177,6 +179,15 @@ export default function GroupChoicePanel({ onRetry }: { onRetry?: (r: ChosenRetr
         <li>The client: {client.label}. Its lists come from {client.source}</li>
         <ReuseNote client={client} />
         <li>The server&apos;s policy: {SERVER_POLICIES[policy]}</li>
+        {policy === "go-pq-share" && (
+          <li>
+            As processClientHello in Go 1.27.5&apos;s src/crypto/tls/handshake_server_tls13.go sorts them: Go ranks the
+            groups it enables in its own order, X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024, then
+            P-384, P-521, X25519 and P-256, whatever the order a configuration lists them in, and leaves out MLKEM768,
+            which it does not have. So a post-quantum group the client sent no share for comes ahead of a classical one
+            it did. CI holds this to Traefik v3.8.3, whose TLS is Go 1.27.5&apos;s (row 4.4g.48).
+          </li>
+        )}
       </ul>
 
       <p role="status" data-group-choice={outcome.kind} style={{ fontSize: 13, color: colors.textPri,

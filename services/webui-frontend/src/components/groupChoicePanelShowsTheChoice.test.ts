@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import GroupChoicePanel, { ReuseNote, SERVERS, SHORT_CLIENT, describeOutcome } from "./GroupChoicePanel";
-import { CLIENTS, choose } from "../lib/tls/groupChoice";
+import { CLIENTS, SERVER_POLICIES, choose, type ServerPolicy } from "../lib/tls/groupChoice";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ")
   .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -28,9 +28,21 @@ describe("the first render", () => {
 
   it("puts the policies side by side: the P-384 share saves the round trip under each of them there", () => {
     const t = shown();
-    // The client's order, the server's order, a share first, and OpenSSL 3.5's tuples with each group a tuple of its own.
-    expect(t.match(/secp384r1 1 the client sent a share for secp384r1/g)).toHaveLength(4);
+    // The client's order, the server's order, a share first, OpenSSL 3.5's tuples with each group a tuple of its own,
+    // and Go 1.27.5's crypto/tls, whose order puts P-384 ahead of X25519.
+    expect(t.match(/secp384r1 1 the client sent a share for secp384r1/g)).toHaveLength(5);
     expect(t).not.toMatch(/ 2 the client sent no share/);
+    expect(t).toContain("Go 1.27.5's crypto/tls: of the server's groups the client listed, in Go's own order, a post-quantum one first");
+  });
+
+  it("offers Go 1.27.5's crypto/tls as a policy, names the two policies that are servers' and where CI holds them, and explains Go's order only when it is chosen", () => {
+    const html = renderToStaticMarkup(createElement(GroupChoicePanel));
+    expect(html).toMatch(/<option value="go-pq-share"[^>]*>Go 1\.27\.5&#x27;s crypto\/tls<\/option>/);
+    expect(Object.keys(SERVER_POLICIES)).toEqual(["client-order", "server-order", "share-first", "openssl-tuples", "go-pq-share"]);
+    const t = text(html);
+    expect(t).toContain("of the policies two are what servers do, OpenSSL 3.5's group tuples and Go 1.27.5's crypto/tls, each held in CI to a running server (rows 4.4g.42 and 4.4g.48)");
+    // The first render's policy is the client's order, so the note on Go's order is not shown.
+    expect(t).not.toContain("As processClientHello in Go 1.27.5's");
   });
 
   it("says nothing of reuse for the default client, and for the selector's client that its x25519 share is the hybrid's, what the two RFCs say of that and how the selector is set (row 4.4g.22)", () => {
@@ -65,7 +77,7 @@ describe("the first render", () => {
 
 describe("every server and client gives an outcome a reader can follow", () => {
   it("has a sentence for each pair and policy", () => {
-    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of ["client-order", "server-order", "share-first", "openssl-tuples"] as const) {
+    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of Object.keys(SERVER_POLICIES) as ServerPolicy[]) {
       expect(describeOutcome(choose(c, { groups: s.groups, policy, tuples: s.tuples }))).toMatch(/^(ServerHello with|HelloRetryRequest for|The server aborts)/);
     }
   });

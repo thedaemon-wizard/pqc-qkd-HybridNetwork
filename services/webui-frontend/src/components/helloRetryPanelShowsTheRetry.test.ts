@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CLIENTS, choose } from "../lib/tls/groupChoice";
+import { CLIENTS, SERVER_POLICIES, choose, type ServerPolicy } from "../lib/tls/groupChoice";
 import { RETRY_TAMPERS } from "../lib/tls/helloRetryHandshake";
 import GroupChoicePanel, { retryUnavailable, SERVERS } from "./GroupChoicePanel";
 import HelloRetryPanel from "./HelloRetryPanel";
@@ -151,7 +151,7 @@ describe("the group choice's button (GroupChoicePanel.tsx)", () => {
 
   it("can run every HelloRetryRequest the panel's clients, servers and policies give, and no other outcome", () => {
     let retries = 0;
-    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of ["client-order", "server-order", "share-first", "openssl-tuples"] as const) {
+    for (const c of CLIENTS) for (const s of SERVERS) for (const policy of Object.keys(SERVER_POLICIES) as ServerPolicy[]) {
       const o = choose(c, { groups: s.groups, policy, tuples: s.tuples });
       const why = retryUnavailable(c, o);
       if (o.kind === "hello-retry") {

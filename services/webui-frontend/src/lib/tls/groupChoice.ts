@@ -9,7 +9,9 @@
  * group it is asked for is one it listed and one it sent no share for, or aborts with "illegal_parameter" (section
  * 4.3.8). How a server picks is its own choice: section 4.3.8 says one that respects the client's preferences SHOULD pick
  * from "supported_groups" first, and that picking by the shares sent may give a less preferred group while saving the
- * round trip. The three policies below are those readings, named for what they do, not for any product.
+ * round trip. The first three policies below are those readings, named for what they do, not for any product; the
+ * other two are what two servers do, read from their source and held to them in CI: OpenSSL 3.5's group tuples and Go
+ * 1.27.5's crypto/tls.
  *
  * The clients are what a library's source says it sends, at a version, and what that version writes: in CI rustls
  * 0.23.49 writes a ClientHello with each provider's defaults, and one with a key-share selector of the checker's, and
@@ -17,7 +19,10 @@
  * s2n-tls 1.7.16's s2nc sends one under each of two policies (row 4.4g.25, groupChoiceMatchesS2n.test.ts), and Go
  * 1.27.5's crypto/tls client sends one with a default tls.Config (row 4.4g.43, groupChoiceMatchesGo.test.ts). The
  * "openssl-tuples" policy, with NCSC's list, gives what a running OpenSSL 3.5.10 server answers to the clients here and to
- * offers for each of its outcomes (row 4.4g.42, groupChoiceMatchesOpenssl.test.ts). Nothing here is measured from a browser.
+ * offers for each of its outcomes (row 4.4g.42, groupChoiceMatchesOpenssl.test.ts), and the "go-pq-share" policy what
+ * Traefik v3.8.3, whose TLS is Go 1.27.5's crypto/tls, answers as a server to the clients here and to offers for each of
+ * its outcomes, with Go's default groups and with three (row 4.4g.48, groupChoiceMatchesTraefik.test.ts). Nothing here
+ * is measured from a browser.
  * The page's model only: no ClientHello leaves the browser.
  */
 
@@ -142,14 +147,31 @@ export const CLIENTS: readonly ClientProfile[] = [
   },
 ];
 
-/** How the server picks among the key shares and supported_groups; each is a reading of RFC 9846 section 4.3.8, not any product's behaviour. */
-export type ServerPolicy = "client-order" | "server-order" | "share-first" | "openssl-tuples";
+/**
+ * How the server picks among the key shares and supported_groups; each is a reading of RFC 9846 section 4.3.8. The first
+ * three are no product's behaviour; "openssl-tuples" is OpenSSL 3.5's and "go-pq-share" Go 1.27.5's crypto/tls's.
+ */
+export type ServerPolicy = "client-order" | "server-order" | "share-first" | "openssl-tuples" | "go-pq-share";
 export const SERVER_POLICIES: Record<ServerPolicy, string> = {
   "client-order": "The client's order: the first group in supported_groups the server has, then a share or a retry",
   "server-order": "The server's order: the first of its own groups the client listed, then a share or a retry",
   "share-first": "A share first: the first share the client sent for a group the server has; if none, the client's order",
   "openssl-tuples": "OpenSSL 3.5's group tuples: the server's first tuple the client supports; in it, the first share the client sent, else a retry for the client's first group in it",
+  "go-pq-share": "Go 1.27.5's crypto/tls: of the server's groups the client listed, in Go's own order, a post-quantum one first, then one the client sent a share for; a retry if no share came for the one taken",
 };
+
+/**
+ * Go 1.27.5's curvePreferenceOrder() (src/crypto/tls/defaults.go at go1.27.5), with tlsdemote256ecc at its default: the
+ * order Go's server ranks the groups it enables in, whatever the order of tls.Config.CurvePreferences, which from Go 1.24
+ * says only which groups are enabled (Config.curvePreferences in common.go, which also drops an entry Go does not
+ * implement). Go has no MLKEM768, so a server under "go-pq-share" leaves it out. GODEBUG=tlsdemote256ecc=0 puts X25519
+ * and P-256 ahead of P-384 and P-521; that server is not modelled.
+ */
+export const GO_CURVE_PREFERENCE_ORDER: readonly NamedGroupName[] = [
+  "X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM1024", "secp384r1", "secp521r1", "x25519", "secp256r1",
+];
+/** isPQKeyExchange() (src/crypto/tls/common.go at go1.27.5): the groups Go's server ranks first. */
+export const GO_POST_QUANTUM: ReadonlySet<NamedGroupName> = new Set<NamedGroupName>(["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM1024"]);
 
 export interface ServerConfig {
   groups: readonly NamedGroupName[];
@@ -239,6 +261,18 @@ function pick(offer: ClientOffer, server: ServerConfig): NamedGroupName | undefi
       if (listed) return listed;
     }
     return undefined;
+  }
+  if (server.policy === "go-pq-share") {
+    // processClientHello (src/crypto/tls/handshake_server_tls13.go at go1.27.5): the server's groups in Go's order, less
+    // those the client did not list; a stable sort puts those it sent a key share for first, and a second stable sort
+    // the post-quantum ones first. So a post-quantum group without a share comes ahead of a classical one with a share,
+    // and within each kind a share comes ahead of the server's order. The first is taken, with a HelloRetryRequest if no
+    // share came for it. The source's comment cites draft-ietf-tls-key-share-prediction-01 section 4 for putting the
+    // post-quantum groups first.
+    const shared = (g: NamedGroupName) => offer.keyShares.includes(g);
+    return GO_CURVE_PREFERENCE_ORDER.filter((g) => has(g) && offer.supportedGroups.includes(g))
+      .sort((a, b) => Number(shared(b)) - Number(shared(a)))
+      .sort((a, b) => Number(GO_POST_QUANTUM.has(b)) - Number(GO_POST_QUANTUM.has(a)))[0];
   }
   if (server.policy === "server-order") return server.groups.find((g) => offer.supportedGroups.includes(g));
   if (server.policy === "share-first") {

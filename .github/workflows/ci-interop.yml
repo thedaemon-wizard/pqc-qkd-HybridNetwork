@@ -3020,9 +3020,10 @@ jobs:
   # a JSON access log with the group each TLS connection took (TLSCurve). The page sends them the ClientHellos of /tls's
   # group-choice model and reads the first record back; OpenSSL 3.5.10's s_client (built as the job symcrypt builds it,
   # under the same cache key) and Go 1.27.5's default client (tools/traefik/goclient, in the image tools/go-hello runs
-  # in) make requests through them; and the group each answer and each log entry names must be the model's, but where
-  # Go's server rule and the model's server-order policy part, which is pinned. Nothing of Traefik, OpenSSL or Go is
-  # copied into this repository, an image or the page.
+  # in) make requests through them; and the group each answer and each log entry names must be what the model's
+  # go-pq-share policy, Go's server rule, gives, and what its server-order policy gives but at the two offers, pinned,
+  # where that policy and Go's rule part. Nothing of Traefik, OpenSSL or Go is copied into this repository, an image or
+  # the page.
   traefik:
     name: Traefik v3.8.3 — the group it takes and logs (TLSCurve) is /tls's group choice in Go's order
     runs-on: ubuntu-24.04
@@ -3111,8 +3112,9 @@ jobs:
           done
 
       # groupChoiceMatchesTraefik.test.ts: for each server, its first record for each of the model's clients and six offers
-      # (the page's own ClientHellos) is what Go's server rule gives, and outside the two pinned offers what the model's
-      # server-order policy in Go's order gives; s_client's request for each is answered (418) or refused as that says;
+      # (the page's own ClientHellos) is what Go's server rule gives and what the model's go-pq-share policy gives, and
+      # outside the two pinned offers what its server-order policy in Go's order gives, which at those two it must not;
+      # s_client's request for each is answered (418) or refused as that says;
       # and the access log holds one entry for each answered request, the Go client's included, with the group taken as
       # crypto/tls names it, and none for the refused ones.
       - name: Traefik v3.8.3 takes, and logs, the groups /tls's group choice gives in Go's order
@@ -3124,7 +3126,7 @@ jobs:
             TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
             npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/test.txt" 2>&1 || rc=$?
           cat "$d/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +30 passed \(30\)"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +31 passed \(31\)"
 
       # Worth its green only if it can go red: told each server's access log is the other's, the two access-log tests must
       # fail (the servers differ on P-384 alone, which one refuses, and on more offers) and nothing else.
@@ -3139,7 +3141,7 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$d/swapped.txt" > "$d/swapped-plain.txt"
           cat "$d/swapped-plain.txt"
-          grep -qE "Tests +2 failed \| 28 passed \(30\)" "$d/swapped-plain.txt"
+          grep -qE "Tests +2 failed \| 29 passed \(31\)" "$d/swapped-plain.txt"
           test "$(grep -c '^ FAIL .*its access log names the group taken' "$d/swapped-plain.txt")" = 2
           echo "the swapped access logs fail the two access-log tests, and nothing else"
 
