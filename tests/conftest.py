@@ -230,3 +230,51 @@ def read_env_example(path: Path) -> dict[str, str]:
         key, _, value = line.partition("=")
         out[key.strip()] = value.strip().strip('"').strip("'")
     return out
+
+
+# The CI workflow files, for the guards that read CI. GitHub does not start a
+# run for a workflow file larger than 500 KB
+# (https://docs.github.com/en/actions/reference/limits), so CI's jobs are split
+# over two workflows with the same triggers: ci.yml ("CI") and ci-interop.yml
+# ("CI interop", the jobs that hold the labs to other implementations). A guard
+# that reads CI reads both; mirror.yml is not CI. As above, pyyaml is imported
+# only by ci_jobs(): the text helpers run in jobs that install pytest alone.
+CI_WORKFLOWS = (
+    REPO_ROOT / ".github" / "workflows" / "ci.yml",
+    REPO_ROOT / ".github" / "workflows" / "ci-interop.yml",
+)
+
+
+def ci_text() -> str:
+    """Every CI workflow file's text, ci.yml first, each ending in its newline."""
+    return "".join(path.read_text(encoding="utf-8") for path in CI_WORKFLOWS)
+
+
+def ci_jobs() -> dict[str, dict]:
+    """job id -> job, from every CI workflow file, in file order.
+
+    A job id that two files define is an error, not a merge: GitHub would run
+    both, and a guard reading one of them would not know which it had.
+    """
+    import yaml
+
+    jobs: dict[str, dict] = {}
+    for path in CI_WORKFLOWS:
+        for job_id, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items():
+            if job_id in jobs:
+                raise ValueError(f"CI job {job_id!r} is defined in more than one CI workflow file")
+            jobs[job_id] = job
+    return jobs
+
+
+def ci_workflow_of(job_id: str) -> Path:
+    """The CI workflow file whose `jobs:` defines `job_id` (read as text)."""
+    key = re.compile(rf"^  {re.escape(job_id)}:\s*$", re.M)
+    found = []
+    for path in CI_WORKFLOWS:
+        text = path.read_text(encoding="utf-8")
+        if "\njobs:\n" in text and key.search(text, text.index("\njobs:\n")):
+            found.append(path)
+    if len(found) != 1:
+        raise LookupError(f"CI job {job_id!r} is defined in {len(found)} CI workflow files")
+    return found[0]

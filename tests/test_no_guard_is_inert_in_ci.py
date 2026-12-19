@@ -43,15 +43,15 @@ import pathlib
 import re
 
 import pytest
+from conftest import ci_jobs
 
-yaml = pytest.importorskip(
+pytest.importorskip(
     "yaml",
     reason="pyyaml absent; it ships in services/bb84-kme/requirements.txt, "
            "which the CI python job installs, so this runs there",
 )
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 TESTS = ROOT / "tests"
 
 # `submodules/X` and `"submodules" / "X"` -- both spellings are in use.
@@ -60,7 +60,8 @@ _SUB_PATH = re.compile(r'"submodules"\s*/\s*"([A-Za-z0-9_.-]+)"')
 
 
 def _jobs() -> dict:
-    return yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]
+    """Every CI job, from both CI workflow files."""
+    return ci_jobs()
 
 
 def _steps(job: dict) -> list[dict]:

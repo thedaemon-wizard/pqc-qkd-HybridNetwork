@@ -55,6 +55,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import ci_text
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ppk_race_report.py"
@@ -1521,7 +1522,6 @@ def test_the_main_go_lines_the_report_cites_still_say_that():
 # charon and the VICI adapter, arnika at 3a8cc13 (so a rollback's logs still
 # read), and arnika at the pin. Each alternative belongs to exactly one of the
 # lists below, and the pin's are held to the pinned arnika's own strings.
-CI = ROOT / ".github" / "workflows" / "ci.yml"
 IPSEC_GREP_CHARON_AND_ADAPTER = (
     "AUTH_FAILED", "no PPK found", "MAC mismatched", "tried [0-9]+ shared key",
     "loaded PPK shared key", "unloaded shared key", "unloaded the bootstrap",
@@ -1553,19 +1553,19 @@ IPSEC_GREP_ARNIKA_AT_THE_PIN = (
 
 
 def _ipsec_job_grep() -> list[str]:
-    for line in CI.read_text(encoding="utf-8").splitlines():
+    for line in ci_text().splitlines():
         m = re.search(r"grep -nE '(AUTH_FAILED\|[^']*)'", line)
         if m and "round agreed" in m.group(1):
             return m.group(1).split("|")
-    pytest.fail("the ipsec job's grep for auth failures in context is gone from ci.yml")
+    pytest.fail("the ipsec job's grep for auth failures in context is gone from the CI workflows")
 
 
 def test_the_ipsec_jobs_grep_is_the_three_vocabularies():
     alternatives = _ipsec_job_grep()
     assert len(alternatives) == len(set(alternatives)), "an alternative is listed twice"
     listed = {*IPSEC_GREP_CHARON_AND_ADAPTER, *IPSEC_GREP_ARNIKA_3A8CC13, *IPSEC_GREP_ARNIKA_AT_THE_PIN}
-    assert sorted(set(alternatives) - listed) == [], "an alternative in ci.yml is in no vocabulary here"
-    assert sorted(listed - set(alternatives)) == [], "a vocabulary here lists what ci.yml no longer greps"
+    assert sorted(set(alternatives) - listed) == [], "an alternative in the CI workflows is in no vocabulary here"
+    assert sorted(listed - set(alternatives)) == [], "a vocabulary here lists what the CI workflows no longer grep"
 
 
 def test_the_pinned_arnika_writes_what_the_ipsec_jobs_grep_names_for_it():

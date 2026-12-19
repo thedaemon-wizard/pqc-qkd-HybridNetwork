@@ -784,9 +784,9 @@ ancestor, 27 commits on; the trap above is kept as it was found.
 trap that produced the numbers above, and it is easy to hit here: most
 submodule clones in a normal working tree are shallow, and a shallow clone
 reports `git rev-list --count HEAD` = 1. CI makes it worse by design --
-`.github/workflows/ci.yml` checks submodules out with `--depth 1`, so anyone
-reproducing a figure there gets a different answer from someone with full
-history, and neither is obviously wrong on its face. Check
+`.github/workflows/ci.yml` and `ci-interop.yml` check submodules out with
+`--depth 1`, so anyone reproducing a figure there gets a different answer from
+someone with full history, and neither is obviously wrong on its face. Check
 `git rev-parse --is-shallow-repository` **before** quoting any `rev-list` or
 `merge-base` result, and prefer a `--bare --filter=blob:none` mirror for audits.
 Dates and `git describe` degrade more honestly than counts do.

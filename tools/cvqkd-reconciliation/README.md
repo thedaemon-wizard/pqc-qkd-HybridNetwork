@@ -4,7 +4,7 @@
 reconciliation table shows what β means for one LDPC code at one reconciliation dimension, as
 [HDirac](https://github.com/aff3ct/HDirac) (MIT) simulates it, and this directory is how those numbers
 are made and kept honest. Everything here runs in the CI job `cv-reconciliation`
-([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) and nowhere else: HDirac is built from the
+([`.github/workflows/ci-interop.yml`](../../.github/workflows/ci-interop.yml)) and nowhere else: HDirac is built from the
 submodule `submodules/HDirac` in that job, nothing of it is in an image or the page's bundle, and the page
 reads only the JSON below. [`docs/keyrate.md`](../../docs/keyrate.md) section 10.15 gives the results; the
 checklist rows are 4.4l.47 to 4.4l.49.

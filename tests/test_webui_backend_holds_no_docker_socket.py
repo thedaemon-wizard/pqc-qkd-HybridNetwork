@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import compose_services, load_service_app
+from conftest import ci_jobs, compose_services, load_service_app
 from fastapi.testclient import TestClient
 from test_compose_env_is_read_by_something import _ComposeLoader
 
@@ -244,8 +244,8 @@ def test_the_backend_waits_longer_than_stack_status_waits_for_docker():
 
 # ---- CI ------------------------------------------------------------------------
 def test_ci_installs_the_services_requirements_and_builds_its_image():
-    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    python = "\n".join(str(s.get("run", "")) for s in ci["jobs"]["python"]["steps"])
+    jobs = ci_jobs()
+    python = "\n".join(str(s.get("run", "")) for s in jobs["python"]["steps"])
     assert "pip install -r services/stack-status/requirements.txt" in python
-    images = "\n".join(str(s.get("run", "")) for s in ci["jobs"]["images"]["steps"])
+    images = "\n".join(str(s.get("run", "")) for s in jobs["images"]["steps"])
     assert "docker build -f services/stack-status/Dockerfile" in images

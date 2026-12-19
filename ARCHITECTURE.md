@@ -275,6 +275,7 @@ pqc-qkd-HybridNetwork/
 ├── .env.example                       # Sample environment for a local stack
 ├── Makefile                           # build / up / smoke / bench / lint / test
 ├── .github/workflows/ci.yml           # CI
+├── .github/workflows/ci-interop.yml   # CI interop: the jobs that hold the labs to other implementations
 ├── references/                        # Reference papers (only where the licence permits)
 ├── submodules/                        # Git submodules, pinned and unmodified
 │   ├── arnika/                        # Go; built into the node images (the tag v2.0.0, 6210bd8)

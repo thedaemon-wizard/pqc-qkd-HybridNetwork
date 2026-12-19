@@ -2,7 +2,7 @@
 
 `/cv-qkd`'s formulas, estimators and moments, held to three packages that were written
 without knowledge of this repository. The checks run in the CI job `cvqkd-oss`
-([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) and nowhere else: nothing
+([`.github/workflows/ci-interop.yml`](../../.github/workflows/ci-interop.yml)) and nowhere else: nothing
 here is installed in an image, bundled into the page or read by the running stack, and the
 KME's `cvqkd` backend is not changed by any of it.
 [`docs/keyrate.md`](../../docs/keyrate.md) section 10.8 gives the results; the checklist
