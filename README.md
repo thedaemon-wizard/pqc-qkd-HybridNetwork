@@ -45,6 +45,7 @@ Reference papers:
 | [`docs/references.md`](docs/references.md) | Every paper, standard and dependency, with identifiers and licences |
 | [`docs/pqcmm-evidence-map.md`](docs/pqcmm-evidence-map.md) | Which checks are the kind of evidence five questions of the PKI Consortium's PQC Maturity Model 1.1.0 name; not an assessment, no level |
 | [`docs/breaking-our-own-lab.md`](docs/breaking-our-own-lab.md) | What breaking the lab's own PKI, OpenPGP and DNSSEC output, and running public test suites through it, found: each number from a row of the checklist |
+| [`docs/cards/`](docs/cards/README.md) | Verification cards: one implementation each, the CI jobs and checklist rows that check it, its known differences with their upstream reports, and the date checked (CC BY 4.0) |
 | [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md), [`NOTICE`](NOTICE) | Submodules and packages: licences, pins, and what a redistributor must know |
 | [`VERIFICATION_CHECKLIST.md`](VERIFICATION_CHECKLIST.md) | What must be checked before a release, and how |
 | [`docs/faq.md`](docs/faq.md) | Short answers to the questions people ask, each pointing to the document that has the full answer |
@@ -255,7 +256,8 @@ Claim by claim, with the evidence for each: [`docs/paper_mapping.md`](docs/paper
 
 Apache-2.0 for this repository's own code: the full text is in
 [`LICENSE`](LICENSE), and [`NOTICE`](NOTICE) lists the submodules and their
-terms, including the copyleft ones a redistributor must know about. This
+terms, including the copyleft ones a redistributor must know about. The
+verification cards in [`docs/cards/`](docs/cards/README.md) are CC BY 4.0. This
 software redistributes cryptographic implementations; check your
 jurisdiction's export-control rules (for example US ECCN 5D002) before a
 public deployment.

@@ -40,6 +40,14 @@ Non-software content
       (https://creativecommons.org/licenses/by/4.0/). The file is in the
       page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
 
+  * docs/cards/
+      This repository's verification cards, each a dated record of how one
+      release of one implementation agreed with the labs in this
+      repository's CI (docs/cards/README.md says what a card is). Licensed
+      CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); they are
+      not covered by the Apache-2.0 grant in LICENSE, which still covers
+      the code they describe.
+
 Code Components copied from IETF RFCs and Internet-Drafts
 ---------------------------------------------------------
 
