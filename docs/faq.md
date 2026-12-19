@@ -207,7 +207,8 @@ at anyone else's system. See [`breaking-our-own-lab.md`](breaking-our-own-lab.md
 
 The repository's own code is under Apache-2.0, a permissive licence that allows
 commercial use on its conditions. [`NOTICE`](../NOTICE) lists the submodules and
-their terms, including the copyleft ones a redistributor must know about.
+their terms, including the copyleft ones a redistributor must know about. The
+verification cards in [`cards/`](cards/README.md) are under CC BY 4.0.
 Redistributing cryptographic software may also fall under export controls such as
 ECCN 5D002, so check your jurisdiction. See [the licence section](../README.md#6-license)
 and [`LIMITATIONS.md`](LIMITATIONS.md#3-residual-limitations).

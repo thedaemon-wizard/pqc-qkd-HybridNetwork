@@ -1,5 +1,5 @@
 // Bouncy Castle 1.87 (the jars the CI job enterprise-pki builds from submodules/bc-java) verifies each signature
-// XiPKI 6.7.1 made (checklist row 4.4h.88): certificates with the issuer's key, CRLs and the sweep with the issuing CA's key.
+// XiPKI 6.7.2 made (checklist row 4.4h.88): certificates with the issuer's key, CRLs and the sweep with the issuing CA's key.
 import org.bouncycastle.cert.X509CRLHolder;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;

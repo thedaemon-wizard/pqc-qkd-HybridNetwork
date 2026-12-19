@@ -1,8 +1,8 @@
-// XiPKI 6.7.1's CA engine, started in one Java process, makes hierarchies of /ca's shape and its issuing CA's CRLs,
+// XiPKI 6.7.2's CA engine, started in one Java process, makes hierarchies of /ca's shape and its issuing CA's CRLs,
 // for /ca's checks and Bouncy Castle 1.87 to read in the CI job enterprise-pki (VERIFICATION_CHECKLIST row 4.4h.88).
-// It drives org.xipki.ca.server.mgmt.CaManagerImpl from ca-server-6.7.1.jar, the class the ca.war servlet starts, with
+// It drives org.xipki.ca.server.mgmt.CaManagerImpl from ca-server-6.7.2.jar, the class the ca.war servlet starts, with
 // an embedded H2 file database and no Tomcat and no network; tools/enterprise-pki/xipki/xipki_hierarchy.sh builds the
-// work tree it reads. CaManagerImpl is not a documented interface: this is pinned to v6.7.1. Nothing of XiPKI is
+// work tree it reads. CaManagerImpl is not a documented interface: this is pinned to v6.7.2. Nothing of XiPKI is
 // copied into this repository, built into an image or the bundle.
 //
 // Usage: java -DXIPKI_BASE=<work>/xipki -cp <jars> XipkiHierarchy.java <out dir> <name>:<root>,<int>,<iss>,<ee> ...
@@ -186,7 +186,7 @@ public class XipkiHierarchy {
       System.out.println(failed + " issuance(s) failed");
       System.exit(1);
     }
-    System.out.printf("XiPKI 6.7.1 made %d hierarchies, %d CRLs, %d sweep and %d ML-KEM certificates%n",
+    System.out.printf("XiPKI 6.7.2 made %d hierarchies, %d CRLs, %d sweep and %d ML-KEM certificates%n",
         hierarchies, 2 * hierarchies, swept, kems);
     System.exit(0);
   }
@@ -202,9 +202,10 @@ public class XipkiHierarchy {
         "O=XiPKI interop,CN=XiPKI issuing CA (" + name + ")",
         "CN=XiPKI end entity (" + name + ")"};
 
-    // root: self-signed by the engine's SelfSignedCertBuilder, profile rootca
+    // root: self-signed by the engine's SelfSignedCertBuilder, profile rootca; no subjectAltName entries (the list
+    // 6.7.2 added, the gen-rootca command's --san) and the serial number the CA chooses
     byte[] rootP12 = newKey(ca[0], specs[0]);
-    X509Cert root = mgr.generateRootCa(caEntry(ca[0], specs[0], rootP12), "rootca", subject[0], null,
+    X509Cert root = mgr.generateRootCa(caEntry(ca[0], specs[0], rootP12), "rootca", subject[0], null, null,
         nb, nb.plus(Duration.ofDays(days[0])));
     mgr.addCertprofileToCa("subca", ca[0]);
 
