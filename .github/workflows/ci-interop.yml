@@ -3011,3 +3011,455 @@ jobs:
             exit 1
           fi
           exit "$rc"
+
+  # Traefik v3.8.3 (traefik/traefik, MIT; released 2026-12-17), a reverse proxy whose TLS is Go 1.27.5's crypto/tls (the
+  # release binary's `traefik version` says so), from its release tarball traefik_v3.8.3_linux_amd64.tar.gz, whose
+  # SHA-256 is pinned here as the release's checksums file gives it (VERIFICATION_CHECKLIST row 4.4g.48). Two servers on
+  # the runner's loopback address, one with Go's default groups (tools/traefik/default.yml) and one with three groups set
+  # in curvePreferences (tools/traefik/listed.yml), each answering every path with its internal noop service and writing
+  # a JSON access log with the group each TLS connection took (TLSCurve). The page sends them the ClientHellos of /tls's
+  # group-choice model and reads the first record back; OpenSSL 3.5.10's s_client (built as the job symcrypt builds it,
+  # under the same cache key) and Go 1.27.5's default client (tools/traefik/goclient, in the image tools/go-hello runs
+  # in) make requests through them; and the group each answer and each log entry names must be the model's, but where
+  # Go's server rule and the model's server-order policy part, which is pinned. Nothing of Traefik, OpenSSL or Go is
+  # copied into this repository, an image or the page.
+  traefik:
+    name: Traefik v3.8.3 — the group it takes and logs (TLSCurve) is /tls's group choice in Go's order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENSSL35_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+      TRAEFIK_URL: https://github.com/traefik/traefik/releases/download/v3.8.3/traefik_v3.8.3_linux_amd64.tar.gz
+      TRAEFIK_SHA256: 363fd1d499dd6a17b9acab8650a254f9d3581f115c0d46c8f6ad21fc98743cd1
+      # tools/traefik/listed.yml's curvePreferences, in its order, which Go does not follow.
+      TRAEFIK_LISTED_CURVES: secp256r1,x25519,X25519MLKEM768
+      TRAEFIK_DEFAULT_PORT: "4471"
+      TRAEFIK_LISTED_PORT: "4472"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL 3.5.10 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # The same build, key and path as symcrypt's, so that either job's cache serves both.
+      - name: Cache OpenSSL 3.5.10
+        id: openssl35
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5.10
+          key: openssl-3.5.10-${{ steps.os.outputs.release }}-${{ runner.arch }}-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+
+      - name: Build OpenSSL 3.5.10 from its release tarball
+        if: steps.openssl35.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-3.5.10"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-3.5.10" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      - name: Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/traefik"
+          mkdir -p "$d" && cd "$d"
+          curl -fsSL -o traefik.tar.gz "$TRAEFIK_URL"
+          echo "$TRAEFIK_SHA256  traefik.tar.gz" | sha256sum -c -
+          tar -xzf traefik.tar.gz traefik LICENSE.md
+          ./traefik version | tee version.txt
+          grep -qE '^Version: +3\.8\.3$' version.txt
+          grep -qE '^Go version: +go1\.27\.5$' version.txt
+          head -1 LICENSE.md | grep -qx 'The MIT License (MIT)'
+          LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" "$RUNNER_TEMP/openssl-3.5.10/bin/openssl" version | grep -q '^OpenSSL 3\.5\.10 '
+
+      # Each server on the runner's loopback address with a self-signed ECDSA P-256 test certificate made here for the run;
+      # the listed one's curvePreferences must be TRAEFIK_LISTED_CURVES. Then the Go client, in the official golang:1.27.5
+      # image pinned by its digest (as tools/go-hello is run), on the host's network to reach them, asks each for
+      # /main/go-default and /control/go-default with a default tls.Config but for its roots.
+      - name: Two Traefik servers, with Go's default groups and with curvePreferences, and the Go client's requests
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/traefik"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 2 -nodes -keyout "$d/key.pem" -out "$d/cert.pem" \
+            -subj /CN=traefik-lab-test -addext subjectAltName=DNS:localhost 2> /dev/null
+          grep -qx "      curvePreferences: \[$(echo "$TRAEFIK_LISTED_CURVES" | sed 's/,/, /g')\]" tools/traefik/listed.yml
+          export TRAEFIK_LAB_CERT="$d/cert.pem" TRAEFIK_LAB_KEY="$d/key.pem"
+          bash tools/traefik/serve.sh "$d/traefik" default "$TRAEFIK_DEFAULT_PORT" "$GITHUB_WORKSPACE/tools/traefik/default.yml" "$d/run"
+          bash tools/traefik/serve.sh "$d/traefik" listed "$TRAEFIK_LISTED_PORT" "$GITHUB_WORKSPACE/tools/traefik/listed.yml" "$d/run"
+          golang=golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+          for run in main control; do
+            docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache \
+              -v "$GITHUB_WORKSPACE/tools/traefik/goclient:/src:ro" -v "$d:/certs:ro" -w /src "$golang" \
+              sh -c "go version && go build -o /tmp/goclient . && /tmp/goclient /certs/cert.pem https://localhost:$TRAEFIK_DEFAULT_PORT/$run/go-default https://localhost:$TRAEFIK_LISTED_PORT/$run/go-default" \
+              > "$d/goclient-$run.txt" || { cat "$d/goclient-$run.txt"; exit 1; }
+            cat "$d/goclient-$run.txt"
+            head -1 "$d/goclient-$run.txt" | grep -qx "go version go1.27.5 linux/amd64"
+            test "$(tail -n +2 "$d/goclient-$run.txt" | wc -l)" = 2
+            test "$(tail -n +2 "$d/goclient-$run.txt" | jq -r '[.go_version, (.status | tostring), .group] | join(" ")' | sort -u)" = "go1.27.5 418 X25519MLKEM768"
+          done
+
+      # groupChoiceMatchesTraefik.test.ts: for each server, its first record for each of the model's clients and six offers
+      # (the page's own ClientHellos) is what Go's server rule gives, and outside the two pinned offers what the model's
+      # server-order policy in Go's order gives; s_client's request for each is answered (418) or refused as that says;
+      # and the access log holds one entry for each answered request, the Go client's included, with the group taken as
+      # crypto/tls names it, and none for the refused ones.
+      - name: Traefik v3.8.3 takes, and logs, the groups /tls's group choice gives in Go's order
+        working-directory: services/webui-frontend
+        run: |
+          d="$RUNNER_TEMP/traefik"
+          rc=0
+          NO_COLOR=1 TRAEFIK_RUN=main TRAEFIK_DEFAULT_LOG="$d/run/default-access.json" TRAEFIK_LISTED_LOG="$d/run/listed-access.json" \
+            TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
+            npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/test.txt" 2>&1 || rc=$?
+          cat "$d/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +30 passed \(30\)"
+
+      # Worth its green only if it can go red: told each server's access log is the other's, the two access-log tests must
+      # fail (the servers differ on P-384 alone, which one refuses, and on more offers) and nothing else.
+      - name: Told the two access logs the wrong way round, the Traefik check fails at the access logs and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          d="$RUNNER_TEMP/traefik"
+          if NO_COLOR=1 TRAEFIK_RUN=control TRAEFIK_DEFAULT_LOG="$d/run/listed-access.json" TRAEFIK_LISTED_LOG="$d/run/default-access.json" \
+            TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
+            npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/swapped.txt" 2>&1; then
+            cat "$d/swapped.txt"; echo "the check passed with the access logs swapped"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$d/swapped.txt" > "$d/swapped-plain.txt"
+          cat "$d/swapped-plain.txt"
+          grep -qE "Tests +2 failed \| 28 passed \(30\)" "$d/swapped-plain.txt"
+          test "$(grep -c '^ FAIL .*its access log names the group taken' "$d/swapped-plain.txt")" = 2
+          echo "the swapped access logs fail the two access-log tests, and nothing else"
+
+      - name: Stop the Traefik servers, and tally what they logged
+        if: always()
+        run: |
+          d="$RUNNER_TEMP/traefik/run"
+          for name in default listed; do
+            if [ -f "$d/$name.pid" ]; then kill "$(cat "$d/$name.pid")" 2> /dev/null || true; fi
+            if [ -f "$d/$name-access.json" ]; then echo "$name: $(jq -r '.TLSCurve' "$d/$name-access.json" | sort | uniq -c | tr -s ' ' | paste -sd ',' -)"; fi
+          done
+
+  # graviola 0.4.6 (ctz/graviola, Apache-2.0 OR ISC OR MIT-0; released 2026-12-04), a Rust cryptography library that
+  # incorporates s2n-bignum's formally verified assembler (Apache-2.0 OR ISC OR MIT-0) and whose ML-KEM-768 construction
+  # is its own Rust, and rustls-graviola 0.4.6, its rustls CryptoProvider, from crates.io as dependencies of
+  # tools/graviola, this repository's own code, every crate pinned by its Cargo.lock and built --locked, with rustls
+  # 0.23.49 and none of rustls's own providers (VERIFICATION_CHECKLIST rows 4.4g.49 to 4.4g.51): the ClientHello rustls
+  # writes with that provider against /tls's group-choice model, a rustls server on it that the page's TLS code completes
+  # a handshake with over X25519MLKEM768, and graviola's ML-KEM-768 against /tls's. Every connection is between two
+  # processes of this runner, on its loopback address. Nothing of graviola or rustls is copied into this repository, an
+  # image or the page.
+  graviola:
+    name: graviola 0.4.6 — its rustls provider's ClientHello and server, and its ML-KEM-768, with /tls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      # The lock must name graviola and rustls-graviola 0.4.6 with crates.io's checksums for them and rustls 0.23.49, and
+      # the build must compile neither of rustls's own providers' crates (aws-lc-rs, ring): every key exchange, signature,
+      # AEAD and hash of a connection is then graviola's.
+      - name: Build tools/graviola with graviola 0.4.6 and rustls 0.23.49 from its Cargo.lock, and no other provider
+        run: |
+          set -eu
+          l=tools/graviola/Cargo.lock
+          grep -A3 '^name = "graviola"$' "$l" | grep -qx 'checksum = "a6544c0fd153728df3d9b4e9ff0137db211bd2922dc42fa818b86b19960ef12f"'
+          grep -A1 '^name = "graviola"$' "$l" | grep -qx 'version = "0.4.6"'
+          grep -A3 '^name = "rustls-graviola"$' "$l" | grep -qx 'checksum = "79daba81c4eb8e5ff0cd7288a6b04ea571a5a8ecbc04e2f5d3361955b0293893"'
+          grep -A1 '^name = "rustls"$' "$l" | grep -qx 'version = "0.23.49"'
+          cargo --version
+          cargo tree --locked -e normal --manifest-path tools/graviola/Cargo.toml > "$RUNNER_TEMP/graviola-tree.txt"
+          cat "$RUNNER_TEMP/graviola-tree.txt"
+          if grep -qE '(^|[ ─])(ring|aws-lc-rs|aws-lc-sys) v' "$RUNNER_TEMP/graviola-tree.txt"; then echo "a crypto crate other than graviola is in the build"; exit 1; fi
+          cargo build --locked --release --manifest-path tools/graviola/Cargo.toml --target-dir "$RUNNER_TEMP/graviola-target"
+
+      # The ClientHello first: groupChoiceMatchesGraviola.test.ts reads it with the page's own reader and
+      # holds it to the model's rustls client with the aws-lc-rs provider's defaults, whose lists rustls-graviola's
+      # ALL_KX_GROUPS has too. The control: held to the model's rustls ring client instead, it must fail at supported_groups.
+      - name: rustls 0.23.49 on graviola 0.4.6 writes the ClientHello /tls's group choice gives its rustls aws-lc-rs client
+        working-directory: services/webui-frontend
+        run: |
+          g="$RUNNER_TEMP/graviola-target/release"
+          "$g/graviola-hello" > "$RUNNER_TEMP/graviola-hello.json"
+          test "$(jq -r 'map(.provider) | join(" ")' "$RUNNER_TEMP/graviola-hello.json")" = graviola
+          rc=0
+          NO_COLOR=1 GRAVIOLA_HELLO_JSON="$RUNNER_TEMP/graviola-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesGraviola.test.ts > "$RUNNER_TEMP/graviola-hello-test.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/graviola-hello-test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-hello-test.txt" | grep -qE "Tests +1 passed \(1\)"
+          if NO_COLOR=1 GRAVIOLA_HELLO_JSON="$RUNNER_TEMP/graviola-hello.json" GRAVIOLA_PROFILE=rustls-ring npx vitest run src/lib/tls/groupChoiceMatchesGraviola.test.ts > "$RUNNER_TEMP/graviola-hello-ring.txt" 2>&1; then
+            cat "$RUNNER_TEMP/graviola-hello-ring.txt"; echo "held to the ring client's lists, the check passed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-hello-ring.txt" > "$RUNNER_TEMP/graviola-hello-ring-plain.txt"
+          cat "$RUNNER_TEMP/graviola-hello-ring-plain.txt"
+          grep -qE "Tests +1 failed \(1\)" "$RUNNER_TEMP/graviola-hello-ring-plain.txt"
+          line=$(grep -n 'expect(readSupportedGroups(groups!).map(named))' src/lib/tls/groupChoiceMatchesGraviola.test.ts | cut -d: -f1)
+          test "$(grep -oE 'groupChoiceMatchesGraviola\.test\.ts:[0-9]+:' "$RUNNER_TEMP/graviola-hello-ring-plain.txt" | sort -u)" = "groupChoiceMatchesGraviola.test.ts:$line:"
+
+      # tools/graviola/src/bin/graviola-server.rs on 127.0.0.1 with a self-signed ECDSA P-256 test certificate made here (it
+      # signs with no ML-DSA), its key log rustls's KeyLogFile. serverFlight.test.ts sends a ClientHello for X25519MLKEM768,
+      # offering ecdsa_secp256r1_sha256 after the ML-DSA schemes, checks the Certificate, the CertificateVerify with /pki's
+      # own ECDSA and the Finished, sends its Finished and a line, and requires every secret in the key log, all five of
+      # which rustls logs before the client's Finished, to be the page's.
+      - name: The page's TLS code completes a handshake with rustls on graviola 0.4.6 over X25519MLKEM768, every logged secret the page's
+        working-directory: services/webui-frontend
+        run: |
+          set -eu
+          r="$RUNNER_TEMP/graviola-server"
+          mkdir -p "$r"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 2 -nodes -keyout "$r/key.pem" -out "$r/cert.pem" \
+            -subj /CN=graviola-keylog-test -addext subjectAltName=DNS:localhost 2> /dev/null
+          SSLKEYLOGFILE="$r/keys.txt" "$RUNNER_TEMP/graviola-target/release/graviola-server" 4452 "$r/cert.pem" "$r/key.pem" > "$r/server.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 50); do grep -q listening "$r/server.log" 2> /dev/null && break; sleep 0.1; done
+          grep -qx "rustls 0.23.49, graviola 0.4.6 provider, groups X25519MLKEM768 secp384r1 X25519 secp256r1, listening" "$r/server.log"
+          five="CLIENT_HANDSHAKE_TRAFFIC_SECRET SERVER_HANDSHAKE_TRAFFIC_SECRET CLIENT_TRAFFIC_SECRET_0 SERVER_TRAFFIC_SECRET_0 EXPORTER_SECRET"
+          rc=0
+          NO_COLOR=1 TLS_PEER=graviola-0.4.6 TLS_INTEROP_PORT=4452 TLS_SERVER_CERT="$r/cert.pem" TLS_KEYLOG="$r/keys.txt" TLS_GROUPS=X25519MLKEM768 \
+            TLS_SERVER_SET=ECDSA-P256 TLS_ECHO_PREFIX="" TLS_LOGGED_BEFORE_CLIENT_FINISHED="$five" TLS_LOGGED_AT_END="$five" \
+            npx vitest run src/lib/tls/serverFlight.test.ts > "$r/test.txt" 2>&1 || rc=$?
+          kill "$pid" 2> /dev/null || true
+          cat "$r/test.txt" "$r/server.log"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$r/test.txt" | grep -qE "Tests +1 passed \(1\)"
+          grep -qx "handshake done, group X25519MLKEM768" "$r/server.log"
+
+      # graviolaMlKem.test.ts: for 20 seeds the same keys, ciphertexts and shared secrets from the same seeds, each side
+      # decapsulating the other's; graviola's random keys and encapsulation; X25519MLKEM768 through /tls's clientShare,
+      # serverRespond and clientFinish with graviola as the other side's ML-KEM; J(z || c) from both for a changed
+      # ciphertext; an encapsulation key with a coefficient of q or more refused by all three. The control: the harness's
+      # every key and secret one digit off (tools/harness_one_digit_off.sh) fails the four tests that compare them.
+      - name: graviola 0.4.6 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key
+        working-directory: services/webui-frontend
+        run: |
+          g="$RUNNER_TEMP/graviola-target/release"
+          rc=0
+          NO_COLOR=1 GRAVIOLA_MLKEM="$g/graviola-mlkem" npx vitest run src/lib/tls/graviolaMlKem.test.ts > "$RUNNER_TEMP/graviola-mlkem.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/graviola-mlkem.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-mlkem.txt" | grep -qE "Tests +5 passed \(5\)"
+          if NO_COLOR=1 GRAVIOLA_MLKEM="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$g/graviola-mlkem" \
+            npx vitest run src/lib/tls/graviolaMlKem.test.ts > "$RUNNER_TEMP/graviola-mlkem-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/graviola-mlkem-changed.txt"; echo "the check passed with every secret changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-mlkem-changed.txt" > "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt"
+          cat "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt"
+          grep -qE "Tests +4 failed \| 1 passed \(5\)" "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt"
+          grep -q "^ FAIL .*> refuses" "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt" && { echo "the refusal test failed too"; exit 1; }
+          echo "the changed keys and secrets fail the four tests that compare them, and nothing else"
+
+  # aws-lc-rs 1.20.0 (aws/aws-lc-rs, ISC AND (Apache-2.0 OR ISC); released 2026-12-12), the Rust API over AWS-LC through
+  # aws-lc-sys 0.48.0 (AWS-LC 5.16.0), from crates.io as the one dependency of tools/aws-lc-rs, this repository's own
+  # code, every crate pinned by its Cargo.lock and built --locked, with the "unstable" feature, behind which 1.20.0 put
+  # ML-DSA signature contexts (aws/aws-lc-rs#1340); 1.20.0 also gives an ML-DSA key's seed back (aws/aws-lc-rs#1343)
+  # (VERIFICATION_CHECKLIST row 4.4f.33). The tools tls-demo builds, rustls-hello and webpki-rcgen, use the same release
+  # through rustls and rustls-webpki. Nothing of aws-lc-rs or AWS-LC is copied into this repository, an image or the page.
+  aws-lc-rs:
+    name: aws-lc-rs 1.20.0 — its ML-DSA with contexts and seeds, and RFC 9881's key forms, against /pki
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock
+        run: |
+          set -eu
+          l=tools/aws-lc-rs/Cargo.lock
+          grep -A1 '^name = "aws-lc-rs"$' "$l" | grep -qx 'version = "1.20.0"'
+          grep -A3 '^name = "aws-lc-rs"$' "$l" | grep -qx 'checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"'
+          grep -A1 '^name = "aws-lc-sys"$' "$l" | grep -qx 'version = "0.48.0"'
+          grep -A3 '^name = "aws-lc-sys"$' "$l" | grep -qx 'checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"'
+          cargo --version
+          cargo build --locked --release --manifest-path tools/aws-lc-rs/Cargo.toml --target-dir "$RUNNER_TEMP/aws-lc-rs-target"
+
+      # awsLcRsMlDsa.test.ts: for ML-DSA-44, -65 and -87, from_seed gives the page's keys from the page's seeds, seed()
+      # gives the seed back and to_pkcs8v1 writes RFC 9881's seed form; a generated key's seed remakes it in the page;
+      # each side verifies the other's signatures with contexts of 1 to 255 bytes and refuses a changed bit, another
+      # context and the empty one; both refuse a context of 256 bytes; RFC 9881 Appendix C's keys in their three forms,
+      # its seed form written back, its certificates' signatures, and C.4's three inconsistent keys refused by both.
+      - name: aws-lc-rs 1.20.0 and /pki agree on ML-DSA keys from seeds, signatures with contexts and RFC 9881's key forms
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 AWS_LC_RS_MLDSA="$RUNNER_TEMP/aws-lc-rs-target/release/aws-lc-rs-mldsa" npx vitest run src/lib/pki/awsLcRsMlDsa.test.ts > "$RUNNER_TEMP/aws-lc-rs.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/aws-lc-rs.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs.txt" | grep -qE "Tests +11 passed \(11\)"
+
+      # Worth its green only if it can go red: the harness with the last digit of every value it answers changed
+      # (tools/harness_one_digit_off.sh) fails every test that compares a key, a seed, a signature or a certificate's
+      # verdict, and passes the one that compares only refusals, of a context of 256 bytes.
+      - name: Told every value one digit off, the aws-lc-rs check fails at each comparison of a value and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 AWS_LC_RS_MLDSA="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$RUNNER_TEMP/aws-lc-rs-target/release/aws-lc-rs-mldsa" \
+            npx vitest run src/lib/pki/awsLcRsMlDsa.test.ts > "$RUNNER_TEMP/aws-lc-rs-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/aws-lc-rs-changed.txt"; echo "the check passed with every value changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs-changed.txt" > "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          cat "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          grep -qE "Tests +10 failed \| 1 passed \(11\)" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          if grep -q "^ FAIL .*a context of 256 bytes" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"; then echo "the refusal test failed too"; exit 1; fi
+          echo "every changed value fails the test that compares it, and nothing else"
+
+  # OpenSC 0.27.1 (OpenSC/OpenSC, LGPL-2.1-or-later, its COPYING; released 2026-03-31, the latest), whose pkcs11-tool,
+  # a command-line client of any PKCS#11 module, has PKCS#11 3.2's ML-DSA, ML-KEM and SLH-DSA keys from that release
+  # (OpenSC/OpenSC#3510), against the two PKCS#11 3.2 software tokens /ca's model of an issuing CA's key is held to,
+  # Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a, built here as the job enterprise-pki builds them, against OpenSSL
+  # 4.1.1 (VERIFICATION_CHECKLIST row 4.4h.111). OpenSC is built from its release tarball, whose SHA-256 is pinned, against
+  # OpenSSL 3.5.10 (tools/opensc/build.sh: 0.27.1 does not build against 4.x), so one process holds both OpenSSLs, each
+  # library by its own soname. pkcs11-tool backs no key up, clones no partition and carries nothing over a QKD link
+  # (docs/threat-model.md section 7). OpenSC is LGPL and runs here only: nothing of it is copied into this repository, an
+  # image or the bundle.
+  opensc:
+    name: OpenSC 0.27.1 — pkcs11-tool's ML-DSA and ML-KEM with the PKCS#11 3.2 tokens /ca's model is held to
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENSSL35_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+      OPENSC_URL: https://github.com/OpenSC/OpenSC/releases/download/0.27.1/opensc-0.27.1.tar.gz
+      OPENSC_SHA256: 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL cache keys
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # The same build, key and path as enterprise-pki's, so that either job's cache serves both.
+      - name: Cache OpenSSL 4.1.1
+        id: openssl41
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-4.1.1
+          key: openssl-4.1.1-${{ steps.os.outputs.release }}-${{ runner.arch }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+
+      - name: Build OpenSSL 4.1.1 from its release tarball
+        if: steps.openssl41.outputs.cache-hit != 'true'
+        env:
+          OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-4.1.1" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # The same build, key and path as symcrypt's and traefik's.
+      - name: Cache OpenSSL 3.5.10
+        id: openssl35
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5.10
+          key: openssl-3.5.10-${{ steps.os.outputs.release }}-${{ runner.arch }}-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+
+      - name: Build OpenSSL 3.5.10 from its release tarball
+        if: steps.openssl35.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl35-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl35-src"
+          cd "$RUNNER_TEMP/openssl35-src/openssl-3.5.10"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-3.5.10" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl35-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl35-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # As the job enterprise-pki builds them (rows 4.4h.42 and 4.4h.50): Kryoptic at v1.5.5 with its post-quantum
+      # mechanisms against OpenSSL 4.1.1, its crates pinned by tools/enterprise-pki/kryoptic/Cargo.lock, and SoftHSMv2 at
+      # main's ad79831a with ML-DSA and ML-KEM against the same OpenSSL.
+      - name: Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them
+        run: |
+          set -eu
+          git submodule update --init --depth 1 submodules/kryoptic submodules/softhsmv2
+          test "$(git -C submodules/kryoptic rev-parse HEAD)" = ac719d5680d0968417a4e72a850bda458d11a116
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = ad79831aee06c4c6bde13c3f14d9cc6c4913281f
+          dpkg -s libsqlite3-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libsqlite3-dev; }
+          cp tools/enterprise-pki/kryoptic/Cargo.lock submodules/kryoptic/Cargo.lock
+          cargo --version
+          (cd submodules/kryoptic && PKG_CONFIG_PATH="$RUNNER_TEMP/openssl-4.1.1/lib/pkgconfig" cargo build --locked --release --features pqc,ossl400 --target-dir "$RUNNER_TEMP/kryoptic-target")
+          ls -l "$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so"
+          cmake -S submodules/softhsmv2 -B "$RUNNER_TEMP/softhsm-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_MLDSA=ON -DENABLE_MLKEM=ON \
+            -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1"
+          cmake --build "$RUNNER_TEMP/softhsm-build" -j "$(nproc)"
+          ls -l "$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so"
+
+      - name: Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/opensc-src"
+          mkdir -p "$d"
+          curl -fsSL -o "$d/opensc-0.27.1.tar.gz" "$OPENSC_URL"
+          echo "$OPENSC_SHA256  $d/opensc-0.27.1.tar.gz" | sha256sum -c -
+          tar -xzf "$d/opensc-0.27.1.tar.gz" -C "$d"
+          head -2 "$d/opensc-0.27.1/COPYING" | grep -q "GNU LESSER GENERAL PUBLIC LICENSE"
+          sh tools/opensc/build.sh "$d/opensc-0.27.1" "$RUNNER_TEMP/openssl-3.5.10" "$RUNNER_TEMP/opensc" | tee "$RUNNER_TEMP/opensc-info.txt"
+          grep -qE '^OpenSC 0\.27\.1 ' "$RUNNER_TEMP/opensc-info.txt"
+          grep -qE '^Enabled features:.* openssl' "$RUNNER_TEMP/opensc-info.txt"
+
+      # pkcs11OpenSc.test.ts, with each OpenSSL's libraries on the path: pkcs11-tool reads each token as Cryptoki 3.2 and
+      # lists its ML-DSA and ML-KEM mechanisms (the key pair generation ones by number); it writes the page's ML-DSA-44,
+      # -65 and -87 keys into each, signs what the page verifies with its own public keys, and verifies the page's
+      # signatures, refusing one with a bit changed; Kryoptic makes ML-DSA and ML-KEM key pairs whose signatures and
+      # public keys the page checks, and SoftHSMv2 refuses each request for the CKA_PARAMETER_SET pkcs11-tool 0.27.1 puts
+      # in the private key's template (CKR_ATTRIBUTE_READ_ONLY); pkcs11-tool has no encapsulation or decapsulation.
+      - name: OpenSC 0.27.1's pkcs11-tool signs and verifies with ML-DSA in both tokens, and makes key pairs in Kryoptic
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib:$RUNNER_TEMP/openssl-4.1.1/lib:$RUNNER_TEMP/opensc/lib" \
+            OPENSC_PKCS11_TOOL="$RUNNER_TEMP/opensc/bin/pkcs11-tool" LAB_KRYOPTIC_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" \
+            LAB_SOFTHSM_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" npx vitest run src/lib/pki/pkcs11OpenSc.test.ts > "$RUNNER_TEMP/opensc.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/opensc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc.txt" | grep -qE "Tests +7 passed \(7\)"
+
+      # Worth its green only if it can go red: told each token is the other, the checks of what each lists and of what
+      # each does with a key pair request must fail, and the ones both tokens pass alike must still pass.
+      - name: Told the two tokens the wrong way round, the OpenSC check fails where they differ and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib:$RUNNER_TEMP/openssl-4.1.1/lib:$RUNNER_TEMP/opensc/lib" \
+            OPENSC_PKCS11_TOOL="$RUNNER_TEMP/opensc/bin/pkcs11-tool" LAB_KRYOPTIC_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" \
+            LAB_SOFTHSM_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" npx vitest run src/lib/pki/pkcs11OpenSc.test.ts > "$RUNNER_TEMP/opensc-swapped.txt" 2>&1; then
+            cat "$RUNNER_TEMP/opensc-swapped.txt"; echo "the check passed with the tokens swapped"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc-swapped.txt" > "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          cat "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          grep -qE "Tests +4 failed \| 3 passed \(7\)" "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          if grep -q "^ FAIL .*writes the ML-DSA keys the page makes" "$RUNNER_TEMP/opensc-swapped-plain.txt"; then echo "a check both tokens pass failed"; exit 1; fi
+          echo "the swapped tokens fail the four checks that tell them apart, and nothing else"

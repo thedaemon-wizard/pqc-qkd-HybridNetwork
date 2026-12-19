@@ -2374,7 +2374,7 @@
  {
   "id": "ca-rustls-webpki",
   "implementation": "rustls-webpki",
-  "version": "0.103.17 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0), pinned by tools/webpki-rcgen/Cargo.lock",
+  "version": "0.103.17 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.20.0, aws-lc-sys 0.48.0), pinned by tools/webpki-rcgen/Cargo.lock",
   "version_source": "tools/webpki-rcgen/Cargo.lock; ci.yml job tls-demo checks the lock names rustls-webpki 0.103.17 and rcgen 0.14.12 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "ISC (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
@@ -3411,7 +3411,7 @@
  {
   "id": "tls-rustls",
   "implementation": "rustls",
-  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
+  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.20.0, aws-lc-sys 0.48.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
   "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.49 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "Apache-2.0 OR ISC OR MIT (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state; ring: Apache-2.0 AND ISC)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
@@ -4629,6 +4629,194 @@
   "notes": [
    "Commit 7b6d1e7783 (2026-12-12) made the KeyFactory read only the concatenation; its release notes for 1.88, dated 2026, TBD, say Bouncy Castle has never written the SEQUENCE form under these OIDs.",
    "Its other checks in the enterprise-pki job (CMP, Merkle Tree certificates, OCSP, OpenPGP) run with 1.87 only."
+  ]
+ },
+ {
+  "id": "tls-traefik",
+  "implementation": "Traefik",
+  "version": "v3.8.3 (the tag's commit c2f95b0c01003af5c1807f2fe7d1ab75948b8de0, released 2026-12-17), its release binary from traefik_v3.8.3_linux_amd64.tar.gz (SHA-256 363fd1d499dd6a17b9acab8650a254f9d3581f115c0d46c8f6ad21fc98743cd1), built with Go 1.27.5",
+  "version_source": "ci-interop.yml job traefik, env TRAEFIK_SHA256 and step \"Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5\" (traefik version must say 3.8.3 and go1.27.5); docs/THIRD_PARTY_NOTICES.md, Traefik v3.8.3 paragraph",
+  "licence": "MIT",
+  "licence_source": "the release tarball's LICENSE.md, whose first line the job checks; docs/THIRD_PARTY_NOTICES.md, Traefik v3.8.3 paragraph",
+  "lab": "/tls",
+  "topic": "Which key exchange group a TLS 1.3 server takes from a ClientHello (the group-choice model of RFC 9846 and RFC 10024), and the group a reverse proxy writes in its access log",
+  "direction": "they read ours",
+  "what_is_checked": "Two Traefik servers on the runner's loopback address, one with Go 1.27.5's default groups and one whose TLS options list P-256, X25519 and X25519MLKEM768 in curvePreferences: for each of the model's six clients and six offers that reach a ServerHello, a HelloRetryRequest and an abort, the page's own ClientHello gets as its first record what Go's server rule gives (of the groups enabled, in Go's order, those the client lists, a group with a key share first, then a post-quantum one first), and outside two pinned offers what the model's server-order policy gives with Go's order of the groups enabled: the same ServerHello group, the same group in a HelloRetryRequest, or handshake_failure. OpenSSL 3.5.10's s_client, sending the same groups and shares, is answered or refused as that says, Go 1.27.5's default client (the model's go-crypto-tls client) gets X25519MLKEM768 from both, and Traefik's access log holds one entry for each answered request with its TLSCurve the group taken (after a HelloRetryRequest the group asked for) and TLSVersion 1.3, and none for the refused one. Told each server's access log is the other's, the two access-log tests fail and nothing else.",
+  "checklist_rows": [
+   "4.4g.48"
+  ],
+  "ci_job": "traefik",
+  "ci_steps": [
+   {
+    "job": "traefik",
+    "step": "Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5"
+   },
+   {
+    "job": "traefik",
+    "step": "Two Traefik servers, with Go's default groups and with curvePreferences, and the Go client's requests"
+   },
+   {
+    "job": "traefik",
+    "step": "Traefik v3.8.3 takes, and logs, the groups /tls's group choice gives in Go's order"
+   },
+   {
+    "job": "traefik",
+    "step": "Told the two access logs the wrong way round, the Traefik check fails at the access logs and nowhere else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Go's crypto/tls server, which is Traefik's TLS, ranks a group the client sent a key share for ahead of one it did not, within the post-quantum groups and within the classical ones, before its own order (processClientHello, src/crypto/tls/handshake_server_tls13.go at go1.27.5), where the model's server-order policy takes the server's first group the client lists and asks for it with a HelloRetryRequest. RFC 9846 section 4.3.8 leaves the choice to the server. Two offers differ, both on the server with Go's default groups: given a SecP256r1MLKEM768 share with X25519MLKEM768 listed without one, Traefik takes SecP256r1MLKEM768 at once where the model asks for X25519MLKEM768; given an X25519 share with P-384 listed without one, it takes X25519 at once where the model asks for P-384.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Traefik's curvePreferences choose the groups, not their order: from Go 1.24 crypto/tls ranks the enabled groups in its own order (curvePreferenceOrder, src/crypto/tls/defaults.go at go1.27.5), and Traefik v3.8.3 passes the list to tls.Config.CurvePreferences unchanged (pkg/tls/tlsmanager.go). The server listing P-256, X25519 and X25519MLKEM768 takes X25519 from a client with shares for P-256 and X25519; the model's server is given Go's order.",
+   "TLSCurve is crypto/tls's CurveID.String() (CurveP256, CurveP384, X25519, X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 in these runs), and Traefik writes an entry only for a request it answered, so a handshake it refused leaves none.",
+   "Traefik leaves its internal services out of its access log unless accessLog.addInternals is set; the job sets it, since its router answers with the internal noop service (418).",
+   "tools/traefik (two dynamic configurations, serve.sh and the Go client) is this repository's own code; nothing of Traefik is shipped."
+  ]
+ },
+ {
+  "id": "tls-graviola",
+  "implementation": "graviola",
+  "version": "0.4.6 (crates.io, released 2026-12-04, checksum a6544c0fd153728df3d9b4e9ff0137db211bd2922dc42fa818b86b19960ef12f) and rustls-graviola 0.4.6 (checksum 79daba81c4eb8e5ff0cd7288a6b04ea571a5a8ecbc04e2f5d3361955b0293893), its rustls CryptoProvider, with rustls 0.23.49 and none of rustls's own providers, pinned by tools/graviola/Cargo.lock",
+  "version_source": "tools/graviola/Cargo.lock; ci-interop.yml job graviola, step \"Build tools/graviola with graviola 0.4.6 and rustls 0.23.49 from its Cargo.lock, and no other provider\" (the lock's versions and checksums, and no ring or aws-lc-rs in cargo tree); docs/THIRD_PARTY_NOTICES.md, graviola 0.4.6 paragraph",
+  "licence": "Apache-2.0 OR ISC OR MIT-0 (graviola and rustls-graviola; the s2n-bignum code graviola incorporates is under the same three; rustls: Apache-2.0 OR ISC OR MIT)",
+  "licence_source": "graviola's README.md, \"License\", and each file's SPDX-License-Identifier; the crates' license fields; docs/THIRD_PARTY_NOTICES.md, graviola 0.4.6 paragraph",
+  "lab": "/tls",
+  "topic": "ClientHello supported_groups and key shares (the group-choice model), a TLS 1.3 handshake over X25519MLKEM768, and ML-KEM-768 (FIPS 203)",
+  "direction": "both",
+  "what_is_checked": "The ClientHello rustls writes with rustls-graviola's provider and rustls's default key-share selector, read by the page's own reader, has the groups, order, key shares and share lengths of the model's rustls client with the aws-lc-rs provider's defaults, and fails held to the ring client's. The page's TLS code completes a TLS 1.3 handshake over X25519MLKEM768 with a rustls server whose every algorithm is graviola's, verifies its ECDSA P-256 CertificateVerify with /pki's own ECDSA and its Finished, and every secret the server logs, all five before the client's Finished, is the page's. graviola's ML-KEM-768 gives the page's keys from the same d and z and the page's ciphertexts and shared secrets from the same m for 20 seeds, each side decapsulating the other's; graviola's random keys and encapsulation agree with the page; graviola is the other side's ML-KEM in X25519MLKEM768 through /tls's clientShare, serverRespond and clientFinish; a changed ciphertext gives both J(z || c); and graviola's EncapKey::from_bytes refuses an encapsulation key with a coefficient of q or more, as the page and @noble/post-quantum do. With every key and secret the harness gives one digit off, the four tests that compare them fail and the refusal test passes.",
+  "checklist_rows": [
+   "4.4g.49",
+   "4.4g.50",
+   "4.4g.51"
+  ],
+  "ci_job": "graviola",
+  "ci_steps": [
+   {
+    "job": "graviola",
+    "step": "Build tools/graviola with graviola 0.4.6 and rustls 0.23.49 from its Cargo.lock, and no other provider"
+   },
+   {
+    "job": "graviola",
+    "step": "rustls 0.23.49 on graviola 0.4.6 writes the ClientHello /tls's group choice gives its rustls aws-lc-rs client"
+   },
+   {
+    "job": "graviola",
+    "step": "The page's TLS code completes a handshake with rustls on graviola 0.4.6 over X25519MLKEM768, every logged secret the page's"
+   },
+   {
+    "job": "graviola",
+    "step": "graviola 0.4.6 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The model has no client of its own for graviola: rustls-graviola's ALL_KX_GROUPS (src/kx.rs at 0.4.6) has the groups and order of aws-lc-rs's DEFAULT_KX_GROUPS in rustls 0.23.49, and the key shares are chosen by rustls's own selector, whichever provider it runs on.",
+   "graviola has X25519MLKEM768 alone of RFC 10024's three hybrids, and signs with RSA, ECDSA P-256 and P-384 and Ed25519 but no ML-DSA, so its server serves an ECDSA P-256 test certificate made for the run.",
+   "The deterministic ML-KEM entry points the check uses (keygen_internal, encaps_internal, decaps_internal) are public in graviola but left out of its documentation, which says they are for its testing; graviola takes no expanded decapsulation key from outside, so FIPS 203 section 7.3's checks of one have no counterpart.",
+   "tools/graviola (the ClientHello writer, the server and the ML-KEM harness) is this repository's own code; nothing of graviola or rustls is shipped."
+  ]
+ },
+ {
+  "id": "pki-aws-lc-rs",
+  "implementation": "aws-lc-rs",
+  "version": "1.20.0 (crates.io, released 2026-12-12, checksum 2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8) with aws-lc-sys 0.48.0 (AWS-LC 5.16.0, checksum 82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563) and its \"unstable\" feature, pinned by tools/aws-lc-rs/Cargo.lock",
+  "version_source": "tools/aws-lc-rs/Cargo.lock; ci-interop.yml job aws-lc-rs, step \"Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock\" (the lock's versions and checksums); docs/THIRD_PARTY_NOTICES.md, aws-lc-rs 1.20.0 paragraph",
+  "licence": "ISC AND (Apache-2.0 OR ISC) (aws-lc-rs); aws-lc-sys: ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+  "licence_source": "the crates' license fields; docs/THIRD_PARTY_NOTICES.md, aws-lc-rs 1.20.0 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA keys from seeds, signatures with contexts (FIPS 204) and RFC 9881's private key forms",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87: from 20 seeds aws-lc-rs's from_seed gives the page's public and expanded private keys, its seed() (new in 1.20.0) gives the seed back and its to_pkcs8v1 writes RFC 9881's seed form, which the page reads and checks; the seeds of keys it generates remake them in the page; each side verifies the other's signatures with contexts of 1 to 255 bytes (sign_with_context and verify_with_context, new in 1.20.0) and refuses a changed bit, another context and the empty one; both refuse a context of 256 bytes. It reads RFC 9881 Appendix C's nine keys in their three forms to their public keys, writes the seed form back byte for byte, takes the expanded form from_raw_private_key, verifies the three certificates' signatures and refuses C.4's three inconsistent keys, as the page does. With every value the harness gives one digit off, the ten tests that compare a value fail and the refusal test passes.",
+  "checklist_rows": [
+   "4.4f.33"
+  ],
+  "ci_job": "aws-lc-rs",
+  "ci_steps": [
+   {
+    "job": "aws-lc-rs",
+    "step": "Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock"
+   },
+   {
+    "job": "aws-lc-rs",
+    "step": "aws-lc-rs 1.20.0 and /pki agree on ML-DSA keys from seeds, signatures with contexts and RFC 9881's key forms"
+   },
+   {
+    "job": "aws-lc-rs",
+    "step": "Told every value one digit off, the aws-lc-rs check fails at each comparison of a value and nowhere else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Signature contexts are behind aws-lc-rs's \"unstable\" feature in 1.20.0 (aws/aws-lc-rs#1340); its documentation says the FIPS module aws-lc-fips-sys bundles rejects non-empty contexts, and the check builds the non-FIPS aws-lc-sys.",
+   "aws-lc-rs signs ML-DSA hedged, so its signatures are compared by verifying them, not byte for byte.",
+   "The tools the CI job tls-demo builds, tools/rustls-hello and tools/webpki-rcgen, take aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 through rustls and rustls-webpki (rows 4.4g.20 and 4.4h.96).",
+   "tools/aws-lc-rs is this repository's own code; nothing of aws-lc-rs or AWS-LC is shipped."
+  ]
+ },
+ {
+  "id": "ca-opensc-pkcs11-tool",
+  "implementation": "OpenSC",
+  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a built against OpenSSL 4.1.1",
+  "version_source": "ci-interop.yml job opensc, env OPENSC_SHA256 and step \"Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10\" (opensc-tool --info must say 0.27.1); tools/opensc/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
+  "licence": "LGPL-2.1-or-later (CI only)",
+  "licence_source": "the release tarball's COPYING, whose first lines the job checks; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 ML-DSA and ML-KEM keys in the software tokens /ca's model of an issuing CA's key is held to",
+  "direction": "both",
+  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the four checks that tell them apart fail and the rest pass.",
+  "checklist_rows": [
+   "4.4h.111"
+  ],
+  "ci_job": "opensc",
+  "ci_steps": [
+   {
+    "job": "opensc",
+    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them"
+   },
+   {
+    "job": "opensc",
+    "step": "Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10"
+   },
+   {
+    "job": "opensc",
+    "step": "OpenSC 0.27.1's pkcs11-tool signs and verifies with ML-DSA in both tokens, and makes key pairs in Kryoptic"
+   },
+   {
+    "job": "opensc",
+    "step": "Told the two tokens the wrong way round, the OpenSC check fails where they differ and nowhere else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its --keypairgen for ML-DSA and ML-KEM puts CKA_PARAMETER_SET in the private key's template, which PKCS#11 3.2 says must not be specified when the key is generated (Tables 281 and 288, footnote 4 of Table 13; the notes of sections 6.67.3 and 6.68.3): SoftHSMv2 refuses each such request with CKR_ATTRIBUTE_READ_ONLY, and Kryoptic takes it. The fix, OpenSC/OpenSC#3640, was merged on 2026-04-09 and is in no release.",
+    "upstream": "OpenSC/OpenSC#3640"
+   },
+   {
+    "summary": "It has no operation that encapsulates or decapsulates with ML-KEM (C_EncapsulateKey and C_DecapsulateKey, PKCS#11 3.2 section 5.18.8 and 5.18.9): it makes ML-KEM key pairs and reads their public keys only. --encapsulate and --decapsulate came with OpenSC/OpenSC#3894, after 0.27.1.",
+    "upstream": "OpenSC/OpenSC#3894"
+   },
+   {
+    "summary": "It signs ML-DSA with no context and no hedging choice: its CK_SIGN_ADDITIONAL_CONTEXT is left empty (PKCS#11 3.2 section 6.67.5), so a signature with a context, which FIPS 204 allows, cannot be asked for. --sign-context and --sign-hedge came with OpenSC/OpenSC#3836, after 0.27.1.",
+    "upstream": "OpenSC/OpenSC#3836"
+   },
+   {
+    "summary": "Its mechanism list has no name for CKM_ML_DSA_KEY_PAIR_GEN or CKM_ML_KEM_KEY_PAIR_GEN, which it prints as mechtype-0x1C and mechtype-0xF, nor for CKM_ML_KEM's CKF_ENCAPSULATE and CKF_DECAPSULATE flags (other flags=0x30000000). OpenSC/OpenSC#3795, after 0.27.1, names the two mechanisms.",
+    "upstream": "OpenSC/OpenSC#3795"
+   },
+   {
+    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "OpenSC 0.27.1 does not build against OpenSSL 4.1.1: src/pkcs15init/pkcs15-oberthur-awp.c reaches into ASN1_STRING, which OpenSSL 4 makes opaque (OpenSC/OpenSC#3655, after 0.27.1, changes it), so it is built against OpenSSL 3.5.10 and its process holds both OpenSSLs, the tokens' by their own soname.",
+   "Kryoptic gives a key pkcs11-tool writes no CKA_SIGN unless --usage-sign asks for it (the default is the token's, Table 13 footnote 9), and SoftHSMv2 gives it one; the check asks for it.",
+   "It backs no key up, clones no partition and carries nothing over a QKD link (docs/threat-model.md section 7).",
+   "OpenSC is LGPL and runs in CI only; tools/opensc/build.sh is this repository's own code and nothing of OpenSC is shipped."
   ]
  }
 ]

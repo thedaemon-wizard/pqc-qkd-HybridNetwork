@@ -631,8 +631,8 @@ jobs:
 
       # rustls-webpki 0.103.17 (ISC) and rcgen 0.14.12 (MIT OR Apache-2.0), from crates.io, against /ca's ML-DSA
       # certificates (RFC 9881), both ways (row 4.4h.96): tools/webpki-rcgen, this repository's own code, its crates
-      # pinned by its Cargo.lock and built --locked in the target directory of tools/rustls-hello, whose aws-lc-rs 1.19.0
-      # and aws-lc-sys 0.47.0 it shares, so AWS-LC is compiled once; nothing of it is shipped. It reads the eleven ML-DSA
+      # pinned by its Cargo.lock and built --locked in the target directory of tools/rustls-hello, whose aws-lc-rs 1.20.0
+      # and aws-lc-sys 0.48.0 it shares, so AWS-LC is compiled once; nothing of it is shipped. It reads the eleven ML-DSA
       # hierarchies /ca makes, one of the page's default composite hierarchies (webpki has no composite ML-DSA, RFC 10073)
       # and RFC 9881 Appendix C's examples, as enterprisePkiExport.test.ts writes them; the rest of that file's cases
       # are left to the job enterprise-pki.

@@ -1,0 +1,21 @@
+# Traefik v3.8.3's dynamic configuration for the CI job traefik (VERIFICATION_CHECKLIST row 4.4g.48): one router for
+# every path on the entry point "lab", answered by Traefik's internal noop service (418), over TLS 1.3 with the test
+# certificate the job makes, whose paths come from the environment (the file provider's Go templates). Its TLS options
+# set no curvePreferences, so the groups are Go 1.27.5's crypto/tls defaults. tools/traefik/listed.yml is the same with
+# curvePreferences set. CI-only: nothing of Traefik is shipped.
+http:
+  routers:
+    lab:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [lab]
+      service: noop@internal
+      tls: {}
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: '{{ env "TRAEFIK_LAB_CERT" }}'
+        keyFile: '{{ env "TRAEFIK_LAB_KEY" }}'
+  options:
+    default:
+      minVersion: VersionTLS13
