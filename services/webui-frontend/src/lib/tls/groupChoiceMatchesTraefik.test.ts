@@ -1,22 +1,24 @@
 /**
  * Checklist row 4.4g.48: the group Traefik v3.8.3 takes, and writes in its access log's TLSCurve field, is what /tls's
- * group choice gives, for the model's clients and offers that reach each outcome, but where Go's server rule and the
- * model's "server-order" policy part, which is pinned. Traefik's TLS is Go 1.27.5's crypto/tls (the release binary's
- * `traefik version`); it hands the groups of its TLS options' curvePreferences to tls.Config.CurvePreferences
- * (pkg/tls/tlsmanager.go at v3.8.3), and Go ranks the enabled groups in its own order whatever the order of that list:
- * curvePreferenceOrder() in src/crypto/tls/defaults.go at go1.27.5, X25519MLKEM768, SecP256r1MLKEM768,
- * SecP384r1MLKEM1024, MLKEM1024, then P-384, P-521, X25519 and P-256 (Config.curvePreferences in common.go keeps that
- * order and drops what is not enabled). So the model's server here is that order, less what the server does not enable,
- * under the "server-order" policy, the model's policy that follows the server's order.
+ * group choice gives under its "go-pq-share" policy, Go 1.27.5's server rule, for the model's clients and offers that
+ * reach each outcome; and under its "server-order" policy too, but at two offers, pinned, where that policy and Go's
+ * rule part. Traefik's TLS is Go 1.27.5's crypto/tls (the release binary's `traefik version`); it hands the groups of its
+ * TLS options' curvePreferences to tls.Config.CurvePreferences (pkg/tls/tlsmanager.go at v3.8.3), and Go ranks the
+ * enabled groups in its own order whatever the order of that list: curvePreferenceOrder() in src/crypto/tls/defaults.go
+ * at go1.27.5, X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024, then P-384, P-521, X25519 and P-256
+ * (Config.curvePreferences in common.go keeps that order and drops what is not enabled). The model's "go-pq-share"
+ * server is given the groups enabled in the order the server's configuration lists them, and ranks them itself; its
+ * "server-order" server is given them in Go's order.
  *
- * Go's server does not stop there (processClientHello, src/crypto/tls/handshake_server_tls13.go at go1.27.5): of its
- * groups the client lists, it sorts those the client sent a key share for first, then the post-quantum ones first (both
- * stable sorts), and takes the first, with a HelloRetryRequest if no share came for it. RFC 9846 section 4.3.8 leaves
- * the choice to the server; Go's comment cites draft-ietf-tls-key-share-prediction section 4 for putting post-quantum
- * groups first. goTakes() below is that rule as the source has it. Where it and the model differ is pinned (PINNED):
- * a share for a group later in the server's order than one the client lists without a share, within the post-quantum
- * groups or within the classical ones, is taken by Go at once, where "server-order" asks for the other group. Every
- * answer must be goTakes()'s, and every answer outside PINNED the model's.
+ * Go's server does not stop at its order (processClientHello, src/crypto/tls/handshake_server_tls13.go at go1.27.5): of
+ * its groups the client lists, it sorts those the client sent a key share for first, then the post-quantum ones first
+ * (both stable sorts), and takes the first, with a HelloRetryRequest if no share came for it. RFC 9846 section 4.3.8
+ * leaves the choice to the server; Go's comment cites draft-ietf-tls-key-share-prediction section 4 for putting
+ * post-quantum groups first. goTakes() below is that rule as this file reads the source, apart from groupChoice.ts's
+ * reading, which must give the same at every case. Where goTakes() and "server-order" part is pinned (PINNED): a share
+ * for a group later in the server's order than one the client lists without a share, within the post-quantum groups or
+ * within the classical ones, is taken by Go at once, where "server-order" asks for the other group. Every answer must be
+ * goTakes()'s and the "go-pq-share" policy's, and every answer outside PINNED the "server-order" policy's.
  *
  * Two servers: "default", whose TLS options set no curvePreferences (tools/traefik/default.yml: Go's defaults, all but
  * MLKEM1024), and "listed", whose curvePreferences are TRAEFIK_LISTED_CURVES (tools/traefik/listed.yml, listed as P-256,
@@ -33,15 +35,18 @@
  * CurveID.String names it, its TLSVersion 1.3.
  *
  * Runs only with TRAEFIK_DEFAULT_PORT, TRAEFIK_LISTED_PORT, TRAEFIK_LISTED_CURVES, TRAEFIK_DEFAULT_LOG,
- * TRAEFIK_LISTED_LOG, TRAEFIK_OPENSSL (OpenSSL 3.5.10's openssl) and TRAEFIK_RUN set; the model's own checks of goTakes()
- * and PINNED run always.
+ * TRAEFIK_LISTED_LOG, TRAEFIK_OPENSSL (OpenSSL 3.5.10's openssl) and TRAEFIK_RUN set; the model's own checks against
+ * goTakes() and PINNED run always.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { beforeAll, describe, expect, it } from "vitest";
 import { x25519 } from "@noble/curves/ed25519.js";
-import { choose, CLIENTS, NAMED_GROUPS, type ClientOffer, type NamedGroupName, type Outcome, type ServerConfig } from "./groupChoice";
+import {
+  choose, CLIENTS, GO_CURVE_PREFERENCE_ORDER, GO_POST_QUANTUM as GO_POST_QUANTUM_OF_MODEL, NAMED_GROUPS, type ClientOffer, type NamedGroupName,
+  type Outcome, type ServerConfig,
+} from "./groupChoice";
 import { isHelloRetryRequest, readHelloRetryRequest } from "./helloRetry";
 import { clientShare, ecdhKeyPair, HYBRIDS, isHybrid, type GroupName } from "./hybrid";
 import { clientHelloExtensions, EXTENSION, extension, readServerHello, readServerKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256, writeClientHello } from "./messages";
@@ -79,16 +84,19 @@ const OPENSSL_NAME: Partial<Record<NamedGroupName, string>> = {
   SecP256r1MLKEM768: "SecP256r1MLKEM768", SecP384r1MLKEM1024: "SecP384r1MLKEM1024",
 };
 
-/** The groups a server enables, in the order Go ranks them: what the model's server is given. */
-function goEnabled(curvePreferences?: readonly string[]): NamedGroupName[] {
+/** The groups a server's configuration enables, in the order it lists them: what the model's "go-pq-share" server is given. */
+function configured(curvePreferences?: readonly string[]): NamedGroupName[] {
   if (!curvePreferences) return [...GO_DEFAULT_ENABLED];
-  const listed = curvePreferences.map((c) => {
+  return curvePreferences.map((c) => {
     const g = TRAEFIK_NAMES[c];
     if (!g) throw new RangeError(`${c} is not a curvePreferences name Traefik has`);
     return g;
   });
-  return GO_ORDER.filter((g) => listed.includes(g));
 }
+
+/** The groups a server enables, in the order Go ranks them: what goTakes() and the model's "server-order" server are given. */
+const goEnabled = (curvePreferences?: readonly string[]): NamedGroupName[] =>
+  GO_ORDER.filter((g) => configured(curvePreferences).includes(g));
 
 /** Go 1.27.5's server rule (processClientHello): what it answers to an offer, in the model's Outcome form. */
 function goTakes(offer: ClientOffer, enabled: readonly NamedGroupName[]): Pick<Outcome, "kind"> & { group?: NamedGroupName } {
@@ -123,10 +131,15 @@ const GO_CLIENT = CLIENTS.find((c) => c.id === "go-crypto-tls")!;
 
 const LISTED_CURVES = (env.TRAEFIK_LISTED_CURVES ?? "secp256r1,x25519,X25519MLKEM768").split(",");
 const SERVERS = [
-  { name: "default", port: Number(env.TRAEFIK_DEFAULT_PORT ?? 0), log: env.TRAEFIK_DEFAULT_LOG ?? "", enabled: goEnabled() },
-  { name: "listed", port: Number(env.TRAEFIK_LISTED_PORT ?? 0), log: env.TRAEFIK_LISTED_LOG ?? "", enabled: goEnabled(LISTED_CURVES) },
+  { name: "default", port: Number(env.TRAEFIK_DEFAULT_PORT ?? 0), log: env.TRAEFIK_DEFAULT_LOG ?? "", configured: configured(), enabled: goEnabled() },
+  {
+    name: "listed", port: Number(env.TRAEFIK_LISTED_PORT ?? 0), log: env.TRAEFIK_LISTED_LOG ?? "",
+    configured: configured(LISTED_CURVES), enabled: goEnabled(LISTED_CURVES),
+  },
 ] as const;
-const modelServer = (enabled: readonly NamedGroupName[]): ServerConfig => ({ groups: enabled, policy: "server-order" });
+/** The model's server under Go's rule, given the groups as the configuration lists them, and under the server's order, in Go's order. */
+const goServer = (s: (typeof SERVERS)[number]): ServerConfig => ({ groups: s.configured, policy: "go-pq-share" });
+const orderServer = (s: (typeof SERVERS)[number]): ServerConfig => ({ groups: s.enabled, policy: "server-order" });
 
 /** Where Go's rule and the model's "server-order" policy part, by server: each must be one, and no other. */
 const PINNED: Record<string, readonly string[]> = {
@@ -137,9 +150,18 @@ const PINNED: Record<string, readonly string[]> = {
 const outcomeOf = (o: Outcome) => (o.kind === "abort" ? { kind: o.kind } : { kind: o.kind, group: o.group });
 
 describe("Go 1.27.5's server rule, as goTakes() reads it, against /tls's model", () => {
+  it("is the model's go-pq-share policy at every case, on both servers, and groupChoice.ts reads Go's order and its post-quantum groups as this file does", () => {
+    expect(GO_CURVE_PREFERENCE_ORDER).toEqual(GO_ORDER);
+    expect([...GO_POST_QUANTUM_OF_MODEL].sort()).toEqual([...GO_POST_QUANTUM].sort());
+    for (const s of SERVERS) {
+      const parted = CASES.filter((c) => JSON.stringify(goTakes(c, s.enabled)) !== JSON.stringify(outcomeOf(choose(c, goServer(s)))));
+      expect(parted.map((c) => c.id), s.name).toEqual([]);
+    }
+  });
+
   it("parts from the model's server-order policy exactly at the pinned offers", () => {
     for (const s of SERVERS) {
-      const parted = CASES.filter((c) => JSON.stringify(goTakes(c, s.enabled)) !== JSON.stringify(outcomeOf(choose(c, modelServer(s.enabled)))));
+      const parted = CASES.filter((c) => JSON.stringify(goTakes(c, s.enabled)) !== JSON.stringify(outcomeOf(choose(c, orderServer(s)))));
       expect(parted.map((c) => c.id), s.name).toEqual(PINNED[s.name]);
     }
   });
@@ -235,7 +257,7 @@ describe.skipIf(!READY)("/tls's group choice is what Traefik v3.8.3 answers and 
 
   for (const s of SERVERS) {
     describe(`the ${s.name} server`, () => {
-      const model = modelServer(s.enabled);
+      const asAnswer = (o: Outcome): Answer => (o.kind === "abort" ? { kind: "abort", alert: o.alert } : { kind: o.kind, group: o.group });
 
       it("reaches a ServerHello, a HelloRetryRequest and an abort among its cases, or as many as its groups allow", () => {
         const kinds = new Set(CASES.map((c) => goTakes(c, s.enabled).kind));
@@ -253,11 +275,10 @@ describe.skipIf(!READY)("/tls's group choice is what Traefik v3.8.3 answers and 
         const answer = await firstAnswer(s.port, clientHello);
         if (go.kind === "abort") expect(answer).toEqual({ kind: "abort", alert: "handshake_failure" });
         else expect(answer).toEqual({ kind: go.kind, group: go.group });
-        if (!PINNED[s.name].includes(id)) {
-          const expected = choose(offer, model);
-          if (expected.kind === "abort") expect(answer).toEqual({ kind: "abort", alert: expected.alert });
-          else expect(answer).toEqual({ kind: expected.kind, group: expected.group });
-        }
+        expect(answer, "the model's go-pq-share policy").toEqual(asAnswer(choose(offer, goServer(s))));
+        const byOrder = asAnswer(choose(offer, orderServer(s)));
+        if (PINNED[s.name].includes(id)) expect(answer, "the model's server-order policy, which parts here").not.toEqual(byOrder);
+        else expect(answer, "the model's server-order policy").toEqual(byOrder);
       }, 30_000);
 
       it("its access log names the group taken for each request OpenSSL 3.5.10's s_client and the Go client made, and none for the aborts", () => {
@@ -276,16 +297,19 @@ describe.skipIf(!READY)("/tls's group choice is what Traefik v3.8.3 answers and 
           }
           expect(logged.map((e) => [e.TLSCurve, e.TLSVersion, e.DownstreamStatus]), `${s.name} ${offer.id}`)
             .toEqual([[GO_NAME[go.group!], "1.3", 418]]);
-          if (!PINNED[s.name].includes(offer.id)) {
-            const expected = choose(offer, model);
-            expect(expected.kind === "abort" ? undefined : GO_NAME[expected.group], `${s.name} ${offer.id}: the model`).toBe(logged[0].TLSCurve);
-          }
+          const curveOf = (o: Outcome) => (o.kind === "abort" ? undefined : GO_NAME[o.group]);
+          expect(curveOf(choose(offer, goServer(s))), `${s.name} ${offer.id}: the model's go-pq-share policy`).toBe(logged[0].TLSCurve);
+          const byOrder = curveOf(choose(offer, orderServer(s)));
+          if (PINNED[s.name].includes(offer.id)) expect(byOrder, `${s.name} ${offer.id}: server-order, which parts here`).not.toBe(logged[0].TLSCurve);
+          else expect(byOrder, `${s.name} ${offer.id}: the model's server-order policy`).toBe(logged[0].TLSCurve);
         });
         const goLogged = at(`/${RUN}/go-default`);
-        const expected = choose(GO_CLIENT, model);
-        expect(expected.kind).toBe("server-hello");
-        expect(goLogged.map((e) => [e.TLSCurve, e.TLSVersion, e.DownstreamStatus]), `${s.name}: the Go client`)
-          .toEqual([[GO_NAME[(expected as { group: NamedGroupName }).group], "1.3", 418]]);
+        for (const model of [goServer(s), orderServer(s)]) {
+          const expected = choose(GO_CLIENT, model);
+          expect(expected.kind, model.policy).toBe("server-hello");
+          expect(goLogged.map((e) => [e.TLSCurve, e.TLSVersion, e.DownstreamStatus]), `${s.name}: the Go client, ${model.policy}`)
+            .toEqual([[GO_NAME[(expected as { group: NamedGroupName }).group], "1.3", 418]]);
+        }
       });
     });
   }

@@ -52,7 +52,7 @@ interface TokenCase {
 const TOKENS: TokenCase[] = [
   { name: "Kryoptic 1.5.5", module: env.LAB_KRYOPTIC_MODULE ?? "", kemKeySize: "{800,1568}", generates: true },
   // Its ML-KEM mechanisms give the decapsulation keys' sizes; PKCS#11 3.2 sections 6.68.4 and 6.68.5 say the range is
-  // of ML-KEM public keys in bytes, as Kryoptic gives it: pinned in the row.
+  // of ML-KEM public keys in bytes, as Kryoptic gives it: pinned in the row, and reported as softhsm/SoftHSMv2#963.
   { name: "SoftHSMv2 at ad79831a", module: env.LAB_SOFTHSM_MODULE ?? "", kemKeySize: "{1632,3168}", generates: false },
 ];
 

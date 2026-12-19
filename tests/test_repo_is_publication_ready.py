@@ -49,7 +49,11 @@ ROOT = Path(__file__).resolve().parents[1]
 # `f64` is /physics's copy of TNO's key rate, little-endian float64 arrays read as
 # text into thousands of "lines" of arbitrary code points; tests/test_tno_spline_matches_tno.py
 # and tnoSpline.test.ts pin them by SHA-256 instead.
-BINARY = re.compile(r"\.(pdf|png|jpg|jpeg|gif|webm|mp4|ico|woff2?|zip|whl|so|gz|f64)$", re.I)
+# `req` and `resp` are DER OCSP requests and responses that Dogtag PKI 11.10.1
+# wrote in CI (services/webui-frontend/src/lib/pki/fixtures/dogtag-11.10.1/);
+# dogtagInterop.test.ts parses them as DER, and their only readable strings are
+# the EXAMPLE subject names, pki-tomcat and http://localhost:8080/ca/ocsp.
+BINARY = re.compile(r"\.(pdf|png|jpg|jpeg|gif|webm|mp4|ico|woff2?|zip|whl|so|gz|f64|req|resp)$", re.I)
 
 JAPANESE = re.compile(r"[぀-ヿ一-鿿]")
 # Every endpoint as an escape, not a literal. The previous form spelled three

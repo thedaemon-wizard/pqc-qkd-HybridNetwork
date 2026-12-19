@@ -17,7 +17,7 @@ const RING = CLIENTS.find((c) => c.id === "rustls-ring")!;
 const SEL = CLIENTS.find((c) => c.id === "rustls-aws-lc-rs-hybrid-and-x25519")!;
 /** Go 1.27.5's crypto/tls client with a default tls.Config (row 4.4g.43). */
 const GO = CLIENTS.find((c) => c.id === "go-crypto-tls")!;
-const POLICIES: ServerPolicy[] = ["client-order", "server-order", "share-first"];
+const POLICIES: ServerPolicy[] = ["client-order", "server-order", "share-first", "go-pq-share"];
 const server = (groups: NamedGroupName[], policy: ServerPolicy) => ({ groups, policy });
 
 describe("the code points", () => {
@@ -108,6 +108,41 @@ describe("the Go client as Go 1.27.5's source has it (row 4.4g.43)", () => {
     expect(choose(GO, server(["x25519", "secp384r1"], "server-order"))).toMatchObject({ kind: "hello-retry", group: "x25519", flights: 2 });
     const { tuples } = parseOpenSslGroupList(NCSC_SERVER_GROUPS);
     expect(choose(GO, { groups: tuples.flat(), policy: "openssl-tuples", tuples })).toMatchObject({ kind: "server-hello", group: "X25519MLKEM768", flights: 1 });
+  });
+});
+
+describe("Go 1.27.5's crypto/tls server, the go-pq-share policy (processClientHello; held to Traefik v3.8.3 in row 4.4g.48)", () => {
+  const go = (groups: NamedGroupName[]) => server(groups, "go-pq-share");
+  const DEFAULTS: NamedGroupName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp384r1", "secp521r1", "x25519", "secp256r1"];
+
+  it("takes a share ahead of its own order within the post-quantum groups and within the classical ones, where the server's order asks again", () => {
+    const pq: ClientOffer = { supportedGroups: ["SecP256r1MLKEM768", "X25519MLKEM768"], keyShares: ["SecP256r1MLKEM768"] };
+    expect(choose(pq, go(DEFAULTS))).toMatchObject({ kind: "server-hello", group: "SecP256r1MLKEM768", flights: 1 });
+    expect(choose(pq, server(DEFAULTS, "server-order"))).toMatchObject({ kind: "hello-retry", group: "X25519MLKEM768", flights: 2 });
+    const classical: ClientOffer = { supportedGroups: ["x25519", "secp384r1"], keyShares: ["x25519"] };
+    expect(choose(classical, go(DEFAULTS))).toMatchObject({ kind: "server-hello", group: "x25519" });
+    expect(choose(classical, server(DEFAULTS, "server-order"))).toMatchObject({ kind: "hello-retry", group: "secp384r1" });
+  });
+
+  it("takes a post-quantum group the client sent no share for ahead of a classical one it did, at the cost of a retry", () => {
+    const offer: ClientOffer = { supportedGroups: ["x25519", "X25519MLKEM768"], keyShares: ["x25519"] };
+    expect(choose(offer, go(DEFAULTS))).toMatchObject({ kind: "hello-retry", group: "X25519MLKEM768", flights: 2 });
+    expect(choose(offer, server(DEFAULTS, "share-first"))).toMatchObject({ kind: "server-hello", group: "x25519" });
+  });
+
+  it("ranks the server's groups in Go's order whatever the order they are listed in, and leaves out MLKEM768, which Go does not have", () => {
+    const offer: ClientOffer = { supportedGroups: ["secp256r1", "x25519"], keyShares: ["secp256r1", "x25519"] };
+    expect(choose(offer, go(["secp256r1", "x25519", "X25519MLKEM768"]))).toMatchObject({ kind: "server-hello", group: "x25519" });
+    expect(choose(offer, server(["secp256r1", "x25519", "X25519MLKEM768"], "server-order"))).toMatchObject({ kind: "server-hello", group: "secp256r1" });
+    const mlkem: ClientOffer = { supportedGroups: ["MLKEM768", "x25519"], keyShares: ["MLKEM768"] };
+    expect(choose(mlkem, go(["MLKEM768", "x25519"]))).toMatchObject({ kind: "hello-retry", group: "x25519" });
+    expect(choose(mlkem, go(["MLKEM768"]))).toMatchObject({ kind: "abort", by: "server", alert: "handshake_failure" });
+  });
+
+  it("gives each client of the model a ServerHello at once from Go's default groups: its post-quantum share where it sent one, else ring's P-384", () => {
+    for (const c of CLIENTS) {
+      expect(choose(c, go(DEFAULTS)), c.id).toMatchObject({ kind: "server-hello", group: c === RING ? "secp384r1" : "X25519MLKEM768", flights: 1 });
+    }
   });
 });
 
