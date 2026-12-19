@@ -3325,3 +3325,141 @@ jobs:
           grep -qE "Tests +10 failed \| 1 passed \(11\)" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
           if grep -q "^ FAIL .*a context of 256 bytes" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"; then echo "the refusal test failed too"; exit 1; fi
           echo "every changed value fails the test that compares it, and nothing else"
+
+  # OpenSC 0.27.1 (OpenSC/OpenSC, LGPL-2.1-or-later, its COPYING; released 2026-03-31, the latest), whose pkcs11-tool,
+  # a command-line client of any PKCS#11 module, has PKCS#11 3.2's ML-DSA, ML-KEM and SLH-DSA keys from that release
+  # (OpenSC/OpenSC#3510), against the two PKCS#11 3.2 software tokens /ca's model of an issuing CA's key is held to,
+  # Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a, built here as the job enterprise-pki builds them, against OpenSSL
+  # 4.1.1 (VERIFICATION_CHECKLIST row 4.4h.111). OpenSC is built from its release tarball, whose SHA-256 is pinned, against
+  # OpenSSL 3.5.10 (tools/opensc/build.sh: 0.27.1 does not build against 4.x), so one process holds both OpenSSLs, each
+  # library by its own soname. pkcs11-tool backs no key up, clones no partition and carries nothing over a QKD link
+  # (docs/threat-model.md section 7). OpenSC is LGPL and runs here only: nothing of it is copied into this repository, an
+  # image or the bundle.
+  opensc:
+    name: OpenSC 0.27.1 — pkcs11-tool's ML-DSA and ML-KEM with the PKCS#11 3.2 tokens /ca's model is held to
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENSSL35_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+      OPENSC_URL: https://github.com/OpenSC/OpenSC/releases/download/0.27.1/opensc-0.27.1.tar.gz
+      OPENSC_SHA256: 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL cache keys
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # The same build, key and path as enterprise-pki's, so that either job's cache serves both.
+      - name: Cache OpenSSL 4.1.1
+        id: openssl41
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-4.1.1
+          key: openssl-4.1.1-${{ steps.os.outputs.release }}-${{ runner.arch }}-cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+
+      - name: Build OpenSSL 4.1.1 from its release tarball
+        if: steps.openssl41.outputs.cache-hit != 'true'
+        env:
+          OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-4.1.1" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # The same build, key and path as symcrypt's and traefik's.
+      - name: Cache OpenSSL 3.5.10
+        id: openssl35
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5.10
+          key: openssl-3.5.10-${{ steps.os.outputs.release }}-${{ runner.arch }}-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+
+      - name: Build OpenSSL 3.5.10 from its release tarball
+        if: steps.openssl35.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl35-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl35-src"
+          cd "$RUNNER_TEMP/openssl35-src/openssl-3.5.10"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-3.5.10" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl35-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl35-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      # As the job enterprise-pki builds them (rows 4.4h.42 and 4.4h.50): Kryoptic at v1.5.5 with its post-quantum
+      # mechanisms against OpenSSL 4.1.1, its crates pinned by tools/enterprise-pki/kryoptic/Cargo.lock, and SoftHSMv2 at
+      # main's ad79831a with ML-DSA and ML-KEM against the same OpenSSL.
+      - name: Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them
+        run: |
+          set -eu
+          git submodule update --init --depth 1 submodules/kryoptic submodules/softhsmv2
+          test "$(git -C submodules/kryoptic rev-parse HEAD)" = ac719d5680d0968417a4e72a850bda458d11a116
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = ad79831aee06c4c6bde13c3f14d9cc6c4913281f
+          dpkg -s libsqlite3-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libsqlite3-dev; }
+          cp tools/enterprise-pki/kryoptic/Cargo.lock submodules/kryoptic/Cargo.lock
+          cargo --version
+          (cd submodules/kryoptic && PKG_CONFIG_PATH="$RUNNER_TEMP/openssl-4.1.1/lib/pkgconfig" cargo build --locked --release --features pqc,ossl400 --target-dir "$RUNNER_TEMP/kryoptic-target")
+          ls -l "$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so"
+          cmake -S submodules/softhsmv2 -B "$RUNNER_TEMP/softhsm-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_MLDSA=ON -DENABLE_MLKEM=ON \
+            -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1"
+          cmake --build "$RUNNER_TEMP/softhsm-build" -j "$(nproc)"
+          ls -l "$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so"
+
+      - name: Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/opensc-src"
+          mkdir -p "$d"
+          curl -fsSL -o "$d/opensc-0.27.1.tar.gz" "$OPENSC_URL"
+          echo "$OPENSC_SHA256  $d/opensc-0.27.1.tar.gz" | sha256sum -c -
+          tar -xzf "$d/opensc-0.27.1.tar.gz" -C "$d"
+          head -2 "$d/opensc-0.27.1/COPYING" | grep -q "GNU LESSER GENERAL PUBLIC LICENSE"
+          sh tools/opensc/build.sh "$d/opensc-0.27.1" "$RUNNER_TEMP/openssl-3.5.10" "$RUNNER_TEMP/opensc" | tee "$RUNNER_TEMP/opensc-info.txt"
+          grep -qE '^OpenSC 0\.27\.1 ' "$RUNNER_TEMP/opensc-info.txt"
+          grep -qE '^Enabled features:.* openssl' "$RUNNER_TEMP/opensc-info.txt"
+
+      # pkcs11OpenSc.test.ts, with each OpenSSL's libraries on the path: pkcs11-tool reads each token as Cryptoki 3.2 and
+      # lists its ML-DSA and ML-KEM mechanisms (the key pair generation ones by number); it writes the page's ML-DSA-44,
+      # -65 and -87 keys into each, signs what the page verifies with its own public keys, and verifies the page's
+      # signatures, refusing one with a bit changed; Kryoptic makes ML-DSA and ML-KEM key pairs whose signatures and
+      # public keys the page checks, and SoftHSMv2 refuses each request for the CKA_PARAMETER_SET pkcs11-tool 0.27.1 puts
+      # in the private key's template (CKR_ATTRIBUTE_READ_ONLY); pkcs11-tool has no encapsulation or decapsulation.
+      - name: OpenSC 0.27.1's pkcs11-tool signs and verifies with ML-DSA in both tokens, and makes key pairs in Kryoptic
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib:$RUNNER_TEMP/openssl-4.1.1/lib:$RUNNER_TEMP/opensc/lib" \
+            OPENSC_PKCS11_TOOL="$RUNNER_TEMP/opensc/bin/pkcs11-tool" LAB_KRYOPTIC_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" \
+            LAB_SOFTHSM_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" npx vitest run src/lib/pki/pkcs11OpenSc.test.ts > "$RUNNER_TEMP/opensc.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/opensc.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc.txt" | grep -qE "Tests +7 passed \(7\)"
+
+      # Worth its green only if it can go red: told each token is the other, the checks of what each lists and of what
+      # each does with a key pair request must fail, and the ones both tokens pass alike must still pass.
+      - name: Told the two tokens the wrong way round, the OpenSC check fails where they differ and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib:$RUNNER_TEMP/openssl-4.1.1/lib:$RUNNER_TEMP/opensc/lib" \
+            OPENSC_PKCS11_TOOL="$RUNNER_TEMP/opensc/bin/pkcs11-tool" LAB_KRYOPTIC_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" \
+            LAB_SOFTHSM_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" npx vitest run src/lib/pki/pkcs11OpenSc.test.ts > "$RUNNER_TEMP/opensc-swapped.txt" 2>&1; then
+            cat "$RUNNER_TEMP/opensc-swapped.txt"; echo "the check passed with the tokens swapped"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc-swapped.txt" > "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          cat "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          grep -qE "Tests +4 failed \| 3 passed \(7\)" "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          if grep -q "^ FAIL .*writes the ML-DSA keys the page makes" "$RUNNER_TEMP/opensc-swapped-plain.txt"; then echo "a check both tokens pass failed"; exit 1; fi
+          echo "the swapped tokens fail the four checks that tell them apart, and nothing else"

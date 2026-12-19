@@ -47,7 +47,9 @@ def _tracked_docs():
 # Kryoptic and (since 2026-12-03) SoftHSMv2, two software tokens, in CI, and (since 2026-12-04) OpenSSL 4.1.1, through
 # pkcs11-provider, as a second consumer of the same Kryoptic token, also in CI. It backs no key up, clones no partition and carries nothing over a QKD link, so
 # the use case above is still not implemented. Since 2026-12-11 wolfPKCS11 2.2.0 is a third software token, in the CI
-# job wolfssl, for the same steps. These files are the whole of it, and the scope statement names them.
+# job wolfssl, for the same steps. Since 2026-12-19 OpenSC 0.27.1's pkcs11-tool, in the CI job opensc, is a client of
+# Kryoptic's and SoftHSMv2's tokens, writing and making keys in them and signing and verifying with them; it backs no
+# key up either. These files are the whole of it, and the scope statement names them.
 CA_KEY_MODEL = {
     "services/webui-frontend/src/lib/pki/pkcs11Model.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Model.test.ts",
@@ -56,6 +58,7 @@ CA_KEY_MODEL = {
     "services/webui-frontend/src/lib/pki/pkcs11SoftHsm.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11WolfPkcs11.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11Provider.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11OpenSc.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11ProcessDriver.ts",
     "tools/enterprise-pki/pkcs11_token.py",
     # and /ca's page, which shows it
@@ -97,9 +100,11 @@ def test_only_the_ca_key_model_speaks_pkcs11():
 
 
 # The files that may name SoftHSM: the second software token's test, the tool that drives both tokens, the driver the
-# two tests share, and /ca's page, whose footnote names the row. All of them are in CA_KEY_MODEL.
+# two tests share, the test in which OpenSC's pkcs11-tool uses both tokens, and /ca's page, whose footnote names the
+# row. All of them are in CA_KEY_MODEL.
 SOFTHSM_SECOND_TOKEN = {
     "services/webui-frontend/src/lib/pki/pkcs11SoftHsm.test.ts",
+    "services/webui-frontend/src/lib/pki/pkcs11OpenSc.test.ts",
     "services/webui-frontend/src/lib/pki/pkcs11ProcessDriver.ts",
     "tools/enterprise-pki/pkcs11_token.py",
     "services/webui-frontend/src/pages/CaLab.tsx",

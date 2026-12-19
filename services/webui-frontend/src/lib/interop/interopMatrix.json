@@ -4756,5 +4756,67 @@
    "The tools the CI job tls-demo builds, tools/rustls-hello and tools/webpki-rcgen, take aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 through rustls and rustls-webpki (rows 4.4g.20 and 4.4h.96).",
    "tools/aws-lc-rs is this repository's own code; nothing of aws-lc-rs or AWS-LC is shipped."
   ]
+ },
+ {
+  "id": "ca-opensc-pkcs11-tool",
+  "implementation": "OpenSC",
+  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a built against OpenSSL 4.1.1",
+  "version_source": "ci-interop.yml job opensc, env OPENSC_SHA256 and step \"Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10\" (opensc-tool --info must say 0.27.1); tools/opensc/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
+  "licence": "LGPL-2.1-or-later (CI only)",
+  "licence_source": "the release tarball's COPYING, whose first lines the job checks; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
+  "lab": "/ca",
+  "topic": "PKCS#11 3.2 ML-DSA and ML-KEM keys in the software tokens /ca's model of an issuing CA's key is held to",
+  "direction": "both",
+  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the four checks that tell them apart fail and the rest pass.",
+  "checklist_rows": [
+   "4.4h.111"
+  ],
+  "ci_job": "opensc",
+  "ci_steps": [
+   {
+    "job": "opensc",
+    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them"
+   },
+   {
+    "job": "opensc",
+    "step": "Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10"
+   },
+   {
+    "job": "opensc",
+    "step": "OpenSC 0.27.1's pkcs11-tool signs and verifies with ML-DSA in both tokens, and makes key pairs in Kryoptic"
+   },
+   {
+    "job": "opensc",
+    "step": "Told the two tokens the wrong way round, the OpenSC check fails where they differ and nowhere else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its --keypairgen for ML-DSA and ML-KEM puts CKA_PARAMETER_SET in the private key's template, which PKCS#11 3.2 says must not be specified when the key is generated (Tables 281 and 288, footnote 4 of Table 13; the notes of sections 6.67.3 and 6.68.3): SoftHSMv2 refuses each such request with CKR_ATTRIBUTE_READ_ONLY, and Kryoptic takes it. The fix, OpenSC/OpenSC#3640, was merged on 2026-04-09 and is in no release.",
+    "upstream": "OpenSC/OpenSC#3640"
+   },
+   {
+    "summary": "It has no operation that encapsulates or decapsulates with ML-KEM (C_EncapsulateKey and C_DecapsulateKey, PKCS#11 3.2 section 5.18.8 and 5.18.9): it makes ML-KEM key pairs and reads their public keys only. --encapsulate and --decapsulate came with OpenSC/OpenSC#3894, after 0.27.1.",
+    "upstream": "OpenSC/OpenSC#3894"
+   },
+   {
+    "summary": "It signs ML-DSA with no context and no hedging choice: its CK_SIGN_ADDITIONAL_CONTEXT is left empty (PKCS#11 3.2 section 6.67.5), so a signature with a context, which FIPS 204 allows, cannot be asked for. --sign-context and --sign-hedge came with OpenSC/OpenSC#3836, after 0.27.1.",
+    "upstream": "OpenSC/OpenSC#3836"
+   },
+   {
+    "summary": "Its mechanism list has no name for CKM_ML_DSA_KEY_PAIR_GEN or CKM_ML_KEM_KEY_PAIR_GEN, which it prints as mechtype-0x1C and mechtype-0xF, nor for CKM_ML_KEM's CKF_ENCAPSULATE and CKF_DECAPSULATE flags (other flags=0x30000000). OpenSC/OpenSC#3795, after 0.27.1, names the two mechanisms.",
+    "upstream": "OpenSC/OpenSC#3795"
+   },
+   {
+    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "OpenSC 0.27.1 does not build against OpenSSL 4.1.1: src/pkcs15init/pkcs15-oberthur-awp.c reaches into ASN1_STRING, which OpenSSL 4 makes opaque (OpenSC/OpenSC#3655, after 0.27.1, changes it), so it is built against OpenSSL 3.5.10 and its process holds both OpenSSLs, the tokens' by their own soname.",
+   "Kryoptic gives a key pkcs11-tool writes no CKA_SIGN unless --usage-sign asks for it (the default is the token's, Table 13 footnote 9), and SoftHSMv2 gives it one; the check asks for it.",
+   "It backs no key up, clones no partition and carries nothing over a QKD link (docs/threat-model.md section 7).",
+   "OpenSC is LGPL and runs in CI only; tools/opensc/build.sh is this repository's own code and nothing of OpenSC is shipped."
+  ]
  }
 ]
