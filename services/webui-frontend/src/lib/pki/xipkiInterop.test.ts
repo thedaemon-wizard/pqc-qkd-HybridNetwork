@@ -1,5 +1,5 @@
 /**
- * What XiPKI 6.7.1's CA engine makes, read by /ca's checks (checklist row 4.4h.88). tools/enterprise-pki/xipki/ starts
+ * What XiPKI 6.7.2's CA engine makes, read by /ca's checks (checklist row 4.4h.88). tools/enterprise-pki/xipki/ starts
  * the engine (CaManagerImpl, the class XiPKI's ca.war starts) in one Java process with an embedded H2 database and has
  * it make seven hierarchies of /ca's shape -- a root, an intermediate CA (pathLen 1), an issuing CA (pathLen 0) and an
  * end entity -- one in ML-DSA alone and six in RFC 10073's composites, the first in /ca's own default order, the other
@@ -9,14 +9,14 @@
  *
  * Every path passes every check /ca makes of its own hierarchy, and every CRL passes every check (XiPKI's CRLs carry a
  * cRLNumber), the one listing the end entity failing "not revoked" alone, as it must. Every end entity of the sweep
- * passes. Of the two ML-KEM end entities, the one made under this repository's kem768 profile (keyEncipherment alone)
- * passes, and the one made under XiPKI's own tls profile fails only the check of the key usage an ML-KEM key may have:
- * that profile gives it keyEncipherment and dataEncipherment, and RFC 9935 section 5 allows keyEncipherment alone.
- * XiPKI 6.7.1 has none of RFC 10073's three RSA PKCS#1 v1.5 composites (.38, .42 and .44, commented out in its source).
+ * passes. Both ML-KEM end entities pass, the one made under this repository's kem768 profile and the one made under
+ * XiPKI's own tls profile, keyEncipherment alone in each as RFC 9935 section 5 allows: 6.7.2 gives an ML-KEM key no
+ * other key usage (xipki/xipki#406), where 6.7.1's tls profile added dataEncipherment, which /ca's check refused.
+ * XiPKI 6.7.2 has none of RFC 10073's three RSA PKCS#1 v1.5 composites (.38, .42 and .44, commented out in its source).
  *
- * fixtures/xipki-6.7.1/ holds a set made on 2026-12-06 with the release tarball (the certificates and CRLs; no key was
- * kept). With XIPKI_DIR set, the set the CI job enterprise-pki makes is checked too. Each set is checked at the time
- * its CRLs were made, plus a minute, so the fixtures do not age out.
+ * fixtures/xipki-6.7.2/ holds a set made on 2026-12-19 (UTC) with the release tarball (the certificates and CRLs; no
+ * key was kept). With XIPKI_DIR set, the set the CI job enterprise-pki makes is checked too. Each set is checked at the
+ * time its CRLs were made, plus a minute, so the fixtures do not age out.
  */
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,7 +25,7 @@ import { COMPOSITES } from "./composite";
 import { CRL_CHECK, checkRevocation, readCrl } from "./crl";
 import { pemBlocks } from "./der";
 import { checkCertificatePath, checkPath, TIERS, type Hierarchy } from "./hierarchy";
-import { readCertificate, type Certificate } from "./x509";
+import { keyUsage, readCertificate, type Certificate } from "./x509";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const FILES = ["0-root", "1-intermediate", "2-issuing", "3-end-entity"];
@@ -56,9 +56,9 @@ const HIERARCHIES: Record<string, string[]> = {
 };
 const ML_KEM_768 = "2.16.840.1.101.3.4.4.2";
 
-const sets = [join(HERE, "fixtures", "xipki-6.7.1"), process.env.XIPKI_DIR].filter((d): d is string => !!d);
+const sets = [join(HERE, "fixtures", "xipki-6.7.2"), process.env.XIPKI_DIR].filter((d): d is string => !!d);
 
-describe.each(sets.map((s) => [s] as const))("what XiPKI 6.7.1 made, read by /ca's checks: %s", (set) => {
+describe.each(sets.map((s) => [s] as const))("what XiPKI 6.7.2 made, read by /ca's checks: %s", (set) => {
   it("is the seven hierarchies, the sweep of 18 and the two ML-KEM end entities, and no more", () => {
     expect(readdirSync(set).sort()).toEqual(Object.keys(HIERARCHIES).sort());
     expect(readdirSync(join(set, "comp1")).filter((f) => f.startsWith("sweep-"))).toHaveLength(18);
@@ -125,8 +125,9 @@ describe.each(sets.map((s) => [s] as const))("what XiPKI 6.7.1 made, read by /ca
       expect(failing("sweep-kem-kem768.pem")).toEqual([]);
     });
 
-    it("under XiPKI's own tls profile, it fails only the key usage an ML-KEM key may have (RFC 9935 section 5)", () => {
-      expect(failing("sweep-kem-tlskem768.pem")).toEqual(["key usage allowed for an ML-KEM key"]);
+    it("under XiPKI's own tls profile, it has keyEncipherment alone (RFC 9935 section 5) and passes every check", () => {
+      expect(keyUsage(cert("sweep-kem-tlskem768.pem"))).toEqual(["keyEncipherment"]);
+      expect(failing("sweep-kem-tlskem768.pem")).toEqual([]);
     });
   });
 });
