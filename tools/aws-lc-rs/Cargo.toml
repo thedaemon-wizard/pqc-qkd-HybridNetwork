@@ -1,0 +1,18 @@
+# The checker of VERIFICATION_CHECKLIST row 4.4f.33: aws-lc-rs 1.20.0 (aws/aws-lc-rs, ISC AND (Apache-2.0 OR ISC)), the
+# Rust API over AWS-LC (aws-lc-sys 0.48.0, AWS-LC 5.16.0), whose 1.20.0 added ML-DSA signature contexts (behind its
+# "unstable" feature) and PqdsaKeyPair::seed, held to /pki's ML-DSA both ways. CI-only: the job aws-lc-rs builds it with
+# --locked against this directory's Cargo.lock; nothing of it is shipped.
+[package]
+name = "aws-lc-rs-mldsa"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: no Cargo.toml above it is a workspace root.
+[workspace]
+
+[dependencies]
+# "unstable" is the feature behind sign_with_context and PqdsaVerifier::verify_with_context (aws-lc-rs#1340); the rest
+# of the ML-DSA API is in the default build.
+aws-lc-rs = { version = "=1.20.0", features = ["unstable"] }

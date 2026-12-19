@@ -3264,3 +3264,64 @@ jobs:
           grep -qE "Tests +4 failed \| 1 passed \(5\)" "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt"
           grep -q "^ FAIL .*> refuses" "$RUNNER_TEMP/graviola-mlkem-changed-plain.txt" && { echo "the refusal test failed too"; exit 1; }
           echo "the changed keys and secrets fail the four tests that compare them, and nothing else"
+
+  # aws-lc-rs 1.20.0 (aws/aws-lc-rs, ISC AND (Apache-2.0 OR ISC); released 2026-12-12), the Rust API over AWS-LC through
+  # aws-lc-sys 0.48.0 (AWS-LC 5.16.0), from crates.io as the one dependency of tools/aws-lc-rs, this repository's own
+  # code, every crate pinned by its Cargo.lock and built --locked, with the "unstable" feature, behind which 1.20.0 put
+  # ML-DSA signature contexts (aws/aws-lc-rs#1340); 1.20.0 also gives an ML-DSA key's seed back (aws/aws-lc-rs#1343)
+  # (VERIFICATION_CHECKLIST row 4.4f.33). The tools tls-demo builds, rustls-hello and webpki-rcgen, use the same release
+  # through rustls and rustls-webpki. Nothing of aws-lc-rs or AWS-LC is copied into this repository, an image or the page.
+  aws-lc-rs:
+    name: aws-lc-rs 1.20.0 — its ML-DSA with contexts and seeds, and RFC 9881's key forms, against /pki
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock
+        run: |
+          set -eu
+          l=tools/aws-lc-rs/Cargo.lock
+          grep -A1 '^name = "aws-lc-rs"$' "$l" | grep -qx 'version = "1.20.0"'
+          grep -A3 '^name = "aws-lc-rs"$' "$l" | grep -qx 'checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"'
+          grep -A1 '^name = "aws-lc-sys"$' "$l" | grep -qx 'version = "0.48.0"'
+          grep -A3 '^name = "aws-lc-sys"$' "$l" | grep -qx 'checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"'
+          cargo --version
+          cargo build --locked --release --manifest-path tools/aws-lc-rs/Cargo.toml --target-dir "$RUNNER_TEMP/aws-lc-rs-target"
+
+      # awsLcRsMlDsa.test.ts: for ML-DSA-44, -65 and -87, from_seed gives the page's keys from the page's seeds, seed()
+      # gives the seed back and to_pkcs8v1 writes RFC 9881's seed form; a generated key's seed remakes it in the page;
+      # each side verifies the other's signatures with contexts of 1 to 255 bytes and refuses a changed bit, another
+      # context and the empty one; both refuse a context of 256 bytes; RFC 9881 Appendix C's keys in their three forms,
+      # its seed form written back, its certificates' signatures, and C.4's three inconsistent keys refused by both.
+      - name: aws-lc-rs 1.20.0 and /pki agree on ML-DSA keys from seeds, signatures with contexts and RFC 9881's key forms
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 AWS_LC_RS_MLDSA="$RUNNER_TEMP/aws-lc-rs-target/release/aws-lc-rs-mldsa" npx vitest run src/lib/pki/awsLcRsMlDsa.test.ts > "$RUNNER_TEMP/aws-lc-rs.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/aws-lc-rs.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs.txt" | grep -qE "Tests +11 passed \(11\)"
+
+      # Worth its green only if it can go red: the harness with the last digit of every value it answers changed
+      # (tools/harness_one_digit_off.sh) fails every test that compares a key, a seed, a signature or a certificate's
+      # verdict, and passes the one that compares only refusals, of a context of 256 bytes.
+      - name: Told every value one digit off, the aws-lc-rs check fails at each comparison of a value and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          if NO_COLOR=1 AWS_LC_RS_MLDSA="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$RUNNER_TEMP/aws-lc-rs-target/release/aws-lc-rs-mldsa" \
+            npx vitest run src/lib/pki/awsLcRsMlDsa.test.ts > "$RUNNER_TEMP/aws-lc-rs-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/aws-lc-rs-changed.txt"; echo "the check passed with every value changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs-changed.txt" > "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          cat "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          grep -qE "Tests +10 failed \| 1 passed \(11\)" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"
+          if grep -q "^ FAIL .*a context of 256 bytes" "$RUNNER_TEMP/aws-lc-rs-changed-plain.txt"; then echo "the refusal test failed too"; exit 1; fi
+          echo "every changed value fails the test that compares it, and nothing else"

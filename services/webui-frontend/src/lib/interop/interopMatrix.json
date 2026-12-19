@@ -2374,7 +2374,7 @@
  {
   "id": "ca-rustls-webpki",
   "implementation": "rustls-webpki",
-  "version": "0.103.17 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0), pinned by tools/webpki-rcgen/Cargo.lock",
+  "version": "0.103.17 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.20.0, aws-lc-sys 0.48.0), pinned by tools/webpki-rcgen/Cargo.lock",
   "version_source": "tools/webpki-rcgen/Cargo.lock; ci.yml job tls-demo checks the lock names rustls-webpki 0.103.17 and rcgen 0.14.12 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "ISC (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
@@ -3411,7 +3411,7 @@
  {
   "id": "tls-rustls",
   "implementation": "rustls",
-  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.19.0, aws-lc-sys 0.47.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
+  "version": "0.23.49 (crates.io), with its aws-lc-rs provider (aws-lc-rs 1.20.0, aws-lc-sys 0.48.0) and its ring provider (ring 0.17.14), pinned by tools/rustls-hello/Cargo.lock",
   "version_source": "tools/rustls-hello/Cargo.lock; ci.yml job tls-demo checks the lock names rustls 0.23.49 and builds --locked; docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
   "licence": "Apache-2.0 OR ISC OR MIT (aws-lc-rs and aws-lc-sys: ISC AND Apache-2.0 with the other terms their crates state; ring: Apache-2.0 AND ISC)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, \"A tool CI installs without a submodule\"",
@@ -4718,6 +4718,43 @@
    "graviola has X25519MLKEM768 alone of RFC 10024's three hybrids, and signs with RSA, ECDSA P-256 and P-384 and Ed25519 but no ML-DSA, so its server serves an ECDSA P-256 test certificate made for the run.",
    "The deterministic ML-KEM entry points the check uses (keygen_internal, encaps_internal, decaps_internal) are public in graviola but left out of its documentation, which says they are for its testing; graviola takes no expanded decapsulation key from outside, so FIPS 203 section 7.3's checks of one have no counterpart.",
    "tools/graviola (the ClientHello writer, the server and the ML-KEM harness) is this repository's own code; nothing of graviola or rustls is shipped."
+  ]
+ },
+ {
+  "id": "pki-aws-lc-rs",
+  "implementation": "aws-lc-rs",
+  "version": "1.20.0 (crates.io, released 2026-12-12, checksum 2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8) with aws-lc-sys 0.48.0 (AWS-LC 5.16.0, checksum 82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563) and its \"unstable\" feature, pinned by tools/aws-lc-rs/Cargo.lock",
+  "version_source": "tools/aws-lc-rs/Cargo.lock; ci-interop.yml job aws-lc-rs, step \"Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock\" (the lock's versions and checksums); docs/THIRD_PARTY_NOTICES.md, aws-lc-rs 1.20.0 paragraph",
+  "licence": "ISC AND (Apache-2.0 OR ISC) (aws-lc-rs); aws-lc-sys: ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+  "licence_source": "the crates' license fields; docs/THIRD_PARTY_NOTICES.md, aws-lc-rs 1.20.0 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA keys from seeds, signatures with contexts (FIPS 204) and RFC 9881's private key forms",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44, -65 and -87: from 20 seeds aws-lc-rs's from_seed gives the page's public and expanded private keys, its seed() (new in 1.20.0) gives the seed back and its to_pkcs8v1 writes RFC 9881's seed form, which the page reads and checks; the seeds of keys it generates remake them in the page; each side verifies the other's signatures with contexts of 1 to 255 bytes (sign_with_context and verify_with_context, new in 1.20.0) and refuses a changed bit, another context and the empty one; both refuse a context of 256 bytes. It reads RFC 9881 Appendix C's nine keys in their three forms to their public keys, writes the seed form back byte for byte, takes the expanded form from_raw_private_key, verifies the three certificates' signatures and refuses C.4's three inconsistent keys, as the page does. With every value the harness gives one digit off, the ten tests that compare a value fail and the refusal test passes.",
+  "checklist_rows": [
+   "4.4f.33"
+  ],
+  "ci_job": "aws-lc-rs",
+  "ci_steps": [
+   {
+    "job": "aws-lc-rs",
+    "step": "Build tools/aws-lc-rs with aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 from its Cargo.lock"
+   },
+   {
+    "job": "aws-lc-rs",
+    "step": "aws-lc-rs 1.20.0 and /pki agree on ML-DSA keys from seeds, signatures with contexts and RFC 9881's key forms"
+   },
+   {
+    "job": "aws-lc-rs",
+    "step": "Told every value one digit off, the aws-lc-rs check fails at each comparison of a value and nowhere else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "Signature contexts are behind aws-lc-rs's \"unstable\" feature in 1.20.0 (aws/aws-lc-rs#1340); its documentation says the FIPS module aws-lc-fips-sys bundles rejects non-empty contexts, and the check builds the non-FIPS aws-lc-sys.",
+   "aws-lc-rs signs ML-DSA hedged, so its signatures are compared by verifying them, not byte for byte.",
+   "The tools the CI job tls-demo builds, tools/rustls-hello and tools/webpki-rcgen, take aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 through rustls and rustls-webpki (rows 4.4g.20 and 4.4h.96).",
+   "tools/aws-lc-rs is this repository's own code; nothing of aws-lc-rs or AWS-LC is shipped."
   ]
  }
 ]

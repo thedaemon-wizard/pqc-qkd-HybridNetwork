@@ -1,7 +1,7 @@
 # The checker of VERIFICATION_CHECKLIST row 4.4h.96: rustls-webpki 0.103.17 (ISC) and rcgen 0.14.12 (MIT OR Apache-2.0)
 # against /ca's ML-DSA certificates (RFC 9881), both ways. CI-only: the job tls-demo builds it with --locked against this
-# directory's Cargo.lock, in the target directory tools/rustls-hello is built in, so that the aws-lc-rs 1.19.0 and
-# aws-lc-sys 0.47.0 both locks name (with the same cc, 1.11.2, as aws-lc-sys's build dependency) are compiled once;
+# directory's Cargo.lock, in the target directory tools/rustls-hello is built in, so that the aws-lc-rs 1.20.0 and
+# aws-lc-sys 0.48.0 both locks name (with the same cc, 1.11.2, as aws-lc-sys's build dependency) are compiled once;
 # nothing of it is shipped.
 [package]
 name = "webpki-rcgen"
