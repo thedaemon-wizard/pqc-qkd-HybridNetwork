@@ -1,0 +1,22 @@
+# tools/traefik/default.yml with curvePreferences set (VERIFICATION_CHECKLIST row 4.4g.48): three groups, listed in an
+# order Go's crypto/tls does not follow. From Go 1.24 Config.CurvePreferences says which groups are enabled, and the
+# server ranks them in Go's own order (curvePreferenceOrder, src/crypto/tls/defaults.go at go1.27.5), which Traefik
+# v3.8.3 passes them to unchanged (pkg/tls/tlsmanager.go, CurveIDs in pkg/tls/certificate.go). The CI job's
+# TRAEFIK_LISTED_CURVES must name the same three, in the same order. CI-only.
+http:
+  routers:
+    lab:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [lab]
+      service: noop@internal
+      tls: {}
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: '{{ env "TRAEFIK_LAB_CERT" }}'
+        keyFile: '{{ env "TRAEFIK_LAB_KEY" }}'
+  options:
+    default:
+      minVersion: VersionTLS13
+      curvePreferences: [secp256r1, x25519, X25519MLKEM768]

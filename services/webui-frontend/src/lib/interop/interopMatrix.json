@@ -4630,5 +4630,51 @@
    "Commit 7b6d1e7783 (2026-12-12) made the KeyFactory read only the concatenation; its release notes for 1.88, dated 2026, TBD, say Bouncy Castle has never written the SEQUENCE form under these OIDs.",
    "Its other checks in the enterprise-pki job (CMP, Merkle Tree certificates, OCSP, OpenPGP) run with 1.87 only."
   ]
+ },
+ {
+  "id": "tls-traefik",
+  "implementation": "Traefik",
+  "version": "v3.8.3 (the tag's commit c2f95b0c01003af5c1807f2fe7d1ab75948b8de0, released 2026-12-17), its release binary from traefik_v3.8.3_linux_amd64.tar.gz (SHA-256 363fd1d499dd6a17b9acab8650a254f9d3581f115c0d46c8f6ad21fc98743cd1), built with Go 1.27.5",
+  "version_source": "ci-interop.yml job traefik, env TRAEFIK_SHA256 and step \"Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5\" (traefik version must say 3.8.3 and go1.27.5); docs/THIRD_PARTY_NOTICES.md, Traefik v3.8.3 paragraph",
+  "licence": "MIT",
+  "licence_source": "the release tarball's LICENSE.md, whose first line the job checks; docs/THIRD_PARTY_NOTICES.md, Traefik v3.8.3 paragraph",
+  "lab": "/tls",
+  "topic": "Which key exchange group a TLS 1.3 server takes from a ClientHello (the group-choice model of RFC 9846 and RFC 10024), and the group a reverse proxy writes in its access log",
+  "direction": "they read ours",
+  "what_is_checked": "Two Traefik servers on the runner's loopback address, one with Go 1.27.5's default groups and one whose TLS options list P-256, X25519 and X25519MLKEM768 in curvePreferences: for each of the model's six clients and six offers that reach a ServerHello, a HelloRetryRequest and an abort, the page's own ClientHello gets as its first record what Go's server rule gives (of the groups enabled, in Go's order, those the client lists, a group with a key share first, then a post-quantum one first), and outside two pinned offers what the model's server-order policy gives with Go's order of the groups enabled: the same ServerHello group, the same group in a HelloRetryRequest, or handshake_failure. OpenSSL 3.5.10's s_client, sending the same groups and shares, is answered or refused as that says, Go 1.27.5's default client (the model's go-crypto-tls client) gets X25519MLKEM768 from both, and Traefik's access log holds one entry for each answered request with its TLSCurve the group taken (after a HelloRetryRequest the group asked for) and TLSVersion 1.3, and none for the refused one. Told each server's access log is the other's, the two access-log tests fail and nothing else.",
+  "checklist_rows": [
+   "4.4g.48"
+  ],
+  "ci_job": "traefik",
+  "ci_steps": [
+   {
+    "job": "traefik",
+    "step": "Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5"
+   },
+   {
+    "job": "traefik",
+    "step": "Two Traefik servers, with Go's default groups and with curvePreferences, and the Go client's requests"
+   },
+   {
+    "job": "traefik",
+    "step": "Traefik v3.8.3 takes, and logs, the groups /tls's group choice gives in Go's order"
+   },
+   {
+    "job": "traefik",
+    "step": "Told the two access logs the wrong way round, the Traefik check fails at the access logs and nowhere else"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Go's crypto/tls server, which is Traefik's TLS, ranks a group the client sent a key share for ahead of one it did not, within the post-quantum groups and within the classical ones, before its own order (processClientHello, src/crypto/tls/handshake_server_tls13.go at go1.27.5), where the model's server-order policy takes the server's first group the client lists and asks for it with a HelloRetryRequest. RFC 9846 section 4.3.8 leaves the choice to the server. Two offers differ, both on the server with Go's default groups: given a SecP256r1MLKEM768 share with X25519MLKEM768 listed without one, Traefik takes SecP256r1MLKEM768 at once where the model asks for X25519MLKEM768; given an X25519 share with P-384 listed without one, it takes X25519 at once where the model asks for P-384.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Traefik's curvePreferences choose the groups, not their order: from Go 1.24 crypto/tls ranks the enabled groups in its own order (curvePreferenceOrder, src/crypto/tls/defaults.go at go1.27.5), and Traefik v3.8.3 passes the list to tls.Config.CurvePreferences unchanged (pkg/tls/tlsmanager.go). The server listing P-256, X25519 and X25519MLKEM768 takes X25519 from a client with shares for P-256 and X25519; the model's server is given Go's order.",
+   "TLSCurve is crypto/tls's CurveID.String() (CurveP256, CurveP384, X25519, X25519MLKEM768, SecP256r1MLKEM768 and SecP384r1MLKEM1024 in these runs), and Traefik writes an entry only for a request it answered, so a handshake it refused leaves none.",
+   "Traefik leaves its internal services out of its access log unless accessLog.addInternals is set; the job sets it, since its router answers with the internal noop service (418).",
+   "tools/traefik (two dynamic configurations, serve.sh and the Go client) is this repository's own code; nothing of Traefik is shipped."
+  ]
  }
 ]

@@ -3011,3 +3011,143 @@ jobs:
             exit 1
           fi
           exit "$rc"
+
+  # Traefik v3.8.3 (traefik/traefik, MIT; released 2026-12-17), a reverse proxy whose TLS is Go 1.27.5's crypto/tls (the
+  # release binary's `traefik version` says so), from its release tarball traefik_v3.8.3_linux_amd64.tar.gz, whose
+  # SHA-256 is pinned here as the release's checksums file gives it (VERIFICATION_CHECKLIST row 4.4g.48). Two servers on
+  # the runner's loopback address, one with Go's default groups (tools/traefik/default.yml) and one with three groups set
+  # in curvePreferences (tools/traefik/listed.yml), each answering every path with its internal noop service and writing
+  # a JSON access log with the group each TLS connection took (TLSCurve). The page sends them the ClientHellos of /tls's
+  # group-choice model and reads the first record back; OpenSSL 3.5.10's s_client (built as the job symcrypt builds it,
+  # under the same cache key) and Go 1.27.5's default client (tools/traefik/goclient, in the image tools/go-hello runs
+  # in) make requests through them; and the group each answer and each log entry names must be the model's, but where
+  # Go's server rule and the model's server-order policy part, which is pinned. Nothing of Traefik, OpenSSL or Go is
+  # copied into this repository, an image or the page.
+  traefik:
+    name: Traefik v3.8.3 — the group it takes and logs (TLSCurve) is /tls's group choice in Go's order
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENSSL35_SHA256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+      TRAEFIK_URL: https://github.com/traefik/traefik/releases/download/v3.8.3/traefik_v3.8.3_linux_amd64.tar.gz
+      TRAEFIK_SHA256: 363fd1d499dd6a17b9acab8650a254f9d3581f115c0d46c8f6ad21fc98743cd1
+      # tools/traefik/listed.yml's curvePreferences, in its order, which Go does not follow.
+      TRAEFIK_LISTED_CURVES: secp256r1,x25519,X25519MLKEM768
+      TRAEFIK_DEFAULT_PORT: "4471"
+      TRAEFIK_LISTED_PORT: "4472"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: The runner's system, for the OpenSSL 3.5.10 cache key
+        id: os
+        run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      # The same build, key and path as symcrypt's, so that either job's cache serves both.
+      - name: Cache OpenSSL 3.5.10
+        id: openssl35
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/openssl-3.5.10
+          key: openssl-3.5.10-${{ steps.os.outputs.release }}-${{ runner.arch }}-809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+
+      - name: Build OpenSSL 3.5.10 from its release tarball
+        if: steps.openssl35.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          curl -fsSL -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl-src"
+          cd "$RUNNER_TEMP/openssl-src/openssl-3.5.10"
+          ./Configure --prefix="$RUNNER_TEMP/openssl-3.5.10" --libdir=lib no-docs no-tests > /dev/null
+          make -j"$(nproc)" > "$RUNNER_TEMP/openssl-make.log" 2>&1 || { tail -50 "$RUNNER_TEMP/openssl-make.log"; exit 1; }
+          make install_sw > /dev/null
+
+      - name: Fetch Traefik v3.8.3's release tarball, check its SHA-256, and check it is 3.8.3 on Go 1.27.5
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/traefik"
+          mkdir -p "$d" && cd "$d"
+          curl -fsSL -o traefik.tar.gz "$TRAEFIK_URL"
+          echo "$TRAEFIK_SHA256  traefik.tar.gz" | sha256sum -c -
+          tar -xzf traefik.tar.gz traefik LICENSE.md
+          ./traefik version | tee version.txt
+          grep -qE '^Version: +3\.8\.3$' version.txt
+          grep -qE '^Go version: +go1\.27\.5$' version.txt
+          head -1 LICENSE.md | grep -qx 'The MIT License (MIT)'
+          LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" "$RUNNER_TEMP/openssl-3.5.10/bin/openssl" version | grep -q '^OpenSSL 3\.5\.10 '
+
+      # Each server on the runner's loopback address with a self-signed ECDSA P-256 test certificate made here for the run;
+      # the listed one's curvePreferences must be TRAEFIK_LISTED_CURVES. Then the Go client, in the official golang:1.27.5
+      # image pinned by its digest (as tools/go-hello is run), on the host's network to reach them, asks each for
+      # /main/go-default and /control/go-default with a default tls.Config but for its roots.
+      - name: Two Traefik servers, with Go's default groups and with curvePreferences, and the Go client's requests
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/traefik"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 2 -nodes -keyout "$d/key.pem" -out "$d/cert.pem" \
+            -subj /CN=traefik-lab-test -addext subjectAltName=DNS:localhost 2> /dev/null
+          grep -qx "      curvePreferences: \[$(echo "$TRAEFIK_LISTED_CURVES" | sed 's/,/, /g')\]" tools/traefik/listed.yml
+          export TRAEFIK_LAB_CERT="$d/cert.pem" TRAEFIK_LAB_KEY="$d/key.pem"
+          bash tools/traefik/serve.sh "$d/traefik" default "$TRAEFIK_DEFAULT_PORT" "$GITHUB_WORKSPACE/tools/traefik/default.yml" "$d/run"
+          bash tools/traefik/serve.sh "$d/traefik" listed "$TRAEFIK_LISTED_PORT" "$GITHUB_WORKSPACE/tools/traefik/listed.yml" "$d/run"
+          golang=golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
+          for run in main control; do
+            docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache \
+              -v "$GITHUB_WORKSPACE/tools/traefik/goclient:/src:ro" -v "$d:/certs:ro" -w /src "$golang" \
+              sh -c "go version && go build -o /tmp/goclient . && /tmp/goclient /certs/cert.pem https://localhost:$TRAEFIK_DEFAULT_PORT/$run/go-default https://localhost:$TRAEFIK_LISTED_PORT/$run/go-default" \
+              > "$d/goclient-$run.txt" || { cat "$d/goclient-$run.txt"; exit 1; }
+            cat "$d/goclient-$run.txt"
+            head -1 "$d/goclient-$run.txt" | grep -qx "go version go1.27.5 linux/amd64"
+            test "$(tail -n +2 "$d/goclient-$run.txt" | wc -l)" = 2
+            test "$(tail -n +2 "$d/goclient-$run.txt" | jq -r '[.go_version, (.status | tostring), .group] | join(" ")' | sort -u)" = "go1.27.5 418 X25519MLKEM768"
+          done
+
+      # groupChoiceMatchesTraefik.test.ts: for each server, its first record for each of the model's clients and six offers
+      # (the page's own ClientHellos) is what Go's server rule gives, and outside the two pinned offers what the model's
+      # server-order policy in Go's order gives; s_client's request for each is answered (418) or refused as that says;
+      # and the access log holds one entry for each answered request, the Go client's included, with the group taken as
+      # crypto/tls names it, and none for the refused ones.
+      - name: Traefik v3.8.3 takes, and logs, the groups /tls's group choice gives in Go's order
+        working-directory: services/webui-frontend
+        run: |
+          d="$RUNNER_TEMP/traefik"
+          rc=0
+          NO_COLOR=1 TRAEFIK_RUN=main TRAEFIK_DEFAULT_LOG="$d/run/default-access.json" TRAEFIK_LISTED_LOG="$d/run/listed-access.json" \
+            TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
+            npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/test.txt" 2>&1 || rc=$?
+          cat "$d/test.txt"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +30 passed \(30\)"
+
+      # Worth its green only if it can go red: told each server's access log is the other's, the two access-log tests must
+      # fail (the servers differ on P-384 alone, which one refuses, and on more offers) and nothing else.
+      - name: Told the two access logs the wrong way round, the Traefik check fails at the access logs and nowhere else
+        working-directory: services/webui-frontend
+        run: |
+          d="$RUNNER_TEMP/traefik"
+          if NO_COLOR=1 TRAEFIK_RUN=control TRAEFIK_DEFAULT_LOG="$d/run/listed-access.json" TRAEFIK_LISTED_LOG="$d/run/default-access.json" \
+            TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
+            npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/swapped.txt" 2>&1; then
+            cat "$d/swapped.txt"; echo "the check passed with the access logs swapped"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$d/swapped.txt" > "$d/swapped-plain.txt"
+          cat "$d/swapped-plain.txt"
+          grep -qE "Tests +2 failed \| 28 passed \(30\)" "$d/swapped-plain.txt"
+          test "$(grep -c '^ FAIL .*its access log names the group taken' "$d/swapped-plain.txt")" = 2
+          echo "the swapped access logs fail the two access-log tests, and nothing else"
+
+      - name: Stop the Traefik servers, and tally what they logged
+        if: always()
+        run: |
+          d="$RUNNER_TEMP/traefik/run"
+          for name in default listed; do
+            if [ -f "$d/$name.pid" ]; then kill "$(cat "$d/$name.pid")" 2> /dev/null || true; fi
+            if [ -f "$d/$name-access.json" ]; then echo "$name: $(jq -r '.TLSCurve' "$d/$name-access.json" | sort | uniq -c | tr -s ' ' | paste -sd ',' -)"; fi
+          done
