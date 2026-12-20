@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 (checklist row 4.4m.1).
+"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0 and wolfSSH 1.6.0 (checklist row 4.4m.1).
 
     python3 tools/ssh-mldsa/matrix.py run --openssh PREFIX --xcrypto PEER --wolfssh PEER [--wolfssh-renamed PEER]
         --work DIR [--expected TSV]
@@ -38,7 +38,7 @@ from pathlib import Path
 
 KEX = "mlkem768x25519-sha256"
 COMMAND = "echo ssh-mldsa-check"
-NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.61.0", "wolfssh": "wolfSSH 1.6.0",
+NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.62.0", "wolfssh": "wolfSSH 1.6.0",
          "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
 IMPLS = ["openssh", "xcrypto", "wolfssh"]
 # The ML-DSA host key algorithms each one has, without certificate forms, as read from its source at the pinned
@@ -324,7 +324,7 @@ def table(results: list[dict]) -> None:
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0, wolfSSH 1.6.0\n\n" + text + "\n")
+            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0\n\n" + text + "\n")
 
 
 def read_expected(path: Path) -> dict[tuple[str, str, str], str]:

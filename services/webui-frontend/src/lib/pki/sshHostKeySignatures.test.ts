@@ -2,7 +2,7 @@
  * /pki's ML-DSA and composite verifiers on the SSH host key signatures of the CI job `ssh-mldsa` (checklist row 4.4m.1),
  * in both directions where the other side can do it:
  *
- * - the page verifies the host key signatures OpenSSH 10.6p2, Go's x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 made in the
+ * - the page verifies the host key signatures OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0 and wolfSSH 1.6.0 made in the
  *   job's handshakes (tools/ssh-mldsa/matrix.py), each over the exchange hash H it was made on: x/crypto's server wrote
  *   down each signature it made with H, and x/crypto's client read each server's KEX reply off the wire before NEWKEYS
  *   with the session identifier, which is H (RFC 4253 sections 7.2 and 8). ssh-mldsa-44, -65 and -87 are pure ML-DSA
@@ -34,7 +34,7 @@ const PURE: Record<string, MlDsaSet> = {
   "ssh-mldsa-87": ML_DSA["2.16.840.1.101.3.4.3.19"],
 };
 const OPENSSH = "OpenSSH 10.6p2";
-const XCRYPTO = "Go x/crypto/ssh v0.61.0";
+const XCRYPTO = "Go x/crypto/ssh v0.62.0";
 const WOLFSSH = "wolfSSH 1.6.0";
 const WOLFSSH_RENAMED = "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519";
 /** The signer and algorithm of every host key signature the job's handshakes must have given the page. */

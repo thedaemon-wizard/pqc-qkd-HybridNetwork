@@ -379,8 +379,8 @@
  {
   "id": "pki-go-x-crypto-ssh",
   "implementation": "Go x/crypto/ssh",
-  "version": "v0.61.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
-  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.61.0) and tools/ssh-mldsa/xcrypto/go.sum; ci-interop.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
+  "version": "v0.62.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
+  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.62.0) and tools/ssh-mldsa/xcrypto/go.sum; ci-interop.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "lab": "/pki",
@@ -412,7 +412,7 @@
   "known_differences": [],
   "notes": [
    "Its ML-DSA is Go 1.27's crypto/mldsa (ssh/mldsa.go is built only for go1.27 and not for the FIPS 140-3 module v1.0.0), not the page's @noble/post-quantum.",
-   "v0.61.0's ssh package is that of v0.60.0, the release with the ML-DSA host keys; only go.mod's dependency versions differ. The peer's client also reads every server's KEX reply off the wire before NEWKEYS, which is how OpenSSH's and wolfSSH's host key signatures reach the page."
+   "v0.62.0 (2026-12-15) is v0.61.0 (2026-12-09) for the ML-DSA host keys, which came with v0.60.0: its ssh package changes only the default key exchange order, P-384 and P-521 ahead of Curve25519 and P-256, which the job does not use (it pins mlkem768x25519-sha256), and the agent package's documentation. The peer's client also reads every server's KEX reply off the wire before NEWKEYS, which is how OpenSSH's and wolfSSH's host key signatures reach the page."
   ]
  },
  {

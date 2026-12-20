@@ -4,7 +4,7 @@
 # neither has it. Who has what, at the pinned versions:
 #   OpenSSH 10.6p2: ssh-mldsa44-ed25519 (draft-ietf-sshm-composite-sigs-01, the IANA name since 2026-09-08), no pure
 #     ML-DSA; it dropped the vendor name ssh-mldsa44-ed25519@openssh.com in 10.6.
-#   Go x/crypto/ssh v0.61.0: ssh-mldsa-44, -65 and -87 (draft-sfluhrer-ssh-mldsa-08, IANA 2026-08-31) and
+#   Go x/crypto/ssh v0.62.0: ssh-mldsa-44, -65 and -87 (draft-sfluhrer-ssh-mldsa-08, IANA 2026-08-31) and
 #     ssh-mldsa44-ed25519.
 #   wolfSSH 1.6.0: ssh-mldsa-44, -65 and -87, and six composites under vendor names, among them
 #     ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00, which the
@@ -101,7 +101,7 @@ openssh	wolfssh	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
 xcrypto	wolfssh	ssh-mldsa87-ed448@wolfssl.com	no-common-host-key-algorithm
 wolfssh	wolfssh	ssh-mldsa87-ed448@wolfssl.com	ok
 openssh	xcrypto	ssh-mldsa44-ed25519, pinned to OpenSSH 10.6p2's key	host-key-not-pinned
-xcrypto	wolfssh	ssh-mldsa-65, pinned to Go x/crypto/ssh v0.61.0's key	host-key-not-pinned
+xcrypto	wolfssh	ssh-mldsa-65, pinned to Go x/crypto/ssh v0.62.0's key	host-key-not-pinned
 wolfssh	xcrypto	ssh-mldsa-87, pinned to wolfSSH 1.6.0's key	host-key-not-pinned
 # wolfSSH 1.6.0 built with its composite's one name changed to ssh-mldsa44-ed25519 (build.sh), its server holding the
 # key ssh-keygen made, meets OpenSSH and x/crypto with that composite both ways, and they agree.
