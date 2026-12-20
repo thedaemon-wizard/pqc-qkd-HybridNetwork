@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.61.0 and wolfSSH 1.6.0 (checklist row 4.4m.1).
+"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.66.2 with
+RustCrypto's ssh-key 0.7.0 (checklist row 4.4m.1).
 
-    python3 tools/ssh-mldsa/matrix.py run --openssh PREFIX --xcrypto PEER --wolfssh PEER [--wolfssh-renamed PEER]
-        --work DIR [--expected TSV]
+    python3 tools/ssh-mldsa/matrix.py run --openssh PREFIX --xcrypto PEER --wolfssh PEER --russh PEER
+        [--wolfssh-renamed PEER] --work DIR [--expected TSV]
     python3 tools/ssh-mldsa/matrix.py compare RESULTS_JSONL EXPECTED_TSV
 
 `run` asks each implementation which ML-DSA host key algorithms it has (`ssh -Q HostKeyAlgorithms`, x/crypto's
-ssh.SupportedAlgorithms, wolfSSH's default list) and holds the answers to the ones pinned below; makes a host key of
-each of them with that implementation's own key generation, and an Ed25519 user key with ssh-keygen; has x/crypto and
-ssh-keygen each read the other's ssh-mldsa44-ed25519 private key file back to its public key; then, for every
-client, server and algorithm, starts the server on 127.0.0.1 and runs the client against it. A side that has the
-algorithm offers it alone; a side that lacks it offers every ML-DSA host key algorithm it has, so that the handshake
-fails as it would between real configurations, on no common host key algorithm. A cell where neither side has the
-algorithm is not run. The key exchange is mlkem768x25519-sha256 (RFC 10042) alone on every side: it is not what is
-tested. The client must accept the host key only if it is the one pinned for the server, authenticate with the user
-key, run one command and read its line back. Three more runs pin each client to another key of the algorithm it is
-offered, and must fail at the host key. With --wolfssh-renamed, a wolfSSH 1.6.0 built with one string changed, its
-composite's name ssh-mldsa44-ed25519@openssh.com to the IANA name ssh-mldsa44-ed25519 (tools/ssh-mldsa/build.sh), meets
-OpenSSH and x/crypto with that composite both ways, its server holding the key ssh-keygen made: an experiment, to see
-whether the name is all that keeps wolfSSH's composite from theirs. Nothing connects anywhere but 127.0.0.1.
+ssh.SupportedAlgorithms, wolfSSH's default list, russh's Preferred::DEFAULT) and holds the answers to the ones pinned
+below; makes a host key of each of them with that implementation's own key generation, and an Ed25519 user key with
+ssh-keygen; has ssh-keygen, x/crypto and russh each read the other two's ssh-mldsa44-ed25519 private key files back to
+their public keys; then, for every client, server and algorithm, starts the server on 127.0.0.1 and runs the client
+against it. A side that has the algorithm offers it alone; a side that lacks it offers every ML-DSA host key algorithm
+it has, so that the handshake fails as it would between real configurations, on no common host key algorithm. A cell
+where neither side has the algorithm is not run. The key exchange is mlkem768x25519-sha256 (RFC 10042) alone on every
+side: it is not what is tested. The client must accept the host key only if it is the one pinned for the server,
+authenticate with the user key, run one command and read its line back. Four more runs pin each client to another key
+of the algorithm it is offered, and must fail at the host key. With --wolfssh-renamed, a wolfSSH 1.6.0 built with one
+string changed, its composite's name ssh-mldsa44-ed25519@openssh.com to the IANA name ssh-mldsa44-ed25519
+(tools/ssh-mldsa/build.sh), meets OpenSSH, x/crypto and russh with that composite both ways, its server holding the key
+ssh-keygen made: an experiment, to see whether the name is all that keeps wolfSSH's composite from theirs. Nothing
+connects anywhere but 127.0.0.1.
 
 The results go to DIR/results.jsonl and as a table to stdout (and to $GITHUB_STEP_SUMMARY when set); with --expected,
 each cell is held to the expected outcome, as `compare` does: one FAIL line for each cell that is not as expected.
@@ -38,11 +40,12 @@ from pathlib import Path
 
 KEX = "mlkem768x25519-sha256"
 COMMAND = "echo ssh-mldsa-check"
-NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.61.0", "wolfssh": "wolfSSH 1.6.0",
-         "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
-IMPLS = ["openssh", "xcrypto", "wolfssh"]
+NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.62.0", "wolfssh": "wolfSSH 1.6.0",
+         "russh": "russh 0.66.2", "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
+IMPLS = ["openssh", "xcrypto", "wolfssh", "russh"]
 # The ML-DSA host key algorithms each one has, without certificate forms, as read from its source at the pinned
-# version (OpenSSH myproposal.h and ssh-mldsa-eddsa.c; x/crypto ssh/mldsa.go; wolfSSH src/internal.c) and checked
+# version (OpenSSH myproposal.h and ssh-mldsa-eddsa.c; x/crypto ssh/mldsa.go; wolfSSH src/internal.c; russh
+# src/negotiation.rs, Preferred::DEFAULT, with its key-mldsa feature, and ssh-key src/algorithm.rs) and checked
 # against what each one says it has before anything runs.
 IMPLEMENTS = {
     "openssh": ["ssh-mldsa44-ed25519"],
@@ -50,17 +53,20 @@ IMPLEMENTS = {
     "wolfssh": ["ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519@openssh.com",
                 "ssh-mldsa44-es256@wolfssl.com", "ssh-mldsa65-es256@wolfssl.com", "ssh-mldsa65-ed25519@wolfssl.com",
                 "ssh-mldsa87-es384@wolfssl.com", "ssh-mldsa87-ed448@wolfssl.com"],
+    "russh": ["ssh-mldsa44-ed25519", "ssh-mldsa87-p384"],
 }
-ALGORITHMS = ["ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519", "ssh-mldsa44-ed25519@openssh.com",
+ALGORITHMS = ["ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519", "ssh-mldsa87-p384",
+              "ssh-mldsa44-ed25519@openssh.com",
               "ssh-mldsa44-es256@wolfssl.com", "ssh-mldsa65-es256@wolfssl.com", "ssh-mldsa65-ed25519@wolfssl.com",
               "ssh-mldsa87-es384@wolfssl.com", "ssh-mldsa87-ed448@wolfssl.com"]
 # Each client pinned to another key of an algorithm it and the server share: (client, server, algorithm, whose key).
 PIN_CHECKS = [("openssh", "xcrypto", "ssh-mldsa44-ed25519", "openssh"),
               ("xcrypto", "wolfssh", "ssh-mldsa-65", "xcrypto"),
-              ("wolfssh", "xcrypto", "ssh-mldsa-87", "wolfssh")]
-# The renamed wolfSSH and the other two, with the composite: (client, server).
-RENAMED = [("openssh", "wolfssh-renamed"), ("xcrypto", "wolfssh-renamed"), ("wolfssh-renamed", "openssh"),
-           ("wolfssh-renamed", "xcrypto")]
+              ("wolfssh", "xcrypto", "ssh-mldsa-87", "wolfssh"),
+              ("russh", "openssh", "ssh-mldsa44-ed25519", "russh")]
+# The renamed wolfSSH and the other three, with the composite: (client, server).
+RENAMED = [("openssh", "wolfssh-renamed"), ("xcrypto", "wolfssh-renamed"), ("russh", "wolfssh-renamed"),
+           ("wolfssh-renamed", "openssh"), ("wolfssh-renamed", "xcrypto"), ("wolfssh-renamed", "russh")]
 OUTCOMES = {"ok", "no-common-host-key-algorithm", "host-key-not-pinned", "not-run"}
 
 
@@ -94,6 +100,7 @@ class Lab:
         self.sshd = self.openssh / "sbin" / "sshd"
         self.xcrypto = str(Path(args.xcrypto).resolve())
         self.wolfssh = str(Path(args.wolfssh).resolve())
+        self.russh = str(Path(args.russh).resolve())
         self.renamed = str(Path(args.wolfssh_renamed).resolve()) if args.wolfssh_renamed else None
         self.work = Path(args.work).resolve()
         self.keys = self.work / "keys"
@@ -112,6 +119,7 @@ class Lab:
             "openssh": mldsa_host_key_algorithms(self.out([str(self.ssh), "-Q", "HostKeyAlgorithms"])),
             "xcrypto": mldsa_host_key_algorithms(self.out([self.xcrypto, "list"])),
             "wolfssh": mldsa_host_key_algorithms(self.out([self.wolfssh, "list"])),
+            "russh": mldsa_host_key_algorithms(self.out([self.russh, "list"])),
         }
         for impl in IMPLS:
             if sorted(said[impl]) != sorted(IMPLEMENTS[impl]):
@@ -140,20 +148,25 @@ class Lab:
                                     str(priv)], check=True)
                     priv.with_suffix(".key.pub").rename(pub)
                 else:
-                    subprocess.run([self.xcrypto if impl == "xcrypto" else self.wolfssh, "keygen", algo, str(priv),
-                                    str(pub)], check=True)
+                    peer = {"xcrypto": self.xcrypto, "wolfssh": self.wolfssh, "russh": self.russh}[impl]
+                    subprocess.run([peer, "keygen", algo, str(priv), str(pub)], check=True)
                 if pub.read_text().split()[0] != algo:
                     raise SystemExit(f"{pub} is not a {algo} key")
-        # The composite's key files cross over: x/crypto reads the private key ssh-keygen wrote, ssh-keygen the one
-        # x/crypto wrote, and each makes the public key the other wrote.
-        o_priv, o_pub = self.key("openssh", "ssh-mldsa44-ed25519")
-        x_priv, x_pub = self.key("xcrypto", "ssh-mldsa44-ed25519")
-        x_reads = self.out([self.xcrypto, "pubof", str(o_priv)]).split()[:2]
-        o_reads = self.out([str(self.keygen), "-y", "-f", str(x_priv)]).split()[:2]
-        if x_reads != o_pub.read_text().split()[:2] or o_reads != x_pub.read_text().split()[:2]:
-            raise SystemExit("the ssh-mldsa44-ed25519 private key files do not cross over")
-        print("x/crypto reads ssh-keygen's ssh-mldsa44-ed25519 private key, and ssh-keygen x/crypto's, "
-              "each to the other's public key")
+        # The composite's key files cross over: each of ssh-keygen, x/crypto and russh reads the private keys the other
+        # two wrote, and makes the public key the writer wrote. (russh's ssh-mldsa87-p384 has no other reader.)
+        readers = {"openssh": lambda f: [str(self.keygen), "-y", "-f", str(f)],
+                   "xcrypto": lambda f: [self.xcrypto, "pubof", str(f)],
+                   "russh": lambda f: [self.russh, "pubof", str(f)]}
+        for reader, command in readers.items():
+            for writer in readers:
+                if writer == reader:
+                    continue
+                priv, pub = self.key(writer, "ssh-mldsa44-ed25519")
+                if self.out(command(priv)).split()[:2] != pub.read_text().split()[:2]:
+                    raise SystemExit(f"{NAMES[reader]} does not read {NAMES[writer]}'s ssh-mldsa44-ed25519 private key "
+                                     "to its public key")
+        print("ssh-keygen, x/crypto and russh each read the other two's ssh-mldsa44-ed25519 private keys, "
+              "each to the writer's public key")
 
     # --- servers ---------------------------------------------------------------------------------------------------
 
@@ -177,6 +190,9 @@ class Lab:
         elif impl == "xcrypto":
             cmd = [self.xcrypto, "server", str(port), str(self.keys / "user.pub"), str(self.captures), NAMES[impl], *privs]
             ready = r"^Go x/crypto/ssh, listening$"
+        elif impl == "russh":
+            cmd = [self.russh, "server", str(port), str(self.keys / "user.pub"), *privs]
+            ready = r"^russh 0\.66\.2, listening$"
         else:
             peer = self.renamed if impl == "wolfssh-renamed" else self.wolfssh
             cmd = [peer, "server", str(port), ",".join(keys), str(self.keys / "user.pub"), *privs]
@@ -204,6 +220,9 @@ class Lab:
         elif impl == "xcrypto":
             cmd = [self.xcrypto, "client", str(port), ",".join(offers), str(pinned_pub), self.user, str(user_key),
                    COMMAND, str(self.captures), NAMES[server]]
+        elif impl == "russh":
+            cmd = [self.russh, "client", str(port), ",".join(offers), str(pinned_pub), self.user, str(user_key),
+                   COMMAND, str(self.captures), NAMES[server]]
         else:
             peer = self.renamed if impl == "wolfssh-renamed" else self.wolfssh
             cmd = [peer, "client", str(port), ",".join(offers), str(pinned_pub), self.user, str(user_key),
@@ -220,7 +239,8 @@ class Lab:
 # What wolfSSH_GetText(WOLFSSH_TEXT_KEX_ALGO) says for mlkem768x25519-sha256 (src/ssh.c), which is not the name.
 WOLFSSH_KEX_TEXT = {"ECDH-CURVE25519-MLKEM768": KEX}
 EXPECTED_LINE = {"openssh": "ssh-mldsa-check", "xcrypto": f"Go x/crypto/ssh ran: {COMMAND}",
-                 "wolfssh": f"wolfSSH 1.6.0 ran: {COMMAND}", "wolfssh-renamed": f"wolfSSH 1.6.0 ran: {COMMAND}"}
+                 "wolfssh": f"wolfSSH 1.6.0 ran: {COMMAND}", "wolfssh-renamed": f"wolfSSH 1.6.0 ran: {COMMAND}",
+                 "russh": f"russh 0.66.2 ran: {COMMAND}"}
 
 
 def classify(client: str, server: str, code: int, text: str) -> dict:
@@ -240,7 +260,7 @@ def classify(client: str, server: str, code: int, text: str) -> dict:
                 "kex": kex}
     patterns = [
         ("no-common-host-key-algorithm", r"no matching host key type found|no common algorithm for host key"
-                                         r"|cannot match key algo with peer \(-1051\)"),
+                                         r"|cannot match key algo with peer \(-1051\)|No common Key algorithm"),
         ("host-key-not-pinned", r"Host key verification failed|the host key is not the pinned one"),
     ]
     for outcome, pattern in patterns:
@@ -324,7 +344,8 @@ def table(results: list[dict]) -> None:
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.61.0, wolfSSH 1.6.0\n\n" + text + "\n")
+            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0, russh 0.66.2\n\n"
+                    + text + "\n")
 
 
 def read_expected(path: Path) -> dict[tuple[str, str, str], str]:
@@ -364,6 +385,7 @@ def main() -> int:
     r.add_argument("--openssh", required=True)
     r.add_argument("--xcrypto", required=True)
     r.add_argument("--wolfssh", required=True)
+    r.add_argument("--russh", required=True)
     r.add_argument("--wolfssh-renamed")
     r.add_argument("--work", required=True)
     r.add_argument("--expected")

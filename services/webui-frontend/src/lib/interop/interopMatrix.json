@@ -347,7 +347,7 @@
   "lab": "/pki",
   "topic": "SSH host keys with ML-DSA: the composite ssh-mldsa44-ed25519 (draft-ietf-sshm-composite-sigs-01, RFC 10073's id-MLDSA44-Ed25519-SHA512)",
   "direction": "we read theirs",
-  "what_is_checked": "The page's verifyComposite verifies the ssh-mldsa44-ed25519 host key signature OpenSSH's sshd makes over the exchange hash in a handshake with x/crypto's client, which reads it off the wire, and refuses it with a bit of the signature or of the hash changed, each half of the composite failing alone. Around it, OpenSSH's ssh and sshd complete the handshake with x/crypto's server and client with that composite, mlkem768x25519-sha256 the key exchange and the host key pinned, and ssh-keygen and x/crypto read each other's private key files.",
+  "what_is_checked": "The page's verifyComposite verifies the ssh-mldsa44-ed25519 host key signature OpenSSH's sshd makes over the exchange hash in handshakes with x/crypto's client, which reads it off the wire, and russh's, which keeps it with the hash it verified it over, and refuses it with a bit of the signature or of the hash changed, each half of the composite failing alone. Around it, OpenSSH's ssh and sshd complete the handshake with x/crypto's and russh's servers and clients with that composite, mlkem768x25519-sha256 the key exchange and the host key pinned, and ssh-keygen, x/crypto and russh read each other's private key files.",
   "checklist_rows": [
    "4.4m.1"
   ],
@@ -359,7 +359,11 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+    "step": "Build the russh peer"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto, wolfSSH and russh meet in every pairing with each ML-DSA host key algorithm"
    },
    {
     "job": "ssh-mldsa",
@@ -367,26 +371,26 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto and russh read the page's"
    }
   ],
   "known_differences": [],
   "notes": [
-   "OpenSSH 10.6 has the composite alone, no pure ML-DSA host key algorithm, and dropped 10.4's experimental name ssh-mldsa44-ed25519@openssh.com for the IANA name, so it shares no ML-DSA host key algorithm with wolfSSH 1.6.0 (row 4.4m.1).",
+   "OpenSSH 10.6 has the composite alone, no pure ML-DSA host key algorithm, and dropped 10.4's experimental name ssh-mldsa44-ed25519@openssh.com for the IANA name, so it shares no ML-DSA host key algorithm with wolfSSH 1.6.0 (row 4.4m.1), and of russh's two composites only that one.",
    "Its ML-DSA and ML-KEM are Cryspen's libcrux (MIT), built in (libcrux_internal.h); its composite signature is RFC 10073's, ML-DSA-44 over M' with the label as the context and Ed25519 over M', with the empty context (ssh-mldsa-eddsa.c)."
   ]
  },
  {
   "id": "pki-go-x-crypto-ssh",
   "implementation": "Go x/crypto/ssh",
-  "version": "v0.61.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
-  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.61.0) and tools/ssh-mldsa/xcrypto/go.sum; ci-interop.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
+  "version": "v0.62.0 (Go module golang.org/x/crypto, pinned by tools/ssh-mldsa/xcrypto's go.mod and go.sum), built with Go 1.27",
+  "version_source": "tools/ssh-mldsa/xcrypto/go.mod (require golang.org/x/crypto v0.62.0) and tools/ssh-mldsa/xcrypto/go.sum; ci-interop.yml job ssh-mldsa, step \"Build the x/crypto peer and the two wolfSSH peers\"; docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "licence": "BSD-3-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md paragraph on golang.org/x/crypto",
   "lab": "/pki",
   "topic": "SSH host keys with ML-DSA: ssh-mldsa-44, -65 and -87 (draft-sfluhrer-ssh-mldsa-08) and the composite ssh-mldsa44-ed25519",
   "direction": "both",
-  "what_is_checked": "The page's verifyMlDsa and verifyComposite verify the host key signatures x/crypto's server makes over the exchange hash with each of the four algorithms, and refuse each with a bit changed; x/crypto (ssh.ParsePublicKey, PublicKey.Verify) verifies what the page signs with keys it makes, each algorithm's, and refuses each with a bit changed. Around it, x/crypto completes the handshake with OpenSSH on the composite and with wolfSSH on the three pure sets, both ways, and with itself on all four.",
+  "what_is_checked": "The page's verifyMlDsa and verifyComposite verify the host key signatures x/crypto's server makes over the exchange hash with each of the four algorithms, and refuse each with a bit changed; x/crypto (ssh.ParsePublicKey, PublicKey.Verify) verifies what the page signs with keys it makes, each algorithm's, and refuses each with a bit changed. Around it, x/crypto completes the handshake with OpenSSH and russh on the composite and with wolfSSH on the three pure sets, both ways, and with itself on all four.",
   "checklist_rows": [
    "4.4m.1"
   ],
@@ -398,7 +402,11 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+    "step": "Build the russh peer"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto, wolfSSH and russh meet in every pairing with each ML-DSA host key algorithm"
    },
    {
     "job": "ssh-mldsa",
@@ -406,13 +414,13 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto and russh read the page's"
    }
   ],
   "known_differences": [],
   "notes": [
    "Its ML-DSA is Go 1.27's crypto/mldsa (ssh/mldsa.go is built only for go1.27 and not for the FIPS 140-3 module v1.0.0), not the page's @noble/post-quantum.",
-   "v0.61.0's ssh package is that of v0.60.0, the release with the ML-DSA host keys; only go.mod's dependency versions differ. The peer's client also reads every server's KEX reply off the wire before NEWKEYS, which is how OpenSSH's and wolfSSH's host key signatures reach the page."
+   "v0.62.0 (2026-12-15) is v0.61.0 (2026-12-09) for the ML-DSA host keys, which came with v0.60.0: its ssh package changes only the default key exchange order, P-384 and P-521 ahead of Curve25519 and P-256, which the job does not use (it pins mlkem768x25519-sha256), and the agent package's documentation. The peer's client also reads every server's KEX reply off the wire before NEWKEYS, which is how OpenSSH's and wolfSSH's host key signatures reach the page; it has no ssh-mldsa87-p384."
   ]
  },
  {
@@ -425,7 +433,7 @@
   "lab": "/pki",
   "topic": "SSH host keys with ML-DSA: ssh-mldsa-44, -65 and -87, and its composites",
   "direction": "we read theirs",
-  "what_is_checked": "The page's verifyMlDsa verifies the ssh-mldsa-44, -65 and -87 host key signatures wolfSSH's server makes over the exchange hash in handshakes with x/crypto's client, and the page's verifyComposite the ssh-mldsa44-ed25519 signature of the wolfSSH built with that composite's name changed; none verifies with a bit changed. Around it, wolfSSH completes the handshake with x/crypto on the three pure sets both ways, and refuses OpenSSH and x/crypto on any composite on no common host key algorithm.",
+  "what_is_checked": "The page's verifyMlDsa verifies the ssh-mldsa-44, -65 and -87 host key signatures wolfSSH's server makes over the exchange hash in handshakes with x/crypto's client, and the page's verifyComposite the ssh-mldsa44-ed25519 signature of the wolfSSH built with that composite's name changed; none verifies with a bit changed. Around it, wolfSSH completes the handshake with x/crypto on the three pure sets both ways, and refuses OpenSSH, x/crypto and russh on any composite on no common host key algorithm.",
   "checklist_rows": [
    "4.4m.1"
   ],
@@ -441,7 +449,11 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "OpenSSH, x/crypto and wolfSSH meet in every pairing with each ML-DSA host key algorithm"
+    "step": "Build the russh peer"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto, wolfSSH and russh meet in every pairing with each ML-DSA host key algorithm"
    },
    {
     "job": "ssh-mldsa",
@@ -449,18 +461,67 @@
    },
    {
     "job": "ssh-mldsa",
-    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto reads the page's"
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto and russh read the page's"
    }
   ],
   "known_differences": [
    {
-    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6 and x/crypto use, so wolfSSH shares no composite with either. Built with that one name changed in its src/internal.c, it completes the composite handshake with both, both ways, serving the key ssh-keygen made.",
+    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6, x/crypto and russh use, so wolfSSH shares no composite with any of them. Built with that one name changed in its src/internal.c, it completes the composite handshake with all three, both ways, serving the key ssh-keygen made.",
     "upstream": null
    }
   ],
   "notes": [
    "Its other five composites (ssh-mldsa44-es256, -65-es256, -65-ed25519, -87-es384 and -87-ed448, each @wolfssl.com) are wolfSSH's own names; each completes the handshake only with wolfSSH.",
    "wolfSSH and its wolfSSL are GPL-3.0 and run only in the CI job, linked to tools/ssh-mldsa/wolfssh_peer.c, this repository's own peer."
+  ]
+ },
+ {
+  "id": "pki-russh-ssh-host-keys",
+  "implementation": "russh",
+  "version": "0.66.2 with RustCrypto's ssh-key 0.7.0 (crates.io; ML-DSA from RustCrypto's ml-dsa 0.1.3), pinned by tools/ssh-mldsa/russh's Cargo.lock and built --locked, without russh's default features, its symmetric ciphers on ring",
+  "version_source": "tools/ssh-mldsa/russh/Cargo.toml (russh =0.66.2, ssh-key =0.7.0) and tools/ssh-mldsa/russh/Cargo.lock; ci-interop.yml job ssh-mldsa, step \"Build the russh peer\", which checks the lock's two versions; docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "licence": "Apache-2.0 (russh); Apache-2.0 OR MIT (ssh-key)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "lab": "/pki",
+  "topic": "SSH host keys with ML-DSA: the composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-01; RFC 10073's id-MLDSA44-Ed25519-SHA512 and id-MLDSA87-ECDSA-P384-SHA512)",
+  "direction": "both",
+  "what_is_checked": "The page's verifyComposite verifies the ssh-mldsa44-ed25519 host key signatures russh's server makes over the exchange hash in handshakes with x/crypto's client and russh's own, and the ssh-mldsa87-p384 ones of russh's handshakes with itself, once the test has taken the draft's framing (the point Q as an SSH string, r and s as mpints, the ssh-mldsa87-p384 parts of sections 4.1.2 and 4.2.2) to RFC 10073's encodings; none verifies with a bit changed, each half of the ssh-mldsa87-p384 composite fails alone, and a non-canonical mpint or the bare point is refused. russh's ssh-key verifies what the page signs with each of the two composites with keys the page makes, and refuses each with a bit changed. Around it, russh completes the handshake with OpenSSH and x/crypto on ssh-mldsa44-ed25519 both ways, with itself on both composites and with the wolfSSH built with its composite renamed both ways; refuses everything else on no common host key algorithm; refuses a host key that is not the pinned one; and reads the ssh-mldsa44-ed25519 private key files ssh-keygen and x/crypto write, as they read its own.",
+  "checklist_rows": [
+   "4.4m.1",
+   "4.4m.2"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build the russh peer"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "OpenSSH, x/crypto, wolfSSH and russh meet in every pairing with each ML-DSA host key algorithm"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The matrix's comparison refuses two mislabelled cells"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "russh's server-sig-algs is its host key list (RFC 8308 section 3.1)"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "/pki's verifiers read the SSH host key signatures, and x/crypto and russh read the page's"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "russh's server sends as server-sig-algs (RFC 8308 section 3.1) its host key preference list (src/server/session.rs), not the public key algorithms it accepts in user authentication, which section 3.1 says a server MUST enumerate: told to prefer only its ML-DSA host key algorithms, it advertises ssh-mldsa44-ed25519 alone and still accepts an Ed25519 user key. OpenSSH's client, which section 3.1 lets send an algorithm the list leaves out, logs in; wolfSSH's client holds its user key to the list and stops at user authentication with cannot match key algo with peer (-1051). The peer's server keeps russh's default list, ssh-ed25519 in it, which russh's KEXINIT filters to the host keys loaded, so the matrix is not affected.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "Its ML-DSA is RustCrypto's ml-dsa 0.1.3, its Ed25519 ed25519-dalek 3.0.0 and its P-384 RustCrypto's p384 0.14.0, through ssh-key, not the maths of OpenSSH (libcrux), x/crypto (Go's crypto/mldsa), wolfSSH (wolfCrypt) or the page (@noble). ssh-key signs the composites' ML-DSA half with FIPS 204's deterministic variant (CompositeMessage::sign, sign_deterministic; a reading of its source).",
+   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.66.2 does not name; its security notes concern p521, which this build does not compile."
   ]
  },
  {
@@ -2582,6 +2643,45 @@
   ]
  },
  {
+  "id": "ca-spire-svids",
+  "implementation": "SPIRE",
+  "version": "1.16.1 (the release archive spire-1.16.1-linux-amd64-musl.tar.gz, SHA-256 ee687fa253b43deab0c559390478a3973003ddbf95332eb2a32865ad83263bbd, its spire-server and spire-agent unchanged; built by its project with Go 1.27.4)",
+  "version_source": "ci-interop.yml job spire, step \"Fetch SPIRE 1.16.1's release archive\" (SPIRE_SHA256), which prints both binaries' versions, and tools/spire/run.sh, which stops unless the server says 1.16.1; docs/THIRD_PARTY_NOTICES.md, SPIRE 1.16.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, SPIRE 1.16.1 paragraph",
+  "lab": "/ca",
+  "topic": "SPIFFE workload identity with ML-DSA: X509-SVIDs under an ML-DSA CA, ML-DSA JWT-SVIDs, and bundles whose keys are RFC 9964 AKP JWKs",
+  "direction": "we read theirs",
+  "what_is_checked": "For each of ML-DSA-44, -65 and -87, SPIRE's server (its CA and JWT keys of the set) and agent (its own and its workloads' X509-SVID keys of the set) run on the runner's loopback address, and a workload's X509-SVID, its key and bundle, and a JWT-SVID come from the agent's Workload API: the X509-SVID's path from the bundle's CA certificate passes every check /ca's path checks make, the SVID's one URI SAN is its SPIFFE ID, its key usage digitalSignature alone, and its key RFC 9881's seed form, which regenerates the certificate's key; the server's SPIFFE bundle gives its X.509 authority and its JWT authority as AKP JWKs that the page's readAkpJwk takes, the first's x5c the CA certificate and its pub that certificate's key; the page's verifyJws verifies the JWT-SVID with the JWT authority its kid names, its sub the SPIFFE ID and its aud the audience asked for, and the Workload API's JWT bundle is the server's. A changed byte of the JWT-SVID's signature or of the X509-SVID's is refused, the second failing /ca's signature check alone; told JWT-SVIDs with a byte changed, the three JWT tests fail and nothing else.",
+  "checklist_rows": [
+   "4.4h.114"
+  ],
+  "ci_job": "spire",
+  "ci_steps": [
+   {
+    "job": "spire",
+    "step": "Fetch SPIRE 1.16.1's release archive"
+   },
+   {
+    "job": "spire",
+    "step": "SPIRE's server and agent issue ML-DSA SVIDs on the runner's loopback address"
+   },
+   {
+    "job": "spire",
+    "step": "/ca's path checks and /pki's JOSE code read SPIRE's X509-SVIDs, JWT-SVIDs and bundles"
+   },
+   {
+    "job": "spire",
+    "step": "Told JWT-SVIDs with a byte of their signatures changed, the three JWT tests fail and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The ml-dsa-44, -65 and -87 key types for ca_key_type, jwt_key_type and workload_x509_svid_key_type came with 1.16.1 (spiffe/spire#7436), and agent_svid_key_type with it (#7503); the release notes list them under Added without marking them experimental, and they need no flag. Its documentation says only the disk and memory KeyManagers support them; the job uses memory.",
+   "SPIRE's ML-DSA is Go 1.27's crypto/mldsa and its JOSE go-jose v4.1.9 (its go.mod), so its signatures are not independent of the rows of Go's crypto/x509, step-ca and go-jose; what is new here is SPIRE's own profile: an X509-SVID with digitalSignature alone for an ML-DSA key (pkg/server/credtemplate/builder.go names RFC 9881), its default subject C=US, O=SPIRE, and bundles whose ML-DSA keys are AKP JWKs."
+  ]
+ },
+ {
   "id": "ca-dogtag",
   "implementation": "Dogtag PKI",
   "version": "11.10.1 (the tag v11.10.1 at commit da07c70dec3ac4fe4917409f978f2ae2a06c3c2b, 2026-07-28), Fedora 45's build dogtag-pki-ca-11.10.1-1.fc45 with dogtag-jss 5.10.1-2.fc45, NSS 3.131.0 and 389 Directory Server 3.3.1-3.fc45, all from Fedora 45's frozen release repository, in a CI-only image built from fedora pinned by digest sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c",
@@ -3886,8 +3986,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.22.1 (commit a5988a8823f5263ed1208eb082b297de82066f32, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.22.1 from the submodule, ml-dsa 0.0.4, ml-kem 0.2.1)",
-  "version_source": "submodules/rpgp gitlink a5988a88; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.22.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.23.0 (commit a9380e72c23a8f0285d5a22c1348ce96c2e5db49, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.23.0 from the submodule, ml-dsa 0.1.3, ml-kem 0.3.8, slh-dsa 0.2.0)",
+  "version_source": "submodules/rpgp gitlink a9380e72; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.23.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -3905,7 +4005,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.22.1 and build its checker"
+    "step": "Check out rPGP at v0.23.0 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -3922,7 +4022,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "rPGP 0.22.1 still pins ml-dsa 0.0.4, which RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8 name; docs/THIRD_PARTY_NOTICES.md reads (not a test) that the second does not change a verdict here and the third could only make a run refuse a good signature, rarely. rPGP's move to the fixed crates, rpgp/rpgp#970 (which replaced #916), was merged into its main on 2026-12-12, after v0.22.1, and is not in a release yet (checked 2026-12-14)."
+   "0.23.0 (2026-12-19) is the first release with rPGP's move to the RustCrypto crates of 2026 (rpgp/rpgp#970, which replaced #916): ml-dsa 0.1.3 in place of 0.0.4, so RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8, which 0.22.1's lock carried, are past; OSV lists no advisory against any crate of the checker's lock (checked 2026-12-20). The checker gives the same 51 lines with 0.23.0 as with 0.22.1."
   ]
  },
  {
