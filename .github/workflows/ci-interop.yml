@@ -2595,6 +2595,81 @@ jobs:
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
 
+  # SPIRE 1.16.1 (spiffe/spire, Apache-2.0), the SPIFFE runtime, whose 1.16.1 has ml-dsa-44, -65 and -87 as key types
+  # for its CA, its JWT signing key, its agents' X509-SVIDs and their workloads' (spiffe/spire#7436 and #7503, in the
+  # release notes' Added list, not marked experimental and behind no flag; its disk and memory KeyManagers only). Its
+  # server and agent from the release archive, its SHA-256 pinned (the digest GitHub shows for the asset and the
+  # release's sha256sum file give the same), run on the runner's loopback address only: tools/spire/run.sh, once for
+  # each key type, and the page's code reads what they issue (checklist row 4.4h.114). SPIRE runs in this job only:
+  # nothing of it is copied into this repository, an image or the page.
+  spire:
+    name: SPIRE 1.16.1 — ML-DSA X509-SVIDs and JWT-SVIDs, read by /ca's path checks and /pki's JOSE code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Fetch SPIRE 1.16.1's release archive
+        env:
+          SPIRE_SHA256: ee687fa253b43deab0c559390478a3973003ddbf95332eb2a32865ad83263bbd
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/spire"
+          mkdir -p "$d" && cd "$d"
+          curl -fsSL -o spire-1.16.1-linux-amd64-musl.tar.gz https://github.com/spiffe/spire/releases/download/v1.16.1/spire-1.16.1-linux-amd64-musl.tar.gz
+          echo "$SPIRE_SHA256  spire-1.16.1-linux-amd64-musl.tar.gz" | sha256sum -c -
+          tar -xzf spire-1.16.1-linux-amd64-musl.tar.gz
+          "$d/spire-1.16.1/bin/spire-server" --version
+          "$d/spire-1.16.1/bin/spire-agent" --version
+
+      # For each key type, a server for lab.example (its CA and JWT keys of that type, memory KeyManager, SQLite) and an
+      # agent attested with a join token (its own and its workloads' X509-SVID keys of that type), both on 127.0.0.1;
+      # one registration entry for this job's uid; then the X509-SVID, its key and bundle, and a JWT-SVID, fetched from
+      # the agent's Workload API as a workload would, and the server's bundle in SPIFFE format.
+      - name: SPIRE's server and agent issue ML-DSA SVIDs on the runner's loopback address
+        run: sh tools/spire/run.sh "$RUNNER_TEMP/spire/spire-1.16.1" "$RUNNER_TEMP/spire-out"
+
+      # spireInterop.test.ts, for each key type: the X509-SVID's path from the bundle's CA passes every check /ca makes,
+      # the SVID's one URI SAN is the SPIFFE ID, its key usage digitalSignature alone and its key RFC 9881's seed form;
+      # the bundle's two authorities are AKP JWKs (RFC 9964), the CA certificate's and the JWT key; the page's verifyJws
+      # verifies the JWT-SVID with that key; and a changed byte of either signature is refused.
+      - name: /ca's path checks and /pki's JOSE code read SPIRE's X509-SVIDs, JWT-SVIDs and bundles
+        working-directory: services/webui-frontend
+        run: |
+          NO_COLOR=1 SPIRE_DIR="$RUNNER_TEMP/spire-out" npx vitest run src/lib/pki/spireInterop.test.ts > "$RUNNER_TEMP/spire-page.txt" 2>&1 || { cat "$RUNNER_TEMP/spire-page.txt"; exit 1; }
+          cat "$RUNNER_TEMP/spire-page.txt"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/spire-page.txt" | grep -qE "Tests +15 passed \(15\)"
+
+      # Worth its green only if it can go red: told JWT-SVIDs with one byte of each signature changed, the three tests
+      # that verify them fail, and nothing else.
+      - name: Told JWT-SVIDs with a byte of their signatures changed, the three JWT tests fail and nothing else
+        working-directory: services/webui-frontend
+        run: |
+          b="$RUNNER_TEMP/spire-out-changed"
+          cp -r "$RUNNER_TEMP/spire-out" "$b"
+          for k in ml-dsa-44 ml-dsa-65 ml-dsa-87; do
+            python3 -c 'import base64, json, sys
+          p = sys.argv[1]; a = json.load(open(p)); s = a[0]["svids"][0]
+          h, c, sig = s["svid"].split(".")
+          raw = bytearray(base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))); raw[100] ^= 1
+          s["svid"] = ".".join([h, c, base64.urlsafe_b64encode(bytes(raw)).decode().rstrip("=")])
+          json.dump(a, open(p, "w"))' "$b/$k/jwt.json"
+          done
+          if NO_COLOR=1 SPIRE_DIR="$b" npx vitest run src/lib/pki/spireInterop.test.ts > "$RUNNER_TEMP/spire-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/spire-changed.txt"; echo "the tests passed JWT-SVIDs whose signatures were changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/spire-changed.txt" | tee "$RUNNER_TEMP/spire-changed-plain.txt" | grep -qE "Tests +3 failed \| 12 passed \(15\)"
+          test "$(grep -c "FAIL .*verifies the JWT-SVID with the bundle's JWT key" "$RUNNER_TEMP/spire-changed-plain.txt")" -ge 3
+          echo "the three JWT tests fail, and nothing else"
+
   # /cv-qkd's formulas, estimators and moments against three outside packages (VERIFICATION_CHECKLIST rows 4.4l.13 to
   # 4.4l.15), CI only. qosst-skr 0.10.0 and qosst-sim 0.10.0 are QOSST's key-rate and simulation modules
   # (github.com/qosst, GPL-3.0-or-later): they run in this job's own virtual environment and nowhere else, and nothing

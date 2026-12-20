@@ -2643,6 +2643,45 @@
   ]
  },
  {
+  "id": "ca-spire-svids",
+  "implementation": "SPIRE",
+  "version": "1.16.1 (the release archive spire-1.16.1-linux-amd64-musl.tar.gz, SHA-256 ee687fa253b43deab0c559390478a3973003ddbf95332eb2a32865ad83263bbd, its spire-server and spire-agent unchanged; built by its project with Go 1.27.4)",
+  "version_source": "ci-interop.yml job spire, step \"Fetch SPIRE 1.16.1's release archive\" (SPIRE_SHA256), which prints both binaries' versions, and tools/spire/run.sh, which stops unless the server says 1.16.1; docs/THIRD_PARTY_NOTICES.md, SPIRE 1.16.1 paragraph",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, SPIRE 1.16.1 paragraph",
+  "lab": "/ca",
+  "topic": "SPIFFE workload identity with ML-DSA: X509-SVIDs under an ML-DSA CA, ML-DSA JWT-SVIDs, and bundles whose keys are RFC 9964 AKP JWKs",
+  "direction": "we read theirs",
+  "what_is_checked": "For each of ML-DSA-44, -65 and -87, SPIRE's server (its CA and JWT keys of the set) and agent (its own and its workloads' X509-SVID keys of the set) run on the runner's loopback address, and a workload's X509-SVID, its key and bundle, and a JWT-SVID come from the agent's Workload API: the X509-SVID's path from the bundle's CA certificate passes every check /ca's path checks make, the SVID's one URI SAN is its SPIFFE ID, its key usage digitalSignature alone, and its key RFC 9881's seed form, which regenerates the certificate's key; the server's SPIFFE bundle gives its X.509 authority and its JWT authority as AKP JWKs that the page's readAkpJwk takes, the first's x5c the CA certificate and its pub that certificate's key; the page's verifyJws verifies the JWT-SVID with the JWT authority its kid names, its sub the SPIFFE ID and its aud the audience asked for, and the Workload API's JWT bundle is the server's. A changed byte of the JWT-SVID's signature or of the X509-SVID's is refused, the second failing /ca's signature check alone; told JWT-SVIDs with a byte changed, the three JWT tests fail and nothing else.",
+  "checklist_rows": [
+   "4.4h.114"
+  ],
+  "ci_job": "spire",
+  "ci_steps": [
+   {
+    "job": "spire",
+    "step": "Fetch SPIRE 1.16.1's release archive"
+   },
+   {
+    "job": "spire",
+    "step": "SPIRE's server and agent issue ML-DSA SVIDs on the runner's loopback address"
+   },
+   {
+    "job": "spire",
+    "step": "/ca's path checks and /pki's JOSE code read SPIRE's X509-SVIDs, JWT-SVIDs and bundles"
+   },
+   {
+    "job": "spire",
+    "step": "Told JWT-SVIDs with a byte of their signatures changed, the three JWT tests fail and nothing else"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "The ml-dsa-44, -65 and -87 key types for ca_key_type, jwt_key_type and workload_x509_svid_key_type came with 1.16.1 (spiffe/spire#7436), and agent_svid_key_type with it (#7503); the release notes list them under Added without marking them experimental, and they need no flag. Its documentation says only the disk and memory KeyManagers support them; the job uses memory.",
+   "SPIRE's ML-DSA is Go 1.27's crypto/mldsa and its JOSE go-jose v4.1.9 (its go.mod), so its signatures are not independent of the rows of Go's crypto/x509, step-ca and go-jose; what is new here is SPIRE's own profile: an X509-SVID with digitalSignature alone for an ML-DSA key (pkg/server/credtemplate/builder.go names RFC 9881), its default subject C=US, O=SPIRE, and bundles whose ML-DSA keys are AKP JWKs."
+  ]
+ },
+ {
   "id": "ca-dogtag",
   "implementation": "Dogtag PKI",
   "version": "11.10.1 (the tag v11.10.1 at commit da07c70dec3ac4fe4917409f978f2ae2a06c3c2b, 2026-07-28), Fedora 45's build dogtag-pki-ca-11.10.1-1.fc45 with dogtag-jss 5.10.1-2.fc45, NSS 3.131.0 and 389 Directory Server 3.3.1-3.fc45, all from Fedora 45's frozen release repository, in a CI-only image built from fedora pinned by digest sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c",
