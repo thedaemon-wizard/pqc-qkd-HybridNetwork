@@ -1645,6 +1645,17 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      # Gradle's downloads for that build, kept by the commit it builds (the BC_MAIN of the next step). On 2026-12-20
+      # Maven Central answered 429 (Too Many Requests) to the runner twice while Gradle fetched a build plugin, so a
+      # run no longer downloads them each time, and the build waits and tries again, three times at most.
+      - name: Cache Gradle's downloads for Bouncy Castle's main
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-bc-main-${{ runner.os }}-bf18de6ecbe984779609e940abcda8617a58854f
+
       # Bouncy Castle's main at bf18de6e (2026-12-12), fetched by that commit and checked to be it, after 7b6d1e7783;
       # its version is 1.88-SNAPSHOT, which its provider reports as 1.8799. Only the provider, utility and PKIX jars are
       # built, without its tests, as the enterprise-pki job builds 1.87 from submodules/bc-java.
@@ -1660,7 +1671,11 @@ jobs:
           git -C "$src" checkout -q --detach "$BC_MAIN"
           test "$(git -C "$src" rev-parse HEAD)" = "$BC_MAIN"
           grep -qx 'version=1.88-SNAPSHOT' "$src/gradle.properties"
-          (cd "$src" && ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar -x test)
+          for try in 1 2 3; do
+            if (cd "$src" && ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar -x test); then break; fi
+            test "$try" -lt 3
+            sleep $((try * 90))
+          done
           ls -l "$src"/prov/build/libs/bcprov-jdk18on-1.88-SNAPSHOT.jar "$src"/util/build/libs/bcutil-jdk18on-1.88-SNAPSHOT.jar "$src"/pkix/build/libs/bcpkix-jdk18on-1.88-SNAPSHOT.jar
 
       # The checker of row 4.4h.6 (tools/enterprise-pki/CaAgrees.java) with main's jars: the 31 hierarchies, their 91
