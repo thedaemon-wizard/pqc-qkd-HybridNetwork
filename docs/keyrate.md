@@ -1752,6 +1752,73 @@ here), key delivery to a live TLS stack (nothing on the page reaches the running
 statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are followed, and the page says
 "a simulated key manager".
 
+**Key-ID delivery between two security endpoints, added 2026-12-22.** Under the Key Lab, tab A has a
+panel that models the key-ID flow of a strongSwan `key_exchange` plugin adding QKD as one round of an
+IKEv2 RFC 9370 additional key exchange: the README of `jhhdez/qkdPlugin` and J. C. Hernandez-Hernandez
+*et al.*, arXiv:2609.01121v1. The initiator asks its own simulated ETSI GS QKD 014 KME with
+`GET_KEY_WITH_IDS` and sends the Key ID in-band; the responder asks its own KME by that ID with
+`GET_KEY` and must get exactly that Key ID and a 256-bit key. The reader picks what the two KMEs do
+(both hold the key; the initiator cannot deliver; the responder does not hold the Key ID; the responder
+returns a different key for the same ID) and what happens when the leg fails:
+
+- **sentinel degradation**, the plugin's behaviour: the failing side sends 16 zero bytes instead of a
+  real Key ID, the peer contributes a zero secret, and the IKE_SA still completes on the proposal's
+  other key exchanges (for example X25519 + ML-KEM-768), with `[SECURITY DEGRADED]`; every IKE_SA
+  setup, rekey and CHILD_SA rekey is a fresh exchange, so the QKD leg retries at the next one;
+- **stop this exchange**, this page's alternative, not the plugin's.
+
+Only a live 256-bit key is offered (the round requires 256 bits); a delivery where the initiator got
+the key consumes it once from the pool. The keys are the Key Lab's simulated bytes and no API call, no
+live KME and no strongSwan process is involved. The plugin calls its sentinel an out-of-spec extension
+of its own wire format. The repository has no license file, so its code is not copied here, only the
+flow its README describes is modelled. `src/lib/sim/keyDelivery.test.ts` (6 tests) holds the four
+steps' outcomes, the sentinel's 16 bytes and zero secret, the 404 and different-key cases, the stop
+alternative, and a non-256-bit key being refused; `src/components/cvQkdKeyDeliverySection.test.ts`
+renders the panel's title, note, scenarios, policies and an empty pool before a block. The every-tab
+gate's `run` phase presses the delivery button after a block fills the pool.
+
+**Checked again on 2026-12-22** (arXiv abstracts and HTML, GitHub REST API). Recorded, not modelled:
+T. Liege *et al.*, arXiv:2612.34449v1 (2026-12-21), a self-monitoring CV-QKD transceiver with
+integrated QRNG, which estimates transmitter hardware imperfections (15.2 % of measured excess noise)
+in real time from EVM and, in its trusted-transmitter-noise model, raises the key rate by 28 %; 20 km,
+1.98 Mbit/s average secret key rate, QRNG 32.74 Gbit/s. A. Leverrier, arXiv:2612.19372v1
+(2026-12-11), composable finite-key security for Gaussian-modulated heterodyne CV-QKD against general
+coherent attacks without active symmetrisation, formalised in Lean 4 (`aleverrier/cvqkd`, Apache-2.0,
+v0.36; the paper is CC BY 4.0) — ideal preparation, heterodyne and authenticated classical channel,
+measurable deterministic decoders, and not the page's Leverrier 2010 / Jouguet 2012 finite-size
+formulas. E. X. Huber *et al.*, arXiv:2612.30233v1 (2026-12-18), an evaluation-ready key-rate whitepaper
+and the open prototype CERTIQS-KEY (`fraunhofersg/certiqs-key`, AGPL-3.0, DV protocols only, AI-drafted
+with limited human review, no formal verification; not used here). Integration works also read:
+2607.06602v1 (a VPN carrying ETSI 014 Key IDs in-band while both ends fetch their own KME's key),
+2607.11252v1 (a financial QKD deployment feeding a KMS for a VPN tunnel), 2604.05599v1 (hop-wise
+WireGuard PSKs from ETSI 014 keys plus end-to-end Rosenpass) and 2609.01121v1 above. The `qursa`
+plugin remains the architecture considered and not adopted in `docs/references.md`.
+
+**Qursa provider and wrapper, source facts only (2026-12-23).** The pinned submodules
+`qursa-uc3m/qkd-kem-provider` tag **0.2.0** (`a84484a7`, 2026-07-15) and
+`qursa-uc3m/qkd-etsi-api-c-wrapper` tag **0.1.1** (`4f3cc132`, 2026-07-15) are read as source,
+not built or executed; `tests/test_qursa_source_facts.py` holds these facts. The provider's
+README pairs 0.2.0 with wrapper 0.1.1, needs OpenSSL 3.x or 4.x and the wrapper, and declares
+no liboqs build dependency: it delegates the PQ half to another active OpenSSL provider through
+EVP and implements the QKD half itself. With OpenSSL 3.5+ and the default provider it advertises
+`qkd_mlkem512`, `qkd_mlkem768` and `qkd_mlkem1024`; its `qkdkem/algorithms.h` gives their
+code points as 0x304a, 0x3768 and 0x3024, each overridable by environment variable. The wire format
+is direct concatenation (0.2.0 deliberately keeps it): `key_share = pq_public || qkd_key_id`,
+`ciphertext = pq_ciphertext || qkd_key_id`, `secret = pq_secret || qkd_key`, with `qkd_key_id`
+always 16 bytes and `qkd_key` 32 bytes. `QKD_KEY_ID_CH=OFF` (the default) carries the identifier
+in the ciphertext; `=ON` carries it in the key share and reserves a key during key generation,
+and ETSI 004 requires ON. Failures are fail-closed; identifiers in ClientHello are
+unauthenticated, and an abandoned HelloRetryRequest share cannot be returned through ETSI 014.
+The wrapper's `LICENSE.txt` is MIT while GitHub's detector reports NOASSERTION for it; its
+`include/qkd_etsi_api.h` defines `QKD_KEY_SIZE 32` and `QKD_KSID_SIZE 16`, and its simulated
+backend holds 16 keys in process-local memory (random 32-byte keys encoded base64 with UUID
+strings), not shared by separate client and server processes; ETSI 014 sizes are in bits, and
+multi-process tests need a shared KME backend. Compared with this repository's pages: `/tls`
+offers RFC 10024 hybrids (ML-KEM + ECDH) and no `qkd_` group; `/cv-qkd`'s Key-ID delivery models a
+strongSwan plugin's string Key ID in-band and its 16-zero-byte sentinel, while the provider appends
+a 16-byte binary ID to the share/ciphertext and is fail-closed; both require a 256-bit QKD key.
+The plugin repository remains unadopted and is not a submodule.
+
 ---
 
 ### 10.12 The block in both directions, the keys it hands out, and the three tabs

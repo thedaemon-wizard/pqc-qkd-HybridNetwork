@@ -405,6 +405,20 @@ Permissive:
       A CI-only submodule kept for reference and not run (it needs a FABRIC
       testbed slice); the CI's guard reads its README and licence; nothing of
       it is built into an image or the page.
+  * qkd-kem-provider — MIT                © 2024-2026 Javier Blanco-Romero (UC3M, QURSA project);
+                                         © 2016-2024 The Open Quantum Safe project authors
+      A CI-only submodule read as source only, at tag 0.2.0, not built or run:
+      tests/test_qursa_source_facts.py reads its README, protocol notes and
+      algorithm table; nothing of it is built into an image or the page, and
+      its source is not changed.
+  * qkd-etsi-api-c-wrapper
+                     — MIT                © 2024 QURSA Project (Universidad Carlos III
+                                           de Madrid and Universidade de Vigo)
+      A CI-only submodule read as source only, at tag 0.1.1, not built or run:
+      its LICENSE.txt is MIT (GitHub's detector reports NOASSERTION), and
+      tests/test_qursa_source_facts.py reads its key constants and simulated
+      backend notes; nothing of it is built into an image or the page, and its
+      source is not changed.
   * SeQUeNCe         — BSD-3-clause-style open-source licence
                                          © UChicago Argonne, LLC
 

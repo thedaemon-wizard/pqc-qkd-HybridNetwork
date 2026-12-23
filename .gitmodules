@@ -196,3 +196,17 @@
 	url = https://github.com/microsoft/SymCrypt-OpenSSL.git
 	shallow = true
 	update = none
+[submodule "submodules/qkd-kem-provider"]
+	path = submodules/qkd-kem-provider
+	url = https://github.com/qursa-uc3m/qkd-kem-provider.git
+	shallow = true
+	# CI-only source read: the python job checks it out with `--checkout` and
+	# tests/test_qursa_source_facts.py reads metadata and source constants; no
+	# job builds or runs it. `update = none` keeps recursive checkout in the
+	# other CI jobs and the deploy scripts from cloning it.
+	update = none
+[submodule "submodules/qkd-etsi-api-c-wrapper"]
+	path = submodules/qkd-etsi-api-c-wrapper
+	url = https://github.com/qursa-uc3m/qkd-etsi-api-c-wrapper.git
+	shallow = true
+	update = none

@@ -186,6 +186,49 @@ def test_the_reconciliation_table_it_reads_is_the_one_the_page_draws():
     assert (SRC / rc["json"]).is_file()
 
 
+def test_the_key_id_delivery_it_presses_is_the_one_the_page_draws():
+    """The `run` phase presses "Deliver one key" and reads its outcome, four step rows and log line by markers the
+    component draws (rows 4.4l.56 to 4.4l.58)."""
+    smoke = _smoke()
+    script = SCRIPT.read_text(encoding="utf-8")
+    part = (SRC / "components" / "KeyDeliverySection.tsx").read_text(encoding="utf-8")
+    lib = (SRC / "lib" / "sim" / "keyDelivery.ts").read_text(encoding="utf-8")
+    for marker in ("data-key-delivery-outcome", "data-key-delivery-steps", "data-key-delivery-log"):
+        assert marker in part and marker in smoke.KEYDELIVERY_JS, marker
+    assert "data-key-delivery-note" in part
+    assert 'export const DELIVER_LABEL = "Deliver one key";' in part
+    assert "textContent.trim() === 'Deliver one key'" in script
+    assert 'useState<DeliveryScenario>("both")' in part and 'useState<DeliveryPolicy>("sentinel")' in part
+    for said in ("[SECURITY DEGRADED]", "QKD: shared secret from key_ID"):
+        assert said in lib, said
+    assert "16-zero-byte sentinel" in part
+    page = (SRC / "pages" / "CvQkdLab.tsx").read_text(encoding="utf-8")
+    assert "<KeyDeliverySection block={run.state.blocks} />" in page
+
+
+def test_the_recordings_phase_reads_the_animation_exports_it_records():
+    """`recordings` presses GIF and WebM on each /cv-qkd saved target and checks their frames (rows 4.4l.59 to
+    4.4l.62). It relies on the exporters copying each element's live transform/opacity into the serialised frame and
+    drawing the WebM's first frame before opening captureStream; losing either brings back the 2026-12-22 bug."""
+    smoke = _smoke()
+    assert "recordings" in smoke.PHASES and smoke.PHASES["recordings"] is smoke.check_recordings
+    exp = (SRC / "lib" / "exporters.ts").read_text(encoding="utf-8")
+    assert "function copySvgMotion(src: Element, dst: Element)" in exp
+    assert "copySvgMotion(svg, clone);" in exp and exp.index("copySvgMotion(svg, clone);") < exp.index("new XMLSerializer().serializeToString(clone)")
+    assert "await drawFrame();\n  const stream = captureStream.call(canvas, fps)" in exp
+    page = (SRC / "pages" / "CvQkdLab.tsx").read_text(encoding="utf-8")
+    assert 'const SAVED_LABEL = "What PNG, the recordings and CSV save";' in page
+    assert 'type Saved = "run" | "coexistence";' in page
+    names = re.search(r'Record<Saved, string> = \{([^}]+)\}', page).group(1)
+    assert 'run:' in names and 'coexistence:' in names
+    assert '(Object.keys(SAVED_NAMES) as Saved[])' in page
+    toolbar = (SRC / "components" / "ExportToolbar.tsx").read_text(encoding="utf-8")
+    assert re.search(r">\s*WebM \(HQ\)\s*<", toolbar) and re.search(r">\s*GIF\s*<", toolbar)
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert 'press_export(t, "GIF", bad, 25)' in script and 'press_export(t, "WebM (HQ)", bad, 25)' in script
+    assert "const analyzeGif = async (b) =>" in smoke.HELPER and 'analyze_webm(t.cdp, f["webmB64"])' in script
+
+
 def test_the_motion_phase_reads_what_cv_qkd_draws():
     """`motion` reads each /cv-qkd tab's status line, run log, step counters and frame counters by markers the page and
     its figures draw, presses the run bar's four buttons by label, and saves screenshots CI uploads; a renamed marker

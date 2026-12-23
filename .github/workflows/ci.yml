@@ -73,7 +73,7 @@ jobs:
       - name: Lint
         run: ruff check services/ tests/ tools/ benchmarks/ scripts/
 
-      # Seven of the submodules, shallowly -- not `submodules:
+      # Nine of the submodules, shallowly -- not `submodules:
       # recursive`. Each is here because a guard DERIVES a claim from it and
       # self-skips without it, which meant the guard was silent in the only job
       # that runs it:
@@ -96,20 +96,30 @@ jobs:
       #                                builds the bb84-kme image with it
       #   qfabric                      the reference guard reads v1.0.0.2's
       #                                licence and README claims (not run)
+      #   qkd-kem-provider             the qursa source-read guard holds tag
+      #                                0.2.0's README, wire format and codepoints
+      #                                (CI-only; update = none; not built or run)
+      #   qkd-etsi-api-c-wrapper       the same guard holds tag 0.1.1's key
+      #                                constants and simulated backend notes
+      #
+      # `--checkout` overrides `update = none` for the source-only entries, so
+      # recursive checkouts stay small.
       #
       # strongswan is deliberately NOT added: it is 183 MB, and the `go` job
       # already checks it out recursively, so the notify-payload guard runs
       # there instead of making every push pay for it twice.
       - name: Check out the pinned submodules the guards derive from
         run: |
-          git submodule update --init --depth 1 \
+          git submodule update --init --checkout --depth 1 \
             submodules/rosenpass \
             submodules/tno-qkd-key-rate \
             submodules/qkd-pqc-paper-supplementary \
             submodules/arnika \
             submodules/qkdnetsim \
             submodules/SeQUeNCe \
-            submodules/qfabric
+            submodules/qfabric \
+            submodules/qkd-kem-provider \
+            submodules/qkd-etsi-api-c-wrapper
 
       # benchmarks/results/ is gitignored, so this artefact never exists on a
       # fresh checkout and all four guards in
