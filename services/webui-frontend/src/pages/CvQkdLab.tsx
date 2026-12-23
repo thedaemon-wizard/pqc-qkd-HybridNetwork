@@ -6,6 +6,7 @@ import CvQkdReconciliationTable from "../components/CvQkdReconciliationTable";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
+import KeyDeliverySection from "../components/KeyDeliverySection";
 import ClassicalKeyAssignment from "../components/ClassicalKeyAssignment";
 import CvQkdTwoLinkPanel from "../components/CvQkdTwoLinkPanel";
 import CvQkdTwoWayPanel from "../components/CvQkdTwoWayPanel";
@@ -636,6 +637,7 @@ export default function CvQkdLab() {
                                               withClassical)]} />
         </Panel>
         <KeyLabSection lastBits={run.state.last?.finalBits ?? null} block={run.state.blocks} seed={seed} />
+        <KeyDeliverySection block={run.state.blocks} />
         <ClassicalKeyAssignment block={run.state.blocks} settings={network} onSettings={setNetwork} />
       </div>
       )}

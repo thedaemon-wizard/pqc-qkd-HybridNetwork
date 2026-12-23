@@ -357,6 +357,35 @@ HELPER = r"""
     return out.join(" ").replace(/\s+/g, " ");
   };
 
+  // Animation recordings (check_recordings): a GIF decodes here with ImageDecoder; a WebM is handed to a blank
+  // tab without the site's CSP, because the site's policy has no media-src for a blob: video URL.
+  const hashPixels = (d) => { let h = 2166136261 >>> 0; for (let i = 0; i < d.length; i += 4) {
+    h = Math.imul(h ^ d[i], 16777619) ^ (d[i + 1] << 8) ^ (d[i + 2] << 16) ^ (d[i + 3] << 24); } return h >>> 0; };
+  const grabCanvas = (img, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); if (!x) throw new Error("no 2D context"); x.drawImage(img, 0, 0, w, h);
+    return x.getImageData(0, 0, w, h).data; };
+  const diffCount = (a, b, thr) => { let n = 0; for (let i = 0; i < a.length; i += 4)
+    if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > thr) n++; return n; };
+  const analyzeGif = async (b) => {
+    if (typeof ImageDecoder === "undefined") return { error: "ImageDecoder unavailable" };
+    const dec = new ImageDecoder({ data: await b.arrayBuffer(), type: "image/gif" });
+    await dec.tracks.ready;
+    const track = dec.tracks.selectedTrack;
+    const n = track ? track.frameCount : 0;
+    const uniq = new Set(); let prev = null, changed = 0, firstMax = 0, w = 0, h = 0;
+    for (let i = 0; i < n; i++) {
+      const r = await dec.decode({ frameIndex: i }); const img = r.image;
+      w = img.displayWidth || img.codedWidth; h = img.displayHeight || img.codedHeight;
+      const d = grabCanvas(img, w, h); img.close();
+      if (i === 0) for (let k = 0; k < d.length; k += 4) firstMax = Math.max(firstMax, d[k], d[k + 1], d[k + 2]);
+      uniq.add(hashPixels(d));
+      if (prev && diffCount(prev, d, 12) > 300) changed++;
+      prev = d;
+    }
+    dec.close();
+    return { frames: n, unique: uniq.size, changed, firstMax, w, h };
+  };
+
   const tabs = {
     takeCsp() { return csp.splice(0); },
     takeWrites() { return writes.splice(0); },
@@ -530,6 +559,16 @@ HELPER = r"""
         if (r.head.startsWith("89504e47")) {
           try { const bmp = await createImageBitmap(b); r.png = [bmp.width, bmp.height]; bmp.close(); }
           catch (e) { r.pngError = String(e).slice(0, 120); }
+        }
+        if (/\.gif$/i.test(d.name) || b.type === "image/gif") {
+          try { r.gif = await analyzeGif(b); } catch (e) { r.gifError = String(e).slice(0, 120); }
+        }
+        if (/\.webm$/i.test(d.name) || /^video\/webm/.test(b.type)) {
+          try {
+            const bytes = new Uint8Array(await b.arrayBuffer()); let bin = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            r.webmBytes = bytes.length; r.webmB64 = btoa(bin);
+          } catch (e) { r.webmError = String(e).slice(0, 120); }
         }
         out.push(r);
       }
@@ -1842,6 +1881,11 @@ KEYLAB_JS = """(() => { const t = document.querySelector('main [data-keylab-pool
   let keys = null; try { keys = JSON.parse((c ? c.textContent : '') || '{}').keys; } catch (e) {}
   return { rows: t.querySelectorAll('tbody tr').length, containerKeys: Array.isArray(keys) ? keys.length : null,
            hasKeyId: !!(keys && keys[0] && typeof keys[0].key_ID === 'string' && typeof keys[0].key === 'string') }; })()"""
+#: The key-ID delivery's outcome, its four steps and its log line.
+KEYDELIVERY_JS = """(() => { const o = document.querySelector('main [data-key-delivery-outcome]'); if (!o) return null;
+  const t = document.querySelector('main [data-key-delivery-steps]'); const log = document.querySelector('main [data-key-delivery-log]');
+  return { outcome: o.getAttribute('data-key-delivery-outcome') || '', steps: t ? t.querySelectorAll('tbody tr').length : 0,
+           log: log ? log.textContent.trim() : '' }; })()"""
 #: What the phase model's readout says of the latest block: its line and the rows of its table.
 PHASE_JS = """(() => { const el = document.querySelector('main [data-phase-readout]'); if (!el) return null;
   const n = el.querySelector('[data-phase-line]'); return { line: n ? n.textContent.trim() : '',
@@ -2355,6 +2399,15 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 bad.append(f"the Key Lab's pool or its Key Container is not filled by a block with key: {info}")
             else:
                 notes.append(f"the Key Lab holds {info['rows']} key(s) in ETSI 014's container")
+            # Key-ID delivery (src/components/KeyDeliverySection.tsx): the default scenario has both simulated
+            # KMEs hold the key, so the round completes with the simulated QKD key.
+            deliver = t.js("(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Deliver one key'); if (!b || b.disabled) return false; b.click(); return true; })()")
+            t.call("settle")
+            delivery = t.js(KEYDELIVERY_JS) if deliver else None
+            if not delivery or delivery["outcome"] != "qkd" or delivery["steps"] != 4 or "QKD: shared secret from key_ID" not in delivery["log"]:
+                bad.append(f"tab A's key-ID delivery did not complete with the simulated QKD key: {delivery}")
+            else:
+                notes.append("tab A's key-ID delivery: both simulated KMEs held the key, 4 steps, the QKD key is the secret")
             assign = t.js("(() => { const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Assign one key to each lane'); if (!b || b.disabled) return false; b.click(); return true; })()")
             t.call("settle")
             lanes = t.js(CLASSICAL_JS) if assign else None
@@ -2773,8 +2826,172 @@ def motion_qdist_stages(t: Tabs, rep: plab.Report, href: str, tab: str, spec: di
     rep.check(f"{href}{spec['query']}: Qdist only at stages {first} and {last}", bad, "; ".join(notes))
 
 
+#: A WebM recording is decoded in a blank tab (no CSP media-src for a blob: video); the first frame must be drawn
+#: (not the canvas background) and the samples must move. Found 2026-12-22: the CSS transitions were frozen to their
+#: destinations in the GIF/WebM frame and the WebM's first frame was the undrawn canvas.
+WEBM_ANALYSIS_JS = """(async () => {
+  const bin = atob(__B64__); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], {type: 'video/webm'}); const url = URL.createObjectURL(blob);
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  document.body.appendChild(v); v.src = url;
+  await new Promise((res, rej) => { v.onloadedmetadata = () => { setTimeout(res, 500); };
+    v.onerror = () => rej(new Error('video error ' + (v.error ? v.error.code + ' ' + v.error.message : '?')));
+    setTimeout(() => rej(new Error('metadata timeout')), 10000); });
+  const seek = (t) => new Promise((res, rej) => {
+    const tm = setTimeout(() => rej(new Error('seek timeout')), 5000);
+    const on = () => { clearTimeout(tm); v.removeEventListener('seeked', on); setTimeout(res, 100); };
+    v.addEventListener('seeked', on); v.currentTime = t; });
+  let prev = null, firstMax = 0, changed = 0, count = 0; const out = [];
+  for (const t of __SAMPLES__) {
+    await seek(t);
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    const x = c.getContext('2d'); if (!x) throw new Error('no 2D context');
+    x.drawImage(v, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let mx = 0; for (let i = 0; i < d.length; i += 4) mx = Math.max(mx, d[i], d[i + 1], d[i + 2]);
+    if (!prev) firstMax = mx;
+    let n = 0; if (prev) { for (let i = 0; i < d.length; i += 4)
+      if (Math.max(Math.abs(d[i] - prev[i]), Math.abs(d[i + 1] - prev[i + 1]), Math.abs(d[i + 2] - prev[i + 2])) > 60) n++;
+      if (n > 500) { changed++; count++; } }
+    out.push({t, mx, n}); prev = d;
+  }
+  URL.revokeObjectURL(url);
+  return {duration: v.duration, vw: v.videoWidth, vh: v.videoHeight, rs: v.readyState, changed, samples: out};
+})()"""
+
+
+def analyze_webm(cdp: plab.Chrome, b64: str) -> dict:
+    """Decodes six frames of a WebM in a fresh about:blank tab; returns first-frame brightness and movement."""
+    js = (WEBM_ANALYSIS_JS.replace("__B64__", json.dumps(b64))
+          .replace("__SAMPLES__", json.dumps([0, 0.3, 0.8, 1.5, 2.2, 2.8])))
+    tgt = cdp.send("Target.createTarget", {"url": "about:blank"})
+    sid = cdp.send("Target.attachToTarget", {"targetId": tgt["targetId"], "flatten": True})["sessionId"]
+    try:
+        cdp.send("Runtime.enable", session=sid)
+        r = cdp.send("Runtime.evaluate", {"expression": js, "awaitPromise": True, "returnByValue": True},
+                     session=sid, timeout=60)
+        if "exceptionDetails" in r:
+            d = r["exceptionDetails"]
+            desc = (d.get("exception") or {}).get("description") or d.get("text", "evaluation failed")
+            return {"error": str(desc).splitlines()[0]}
+        return (r.get("result") or {}).get("value") or {}
+    except plab.CannotRun as e:
+        return {"error": str(e)}
+    finally:
+        try:
+            cdp.send("Target.closeTarget", {"targetId": tgt["targetId"]}, timeout=15)
+        except Exception:
+            pass
+
+
+def pick_select(t: Tabs, prefix: str, value: str, bad: list[str], what: str):
+    c = next((c for c in t.call("controls") if c["kind"] == "select" and c["label"].startswith(prefix)), None)
+    if not c:
+        bad.append(f"no select labelled {prefix!r} ({what})")
+        return
+    if t.call("choose", c["key"], value) != "ok":
+        bad.append(f"could not choose {value!r} in {prefix!r}")
+
+
+def press_export(t: Tabs, label: str, bad: list[str], timeout_s: float) -> list[dict]:
+    b = next((c for c in t.call("controls") if c["kind"] == "button" and c["text"] == label), None)
+    if not b:
+        bad.append(f"no {label} button")
+        return []
+    deadline = time.monotonic() + 10
+    while b["disabled"] and time.monotonic() < deadline:
+        time.sleep(0.1)
+        b = next((c for c in t.call("controls") if c["kind"] == "button" and c["text"] == label), b)
+    if b["disabled"] or t.call("press", b["key"]) != "ok":
+        bad.append(f"the {label} button is disabled or would not press")
+        return []
+    deadline = time.monotonic() + timeout_s
+    while t.call("downloads") == 0 and time.monotonic() < deadline:
+        time.sleep(0.1)
+    time.sleep(0.2)
+    return t.call("takeDownloads")
+
+
+def check_recordings(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """On /cv-qkd, GIF and WebM recordings of each saved target (tab A run and coexistence, tabs B and C; rows
+    4.4l.59 to 4.4l.62): the files carry their magic, the GIF frames change (the CSS transitions are not frozen at
+    their destinations), and the WebM's first frame is drawn (not the canvas background) and later frames move."""
+    href = "/cv-qkd"
+    if href not in menu:
+        return
+    print("recordings: /cv-qkd GIF and WebM for each of its saved targets")
+    # (tab, saved option, name, GIF unique/changed minimum, WebM moving-pair minimum). The physical layer
+    # (coexistence) only moves its block estimate and gauge per block; the run and two-link/two-way figures
+    # move continuously (dots, pulses, lit stages). The frozen-transition bug gave the latter 4 or fewer unique GIF frames.
+    cases = (("a", "run", "tab A saved Run", 6, 4, 2), ("a", "coexistence", "tab A saved Coexistence", 2, 1, 1),
+             ("b", None, "tab B", 6, 4, 2), ("c", None, "tab C", 6, 4, 2))
+    t.cdp.send("Emulation.setDeviceMetricsOverride", {**MOTION_VIEW, "deviceScaleFactor": 1, "mobile": False}, session=t.s)
+    try:
+        for tab, saved, what, gif_min_unique, gif_min_changed, webm_min_changed in cases:
+            bad: list[str] = []
+            notes: list[str] = []
+            try:
+                open_motion_tab(t, href, tab)
+                if saved:
+                    pick_select(t, "What PNG, the recordings", saved, bad, "tabs A's saved selector")
+                for prefix, val in (("Animation duration", "3"), ("GIF frame rate", "8"), ("WebM frame rate", "12")):
+                    pick_select(t, prefix, val, bad, what)
+                t.call("takeDownloads")
+                if press_run_bar(t, "Run", bad):
+                    time.sleep(2.5)
+                    gifs = press_export(t, "GIF", bad, 25)
+                    if len(gifs) != 1:
+                        bad.append(f"GIF made {len(gifs)} files, not 1: {[f['name'] for f in gifs]}")
+                    for f in gifs:
+                        if not f["name"].endswith(".gif") or f["size"] <= 0:
+                            bad.append(f"GIF file is not a GIF: {f['name']} ({f['size']} bytes)")
+                        elif not f["head"].startswith(("474946383761", "474946383961")):
+                            bad.append(f"GIF file's magic is {f['head']}")
+                        g = f.get("gif") or {}
+                        if g.get("error"):
+                            bad.append(f"GIF decode: {g['error']}")
+                        else:
+                            notes.append(f"GIF frames {g.get('frames')}, unique {g.get('unique')}, changed pairs {g.get('changed')} ({g.get('w')}x{g.get('h')})")
+                            if not g.get("frames") or g.get("unique", 0) < gif_min_unique or g.get("changed", 0) < gif_min_changed:
+                                bad.append(f"GIF frames are too static (need {gif_min_unique} unique, {gif_min_changed} changed): {g}")
+                    webms = press_export(t, "WebM (HQ)", bad, 25)
+                    if len(webms) != 1:
+                        bad.append(f"WebM made {len(webms)} files, not 1: {[f['name'] for f in webms]}")
+                    for f in webms:
+                        if not f["name"].endswith(".webm") or f["size"] <= 0:
+                            bad.append(f"WebM file is not a WebM: {f['name']} ({f['size']} bytes)")
+                        elif not f["head"].startswith("1a45dfa3"):
+                            bad.append(f"WebM file's magic is {f['head']}")
+                        if f.get("webmError") or not f.get("webmB64"):
+                            bad.append(f"WebM read: {f.get('webmError') or 'no bytes'}")
+                        else:
+                            w = analyze_webm(t.cdp, f["webmB64"])
+                            if w.get("error"):
+                                bad.append(f"WebM decode: {w['error']}")
+                            else:
+                                notes.append(f"WebM {w.get('vw')}x{w.get('vh')}, first-frame max {w.get('samples', [{}])[0].get('mx')}, "
+                                             f"moving pairs {w.get('changed')}")
+                                if (w.get("samples") or [{}])[0].get("mx", 0) < 128:
+                                    bad.append(f"WebM first frame is blank: max channel {w.get('samples', [{}])[0].get('mx')}")
+                                if w.get("changed", 0) < webm_min_changed:
+                                    bad.append(f"WebM frames are too static (need {webm_min_changed} moving pairs): {w.get('changed')}")
+                    press_run_bar(t, "Pause", bad)
+                    t.call("settle")
+                    press_run_bar(t, "Reset", bad)
+                    t.call("settle")
+                bad += t.problems()
+            except Hung as e:
+                bad.append(f"the page stopped answering ({e})")
+                t.reopen(href)
+            rep.check(f"{href}: recordings, {what}", bad, "; ".join(notes))
+    finally:
+        t.cdp.send("Emulation.clearDeviceMetricsOverride", {}, session=t.s)
+        t.call("settle", 4)
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
-          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion}
+          "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
+          "recordings": check_recordings}
 
 
 def main() -> int:

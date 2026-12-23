@@ -276,12 +276,39 @@ export async function downloadCSV(
 }
 
 /**
+ * Copy the live computed transform and opacity of each element onto its clone before XMLSerializer writes it.
+ *
+ * XMLSerializer reads attributes and inline styles, not computed styles: an inline `style="transform: translate(...)"`
+ * or `opacity: 1` is the transition's destination, so a recording made from the serialised clone showed every dot at
+ * its destination and every fade at its end -- a GIF's frames were identical within a block (fixed source, no movement;
+ * found on /cv-qkd 2026-12-22). getComputedStyle returns the in-between value of a running CSS transition; setting it
+ * inline freezes that frame in the standalone SVG the <img> draws. `transition` is removed so the clone does not wait
+ * to animate anything. Only the two properties the figures transition are copied (runMotion.ts); a later animation of
+ * another property would need a line here.
+ */
+function copySvgMotion(src: Element, dst: Element): void {
+  const cs = getComputedStyle(src);
+  const style = (dst as SVGElement).style;
+  if (cs.transform && cs.transform !== "none") {
+    style.setProperty("transform", cs.transform);
+    style.setProperty("transform-box", cs.transformBox);
+    style.setProperty("transform-origin", cs.transformOrigin);
+  }
+  style.setProperty("opacity", cs.opacity);
+  style.removeProperty("transition");
+  const a = src.children, b = dst.children;
+  for (let i = 0; i < a.length && i < b.length; i++) copySvgMotion(a[i], b[i]);
+}
+
+/**
  * Convert an inline <svg> to a PNG data URL via XMLSerializer + Canvas.
  * This is the standard, reliable path for SVG-only export (html-to-image
  * produced black images because the off-screen cloned SVG never received
  * computed styles or layout). We capture the SVG's intrinsic viewBox so the
  * exported image preserves the *whole* architecture diagram regardless of
- * the on-screen scaled width.
+ * the on-screen scaled width. Before serialising, copySvgMotion freezes each
+ * element's current computed transform and opacity, so an animation frame is
+ * what the recording shows and not each transition's destination.
  */
 async function svgToPngDataUrl(svg: SVGSVGElement,
                                 width: number, height: number,
@@ -290,6 +317,7 @@ async function svgToPngDataUrl(svg: SVGSVGElement,
   // Clone the SVG so we can inject the xmlns and a fixed size without
   // touching the live DOM, and embed computed styles.
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  copySvgMotion(svg, clone);
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
   clone.setAttribute("width", String(width));
@@ -493,24 +521,14 @@ export async function downloadWebM(
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = CANVAS_BG; ctx.fillRect(0, 0, cw, ch);
 
-  const stream = captureStream.call(canvas, fps) as MediaStream;
-  // Codec support genuinely varies by browser and platform, so negotiate at
-  // runtime rather than assuming VP9.
-  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
-    .find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
-  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitsPerSecond });
-  const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-  const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
-
   const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej) => {
     const i = new Image(); i.onload = () => res(i);
     i.onerror = () => rej(new Error("frame image load failed")); i.src = src;
   });
-
-  rec.start(WEBM_CHUNK_MS);
-  const t0 = performance.now();
-  while (performance.now() - t0 < durationMs) {
+  // Draw a frame before starting the stream and the recorder: captureStream's first sample otherwise caught the
+  // canvas's dark background, so every WebM opened on a blank frame (found on /cv-qkd 2026-12-22, alongside the
+  // frozen motion).
+  const drawFrame = async () => {
     let dataUrl: string;
     if (target instanceof SVGSVGElement) {
       dataUrl = await svgToPngDataUrl(target, Math.round(w), Math.round(h), CANVAS_BG, scale);
@@ -520,6 +538,22 @@ export async function downloadWebM(
     }
     const img = await loadImg(dataUrl);
     ctx.drawImage(img, 0, 0, cw, ch);
+  };
+
+  await drawFrame();
+  const stream = captureStream.call(canvas, fps) as MediaStream;
+  // Codec support genuinely varies by browser and platform, so negotiate at
+  // runtime rather than assuming VP9.
+  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+    .find((m) => MediaRecorder.isTypeSupported(m)) || "video/webm";
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitsPerSecond });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+  const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
+  rec.start(WEBM_CHUNK_MS);
+  const t0 = performance.now();
+  while (performance.now() - t0 < durationMs) {
+    await drawFrame();
     await new Promise((r) => setTimeout(r, 1000 / fps));
   }
   rec.stop();
