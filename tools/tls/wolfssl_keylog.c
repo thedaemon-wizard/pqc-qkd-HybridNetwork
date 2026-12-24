@@ -1,5 +1,5 @@
 /*
- * A TLS 1.3 server and a TLS 1.3 client made with wolfSSL 5.9.4, for the page's TLS code to meet both ways (the CI job
+ * A TLS 1.3 server and a TLS 1.3 client made with wolfSSL 5.9.6, for the page's TLS code to meet both ways (the CI job
  * wolfssl, checklist rows 4.4g.30 and 4.4g.31). wolfSSL is GPL-3.0-or-later; this file is this repository's own code,
  * built and run in that job only, against the wolfSSL the job builds from its release archive (tools/wolfssl/build.sh).
  * Nothing of it is shipped.
@@ -30,11 +30,12 @@
  * the handshake fails it prints wolfSSL's error and exits 1, after wolfSSL has sent the server its alert.
  *
  * Built with LAB_WOLFSSL_MASTER defined to the commit of wolfSSL's master it is built against (the CI job
- * mlkem1024x448, checklist rows 4.4g.44 to 4.4g.47), it also knows MLKEM1024X448 (4591, draft-preussmattsson-tls-
- * mlkem1024-x448), which master has from wolfSSL/wolfssl#12420 and 5.9.4 does not: the server offers it after the three
- * and says which commit it is, and the client takes it as a GROUP. There GROUP may also be "default": the client then
- * sets no group and no key share, so its ClientHello carries wolfSSL's own supported_groups and key_share, which the
- * job reads with the page's ClientHello reader.
+ * mlkem1024x448, checklist rows 4.4g.44 to 4.4g.47), it also knows MLKEM1024X448 (4591,
+ * draft-preussmattsson-tls-mlkem1024-x448), which wolfSSL has from wolfSSL/wolfssl#12420 on, 5.9.6 its first release
+ * with it, in a build with X448 (the job wolfssl's has none): the server offers it after the three and says which
+ * commit it is, and the client takes it as a GROUP. There GROUP may also be "default": the client then sets no group
+ * and no key share, so its ClientHello carries wolfSSL's own supported_groups and key_share, which the job reads with
+ * the page's ClientHello reader.
  */
 #include <wolfssl/options.h>
 #include <wolfssl/ssl.h>

@@ -210,9 +210,9 @@ describe("the comparison with the browser's own ML-DSA (row 4.4f.16)", () => {
   });
 });
 
-describe("the check against wolfSSL 5.9.4 (row 4.4f.27)", () => {
+describe("the check against wolfSSL 5.9.6 (row 4.4f.27)", () => {
   it("says wolfSSL and the page check each other's SignedData with ML-DSA alone", () => {
-    expect(shown().replace(/\s+/g, " ")).toContain("wolfSSL 5.9.4 verifies the page's SignedData with ML-DSA alone, for each set, "
+    expect(shown().replace(/\s+/g, " ")).toContain("wolfSSL 5.9.6 verifies the page's SignedData with ML-DSA alone, for each set, "
       + "and makes its own, which the page checks, in CI: row 4.4f.27.");
   });
 });

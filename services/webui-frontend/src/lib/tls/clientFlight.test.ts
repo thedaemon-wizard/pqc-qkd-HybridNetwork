@@ -1,5 +1,5 @@
 /**
- * The page's TLS code as a TLS 1.3 server, for another implementation's TLS 1.3 client: wolfSSL 5.9.4's (the CI job
+ * The page's TLS code as a TLS 1.3 server, for another implementation's TLS 1.3 client: wolfSSL 5.9.6's (the CI job
  * wolfssl, tools/tls/wolfssl_keylog.c, checklist row 4.4g.31). serverFlight.test.ts holds the page's client side to
  * other servers; this holds its server side to a client that checks it.
  *

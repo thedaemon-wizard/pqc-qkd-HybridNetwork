@@ -206,7 +206,7 @@ there.
   (`tools/tls/botan_keylog_server.cpp`, row 4.4g.14), Erlang/OTP 29's ssl
   (`tools/tls/erlang_keylog_server.escript`, row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
   (`tools/tls/gnutls_keylog_server.sh`, row 4.4g.16), NSS 3.135's selfserv (CI job `nss`,
-  row 4.4g.18), a wolfSSL 5.9.4 server (`tools/tls/wolfssl_keylog.c`, CI job `wolfssl`,
+  row 4.4g.18), a wolfSSL 5.9.6 server (`tools/tls/wolfssl_keylog.c`, CI job `wolfssl`,
   row 4.4g.30) and, ahead of Botan 3.15.0, the commit of Botan's master that adds ML-DSA
   to its TLS (the same server, row 4.4g.17, a pre-release check to be moved to the 3.15.0
   tag once that is released). The page's
@@ -234,7 +234,7 @@ there.
   demo's chain, so the test also checks a CertificateVerify with mldsa44 and a Certificate
   message of two certificates, the end entity and the root; wolfSSL serves `/pki`'s
   ML-DSA-87 end entity and its root, so mldsa87 is checked too.
-- The page's server side meets a client too: wolfSSL 5.9.4's (`clientFlight.test.ts`,
+- The page's server side meets a client too: wolfSSL 5.9.6's (`clientFlight.test.ts`,
   row 4.4g.31). For each hybrid the client offers that group alone and trusts only the root
   of a chain `/pki` makes for the run, its end entity ML-DSA-44, -65 or -87; the page's
   server functions, as `runHandshake`'s server uses them, read its ClientHello and answer

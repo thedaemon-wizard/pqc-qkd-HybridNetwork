@@ -215,10 +215,10 @@
  {
   "id": "pki-wolfssl-cms-ml-dsa",
   "implementation": "wolfSSL",
-  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with PKCS #7",
-  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version": "5.9.6 (the archive of the release tag v5.9.6-stable, SHA-256 e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2, which the release's .asc signs), built from source with PKCS #7",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "lab": "/pki",
   "topic": "CMS SignedData with ML-DSA alone (RFC 9882), for ML-DSA-44, -65 and -87: with signed attributes and without, detached, SHAKE256, the signer named by subjectKeyIdentifier",
   "direction": "both",
@@ -238,7 +238,7 @@
    },
    {
     "job": "wolfssl",
-    "step": "wolfSSL 5.9.4 verifies /pki's ML-DSA SignedData and makes eight of its own"
+    "step": "wolfSSL 5.9.6 verifies /pki's ML-DSA SignedData and makes eight of its own"
    },
    {
     "job": "wolfssl",
@@ -341,7 +341,7 @@
   "id": "pki-openssh-ssh-host-keys",
   "implementation": "OpenSSH",
   "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",
-  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "lab": "/pki",
@@ -355,7 +355,7 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives"
+    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
    },
    {
     "job": "ssh-mldsa",
@@ -426,8 +426,8 @@
  {
   "id": "pki-wolfssh-ssh-host-keys",
   "implementation": "wolfSSH",
-  "version": "1.6.0 (the archive of the release tag v1.6.0-stable, SHA-256 e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56, which the release's .asc signs), built from source on a wolfSSL 5.9.4 of its own",
-  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
+  "version": "1.6.0 (the archive of the release tag v1.6.0-stable, SHA-256 e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56, which the release's .asc signs), built from source on a wolfSSL 5.9.6 of its own",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "licence": "GPL-3.0 (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "lab": "/pki",
@@ -441,7 +441,7 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, from their release archives"
+    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
    },
    {
     "job": "ssh-mldsa",
@@ -1203,10 +1203,10 @@
  {
   "id": "ca-wolfssl-crl",
   "implementation": "wolfSSL",
-  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with CRLs and certificate generation",
-  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version": "5.9.6 (the archive of the release tag v5.9.6-stable, SHA-256 e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2, which the release's .asc signs), built from source with CRLs and certificate generation",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "lab": "/ca",
   "topic": "CRLs of /ca's issuing CA, signed by wolfSSL with its ML-DSA-65 key (wc_MakeCRL_ex and wc_SignCRL_ex2)",
   "direction": "we read theirs",
@@ -1226,7 +1226,7 @@
    },
    {
     "job": "wolfssl",
-    "step": "wolfSSL 5.9.4 signs two CRLs of /ca's issuing CA with its ML-DSA-65 key"
+    "step": "wolfSSL 5.9.6 signs two CRLs of /ca's issuing CA with its ML-DSA-65 key"
    },
    {
     "job": "wolfssl",
@@ -2835,8 +2835,8 @@
  {
   "id": "ca-wolfpkcs11",
   "implementation": "wolfPKCS11",
-  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 11c3c69888a57ba13468de54b75ab5704d295bea09c8619845eb767d211063bd; the release's .asc signs the archive the tag gave before upstream rewrote its history, of the same files), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
-  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
+  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 11c3c69888a57ba13468de54b75ab5704d295bea09c8619845eb767d211063bd; the release's .asc signs the archive the tag gave before upstream rewrote its history, of the same files), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.6 linked into it",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
   "lab": "/ca",
@@ -2850,7 +2850,7 @@
   "ci_steps": [
    {
     "job": "wolfssl",
-    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
+    "step": "Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives"
    },
    {
     "job": "wolfssl",
@@ -3745,10 +3745,10 @@
  {
   "id": "tls-wolfssl",
   "implementation": "wolfSSL",
-  "version": "5.9.4 (the archive of the release tag v5.9.4-stable, SHA-256 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57, which the release's .asc signs), built from source with TLS 1.3, ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
-  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "version": "5.9.6 (the archive of the release tag v5.9.6-stable, SHA-256 e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2, which the release's .asc signs), built from source with TLS 1.3, ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
+  "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives\" (WOLFSSL_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.4 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSL 5.9.6 paragraph",
   "lab": "/tls",
   "topic": "TLS 1.3 key schedule and full handshakes both ways over RFC 10024's hybrids: its server with an ML-DSA-87 end entity, its client with the page's TLS code as the server",
   "direction": "both",
@@ -3762,7 +3762,7 @@
   "ci_steps": [
    {
     "job": "wolfssl",
-    "step": "Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives"
+    "step": "Build wolfSSL 5.9.6 and wolfPKCS11 2.2.0 from their release archives"
    },
    {
     "job": "wolfssl",
@@ -3770,7 +3770,7 @@
    },
    {
     "job": "wolfssl",
-    "step": "The page's TLS code and wolfSSL 5.9.4 reach the same secrets and complete a handshake with ML-DSA-87"
+    "step": "The page's TLS code and wolfSSL 5.9.6 reach the same secrets and complete a handshake with ML-DSA-87"
    },
    {
     "job": "wolfssl",
@@ -3778,7 +3778,7 @@
    },
    {
     "job": "wolfssl",
-    "step": "wolfSSL 5.9.4's client completes handshakes with the page's TLS code as the server, and refuses two broken ones"
+    "step": "wolfSSL 5.9.6's client completes handshakes with the page's TLS code as the server, and refuses two broken ones"
    }
   ],
   "known_differences": [],
@@ -4587,7 +4587,7 @@
  {
   "id": "tls-wolfssl-master-mlkem1024x448",
   "implementation": "wolfSSL",
-  "version": "master at commit dedb56f87ed907d8a94c340ab3d269d7f8b0acf3 (2026-12-17, its version string still 5.9.4), in no release: built from source with TLS 1.3, ML-KEM's hybrids, X448, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
+  "version": "master at commit dedb56f87ed907d8a94c340ab3d269d7f8b0acf3 (2026-12-17, its version string still 5.9.4), which 5.9.6, released 2026-12-20, contains: built from source with TLS 1.3, ML-KEM's hybrids, X448, ML-DSA, the TLS 1.3 secret callback and the keying material exporter",
   "version_source": "WOLFSSL_COMMIT in tools/mlkem1024x448/build.sh, which ci-interop.yml job mlkem1024x448 runs in step \"Build OpenSSL master and wolfSSL master at their pinned commits, and the wolfSSL tool\" and which checks the checkout is that commit; docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, the paragraph on the two master branches",

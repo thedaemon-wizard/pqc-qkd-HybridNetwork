@@ -354,7 +354,7 @@ export default function TlsLab() {
         leancrypto&apos;s rather than OpenSSL&apos;s: row 4.4g.16, and with the commit of Botan&apos;s master that adds
         ML-DSA to its TLS, ahead of Botan 3.15.0: row 4.4g.17, a pre-release check, to be moved to the 3.15.0 tag once
         that is released. NSS 3.135&apos;s selfserv, Mozilla&apos;s TLS code, completes it too, serving the TLS demo&apos;s
-        ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. A wolfSSL 5.9.4 server completes it with
+        ML-DSA-44 end entity and the ML-DSA-65 root that signed it: row 4.4g.18. A wolfSSL 5.9.6 server completes it with
         an ML-DSA-87 end entity this lab&apos;s code made, and wolfSSL&apos;s client completes it the other way, with the
         page&apos;s code as the server, checking an end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31. An OpenSSL 3.5
         server whose every algorithm is SymCrypt&apos;s, through SymCrypt&apos;s provider, completes it too, signing with

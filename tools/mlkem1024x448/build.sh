@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the two implementations of MLKEM1024X448 (IANA TLS Supported Groups 4591, 0x11EF;
 # draft-preussmattsson-tls-mlkem1024-x448) for the CI job mlkem1024x448 (checklist rows 4.4g.44 to 4.4g.47). Neither
-# has it in a release yet, so each is built from a commit of its master branch, fetched by that commit and checked to be
-# it; nothing of either is committed here, built into an image or into the page's bundle.
+# had it in a release when pinned (wolfSSL 5.9.6, 2026-12-20, has it since), so each is built from a commit of its
+# master branch, fetched by that commit and checked to be it; nothing of either is committed here, built into an image
+# or into the page's bundle.
 #
 #   sh tools/mlkem1024x448/build.sh WORK_DIR
 #
@@ -13,7 +14,7 @@
 #
 #   wolfSSL (wolfSSL/wolfssl, GPL-3.0-or-later; CI only): master at WOLFSSL_COMMIT, 2026-12-17, after bd4cf62004
 #   (wolfSSL/wolfssl#12420, merged 2026-12-14), which added the group and offers it by default after SecP384r1MLKEM1024.
-#   Its version string is still "5.9.4". Built as tools/wolfssl/build.sh builds 5.9.4 for TLS (a static library, TLS 1.3
+#   Its version string is still "5.9.4". Built as tools/wolfssl/build.sh builds 5.9.6 for TLS (a static library, TLS 1.3
 #   with ML-KEM's hybrids, ML-DSA, the TLS 1.3 secret callback and the keying material exporter), with X448 as well
 #   (--enable-curve448), which the group needs, into WORK_DIR/wolfssl; then tools/tls/wolfssl_keylog.c against it with
 #   LAB_WOLFSSL_MASTER set to the commit, as WORK_DIR/wolfssl-keylog.

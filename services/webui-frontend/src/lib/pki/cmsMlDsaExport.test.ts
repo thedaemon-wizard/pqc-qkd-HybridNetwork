@@ -1,5 +1,5 @@
 /**
- * /pki's CMS SignedData with ML-DSA alone (RFC 9882), written out for wolfSSL 5.9.4 in the CI job `wolfssl` (checklist
+ * /pki's CMS SignedData with ML-DSA alone (RFC 9882), written out for wolfSSL 5.9.6 in the CI job `wolfssl` (checklist
  * row 4.4f.27). With PKI_EXPORT_DIR set, this writes under wolfssl/cms-ml-dsa/:
  * - content.txt, the content every SignedData signs, carried or detached;
  * - ml-dsa-44.pem, ml-dsa-65.pem and ml-dsa-87.pem: an ML-DSA-87 CA's end entities, made now, each with its private key
@@ -30,7 +30,7 @@ import { checkPrivateKey, readPrivateKeyInfo } from "./mldsaKeys";
 import { readCertificate } from "./x509";
 
 const OUT = process.env.PKI_EXPORT_DIR;
-const CONTENT = new TextEncoder().encode("A contract /pki and wolfSSL 5.9.4 each sign with ML-DSA alone\n");
+const CONTENT = new TextEncoder().encode("A contract /pki and wolfSSL 5.9.6 each sign with ML-DSA alone\n");
 const SETS: SetName[] = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const stem = (set: SetName) => set.toLowerCase();
