@@ -1,5 +1,5 @@
 /**
- * What wolfSSL 5.9.4 signs, read by /ca's CRL checks (checklist row 4.4h.93): two CRLs of /ca's issuing CA, which
+ * What wolfSSL 5.9.6 signs, read by /ca's CRL checks (checklist row 4.4h.93): two CRLs of /ca's issuing CA, which
  * tools/enterprise-pki/wolfssl_pki.c's crl makes in the CI job `wolfssl` with wolfSSL's wc_MakeCRL_ex and signs with
  * wc_SignCRL_ex2 and the issuing CA's ML-DSA-65 key, in the directory crlSignerExport.test.ts wrote with /ca's own
  * hierarchy: crl-empty.pem, with no entry and cRLNumber 1, and crl-revoked.pem, listing the end entity, cRLNumber 2.
@@ -26,7 +26,7 @@ const DIR = process.env.WOLFSSL_CRL_DIR;
 const FILES = ["0-root", "1-intermediate", "2-issuing", "3-end-entity"];
 const SIGNATURE = crlCheckName("signature verifies over the TBSCertList");
 
-describe.skipIf(!DIR)("the CRLs wolfSSL 5.9.4 signs for /ca's issuing CA, read by /ca's checks", () => {
+describe.skipIf(!DIR)("the CRLs wolfSSL 5.9.6 signs for /ca's issuing CA, read by /ca's checks", () => {
   const certs = DIR ? FILES.map((f) => readCertificate(pemBlocks(readFileSync(join(DIR, `${f}.pem`), "utf8"), "CERTIFICATE")[0])) : [];
   const der = (name: string) => pemBlocks(readFileSync(join(DIR!, `${name}.pem`), "utf8"), "X509 CRL")[0];
   const failing = (crlDer: Uint8Array, at: Date) => checkRevocation(readCrl(crlDer), certs[3], certs[2], at).filter((c) => !c.ok);

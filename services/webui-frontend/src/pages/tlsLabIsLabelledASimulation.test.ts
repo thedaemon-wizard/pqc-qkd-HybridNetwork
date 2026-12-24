@@ -179,9 +179,9 @@ describe("the check against NSS 3.135 (row 4.4g.18)", () => {
   });
 });
 
-describe("the checks against wolfSSL 5.9.4 (rows 4.4g.30 and 4.4g.31)", () => {
+describe("the checks against wolfSSL 5.9.6 (rows 4.4g.30 and 4.4g.31)", () => {
   it("names its server, the chain it serves, and its client meeting the page's code as the server", () => {
-    expect(shown().replace(/\s+/g, " ")).toContain("A wolfSSL 5.9.4 server completes it with an ML-DSA-87 end entity this "
+    expect(shown().replace(/\s+/g, " ")).toContain("A wolfSSL 5.9.6 server completes it with an ML-DSA-87 end entity this "
       + "lab's code made, and wolfSSL's client completes it the other way, with the page's code as the server, checking an "
       + "end entity of each ML-DSA set: rows 4.4g.30 and 4.4g.31.");
   });

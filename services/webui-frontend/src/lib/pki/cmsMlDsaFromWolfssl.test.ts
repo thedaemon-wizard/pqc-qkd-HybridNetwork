@@ -1,5 +1,5 @@
 /**
- * /pki's CMS checks read the SignedData with ML-DSA alone (RFC 9882) that wolfSSL 5.9.4 makes, in the CI job `wolfssl`
+ * /pki's CMS checks read the SignedData with ML-DSA alone (RFC 9882) that wolfSSL 5.9.6 makes, in the CI job `wolfssl`
  * (checklist row 4.4f.27), after tools/enterprise-pki/wolfssl_pki.c's cms-sign has made them in the directory
  * cmsMlDsaExport.test.ts wrote, with its certificates and keys, one file for each line of sign.tsv.
  *
@@ -43,7 +43,7 @@ const EXPECTED: Record<string, { status: string; failing: string[]; notes: strin
   ski: { status: "fails", failing: [VERSIONS], notes: [NO_PROTECTION], digest: "SHA-512", sid: /^subjectKeyIdentifier/ },
 };
 
-describe.skipIf(!DIR)("wolfSSL 5.9.4's SignedData with ML-DSA alone, read by the page", () => {
+describe.skipIf(!DIR)("wolfSSL 5.9.6's SignedData with ML-DSA alone, read by the page", () => {
   it("lists the eight wolfSSL makes", () => {
     expect(lines.map((l) => l[0])).toEqual(["wolfssl-ml-dsa-44-sha512.p7s", "wolfssl-ml-dsa-65-sha512-absent.p7s",
       "wolfssl-ml-dsa-87-sha512-absent.p7s", "wolfssl-ml-dsa-87-shake256.p7s", "wolfssl-ml-dsa-65-detached.p7s",

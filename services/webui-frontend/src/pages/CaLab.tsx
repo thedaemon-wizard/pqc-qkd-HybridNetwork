@@ -735,7 +735,7 @@ export default function CaLab() {
         it reads this page&apos;s requests and hierarchies, its CA issuer signing this page&apos;s request: row 4.4h.90. NSS
         3.135&apos;s three verifiers, mozilla::pkix among them, read this page&apos;s ML-DSA
         hierarchies and refuse each breakage of the path, and NSS&apos;s request and CRL checks refuse the broken request,
-        the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.4 signs CRLs of the
+        the CRL signed with another key and the CRL of a CA without cRLSign: row 4.4h.67. wolfSSL 5.9.6 signs CRLs of the
         issuing CA with its ML-DSA-65 key; this page&apos;s checks verify them and name the one thing they lack, the authority
         key identifier RFC 5280 asks of every CRL: row 4.4h.93. OpenSSL 4.1.1&apos;s cmp client asks its issuing CA in cmp2000 and gets the error RFC 9810
         section 7 asks for: row 4.4h.34. The exchange protected with PBMAC1 is held to Node&apos;s own PBKDF2 and HMAC, to

@@ -1,5 +1,5 @@
 /*
- * wolfSSL 5.9.4's PKCS #7 / CMS against /pki's and its CRL generation against /ca's CRL checks, for the CI job wolfssl
+ * wolfSSL 5.9.6's PKCS #7 / CMS against /pki's and its CRL generation against /ca's CRL checks, for the CI job wolfssl
  * (checklist rows 4.4f.27 and 4.4h.93). wolfSSL is GPL-3.0-or-later; this file is this repository's own code, built
  * and run in that job only, against the wolfSSL the job builds from its release archive (tools/wolfssl/build.sh).
  * Nothing of it is shipped.

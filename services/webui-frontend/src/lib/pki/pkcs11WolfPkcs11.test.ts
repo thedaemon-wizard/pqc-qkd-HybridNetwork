@@ -2,7 +2,7 @@
  * wolfPKCS11 2.2.0 (wolfSSL/wolfPKCS11, GPL-3.0-or-later or wolfSSL Inc.'s commercial licence), a PKCS#11 3.2 module
  * whose ML-DSA and ML-KEM are wolfCrypt's, is the third software token /ca's model is held to (checklist row 4.4h.94),
  * beside Kryoptic (row 4.4h.42) and the second token (row 4.4h.50). It is built only in the CI job wolfssl, from the
- * archive of its release tag v2.2.0-stable with wolfSSL 5.9.4 linked into it (tools/wolfssl/build.sh), and loaded only
+ * archive of its release tag v2.2.0-stable with wolfSSL 5.9.6 linked into it (tools/wolfssl/build.sh), and loaded only
  * there; the same Python tool calls its C functions, reading the function list from wolfPKCS11's own pkcs11.h.
  *
  * Its source at that tag has, of PKCS#11 3.2's ML-DSA mechanisms, CKM_ML_DSA_KEY_PAIR_GEN, CKM_ML_DSA and CKM_HASH_ML_DSA

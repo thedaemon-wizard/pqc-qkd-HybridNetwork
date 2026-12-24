@@ -1,6 +1,6 @@
 /**
  * `/ca`'s ML-DSA hierarchy, written out with its issuing CA's private key, for another implementation to sign the
- * issuing CA's CRLs with: wolfSSL 5.9.4 in the CI job `wolfssl` (checklist row 4.4h.93; tools/enterprise-pki/wolfssl_pki.c's
+ * issuing CA's CRLs with: wolfSSL 5.9.6 in the CI job `wolfssl` (checklist row 4.4h.93; tools/enterprise-pki/wolfssl_pki.c's
  * crl). With PKI_EXPORT_DIR set, /ca's code makes the hierarchy it makes of its own (an ML-DSA-87 root, two ML-DSA-65
  * CAs, an ML-DSA-44 end entity), the issuing CA's key from a seed this file keeps, and writes under wolfssl/crl/:
  * 0-root.pem, 1-intermediate.pem, 2-issuing.pem and 3-end-entity.pem, and 2-issuing.key, the issuing CA's key, PKCS #8

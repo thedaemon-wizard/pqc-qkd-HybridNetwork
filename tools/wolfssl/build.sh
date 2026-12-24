@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds wolfSSL 5.9.4 and wolfPKCS11 2.2.0 for the CI job wolfssl (checklist rows 4.4g.30, 4.4g.31, 4.4f.27, 4.4h.93
+# Builds wolfSSL 5.9.6 and wolfPKCS11 2.2.0 for the CI job wolfssl (checklist rows 4.4g.30, 4.4g.31, 4.4f.27, 4.4h.93
 # and 4.4h.94). Both are GPL-3.0-or-later: they are built and run in that job only, and nothing of them is copied into
 # this repository, built into an image or the page's bundle.
 #
@@ -49,7 +49,7 @@ for feature in "TLS v1.3" "MLKEM" "ML-DSA" "PQ/T hybrids" "CURVE25519" "ECC" "SH
 done
 make -j"$jobs" > "$log/wolfssl-make.log" 2>&1 || { tail -50 "$log/wolfssl-make.log"; exit 1; }
 make install > "$log/wolfssl-install.log" 2>&1 || { tail -30 "$log/wolfssl-install.log"; exit 1; }
-grep -q '#define LIBWOLFSSL_VERSION_STRING "5.9.4"' "$prefix/include/wolfssl/version.h"
+grep -q '#define LIBWOLFSSL_VERSION_STRING "5.9.6"' "$prefix/include/wolfssl/version.h"
 grep -q "HAVE_SECRET_CALLBACK" "$prefix/include/wolfssl/options.h"
 
 cd "$wolfpkcs11"
@@ -64,4 +64,4 @@ done
 make -j"$jobs" > "$log/wolfpkcs11-make.log" 2>&1 || { tail -50 "$log/wolfpkcs11-make.log"; exit 1; }
 make install > "$log/wolfpkcs11-install.log" 2>&1 || { tail -30 "$log/wolfpkcs11-install.log"; exit 1; }
 test -f "$prefix/lib/libwolfpkcs11.so"
-echo "built wolfSSL 5.9.4 (static) and wolfPKCS11 2.2.0 into $prefix, $jobs jobs"
+echo "built wolfSSL 5.9.6 (static) and wolfPKCS11 2.2.0 into $prefix, $jobs jobs"

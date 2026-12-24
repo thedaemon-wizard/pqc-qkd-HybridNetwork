@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds OpenSSH 10.6p2, and wolfSSL 5.9.4 with wolfSSH 1.6.0, for the CI job ssh-mldsa (checklist row 4.4m.1).
+# Builds OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, for the CI job ssh-mldsa (checklist row 4.4m.1).
 #
 #   sh tools/ssh-mldsa/build.sh OPENSSH_SOURCE WOLFSSL_SOURCE WOLFSSH_SOURCE WOLFSSH_SOURCE_COPY INSTALL_PREFIX
 #
@@ -57,7 +57,7 @@ for feature in "ML-DSA" "MLKEM" "CURVE25519" "ED25519" "ED25519 streaming" "ED44
 done
 make -j"$jobs" > "$log/wolfssl-make.log" 2>&1 || { tail -50 "$log/wolfssl-make.log"; exit 1; }
 make install > "$log/wolfssl-install.log" 2>&1 || { tail -30 "$log/wolfssl-install.log"; exit 1; }
-grep -q '#define LIBWOLFSSL_VERSION_STRING "5.9.4"' "$prefix/wolfssl/include/wolfssl/version.h"
+grep -q '#define LIBWOLFSSL_VERSION_STRING "5.9.6"' "$prefix/wolfssl/include/wolfssl/version.h"
 grep -q "WOLFSSL_WOLFSSH" "$prefix/wolfssl/include/wolfssl/options.h"
 
 old='"ssh-mldsa44-ed25519@openssh.com'
@@ -79,4 +79,4 @@ for tree in wolfssh:"$wolfssh" wolfssh-renamed:"$renamed"; do
   grep -q '#define LIBWOLFSSH_VERSION_STRING "1.6.0"' "$prefix/$name/include/wolfssh/version.h"
   test -f "$prefix/$name/lib/libwolfssh.so"
 done
-echo "built OpenSSH 10.6p2, wolfSSL 5.9.4, wolfSSH 1.6.0 and the renamed copy into $prefix, $jobs jobs"
+echo "built OpenSSH 10.6p2, wolfSSL 5.9.6, wolfSSH 1.6.0 and the renamed copy into $prefix, $jobs jobs"

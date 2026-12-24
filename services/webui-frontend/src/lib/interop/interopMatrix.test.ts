@@ -51,7 +51,7 @@ describe("the interop matrix", () => {
     expect(shown).not.toMatch(/\b(validated|certified|compliant|approved)\b/i);
     const page = readFileSync(join(HERE, "../../pages/InteropMatrix.tsx"), "utf8");
     expect(page).not.toMatch(/fetch\(|https?:\/\/(?!github\.com)/);
-    expect(shown).toMatch(/One end upgraded before the other .*checklist row 2\.20.*checklist row 4\.4g\.53/);
+    expect(shown).toMatch(/One end upgraded before the other .*checklist row 2\.20.*checklist row 4\.4g\.53.*checklist row 4\.4m\.3/);
   });
 
   it("says of releases against each other what CI's table holds: the hybrid only where both ends have it (row 4.4g.53)", () => {
@@ -63,6 +63,15 @@ describe("the interop matrix", () => {
       const both = client === "go1.23.12" && server === "go1.23.12" ? "X25519Kyber768Draft00" : "X25519MLKEM768";
       if (group.includes("768")) expect(group, `${client} to ${server}`).toBe(both);
       expect(group === "X25519MLKEM768", `${client} to ${server}`).toBe(!without.has(client) && !without.has(server));
+    }
+  });
+
+  it("says of OpenSSH releases what CI's table holds: classical only from an 8.9 client, ML-KEM only between two of 10.0 (row 4.4m.3)", () => {
+    const pairs = readFileSync(join(HERE, "../../../../../tools/ssh-skew/expected.tsv"), "utf8").trim().split("\n").slice(1).map((l) => l.split("\t"));
+    expect(new Set(pairs.map(([c, s]) => `${c} ${s}`)).size).toBe(4 ** 2);
+    for (const [client, server, kex] of pairs) {
+      const family = client === "8.9p1" ? /^curve25519-sha256$/ : client === "10.0p2" && server === "10.0p2" ? /^mlkem768x25519-sha256$/ : /^sntrup761x25519-sha512/;
+      expect(kex, `${client} to ${server}`).toMatch(family);
     }
   });
 });
