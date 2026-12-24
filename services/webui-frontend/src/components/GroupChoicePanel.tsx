@@ -14,7 +14,7 @@ import ScrollRegion from "./ScrollRegion";
  * /tls: which key exchange group a TLS 1.3 server takes from a ClientHello, and whether it has to send a
  * HelloRetryRequest (src/lib/tls/groupChoice.ts, RFC 9846). The clients are rustls 0.23.49's defaults, and its aws-lc-rs
  * provider with a key-share selector for 0.23.48's two shares, as its source has them and as it writes them (rows
- * 4.4g.20 and 4.4g.22), s2n-tls 1.7.16 under two policies (row 4.4g.25), Go 1.27.5's crypto/tls with a default
+ * 4.4g.20 and 4.4g.22), s2n-tls 1.7.17 under two policies (row 4.4g.25), Go 1.27.5's crypto/tls with a default
  * tls.Config (row 4.4g.43), and one that sends no share; the servers are a
  * few lists of groups; the policies are readings of RFC 9846, three of them no product's and two what OpenSSL 3.5's and
  * Go 1.27.5's servers do (rows 4.4g.42 and 4.4g.48). Nothing is sent: this is the page's model of
@@ -37,7 +37,7 @@ const CLIENT_CHOICES = [...CLIENTS, NO_SHARE_CLIENT];
 export const SHORT_CLIENT: Record<string, string> = {
   "rustls-aws-lc-rs": "rustls 0.23.49, aws-lc-rs", "rustls-ring": "rustls 0.23.49, ring",
   "rustls-aws-lc-rs-hybrid-and-x25519": "rustls 0.23.49, aws-lc-rs, X25519 share",
-  "s2n-tls-cloudfront-2019": "s2n-tls 1.7.16, CloudFront 2019", "s2n-tls-default-pq": "s2n-tls 1.7.16, default_pq",
+  "s2n-tls-cloudfront-2019": "s2n-tls 1.7.17, CloudFront 2019", "s2n-tls-default-pq": "s2n-tls 1.7.17, default_pq",
   "go-crypto-tls": "Go 1.27.5, default tls.Config",
   "no-share": "An empty key_share",
 };
@@ -139,7 +139,7 @@ export default function GroupChoicePanel({ onRetry }: { onRetry?: (r: ChosenRetr
         it aborts (RFC 9846 sections 4.2.1 and 4.2.4). How a server picks is up to it: RFC 9846 section 4.3.8 says one that
         respects the client&apos;s preferences SHOULD pick from supported_groups first, and that picking by the key shares
         sent can give a less preferred group but saves the round trip. The clients are rustls 0.23.49&apos;s defaults, its
-        aws-lc-rs provider with a key-share selector for the two shares 0.23.48 sent by default, s2n-tls 1.7.16 under
+        aws-lc-rs provider with a key-share selector for the two shares 0.23.48 sent by default, s2n-tls 1.7.17 under
         two of its policies, and Go 1.27.5&apos;s crypto/tls with a default configuration, as their source lists them and
         as they write them (checklist rows 4.4g.20, 4.4g.22, 4.4g.25 and 4.4g.43); the servers are examples, and of
         the policies two are what servers do, OpenSSL 3.5&apos;s group tuples and Go 1.27.5&apos;s crypto/tls, each

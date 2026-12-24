@@ -57,10 +57,12 @@ via `prf+` afterwards. It was not adopted for two reasons, in order of weight:
 1. **It does not interoperate.** A custom KE method requires the same plugin on
    both peers. RFC 8784 is a standard that any conforming implementation
    already speaks.
-2. **Maintenance.** Nine commits, all by one author, the latest on 2026-07-15.
-   Its build script defaults to strongSwan 6.0.0beta6 (overridable with `-v`),
-   its README states testing on Ubuntu 22.04 and 24.04 only, and it is untested
-   on the 6.2.0 this project pins.
+2. **Maintenance**, a weaker reason since 2026-12-23. When this was decided the
+   repository had nine commits by one author and defaulted to strongSwan
+   6.0.0beta6. Its release 1.1.0 (2026-12-23; 31 commits, two authors) builds
+   against 6.2.0, the version this project pins, by default and in its CI, and
+   its README lists 6.2.0 in both of its tested profiles. The first reason stands:
+   its README asks for the same build options and provider version on both peers.
 
 Licensing is **not** a reason, although an earlier version of this list said it
 was "unclear from the repository". The repository ships an MIT `LICENSE.txt`,
@@ -68,9 +70,9 @@ added on 2025-05-19; GitHub's detector reports NOASSERTION only because of the
 contributor lines in its header. As a charon plugin it links against
 GPL-2.0-or-later strongSwan, as any charon plugin does.
 
-The same group's `qkd-kem-provider` (tag 0.2.0) and its required
-`qkd-etsi-api-c-wrapper` (tag 0.1.1) are pinned as source-only submodules and
-compared by source facts, not built or run, in `docs/keyrate.md` section 10.11.
+The same group's `qkd-kem-provider` (tag 0.3.0) and its required
+`qkd-etsi-api-c-wrapper` (commit `666ecd47`) are pinned as source-only submodules
+and compared by source facts, not built or run, in `docs/keyrate.md` section 10.11.
 The plugin above remains unadopted and is not a submodule.
 
 Worth revisiting if it matures, because the security argument is better.
@@ -421,7 +423,7 @@ network, named in an early plan, was not used: no source for one was found.
 | RFC | Title | Relevance |
 |---|---|---|
 | **RFC 8784** | Mixing Preshared Keys in IKEv2 for Post-quantum Security | The mechanism this project uses to deliver QKD material. See [`vici-ppk.md`](vici-ppk.md). |
-| RFC 9954 | Hybrid Key Exchange in TLS 1.3 (Informational, 2026-07) | The framework; defines no named groups. Allows a component's share to be reused within one ClientHello, which `/tls` notes for rustls's aws-lc-rs client and s2n-tls 1.7.16's CloudFront-TLS-1-2-2019-no-sha1 against RFC 9846 section 4.3.8 (rows 4.4g.22 and 4.4g.25); none of the ten TLS 1.3 servers CI runs checks it (row 4.4g.24). |
+| RFC 9954 | Hybrid Key Exchange in TLS 1.3 (Informational, 2026-07) | The framework; defines no named groups. Allows a component's share to be reused within one ClientHello, which `/tls` notes for rustls's aws-lc-rs client and s2n-tls 1.7.17's CloudFront-TLS-1-2-2019-no-sha1 against RFC 9846 section 4.3.8 (rows 4.4g.22 and 4.4g.25); none of the ten TLS 1.3 servers CI runs checks it (row 4.4g.24). |
 | **RFC 10024** | PQ/T Hybrid Key Agreement for TLS 1.3 (**Proposed Standard**, 2026-08) | Standardises `X25519MLKEM768` (0x11EC), `SecP256r1MLKEM768` (0x11EB) and `SecP384r1MLKEM1024` (0x11ED), and marks the Kyber draft groups 25497/25498 **obsolete**. Hybrid ML-KEM in TLS is settled standards-track work; calling it a draft is out of date. |
 | draft-ietf-tls-mlkem-11 | ML-KEM Post-Quantum Key Agreement for TLS 1.3 (intended Informational) | ML-KEM alone as TLS named groups, with no traditional component. In the RFC Editor queue since 2026-09-08. -11 was posted on 2026-09-17 UTC, the date the draft itself carries; the datatracker history, which shows US Pacific time, lists it on 2026-09-16. It was **held in the queue** from 2026-09-24 to 2026-10-05 (RFC Editor status "blocked: Stream Hold", while complaints and appeals about its processing were reviewed), and has been "Awaiting First editor" since 2026-10-12, still with no RFC number on 2026-11-29 (the draft's datatracker history and the RFC Editor queue). It bears only on the `pqc-tls-demo` images, not on either VPN lane. |
 | **RFC 9370** | Multiple Key Exchanges in IKEv2 | ECP-256 + ML-KEM-768 hybrid (`ke1_mlkem768`) |

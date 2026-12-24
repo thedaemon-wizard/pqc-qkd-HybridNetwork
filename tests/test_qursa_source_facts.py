@@ -1,9 +1,10 @@
 """qursa-uc3m's provider and wrapper are pinned as source-only submodules.
 
-The pins are tags 0.2.0 and 0.1.1, the pair the provider README's compatibility
-table names, and the guards here read metadata, names, the wire format and
-source constants. Nothing builds or executes either upstream, no key is
-requested or supplied, and the strongSwan plugin is not a submodule.
+The pins are the provider's tag 0.3.0 and the wrapper's commit 666ecd47, past its
+tag 0.1.1: the pair the provider README's compatibility table names. The guards
+here read metadata, names, the wire format and source constants. Nothing builds
+or executes either upstream, no key is requested or supplied, and the strongSwan
+plugin is not a submodule.
 """
 from __future__ import annotations
 
@@ -13,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDER = ROOT / "submodules" / "qkd-kem-provider"
 WRAPPER = ROOT / "submodules" / "qkd-etsi-api-c-wrapper"
-PROVIDER_PIN = "a84484a75c53f216e406383db9aaf3c5026bdec2"
-WRAPPER_PIN = "4f3cc132bd5354b2b6c550ef668654ef7db2b89f"
+PROVIDER_PIN = "b49d9c23529959175b82545de5044760c29f3499"
+WRAPPER_PIN = "666ecd471284e5e18bf906afbf3e9f67c6aef929"
 
 
 def _gitlink(path: str) -> str:
@@ -32,9 +33,9 @@ def test_the_pins_and_the_compatibility_pair():
     assert _gitlink("submodules/qkd-kem-provider") == PROVIDER_PIN
     assert _gitlink("submodules/qkd-etsi-api-c-wrapper") == WRAPPER_PIN
     readme = _flat(PROVIDER / "README.md")
-    assert "| 0.2.0 | 0.1.1 | provider-to-provider EVP delegation |" in readme
+    assert "| 0.3.0 | `666ecd4` | provider-to-provider EVP delegation |" in readme
     provider_cmake = (PROVIDER / "CMakeLists.txt").read_text(encoding="utf-8")
-    assert "project(qkd-kem-provider VERSION 0.2.0 LANGUAGES C)" in provider_cmake
+    assert "project(qkd-kem-provider VERSION 0.3.0 LANGUAGES C)" in provider_cmake
     wrapper_cmake = _flat(WRAPPER / "CMakeLists.txt")
     assert "project(qkd-etsi-api-c-wrapper VERSION 1.0 LANGUAGES C)" in wrapper_cmake
     gitmodules = (ROOT / ".gitmodules").read_text(encoding="utf-8")
@@ -53,8 +54,8 @@ def test_the_licences_are_mit_as_the_licence_files_say():
     header = (WRAPPER / "include" / "qkd_etsi_api.h").read_text(encoding="utf-8")
     assert "SPDX-License-Identifier: MIT" in header
     notices = (ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
-    assert "pinned to `a84484a7`" in notices and "the tag **0.2.0**" in notices
-    assert "pinned to `4f3cc132`" in notices and "the tag **0.1.1**" in notices
+    assert "pinned to `b49d9c23`" in notices and "the tag **0.3.0**" in notices
+    assert "pinned to `666ecd47`" in notices and "16 commits past its latest release 0.1.1" in notices
     assert "GitHub's detector reports NOASSERTION" in notices
     assert "CI-only source read, not built or run" in notices
 
@@ -84,6 +85,8 @@ def test_the_provider_names_and_codepoints():
     assert '"MLKEM768")' in algorithms
     assert 'X(mlkem1024, "qkd_mlkem1024", 0x3024, 256, "ML-KEM-1024", "mlkem1024",' in algorithms
     assert '"MLKEM1024")' in algorithms
+    assert 'X(efrodo640aes, "qkd_efrodo640aes", 0x3006,' in algorithms
+    assert 'X(efrodo1344shake, "qkd_efrodo1344shake", 0x300b,' in algorithms
     assert "Existing qkd_* names and code points retain their v1 values." in algorithms
     assert "QKDKEM_CODEPOINT_<ALGORITHM>" in readme
     tls_model = (ROOT / "services" / "webui-frontend" / "src" / "lib" / "tls" / "hybrid.ts").read_text(encoding="utf-8")
@@ -98,6 +101,7 @@ def test_the_wire_format_and_failure_notes():
     assert "ciphertext = pq_ciphertext || qkd_key_id" in raw
     assert "secret     = pq_secret     || qkd_key" in raw
     assert "`qkd_key_id` is always 16 bytes and `qkd_key` is 32 bytes." in protocol
+    assert "For `qkd_mlkem768` the share is 1200 bytes, the ciphertext 1104 bytes and the shared secret 64 bytes." in protocol
     assert "Version 0.2.0 deliberately keeps direct concatenation." in protocol
     assert "`QKD_KEY_ID_CH=OFF`" in protocol and "`QKD_KEY_ID_CH=ON`" in protocol
     assert "ETSI 004 requires this mode" in protocol
@@ -142,7 +146,7 @@ def test_the_page_side_still_models_its_own_flow_and_requires_a_256_bit_key():
     assert '{ id: "etsi014-256", label: "ETSI GS QKD 014: a 256-bit key' in keylab
     assert "keyBits: 256" in keylab
     keyrate = _flat(ROOT / "docs" / "keyrate.md")
-    assert "Qursa provider and wrapper, source facts only (2026-12-23)." in keyrate
+    assert "Qursa provider and wrapper, source facts only (2026-12-24)." in keyrate
     assert "compared by source facts, not built or run" in _flat(ROOT / "docs" / "references.md")
     assert "16-byte binary ID to the share/ciphertext" in keyrate
     assert "strongSwan plugin's string Key ID in-band and its 16-zero-byte sentinel" in keyrate

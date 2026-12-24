@@ -22,6 +22,13 @@ Three runs, each on its own pair, both nodes on a private bridge (10.120.0.0/24)
   no-kem   the responder proposes the groups without ML-KEM: no IKE SA, and the initiator receives
            NO_PROPOSAL_CHOSEN; the hybrid is not negotiated away. This is the run that shows the checks can fail.
 It prints one line per run, keeps both nodes' logs in DIR, and exits 1 if any run does not do what it should.
+
+  python3 -I pa120_pair.py --image pqcqkd/strongswan:local --previous IMAGE --out DIR
+
+runs instead the two pairs an operator has while one end is upgraded before the other (row 2.20): the previous strongSwan
+release's image initiating to --image, then the reverse, each for 75 s with the lifetimes and checks of the main run, and
+at least one IKE SA and two Child SA rekeys. The two ends must log different strongSwan versions. Each pair starts fresh:
+no running tunnel is upgraded, and there is no PPK.
 """
 from __future__ import annotations
 
@@ -91,11 +98,11 @@ def stop() -> None:
         sh("docker", "rm", "-f", name, check=False)
 
 
-def run_pair(image: str, pki: Path, out: Path, label: str, ini: tuple[str, str, str, str], res: tuple[str, str, str, str],
+def run_pair(images: tuple[str, str], pki: Path, out: Path, label: str, ini: tuple[str, str, str, str], res: tuple[str, str, str, str],
              seconds: int, expect_up: bool) -> tuple[str, str, str]:
     stop()
-    start(image, pki, "responder", *res)
-    start(image, pki, "initiator", *ini)
+    start(images[1], pki, "responder", *res)
+    start(images[0], pki, "initiator", *ini)
     up = False
     for _ in range(60):
         if established("pa120-ini") and established("pa120-res"):
@@ -153,9 +160,26 @@ def check_hybrid(label: str, ini: str, res: str, ping: str, group: str, kem: str
             f"rekeys, each with IKE_FOLLOWUP_KE; no collision; no failure; ping 3 of 3"]
 
 
+def version(log: str) -> str:
+    m = re.search(r"Starting IKE charon daemon \(strongSwan ([\w.]+)", log)
+    return m.group(1) if m else "unknown"
+
+
+def skew(image: str, previous: str, pki: Path, out: Path) -> list[str]:
+    lines = []
+    for label, images in (("previous-to-current", (previous, image)), ("current-to-previous", (image, previous))):
+        ini, res, ping = run_pair(images, pki, out, label, (FULL_IKE, FULL_ESP, "50s", "20s"), (FULL_IKE, FULL_ESP, "1h", "1h"), 75, True)
+        ends = version(ini), version(res)
+        lines += check_hybrid(f"strongSwan {ends[0]} to {ends[1]}", ini, res, ping, "ECP_256", "KE1_ML_KEM_768", 1, 2)
+        if ends[0] == ends[1] or "unknown" in ends:
+            lines.append(f"FAIL {label}: the two ends are strongSwan {ends[0]} and {ends[1]}")
+    return lines
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", default="pqcqkd/strongswan:local")
+    ap.add_argument("--previous", help="the previous release's image: run the version-skew pairs instead")
     ap.add_argument("--out", required=True)
     ap.add_argument("--seconds", type=int, default=130)
     a = ap.parse_args()
@@ -170,13 +194,17 @@ def main() -> int:
         sh("docker", "network", "rm", NETWORK, check=False)
         sh("docker", "network", "create", "--subnet", SUBNET, NETWORK)
         try:
-            ini, res, ping = run_pair(a.image, pki, out, "main", (FULL_IKE, FULL_ESP, "50s", "20s"),
+            if a.previous:
+                lines = skew(a.image, a.previous, pki, out)
+                print("\n".join(lines))
+                return 1 if any(l.startswith("FAIL") for l in lines) else 0
+            ini, res, ping = run_pair((a.image, a.image), pki, out, "main", (FULL_IKE, FULL_ESP, "50s", "20s"),
                                       (FULL_IKE, FULL_ESP, "1h", "1h"), a.seconds, True)
             lines += check_hybrid("main", ini, res, ping, "ECP_256", "KE1_ML_KEM_768", 2, 4)
-            ini, res, ping = run_pair(a.image, pki, out, "bp1024", (BP_IKE, BP_ESP, "1h", "15s"),
+            ini, res, ping = run_pair((a.image, a.image), pki, out, "bp1024", (BP_IKE, BP_ESP, "1h", "15s"),
                                       (FULL_IKE, FULL_ESP, "1h", "1h"), 40, True)
             lines += check_hybrid("bp1024", ini, res, ping, "ECP_256_BP", "KE1_ML_KEM_1024", 0, 1)
-            ini, res, state = run_pair(a.image, pki, out, "no-kem", (FULL_IKE, FULL_ESP, "1h", "1h"),
+            ini, res, state = run_pair((a.image, a.image), pki, out, "no-kem", (FULL_IKE, FULL_ESP, "1h", "1h"),
                                        (NOKEM_IKE, NOKEM_ESP, "1h", "1h"), 15, False)
             refused = "N(NO_PROP)" in ini and state == "not up"
             lines.append("ok no-kem: no IKE SA; the initiator received NO_PROPOSAL_CHOSEN" if refused

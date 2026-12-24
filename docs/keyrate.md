@@ -1756,8 +1756,8 @@ statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are follo
 panel that models the key-ID flow of a strongSwan `key_exchange` plugin adding QKD as one round of an
 IKEv2 RFC 9370 additional key exchange: the README of `jhhdez/qkdPlugin` and J. C. Hernandez-Hernandez
 *et al.*, arXiv:2609.01121v1. The initiator asks its own simulated ETSI GS QKD 014 KME with
-`GET_KEY_WITH_IDS` and sends the Key ID in-band; the responder asks its own KME by that ID with
-`GET_KEY` and must get exactly that Key ID and a 256-bit key. The reader picks what the two KMEs do
+`GET_KEY` and sends the Key ID in-band; the responder asks its own KME by that ID with
+`GET_KEY_WITH_IDS` and must get exactly that Key ID and a 256-bit key. The reader picks what the two KMEs do
 (both hold the key; the initiator cannot deliver; the responder does not hold the Key ID; the responder
 returns a different key for the same ID) and what happens when the leg fails:
 
@@ -1794,20 +1794,22 @@ with limited human review, no formal verification; not used here). Integration w
 WireGuard PSKs from ETSI 014 keys plus end-to-end Rosenpass) and 2609.01121v1 above. The `qursa`
 plugin remains the architecture considered and not adopted in `docs/references.md`.
 
-**Qursa provider and wrapper, source facts only (2026-12-23).** The pinned submodules
-`qursa-uc3m/qkd-kem-provider` tag **0.2.0** (`a84484a7`, 2026-07-15) and
-`qursa-uc3m/qkd-etsi-api-c-wrapper` tag **0.1.1** (`4f3cc132`, 2026-07-15) are read as source,
-not built or executed; `tests/test_qursa_source_facts.py` holds these facts. The provider's
-README pairs 0.2.0 with wrapper 0.1.1, needs OpenSSL 3.x or 4.x and the wrapper, and declares
-no liboqs build dependency: it delegates the PQ half to another active OpenSSL provider through
-EVP and implements the QKD half itself. With OpenSSL 3.5+ and the default provider it advertises
+**Qursa provider and wrapper, source facts only (2026-12-24).** The pinned submodules
+`qursa-uc3m/qkd-kem-provider` tag **0.3.0** (`b49d9c23`, 2026-12-23) and
+`qursa-uc3m/qkd-etsi-api-c-wrapper` commit `666ecd47` (2026-12-08, 16 commits past the tag 0.1.1)
+are read as source, not built or executed; `tests/test_qursa_source_facts.py` holds these facts. The
+provider's README pairs 0.3.0 with wrapper revision `666ecd4`, needs OpenSSL 3.x or 4.x and the
+wrapper, and declares no liboqs build dependency: it delegates the PQ half to another active OpenSSL
+provider through EVP and implements the QKD half itself. With OpenSSL 3.5+ and the default provider it advertises
 `qkd_mlkem512`, `qkd_mlkem768` and `qkd_mlkem1024`; its `qkdkem/algorithms.h` gives their
 code points as 0x304a, 0x3768 and 0x3024, each overridable by environment variable. The wire format
 is direct concatenation (0.2.0 deliberately keeps it): `key_share = pq_public || qkd_key_id`,
 `ciphertext = pq_ciphertext || qkd_key_id`, `secret = pq_secret || qkd_key`, with `qkd_key_id`
-always 16 bytes and `qkd_key` 32 bytes. `QKD_KEY_ID_CH=OFF` (the default) carries the identifier
-in the ciphertext; `=ON` carries it in the key share and reserves a key during key generation,
-and ETSI 004 requires ON. Failures are fail-closed; identifiers in ClientHello are
+always 16 bytes and `qkd_key` 32 bytes; for `qkd_mlkem768` 0.3.0's protocol notes give a 1200-byte
+share, a 1104-byte ciphertext and a 64-byte secret. Of the code points, 0.3.0 changes only the
+eFrodoKEM groups' (0xfe00 to 0xfe05 before, 0x3006 to 0x300b now). `QKD_KEY_ID_CH=OFF` (the
+default) carries the identifier in the ciphertext; `=ON` carries it in the key share and reserves a
+key during key generation, and ETSI 004 requires ON. Failures are fail-closed; identifiers in ClientHello are
 unauthenticated, and an abandoned HelloRetryRequest share cannot be returned through ETSI 014.
 The wrapper's `LICENSE.txt` is MIT while GitHub's detector reports NOASSERTION for it; its
 `include/qkd_etsi_api.h` defines `QKD_KEY_SIZE 32` and `QKD_KSID_SIZE 16`, and its simulated

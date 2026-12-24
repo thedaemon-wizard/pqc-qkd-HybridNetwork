@@ -185,7 +185,7 @@ export default function TlsLab() {
         </div>
         <p style={{ fontSize: 12, color: colors.textMute }}>
           A second x25519 share beside a hybrid&apos;s: RFC 9954 allows a client to reuse a component&apos;s share within one
-          ClientHello. s2n-tls 1.7.16 sends the X25519 part of its X25519MLKEM768 share as its x25519 share under some of
+          ClientHello. s2n-tls 1.7.17 sends the X25519 part of its X25519MLKEM768 share as its x25519 share under some of
           its policies (row 4.4g.25), and rustls did with its aws-lc-rs provider&apos;s defaults before 0.23.49, which sends
           a P-384 share beside the hybrid instead; it still does with a key-share selector that picks the two (row 4.4g.22).
           RFC 9846 section 4.3.8 says each key share MUST be generated independently, and lets a server check that and

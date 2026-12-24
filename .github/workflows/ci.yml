@@ -97,9 +97,9 @@ jobs:
       #   qfabric                      the reference guard reads v1.0.0.2's
       #                                licence and README claims (not run)
       #   qkd-kem-provider             the qursa source-read guard holds tag
-      #                                0.2.0's README, wire format and codepoints
+      #                                0.3.0's README, wire format and codepoints
       #                                (CI-only; update = none; not built or run)
-      #   qkd-etsi-api-c-wrapper       the same guard holds tag 0.1.1's key
+      #   qkd-etsi-api-c-wrapper       the same guard holds 666ecd47's key
       #                                constants and simulated backend notes
       #
       # `--checkout` overrides `update = none` for the source-only entries, so
@@ -617,6 +617,15 @@ jobs:
           test "$(grep -oE 'groupChoiceMatchesGo\.test\.ts:[0-9]+:' "$g/swapped-plain.txt" | sort -u)" = "groupChoiceMatchesGo.test.ts:$line:"
           echo "the two swapped ClientHellos failed at supported_groups (line $line), and nowhere else"
 
+      # Releases against each other (row 4.4g.53): Go 1.23.12, 1.24.13 and 1.27.5, 1.27.5 again on a module whose go line
+      # says 1.23, and this image's OpenSSL 3.5, every one a client and a server of every other with its defaults, on the
+      # runner's loopback address. Where only one side has X25519MLKEM768 the handshake completes with a classical group
+      # and no error, and the go line alone is enough to lose it. The groups must be tools/go-skew/expected.tsv's.
+      - name: Go releases and OpenSSL 3.5 against each other lose the hybrid where one side lacks it, with no error
+        run: |
+          tools/go-skew/run.sh golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
+            pqcqkd/pqc-tls-demo-native:ci "$RUNNER_TEMP/go-skew"
+
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
@@ -720,7 +729,7 @@ jobs:
           cat "$RUNNER_TEMP/rcgen-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rcgen-test.txt" | grep -qE "Tests +14 passed"
 
-      # s2n-tls 1.7.16 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
+      # s2n-tls 1.7.17 (aws/s2n-tls, Apache-2.0; submodules/s2n-tls) linked statically to AWS-LC 5.15.0's libcrypto
       # (aws/aws-lc; Apache-2.0 OR ISC, its BoringSSL and OpenSSL parts under their own terms), both from their own source
       # at the release commits, CI only: nothing of them is shipped. AWS-LC is not a submodule: its release commit is
       # fetched by its id alone into a directory of the runner, so no checkout of this repository's submodules carries its
@@ -731,31 +740,31 @@ jobs:
         id: s2n-os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache s2nc and s2nd (s2n-tls 1.7.16, AWS-LC 5.15.0)
+      - name: Cache s2nc and s2nd (s2n-tls 1.7.17, AWS-LC 5.15.0)
         id: s2n-cache
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/s2n-tls-1.7.16
-          key: s2n-tls-1.7.16-a2b91239-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
+          path: ${{ runner.temp }}/s2n-tls-1.7.17
+          key: s2n-tls-1.7.17-64cc836e-aws-lc-5.15.0-4378134b-${{ steps.s2n-os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/s2n-tls/build.sh') }}
 
-      - name: Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0
+      - name: Build s2nc and s2nd from s2n-tls 1.7.17 and AWS-LC 5.15.0
         if: steps.s2n-cache.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/s2n-tls
-          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = a2b91239cc587b818c4d44b6a369410be27350f1
+          test "$(git -C submodules/s2n-tls rev-parse HEAD)" = 64cc836e9ad9c5178582c964e35b608c478e0501
           src="$RUNNER_TEMP/aws-lc-src"
           git init -q "$src"
           git -C "$src" fetch -q --depth 1 https://github.com/aws/aws-lc.git 4378134b6206a0a0fa62f31367d0729ca0780e4c
           git -C "$src" checkout -q FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = 4378134b6206a0a0fa62f31367d0729ca0780e4c
-          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.16"
+          sh tools/s2n-tls/build.sh "$src" submodules/s2n-tls "$RUNNER_TEMP/s2n-build" "$RUNNER_TEMP/s2n-tls-1.7.17"
 
       # s2nc sends a ClientHello under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq to
       # tools/s2n-tls/client_hello_capture.py, which keeps its bytes; the page's ClientHello reader then reads them, and
       # the groups, the key shares and their lengths, and whether the x25519 share is the hybrid's X25519 part, must be
       # those of groupChoice.ts's two s2n-tls clients (groupChoiceMatchesS2n.test.ts, row 4.4g.25). The control swaps the
       # two profiles' names, and both comparisons must then fail.
-      - name: s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
+      - name: s2n-tls 1.7.17's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2n-hello"
@@ -765,7 +774,7 @@ jobs:
             python3 ../../tools/s2n-tls/client_hello_capture.py "$1" "$2" "$w/hellos.jsonl" > "$w/capture-$2.log" 2>&1 &
             capture=$!
             for i in $(seq 1 40); do grep -q listening "$w/capture-$2.log" && break; sleep 0.25; done
-            "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
+            "$RUNNER_TEMP/s2n-tls-1.7.17/bin/s2nc" -c "$3" 127.0.0.1 "$1" > "$w/s2nc-$2.log" 2>&1 || true
             wait "$capture"
             cat "$w/capture-$2.log"
           done
@@ -780,14 +789,15 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/swapped.txt" | grep -qE "Tests +2 failed"
 
-      # s2nd under default_pq, with an ML-DSA-65 certificate made here (OpenSSL 3.5, the demo image), in its HTTPS mode
-      # (-w: once the handshake is done it answers with a page naming the group and cipher), one process per connection
+      # s2nd under 20250721, the numbered policy default_pq named until 1.7.17 made it an alias of default (20251014),
+      # which offers no ML-DSA signature scheme, with an ML-DSA-65 certificate made here (OpenSSL 3.5, the demo image), in
+      # its HTTPS mode (-w: once the handshake is done it answers with a page naming the group and cipher), one process per connection
       # (--parallelize) and its key log (--key-log). The page's TLS code reaches the handshake secrets it logs over each
       # hybrid (opensslKeylog.test.ts) and completes a handshake with it, verifying its ML-DSA-65 CertificateVerify and
       # Finished (serverFlight.test.ts with TLS_ECHO=s2nd, row 4.4g.26); then what it does with a reused x25519 share and
       # with x25519 offered twice (row 4.4g.24); and told a certificate s2nd was not given, the handshake check fails at
       # the certificate and nowhere else.
-      - name: The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65
+      - name: The page's TLS code and s2n-tls 1.7.17 reach the same secrets and complete a handshake with ML-DSA-65
         working-directory: services/webui-frontend
         run: |
           w="$RUNNER_TEMP/s2nd-tls"
@@ -798,7 +808,7 @@ jobs:
             docker run --rm --user "$(id -u):$(id -g)" -v "$w:/w" -w /w pqcqkd/pqc-tls-demo-native:ci \
               openssl req -config req.cnf -new -x509 -key "${name}key.pem" -out "${name}cert.pem" -days 1 -addext "subjectAltName=DNS:localhost"
           done
-          "$RUNNER_TEMP/s2n-tls-1.7.16/bin/s2nd" -s -w -T --parallelize -c default_pq --cert "$w/cert.pem" --key "$w/key.pem" \
+          "$RUNNER_TEMP/s2n-tls-1.7.17/bin/s2nd" -s -w -T --parallelize -c 20250721 --cert "$w/cert.pem" --key "$w/key.pem" \
             --key-log="$w/keys.txt" 127.0.0.1 4443 > "$w/server.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2> /dev/null || true' EXIT
@@ -810,7 +820,7 @@ jobs:
           NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-test.txt" 2>&1 || { cat "$w/flight-test.txt" "$w/server.log"; exit 1; }
           cat "$w/flight-test.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$w/flight-test.txt" | grep -qE "Tests +3 passed"
-          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.16 4443 "$w/keys.txt" hybrid hybrid
+          sh ../../tools/tls/key_share_reuse.sh s2n-tls-1.7.17 4443 "$w/keys.txt" hybrid hybrid
           if NO_COLOR=1 TLS_PEER=s2nd TLS_ECHO=s2nd TLS_INTEROP_PORT=4443 TLS_KEYLOG="$w/keys.txt" TLS_SERVER_CERT="$w/other-cert.pem" npx vitest run src/lib/tls/serverFlight.test.ts > "$w/flight-other.txt" 2>&1; then
             cat "$w/flight-other.txt"; echo "the check passed with a certificate s2nd was not given"; exit 1
           fi
@@ -1282,15 +1292,15 @@ jobs:
           cat "$RUNNER_TEMP/pgp-from-bc.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pgp-from-bc.txt" | grep -qE "Tests +3 passed"
 
-      # rPGP 0.23.0 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
-      # the v0.23.0 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
+      # rPGP 0.23.1 (rpgp/rpgp, MIT OR Apache-2.0), a second OpenPGP implementation of RFC 9980, from its own source at
+      # the v0.23.1 commit (submodules/rpgp) with its post-quantum feature (pqc). tools/rpgp is the checker: its crates
       # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
       # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
       # detached text signature for the lab to read.
-      - name: Check out rPGP at v0.23.0 and build its checker
+      - name: Check out rPGP at v0.23.1 and build its checker
         run: |
           git submodule update --init --depth 1 submodules/rpgp
-          test "$(git -C submodules/rpgp rev-parse HEAD)" = a9380e72c23a8f0285d5a22c1348ce96c2e5db49
+          test "$(git -C submodules/rpgp rev-parse HEAD)" = f6819bde31dea3c9403cbe5d947231959e2d397e
           cargo --version
           cargo build --locked --release --manifest-path tools/rpgp/Cargo.toml --target-dir "$RUNNER_TEMP/rpgp-target"
 
@@ -3741,6 +3751,22 @@ jobs:
           python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --out "$RUNNER_TEMP/pa120" | tee "$RUNNER_TEMP/pa120.txt"
           grep -qx "PA-120-shaped pair: 3 of 3 runs as they should" "$RUNNER_TEMP/pa120.txt"
 
+      # What an operator has between upgrading one end and the other (row 2.20): the previous strongSwan release, 6.1.0
+      # (2026-09-07), built from its tag by this lane's Dockerfile, against the release the lane pins, each as initiator.
+      # Certificates and no PPK, as in the step above; each pair starts fresh, so no running tunnel is upgraded. It runs
+      # after the lane's own checks because it moves the strongSwan submodule's checkout.
+      - name: The previous strongSwan release against the pinned one, each as initiator
+        run: |
+          git -C submodules/strongswan fetch --depth 1 origin refs/tags/6.1.0:refs/tags/6.1.0
+          git -C submodules/strongswan checkout -q 6.1.0
+          test "$(git -C submodules/strongswan rev-parse HEAD)" = b43f6bfeed34b4afc8a7eb0c0de38e6e70177847
+          docker build -q -f nodes/strongswan/Dockerfile -t pqcqkd/strongswan:previous .
+          git submodule update submodules/strongswan
+          python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --previous pqcqkd/strongswan:previous \
+            --out "$RUNNER_TEMP/skew" | tee "$RUNNER_TEMP/skew.txt"
+          grep -q "^ok strongSwan 6.1.0 to 6.2.0: " "$RUNNER_TEMP/skew.txt"
+          grep -q "^ok strongSwan 6.2.0 to 6.1.0: " "$RUNNER_TEMP/skew.txt"
+
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -3750,6 +3776,6 @@ jobs:
             docker exec "$node" swanctl --list-sas 2>&1 || true
             docker exec "$node" ip xfrm policy 2>&1 || true
           done
-          for f in "$RUNNER_TEMP"/pa120/*.log; do
+          for f in "$RUNNER_TEMP"/pa120/*.log "$RUNNER_TEMP"/skew/*.log; do
             [ -f "$f" ] && { echo "===== $(basename "$f") ====="; tail -n 80 "$f"; }
           done
