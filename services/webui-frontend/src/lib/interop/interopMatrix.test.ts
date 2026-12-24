@@ -51,5 +51,18 @@ describe("the interop matrix", () => {
     expect(shown).not.toMatch(/\b(validated|certified|compliant|approved)\b/i);
     const page = readFileSync(join(HERE, "../../pages/InteropMatrix.tsx"), "utf8");
     expect(page).not.toMatch(/fetch\(|https?:\/\/(?!github\.com)/);
+    expect(shown).toMatch(/One end upgraded before the other .*checklist row 2\.20.*checklist row 4\.4g\.53/);
+  });
+
+  it("says of releases against each other what CI's table holds: the hybrid only where both ends have it (row 4.4g.53)", () => {
+    const pairs = readFileSync(join(HERE, "../../../../../tools/go-skew/expected.tsv"), "utf8").trim().split("\n").slice(1).map((l) => l.split("\t"));
+    const ends = ["go1.23.12", "go1.24.13", "go1.27.5", "go1.27.5-line1.23", "openssl-3.5"];
+    expect(new Set(pairs.map(([c, s]) => `${c} ${s}`)).size).toBe(ends.length ** 2);
+    const without = new Set(["go1.23.12", "go1.27.5-line1.23"]);
+    for (const [client, server, group] of pairs) {
+      const both = client === "go1.23.12" && server === "go1.23.12" ? "X25519Kyber768Draft00" : "X25519MLKEM768";
+      if (group.includes("768")) expect(group, `${client} to ${server}`).toBe(both);
+      expect(group === "X25519MLKEM768", `${client} to ${server}`).toBe(!without.has(client) && !without.has(server));
+    }
   });
 });

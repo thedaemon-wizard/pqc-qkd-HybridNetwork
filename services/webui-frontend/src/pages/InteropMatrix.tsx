@@ -98,6 +98,27 @@ export default function InteropMatrix() {
         </ScrollRegion>
       </Panel>
 
+      <Panel title="One end upgraded before the other" style={{ marginBottom: 12 }}>
+        <p style={{ ...text, marginTop: 0 }}>
+          The rows above compare the labs with one version of each implementation. CI also runs a few releases against
+          each other, with neither end the labs&apos; code. Each pair starts fresh: no running connection is upgraded.
+        </p>
+        <ul style={{ ...text, margin: 0, paddingLeft: 18 }}>
+          <li>
+            <strong style={{ color: colors.textPri }}>IKEv2:</strong> strongSwan 6.1.0 and 6.2.0, each as initiator to the
+            other, with ECP-256 and ML-KEM-768 (RFC 9370), certificates and no pre-shared key. Both directions take the
+            hybrid and keep it through the rekeys of both kinds of SA (checklist row 2.20).
+          </li>
+          <li>
+            <strong style={{ color: colors.textPri }}>TLS 1.3:</strong> Go 1.23.12, 1.24.13 and 1.27.5 and OpenSSL 3.5, each
+            a client and a server with its defaults. Two ends that both have X25519MLKEM768 take it. Go 1.23 has only the
+            draft X25519Kyber768Draft00, which Go 1.24 removed, so with any of the others the handshake completes with a
+            classical group, and neither end reports an error. The same happens to Go 1.27.5 built in a module whose go
+            line still says 1.23, which sets tlsmlkem=0 (checklist row 4.4g.53).
+          </li>
+        </ul>
+      </Panel>
+
       <p style={{ fontSize: 12, color: colors.textMute }}>
         The data is <code>src/lib/interop/interopMatrix.json</code>; a test holds each row to the checklist rows, CI jobs and
         steps, and pinned versions it names (checklist row 7.30). Versions that CI does not pin are named as such, and an

@@ -617,6 +617,15 @@ jobs:
           test "$(grep -oE 'groupChoiceMatchesGo\.test\.ts:[0-9]+:' "$g/swapped-plain.txt" | sort -u)" = "groupChoiceMatchesGo.test.ts:$line:"
           echo "the two swapped ClientHellos failed at supported_groups (line $line), and nowhere else"
 
+      # Releases against each other (row 4.4g.53): Go 1.23.12, 1.24.13 and 1.27.5, 1.27.5 again on a module whose go line
+      # says 1.23, and this image's OpenSSL 3.5, every one a client and a server of every other with its defaults, on the
+      # runner's loopback address. Where only one side has X25519MLKEM768 the handshake completes with a classical group
+      # and no error, and the go line alone is enough to lose it. The groups must be tools/go-skew/expected.tsv's.
+      - name: Go releases and OpenSSL 3.5 against each other lose the hybrid where one side lacks it, with no error
+        run: |
+          tools/go-skew/run.sh golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
+            pqcqkd/pqc-tls-demo-native:ci "$RUNNER_TEMP/go-skew"
+
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
@@ -3742,6 +3751,22 @@ jobs:
           python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --out "$RUNNER_TEMP/pa120" | tee "$RUNNER_TEMP/pa120.txt"
           grep -qx "PA-120-shaped pair: 3 of 3 runs as they should" "$RUNNER_TEMP/pa120.txt"
 
+      # What an operator has between upgrading one end and the other (row 2.20): the previous strongSwan release, 6.1.0
+      # (2026-09-07), built from its tag by this lane's Dockerfile, against the release the lane pins, each as initiator.
+      # Certificates and no PPK, as in the step above; each pair starts fresh, so no running tunnel is upgraded. It runs
+      # after the lane's own checks because it moves the strongSwan submodule's checkout.
+      - name: The previous strongSwan release against the pinned one, each as initiator
+        run: |
+          git -C submodules/strongswan fetch --depth 1 origin refs/tags/6.1.0:refs/tags/6.1.0
+          git -C submodules/strongswan checkout -q 6.1.0
+          test "$(git -C submodules/strongswan rev-parse HEAD)" = b43f6bfeed34b4afc8a7eb0c0de38e6e70177847
+          docker build -q -f nodes/strongswan/Dockerfile -t pqcqkd/strongswan:previous .
+          git submodule update submodules/strongswan
+          python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --previous pqcqkd/strongswan:previous \
+            --out "$RUNNER_TEMP/skew" | tee "$RUNNER_TEMP/skew.txt"
+          grep -q "^ok strongSwan 6.1.0 to 6.2.0: " "$RUNNER_TEMP/skew.txt"
+          grep -q "^ok strongSwan 6.2.0 to 6.1.0: " "$RUNNER_TEMP/skew.txt"
+
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -3751,6 +3776,6 @@ jobs:
             docker exec "$node" swanctl --list-sas 2>&1 || true
             docker exec "$node" ip xfrm policy 2>&1 || true
           done
-          for f in "$RUNNER_TEMP"/pa120/*.log; do
+          for f in "$RUNNER_TEMP"/pa120/*.log "$RUNNER_TEMP"/skew/*.log; do
             [ -f "$f" ] && { echo "===== $(basename "$f") ====="; tail -n 80 "$f"; }
           done
