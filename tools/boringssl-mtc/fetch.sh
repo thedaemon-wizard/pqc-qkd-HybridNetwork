@@ -10,7 +10,7 @@ commit=$(sed -n 's/^export const BORINGSSL_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p'
 mkdir -p "$dest"
 while read -r sum path; do
   mkdir -p "$dest/$(dirname "$path")"
-  curl -fsSL --proto '=https' -o "$dest/$path" "https://raw.githubusercontent.com/google/boringssl/$commit/crypto/x509/test/mtc/$path"
+  curl -fsSL --retry 5 --retry-all-errors --proto '=https' -o "$dest/$path" "https://raw.githubusercontent.com/google/boringssl/$commit/crypto/x509/test/mtc/$path"
 done < "$here/files.sha256"
 (cd "$dest" && sha256sum -c --quiet "$here/files.sha256")
 echo "fetched $(wc -l < "$here/files.sha256") files of google/boringssl $commit, each its SHA-256"
