@@ -2835,7 +2835,7 @@
  {
   "id": "ca-wolfpkcs11",
   "implementation": "wolfPKCS11",
-  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af, which the release's .asc signs), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
+  "version": "2.2.0 (the archive of the release tag v2.2.0-stable, SHA-256 11c3c69888a57ba13468de54b75ab5704d295bea09c8619845eb767d211063bd; the release's .asc signs the archive the tag gave before upstream rewrote its history, of the same files), built with --enable-pkcs11v32 --enable-mldsa --enable-mlkem and wolfSSL 5.9.4 linked into it",
   "version_source": "ci-interop.yml job wolfssl, step \"Build wolfSSL 5.9.4 and wolfPKCS11 2.2.0 from their release archives\" (WOLFPKCS11_SHA256); tools/wolfssl/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",
   "licence": "GPL-3.0-or-later (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfPKCS11 2.2.0 paragraph",

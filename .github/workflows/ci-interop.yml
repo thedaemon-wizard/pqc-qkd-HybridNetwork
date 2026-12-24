@@ -1112,10 +1112,13 @@ jobs:
   # and /pki's CMS read each other's SignedData with ML-DSA alone, RFC 9882 (row 4.4f.27), and /ca's CRL checks read
   # the CRLs it signs with the issuing CA's ML-DSA-65 key (row 4.4h.93).
   # wolfPKCS11 2.2.0 (wolfSSL Inc., released 2026-10-21; GPL-3.0-or-later, or wolfSSL's commercial licence), the PKCS#11
-  # 3.2 module wolfSSL Inc. builds on wolfCrypt, from the archive of its release tag v2.2.0-stable, which the release's
-  # .asc signs with the same key (checked 2026-12-11), checked against its own pinned SHA-256 and built with the wolfSSL
-  # above linked into it: the third software token /ca's model of an issuing CA's key is held to (row 4.4h.94), for its
-  # signing and decapsulation steps alone; it backs no key up and carries nothing over a QKD link.
+  # 3.2 module wolfSSL Inc. builds on wolfCrypt, from the archive of its release tag v2.2.0-stable, checked against its
+  # own pinned SHA-256 and built with the wolfSSL above linked into it: the third software token /ca's model of an
+  # issuing CA's key is held to (row 4.4h.94), for its signing and decapsulation steps alone; it backs no key up and
+  # carries nothing over a QKD link. The release's .asc, by the same key, signs the archive the tag gave when it named
+  # commit dbf5bd47 (checked 2026-12-11). Upstream has since rewritten its history, and the tag names 6e390720: the same
+  # tree, 2644746d, so the same files, in an archive whose header holds the other commit id, which the .asc does not
+  # verify. The SHA-256 below is that archive's (the two compared 2026-12-24: those header bytes differ, and no others).
   wolfssl:
     name: wolfSSL 5.9.4 and wolfPKCS11 2.2.0 — TLS with /tls, CMS with /pki, CRLs and a third PKCS#11 token for /ca
     runs-on: ubuntu-24.04
@@ -1141,7 +1144,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/wolfssl-5.9.4
           # A build links against the runner's C library, so the key names the system it was built on.
-          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-wolfpkcs11-2.2.0-15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
+          key: wolfssl-5.9.4-7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57-wolfpkcs11-2.2.0-11c3c69888a57ba13468de54b75ab5704d295bea09c8619845eb767d211063bd-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/wolfssl/build.sh') }}
 
       # Each archive must have the SHA-256 pinned here. tools/wolfssl/build.sh bootstraps each with its own autogen.sh
       # (neither archive carries a configure script) and builds wolfSSL as a static library with TLS 1.3, ML-KEM's
@@ -1152,7 +1155,7 @@ jobs:
         if: steps.wolfssl.outputs.cache-hit != 'true'
         env:
           WOLFSSL_SHA256: 7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
-          WOLFPKCS11_SHA256: 15e002fb72814d031b87f0430a0f6fab7f3ba4dd8ce5114f4464e0c1325260af
+          WOLFPKCS11_SHA256: 11c3c69888a57ba13468de54b75ab5704d295bea09c8619845eb767d211063bd
         run: |
           set -eu
           d="$RUNNER_TEMP/wolfssl-download"
