@@ -57,10 +57,12 @@ via `prf+` afterwards. It was not adopted for two reasons, in order of weight:
 1. **It does not interoperate.** A custom KE method requires the same plugin on
    both peers. RFC 8784 is a standard that any conforming implementation
    already speaks.
-2. **Maintenance.** Nine commits, all by one author, the latest on 2026-07-15.
-   Its build script defaults to strongSwan 6.0.0beta6 (overridable with `-v`),
-   its README states testing on Ubuntu 22.04 and 24.04 only, and it is untested
-   on the 6.2.0 this project pins.
+2. **Maintenance**, a weaker reason since 2026-12-23. When this was decided the
+   repository had nine commits by one author and defaulted to strongSwan
+   6.0.0beta6. Its release 1.1.0 (2026-12-23; 31 commits, two authors) builds
+   against 6.2.0, the version this project pins, by default and in its CI, and
+   its README lists 6.2.0 in both of its tested profiles. The first reason stands:
+   its README asks for the same build options and provider version on both peers.
 
 Licensing is **not** a reason, although an earlier version of this list said it
 was "unclear from the repository". The repository ships an MIT `LICENSE.txt`,
@@ -68,9 +70,9 @@ added on 2025-05-19; GitHub's detector reports NOASSERTION only because of the
 contributor lines in its header. As a charon plugin it links against
 GPL-2.0-or-later strongSwan, as any charon plugin does.
 
-The same group's `qkd-kem-provider` (tag 0.2.0) and its required
-`qkd-etsi-api-c-wrapper` (tag 0.1.1) are pinned as source-only submodules and
-compared by source facts, not built or run, in `docs/keyrate.md` section 10.11.
+The same group's `qkd-kem-provider` (tag 0.3.0) and its required
+`qkd-etsi-api-c-wrapper` (commit `666ecd47`) are pinned as source-only submodules
+and compared by source facts, not built or run, in `docs/keyrate.md` section 10.11.
 The plugin above remains unadopted and is not a submodule.
 
 Worth revisiting if it matures, because the security argument is better.

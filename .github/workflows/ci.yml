@@ -97,9 +97,9 @@ jobs:
       #   qfabric                      the reference guard reads v1.0.0.2's
       #                                licence and README claims (not run)
       #   qkd-kem-provider             the qursa source-read guard holds tag
-      #                                0.2.0's README, wire format and codepoints
+      #                                0.3.0's README, wire format and codepoints
       #                                (CI-only; update = none; not built or run)
-      #   qkd-etsi-api-c-wrapper       the same guard holds tag 0.1.1's key
+      #   qkd-etsi-api-c-wrapper       the same guard holds 666ecd47's key
       #                                constants and simulated backend notes
       #
       # `--checkout` overrides `update = none` for the source-only entries, so
