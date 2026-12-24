@@ -6,7 +6,7 @@
 #
 # AWS-LC (v5.15.0, fetched by its commit id) is built as libcrypto alone: no libssl, no tool, no tests, no Go or Perl (its
 # release tags carry the generated assembly), and ENABLE_SOURCE_MODIFICATION off, so nothing is written into the
-# submodule. s2n-tls (submodules/s2n-tls, v1.7.16) is configured with BUILD_TESTING on, which is what defines its
+# submodule. s2n-tls (submodules/s2n-tls, v1.7.17) is configured with BUILD_TESTING on, which is what defines its
 # s2nc, s2nd and policy targets; only those three are built, not its unit tests. Its configure output must say that
 # the libcrypto supports ML-DSA and ML-KEM, or the build stops. The three binaries are copied to INSTALL_PREFIX/bin.
 set -eu

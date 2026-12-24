@@ -3,7 +3,7 @@
  * enterprise-pki, tools/tls/erlang_keylog_server.escript, checklist row 4.4g.15), GnuTLS 3.8.14's gnutls-serv
  * (the same job, tools/tls/gnutls_keylog_server.sh, row 4.4g.16), the commit of Botan's master that adds ML-DSA to its
  * TLS (the same job, tools/tls/botan_keylog_server.cpp, row 4.4g.17, a pre-release check ahead of Botan 3.15.0),
- * NSS 3.135's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.16's s2nd with AWS-LC 5.15.0 (the CI job
+ * NSS 3.135's selfserv (the CI job nss, row 4.4g.18), s2n-tls 1.7.17's s2nd with AWS-LC 5.15.0 (the CI job
  * tls-demo, row 4.4g.26), a wolfSSL 5.9.4 server (the CI job wolfssl, tools/tls/wolfssl_keylog.c, row 4.4g.30), the
  * JDK's SunJSSE (the CI job jdk, tools/jdk/TlsEchoServer.java, row 4.4g.32) and Conscrypt 2.10.0's (the CI job
  * conscrypt, tools/conscrypt/ConscryptTlsServer.java, row 4.4g.39).

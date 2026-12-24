@@ -3634,14 +3634,14 @@
  {
   "id": "tls-s2n-tls",
   "implementation": "s2n-tls",
-  "version": "1.7.16 (commit a2b91239cc587b818c4d44b6a369410be27350f1), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
-  "version_source": "submodules/s2n-tls gitlink a2b91239; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.16 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
+  "version": "1.7.17 (commit 64cc836e9ad9c5178582c964e35b608c478e0501), linked statically to AWS-LC 5.15.0's libcrypto (commit 4378134b6206a0a0fa62f31367d0729ca0780e4c)",
+  "version_source": "submodules/s2n-tls gitlink 64cc836e; AWS-LC fetched by its commit id in ci.yml job tls-demo, step \"Build s2nc and s2nd from s2n-tls 1.7.17 and AWS-LC 5.15.0\" (s2nd must print \"libcrypto: AWS-LC 5.15.0\"); docs/THIRD_PARTY_NOTICES.md row `s2n-tls`",
   "licence": "Apache-2.0 (AWS-LC: Apache-2.0 OR ISC for its own files, its BoringSSL and OpenSSL parts under their original terms)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `s2n-tls` and its AWS-LC paragraph",
   "lab": "/tls",
   "topic": "TLS 1.3 handshake with an ML-DSA-65 server certificate over RFC 10024's hybrids, and the ClientHello's groups and key shares",
   "direction": "both",
-  "what_is_checked": "s2nc's ClientHellos under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq, read by the page's own reader, carry the groups, key shares, share lengths and X25519 reuse /tls's group-choice model gives its two s2n-tls clients, and swapping the policies' names makes both comparisons fail. s2nd under default_pq, with an ML-DSA-65 certificate, reaches the page's handshake traffic secrets for each hybrid, and the page's code completes a handshake with it, verifying its ML-DSA-65 CertificateVerify and Finished and reading its answer, which names the group, under the application traffic key; every secret it logs is the page's. It takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, and from one that offers x25519 twice.",
+  "what_is_checked": "s2nc's ClientHellos under the policies CloudFront-TLS-1-2-2019-no-sha1 and default_pq, read by the page's own reader, carry the groups, key shares, share lengths and X25519 reuse /tls's group-choice model gives its two s2n-tls clients, and swapping the policies' names makes both comparisons fail. s2nd under 20250721, with an ML-DSA-65 certificate, reaches the page's handshake traffic secrets for each hybrid, and the page's code completes a handshake with it, verifying its ML-DSA-65 CertificateVerify and Finished and reading its answer, which names the group, under the application traffic key; every secret it logs is the page's. It takes X25519MLKEM768 from a ClientHello whose x25519 share is the hybrid's own X25519 part, and from one that offers x25519 twice.",
   "checklist_rows": [
    "4.4g.24",
    "4.4g.25",
@@ -3651,11 +3651,11 @@
   "ci_steps": [
    {
     "job": "tls-demo",
-    "step": "s2n-tls 1.7.16's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
+    "step": "s2n-tls 1.7.17's ClientHellos carry the groups and key shares /tls's group choice gives its two s2n-tls clients"
    },
    {
     "job": "tls-demo",
-    "step": "The page's TLS code and s2n-tls 1.7.16 reach the same secrets and complete a handshake with ML-DSA-65"
+    "step": "The page's TLS code and s2n-tls 1.7.17 reach the same secrets and complete a handshake with ML-DSA-65"
    }
   ],
   "known_differences": [
@@ -3665,7 +3665,7 @@
    }
   ],
   "notes": [
-   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); v1.7.16 changes neither policy nor the shares a client sends (in those files it takes the null policy out of the selectable ones and records the key shares a server receives).",
+   "The group-choice model's two s2n-tls clients (row 4.4g.25) were read from s2n-tls's source at v1.7.15 (tls/s2n_security_policies.c, tls/extensions/s2n_client_key_share.c); their groups and the shares s2nc sends are the same at v1.7.17, where default_pq is an alias of default (20251014) and no longer offers an ML-DSA signature scheme, so s2nd serves its ML-DSA-65 certificate under 20250721, the numbered policy default_pq named until then.",
    "s2nd's server does not compare key shares and keeps the first share of a group offered twice (s2n_client_key_share.c says so of duplicates).",
    "AWS-LC is fetched by its commit id into the runner, not a submodule; nothing of s2n-tls or AWS-LC is shipped."
   ]
