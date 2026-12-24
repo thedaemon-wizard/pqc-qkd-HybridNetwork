@@ -4,8 +4,8 @@
  * J. C. Hernandez-Hernandez et al., arXiv:2609.01121v1). No key is sent anywhere and no live KME is read; the keys are
  * the Key Lab's simulated ones.
  *
- * The initiator fetches a key with its Key ID from its own ETSI GS QKD 014 KME (GET_KEY_WITH_IDS) and sends the Key ID
- * in-band; the responder fetches the key by that ID from its own KME (GET_KEY) and must receive exactly that Key ID
+ * The initiator fetches a key with its Key ID from its own ETSI GS QKD 014 KME (GET_KEY) and sends the Key ID
+ * in-band; the responder fetches the key by that ID from its own KME (GET_KEY_WITH_IDS) and must receive exactly that Key ID
  * and a 256-bit key. If a KME cannot deliver, the plugin sends a 16-zero-byte sentinel instead of a key ID and the
  * peer contributes a zero secret, so the IKE_SA still completes on the proposal's other key exchanges (e.g. X25519 +
  * ML-KEM-768) and logs [SECURITY DEGRADED]; the QKD round resumes at the next IKE_SA setup, rekey or CHILD_SA rekey.
@@ -99,11 +99,11 @@ export function deliverKey(pool: readonly PoolKey[], keyId: string, scenario: De
     : policy === "sentinel" ? SENTINEL_TEXT : "no sentinel (the exchange stops)";
 
   const steps: DeliveryStep[] = [
-    { step: "Initiator asks its KME (GET_KEY_WITH_IDS)", detail: initiatorGotKey
+    { step: "Initiator asks its KME (GET_KEY)", detail: initiatorGotKey
       ? `the simulated KME returns a Key Container with ${keyId}, ${key!.bits} bits`
       : "no key: nothing in the pool, or the simulated KME fails to deliver" },
     { step: "Initiator sends the Key ID in-band (the RFC 9370 QKD round)", detail: initiatorSends },
-    { step: "Responder asks its KME (GET_KEY) by the ID", detail: responderProblem ?? `it returns ${keyId} and the same 256-bit key` },
+    { step: "Responder asks its KME (GET_KEY_WITH_IDS) by the ID", detail: responderProblem ?? `it returns ${keyId} and the same 256-bit key` },
     { step: "Both endpoints compare the Key ID and the key's bytes", detail: bytesMatch === null ? "not compared"
       : bytesMatch ? "same ID and same 256 bits" : "the ID matches but the key does not" },
   ];

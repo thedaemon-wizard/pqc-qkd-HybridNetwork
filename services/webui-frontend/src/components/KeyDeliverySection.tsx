@@ -123,8 +123,8 @@ export default function KeyDeliverySection({ block }: { block: number }) {
         style={{ color: colors.accent }}>jhhdez/qkdPlugin</a>; its README, read 2026-12-22; the paper of J. C.
         Hernandez-Hernandez et al., <a href="https://arxiv.org/abs/2609.01121" target="_blank" rel="noreferrer"
         style={{ color: colors.accent }}>arXiv:2609.01121</a>). The initiator fetches a key with its Key ID from its own
-        ETSI GS QKD 014 KME (GET_KEY_WITH_IDS) and sends the Key ID in-band in the exchange; the responder fetches the
-        key by that ID from its own KME (GET_KEY) and must receive exactly that Key ID and a 256-bit key. If a KME
+        ETSI GS QKD 014 KME (GET_KEY) and sends the Key ID in-band in the exchange; the responder fetches the
+        key by that ID from its own KME (GET_KEY_WITH_IDS) and must receive exactly that Key ID and a 256-bit key. If a KME
         cannot deliver, the plugin sends a 16-zero-byte sentinel instead of a Key ID, the peer contributes a zero
         secret, and the IKE_SA still completes on the proposal's other key exchanges, for example X25519 +
         ML-KEM-768, with a <code>[SECURITY DEGRADED]</code> log line. Every IKE_SA setup, rekey and CHILD_SA rekey is a

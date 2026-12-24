@@ -24,6 +24,8 @@ describe("the key-ID delivery", () => {
     expect(r.outcome).toBe("qkd");
     expect(r.qkdSecret).toContain("256 bits");
     expect(r.log).toBe(`QKD: shared secret from key_ID ${id}`);
+    // The initiator is ETSI GS QKD 014's master SAE, the responder its slave SAE (jhhdez/qkdPlugin's README).
+    expect(r.steps.map((x) => x.step).filter((x) => x.includes("KME"))).toEqual(["Initiator asks its KME (GET_KEY)", "Responder asks its KME (GET_KEY_WITH_IDS) by the ID"]);
   });
 
   it("degrades with a 16-zero-byte sentinel when the responder's KME does not hold the Key ID", () => {

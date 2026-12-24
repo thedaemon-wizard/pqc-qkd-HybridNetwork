@@ -1756,8 +1756,8 @@ statement of conformance to ETSI GS QKD 014 or RFC 9257 — the shapes are follo
 panel that models the key-ID flow of a strongSwan `key_exchange` plugin adding QKD as one round of an
 IKEv2 RFC 9370 additional key exchange: the README of `jhhdez/qkdPlugin` and J. C. Hernandez-Hernandez
 *et al.*, arXiv:2609.01121v1. The initiator asks its own simulated ETSI GS QKD 014 KME with
-`GET_KEY_WITH_IDS` and sends the Key ID in-band; the responder asks its own KME by that ID with
-`GET_KEY` and must get exactly that Key ID and a 256-bit key. The reader picks what the two KMEs do
+`GET_KEY` and sends the Key ID in-band; the responder asks its own KME by that ID with
+`GET_KEY_WITH_IDS` and must get exactly that Key ID and a 256-bit key. The reader picks what the two KMEs do
 (both hold the key; the initiator cannot deliver; the responder does not hold the Key ID; the responder
 returns a different key for the same ID) and what happens when the leg fails:
 
