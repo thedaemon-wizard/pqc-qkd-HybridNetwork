@@ -1,0 +1,17 @@
+# client	server	key exchange
+8.9p1	8.9p1	curve25519-sha256
+8.9p1	9.2p1	curve25519-sha256
+8.9p1	9.6p1	curve25519-sha256
+8.9p1	10.0p2	curve25519-sha256
+9.2p1	8.9p1	sntrup761x25519-sha512@openssh.com
+9.2p1	9.2p1	sntrup761x25519-sha512
+9.2p1	9.6p1	sntrup761x25519-sha512@openssh.com
+9.2p1	10.0p2	sntrup761x25519-sha512
+9.6p1	8.9p1	sntrup761x25519-sha512@openssh.com
+9.6p1	9.2p1	sntrup761x25519-sha512@openssh.com
+9.6p1	9.6p1	sntrup761x25519-sha512@openssh.com
+9.6p1	10.0p2	sntrup761x25519-sha512@openssh.com
+10.0p2	8.9p1	sntrup761x25519-sha512@openssh.com
+10.0p2	9.2p1	sntrup761x25519-sha512
+10.0p2	9.6p1	sntrup761x25519-sha512@openssh.com
+10.0p2	10.0p2	mlkem768x25519-sha256

@@ -116,6 +116,12 @@ export default function InteropMatrix() {
             classical group, and neither end reports an error. The same happens to Go 1.27.5 built in a module whose go
             line still says 1.23, which sets tlsmlkem=0 (checklist row 4.4g.53).
           </li>
+          <li>
+            <strong style={{ color: colors.textPri }}>SSH:</strong> OpenSSH 8.9, 9.2, 9.6 and 10.0 as Ubuntu and Debian ship
+            them, each a client and a server with its defaults. The client decides: 8.9 always takes classical curve25519,
+            and 9.2 or later takes a post-quantum hybrid with every server, sntrup761 with X25519 or, between two ends of
+            10.0, ML-KEM-768 with X25519 (checklist row 4.4m.3).
+          </li>
         </ul>
       </Panel>
 

@@ -2599,6 +2599,11 @@ jobs:
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
 
+      # Row 4.4m.3. OpenSSH as four distribution releases ship it, every one a client and a server of every other with its
+      # defaults, in containers on a docker network with no way out. What an older end costs depends on which end it is.
+      - name: OpenSSH 8.9, 9.2, 9.6 and 10.0 against each other keep a post-quantum key exchange unless the client is 8.9
+        run: tools/ssh-skew/run.sh "$RUNNER_TEMP/ssh-skew"
+
   # SPIRE 1.16.1 (spiffe/spire, Apache-2.0), the SPIFFE runtime, whose 1.16.1 has ml-dsa-44, -65 and -87 as key types
   # for its CA, its JWT signing key, its agents' X509-SVIDs and their workloads' (spiffe/spire#7436 and #7503, in the
   # release notes' Added list, not marked experimental and behind no flag; its disk and memory KeyManagers only). Its
