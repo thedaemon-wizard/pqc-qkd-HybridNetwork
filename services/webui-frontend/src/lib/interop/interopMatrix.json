@@ -3986,8 +3986,8 @@
  {
   "id": "pgp-rpgp",
   "implementation": "rPGP",
-  "version": "0.23.0 (commit a9380e72c23a8f0285d5a22c1348ce96c2e5db49, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.23.0 from the submodule, ml-dsa 0.1.3, ml-kem 0.3.8, slh-dsa 0.2.0)",
-  "version_source": "submodules/rpgp gitlink a9380e72; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.23.0 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
+  "version": "0.23.1 (commit f6819bde31dea3c9403cbe5d947231959e2d397e, feature pqc); the checker's crates pinned by tools/rpgp/Cargo.lock (pgp 0.23.1 from the submodule, ml-dsa 0.1.3, ml-kem 0.3.8, slh-dsa 0.2.0)",
+  "version_source": "submodules/rpgp gitlink f6819bde; tools/rpgp/Cargo.lock; ci.yml job enterprise-pki, step \"Check out rPGP at v0.23.1 and build its checker\"; docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "licence": "MIT OR Apache-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `rpgp`",
   "lab": "/pgp",
@@ -4005,7 +4005,7 @@
    },
    {
     "job": "enterprise-pki",
-    "step": "Check out rPGP at v0.23.0 and build its checker"
+    "step": "Check out rPGP at v0.23.1 and build its checker"
    },
    {
     "job": "enterprise-pki",
@@ -4022,7 +4022,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "0.23.0 (2026-12-19) is the first release with rPGP's move to the RustCrypto crates of 2026 (rpgp/rpgp#970, which replaced #916): ml-dsa 0.1.3 in place of 0.0.4, so RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8, which 0.22.1's lock carried, are past; OSV lists no advisory against any crate of the checker's lock (checked 2026-12-20). The checker gives the same 51 lines with 0.23.0 as with 0.22.1."
+   "0.23.0 (2026-12-19) is the first release with rPGP's move to the RustCrypto crates of 2026 (rpgp/rpgp#970, which replaced #916): ml-dsa 0.1.3 in place of 0.0.4, so RUSTSEC-2025-0144, GHSA-5x2r-hc65-25f9 and GHSA-h37v-hp6w-2pp8, which 0.22.1's lock carried, are past; OSV lists no advisory against any crate of the checker's lock (checked 2026-12-24). The checker gives the same 51 lines with 0.23.1 as with 0.23.0 and 0.22.1."
   ]
  },
  {
