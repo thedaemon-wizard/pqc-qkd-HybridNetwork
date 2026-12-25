@@ -2,7 +2,7 @@
  * Table 2, the post-quantum table, of the CRYPTREC Ciphers List, the list of ciphers Japan's government refers to when it
  * procures systems. cryptrecTable2.json holds its rows as printed: each algorithm, its security categories (none where
  * the table says it takes the category of the algorithm it is used with) and the numbers of the footnotes on its cells.
- * CI compares them with the PDF (scripts/check_cryptrec_table.py, checklist row 7.32), and the weekly run of
+ * CI compares them with the PDF (scripts/check_cryptrec_table.py, checklist row 4.4h.125), and the weekly run of
  * scripts/check_followed_drafts.py looks for a newer list (row 7.31).
  */
 import TABLE2 from "./cryptrecTable2.json";
