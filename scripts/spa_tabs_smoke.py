@@ -21,8 +21,9 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             that only a select's value enables (ENABLE_WITH: on /pki, the three
             ways of breaking a chain that only a composite root has, and the
             CMS section's three that only a composite end entity has; on /tls,
-            the two ways of breaking a P-256 or P-384 share, and the group
-            choice's button that runs a retry it found; on /dnssec,
+            the two ways of breaking a P-256 or P-384 share, the two of the
+            client's answer to a CertificateRequest, and the group choice's
+            button that runs a retry it found; on /dnssec,
             NSEC3's iterations, salt and Opt-Out flag) is used
             after the rest, with that select set to that value and then back
   leave     each tab, its simulation started where it has a Run button, left for
@@ -185,10 +186,11 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     # The three ways of breaking a chain that only a composite root has, then the CMS section's three breaks that only a
     # composite end entity's SignerInfo has.
     "/pki": (("Root algorithm", "id-MLDSA65-ECDSA-P256-SHA512"), ("End-entity algorithm", "id-MLDSA65-ECDSA-P256-SHA512")),
-    # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have; then the group choice's
-    # button that runs a HelloRetryRequest with the lab's own keys, which is on only where the outcome is one: a server
-    # with P-256 alone asks the default client, which sends no P-256 share, to retry.
-    "/tls": (("Group", "SecP256r1MLKEM768"), ("Server's groups", "p256")),
+    # The two ways of breaking a P-256 or P-384 share that only the NIST-curve hybrids have; the two that break what a
+    # client sends with a certificate the server accepts; then the group choice's button that runs a HelloRetryRequest
+    # with the lab's own keys, which is on only where the outcome is one: a server with P-256 alone asks the default
+    # client, which sends no P-256 share, to retry.
+    "/tls": (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth"), ("Server's groups", "p256")),
     # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
     "/dnssec": (("Denial of existence", "nsec3"),),
 }

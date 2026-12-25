@@ -125,6 +125,10 @@ export const ID_CT_TSTINFO = `${ID_SMIME}.1.4`;
 
 /** id-kp-timeStamping, { id-kp 8 } (RFC 5280 section 4.2.1, extended key usage; RFC 3161 section 2.3). */
 export const ID_KP_TIME_STAMPING = "1.3.6.1.5.5.7.3.8";
+/** id-kp-serverAuth and id-kp-clientAuth, { id-kp 1 } and { id-kp 2 }, and anyExtendedKeyUsage, { id-ce-extKeyUsage 0 } (the same section). */
+export const ID_KP_SERVER_AUTH = "1.3.6.1.5.5.7.3.1";
+export const ID_KP_CLIENT_AUTH = "1.3.6.1.5.5.7.3.2";
+export const ANY_EXTENDED_KEY_USAGE = `${OID.extKeyUsage}.0`;
 
 export const CMS_OID = {
   data: `${PKCS7}.1`,

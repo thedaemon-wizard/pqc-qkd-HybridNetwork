@@ -275,7 +275,8 @@ jobs:
           set -eu
           commit=$(sed -n 's/^export const LIMBO_COMMIT = "\([0-9a-f]\{40\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
           sha=$(sed -n 's/^export const LIMBO_SHA256 = "\([0-9a-f]\{64\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
-          test -n "$commit" && test -n "$sha"
+          test -n "$commit"
+          test -n "$sha"
           curl -fsSL -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
           echo "$sha  $RUNNER_TEMP/limbo.json" | sha256sum -c -
           NO_COLOR=1 LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts > "$RUNNER_TEMP/limbo.txt" 2>&1 || { cat "$RUNNER_TEMP/limbo.txt"; exit 1; }
@@ -447,7 +448,8 @@ jobs:
           sh ../../tools/tls/key_share_reuse.sh OpenSSL-3.5 4433 "$RUNNER_TEMP/keylog/keys.txt" hybrid hybrid || rc=1
           docker rm -f tls-keylog >/dev/null
           # Colours are stripped in case the reporter adds them anyway.
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/keylog-test.txt" | grep -qE "Tests +3 passed"
 
       # The page's external-PSK handshake (src/lib/tls/pskHandshake.ts: psk_dhe_ke, pre_shared_key last) against the
       # image's OpenSSL 3.5, both given the lab PSK of src/lib/tls/psk.ts (the SHA-256 of a published sentence, under a
@@ -464,7 +466,8 @@ jobs:
           mkdir -p "$p"
           sentence=$(sed -n 's/^export const LAB_PSK_SENTENCE = "\(.*\)";$/\1/p' src/lib/tls/psk.ts)
           identity=$(sed -n 's/^export const LAB_PSK_IDENTITY = "\(.*\)";$/\1/p' src/lib/tls/psk.ts)
-          [ -n "$sentence" ] && [ -n "$identity" ]
+          [ -n "$sentence" ]
+          [ -n "$identity" ]
           psk=$(printf '%s' "$sentence" | sha256sum | cut -d' ' -f1)
           other=$(printf '%s' "$sentence, held by another server" | sha256sum | cut -d' ' -f1)
           trap 'docker rm -f tls-psk tls-psk-other > /dev/null 2>&1 || true' EXIT
@@ -477,7 +480,8 @@ jobs:
           rc=0
           NO_COLOR=1 TLS_INTEROP_PORT=4434 TLS_KEYLOG="$p/tls-psk.txt" TLS_PSK_HEX="$psk" npx vitest run src/lib/tls/pskOpenssl.test.ts > "$p/test.txt" 2>&1 || rc=$?
           cat "$p/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$p/test.txt" | grep -qE "Tests +8 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$p/test.txt" | grep -qE "Tests +8 passed"
           if NO_COLOR=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$p/tls-psk-other.txt" TLS_PSK_HEX="$psk" npx vitest run src/lib/tls/pskOpenssl.test.ts > "$p/other.txt" 2>&1; then
             cat "$p/other.txt"; echo "the check passed against a server given another PSK"; exit 1
           fi
@@ -526,7 +530,8 @@ jobs:
           NO_COLOR=1 TLS_HRR_PORT=4460 TLS_HRR_KEYLOG="$h/first/keys.txt" TLS_HRR_STATELESS_PORTS=4461,4462,4463 TLS_HRR_STATELESS_DIR="$h/first" \
             npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$h/test.txt" 2>&1 || rc=$?
           cat "$h/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/test.txt" | grep -qE "Tests +11 passed \| 3 skipped \(14\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$h/test.txt" | grep -qE "Tests +11 passed \| 3 skipped \(14\)"
           grep -q "tls_parse_ctos_cookie:cookie mismatch" "$h/first/output-4463.txt"
           # The control, with servers that have not yet answered anyone.
           stateless tls-hrr-control 4464 4465 4466 "$h/control"
@@ -545,7 +550,8 @@ jobs:
           NO_COLOR=1 TLS_HRR_OPENSSL="docker run --rm -i --network host -v $h/client:$h/client pqcqkd/pqc-tls-demo-native:ci openssl" TLS_HRR_WORK="$h/client" \
             npx vitest run src/lib/tls/helloRetryClientFlight.test.ts > "$h/client.txt" 2>&1 || rc=$?
           cat "$h/client.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$h/client.txt" | grep -qE "Tests +9 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$h/client.txt" | grep -qE "Tests +9 passed"
 
       # rustls 0.23.49 (Apache-2.0 OR ISC OR MIT, from crates.io) writes, into a buffer and without opening a connection,
       # the ClientHello it makes with each crypto provider's default groups and default key-share selector, and one with
@@ -566,7 +572,8 @@ jobs:
           rc=0
           NO_COLOR=1 RUSTLS_HELLO_JSON="$RUNNER_TEMP/rustls-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesRustls.test.ts > "$RUNNER_TEMP/rustls-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/rustls-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/rustls-hello-test.txt" | grep -qE "Tests +4 passed"
           jq 'map(.provider |= ({"aws-lc-rs": "ring", "ring": "aws-lc-rs-hybrid-and-x25519", "aws-lc-rs-hybrid-and-x25519": "aws-lc-rs"}[.]))' \
             "$RUNNER_TEMP/rustls-hello.json" > "$RUNNER_TEMP/rustls-hello-swapped.json"
           test "$(jq -r 'map(.provider) | join(" ")' "$RUNNER_TEMP/rustls-hello-swapped.json")" = "ring aws-lc-rs-hybrid-and-x25519 aws-lc-rs"
@@ -603,7 +610,8 @@ jobs:
           rc=0
           NO_COLOR=1 GO_HELLO_JSON="$g/hellos.json" npx vitest run src/lib/tls/groupChoiceMatchesGo.test.ts > "$g/test.txt" 2>&1 || rc=$?
           cat "$g/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$g/test.txt" | grep -qE "Tests +2 passed \(2\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$g/test.txt" | grep -qE "Tests +2 passed \(2\)"
           jq '[.[0] + {client_hello: .[1].client_hello}, .[1] + {client_hello: .[0].client_hello}]' "$g/hellos.json" > "$g/swapped.json"
           if NO_COLOR=1 GO_HELLO_JSON="$g/swapped.json" npx vitest run src/lib/tls/groupChoiceMatchesGo.test.ts > "$g/swapped.txt" 2>&1; then
             cat "$g/swapped.txt"
@@ -625,6 +633,38 @@ jobs:
         run: |
           tools/go-skew/run.sh golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
             pqcqkd/pqc-tls-demo-native:ci "$RUNNER_TEMP/go-skew"
+
+      # Client authentication with an ML-DSA certificate, and the certificate's purpose (row 4.4g.55): the page's TLS code
+      # and this image's s_server and s_client, then Go 1.27.5's crypto/tls (tools/go-client-auth, built with no network),
+      # each as client and as server, on the runner's loopback address. The certificates are the test's own, from a CA it
+      # makes: for clientAuth, with no extended key usage, for serverAuth alone, for anyExtendedKeyUsage alone, from
+      # another CA, and none. What each server says to each is pinned in the test. The control swaps the certificates for
+      # clientAuth and for serverAuth; the seven cases that send either must then fail, and no others.
+      - name: The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/client-auth"
+          mkdir -p "$w/go" "$w/openssl"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 \
+            -v "$PWD/../../tools/go-client-auth:/src:ro" -v "$w:/out" -w /src \
+            golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
+            sh -c 'test "$(go env GOVERSION)" = go1.27.5 && go vet . && go build -o /out/go-client-auth .'
+          plain() { sed -E 's/\x1b\[[0-9;]*m//g' "$1"; }
+          check() {
+            peer=$1; export TLS_CLIENT_AUTH_PEER="$1" TLS_CLIENT_AUTH_COMMAND="$2" TLS_CLIENT_AUTH_WORK="$w/$1" NO_COLOR=1
+            npx vitest run src/lib/tls/clientAuthInterop.test.ts > "$w/$peer.txt" 2>&1 || { cat "$w/$peer.txt"; exit 1; }
+            cat "$w/$peer.txt"
+            plain "$w/$peer.txt" | grep -qE "Tests +17 passed \(17\)"
+            if TLS_CLIENT_AUTH_SWAP=1 npx vitest run src/lib/tls/clientAuthInterop.test.ts > "$w/$peer-swapped.txt" 2>&1; then
+              cat "$w/$peer-swapped.txt"
+              echo "the swapped control passed against $peer: the check does not see the certificate's purpose"
+              exit 1
+            fi
+            plain "$w/$peer-swapped.txt" | tail -n 8
+            plain "$w/$peer-swapped.txt" | grep -qE "Tests +7 failed \| 10 passed \(17\)"
+          }
+          check openssl "docker run --rm -i --init --network host --user $(id -u):$(id -g) -v $w/openssl:$w/openssl pqcqkd/pqc-tls-demo-native:ci openssl"
+          check go "$w/go-client-auth"
 
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
@@ -781,7 +821,8 @@ jobs:
           rc=0
           NO_COLOR=1 S2N_HELLO_JSONL="$w/hellos.jsonl" npx vitest run src/lib/tls/groupChoiceMatchesS2n.test.ts > "$w/test.txt" 2>&1 || rc=$?
           cat "$w/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
           sed -e 's/"s2n-tls-cloudfront-2019"/"was-cloudfront"/' -e 's/"s2n-tls-default-pq"/"s2n-tls-cloudfront-2019"/' \
             -e 's/"was-cloudfront"/"s2n-tls-default-pq"/' "$w/hellos.jsonl" > "$w/swapped.jsonl"
           if NO_COLOR=1 S2N_HELLO_JSONL="$w/swapped.jsonl" npx vitest run src/lib/tls/groupChoiceMatchesS2n.test.ts > "$w/swapped.txt" 2>&1; then
@@ -1404,7 +1445,8 @@ jobs:
           rc=0
           (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromOpenssl.test.ts > "$RUNNER_TEMP/ocsp-from-openssl.txt" 2>&1) || rc=$?
           cat "$RUNNER_TEMP/ocsp-from-openssl.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-openssl.txt" | grep -qE "Tests +6 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-openssl.txt" | grep -qE "Tests +6 passed"
           python3 -I tools/enterprise-pki/openssl41_ocsp_agrees.py verify-page-answer "$RUNNER_TEMP/openssl41" "$D" > "$RUNNER_TEMP/ocsp-page-answer.txt" || { cat "$RUNNER_TEMP/ocsp-page-answer.txt"; exit 1; }
           cat "$RUNNER_TEMP/ocsp-page-answer.txt"
           grep -qx "OpenSSL 4.1.1's ocsp verifies /ca's answer, as the CA's delegate, to its own request: its SHA-1 CertID and 16-octet nonce echoed, the end entity good" "$RUNNER_TEMP/ocsp-page-answer.txt"
@@ -1440,7 +1482,8 @@ jobs:
           rc=0
           (cd services/webui-frontend && NO_COLOR=1 OCSP_DIR="$D" npx vitest run src/lib/pki/ocspFromBc.test.ts > "$RUNNER_TEMP/ocsp-from-bc.txt" 2>&1) || rc=$?
           cat "$RUNNER_TEMP/ocsp-from-bc.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-bc.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ocsp-from-bc.txt" | grep -qE "Tests +2 passed"
 
       # Worth its green only if it can go red: the composite good answer labelled refused, and the one changed in its
       # ML-DSA part labelled good, give exactly those two.
@@ -1480,7 +1523,8 @@ jobs:
           rc=0
           (cd services/webui-frontend && NO_COLOR=1 CMS_SIGNED_DIR="$D" npx vitest run src/lib/pki/cmsSignedFromBc.test.ts > "$RUNNER_TEMP/cms-signed-from-bc.txt" 2>&1) || rc=$?
           cat "$RUNNER_TEMP/cms-signed-from-bc.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-signed-from-bc.txt" | grep -qE "Tests +19 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-signed-from-bc.txt" | grep -qE "Tests +19 passed"
 
       # Worth its green only if it can go red: RFC 10082's example labelled refused, and a SignedData with its ML-DSA half
       # changed labelled verifies, give exactly those two.
@@ -1520,7 +1564,8 @@ jobs:
           rc=0
           (cd services/webui-frontend && NO_COLOR=1 CMS_PARALLEL_DIR="$D" npx vitest run src/lib/pki/cmsParallelFromBc.test.ts > "$RUNNER_TEMP/cms-parallel-from-bc.txt" 2>&1) || rc=$?
           cat "$RUNNER_TEMP/cms-parallel-from-bc.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-parallel-from-bc.txt" | grep -qE "Tests +10 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cms-parallel-from-bc.txt" | grep -qE "Tests +10 passed"
 
       # Worth its green only if it can go red: a SignerInfo left short by the stripped one labelled present, and a token
       # over another value labelled verifies, give exactly those two. The SignerInfos are in DER order, which the random
@@ -1551,7 +1596,8 @@ jobs:
           rc=0
           NO_COLOR=1 OPENSSL41="$RUNNER_TEMP/openssl41" npx vitest run src/lib/pki/cmpOpenssl.test.ts > "$RUNNER_TEMP/cmp-openssl.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/cmp-openssl.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-openssl.txt" | grep -qE "Tests +2 passed"
 
       # /ca's CMP exchange for an end entity that holds no certificate, every message protected with PBMAC1 from a
       # shared secret (RFC 9481 section 6.1.2; VERIFICATION_CHECKLIST row 4.4h.102), both ways with Bouncy Castle 1.87.
@@ -1583,7 +1629,8 @@ jobs:
           rc=0
           NO_COLOR=1 BC_CMP_MAC_DIR="$RUNNER_TEMP/bc-cmp-mac" npx vitest run src/lib/pki/cmpMacFromBouncyCastle.test.ts > "$RUNNER_TEMP/bc-cmp-mac-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/bc-cmp-mac-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-test.txt" | grep -qE "Tests +14 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/bc-cmp-mac-test.txt" | grep -qE "Tests +14 passed"
 
       # Both checkers are worth their green only if they can go red. A good exchange labelled as protected with
       # another secret, and one whose ip has a changed MAC labelled good, must give Bouncy Castle's checker exactly
@@ -1625,7 +1672,8 @@ jobs:
           rc=0
           NO_COLOR=1 OPENSSL41="$RUNNER_TEMP/openssl41" npx vitest run src/lib/pki/cmpMacOpenssl.test.ts > "$RUNNER_TEMP/cmp-mac-openssl.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/cmp-mac-openssl.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-openssl.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cmp-mac-openssl.txt" | grep -qE "Tests +4 passed"
 
       # pkilint, from its own source at the v0.13.5 tag (submodules/pkilint), lints what /ca
       # makes: every certificate (RFC 5280), every issuing CA's CRL and every issuer and subject
@@ -1826,7 +1874,8 @@ jobs:
           rc=0
           NO_COLOR=1 NODE_EXTRA_CA_CERTS="$CA" PEBBLE_DIRECTORY=https://127.0.0.1:14000/dir PEBBLE_ROOTS=https://127.0.0.1:15000/roots/0 npx vitest run src/lib/pki/acmePebble.test.ts > "$RUNNER_TEMP/acme-pebble.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-pebble.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +8 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-pebble.txt" | grep -qE "Tests +8 passed"
 
       # lego 5.10.3 (go-acme/lego), an ACME client, from its own source at the v5.10.3 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
@@ -1855,7 +1904,8 @@ jobs:
           rc=0
           NO_COLOR=1 LAB_LEGO="$RUNNER_TEMP/lego" LAB_LEGO_TLS="$certs/localhost" LEGO_CA_CERTIFICATES="$certs/pebble.minica.pem" npx vitest run src/lib/pki/acmeLego.test.ts > "$RUNNER_TEMP/acme-lego.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-lego.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-lego.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-lego.txt" | grep -qE "Tests +4 passed"
 
       # eggsampler/acme v3.9.0 (MIT), the ACME client library that gained ML-DSA account keys in that release
       # (eggsampler/acme#34), as tools/eggsampler-acme, this repository's own code with the library a Go module
@@ -1878,7 +1928,8 @@ jobs:
           rc=0
           NO_COLOR=1 LAB_EGGSAMPLER="$RUNNER_TEMP/eggsampler-acme" LAB_EGGSAMPLER_TLS="$certs/localhost" LAB_EGGSAMPLER_CA="$certs/pebble.minica.pem" npx vitest run src/lib/pki/acmeEggsampler.test.ts > "$RUNNER_TEMP/acme-eggsampler.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-eggsampler.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-eggsampler.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-eggsampler.txt" | grep -qE "Tests +4 passed"
 
       # go-jose v4.1.9 (go-jose/go-jose, Apache-2.0), the Go JOSE library that Let's Encrypt's Boulder uses, which added
       # ML-DSA (RFC 9964) in v4.1.8 through Go 1.27's crypto/mldsa, as tools/go-jose: this repository's own checker, one
@@ -1939,7 +1990,8 @@ jobs:
           rc=0
           NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-4.1.1/lib" LAB_PKCS11_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" LAB_PKCS11_HEADER="$GITHUB_WORKSPACE/submodules/kryoptic/src/pkcs11/headers/3.2/pkcs11.h" npx vitest run src/lib/pki/pkcs11Kryoptic.test.ts > "$RUNNER_TEMP/kryoptic.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/kryoptic.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
 
       # SoftHSMv2 (softhsm/SoftHSMv2, BSD-2-Clause), a PKCS#11 software token, from its own source at its main branch's
       # f3f1a8c3 (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
@@ -1969,7 +2021,8 @@ jobs:
           rc=0
           NO_COLOR=1 LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-4.1.1/lib" LAB_PKCS11_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" LAB_PKCS11_HEADER="$GITHUB_WORKSPACE/submodules/kryoptic/src/pkcs11/headers/3.2/pkcs11.h" npx vitest run src/lib/pki/pkcs11SoftHsm.test.ts > "$RUNNER_TEMP/softhsm.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/softhsm.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/softhsm.txt" | grep -qE "Tests +4 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/softhsm.txt" | grep -qE "Tests +4 passed"
 
       # pkcs11-provider 1.3.0 (openssl-projects/pkcs11-provider, Apache-2.0), the provider through which OpenSSL uses a
       # PKCS#11 token, from its own source at the v1.3.0 commit (submodules/pkcs11-provider; its own submodules, tools for
@@ -2004,7 +2057,8 @@ jobs:
             LAB_PKCS11_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" LAB_PKCS11_HEADER="$GITHUB_WORKSPACE/submodules/kryoptic/src/pkcs11/headers/3.2/pkcs11.h" \
             npx vitest run src/lib/pki/pkcs11Provider.test.ts > "$RUNNER_TEMP/pkcs11-provider.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/pkcs11-provider.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pkcs11-provider.txt" | grep -qE "Tests +15 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/pkcs11-provider.txt" | grep -qE "Tests +15 passed"
 
       # The control: given the URI of a second key made in the same tokens in place of the right one, OpenSSL refuses to sign
       # as the issuing CA, whose certificate certifies the other key (x509 -req checks the key against the certificate), and
@@ -2039,7 +2093,8 @@ jobs:
           rc=0
           NO_COLOR=1 MLKEM_NATIVE_BIN="$RUNNER_TEMP/mlkem-native-harness" npx vitest run src/lib/pki/mlkemNative.test.ts > "$RUNNER_TEMP/mlkem-native.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/mlkem-native.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mlkem-native.txt" | grep -qE "Tests +9 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mlkem-native.txt" | grep -qE "Tests +9 passed"
 
       # mldsa-native v2.1.0 (pq-code-package/mldsa-native, Apache-2.0 OR ISC OR MIT), the same project's ML-DSA in C,
       # built from submodules/mldsa-native by tools/mldsa-native/build.sh with its randomized API compiled out. The
@@ -2055,7 +2110,8 @@ jobs:
           rc=0
           NO_COLOR=1 MLDSA_NATIVE_BIN="$RUNNER_TEMP/mldsa-native-harness" npx vitest run src/lib/pki/mldsaNative.test.ts > "$RUNNER_TEMP/mldsa-native.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/mldsa-native.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mldsa-native.txt" | grep -qE "Tests +9 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/mldsa-native.txt" | grep -qE "Tests +9 passed"
 
       # The Go standard library's crypto/x509 (the Go 1.27 set up for cfssl above), which reads ML-DSA
       # (crypto/mldsa) but no composite and no ML-KEM key, on the eleven hierarchies /ca makes with ML-DSA
@@ -2175,7 +2231,8 @@ jobs:
           # Row 4.4g.24: a reused x25519 share, and x25519 offered twice (tools/tls/key_share_reuse.sh).
           sh ../../tools/tls/key_share_reuse.sh Go-1.27 4434 "$RUNNER_TEMP/go-keys.txt" hybrid hybrid || rc=1
           kill "$server" || true
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-keylog-test.txt" | grep -qE "Tests +3 passed"
 
       # The same Go server through a HelloRetryRequest (row 4.4g.38): its three groups are the hybrids, and the page's
       # ClientHello carries an x25519 share alone, so Go asks for the hybrid; the handshake traffic secrets the page
@@ -2192,7 +2249,8 @@ jobs:
           rc=0
           NO_COLOR=1 TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/go-hrr-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-test.txt" | grep -qE "Tests +3 passed \| 11 skipped \(14\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/go-hrr-test.txt" | grep -qE "Tests +3 passed \| 11 skipped \(14\)"
           if NO_COLOR=1 TLS_HRR_TRANSCRIPT=without-message-hash TLS_PEER=Go TLS_HRR_SECRETS_PORT=4434 TLS_HRR_SECRETS_KEYLOG="$RUNNER_TEMP/go-hrr-keys.txt" \
             npx vitest run src/lib/tls/helloRetryOpenssl.test.ts > "$RUNNER_TEMP/go-hrr-control.txt" 2>&1; then
             cat "$RUNNER_TEMP/go-hrr-control.txt"; echo "the check passed with the first ClientHello itself hashed where message_hash belongs"; exit 1
@@ -2229,7 +2287,8 @@ jobs:
           NO_COLOR=1 TLS_PEER=Botan TLS_ALSO_OFFER_ECDSA=1 TLS_INTEROP_PORT=4435 TLS_KEYLOG="$RUNNER_TEMP/botan-keys.txt" npx vitest run src/lib/tls/opensslKeylog.test.ts > "$RUNNER_TEMP/botan-keylog-test.txt" 2>&1 || rc=$?
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-keylog-test.txt" "$RUNNER_TEMP/botan-server.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed" \
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-keylog-test.txt" | grep -qE "Tests +3 passed" \
             || { echo "the page's checks against Botan 3.14.1 did not all pass (hybrids with ECDSA)"; exit 1; }
           grep -qx "3.14.1, listening" "$RUNNER_TEMP/botan-server.log"
           if grep -q "connection ended" "$RUNNER_TEMP/botan-server.log"; then echo "Botan ended a connection with an error"; exit 1; fi
@@ -2249,7 +2308,8 @@ jobs:
           sleep 1
           kill "$server" || true
           cat "$RUNNER_TEMP/botan-mldsa-test.txt" "$RUNNER_TEMP/botan-server-mldsa.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed" \
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/botan-mldsa-test.txt" | grep -qE "Tests +3 passed" \
             || { echo "the page's checks against Botan 3.14.1 did not all pass (ML-DSA only)"; exit 1; }
           test "$(grep -c '^connection ended: Failed to agree on any signature algorithm$' "$RUNNER_TEMP/botan-server-mldsa.log")" = 3
           echo "Botan sent three ServerHellos and then found no signature scheme, three times"

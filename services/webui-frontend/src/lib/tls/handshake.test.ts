@@ -154,7 +154,8 @@ describe.each(GROUP_NAMES)("a handshake over %s", (group) => {
     for (const s of [ch, sh]) expect(s.share!.offset).toBeGreaterThan(0);
   });
 
-  it.each(TLS_TAMPERS.map((t) => [t.id, t] as const))("broken by %s, stops where it should", (id, t) => {
+  // The two that break the client's answer to a CertificateRequest are clientAuth.test.ts's.
+  it.each(TLS_TAMPERS.filter((t) => t.for !== "client").map((t) => [t.id, t] as const))("broken by %s, stops where it should", (id, t) => {
     if (!tamperApplies(t, group)) {
       expect(() => runHandshake(group, chain, seeded("no"), id)).toThrow(/has no such part/);
       return;

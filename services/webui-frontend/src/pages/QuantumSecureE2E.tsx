@@ -584,6 +584,8 @@ const GB = {
   arnika:    mirrorX(GA.arnika, GEO.box.w),    // 936
 };
 const kmsRx = mirrorX(GEO.kms.lx, GEO.kms.w);  // 1100
+// A label that lies over a dashed frame: the figure's background round its letters, so that the line stops short of them.
+const HALO = { stroke: "#0d1320", strokeWidth: 4, paintOrder: "stroke" } as const;
 // Box edge helpers (snap arrows/badges to real rectangle edges)
 const boxMidY = GEO.box.y + GEO.box.h / 2;          // 240
 const rightEdge = (x: number) => x + GEO.box.w;
@@ -745,22 +747,22 @@ function ArchSvg({ mode, step, aborted, failedLayer, fatal }:
         {/* Left site */}
         <ArrowX x1={kmsRightEdge} x2={GA.arnika} y={boxMidY - 14} color="#f0a020"
                 width={2} active={qkdOn} headAt="end" />
-        <text x={(kmsRightEdge + GA.arnika) / 2} y={GEO.box.y - 8} fill="#f0a020"
-              fontSize="9" textAnchor="middle">QKD KEY</text>
+        <text x={(kmsRightEdge + GA.arnika) / 2 + 2} y={GEO.box.y - 8} fill="#f0a020"
+              fontSize="9" {...HALO} textAnchor="middle">QKD KEY</text>
         <ArrowX x1={GA.arnika} x2={kmsRightEdge} y={boxMidY + 14} color="#3ddc84"
                 width={1.5} dashed active={qkdOn} headAt="end" />
         <text x={(kmsRightEdge + GA.arnika) / 2} y={GEO.box.y + GEO.box.h + 16}
-              fill="#3ddc84" fontSize="9" textAnchor="middle">key_ID</text>
+              fill="#3ddc84" fontSize="9" {...HALO} textAnchor="middle">key_ID</text>
         <ETSIBadge x={(kmsRightEdge + GA.arnika) / 2} y={boxMidY} active={qkdOn} />
         {/* Right site (mirror) */}
         <ArrowX x1={kmsRx} x2={rightEdge(GB.arnika)} y={boxMidY - 14} color="#f0a020"
                 width={2} active={qkdOn} headAt="end" />
-        <text x={(kmsRx + rightEdge(GB.arnika)) / 2} y={GEO.box.y - 8} fill="#f0a020"
-              fontSize="9" textAnchor="middle">QKD KEY</text>
+        <text x={(kmsRx + rightEdge(GB.arnika)) / 2 - 2} y={GEO.box.y - 8} fill="#f0a020"
+              fontSize="9" {...HALO} textAnchor="middle">QKD KEY</text>
         <ArrowX x1={rightEdge(GB.arnika)} x2={kmsRx} y={boxMidY + 14} color="#3ddc84"
                 width={1.5} dashed active={qkdOn} headAt="end" />
         <text x={(kmsRx + rightEdge(GB.arnika)) / 2} y={GEO.box.y + GEO.box.h + 16}
-              fill="#3ddc84" fontSize="9" textAnchor="middle">key_ID</text>
+              fill="#3ddc84" fontSize="9" {...HALO} textAnchor="middle">key_ID</text>
         <ETSIBadge x={(kmsRx + rightEdge(GB.arnika)) / 2} y={boxMidY} active={qkdOn} />
 
         {/* WireGuard tunnel across the divider (z=5) — snapped to WG box edges */}

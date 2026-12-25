@@ -264,7 +264,8 @@ jobs:
           rc=0
           NO_COLOR=1 BOULDER_MTC_DIR="$RUNNER_TEMP/boulder-mtc" npx vitest run src/lib/pki/mtcFromBoulder.test.ts > "$RUNNER_TEMP/boulder-mtc.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/boulder-mtc.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-mtc.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-mtc.txt" | grep -qE "Tests +2 passed"
 
       # The page's own ACME client (src/lib/pki/acme.ts) against Boulder (row 4.4h.92): asked for the profile mtcshortlived,
       # which Boulder's directory advertises (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA
@@ -283,7 +284,8 @@ jobs:
           NO_COLOR=1 BOULDER_DIRECTORY=http://localhost:4001/directory BOULDER_CHALLSRV=http://localhost:8055 BOULDER_MTCA="$RUNNER_TEMP/boulder-mtc/mtca.pem" \
             npx vitest run src/lib/pki/acmeBoulder.test.ts > "$RUNNER_TEMP/boulder-page-client.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/boulder-page-client.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-page-client.txt" | grep -qE "Tests +21 passed [(]21[)]"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-page-client.txt" | grep -qE "Tests +21 passed [(]21[)]"
 
       # Worth its green only if it can go red: told a copy of the MTCA certificate with one byte of its ML-DSA-44 key changed,
       # the client must refuse the two Merkle Tree certificates it gets, at the cosigner policy (section 7.2 step 12 of
@@ -434,7 +436,8 @@ jobs:
             STEPCA_ROOT="$RUNNER_TEMP/step-ca/certs/root_ca.crt" STEPCA_HTTP01_PORT=5402 STEPCA_DNS_PORT=5453 \
             npx vitest run src/lib/pki/acmeStepCa.test.ts > "$RUNNER_TEMP/acme-step-ca.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/acme-step-ca.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca.txt" | grep -qE "Tests +21 passed [(]21[)]"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/acme-step-ca.txt" | grep -qE "Tests +21 passed [(]21[)]"
 
       # Worth its green only if it can go red: the same tests with the expected outcomes of the first issuance and of the
       # key change swapped must fail on exactly those two, so an outcome that changes, a key change step-ca implements
@@ -1363,7 +1366,8 @@ jobs:
           rc=0
           NO_COLOR=1 LAB_PKCS11_MODULE="$i/lib/libwolfpkcs11.so" LAB_PKCS11_HEADER="$i/include/wolfpkcs11/pkcs11.h" npx vitest run src/lib/pki/pkcs11WolfPkcs11.test.ts > "$RUNNER_TEMP/wolfpkcs11.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/wolfpkcs11.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/wolfpkcs11.txt" | grep -qE "Tests +6 passed"
 
   # MLKEM1024X448 (IANA TLS Supported Groups 4591, 0x11EF, Recommended N; draft-preussmattsson-tls-mlkem1024-x448, an
   # Internet-Draft, which IANA's entry cites at -01, and -04 of 2026-12-05 defines alike) is in no OpenSSL release yet:
@@ -1572,7 +1576,8 @@ jobs:
           rc=0
           NO_COLOR=1 CLIENT_HELLO_JSONL="$w/hellos.jsonl" npx vitest run src/lib/tls/defaultClientHellos.test.ts > "$w/test.txt" 2>&1 || rc=$?
           cat "$w/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$w/test.txt" | grep -qE "Tests +2 passed"
           sed -e 's/"wolfssl-master-default"/"was-wolfssl"/' -e 's/"boringssl-main-default"/"wolfssl-master-default"/' \
             -e 's/"was-wolfssl"/"boringssl-main-default"/' "$w/hellos.jsonl" > "$w/swapped.jsonl"
           if NO_COLOR=1 CLIENT_HELLO_JSONL="$w/swapped.jsonl" npx vitest run src/lib/tls/defaultClientHellos.test.ts > "$w/swapped.txt" 2>&1; then
@@ -2234,7 +2239,8 @@ jobs:
           rc=0
           NO_COLOR=1 LIBSODIUM_HARNESS="$RUNNER_TEMP/libsodium-harness" npx vitest run src/lib/tls/libsodiumMlKem.test.ts > "$RUNNER_TEMP/libsodium.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/libsodium.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium.txt" | grep -qE "Tests +7 passed"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium.txt" | grep -qE "Tests +7 passed"
 
   # SymCrypt v103.13.1 (microsoft/SymCrypt, MIT; released 2026-12-08), Microsoft's cryptographic library, with ML-KEM,
   # ML-DSA and four of RFC 10073's composite ML-DSA (with ECDSA P-256 and P-384), and SymCrypt-OpenSSL 1.11.3
@@ -3285,7 +3291,8 @@ jobs:
             TRAEFIK_OPENSSL="$RUNNER_TEMP/openssl-3.5.10/bin/openssl" LD_LIBRARY_PATH="$RUNNER_TEMP/openssl-3.5.10/lib" \
             npx vitest run src/lib/tls/groupChoiceMatchesTraefik.test.ts > "$d/test.txt" 2>&1 || rc=$?
           cat "$d/test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +31 passed \(31\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$d/test.txt" | grep -qE "Tests +31 passed \(31\)"
 
       # Worth its green only if it can go red: told each server's access log is the other's, the two access-log tests must
       # fail (the servers differ on P-384 alone, which one refuses, and on more offers) and nothing else.
@@ -3366,7 +3373,8 @@ jobs:
           rc=0
           NO_COLOR=1 GRAVIOLA_HELLO_JSON="$RUNNER_TEMP/graviola-hello.json" npx vitest run src/lib/tls/groupChoiceMatchesGraviola.test.ts > "$RUNNER_TEMP/graviola-hello-test.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/graviola-hello-test.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-hello-test.txt" | grep -qE "Tests +1 passed \(1\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-hello-test.txt" | grep -qE "Tests +1 passed \(1\)"
           if NO_COLOR=1 GRAVIOLA_HELLO_JSON="$RUNNER_TEMP/graviola-hello.json" GRAVIOLA_PROFILE=rustls-ring npx vitest run src/lib/tls/groupChoiceMatchesGraviola.test.ts > "$RUNNER_TEMP/graviola-hello-ring.txt" 2>&1; then
             cat "$RUNNER_TEMP/graviola-hello-ring.txt"; echo "held to the ring client's lists, the check passed"; exit 1
           fi
@@ -3400,7 +3408,8 @@ jobs:
             npx vitest run src/lib/tls/serverFlight.test.ts > "$r/test.txt" 2>&1 || rc=$?
           kill "$pid" 2> /dev/null || true
           cat "$r/test.txt" "$r/server.log"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$r/test.txt" | grep -qE "Tests +1 passed \(1\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$r/test.txt" | grep -qE "Tests +1 passed \(1\)"
           grep -qx "handshake done, group X25519MLKEM768" "$r/server.log"
 
       # graviolaMlKem.test.ts: for 20 seeds the same keys, ciphertexts and shared secrets from the same seeds, each side
@@ -3415,7 +3424,8 @@ jobs:
           rc=0
           NO_COLOR=1 GRAVIOLA_MLKEM="$g/graviola-mlkem" npx vitest run src/lib/tls/graviolaMlKem.test.ts > "$RUNNER_TEMP/graviola-mlkem.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/graviola-mlkem.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-mlkem.txt" | grep -qE "Tests +5 passed \(5\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/graviola-mlkem.txt" | grep -qE "Tests +5 passed \(5\)"
           if NO_COLOR=1 GRAVIOLA_MLKEM="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$g/graviola-mlkem" \
             npx vitest run src/lib/tls/graviolaMlKem.test.ts > "$RUNNER_TEMP/graviola-mlkem-changed.txt" 2>&1; then
             cat "$RUNNER_TEMP/graviola-mlkem-changed.txt"; echo "the check passed with every secret changed"; exit 1
@@ -3469,7 +3479,8 @@ jobs:
           rc=0
           NO_COLOR=1 AWS_LC_RS_MLDSA="$RUNNER_TEMP/aws-lc-rs-target/release/aws-lc-rs-mldsa" npx vitest run src/lib/pki/awsLcRsMlDsa.test.ts > "$RUNNER_TEMP/aws-lc-rs.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/aws-lc-rs.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs.txt" | grep -qE "Tests +11 passed \(11\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/aws-lc-rs.txt" | grep -qE "Tests +11 passed \(11\)"
 
       # Worth its green only if it can go red: the harness with the last digit of every value it answers changed
       # (tools/harness_one_digit_off.sh) fails every test that compares a key, a seed, a signature or a certificate's
@@ -3607,7 +3618,8 @@ jobs:
             OPENSC_PKCS11_TOOL="$RUNNER_TEMP/opensc/bin/pkcs11-tool" LAB_KRYOPTIC_MODULE="$RUNNER_TEMP/kryoptic-target/release/libkryoptic_pkcs11.so" \
             LAB_SOFTHSM_MODULE="$RUNNER_TEMP/softhsm-build/src/lib/libsofthsm2.so" npx vitest run src/lib/pki/pkcs11OpenSc.test.ts > "$RUNNER_TEMP/opensc.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/opensc.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc.txt" | grep -qE "Tests +7 passed \(7\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc.txt" | grep -qE "Tests +7 passed \(7\)"
 
       # Worth its green only if it can go red: told each token is the other, the checks of what each does with a key
       # pair request must fail, and the ones both tokens pass alike must still pass.
@@ -3659,7 +3671,8 @@ jobs:
           rc=0
           NO_COLOR=1 DOGTAG_REQUESTS_OUT="$RUNNER_TEMP/dogtag/requests" npx vitest run src/lib/pki/dogtagInterop.test.ts > "$RUNNER_TEMP/dogtag-requests.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/dogtag-requests.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-requests.txt" | grep -qE "Tests +28 passed \(28\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-requests.txt" | grep -qE "Tests +28 passed \(28\)"
           test "$(ls "$RUNNER_TEMP/dogtag/requests" | grep -c '\.csr$')" = 6
 
       - name: Build the CI-only image of Fedora 45 with Dogtag PKI 11.10.1, and check its packages and their licences
@@ -3687,7 +3700,8 @@ jobs:
           rc=0
           NO_COLOR=1 DOGTAG_DIR="$RUNNER_TEMP/dogtag/out" npx vitest run src/lib/pki/dogtagInterop.test.ts > "$RUNNER_TEMP/dogtag-check.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/dogtag-check.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-check.txt" | grep -qE "Tests +54 passed \| 1 skipped \(55\)"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/dogtag-check.txt" | grep -qE "Tests +54 passed \| 1 skipped \(55\)"
 
       # Worth its green only if it can go red: told each CA is the other, the checks of each root's key and of its own
       # system certificates' keys must fail, and every check that reads a CA's set against itself must pass.

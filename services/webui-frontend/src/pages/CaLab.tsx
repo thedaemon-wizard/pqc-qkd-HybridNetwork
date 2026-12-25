@@ -817,7 +817,7 @@ export default function CaLab() {
         its tests name (uniform spread over one fetch period, the outage and the offline tail, no wrong verdict under
         fail-closed past the maximum age, none at all for a landmark): row 4.4h.54. Its ML-KEM keys, certificate keys and encryption pass every case of
         Project Wycheproof&apos;s ML-KEM files for the three sets: row 4.4h.29. Its path checks agree with x509-limbo on the
-        81 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
+        84 testcases they decide but four, each named with its reason: row 4.4h.30. The LAMPS working group&apos;s reference
         code for composites verifies every signature of its hierarchies, and RFC 10073&apos;s samples: row 4.4h.31. OpenSSL
         4.1.1 opens the certificates it encrypts to ML-KEM keys: row 4.4h.32. .NET 11 opens them too, and this page opens what
         .NET seals to its ML-KEM certificates with HKDF with SHA-384: row 4.4h.51. Beside RFC 9936&apos;s mandatory HKDF with
