@@ -1,6 +1,6 @@
 """Information reconciliation + privacy amplification for sifted BB84 keys.
 
-We use a lightweight Cascade-like estimator for QBER and a Toeplitz universal-hash
+We estimate the QBER on a sample, assume the errors corrected (no Cascade runs) and use a Toeplitz universal-hash
 based privacy amplification (PA). For a research PoC this is enough to illustrate the
 post-processing pipeline; a production system would use LDPC reconciliation.
 

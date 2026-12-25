@@ -422,7 +422,7 @@ error: `_v1` takes the upper bound of the single-photon bit errors from
 | [ConicQKD.jl](https://github.com/araujoms/ConicQKD.jl) | Finite-size rates from Renyi entropies via non-symmetric conic optimisation | MIT | 2026-08-24 |
 | [Renyi-security-framework](https://github.com/Optical-Quantum-Communication-Theory/Renyi-security-framework) | Decoy BB84, 1- and 2-decoy, against **coherent** attacks | MIT | 2026-08-09 |
 | [1-decoy BB84 key-rate simulation](https://github.com/JeromeWiesemann/Quantum-key-distribution-secure-key-rate-simulation-1-decoy-BB84) | Reference implementation for Wiesemann et al., arXiv:2405.16578 | MIT | 2026-01-20 |
-| [LDPC4QKD](https://github.com/XQP-Munich/LDPC4QKD) | Rate-adaptive LDPC reconciliation -- would **measure** $`f_{\mathrm{EC}}`$ instead of assuming it | GPL-3.0 | 2026-08-22 |
+| [LDPC4QKD](https://github.com/XQP-Munich/LDPC4QKD) | Rate-adaptive LDPC reconciliation -- would **measure** $`f_{\mathrm{EC}}`$ instead of assuming it | GPL-3.0 | 2026-11-19 |
 
 Several more sit in the same Waterloo group as `openQKDsecurity` (numerical
 security proofs, entropy-accumulation finite-size analysis), all MIT, all
@@ -1834,14 +1834,15 @@ inside tab A, with the classical network's send and receive lanes.
 
 Each tab draws its link by the layers of ITU-T Y.3800 (10/2019, with Corrigendum 1 of 04/2020), Fig. 3, with
 the line names of ITU-T Y.3802 (`src/components/QkdnLayersFigure.tsx`, filled by `src/lib/sim/layersContent.ts`);
-nothing here claims conformance to either. Four bands, top to bottom:
+nothing here claims conformance to either. Four bands, top to bottom, in Fig. 3's order (until 2026-12-25 the
+page drew key management above control); Fig. 3's fifth, the QKDN management layer beside them, is not drawn:
 
 - the **service layer**: the applications at each end and the application link **Ax** (IPsec, TLS);
-- the **key management layer**: a key manager at each node (Y.3803's key management agent and key supply agent),
-  the KM link **Kx-1** between them, and **Ak** up to the applications. A dashed line between these two layers is
-  the security boundary, where Y.3803 section 7.4 places it: keys leave the network only at Ak;
 - the **QKDN control layer**: a controller joined by **Ck** and **Cq**, which never handles a key (Y.3804, 04/2025,
   section 8);
+- the **key management layer**: a key manager at each node (Y.3803's key management agent and key supply agent),
+  the KM link **Kx-1** between them, and **Ak** up to the applications. The dashed line under the service layer is
+  the security boundary, where Y.3803 section 7.4 places it: keys leave the network only at Ak;
 - the **quantum layer**: the QKD modules and the QKD link's channels, **Qqc** (the quantum channel) and the
   classical channel's **Qsync** (synchronisation, here the phase reference) and **Qdist** (distillation), with
   **Kq-1** up to the key managers.

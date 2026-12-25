@@ -7,7 +7,7 @@ which physics layer is running.
 
 Backends:
     qutip      — built-in QuTiP photon sim (lightweight, the original PoC)
-    simqn      — submodules/SimQN BB84SendApp/RecvApp (Cascade + Toeplitz PA)
+    simqn      — submodules/SimQN BB84SendApp/RecvApp up to sifting; app/bb84 does the rest
     sequence   — submodules/SeQUeNCe photonic realism (SPDC noise, detector dark)
     cvqkd      — submodules/strawberryfields GG02 (continuous variable)
     composite  — SimQN's closed-form key rate pushed to the qkdnetsim-kme
