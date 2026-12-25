@@ -192,7 +192,7 @@ export default function PgpLab() {
                 <tr key={who}>
                   <td style={cell}>{who}</td>
                   <td style={cell}>{alg}</td>
-                  <td style={{ ...cell, fontFamily: "monospace", wordBreak: "break-all" }}>{short(fp)}</td>
+                  <td style={{ ...cell, fontFamily: "monospace", overflowWrap: "anywhere" }}>{short(fp)}</td>
                   <td style={cell}>{n}</td>
                 </tr>
               ))}
@@ -233,7 +233,7 @@ export default function PgpLab() {
                   <tr key={s.name}>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{s.name}</td>
                     <td style={{ ...cell, wordBreak: "break-word" }}>{s.how}</td>
-                    <td style={{ ...cell, fontFamily: "monospace", wordBreak: "break-all" }}>{short(s.value)}</td>
+                    <td style={{ ...cell, fontFamily: "monospace", overflowWrap: "anywhere" }}>{short(s.value)}</td>
                     <td style={cell}>{result(s.ok)}{s.note ? `: ${s.note}` : ""}</td>
                   </tr>
                 ))}
@@ -355,7 +355,7 @@ export default function PgpLab() {
                   {pasted.cert.keys.map((k, i) => (
                     <tr key={i}>
                       <td style={cell}>{k.role}</td><td style={cell}>{k.version}</td><td style={cell}>{k.algorithmName}</td>
-                      <td style={{ ...cell, fontFamily: "monospace", wordBreak: "break-all" }}>{k.fingerprint ?? "not read (version 6 keys only)"}</td>
+                      <td style={{ ...cell, fontFamily: "monospace", overflowWrap: "anywhere" }}>{k.fingerprint ?? "not read (version 6 keys only)"}</td>
                     </tr>
                   ))}
                 </tbody>

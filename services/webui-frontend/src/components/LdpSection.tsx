@@ -47,7 +47,7 @@ export function LdpRunView({ r, narrow }: { r: Run; narrow: boolean }) {
           : ` (expected: step ${fault.step.replace(".", "")})`)}
       </p>
       {v.requested.length > 0 && (
-        <p style={{ ...text, wordBreak: "break-all" }}>Requested: {v.requested.map((u) => <code key={u} style={{ marginRight: 8 }}>GET {u}</code>)}</p>
+        <p style={{ ...text, overflowWrap: "anywhere" }}>Requested: {v.requested.map((u) => <code key={u} style={{ marginRight: 8 }}>GET {u}</code>)}</p>
       )}
       <ScrollRegion aria-label="Section 6's steps for this verification">
         <table style={{ borderCollapse: "collapse", fontSize: 12, minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, width: "100%" }}>

@@ -320,7 +320,7 @@ export default function PkiLab() {
               <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
                 <tbody>
                   {describeCert(which === "end entity" && tampered ? tampered.leaf : p.cert).map(([k, v]) => (
-                    <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                    <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -348,7 +348,7 @@ export default function PkiLab() {
                       <td style={cell}>{r.offset}</td>
                       <td style={{ ...cell, paddingLeft: 8 + 12 * r.depth, whiteSpace: "nowrap" }}>{r.tag}</td>
                       <td style={cell}>{r.length}</td>
-                      <td style={{ ...cell, wordBreak: "break-all" }}>{r.value}</td>
+                      <td style={{ ...cell, overflowWrap: "anywhere" }}>{r.value}</td>
                     </tr>
                   ))}
                 </tbody>

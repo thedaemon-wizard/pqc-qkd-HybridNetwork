@@ -454,7 +454,7 @@ export default function CaLab() {
                 <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
                   <tbody>
                     {describe(t.cert).map(([k, v]) => (
-                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -485,7 +485,7 @@ export default function CaLab() {
             <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
               <tbody>
                 {[...describeCrl(h.crl.list), ["last CRL number seen", h.crl.lastSeen.toString()] as [string, string]].map(([k, v]) => (
-                  <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                  <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -701,7 +701,7 @@ export default function CaLab() {
             <p style={{ fontSize: 12, color: colors.textSec }}>
               The relevant CAA records of this run, in the presentation form of RFC 8659 section 4.1.1:
               {acme.caa.map((c) => (
-                <code key={c.tag} data-caa style={{ display: "block", wordBreak: "break-all" }}>{presentCaa("lab.example", c)}</code>
+                <code key={c.tag} data-caa style={{ display: "block", overflowWrap: "anywhere" }}>{presentCaa("lab.example", c)}</code>
               ))}
             </p>
             <ReplayControls steps={acmeReplaySteps} {...acmeReplay} what="the ACME exchange" />
@@ -749,7 +749,7 @@ export default function CaLab() {
                 <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
                   <tbody>
                     {describeCrl(acme.crl.list).map(([k, v]) => (
-                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                      <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                     ))}
                   </tbody>
                 </table>

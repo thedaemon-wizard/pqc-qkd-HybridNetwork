@@ -143,7 +143,7 @@ export default function OcspSection({ h, narrow, onLog, onMade }: {
             <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
               <tbody>
                 {ocspFacts(run).map(([k, v]) => (
-                  <tr key={k}><th style={{ ...head, width: "30%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-all" }}>{v}</td></tr>
+                  <tr key={k}><th style={{ ...head, width: "30%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                 ))}
               </tbody>
             </table>

@@ -280,7 +280,7 @@ export default function TlsLab() {
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
           <Panel title="The shared secret">
             {run.client ? (
-              <p style={{ fontSize: 12, color: colors.textSec, margin: 0, wordBreak: "break-all" }}>
+              <p style={{ fontSize: 12, color: colors.textSec, margin: 0, overflowWrap: "anywhere" }}>
                 {run.client.sharedSecret.length} bytes, {sameSecret ? "the same on both ends" : "different on the two ends"}
                 {run.client.kem ? <>: {partsOf(run.group, "secret").map((p, i) => (
                   <span key={p.name}>{i ? ", then " : ""}the {p.name} <code>{short(p.name.startsWith("ML-KEM") ? run.client!.kem : run.client!.ecdh, 8)}</code> ({p.length} bytes)</span>
@@ -353,7 +353,7 @@ export default function TlsLab() {
                   <tr key={`${s.name}-${i}`}>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{s.name}</td>
                     <td style={{ ...cell, wordBreak: "break-word" }}>{s.how}</td>
-                    <td style={{ ...cell, wordBreak: "break-all" }}>{short(s.value)}</td>
+                    <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(s.value)}</td>
                     {(() => {
                       const same = !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value);
                       return <td style={{ ...cell, color: same ? colors.success : colors.danger }}>{same ? "same" : "different"}</td>;
@@ -376,8 +376,8 @@ export default function TlsLab() {
                   return (
                     <tr key={who}>
                       <td style={cell}>{who}</td>
-                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.key)}</td>
-                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.iv)}</td>
+                      <td style={{ ...cell, overflowWrap: "anywhere" }}>{hex(k.key)}</td>
+                      <td style={{ ...cell, overflowWrap: "anywhere" }}>{hex(k.iv)}</td>
                     </tr>
                   );
                 })}
