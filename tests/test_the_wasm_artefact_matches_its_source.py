@@ -69,8 +69,9 @@ def test_the_bundle_cost_argument_still_holds():
 def test_rebuilding_reproduces_the_committed_bytes():
     """The real check: source in, identical artefact out."""
     r = subprocess.run(
-        ["docker", "run", "--rm", "-v", f"{CRATE}:/w", "-w", "/w", IMAGE, "sh", "-c",
-         "rustup target add wasm32-unknown-unknown >/dev/null 2>&1 && "
+        # The crate read-only, as build.sh mounts it: the container is root, and a target/ it wrote could not be removed.
+        ["docker", "run", "--rm", "-v", f"{CRATE}:/src:ro", "-w", "/build", IMAGE, "sh", "-c",
+         "cp -r /src/Cargo.* /src/src . && rustup target add wasm32-unknown-unknown >/dev/null 2>&1 && "
          "cargo build --release --target wasm32-unknown-unknown >/dev/null 2>&1 && "
          "cat target/wasm32-unknown-unknown/release/bb84_kernel.wasm"],
         capture_output=True, timeout=900, check=False)
