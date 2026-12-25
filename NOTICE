@@ -40,6 +40,16 @@ Non-software content
       (https://creativecommons.org/licenses/by/4.0/). The file is in the
       page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/goSumDb.ts
+      The two verifier keys of sum.golang.org, copied unchanged from the Go
+      source, src/cmd/go/internal/modfetch/key.go at commit
+      f5502b774a978526436e7e00b1ddcdd37467d183 (go1.27.5). Copyright 2009
+      The Go Authors. Licensed under the BSD-3-Clause license, whose full
+      text the file carries. The file also holds the checkpoint that
+      https://sum.golang.org/latest served on 25 December 2026, a public
+      record of the log's size, root hash and two signatures. Both are in
+      the page's bundle and not covered by the Apache-2.0 grant in LICENSE.
+
   * docs/cards/
       This repository's verification cards, each a dated record of how one
       release of one implementation agreed with the labs in this

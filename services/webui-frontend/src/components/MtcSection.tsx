@@ -31,7 +31,8 @@ import { decodePattern, patternToText, taiToDotted } from "../lib/pki/tai";
  * certificate, the old one held beside the new (section 10.4). The clock moves only when the reader moves it: nothing
  * here runs on a timer.
  * The model's code and its checks are lib/pki/mtc*.ts, held by checklist rows 4.4h.20 to 4.4h.26, 4.4h.55 to 4.4h.59,
- * 4.4h.61, and, for the checkpoint as a signed note (MtcNotePanel), 4.4h.73 and 4.4h.74.
+ * 4.4h.61, and, for the checkpoint as a signed note (MtcNotePanel), 4.4h.73, 4.4h.74, 4.4h.126 and
+ * 4.4h.127.
  */
 
 const NARROW_TABLE_MIN_PX = 560;

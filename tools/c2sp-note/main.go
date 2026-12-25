@@ -1,15 +1,22 @@
-// The checker of VERIFICATION_CHECKLIST row 4.4h.73 (CI-only): /ca's issuance log checkpoint as a C2SP signed note,
+// The checker of VERIFICATION_CHECKLIST rows 4.4h.73 and 4.4h.126 (CI-only): /ca's issuance log checkpoint as a C2SP signed note,
 // read by golang.org/x/mod/sumdb/note (the implementation Go 1.27's go command checks sum.golang.org's ML-DSA-44
 // signatures with) and by filippo.io/torchwood v0.11.0's cosignature verifier, and the other way round.
 //
 //	c2sp-note verify <dir>      <dir> is what src/lib/pki/mtcNoteExport.test.ts writes (enterprise-pki/mtc-note)
 //	c2sp-note sign <dir> <out>  signs <dir>'s checkpoint with x/mod and with torchwood, for the page to read
+//	c2sp-note gosum <dir> <key.go>
+//	                            <dir> is what the same test writes as enterprise-pki/go-checkpoint, the page's dated copy
+//	                            of sum.golang.org's checkpoint; <key.go> is Go's own cmd/go/internal/modfetch/key.go
 //
 // verify opens every note of cases.tsv twice with x/mod's note.Open, once with x/mod's own ML-DSA-44 verifiers and once
 // with torchwood's, and holds each verdict to the page's; a case the page records as a known difference must still
 // differ, and fails if it stops. It then has torchwood verify, with VerifySubtree, the subtree cosignatures the site's
 // standalone certificates carry (timestamp zero, draft-ietf-plants-merkle-tree-certs-09 section 5.3.2), and refuse each
 // with one byte changed.
+//
+// gosum holds the page's two keys to the ones key.go lists, in its order, then opens each note with each key alone, as
+// the go command does: with x/mod's verifier for both keys, and with torchwood's for the ML-DSA-44 one (torchwood's
+// cosignature verifiers have no plain Ed25519 type, 0x01, and must refuse that key).
 package main
 
 import (
@@ -21,6 +28,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -40,7 +48,10 @@ func main() {
 		}
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage: c2sp-note verify <dir> | c2sp-note sign <dir> <out>")
+	if len(os.Args) == 4 && os.Args[1] == "gosum" {
+		os.Exit(gosum(os.Args[2], os.Args[3]))
+	}
+	fmt.Fprintln(os.Stderr, "usage: c2sp-note verify <dir> | c2sp-note sign <dir> <out> | c2sp-note gosum <dir> <key.go>")
 	os.Exit(2)
 }
 
@@ -190,6 +201,85 @@ func verify(dir string) int {
 	}
 	fmt.Printf("golang.org/x/mod/sumdb/note and torchwood v0.11.0 agree with /ca on %d checkpoint notes (%d accepted, %d refused); torchwood verifies the %d subtree cosignatures the site's standalone certificates carry; %d %s\n",
 		len(cases)-known, accepted, len(cases)-known-accepted, len(subs), known, diffs)
+	return 0
+}
+
+// gosum reads the page's copy of sum.golang.org's checkpoint, as served and changed, with the keys of Go's own source.
+func gosum(dir, keygo string) int {
+	src, err := os.ReadFile(keygo)
+	if err != nil {
+		fmt.Println("FAIL", err)
+		return 1
+	}
+	var ours, gos []string
+	keys, err := lines(filepath.Join(dir, "keys.tsv"))
+	if err != nil {
+		fmt.Println("FAIL keys.tsv:", err)
+		return 1
+	}
+	for _, k := range keys {
+		ours = append(ours, k[1])
+	}
+	for _, m := range regexp.MustCompile(`"(sum\.golang\.org\+[0-9a-f]{8}\+[A-Za-z0-9+/=]+)"`).FindAllStringSubmatch(string(src), -1) {
+		gos = append(gos, m[1])
+	}
+	if len(gos) == 0 || strings.Join(ours, "\n") != strings.Join(gos, "\n") {
+		fmt.Printf("FAIL the page's %d keys are not the %d keys key.go lists for sum.golang.org\n", len(ours), len(gos))
+		return 1
+	}
+	verifiers := map[string][]note.Verifier{} // by the page's label
+	for _, k := range keys {
+		x, err := note.NewVerifier(k[1])
+		if err != nil {
+			fmt.Println("FAIL x/mod refuses", k[0], err)
+			return 1
+		}
+		verifiers[k[0]] = []note.Verifier{x}
+		t, err := torchwood.NewCosignatureVerifier(k[1])
+		if (err == nil) != (k[0] == "ML-DSA-44") {
+			fmt.Printf("FAIL torchwood on the %s key: %v\n", k[0], err)
+			return 1
+		}
+		if err == nil {
+			verifiers[k[0]] = append(verifiers[k[0]], t)
+		}
+	}
+	cases, err := lines(filepath.Join(dir, "cases.tsv"))
+	if err != nil || len(cases) == 0 {
+		fmt.Println("FAIL cases.tsv:", err)
+		return 1
+	}
+	bad, accepted, readers := 0, 0, []string{"x/mod", "torchwood"}
+	for _, c := range cases {
+		id, label, page := c[0], c[2], c[3]
+		msg, err := os.ReadFile(filepath.Join(dir, c[1]))
+		if err != nil || len(verifiers[label]) == 0 {
+			fmt.Printf("FAIL %s: no note, or no key %q: %v\n", id, label, err)
+			bad++
+			continue
+		}
+		agreed := true
+		for i, v := range verifiers[label] {
+			if got := verdict(note.Open(msg, note.VerifierList(v))); got != page {
+				fmt.Printf("FAIL %s with the %s key: /ca says %q, %s %q\n", id, label, page, readers[i], got)
+				agreed = false
+			}
+		}
+		if !agreed {
+			bad++
+			continue
+		}
+		fmt.Printf("ok   %s with the %s key: %s\n", id, label, page)
+		if strings.HasPrefix(page, "ok:") {
+			accepted++
+		}
+	}
+	if bad > 0 {
+		fmt.Printf("%d disagreements\n", bad)
+		return 1
+	}
+	fmt.Printf("/ca's two keys are the ones Go's source lists; with each alone, x/mod (both) and torchwood v0.11.0 (ML-DSA-44) agree with /ca on sum.golang.org's checkpoint as served and changed: %d readings, %d accepted, %d refused\n",
+		len(cases), accepted, len(cases)-accepted)
 	return 0
 }
 

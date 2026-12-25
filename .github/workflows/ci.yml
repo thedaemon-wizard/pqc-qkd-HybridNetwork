@@ -2764,6 +2764,36 @@ jobs:
           NO_COLOR=1 MTC_NOTE_GO_DIR="$RUNNER_TEMP/c2sp-from-go" npx vitest run src/lib/pki/mtcNoteFromGo.test.ts > "$RUNNER_TEMP/c2sp-from-go.txt" 2>&1 || { cat "$RUNNER_TEMP/c2sp-from-go.txt"; exit 1; }
           grep -q "Tests  2 passed (2)" "$RUNNER_TEMP/c2sp-from-go.txt"
 
+      # A real checkpoint: /ca's dated copy of sum.golang.org's, which carries an Ed25519 and an ML-DSA-44 signature, read by
+      # the same two libraries (row 4.4h.126). The page's two keys are held to Go's own source, its key.go at the commit of
+      # go1.27.5, fetched here and checked against its SHA-256; nothing is asked of sum.golang.org.
+      - name: x/mod and torchwood agree with /ca on Go's own checkpoint
+        env:
+          GO_COMMIT: f5502b774a978526436e7e00b1ddcdd37467d183
+          GO_FILE_SHA256: 2fc30beaa4115e3468f5d7917622be5c64b7562b626ab7a588b9dc8e2981fb64
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/key.go" "https://raw.githubusercontent.com/golang/go/$GO_COMMIT/src/cmd/go/internal/modfetch/key.go"
+          echo "$GO_FILE_SHA256  $RUNNER_TEMP/key.go" | sha256sum -c -
+          "$RUNNER_TEMP/c2sp-note/c2sp-note" gosum "$RUNNER_TEMP/pki/enterprise-pki/go-checkpoint" "$RUNNER_TEMP/key.go" > "$RUNNER_TEMP/gosum.txt" || { cat "$RUNNER_TEMP/gosum.txt"; exit 1; }
+          cat "$RUNNER_TEMP/gosum.txt"
+          grep -qx "/ca's two keys are the ones Go's source lists; with each alone, x/mod (both) and torchwood v0.11.0 (ML-DSA-44) agree with /ca on sum.golang.org's checkpoint as served and changed: 10 readings, 5 accepted, 5 refused" "$RUNNER_TEMP/gosum.txt"
+
+      # Worth its green only if it can go red: the checkpoint with one digit changed, relabelled as accepted by the
+      # ML-DSA-44 key, must give exactly that disagreement, from both libraries.
+      - name: The checker refuses a mislabelled copy of Go's checkpoint
+        run: |
+          mkdir -p "$RUNNER_TEMP/gosum-mislabelled" && cp -r "$RUNNER_TEMP/pki/enterprise-pki/go-checkpoint/." "$RUNNER_TEMP/gosum-mislabelled/"
+          sed -i 's/^\(one-digit\tone-digit\.note\tML-DSA-44\t\).*/\1ok:sum.golang.org/' "$RUNNER_TEMP/gosum-mislabelled/cases.tsv"
+          if "$RUNNER_TEMP/c2sp-note/c2sp-note" gosum "$RUNNER_TEMP/gosum-mislabelled" "$RUNNER_TEMP/key.go" > "$RUNNER_TEMP/gosum-mislabelled.txt"; then
+            echo "the checker accepted a mislabelled checkpoint"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/gosum-mislabelled.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/gosum-mislabelled.txt")" = 2
+          for lib in x/mod torchwood; do
+            grep -qxF "FAIL one-digit with the ML-DSA-44 key: /ca says \"ok:sum.golang.org\", $lib \"invalid signature\"" "$RUNNER_TEMP/gosum-mislabelled.txt"
+          done
+          echo "the mislabelled checkpoint is refused, and nothing else"
+
       # panva/jose 6.3.1 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
       # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
       # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last

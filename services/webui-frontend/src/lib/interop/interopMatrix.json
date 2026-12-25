@@ -1465,9 +1465,10 @@
   "lab": "/ca",
   "topic": "Issuance log checkpoints as C2SP signed notes with ML-DSA-44 cosignatures",
   "direction": "both",
-  "what_is_checked": "x/mod's note.Open with x/mod's ML-DSA-44 verifiers agrees with /ca's reader on 9 checkpoint notes, good and broken (2 accepted, 7 refused), with 1 known difference, and /ca's reader verifies a note x/mod signs over the same checkpoint and refuses it with a byte changed.",
+  "what_is_checked": "x/mod's note.Open with x/mod's ML-DSA-44 verifiers agrees with /ca's reader on 9 checkpoint notes, good and broken (2 accepted, 7 refused), with 1 known difference, and /ca's reader verifies a note x/mod signs over the same checkpoint and refuses it with a byte changed. With each of the two keys Go's source lists for sum.golang.org, Ed25519 and ML-DSA-44, it agrees with /ca's reader on a dated copy of that log's checkpoint, as served and changed four ways.",
   "checklist_rows": [
-   "4.4h.73"
+   "4.4h.73",
+   "4.4h.126"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1490,6 +1491,14 @@
    {
     "job": "enterprise-pki",
     "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca on Go's own checkpoint"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The checker refuses a mislabelled copy of Go's checkpoint"
    }
   ],
   "known_differences": [
@@ -2917,9 +2926,10 @@
   "lab": "/ca",
   "topic": "Issuance log checkpoints (C2SP signed notes) and the subtree cosignatures of standalone certificates",
   "direction": "both",
-  "what_is_checked": "torchwood's ML-DSA-44 verifiers, under x/mod's note parsing, agree with /ca's reader on the same 9 checkpoint notes, its VerifySubtree verifies the 3 subtree cosignatures the site's standalone certificates carry and refuses each with a byte changed, and /ca's reader verifies a note torchwood signs.",
+  "what_is_checked": "torchwood's ML-DSA-44 verifiers, under x/mod's note parsing, agree with /ca's reader on the same 9 checkpoint notes, its VerifySubtree verifies the 3 subtree cosignatures the site's standalone certificates carry and refuses each with a byte changed, and /ca's reader verifies a note torchwood signs. With the ML-DSA-44 key Go's source lists for sum.golang.org, it agrees with /ca's reader on a dated copy of that log's checkpoint, as served and changed four ways.",
   "checklist_rows": [
-   "4.4h.73"
+   "4.4h.73",
+   "4.4h.126"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2942,6 +2952,14 @@
    {
     "job": "enterprise-pki",
     "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca on Go's own checkpoint"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The checker refuses a mislabelled copy of Go's checkpoint"
    }
   ],
   "known_differences": [
@@ -2950,7 +2968,9 @@
     "upstream": "golang/go#83742"
    }
   ],
-  "notes": []
+  "notes": [
+   "Its cosignature verifiers have no plain Ed25519 note signature (type 0x01), so sum.golang.org's Ed25519 key is read by x/mod alone."
+  ]
  },
  {
   "id": "ca-wycheproof",

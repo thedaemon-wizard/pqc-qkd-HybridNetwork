@@ -2,7 +2,7 @@
  * /ca's checkpoint note panel (MtcNotePanel.tsx) as the server renders it, and the words it puts on each verdict: the
  * note in full but for the signature lines' base64, accepted with the CA's and both witnesses' signatures, and each
  * way of breaking it refused, the CA's line with another key ID included (c2sp.org/mtc-tlog's need for the CA's
- * signature). Checklist row 4.4h.73.
+ * signature). Checklist row 4.4h.73. Below it, the dated copy of sum.golang.org's checkpoint (row 4.4h.126).
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { oidName } from "../lib/pki/mtcCert";
 import { checkpointNote, NOTE_TAMPERS, noteVerifier, openCheckpointNote, tamperNote, type NoteVerifier } from "../lib/pki/mtcNote";
 import { advance, newWorld } from "../lib/pki/mtcScenario";
-import MtcNotePanel, { shownNote, verdictText } from "./MtcNotePanel";
+import MtcNotePanel, { GoCheckpoint, shownNote, verdictText } from "./MtcNotePanel";
 
 function seeded(): (n: number) => Uint8Array {
   let k = 0;
@@ -50,6 +50,27 @@ describe("the panel, as it opens", () => {
     expect(p).toContain("gives a checkpoint cosignature type (0x06) to ML-DSA-44 only");
     expect(p).toContain("ML-DSA-65");
     expect(p).not.toContain("Put the note back");
+  });
+});
+
+describe("the real checkpoint, from Go's checksum database", () => {
+  it("is offered in the panel, for either set of cosigners, and not loaded until asked", () => {
+    for (const set of ["ML-DSA-44", "ML-DSA-65"] as const) {
+      const p = shown(renderToStaticMarkup(createElement(MtcNotePanel, { world: advance(newWorld("caAndOne", seeded(), set), 1) })));
+      expect(p).toContain("a copy of the checkpoint served at 2026-12-25 13:53:23 UTC, and the log has grown since");
+      expect(p).toContain("Load the copy of 25 December 2026");
+      expect(p).not.toContain("go.sum database tree");
+    }
+  });
+
+  it("shows, once loaded, both keys' verdicts and what the ML-DSA-44 signature covers", () => {
+    const p = shown(renderToStaticMarkup(createElement(GoCheckpoint, { open: true })));
+    expect(p).toContain("go.sum database tree 74850207 ozpTFQ2g8aX/+bA2T/QP9GGnnxYEy0VnzWFfEbGvbHY=");
+    expect(p).toContain("ML-DSA-44: verifies, signed at 2026-12-25 13:53:18 UTC");
+    expect(p).toContain("Ed25519: verifies");
+    expect(p).toContain("Both keys pass, as the go command requires.");
+    expect(p).toContain("Change one digit of the tree size");
+    expect(p).toContain("it does not cover any module's checksum");
   });
 });
 

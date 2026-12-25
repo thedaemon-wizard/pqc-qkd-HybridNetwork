@@ -297,6 +297,16 @@ torchwood verify the subtree cosignatures the site's standalone certificates car
 verify notes each of them signs. One difference is recorded rather than hidden: x/mod reads a signature
 line whose base64 is not canonical, which signed-note asks a decoder to refuse, and the page refuses it.
 
+**A real one beside it** (rows 4.4h.126 and 4.4h.127). `lib/pki/goSumDb.ts` holds what
+https://sum.golang.org/latest served on 25 December 2026, the checkpoint of Go's checksum database,
+with its Ed25519 and its ML-DSA-44 signature, and the two keys of Go's own source (`key.go` at
+go1.27.5). A constant and not a request: the page's policy lets it ask no other site, and the text
+says when the copy was made. The reader takes signed-note's Ed25519 type (0x01) for it, opens the
+note once with each key, as the go command does, and refuses it with both after one digit of the tree
+size is changed. The ML-DSA-44 signature covers the tree head (the log's name, size and root hash,
+the key's name and the time), and the page claims no more: no module's checksum, no inclusion proof.
+CI holds the keys to `key.go` and the verdicts to x/mod's and torchwood's.
+
 ## 7. Checked against what
 
 | What | Known answers | Independent implementation |

@@ -1,4 +1,4 @@
-// The checker of VERIFICATION_CHECKLIST row 4.4h.73 (CI-only): golang.org/x/mod/sumdb/note at dd05bf97a6a5
+// The checker of VERIFICATION_CHECKLIST rows 4.4h.73 and 4.4h.126 (CI-only): golang.org/x/mod/sumdb/note at dd05bf97a6a5
 // (2026-12-03, ML-DSA-44 checkpoint cosignatures) and filippo.io/torchwood v0.11.0 read /ca's checkpoint notes.
 module pqcqkd/tools/c2sp-note
 

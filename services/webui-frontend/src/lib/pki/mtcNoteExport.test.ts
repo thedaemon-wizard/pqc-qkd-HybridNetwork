@@ -13,15 +13,20 @@
  *   tlog-cosignature makes of it (key ID, a zero timestamp, the signature): the log origin, start, end, the subtree's
  *   hash in base64, the cosigner's name, its vkey, and the line's base64.
  * Each note is first read by /ca's reader, as mtcNote.test.ts does. Without PKI_EXPORT_DIR the file is skipped.
+ *
+ * Under enterprise-pki/go-checkpoint/ (row 4.4h.126) it writes the dated copy of sum.golang.org's checkpoint, as served
+ * and changed four ways, with keys.tsv (each of the page's two keys: its label and its vkey) and cases.tsv (the case,
+ * its file, the key's label, and the verdict /ca's reader gives with that key alone).
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { decode } from "./der";
+import { changeOneDigit, GO_CHECKPOINT, GO_KEYS, readWithGoKeys } from "./goSumDb";
 import { decodeMtcProof, oidName } from "./mtcCert";
 import {
-  base64, checkpointNote, cosignatureBytes, keyHash, NOTE_TAMPERS, noteVerifier, openCheckpointNote, SIG_TYPE_MLDSA44, tamperNote, verifierKey,
+  base64, checkpointNote, cosignatureBytes, fromBase64, keyHash, NOTE_TAMPERS, noteVerifier, openCheckpointNote, SIG_TYPE_MLDSA44, tamperNote, verifierKey,
   type NoteResult, type NoteVerifier,
 } from "./mtcNote";
 import { advance, newWorld } from "./mtcScenario";
@@ -85,5 +90,29 @@ describe.skipIf(!OUT)("/ca's checkpoint notes, written out", () => {
     }
     expect(subtrees.length).toBeGreaterThan(0);
     writeFileSync(join(dir, "subtrees.tsv"), subtrees.map((s) => `${s}\n`).join(""));
+  });
+
+  it("writes the copy of sum.golang.org's checkpoint, and the verdicts /ca's reader gives with each of Go's keys", () => {
+    const dir = join(OUT!, "enterprise-pki", "go-checkpoint");
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "keys.tsv"), GO_KEYS.map((k) => `${k.label}\t${k.vkey}\n`).join(""));
+    /** One bit of byte `at` flipped in the signature line `line` (0: Ed25519, 1: ML-DSA-44; a key ID, then the signature). */
+    const flip = (line: number, at: number) => {
+      const b64 = GO_CHECKPOINT.trimEnd().split("\n").slice(-2)[line].split(" ")[2];
+      const b = fromBase64(b64)!;
+      b[at] ^= 1;
+      return GO_CHECKPOINT.replace(b64, base64(b));
+    };
+    const notes = {
+      "as-served": GO_CHECKPOINT, "one-digit": changeOneDigit(GO_CHECKPOINT), "ed25519-byte": flip(0, 30), "mldsa-byte": flip(1, 600),
+      "mldsa-time": flip(1, 11),
+    };
+    const cases = Object.entries(notes).flatMap(([id, note]) => {
+      writeFileSync(join(dir, `${id}.note`), note);
+      return readWithGoKeys(note).map(({ label, result }) => [id, `${id}.note`, label, said(result)].join("\t"));
+    });
+    expect(cases.filter((c) => c.endsWith("\tok:sum.golang.org"))).toHaveLength(5);
+    writeFileSync(join(dir, "cases.tsv"), cases.map((c) => `${c}\n`).join(""));
   });
 });
