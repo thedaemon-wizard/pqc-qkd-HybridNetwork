@@ -1807,7 +1807,7 @@ DISTILLED_JS = """(() => { const t = document.querySelector('main table[data-blo
   return { line: t.querySelector('caption').textContent.trim(), cells: [...t.querySelectorAll('tbody td')].map((c) => c.textContent.trim()) }; })()"""
 
 
-def distilled(t: "Tabs", says: str) -> dict | None:
+def distilled(t: Tabs, says: str) -> dict | None:
     """The block's table once its caption says `says`: its worker answers after the round is drawn."""
     end = time.monotonic() + 10
     while time.monotonic() < end:
