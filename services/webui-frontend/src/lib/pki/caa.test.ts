@@ -87,6 +87,13 @@ describe("RFC 8657's parameters", () => {
       "validationmethods=http_01,http-01", "accounturi="]) expect(allows([issue(`example.net; ${p}`)]), p).toBe(false);
     expect(allows([issue(`example.net; ${uri}; other=1`)])).toBe(true);
   });
+
+  it("refuses a parameter of the two written in capitals, rather than read past the limit it was meant to set", () => {
+    for (const p of ["AccountURI=https://example.net/account/1234", "accountURI=x", "ValidationMethods=http-01"]) {
+      expect(allows([issue(`example.net; ${p}`)]), p).toBe(false);
+    }
+    expect(allows([issue("example.net; Other=1")])).toBe(true);
+  });
 });
 
 describe("the model of the ACME server", () => {

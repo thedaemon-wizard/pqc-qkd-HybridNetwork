@@ -56,6 +56,10 @@ function refusal(value: string, req: CaaRequest): string | undefined {
   // Section 4.2: a value that does not follow the grammar is treated as one with an empty issuer domain name.
   if (!v) return "a value that does not follow the grammar, which names no CA";
   if (v.issuer.toLowerCase() !== req.issuer.toLowerCase()) return v.issuer ? `it names ${v.issuer}, not ${req.issuer}` : "it names no CA";
+  // Neither RFC says how a parameter's tag compares. Ignoring "AccountURI" would drop the restriction its writer meant, so
+  // it refuses, as Boulder's maintainers mean to (letsencrypt/boulder#8614).
+  const miswritten = v.parameters.find(([t]) => t !== t.toLowerCase() && ["accounturi", "validationmethods"].includes(t.toLowerCase()));
+  if (miswritten) return `${miswritten[0]} is not in lower case, as RFC 8657 writes it`;
   const all = (tag: string) => v.parameters.filter(([t]) => t === tag).map(([, x]) => x);
   // RFC 8657 section 3: more than one accounturi, or one the CA does not recognize, cannot be satisfied.
   const accounts = all("accounturi");
