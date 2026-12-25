@@ -41,7 +41,7 @@ export function requestInfo(subject: Party, extensions: readonly Uint8Array[] = 
   return seq(
     integer(0),
     subject.name,
-    seq(seq(oid(subject.alg.oid)), bitString(subject.publicKey)),
+    seq(subject.spkiAlgorithm ?? seq(oid(subject.alg.oid)), bitString(subject.publicKey)),
     context(0, extensions.length ? seq(oid(EXTENSION_REQUEST), set(seq(...extensions))) : new Uint8Array()),
   );
 }

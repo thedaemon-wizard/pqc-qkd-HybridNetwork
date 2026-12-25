@@ -5,7 +5,9 @@
  * the certificate at the client only once its checks pass; each way of breaking the exchange
  * ends where the server refuses it, but a used nonce, which the client sends again. A run that
  * rolls the account over and revokes the certificate replays the key change, the request with
- * the old key the server must refuse, the client's checks of it, and the revocation.
+ * the old key the server must refuse, the client's checks of it, and the revocation. A run that
+ * renews (RFC 9773) replays each window, the time picked, the order that replaces the
+ * certificate and the new one, lit apart from the first.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
@@ -69,9 +71,10 @@ describe.each(ACME_TAMPERS.map((t) => [t.id, t] as const))("broken: %s", (id, t)
       expect([steps.some((s) => s.failure), steps.at(-1)!.label, lit(steps)]).toEqual([false, "✓ 3 checks",
         ["key:client", "account:server", "authz:server", "certificate:server", "certificate:client"]]);
     } else {
-      expect(steps.at(-1)!.failure).toMatchObject({ by: "server", alert: t.problem, message: t.at });
-      expect(lit(steps).includes("certificate:client")).toBe(t.at === "revoke-cert" || t.at === "key-change");
-      expect(lit(steps).includes("revocation:server")).toBe(id === "revoke-twice");
+      expect(steps.at(-1)!.failure).toMatchObject({ by: "server", alert: t.problem, message: id === "renew-identifier" ? `GET ${t.at}` : t.at });
+      expect(lit(steps).includes("certificate:client")).toBe(t.at === "revoke-cert" || t.at === "key-change" || id.startsWith("renew-"));
+      expect(lit(steps).includes("revocation:server")).toBe(["revoke-twice", "renew-other-name", "renew-twice"].includes(id));
+      expect(lit(steps).includes("renewal:client")).toBe(id === "renew-twice");
     }
   });
 });
@@ -90,6 +93,28 @@ describe("after the certificate", () => {
   it("says when the certificate's own key signed the revocation", async () => {
     const steps = acmeSteps(await run("revoked by key", undefined, 0, { revoke: { with: "certificate" } }), "ML-DSA-65");
     expect(steps.at(-1)!.text).toContain("the request signed with the certificate's own key");
+  });
+});
+
+describe("a renewal (RFC 9773)", () => {
+  const ORDER = ["new-order", "certificate replaced", "authz", "chall", "http-01 checked", "authz", "order", "finalize", "certificate issued", "order", "cert", "✓ 3 checks"];
+  const after = (steps: ReturnType<typeof acmeSteps>) => steps.map((s) => s.label).slice(steps.findIndex((s) => s.label === "✓ 3 checks") + 1);
+
+  it("replays the window, and the time picked, still to come on this run's clock", async () => {
+    const r = await run("window", undefined, 0, { renew: {} });
+    expect(after(acmeSteps(r, "ML-DSA-65"))).toEqual(["GET renewal-info", "a window to renew in", "a time to come"]);
+    expect(acmeOutcome(r)).toMatch(/ The server suggested renewing it from [-0-9]+ [:0-9]+ UTC to [-0-9]+ [:0-9]+ UTC; the client picked [-0-9]+ [:0-9]+ UTC\.$/);
+  });
+
+  it("after a revocation replays the window in the past and the order at once, the new certificate lit as the renewal", async () => {
+    const r = await run("revoked and renewed", undefined, 0, { revoke: { with: "account", reason: 4 }, renew: {} });
+    const steps = acmeSteps(r, "ML-DSA-65");
+    expect(after(steps)).toEqual(["GET renewal-info", "a window to renew in", "revoke-cert", "certificate revoked", "GET renewal-info", "a window in the past",
+      "renews at once", ...ORDER]);
+    expect(lit(steps)).toEqual(["key:client", "account:server", "authz:server", "certificate:server", "certificate:client", "revocation:server",
+      "authz:server", "renewal:server", "renewal:client"]);
+    expect(steps.some((s) => s.failure || s.check?.ok === false)).toBe(false);
+    expect(acmeOutcome(r)).toMatch(/ The server then put the renewal window in the past, .*, and the client renewed at once: it has a certificate that replaces the revoked one\.$/);
   });
 });
 
@@ -119,7 +144,10 @@ describe("what a run came to, in words", () => {
 
   it.each(ACME_TAMPERS.filter((t) => t.id !== "nonce").map((t) => [t.id, t] as const))("broken: %s", async (id, t) => {
     const o = acmeOutcome(await run(`outcome ${id}`, id));
-    if (t.at === "revoke-cert" || t.at === "key-change") {
+    if (id.startsWith("renew-")) {
+      expect(o).toMatch(new RegExp(`^The client got the certificate for lab\\.example, then the server refused the ${id === "renew-identifier" ? "" : "renewal's "}${t.at} request: ${t.problem}, `));
+      expect(o.endsWith(id === "renew-twice" ? " The first renewal stands." : " Nothing replaces the certificate.")).toBe(true);
+    } else if (t.at === "revoke-cert" || t.at === "key-change") {
       expect(o).toMatch(new RegExp(`^The client got the certificate for lab\\.example, then the server refused the ${t.at} request: ${t.problem}, `));
       expect(o.endsWith(t.at === "key-change" ? " The account keeps its key." : id === "revoke-twice" ? " The first revocation stands." : " The certificate is not revoked.")).toBe(true);
     } else {

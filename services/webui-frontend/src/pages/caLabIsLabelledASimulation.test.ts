@@ -209,7 +209,7 @@ describe("the ACME section", () => {
     expect(markup()).toMatch(/<select aria-label="ACME account key"/);
     for (const a of ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "ES256"]) expect(markup()).toContain(`<option value="${a}"`);
     expect(text).toContain("Run the ACME exchange again");
-    for (const m of read("../lib/pki/acme.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", problem:/g)) expect(text).toContain(m[2]);
+    for (const m of read("../lib/pki/acme.ts").matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)", at:/g)) expect(text).toContain(m[2]);
     expect(text).toContain("Put the ACME exchange back");
   });
 
@@ -219,6 +219,31 @@ describe("the ACME section", () => {
     expect(PAGE).toMatch(/if \(n !== acmeJob\.current\) return;/);
     expect(PAGE).toMatch(/setAcme\(null\);\s*setAcmeError\(\(e as Error\)\.message\);/);
     expect(PAGE).toContain("`The ACME exchange could not run: ${acmeError}.`");
+  });
+
+  it("offers the renewal in its window and after a revocation, says whose window it is, and what a Merkle Tree certificate lacks for it (RFC 9773)", () => {
+    const text = shown();
+    for (const l of ["Ask when to renew it, wait, and renew it then (RFC 9773)", "Revoke it, ask again when to renew it, and renew it at once (RFC 9773)",
+      "After it: the renewal"]) expect(text).toContain(l);
+    expect(text).toContain("RFC 9773 leaves the window to the server. This model's is computed as Let's Encrypt's Boulder computes its own");
+    expect(text).toContain("The Merkle Tree certificates below have no such identifier.");
+    expect(text).toContain("those certificates have a serial number but not the extension");
+    expect(text).toContain("this page makes none up");
+    expect(text).toContain("still an open issue on 25 December 2026 (letsencrypt/boulder#9226)");
+    expect(text).toContain("RFC 9773 names one problem type of its own, alreadyReplaced");
+    expect(PAGE).toMatch(/<table data-acme-renewal/);
+  });
+
+  it("lets the reader set the CAA record of lab.example, and shows it in presentation form (RFC 8659, RFC 8657)", () => {
+    const html = markup();
+    for (const [label, values] of [["CAA issue names", ["this", "other"]], ["CAA accounturi", ["this", "other", "any"]],
+      ["CAA validationmethods", ["http-01", "dns-01", "any"]]] as const) {
+      const select = new RegExp(`<select aria-label="${label}"[^>]*>((?:(?!</select>)[\\s\\S])*)`).exec(html);
+      expect([...select![1].matchAll(/value="([^"]+)"/g)].map((m) => m[1]), label).toEqual(values);
+    }
+    expect(shown()).toContain("and a critical property this CA does not know");
+    expect(shown()).toContain("It reads the record from this tab, without DNS or DNSSEC.");
+    expect(PAGE).toMatch(/<code key=\{c\.tag\} data-caa[^>]*>\{presentCaa\("lab\.example", c\)\}<\/code>/);
   });
 
   it("draws the exchange as a sequence in a named region, and says what checks it in CI", () => {
@@ -361,9 +386,10 @@ describe("registration", () => {
 
 describe("on a phone", () => {
   it("lets the checks tables, and the figures, scroll in their own named boxes", () => {
-    // The tier cards' table and the two CRLs' (the hierarchy's, and the ACME server's after a revocation) are two columns
-    // of short text, which break inside their cells; the three checks tables and the three figures sit in named regions.
-    expect(PAGE.match(/<table/g)).toHaveLength(6);
+    // The tier cards' table, the two CRLs' (the hierarchy's, and the ACME server's after a revocation) and the renewal's
+    // are two columns of short text, which break inside their cells; the three checks tables and the three figures sit
+    // in named regions.
+    expect(PAGE.match(/<table/g)).toHaveLength(7);
     expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(6);
     expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);

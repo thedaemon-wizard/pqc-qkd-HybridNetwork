@@ -118,7 +118,11 @@ describe("each way of breaking the exchange", () => {
       expect(run.steps.filter((s) => s.resource === "new-order").map((s) => s.status)).toEqual([400, 201]);
     } else {
       expect([run.stop?.resource, run.stop?.problem]).toEqual([t.at, t.problem]);
-      if (t.at === "revoke-cert" || t.at === "key-change") {
+      if (id.startsWith("renew-")) {
+        // Broken at the renewal: the client keeps the certificate it has, and only a second replacement follows a first.
+        expect([run.chain?.length, failing(run.clientChecks), run.windows.length]).toEqual([2, [], id === "renew-identifier" ? 0 : 2]);
+        expect(run.renewal?.chain?.length).toBe(id === "renew-twice" ? 2 : undefined);
+      } else if (t.at === "revoke-cert" || t.at === "key-change") {
         // Broken after the certificate: the client has it, and the broken step changed nothing.
         expect([run.chain?.length, failing(run.clientChecks)]).toEqual([2, []]);
         expect(run.rolledOver).toBeUndefined();
@@ -145,7 +149,8 @@ describe("each way of breaking the exchange", () => {
       nonce: ACME_CHECK.nonce, url: ACME_CHECK.url, signature: ACME_CHECK.signature, "jwk-and-kid": ACME_CHECK.keyRef,
       "key-authorization": ACME_CHECK.challenge, "csr-name": ACME_CHECK.csrNames, "revoke-twice": ACME_CHECK.notRevoked,
       "revoke-reason": ACME_CHECK.reason, "revoke-stranger": ACME_CHECK.mayRevoke, "rollover-taken": ACME_CHECK.newKeyFree,
-      "rollover-url": ACME_CHECK.innerUrl, "rollover-oldkey": ACME_CHECK.keyChange,
+      "rollover-url": ACME_CHECK.innerUrl, "rollover-oldkey": ACME_CHECK.keyChange, "renew-identifier": ACME_CHECK.knownId,
+      "renew-other-name": ACME_CHECK.replacesShares, "renew-twice": ACME_CHECK.replacesOnce,
     };
     for (const t of ACME_TAMPERS) {
       const { options, certKey } = setup(`check ${t.id}`, "ML-DSA-65", t.id);

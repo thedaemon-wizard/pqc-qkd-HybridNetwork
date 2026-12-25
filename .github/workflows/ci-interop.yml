@@ -148,7 +148,9 @@ jobs:
   # repository's own Go code on eggsampler/acme v3.9.0, has an ML-DSA-44 account get a Merkle Tree certificate and an
   # ECDSA certificate and holds eight refusals to their pinned problem types; /ca's relying party verifies the Merkle Tree
   # certificate (VERIFICATION_CHECKLIST row 4.4h.91). The page's own ACME client, asking for the profile that issues them,
-  # gets one too and verifies it (row 4.4h.92). Nothing of Boulder is copied into this repository, an image or the bundle.
+  # gets one too and verifies it (row 4.4h.92), renews a certificate as RFC 9773 says (row 4.4h.119), and orders under CAA
+  # records that name an account and a method (RFC 8657), which Boulder and /ca's CAA check each judge (row 4.4h.120).
+  # Nothing of Boulder is copied into this repository, an image or the bundle.
   boulder:
     name: Boulder v0.20261214.0 — an ML-DSA-44 ACME account at Let's Encrypt's CA software, run from its own compose file
     runs-on: ubuntu-24.04
@@ -269,7 +271,11 @@ jobs:
       # certificate, it takes the single certificate Boulder issues and verifies it as /ca's relying party does. Seven cases,
       # each with the outcome src/lib/pki/acmeBoulder.test.ts pins in the checker's form, among them no profile, which
       # Boulder refuses at finalize as before, the same profile not taken as a Merkle Tree one, and a profile the directory
-      # does not name, which the client does not ask for.
+      # does not name, which the client does not ask for. Three more on ACME Renewal Information (RFC 9773, row 4.4h.119),
+      # with an ECDSA certificate key under the default profile: the windows Boulder suggests are the ones the lab computes,
+      # the order that replaces a revoked certificate is taken, three breakages are refused, and a Merkle Tree certificate
+      # has no window (letsencrypt/boulder#9226). And eleven CAA record sets with RFC 8657's parameters (row 4.4h.120), put
+      # in the challenge test server, Boulder's resolver here: Boulder and the lab agree on nine, and two are pinned.
       - name: Boulder serves the page's ACME client, which gets a Merkle Tree certificate under mtcshortlived and verifies it
         working-directory: services/webui-frontend
         run: |
@@ -277,7 +283,7 @@ jobs:
           NO_COLOR=1 BOULDER_DIRECTORY=http://localhost:4001/directory BOULDER_CHALLSRV=http://localhost:8055 BOULDER_MTCA="$RUNNER_TEMP/boulder-mtc/mtca.pem" \
             npx vitest run src/lib/pki/acmeBoulder.test.ts > "$RUNNER_TEMP/boulder-page-client.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/boulder-page-client.txt"
-          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-page-client.txt" | grep -qE "Tests +7 passed [(]7[)]"
+          [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-page-client.txt" | grep -qE "Tests +21 passed [(]21[)]"
 
       # Worth its green only if it can go red: told a copy of the MTCA certificate with one byte of its ML-DSA-44 key changed,
       # the client must refuse the two Merkle Tree certificates it gets, at the cosigner policy (section 7.2 step 12 of
@@ -304,7 +310,7 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/boulder-page-client-changed.txt" > "$RUNNER_TEMP/boulder-page-client-changed-plain.txt"
           cat "$RUNNER_TEMP/boulder-page-client-changed-plain.txt"
-          grep -qE "Tests +2 failed [|] 5 passed [(]7[)]" "$RUNNER_TEMP/boulder-page-client-changed-plain.txt"
+          grep -qE "Tests +2 failed [|] 19 passed [(]21[)]" "$RUNNER_TEMP/boulder-page-client-changed-plain.txt"
           test "$(grep -c "^AssertionError: .*refused at 12. the cosignatures satisfy the cosigner policy" "$RUNNER_TEMP/boulder-page-client-changed-plain.txt")" = 2
           grep -E "^ FAIL .*acmeBoulder.test.ts > " "$RUNNER_TEMP/boulder-page-client-changed-plain.txt" \
             | sed "s/.* serves the page's ACME client > //" > "$RUNNER_TEMP/boulder-page-client-fails.txt"
