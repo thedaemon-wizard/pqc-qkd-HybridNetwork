@@ -233,7 +233,7 @@ const u8vector = (b: Uint8Array) => {
   if (b.length > 0xff) throw new RangeError(`${b.length} bytes do not fit a one-byte length`);
   return concat(Uint8Array.of(b.length), b);
 };
-const u16vector = (b: Uint8Array) => {
+export const u16vector = (b: Uint8Array) => {
   if (b.length > 0xffff) throw new RangeError(`${b.length} bytes do not fit a two-byte length`);
   return concat(u16(b.length), b);
 };

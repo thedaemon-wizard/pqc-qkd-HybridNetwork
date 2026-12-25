@@ -123,6 +123,14 @@ export const CMS_ATTR_OID = {
 /** id-ct-TSTInfo, { id-smime ct(1) 4 }: the eContentType of an RFC 3161 time-stamp token (section 2.4.2). */
 export const ID_CT_TSTINFO = `${ID_SMIME}.1.4`;
 
+/**
+ * certificateTransparency ::= { iso(1) identified-organization(3) dod(6) internet(1) private(4) enterprise(1)
+ * google(11129) googleSecurity(2) 4 }: the embedded SCT list (RFC 6962 section 3.3) and the outer certificate binding
+ * of draft-davidben-lamps-turducken-certs (its section 4.3).
+ */
+const CERTIFICATE_TRANSPARENCY = "1.3.6.1.4.1.11129.2.4";
+export const CT_OID = { sctList: `${CERTIFICATE_TRANSPARENCY}.2`, outerCertificateBinding: `${CERTIFICATE_TRANSPARENCY}.8` } as const;
+
 /** id-kp-timeStamping, { id-kp 8 } (RFC 5280 section 4.2.1, extended key usage; RFC 3161 section 2.3). */
 export const ID_KP_TIME_STAMPING = "1.3.6.1.5.5.7.3.8";
 /** id-kp-serverAuth and id-kp-clientAuth, { id-kp 1 } and { id-kp 2 }, and anyExtendedKeyUsage, { id-ce-extKeyUsage 0 } (the same section). */

@@ -21,3 +21,12 @@ export const DRAFTS_EXPIRE = "2027-06-05";
 export const LDP_DRAFT = "draft-ietf-plants-mtc-ldp-00";
 export const LDP_DRAFT_DATE = "27 November 2026";
 export const LDP_DRAFT_EXPIRE = "2027-05-31";
+
+/**
+ * The draft alternateCerts.ts follows, one certificate that carries an alternate one from another CA: an individual
+ * draft, call for adoption open since 14 December 2026. Its date and its expiry: "Expires: 12 June 2027", 185 days
+ * after publication. The same two gates hold it (checklist rows 7.28 and 7.29).
+ */
+export const ALTERNATES_DRAFT = "draft-davidben-lamps-turducken-certs-03";
+export const ALTERNATES_DRAFT_DATE = "9 December 2026";
+export const ALTERNATES_DRAFT_EXPIRE = "2027-06-12";

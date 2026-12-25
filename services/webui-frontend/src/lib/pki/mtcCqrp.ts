@@ -6,7 +6,7 @@
  * that differs says how, and nothing here reads as conformance. Checklist row 4.4h.85.
  */
 import { decode, hex, readOid, TAG, expect as expectNode } from "./der";
-import { ID_CE, ID_KP_SERVER_AUTH } from "./oids";
+import { CT_OID, ID_CE, ID_KP_SERVER_AUTH } from "./oids";
 import { keyUsage, readCertificate, type Certificate } from "./x509";
 
 /** The AlgorithmIdentifier bytes the policy gives, byte for byte, for each ML-DSA key (parameters absent). */
@@ -19,8 +19,6 @@ export const CQRP_ML_DSA_ALG_ID = {
 /** HashML-DSA's OIDs (FIPS 204, the NIST registry): the policy forbids them. */
 const HASH_ML_DSA = ["2.16.840.1.101.3.4.3.32", "2.16.840.1.101.3.4.3.33", "2.16.840.1.101.3.4.3.34"];
 const CERTIFICATE_POLICIES = `${ID_CE}.32`;
-/** The Signed Certificate Timestamp List extension (RFC 6962 section 3.3), which the policy forbids here. */
-const SCT_LIST = "1.3.6.1.4.1.11129.2.4.2";
 
 export interface CqrpRow {
   /** Which certificate the row is about. */
@@ -85,7 +83,7 @@ export function cqrpProfile(caCertificate: Uint8Array, siteCertificate: Uint8Arr
       ok: !!policies,
       detail: policies ? "present" : "no certificatePolicies: /ca's log entries carry keyUsage alone" },
     { of: "Subscriber certificate", rule: "no Signed Certificate Timestamp List",
-      ok: !extension(site, SCT_LIST),
-      detail: extension(site, SCT_LIST) ? "an SCT List is present" : "none" },
+      ok: !extension(site, CT_OID.sctList),
+      detail: extension(site, CT_OID.sctList) ? "an SCT List is present" : "none" },
   ];
 }

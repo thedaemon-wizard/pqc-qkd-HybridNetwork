@@ -1,0 +1,19 @@
+name: Followed drafts
+
+# Once a week, apart from the CI of any change: has an Internet-Draft the pages follow a newer revision, or become an
+# RFC? A failed run is the notice; nothing is changed by it (scripts/check_followed_drafts.py, checklist row 7.31).
+on:
+  schedule:
+    - cron: "23 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drafts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -I scripts/check_followed_drafts.py
