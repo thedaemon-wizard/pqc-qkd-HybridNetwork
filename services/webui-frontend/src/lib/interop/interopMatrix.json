@@ -3397,10 +3397,10 @@
  {
   "id": "tls-libsodium",
   "implementation": "libsodium",
-  "version": "1.0.22, built as a static library from its release tarball libsodium-1.0.22.tar.gz (SHA-256 adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349, which the release's minisign signature signs with the key libsodium's documentation publishes)",
-  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "version": "1.0.23, built as a static library from its release tarball libsodium-1.0.23.tar.gz (SHA-256 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4, which the release's minisign signature signs with the key libsodium's documentation published until 2026-12-10)",
+  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.23); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
   "licence": "ISC",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
   "lab": "/tls",
   "topic": "ML-KEM-768 (FIPS 203), the ML-KEM part of X25519MLKEM768 and SecP256r1MLKEM768: keys, ciphertexts, shared secrets and implicit rejection",
   "direction": "both",
@@ -3412,15 +3412,15 @@
   "ci_steps": [
    {
     "job": "libsodium",
-    "step": "Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature"
+    "step": "Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature"
    },
    {
     "job": "libsodium",
-    "step": "Build libsodium 1.0.22 and the harness"
+    "step": "Build libsodium 1.0.23 and the harness"
    },
    {
     "job": "libsodium",
-    "step": "libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+    "step": "libsodium 1.0.23 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
    }
   ],
   "known_differences": [
@@ -4993,6 +4993,43 @@
    "aws-lc-rs signs ML-DSA hedged, so its signatures are compared by verifying them, not byte for byte.",
    "The tools the CI job tls-demo builds, tools/rustls-hello and tools/webpki-rcgen, take aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 through rustls and rustls-webpki (rows 4.4g.20 and 4.4h.96).",
    "tools/aws-lc-rs is this repository's own code; nothing of aws-lc-rs or AWS-LC is shipped."
+  ]
+ },
+ {
+  "id": "pki-libsodium",
+  "implementation": "libsodium",
+  "version": "1.0.23, built as a static library from its release tarball libsodium-1.0.23.tar.gz (SHA-256 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4, which the release's minisign signature signs with the key libsodium's documentation published until 2026-12-10)",
+  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.23); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
+  "licence": "ISC",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA-44 (FIPS 204) and SLH-DSA-SHA2-128s (FIPS 205): keys from seeds, and signatures with contexts",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44 (20 seeds) and SLH-DSA-SHA2-128s (3 seeds), both new in 1.0.23, libsodium's crypto_pqsign_*_seed_keypair gives the page's public and private keys byte for byte; each side verifies the other's signatures, with the empty context and with contexts of 1 to 255 bytes, and refuses a changed bit of the signature or the message, another context and the empty one; and both refuse a context of 256 bytes. With every value the harness gives one digit off, the four tests that compare a key or a signature libsodium made fail and the other five pass.",
+  "checklist_rows": [
+   "4.4f.34"
+  ],
+  "ci_job": "libsodium",
+  "ci_steps": [
+   {
+    "job": "libsodium",
+    "step": "Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature"
+   },
+   {
+    "job": "libsodium",
+    "step": "Build libsodium 1.0.23 and the harness"
+   },
+   {
+    "job": "libsodium",
+    "step": "libsodium 1.0.23 and /pki agree on ML-DSA-44 and SLH-DSA-SHA2-128s, and one digit off they do not"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "libsodium signs both hedged and offers no deterministic signing, so its signatures are verified, not compared byte for byte.",
+   "/pki's check of SLH-DSA takes the empty context alone, as RFC 9814 uses it; with a context the page's side is @noble/post-quantum's verify, which that check calls.",
+   "SLH-DSA-SHA2-128s has few seeds because signing with it is slow.",
+   "tools/libsodium/harness.c is this repository's own code; nothing of libsodium is shipped."
   ]
  },
  {

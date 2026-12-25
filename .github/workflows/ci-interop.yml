@@ -2205,21 +2205,22 @@ jobs:
           done
           docker stop conscrypt-tls-ML-DSA-65 > /dev/null; docker rm conscrypt-tls-ML-DSA-65 > /dev/null
 
-  # libsodium 1.0.22 (jedisct1/libsodium, ISC; released 2026-04-09), whose crypto_kem_mlkem768_* functions, new in that
-  # release, are ML-KEM-768 (FIPS 203), held against /tls's ML-KEM-768 (VERIFICATION_CHECKLIST row 4.4g.40), CI only.
-  # The release tarball libsodium-1.0.22.tar.gz must have the SHA-256 pinned here, and its minisign signature, beside it
-  # in the release, must verify with the Ed25519 key libsodium's documentation published for its tarballs until
-  # 2026-12-10 (RWQf6LRC...; the documentation now also names a Minisign 2 key, for .minisig2 files this release does not
-  # carry). tools/libsodium/build.sh builds it as a static library, unchanged, and links tools/libsodium/harness.c, this
-  # repository's own code, to it. Nothing of it is copied into this repository, an image or the bundle. Its X-Wing
-  # (crypto_kem_*) is not checked: /tls has no X-Wing.
+  # libsodium 1.0.23 (jedisct1/libsodium, ISC; released 2026-12-21), CI only: its ML-KEM-768 (FIPS 203;
+  # crypto_kem_mlkem768_*, new in 1.0.22) held against /tls's (VERIFICATION_CHECKLIST row 4.4g.40), and its ML-DSA-44
+  # (FIPS 204) and SLH-DSA-SHA2-128s (FIPS 205; crypto_pqsign_*, new in 1.0.23) against /pki's (row 4.4f.34). The release
+  # tarball libsodium-1.0.23.tar.gz must have the SHA-256 pinned here, and its minisign signature, beside it in the
+  # release, must verify with the Ed25519 key libsodium's documentation published for its tarballs until 2026-12-10
+  # (RWQf6LRC...), which signed 1.0.22 too; the release's .minisig2, by the Minisign 2 key the documentation names since,
+  # is not checked, as Ubuntu 24.04's minisign cannot. tools/libsodium/build.sh builds it as a static library, unchanged,
+  # and links tools/libsodium/harness.c, this repository's own code, to it. Nothing of it is copied into this repository,
+  # an image or the bundle. Its X-Wing (crypto_kem_*) is not checked: /tls has no X-Wing.
   libsodium:
-    name: libsodium 1.0.22 — its ML-KEM-768 and /tls's agree both ways, and it is the other side's ML-KEM in X25519MLKEM768
+    name: libsodium 1.0.23 — its ML-KEM-768 against /tls's, and its ML-DSA-44 and SLH-DSA-SHA2-128s against /pki's
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      LIBSODIUM_URL: https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
-      LIBSODIUM_SHA256: adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
+      LIBSODIUM_URL: https://github.com/jedisct1/libsodium/releases/download/1.0.23-RELEASE/libsodium-1.0.23.tar.gz
+      LIBSODIUM_SHA256: 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
       LIBSODIUM_MINISIGN_PUBLIC: RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3
     steps:
       - uses: actions/checkout@v7
@@ -2232,28 +2233,28 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature
+      - name: Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature
         run: |
           set -eu
           d="$RUNNER_TEMP/libsodium-download"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL -o libsodium-1.0.22.tar.gz "$LIBSODIUM_URL"
-          curl -fsSL -o libsodium-1.0.22.tar.gz.minisig "$LIBSODIUM_URL.minisig"
-          echo "$LIBSODIUM_SHA256  libsodium-1.0.22.tar.gz" | sha256sum -c -
+          curl -fsSL -o libsodium-1.0.23.tar.gz "$LIBSODIUM_URL"
+          curl -fsSL -o libsodium-1.0.23.tar.gz.minisig "$LIBSODIUM_URL.minisig"
+          echo "$LIBSODIUM_SHA256  libsodium-1.0.23.tar.gz" | sha256sum -c -
           dpkg -s minisign > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign; }
-          minisign -V -P "$LIBSODIUM_MINISIGN_PUBLIC" -m libsodium-1.0.22.tar.gz | tee minisign.txt
-          grep -qx "Trusted comment: timestamp:1775774745	file:libsodium-1.0.22.tar.gz	hashed" minisign.txt
-          tar -xzf libsodium-1.0.22.tar.gz
+          minisign -V -P "$LIBSODIUM_MINISIGN_PUBLIC" -m libsodium-1.0.23.tar.gz | tee minisign.txt
+          grep -qx "Trusted comment: timestamp:1797931358	file:libsodium-1.0.23.tar.gz	hashed" minisign.txt
+          tar -xzf libsodium-1.0.23.tar.gz
 
-      - name: Build libsodium 1.0.22 and the harness
-        run: sh tools/libsodium/build.sh "$RUNNER_TEMP/libsodium-download/libsodium-1.0.22" "$RUNNER_TEMP/libsodium-1.0.22" "$RUNNER_TEMP/libsodium-harness"
+      - name: Build libsodium 1.0.23 and the harness
+        run: sh tools/libsodium/build.sh "$RUNNER_TEMP/libsodium-download/libsodium-1.0.23" "$RUNNER_TEMP/libsodium-1.0.23" "$RUNNER_TEMP/libsodium-harness"
 
       # src/lib/tls/libsodiumMlKem.test.ts: for 20 seeds the same keys, ciphertexts and shared secrets from the same seeds,
       # each side decapsulating the other's; libsodium's randomized keypair and encapsulation; X25519MLKEM768 through /tls's
       # clientShare, serverRespond and clientFinish with libsodium as the other side's ML-KEM; J(z || c) from both for a
       # changed ciphertext; an encapsulation key with a coefficient of q or more refused by all three. Pinned: libsodium's
       # dec makes no hash check (FIPS 203 section 7.3) and gives an expanded key with a changed H(ek) J(z || c).
-      - name: libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key
+      - name: libsodium 1.0.23 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key
         working-directory: services/webui-frontend
         run: |
           rc=0
@@ -2261,6 +2262,28 @@ jobs:
           cat "$RUNNER_TEMP/libsodium.txt"
           [ "$rc" -eq 0 ]
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium.txt" | grep -qE "Tests +7 passed"
+
+      # src/lib/pki/libsodiumSignatures.test.ts: for ML-DSA-44 (20 seeds) and SLH-DSA-SHA2-128s (3) the same keys from the
+      # same seeds, and each side verifying the other's signatures with contexts of 0 to 255 bytes and refusing a changed
+      # bit, another context and one of 256 bytes. The control: the harness with the last hex digit of every value it
+      # answers changed (tools/harness_one_digit_off.sh) fails the four tests that compare one, and no other.
+      - name: libsodium 1.0.23 and /pki agree on ML-DSA-44 and SLH-DSA-SHA2-128s, and one digit off they do not
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 LIBSODIUM_HARNESS="$RUNNER_TEMP/libsodium-harness" npx vitest run src/lib/pki/libsodiumSignatures.test.ts > "$RUNNER_TEMP/libsodium-sig.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/libsodium-sig.txt"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium-sig.txt" | grep -qE "Tests +9 passed \(9\)"
+          if NO_COLOR=1 LIBSODIUM_HARNESS="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$RUNNER_TEMP/libsodium-harness" \
+            npx vitest run src/lib/pki/libsodiumSignatures.test.ts > "$RUNNER_TEMP/libsodium-sig-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/libsodium-sig-changed.txt"; echo "the check passed with every value changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium-sig-changed.txt" > "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          cat "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          grep -qE "Tests +4 failed \| 5 passed \(9\)" "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          [ "$(grep -cE "^ FAIL .*> (the same keys from the same seeds|the page verifies what libsodium signs)" "$RUNNER_TEMP/libsodium-sig-changed-plain.txt")" -eq 4 ]
+          echo "the changed keys and signatures fail the four tests that compare them, and nothing else"
 
   # SymCrypt v103.13.1 (microsoft/SymCrypt, MIT; released 2026-12-08), Microsoft's cryptographic library, with ML-KEM,
   # ML-DSA and four of RFC 10073's composite ML-DSA (with ECDSA P-256 and P-384), and SymCrypt-OpenSSL 1.11.3

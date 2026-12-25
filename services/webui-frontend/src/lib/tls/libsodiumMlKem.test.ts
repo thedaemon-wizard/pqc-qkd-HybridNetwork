@@ -1,5 +1,5 @@
 /**
- * libsodium 1.0.22 (jedisct1/libsodium, ISC), whose crypto_kem_mlkem768_* functions are new in that release, held
+ * libsodium 1.0.23 (jedisct1/libsodium, ISC), whose crypto_kem_mlkem768_* functions 1.0.22 added, held
  * against /tls's ML-KEM-768: the ML-KEM part of X25519MLKEM768 and SecP256r1MLKEM768 (src/lib/tls/hybrid.ts, which is
  * @noble/post-quantum's ml_kem768 behind the page's own checks of FIPS 203 section 7.2), checklist row 4.4g.40. The
  * library is built from its release tarball by tools/libsodium/build.sh, and tools/libsodium/harness.c answers one line
@@ -95,15 +95,15 @@ function sealed(r: Sealed): { ct: Uint8Array; ss: Uint8Array } {
   return r;
 }
 
-describe.skipIf(!BIN)("libsodium 1.0.22's ML-KEM-768 against /tls's", () => {
+describe.skipIf(!BIN)("libsodium 1.0.23's ML-KEM-768 against /tls's", () => {
   let sodium: Harness;
   beforeAll(() => {
     sodium = new Harness(BIN);
   });
   afterAll(() => sodium.close());
 
-  it("is libsodium 1.0.22", async () => {
-    expect(await sodium.version()).toBe("1.0.22");
+  it("is libsodium 1.0.23", async () => {
+    expect(await sodium.version()).toBe("1.0.23");
   });
 
   it("gives the same keys, ciphertexts and shared secrets from the same seeds, each side decapsulating the other's", async () => {
