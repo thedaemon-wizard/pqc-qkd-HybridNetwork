@@ -523,6 +523,13 @@ SA (section 3.2) was found in neither libreswan v5.4 nor strongSwan 6.1.0, nor i
 | draft-ietf-sshm-composite-sigs-01 | Post-Quantum Composite Signatures in SSH (SSHM working group, 2026-11-17) | `ssh-mldsa44-ed25519` and `ssh-mldsa87-p384`, RFC 10073's composites with the empty context (section 4.2), registered by IANA on 2026-09-08 from -00. OpenSSH 10.6 and x/crypto have `ssh-mldsa44-ed25519`, russh 0.66.2 with ssh-key 0.7.0 both; only russh has `ssh-mldsa87-p384`, whose point Q is an SSH string and whose r and s are mpints (the ssh-mldsa87-p384 parts of sections 4.1.2 and 4.2.2), where RFC 10073 section 4 has the bare point and an Ecdsa-Sig-Value (checklist row 4.4m.2). |
 | draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 | ML-DSA 44/Ed25519 composite signatures in SSH (individual draft, 2026-06-02; replaced, through draft-miller-sshm-composite-sigs, by the working-group draft) | Named the composite `ssh-mldsa44-ed25519@openssh.com`, OpenSSH 10.4's experimental name, which 10.6 dropped and wolfSSH 1.6.0 still uses (checklist row 4.4m.1). |
 
+### IETF — one certificate for two kinds of client (`src/lib/pki/alternateCerts.ts`)
+
+| Document | Title | Relevance |
+|---|---|---|
+| draft-davidben-lamps-turducken-certs-03 | Fitting Other Witnesses in Legacy Certificates (individual draft, 2026-12-09; call for adoption open since 14 December 2026) | An outer certificate from one CA carries what differs in the certificate another CA issued for the same key, as an entry of its embedded SCT list (sections 4.2 and 4.2.1); a client that knows the draft rebuilds that one (sections 5 to 5.2), and other clients skip it (section 6.2 calls that "believed to be the behavior of all existing parsers"). Built with an ECDSA and an ML-DSA CA, without a page section; checked against the draft's test vectors and five verifiers (checklist rows 4.4h.122 and 4.4h.123). Read 2026-12-25. |
+| **RFC 6962** | Certificate Transparency (Experimental, 2013-06; obsoleted by RFC 9162) | Section 3.3's embedded SCT list, the extension the entry travels in. Nothing here asks or reads a CT log. |
+
 ### NIST
 
 | Publication | Title | Status |
