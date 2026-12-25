@@ -271,7 +271,7 @@
  {
   "id": "pki-pyhanko-pdf-ml-dsa",
   "implementation": "pyHanko",
-  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.1; its ML-DSA is pyca/cryptography 51.0.1's",
+  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.2; its ML-DSA is pyca/cryptography 51.0.1's",
   "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci-interop.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
   "licence": "MIT; CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
@@ -478,10 +478,10 @@
  {
   "id": "pki-russh-ssh-host-keys",
   "implementation": "russh",
-  "version": "0.66.2 with RustCrypto's ssh-key 0.7.0 (crates.io; ML-DSA from RustCrypto's ml-dsa 0.1.3), pinned by tools/ssh-mldsa/russh's Cargo.lock and built --locked, without russh's default features, its symmetric ciphers on ring",
-  "version_source": "tools/ssh-mldsa/russh/Cargo.toml (russh =0.66.2, ssh-key =0.7.0) and tools/ssh-mldsa/russh/Cargo.lock; ci-interop.yml job ssh-mldsa, step \"Build the russh peer\", which checks the lock's two versions; docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "version": "0.67.1 with RustCrypto's ssh-key 0.7.0 (crates.io; ML-DSA from RustCrypto's ml-dsa 0.1.3), pinned by tools/ssh-mldsa/russh's Cargo.lock and built --locked, without russh's default features, its symmetric ciphers on ring",
+  "version_source": "tools/ssh-mldsa/russh/Cargo.toml (russh =0.67.1, ssh-key =0.7.0) and tools/ssh-mldsa/russh/Cargo.lock; ci-interop.yml job ssh-mldsa, step \"Build the russh peer\", which checks the lock's two versions; docs/THIRD_PARTY_NOTICES.md, russh 0.67.1 paragraph",
   "licence": "Apache-2.0 (russh); Apache-2.0 OR MIT (ssh-key)",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, russh 0.67.1 paragraph",
   "lab": "/pki",
   "topic": "SSH host keys with ML-DSA: the composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-01; RFC 10073's id-MLDSA44-Ed25519-SHA512 and id-MLDSA87-ECDSA-P384-SHA512)",
   "direction": "both",
@@ -521,7 +521,7 @@
   ],
   "notes": [
    "Its ML-DSA is RustCrypto's ml-dsa 0.1.3, its Ed25519 ed25519-dalek 3.0.0 and its P-384 RustCrypto's p384 0.14.0, through ssh-key, not the maths of OpenSSH (libcrux), x/crypto (Go's crypto/mldsa), wolfSSH (wolfCrypt) or the page (@noble). ssh-key signs the composites' ML-DSA half with FIPS 204's deterministic variant (CompositeMessage::sign, sign_deterministic; a reading of its source).",
-   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.66.2 does not name; its security notes concern p521, which this build does not compile."
+   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.67.1 does not name; its security notes concern p521, which this build does not compile."
   ]
  },
  {

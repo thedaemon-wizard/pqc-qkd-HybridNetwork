@@ -2457,7 +2457,7 @@ jobs:
           echo "told the tuples reversed, the model differed from the server for eight offers, and agreed for the other four and the outcome check"
 
   ssh-mldsa:
-    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.66.2 — ML-DSA SSH host keys, and /pki's verifiers on them
+    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2534,7 +2534,7 @@ jobs:
               -L"$b/$w/lib" -L"$b/wolfssl/lib" -Wl,-rpath,"$b/$w/lib" -Wl,-rpath,"$b/wolfssl/lib" -lwolfssh -lwolfssl -o "$RUNNER_TEMP/$w-peer"
           done
 
-      # tools/ssh-mldsa/russh, this repository's russh peer (Apache-2.0): russh 0.66.2 (Apache-2.0) with RustCrypto's
+      # tools/ssh-mldsa/russh, this repository's russh peer (Apache-2.0): russh 0.67.1 (Apache-2.0) with RustCrypto's
       # ssh-key 0.7.0 (Apache-2.0 OR MIT), whose ML-DSA composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384
       # (draft-ietf-sshm-composite-sigs-01) are RustCrypto's ml-dsa, ed25519-dalek and p384, not the maths of the other
       # three; russh without its default features, its symmetric ciphers on ring. Its crates are pinned by
@@ -2545,7 +2545,7 @@ jobs:
           cargo --version
           cargo build --locked --release --manifest-path tools/ssh-mldsa/russh/Cargo.toml --target-dir "$RUNNER_TEMP/russh-target"
           cp "$RUNNER_TEMP/russh-target/release/russh-peer" "$RUNNER_TEMP/russh-peer"
-          for crate in russh:0.66.2 ssh-key:0.7.0; do
+          for crate in russh:0.67.1 ssh-key:0.7.0; do
             grep -A1 -x "name = \"${crate%%:*}\"" tools/ssh-mldsa/russh/Cargo.lock | grep -qx "version = \"${crate#*:}\"" || {
               echo "Cargo.lock does not pin ${crate%%:*} ${crate#*:}"; exit 1; }
           done
@@ -2599,7 +2599,7 @@ jobs:
           for mode in server server-host-keys-only; do
             "$RUNNER_TEMP/russh-peer" "$mode" 42221 "$k/user.pub" "$k/russh-ssh-mldsa44-ed25519.key" > "$w/$mode-server.log" 2>&1 &
             pid=$!
-            for _ in $(seq 100); do grep -qx "russh 0.66.2, listening" "$w/$mode-server.log" && break; sleep 0.1; done
+            for _ in $(seq 100); do grep -qx "russh 0.67.1, listening" "$w/$mode-server.log" && break; sleep 0.1; done
             "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh" -v -F /dev/null -p 42221 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 \
               -o KexAlgorithms=mlkem768x25519-sha256 -o UserKnownHostsFile="$w/known_hosts" -o GlobalKnownHostsFile=/dev/null \
               -o StrictHostKeyChecking=yes -o CheckHostIP=no -o IdentityFile="$k/user" -o IdentitiesOnly=yes -o BatchMode=yes \
@@ -2610,10 +2610,10 @@ jobs:
             grep -E "server-sig-algs|ssh-mldsa-check" "$w/$mode-openssh.log" || true; cat "$w/$mode-wolfssh.log"
           done
           grep -q "server-sig-algs=<ssh-ed25519,ssh-mldsa44-ed25519,ssh-mldsa87-p384>" "$w/server-openssh.log"
-          grep -qx "russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-openssh.log"
-          grep -qx "read: russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-wolfssh.log"
+          grep -qx "russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-openssh.log"
+          grep -qx "read: russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-wolfssh.log"
           grep -q "server-sig-algs=<ssh-mldsa44-ed25519>" "$w/server-host-keys-only-openssh.log"
-          grep -qx "russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-host-keys-only-openssh.log"
+          grep -qx "russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-host-keys-only-openssh.log"
           grep -q "cannot match key algo with peer (-1051)" "$w/server-host-keys-only-wolfssh.log"
           if grep -q "^read: " "$w/server-host-keys-only-wolfssh.log"; then echo "the wolfSSH client logged in"; exit 1; fi
           echo "russh's server-sig-algs follows its host key list: with ssh-ed25519 in it both clients log in, without it the wolfSSH client stops"

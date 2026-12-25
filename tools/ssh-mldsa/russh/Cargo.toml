@@ -1,4 +1,4 @@
-# The russh peer of VERIFICATION_CHECKLIST row 4.4m.1 (CI-only): russh 0.66.2 (Apache-2.0), whose host keys and
+# The russh peer of VERIFICATION_CHECKLIST row 4.4m.1 (CI-only): russh 0.67.1 (Apache-2.0), whose host keys and
 # signatures are RustCrypto's ssh-key 0.7.0 (Apache-2.0 OR MIT) with its ML-DSA composites ssh-mldsa44-ed25519 and
 # ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-01), on RustCrypto's ml-dsa, ed25519-dalek and p384. The CI job
 # ssh-mldsa builds it with --locked against this directory's Cargo.lock; nothing of it is shipped.
@@ -17,8 +17,8 @@ publish = false
 # No default features: the ring backend for the symmetric ciphers (aws-lc-rs is the default), with AES-GCM beside
 # ChaCha20-Poly1305 (wolfSSH 1.6.0 offers only AES-GCM), ML-KEM for mlkem768x25519-sha256, and the ML-DSA composites;
 # no RSA, DSA or ECDSA host keys, no DH and no compression.
-russh = { version = "=0.66.2", default-features = false, features = ["ring", "cipher-aes-gcm", "kex-mlkem", "key-mldsa"] }
-# The version Cargo.lock pins is 0.7.0, the release russh 0.66.2 was published against; 0.7.1 (2026-12-19) adds
+russh = { version = "=0.67.1", default-features = false, features = ["ring", "cipher-aes-gcm", "kex-mlkem", "key-mldsa"] }
+# The version Cargo.lock pins is 0.7.0, the one russh 0.67.1's own lock names; 0.7.1 (2026-12-19) adds
 # standalone ML-DSA behind a feature russh does not name.
 ssh-key = { version = "=0.7.0", default-features = false, features = ["std", "ed25519", "mldsa44-ed25519", "mldsa87-p384"] }
 # The signature traits ssh-key 0.7.0 implements, for Verifier::verify.

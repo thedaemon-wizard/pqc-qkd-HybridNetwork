@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.66.2 with
+"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 with
 RustCrypto's ssh-key 0.7.0 (checklist row 4.4m.1).
 
     python3 tools/ssh-mldsa/matrix.py run --openssh PREFIX --xcrypto PEER --wolfssh PEER --russh PEER
@@ -41,7 +41,7 @@ from pathlib import Path
 KEX = "mlkem768x25519-sha256"
 COMMAND = "echo ssh-mldsa-check"
 NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.62.0", "wolfssh": "wolfSSH 1.6.0",
-         "russh": "russh 0.66.2", "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
+         "russh": "russh 0.67.1", "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
 IMPLS = ["openssh", "xcrypto", "wolfssh", "russh"]
 # The ML-DSA host key algorithms each one has, without certificate forms, as read from its source at the pinned
 # version (OpenSSH myproposal.h and ssh-mldsa-eddsa.c; x/crypto ssh/mldsa.go; wolfSSH src/internal.c; russh
@@ -192,7 +192,7 @@ class Lab:
             ready = r"^Go x/crypto/ssh, listening$"
         elif impl == "russh":
             cmd = [self.russh, "server", str(port), str(self.keys / "user.pub"), *privs]
-            ready = r"^russh 0\.66\.2, listening$"
+            ready = r"^russh 0\.67\.1, listening$"
         else:
             peer = self.renamed if impl == "wolfssh-renamed" else self.wolfssh
             cmd = [peer, "server", str(port), ",".join(keys), str(self.keys / "user.pub"), *privs]
@@ -240,7 +240,7 @@ class Lab:
 WOLFSSH_KEX_TEXT = {"ECDH-CURVE25519-MLKEM768": KEX}
 EXPECTED_LINE = {"openssh": "ssh-mldsa-check", "xcrypto": f"Go x/crypto/ssh ran: {COMMAND}",
                  "wolfssh": f"wolfSSH 1.6.0 ran: {COMMAND}", "wolfssh-renamed": f"wolfSSH 1.6.0 ran: {COMMAND}",
-                 "russh": f"russh 0.66.2 ran: {COMMAND}"}
+                 "russh": f"russh 0.67.1 ran: {COMMAND}"}
 
 
 def classify(client: str, server: str, code: int, text: str) -> dict:
@@ -344,7 +344,7 @@ def table(results: list[dict]) -> None:
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0, russh 0.66.2\n\n"
+            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0, russh 0.67.1\n\n"
                     + text + "\n")
 
 

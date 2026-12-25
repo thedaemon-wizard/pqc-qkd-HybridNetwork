@@ -3,7 +3,7 @@
  * and 4.4m.2), in both directions where the other side can do it:
  *
  * - the page verifies the host key signatures OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh
- *   0.66.2 made in the job's handshakes (tools/ssh-mldsa/matrix.py), each over the exchange hash H it was made on:
+ *   0.67.1 made in the job's handshakes (tools/ssh-mldsa/matrix.py), each over the exchange hash H it was made on:
  *   x/crypto's server wrote down each signature it made with H, x/crypto's client read each server's KEX reply off the
  *   wire before NEWKEYS with the session identifier, which is H (RFC 4253 sections 7.2 and 8), and russh's client wrote
  *   down the host key, the signature and the H it had verified them over (its agent session binding). ssh-mldsa-44, -65
@@ -49,7 +49,7 @@ const OPENSSH = "OpenSSH 10.6p2";
 const XCRYPTO = "Go x/crypto/ssh v0.62.0";
 const WOLFSSH = "wolfSSH 1.6.0";
 const WOLFSSH_RENAMED = "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519";
-const RUSSH = "russh 0.66.2";
+const RUSSH = "russh 0.67.1";
 /** The signer and algorithm of every host key signature the job's handshakes must have given the page. */
 const MUST_HAVE = [
   `${OPENSSH} ssh-mldsa44-ed25519`,

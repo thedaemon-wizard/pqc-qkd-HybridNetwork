@@ -1,4 +1,4 @@
-//! russh 0.66.2 as the fourth SSH implementation of the CI job ssh-mldsa (checklist row 4.4m.1), its host keys and
+//! russh 0.67.1 as the fourth SSH implementation of the CI job ssh-mldsa (checklist row 4.4m.1), its host keys and
 //! signatures RustCrypto's ssh-key 0.7.0: the composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384 of
 //! draft-ietf-sshm-composite-sigs-01, on RustCrypto's ml-dsa, ed25519-dalek and p384, none of them the maths of
 //! OpenSSH (libcrux), x/crypto (Go's crypto/mldsa) or wolfSSH (wolfCrypt). One binary, six commands:
@@ -13,7 +13,7 @@
 //!   server PORT USER_PUBLIC HOST_KEY...
 //!       Listens on 127.0.0.1:PORT until killed: mlkem768x25519-sha256 alone (RFC 10042), the host key algorithms of
 //!       the host keys given, the one user key in USER_PUBLIC; an exec request is answered with
-//!       "russh 0.66.2 ran: COMMAND" and exit status 0. russh signs the exchange hash inside its key exchange, so this
+//!       "russh 0.67.1 ran: COMMAND" and exit status 0. russh signs the exchange hash inside its key exchange, so this
 //!       server records nothing: its signatures reach the page through the clients that read them. Its host key
 //!       preference is russh's own default list (`Preferred::DEFAULT.key`: ssh-ed25519 and the two composites); its
 //!       KEXINIT names only the algorithms of the keys it holds, as russh filters that list by them.
@@ -54,7 +54,7 @@ use signature::Verifier;
 use ssh_key::{Algorithm, LineEnding, PrivateKey, PublicKey, Signature};
 use tokio::net::TcpListener;
 
-const NAME: &str = "russh 0.66.2";
+const NAME: &str = "russh 0.67.1";
 const KEX: kex::Name = kex::MLKEM768X25519_SHA256;
 
 type Res<T> = Result<T, String>;
@@ -153,22 +153,20 @@ impl server::Handler for PeerServer {
 async fn serve(port: &str, user_public: &str, host_keys: &[String], host_keys_only: bool) -> Res<()> {
     let user = PublicKey::from_openssh(String::from_utf8(read(user_public)?).map_err(err)?.trim()).map_err(err)?;
     let keys = host_keys.iter().map(|k| private_key(k)).collect::<Res<Vec<_>>>()?;
-    let config = server::Config {
-        keys: keys.clone(),
-        auth_rejection_time: Duration::from_millis(10),
-        auth_rejection_time_initial: Some(Duration::ZERO),
-        inactivity_timeout: Some(Duration::from_secs(60)),
-        preferred: Preferred {
-            kex: Cow::Owned(vec![KEX, kex::EXTENSION_SUPPORT_AS_SERVER, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER]),
-            key: if host_keys_only {
-                Cow::Owned(keys.iter().map(|k| k.algorithm()).collect())
-            } else {
-                Preferred::DEFAULT.key
-            },
-            ..Preferred::DEFAULT
+    let mut config = server::Config::default(); // non-exhaustive since russh 0.67: no struct expression
+    config.auth_rejection_time = Duration::from_millis(10);
+    config.auth_rejection_time_initial = Some(Duration::ZERO);
+    config.inactivity_timeout = Some(Duration::from_secs(60));
+    config.preferred = Preferred {
+        kex: Cow::Owned(vec![KEX, kex::EXTENSION_SUPPORT_AS_SERVER, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER]),
+        key: if host_keys_only {
+            Cow::Owned(keys.iter().map(|k| k.algorithm()).collect())
+        } else {
+            Preferred::DEFAULT.key
         },
-        ..Default::default()
+        ..Preferred::DEFAULT
     };
+    config.keys = keys;
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).await.map_err(err)?;
     println!("{NAME}, listening");
     let mut peer = PeerServer { user: Arc::new(user.to_bytes().map_err(err)?) };
@@ -209,14 +207,12 @@ async fn client(
     label: &str,
 ) -> Res<bool> {
     let offered = algorithms.split(',').map(Algorithm::from_str).collect::<Result<Vec<_>, _>>().map_err(err)?;
-    let config = client::Config {
-        inactivity_timeout: Some(Duration::from_secs(20)),
-        preferred: Preferred {
-            kex: Cow::Owned(vec![KEX, kex::EXTENSION_SUPPORT_AS_CLIENT, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT]),
-            key: Cow::Owned(offered),
-            ..Preferred::DEFAULT
-        },
-        ..Default::default()
+    let mut config = client::Config::default();
+    config.inactivity_timeout = Some(Duration::from_secs(20));
+    config.preferred = Preferred {
+        kex: Cow::Owned(vec![KEX, kex::EXTENSION_SUPPORT_AS_CLIENT, kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT]),
+        key: Cow::Owned(offered),
+        ..Preferred::DEFAULT
     };
     let handler = PeerClient { pinned: raw_blob(pinned_public)? };
     let mut handle: Handle<PeerClient> = match client::connect(Arc::new(config), ("127.0.0.1", port.parse::<u16>().map_err(err)?), handler).await {
