@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "./Button";
+import { CryptrecLine } from "./CryptrecTable2";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
@@ -301,6 +302,7 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
             <input type="checkbox" checked={parallel.includes(p.kind)} onChange={() => setParallel((l) => toggle(l, p.kind))} /> {p.label}
           </label>
         ))}
+        {parallel.length > 0 && <CryptrecLine names={parallel} />}
       </fieldset>
       <div style={{ ...text, display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
         <label><input type="checkbox" checked={detached} onChange={() => setDetached((v) => !v)} /> Detached: the content checked beside the SignedData</label>

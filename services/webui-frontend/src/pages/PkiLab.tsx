@@ -3,6 +3,7 @@ import Button from "../components/Button";
 import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
 import CmsSignedPanel from "../components/CmsSignedPanel";
+import { CryptrecLine } from "../components/CryptrecTable2";
 import ExportToolbar from "../components/ExportToolbar";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
@@ -295,6 +296,7 @@ export default function PkiLab() {
           {select("End-entity algorithm", leafAlg, "leaf")}
           <Button onClick={() => void remake(rootAlg, leafAlg)}>Make a new chain</Button>
         </div>
+        <CryptrecLine names={[rootAlg, leafAlg]} />
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           {making ? `Working: ${making}.` : `This chain: the root ${chain.root.alg.name} over the end entity ${chain.leaf.alg.name}, made ${chain.madeAt.toISOString()}.`}
         </p>

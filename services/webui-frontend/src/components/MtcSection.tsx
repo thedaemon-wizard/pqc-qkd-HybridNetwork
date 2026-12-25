@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MtcMade } from "../lib/cbom/cbom";
 import Button from "./Button";
+import { CryptrecLine } from "./CryptrecTable2";
 import MtcNotePanel from "./MtcNotePanel";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -168,6 +169,7 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
             </select>
           </label>
         </div>
+        <CryptrecLine names={[world.cosigners]} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {MOVES.map((m) => (
             <Button key={m.label} variant="secondary" onClick={() => {

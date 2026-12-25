@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import Button from "../components/Button";
 import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
+import { CryptrecLine } from "../components/CryptrecTable2";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import ExternalPskPanel from "../components/ExternalPskPanel";
@@ -222,6 +223,7 @@ export default function TlsLab() {
           </label>
           <Button onClick={() => again()}>Run it again</Button>
         </div>
+        <CryptrecLine names={[group]} />
         <p style={{ fontSize: 12, color: colors.textMute }}>
           A second x25519 share beside a hybrid&apos;s: RFC 9954 allows a client to reuse a component&apos;s share within one
           ClientHello. s2n-tls 1.7.17 sends the X25519 part of its X25519MLKEM768 share as its x25519 share under some of

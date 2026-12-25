@@ -4,6 +4,7 @@ import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
 import CmpMacSection from "../components/CmpMacSection";
+import { CryptrecLine, CryptrecTable2 } from "../components/CryptrecTable2";
 import OcspSection from "../components/OcspSection";
 import type { OcspRun } from "../lib/pki/ocspScenario";
 import LdpSection from "../components/LdpSection";
@@ -404,6 +405,7 @@ export default function CaLab() {
           {TIERS.map((_, i) => select(i))}
           <Button onClick={() => void remake(algs)}>Make a new hierarchy</Button>
         </div>
+        <CryptrecLine names={algs} />
         {algs.slice(0, 3).some(pairsWithP256) && (
           <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 0 }}>
             A CA tier here pairs ML-DSA with ECDSA P-256 ({TIERS.slice(0, 3).filter((_, i) => pairsWithP256(algs[i])).join(", ")}).
@@ -562,6 +564,7 @@ export default function CaLab() {
           </label>
           <Button onClick={() => setCmpRuns((n) => n + 1)} disabled={!!h.broken}>Run the exchange again</Button>
         </div>
+        <CryptrecLine names={[kemSet]} />
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
           {h.broken ? "Put the hierarchy back to run CMP: the exchange needs the end entity's and the issuing CA's certificates, unbroken."
             : cmpWorking ? "Working: running the exchange."
@@ -674,6 +677,7 @@ export default function CaLab() {
           </label>
           <Button onClick={() => setAcmeRuns((n) => n + 1)} disabled={!!h.broken}>Run the ACME exchange again</Button>
         </div>
+        <CryptrecLine names={[acmeAlg]} />
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 12, color: colors.textSec }}>
           <span>The CAA record of lab.example:</span>
           {CAA_CHOICES.map((c) => (
@@ -800,6 +804,8 @@ export default function CaLab() {
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
 
       <LdpSection narrow={narrow} cosigners={mtcCosigners} />
+
+      <CryptrecTable2 />
 
       <CbomPanel what="what this page made" file="ca-cbom" bom={cbom}
                  why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />

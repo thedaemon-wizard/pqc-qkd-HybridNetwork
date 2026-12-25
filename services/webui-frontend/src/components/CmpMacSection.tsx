@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "./Button";
+import { CryptrecLine } from "./CryptrecTable2";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
@@ -178,6 +179,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
           </label>
           <Button onClick={() => setRuns((x) => x + 1)} disabled={!ready}>Run the PBMAC1 exchange again</Button>
         </div>
+        <CryptrecLine names={[set]} />
         <p aria-live="polite" data-cmp-mac-outcome style={{ ...text, color: !outcome ? colors.textMute : outcome.ok ? colors.success : colors.danger }}>
           {!ready ? "Put the hierarchy back to run the PBMAC1 exchange: it needs the root's, the intermediate CA's and the issuing CA's certificates, unbroken."
             : working ? "Working: running the PBMAC1 exchange." : error ? `The PBMAC1 exchange could not run: ${error}.` : outcome?.text}
