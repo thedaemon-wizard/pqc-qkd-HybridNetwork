@@ -162,6 +162,20 @@ Code Components copied from IETF RFCs and Internet-Drafts
       tests import it; it is not part of the page and not covered by the
       Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/turduckenDraft03AppendixB.ts
+      Test vectors of the Internet-Draft draft-davidben-lamps-turducken-certs-03,
+      Appendix B, which refers to them in the draft's source repository
+      (https://github.com/davidben/turducken-certs, commit 8e6dc80): the
+      certificates and descriptions of its 28 cases, copied unchanged. That
+      repository's CONTRIBUTING.md makes its material Contributions to the IETF
+      Standards Process, under the Trust's rules for Code Components; the file
+      is named after the version it follows.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/vectors/c2spMtcTlogV020.ts
       The example landmarks document of C2SP's "Merkle Tree Certificates With
       Tiled Transparency Logs" (c2sp.org/mtc-tlog), version v0.2.0 (the tag

@@ -162,9 +162,12 @@ export interface SubjectKey {
   spkiAlgorithm?: Uint8Array;
 }
 
+/** What a certificate needs of its issuer; a Party is one, and so is a plain ECDSA CA (alternateCerts.ts). */
+export type Issuer = SubjectKey & Pick<Party, "sign">;
+
 export interface IssueOptions {
   subject: SubjectKey;
-  issuer: Party;
+  issuer: Issuer;
   notBefore: Date;
   notAfter: Date;
   ca: boolean;
@@ -208,7 +211,7 @@ function tbsCertificate(o: IssueOptions): Uint8Array {
   );
 }
 
-function signed(tbs: Uint8Array, issuer: Party, signature: Uint8Array): Uint8Array {
+function signed(tbs: Uint8Array, issuer: Issuer, signature: Uint8Array): Uint8Array {
   return seq(tbs, seq(oid(issuer.alg.oid)), bitString(signature));
 }
 

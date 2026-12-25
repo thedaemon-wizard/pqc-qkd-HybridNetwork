@@ -1,7 +1,7 @@
 """
-The Internet-Draft revisions that /ca's Merkle Tree Certificates section follows are named once, in
-services/webui-frontend/src/lib/pki/drafts.ts, and every file of this repository that names either draft by its full
-name names that revision (VERIFICATION_CHECKLIST row 7.28). A new revision is then taken up everywhere, or this test
+The Internet-Draft revisions that /ca's Merkle Tree Certificates section and alternateCerts.ts follow are named once,
+in services/webui-frontend/src/lib/pki/drafts.ts, and every file of this repository that names one of the drafts by its
+full name names that revision (VERIFICATION_CHECKLIST row 7.28). A new revision is then taken up everywhere, or this test
 lists each place it was not. CHANGELOG.md is left out: each entry records what a change followed when it was made.
 """
 
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DRAFTS = ROOT / "services" / "webui-frontend" / "src" / "lib" / "pki" / "drafts.ts"
 NAMES = {"MTC_DRAFT": "draft-ietf-plants-merkle-tree-certs", "TAI_DRAFT": "draft-ietf-tls-trust-anchor-ids",
-         "LDP_DRAFT": "draft-ietf-plants-mtc-ldp"}
+         "LDP_DRAFT": "draft-ietf-plants-mtc-ldp", "ALTERNATES_DRAFT": "draft-davidben-lamps-turducken-certs"}
 SKIP_DIRS = {".git", "node_modules", "submodules", "dist", ".venv", "venv", "__pycache__", ".pytest_cache"}
 SKIP_FILES = {"CHANGELOG.md"}
 TEXT_SUFFIXES = {
@@ -43,7 +43,7 @@ def pinned() -> dict[str, str]:
 
 
 def stale(text: str, pins: dict[str, str]) -> list[tuple[int, str, str]]:
-    """Each full name of either draft in `text` that is not the pinned revision, with its line."""
+    """Each full name of one of the drafts in `text` that is not the pinned revision, with its line."""
     found = []
     for base, pin in pins.items():
         for m in re.finditer(rf"{re.escape(base)}-\d\d(?!\d)", text):
