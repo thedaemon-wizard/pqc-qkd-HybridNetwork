@@ -387,10 +387,14 @@ than a complete migration to PQC", or "introducing quantum key distribution
 (QKD) as a technology that quantum computers cannot break". That lists QKD as
 an option, and a PQC-plus-classical hybrid as another. It does not endorse the
 composite this project builds, and it is weaker than an endorsement: the
-original says such options "could be considered". Japan's approved list moved
-the same way on the PQC side only: [CRYPTREC LS-0001-2022R2](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2022r2.pdf)
-(updated 2026-03-30) adds a PQC table whose only key-establishment entries are
-ML-KEM-768 and ML-KEM-1024 -- no Classic McEliece and no ML-KEM-512.
+original says such options "could be considered". Japan's cipher list for
+government procurement moved the same way on the PQC side only:
+[CRYPTREC LS-0001-2026](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf)
+(2026-12-25, in Japanese) has a PQC table whose only key-establishment entries
+are ML-KEM-768 and ML-KEM-1024 -- no Classic McEliece and no ML-KEM-512 -- and
+whose signatures, none in the edition before it, are ML-DSA and the 192 and
+256 sets of SLH-DSA. The table recommends Category 3 or higher, and the list
+says nothing about hybrids or QKD.
 
 **Conditionally, from France, on this exact mechanism.** ANSSI-FT-117 is the
 one instrument found that addresses the delivery mechanism here, an IKEv2 PPK,
@@ -556,7 +560,7 @@ conclusion. Stated as a direction, not as done.
 | DoW items 2 and 3 | DoW CIO, *Preparing for Migration to Post Quantum Cryptography*, memorandum of 2025-11-18 ([PDF](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf)), read 2026-09-25 |
 | US federal dates | EO 14412 (2026-06-22), sections 4(b) and 6(c); OMB M-26-15 (2026-06-24) ([PDF](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf)) |
 | EU hybrid definition and QKD position | NIS Cooperation Group, *EU Roadmap on PQC -- Frequently Asked Questions*, 2026-04-15, sections 3.1, 5.6 and 6 ([PDF](https://ec.europa.eu/newsroom/dae/redirection/document/132120)) |
-| Japan | Inter-ministerial liaison council on PQC use in government agencies, interim summary, November 2025 ([PDF](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf), in Japanese); CRYPTREC LS-0001-2022R2, updated 2026-03-30 |
+| Japan | Inter-ministerial liaison council on PQC use in government agencies, interim summary, November 2025 ([PDF](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf), in Japanese); CRYPTREC LS-0001-2026, 2026-12-25 ([PDF](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf), in Japanese), Table 2 |
 | France, IKEv2 pre-shared keys | ANSSI, *Transition post-quantique d'IPsec*, ANSSI-FT-117, version 1.0, 2026-02-02 ([PDF](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), in French), section 3.1; read 2026-09-26. Published under Licence Ouverte v2.0, which permits reuse with attribution to the source and the date of its last update |
 | Physical resource estimates | the arXiv preprints linked in section 3, each read at its abstract page 2026-09-25 |
 
