@@ -56,6 +56,7 @@ export type RuntimeConfig = {
 async function okJson(r: Response): Promise<any> {
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Error(`HTTP ${r.status}${body?.detail ? `: ${body.detail}` : ""}`);
+  if (body === null) throw new Error(`HTTP ${r.status}, but the answer is not JSON`); // a proxy's page, not data
   return body;
 }
 

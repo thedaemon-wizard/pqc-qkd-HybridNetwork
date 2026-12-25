@@ -261,6 +261,8 @@ that describes v1.x, not the pinned code.
 | X. Ma, B. Qi, Y. Zhao, H.-K. Lo, *Practical decoy state for quantum key distribution*, Phys. Rev. A **72**, 012326 (2005) | [doi:10.1103/PhysRevA.72.012326](https://doi.org/10.1103/PhysRevA.72.012326) · [quant-ph/0503005](https://arxiv.org/abs/quant-ph/0503005) (equation numbers cited from v5; see [`keyrate.md`](keyrate.md) section 4) |
 | H.-K. Lo, X. Ma, K. Chen, *Decoy state quantum key distribution*, Phys. Rev. Lett. **94**, 230504 (2005) | [doi:10.1103/PhysRevLett.94.230504](https://doi.org/10.1103/PhysRevLett.94.230504) · [quant-ph/0411004](https://arxiv.org/abs/quant-ph/0411004) |
 | C. C. W. Lim, M. Curty, N. Walenta, F. Xu, H. Zbinden, *Concise security bounds for practical decoy-state QKD*, Phys. Rev. A **89**, 022307 (2014) | [doi:10.1103/PhysRevA.89.022307](https://doi.org/10.1103/PhysRevA.89.022307) |
+| J. Martinez-Mateo, C. Pacher, M. Peev, A. Ciurana, V. Martin, *Demystifying the Information Reconciliation Protocol Cascade* (v2, 2014-12-22): the Cascade `/bb84` runs on its block is version (8) of Table 1, written from the paper; f_EC is held to Table 3 | [arXiv:1407.3257](https://arxiv.org/abs/1407.3257) |
+| D. Tupkary, N. Lütkenhaus, *Using Cascade in Quantum Key Distribution* (v2, 2023-12-25): charging only Alice's parities is not justified in general; the rate is unchanged for BB84 with coarse-grained statistics (`keyrate.md` section 5) | [arXiv:2307.00576](https://arxiv.org/abs/2307.00576) |
 | D. Gottesman, H.-K. Lo, N. Lütkenhaus, J. Preskill, *Security of QKD with imperfect devices* (GLLP), Quantum Inf. Comput. **4**, 325 (2004) | [quant-ph/0212066](https://arxiv.org/abs/quant-ph/0212066) |
 | I. Devetak, A. Winter, *Distillation of secret key and entanglement from quantum states*, Proc. R. Soc. A **461**, 207 (2005) | [doi:10.1098/rspa.2004.1372](https://doi.org/10.1098/rspa.2004.1372) |
 | F. Grosshans, P. Grangier, *Continuous variable QKD using coherent states* (GG02), Phys. Rev. Lett. **88**, 057902 (2002): its own analysis covers individual attacks at a line transmission above 50 %, which `/qkd-protocols` gives as the 2002 paper's and not as the rate it draws | [doi:10.1103/PhysRevLett.88.057902](https://doi.org/10.1103/PhysRevLett.88.057902) · [arXiv:quant-ph/0109084](https://arxiv.org/abs/quant-ph/0109084) |
@@ -389,6 +391,20 @@ network, named in an early plan, was not used: no source for one was found.
 | Tokyo QKD Network (6 nodes, 2010) | Sasaki et al., Opt. Express 19, 10387 (2011), [doi:10.1364/OE.19.010387](https://doi.org/10.1364/OE.19.010387) |
 | MadQCI, Madrid (9 nodes, 2024) | Martin et al., npj Quantum Inf. 10, 80 (2024), [doi:10.1038/s41534-024-00873-2](https://doi.org/10.1038/s41534-024-00873-2) |
 | Thuringia medical-data chain (4 nodes, 2026) | Dosan et al., [arXiv:2608.18869](https://arxiv.org/abs/2608.18869) (above) |
+
+"Who can read a relayed key?" on the same page takes its relay schemes from ITU-T Y.3803 (12/2020), *Quantum key
+distribution networks – Key management*, clause 9 (Figures 5 to 8), and the key split over node-disjoint routes from
+L. Salvail, M. Peev, E. Diamanti, R. Alléaume, N. Lütkenhaus, T. Länger, *Security of Trusted Repeater Quantum Key
+Distribution Networks*, [arXiv:0904.4072](https://arxiv.org/abs/0904.4072) (2009). Its remark on a TLS 1.3 external PSK
+is RFC 9257, section 4 (above); why trusted relays matter is the joint position paper of section 4.
+
+| Work | Identifier | What is used here |
+|---|---|---|
+| ITU-T Recommendation X.1716, *Authentication and authorization in quantum key distribution network* | [X.1716](https://www.itu.int/rec/T-REC-X.1716/en) (10/2024) | Clause 8 (where certification authorities can sit), clause 9.2 with Table 1 (the reference points and who verifies whom), clause 9.2.1 and Appendix II (explicit and implicit schemes), clause 9.2.7 (what is recommended between key managers), for `/protocol-lab`'s section on certificates. It names no algorithm and no certificate profile. |
+| ITU-T Recommendation Y.3804, *Quantum key distribution networks – Control and management* | [Y.3804](https://www.itu.int/rec/T-REC-Y.3804/en) (04/2025; replaces the edition of 09/2020) | Clause 8.4 (the controller registers and deletes components, issues certificates and authenticates by them) and clause 9.1 (the manager's root CA issues to the controller), for the same section. |
+| ITU-T Recommendation Y.3805, *Quantum key distribution networks – Software-defined networking control* | [Y.3805](https://www.itu.int/rec/T-REC-Y.3805/en) (12/2021; Amendment 1 of 11/2023 leaves clause 11.3.2 as it was) | Clause 11.3.2, the example of a key relay re-routing procedure: the order and numbers of the steps shown. It gives no step for finding no route, and a revoked certificate is not among its examples of an alarm; the page says both. |
+
+Read 2026-12-25.
 
 ### Simulators
 

@@ -938,8 +938,66 @@ def check_levels(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
                   f"step {before['cursor']} -> {after['cursor']}")
 
 
+# --- relays (4.4c.34) --------------------------------------------------------------------------------
+
+#: What the "Who can read a relayed key?" section shows: the pairs offered, the routes listed, the table's rows and the
+#: answer for what is ticked.
+RELAYS_JS = """(() => { const out = document.querySelector('main [data-relay-answer]'); if (!out) return null;
+  const table = document.querySelector('main table[data-relay-trust]');
+  let box = table; while (!box.querySelector('ul')) box = box.parentElement;
+  return { routes: [...box.querySelector('ul').querySelectorAll('li')].map((l) => l.textContent.split(' \u2013 ')),
+           rows: Object.fromEntries([...table.querySelectorAll('tbody tr')].map((r) => [r.dataset.row, [...r.cells].slice(1, -1).map((c) => c.textContent.trim())])),
+           ticks: [...box.querySelectorAll('fieldset label')].map((l) => l.textContent.trim()),
+           answer: out.dataset.relayAnswer, text: out.textContent.trim() }; })()"""
+
+
+def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
+    print("relays: who can read a relayed key, on every pair of every network")
+    pair_select, scheme_select = "Two nodes that need a relay", "How the key is relayed"
+    tick = ("(() => {{ const b = [...document.querySelectorAll('main fieldset label')].find((l) => l.textContent.trim() === {name});"
+            " b.querySelector('input').click(); return true; }})()")
+    for cfg in [c for c in cfgs if not c[1]]:
+        go(page, cfg)
+        bad: list[str] = []
+        if page.js(RELAYS_JS) is None:
+            if not page.js("document.querySelector('main').textContent.includes('Every two nodes of this network have a link of their own')"):
+                bad.append("no answer, and no sentence saying why")
+            rep.check(f"{cfg[0]}: who can read a relayed key", page.problems() + bad, "no pair needs a relay")
+            continue
+        pairs = [v for v, _ in page.call("options", pair_select)]
+        asked = 0
+        for v in pairs:
+            page.call("choose", pair_select, v)
+            page.call("settle")
+            r = page.js(RELAYS_JS)
+            relays, two = r["routes"][0][1:-1], len(r["routes"]) > 1
+            # Worked out here from the routes alone: every relay of the route, its first relay, or nobody.
+            every, first = ", ".join(sorted(relays)), relays[0]
+            want = {"key-hop": [every, every], "random-hop": [every, every], "destination": [first, every], "central": [first, every],
+                    "split": ["none", "none"] if two else ["not possible: these two nodes have no second separate route"]}
+            got = {k: [", ".join(sorted(c.split(", "))) for c in cells] if k != "split" else cells for k, cells in r["rows"].items()}
+            if got != want:
+                bad.append(f"{r['routes']}: the table says {got}, not {want}")
+            for scheme in want:
+                if scheme == "split" and not two:
+                    continue
+                page.call("choose", scheme_select, scheme)
+                page.call("settle")
+                shown = page.js(RELAYS_JS)
+                for name in [t for t in shown["ticks"] if t != "the ciphertexts between key managers"]:
+                    page.js(tick.format(name=json.dumps(name)))
+                    page.call("settle")
+                    one = page.js(RELAYS_JS)
+                    alone = name in want[scheme][0].split(", ")
+                    if (one["answer"] == "readable") != alone or not one["text"].startswith(name):
+                        bad.append(f"{r['routes'][0]}, {scheme}, {name} ticked: {one['text'][:80]!r}")
+                    page.js(tick.format(name=json.dumps(name)))
+                    asked += 1
+        rep.check(f"{cfg[0]}: who can read a relayed key", page.problems() + bad, f"{len(pairs)} pairs, {asked} answers")
+
+
 PHASES = {"networks": check_networks, "controls": check_controls, "switches": check_switches,
-          "levels": check_levels}
+          "levels": check_levels, "relays": check_relays}
 
 
 def main() -> int:

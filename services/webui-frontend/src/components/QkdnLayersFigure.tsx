@@ -7,6 +7,7 @@ import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 /** The figure's id stem; each tab's figure adds its tab (`-a`, `-b`, `-c`), so no id is used twice on the page. */
 export const QKDN_LAYERS_SVG_ID = "cvqkd-qkdn-layers-svg";
 export const QKDN_LAYERS_TITLE = "The QKD network's layers, after ITU-T Y.3800 Fig. 3";
+export const QKDN_LAYERS_LEFT_OUT = "Fig. 3's QKDN management layer, beside the others, is not drawn.";
 export const QKDN_LAYERS_NAMES_NOTE = "Line names follow ITU-T Y.3802; nothing here claims conformance to it.";
 
 /** A link's kind, drawn as ITU-T Y.3803 Fig. 4 draws them: keys solid, synchronisation and control dotted; the
@@ -143,7 +144,7 @@ export class LayerParticles {
   }
 }
 
-const BAND_NAMES = ["Service layer", "Key management layer", "QKDN control layer", "Quantum layer"] as const;
+const BAND_NAMES = ["Service layer", "QKDN control layer", "Key management layer", "Quantum layer"] as const;
 
 /** A line of text in the figure that is not a link's label; `id` "qdist" marks what Qdist carries. */
 export interface LayerNote { x: number; y: number; text: string; anchor: "start" | "middle" | "end"; tone: "danger" | "mute" | "sec"; id?: string }
@@ -152,7 +153,7 @@ export interface LayerNote { x: number; y: number; text: string; anchor: "start"
 export function layersLayout(c: LayersContent, narrow: boolean): {
   W: number; H: number; boxes: LayerBox[]; links: LayerLink[]; bands: { y: number; h: number; text: string }[];
   notes: LayerNote[]; rails: Rail[];
-  /** Where the security boundary's dashed line runs, between the service and key management layers (wide only). */
+  /** Where the security boundary's dashed line runs, between the service and QKDN control layers (wide only). */
   boundaryY: number | null;
 } {
   const qn = c.quantum.length;
@@ -160,9 +161,9 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     const W = 880;
     const L = { x: 132, w: 214 }, R = { x: 626, w: 238 };
     const gx0 = L.x + L.w + 6, gx1 = R.x - 6, mid = (gx0 + gx1) / 2;
-    const svc = { y: 62, h: 56 }, km = { y: 152, h: 56 }, ctl = { y: 222, h: 26 };
-    const qk = { y: 262, h: 30 + qn * 24 + (c.qdistNote.length > 0 ? 10 + (c.qdistNote.length - 1) * 14 : 0) };
-    const H = qk.y + qk.h + 58;
+    const svc = { y: 62, h: 56 }, ctl = { y: 152, h: 26 }, km = { y: 202, h: 56 };
+    const qk = { y: 288, h: 30 + qn * 24 + (c.qdistNote.length > 0 ? 10 + (c.qdistNote.length - 1) * 14 : 0) };
+    const H = qk.y + qk.h + 72;
     const box = (id: string, icon: CvQkdIconKind, at: { x: number; w: number }, band: { y: number; h: number }, lines: string[], dim?: boolean): LayerBox =>
       ({ id, icon, x: at.x, y: band.y, w: at.w, h: band.h, lines, dim });
     const boxes: LayerBox[] = [
@@ -184,13 +185,13 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
       { id: "Ak-b", kind: "key", x0: cxB, y0: km.y - 2, x1: cxB, y1: svc.y + svc.h + 2, arrow: "end",
         label: "Ak", lx: cxB + 7, ly: svc.y + svc.h + 18, anchor: "start" },
       { id: "Kq-1-a", kind: "key", x0: cxA, y0: qk.y - 2, x1: cxA, y1: km.y + km.h + 2, arrow: "end",
-        label: "Kq-1", lx: cxA + 7, ly: km.y + km.h + 12, anchor: "start" },
+        label: "Kq-1", lx: cxA + 7, ly: km.y + km.h + 17, anchor: "start" },
       { id: "Kq-1-b", kind: "key", x0: cxB, y0: qk.y - 2, x1: cxB, y1: km.y + km.h + 2, arrow: "end",
-        label: "Kq-1", lx: cxB + 7, ly: km.y + km.h + 12, anchor: "start" },
-      { id: "Ck", kind: "control", x0: mid - 120, y0: ctl.y, x1: mid - 120, y1: km.y + 44, arrow: "none",
-        label: "Ck", lx: mid - 114, ly: km.y + km.h - 1, anchor: "start" },
+        label: "Kq-1", lx: cxB + 7, ly: km.y + km.h + 17, anchor: "start" },
+      { id: "Ck", kind: "control", x0: mid - 120, y0: ctl.y + ctl.h, x1: mid - 120, y1: km.y + 36, arrow: "none",
+        label: "Ck", lx: mid - 114, ly: ctl.y + ctl.h + 13, anchor: "start" },
       { id: "Cq", kind: "control", x0: mid + 120, y0: ctl.y + ctl.h, x1: mid + 120, y1: qk.y + 4, arrow: "none",
-        label: "Cq", lx: mid + 126, ly: qk.y - 1, anchor: "start" },
+        label: "Cq", lx: mid + 126, ly: km.y + km.h + 17, anchor: "start" },
     ];
     c.quantum.forEach((q, i) => {
       const y = qk.y + 24 + i * 24;
@@ -214,11 +215,12 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     }
     if (c.rates.fetch > 0) rails.push({ x0: cxB, y0: qk.y - 4, x1: cxB, y1: km.y + km.h + 4, rate: "fetch" });
     if (c.rates.consume > 0) rails.push({ x0: cxB, y0: km.y - 4, x1: cxB, y1: svc.y + svc.h + 4, rate: "consume" });
-    const bands = [svc, km, ctl, qk].map((b, i) => ({ y: b.y, h: b.h, text: BAND_NAMES[i] }));
+    const bands = [svc, ctl, km, qk].map((b, i) => ({ y: b.y, h: b.h, text: BAND_NAMES[i] }));
     const qdistLink = links.find((l) => l.id === "Qdist");
     const notes: LayerNote[] = [
       { x: mid, y: svc.y + svc.h + 19, text: "security boundary: keys leave at Ak (Y.3803 section 7.4)", anchor: "middle" as const, tone: "danger" as const },
       { x: mid, y: ctl.y + 17, text: "the controller never handles a key (ITU-T Y.3804 section 8)", anchor: "middle" as const, tone: "sec" as const },
+      { x: 12, y: H - 44, text: QKDN_LAYERS_LEFT_OUT, anchor: "start" as const, tone: "mute" as const },
       { x: 12, y: H - 30, text: "Below this figure, the physical layer: the fibre and what shares it. The QKD link's channels need not share", anchor: "start" as const, tone: "mute" as const },
       { x: 12, y: H - 14, text: "one physical link (ITU-T Y.3800 Appendix II). " + QKDN_LAYERS_NAMES_NOTE, anchor: "start" as const, tone: "mute" as const },
       // What Qdist carries, under its line and between the two modules.
@@ -229,13 +231,13 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
   // Narrow: in each band Alice's box above Bob's, full width, and the band's links listed under them with a sample
   // of each line's style; on the quantum layer the symbols run down the gap between the two modules.
   const W = 360, x = 12, w = W - 24;
-  const lists = [["Ax: application data (IPsec, TLS)"], ["Kx-1: KM link (key relay and sync)", "Ak up, Kq-1 down: keys only (solid)"],
-    ["the controller never handles a key (Y.3804 8)", "Ck and Cq: control only (dotted)"], c.quantum.map((q) => q.label)];
-  const kinds: LinkKind[][] = [["data"], ["key", "key"], ["control", "control"], c.quantum.map((q) => q.kind)];
+  const lists = [["Ax: application data (IPsec, TLS)"], ["the controller never handles a key (Y.3804 8)", "Ck and Cq: control only (dotted)"],
+    ["Kx-1: KM link (key relay and sync)", "Ak up, Kq-1 down: keys only (solid)"], c.quantum.map((q) => q.label)];
+  const kinds: LinkKind[][] = [["data"], ["control", "control"], ["key", "key"], c.quantum.map((q) => q.kind)];
   const contents: [LayerBox["icon"], string[], LayerBox["icon"], string[], boolean][] = [
     ["tunnel", ["Alice's applications", c.appsA], "tunnel", ["Bob's applications", c.appsB], c.noKeys],
-    ["key", ["Key manager: Alice", c.kmA], "key", ["Key manager: Bob", c.kmB], c.noKeys],
     ["node", ["QKDN controller", "routes and controls the links; no keys"], "node", [], false],
+    ["key", ["Key manager: Alice", c.kmA], "key", ["Key manager: Bob", c.kmB], c.noKeys],
     [c.tab === "c" ? "beamSplitter" : "laser", c.qkdA, c.tab === "c" ? "laser" : "detector", c.qkdB, false],
   ];
   const boxes: LayerBox[] = [], links: LayerLink[] = [], bands: { y: number; h: number; text: string }[] = [];
@@ -243,14 +245,14 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
   const rails: Rail[] = [];
   let y = 52;
   contents.forEach(([iA, lA, iB, lB, dim], bi) => {
-    const hA = 14 + lA.length * 16, hB = bi === 2 ? 0 : 14 + lB.length * 16, gap = bi === 3 ? 30 : bi === 2 ? 0 : 10;
+    const hA = 14 + lA.length * 16, hB = bi === 1 ? 0 : 14 + lB.length * 16, gap = bi === 3 ? 30 : bi === 1 ? 0 : 10;
     const yA = y + 22, yB = yA + hA + gap, yL = yB + hB + 18;
     const extra = bi === 3 ? c.qdistNote.length : 0;
     const h = (yL - y) + (lists[bi].length + extra) * 17 + 4;
     bands.push({ y, h, text: BAND_NAMES[bi] });
     boxes.push({ id: `n${bi}a`, icon: iA, x, y: yA, w, h: hA, lines: lA, dim });
     // One controller, centralised or not (ITU-T Y.3800 section 8.2.3): drawn once.
-    if (bi !== 2) boxes.push({ id: `n${bi}b`, icon: iB, x, y: yB, w, h: hB, lines: lB, dim });
+    if (bi !== 1) boxes.push({ id: `n${bi}b`, icon: iB, x, y: yB, w, h: hB, lines: lB, dim });
     lists[bi].forEach((t, k) => {
       const ly = yL + k * 17;
       links.push({ id: `${bi}-${k}`, kind: kinds[bi][k] ?? "data", x0: x, y0: ly - 4, x1: x + 22, y1: ly - 4, arrow: "none",
@@ -273,9 +275,10 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     y += h + 6;
   });
   notes.push({ x: 12, y: y + 12, text: "The physical layer is drawn below this figure.", anchor: "start", tone: "mute" });
-  notes.push({ x: 12, y: y + 28, text: "Line names follow ITU-T Y.3802;", anchor: "start", tone: "mute" });
-  notes.push({ x: 12, y: y + 44, text: "nothing here claims conformance to it.", anchor: "start", tone: "mute" });
-  return { W, H: y + 56, boxes, links, bands, notes, rails, boundaryY: null };
+  notes.push({ x: 12, y: y + 28, text: "Fig. 3's QKDN management layer is not drawn.", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 44, text: "Line names follow ITU-T Y.3802;", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 60, text: "nothing here claims conformance to it.", anchor: "start", tone: "mute" });
+  return { W, H: y + 72, boxes, links, bands, notes, rails, boundaryY: null };
 }
 
 const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
@@ -288,8 +291,8 @@ const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
 
 /**
  * One tab's QKD network, by the layers of ITU-T Y.3800 Fig. 3: the service layer (the applications and the
- * application link Ax), the key management layer (a key manager at each node, the KM link Kx-1, keys handed up at Ak
- * across the security boundary), the QKDN control layer (a controller that never handles a key, joined by Ck and Cq),
+ * application link Ax), the QKDN control layer (a controller that never handles a key, joined by Ck and Cq), the key
+ * management layer (a key manager at each node, the KM link Kx-1, keys handed up at Ak across the security boundary),
  * and the quantum layer (the QKD modules and the QKD link's channels: Qqc, the quantum channel; Qsync and Qdist, the
  * classical channel's synchronisation and distillation). The physical layer, the fibre and what shares it, is
  * components/FibreLayerSvg.tsx, drawn under this figure. Boxes, words and lines are SVG; the moving symbols, keys and
@@ -395,7 +398,7 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
         {v.bands.map((b, i) => (
           <g key={b.text} data-band={b.text}>
             <rect x={narrow ? 6 : 126} y={b.y - (narrow ? 0 : 6)} width={narrow ? v.W - 12 : v.W - 132} height={b.h + (narrow ? -4 : 12)} rx={6}
-                  fill="none" stroke={colors.border} strokeDasharray={i === 2 ? "3 3" : undefined} opacity={0.7} />
+                  fill="none" stroke={colors.border} strokeDasharray={i === 1 ? "3 3" : undefined} opacity={0.7} />
             {narrow ? (
               <text x={12} y={b.y + 15} fontSize={small} fontWeight={600} fill={colors.textSec}>{b.text}</text>
             ) : (

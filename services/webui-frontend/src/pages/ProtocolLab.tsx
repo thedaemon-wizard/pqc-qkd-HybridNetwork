@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link, useSearchParams } from "react-router-dom";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
+import ControlPkiSection from "../components/ControlPkiSection";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
+import RelayTrustSection from "../components/RelayTrustSection";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
 import QBufferGauge from "../components/QBufferGauge";
@@ -186,8 +188,9 @@ export default function ProtocolLab() {
         each WireGuard hop independently from its own ETSI GS QKD 014 KME pair and
         implements no trusted-node key relay and no re-routing. Its KME can serve ETSI GS
         QKD 004 V2.1.1 over this project's own HTTP binding, but that endpoint is switched
-        off on this demo. No qkdnetsim binary is run. The last section, on routing by levels, draws its link readings
-        at random instead and says so.
+        off on this demo. No qkdnetsim binary is run. The section on routing by levels draws its link readings at
+        random instead and says so; the one on relayed keys works out who could read one, and the one on certificates
+        makes its own keys and certificates in this tab.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -389,6 +392,11 @@ export default function ProtocolLab() {
       <div role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels" hidden={tab !== "levels"}>
         <LevelRoutingSection preset={preset} narrow={narrow} sharedControls replayRef={replayRef} onReplay={setReplayInfo} />
       </div>
+
+      {/* On the network chosen above, whichever figure is shown; keyed, so another network starts it over. */}
+      <RelayTrustSection key={preset.meta.id} preset={preset} narrow={narrow} />
+
+      <ControlPkiSection narrow={narrow} />
     </div>
   );
 }

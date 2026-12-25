@@ -1,6 +1,6 @@
 /**
  * The layered figure (components/QkdnLayersFigure.tsx) and what each tab puts in it (lib/sim/layersContent.ts):
- * ITU-T Y.3800 Fig. 3's four bands, ITU-T Y.3802's line names, keys solid and synchronisation and control dotted,
+ * ITU-T Y.3800 Fig. 3's four bands in its order (its management layer named as left out), ITU-T Y.3802's line names, keys solid and synchronisation and control dotted,
  * every box and label inside the figure, no label over a line, tab C's key layers dimmed, and the text alternatives.
  * The every-tab gate measures the same in a browser (VERIFICATION_CHECKLIST row 4.4l.42).
  */
@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import QkdnLayersFigure, { QKDN_LAYERS_NAMES_NOTE, layersLayout, type LayersContent } from "./QkdnLayersFigure";
+import QkdnLayersFigure, { QKDN_LAYERS_LEFT_OUT, QKDN_LAYERS_NAMES_NOTE, layersLayout, type LayersContent } from "./QkdnLayersFigure";
 import { layersForTabA, layersForTabB, layersForTabC } from "../lib/sim/layersContent";
 import { NETWORK_DEFAULTS } from "../lib/sim/classicalKeyAssignment";
 import type { BlockResult, RunLink } from "../lib/sim/cvqkdRun";
@@ -32,7 +32,7 @@ describe("the layered figure", () => {
     for (const narrow of [false, true]) {
       it(`tab ${tab.toUpperCase()}, ${narrow ? "narrow" : "wide"}: four bands, boxes and labels inside, no label over a line`, () => {
         const v = layersLayout(c, narrow);
-        expect(v.bands.map((b) => b.text)).toEqual(["Service layer", "Key management layer", "QKDN control layer", "Quantum layer"]);
+        expect(v.bands.map((b) => b.text)).toEqual(["Service layer", "QKDN control layer", "Key management layer", "Quantum layer"]);
         for (const b of v.boxes) {
           expect(b.x).toBeGreaterThanOrEqual(0);
           expect(b.x + b.w).toBeLessThanOrEqual(v.W);
@@ -61,6 +61,7 @@ describe("the layered figure", () => {
     expect(v.boundaryY).not.toBeNull();
     const html = renderToStaticMarkup(createElement(QkdnLayersFigure, { content: TABS[0][1], block: 1, motion: "still", periodMs: 1000, narrow: false }));
     expect(html).toContain(QKDN_LAYERS_NAMES_NOTE.replace(/'/g, "&#x27;"));
+    expect(html).toContain(QKDN_LAYERS_LEFT_OUT.replace(/'/g, "&#x27;"));
     expect(html).toContain('stroke-dasharray="2 4"');
     expect(html).toContain('data-boundary');
     expect(html).toContain('aria-hidden="true"');
