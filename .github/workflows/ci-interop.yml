@@ -1109,6 +1109,26 @@ jobs:
           grep -q '^FAIL ml-dsa-good:' "$RUNNER_TEMP/nss-x509-swapped.txt"
           echo "the swapped hierarchy is refused, and nothing else"
 
+      # An ECDSA certificate that carries an ML-DSA one from another CA for the same key, as an individual draft
+      # describes it (src/lib/pki/alternateCerts.ts), made for this run and given to NSS's certutil, which does not know
+      # the draft, as the job enterprise-pki gives one to four other verifiers. It must take it as an ordinary TLS server
+      # certificate, and refuse a copy with one byte changed inside the certificate it carries, for its signature (row
+      # 4.4h.123). With the two files swapped, it must disagree twice.
+      - name: NSS 3.135 takes the certificate that carries another as an ordinary one
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 PKI_EXPORT_DIR="$RUNNER_TEMP/pki" npx vitest run src/lib/pki/alternateCertsExport.test.ts > "$RUNNER_TEMP/alternate-export.txt" 2>&1) || { cat "$RUNNER_TEMP/alternate-export.txt"; exit 1; }
+          d="$RUNNER_TEMP/pki/alternate-certs"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/nss-3.135/lib"
+          set -- "nss=$RUNNER_TEMP/nss-3.135/bin/certutil"
+          python3 -I tools/alternate-certs/verifiers_agree.py "$d/root.pem" "$d/outer.pem" "$d/changed.pem" "$@" > "$RUNNER_TEMP/alternate.txt" || { cat "$RUNNER_TEMP/alternate.txt"; exit 1; }
+          cat "$RUNNER_TEMP/alternate.txt"
+          grep -qx "nss: the outer certificate is an ordinary one, and a changed copy is refused" "$RUNNER_TEMP/alternate.txt"
+          if python3 -I tools/alternate-certs/verifiers_agree.py "$d/root.pem" "$d/changed.pem" "$d/outer.pem" "$@" > "$RUNNER_TEMP/alternate-swapped.txt"; then
+            echo "the checker passed with the two certificates swapped"; exit 1
+          fi
+          cat "$RUNNER_TEMP/alternate-swapped.txt"
+          test "$(grep -cE '^FAIL [a-z]+ (refuses the outer certificate|takes the changed copy)' "$RUNNER_TEMP/alternate-swapped.txt")" -eq 2
+
   # wolfSSL 5.9.6 (wolfSSL Inc., released 2026-12-20; GPL-3.0-or-later, or wolfSSL's commercial licence), built only by
   # this job, from the archive GitHub makes of its release tag v5.9.6-stable, which the release's .asc signs with
   # wolfSSL's key (secure@wolfssl.com, fingerprint A2A48E7BCB96C5BECB987314EBC80E415CA29677; the signature was checked
