@@ -24,6 +24,7 @@ import { shake256 } from "@noble/hashes/sha3.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ALGORITHMS, makeChain, makeMlDsaChain, SET_NAMES, type Chain } from "../pki/build";
 import { decode, hex } from "../pki/der";
+import { makeClientPki, type ClientCertificateId } from "../tls/clientAuth";
 import { runHandshake } from "../tls/handshake";
 import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
 import { caCbom } from "./cbom";
@@ -496,6 +497,24 @@ describe("the CBOM of a handshake /tls finished", () => {
     expect([rows[ecdh].category, rows[kem].category, rows[group].category]).toEqual([0, category, undefined]);
     const props = bom.components.find((c) => c.name === ecdh)!.cryptoProperties!.algorithmProperties!;
     expect([props.primitive, props.ellipticCurve]).toEqual(["key-agree", curve]);
+  });
+
+  it("names the client's certificate and its CA where the server accepted one, and neither otherwise", () => {
+    const pki = makeClientPki(AT, seeded("client pki", seen));
+    const bomOf = (sends: ClientCertificateId) => {
+      const run = runHandshake("X25519MLKEM768", chain, seeded(`client ${sends}`, seen), undefined, { clientAuth: { pki, sends } });
+      const bom = tlsCbom(run, chain, AT, seeded("serial"));
+      expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [run.client!.sharedSecret, ...seen])]).toEqual([]);
+      return bom;
+    };
+    const bom = bomOf("client-auth");
+    const part = (ref: string) => bom.components.find((c) => c["bom-ref"] === ref);
+    expect(part("certificate/client")!.cryptoProperties!.certificateProperties!.certificateExtensions)
+      .toContainEqual({ commonExtensionName: "extendedKeyUsage", commonExtensionValue: "TLS Web Client Authentication" });
+    expect(bom.dependencies.find((d) => d.ref === "certificate/client")!.dependsOn).toEqual(["certificate/client-ca"]);
+    expect(part("protocol/tls-1.3")!.cryptoProperties!.protocolProperties!.relatedCryptographicAssets)
+      .toContainEqual({ type: "certificate", ref: "certificate/client" });
+    expect(bomOf("none").components.some((c) => c["bom-ref"].startsWith("certificate/client"))).toBe(false);
   });
 
   it("is refused for a handshake that stopped", () => {

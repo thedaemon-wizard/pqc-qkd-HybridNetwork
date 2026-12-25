@@ -83,9 +83,14 @@ def test_the_pki_values_are_composites_and_enable_the_composite_only_controls(ga
     assert '(b.for === "composite" && !composite)' in panel
 
 
-def test_the_tls_values_enable_the_nist_share_breaks_and_the_group_choices_retry_button(gate):
+def test_the_tls_values_enable_the_share_and_client_breaks_and_the_group_choices_retry_button(gate):
     settings = gate.ENABLE_WITH["/tls"]
-    assert settings == (("Group", "SecP256r1MLKEM768"), ("Server's groups", "p256"))
+    assert settings == (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth"), ("Server's groups", "p256"))
+    # The two breaks of the client's answer are off until it sends a certificate the server accepts.
+    handshake = (SRC / "lib" / "tls" / "handshake.ts").read_text(encoding="utf-8")
+    assert len(re.findall(r'for: "client", stops', handshake)) == 2
+    assert 't.for === "client" && (clientSends === "client-auth"' in handshake
+    assert "disabled={!tamperApplies(t, group, sends)}" in _page_source("/tls")
     panel = (SRC / "components" / "GroupChoicePanel.tsx").read_text(encoding="utf-8")
     # The select and its option are the group choice's, and the page hands the panel somewhere to send a retry.
     assert 'aria-label="Server\'s groups"' in panel

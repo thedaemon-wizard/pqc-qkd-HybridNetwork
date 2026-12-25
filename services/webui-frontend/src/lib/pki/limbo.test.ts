@@ -6,15 +6,17 @@
  * skipped. With LIMBO_RESULT set, the results are written there in limbo's own result format.
  *
  * A case is run when its result rests on what the lab checks: signatures, names chaining, key identifiers, validity,
- * basic constraints, path length, key usage, and revocation from a CRL. It is skipped, with the reason, when it rests
- * on what the lab does not process (name constraints, extended key usage, certificate policies, the subject
+ * basic constraints, path length, key usage, extended key usage, and revocation from a CRL. It is skipped, with the
+ * reason, when it rests on what the lab does not process (name constraints, certificate policies, the subject
  * alternative names a peer name is matched against, a limit on the chain's depth), on the Web PKI's profile rather
  * than RFC 5280's, on a real site's chain, or on building a path among several candidate issuers.
  *
  * The harness builds the one path it can: from the peer certificate up, each issuer the one certificate, trusted or
  * not, whose subject is the issuer name (and whose subjectKeyIdentifier is the authorityKeyIdentifier, where both are
  * present), until a trusted one; a case where a step has several candidates is skipped. The path, root first, goes to
- * checkCertificatePath with every CRL the case holds. The lab's result is SUCCESS when every check passes but the CA
+ * checkCertificatePath with every CRL the case holds, and the peer certificate's extended key usage to allowsPurpose,
+ * the check /tls's server makes of a client's, with the purpose of the case's kind: serverAuth to validate a server,
+ * clientAuth a client. The lab's result is SUCCESS when every check passes but the CA
  * practice of a validity inside the issuer's, which is not a rule of RFC 5280 and is not counted here; FAILURE
  * otherwise, and when a certificate cannot be read. A case with no validation time is validated at the commit's time,
  * so the result does not move with the clock.
@@ -29,7 +31,8 @@ import { authorityKeyId, subjectKeyId } from "./build";
 import { readCrl, type CertList } from "./crl";
 import { equalBytes, pemBlocks } from "./der";
 import { CHECK, checkCertificatePath } from "./hierarchy";
-import { nameText, readCertificate, type Certificate } from "./x509";
+import { ID_KP_CLIENT_AUTH, ID_KP_SERVER_AUTH } from "./oids";
+import { allowsPurpose, nameText, readCertificate, type Certificate } from "./x509";
 
 /** The commit of C2SP/x509-limbo whose limbo.json is read: the head of its main from 2026-11-17 to 2026-12-02 at least. */
 export const LIMBO_COMMIT = "b12423782a88abead01141fa6582254e3eb49e74";
@@ -49,7 +52,6 @@ interface Testcase {
   validation_time: string | null;
   crls: string[] | null;
   expected_result: "SUCCESS" | "FAILURE";
-  extended_key_usage: string[] | null;
 }
 
 type Actual = "SUCCESS" | "FAILURE" | "SKIPPED";
@@ -70,7 +72,6 @@ const OUT_OF_SCOPE: [string, (t: Testcase) => boolean, string][] = [
   ["Web PKI", (t) => t.id.startsWith("webpki::"), "the Web PKI's profile (the CA/Browser Forum's requirements and its relying parties' rules), not RFC 5280's"],
   ["name constraints", (t) => t.id.includes("::nc::") || has(t, "name-constraint-dn") || t.id.startsWith("cve::cve-2025-61727"),
     "name constraints, which the lab does not process"],
-  ["extended key usage", (t) => t.id.includes("::eku::") || !!t.extended_key_usage?.length, "extended key usage, which the lab does not process"],
   ["policies", (t) => t.id.includes("::pc::") || has(t, "has-policy-constraints"), "certificate policies, which the lab does not process"],
   ["peer names", (t) => t.id.includes("::san::") || t.id.endsWith("-wrong-san"),
     "the subject alternative names a peer name is matched against, which the lab does not process"],
@@ -145,6 +146,8 @@ function decide(t: Testcase): Verdict {
   }
   const failed = reports.flatMap((checks, i) => checks.filter((c) => !c.ok && c.name !== CHECK.within)
     .map((c) => `${i === 0 ? "root" : i === reports.length - 1 ? "end entity" : `CA ${i}`}: ${c.name} (${c.detail})`));
+  const purpose = allowsPurpose(peer, t.validation_kind === "SERVER" ? ID_KP_SERVER_AUTH : ID_KP_CLIENT_AUTH);
+  if (!purpose.ok) failed.push(`end entity: ${purpose.detail}`);
   return failed.length ? { actual: "FAILURE", context: failed.join("; ") } : { actual: "SUCCESS", context: `${built.path.length} certificates, every check passed` };
 }
 
@@ -183,19 +186,19 @@ describe.skipIf(!LIMBO)("x509-limbo through /ca's path checks", () => {
     }, null, 1));
   });
 
-  it("runs 81 cases and skips the rest, each for its reason", () => {
+  it("runs 84 cases and skips the rest, each for its reason", () => {
     const tally: Record<string, number> = {};
     for (const v of verdicts.values()) {
       const key = v.actual === "SKIPPED" ? v.skip! : "run";
       tally[key] = (tally[key] ?? 0) + 1;
     }
     expect(tally).toEqual({
-      run: 81, BetterTLS: 9572, "a real site": 14, "Web PKI": 56, "name constraints": 57, "extended key usage": 3, policies: 1,
+      run: 84, BetterTLS: 9572, "a real site": 14, "Web PKI": 56, "name constraints": 57, policies: 1,
       "peer names": 5, "chain depth": 5, "path building": 12, "trusted peer": 1,
     });
     const run = cases.filter((t) => verdicts.get(t.id)!.actual !== "SKIPPED");
-    expect(tally_(run.map((t) => verdicts.get(t.id)!.actual))).toEqual({ SUCCESS: 25, FAILURE: 56 });
-    expect(tally_(run.map((t) => t.expected_result))).toEqual({ SUCCESS: 27, FAILURE: 54 });
+    expect(tally_(run.map((t) => verdicts.get(t.id)!.actual))).toEqual({ SUCCESS: 26, FAILURE: 58 });
+    expect(tally_(run.map((t) => t.expected_result))).toEqual({ SUCCESS: 28, FAILURE: 56 });
   });
 
   it("agrees with limbo on every case it runs, but the ones in DIFFERENCES, each for its reason", () => {

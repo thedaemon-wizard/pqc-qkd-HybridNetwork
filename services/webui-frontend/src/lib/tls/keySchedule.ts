@@ -79,9 +79,9 @@ export interface Flight {
    * first ClientHello and the HelloRetryRequest (`retryTranscript`).
    */
   before?: Uint8Array[];
-  /** EncryptedExtensions, Certificate, CertificateVerify and the server's Finished, in order. */
+  /** EncryptedExtensions, a CertificateRequest if the server sends one, Certificate, CertificateVerify and the server's Finished, in order. */
   serverFlight: Uint8Array[];
-  /** The client's Finished, for the resumption secret. */
+  /** The client's Finished, for the resumption secret, after the client's Certificate and CertificateVerify where it sends them. */
   clientFinished?: Uint8Array;
 }
 
@@ -223,5 +223,5 @@ export function handshakeMessage(type: number, body: Uint8Array): Uint8Array {
 }
 
 export const HANDSHAKE = {
-  clientHello: 1, serverHello: 2, encryptedExtensions: 8, certificate: 11, certificateVerify: 15, finished: 20, messageHash: 254,
+  clientHello: 1, serverHello: 2, encryptedExtensions: 8, certificate: 11, certificateRequest: 13, certificateVerify: 15, finished: 20, messageHash: 254,
 } as const;

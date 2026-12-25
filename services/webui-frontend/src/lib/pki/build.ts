@@ -216,6 +216,12 @@ export async function issue(o: IssueOptions): Promise<Uint8Array> {
   return signed(tbs, o.issuer, await o.issuer.sign(tbs));
 }
 
+/** The same at once, from an issuer of ML-DSA alone. */
+export function issueNow(o: IssueOptions & { issuer: MlDsaParty }): Uint8Array {
+  const tbs = tbsCertificate(o);
+  return signed(tbs, o.issuer, o.issuer.signNow(tbs));
+}
+
 const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 interface Plan {
