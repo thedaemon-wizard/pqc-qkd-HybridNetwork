@@ -1,0 +1,7 @@
+# Cil and Schmalen's information-reconciliation (GPL-3.0-or-later) and NumPy (BSD-3-Clause), which its wheel does not
+# name but tools/cvqkd-reconciliation/ir_agrees.py uses: the wheels for CPython 3.12 on x86-64 Linux. CI only (job
+# cv-reconciliation), in a virtual environment of their own; nothing of either is in an image or the page.
+information-reconciliation==1.0.0 \
+    --hash=sha256:2b37effb01be5307cb74b37f8556d243bbb218abe3f780ea0fec52ba8d746ca1
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
