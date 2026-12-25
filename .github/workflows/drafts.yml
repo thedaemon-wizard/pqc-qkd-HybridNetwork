@@ -1,7 +1,8 @@
 name: Followed drafts
 
 # Once a week, apart from the CI of any change: has an Internet-Draft the pages follow a newer revision, or become an
-# RFC? A failed run is the notice; nothing is changed by it (scripts/check_followed_drafts.py, checklist row 7.31).
+# RFC, and does CRYPTREC name a newer Ciphers List than the one they use? A failed run is the notice; nothing is changed
+# by it (scripts/check_followed_drafts.py, checklist row 7.31).
 on:
   schedule:
     - cron: "23 0 * * 1"

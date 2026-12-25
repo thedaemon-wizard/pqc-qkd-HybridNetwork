@@ -40,6 +40,16 @@ Non-software content
       (https://creativecommons.org/licenses/by/4.0/). The file is in the
       page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/goSumDb.ts
+      The two verifier keys of sum.golang.org, copied unchanged from the Go
+      source, src/cmd/go/internal/modfetch/key.go at commit
+      f5502b774a978526436e7e00b1ddcdd37467d183 (go1.27.5). Copyright 2009
+      The Go Authors. Licensed under the BSD-3-Clause license, whose full
+      text the file carries. The file also holds the checkpoint that
+      https://sum.golang.org/latest served on 25 December 2026, a public
+      record of the log's size, root hash and two signatures. Both are in
+      the page's bundle and not covered by the Apache-2.0 grant in LICENSE.
+
   * docs/cards/
       This repository's verification cards, each a dated record of how one
       release of one implementation agreed with the labs in this
@@ -244,6 +254,17 @@ Code Components copied from IETF RFCs and Internet-Drafts
       2021). Only the tests import it; it is not part of the page and not
       covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/sshCompositeSigsDraft04.ts
+      The two example public keys and signatures of
+      draft-ietf-sshm-composite-sigs-04, with the string they sign and the
+      fingerprints of its section 6, as test vectors: the draft's hexadecimal
+      dumps written as base64, the octets unchanged.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/dnssec/vectors/mldsaDraft04Section6.ts
       The ML-DSA-44 example of draft-westerbaan-dnssec-mldsa-04, section 6 (the
       seed, the DNSKEY, the DS, the MX record and its RRSIG), as a test vector:
@@ -367,7 +388,13 @@ Permissive:
       JSON file this repository writes; nothing of it is built into an image or
       the page, and its source is not changed. The matrix it decodes is in its
       repository; its documentation says its examples' codes are those of Çil
-      and Schmalen's IR_for_CVQKD (GPL-3.0): read in that job only, not copied.
+      and Schmalen's IR_for_CVQKD (GPL-3.0), and for this one the job checks it:
+      read in that job only, not copied.
+  * information-reconciliation — GPL-3.0-or-later   Erdem Eray Çil, Laurent Schmalen
+      The Python package of IR_for_CVQKD: installed only by the CI job
+      cv-reconciliation, in an environment of its own, to check HDirac against a
+      second implementation; nothing of it is copied, built into an image or the
+      page, or served.
   * mldsa-native     — Apache-2.0 OR ISC OR MIT
                                          © The mldsa-native project authors
                                            (each file's header names its holders)

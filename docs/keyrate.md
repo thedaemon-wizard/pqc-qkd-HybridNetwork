@@ -2268,7 +2268,8 @@ model.
 `ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse`, which is in HDirac's repository:
 $`n = 204{,}800`$, $`k = 20{,}000`$, a syndrome of 184,800 bits, $`R = 0.09765625`$ (HDirac prints 0.0976562).
 HDirac's documentation says the codes of its examples are those of Çil and Schmalen's IR_for_CVQKD (GPL-3.0),
-converted to its format; the matrix is read by HDirac in CI only and no copy of it is made. The reference file,
+converted to its format, and for this one CI checks it edge for edge (section 10.16); the matrix is read in CI only and
+no copy of it is made. The reference file,
 `ci/error_rate_references/LDPC/coset/householder_od2/sequence/n204800_r0p09765625_VC64_flooding_SPA.txt`, has a
 header for a sweep of $`\beta`$ from 100 % down to 85 % in steps of 1 %, each point run until 100 frames have
 failed or 1,000 have run, and sixteen rows, whose elapsed times add up to about 3 h 5 min. Its first line gives the
@@ -2373,6 +2374,79 @@ threshold fails). `tests/test_cvqkd_reconciliation.py` holds the JSON's pin, its
 (HDirac's single-precision loop), its counts (AFF3CT's formulas) and its SNRs without a build, and the wrapper with
 a stand-in for HDirac; `src/components/cvQkdReconciliationTable.test.ts` holds the table to the JSON and its
 wording; `scripts/spa_tabs_smoke.py`'s run phase finds the table in the built page with its two columns apart.
+
+### 10.16 A second implementation of the reconciliation, in CI only
+
+Section 10.15 holds HDirac to its own reference file. Since 2026-12-25 the job `cv-reconciliation` also holds it to
+an implementation that shares no code with it: E. E. Çil and L. Schmalen's *information-reconciliation* 1.0.0
+(their repository IR_for_CVQKD, GPL-3.0-or-later; arXiv:2408.00569). The job installs its wheel, pinned by hash, in
+an environment of its own and drops it; `tools/cvqkd-reconciliation/ir_agrees.py`, this repository's code, calls it.
+Nothing on the page changes: it shows section 10.15's table and decodes nothing.
+
+**What can be compared.** The matrix HDirac's regression decodes is the package's own. The package's default matrix
+has 1,980,000 rows and 2,000,000 columns and is cut to a rate; its first 184,800 rows are HDirac's
+`n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse` edge for edge, 802,351 of them. So the code, its rate and its block
+length are the same, and at one dimension, one $`\beta`$ and one iteration limit so must be the rate at which frames
+fail. The dimension is $`d = 8`$, by octonions, the largest the package has. The points the page shows are at
+$`d = 64`$, by Householder reflections, and the package cannot check those.
+
+**With no chance in it.** On 4,096 octets from a fixed seed, at the SNR of $`\beta`$ = 95 %, with $`x`$ Alice's
+octet and $`y`$ Bob's as octonions, $`u`$ Bob's bits as signs and $`V`$ the variance of Alice's symbols:
+
+| Quantity | HDirac | The package | Largest difference | Allowed |
+|---|---|---|---|---|
+| Bob's message | $`uy`$ | $`uy/(\sqrt{8}\,\lVert y\rVert)`$ | 3.3e-16 | 1e-12 |
+| Alice's rotation | $`(uy)x^{-1}`$ | the message times $`\bar{x}/\lVert x\rVert`$ | 4.4e-16 | 1e-12 |
+| The log-likelihood ratios | $`2\,\mathrm{SNR}\,\lVert x\rVert^2/(dV)`$ times the quotient | from its own scaling | 1.3e-15 | 1e-12 |
+| The SNR of $`\beta`$, 80 % to 100 % | `beta_to_snr`, single precision | `snr_from_capacity` | 1.3e-08 | 1e-06 |
+
+the first two after the scales are removed. The package's syndromes of four random words are those of HDirac's
+matrix, all 739,200 bits. HDirac's product, division, norm and SNR are its own functions, compiled from its
+`src/Tools/Helper.cpp`; its formula for the ratios is written out in the comparison, because the class that has it
+needs AFF3CT.
+
+**With chance: the frames that fail.** Each decodes 120 frames of its own at $`\beta`$ = 95 % (SNR −8.15 dB) by
+flooding sum-product with at most 500 iterations, HDirac in single precision and the package with its look-up tables
+for tanh and atanh, its default. The rule was fixed, and committed, before the package's frames were run. Let
+$`A`$ and $`B`$ be the two counts of failed frames of $`m = 120`$ and $`p`$ the common rate. $`A - B + m`$ is a sum of
+$`2m`$ independent trials, $`m`$ of chance $`p`$ and $`m`$ of chance $`1-p`$, whose mean is $`m`$ whatever $`p`$ is,
+and by Hoeffding's theorem (Ann. Math. Statist. **27**, 713, 1956) no such sum has heavier tails than the binomial
+of the same mean, so
+
+```math
+P(|A - B| \ge k) \;\le\; P\left(\left|\mathrm{Bin}(2m, \tfrac{1}{2}) - m\right| \ge k\right)
+ = 2 \sum_{j \ge k} \binom{2m}{m+j}\, 4^{-m},
+```
+
+with equality at $`p = \tfrac{1}{2}`$. It is 7.56e-05 at $`k = 31`$ and 1.30e-04 at 30, and the budget is 1e-04, so
+the comparison fails when the counts are **31 or more** apart. No rate has to be estimated for it. The budget is
+apart from section 10.15's: a run of the job with nothing changed fails on one of the two with a chance of at most
+5.02e-05 + 7.56e-05 = 1.26e-04.
+
+On 2026-12-25 HDirac failed 46 of 120 and the package 52 of 120, 6 apart; in two more runs, 49 and 47, and 54 and 53.
+Neither program's frames can be replayed from outside, so each run is of new ones.
+
+**What it would miss.** $`\beta`$ = 95 % is where a small shift changes the count most: in runs of HDirac made to
+choose the point, with the same matrix at $`d = 8`$, 2 frames of 80 failed at 93 %, 14 at 94 %, 39 at 95 %, 57 at
+96 % and 70 at 97 %. (While the decoder's settings were chosen the package also decoded 12 frames at 95 %, of which 8
+failed; they are in no count here.) At those rates, and 85 of 200 for HDirac at 95 %, a package that failed as HDirac
+does at 93 % or 97 %, 0.10 dB away, would be caught in 99.9 % of runs or more, but one that failed as at 94 % or 96 %,
+0.05 dB away, in 47 % and 71 %. A difference of less than about 1 % in $`\beta`$ is not seen.
+
+**Planted errors.** With one edge of HDirac's matrix moved, the matrix and the syndromes fail and nothing else does.
+With one sign of Alice's rotation wrong, the rotation and the ratios fail and nothing else does. With the package's
+decoder stopped after 50 iterations, 120 of its 120 frames fail against HDirac's 46, 74 apart. The job runs these
+three. A fourth, run by hand, decodes the package's frames at the SNR of $`\beta`$ = 92 %, 0.15 dB higher: 2 of 120
+failed, 44 apart, which the rule catches; it is not in the job because, at 85 of 200, about 4 runs in 10,000 would
+miss it.
+
+**Not compared.** The two decoders frame by frame: HDirac's binary takes no frames from outside, so the counts are of
+different frames. HDirac's $`d = 64`$, as above. The package's layered schedule. And as in section 10.15 these are two
+simulations of one code, not a device or a link.
+
+**Time.** In an ubuntu:24.04 container on 4 CPUs (two cores and their second threads), on a machine other work was
+running on: the wheel and its environment 5 s, the exact comparisons and their two planted errors 5 s, HDirac's frames
+86 s, the package's 163 s and the planted error on frames 31 s; 290 s in all.
 
 ## 11. References
 

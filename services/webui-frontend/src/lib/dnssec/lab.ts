@@ -33,7 +33,7 @@ import {
 } from "./validate";
 import {
   compareBytes, concat, dsOf, hashedOwner, nameWire, rrsigTime, TYPE, type DsRdata, type Nsec3Rdata, type NsecRdata, type Rr,
-  type RrsigRdata,
+  type RrsigRdata, type SshfpRdata,
 } from "./wire";
 import {
   dnskeyOf, NSEC, NSEC3_DEFAULT, ordered, ORIGIN, rrset, rrsigOver, signZone, type Denial, type SignedZone, type ZoneKeys,
@@ -226,6 +226,8 @@ export interface RunOptions {
   tamper?: DnssecTamperId | null;
   times?: DnssecTimes;
   random: Random;
+  /** The SSHFP records www.lab.example. publishes: none unless given (sshfp.ts). */
+  sshfp?: readonly SshfpRdata[];
   /** How the zone denies existence: NSEC unless told otherwise, and whatever a break of one of them needs (`denialFor`). */
   denial?: Denial;
 }
@@ -238,7 +240,8 @@ export function runDnssec(o: RunOptions): MaybePromise<DnssecRun> {
   const chosen = denialFor(tamper, o.denial ?? NSEC);
   // The break of NSEC3's iterations is in how the chain is signed: the zone is signed with them.
   const denial: Denial = tamper === "nsec3-iterations" && chosen.kind === "nsec3" ? { ...chosen, iterations: ITERATIONS_ABOVE_LIMIT } : chosen;
-  return after(signZone(o.keys, { origin: ORIGIN, inception: times.inception, expiration: times.expiration, serial, denial }), (zone) =>
+  return after(signZone(o.keys, { origin: ORIGIN, inception: times.inception, expiration: times.expiration, serial, denial,
+    sshfp: o.sshfp }), (zone) =>
     after(broken(zone, tamper, times, o.random), ({ published, anchor }) => ({
       algorithm: zone.algorithm, origin: ORIGIN, now: o.now, zone, published, anchor, tamper, denial,
       validation: validate(published, anchor, ORIGIN, o.now, denial.kind),

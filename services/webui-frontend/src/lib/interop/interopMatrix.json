@@ -271,7 +271,7 @@
  {
   "id": "pki-pyhanko-pdf-ml-dsa",
   "implementation": "pyHanko",
-  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.1; its ML-DSA is pyca/cryptography 51.0.1's",
+  "version": "0.38.2 (the tag v0.38.2, commit 83b6374d277338d6ff83ebffeb9a001602b5ac16; its wheel from PyPI, pinned with its hash), with pyhanko-certvalidator 0.33.2; its ML-DSA is pyca/cryptography 51.0.1's",
   "version_source": "tools/pyhanko/requirements.txt (pyHanko==0.38.2 and what it requires, with hashes); ci-interop.yml job pyhanko, step \"Install pyHanko 0.38.2 and what it requires, each pinned with its hashes\"; docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
   "licence": "MIT; CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, pyHanko paragraph",
@@ -478,10 +478,10 @@
  {
   "id": "pki-russh-ssh-host-keys",
   "implementation": "russh",
-  "version": "0.66.2 with RustCrypto's ssh-key 0.7.0 (crates.io; ML-DSA from RustCrypto's ml-dsa 0.1.3), pinned by tools/ssh-mldsa/russh's Cargo.lock and built --locked, without russh's default features, its symmetric ciphers on ring",
-  "version_source": "tools/ssh-mldsa/russh/Cargo.toml (russh =0.66.2, ssh-key =0.7.0) and tools/ssh-mldsa/russh/Cargo.lock; ci-interop.yml job ssh-mldsa, step \"Build the russh peer\", which checks the lock's two versions; docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "version": "0.67.1 with RustCrypto's ssh-key 0.7.0 (crates.io; ML-DSA from RustCrypto's ml-dsa 0.1.3), pinned by tools/ssh-mldsa/russh's Cargo.lock and built --locked, without russh's default features, its symmetric ciphers on ring",
+  "version_source": "tools/ssh-mldsa/russh/Cargo.toml (russh =0.67.1, ssh-key =0.7.0) and tools/ssh-mldsa/russh/Cargo.lock; ci-interop.yml job ssh-mldsa, step \"Build the russh peer\", which checks the lock's two versions; docs/THIRD_PARTY_NOTICES.md, russh 0.67.1 paragraph",
   "licence": "Apache-2.0 (russh); Apache-2.0 OR MIT (ssh-key)",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, russh 0.66.2 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, russh 0.67.1 paragraph",
   "lab": "/pki",
   "topic": "SSH host keys with ML-DSA: the composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-01; RFC 10073's id-MLDSA44-Ed25519-SHA512 and id-MLDSA87-ECDSA-P384-SHA512)",
   "direction": "both",
@@ -521,7 +521,7 @@
   ],
   "notes": [
    "Its ML-DSA is RustCrypto's ml-dsa 0.1.3, its Ed25519 ed25519-dalek 3.0.0 and its P-384 RustCrypto's p384 0.14.0, through ssh-key, not the maths of OpenSSH (libcrux), x/crypto (Go's crypto/mldsa), wolfSSH (wolfCrypt) or the page (@noble). ssh-key signs the composites' ML-DSA half with FIPS 204's deterministic variant (CompositeMessage::sign, sign_deterministic; a reading of its source).",
-   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.66.2 does not name; its security notes concern p521, which this build does not compile."
+   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.67.1 does not name; its security notes concern p521, which this build does not compile."
   ]
  },
  {
@@ -1465,9 +1465,10 @@
   "lab": "/ca",
   "topic": "Issuance log checkpoints as C2SP signed notes with ML-DSA-44 cosignatures",
   "direction": "both",
-  "what_is_checked": "x/mod's note.Open with x/mod's ML-DSA-44 verifiers agrees with /ca's reader on 9 checkpoint notes, good and broken (2 accepted, 7 refused), with 1 known difference, and /ca's reader verifies a note x/mod signs over the same checkpoint and refuses it with a byte changed.",
+  "what_is_checked": "x/mod's note.Open with x/mod's ML-DSA-44 verifiers agrees with /ca's reader on 9 checkpoint notes, good and broken (2 accepted, 7 refused), with 1 known difference, and /ca's reader verifies a note x/mod signs over the same checkpoint and refuses it with a byte changed. With each of the two keys Go's source lists for sum.golang.org, Ed25519 and ML-DSA-44, it agrees with /ca's reader on a dated copy of that log's checkpoint, as served and changed four ways.",
   "checklist_rows": [
-   "4.4h.73"
+   "4.4h.73",
+   "4.4h.126"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -1490,6 +1491,14 @@
    {
     "job": "enterprise-pki",
     "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca on Go's own checkpoint"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The checker refuses a mislabelled copy of Go's checkpoint"
    }
   ],
   "known_differences": [
@@ -2917,9 +2926,10 @@
   "lab": "/ca",
   "topic": "Issuance log checkpoints (C2SP signed notes) and the subtree cosignatures of standalone certificates",
   "direction": "both",
-  "what_is_checked": "torchwood's ML-DSA-44 verifiers, under x/mod's note parsing, agree with /ca's reader on the same 9 checkpoint notes, its VerifySubtree verifies the 3 subtree cosignatures the site's standalone certificates carry and refuses each with a byte changed, and /ca's reader verifies a note torchwood signs.",
+  "what_is_checked": "torchwood's ML-DSA-44 verifiers, under x/mod's note parsing, agree with /ca's reader on the same 9 checkpoint notes, its VerifySubtree verifies the 3 subtree cosignatures the site's standalone certificates carry and refuses each with a byte changed, and /ca's reader verifies a note torchwood signs. With the ML-DSA-44 key Go's source lists for sum.golang.org, it agrees with /ca's reader on a dated copy of that log's checkpoint, as served and changed four ways.",
   "checklist_rows": [
-   "4.4h.73"
+   "4.4h.73",
+   "4.4h.126"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2942,6 +2952,14 @@
    {
     "job": "enterprise-pki",
     "step": "/ca's reader verifies notes x/mod and torchwood sign"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "x/mod and torchwood agree with /ca on Go's own checkpoint"
+   },
+   {
+    "job": "enterprise-pki",
+    "step": "The checker refuses a mislabelled copy of Go's checkpoint"
    }
   ],
   "known_differences": [
@@ -2950,7 +2968,9 @@
     "upstream": "golang/go#83742"
    }
   ],
-  "notes": []
+  "notes": [
+   "Its cosignature verifiers have no plain Ed25519 note signature (type 0x01), so sum.golang.org's Ed25519 key is read by x/mod alone."
+  ]
  },
  {
   "id": "ca-wycheproof",
@@ -3397,10 +3417,10 @@
  {
   "id": "tls-libsodium",
   "implementation": "libsodium",
-  "version": "1.0.22, built as a static library from its release tarball libsodium-1.0.22.tar.gz (SHA-256 adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349, which the release's minisign signature signs with the key libsodium's documentation publishes)",
-  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.22); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "version": "1.0.23, built as a static library from its release tarball libsodium-1.0.23.tar.gz (SHA-256 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4, which the release's minisign signature signs with the key libsodium's documentation published until 2026-12-10)",
+  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.23); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
   "licence": "ISC",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.22 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
   "lab": "/tls",
   "topic": "ML-KEM-768 (FIPS 203), the ML-KEM part of X25519MLKEM768 and SecP256r1MLKEM768: keys, ciphertexts, shared secrets and implicit rejection",
   "direction": "both",
@@ -3412,15 +3432,15 @@
   "ci_steps": [
    {
     "job": "libsodium",
-    "step": "Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature"
+    "step": "Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature"
    },
    {
     "job": "libsodium",
-    "step": "Build libsodium 1.0.22 and the harness"
+    "step": "Build libsodium 1.0.23 and the harness"
    },
    {
     "job": "libsodium",
-    "step": "libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
+    "step": "libsodium 1.0.23 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key"
    }
   ],
   "known_differences": [
@@ -4120,9 +4140,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "BIND's dnssec-verify, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "BIND's dnssec-verify, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4141,6 +4162,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4163,10 +4188,11 @@
   "lab": "/dnssec",
   "topic": "DNSSEC validation (RFC 4035 section 5; RFC 5155 section 8) and answer sizes",
   "direction": "they read ours",
-  "what_is_checked": "dnspython takes each of the 84 zones /dnssec's code makes (NSEC and NSEC3, algorithms 8, 13, 15 and 18) through the steps /dnssec's validator takes, stopping where it stops for the reason pinned per break, with the page's four verdicts, checks every RRset and chain, hashes each name with its own nsec3_hash, and builds the four answers to the same number of octets (336).",
+  "what_is_checked": "dnspython takes each of the 84 zones /dnssec's code makes (NSEC and NSEC3, algorithms 8, 13, 15 and 18) through the steps /dnssec's validator takes, stopping where it stops for the reason pinned per break, with the page's four verdicts, checks every RRset and chain, hashes each name with its own nsec3_hash, and builds the four answers to the same number of octets (336). Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
    "4.4j.2",
-   "4.4j.5"
+   "4.4j.5",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4181,6 +4207,10 @@
    {
     "job": "dnssec",
     "step": "The dnspython checker fails on three mislabelled zones"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [],
@@ -4198,9 +4228,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "jdnssec-tools' verifyzone, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "jdnssec-tools' verifyzone, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4219,6 +4250,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4245,9 +4280,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "Knot's kzonecheck, with its DNSSEC checks on, at the validator's time and with no network, accepts every good zone of the 84 /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "Knot's kzonecheck, with its DNSSEC checks on, at the validator's time and with no network, accepts every good zone of the 84 /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.11"
+   "4.4j.11",
+   "4.4j.14"
   ],
   "ci_job": "knot-dnssec",
   "ci_steps": [
@@ -4266,6 +4302,10 @@
    {
     "job": "knot-dnssec",
     "step": "The kzonecheck comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, kzonecheck refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4333,9 +4373,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification against the DS (ldns-verify-zone -k), NSEC and NSEC3 zones",
   "direction": "they read ours",
-  "what_is_checked": "ldns-verify-zone, given the DS and no network, accepts every good zone of algorithms 8, 13 and 15 /dnssec's code makes and refuses each break it can see, both DS breaks included, in its own words, as pinned.",
+  "what_is_checked": "ldns-verify-zone, given the DS and no network, accepts every good zone of algorithms 8, 13 and 15 /dnssec's code makes and refuses each break it can see, both DS breaks included, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4354,6 +4395,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4390,9 +4435,10 @@
   "lab": "/dnssec",
   "topic": "RRSIG verification (algorithm 18 among them) and NSEC and NSEC3 chains",
   "direction": "they read ours",
-  "what_is_checked": "A checker on miekg/dns verifies every RRSIG of the 84 zones /dnssec's code makes and checks each NSEC and NSEC3 chain with no network, its first finding being the page's verdict for the reason pinned for each break (16 accepted, 68 refused).",
+  "what_is_checked": "A checker on miekg/dns verifies every RRSIG of the 84 zones /dnssec's code makes and checks each NSEC and NSEC3 chain with no network, its first finding being the page's verdict for the reason pinned for each break (16 accepted, 68 refused). Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.9"
+   "4.4j.9",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4407,11 +4453,49 @@
    {
     "job": "dnssec",
     "step": "The miekg/dns checker fails on two mislabelled zones"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [],
   "notes": [
    "Its algorithm 18 is Go 1.27's crypto/mldsa; version 1 of the library (github.com/miekg/dns) has no algorithm 18."
+  ]
+ },
+ {
+  "id": "dnssec-openssh-sshfp",
+  "implementation": "OpenSSH",
+  "version": "openssh-portable's development branch at fd66e88554168bc97b99762cce2ab0eaf2392cc2 (2026-12-23), its ssh-keygen alone, built from source; no release has the two SSHFP numbers",
+  "version_source": "tools/ssh-mldsa/build_keygen.sh; ci-interop.yml job ssh-mldsa, step \"Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8\"; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "lab": "/dnssec",
+  "topic": "SSHFP records (RFC 4255) of the SSH host keys ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-04), algorithms 7 and 8, provisional at IANA until 2027-12-23",
+  "direction": "they read ours",
+  "what_is_checked": "ssh-keygen -r prints, for two host keys /dnssec's code made and for the draft's two example keys, the SHA-256 SSHFP record the code made of each; with one digit of a record changed the comparison names that key alone.",
+  "checklist_rows": [
+   "4.4j.13"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The SSHFP comparison refuses a record with one digit changed"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSH 10.6p2, the latest release on 2026-12-25, prints no SSHFP record for either key: it has no number for ssh-mldsa44-ed25519 and does not read ssh-mldsa87-p384. The job checks that too, so the first release that has them fails it."
   ]
  },
  {
@@ -4993,6 +5077,43 @@
    "aws-lc-rs signs ML-DSA hedged, so its signatures are compared by verifying them, not byte for byte.",
    "The tools the CI job tls-demo builds, tools/rustls-hello and tools/webpki-rcgen, take aws-lc-rs 1.20.0 and aws-lc-sys 0.48.0 through rustls and rustls-webpki (rows 4.4g.20 and 4.4h.96).",
    "tools/aws-lc-rs is this repository's own code; nothing of aws-lc-rs or AWS-LC is shipped."
+  ]
+ },
+ {
+  "id": "pki-libsodium",
+  "implementation": "libsodium",
+  "version": "1.0.23, built as a static library from its release tarball libsodium-1.0.23.tar.gz (SHA-256 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4, which the release's minisign signature signs with the key libsodium's documentation published until 2026-12-10)",
+  "version_source": "ci-interop.yml job libsodium, env LIBSODIUM_SHA256 and step \"Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature\"; tools/libsodium/build.sh (the installed version.h must say 1.0.23); docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
+  "licence": "ISC",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, libsodium 1.0.23 paragraph",
+  "lab": "/pki",
+  "topic": "ML-DSA-44 (FIPS 204) and SLH-DSA-SHA2-128s (FIPS 205): keys from seeds, and signatures with contexts",
+  "direction": "both",
+  "what_is_checked": "For ML-DSA-44 (20 seeds) and SLH-DSA-SHA2-128s (3 seeds), both new in 1.0.23, libsodium's crypto_pqsign_*_seed_keypair gives the page's public and private keys byte for byte; each side verifies the other's signatures, with the empty context and with contexts of 1 to 255 bytes, and refuses a changed bit of the signature or the message, another context and the empty one; and both refuse a context of 256 bytes. With every value the harness gives one digit off, the four tests that compare a key or a signature libsodium made fail and the other five pass.",
+  "checklist_rows": [
+   "4.4f.34"
+  ],
+  "ci_job": "libsodium",
+  "ci_steps": [
+   {
+    "job": "libsodium",
+    "step": "Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature"
+   },
+   {
+    "job": "libsodium",
+    "step": "Build libsodium 1.0.23 and the harness"
+   },
+   {
+    "job": "libsodium",
+    "step": "libsodium 1.0.23 and /pki agree on ML-DSA-44 and SLH-DSA-SHA2-128s, and one digit off they do not"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "libsodium signs both hedged and offers no deterministic signing, so its signatures are verified, not compared byte for byte.",
+   "/pki's check of SLH-DSA takes the empty context alone, as RFC 9814 uses it; with a context the page's side is @noble/post-quantum's verify, which that check calls.",
+   "SLH-DSA-SHA2-128s has few seeds because signing with it is slow.",
+   "tools/libsodium/harness.c is this repository's own code; nothing of libsodium is shipped."
   ]
  },
  {

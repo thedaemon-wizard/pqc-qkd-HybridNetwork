@@ -12,14 +12,15 @@
  *
  * Only what the lab makes and RFC 5702's, RFC 6605's, RFC 8080's and draft-westerbaan-dnssec-mldsa's examples
  * use is written: names of letters, digits, hyphens and underscores (and a leading "*"), and the types A, NS,
- * SOA, MX, TXT, AAAA, DS, RRSIG, NSEC, DNSKEY, NSEC3 and NSEC3PARAM. Anything else is refused with a reason rather
- * than guessed at.
+ * SOA, MX, TXT, AAAA, DS, SSHFP (RFC 4255), RRSIG, NSEC, DNSKEY, NSEC3 and NSEC3PARAM. Anything else is refused with a
+ * reason rather than guessed at.
  */
 import { sha1 } from "@noble/hashes/legacy.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 export const TYPE = {
-  A: 1, NS: 2, SOA: 6, MX: 15, TXT: 16, AAAA: 28, DS: 43, RRSIG: 46, NSEC: 47, DNSKEY: 48, NSEC3: 50, NSEC3PARAM: 51,
+  A: 1, NS: 2, SOA: 6, MX: 15, TXT: 16, AAAA: 28, DS: 43, SSHFP: 44, RRSIG: 46, NSEC: 47, DNSKEY: 48, NSEC3: 50,
+  NSEC3PARAM: 51,
 } as const;
 export type TypeName = keyof typeof TYPE;
 /** The class IN (RFC 1035 section 3.2.4), the only one the lab uses. */
@@ -212,6 +213,9 @@ export interface Nsec3Rdata {
 /** RFC 5155 section 4.2: the NSEC3's first four fields, at the zone's apex. */
 export interface Nsec3ParamRdata { type: "NSEC3PARAM"; hashAlgorithm: number; flags: number; iterations: number; salt: Uint8Array }
 
+/** RFC 4255 section 3.1: a host key's algorithm number, the fingerprint's hash (2 is SHA-256, RFC 6594) and the fingerprint. */
+export interface SshfpRdata { type: "SSHFP"; algorithm: number; fingerprintType: number; fingerprint: Uint8Array }
+
 export type Rdata =
   | { type: "A"; address: Uint8Array }
   | { type: "AAAA"; address: Uint8Array }
@@ -221,6 +225,7 @@ export type Rdata =
   | { type: "TXT"; strings: string[] }
   | DnskeyRdata
   | DsRdata
+  | SshfpRdata
   | RrsigRdata
   | NsecRdata
   | Nsec3Rdata
@@ -311,6 +316,7 @@ export function rdataWire(r: Rdata): Uint8Array {
     case "TXT": return concat(...r.strings.map(characterString));
     case "DNSKEY": return concat(u16(r.flags), Uint8Array.of(r.protocol, r.algorithm), r.publicKey);
     case "DS": return concat(u16(r.keyTag), Uint8Array.of(r.algorithm, r.digestType), r.digest);
+    case "SSHFP": return concat(Uint8Array.of(r.algorithm, r.fingerprintType), r.fingerprint);
     case "RRSIG": return concat(rrsigFields(r), r.signature);
     case "NSEC": return concat(nameWire(r.next), typeBitmaps(r.types));
     case "NSEC3":
@@ -436,6 +442,7 @@ export function presentRdata(r: Rdata): string {
     case "TXT": return r.strings.map(quoted).join(" ");
     case "DNSKEY": return `${r.flags} ${r.protocol} ${r.algorithm} ${toBase64(r.publicKey)}`;
     case "DS": return `${r.keyTag} ${r.algorithm} ${r.digestType} ${toHex(r.digest).toUpperCase()}`;
+    case "SSHFP": return `${r.algorithm} ${r.fingerprintType} ${toHex(r.fingerprint)}`;
     case "RRSIG":
       return `${typeName(r.typeCovered)} ${r.algorithm} ${r.labels} ${r.originalTtl} ${rrsigTime(r.expiration)} `
         + `${rrsigTime(r.inception)} ${r.keyTag} ${r.signer} ${toBase64(r.signature)}`;

@@ -9,7 +9,8 @@
  * Each algorithm's zones: with NSEC, good and broken each way that is not a break of NSEC3 (8, as the job has read since
  * 2026-12-04, their names unchanged); with NSEC3, good with RFC 9276's parameters, with a salt and with the Opt-Out flag,
  * broken each way that breaks neither denial with RFC 9276's parameters, and broken each of NSEC3's four ways (13). 84
- * zones in all.
+ * zones in all. Each publishes the two SSHFP records the page's zone does (sshfp.ts), of host keys made for the run, so
+ * that every tool that checks a whole zone checks the RRSIG over them and their place in the denial of existence.
  *
  * The times are fixed so that a tool that reads the clock rather than being told the time agrees for years: the
  * zone's signatures are valid from 2026-12-01 to 2036-12-01, the validator's time is 2026-12-04, the "expired" A
@@ -24,6 +25,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ALGORITHM_NUMBERS, ALGORITHMS } from "./algorithms";
 import { DNSSEC_TAMPERS, runDnssec, type DnssecTamperId, type DnssecTimes } from "./lab";
+import { HOST_KEY_NAMES, makeHostKey, sshfpOf } from "./sshfp";
 import { readSalt, rrsigTime, saltText } from "./wire";
 import { dsLine, makeKeys, NSEC, NSEC3_DEFAULT, zoneFile, type Denial } from "./zone";
 
@@ -63,10 +65,11 @@ describe.skipIf(!DIR)("the DNSSEC lab's zones, written for dnspython, BIND, ldns
     mkdirSync(out, { recursive: true });
     const rows = [["case", "algorithm", "tamper", "page", "now", "dnskeys", "answer", "nxdomain", "nodata", "denial", "nsec3", "verdicts"]
       .join("\t")];
+    const sshfp = HOST_KEY_NAMES.map((n) => sshfpOf(makeHostKey(n, random)));
     for (const algorithm of ALGORITHM_NUMBERS) {
       const keys = await makeKeys(algorithm, random);
       for (const [id, denial, tamper] of cases(algorithm)) {
-        const run = await runDnssec({ keys, now: EXPORT_NOW, times: EXPORT_TIMES, tamper, random, denial });
+        const run = await runDnssec({ keys, now: EXPORT_NOW, times: EXPORT_TIMES, tamper, random, denial, sshfp });
         const v = run.validation;
         const expected = tamper ? DNSSEC_TAMPERS.find((t) => t.id === tamper)!.refusedAt : undefined;
         expect(v.firstFailure, id).toBe(expected);

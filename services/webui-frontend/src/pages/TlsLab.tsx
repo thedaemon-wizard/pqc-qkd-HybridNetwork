@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import Button from "../components/Button";
 import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
+import { CryptrecLine } from "../components/CryptrecTable2";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import ExternalPskPanel from "../components/ExternalPskPanel";
@@ -222,6 +223,7 @@ export default function TlsLab() {
           </label>
           <Button onClick={() => again()}>Run it again</Button>
         </div>
+        <CryptrecLine names={[group]} />
         <p style={{ fontSize: 12, color: colors.textMute }}>
           A second x25519 share beside a hybrid&apos;s: RFC 9954 allows a client to reuse a component&apos;s share within one
           ClientHello. s2n-tls 1.7.17 sends the X25519 part of its X25519MLKEM768 share as its x25519 share under some of
@@ -442,7 +444,7 @@ export default function TlsLab() {
         comparison with the browser&apos;s own
         ML-KEM runs
         in Chrome in CI: row 4.4g.12. mlkem-native, an ML-KEM written in C, gives the same keys, ciphertexts and secrets
-        as the pages&apos; in CI: row 4.4g.13. So does libsodium 1.0.22, whose ML-KEM-768 is new in that release, and it is
+        as the pages&apos; in CI: row 4.4g.13. So does libsodium 1.0.23, and it is
         the other side&apos;s ML-KEM-768 in X25519MLKEM768 through this page&apos;s code; its decapsulation makes no hash check
         of FIPS 203 section 7.3, which the page&apos;s does: row 4.4g.40. The three rustls clients of the group choice are what rustls 0.23.49
         writes: in CI it writes a ClientHello with each provider&apos;s default groups and key-share selector, and one with

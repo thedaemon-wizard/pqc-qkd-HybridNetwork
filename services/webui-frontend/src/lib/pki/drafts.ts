@@ -23,6 +23,15 @@ export const LDP_DRAFT_DATE = "27 November 2026";
 export const LDP_DRAFT_EXPIRE = "2027-05-31";
 
 /**
+ * The draft of the two SSH host key algorithms whose fingerprints /dnssec publishes (src/lib/dnssec/sshfp.ts), its date
+ * and its expiry: "Expires: 26 June 2027", 185 days after publication. Checklist row 7.29's gate holds the expiry; row
+ * 7.28's does not hold the name, since the SSH comparisons of section 4.4m name the revisions they were made with.
+ */
+export const SSH_COMPOSITE_DRAFT = "draft-ietf-sshm-composite-sigs-04";
+export const SSH_COMPOSITE_DRAFT_DATE = "23 December 2026";
+export const SSH_COMPOSITE_DRAFT_EXPIRE = "2027-06-26";
+
+/**
  * The draft alternateCerts.ts follows, one certificate that carries an alternate one from another CA: an individual
  * draft, call for adoption open since 14 December 2026. Its date and its expiry: "Expires: 12 June 2027", 185 days
  * after publication. The same two gates hold it (checklist rows 7.28 and 7.29).

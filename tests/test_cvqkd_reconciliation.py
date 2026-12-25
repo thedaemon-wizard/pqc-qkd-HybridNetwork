@@ -10,7 +10,10 @@ shows. This file needs no build, so it runs with the rest of tests/:
   * every FER and BER in the JSON is AFF3CT's Monitor_BFER's, 1/FRA where nothing failed, and every SNR is
     2^(2R/beta) - 1 at the printed precision;
   * the wrapper adds what its processes count, and refuses two processes on one seed;
-  * nothing of HDirac reaches an image, a service, a compose file or the page beyond the JSON and its table.
+  * the rule that compares HDirac's failed frames with those of information-reconciliation (GPL-3.0-or-later, installed
+    in that job alone) fails two equal rates as rarely as the job, the document and the checklist say;
+  * nothing of HDirac reaches an image, a service, a compose file or the page beyond the JSON and its table, and nothing
+    of information-reconciliation at all.
 
 Where the submodule is checked out (the job cv-reconciliation, with CVQKD_RECONCILIATION_REQUIRED set, where a skip
 fails), the JSON's reference rows, pins and code are also held to what hdirac_points.py reads from it.
@@ -53,6 +56,7 @@ def _load(name: str, file: str):
 
 parallel = _load("cvqkd_reconciliation_parallel", "hdirac_parallel.py")
 points = _load("cvqkd_reconciliation_points", "hdirac_points.py")
+second = _load("cvqkd_reconciliation_ir_agrees", "ir_agrees.py")
 
 
 def _job(name: str) -> str:
@@ -285,6 +289,63 @@ def test_the_wrapper_refuses_two_processes_on_one_seed(tmp_path):
     assert out.returncode == 1 and "seeds are missing or not all different" in out.stderr
 
 
+# ---- the second implementation -------------------------------------------------------------------------------------
+
+def _two_equal_rates(p: Fraction, m: int, apart: int) -> Fraction:
+    """P(|A - B| >= apart) for independent A, B ~ Binomial(m, p), by the double sum and not by the tool's bound."""
+    mass = [math.comb(m, j) * p ** j * (1 - p) ** (m - j) for j in range(m + 1)]
+    return 1 - sum(mass[a] * mass[b] for a in range(m + 1) for b in range(max(0, a - apart + 1), min(m, a + apart - 1) + 1))
+
+
+def test_the_rule_fails_two_equal_rates_as_rarely_as_it_says():
+    m, k = second.FRAMES, second.fail_at()
+    assert (m, k, second.BETA) == (120, 31, 0.95)
+    budget = Fraction(1, 10 ** 4)
+    # The bound is what the double sum gives at p = 1/2, and k is the smallest distance within the budget there.
+    assert second.chance(m, k) == _two_equal_rates(Fraction(1, 2), m, k) <= budget < second.chance(m, k - 1)
+    for p in (Fraction(1, 50), Fraction(1, 5), Fraction(2, 5), Fraction(17, 40), Fraction(49, 100), Fraction(9, 10)):
+        assert _two_equal_rates(p, m, k) < second.chance(m, k), p
+    for hdirac, package, ok in ((46, 52, True), (46, 76, True), (46, 77, False), (77, 46, False), (46, 120, False)):
+        assert second.decide(hdirac, package)[0] is ok, (hdirac, package)
+    keyrate = (ROOT / "docs" / "keyrate.md").read_text(encoding="utf-8")
+    row = next(line for line in (ROOT / "VERIFICATION_CHECKLIST.md").read_text(encoding="utf-8").splitlines()
+               if line.startswith("| 4.4l.64 "))
+    for where, text in (("ci-interop.yml", _job("cv-reconciliation")), ("row 4.4l.64", row),
+                        ("keyrate.md 10.16", keyrate[keyrate.index("### 10.16 "):keyrate.index("## 11. References")])):
+        for value in ("31 or more", f"{float(second.chance(m, k)):.2e}", f"{float(second.chance(m, k - 1)):.2e}"):
+            assert value in text.replace("**", ""), (where, value)
+
+
+def test_hdiracs_frames_are_read_only_from_the_run_the_rule_is_for(tmp_path):
+    out = _run_wrapper(_fake_hdirac(tmp_path, tmp_path / "calls"), tmp_path,
+                       ["--max-error-frame", "120", "--max-frame", "120", "--beta-max", "0.95", "--beta-min", "0.94",
+                        "--beta-step", "0.05"])
+    assert out.returncode == 0, out.stderr
+    run = tmp_path / "run.txt"
+    good = re.sub(r"(Reconcil\. dim\.\s+= )64", r"\g<1>8", out.stdout)
+    run.write_text(good)
+    assert second.hdirac_frames(run) == 8  # the stand-in's two in each of four processes
+    # Another dimension, another beta, another number of frames.
+    for bad in (out.stdout, good.replace("  95.00 ||", "  94.00 ||"), good.replace("|        120 |", "|        119 |", 1)):
+        assert bad != good
+        run.write_text(bad)
+        with pytest.raises(ValueError):
+            second.hdirac_frames(run)
+
+
+def test_the_job_installs_the_second_implementation_by_hash_and_runs_its_planted_errors():
+    job = re.sub(r"[ \t]+", " ", re.sub(r"\\\n\s*", " ", _job("cv-reconciliation")))
+    pins = (TOOLS / "ir-requirements.txt").read_text(encoding="utf-8")
+    assert re.findall(r"^([^#\s]\S*) \\\n +--hash=sha256:[0-9a-f]{64}$", pins, re.M) == [
+        "information-reconciliation==1.0.0", "numpy==2.5.5"]
+    assert '"$RUNNER_TEMP/ir-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r ' \
+           "tools/cvqkd-reconciliation/ir-requirements.txt" in job
+    assert f"ci/test_matrices/input/{second.CODE}.bsparse" in job
+    assert f"--channel octonion --decoder coset --mode sequence --d {second.D} --beta-max {second.BETA} --beta-min 0.94 " \
+           f"--beta-step 0.05 --max-error-frame {second.FRAMES} --max-frame {second.FRAMES} " in job
+    assert "for plant in edge octonion; do" in job and 'if frames --plant iterations > "$out/planted.txt"; then' in job
+
+
 # ---- where HDirac goes, and where it does not ----------------------------------------------------------------------
 
 def test_nothing_of_hdirac_reaches_an_image_a_service_or_the_page():
@@ -295,14 +356,16 @@ def test_nothing_of_hdirac_reaches_an_image_a_service_or_the_page():
         or p.startswith("deploy/") or p.startswith("nodes/"))]
     assert len(carriers) > 20
     named = [p for p in carriers if p != "tools/cvqkd-reconciliation/requirements.txt"
-             and re.search(r"hdirac|aff3ct|cvqkd-reconciliation", (ROOT / p).read_text(encoding="utf-8", errors="replace"),
-                           re.I)]
+             and re.search(r"hdirac|aff3ct|cvqkd-reconciliation|information[-_]reconciliation|IR_for_CVQKD",
+                           (ROOT / p).read_text(encoding="utf-8", errors="replace"), re.I)]
     assert not named, f"named where an image or a service is built: {named}"
     src = FRONTEND / "src"
     naming = sorted(str(p.relative_to(src)) for p in src.rglob("*") if p.is_file()
                     and re.search(r"hdirac", p.read_text(encoding="utf-8", errors="replace"), re.I))
     assert naming == ["components/CvQkdReconciliationTable.tsx", "components/cvQkdReconciliationTable.test.ts",
                       "lib/sim/cvqkdReconciliation.json"]
+    assert not [p for p in src.rglob("*") if p.is_file() and re.search(
+        r"information[-_]reconciliation|IR_for_CVQKD", p.read_text(encoding="utf-8", errors="replace"), re.I)]
 
 
 # ---- the JSON against the submodule, where it is checked out -------------------------------------------------------

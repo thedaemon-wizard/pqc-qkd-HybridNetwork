@@ -9,6 +9,9 @@
  *   SHA-1 with the iterations and salt the reader sets. RFC 9276 section 3.1 says a zone MUST use 0 iterations and
  *   SHOULD use no salt, and does not recommend Opt-Out for a small zone: those are the defaults, and Opt-Out is off.
  *
+ * www.lab.example. also publishes the SSHFP records (RFC 4255) it is given, of SSH host keys sshfp.ts makes: the page's
+ * zone has two, and a zone signed without them is the same but for that RRset and its RRSIG.
+ *
  * The addresses are documentation ones that route nowhere: TEST-NET-1 (RFC 5737) and 2001:db8::/32 (RFC 3849).
  * No server serves the zone. Its file is written in presentation format, with fully qualified names, for another
  * tool to read.
@@ -17,7 +20,8 @@ import { after, all, generateKey, type AlgorithmNumber, type KeyPair, type Maybe
 import {
   canonicalRrset, compareBytes, compareNames, DNSKEY_PROTOCOL, dsOf, hashedOwner, keyTag, labelCount, nsec3Hash, NSEC3_SHA1, OPT_OUT_FLAG,
   parentOf, presentRr, rdataWire, SEP_FLAG, signedData, TYPE, typeName, ZONE_KEY_FLAG, type DnskeyRdata, type DsRdata,
-  type Nsec3ParamRdata, type Nsec3Rdata, type Rdata, type Rr, type RrsigRdata, type TypeName,
+  type Nsec3ParamRdata, type Nsec3Rdata, type Rdata, type Rr, type RrsigRdata, type SshfpRdata,
+  type TypeName,
 } from "./wire";
 
 export const ORIGIN = "lab.example.";
@@ -54,8 +58,8 @@ export function dnskeyOf(pair: KeyPair, ksk: boolean): DnskeyRdata {
   return { type: "DNSKEY", flags: ZONE_KEY_FLAG | (ksk ? SEP_FLAG : 0), protocol: DNSKEY_PROTOCOL, algorithm, publicKey };
 }
 
-/** The zone's data before it is signed: SOA, NS, TXT, and the A and AAAA records of ns1 and www. */
-export function zoneData(origin: string, serial: number): Rr[] {
+/** The zone's data before it is signed: SOA, NS, TXT, the A and AAAA records of ns1 and www, and www's SSHFP records, if any. */
+export function zoneData(origin: string, serial: number, sshfp: readonly SshfpRdata[] = []): Rr[] {
   const rr = (owner: string, rdata: Rdata): Rr => ({ owner, ttl: TTL, rdata });
   return [
     rr(origin, { type: "SOA", mname: `ns1.${origin}`, rname: `hostmaster.${origin}`, serial, ...SOA_TIMERS }),
@@ -64,6 +68,7 @@ export function zoneData(origin: string, serial: number): Rr[] {
     rr(`ns1.${origin}`, { type: "A", address: NS1_V4 }),
     rr(`www.${origin}`, { type: "A", address: WWW_V4 }),
     rr(`www.${origin}`, { type: "AAAA", address: WWW_V6 }),
+    ...sshfp.map((r) => rr(`www.${origin}`, r)),
   ];
 }
 
@@ -181,7 +186,15 @@ export interface SignedZone {
   denial: Denial;
 }
 
-export interface SignOptions { origin: string; inception: number; expiration: number; serial: number; denial?: Denial }
+export interface SignOptions {
+  origin: string;
+  inception: number;
+  expiration: number;
+  serial: number;
+  denial?: Denial;
+  /** The SSHFP records of www's host keys: none unless given. */
+  sshfp?: readonly SshfpRdata[];
+}
 
 /** The zone, signed: the DNSKEY RRset by the KSK, each other RRset (the NSECs or the NSEC3PARAM and NSEC3s too) by the ZSK. */
 export function signZone(keys: ZoneKeys, o: SignOptions): MaybePromise<SignedZone> {
@@ -190,7 +203,7 @@ export function signZone(keys: ZoneKeys, o: SignOptions): MaybePromise<SignedZon
   const kskTag = keyTag(rdataWire(ksk));
   const zskTag = keyTag(rdataWire(zsk));
   const denial = o.denial ?? NSEC;
-  const unsigned = [...zoneData(o.origin, o.serial), { owner: o.origin, ttl: TTL, rdata: ksk }, { owner: o.origin, ttl: TTL, rdata: zsk }];
+  const unsigned = [...zoneData(o.origin, o.serial, o.sshfp), { owner: o.origin, ttl: TTL, rdata: ksk }, { owner: o.origin, ttl: TTL, rdata: zsk }];
   const data = withDenial(unsigned, o.origin, denial);
   const signatures = rrsetsOf(data).map(([owner, type]) => (type === "DNSKEY"
     ? rrsigOver(rrset(data, owner, type), keys.ksk, ksk, o)
@@ -202,7 +215,7 @@ export function signZone(keys: ZoneKeys, o: SignOptions): MaybePromise<SignedZon
 }
 
 /** The order a zone file lists its types in at each name. */
-const TYPE_ORDER: TypeName[] = ["SOA", "NS", "A", "AAAA", "MX", "TXT", "DNSKEY", "DS", "NSEC", "NSEC3PARAM", "NSEC3"];
+const TYPE_ORDER: TypeName[] = ["SOA", "NS", "A", "AAAA", "MX", "TXT", "SSHFP", "DNSKEY", "DS", "NSEC", "NSEC3PARAM", "NSEC3"];
 
 /** Records by owner in canonical order, then by type as `TYPE_ORDER` lists them, each RRset followed by its RRSIGs. */
 export function ordered(records: readonly Rr[]): Rr[] {

@@ -9,7 +9,7 @@
 #   wolfSSH 1.6.0: ssh-mldsa-44, -65 and -87, and six composites under vendor names, among them
 #     ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00, which the
 #     working group's draft and IANA replaced with ssh-mldsa44-ed25519; so it shares no composite with the other three.
-#   russh 0.66.2 with RustCrypto's ssh-key 0.7.0: the draft's two composites, ssh-mldsa44-ed25519 and
+#   russh 0.67.1 with RustCrypto's ssh-key 0.7.0: the draft's two composites, ssh-mldsa44-ed25519 and
 #     ssh-mldsa87-p384, no pure ML-DSA; ssh-mldsa87-p384 is russh's alone, so it meets only itself with it.
 openssh	openssh	ssh-mldsa-44	not-run
 xcrypto	openssh	ssh-mldsa-44	no-common-host-key-algorithm
@@ -191,7 +191,7 @@ russh	russh	ssh-mldsa87-ed448@wolfssl.com	not-run
 openssh	xcrypto	ssh-mldsa44-ed25519, pinned to OpenSSH 10.6p2's key	host-key-not-pinned
 xcrypto	wolfssh	ssh-mldsa-65, pinned to Go x/crypto/ssh v0.62.0's key	host-key-not-pinned
 wolfssh	xcrypto	ssh-mldsa-87, pinned to wolfSSH 1.6.0's key	host-key-not-pinned
-russh	openssh	ssh-mldsa44-ed25519, pinned to russh 0.66.2's key	host-key-not-pinned
+russh	openssh	ssh-mldsa44-ed25519, pinned to russh 0.67.1's key	host-key-not-pinned
 # wolfSSH 1.6.0 built with its composite's one name changed to ssh-mldsa44-ed25519 (build.sh), its server holding the
 # key ssh-keygen made, meets OpenSSH, x/crypto and russh with that composite both ways, and they agree.
 openssh	wolfssh-renamed	ssh-mldsa44-ed25519	ok

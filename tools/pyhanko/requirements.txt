@@ -3,18 +3,21 @@
 # released 2026-11-19; github.com/MatthiasValvekens/pyHanko, tag v0.38.2) is the release whose ML-DSA signing (0.35.1)
 # and validation (0.35.1) the CI job pyhanko checks; what it requires on CPython 3.12 for Linux x86-64 follows it,
 # resolved by pip and each held at its release before 2026-12-04, at least two weeks before it was pinned here
-# (2026-12-18): idna 3.20, multidict 7.2.1 and uritools 7.0.1; but pyhanko-certvalidator is 0.33.1 (2026-12-08), the
-# release that fixes GHSA-39j8-2236-p86v (an OCSP responder accepted as the issuer, affecting <= 0.33.0), although
-# the check reads no OCSP response, fetching nothing and finding none in its PDFs. cryptography 51.0.1 (2026-12-04) and its cffi and pycparser are those tools/enterprise-pki/lamps-requirements.txt
+# (2026-12-18): idna 3.20, multidict 7.2.1 and uritools 7.0.1; but pyhanko-certvalidator is 0.33.2 (2026-12-24), the
+# release that fixes GHSA-q24f-247g-vqxr (a forged CRL, or a CRL issuer's certificate with a copied signature value,
+# accepted) and GHSA-8pg6-j454-w5cw (some excluded dNSName constraints not enforced), both affecting <= 0.33.1, after
+# 0.33.1 fixed GHSA-39j8-2236-p86v (an OCSP responder accepted as the issuer), although the check reads no CRL and no
+# OCSP response, fetching nothing and finding none in its PDFs, and no certificate in it has a name constraint.
+# cryptography 51.0.1 (2026-12-04) and its cffi and pycparser are those tools/enterprise-pki/lamps-requirements.txt
 # pins, with the same hashes. Each package's hashes are PyPI's for its wheels for CPython 3.12 on manylinux x86-64 (or
 # its pure-Python wheel; both where it has both) and its source archive. CI only (job pyhanko); nothing of it is in an
 # image or the page.
 pyHanko==0.38.2 \
     --hash=sha256:041051105ddf3ace6571605ddccae0f3e444a6e99f0bd54ec88281684282ad41 \
     --hash=sha256:2c18ab33367ee8df2df81637a2a321951d769ed7194d9c5aa04a5b5041c33d82
-pyhanko-certvalidator==0.33.1 \
-    --hash=sha256:25e40350a8a1d00ccc634038f243e894735009d9a8b0ad1d83e48db877799631 \
-    --hash=sha256:b393848acd48e4727b4a8cd3fdc168afcea169b5d3b13781947034de0fac848e
+pyhanko-certvalidator==0.33.2 \
+    --hash=sha256:4d6ab085499257241dc7a963b04a9db39cee31f19b7bac3a06ead26e815b1e20 \
+    --hash=sha256:86044f9491cbcb93b970c30424abe496c7e1e4305b8ec78197d3ea0c2768f390
 asn1crypto==1.5.1 \
     --hash=sha256:db4e40728b728508912cbb3d44f19ce188f218e9eba635821bb4b68564f8fd67 \
     --hash=sha256:13ae38502be632115abf8a24cbe5f4da52e3b5231990aff31123c805306ccb9c

@@ -6,7 +6,7 @@
  * It reads RFC 1035 section 5.1's master file format as signers write a whole zone out: one record a line, each line
  * `<owner> [<TTL>] [<class>] <type> <RDATA>` (the TTL and the class in either order, as RFC 1035 allows), comments from a
  * ";" outside a quoted string to the end of the line, and the RDATA of RFC 1035 section 3.3, RFC 3596 (AAAA), RFC 4034
- * sections 2.2, 3.2, 4.2 and 5.3 and RFC 5155 sections 3.3 and 4.3 (base64 and hexadecimal in one token or several,
+ * sections 2.2, 3.2, 4.2 and 5.3, RFC 4255 section 3.2 (SSHFP) and RFC 5155 sections 3.3 and 4.3 (base64 and hexadecimal in one token or several,
  * an RRSIG's times as YYYYMMDDHHmmSS or as seconds). Knot's zone dump writes every line so, without the class; the lab
  * writes the class.
  *
@@ -182,6 +182,10 @@ function readRdata(type: number, ts: readonly Token[]): Rdata {
       atLeast(4);
       return { type: "DS", keyTag: readUint(v[0], 16, "the key tag"), algorithm: readUint(v[1], 8, "the algorithm"),
         digestType: readUint(v[2], 8, "the digest type"), digest: readHex(v.slice(3), "the digest") };
+    case TYPE.SSHFP:
+      atLeast(3);
+      return { type: "SSHFP", algorithm: readUint(v[0], 8, "the algorithm"), fingerprintType: readUint(v[1], 8, "the fingerprint type"),
+        fingerprint: readHex(v.slice(2), "the fingerprint") };
     case TYPE.RRSIG:
       atLeast(9);
       return { type: "RRSIG", typeCovered: readType(v[0]), algorithm: readUint(v[1], 8, "the algorithm"),

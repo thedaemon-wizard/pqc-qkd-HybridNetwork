@@ -18,8 +18,10 @@
  * dd05bf97a6a5, 2026-12-03), the implementation Go 1.27's go command checks sum.golang.org's ML-DSA-44 signatures with,
  * so that CI can hold the two to the same verdict on every note this page makes and breaks. Only ML-DSA-44 has a
  * signature type for checkpoints: a cosigner of ML-DSA-65 or -87 (draft-09 allows any ML-DSA set) has no note
- * signature, and the note leaves it out.
+ * signature, and the note leaves it out. It also reads signed-note's Ed25519 signatures (type 0x01, over the note text
+ * itself), which sum.golang.org's checkpoint carries beside its ML-DSA-44 one (goSumDb.ts); this page signs none.
  */
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
 import { setByName } from "./build";
@@ -27,6 +29,8 @@ import { verifyMlDsa } from "./mldsaKeys";
 import { oidName, type Cosigner } from "./mtcCert";
 import type { Checkpoint } from "./mtcVerify";
 
+/** c2sp.org/signed-note: the signature type of an Ed25519 signature over the note text. */
+export const SIG_TYPE_ED25519 = 0x01;
 /** c2sp.org/signed-note: the signature type of a timestamped ML-DSA-44 checkpoint cosignature. */
 export const SIG_TYPE_MLDSA44 = 0x06;
 const MLDSA44 = setByName("ML-DSA-44");
@@ -98,10 +102,11 @@ export function cosignedSubtreeMessage(name: string, timestamp: bigint, origin: 
   return new Uint8Array([...te.encode("subtree/v1\n\0"), n.length, ...n, ...u64(timestamp), o.length, ...o, ...u64(start), ...u64(end), ...hash]);
 }
 
-/** A verifier a relying party is configured with: a name, its key ID and an ML-DSA-44 public key. */
+/** A verifier a relying party is configured with: a name, its key ID, its signature type and that type's public key. */
 export interface NoteVerifier {
   name: string;
   keyHash: number;
+  sigType: typeof SIG_TYPE_ED25519 | typeof SIG_TYPE_MLDSA44;
   publicKey: Uint8Array;
 }
 
@@ -112,7 +117,7 @@ export function verifierKey(name: string, publicKey: Uint8Array): string {
   return `${name}+${hex8(keyHash(name, SIG_TYPE_MLDSA44, publicKey))}+${base64(new Uint8Array([SIG_TYPE_MLDSA44, ...publicKey]))}`;
 }
 
-/** Reads a verifier key of type 0x06, checking its key ID; null for anything else. */
+/** Reads a verifier key of type 0x01 or 0x06, checking its key ID; null for anything else. */
 export function parseVerifierKey(vkey: string): NoteVerifier | null {
   // Cut at the first two plus signs only, as x/mod does: the base64 of the key may hold more.
   const a = vkey.indexOf("+");
@@ -120,10 +125,13 @@ export function parseVerifierKey(vkey: string): NoteVerifier | null {
   if (b < 0) return null;
   const [name, hash16, key64] = [vkey.slice(0, a), vkey.slice(a + 1, b), vkey.slice(b + 1)];
   const key = fromBase64(key64);
-  if (!isValidName(name) || !/^[0-9a-f]{8}$/.test(hash16) || !key || key[0] !== SIG_TYPE_MLDSA44 || key.length !== 1 + MLDSA44.pkBytes) return null;
+  if (!isValidName(name) || !/^[0-9a-f]{8}$/.test(hash16) || !key) return null;
+  const sigType = key[0];
+  if (sigType !== SIG_TYPE_ED25519 && sigType !== SIG_TYPE_MLDSA44) return null;
   const publicKey = key.subarray(1);
+  if (publicKey.length !== (sigType === SIG_TYPE_ED25519 ? 32 : MLDSA44.pkBytes)) return null;
   const hash = parseInt(hash16, 16);
-  return hash === keyHash(name, SIG_TYPE_MLDSA44, publicKey) ? { name, keyHash: hash, publicKey } : null;
+  return hash === keyHash(name, sigType, publicKey) ? { name, keyHash: hash, sigType, publicKey } : null;
 }
 
 /** An ML-DSA-44 checkpoint cosignature as a note carries it: the eight-byte timestamp, then the signature. */
@@ -158,7 +166,7 @@ export function checkpointNote(checkpoint: Checkpoint, origin: string, cosigners
 export function noteVerifier(c: Cosigner): NoteVerifier | null {
   if (c.set.name !== "ML-DSA-44") return null;
   const name = oidName(c.id);
-  return { name, keyHash: keyHash(name, SIG_TYPE_MLDSA44, c.publicKey), publicKey: c.publicKey };
+  return { name, keyHash: keyHash(name, SIG_TYPE_MLDSA44, c.publicKey), sigType: SIG_TYPE_MLDSA44, publicKey: c.publicKey };
 }
 
 export interface ParsedCheckpoint {
@@ -208,13 +216,20 @@ export function verifyCheckpointCosignature(v: NoteVerifier, text: string, sig: 
   return verifyMlDsa(MLDSA44, v.publicKey, message, sig.subarray(8));
 }
 
+/** An Ed25519 note signature over `text`, read as RFC 8032 section 5.1.7 reads one (`zip215: false`, as composite.ts). */
+function verifyEd25519(v: NoteVerifier, text: string, sig: Uint8Array): boolean {
+  return sig.length === 64 && ed25519.verify(sig, te.encode(text), v.publicKey, { zip215: false });
+}
+
 export interface NoteSignature {
   name: string;
   keyHash: number;
 }
+/** A signature that verified; an ML-DSA-44 cosignature carries the time it was made, an Ed25519 signature none. */
+export type VerifiedSignature = NoteSignature & { timestamp?: bigint };
 
 export type NoteResult =
-  | { ok: true; text: string; checkpoint: ParsedCheckpoint; verified: (NoteSignature & { timestamp: bigint })[]; unverified: NoteSignature[] }
+  | { ok: true; text: string; checkpoint: ParsedCheckpoint; verified: VerifiedSignature[]; unverified: NoteSignature[] }
   | { ok: false; error: "malformed note" | "invalid signature" | "unverified note"; detail: string };
 
 /**
@@ -235,7 +250,7 @@ export function openCheckpointNote(note: string, known: readonly NoteVerifier[])
   let sigs = note.slice(split + 2);
   if (sigs === "" || !sigs.endsWith("\n")) return fail("malformed note", "no signature lines, or the last does not end with a newline");
 
-  const verified: (NoteSignature & { timestamp: bigint })[] = [];
+  const verified: VerifiedSignature[] = [];
   const unverified: NoteSignature[] = [];
   const seen = new Set<string>();
   const seenUnverified = new Set<string>();
@@ -264,11 +279,17 @@ export function openCheckpointNote(note: string, known: readonly NoteVerifier[])
     const key = `${name}+${hash}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (!verifyCheckpointCosignature(v, text, sig.subarray(4))) return fail("invalid signature", `the signature of ${name} (key ID ${hex8(hash)}) does not verify`);
-    verified.push({ name, keyHash: hash, timestamp: new DataView(sig.buffer, sig.byteOffset + 4).getBigUint64(0) });
+    const mldsa = v.sigType === SIG_TYPE_MLDSA44;
+    if (!(mldsa ? verifyCheckpointCosignature : verifyEd25519)(v, text, sig.subarray(4))) {
+      return fail("invalid signature", `the signature of ${name} (key ID ${hex8(hash)}) does not verify`);
+    }
+    verified.push({ name, keyHash: hash, ...(mldsa ? { timestamp: new DataView(sig.buffer, sig.byteOffset + 4).getBigUint64(0) } : {}) });
   }
   if (verified.length === 0) return fail("unverified note", "no signature from a key this relying party knows");
-  return { ok: true, text, checkpoint: parseCheckpoint(text)!, verified, unverified };
+  // An Ed25519 signature may be over any text: x/mod's Open leaves this check to its caller (sumdb's client, ParseTree).
+  const checkpoint = parseCheckpoint(text);
+  if (!checkpoint) return fail("malformed note", "the signed text is not a checkpoint");
+  return { ok: true, text, checkpoint, verified, unverified };
 }
 
 /** Ways of breaking the note, each with the verdict x/mod gives (and the page must give). */

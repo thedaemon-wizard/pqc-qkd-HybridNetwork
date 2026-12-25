@@ -7,13 +7,16 @@ are made and kept honest. Everything here runs in the CI job `cv-reconciliation`
 ([`.github/workflows/ci-interop.yml`](../../.github/workflows/ci-interop.yml)) and nowhere else: HDirac is built from the
 submodule `submodules/HDirac` in that job, nothing of it is in an image or the page's bundle, and the page
 reads only the JSON below. [`docs/keyrate.md`](../../docs/keyrate.md) section 10.15 gives the results; the
-checklist rows are 4.4l.47 to 4.4l.49.
+checklist rows are 4.4l.47 to 4.4l.49. The same job holds HDirac to a second implementation (last section;
+keyrate.md section 10.16, row 4.4l.64).
 
 | File | What it is |
 |---|---|
 | `hdirac_parallel.py` | The binary HDirac's regression script is given: it runs each β point the script asks for by HDirac processes of its own, on their own seeds, and adds their counts as AFF3CT's `Monitor_BFER` does |
 | `hdirac_points.py` | Writes `services/webui-frontend/src/lib/sim/cvqkdReconciliation.json` from HDirac's reference file and a run of its regression (`--write`), and holds the JSON to the submodule and every point of the run, of the JSON and of the reference file to the job's thresholds on the frame counts (`--check`) |
 | `requirements.txt` | NumPy, which the regression script imports, pinned with its hash |
+| `ir_agrees.py` | Compares HDirac with information-reconciliation 1.0.0: `exact` the matrix, the d = 8 mapping, the log-likelihood ratios and the SNR; `frames` the frames each fails at β = 95 % |
+| `ir-requirements.txt` | information-reconciliation (GPL-3.0-or-later, CI only) and NumPy, pinned with their hashes |
 
 ## What runs
 
@@ -30,7 +33,8 @@ authors commented the other fourteen out, and they are not run.
 
 HDirac's documentation says the codes of its examples are those of Çil and Schmalen's
 [IR_for_CVQKD](https://github.com/erdemeray/IR_for_CVQKD) repository (GPL-3.0), converted to its
-`.bsparse` format: the matrix is read here only by HDirac, in CI, and no copy of it is made.
+`.bsparse` format, which the job checks for this one (below): the matrix is read here only in CI, and no copy of
+it is made.
 
 ## Three differences from the authors' run, and why
 
@@ -99,3 +103,28 @@ python3 -I tools/cvqkd-reconciliation/hdirac_points.py --hdirac submodules/HDira
 `--write` instead of `--check`, with `--date`, `--by`, `--verdict` and `--processes`, writes the JSON from
 such a run. `tests/test_cvqkd_reconciliation.py` holds the JSON's pins, sweep and counts without a build, and
 its reference rows to the submodule where it is checked out.
+
+## A second implementation: information-reconciliation 1.0.0
+
+Çil and Schmalen's [IR_for_CVQKD](https://github.com/erdemeray/IR_for_CVQKD), from PyPI, shares no code with HDirac
+and has the same matrix, so the two can be compared at d = 8, the largest dimension it has; HDirac's d = 64, which
+the page's table shows, it cannot check. It is GPL-3.0-or-later: CI installs it in an environment of its own, and
+nothing of it is copied here. With HDirac built as above, from the repository's root:
+
+```sh
+python3 -m venv /tmp/ir-venv
+/tmp/ir-venv/bin/pip install --require-hashes --only-binary=:all: -r tools/cvqkd-reconciliation/ir-requirements.txt
+g++ -O2 -shared -fPIC -I submodules/HDirac/include submodules/HDirac/src/Tools/Helper.cpp -o /tmp/libhdirac-helper.so
+/tmp/ir-venv/bin/python -I tools/cvqkd-reconciliation/ir_agrees.py exact --hdirac submodules/HDirac --helper /tmp/libhdirac-helper.so
+python3 -I tools/cvqkd-reconciliation/hdirac_parallel.py --hdirac submodules/HDirac/build_linux_gcc_x64_avx2/bin/HDirac \
+  --keep /tmp/octonion-processes --jobs "$(nproc)" -- \
+  --file submodules/HDirac/ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse \
+  --channel octonion --decoder coset --mode sequence --d 8 --beta-max 0.95 --beta-min 0.94 --beta-step 0.05 \
+  --max-error-frame 120 --max-frame 120 > /tmp/octonion.txt
+/tmp/ir-venv/bin/python -I tools/cvqkd-reconciliation/ir_agrees.py frames --hdirac-run /tmp/octonion.txt
+```
+
+`exact` must agree to the last digits of double precision (single for the SNR). `frames` has 120 frames of each at
+β = 95 % and fails when the counts of failed frames are 31 or more apart, which two equal rates reach with a chance
+of at most 7.56e-05, whatever the rate. `--plant edge`, `--plant octonion` and `--plant iterations` each make an error
+that must be found.

@@ -763,6 +763,38 @@ jobs:
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
 
+      # Every zone above also publishes the SSHFP records of www's two SSH host keys, ssh-mldsa44-ed25519 (algorithm 7) and
+      # ssh-mldsa87-p384 (8), as the page's does (src/lib/dnssec/sshfp.ts, row 4.4j.14), so each result above covers them.
+      # That the tools do check them is shown here: with the first digit of the first fingerprint changed in the good
+      # ECDSAP256SHA256 and ML-DSA-44 zones, each of the five must refuse both, ldns the first only (it has no algorithm
+      # 18), and say that it is the SSHFP RRset.
+      - name: With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset
+        run: |
+          z="$RUNNER_TEMP/dnssec-sshfp"
+          mkdir -p "$z"
+          cp "$RUNNER_TEMP"/dnssec-export/dnssec/13-good.* "$RUNNER_TEMP"/dnssec-export/dnssec/18-good.* "$z/"
+          grep -E "^(case|13-good|18-good)[[:space:]]" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$z/cases.tsv"
+          test "$(wc -l < "$z/cases.tsv")" = 3
+          sed -i -e '/ SSHFP 7 2 0/{s/ SSHFP 7 2 0/ SSHFP 7 2 1/;b' -e '}' -e 's/ SSHFP 7 2 ./ SSHFP 7 2 0/' "$z"/*.zone
+          f="$RUNNER_TEMP/dnssec-sshfp.txt"
+          "$RUNNER_TEMP/dnspython-venv/bin/python" -I tools/dnssec/dnspython_agrees.py "$z" > "$f" || true
+          docker run --rm --network none --entrypoint /opt/miekg/miekg-agrees -v "$RUNNER_TEMP/miekg-agrees:/opt/miekg/miekg-agrees:ro" \
+            -v "$z:/zones:ro" pqcqkd-dnssec-tools /zones >> "$f" 2>&1 || true
+          docker run --rm --network none -v "$z:/zones:ro" pqcqkd-dnssec-tools /zones > "$f.tools" 2>&1
+          python3 -I tools/dnssec/zone_tools_agree.py "$f.tools" "$z/cases.tsv" >> "$f" || true
+          grep '^FAIL ' "$f"
+          grep SSHFP "$f.tools"
+          for c in 13-good 18-good; do
+            grep -qF "FAIL $c: RRsets that do not validate: ['www.lab.example. SSHFP'], expected []" "$f"
+            grep -q "^FAIL $c: /dnssec finds it secure, miekg/dns refuses it: www.lab.example. SSHFP: the signature does not verify" "$f"
+          done
+          test "$(grep -c '^FAIL 1[38]-good \(bind\|ldns\|jdnssec\): expected it accepts, it refuses' "$f")" = 5
+          test "$(grep -c '^FAIL ' "$f")" = 9
+          test "$(grep -c '^| No correct [A-Z0-9]* signature for www.lab.example SSHFP$' "$f.tools")" = 2
+          test "$(grep -c '^| Error: Bogus DNSSEC signature for www.lab.example.[[:space:]]SSHFP$' "$f.tools")" = 1
+          test "$(grep -c '^| WARNING: RRset www.lab.example./SSHFP did not verify.$' "$f.tools")" = 2
+          echo "each checker refuses the SSHFP RRset whose fingerprint was changed, and nothing else"
+
   # Knot DNS 3.6.3 (CZ.NIC, released 2026-12-09, GPL-2.0-or-later), whose 3.6.3 is its first release with the DNSKEY
   # algorithm ML-DSA-44 (18), its arithmetic GnuTLS's: the first DNSSEC comparison in which the other side makes the zone
   # and the page reads it. Built from its release tarball, checked against the SHA-256 CZ.NIC publishes beside it and
@@ -789,8 +821,8 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A and AAAA of www that the page signs
-      # (zone.ts's zoneData), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
+      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A, AAAA and two SSHFP of www that the page
+      # signs (zone.ts's zoneData; the SSHFP of two host keys made from fixed seeds), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
       - name: The lab's zone, unsigned, written out for Knot DNS to sign
         working-directory: services/webui-frontend
         run: |
@@ -799,7 +831,8 @@ jobs:
           cat "$RUNNER_TEMP/knot-unsigned.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-unsigned.txt" | grep -qE "Tests +1 passed [|] 1 skipped [(]2[)]"
           cat "$RUNNER_TEMP/knot-unsigned/lab.example.zone"
-          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 6
+          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 8
+          test "$(grep -cE '^www\.lab\.example\. 3600 IN SSHFP [78] 2 [0-9a-f]{64}$' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 2
 
       # The 84 zones of the job dnssec, with their DS lines and cases.tsv, for kzonecheck (row 4.4j.11).
       - name: The zones /dnssec makes, good and broken, written out
@@ -925,6 +958,26 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
           test "$(grep -c '^FAIL 18-good knot: expected it refuses, it accepts (exit 0)' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
           echo "the mislabelled zone is refused, and nothing else"
+
+      # As in the job dnssec (row 4.4j.14): one digit of an SSHFP fingerprint changed in the good ECDSAP256SHA256 and
+      # ML-DSA-44 zones, and kzonecheck refuses each for that RRset's signature.
+      - name: With one digit of an SSHFP fingerprint changed, kzonecheck refuses the zone at its SSHFP RRset
+        run: |
+          z="$RUNNER_TEMP/dnssec-sshfp"
+          mkdir -p "$z"
+          cp "$RUNNER_TEMP"/dnssec-export/dnssec/13-good.* "$RUNNER_TEMP"/dnssec-export/dnssec/18-good.* "$z/"
+          grep -E "^(case|13-good|18-good)[[:space:]]" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$z/cases.tsv"
+          test "$(wc -l < "$z/cases.tsv")" = 3
+          sed -i -e '/ SSHFP 7 2 0/{s/ SSHFP 7 2 0/ SSHFP 7 2 1/;b' -e '}' -e 's/ SSHFP 7 2 ./ SSHFP 7 2 0/' "$z"/*.zone
+          f="$RUNNER_TEMP/dnssec-sshfp.txt"
+          docker run --rm --network none -v "$z:/zones:ro" pqcqkd-knot-dnssec sh /opt/knot-check/check_zones.sh /zones > "$f.knot" 2>&1
+          python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$f.knot" "$z/cases.tsv" > "$f" || true
+          grep '^FAIL ' "$f"
+          grep SSHFP "$f.knot"
+          test "$(grep -c '^FAIL 1[38]-good knot: expected it accepts, it refuses' "$f")" = 2
+          test "$(grep -c '^FAIL ' "$f")" = 2
+          test "$(grep -cF '| [www.lab.example.] no valid signature for a record (record type SSHFP)' "$f.knot")" = 2
+          echo "kzonecheck refuses the SSHFP RRset whose fingerprint was changed, and nothing else"
 
   # NSS 3.135 (Mozilla's Network Security Services, released 2026-12-04, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
@@ -2205,21 +2258,22 @@ jobs:
           done
           docker stop conscrypt-tls-ML-DSA-65 > /dev/null; docker rm conscrypt-tls-ML-DSA-65 > /dev/null
 
-  # libsodium 1.0.22 (jedisct1/libsodium, ISC; released 2026-04-09), whose crypto_kem_mlkem768_* functions, new in that
-  # release, are ML-KEM-768 (FIPS 203), held against /tls's ML-KEM-768 (VERIFICATION_CHECKLIST row 4.4g.40), CI only.
-  # The release tarball libsodium-1.0.22.tar.gz must have the SHA-256 pinned here, and its minisign signature, beside it
-  # in the release, must verify with the Ed25519 key libsodium's documentation published for its tarballs until
-  # 2026-12-10 (RWQf6LRC...; the documentation now also names a Minisign 2 key, for .minisig2 files this release does not
-  # carry). tools/libsodium/build.sh builds it as a static library, unchanged, and links tools/libsodium/harness.c, this
-  # repository's own code, to it. Nothing of it is copied into this repository, an image or the bundle. Its X-Wing
-  # (crypto_kem_*) is not checked: /tls has no X-Wing.
+  # libsodium 1.0.23 (jedisct1/libsodium, ISC; released 2026-12-21), CI only: its ML-KEM-768 (FIPS 203;
+  # crypto_kem_mlkem768_*, new in 1.0.22) held against /tls's (VERIFICATION_CHECKLIST row 4.4g.40), and its ML-DSA-44
+  # (FIPS 204) and SLH-DSA-SHA2-128s (FIPS 205; crypto_pqsign_*, new in 1.0.23) against /pki's (row 4.4f.34). The release
+  # tarball libsodium-1.0.23.tar.gz must have the SHA-256 pinned here, and its minisign signature, beside it in the
+  # release, must verify with the Ed25519 key libsodium's documentation published for its tarballs until 2026-12-10
+  # (RWQf6LRC...), which signed 1.0.22 too; the release's .minisig2, by the Minisign 2 key the documentation names since,
+  # is not checked, as Ubuntu 24.04's minisign cannot. tools/libsodium/build.sh builds it as a static library, unchanged,
+  # and links tools/libsodium/harness.c, this repository's own code, to it. Nothing of it is copied into this repository,
+  # an image or the bundle. Its X-Wing (crypto_kem_*) is not checked: /tls has no X-Wing.
   libsodium:
-    name: libsodium 1.0.22 — its ML-KEM-768 and /tls's agree both ways, and it is the other side's ML-KEM in X25519MLKEM768
+    name: libsodium 1.0.23 — its ML-KEM-768 against /tls's, and its ML-DSA-44 and SLH-DSA-SHA2-128s against /pki's
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      LIBSODIUM_URL: https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
-      LIBSODIUM_SHA256: adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
+      LIBSODIUM_URL: https://github.com/jedisct1/libsodium/releases/download/1.0.23-RELEASE/libsodium-1.0.23.tar.gz
+      LIBSODIUM_SHA256: 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
       LIBSODIUM_MINISIGN_PUBLIC: RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3
     steps:
       - uses: actions/checkout@v7
@@ -2232,28 +2286,28 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      - name: Fetch libsodium 1.0.22's release tarball, check its SHA-256 and its minisign signature
+      - name: Fetch libsodium 1.0.23's release tarball, check its SHA-256 and its minisign signature
         run: |
           set -eu
           d="$RUNNER_TEMP/libsodium-download"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL -o libsodium-1.0.22.tar.gz "$LIBSODIUM_URL"
-          curl -fsSL -o libsodium-1.0.22.tar.gz.minisig "$LIBSODIUM_URL.minisig"
-          echo "$LIBSODIUM_SHA256  libsodium-1.0.22.tar.gz" | sha256sum -c -
+          curl -fsSL -o libsodium-1.0.23.tar.gz "$LIBSODIUM_URL"
+          curl -fsSL -o libsodium-1.0.23.tar.gz.minisig "$LIBSODIUM_URL.minisig"
+          echo "$LIBSODIUM_SHA256  libsodium-1.0.23.tar.gz" | sha256sum -c -
           dpkg -s minisign > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign; }
-          minisign -V -P "$LIBSODIUM_MINISIGN_PUBLIC" -m libsodium-1.0.22.tar.gz | tee minisign.txt
-          grep -qx "Trusted comment: timestamp:1775774745	file:libsodium-1.0.22.tar.gz	hashed" minisign.txt
-          tar -xzf libsodium-1.0.22.tar.gz
+          minisign -V -P "$LIBSODIUM_MINISIGN_PUBLIC" -m libsodium-1.0.23.tar.gz | tee minisign.txt
+          grep -qx "Trusted comment: timestamp:1797931358	file:libsodium-1.0.23.tar.gz	hashed" minisign.txt
+          tar -xzf libsodium-1.0.23.tar.gz
 
-      - name: Build libsodium 1.0.22 and the harness
-        run: sh tools/libsodium/build.sh "$RUNNER_TEMP/libsodium-download/libsodium-1.0.22" "$RUNNER_TEMP/libsodium-1.0.22" "$RUNNER_TEMP/libsodium-harness"
+      - name: Build libsodium 1.0.23 and the harness
+        run: sh tools/libsodium/build.sh "$RUNNER_TEMP/libsodium-download/libsodium-1.0.23" "$RUNNER_TEMP/libsodium-1.0.23" "$RUNNER_TEMP/libsodium-harness"
 
       # src/lib/tls/libsodiumMlKem.test.ts: for 20 seeds the same keys, ciphertexts and shared secrets from the same seeds,
       # each side decapsulating the other's; libsodium's randomized keypair and encapsulation; X25519MLKEM768 through /tls's
       # clientShare, serverRespond and clientFinish with libsodium as the other side's ML-KEM; J(z || c) from both for a
       # changed ciphertext; an encapsulation key with a coefficient of q or more refused by all three. Pinned: libsodium's
       # dec makes no hash check (FIPS 203 section 7.3) and gives an expanded key with a changed H(ek) J(z || c).
-      - name: libsodium 1.0.22 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key
+      - name: libsodium 1.0.23 and /tls agree on ML-KEM-768, and both refuse a bad encapsulation key
         working-directory: services/webui-frontend
         run: |
           rc=0
@@ -2261,6 +2315,28 @@ jobs:
           cat "$RUNNER_TEMP/libsodium.txt"
           [ "$rc" -eq 0 ]
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium.txt" | grep -qE "Tests +7 passed"
+
+      # src/lib/pki/libsodiumSignatures.test.ts: for ML-DSA-44 (20 seeds) and SLH-DSA-SHA2-128s (3) the same keys from the
+      # same seeds, and each side verifying the other's signatures with contexts of 0 to 255 bytes and refusing a changed
+      # bit, another context and one of 256 bytes. The control: the harness with the last hex digit of every value it
+      # answers changed (tools/harness_one_digit_off.sh) fails the four tests that compare one, and no other.
+      - name: libsodium 1.0.23 and /pki agree on ML-DSA-44 and SLH-DSA-SHA2-128s, and one digit off they do not
+        working-directory: services/webui-frontend
+        run: |
+          rc=0
+          NO_COLOR=1 LIBSODIUM_HARNESS="$RUNNER_TEMP/libsodium-harness" npx vitest run src/lib/pki/libsodiumSignatures.test.ts > "$RUNNER_TEMP/libsodium-sig.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/libsodium-sig.txt"
+          [ "$rc" -eq 0 ]
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium-sig.txt" | grep -qE "Tests +9 passed \(9\)"
+          if NO_COLOR=1 LIBSODIUM_HARNESS="$GITHUB_WORKSPACE/tools/harness_one_digit_off.sh" HARNESS_REAL="$RUNNER_TEMP/libsodium-harness" \
+            npx vitest run src/lib/pki/libsodiumSignatures.test.ts > "$RUNNER_TEMP/libsodium-sig-changed.txt" 2>&1; then
+            cat "$RUNNER_TEMP/libsodium-sig-changed.txt"; echo "the check passed with every value changed"; exit 1
+          fi
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/libsodium-sig-changed.txt" > "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          cat "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          grep -qE "Tests +4 failed \| 5 passed \(9\)" "$RUNNER_TEMP/libsodium-sig-changed-plain.txt"
+          [ "$(grep -cE "^ FAIL .*> (the same keys from the same seeds|the page verifies what libsodium signs)" "$RUNNER_TEMP/libsodium-sig-changed-plain.txt")" -eq 4 ]
+          echo "the changed keys and signatures fail the four tests that compare them, and nothing else"
 
   # SymCrypt v103.13.1 (microsoft/SymCrypt, MIT; released 2026-12-08), Microsoft's cryptographic library, with ML-KEM,
   # ML-DSA and four of RFC 10073's composite ML-DSA (with ECDSA P-256 and P-384), and SymCrypt-OpenSSL 1.11.3
@@ -2457,7 +2533,7 @@ jobs:
           echo "told the tuples reversed, the model differed from the server for eight offers, and agreed for the other four and the outcome check"
 
   ssh-mldsa:
-    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.66.2 — ML-DSA SSH host keys, and /pki's verifiers on them
+    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2534,7 +2610,7 @@ jobs:
               -L"$b/$w/lib" -L"$b/wolfssl/lib" -Wl,-rpath,"$b/$w/lib" -Wl,-rpath,"$b/wolfssl/lib" -lwolfssh -lwolfssl -o "$RUNNER_TEMP/$w-peer"
           done
 
-      # tools/ssh-mldsa/russh, this repository's russh peer (Apache-2.0): russh 0.66.2 (Apache-2.0) with RustCrypto's
+      # tools/ssh-mldsa/russh, this repository's russh peer (Apache-2.0): russh 0.67.1 (Apache-2.0) with RustCrypto's
       # ssh-key 0.7.0 (Apache-2.0 OR MIT), whose ML-DSA composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384
       # (draft-ietf-sshm-composite-sigs-01) are RustCrypto's ml-dsa, ed25519-dalek and p384, not the maths of the other
       # three; russh without its default features, its symmetric ciphers on ring. Its crates are pinned by
@@ -2545,7 +2621,7 @@ jobs:
           cargo --version
           cargo build --locked --release --manifest-path tools/ssh-mldsa/russh/Cargo.toml --target-dir "$RUNNER_TEMP/russh-target"
           cp "$RUNNER_TEMP/russh-target/release/russh-peer" "$RUNNER_TEMP/russh-peer"
-          for crate in russh:0.66.2 ssh-key:0.7.0; do
+          for crate in russh:0.67.1 ssh-key:0.7.0; do
             grep -A1 -x "name = \"${crate%%:*}\"" tools/ssh-mldsa/russh/Cargo.lock | grep -qx "version = \"${crate#*:}\"" || {
               echo "Cargo.lock does not pin ${crate%%:*} ${crate#*:}"; exit 1; }
           done
@@ -2599,7 +2675,7 @@ jobs:
           for mode in server server-host-keys-only; do
             "$RUNNER_TEMP/russh-peer" "$mode" 42221 "$k/user.pub" "$k/russh-ssh-mldsa44-ed25519.key" > "$w/$mode-server.log" 2>&1 &
             pid=$!
-            for _ in $(seq 100); do grep -qx "russh 0.66.2, listening" "$w/$mode-server.log" && break; sleep 0.1; done
+            for _ in $(seq 100); do grep -qx "russh 0.67.1, listening" "$w/$mode-server.log" && break; sleep 0.1; done
             "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh" -v -F /dev/null -p 42221 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 \
               -o KexAlgorithms=mlkem768x25519-sha256 -o UserKnownHostsFile="$w/known_hosts" -o GlobalKnownHostsFile=/dev/null \
               -o StrictHostKeyChecking=yes -o CheckHostIP=no -o IdentityFile="$k/user" -o IdentitiesOnly=yes -o BatchMode=yes \
@@ -2610,10 +2686,10 @@ jobs:
             grep -E "server-sig-algs|ssh-mldsa-check" "$w/$mode-openssh.log" || true; cat "$w/$mode-wolfssh.log"
           done
           grep -q "server-sig-algs=<ssh-ed25519,ssh-mldsa44-ed25519,ssh-mldsa87-p384>" "$w/server-openssh.log"
-          grep -qx "russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-openssh.log"
-          grep -qx "read: russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-wolfssh.log"
+          grep -qx "russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-openssh.log"
+          grep -qx "read: russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-wolfssh.log"
           grep -q "server-sig-algs=<ssh-mldsa44-ed25519>" "$w/server-host-keys-only-openssh.log"
-          grep -qx "russh 0.66.2 ran: echo ssh-mldsa-check" "$w/server-host-keys-only-openssh.log"
+          grep -qx "russh 0.67.1 ran: echo ssh-mldsa-check" "$w/server-host-keys-only-openssh.log"
           grep -q "cannot match key algo with peer (-1051)" "$w/server-host-keys-only-wolfssh.log"
           if grep -q "^read: " "$w/server-host-keys-only-wolfssh.log"; then echo "the wolfSSH client logged in"; exit 1; fi
           echo "russh's server-sig-algs follows its host key list: with ssh-ed25519 in it both clients log in, without it the wolfSSH client stops"
@@ -2630,6 +2706,38 @@ jobs:
           NO_COLOR=1 SSH_CAPTURES="$RUNNER_TEMP/ssh-mldsa/captures" XCRYPTO_PEER="$RUNNER_TEMP/xcrypto-peer" RUSSH_PEER="$RUNNER_TEMP/russh-peer" npx vitest run src/lib/pki/sshHostKeySignatures.test.ts > "$RUNNER_TEMP/ssh-mldsa-page.txt" 2>&1 || { cat "$RUNNER_TEMP/ssh-mldsa-page.txt"; exit 1; }
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
+
+      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites. OpenSSH's development branch has their
+      # algorithm numbers, 7 and 8, since 23 December 2026, when IANA registered them for a year as temporary; no release
+      # has. tools/ssh-mldsa/build_keygen.sh builds ssh-keygen alone from one commit of that branch, fetched by its hash.
+      - name: Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8
+        run: |
+          dpkg -s autoconf libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends autoconf libssl-dev zlib1g-dev; }
+          sh tools/ssh-mldsa/build_keygen.sh "$RUNNER_TEMP/openssh-development" "$RUNNER_TEMP/ssh-keygen-development"
+
+      # The page's code writes four public key files, two host keys it made and the two example keys of
+      # draft-ietf-sshm-composite-sigs-04, and its SSHFP record of each (src/lib/dnssec/sshfpExport.test.ts); ssh-keygen -r
+      # of that commit must print the same records, and 10.6p2's none, which is what the page says of released OpenSSH.
+      - name: ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none
+        run: |
+          s="$RUNNER_TEMP/sshfp"
+          (cd services/webui-frontend && NO_COLOR=1 SSHFP_EXPORT_DIR="$s" npx vitest run src/lib/dnssec/sshfpExport.test.ts) > "$RUNNER_TEMP/sshfp-export.txt" 2>&1 || { cat "$RUNNER_TEMP/sshfp-export.txt"; exit 1; }
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sshfp-export.txt" | grep -qE "Tests +1 passed"
+          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
+          grep -qx "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP record of each of 4 host keys; OpenSSH 10.6p2 prints none" "$RUNNER_TEMP/sshfp.txt"
+
+      # Worth its green only if it can go red: the first digit of one record's fingerprint changed gives exactly that FAIL.
+      - name: The SSHFP comparison refuses a record with one digit changed
+        run: |
+          b="$RUNNER_TEMP/sshfp-changed"
+          cp -r "$RUNNER_TEMP/sshfp" "$b"
+          sed -i -e '/^lab-ssh-mldsa87-p384\t/!b' -e '/ SSHFP 8 2 0/{s/ SSHFP 8 2 0/ SSHFP 8 2 1/;b' -e '}' -e 's/ SSHFP 8 2 ./ SSHFP 8 2 0/' "$b/records.tsv"
+          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
+            echo "the comparison accepted a changed fingerprint"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt")" = 1
+          grep -q '^FAIL lab-ssh-mldsa87-p384: ' "$RUNNER_TEMP/sshfp-changed.txt" && echo "the changed fingerprint is refused, and nothing else"
 
       # Row 4.4m.3. OpenSSH as four distribution releases ship it, every one a client and a server of every other with its
       # defaults, in containers on a docker network with no way out. What an older end costs depends on which end it is.
@@ -3012,16 +3120,17 @@ jobs:
   # ci/test-regression.py, unmodified and from its root, on its one code at d = 64; then the points /cv-qkd's
   # reconciliation table shows (src/lib/sim/cvqkdReconciliation.json) held to the submodule, and every point of this
   # run under a threshold on its frame counts (tools/cvqkd-reconciliation, VERIFICATION_CHECKLIST rows 4.4l.47 and
-  # 4.4l.48). The parity-check matrix it
-  # decodes is in HDirac's repository; its documentation says its examples' codes are those of Çil and Schmalen's
-  # IR_for_CVQKD (GPL-3.0). Nothing of it is built into an image or the bundle: the page reads only that JSON.
+  # 4.4l.48). Then a second implementation, Çil and Schmalen's information-reconciliation 1.0.0 (their repository
+  # IR_for_CVQKD, GPL-3.0-or-later), from which HDirac's matrix comes, held to HDirac at d = 8 (row 4.4l.64). Nothing
+  # of either is built into an image or the bundle: the page reads only that JSON.
   cv-reconciliation:
-    name: CV-QKD reconciliation — HDirac's own regression, and the points /cv-qkd's table shows
+    name: CV-QKD reconciliation — HDirac's own regression, the points /cv-qkd's table shows, and a second implementation
     runs-on: ubuntu-24.04
     # Its steps, run in an ubuntu:24.04 container on 4 CPUs on 2026-12-18: the regression 300 s, and from a cold
-    # cache the checkout of what HDirac is built from 28 s and its build 480 s. With the build in the cache the job is
-    # mostly the regression's 5 minutes; the timeout leaves room for a cold-cache build on a slower runner.
-    timeout-minutes: 30
+    # cache the checkout of what HDirac is built from 28 s and its build 480 s; the second implementation's steps,
+    # on 2026-12-25, 290 s. With the build in the cache the job is about 10 minutes; the timeout leaves room for a
+    # cold-cache build on a slower runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -3180,6 +3289,55 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-run.txt")" = 1
           grep -q "^FAIL beta 91\.00 %: the run's 6 of 1000 frames failed: 6 or more failed of 1000 fail the point " "$RUNNER_TEMP/hdirac-points-run.txt"
           echo "each change is found, and nothing else fails"
+
+      # A second implementation of the same reconciliation (row 4.4l.64): Cil and Schmalen's information-reconciliation
+      # 1.0.0 (github.com/erdemeray/IR_for_CVQKD, GPL-3.0-or-later), its wheel from PyPI pinned by hash and installed
+      # in a virtual environment of its own, dropped with the runner.
+      - name: Install information-reconciliation 1.0.0, pinned by hash, in an environment of its own
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ir-venv"
+          "$RUNNER_TEMP/ir-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-reconciliation/ir-requirements.txt
+          "$RUNNER_TEMP/ir-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/ir-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/ir-freeze.txt")" = "information_reconciliation==1.0.0 numpy==2.5.5 "
+          g++ -O2 -shared -fPIC -I submodules/HDirac/include submodules/HDirac/src/Tools/Helper.cpp -o "$RUNNER_TEMP/libhdirac-helper.so"
+
+      # What has no chance in it: the matrix HDirac's regression decodes is the package's own, and the mapping at d = 8,
+      # the log-likelihood ratios and the SNR of beta are the same. With one edge of the matrix moved, the matrix and
+      # the syndromes must fail and nothing else; with one sign of the rotation wrong, the rotation and the ratios.
+      - name: HDirac and information-reconciliation have the same matrix, d = 8 mapping, ratios and SNR
+        run: |
+          exact() { "$RUNNER_TEMP/ir-venv/bin/python" -I tools/cvqkd-reconciliation/ir_agrees.py exact --hdirac submodules/HDirac --helper "$RUNNER_TEMP/libhdirac-helper.so" "$@"; }
+          exact | tee "$RUNNER_TEMP/ir-exact.txt"
+          test "$(grep -c '^ok ' "$RUNNER_TEMP/ir-exact.txt")" = 6
+          for plant in edge octonion; do
+            if exact --plant "$plant" > "$RUNNER_TEMP/ir-$plant.txt"; then echo "the comparison passed with a planted $plant"; exit 1; fi
+            grep '^FAIL ' "$RUNNER_TEMP/ir-$plant.txt"
+            test "$(grep -c '^FAIL ' "$RUNNER_TEMP/ir-$plant.txt")" = 2
+          done
+          grep -q "^FAIL HDirac's matrix, " "$RUNNER_TEMP/ir-edge.txt"
+          grep -qE "^FAIL its syndromes of 4 random words " "$RUNNER_TEMP/ir-edge.txt"
+          grep -q "^FAIL Alice's rotation " "$RUNNER_TEMP/ir-octonion.txt"
+          grep -q "^FAIL the log-likelihood ratios " "$RUNNER_TEMP/ir-octonion.txt"
+
+      # What has: 120 frames each at beta 95 %, d = 8, where somewhat under half fail, the same matrix, schedule and 500
+      # iterations. Two counts 31 or more apart fail the step. With equal failure rates p that has a chance of at most
+      # P(|Binomial(240, 1/2) - 120| >= 31) = 7.56e-05, reached at p = 1/2 (1.30e-04 at 30). With the package's decoder
+      # stopped after 50 iterations, where no frame is done, it must fail.
+      - name: HDirac and information-reconciliation fail as many frames at beta 95 %, within the binomial spread
+        run: |
+          start=$(date +%s); out="$RUNNER_TEMP/ir-frames"; mkdir -p "$out"
+          python3 -I tools/cvqkd-reconciliation/hdirac_parallel.py --hdirac "$RUNNER_TEMP/hdirac-bin/HDirac" --keep "$out/hdirac-processes" --jobs "$(nproc)" -- \
+            --file "$PWD/submodules/HDirac/ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse" \
+            --channel octonion --decoder coset --mode sequence --d 8 --beta-max 0.95 --beta-min 0.94 --beta-step 0.05 \
+            --max-error-frame 120 --max-frame 120 | tee "$out/hdirac.txt"
+          echo "HDirac's frames took $(( $(date +%s) - start )) s"
+          frames() { "$RUNNER_TEMP/ir-venv/bin/python" -I tools/cvqkd-reconciliation/ir_agrees.py frames --hdirac-run "$out/hdirac.txt" --jobs "$(nproc)" "$@"; }
+          frames | tee "$out/frames.txt"
+          grep -qE "^ok   HDirac failed [0-9]+ of 120 frames and information-reconciliation [0-9]+ of 120, [0-9]+ apart: 31 or more fail the comparison, which two equal rates reach with a chance of at most 7\.56e-05$" "$out/frames.txt"
+          if frames --plant iterations > "$out/planted.txt"; then cat "$out/planted.txt"; echo "the comparison passed with the package's decoder cut short"; exit 1; fi
+          cat "$out/planted.txt"
+          grep -qE "^FAIL HDirac failed [0-9]+ of 120 frames and information-reconciliation " "$out/planted.txt"
+          echo "the step took $(( $(date +%s) - start )) s"
 
       # tests/test_cvqkd_reconciliation.py runs in the python job too, where the submodule is not checked out and its
       # last test skips; here it must not.
@@ -3741,3 +3899,34 @@ jobs:
           grep -qE "Tests +4 failed \| 50 passed \| 1 skipped \(55\)" "$RUNNER_TEMP/dogtag-swapped-plain.txt"
           test "$(grep -cE '^ FAIL .*(its root is self-signed|its own system certificates)' "$RUNNER_TEMP/dogtag-swapped-plain.txt")" = 4
           echo "the swapped CAs fail the four checks of their keys, and nothing else"
+
+  # The table /ca shows of the CRYPTREC Ciphers List, and the lines /ca, /pki and /tls give from it, are held to the list
+  # itself (VERIFICATION_CHECKLIST row 4.4h.125): the PDF at the address the page links to, by its SHA-256. The PDF is
+  # read here only and is not copied into this repository, an image or the bundle.
+  cryptrec-list:
+    name: CRYPTREC Ciphers List — Table 2 of LS-0001-2026 is the table the pages use
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the list's PDF, and install pdftotext
+        run: |
+          set -eu
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/list.pdf" "$(jq -r .url services/webui-frontend/src/lib/pki/cryptrecTable2.json)"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends poppler-utils
+
+      - name: Each row of the PDF's Table 2 is the page's
+        run: python3 -I scripts/check_cryptrec_table.py "$RUNNER_TEMP/list.pdf"
+
+      # Worth its green only if it can go red: one category of one row changed in a copy of the page's data.
+      - name: With one category changed, the check names that row and fails
+        run: |
+          jq '(.rows[] | select(.name == "ML-DSA-44") | .categories) = [2]' services/webui-frontend/src/lib/pki/cryptrecTable2.json > "$RUNNER_TEMP/planted.json"
+          if python3 -I scripts/check_cryptrec_table.py "$RUNNER_TEMP/list.pdf" "$RUNNER_TEMP/planted.json" > "$RUNNER_TEMP/planted.txt"; then
+            cat "$RUNNER_TEMP/planted.txt"; echo "the check passed with a category changed"; exit 1
+          fi
+          cat "$RUNNER_TEMP/planted.txt"
+          test "$(wc -l < "$RUNNER_TEMP/planted.txt")" = 1
+          grep -q '^ML-DSA-44: ' "$RUNNER_TEMP/planted.txt"
