@@ -466,8 +466,8 @@
   ],
   "known_differences": [
    {
-    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6, x/crypto and russh use, so wolfSSH shares no composite with any of them. Built with that one name changed in its src/internal.c, it completes the composite handshake with all three, both ways, serving the key ssh-keygen made.",
-    "upstream": null
+    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6, x/crypto and russh use, so wolfSSH shares no composite with any of them. Built with that one name changed in its src/internal.c, it completes the composite handshake with all three, both ways, serving the key ssh-keygen made. wolfSSL/wolfssh#1428, merged on 2026-12-24 and in no release yet, takes the registered name and keeps the old one as an alias.",
+    "upstream": "wolfSSL/wolfssh#1420"
    }
   ],
   "notes": [
@@ -1576,7 +1576,7 @@
     "upstream": "latchset/kryoptic#618"
    },
    {
-    "summary": "Once the user logs in again, Kryoptic signs with that old handle, which the standard says stays invalid, and C_FindObjects gives the same handle. Its maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority.",
+    "summary": "Once the user logs in again, Kryoptic signs with that old handle, which the standard says stays invalid, and C_FindObjects gives the same handle. Its maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority. latchset/kryoptic#625, merged on 2026-12-08 and in no release yet, refuses the old handle, with CKR_OBJECT_HANDLE_INVALID.",
     "upstream": "latchset/kryoptic#618"
    }
   ],
@@ -2528,14 +2528,14 @@
  {
   "id": "ca-softhsmv2",
   "implementation": "SoftHSMv2",
-  "version": "main at ad79831aee06c4c6bde13c3f14d9cc6c4913281f (2026-12-09; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
-  "version_source": "submodules/softhsmv2 gitlink ad79831a; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's ad79831a and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "version": "main at f3f1a8c37b06216f7903d1c30151972cba84e696 (2026-12-24; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
+  "version_source": "submodules/softhsmv2 gitlink f3f1a8c3; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's f3f1a8c3 and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "licence": "BSD-2-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "lab": "/ca",
   "topic": "PKCS#11 3.2 software token: a second token for /ca's model",
   "direction": "both",
-  "what_is_checked": "SoftHSMv2 answers /ca's 19 ML-DSA and 13 ML-KEM token steps as PKCS#11 3.2's text does but for three pinned differences, its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
+  "what_is_checked": "SoftHSMv2 answers /ca's 19 ML-DSA and 13 ML-KEM token steps as PKCS#11 3.2's text does, its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
   "checklist_rows": [
    "4.4h.50"
   ],
@@ -2543,7 +2543,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out SoftHSMv2 at main's ad79831a and build it"
+    "step": "Check out SoftHSMv2 at main's f3f1a8c3 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2551,20 +2551,12 @@
    }
   ],
   "known_differences": [
-   {
-    "summary": "At two steps a private key's handle after C_Logout is refused with CKR_OBJECT_HANDLE_INVALID, while C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID; unlike Kryoptic it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
-    "upstream": "softhsm/SoftHSMv2#955"
-   },
-   {
-    "summary": "A ciphertext one byte short gets CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where the model and Kryoptic give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names.",
-    "upstream": "softhsm/SoftHSMv2#955"
-   }
   ],
   "notes": [
-   "The same three differences show with SoftHSMv2 built against OpenSSL 3.5.8, so they are SoftHSMv2's.",
+   "Until its commits of 2026-12-23 it named a private key's handle after C_Logout with CKR_OBJECT_HANDLE_INVALID, where C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID, and answered a ciphertext one byte short with CKR_GENERAL_ERROR, where C_DecapsulateKey's list (section 5.18.9) names CKR_WRAPPED_KEY_LEN_RANGE. This comparison found both; softhsm/SoftHSMv2#955 reported them and softhsm/SoftHSMv2#967 changed them.",
+   "Unlike Kryoptic 1.5.5 it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
    "Its CMake build against OpenSSL 4 needed the job to define WITHOUT_OPENSSL_ENGINES until softhsm/SoftHSMv2#954, from this repository and merged on 2026-12-08, had its header test OPENSSL_NO_ENGINE, the macro OpenSSL defines, where it tested OPENSSL_NO_ENGINES; the pin builds without the flag, and its source is not changed.",
-   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented.",
-   "The two return values above are asked about upstream in softhsm/SoftHSMv2#955, from this repository and still open."
+   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented."
   ]
  },
  {
@@ -4913,14 +4905,14 @@
  {
   "id": "ca-opensc-pkcs11-tool",
   "implementation": "OpenSC",
-  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a built against OpenSSL 4.1.1",
+  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's f3f1a8c3 built against OpenSSL 4.1.1",
   "version_source": "ci-interop.yml job opensc, env OPENSC_SHA256 and step \"Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10\" (opensc-tool --info must say 0.27.1); tools/opensc/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
   "licence": "LGPL-2.1-or-later (CI only)",
   "licence_source": "the release tarball's COPYING, whose first lines the job checks; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
   "lab": "/ca",
   "topic": "PKCS#11 3.2 ML-DSA and ML-KEM keys in the software tokens /ca's model of an issuing CA's key is held to",
   "direction": "both",
-  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the four checks that tell them apart fail and the rest pass.",
+  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the two checks that tell them apart fail and the rest pass.",
   "checklist_rows": [
    "4.4h.111"
   ],
@@ -4928,7 +4920,7 @@
   "ci_steps": [
    {
     "job": "opensc",
-    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them"
+    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's f3f1a8c3, and build them"
    },
    {
     "job": "opensc",
@@ -4959,15 +4951,12 @@
    {
     "summary": "Its mechanism list has no name for CKM_ML_DSA_KEY_PAIR_GEN or CKM_ML_KEM_KEY_PAIR_GEN, which it prints as mechtype-0x1C and mechtype-0xF, nor for CKM_ML_KEM's CKF_ENCAPSULATE and CKF_DECAPSULATE flags (other flags=0x30000000). OpenSC/OpenSC#3795, after 0.27.1, names the two mechanisms.",
     "upstream": "OpenSC/OpenSC#3795"
-   },
-   {
-    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does. softhsm/SoftHSMv2#963 reports it.",
-    "upstream": "softhsm/SoftHSMv2#963"
    }
   ],
   "notes": [
    "OpenSC 0.27.1 does not build against OpenSSL 4.1.1: src/pkcs15init/pkcs15-oberthur-awp.c reaches into ASN1_STRING, which OpenSSL 4 makes opaque (OpenSC/OpenSC#3655, after 0.27.1, changes it), so it is built against OpenSSL 3.5.10 and its process holds both OpenSSLs, the tokens' by their own soname.",
    "Kryoptic gives a key pkcs11-tool writes no CKA_SIGN unless --usage-sign asks for it (the default is the token's, Table 13 footnote 9), and SoftHSMv2 gives it one; the check asks for it.",
+   "SoftHSMv2 gave its two ML-KEM mechanisms the decapsulation keys' sizes, 1632 to 3168, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568. This comparison found it; softhsm/SoftHSMv2#963 reported it and softhsm/SoftHSMv2#968 changed it on 2026-12-23.",
    "It backs no key up, clones no partition and carries nothing over a QKD link (docs/threat-model.md section 7).",
    "OpenSC is LGPL and runs in CI only; tools/opensc/build.sh is this repository's own code and nothing of OpenSC is shipped."
   ]

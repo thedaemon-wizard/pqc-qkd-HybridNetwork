@@ -1,7 +1,7 @@
 /**
  * OpenSC 0.27.1's pkcs11-tool (OpenSC/OpenSC, LGPL-2.1-or-later, CI only), a command-line client of any PKCS#11 module,
  * against the two PKCS#11 3.2 software tokens /ca's model of an issuing CA's key is held to, Kryoptic 1.5.5 and
- * SoftHSMv2 at main's ad79831a (pkcs11Kryoptic.test.ts, pkcs11SoftHsm.test.ts): checklist row 4.4h.111. pkcs11-tool
+ * SoftHSMv2 at main's f3f1a8c3 (pkcs11Kryoptic.test.ts, pkcs11SoftHsm.test.ts): checklist row 4.4h.111. pkcs11-tool
  * 0.27.1 is the first release with PKCS#11 3.2's ML-DSA, ML-KEM and SLH-DSA keys (its NEWS, OpenSC/OpenSC#3510). It is
  * a third consumer of the tokens beside the lab's own driver (tools/enterprise-pki/pkcs11_token.py) and OpenSSL through
  * pkcs11-provider; it backs no key up, clones no partition and carries nothing over a QKD link.
@@ -44,16 +44,12 @@ const KEM_SETS = ["ML-KEM-512", "ML-KEM-768", "ML-KEM-1024"] as const;
 interface TokenCase {
   name: string;
   module: string;
-  /** What pkcs11-tool -M prints for CKM_ML_KEM_KEY_PAIR_GEN and CKM_ML_KEM's key sizes. */
-  kemKeySize: string;
   /** Whether the token makes the key pairs pkcs11-tool 0.27.1 asks for. */
   generates: boolean;
 }
 const TOKENS: TokenCase[] = [
-  { name: "Kryoptic 1.5.5", module: env.LAB_KRYOPTIC_MODULE ?? "", kemKeySize: "{800,1568}", generates: true },
-  // Its ML-KEM mechanisms give the decapsulation keys' sizes; PKCS#11 3.2 sections 6.68.4 and 6.68.5 say the range is
-  // of ML-KEM public keys in bytes, as Kryoptic gives it: pinned in the row, and reported as softhsm/SoftHSMv2#963.
-  { name: "SoftHSMv2 at ad79831a", module: env.LAB_SOFTHSM_MODULE ?? "", kemKeySize: "{1632,3168}", generates: false },
+  { name: "Kryoptic 1.5.5", module: env.LAB_KRYOPTIC_MODULE ?? "", generates: true },
+  { name: "SoftHSMv2 at f3f1a8c3", module: env.LAB_SOFTHSM_MODULE ?? "", generates: false },
 ];
 
 function seeded(label: string) {
@@ -117,9 +113,11 @@ describe.skipIf(!TOOL || TOKENS.some((t) => !t.module))("OpenSC 0.27.1's pkcs11-
         expect(listed).toContain("ML-DSA, keySize={1312,2592}, sign, verify");
         // CKM_ML_DSA_KEY_PAIR_GEN (0x1C) and CKM_ML_KEM_KEY_PAIR_GEN (0x0F): pkcs11-tool 0.27.1 has no name for them.
         expect(listed).toContain("mechtype-0x1C, keySize={1312,2592}, generate_key_pair");
-        expect(listed).toContain(`mechtype-0xF, keySize=${t.kemKeySize}, generate_key_pair`);
+        // The range is of ML-KEM public keys in bytes (PKCS#11 3.2 sections 6.68.4 and 6.68.5). SoftHSMv2 gave the
+        // decapsulation keys' sizes until softhsm/SoftHSMv2#968, which answers softhsm/SoftHSMv2#963, found here.
+        expect(listed).toContain("mechtype-0xF, keySize={800,1568}, generate_key_pair");
         // CKM_ML_KEM, its CKF_ENCAPSULATE and CKF_DECAPSULATE flags (0x10000000, 0x20000000) printed as a number.
-        expect(listed).toContain(`ML-KEM, keySize=${t.kemKeySize}, other flags=0x30000000`);
+        expect(listed).toContain("ML-KEM, keySize={800,1568}, other flags=0x30000000");
       });
 
       it("writes the ML-DSA keys the page makes from its seeds, signs with each what the page verifies with its own public key, and verifies the page's signatures", () => {

@@ -3484,7 +3484,7 @@ jobs:
   # OpenSC 0.27.1 (OpenSC/OpenSC, LGPL-2.1-or-later, its COPYING; released 2026-03-31, the latest), whose pkcs11-tool,
   # a command-line client of any PKCS#11 module, has PKCS#11 3.2's ML-DSA, ML-KEM and SLH-DSA keys from that release
   # (OpenSC/OpenSC#3510), against the two PKCS#11 3.2 software tokens /ca's model of an issuing CA's key is held to,
-  # Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a, built here as the job enterprise-pki builds them, against OpenSSL
+  # Kryoptic 1.5.5 and SoftHSMv2 at main's f3f1a8c3, built here as the job enterprise-pki builds them, against OpenSSL
   # 4.1.1 (VERIFICATION_CHECKLIST row 4.4h.111). OpenSC is built from its release tarball, whose SHA-256 is pinned, against
   # OpenSSL 3.5.10 (tools/opensc/build.sh: 0.27.1 does not build against 4.x), so one process holds both OpenSSLs, each
   # library by its own soname. pkcs11-tool backs no key up, clones no partition and carries nothing over a QKD link
@@ -3557,13 +3557,13 @@ jobs:
 
       # As the job enterprise-pki builds them (rows 4.4h.42 and 4.4h.50): Kryoptic at v1.5.5 with its post-quantum
       # mechanisms against OpenSSL 4.1.1, its crates pinned by tools/enterprise-pki/kryoptic/Cargo.lock, and SoftHSMv2 at
-      # main's ad79831a with ML-DSA and ML-KEM against the same OpenSSL.
-      - name: Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them
+      # main's f3f1a8c3 with ML-DSA and ML-KEM against the same OpenSSL.
+      - name: Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's f3f1a8c3, and build them
         run: |
           set -eu
           git submodule update --init --depth 1 submodules/kryoptic submodules/softhsmv2
           test "$(git -C submodules/kryoptic rev-parse HEAD)" = ac719d5680d0968417a4e72a850bda458d11a116
-          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = ad79831aee06c4c6bde13c3f14d9cc6c4913281f
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = f3f1a8c37b06216f7903d1c30151972cba84e696
           dpkg -s libsqlite3-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libsqlite3-dev; }
           cp tools/enterprise-pki/kryoptic/Cargo.lock submodules/kryoptic/Cargo.lock
           cargo --version
@@ -3603,8 +3603,8 @@ jobs:
           cat "$RUNNER_TEMP/opensc.txt"
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc.txt" | grep -qE "Tests +7 passed \(7\)"
 
-      # Worth its green only if it can go red: told each token is the other, the checks of what each lists and of what
-      # each does with a key pair request must fail, and the ones both tokens pass alike must still pass.
+      # Worth its green only if it can go red: told each token is the other, the checks of what each does with a key
+      # pair request must fail, and the ones both tokens pass alike must still pass.
       - name: Told the two tokens the wrong way round, the OpenSC check fails where they differ and nowhere else
         working-directory: services/webui-frontend
         run: |
@@ -3615,9 +3615,9 @@ jobs:
           fi
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/opensc-swapped.txt" > "$RUNNER_TEMP/opensc-swapped-plain.txt"
           cat "$RUNNER_TEMP/opensc-swapped-plain.txt"
-          grep -qE "Tests +4 failed \| 3 passed \(7\)" "$RUNNER_TEMP/opensc-swapped-plain.txt"
+          grep -qE "Tests +2 failed \| 5 passed \(7\)" "$RUNNER_TEMP/opensc-swapped-plain.txt"
           if grep -q "^ FAIL .*writes the ML-DSA keys the page makes" "$RUNNER_TEMP/opensc-swapped-plain.txt"; then echo "a check both tokens pass failed"; exit 1; fi
-          echo "the swapped tokens fail the four checks that tell them apart, and nothing else"
+          echo "the swapped tokens fail the two checks that tell them apart, and nothing else"
 
   # Dogtag PKI 11.10.1 (dogtagpki/pki; GPL-2.0-only AND LGPL-2.0-only, its Fedora package says), the third open-source CA
   # the PKI Consortium's PKI and trust services draft names (section 10.1) beside EJBCA Community Edition and step-ca, and

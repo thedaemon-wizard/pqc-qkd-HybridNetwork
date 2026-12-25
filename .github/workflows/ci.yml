@@ -1939,15 +1939,15 @@ jobs:
           [ "$rc" -eq 0 ] && sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/kryoptic.txt" | grep -qE "Tests +4 passed"
 
       # SoftHSMv2 (softhsm/SoftHSMv2, BSD-2-Clause), a PKCS#11 software token, from its own source at its main branch's
-      # ad79831a (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
+      # f3f1a8c3 (submodules/softhsmv2; no release yet has its PKCS#11 3.2 ML-DSA and ML-KEM), with those mechanisms on
       # and linked to the OpenSSL 4.1.1 built above. Its CMake build needs no flag for OpenSSL 4 since softhsm/SoftHSMv2#954
       # (merged on 2026-12-08), whose header tests OPENSSL_NO_ENGINE, the macro OpenSSL 4 defines, where it tested
       # OPENSSL_NO_ENGINES and reached the removed engine API; the job defined WITHOUT_OPENSSL_ENGINES until then. Its source
       # is not changed, and no engine symbol may be left in the library (row 4.4h.50).
-      - name: Check out SoftHSMv2 at main's ad79831a and build it
+      - name: Check out SoftHSMv2 at main's f3f1a8c3 and build it
         run: |
           git submodule update --init --depth 1 submodules/softhsmv2
-          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = ad79831aee06c4c6bde13c3f14d9cc6c4913281f
+          test "$(git -C submodules/softhsmv2 rev-parse HEAD)" = f3f1a8c37b06216f7903d1c30151972cba84e696
           cmake -S submodules/softhsmv2 -B "$RUNNER_TEMP/softhsm-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_MLDSA=ON -DENABLE_MLKEM=ON \
             -DENABLE_P11_KIT=OFF -DENABLE_STATIC=OFF -DWITH_CRYPTO_BACKEND=openssl -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-4.1.1"
           cmake --build "$RUNNER_TEMP/softhsm-build" -j "$(nproc)"
@@ -1956,9 +1956,8 @@ jobs:
 
       # The second software token /ca's model is held to, for its signing and decapsulation steps alone (it backs no key
       # up and nothing crosses a QKD link: docs/threat-model.md section 7). SoftHSMv2 answers the steps as PKCS#11 3.2's
-      # text does but for three pinned differences: CKR_OBJECT_HANDLE_INVALID for a private key's handle after C_Logout,
-      # twice, where C_SignInit's return values have CKR_KEY_HANDLE_INVALID (it keeps the old handle invalid after logging
-      # in again, as the text asks and Kryoptic does not), and CKR_GENERAL_ERROR for a ciphertext one byte short. Its
+      # text does (it keeps a private key's old handle invalid after logging in again, as the text asks and Kryoptic does
+      # not); the three return values that differed until softhsm/SoftHSMv2#967 came from this step. Its
       # signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it. The
       # tool reads the function list from Kryoptic's OASIS header: SoftHSMv2's own declares it with macros.
       - name: SoftHSMv2 holds /ca's model of a PKCS#11 token to the same steps
