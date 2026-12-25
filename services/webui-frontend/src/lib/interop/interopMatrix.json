@@ -807,12 +807,14 @@
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
-  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles)",
+  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles); renewal information (RFC 9773) and CAA with RFC 8657's parameters",
   "direction": "both",
-  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else.",
+  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else. With an ECDSA certificate key under the default profile, the client asks Boulder when to renew (RFC 9773): the windows are the ones the page's model computes, the order that replaces a revoked certificate is taken, and an identifier of no certificate, an order for another name and a second replacement are refused as the model refuses them. And Boulder's CAA check (va/caa.go) and the lab's (src/lib/pki/caa.ts) each judge eleven record sets with accounturi and validationmethods (RFC 8657), put in Boulder's challenge test server: they agree on nine.",
   "checklist_rows": [
    "4.4h.91",
-   "4.4h.92"
+   "4.4h.92",
+   "4.4h.119",
+   "4.4h.120"
   ],
   "ci_job": "boulder",
   "ci_steps": [
@@ -845,12 +847,30 @@
     "step": "Told an MTCA key with one byte changed, the page's client refuses both Merkle Tree certificates and nothing else"
    }
   ],
-  "known_differences": [],
+  "known_differences": [
+   {
+    "summary": "Boulder answers a request for the renewal information of one of its Merkle Tree certificates 404 malformed, though their authority key identifier, the CA's trust anchor ID, gives them an identifier in RFC 9773 section 4.1's form. The page's model has none for its own Merkle Tree certificates, which carry no authority key identifier.",
+    "upstream": "letsencrypt/boulder#9226"
+   },
+   {
+    "summary": "Boulder computes the renewal window from the moment it issues the certificate, the page's model from notBefore, which Boulder sets 58.5 minutes earlier in this configuration. RFC 9773 leaves the window to the server.",
+    "upstream": null
+   },
+   {
+    "summary": "Boulder compares its own name in a CAA issue property byte for byte and refuses to issue when the record writes it in capitals; the lab matches it as a domain name, without case (RFC 4343), and issues.",
+    "upstream": null
+   },
+   {
+    "summary": "Under validationmethods=http-01,http_01, whose second label RFC 8657 section 4's grammar does not allow, Boulder finds http-01 before it reads that label and issues; the lab refuses the malformed list.",
+    "upstream": null
+   }
+  ],
   "notes": [
    "Boulder's WFE takes ML-DSA-44 JWS alone among the ML-DSA sets (letsencrypt/boulder#9205); which account keys its RA takes is configuration: only test/config-next's allows ML-DSA-44 (letsencrypt/boulder#9156), and test/config's refuses it with badPublicKey.",
    "Revoking the Merkle Tree certificate is answered 404 malformed, \"No such certificate\": the WFE checks a certificate against its issuer with Go's CheckSignatureFrom, which cannot verify an MTC proof. The checker pins that answer, so a release that revokes Merkle Tree certificates turns the step red.",
    "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks.",
-   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile."
+   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile.",
+   "The CAA record sets hold no unknown critical property: the challenge test server's management API takes a tag and a value and no flags. Boulder checks CAA when it validates, the page's model when it finalizes."
   ]
  },
  {
@@ -1632,12 +1652,13 @@
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
-  "topic": "ACME (RFC 8555) with ML-DSA keys: issuance, key change and revocation at /ca's ACME server model",
+  "topic": "ACME (RFC 8555) with ML-DSA keys: issuance, key change, revocation and renewal (RFC 9773) at /ca's ACME server model",
   "direction": "both",
-  "what_is_checked": "lego registers ML-DSA-44, -65, -87 and ES256 accounts at /ca's ACME server model, orders lab.example with http-01 fetched from lego's own challenge server, saves a chain that passes /ca's checks, rolls its account key over and revokes the certificate with the new key, the second revocation refused with alreadyRevoked.",
+  "what_is_checked": "lego registers ML-DSA-44, -65, -87 and ES256 accounts at /ca's ACME server model, orders lab.example with http-01 fetched from lego's own challenge server, saves a chain that passes /ca's checks, rolls its account key over and revokes the certificate with the new key, the second revocation refused with alreadyRevoked. Run again before the revocation, lego asks for the renewal window (RFC 9773) and orders nothing; run again after it, it finds the window past and orders at once, naming the certificate in replaces.",
   "checklist_rows": [
    "4.4h.40",
-   "4.4h.77"
+   "4.4h.77",
+   "4.4h.118"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2193,12 +2214,13 @@
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `pebble`",
   "lab": "/ca",
-  "topic": "ACME (RFC 8555) against Let's Encrypt's test server with an ML-DSA CA: issuance, key change, revocation",
+  "topic": "ACME (RFC 8555) against Let's Encrypt's test server with an ML-DSA CA: issuance, key change, revocation, renewal (RFC 9773)",
   "direction": "both",
-  "what_is_checked": "Pebble, with an ML-DSA-65 root and intermediate, serves the page's ACME client with ML-DSA-44, -65, -87 and ES256 account keys and issues ML-DSA-44 certificates whose chains pass the client's checks, rolls an account over and revokes by the account and by the certificate's own ML-DSA key, and answers the client's twelve breakages as pinned.",
+  "what_is_checked": "Pebble, with an ML-DSA-65 root and intermediate, serves the page's ACME client with ML-DSA-44, -65, -87 and ES256 account keys and issues ML-DSA-44 certificates whose chains pass the client's checks, rolls an account over and revokes by the account and by the certificate's own ML-DSA key, suggests when to renew a certificate (RFC 9773), in the past once it is revoked, and takes the order that replaces it, and answers the client's fifteen breakages as pinned.",
   "checklist_rows": [
    "4.4h.39",
-   "4.4h.76"
+   "4.4h.76",
+   "4.4h.117"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2223,6 +2245,10 @@
    {
     "summary": "A key change to a key another account holds gets 200 with an empty body and the account keeps its old key, where RFC 8555 section 7.3.5 says the server SHOULD answer 409 with that account's URL (its in-memory store returns the error as a value, which the handler's errors.As does not match); a one-line fix with a test is letsencrypt/pebble#583.",
     "upstream": "letsencrypt/pebble#583"
+   },
+   {
+    "summary": "A new order whose replaces names a certificate it shares no identifier with is refused, as RFC 9773 section 5 says it SHOULD be, but with serverInternal and 500, as if the server had failed and not the request; the page's model and Boulder answer malformed with 400.",
+    "upstream": null
    }
   ],
   "notes": [

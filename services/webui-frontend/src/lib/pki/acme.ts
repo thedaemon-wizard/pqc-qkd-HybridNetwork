@@ -19,8 +19,14 @@
  * Merkle Tree CA's certificate, take the single certificate it gets and verify it as `/ca`'s
  * relying party does (draft-ietf-plants-merkle-tree-certs-09 section 7.2). In CI it asks Boulder,
  * Let's Encrypt's CA software, run with its test configuration. The model has no profiles.
+ *
+ * The server suggests when to renew each certificate (ACME Renewal Information, RFC 9773, `ari.ts`), and the client can ask
+ * for that window, pick a time in it and order again, naming the certificate the order replaces. Given CAA records to
+ * read (RFC 8659, RFC 8657, `caa.ts`), the server issues only for the account and by the method they allow.
  */
+import { certificateId, pastWindow, pickTime, readWindow, suggestedWindow, type RenewalWindow } from "./ari";
 import { issue, keyIdentifier, KU, subjectAltNameExt, type MlDsaParty, type Party } from "./build";
+import { checkCaa, relevantCaa, type CaaRecord } from "./caa";
 import { checkRequest, makeRequestNow, readRequest, requestedExtensions } from "./csr";
 import { CRL_LIFETIME_MS, signedCrl, tbsCertList } from "./crl";
 import { equalBytes, pemBlocks, readOid, toPem } from "./der";
@@ -31,12 +37,14 @@ import {
 } from "./jose";
 import { ID_ALG_MTC_PROOF, readMtcCaCertificate } from "./mtcCert";
 import { relyingPartyFromCa, verifyMtcCertificate } from "./mtcVerify";
+import { ecdsaKey } from "./traditional";
 import { altNamesOf, checkCertificate, readCertificate, subjectAltNames, validity, type Certificate } from "./x509";
 import { OID } from "./oids";
 
 export const PROBLEM = "urn:ietf:params:acme:error:";
 export type ProblemType = "badNonce" | "badSignatureAlgorithm" | "malformed" | "unauthorized" | "accountDoesNotExist" | "badPublicKey"
-  | "badCSR" | "orderNotReady" | "incorrectResponse" | "unsupportedIdentifier" | "alreadyRevoked" | "badRevocationReason"
+  | "badCSR" | "orderNotReady" | "incorrectResponse" | "unsupportedIdentifier" | "alreadyRevoked" | "badRevocationReason" | "caa"
+  | "alreadyReplaced" // RFC 9773 section 7.4
   // Not a type RFC 8555 defines: Boulder's answer, with 409 and Location, when another account holds a key change's new key.
   | "conflict";
 
@@ -72,10 +80,18 @@ export const ACME_CHECK = {
   innerUrl: "the inner JWS's url is the outer one's (step 6)",
   keyChange: "the keyChange object names this account and its current key as oldKey (steps 7 and 8)",
   newKeyFree: "no account holds the new key yet (step 9)",
+  knownId: "the identifier is of a certificate this server issued (RFC 9773 section 4.1)",
+  replacesOwn: "replaces names a certificate of the account that orders (RFC 9773 section 5)",
+  replacesShares: "the certificate and the order share an identifier (RFC 9773 section 5)",
+  replacesOnce: "no other order replaces the certificate, unless invalid (RFC 9773 section 5)",
+  caa: "the CAA records let this CA issue, for this account and by this method (RFC 8659, RFC 8657)",
 } as const;
 
 /** The reason codes this server's policy allows (RFC 8555 section 7.6 lets a server allow a subset), Let's Encrypt's. */
 export const ALLOWED_REASONS = [0, 1, 3, 4, 5] as const;
+
+/** Seconds until a client should ask for a certificate's renewal window again: RFC 9773's own example, and Boulder's. */
+export const RENEWAL_RETRY_AFTER_S = 21_600;
 
 const DAY_MS = 86_400_000;
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -92,13 +108,21 @@ function parseObject(s: string): Record<string, unknown> | undefined {
 
 type Identifier = { type: "dns"; value: string };
 interface Account { url: string; jwk: AkpJwk | EcJwk; key: AccountKey; thumbprint: string }
-/** A certificate the server issued: who ordered it, its DER, its names, and, once revoked, when and why. */
-interface Issued { account: string; pem: string; der: Uint8Array; names: string[]; serial: bigint; revoked?: { at: Date; reason?: number } }
+/**
+ * A certificate the server issued: who ordered it, its DER, its names, its identifier (RFC 9773 section 4.1), the order
+ * that replaces it, if any, and, once revoked, when and why.
+ */
+interface Issued {
+  account: string; pem: string; der: Uint8Array; names: string[]; serial: bigint; id?: string; replacedBy?: Order;
+  revoked?: { at: Date; reason?: number };
+}
 interface Challenge { url: string; token: string; authz: string; status: "pending" | "valid" | "invalid"; error?: Record<string, unknown> }
 interface Authz { url: string; account: string; identifier: Identifier; status: "pending" | "valid" | "invalid"; challenge: string; expires: string }
 interface Order {
   url: string; account: string; identifiers: Identifier[]; authorizations: string[]; finalize: string; expires: string;
   status: "pending" | "ready" | "valid" | "invalid"; certificate?: string;
+  /** The certificate it replaces, as the client named it (RFC 9773 section 5). */
+  replaces?: string;
 }
 interface Verified { header: Record<string, unknown>; payload: Uint8Array; account?: Account; key: AccountKey }
 
@@ -114,6 +138,11 @@ export interface AcmeServerOptions {
    * in the tab, or, in front of a real client, over HTTP from the client's own challenge server.
    */
   fetchHttp01: (identifier: string, token: string) => string | undefined | Promise<string | undefined>;
+  /**
+   * The CA's issuer domain name and the CAA records of a name, read before each issuance; without it, the server reads no
+   * CAA records. It answers what a DNS query for the name would, and the server climbs to the name's parents itself.
+   */
+  caa?: { issuer: string; records: (name: string) => readonly CaaRecord[] };
 }
 
 /** A model of a CA's ACME server (RFC 8555) over one issuing CA. Every check it makes is in `checks`. */
@@ -137,7 +166,8 @@ export class AcmeServerModel {
   directory(): Record<string, unknown> {
     const u = (p: string) => `${this.o.base}/${p}`;
     return { newNonce: u("new-nonce"), newAccount: u("new-account"), newOrder: u("new-order"), revokeCert: u("revoke-cert"),
-      keyChange: u("key-change"), meta: { externalAccountRequired: false } };
+      keyChange: u("key-change"), renewalInfo: u("renewal-info"),
+      meta: { externalAccountRequired: false, ...(this.o.caa ? { caaIdentities: [this.o.caa.issuer] } : {}) } };
   }
 
   private id(): string {
@@ -173,6 +203,7 @@ export class AcmeServerModel {
       return { status: req.method === "HEAD" ? 200 : 204, headers: { "Replay-Nonce": this.nonce(), "Cache-Control": "no-store" }, body: "" };
     }
     const kind = path.split("/")[0];
+    if (kind === "renewal-info" && req.method === "GET") return this.renewalInfo(path.slice(kind.length + 1));
     if (req.method !== "POST" || !["new-account", "new-order", "authz", "chall", "order", "finalize", "cert", "acct", "revoke-cert", "key-change"].includes(kind)) {
       return this.problem("malformed", 404, `nothing to ${req.method} at ${req.url}`);
     }
@@ -278,6 +309,49 @@ export class AcmeServerModel {
     return this.ok(201, this.accountObject(a), { Location: url });
   }
 
+  private byId(id: unknown): Issued | undefined {
+    return [...this.certificates.values()].find((c) => c.id !== undefined && c.id === id);
+  }
+
+  /**
+   * RFC 9773 sections 4.1 and 4.2: when the server suggests renewing the certificate the identifier names, to anyone who
+   * asks. A revoked certificate's window is past. RFC 9773 names no error for an identifier the server does not know; the
+   * model answers as Boulder does, malformed with 404.
+   */
+  private renewalInfo(id: string): AcmeResponse {
+    const c = this.byId(id);
+    if (!this.note("renewal-info", ACME_CHECK.knownId, !!c, c ? `serial ${c.serial.toString(16)}` : JSON.stringify(id))) {
+      return this.problem("malformed", 404, "the identifier is of no certificate this server issued");
+    }
+    const { start, end } = c!.revoked ? pastWindow(this.o.at) : suggestedWindow(readCertificate(c!.der));
+    return { status: 200, headers: { "Content-Type": "application/json", "Retry-After": String(RENEWAL_RETRY_AFTER_S) },
+      body: JSON.stringify({ suggestedWindow: { start: start.toISOString(), end: end.toISOString() },
+        ...(c!.revoked ? { explanationURL: `${this.o.base}/docs/revoked` } : {}) }) };
+  }
+
+  /**
+   * The checks of `replaces` that RFC 9773 section 5 says a server SHOULD make, or the problem to answer with. It names
+   * the error type and status of one, alreadyReplaced with 409; the others' are Boulder's.
+   */
+  private checkReplaces(replaces: unknown, account: string, names: string[]): AcmeResponse | undefined {
+    const c = this.byId(replaces);
+    if (!this.note("new-order", ACME_CHECK.knownId, !!c, c ? `serial ${c.serial.toString(16)}` : JSON.stringify(replaces))) {
+      return this.problem("malformed", 404, "replaces names no certificate this server issued");
+    }
+    if (!this.note("new-order", ACME_CHECK.replacesOwn, c!.account === account, `ordered by ${c!.account}`)) {
+      return this.problem("unauthorized", 403, "replaces names a certificate another account ordered");
+    }
+    if (!this.note("new-order", ACME_CHECK.replacesShares, c!.names.some((n) => names.includes(n)),
+      `the certificate names ${c!.names.join(", ")}; the order ${names.join(", ")}`)) {
+      return this.problem("malformed", 400, "the certificate replaces names shares no identifier with the order");
+    }
+    const by = c!.replacedBy?.status === "invalid" ? undefined : c!.replacedBy;
+    if (!this.note("new-order", ACME_CHECK.replacesOnce, !by, by ? `${by.url} replaces it` : "none does")) {
+      return this.problem("alreadyReplaced", 409, `${by!.url} already replaces the certificate`);
+    }
+    return undefined;
+  }
+
   private newOrder(v: Verified): AcmeResponse {
     const payload = parseObject(text(v.payload));
     const ids = payload?.identifiers;
@@ -287,6 +361,9 @@ export class AcmeServerModel {
       return this.problem("unsupportedIdentifier", 400, "each identifier is {\"type\": \"dns\", \"value\": a DNS name}");
     }
     const identifiers = (ids as Identifier[]).map((i) => ({ type: "dns" as const, value: i.value }));
+    const replaces = payload!.replaces;
+    const refused = replaces === undefined ? undefined : this.checkReplaces(replaces, v.account!.url, identifiers.map((i) => i.value));
+    if (refused) return refused;
     const expires = new Date(this.o.at.getTime() + 7 * DAY_MS).toISOString();
     const authorizations = identifiers.map((identifier) => {
       const url = `${this.o.base}/authz/${this.id()}`;
@@ -297,8 +374,9 @@ export class AcmeServerModel {
     });
     const id = this.id();
     const order: Order = { url: `${this.o.base}/order/${id}`, account: v.account!.url, identifiers, authorizations,
-      finalize: `${this.o.base}/finalize/${id}`, expires, status: "pending" };
+      finalize: `${this.o.base}/finalize/${id}`, expires, status: "pending", ...(replaces === undefined ? {} : { replaces: String(replaces) }) };
     this.orders.set(order.url, order);
+    if (order.replaces) this.byId(order.replaces)!.replacedBy = order;
     return this.ok(201, this.orderObject(order), { Location: order.url });
   }
 
@@ -333,7 +411,7 @@ export class AcmeServerModel {
   private orderObject(o: Order): Record<string, unknown> {
     if (o.status === "pending" && o.authorizations.every((u) => this.authzs.get(u)!.status === "valid")) o.status = "ready";
     return { status: o.status, expires: o.expires, identifiers: o.identifiers, authorizations: o.authorizations, finalize: o.finalize,
-      ...(o.certificate ? { certificate: o.certificate } : {}) };
+      ...(o.certificate ? { certificate: o.certificate } : {}), ...(o.replaces ? { replaces: o.replaces } : {}) };
   }
 
   private getOrder(url: string, v: Verified): AcmeResponse {
@@ -368,6 +446,13 @@ export class AcmeServerModel {
     if (!this.note("finalize", ACME_CHECK.csrNames, same, `the CSR names ${names.join(", ") || "nothing"}; the order ${want.join(", ")}`)) {
       return this.problem("badCSR", 400, "the CSR's names are not the order's identifiers");
     }
+    // RFC 8659 section 3: before issuing, the CAA records of each name; http-01 is the method that validated them all here.
+    if (this.o.caa) {
+      for (const n of want) {
+        const caa = checkCaa(relevantCaa(n, this.o.caa.records), { issuer: this.o.caa.issuer, accountUri: o!.account, method: "http-01" });
+        if (!this.note("finalize", ACME_CHECK.caa, caa.ok, `${n}: ${caa.detail}`)) return this.problem("caa", 403, `CAA forbids issuing for ${n}: ${caa.detail}`);
+      }
+    }
     // A request may leave its subject empty and name the entity in its subjectAltName alone, as lego's do; the certificate
     // then carries the subjectAltName critical, as RFC 5280 section 4.2.1 (subject alternative name) requires of the
     // issuing CA.
@@ -378,8 +463,9 @@ export class AcmeServerModel {
       notAfter: new Date(Math.min(this.o.at.getTime() + 90 * DAY_MS, caCert.notAfter.getTime())), ca: false, usages: [KU.digitalSignature],
       random: this.o.random, extensions: [subjectAltNameExt(names, emptySubject)] });
     const certUrl = `${this.o.base}/cert/${this.id()}`;
+    const cert = readCertificate(der);
     this.certificates.set(certUrl, { account: o!.account, pem: toPem("CERTIFICATE", der) + toPem("CERTIFICATE", this.o.ca.der), der, names,
-      serial: readCertificate(der).serial });
+      serial: cert.serial, id: certificateId(cert) });
     o!.status = "valid";
     o!.certificate = certUrl;
     return this.ok(200, this.orderObject(o!), { Location: o!.url });
@@ -508,7 +594,8 @@ export const NONCE_RETRIES = 3;
 
 /**
  * Each way the page breaks the exchange: what the client does wrong, the request the server refuses (`at`), and the
- * problem it must answer with. The last six break a step after the certificate, which they bring with them.
+ * problem it must answer with. The nine from "revoke-twice" on break a step after the certificate, which they bring with
+ * them; the last three break its renewal (RFC 9773), after a revocation that puts the suggested window in the past.
  */
 export const ACME_TAMPERS = [
   { id: "nonce", label: "Send a new order with a nonce already used", at: "new-order", problem: "badNonce" },
@@ -523,6 +610,9 @@ export const ACME_TAMPERS = [
   { id: "rollover-taken", label: "Roll the account over to a key another account already holds", at: "key-change", problem: "conflict" },
   { id: "rollover-url", label: "Name another URL in the key change's inner JWS", at: "key-change", problem: "malformed" },
   { id: "rollover-oldkey", label: "Name another key as oldKey", at: "key-change", problem: "malformed" },
+  { id: "renew-identifier", label: "Ask for the renewal window of a serial number never issued", at: "renewal-info", problem: "malformed" },
+  { id: "renew-other-name", label: "Replace the certificate with an order for another name", at: "new-order", problem: "malformed" },
+  { id: "renew-twice", label: "Replace the certificate a second time", at: "new-order", problem: "alreadyReplaced" },
 ] as const;
 export type AcmeTamperId = (typeof ACME_TAMPERS)[number]["id"];
 
@@ -560,12 +650,32 @@ export const ACME_PROFILE_CHECK = {
   mtc: "it is one Merkle Tree certificate, which /ca's relying party verifies under the Merkle Tree CA, and it is current",
 } as const;
 
+/** The checks the client adds when it renews (RFC 9773), beside those of ACME_CLIENT_CHECK, made again of the new certificate. */
+export const ACME_RENEWAL_CHECK = {
+  window: "the suggested window ends after it starts (RFC 9773 section 4.2)",
+  replaces: "the order names the certificate it replaces (RFC 9773 section 5)",
+} as const;
+
+/** One answer of the server's renewalInfo resource, as the client read it (RFC 9773 section 4.2). */
+export interface AcmeWindow extends RenewalWindow {
+  /** The certificate's identifier (section 4.1), when the client asked, and whether it had revoked the certificate by then. */
+  id: string;
+  askedAt: Date;
+  revoked: boolean;
+  /** The Retry-After header's seconds, and the explanation, if the server gave them. */
+  retryAfter?: number;
+  explanationURL?: string;
+}
+
+/** The client's renewal: the time it picked in the last window, and, if it renewed, when it ordered and what it got. */
+export interface AcmeRenewal { picked: Date; orderedAt?: Date; chain?: Uint8Array[] }
+
 export interface AcmeRun {
   steps: AcmeStep[];
   /** The server's checks, in order. */
   checks: AcmeCheck[];
-  /** The client's checks of what it got. */
-  clientChecks: JoseCheck[];
+  /** The client's checks of what it got; `on`, the resource, where it is not the certificate. */
+  clientChecks: (JoseCheck & { on?: string })[];
   accountUrl?: string;
   thumbprint?: string;
   keyAuthorization?: string;
@@ -581,6 +691,9 @@ export interface AcmeRun {
   revoked?: "account" | "certificate";
   /** The reason code the revocation carried, if any (RFC 5280 section 5.3.1). */
   revokedReason?: number;
+  /** Each renewal window the server suggested, in order, and the renewal, once the client picked a time (RFC 9773). */
+  windows: AcmeWindow[];
+  renewal?: AcmeRenewal;
 }
 
 export interface AcmeClientOptions {
@@ -607,8 +720,14 @@ export interface AcmeClientOptions {
    * After the certificate: roll the account over to another key (section 7.3.5), then revoke the certificate with the
    * account's key or with the certificate's own (section 7.6), with a reason if given. A breakage of either step brings
    * the step with it: a rollover to a key made from the account key's secret part, a revocation with the account key.
+   *
+   * `renew` asks for the certificate's renewal window (RFC 9773), again after a revocation, picks a time in it (section
+   * 4.2) and, if that time is past or `wait` brings it, orders again with `replaces`, for the new certificate key given or
+   * the same one. `wait` is step 4 of the section's algorithm, the client scheduling itself for the time picked; without
+   * it the client only records a time still to come.
    */
-  then?: { rollover?: AcmeClientOptions["account"]; revoke?: { with: "account" | "certificate"; reason?: number } };
+  then?: { rollover?: AcmeClientOptions["account"]; revoke?: { with: "account" | "certificate"; reason?: number };
+    renew?: { key?: MlDsaParty; wait?: (until: Date) => unknown } };
   /**
    * A certificate profile to ask for (draft-ietf-acme-profiles-03). The client names it in the new order (section 4) only if
    * the directory's meta.profiles has it (section 3; section 4 says the client SHOULD NOT ask for one the server does not
@@ -640,13 +759,15 @@ class Stopped extends Error {
  * client's checks of it under the issuing CA's key.
  */
 export async function runAcme(o: AcmeClientOptions, identifier: string, certKey: MlDsaParty): Promise<AcmeRun> {
-  const run: AcmeRun = { steps: [], checks: [], clientChecks: [], nonceRetries: 0, ...(o.tamper ? { tamper: o.tamper } : {}) };
+  const run: AcmeRun = { steps: [], checks: [], clientChecks: [], nonceRetries: 0, windows: [], ...(o.tamper ? { tamper: o.tamper } : {}) };
   let account = o.account;
   const keyOf = (a: AcmeClientOptions["account"]): AccountKey => readAccountJwk(a.alg === ES256 ? ecPrivateJwk(a.d) : privateJwk(a.alg, a.seed)).key!;
   /** Another account key of the same algorithm, for the breakages: another account's, or another key named as oldKey. */
   const otherOf = (a: AcmeClientOptions["account"]) => derivedAccountKey(a, "other");
   const then = { ...(o.tamper?.startsWith("rollover-") ? { rollover: derivedAccountKey(o.account, "rollover") } : {}),
-    ...(o.tamper?.startsWith("revoke-") ? { revoke: { with: "account" as const } } : {}), ...o.then };
+    ...(o.tamper?.startsWith("revoke-") || o.tamper?.startsWith("renew-") ? { revoke: { with: "account" as const } } : {}),
+    ...(o.tamper?.startsWith("renew-") ? { renew: {} } : {}), ...o.then };
+  const now = () => (typeof o.at === "function" ? o.at() : o.at);
   let jwk: AkpJwk | EcJwk = accountJwk(keyOf(account));
   let thumbprint = accountThumbprint(keyOf(account));
   run.thumbprint = thumbprint;
@@ -723,29 +844,24 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     throw new Stopped(resource, "timeout", "the resource did not change in 20 polls");
   };
 
-  try {
-    const dir = json(await send("directory", { method: "GET", url: o.directoryUrl }));
-    if (o.profile) {
-      const offered = (dir.meta as Record<string, unknown> | undefined)?.profiles;
-      if (!offered || typeof offered !== "object" || !Object.prototype.hasOwnProperty.call(offered, o.profile.name)) {
-        throw new Stopped("directory", "profile not advertised", `the directory's meta.profiles does not name ${o.profile.name}`);
-      }
-    }
-    await send("new-nonce", { method: "HEAD", url: String(dir.newNonce) });
-
-    const acct = await post("new-account", String(dir.newAccount), { termsOfServiceAgreed: true }, "jwk");
-    if (acct.status >= 400) fail("new-account", acct);
-    const kid = acct.headers.Location;
-    run.accountUrl = kid;
-
+  /**
+   * An order for `ordered` and `key`, its authorizations, its CSR and its certificate, which the client keeps and checks;
+   * `replaces` names the certificate it replaces, if any (RFC 9773 section 5).
+   */
+  const obtain = async (dir: Record<string, unknown>, kid: string, ordered: string, key: MlDsaParty, keep: (chain: Uint8Array[]) => void, replaces?: string) => {
     const orderRes = await post("new-order", String(dir.newOrder),
-      { identifiers: [{ type: "dns", value: identifier }], ...(o.profile ? { profile: o.profile.name } : {}) }, kid);
+      { identifiers: [{ type: "dns", value: ordered }], ...(o.profile ? { profile: o.profile.name } : {}), ...(replaces ? { replaces } : {}) }, kid);
     if (orderRes.status >= 400) fail("new-order", orderRes);
     const orderUrl = orderRes.headers.Location;
     const order = json(orderRes);
     if (o.profile) {
       run.clientChecks.push({ name: ACME_PROFILE_CHECK.profile, ok: order.profile === o.profile.name,
         detail: order.profile === undefined ? "the order names no profile" : `the order names ${String(order.profile)}` });
+    }
+
+    if (replaces) {
+      run.clientChecks.push({ on: "new-order", name: ACME_RENEWAL_CHECK.replaces, ok: order.replaces === replaces,
+        detail: order.replaces === undefined ? "the order names no certificate" : `the order names ${String(order.replaces)}` });
     }
 
     for (const authzUrl of order.authorizations as string[]) {
@@ -771,21 +887,21 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
     await poll("order", orderUrl, kid, (v) => v.status === "ready");
 
     const names = o.tamper === "csr-name" ? [`other.${identifier}`] : [identifier];
-    const csr = makeRequestNow(certKey, [subjectAltNameExt(names)]);
+    const csr = makeRequestNow(key, [subjectAltNameExt(names)]);
     const fin = await post("finalize", String(order.finalize), { csr: b64u(csr) }, kid);
     if (fin.status >= 400) fail("finalize", fin);
     const valid = await poll("order", orderUrl, kid, (v) => v.status === "valid");
     const certRes = await post("cert", String(valid.certificate), "", kid);
     if (certRes.status >= 400) fail("cert", certRes);
     const chain = pemBlocks(certRes.body, "CERTIFICATE");
-    run.chain = chain;
+    keep(chain);
 
     const ee: Certificate = readCertificate(chain[0]);
     if (o.profile?.mtcCa) {
       // A profile said to issue Merkle Tree certificates: one certificate, its signature an MTCProof, checked against the
       // Merkle Tree CA by section 7.2 (by its cosignature, no subtree being trusted), and current when the client checks,
       // the validity period being checked apart from section 7.2 as RFC 5280 section 6.1.3 does.
-      const at = typeof o.at === "function" ? o.at() : o.at;
+      const at = now();
       const mtc = chain.length === 1 && readOid(ee.outerAlgorithm.children[0]) === ID_ALG_MTC_PROOF;
       let detail: string;
       let ok = false;
@@ -811,12 +927,49 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: false, detail: "one certificate, and no issuing CA's certificate after it" });
     } else {
       const ca: Certificate = readCertificate(chain[1]);
-      const failed = checkCertificate(ee, ca.publicKey, typeof o.at === "function" ? o.at() : o.at).filter((c) => !c.ok);
+      const failed = checkCertificate(ee, ca.publicKey, now(), ecdsaKey(ca.spkiAlgorithm)).filter((c) => !c.ok);
       run.clientChecks.push({ name: ACME_CLIENT_CHECK.chain, ok: !failed.length, detail: failed.length ? failed.map((c) => c.name).join("; ") : `${chain.length} certificates` });
     }
-    run.clientChecks.push({ name: ACME_CLIENT_CHECK.key, ok: equalBytes(ee.publicKey, certKey.publicKey), detail: `${ee.publicKey.length}-byte key` });
+    run.clientChecks.push({ name: ACME_CLIENT_CHECK.key, ok: equalBytes(ee.publicKey, key.publicKey), detail: `${ee.publicKey.length}-byte key` });
     const got = subjectAltNames(ee) ?? [];
     run.clientChecks.push({ name: ACME_CLIENT_CHECK.names, ok: got.join() === identifier, detail: got.join(", ") || "none" });
+  };
+
+  /** The renewal window of `id`, checked (RFC 9773 sections 4.1 and 4.2): a GET anyone may make, unsigned. */
+  const askWindow = async (dir: Record<string, unknown>, id: string): Promise<AcmeWindow> => {
+    const askedAt = now();
+    const res = await send("renewal-info", { method: "GET", url: `${String(dir.renewalInfo)}/${id}` });
+    if (res.status >= 400) fail("renewal-info", res);
+    const info = json(res);
+    const w = readWindow(info);
+    run.clientChecks.push({ on: "renewal-info", name: ACME_RENEWAL_CHECK.window, ok: !!w,
+      detail: w ? `${w.start.toISOString()} to ${w.end.toISOString()}` : JSON.stringify(info.suggestedWindow ?? null) });
+    // The section has the client treat an invalid window as no answer; this one has no other schedule, and stops.
+    if (!w) throw new Stopped("renewal-info", "invalid window", "the client treats it as no answer (RFC 9773 section 4.2)");
+    const retryAfter = Number(res.headers["Retry-After"]);
+    const window = { ...w, id, askedAt, revoked: !!run.revoked, ...(retryAfter > 0 ? { retryAfter } : {}),
+      ...(typeof info.explanationURL === "string" ? { explanationURL: info.explanationURL } : {}) };
+    run.windows.push(window);
+    return window;
+  };
+
+  try {
+    const dir = json(await send("directory", { method: "GET", url: o.directoryUrl }));
+    if (o.profile) {
+      const offered = (dir.meta as Record<string, unknown> | undefined)?.profiles;
+      if (!offered || typeof offered !== "object" || !Object.prototype.hasOwnProperty.call(offered, o.profile.name)) {
+        throw new Stopped("directory", "profile not advertised", `the directory's meta.profiles does not name ${o.profile.name}`);
+      }
+    }
+    await send("new-nonce", { method: "HEAD", url: String(dir.newNonce) });
+
+    const acct = await post("new-account", String(dir.newAccount), { termsOfServiceAgreed: true }, "jwk");
+    if (acct.status >= 400) fail("new-account", acct);
+    const kid = acct.headers.Location;
+    run.accountUrl = kid;
+
+    await obtain(dir, kid, identifier, certKey, (chain) => { run.chain = chain; });
+    const chain = run.chain!;
 
     if (then.rollover) {
       // Section 7.3.5: the inner JWS, signed by the new key, carries jwk and the outer url and no nonce; its payload names
@@ -848,6 +1001,14 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
         ? `HTTP ${stale.status}, ${String(parseObject(stale.body)?.type ?? "").replace(PROBLEM, "") || "no problem type"}` : `HTTP ${stale.status}` });
     }
 
+    let window: AcmeWindow | undefined;
+    if (then.renew) {
+      if (typeof dir.renewalInfo !== "string") throw new Stopped("directory", "no renewalInfo", "the server does not advertise RFC 9773");
+      const id = certificateId(readCertificate(chain[0]));
+      if (!id) throw new Stopped("renewal-info", "no identifier", "the certificate has no authorityKeyIdentifier, half of RFC 9773's identifier");
+      window = await askWindow(dir, o.tamper === "renew-identifier" ? `${id.split(".")[0]}.${b64u(Uint8Array.of(1))}` : id);
+    }
+
     if (then.revoke) {
       // Section 7.6: the certificate in base64url DER, and the reason if any, signed by the account or the certificate's key.
       const r: { with: "account" | "certificate"; reason?: number } = then.revoke;
@@ -870,6 +1031,22 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       if (o.tamper === "revoke-twice") {
         const again = await post("revoke-cert", String(dir.revokeCert), body, kid);
         if (again.status >= 400) fail("revoke-cert", again);
+      }
+    }
+
+    if (window) {
+      // RFC 9773 section 4.2: the window (step 1), asked for again after a revocation, a uniform random time in it (step 2),
+      // and the order at once if that time is past (step 3) or when it comes (step 4).
+      if (run.revoked) window = await askWindow(dir, window.id);
+      const renewal: AcmeRenewal = { picked: pickTime(window, o.random ?? ((n) => crypto.getRandomValues(new Uint8Array(n)))) };
+      run.renewal = renewal;
+      if (renewal.picked > now()) await then.renew!.wait?.(renewal.picked);
+      if (renewal.picked <= now()) {
+        const { id } = window;
+        const renew = (name: string) => obtain(dir, kid, name, then.renew!.key ?? certKey, (c) => { renewal.chain = c; }, id);
+        renewal.orderedAt = now();
+        await renew(o.tamper === "renew-other-name" ? `other.${identifier}` : identifier);
+        if (o.tamper === "renew-twice") await renew(identifier);
       }
     }
   } catch (e) {

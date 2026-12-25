@@ -16,6 +16,10 @@
  * revoking it again is refused with alreadyRevoked, and the issuing CA's CRL lists it, with no reasonCode for 0 (RFC
  * 5280 section 5.3.1): checklist row 4.4h.77.
  *
+ * Beside these, `lego run` is run twice more (RFC 9773, checklist row 4.4h.118): on the certificate just issued, when it
+ * asks the server for the renewal window, finds it still to come and orders nothing; and after the revocation, when the
+ * window is past, and it orders again at once, naming the certificate in replaces.
+ *
  * Runs only with LAB_LEGO (the lego command), LAB_LEGO_TLS (a directory holding cert.pem and key.pem, a TLS certificate
  * for 127.0.0.1 and its key) and LEGO_CA_CERTIFICATES (the certificate lego trusts for it, read by lego itself) set.
  * lego also takes each of its flags from a LEGO_ variable (LEGO_TLS is its --tls), so it is given no LEGO_ variable but
@@ -126,14 +130,20 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
     const account = ["--server", model.directoryUrl, "--account-id", `lab-${run.account}`, "--path", dir];
     const common = [...account, "--accept-tos"];
     const register = await lego(["accounts", "register", ...common, "--key-type", run.account]);
-    const obtain = register.code ? undefined
-      : await lego(["run", ...common, "--key-type", run.certificate, "--domains", "lab.example", "--http", "--http.address", `127.0.0.1:${challengePort}`]);
-    let chain: Uint8Array[] = [];
-    try {
-      chain = pemBlocks(readFileSync(join(dir, "certificates", "lab.example.crt"), "utf8"), "CERTIFICATE");
-    } catch {
-      chain = [];
-    }
+    const order = ["run", ...common, "--key-type", run.certificate, "--domains", "lab.example", "--http", "--http.address", `127.0.0.1:${challengePort}`,
+      "--no-random-sleep"];
+    const obtain = register.code ? undefined : await lego(order);
+    const saved = (): Uint8Array[] => {
+      try {
+        return pemBlocks(readFileSync(join(dir, "certificates", "lab.example.crt"), "utf8"), "CERTIFICATE");
+      } catch {
+        return [];
+      }
+    };
+    const chain = saved();
+    // Run again at once: the certificate's renewal window is still to come.
+    const issued = model.checks.length;
+    const early = obtain?.code !== 0 ? undefined : await lego(order);
     const before = model.checks.length;
     // keyrollover asks "Do you want to proceed? Y/n" on its standard input. revoke keeps the certificate's files
     // (--keep), so that the second revoke reads them.
@@ -143,8 +153,12 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
     const revoked = rollover?.code !== 0 ? undefined : await lego(revoke);
     const again = revoked?.code !== 0 ? undefined : await lego(revoke);
     const crl = revoked?.code !== 0 ? undefined : readCrl(await model.crl(new Date()));
-    return { checks: model.checks.slice(0, before) as AcmeCheck[], after: model.checks.slice(before) as AcmeCheck[], register, obtain, chain, ca,
-      rollover, revoked, again, crl };
+    // Run once more: the revoked certificate's window is past.
+    const ended = model.checks.length;
+    const renewed = revoked?.code !== 0 ? undefined : await lego(order);
+    return { checks: model.checks.slice(0, issued) as AcmeCheck[], asked: model.checks.slice(issued, before) as AcmeCheck[],
+      after: model.checks.slice(before, ended) as AcmeCheck[], replacing: model.checks.slice(ended) as AcmeCheck[], register, obtain, chain, ca,
+      early, rollover, revoked, again, crl, renewed, renewedChain: saved() };
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });
@@ -152,7 +166,7 @@ async function obtainWithLego(run: (typeof RUNS)[number]) {
 }
 
 describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.10.3 gets certificates from /ca's ACME server model", () => {
-  it.each(RUNS.map((r) => [r.alg, r.certificate, r] as const))("with an %s account key: an %s certificate for lab.example, http-01 fetched from lego; then a key rollover and a revocation", async (_alg, _cert, run) => {
+  it.each(RUNS.map((r) => [r.alg, r.certificate, r] as const))("with an %s account key: an %s certificate for lab.example, http-01 fetched from lego; then a key rollover, a revocation and a renewal", async (_alg, _cert, run) => {
     const got = await obtainWithLego(run);
     expect(got.register.code, got.register.out).toBe(0);
     expect(got.obtain?.code, got.obtain?.out).toBe(0);
@@ -176,6 +190,12 @@ describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.10.3 gets certificates fr
     expect(ee.extensions.find((e) => e.oid === OID.subjectAltName)?.critical).toBe(true);
     expect(checkCertificate(ee, got.ca.party.publicKey, new Date()).filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual([]);
 
+    // Run again on the certificate just issued, lego asks for its renewal window (RFC 9773) and orders nothing.
+    const serial = `serial ${ee.serial.toString(16)}`;
+    expect(got.early?.code, got.early?.out).toBe(0);
+    expect(got.asked.filter((c) => c.on === "renewal-info").map((c) => [c.ok, c.detail])).toEqual([[true, serial]]);
+    expect(got.asked.filter((c) => c.on === "new-order")).toEqual([]);
+
     // The key change: lego's inner JWS passes each of section 7.3.5's steps.
     expect(got.rollover?.code, got.rollover?.out).toBe(0);
     const kc = got.after.filter((c) => c.on === "key-change");
@@ -190,5 +210,13 @@ describe.skipIf(!LEGO || !TLS || !CA_FOR_LEGO)("lego 5.10.3 gets certificates fr
     expect(got.after.filter((c) => c.name === ACME_CHECK.mayRevoke).map((c) => c.detail)).toEqual(["the account that ordered it"]);
     // The issuing CA's CRL: the certificate's serial, with the reason given, and no reasonCode for lego's default, 0.
     expect(got.crl?.revoked.map((r) => [r.serial, r.reason])).toEqual([[ee.serial, run.reason]]);
+
+    // Run once more, lego finds the window of the revoked certificate past, and its new order replaces that certificate.
+    expect(got.renewed?.code, got.renewed?.out).toBe(0);
+    expect(got.replacing.filter((c) => !c.ok).map((c) => `${c.on}: ${c.name}: ${c.detail}`)).toEqual([]);
+    expect(got.replacing.filter((c) => c.name === ACME_CHECK.knownId).map((c) => [c.on, c.detail])).toEqual([["renewal-info", serial], ["new-order", serial]]);
+    expect(got.replacing.filter((c) => c.name === ACME_CHECK.replacesOnce).map((c) => c.detail)).toEqual(["none does"]);
+    const next = readCertificate(got.renewedChain[0]);
+    expect([next.serial === ee.serial, next.spkiOid, subjectAltNames(next)]).toEqual([false, ML_DSA_OID[run.certificate], ["lab.example"]]);
   }, 180_000);
 });

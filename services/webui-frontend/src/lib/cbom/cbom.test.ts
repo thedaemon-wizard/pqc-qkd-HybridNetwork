@@ -617,6 +617,20 @@ describe("the CBOM of what /ca made", () => {
     expect(plain.components.find((x) => x["bom-ref"] === "certificate/acme-end-entity")!.cryptoProperties!.certificateProperties!.certificateState).toBeUndefined();
   });
 
+  it("names the certificate of a renewal beside the revoked one it replaces, with its own key (RFC 9773)", async () => {
+    const h = cases[0].h;
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca renewed", seen);
+    const acme = await acmeRun(h, "ML-DSA-65", random, { revoke: { with: "account", reason: 4 }, renew: { key: mlDsaParty("ML-DSA-44", "lab.example", random) } });
+    const bom = caCbom(h, { acme }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    const part = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!.cryptoProperties!;
+    expect([part("certificate/acme-end-entity"), part("certificate/acme-renewed")].map((c) => !!c.certificateProperties!.certificateState)).toEqual([true, false]);
+    expect(part("protocol/acme").protocolProperties!.relatedCryptographicAssets!.filter((x) => x.type === "certificate").map((x) => x.ref))
+      .toEqual(["certificate/acme-end-entity", "certificate/acme-renewed"]);
+  });
+
   it("adds the OCSP exchange, a delegate's certificate with id-kp-OCSPSigning and nocheck, and leaves out a broken one", async () => {
     const h = cases[0].h;
     const seen: Uint8Array[] = [];

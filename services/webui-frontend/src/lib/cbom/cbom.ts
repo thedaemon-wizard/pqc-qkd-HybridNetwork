@@ -734,15 +734,20 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert, r && `revoked by ACME (RFC 8555 section 7.6), `
       + `the request signed with ${r === "certificate" ? "the certificate's own key" : "the account key"}`
       + `${acme.run.revokedReason === undefined ? "" : `, reason ${REASON[acme.run.revokedReason] ?? acme.run.revokedReason} (RFC 5280 section 5.3.1)`}`);
+    const next = acme.run.renewal?.chain && readCertificate(acme.run.renewal.chain[0]);
+    const renewed = next && inv.certificate("acme-renewed", next, issuingAlg,
+      inv.publicKey("acme-renewed", next, certAlg, ML_DSA[next.spkiOid].name, "end entity, renewed by ACME"), issuingCert);
+    const certificates = [issued, ...(renewed ? [renewed] : [])];
     inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/acme", name: "ACME",
       description: `RFC 8555: requests signed as JWS (RFC 7515) with an ${acme.alg} account key`
         + `${acme.alg === ES256 ? "" : " (an AKP key, RFC 9964)"}, http-01 with the key authorization (the token and the key's `
         + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR"
         + `${acme.run.rolledOver ? "; then the account key changed to another of its algorithm (section 7.3.5)" : ""}`
-        + `${r ? "; then the certificate revoked (section 7.6)" : ""}; the server is a model`,
+        + `${r ? "; then the certificate revoked (section 7.6)" : ""}`
+        + `${renewed ? "; then the certificate renewed, for a new key, by an order that names it in replaces (RFC 9773)" : ""}; the server is a model`,
       cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
-        relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), { type: "certificate", ref: issued }],
-      } } }, [...new Set([account, certAlg, issuingAlg, issued])]);
+        relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), ...certificates.map((ref) => ({ type: "certificate", ref }))],
+      } } }, [...new Set([account, certAlg, issuingAlg, ...certificates])]);
     made.push(`an ML-DSA-44 certificate by ACME (RFC 8555) with an ${acme.alg} account key`);
   }
 

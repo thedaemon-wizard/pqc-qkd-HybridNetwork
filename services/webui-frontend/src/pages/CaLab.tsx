@@ -22,7 +22,9 @@ import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
+import { certificateId } from "../lib/pki/ari";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, pairsWithP256, subjectKeyId, type SetName } from "../lib/pki/build";
+import { CAA_ISSUER, labCaa, presentCaa, type CaaChoice, type CaaRecord } from "../lib/pki/caa";
 import { CMP_TAMPERS, runCmp, type CmpRun, type CmpTamperId } from "../lib/pki/cmp";
 import type { CmpMacRun } from "../lib/pki/cmpMac";
 import { checkRevocation, CRL_CHECK, describeCrl, KEY_COMPROMISE, readCrl, SUPERSEDED, type CertList } from "../lib/pki/crl";
@@ -67,11 +69,19 @@ const TIER_LABEL: Record<Tier, string> = {
 };
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-/** What the ACME client does once it has its certificate (RFC 8555 sections 7.3.5 and 7.6). */
+/** What the ACME client does once it has its certificate (RFC 8555 sections 7.3.5 and 7.6, RFC 9773). */
 const ACME_AFTER = [
   { id: "rollover-revoke", label: "Roll the account key over, then revoke with the account key (superseded)" },
   { id: "revoke-by-key", label: "Revoke with the certificate's own key (keyCompromise)" },
+  { id: "renew", label: "Ask when to renew it, wait, and renew it then (RFC 9773)" },
+  { id: "revoke-renew", label: "Revoke it, ask again when to renew it, and renew it at once (RFC 9773)" },
   { id: "none", label: "Stop at the certificate" },
+] as const;
+/** What the reader's CAA record for lab.example says: the CA, and RFC 8657's two parameters. */
+const CAA_CHOICES = [
+  { key: "issuer", label: "issue names", options: [["this", "this CA"], ["other", "another CA"]] },
+  { key: "account", label: "accounturi", options: [["this", "this account"], ["other", "another account"], ["any", "not given"]] },
+  { key: "methods", label: "validationmethods", options: [["http-01", "http-01"], ["dns-01", "dns-01"], ["any", "not given"]] },
 ] as const;
 type AcmeAfter = (typeof ACME_AFTER)[number]["id"];
 
@@ -106,6 +116,21 @@ function describe(c: Certificate): [string, string][] {
     ["Subject key identifier", short(subjectKeyId(c))],
     ["Authority key identifier", short(authorityKeyId(c))],
     ["Sizes", `certificate ${c.raw.length} B, TBSCertificate ${c.tbs.length} B`],
+  ];
+}
+
+/** The renewal of a run (RFC 9773), for its table: each window as the client asked for it, the time picked, the order. */
+function renewalRows(run: AcmeRun): [string, string][] {
+  const id = (chain: Uint8Array[]) => certificateId(readCertificate(chain[0])) ?? "none";
+  const r = run.renewal;
+  return [
+    ["The certificate's identifier", run.windows[0].id],
+    ...run.windows.map((w): [string, string] => [`Window ${w.revoked ? "after the revocation" : "for the certificate just issued"}`,
+      `${w.start.toISOString()} to ${w.end.toISOString()}, asked for at ${w.askedAt.toISOString()}`
+        + `${w.retryAfter ? `; Retry-After ${w.retryAfter} s` : ""}${w.explanationURL ? `; explanationURL ${w.explanationURL}` : ""}`]),
+    ...(r ? [["Time the client picked", `${r.picked.toISOString()}${run.windows.at(-1)!.revoked ? ", in the past" : ""}`]] as [string, string][] : []),
+    ...(r?.orderedAt ? [["New order", `at ${r.orderedAt.toISOString()}, its replaces the identifier above`]] as [string, string][] : []),
+    ...(r?.chain ? [["The new certificate's identifier", id(r.chain)]] as [string, string][] : []),
   ];
 }
 
@@ -163,7 +188,8 @@ export default function CaLab() {
   const [acmeTamper, setAcmeTamper] = useState<AcmeTamperId | null>(null);
   const [acmeRuns, setAcmeRuns] = useState(0);
   const [acmeAfter, setAcmeAfter] = useState<AcmeAfter>("rollover-revoke");
-  const [acme, setAcme] = useState<{ run: AcmeRun; alg: AccountAlg; after: AcmeAfter;
+  const [caa, setCaa] = useState<CaaChoice>({ issuer: "this", account: "this", methods: "http-01", critical: false });
+  const [acme, setAcme] = useState<{ run: AcmeRun; alg: AccountAlg; after: AcmeAfter; caa: CaaRecord[];
     crl?: { der: Uint8Array; list: CertList; checks: CertCheck[] } } | null>(null);
   const [acmeWorking, setAcmeWorking] = useState(true);
   const [acmeError, setAcmeError] = useState<string | null>(null);
@@ -178,32 +204,43 @@ export default function CaLab() {
     }
     setAcmeWorking(true);
     setAcmeError(null);
-    const at = new Date(h.madeAt.getTime() + 60_000);
+    // The clock both parties read, which the client's wait for its renewal moves.
+    let now = new Date(h.madeAt.getTime() + 60_000);
     const wellKnown = new Map<string, string>();
-    const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der }, random, at,
-      fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`) });
+    let accountUrl = "";
+    const server = new AcmeServerModel({ base: "https://acme.lab.example", ca: { party: ca.party, der: ca.der }, random, get at() { return now; },
+      fetchHttp01: (id, token) => wellKnown.get(`${id}/${token}`),
+      caa: { issuer: CAA_ISSUER, records: (name) => (name === "lab.example" ? labCaa(caa, accountUrl) : []) } });
     const alg = acmeAlg;
     const after = acmeAfter;
     const key = (): AcmeClientOptions["account"] => (alg === ES256 ? { alg: ES256, d: random(32) } : { alg, seed: random(32) });
     const account = key();
     const then: AcmeClientOptions["then"] = after === "rollover-revoke" ? { rollover: key(), revoke: { with: "account", reason: SUPERSEDED } }
-      : after === "revoke-by-key" ? { revoke: { with: "certificate", reason: KEY_COMPROMISE } } : undefined;
-    runAcme({ transport: (r) => server.handle(r), directoryUrl: server.directoryUrl, account, random, at,
+      : after === "revoke-by-key" ? { revoke: { with: "certificate", reason: KEY_COMPROMISE } }
+        : after === "none" ? undefined : { ...(after === "revoke-renew" ? { revoke: { with: "account", reason: SUPERSEDED } } : {}),
+          renew: { key: mlDsaParty("ML-DSA-44", "lab.example", random), wait: (until) => { now = until; } } };
+    // The record names the account by its URL, which the server gives in answer to new-account.
+    const transport: AcmeClientOptions["transport"] = async (r) => {
+      const res = await server.handle(r);
+      if (r.url.endsWith("/new-account")) accountUrl ||= res.headers.Location ?? "";
+      return res;
+    };
+    runAcme({ transport, directoryUrl: server.directoryUrl, account, random, at: () => now,
       serveHttp01: (id, token, ka) => wellKnown.set(`${id}/${token}`, ka), serverChecks: () => server.checks,
       ...(acmeTamper ? { tamper: acmeTamper } : {}), ...(then ? { then } : {}) }, "lab.example", mlDsaParty("ML-DSA-44", "lab.example", random))
       .then(async (r) => {
         // After a revocation, the issuing CA's CRL of what the server revoked, checked as a relying party would.
         let crl: { der: Uint8Array; list: CertList; checks: CertCheck[] } | undefined;
         if (r.revoked && r.chain) {
-          const der = await server.crl(at);
+          const der = await server.crl(now);
           const list = readCrl(der);
-          crl = { der, list, checks: checkRevocation(list, readCertificate(r.chain[0]), readCertificate(ca.der!), at) };
+          crl = { der, list, checks: checkRevocation(list, readCertificate(r.chain[0]), readCertificate(ca.der!), now) };
         }
         if (n !== acmeJob.current) return;
-        setAcme({ run: r, alg, after, ...(crl ? { crl } : {}) });
+        setAcme({ run: r, alg, after, caa: labCaa(caa, accountUrl), ...(crl ? { crl } : {}) });
         note(`ran ACME with an ${alg} account${acmeTamper ? `, broken: ${ACME_TAMPERS.find((t) => t.id === acmeTamper)!.label}` : ""}`
           + (r.stop ? `; the server refused ${r.stop.resource}: ${r.stop.problem}` : "; the client got the certificate")
-          + (r.rolledOver ? "; the account key changed" : "") + (r.revoked ? "; the certificate was revoked" : ""));
+          + (r.rolledOver ? "; the account key changed" : "") + (r.revoked ? "; the certificate was revoked" : "") + (r.renewal?.chain ? "; the certificate was renewed" : ""));
       })
       .catch((e) => {
         if (n !== acmeJob.current) return;
@@ -212,7 +249,7 @@ export default function CaLab() {
         note(`could not run ACME: ${(e as Error).message}`);
       })
       .finally(() => { if (n === acmeJob.current) setAcmeWorking(false); });
-  }, [h, acmeAlg, acmeAfter, acmeTamper, acmeRuns]);
+  }, [h, acmeAlg, acmeAfter, acmeTamper, acmeRuns, caa]);
   const acmeReplaySteps = useMemo(() => (acme ? acmeSteps(acme.run, acme.alg) : []), [acme]);
 
   // What the token and Merkle tree certificate sections made, as they report it, and the Merkle tree CA's cosigners'
@@ -301,7 +338,9 @@ export default function CaLab() {
       acme: acme ? {
         account_alg: acme.alg, after_the_certificate: acme.after, broken: acme.run.tamper ?? null, stopped: acme.run.stop ?? null,
         nonce_retries: acme.run.nonceRetries, rolled_over_to: acme.run.rolledOver ?? null, revoked_by: acme.run.revoked ?? null,
-        revoked_reason: acme.run.revokedReason ?? null,
+        revoked_reason: acme.run.revokedReason ?? null, caa_records: acme.caa.map((c) => presentCaa("lab.example", c)),
+        renewal_windows: acme.run.windows, renewal: acme.run.renewal ? { picked: acme.run.renewal.picked, ordered_at: acme.run.renewal.orderedAt ?? null,
+          certificate_pem: acme.run.renewal.chain ? toPem("CERTIFICATE", acme.run.renewal.chain[0]) : null } : null,
         crl: acme.crl ? { number: acme.crl.list.number?.toString() ?? null, this_update: acme.crl.list.thisUpdate.toISOString(),
           revoked: acme.crl.list.revoked.map((r) => ({ serial: r.serial.toString(16), date: r.revocationDate.toISOString(), reason: r.reason ?? null })),
           checks: acme.crl.checks, crl_pem: toPem("X509 CRL", acme.crl.der) } : null,
@@ -594,6 +633,31 @@ export default function CaLab() {
           account and its old key, and revoke the certificate (section 7.6) with the account key or with the certificate&apos;s own
           key; the issuing CA&apos;s CRL then lists it. Both run in this tab, and the server is a model, not a server.
         </p>
+        <p style={{ fontSize: 12, color: colors.textSec }}>
+          The server also says when to renew a certificate (ACME Renewal Information, RFC 9773). Asked with the certificate&apos;s
+          identifier, which is made of its authority key identifier and its serial number, it suggests a window; the client picks
+          a uniform random time in it and orders again then, or at once if that time is past, the new order&apos;s
+          {" "}<code>replaces</code> naming the certificate. RFC 9773 leaves the window to the server. This model&apos;s is computed
+          as Let&apos;s Encrypt&apos;s Boulder computes its own: a hundredth of the certificate&apos;s lifetime to each side of the
+          time a third of the lifetime before its end (half for a lifetime under ten days), and, once the certificate is revoked,
+          from an hour to half an hour ago. The client asks again after a revocation; otherwise the page&apos;s clock moves to the
+          time picked, where a client would keep asking on the way, as often as the answer&apos;s Retry-After says.
+        </p>
+        <p style={{ fontSize: 12, color: colors.textSec }}>
+          The Merkle Tree certificates below have no such identifier. RFC 9773 section 4.1 builds it from the keyIdentifier of the
+          authority key identifier extension and the serial number; those certificates have a serial number but not the extension,
+          and name their CA by its trust anchor ID in the issuer field. The RFC gives no other form, so this page makes none up.
+          Chrome&apos;s Quantum-resistant Root Program Policy 1.0.0 (4 December 2026) says in section 2.4.2 that a Merkle Tree CA
+          MUST support RFC 9773. Boulder&apos;s Merkle Tree certificates carry the extension, but Boulder finds no window for one
+          (row 4.4h.119): support for them was still an open issue on 25 December 2026 (letsencrypt/boulder#9226).
+        </p>
+        <p style={{ fontSize: 12, color: colors.textSec }}>
+          Before it issues, the server reads the CAA records of the name (RFC 8659), by which a domain&apos;s holder says which CAs may
+          issue for it, and, with <code>accounturi</code> and <code>validationmethods</code> (RFC 8657), for which account and by which
+          methods of validation. Set the record of lab.example here: the server issues to the account and by the method it names,
+          and refuses any other, a record that names another CA, and a property it does not know marked critical, with the problem
+          type caa. It reads the record from this tab, without DNS or DNSSEC.
+        </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
             Account key
@@ -610,6 +674,22 @@ export default function CaLab() {
           </label>
           <Button onClick={() => setAcmeRuns((n) => n + 1)} disabled={!!h.broken}>Run the ACME exchange again</Button>
         </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 12, color: colors.textSec }}>
+          <span>The CAA record of lab.example:</span>
+          {CAA_CHOICES.map((c) => (
+            <label key={c.key} style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+              {c.label}
+              <select aria-label={`CAA ${c.label}`} value={caa[c.key]} disabled={!!h.broken}
+                      onChange={(e) => setCaa((v) => ({ ...v, [c.key]: e.target.value }))}>
+                {c.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          ))}
+          <label>
+            <input type="checkbox" checked={caa.critical} disabled={!!h.broken} onChange={() => setCaa((v) => ({ ...v, critical: !v.critical }))} />
+            {" "}and a critical property this CA does not know
+          </label>
+        </div>
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
           {h.broken ? "Put the hierarchy back to run ACME: the server needs the issuing CA's certificate, unbroken."
             : acmeWorking ? "Working: running the ACME exchange."
@@ -618,6 +698,12 @@ export default function CaLab() {
         </p>
         {acme && (
           <>
+            <p style={{ fontSize: 12, color: colors.textSec }}>
+              The relevant CAA records of this run, in the presentation form of RFC 8659 section 4.1.1:
+              {acme.caa.map((c) => (
+                <code key={c.tag} data-caa style={{ display: "block", wordBreak: "break-all" }}>{presentCaa("lab.example", c)}</code>
+              ))}
+            </p>
             <ReplayControls steps={acmeReplaySteps} {...acmeReplay} what="the ACME exchange" />
             <ScrollRegion aria-label="The ACME exchange, drawn">
               <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
@@ -643,6 +729,15 @@ export default function CaLab() {
                 </tbody>
               </table>
             </ScrollRegion>
+            {acme.run.windows.length > 0 && (
+              <table data-acme-renewal style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%", marginTop: 8 }}>
+                <tbody>
+                  {renewalRows(acme.run).map(([k, v]) => (
+                    <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, wordBreak: "break-word" }}>{v}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
             {acme.crl && (
               <div data-acme-crl style={{ marginTop: 8 }}>
                 <p style={{ fontSize: 12, color: colors.textSec, marginBottom: 4 }}>
@@ -673,18 +768,21 @@ export default function CaLab() {
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button runs the exchange again with one thing wrong. The server must refuse it with the problem RFC 8555 names, and
           what it refuses must not happen. A nonce already used is refused, and the client sends the request again with the fresh
-          nonce the answer carried, as RFC 8555 asks of it. The last six break the key change or the revocation, after the client
-          has its certificate, and bring that step with them whatever is chosen above. A key another account holds is refused with
+          nonce the answer carried, as RFC 8555 asks of it. The others break what follows the certificate, and bring that step with
+          them whatever is chosen above: the key change or the revocation, or the renewal, after a revocation. RFC 9773 names one
+          problem type of its own, alreadyReplaced, which a server MUST answer with 409 to a second order that replaces the same
+          certificate. For an identifier the server does not know, and for an order that shares no name with the certificate it
+          replaces, it names none; this server answers malformed, as Boulder does. A key another account holds is refused with
           409 and that account&apos;s URL, as RFC 8555 section 7.3.5 says the server SHOULD, and the problem type Boulder uses,
           conflict, which RFC 8555 does not define.
         </p>
-        {([["Before the certificate", (t: (typeof ACME_TAMPERS)[number]) => t.at !== "revoke-cert" && t.at !== "key-change"],
-          ["After it: the key change and the revocation", (t: (typeof ACME_TAMPERS)[number]) => t.at === "revoke-cert" || t.at === "key-change"]] as const)
-          .map(([title, keep]) => (
+        {([["Before the certificate", /^(?!revoke-|rollover-|renew-)/], ["After it: the key change and the revocation", /^(revoke|rollover)-/],
+          ["After it: the renewal", /^renew-/]] as const)
+          .map(([title, ids]) => (
             <div key={title} style={{ marginBottom: 8 }}>
               <p style={{ fontSize: 12, color: colors.textMute, margin: "0 0 4px" }}>{title}</p>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {ACME_TAMPERS.filter(keep).map((t) => (
+                {ACME_TAMPERS.filter((t) => ids.test(t.id)).map((t) => (
                   <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
                     {t.label}
                   </Button>
@@ -747,13 +845,20 @@ export default function CaLab() {
         of their breakages; Pebble 2.10.3 rolls the client&apos;s account over and revokes its certificates, answering a key
         another account holds with 200 and the old key kept, which RFC 8555 says it SHOULD answer with 409; and lego 5.10.3
         rolls its account over at the server and revokes, the CRL leaving out the reasonCode of its default reason, 0, as RFC
-        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. Let&apos;s Encrypt&apos;s Boulder v0.20261214.0, run in CI from its
+        5280 section 5.3.1 asks: rows 4.4h.75 to 4.4h.77. The renewal information is held to RFC 9773&apos;s example and the
+        CAA check to RFC 8657&apos;s and RFC 8659&apos;s: rows 4.4h.115 and 4.4h.116. Pebble 2.10.3 suggests windows to the client
+        and takes its renewal, answering a certificate that shares no name with the order that replaces it with a server
+        error, 500; and lego 5.10.3 asks the server for the window, orders nothing before it, and renews at once after a
+        revocation: rows 4.4h.117 and 4.4h.118. Let&apos;s Encrypt&apos;s Boulder v0.20261214.0, run in CI from its
         own compose file with its test/config-next configuration, which is not what Let&apos;s Encrypt runs in production,
         takes an ML-DSA-44 account key and refuses ML-DSA-65 and -87, refuses an ML-DSA certificate key under its default
         profile, and under its mtcshortlived profile issues a Merkle Tree certificate that this page&apos;s relying party
         verifies: row 4.4h.91. In CI it also serves the ACME client, which asks for that profile only because Boulder&apos;s
         directory names it, and takes the single Merkle Tree certificate it gets once this page&apos;s relying party verifies
-        it; on this page the client asks for no profile: row 4.4h.92. panva/jose 6.3.1, a JavaScript JOSE library
+        it; on this page the client asks for no profile: row 4.4h.92. Its windows are the ones this page&apos;s server
+        computes, counted from the moment it issues, and it refuses the renewal&apos;s three breakages as this server does; its
+        CAA check and this page&apos;s agree on nine of eleven record sets, Boulder refusing its own name in capitals and
+        taking a list of methods with a malformed label after the one asked for: rows 4.4h.119 and 4.4h.120. panva/jose 6.3.1, a JavaScript JOSE library
         whose ML-DSA is the runtime&apos;s own Web Cryptography API, reads the account keys and JWS and makes its own for this
         code to read: row 4.4h.48. go-jose v4.1.9, the Go JOSE library of Let&apos;s Encrypt&apos;s Boulder, does the same
         with Go 1.27&apos;s own ML-DSA: row 4.4h.89. The model of a PKCS#11 3.2 token holding the

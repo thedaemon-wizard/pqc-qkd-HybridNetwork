@@ -88,6 +88,8 @@ export interface Party {
   sign: (tbs: Uint8Array) => Promise<Uint8Array>;
   /** The same at once, where the algorithm allows it: ML-DSA alone (used by /tls for a CertificateVerify). */
   signNow?: (message: Uint8Array) => Uint8Array;
+  /** As in SubjectKey, for a key whose AlgorithmIdentifier is not its signatures' (CI's ECDSA certificate keys). */
+  spkiAlgorithm?: Uint8Array;
 }
 
 export interface MlDsaParty extends Party {
