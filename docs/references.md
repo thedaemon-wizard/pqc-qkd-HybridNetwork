@@ -390,6 +390,12 @@ network, named in an early plan, was not used: no source for one was found.
 | MadQCI, Madrid (9 nodes, 2024) | Martin et al., npj Quantum Inf. 10, 80 (2024), [doi:10.1038/s41534-024-00873-2](https://doi.org/10.1038/s41534-024-00873-2) |
 | Thuringia medical-data chain (4 nodes, 2026) | Dosan et al., [arXiv:2608.18869](https://arxiv.org/abs/2608.18869) (above) |
 
+"Who can read a relayed key?" on the same page takes its relay schemes from ITU-T Y.3803 (12/2020), *Quantum key
+distribution networks – Key management*, clause 9 (Figures 5 to 8), and the key split over node-disjoint routes from
+L. Salvail, M. Peev, E. Diamanti, R. Alléaume, N. Lütkenhaus, T. Länger, *Security of Trusted Repeater Quantum Key
+Distribution Networks*, [arXiv:0904.4072](https://arxiv.org/abs/0904.4072) (2009). Its remark on a TLS 1.3 external PSK
+is RFC 9257, section 4 (above); why trusted relays matter is the joint position paper of section 4.
+
 ### Simulators
 
 | Work | Identifier |
