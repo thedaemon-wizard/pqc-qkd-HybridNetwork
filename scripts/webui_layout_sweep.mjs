@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
-// Japanese text, page errors, and SVG text lying over other SVG text. Checklist rows
+// Japanese text, page errors, and SVG text lying over other SVG text or over the side of its box. Checklist rows
 // 4.2.5, 4.2.7, 4.2.8b and 4.6.18b. Needs Node 22 (for its WebSocket) and a Chrome.
 //
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
@@ -90,6 +90,12 @@ const MEASURE = `(() => {
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       if (hit(boxes[i].b, boxes[j].b)) overlaps.push(boxes[i].s + " x " + boxes[j].s);
     }
+    // A text whose middle lies in a box must end inside it. Bars and markers are no boxes for text.
+    const frames = [...svg.querySelectorAll("rect")].map((e) => e.getBoundingClientRect()).filter((f) => f.width >= 40 && f.height >= 12);
+    for (const { s, b } of boxes) for (const f of frames) {
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      if (x > f.left && x < f.right && y > f.top && y < f.bottom && (b.x < f.left - 0.5 || b.x + b.width > f.right + 0.5)) overlaps.push(s + " x the side of its box");
+    }
   }
   return {
     scrollWidth: document.documentElement.scrollWidth,
@@ -156,7 +162,7 @@ for (const width of widths) {
       if (c.unnamed) found.push(`${c.unnamed} of ${c.controls} controls unnamed`);
       if (c.japanese) found.push("Japanese text");
       if (c.chars < 40) found.push(`only ${c.chars} characters rendered`);
-      for (const o of c.overlaps) found.push(`text over text: ${o}`);
+      for (const o of c.overlaps) found.push(`text over text, or over the side of its box: ${o}`);
     }
     for (const e of errors) found.push(`error: ${e}`);
     const unique = [...new Set(found)];
