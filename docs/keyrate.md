@@ -2391,6 +2391,13 @@ Full citations in [`references.md`](references.md).
   the GLLP rate.
 - C. C. W. Lim *et al.*, Phys. Rev. A **89**, 022307 (2014) — the finite-key
   treatment this project approximates.
+- J. Martinez-Mateo, C. Pacher, M. Peev, A. Ciurana, V. Martin, *Demystifying the
+  Information Reconciliation Protocol Cascade*,
+  [arXiv:1407.3257v2](https://arxiv.org/abs/1407.3257v2) (2014) — the Cascade of the
+  block `/bb84` distils, and its Table 3 (section 5).
+- D. Tupkary, N. Lütkenhaus, *Using Cascade in Quantum Key Distribution*,
+  [arXiv:2307.00576v2](https://arxiv.org/abs/2307.00576v2) (2023) — what counting one
+  side's parities leaves out (section 5).
 - H.-K. Lo, M. Curty, B. Qi, Phys. Rev. Lett. **108**, 130503 (2012) — MDI-QKD, its
   rate and Fig. 2.
 - X. Ma, M. Razavi, Phys. Rev. A **86**, 062319 (2012) — the closed forms of section 9.2.
