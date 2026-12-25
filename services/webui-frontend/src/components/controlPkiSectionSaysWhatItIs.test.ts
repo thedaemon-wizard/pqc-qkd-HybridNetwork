@@ -1,7 +1,7 @@
 /**
  * /protocol-lab's section on the certificates under a QKD network's control layer says that it is a simulation and which
  * choices are the page's before anything else, shows the table, and claims to follow no Recommendation (checklist row
- * 4.4c.33). Rendered without a browser; what the button makes is controlPki.test.ts's.
+ * 4.4c.36). Rendered without a browser; what the button makes is controlPki.test.ts's.
  */
 import { describe, expect, it } from "vitest";
 

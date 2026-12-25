@@ -1,7 +1,7 @@
 /**
  * The certificates under a QKD network's control layer: the table of X.1716's reference points against what was typed
  * from the Recommendation, the hierarchy and its CRL, the refusal of the revoked relay and of nothing else, and the
- * re-route that avoids it or says that the network has none (checklist rows 4.4c.33 and 4.4c.34).
+ * re-route that avoids it or says that the network has none (checklist rows 4.4c.36 and 4.4c.37).
  */
 import { describe, expect, it } from "vitest";
 

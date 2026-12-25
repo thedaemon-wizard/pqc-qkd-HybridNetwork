@@ -396,6 +396,14 @@ L. Salvail, M. Peev, E. Diamanti, R. Alléaume, N. Lütkenhaus, T. Länger, *Sec
 Distribution Networks*, [arXiv:0904.4072](https://arxiv.org/abs/0904.4072) (2009). Its remark on a TLS 1.3 external PSK
 is RFC 9257, section 4 (above); why trusted relays matter is the joint position paper of section 4.
 
+| Work | Identifier | What is used here |
+|---|---|---|
+| ITU-T Recommendation X.1716, *Authentication and authorization in quantum key distribution network* | [X.1716](https://www.itu.int/rec/T-REC-X.1716/en) (10/2024) | Clause 8 (where certification authorities can sit), clause 9.2 with Table 1 (the reference points and who verifies whom), clause 9.2.1 and Appendix II (explicit and implicit schemes), clause 9.2.7 (what is recommended between key managers), for `/protocol-lab`'s section on certificates. It names no algorithm and no certificate profile. |
+| ITU-T Recommendation Y.3804, *Quantum key distribution networks – Control and management* | [Y.3804](https://www.itu.int/rec/T-REC-Y.3804/en) (04/2025; replaces the edition of 09/2020) | Clause 8.4 (the controller registers and deletes components, issues certificates and authenticates by them) and clause 9.1 (the manager's root CA issues to the controller), for the same section. |
+| ITU-T Recommendation Y.3805, *Quantum key distribution networks – Software-defined networking control* | [Y.3805](https://www.itu.int/rec/T-REC-Y.3805/en) (12/2021; Amendment 1 of 11/2023 leaves clause 11.3.2 as it was) | Clause 11.3.2, the example of a key relay re-routing procedure: the order and numbers of the steps shown. It gives no step for finding no route, and a revoked certificate is not among its examples of an alarm; the page says both. |
+
+Read 2026-12-25.
+
 ### Simulators
 
 | Work | Identifier |
