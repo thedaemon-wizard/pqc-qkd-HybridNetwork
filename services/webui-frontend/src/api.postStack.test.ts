@@ -27,7 +27,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { postStack } from "./api";
+import { getStack, postStack } from "./api";
 
 function mockFetch(status: number, body: unknown) {
   return vi.fn(async () => ({
@@ -80,5 +80,12 @@ describe("postStack surfaces what the server said", () => {
     const [url, init] = (f as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(String(url)).toMatch(/\/api\/stack\/stop\/bob$/);
     expect((init as RequestInit).method).toBe("POST");
+  });
+});
+
+describe("a 200 whose body is not JSON", () => {
+  it("rejects, so a page says it cannot look instead of reading null", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<!doctype html>", { status: 200 }));
+    await expect(getStack()).rejects.toThrow("HTTP 200, but the answer is not JSON");
   });
 });
