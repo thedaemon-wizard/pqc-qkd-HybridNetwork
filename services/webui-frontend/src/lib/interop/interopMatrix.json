@@ -2972,7 +2972,7 @@
   "lab": "/ca",
   "topic": "Certificate path validation (RFC 5280 section 6.1) and CRLs",
   "direction": "we read theirs",
-  "what_is_checked": "The 81 of x509-limbo's 9,807 testcases whose result rests on what /ca checks run through checkCertificatePath, the function /ca checks its own hierarchy with: 77 agree (24 SUCCESS, 53 FAILURE at the check of the rule each tests) and 4 differ for named reasons; the other 9,726 are skipped with their reasons.",
+  "what_is_checked": "The 84 of x509-limbo's 9,807 testcases whose result rests on what the lab checks run through checkCertificatePath, the function /ca checks its own hierarchy with, and the peer certificate's extended key usage through the check /tls's server makes of a client's: 80 agree (25 SUCCESS, 55 FAILURE at the check of the rule each tests) and 4 differ for named reasons; the other 9,723 are skipped with their reasons.",
   "checklist_rows": [
    "4.4h.30"
   ],
@@ -3629,6 +3629,73 @@
    "The group-choice model's Go client (row 4.4g.43) was read from src/crypto/tls/defaults.go (curvePreferenceOrder, defaultCurveEnabled) and src/crypto/tls/handshake_client.go (clientKeyShares) at go1.27.5. MLKEM1024 is in Go's preference order but not enabled by default, and is not listed.",
    "From Go 1.26.12 and 1.27.5 a TLS 1.3 client prefers P-384 and P-521 over X25519 and P-256 and sends X25519MLKEM768 and P-384 shares (the Go blog, \"Go, 256-bit ECC, and Post-Quantum Cryptography\", 2026-12-17); GODEBUG=tlsdemote256ecc=0 restores the earlier order and shares, the hybrid's X25519 part sent again as the x25519 share, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not.",
    "SecP256r1MLKEM768 and SecP384r1MLKEM1024 are enabled by default only for a main module whose go line is 1.26 or later (the tlssecpmlkem setting); tools/go-hello's is 1.27. The tool is this repository's own code; nothing of Go is shipped."
+  ]
+ },
+ {
+  "id": "tls-openssl-3.5-client-auth",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.55 used 3.5.10, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 client authentication with an ML-DSA certificate, and its purpose",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code answers openssl s_server's CertificateRequest over X25519MLKEM768 with an ML-DSA-44 certificate from an ML-DSA-65 CA the test makes. The server takes one for clientAuth and one without an extended key usage, and an empty Certificate where it only asks; it refuses one for serverAuth alone, one from another CA (unknown_ca), an empty Certificate where it requires one (certificate_required) and a CertificateVerify signed under the server's context string (decrypt_error), each alert under its application traffic key. As the server, the page's code sends openssl s_client its own CertificateRequest and holds the answer to the checks its own server makes; the client names the alert the page sends. With the certificates for clientAuth and serverAuth swapped, the seven cases that send either fail and the other ten pass.",
+  "checklist_rows": [
+   "4.4g.55"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server refuses a client certificate whose only purpose is anyExtendedKeyUsage, with unsupported_certificate; the page takes it. RFC 5280 section 4.2.1 lets an application that requires a particular purpose refuse such a certificate.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It answers a certificate for serverAuth alone with unsupported_certificate, as the page does, whether it requires a client certificate or only asks for one."
+  ]
+ },
+ {
+  "id": "tls-go-crypto-tls-client-auth",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27.5 (the official golang:1.27.5 image, pinned by its digest; the step checks go env GOVERSION is go1.27.5)",
+  "version_source": "ci.yml job tls-demo, step \"The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone\" (golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb); tools/go-client-auth/go.mod",
+  "licence": "BSD-3-Clause (Go's LICENSE, with its PATENTS grant)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the Go 1.27.5 paragraph of \"A tool CI installs without a submodule\"",
+  "lab": "/tls",
+  "topic": "TLS 1.3 client authentication with an ML-DSA certificate, and its purpose",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code answers a crypto/tls server's CertificateRequest over X25519MLKEM768 with an ML-DSA-44 certificate from an ML-DSA-65 CA the test makes. The server takes one for clientAuth and one without an extended key usage, and an empty Certificate where it only asks; it refuses one for serverAuth alone, one from another CA (unknown_ca), an empty Certificate where it requires one (certificate_required) and a CertificateVerify signed under the server's context string (decrypt_error), each alert under its application traffic key. As the server, the page's code sends a crypto/tls client its own CertificateRequest and holds the answer to the checks its own server makes; the client names the alert the page sends. With the certificates for clientAuth and serverAuth swapped, the seven cases that send either fail and the other ten pass.",
+  "checklist_rows": [
+   "4.4g.55"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server answers a client certificate for serverAuth alone with bad_certificate, the alert processCertsFromClient (src/crypto/tls/handshake_server.go) sends for any failed verification but an unknown authority or an expired certificate; the page and OpenSSL send unsupported_certificate, RFC 9846 section 4.5.1's default.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It takes a certificate whose only purpose is anyExtendedKeyUsage, as the page does.",
+   "The tool, tools/go-client-auth, is this repository's own code; nothing of Go is shipped."
   ]
  },
  {

@@ -626,6 +626,38 @@ jobs:
           tools/go-skew/run.sh golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
             pqcqkd/pqc-tls-demo-native:ci "$RUNNER_TEMP/go-skew"
 
+      # Client authentication with an ML-DSA certificate, and the certificate's purpose (row 4.4g.55): the page's TLS code
+      # and this image's s_server and s_client, then Go 1.27.5's crypto/tls (tools/go-client-auth, built with no network),
+      # each as client and as server, on the runner's loopback address. The certificates are the test's own, from a CA it
+      # makes: for clientAuth, with no extended key usage, for serverAuth alone, for anyExtendedKeyUsage alone, from
+      # another CA, and none. What each server says to each is pinned in the test. The control swaps the certificates for
+      # clientAuth and for serverAuth; the seven cases that send either must then fail, and no others.
+      - name: The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone
+        working-directory: services/webui-frontend
+        run: |
+          w="$RUNNER_TEMP/client-auth"
+          mkdir -p "$w/go" "$w/openssl"
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/gocache -e CGO_ENABLED=0 \
+            -v "$PWD/../../tools/go-client-auth:/src:ro" -v "$w:/out" -w /src \
+            golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb \
+            sh -c 'test "$(go env GOVERSION)" = go1.27.5 && go vet . && go build -o /out/go-client-auth .'
+          plain() { sed -E 's/\x1b\[[0-9;]*m//g' "$1"; }
+          check() {
+            peer=$1; export TLS_CLIENT_AUTH_PEER="$1" TLS_CLIENT_AUTH_COMMAND="$2" TLS_CLIENT_AUTH_WORK="$w/$1" NO_COLOR=1
+            npx vitest run src/lib/tls/clientAuthInterop.test.ts > "$w/$peer.txt" 2>&1 || { cat "$w/$peer.txt"; exit 1; }
+            cat "$w/$peer.txt"
+            plain "$w/$peer.txt" | grep -qE "Tests +17 passed \(17\)"
+            if TLS_CLIENT_AUTH_SWAP=1 npx vitest run src/lib/tls/clientAuthInterop.test.ts > "$w/$peer-swapped.txt" 2>&1; then
+              cat "$w/$peer-swapped.txt"
+              echo "the swapped control passed against $peer: the check does not see the certificate's purpose"
+              exit 1
+            fi
+            plain "$w/$peer-swapped.txt" | tail -n 8
+            plain "$w/$peer-swapped.txt" | grep -qE "Tests +7 failed \| 10 passed \(17\)"
+          }
+          check openssl "docker run --rm -i --init --network host --user $(id -u):$(id -g) -v $w/openssl:$w/openssl pqcqkd/pqc-tls-demo-native:ci openssl"
+          check go "$w/go-client-auth"
+
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
