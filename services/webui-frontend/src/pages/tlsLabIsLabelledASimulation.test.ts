@@ -85,7 +85,7 @@ describe("the client's certificate (rows 4.4g.54 and 4.4g.55)", () => {
     expect(text).toContain("but Go's alert for serverAuth alone is bad_certificate: row 4.4g.55.");
     expect(text).toContain("The Chrome Root Program Policy (version 1.8, section 1.3.2) requires every subscriber certificate issued on "
       + "or after 15 March 2027 under a root in Chrome's store to assert serverAuth alone");
-    expect(text).toContain("Let's Encrypt's post of 14 May 2025, updated on 16 March 2026, ends its certificates for clientAuth on 8 July 2026.");
+    expect(text).toContain("Let's Encrypt set 8 July 2026 as the day after which it issues none for clientAuth (its post of 14 May 2025, updated on 16 March 2026).");
   });
 });
 
