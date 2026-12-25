@@ -23,7 +23,7 @@ const SIDE_W = 210;
 const SIDE_ROW = 30;
 const COLUMN_GAP = 40;
 /** The first column's centre: far enough right of the longest row name, and the last column's name inside the panel. */
-const COLUMN_X = SIDE_X + SIDE_W - 64;
+const COLUMN_X = SIDE_X + SIDE_W - 70;
 /** The columns' names, one line each, staggered; then the first row. */
 const COLUMN_NAME_Y = [HEAD_Y + 34, HEAD_Y + 49] as const;
 const SIDE_FIRST_ROW = HEAD_Y + 62;

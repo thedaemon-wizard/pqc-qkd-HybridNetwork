@@ -466,8 +466,8 @@
   ],
   "known_differences": [
    {
-    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6, x/crypto and russh use, so wolfSSH shares no composite with any of them. Built with that one name changed in its src/internal.c, it completes the composite handshake with all three, both ways, serving the key ssh-keygen made.",
-    "upstream": null
+    "summary": "wolfSSH 1.6.0, and its master on 2026-12-10, names its ML-DSA-44 and Ed25519 composite ssh-mldsa44-ed25519@openssh.com, the name of draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 and of OpenSSH 10.4's experimental support; draft-ietf-sshm-composite-sigs (its key and signature formats, section 4, and its IANA section, 8.1) and the IANA registry (2026-09-08) name it ssh-mldsa44-ed25519, which OpenSSH 10.6, x/crypto and russh use, so wolfSSH shares no composite with any of them. Built with that one name changed in its src/internal.c, it completes the composite handshake with all three, both ways, serving the key ssh-keygen made. wolfSSL/wolfssh#1428, merged on 2026-12-24 and in no release yet, takes the registered name and keeps the old one as an alias.",
+    "upstream": "wolfSSL/wolfssh#1420"
    }
   ],
   "notes": [
@@ -807,12 +807,14 @@
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `boulder`",
   "lab": "/ca",
-  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles)",
+  "topic": "Merkle Tree certificates (draft-ietf-plants-merkle-tree-certs) that Let's Encrypt's CA software issues to ML-DSA-44 ACME accounts, the page's own client's among them (RFC 8555, RFC 9964, draft-ietf-acme-profiles); renewal information (RFC 9773) and CAA with RFC 8657's parameters",
   "direction": "both",
-  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else.",
+  "what_is_checked": "Boulder, run by the CI job from its own compose file with its test/config-next configuration (not what Let's Encrypt runs in production), issues a Merkle Tree certificate for an ML-DSA-44 key under its profile mtcshortlived to an ML-DSA-44 account that eggsampler/acme v3.9.0 registers (tools/boulder-acme), and /ca's relying party verifies it against Boulder's MTCA certificate by the MTCA's cosignature, at each step of section 7.2, and refuses a copy with one byte of its key changed at the cosigner policy alone. The same run holds Boulder to an ECDSA certificate under its default profile, a key change and two revocations, and to eight refusals with their problem types: badSignatureAlgorithm for ML-DSA-65 and -87 account keys and a key change to ML-DSA-65, malformed for one changed signature byte, badCSR for an ML-DSA key under the default profile and for ML-DSA-65 and -87 keys under mtcshortlived, and a 404 for revoking a Merkle Tree certificate. Boulder also serves the page's own ACME client (src/lib/pki/acme.ts): asked for mtcshortlived, which Boulder's directory names (draft-ietf-acme-profiles-03 sections 3 and 4), and given Boulder's MTCA certificate, the client's ML-DSA-44 and ES256 accounts each get a single Merkle Tree certificate, which the client takes only as /ca's relying party verifies it and as it is current; ML-DSA-65 and -87 accounts are refused with badSignatureAlgorithm, no profile is refused at finalize with badCSR as before, the same profile not said to issue Merkle Tree certificates leaves the client refusing the single certificate, and a profile the directory does not name is not asked for. Told a copy of the MTCA certificate with one byte of its key changed, the client refuses the two Merkle Tree certificates, at the cosigner policy, and nothing else. With an ECDSA certificate key under the default profile, the client asks Boulder when to renew (RFC 9773): the windows are the ones the page's model computes, the order that replaces a revoked certificate is taken, and an identifier of no certificate, an order for another name and a second replacement are refused as the model refuses them. And Boulder's CAA check (va/caa.go) and the lab's (src/lib/pki/caa.ts) each judge eleven record sets with accounturi and validationmethods (RFC 8657), put in Boulder's challenge test server: they agree on nine.",
   "checklist_rows": [
    "4.4h.91",
-   "4.4h.92"
+   "4.4h.92",
+   "4.4h.119",
+   "4.4h.120"
   ],
   "ci_job": "boulder",
   "ci_steps": [
@@ -845,12 +847,30 @@
     "step": "Told an MTCA key with one byte changed, the page's client refuses both Merkle Tree certificates and nothing else"
    }
   ],
-  "known_differences": [],
+  "known_differences": [
+   {
+    "summary": "Boulder answers a request for the renewal information of one of its Merkle Tree certificates 404 malformed, though their authority key identifier, the CA's trust anchor ID, gives them an identifier in RFC 9773 section 4.1's form. The page's model has none for its own Merkle Tree certificates, which carry no authority key identifier.",
+    "upstream": "letsencrypt/boulder#9226"
+   },
+   {
+    "summary": "Boulder computes the renewal window from the moment it issues the certificate, the page's model from notBefore, which Boulder sets 58.5 minutes earlier in this configuration. RFC 9773 leaves the window to the server.",
+    "upstream": null
+   },
+   {
+    "summary": "Boulder compares its own name in a CAA issue property byte for byte and refuses to issue when the record writes it in capitals; the lab matches it as a domain name, without case (RFC 4343), and issues.",
+    "upstream": null
+   },
+   {
+    "summary": "Under validationmethods=http-01,http_01, whose second label RFC 8657 section 4's grammar does not allow, Boulder finds http-01 before it reads that label and issues; the lab refuses the malformed list.",
+    "upstream": null
+   }
+  ],
   "notes": [
    "Boulder's WFE takes ML-DSA-44 JWS alone among the ML-DSA sets (letsencrypt/boulder#9205); which account keys its RA takes is configuration: only test/config-next's allows ML-DSA-44 (letsencrypt/boulder#9156), and test/config's refuses it with badPublicKey.",
    "Revoking the Merkle Tree certificate is answered 404 malformed, \"No such certificate\": the WFE checks a certificate against its issuer with Go's CheckSignatureFrom, which cannot verify an MTC proof. The checker pins that answer, so a release that revokes Merkle Tree certificates turns the step red.",
    "Each run orders fresh random names under .com, as Boulder's integration tests do: its identifier policy refuses names under example, and its challenge test server answers every DNS query inside the compose networks.",
-   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile."
+   "Boulder's test/config-next directory gives each of its four profiles a short description where draft-ietf-acme-profiles-03 section 3 describes a URL to one; the page's client reads only the names. Nothing in the directory says which profile issues Merkle Tree certificates: the client is told so, with the Merkle Tree CA's certificate. On /ca itself the client asks for no profile.",
+   "The CAA record sets hold no unknown critical property: the challenge test server's management API takes a tag and a value and no flags. Boulder checks CAA when it validates, the page's model when it finalizes."
   ]
  },
  {
@@ -1576,7 +1596,7 @@
     "upstream": "latchset/kryoptic#618"
    },
    {
-    "summary": "Once the user logs in again, Kryoptic signs with that old handle, which the standard says stays invalid, and C_FindObjects gives the same handle. Its maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority.",
+    "summary": "Once the user logs in again, Kryoptic signs with that old handle, which the standard says stays invalid, and C_FindObjects gives the same handle. Its maintainers answered on latchset/kryoptic#618 (2026-12-02/03): one reads section 5.6.10 as advice to applications not to rely on a handle across a logout, another doubts that invalidating the handles would be useful; better return values would be worth having, at a low priority. latchset/kryoptic#625, merged on 2026-12-08 and in no release yet, refuses the old handle, with CKR_OBJECT_HANDLE_INVALID.",
     "upstream": "latchset/kryoptic#618"
    }
   ],
@@ -1632,12 +1652,13 @@
   "licence": "MIT",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `lego`",
   "lab": "/ca",
-  "topic": "ACME (RFC 8555) with ML-DSA keys: issuance, key change and revocation at /ca's ACME server model",
+  "topic": "ACME (RFC 8555) with ML-DSA keys: issuance, key change, revocation and renewal (RFC 9773) at /ca's ACME server model",
   "direction": "both",
-  "what_is_checked": "lego registers ML-DSA-44, -65, -87 and ES256 accounts at /ca's ACME server model, orders lab.example with http-01 fetched from lego's own challenge server, saves a chain that passes /ca's checks, rolls its account key over and revokes the certificate with the new key, the second revocation refused with alreadyRevoked.",
+  "what_is_checked": "lego registers ML-DSA-44, -65, -87 and ES256 accounts at /ca's ACME server model, orders lab.example with http-01 fetched from lego's own challenge server, saves a chain that passes /ca's checks, rolls its account key over and revokes the certificate with the new key, the second revocation refused with alreadyRevoked. Run again before the revocation, lego asks for the renewal window (RFC 9773) and orders nothing; run again after it, it finds the window past and orders at once, naming the certificate in replaces.",
   "checklist_rows": [
    "4.4h.40",
-   "4.4h.77"
+   "4.4h.77",
+   "4.4h.118"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2193,12 +2214,13 @@
   "licence": "MPL-2.0",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `pebble`",
   "lab": "/ca",
-  "topic": "ACME (RFC 8555) against Let's Encrypt's test server with an ML-DSA CA: issuance, key change, revocation",
+  "topic": "ACME (RFC 8555) against Let's Encrypt's test server with an ML-DSA CA: issuance, key change, revocation, renewal (RFC 9773)",
   "direction": "both",
-  "what_is_checked": "Pebble, with an ML-DSA-65 root and intermediate, serves the page's ACME client with ML-DSA-44, -65, -87 and ES256 account keys and issues ML-DSA-44 certificates whose chains pass the client's checks, rolls an account over and revokes by the account and by the certificate's own ML-DSA key, and answers the client's twelve breakages as pinned.",
+  "what_is_checked": "Pebble, with an ML-DSA-65 root and intermediate, serves the page's ACME client with ML-DSA-44, -65, -87 and ES256 account keys and issues ML-DSA-44 certificates whose chains pass the client's checks, rolls an account over and revokes by the account and by the certificate's own ML-DSA key, suggests when to renew a certificate (RFC 9773), in the past once it is revoked, and takes the order that replaces it, and answers the client's fifteen breakages as pinned.",
   "checklist_rows": [
    "4.4h.39",
-   "4.4h.76"
+   "4.4h.76",
+   "4.4h.117"
   ],
   "ci_job": "enterprise-pki",
   "ci_steps": [
@@ -2223,6 +2245,10 @@
    {
     "summary": "A key change to a key another account holds gets 200 with an empty body and the account keeps its old key, where RFC 8555 section 7.3.5 says the server SHOULD answer 409 with that account's URL (its in-memory store returns the error as a value, which the handler's errors.As does not match); a one-line fix with a test is letsencrypt/pebble#583.",
     "upstream": "letsencrypt/pebble#583"
+   },
+   {
+    "summary": "A new order whose replaces names a certificate it shares no identifier with is refused, as RFC 9773 section 5 says it SHOULD be, but with serverInternal and 500, as if the server had failed and not the request; the page's model and Boulder answer malformed with 400.",
+    "upstream": null
    }
   ],
   "notes": [
@@ -2528,14 +2554,14 @@
  {
   "id": "ca-softhsmv2",
   "implementation": "SoftHSMv2",
-  "version": "main at ad79831aee06c4c6bde13c3f14d9cc6c4913281f (2026-12-09; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
-  "version_source": "submodules/softhsmv2 gitlink ad79831a; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's ad79831a and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
+  "version": "main at f3f1a8c37b06216f7903d1c30151972cba84e696 (2026-12-24; its latest release, 2.7.0, has no PKCS#11 3.2 ML-DSA or ML-KEM), built with CMake against OpenSSL 4.1.1",
+  "version_source": "submodules/softhsmv2 gitlink f3f1a8c3; ci.yml job enterprise-pki, step \"Check out SoftHSMv2 at main's f3f1a8c3 and build it\"; docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "licence": "BSD-2-Clause",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md row `softhsmv2`",
   "lab": "/ca",
   "topic": "PKCS#11 3.2 software token: a second token for /ca's model",
   "direction": "both",
-  "what_is_checked": "SoftHSMv2 answers /ca's 19 ML-DSA and 13 ML-KEM token steps as PKCS#11 3.2's text does but for three pinned differences, its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
+  "what_is_checked": "SoftHSMv2 answers /ca's 19 ML-DSA and 13 ML-KEM token steps as PKCS#11 3.2's text does, its signatures verify outside it, and /ca's hierarchy and CMP exchange pass every check with its keys inside it.",
   "checklist_rows": [
    "4.4h.50"
   ],
@@ -2543,7 +2569,7 @@
   "ci_steps": [
    {
     "job": "enterprise-pki",
-    "step": "Check out SoftHSMv2 at main's ad79831a and build it"
+    "step": "Check out SoftHSMv2 at main's f3f1a8c3 and build it"
    },
    {
     "job": "enterprise-pki",
@@ -2551,20 +2577,12 @@
    }
   ],
   "known_differences": [
-   {
-    "summary": "At two steps a private key's handle after C_Logout is refused with CKR_OBJECT_HANDLE_INVALID, while C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID; unlike Kryoptic it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
-    "upstream": "softhsm/SoftHSMv2#955"
-   },
-   {
-    "summary": "A ciphertext one byte short gets CKR_GENERAL_ERROR, which section 5.1 defines as an unrecoverable error, where the model and Kryoptic give CKR_WRAPPED_KEY_LEN_RANGE, which C_DecapsulateKey's list (section 5.18.9) names.",
-    "upstream": "softhsm/SoftHSMv2#955"
-   }
   ],
   "notes": [
-   "The same three differences show with SoftHSMv2 built against OpenSSL 3.5.8, so they are SoftHSMv2's.",
+   "Until its commits of 2026-12-23 it named a private key's handle after C_Logout with CKR_OBJECT_HANDLE_INVALID, where C_SignInit's return values (section 5.13.1) have CKR_KEY_HANDLE_INVALID, and answered a ciphertext one byte short with CKR_GENERAL_ERROR, where C_DecapsulateKey's list (section 5.18.9) names CKR_WRAPPED_KEY_LEN_RANGE. This comparison found both; softhsm/SoftHSMv2#955 reported them and softhsm/SoftHSMv2#967 changed them.",
+   "Unlike Kryoptic 1.5.5 it keeps the old handle invalid after logging in again, as section 5.6.10 asks.",
    "Its CMake build against OpenSSL 4 needed the job to define WITHOUT_OPENSSL_ENGINES until softhsm/SoftHSMv2#954, from this repository and merged on 2026-12-08, had its header test OPENSSL_NO_ENGINE, the macro OpenSSL defines, where it tested OPENSSL_NO_ENGINES; the pin builds without the flag, and its source is not changed.",
-   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented.",
-   "The two return values above are asked about upstream in softhsm/SoftHSMv2#955, from this repository and still open."
+   "It backs no key up and nothing crosses a QKD link: the HSM backup use case stays unimplemented."
   ]
  },
  {
@@ -2972,7 +2990,7 @@
   "lab": "/ca",
   "topic": "Certificate path validation (RFC 5280 section 6.1) and CRLs",
   "direction": "we read theirs",
-  "what_is_checked": "The 81 of x509-limbo's 9,807 testcases whose result rests on what /ca checks run through checkCertificatePath, the function /ca checks its own hierarchy with: 77 agree (24 SUCCESS, 53 FAILURE at the check of the rule each tests) and 4 differ for named reasons; the other 9,726 are skipped with their reasons.",
+  "what_is_checked": "The 84 of x509-limbo's 9,807 testcases whose result rests on what the lab checks run through checkCertificatePath, the function /ca checks its own hierarchy with, and the peer certificate's extended key usage through the check /tls's server makes of a client's: 80 agree (25 SUCCESS, 55 FAILURE at the check of the rule each tests) and 4 differ for named reasons; the other 9,723 are skipped with their reasons.",
   "checklist_rows": [
    "4.4h.30"
   ],
@@ -3629,6 +3647,73 @@
    "The group-choice model's Go client (row 4.4g.43) was read from src/crypto/tls/defaults.go (curvePreferenceOrder, defaultCurveEnabled) and src/crypto/tls/handshake_client.go (clientKeyShares) at go1.27.5. MLKEM1024 is in Go's preference order but not enabled by default, and is not listed.",
    "From Go 1.26.12 and 1.27.5 a TLS 1.3 client prefers P-384 and P-521 over X25519 and P-256 and sends X25519MLKEM768 and P-384 shares (the Go blog, \"Go, 256-bit ECC, and Post-Quantum Cryptography\", 2026-12-17); GODEBUG=tlsdemote256ecc=0 restores the earlier order and shares, the hybrid's X25519 part sent again as the x25519 share, which RFC 9954 allows within one ClientHello and RFC 9846 section 4.3.8 does not.",
    "SecP256r1MLKEM768 and SecP384r1MLKEM1024 are enabled by default only for a main module whose go line is 1.26 or later (the tlssecpmlkem setting); tools/go-hello's is 1.27. The tool is this repository's own code; nothing of Go is shipped."
+  ]
+ },
+ {
+  "id": "tls-openssl-3.5-client-auth",
+  "implementation": "OpenSSL",
+  "version": "3.5.x, not pinned: Debian trixie's openssl package in the TLS demo image (FROM debian:trixie-slim without a digest; the build only checks that the version is 3.5 or later)",
+  "version_source": "services/pqc-tls-demo/Dockerfile.openssl35-native, built by ci.yml job tls-demo, step \"Build the OpenSSL 3.5 demo image\"; docs/THIRD_PARTY_NOTICES.md: \"The TLS demo's image keeps the OpenSSL 3.5 of its Debian base\"; the local run of row 4.4g.55 used 3.5.10, Debian 13",
+  "licence": "Apache-2.0",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md gives openssl/openssl as Apache-2.0 in its OpenSSL 4.1.1 paragraph; it has no row of its own for the TLS demo image's Debian OpenSSL 3.5",
+  "lab": "/tls",
+  "topic": "TLS 1.3 client authentication with an ML-DSA certificate, and its purpose",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code answers openssl s_server's CertificateRequest over X25519MLKEM768 with an ML-DSA-44 certificate from an ML-DSA-65 CA the test makes. The server takes one for clientAuth and one without an extended key usage, and an empty Certificate where it only asks; it refuses one for serverAuth alone, one from another CA (unknown_ca), an empty Certificate where it requires one (certificate_required) and a CertificateVerify signed under the server's context string (decrypt_error), each alert under its application traffic key. As the server, the page's code sends openssl s_client its own CertificateRequest and holds the answer to the checks its own server makes; the client names the alert the page sends. With the certificates for clientAuth and serverAuth swapped, the seven cases that send either fail and the other ten pass.",
+  "checklist_rows": [
+   "4.4g.55"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "Build the OpenSSL 3.5 demo image"
+   },
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server refuses a client certificate whose only purpose is anyExtendedKeyUsage, with unsupported_certificate; the page takes it. RFC 5280 section 4.2.1 lets an application that requires a particular purpose refuse such a certificate.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It answers a certificate for serverAuth alone with unsupported_certificate, as the page does, whether it requires a client certificate or only asks for one."
+  ]
+ },
+ {
+  "id": "tls-go-crypto-tls-client-auth",
+  "implementation": "Go crypto/tls",
+  "version": "Go 1.27.5 (the official golang:1.27.5 image, pinned by its digest; the step checks go env GOVERSION is go1.27.5)",
+  "version_source": "ci.yml job tls-demo, step \"The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone\" (golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb); tools/go-client-auth/go.mod",
+  "licence": "BSD-3-Clause (Go's LICENSE, with its PATENTS grant)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, the Go 1.27.5 paragraph of \"A tool CI installs without a submodule\"",
+  "lab": "/tls",
+  "topic": "TLS 1.3 client authentication with an ML-DSA certificate, and its purpose",
+  "direction": "both",
+  "what_is_checked": "As the client, the page's TLS code answers a crypto/tls server's CertificateRequest over X25519MLKEM768 with an ML-DSA-44 certificate from an ML-DSA-65 CA the test makes. The server takes one for clientAuth and one without an extended key usage, and an empty Certificate where it only asks; it refuses one for serverAuth alone, one from another CA (unknown_ca), an empty Certificate where it requires one (certificate_required) and a CertificateVerify signed under the server's context string (decrypt_error), each alert under its application traffic key. As the server, the page's code sends a crypto/tls client its own CertificateRequest and holds the answer to the checks its own server makes; the client names the alert the page sends. With the certificates for clientAuth and serverAuth swapped, the seven cases that send either fail and the other ten pass.",
+  "checklist_rows": [
+   "4.4g.55"
+  ],
+  "ci_job": "tls-demo",
+  "ci_steps": [
+   {
+    "job": "tls-demo",
+    "step": "The page's TLS code, OpenSSL 3.5 and Go 1.27.5 ask each other for an ML-DSA client certificate and refuse one for serverAuth alone"
+   }
+  ],
+  "known_differences": [
+   {
+    "summary": "Its server answers a client certificate for serverAuth alone with bad_certificate, the alert processCertsFromClient (src/crypto/tls/handshake_server.go) sends for any failed verification but an unknown authority or an expired certificate; the page and OpenSSL send unsupported_certificate, RFC 9846 section 4.5.1's default.",
+    "upstream": null
+   }
+  ],
+  "notes": [
+   "It takes a certificate whose only purpose is anyExtendedKeyUsage, as the page does.",
+   "The tool, tools/go-client-auth, is this repository's own code; nothing of Go is shipped."
   ]
  },
  {
@@ -4913,14 +4998,14 @@
  {
   "id": "ca-opensc-pkcs11-tool",
   "implementation": "OpenSC",
-  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's ad79831a built against OpenSSL 4.1.1",
+  "version": "0.27.1 (released 2026-03-31), its pkcs11-tool, built from opensc-0.27.1.tar.gz (SHA-256 976f4a23eaf3397a1a2c3a7aac80bf971a8c3d829c9a79f06145bfaeeae5eca7) against OpenSSL 3.5.10, with Kryoptic 1.5.5 and SoftHSMv2 at main's f3f1a8c3 built against OpenSSL 4.1.1",
   "version_source": "ci-interop.yml job opensc, env OPENSC_SHA256 and step \"Fetch OpenSC 0.27.1's release tarball, check its SHA-256, and build it against OpenSSL 3.5.10\" (opensc-tool --info must say 0.27.1); tools/opensc/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
   "licence": "LGPL-2.1-or-later (CI only)",
   "licence_source": "the release tarball's COPYING, whose first lines the job checks; docs/THIRD_PARTY_NOTICES.md, OpenSC 0.27.1 paragraph",
   "lab": "/ca",
   "topic": "PKCS#11 3.2 ML-DSA and ML-KEM keys in the software tokens /ca's model of an issuing CA's key is held to",
   "direction": "both",
-  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the four checks that tell them apart fail and the rest pass.",
+  "what_is_checked": "In a fresh Kryoptic and a fresh SoftHSMv2 token, pkcs11-tool reads each module as Cryptoki 3.2 and lists its ML-DSA and ML-KEM mechanisms; it writes the ML-DSA-44, -65 and -87 keys the page makes from its own seeds (RFC 9881's seed form) with their public keys, signs with each what the page verifies with its own public key and refuses over a changed message, and verifies the page's signatures, refusing one with a bit changed. In Kryoptic it makes ML-DSA-44, -65, -87 and ML-KEM-512, -768, -1024 key pairs: the page verifies what each ML-DSA key signs with the public key pkcs11-tool reads out, and each ML-KEM public key passes FIPS 203 section 7.2's checks. Told each token is the other, the two checks that tell them apart fail and the rest pass.",
   "checklist_rows": [
    "4.4h.111"
   ],
@@ -4928,7 +5013,7 @@
   "ci_steps": [
    {
     "job": "opensc",
-    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's ad79831a, and build them"
+    "step": "Check out Kryoptic at v1.5.5 and SoftHSMv2 at main's f3f1a8c3, and build them"
    },
    {
     "job": "opensc",
@@ -4959,15 +5044,12 @@
    {
     "summary": "Its mechanism list has no name for CKM_ML_DSA_KEY_PAIR_GEN or CKM_ML_KEM_KEY_PAIR_GEN, which it prints as mechtype-0x1C and mechtype-0xF, nor for CKM_ML_KEM's CKF_ENCAPSULATE and CKF_DECAPSULATE flags (other flags=0x30000000). OpenSC/OpenSC#3795, after 0.27.1, names the two mechanisms.",
     "upstream": "OpenSC/OpenSC#3795"
-   },
-   {
-    "summary": "Seen through pkcs11-tool -M, SoftHSMv2 at ad79831a gives CKM_ML_KEM_KEY_PAIR_GEN's and CKM_ML_KEM's key sizes as 1632 to 3168, the decapsulation keys' sizes, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568, as Kryoptic does. softhsm/SoftHSMv2#963 reports it.",
-    "upstream": "softhsm/SoftHSMv2#963"
    }
   ],
   "notes": [
    "OpenSC 0.27.1 does not build against OpenSSL 4.1.1: src/pkcs15init/pkcs15-oberthur-awp.c reaches into ASN1_STRING, which OpenSSL 4 makes opaque (OpenSC/OpenSC#3655, after 0.27.1, changes it), so it is built against OpenSSL 3.5.10 and its process holds both OpenSSLs, the tokens' by their own soname.",
    "Kryoptic gives a key pkcs11-tool writes no CKA_SIGN unless --usage-sign asks for it (the default is the token's, Table 13 footnote 9), and SoftHSMv2 gives it one; the check asks for it.",
+   "SoftHSMv2 gave its two ML-KEM mechanisms the decapsulation keys' sizes, 1632 to 3168, where PKCS#11 3.2 sections 6.68.4 and 6.68.5 give the range of ML-KEM public keys in bytes, 800 to 1568. This comparison found it; softhsm/SoftHSMv2#963 reported it and softhsm/SoftHSMv2#968 changed it on 2026-12-23.",
    "It backs no key up, clones no partition and carries nothing over a QKD link (docs/threat-model.md section 7).",
    "OpenSC is LGPL and runs in CI only; tools/opensc/build.sh is this repository's own code and nothing of OpenSC is shipped."
   ]

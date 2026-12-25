@@ -12,12 +12,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
+import { CLIENT_CERTIFICATES } from "../lib/tls/clientAuth";
 import TlsLab from "./TlsLab";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("TlsLab.tsx");
-const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts"].map((f) => read(`../lib/tls/${f}`))
+const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts", "clientAuth.ts"].map((f) => read(`../lib/tls/${f}`))
   .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"))
   .concat(["../lib/replay/replay.ts", "../lib/replay/tlsSteps.ts", "../components/replay/useReplay.ts",
     "../components/replay/ReplayControls.tsx", "../components/replay/SequenceSvg.tsx"].map(read));
@@ -67,6 +68,24 @@ describe("what it shows", () => {
       expect(shown()).toContain(m[2].replace(/'/g, "'"));
     }
     expect(PAGE).toMatch(/Put it back/);
+  });
+});
+
+describe("the client's certificate (rows 4.4g.54 and 4.4g.55)", () => {
+  const text = shown();
+
+  it("offers not asking for one, which it starts with, and each choice clientAuth.ts has", () => {
+    expect(markup()).toMatch(/<select aria-label="Client certificate"[^>]*><option value="" selected="">not asked for<\/option>/);
+    for (const c of CLIENT_CERTIFICATES) expect(text).toContain(` ${c.label} `);
+    expect(text).toContain("On this run the server did not ask for one.");
+  });
+
+  it("says what the purpose rests on, where the peers differ, and why it matters, each with its source", () => {
+    expect(text).toContain("MUST only be used for a purpose it lists (RFC 5280 section 4.2.1, extended key usage)");
+    expect(text).toContain("but Go's alert for serverAuth alone is bad_certificate: row 4.4g.55.");
+    expect(text).toContain("The Chrome Root Program Policy (version 1.8, section 1.3.2) requires every subscriber certificate issued on "
+      + "or after 15 March 2027 under a root in Chrome's store to assert serverAuth alone");
+    expect(text).toContain("Let's Encrypt set 8 July 2026 as the day after which it issues none for clientAuth (its post of 14 May 2025, updated on 16 March 2026).");
   });
 });
 

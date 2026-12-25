@@ -88,6 +88,8 @@ export interface Party {
   sign: (tbs: Uint8Array) => Promise<Uint8Array>;
   /** The same at once, where the algorithm allows it: ML-DSA alone (used by /tls for a CertificateVerify). */
   signNow?: (message: Uint8Array) => Uint8Array;
+  /** As in SubjectKey, for a key whose AlgorithmIdentifier is not its signatures' (CI's ECDSA certificate keys). */
+  spkiAlgorithm?: Uint8Array;
 }
 
 export interface MlDsaParty extends Party {
@@ -214,6 +216,12 @@ function signed(tbs: Uint8Array, issuer: Party, signature: Uint8Array): Uint8Arr
 export async function issue(o: IssueOptions): Promise<Uint8Array> {
   const tbs = tbsCertificate(o);
   return signed(tbs, o.issuer, await o.issuer.sign(tbs));
+}
+
+/** The same at once, from an issuer of ML-DSA alone. */
+export function issueNow(o: IssueOptions & { issuer: MlDsaParty }): Uint8Array {
+  const tbs = tbsCertificate(o);
+  return signed(tbs, o.issuer, o.issuer.signNow(tbs));
 }
 
 const browserRandom = (n: number) => crypto.getRandomValues(new Uint8Array(n));

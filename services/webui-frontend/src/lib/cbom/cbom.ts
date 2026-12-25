@@ -42,7 +42,7 @@ import { authorityKeyId, subjectKeyId, type Chain, type LabAlg } from "../pki/bu
 import { type CompositeAlg, type EcCurve, type Trad } from "../pki/composite";
 import { bitString, decode as decodeDer, equalBytes, hex, readOid, seq } from "../pki/der";
 import { type MlDsaSet } from "../pki/mldsaKeys";
-import { ID_EDWARDS, OID, TRAD_OID } from "../pki/oids";
+import { ID_EDWARDS, ID_KP_CLIENT_AUTH, ID_KP_SERVER_AUTH, OID, TRAD_OID } from "../pki/oids";
 import { CURVE_HASH } from "../pki/traditional";
 import { basicConstraints, commonName, keyUsage, readCertificate, rfc4514Name, type Certificate } from "../pki/x509";
 import type { HandshakeResult } from "../tls/handshake";
@@ -575,16 +575,28 @@ export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), ran
   const leafAlg = chain.leaf.alg;
   if (leafAlg.kind !== "ml-dsa") throw new Error("/tls signs its CertificateVerify with ML-DSA alone");
   const c = addChain(inv, chain, true);
+  // The certificate the server accepted from the client, if it asked for one, and the client CA it is from.
+  const { certificate, ca } = run.clientAuth ?? {};
+  const client: string[] = [];
+  if (certificate && ca) {
+    const [caAlg, alg] = [ca, certificate].map((x) => mlDsa(mlDsaSet(x.spkiOid)));
+    const caAlgRef = inv.algorithm(caAlg, ["keygen", "sign", "verify"]);
+    const algRef = inv.algorithm(alg, ["keygen", "sign", "verify"]);
+    const caRef = inv.certificate("client-ca", ca, caAlgRef, inv.publicKey("client-ca", ca, caAlgRef, caAlg.name, "client CA"));
+    client.push(inv.certificate("client", certificate, caAlgRef, inv.publicKey("client", certificate, algRef, alg.name), caRef), caRef);
+  }
   inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/tls-1.3", name: "TLS 1.3",
     description: `One full handshake, both ends in this tab, over ${run.group}: the server's ${chain.leaf.alg.name} certificate and `
-      + "CertificateVerify, the key schedule of RFC 9846 section 7.1 and both Finished messages; the record layer is left out",
+      + `CertificateVerify, ${client.length ? "the client's too, " : ""}the key schedule of RFC 9846 section 7.1 and both `
+      + "Finished messages; the record layer is left out",
     cryptoProperties: { assetType: "protocol", protocolProperties: { type: "tls", version: "1.3",
       cipherSuites: [{ name: "TLS_AES_128_GCM_SHA256", algorithms: [aes, sha], identifiers: ["0x1301"],
         tlsGroups: [run.group], tlsSignatureSchemes: [SCHEME[leafAlg.name]] }],
       relatedCryptographicAssets: [
         { type: "algorithm", ref: groupRef }, { type: "algorithm", ref: c.leafAlg }, { type: "algorithm", ref: hkdf },
         { type: "algorithm", ref: hmac }, { type: "certificate", ref: c.leaf }, { type: "certificate", ref: c.root },
-      ] } } }, [groupRef, c.leafAlg, hkdf, hmac, sha, aes, c.leaf]);
+        ...client.map((ref): CdxRelated => ({ type: "certificate", ref })),
+      ] } } }, [groupRef, c.leafAlg, hkdf, hmac, sha, aes, c.leaf, ...client.slice(0, 1)]);
   return inv.bom({ type: "application", "bom-ref": "application/tls-lab", name: "TLS Lab (/tls)",
     description: `${SIMULATION} Its own code runs the TLS 1.3 handshake and puts the shares and the secret of RFC 10024's `
       + "hybrids together" }, at, random);
@@ -624,7 +636,8 @@ export interface CaRuns {
 function extendedKeyUsageOf(cert: Certificate): { commonExtensionName: string; commonExtensionValue: string }[] {
   const e = cert.extensions.find((x) => x.oid === OCSP_OID.extKeyUsage);
   if (!e) return [];
-  const names: Record<string, string> = { [OCSP_OID.ocspSigning]: "OCSP Signing" };
+  const names: Record<string, string> = { [OCSP_OID.ocspSigning]: "OCSP Signing", [ID_KP_SERVER_AUTH]: "TLS Web Server Authentication",
+    [ID_KP_CLIENT_AUTH]: "TLS Web Client Authentication" };
   const purposes = decodeDer(e.value).children.map((c) => names[readOid(c)] ?? readOid(c));
   return [{ commonExtensionName: "extendedKeyUsage", commonExtensionValue: `${e.critical ? "critical, " : ""}${purposes.join(", ")}` }];
 }
@@ -734,15 +747,20 @@ export function caCbom(h: Hierarchy, runs: CaRuns = {}, at = new Date(), random 
     const issued = inv.certificate("acme-end-entity", acmeCert, issuingAlg, key, issuingCert, r && `revoked by ACME (RFC 8555 section 7.6), `
       + `the request signed with ${r === "certificate" ? "the certificate's own key" : "the account key"}`
       + `${acme.run.revokedReason === undefined ? "" : `, reason ${REASON[acme.run.revokedReason] ?? acme.run.revokedReason} (RFC 5280 section 5.3.1)`}`);
+    const next = acme.run.renewal?.chain && readCertificate(acme.run.renewal.chain[0]);
+    const renewed = next && inv.certificate("acme-renewed", next, issuingAlg,
+      inv.publicKey("acme-renewed", next, certAlg, ML_DSA[next.spkiOid].name, "end entity, renewed by ACME"), issuingCert);
+    const certificates = [issued, ...(renewed ? [renewed] : [])];
     inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/acme", name: "ACME",
       description: `RFC 8555: requests signed as JWS (RFC 7515) with an ${acme.alg} account key`
         + `${acme.alg === ES256 ? "" : " (an AKP key, RFC 9964)"}, http-01 with the key authorization (the token and the key's `
         + "SHA-256 thumbprint, RFC 7638), and finalize with an ML-DSA-44 CSR"
         + `${acme.run.rolledOver ? "; then the account key changed to another of its algorithm (section 7.3.5)" : ""}`
-        + `${r ? "; then the certificate revoked (section 7.6)" : ""}; the server is a model`,
+        + `${r ? "; then the certificate revoked (section 7.6)" : ""}`
+        + `${renewed ? "; then the certificate renewed, for a new key, by an order that names it in replaces (RFC 9773)" : ""}; the server is a model`,
       cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
-        relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), { type: "certificate", ref: issued }],
-      } } }, [...new Set([account, certAlg, issuingAlg, issued])]);
+        relatedCryptographicAssets: [...algorithmsOnce([account, certAlg, issuingAlg]), ...certificates.map((ref) => ({ type: "certificate", ref }))],
+      } } }, [...new Set([account, certAlg, issuingAlg, ...certificates])]);
     made.push(`an ML-DSA-44 certificate by ACME (RFC 8555) with an ${acme.alg} account key`);
   }
 

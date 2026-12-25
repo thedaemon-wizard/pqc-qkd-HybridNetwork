@@ -12,7 +12,7 @@ import {
   type DerNode,
 } from "./der";
 import { ID_KP_TIME_STAMPING, OID } from "./oids";
-import type { Certificate } from "./x509";
+import { purposeName, type Certificate } from "./x509";
 
 const GENERALIZED_TIME = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.(\d*[1-9]))?Z$/;
 
@@ -147,8 +147,6 @@ export function timeStampingUsage(cert: Certificate): { ok: boolean; detail: str
   }
   return { ok: true, detail: "a critical extKeyUsage with id-kp-timeStamping alone (RFC 3161 section 2.3)" };
 }
-
-const purposeName = (o: string) => (o === ID_KP_TIME_STAMPING ? "id-kp-timeStamping" : o === "1.3.6.1.5.5.7.3.9" ? "id-kp-OCSPSigning" : o);
 
 /** An extKeyUsage extension of `purposes`, critical or not (RFC 5280 section 4.2.1, extended key usage). */
 export function extKeyUsageExt(purposes: readonly string[], critical: boolean): Uint8Array {

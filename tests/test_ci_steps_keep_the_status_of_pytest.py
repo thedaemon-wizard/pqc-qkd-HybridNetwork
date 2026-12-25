@@ -11,6 +11,12 @@ skips and the step green.
 Both steps now keep pytest's status (`... > out 2>&1 || rc=$?`, then
 `exit "$rc"`) and fail on a skip. This file keeps the first shape out of every
 workflow and pins the second on the contract step.
+
+The vitest steps had a third shape until 2026-12-25: `[ "$rc" -eq 0 ] && sed ...
+| grep -q "Tests +8 passed"` before the step's last line. `bash -e` does not stop
+at a command of an `&&` list other than its last, so a failed comparison, rc not
+0, went on to the lines after it, and twelve steps could end green. Each check
+is now a line of its own.
 """
 from __future__ import annotations
 
@@ -77,6 +83,35 @@ def test_no_step_pipes_pytest_away_from_its_status():
 ])
 def test_the_pipe_pattern_matches_what_it_promises(line, hit):
     assert bool(_PIPED_PYTEST.search(line)) is hit
+
+
+# A line that is a condition, then `&&`: when the condition fails, `bash -e` goes on to the next line. `||` answers it.
+_CONDITION_AND = re.compile(r"(\[ .*? \]|test [^&|]*?) && ")
+
+
+def _unanswered(run: str) -> list[str]:
+    """The step's own lines, but its last, of that shape: not a branch's or a loop's, which are indented."""
+    lines = [line for line in _logical_lines(run) if line.strip()]
+    return [line for line in lines[:-1] if _CONDITION_AND.match(line) and "||" not in line]
+
+
+def test_no_step_goes_on_after_a_condition_that_failed():
+    offenders = [f"{wf} {job} / {step.get('name', '?')}: {line[:100]}"
+                 for wf, job, step in _steps() for line in _unanswered(step["run"])]
+    assert not offenders, (
+        "bash -e does not stop at these conditions; give each a line of its own:\n  " + "\n  ".join(offenders))
+
+
+@pytest.mark.parametrize("run, hits", [
+    ('[ "$rc" -eq 0 ] && grep -q "8 passed" out.txt\necho next', 1),
+    ('test -n "$a" && test -n "$b"\ncurl x', 1),
+    ('[ "$rc" -eq 0 ] && grep -q "8 passed" out.txt', 0),
+    ('[ "$rc" -eq 0 ]\ngrep -q "8 passed" out.txt\necho next', 0),
+    ('for i in 1 2; do\n  [ "$a" = healthy ] && exit 0\ndone', 0),
+    ('[ -f x ] && cat x || true\necho next', 0),
+])
+def test_the_condition_pattern_matches_what_it_promises(run, hits):
+    assert len(_unanswered(run)) == hits
 
 
 def test_the_contract_step_fails_when_its_tests_skip():

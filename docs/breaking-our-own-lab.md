@@ -25,8 +25,8 @@ with one field changed and signed again; no step describes a new attack.
   first run found one fault in the lab. noble's Ed25519 follows ZIP 215 by
   default, so it accepted tcId 151, which RFC 8032's decoding refuses. The
   lab now verifies with `zip215: false`.
-- **x509-limbo (row 4.4h.30).** The lab's path checks decide 81 of its 9,807
-  testcases. 77 agree, and the 4 that differ are each named with the reason.
+- **x509-limbo (row 4.4h.30).** The lab's path checks decide 84 of its 9,807
+  testcases. 80 agree, and the 4 that differ are each named with the reason.
   The first run found 13 more differences, all fixed in the lab.
 - **OpenPGP (rows 4.4i.6, 4.4i.9, 4.4i.10 and 4.4i.11).** Bouncy Castle 1.87,
   rPGP 0.23.1, go-crypto 1.5.2 and sq 1.5.1 read what the lab makes and refuse

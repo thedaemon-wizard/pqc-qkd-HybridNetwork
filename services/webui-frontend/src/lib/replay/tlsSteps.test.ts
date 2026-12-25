@@ -4,11 +4,14 @@
  * says in the order the run sent it, lights each end's secrets only where the run derived
  * them, and ends with both schedules agreeing; the NIST-curve hybrids say their parts ECDH
  * first; each way of breaking it ends at the message whose check failed, with the side that
- * stopped and the alert it sent, in a group that has the part it breaks.
+ * stopped and the alert it sent, in a group that has the part it breaks. Where the server asks
+ * for the client's certificate, its request, the client's answer and the server's checks of it
+ * are steps too, up to the message it refuses.
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { makeMlDsaChain } from "../pki/build";
+import { CLIENT_CERTIFICATES, makeClientPki, type ClientCertificateId } from "../tls/clientAuth";
 import { runHandshake, tamperApplies, TLS_TAMPERS, type TlsTamperId } from "../tls/handshake";
 import type { GroupName } from "../tls/hybrid";
 import { tlsSteps } from "./tlsSteps";
@@ -18,7 +21,9 @@ function seeded(label: string) {
   return (len: number) => shake256(new TextEncoder().encode(`${label}/${n++}`), { dkLen: len });
 }
 const chain = makeMlDsaChain("ML-DSA-65", "ML-DSA-44", new Date(Date.UTC(2026, 10, 30, 12)), seeded("replay chain"));
-const stepsOf = (group: GroupName, tamper?: TlsTamperId) => tlsSteps(runHandshake(group, chain, seeded(`replay/${group}/${tamper}`), tamper));
+const pki = makeClientPki(new Date(Date.UTC(2026, 10, 30, 12)), seeded("replay client pki"));
+const stepsOf = (group: GroupName, tamper?: TlsTamperId, sends?: ClientCertificateId) =>
+  tlsSteps(runHandshake(group, chain, seeded(`replay/${group}/${tamper}`), tamper, sends ? { clientAuth: { pki, sends } } : {}));
 /** The cells lit by the end of the run, in the order the steps light them. */
 const litBy = (steps: ReturnType<typeof tlsSteps>) => steps.flatMap((s) => s.lights);
 const said = (steps: ReturnType<typeof tlsSteps>) => steps.map((s) => s.message?.name ?? s.label);
@@ -87,11 +92,16 @@ describe("each way of breaking it ends where its check failed", () => {
     "ct-length": { by: "client", on: "ServerHello", from: "server", lit: ["shared:server", "handshake:server"] },
     "certificate-verify": { by: "client", on: "CertificateVerify", from: "server", lit: ["shared:server", "handshake:server", "shared:client"] },
     finished: { by: "client", on: "Finished", from: "server", lit: ["shared:server", "handshake:server", "shared:client", "handshake:client"] },
+    "client-context": { by: "server", on: "CertificateVerify", from: "client",
+      lit: ["shared:server", "handshake:server", "shared:client", "handshake:client", "main:client", "main:server"] },
+    "client-finished": { by: "server", on: "Finished", from: "client",
+      lit: ["shared:server", "handshake:server", "shared:client", "handshake:client", "main:client", "main:server"] },
   };
 
   it.each(TLS_TAMPERS.map((t) => [t.id, t] as const))("%s", (id, t) => {
     // In X25519MLKEM768 where it has the part, else in SecP256r1MLKEM768 (the P-256 share).
-    const steps = stepsOf(tamperApplies(t, "X25519MLKEM768") ? "X25519MLKEM768" : "SecP256r1MLKEM768", id);
+    const sends = t.for === "client" ? "client-auth" : undefined;
+    const steps = stepsOf(tamperApplies(t, "X25519MLKEM768", sends) ? "X25519MLKEM768" : "SecP256r1MLKEM768", id, sends);
     const last = steps.at(-1)!;
     const want = expected[id];
     expect(last.failure).toMatchObject({ by: want.by, message: want.on, from: want.from, alert: t.alert });
@@ -100,12 +110,35 @@ describe("each way of breaking it ends where its check failed", () => {
     expect(steps.filter((s) => s.failure)).toHaveLength(1);
     // The message it stopped at was replayed before it, from the end that sent it.
     expect(steps.slice(0, -1).some((s) => s.message?.name === want.on && s.message.from === want.from)).toBe(true);
-    // Nothing is lit that the run did not reach, and no end derives a main secret.
+    // Nothing is lit that the run did not reach, and no end derives a main secret but where the client had finished.
     expect(litBy(steps)).toEqual(want.lit);
   });
 
   it("a broken check is drawn as failed before the run stops", () => {
     const steps = stepsOf("X25519MLKEM768", "certificate-verify");
     expect(steps.slice(-2).map((s) => s.label)).toEqual(["✗ CertificateVerify", "✕ decrypt_error"]);
+  });
+});
+
+describe("a handshake in which the server asks for the client's certificate", () => {
+  const start = said(stepsOf("X25519MLKEM768")).slice(0, -2);
+  start.splice(5, 0, "CertificateRequest");
+  const answer = ["Certificate", "CertificateVerify", "Finished"];
+  const checks = ["✓ Certificate", "✓ purpose: TLS client", "✓ CertificateVerify", "✓ Finished"];
+  const end: Record<ClientCertificateId, string[]> = {
+    "client-auth": [...answer, ...checks, "both schedules agree"],
+    "no-purpose": [...answer, ...checks, "both schedules agree"],
+    "server-auth": [...answer, "✓ Certificate", "✗ purpose: TLS client", "✕ unsupported_certificate"],
+    "other-ca": [...answer, "✗ Certificate", "✕ unknown_ca"],
+    none: ["Certificate", "Finished", "✓ empty Certificate", "✓ Finished", "both schedules agree"],
+    "none-required": ["Certificate", "Finished", "✗ empty Certificate", "✕ certificate_required"],
+  };
+
+  it.each(CLIENT_CERTIFICATES.map((c) => [c.label, c] as const))("%s: the request, the answer and the server's checks, up to a refusal", (_, c) => {
+    const steps = stepsOf("X25519MLKEM768", undefined, c.id);
+    expect(said(steps)).toEqual([...start, ...end[c.id]]);
+    const failure = steps.at(-1)!.failure;
+    if (c.alert) expect(failure).toMatchObject({ by: "server", from: "client", message: "Certificate", alert: c.alert });
+    else expect(failure).toBeUndefined();
   });
 });

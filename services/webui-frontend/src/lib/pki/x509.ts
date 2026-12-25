@@ -17,7 +17,7 @@ import {
 import { checkTraditionalKey, COMPOSITE_BY_OID, smallEcdsaScalar, verifyComposite, verifyTraditional, type CompositeAlg, type Trad } from "./composite";
 import { ML_DSA, readMlDsaAlgorithm, verifyMlDsa, type MlDsaSet } from "./mldsaKeys";
 import { checkEncapsulationKey, ML_KEM, readMlKemAlgorithm, type MlKemSet } from "./mlkemKeys";
-import { OID } from "./oids";
+import { ANY_EXTENDED_KEY_USAGE, ID_KP_CLIENT_AUTH, ID_KP_SERVER_AUTH, ID_KP_TIME_STAMPING, OID } from "./oids";
 import { isTraditionalSignatureOid, readTraditionalAlgorithm, traditionalName } from "./traditional";
 
 export interface Extension {
@@ -194,6 +194,32 @@ export interface CertCheck {
   detail: string;
 }
 
+const PURPOSE_NAMES: Record<string, string> = {
+  [ID_KP_SERVER_AUTH]: "id-kp-serverAuth", [ID_KP_CLIENT_AUTH]: "id-kp-clientAuth", [ID_KP_TIME_STAMPING]: "id-kp-timeStamping",
+  "1.3.6.1.5.5.7.3.9": "id-kp-OCSPSigning", [ANY_EXTENDED_KEY_USAGE]: "anyExtendedKeyUsage",
+};
+export const purposeName = (o: string) => PURPOSE_NAMES[o] ?? o;
+
+/** The KeyPurposeIds of a certificate's extKeyUsage, or undefined if it has none. */
+export function extendedKeyUsage(cert: Certificate): string[] | undefined {
+  const ext = cert.extensions.find((e) => e.oid === OID.extKeyUsage);
+  return ext && expect(decode(ext.value), TAG.SEQUENCE, "ExtKeyUsageSyntax").children.map(readOid);
+}
+
+/**
+ * Whether a certificate may be used for `purpose`, a KeyPurposeId (RFC 5280 section 4.2.1, extended key usage): if the
+ * extension is present, the certificate MUST only be used for a purpose it lists; if it is not, it sets no limit. The
+ * section lets an application require the extension and the particular purpose, and then refuse anyExtendedKeyUsage
+ * alone; this check requires neither, so it takes a certificate without the extension and one with anyExtendedKeyUsage.
+ */
+export function allowsPurpose(cert: Certificate, purpose: string): { ok: boolean; detail: string } {
+  const purposes = extendedKeyUsage(cert);
+  if (!purposes) return { ok: true, detail: `no extKeyUsage, so no limit on the purpose (${purposeName(purpose)} asked)` };
+  const ok = purposes.includes(purpose) || purposes.includes(ANY_EXTENDED_KEY_USAGE);
+  return { ok, detail: `extKeyUsage holds ${purposes.map(purposeName).join(", ") || "no purpose, where it must hold at least one"}`
+    + (ok ? "" : `, and not ${purposeName(purpose)}`) };
+}
+
 /**
  * The key usages a signing-only subject key may carry: RFC 9881 section 5 for ML-DSA
  * and RFC 10073 section 5.2 for the composites say the same, at least one of these
@@ -242,7 +268,8 @@ export function maySignCertificates(cert: Certificate, rule: string): CertCheck 
  * subjectAltName it reads (`altNamesOf`), and ACME's client matches its names against the identifier it ordered; it is
  * critical in a certificate whose subject is empty (RFC 5280 section 4.2.1, subject alternative name), as Pebble's
  * are, which the marking check holds every certificate to. An extKeyUsage it reads where it takes a certificate for one
- * purpose: OCSP takes a delegated responder only with id-kp-OCSPSigning (`checkOcspResponse`). RFC 5280 section
+ * purpose: OCSP takes a delegated responder only with id-kp-OCSPSigning (`checkOcspResponse`), and /tls's server a client
+ * whose extKeyUsage, if it has one, allows id-kp-clientAuth (`allowsPurpose`). RFC 5280 section
  * 4.2.1 (extended key usage) lets the issuer mark it critical or not, and RFC 3161 section 2.3 requires it critical in a time-stamping
  * authority's certificate.
  */

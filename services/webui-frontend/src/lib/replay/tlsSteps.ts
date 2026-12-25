@@ -3,17 +3,20 @@
  * section 3).
  *
  * Only the run's own record decides what is drawn: the messages it sent, the client's
- * checks and the alert it stopped with. A step lights a cell of the key schedule only
- * where the run had to compute it then: the server's shared secret when it answers, its
- * handshake traffic secret when it sends its Finished (made with it), the client's when its
- * check of the CertificateVerify has passed (`runHandshake` derives it there), and both
- * ends' main secret when the handshake finishes. Where the run stopped is read from the
- * record too: an alert from the server can only be about the ClientHello, the only message
- * it reads; one from the client before any check is about the ServerHello's key share; one
- * after the checks is about the message whose check failed.
+ * checks (and the server's, where it asked for the client's certificate) and the alert it
+ * stopped with. A step lights a cell of the key schedule only where the run had to compute
+ * it then: the server's shared secret when it answers, its handshake traffic secret when it
+ * sends its Finished (made with it), the client's when its check of the CertificateVerify has
+ * passed (`runHandshake` derives it there), and both ends' main secret when the handshake
+ * finishes, or when the server refuses what the client sent to finish it. Where the run
+ * stopped is read from the record too: an alert from the server before it sent anything is
+ * about the ClientHello; one from the client before any check is about the ServerHello's key
+ * share; one after the checks of either end is about the message whose check failed.
  */
+import { CLIENT_CHECK } from "../tls/clientAuth";
 import type { HandshakeResult, Sent } from "../tls/handshake";
 import { ecdhOf, HYBRIDS, isHybrid, sizesOf } from "../tls/hybrid";
+import { readCertificateMessage } from "../tls/messages";
 import type { ReplayStep } from "./replay";
 
 export const TLS_LANES = [
@@ -35,6 +38,15 @@ const CHECKED: Record<string, string> = {
   "the server's Finished is right": "Finished",
 };
 
+/** The client's message each of the server's checks is about, and what the figure calls the check. */
+const CHECKED_OF_CLIENT: Record<string, { on: string; label: string }> = {
+  [CLIENT_CHECK.empty]: { on: "Certificate", label: "empty Certificate" },
+  [CLIENT_CHECK.chain]: { on: "Certificate", label: "Certificate" },
+  [CLIENT_CHECK.purpose]: { on: "Certificate", label: "purpose: TLS client" },
+  [CLIENT_CHECK.verify]: { on: "CertificateVerify", label: "CertificateVerify" },
+  [CLIENT_CHECK.finished]: { on: "Finished", label: "Finished" },
+};
+
 const shareText = (s: Sent) =>
   s.share ? `${s.share.length} bytes, ${s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ")}` : `${s.bytes.length} bytes`;
 
@@ -42,6 +54,13 @@ const SAYS: Record<string, string> = {
   EncryptedExtensions: "EncryptedExtensions, shown as it is before encryption (the page leaves the record layer out).",
   Certificate: "Certificate: the server's end entity, issued under the root the client trusts.",
   CertificateVerify: "CertificateVerify: the server's ML-DSA signature over the transcript hash.",
+  CertificateRequest: "CertificateRequest: the server asks for a certificate from the client, and lists the signature schemes it takes.",
+};
+
+const CLIENT_SAYS: Record<string, string> = {
+  Certificate: "Certificate: the client's end entity, from its CA.",
+  CertificateVerify: "CertificateVerify: the client's ML-DSA signature over the transcript hash, under the client's context string.",
+  Finished: "Finished: the client's HMAC over the transcript with its handshake traffic secret.",
 };
 
 export function tlsSteps(run: HandshakeResult): ReplayStep[] {
@@ -63,7 +82,7 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   steps.push({ label: "ClientHello", lights: [],
     message: { from: "client", to: "server", name: "ClientHello", detail: `key share ${clientHello.share?.length ?? "?"} B` },
     text: `ClientHello carries the client's key share: ${shareText(clientHello)}.` });
-  if (run.alert?.from === "server") {
+  if (run.alert?.from === "server" && !rest.length) {
     steps.push(stopped("ClientHello", "client"));
     return steps;
   }
@@ -103,11 +122,21 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
     }
   }
 
-  const clientFinished = rest.find((m) => m.from === "client" && m.name === "Finished");
-  if (clientFinished) {
-    steps.push({ label: "Finished", lights: [],
-      message: { from: "client", to: "server", name: "Finished", detail: `${clientFinished.bytes.length} B` },
-      text: "Finished: the client's HMAC over the transcript with its handshake traffic secret." });
+  for (const s of rest.filter((m) => m.from === "client")) {
+    const empty = s.name === "Certificate" && !readCertificateMessage(s.bytes).length;
+    steps.push({ label: s.name, lights: [],
+      message: { from: "client", to: "server", name: s.name, detail: `${empty ? "empty, " : ""}${s.bytes.length} B` },
+      text: empty ? "Certificate: empty, as the client has no certificate to send." : CLIENT_SAYS[s.name] });
+  }
+  for (const c of run.clientAuth?.checks ?? []) {
+    const { on, label } = CHECKED_OF_CLIENT[c.name];
+    steps.push({ label: `${c.ok ? "✓" : "✗"} ${label}`, actor: "server", lights: [],
+      check: { name: c.name, ok: c.ok }, text: `The server checks that ${c.name}: ${c.ok ? "yes" : "no"}.` });
+    if (!c.ok) {
+      // The client has finished, and the alert goes under the server's application traffic key: both have the main secret.
+      steps.push({ ...stopped(on, "client"), lights: ["main:client", "main:server"] });
+      return steps;
+    }
   }
   if (run.client?.schedule && run.server?.schedule) {
     const agree = run.client.schedule.steps.every((s, i) => {

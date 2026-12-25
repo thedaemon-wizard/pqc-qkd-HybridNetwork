@@ -24,6 +24,7 @@ import { shake256 } from "@noble/hashes/sha3.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ALGORITHMS, makeChain, makeMlDsaChain, SET_NAMES, type Chain } from "../pki/build";
 import { decode, hex } from "../pki/der";
+import { makeClientPki, type ClientCertificateId } from "../tls/clientAuth";
 import { runHandshake } from "../tls/handshake";
 import { inventoryRows, pkiCbom, stamped, tlsCbom, uuidUrn, type Cbom, type CdxComponent } from "./cbom";
 import { caCbom } from "./cbom";
@@ -498,6 +499,24 @@ describe("the CBOM of a handshake /tls finished", () => {
     expect([props.primitive, props.ellipticCurve]).toEqual(["key-agree", curve]);
   });
 
+  it("names the client's certificate and its CA where the server accepted one, and neither otherwise", () => {
+    const pki = makeClientPki(AT, seeded("client pki", seen));
+    const bomOf = (sends: ClientCertificateId) => {
+      const run = runHandshake("X25519MLKEM768", chain, seeded(`client ${sends}`, seen), undefined, { clientAuth: { pki, sends } });
+      const bom = tlsCbom(run, chain, AT, seeded("serial"));
+      expect([...schemaErrors(bom), ...problems(bom), ...namingProblems(bom), ...secretsIn(bom, [run.client!.sharedSecret, ...seen])]).toEqual([]);
+      return bom;
+    };
+    const bom = bomOf("client-auth");
+    const part = (ref: string) => bom.components.find((c) => c["bom-ref"] === ref);
+    expect(part("certificate/client")!.cryptoProperties!.certificateProperties!.certificateExtensions)
+      .toContainEqual({ commonExtensionName: "extendedKeyUsage", commonExtensionValue: "TLS Web Client Authentication" });
+    expect(bom.dependencies.find((d) => d.ref === "certificate/client")!.dependsOn).toEqual(["certificate/client-ca"]);
+    expect(part("protocol/tls-1.3")!.cryptoProperties!.protocolProperties!.relatedCryptographicAssets)
+      .toContainEqual({ type: "certificate", ref: "certificate/client" });
+    expect(bomOf("none").components.some((c) => c["bom-ref"].startsWith("certificate/client"))).toBe(false);
+  });
+
   it("is refused for a handshake that stopped", () => {
     const broken = runHandshake("X25519MLKEM768", chain, seeded("broken"), "finished");
     expect(() => tlsCbom(broken, chain, AT)).toThrow(/did not finish/);
@@ -615,6 +634,20 @@ describe("the CBOM of what /ca made", () => {
     // A run that only got its certificate leaves the state out.
     const plain = caCbom(h, { acme: cases[0].acme }, AT, seeded("serial"));
     expect(plain.components.find((x) => x["bom-ref"] === "certificate/acme-end-entity")!.cryptoProperties!.certificateProperties!.certificateState).toBeUndefined();
+  });
+
+  it("names the certificate of a renewal beside the revoked one it replaces, with its own key (RFC 9773)", async () => {
+    const h = cases[0].h;
+    const seen: Uint8Array[] = [];
+    const random = seeded("ca renewed", seen);
+    const acme = await acmeRun(h, "ML-DSA-65", random, { revoke: { with: "account", reason: 4 }, renew: { key: mlDsaParty("ML-DSA-44", "lab.example", random) } });
+    const bom = caCbom(h, { acme }, AT, seeded("serial"));
+    expect(schemaErrors(bom)).toEqual([]);
+    expect([...problems(bom), ...namingProblems(bom), ...secretsIn(bom, seen)]).toEqual([]);
+    const part = (ref: string) => bom.components.find((x) => x["bom-ref"] === ref)!.cryptoProperties!;
+    expect([part("certificate/acme-end-entity"), part("certificate/acme-renewed")].map((c) => !!c.certificateProperties!.certificateState)).toEqual([true, false]);
+    expect(part("protocol/acme").protocolProperties!.relatedCryptographicAssets!.filter((x) => x.type === "certificate").map((x) => x.ref))
+      .toEqual(["certificate/acme-end-entity", "certificate/acme-renewed"]);
   });
 
   it("adds the OCSP exchange, a delegate's certificate with id-kp-OCSPSigning and nocheck, and leaves out a broken one", async () => {

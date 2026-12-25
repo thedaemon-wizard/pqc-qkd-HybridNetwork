@@ -11,7 +11,8 @@ serves an ML-DSA chain that CI checks against /pki both ways. Both pages then of
 they make as a CycloneDX 1.7 CBOM, held to the specification's schema and registry (step 5
 of section 7; rows 4.3.12, 4.4f.12 and 4.4g.6). On 2026-12-13 `/tls` gained a handshake
 through a HelloRetryRequest, held to RFC 8448 section 5 (section 4.1, item 7; rows 4.4g.34
-to 4.4g.38).
+to 4.4g.38). On 2026-12-25 its server could ask for a client certificate, checked for its
+chain and its purpose, both ways with OpenSSL 3.5 and Go 1.27.5 (rows 4.4g.54 and 4.4g.55).
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.

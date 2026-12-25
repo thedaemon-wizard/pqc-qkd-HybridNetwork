@@ -202,12 +202,12 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
             <tbody>
               <tr>
                 <td style={cell}>Hash(ClientHello1)</td>
-                <td style={{ ...cell, wordBreak: "break-all" }}>{short(run.hashOfClientHello1)}, of the ClientHello it sent</td>
-                <td style={{ ...cell, wordBreak: "break-all" }}>{short(run.cookie.subarray(0, 32))}, kept in its cookie</td>
+                <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(run.hashOfClientHello1)}, of the ClientHello it sent</td>
+                <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(run.cookie.subarray(0, 32))}, kept in its cookie</td>
               </tr>
               <tr>
                 <td style={cell}>message_hash</td>
-                <td style={{ ...cell, wordBreak: "break-all" }} colSpan={2}>
+                <td style={{ ...cell, overflowWrap: "anywhere" }} colSpan={2}>
                   {hex(run.messageHash.subarray(0, 4))} then the hash: type 254, a length of 32, {run.messageHash.length} bytes in all
                 </td>
               </tr>
@@ -220,8 +220,8 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
               </tr>
               <tr>
                 <td style={cell}>Transcript hash to the ServerHello</td>
-                <td style={{ ...cell, wordBreak: "break-all" }}>{short(run.transcriptToServerHello.client)}</td>
-                <td style={{ ...cell, wordBreak: "break-all", color: run.transcriptToServerHello.server
+                <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(run.transcriptToServerHello.client)}</td>
+                <td style={{ ...cell, overflowWrap: "anywhere", color: run.transcriptToServerHello.server
                   ? (sameStart || !run.transcriptToServerHello.client ? colors.success : colors.danger) : undefined }}>
                   {short(run.transcriptToServerHello.server)}{run.transcriptToServerHello.server && run.transcriptToServerHello.client
                     ? (sameStart ? ", the client's" : ", not the client's") : ""}
@@ -267,7 +267,7 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
                   <tr key={`${s.name}-${i}`}>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{s.name}</td>
                     <td style={{ ...cell, wordBreak: "break-word" }}>{s.how}</td>
-                    <td style={{ ...cell, wordBreak: "break-all" }}>{short(s.value)}</td>
+                    <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(s.value)}</td>
                     <td style={{ ...cell, color: same ? colors.success : colors.danger }}>{same ? "same" : "different"}</td>
                   </tr>
                 );

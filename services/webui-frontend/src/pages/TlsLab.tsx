@@ -18,19 +18,22 @@ import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
+import { commonName, extendedKeyUsage, purposeName, readCertificate } from "../lib/pki/x509";
+import { CLIENT_CERTIFICATES, makeClientPki, type ClientCertificateId } from "../lib/tls/clientAuth";
 import {
   runHandshake, schedulesAgree, secondShareApplies, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeOptions, type HandshakeResult,
-  type TlsTamperId,
+  type Sent, type TlsTamperId,
 } from "../lib/tls/handshake";
 import { partsOf, type GroupName } from "../lib/tls/hybrid";
 import { trafficKeys } from "../lib/tls/keySchedule";
+import { readCertificateMessage, readCertificateRequest, SCHEME_OF } from "../lib/tls/messages";
 import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
 
 /**
  * TLS Lab: one TLS 1.3 handshake with both ends in this tab, over x25519 or one of
  * the three hybrids of RFC 10024, the server authenticated with an ML-DSA certificate
- * from /pki's library, and the key schedule of RFC 9846 section 7.1 computed by
- * each end separately. The code behind it reproduces RFC 8448 Section 3 byte for
+ * from /pki's library, the client too if the reader has the server ask for one, and the
+ * key schedule of RFC 9846 section 7.1 computed by each end separately. The code behind it reproduces RFC 8448 Section 3 byte for
  * byte; the page does not load those vectors, it runs fresh keys.
  */
 
@@ -50,32 +53,51 @@ type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
 const SECOND_SHARE: Record<SecondShare, string> = {
   none: "no", independent: "from a key of its own", reused: "the hybrid's X25519 key, reused",
 };
+/** What a message carries besides its fields: a key share, the signature schemes asked for, or whose certificate for what purpose. */
+function carries(s: Sent): string {
+  if (s.share) {
+    return `key share, ${s.share.length} bytes from byte ${s.share.offset}: ${s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ")}`;
+  }
+  if (s.name === "CertificateRequest") {
+    return `signature_algorithms: ${readCertificateRequest(s.bytes).map((x) => Object.keys(SCHEME_OF).find((n) => SCHEME_OF[n] === x)).join(", ")}`;
+  }
+  if (s.name !== "Certificate") return "";
+  const [der] = readCertificateMessage(s.bytes);
+  if (!der) return "no certificate";
+  const cert = readCertificate(der);
+  return `${commonName(cert.subject)}, issued by ${commonName(cert.issuer)}, ${extendedKeyUsage(cert)?.map(purposeName).join(", ") ?? "no extKeyUsage"}`;
+}
 const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n))}${b.length > n ? "…" : ""}` : "—");
 
 export default function TlsLab() {
   const narrow = useNarrowLayout();
   const chain = useMemo(() => makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), []);
+  const pki = useMemo(() => makeClientPki(new Date(), random), []);
   const [group, setGroup] = useState<GroupName>("X25519MLKEM768");
   const [broken, setBroken] = useState<TlsTamperId | null>(null);
   const [second, setSecond] = useState<SecondShare>("none");
   const [checks, setChecks] = useState(false);
+  // What the client answers a CertificateRequest with; null where the server sends none.
+  const [sends, setSends] = useState<ClientCertificateId | null>(null);
   const [run, setRun] = useState<HandshakeResult>(() => runHandshake("X25519MLKEM768", chain, random));
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} ran a handshake over X25519MLKEM768`]);
   // A retry the group choice found, handed to the HelloRetryRequest section, which runs it with the lab's own keys.
   const [retry, setRetry] = useState<RetryRequest | null>(null);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
-  function again(g = group, t: TlsTamperId | null = broken, sec: SecondShare = second, chk = checks) {
-    const options: HandshakeOptions = { serverChecksIndependence: chk, ...(sec === "none" ? {} : { alsoX25519: sec }) };
+  function again(g = group, t: TlsTamperId | null = broken, sec: SecondShare = second, chk = checks, cert = sends) {
+    const options: HandshakeOptions = { serverChecksIndependence: chk, ...(sec === "none" ? {} : { alsoX25519: sec }),
+      ...(cert ? { clientAuth: { pki, sends: cert } } : {}) };
     const r = runHandshake(g, chain, random, t ?? undefined, options);
     setRun(r);
     note(`ran a handshake over ${g}${t ? `, broken: ${TLS_TAMPERS.find((x) => x.id === t)!.label}` : ""}`
       + (sec === "none" ? "" : `, also offering x25519 (${SECOND_SHARE[sec]})`) + (chk ? ", the server checking the shares are independent" : "")
+      + (cert ? `, the server asking for the client's certificate (${CLIENT_CERTIFICATES.find((c) => c.id === cert)!.label})` : "")
       + (r.alert ? `; the ${r.alert.from} sent ${r.alert.alert}` : "; both ends finished"));
   }
 
   function choose(g: GroupName) {
-    const t = broken && !tamperApplies(TLS_TAMPERS.find((x) => x.id === broken)!, g) ? null : broken;
+    const t = broken && !tamperApplies(TLS_TAMPERS.find((x) => x.id === broken)!, g, sends) ? null : broken;
     const sec = second !== "none" && !secondShareApplies(g, second) ? "none" : second;
     setGroup(g);
     setBroken(t);
@@ -98,6 +120,13 @@ export default function TlsLab() {
     again(group, broken, second, chk);
   }
 
+  function clientSends(cert: ClientCertificateId | null) {
+    const t = broken && !tamperApplies(TLS_TAMPERS.find((x) => x.id === broken)!, group, cert) ? null : broken;
+    setSends(cert);
+    setBroken(t);
+    again(group, t, second, checks, cert);
+  }
+
   const steps = useMemo(() => tlsSteps(run), [run]);
   const replay = useReplay(steps);
   const agree = schedulesAgree(run);
@@ -109,13 +138,13 @@ export default function TlsLab() {
   function json() {
     return {
       simulation: true, group, broken, also_x25519: second === "none" ? null : second, server_checks_independence: checks,
-      alert: run.alert ?? null,
+      client_certificate: sends, alert: run.alert ?? null,
       messages: run.sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null })),
       shared_secret: run.client ? { bytes: run.client.sharedSecret.length, same_on_both_ends: sameSecret,
         order: partsOf(run.group, "secret").map((p) => p.name), ml_kem: run.client.kem ? hex(run.client.kem) : null,
         ecdh: hex(run.client.ecdh) } : null,
       schedule: schedule?.steps.map((s) => ({ name: s.name, how: s.how, value: hex(s.value) })) ?? null,
-      both_ends_agree: agree, client_checks: run.checks ?? null,
+      both_ends_agree: agree, client_checks: run.checks ?? null, server_checks: run.clientAuth?.checks ?? null,
     };
   }
 
@@ -139,7 +168,8 @@ export default function TlsLab() {
         title="TLS Lab (the TLS 1.3 key schedule with ML-KEM hybrids)"
         subtitle={<>One TLS 1.3 handshake, both ends in this browser: one of the three hybrids of RFC 10024 (X25519MLKEM768,
           SecP256r1MLKEM768, SecP384r1MLKEM1024), or x25519 alone, the
-          server authenticated with an ML-DSA certificate made as /pki makes them, and the key schedule of RFC 9846
+          server authenticated with an ML-DSA certificate made as /pki makes them, the client too if you have the server
+          ask for one, and the key schedule of RFC 9846
           section 7.1 computed by each end on its own. Further down, a handshake that goes through a HelloRetryRequest, and one
           that puts an external PSK and a hybrid in the same schedule. <E2eStepLink route="/tls" /></>}
       />
@@ -180,6 +210,15 @@ export default function TlsLab() {
           <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center" }}>
             <input type="checkbox" checked={checks} onChange={(e) => serverChecks(e.target.checked)} />
             The server checks the key shares are independent
+          </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap",
+                          minWidth: 0, maxWidth: "100%" }}>
+            Client certificate
+            <select aria-label="Client certificate" value={sends ?? ""} style={{ maxWidth: "100%", minWidth: 0 }}
+                    onChange={(e) => clientSends((e.target.value || null) as ClientCertificateId | null)}>
+              <option value="">not asked for</option>
+              {CLIENT_CERTIFICATES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
           </label>
           <Button onClick={() => again()}>Run it again</Button>
         </div>
@@ -223,17 +262,14 @@ export default function TlsLab() {
         <Panel title="The messages" style={{ marginBottom: 12 }}>
           <ScrollRegion aria-label="The handshake messages">
             <table style={table}>
-              <thead><tr>{["From", "Message", "Bytes", "Key share"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
+              <thead><tr>{["From", "Message", "Bytes", "Carries"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
               <tbody>
                 {run.sent.map((s, i) => (
                   <tr key={`${s.name}-${i}`}>
                     <td style={cell}>{s.from}</td>
                     <td style={cell}>{s.name}</td>
                     <td style={cell}>{s.bytes.length}</td>
-                    <td style={{ ...cell, wordBreak: "break-word" }}>
-                      {s.share ? `${s.share.length} bytes from byte ${s.share.offset}: `
-                        + s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ") : ""}
-                    </td>
+                    <td style={{ ...cell, wordBreak: "break-word" }}>{carries(s)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -244,7 +280,7 @@ export default function TlsLab() {
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
           <Panel title="The shared secret">
             {run.client ? (
-              <p style={{ fontSize: 12, color: colors.textSec, margin: 0, wordBreak: "break-all" }}>
+              <p style={{ fontSize: 12, color: colors.textSec, margin: 0, overflowWrap: "anywhere" }}>
                 {run.client.sharedSecret.length} bytes, {sameSecret ? "the same on both ends" : "different on the two ends"}
                 {run.client.kem ? <>: {partsOf(run.group, "secret").map((p, i) => (
                   <span key={p.name}>{i ? ", then " : ""}the {p.name} <code>{short(p.name.startsWith("ML-KEM") ? run.client!.kem : run.client!.ecdh, 8)}</code> ({p.length} bytes)</span>
@@ -265,6 +301,48 @@ export default function TlsLab() {
           </Panel>
         </div>
 
+        <Panel title="The client's certificate and its purpose" style={{ marginBottom: 12 }}>
+          {run.clientAuth ? (
+            <>
+              <p style={{ fontSize: 12, color: colors.textSec, margin: 0 }}>The server&apos;s checks of the client:</p>
+              <ul style={{ fontSize: 12, color: colors.textSec, margin: "4px 0 0", paddingLeft: 18 }}>
+                {run.clientAuth.checks.map((c) => (
+                  <li key={c.name}><span style={{ color: c.ok ? colors.success : colors.danger }}>{c.ok ? "passes" : "fails"}</span>{" "}
+                    {c.name}: {c.detail}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p style={{ fontSize: 12, color: colors.textSec, margin: 0 }}>
+              {sends ? "Not reached: the handshake stopped before the client answered."
+                : "On this run the server did not ask for one. Choose a client certificate above to have it ask."}
+            </p>
+          )}
+          <p style={{ fontSize: 12, color: colors.textMute }}>
+            A server asks with a CertificateRequest (RFC 9846 section 4.4.2). The client answers after the server&apos;s
+            Finished with its Certificate, a CertificateVerify, signed under a context string of its own (section 4.5.2), and
+            its Finished. Here the client&apos;s key is {pki.client.alg.name}, and its certificates come from a private CA
+            of {pki.ca.party.alg.name} that this page made and its server trusts for clients. With no certificate, the client sends an
+            empty Certificate; the server may go on without client authentication or stop with certificate_required, and it has
+            the same choice with a certificate it does not accept (section 4.5.1). This page&apos;s server stops there. The client
+            has sent its Finished by then, so the alert goes under the server&apos;s application traffic key (section 4.5.3).
+          </p>
+          <p style={{ fontSize: 12, color: colors.textMute }}>
+            The purpose is the certificate&apos;s extended key usage. If a certificate has the extension, it MUST only be used
+            for a purpose it lists (RFC 5280 section 4.2.1, extended key usage): one for serverAuth alone is refused here with
+            unsupported_certificate, RFC 9846&apos;s default alert for a certificate not accepted. One without the extension has
+            no such limit, and this server takes it; RFC 5280 lets an application require the extension instead. OpenSSL 3.5
+            and Go 1.27.5 do the same with both, but Go&apos;s alert for serverAuth alone is bad_certificate: row 4.4g.55.
+          </p>
+          <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+            Public TLS certificates are losing the client&apos;s purpose. The Chrome Root Program Policy (version 1.8, section
+            1.3.2) requires every subscriber certificate issued on or after 15 March 2027 under a root in Chrome&apos;s store to
+            assert serverAuth alone, and Let&apos;s Encrypt set 8 July 2026 as the day after which it issues none for
+            clientAuth (its post of 14 May 2025, updated on 16 March 2026). A TLS client that has to show a certificate then needs one from another
+            CA than a web server&apos;s, such as a private one, as on this page.
+          </p>
+        </Panel>
+
         <Panel title={`The key schedule (RFC 9846 section 7.1)${schedule ? (agree ? ", the same on both ends" : ", the ends disagree") : ""}`}
                style={{ marginBottom: 12 }}>
           <ScrollRegion aria-label="The key schedule">
@@ -275,7 +353,7 @@ export default function TlsLab() {
                   <tr key={`${s.name}-${i}`}>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{s.name}</td>
                     <td style={{ ...cell, wordBreak: "break-word" }}>{s.how}</td>
-                    <td style={{ ...cell, wordBreak: "break-all" }}>{short(s.value)}</td>
+                    <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(s.value)}</td>
                     {(() => {
                       const same = !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value);
                       return <td style={{ ...cell, color: same ? colors.success : colors.danger }}>{same ? "same" : "different"}</td>;
@@ -298,8 +376,8 @@ export default function TlsLab() {
                   return (
                     <tr key={who}>
                       <td style={cell}>{who}</td>
-                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.key)}</td>
-                      <td style={{ ...cell, wordBreak: "break-all" }}>{hex(k.iv)}</td>
+                      <td style={{ ...cell, overflowWrap: "anywhere" }}>{hex(k.key)}</td>
+                      <td style={{ ...cell, overflowWrap: "anywhere" }}>{hex(k.iv)}</td>
                     </tr>
                   );
                 })}
@@ -313,13 +391,14 @@ export default function TlsLab() {
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
           Each button runs the handshake again with one thing wrong; it must stop at the end and with the alert RFC 10024
           or RFC 9846 names. A button is off where the group has no such part: the first three need a hybrid, the X25519 one
-          x25519 or X25519MLKEM768, and the next two SecP256r1MLKEM768 or SecP384r1MLKEM1024.
+          x25519 or X25519MLKEM768, the next two SecP256r1MLKEM768 or SecP384r1MLKEM1024, and the last two a client that
+          sends a certificate the server accepts.
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TLS_TAMPERS.map((t) => (
             <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}
-                    disabled={!tamperApplies(t, group)}
-                    title={tamperApplies(t, group) ? undefined : TAMPER_FOR[t.for]}>
+                    disabled={!tamperApplies(t, group, sends)}
+                    title={tamperApplies(t, group, sends) ? undefined : TAMPER_FOR[t.for]}>
               {t.label}
             </Button>
           ))}
@@ -374,6 +453,8 @@ export default function TlsLab() {
         4.4g.36. The external-PSK handshake reproduces RFC 8448 Section 4&apos;s PSK, binder and
         schedule byte for byte: row 4.4g.27; OpenSSL 3.5, given the same PSK, completes it with the page&apos;s code over
         each hybrid, logs the same secrets and refuses the same four broken ClientHellos with the same alerts: row 4.4g.28.
+        OpenSSL 3.5 and Go 1.27.5 ask the page&apos;s client for its certificate, and their clients answer the page&apos;s
+        CertificateRequest: row 4.4g.55.
       </p>
     </div>
   );

@@ -15,16 +15,21 @@
  * is revoked (section 7.6), by the account or by the certificate's own ML-DSA key, and Pebble's
  * management endpoint reports it revoked with the reason given (checklist row 4.4h.76).
  *
- * The client's twelve breakages, sent to Pebble, are answered as pinned below: nine as the
- * page's model answers them, and three not, findings about Pebble 2.10.3: a url that is not the
- * request's is malformed where section 6.4 says the server MUST reject it as unauthorized, a CSR
- * missing the order's identifier is unauthorized where section 7.4 says the server SHOULD use
- * badCSR, and a key change to a key another account holds is answered 200 with an empty body,
- * the account keeping its old key, where section 7.3.5 says the server SHOULD answer 409 with
- * that account's URL (its store returns the error as a value, which the handler's errors.As,
- * asking for a pointer, does not match, so it writes nothing; letsencrypt/pebble#583 proposes
- * the one-line fix with a test). Pebble validates no challenge here, so another account key's
- * thumbprint at the well-known path goes unseen.
+ * Pebble suggests when to renew the certificate, an hour ago once it is revoked, and takes the
+ * order whose replaces names it (RFC 9773, checklist row 4.4h.117).
+ *
+ * The client's fifteen breakages, sent to Pebble, are answered as pinned below: ten as the page's
+ * model answers them; one, another account key's thumbprint at the well-known path, goes unseen, as
+ * Pebble validates no challenge here; and four otherwise, findings about Pebble 2.10.3: a url that
+ * is not the request's is malformed where section 6.4 says the server MUST reject it as
+ * unauthorized; a CSR missing the order's identifier is unauthorized where section 7.4 says the
+ * server SHOULD use badCSR; a key change to a key another account holds is answered 200 with an
+ * empty body, the account keeping its old key, where section 7.3.5 says the server SHOULD answer
+ * 409 with that account's URL (its store returns the error as a value, which the handler's
+ * errors.As, asking for a pointer, does not match, so it writes nothing; letsencrypt/pebble#583
+ * proposes the one-line fix with a test); and an order that shares no name with the certificate it
+ * replaces is refused, as RFC 9773 section 5 says, but with 500 and serverInternal, as if the
+ * server had failed and not the request.
  *
  * Runs only with PEBBLE_DIRECTORY set (Pebble's directory URL) and Node trusting Pebble's
  * minica (NODE_EXTRA_CA_CERTS); PEBBLE_ROOTS names its management endpoint for the root.
@@ -32,7 +37,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
-import { ACME_CLIENT_CHECK, ACME_TAMPERS, runAcme, type AcmeClientOptions, type AcmeRequest, type AcmeResponse, type AcmeTamperId } from "./acme";
+import { ACME_CLIENT_CHECK, ACME_RENEWAL_CHECK, ACME_TAMPERS, runAcme, type AcmeClientOptions, type AcmeRequest, type AcmeResponse, type AcmeTamperId } from "./acme";
+import { certificateId } from "./ari";
 import { mlDsaParty } from "./build";
 import { pemBlocks } from "./der";
 import { KEY_COMPROMISE, SUPERSEDED } from "./crl";
@@ -51,7 +57,8 @@ function seeded(label: string) {
 }
 
 /** The header names runAcme reads, as fetch gives them in lower case. */
-const NAMES: Record<string, string> = { "replay-nonce": "Replay-Nonce", location: "Location", link: "Link", "content-type": "Content-Type" };
+const NAMES: Record<string, string> = { "replay-nonce": "Replay-Nonce", location: "Location", link: "Link", "content-type": "Content-Type",
+  "retry-after": "Retry-After" };
 
 /** An HTTP request to Pebble: a POST is application/jose+json (RFC 8555 section 6.2). */
 async function transport(req: AcmeRequest): Promise<AcmeResponse> {
@@ -94,6 +101,9 @@ describe.skipIf(!DIRECTORY)("Pebble 2.10.3 serves the page's ACME client", () =>
       "rollover-taken": "issued", // RFC 8555 section 7.3.5: the server SHOULD answer 409; Pebble answers 200 and keeps the old key
       "rollover-url": "malformed",
       "rollover-oldkey": "malformed",
+      "renew-identifier": "malformed",
+      "renew-other-name": "serverInternal", // RFC 9773 section 5 names no type; the page's model answers malformed, as Boulder
+      "renew-twice": "alreadyReplaced",
     };
     for (const t of ACME_TAMPERS) {
       const run = await runAcme({ transport, directoryUrl: DIRECTORY, account: { alg: "ML-DSA-65", seed: seeded(`${t.id}/account`)(32) },
@@ -112,6 +122,25 @@ describe.skipIf(!DIRECTORY)("Pebble 2.10.3 serves the page's ACME client", () =>
       }
     }
   }, 600_000);
+
+  it("suggests a window for the certificate it issued and one in the past once revoked, and takes the order that replaces it (RFC 9773)", async () => {
+    const key = (n: number) => mlDsaParty("ML-DSA-44", "lab.example", seeded(`renewal/certificate key ${n}`));
+    const run = await runAcme({ transport, directoryUrl: DIRECTORY, account: { alg: "ML-DSA-65", seed: seeded("renewal/account")(32) },
+      serveHttp01: () => {}, at: () => new Date(), pause: () => new Promise((r) => setTimeout(r, 500)),
+      then: { revoke: { with: "account", reason: SUPERSEDED }, renew: { key: key(2) } } }, "lab.example", key(1));
+    expect(run.stop, JSON.stringify(run.stop)).toBeUndefined();
+    expect(run.clientChecks.filter((c) => !c.ok)).toEqual([]);
+    const [issued, revoked] = run.windows;
+    const [first, second] = [run.chain!, run.renewal!.chain!].map((c) => readCertificate(c[0]));
+    expect([issued.id, revoked.id, issued.retryAfter, revoked.retryAfter]).toEqual([certificateId(first), certificateId(first), 21_600, 21_600]);
+    // Pebble's window is a day to each side of two thirds of the validity period; after the revocation, a second an hour ago.
+    const middle = (issued.start.getTime() + issued.end.getTime()) / 2;
+    const period = first.notAfter.getTime() - first.notBefore.getTime();
+    expect([issued.end.getTime() - issued.start.getTime(), Math.round((middle - first.notBefore.getTime()) / period * 1000)]).toEqual([2 * 86_400_000, 667]);
+    expect(revoked.end < revoked.askedAt).toBe(true);
+    expect(run.clientChecks.filter((c) => c.name === ACME_RENEWAL_CHECK.replaces).map((c) => c.detail)).toEqual([`the order names ${issued.id}`]);
+    expect(certificateId(second)).not.toBe(issued.id);
+  }, 120_000);
 
   const LIFECYCLES: [string, AcmeClientOptions["account"]["alg"], { with: "account" | "certificate"; reason: number }, boolean][] = [
     ["rolls an ML-DSA-65 account over to a new key, then revokes with the account, reason superseded", "ML-DSA-65", { with: "account", reason: SUPERSEDED }, true],

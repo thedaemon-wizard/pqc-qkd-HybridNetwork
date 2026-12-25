@@ -144,7 +144,7 @@ export default function ExternalPskPanel() {
         specification, and is not modelled here).
       </p>
       <p style={{ fontSize: 12, color: colors.textSec, wordBreak: "break-word" }}>
-        The PSK: identity <code>{LAB_PSK_IDENTITY}</code>, key <code style={{ wordBreak: "break-all" }}>{hex(psk.key)}</code>,
+        The PSK: identity <code>{LAB_PSK_IDENTITY}</code>, key <code style={{ overflowWrap: "anywhere" }}>{hex(psk.key)}</code>,
         the SHA-256 of &quot;{LAB_PSK_SENTENCE}&quot;, used with SHA-256 and TLS_AES_128_GCM_SHA256.
       </p>
 
@@ -199,7 +199,7 @@ export default function ExternalPskPanel() {
                   <td style={{ ...cell, wordBreak: "break-word" }}>
                     {dependsOn(s.name, schedule!.steps.slice(0, i + 1).some((x) => x.name === "Handshake Secret"))}
                   </td>
-                  <td style={{ ...cell, wordBreak: "break-all" }}>{short(s.value)}</td>
+                  <td style={{ ...cell, overflowWrap: "anywhere" }}>{short(s.value)}</td>
                   <td style={{ ...cell, color: same ? colors.success : colors.danger }}>{same ? "same" : "different"}</td>
                 </tr>
               );
@@ -229,7 +229,7 @@ export default function ExternalPskPanel() {
                 <td style={cell}>{yes(c.knows.psk)}</td>
                 <td style={cell}>{yes(c.knows.kem)}</td>
                 <td style={cell}>{yes(c.knows.ecdh)}</td>
-                <td style={{ ...cell, fontFamily: "monospace", wordBreak: "break-all" }}>{short(c.key, 8)}</td>
+                <td style={{ ...cell, fontFamily: "monospace", overflowWrap: "anywhere" }}>{short(c.key, 8)}</td>
                 <td style={{ ...cell, color: c.same ? colors.danger : colors.success }}>{c.same ? "yes" : "no"}</td>
               </tr>
             ))}

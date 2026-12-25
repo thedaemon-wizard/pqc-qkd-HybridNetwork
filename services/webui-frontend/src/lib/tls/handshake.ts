@@ -4,16 +4,18 @@
  * they reach can be compared. The server authenticates with an ML-DSA certificate
  * made by /pki's library (CertificateVerify with the ML-DSA SignatureScheme of
  * draft-ietf-tls-mldsa); the client checks the chain against the root it trusts,
- * the signature and the Finished. Record protection is left out: the messages are
- * shown as RFC 8448 shows them before encryption, beside the keys that would
- * protect them.
+ * the signature and the Finished. The server can ask for the client's certificate
+ * too (clientAuth.ts), and then checks it the same way, and its purpose. Record
+ * protection is left out: the messages are shown as RFC 8448 shows them before
+ * encryption, beside the keys that would protect them.
  *
  * Each way of breaking it names the end that must stop and the alert it sends.
  */
 import { checkChain, type Chain } from "../pki/build";
 import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
-import { equalBytes } from "../pki/der";
-import { readCertificate } from "../pki/x509";
+import { concat, equalBytes } from "../pki/der";
+import { readCertificate, type Certificate } from "../pki/x509";
+import { checkClientAnswer, clientAnswer, type ClientAuthentication, type ClientCertificateId, type ClientPki } from "./clientAuth";
 import {
   clientFinish, clientShare, ecdhOf, GROUPS, HYBRIDS, isHybrid, partsOf, serverRespond, TlsAlert, type AlertName, type GroupName,
 } from "./hybrid";
@@ -21,15 +23,16 @@ import {
   HANDSHAKE, handshakeMessage, keySchedule, trafficKeys, transcriptHash, verifyData, type KeySchedule,
 } from "./keySchedule";
 import {
-  certificateMessage, certificateVerifyContent, certificateVerifyMessage, clientHelloExtensions, encryptedExtensions,
+  certificateMessage, certificateRequest, certificateVerifyContent, certificateVerifyMessage, clientHelloExtensions, encryptedExtensions,
   EXTENSION, extension, readCertificateMessage, readCertificateVerify, readClientHello, readClientKeyShare, readFinished,
-  readServerHello, readServerKeyShare, serverKeyShare, SIGNATURE_SCHEME, TLS_AES_128_GCM_SHA256, writeClientHello,
+  readServerHello, readServerKeyShare, SCHEME_OF, serverKeyShare, TLS_AES_128_GCM_SHA256, writeClientHello,
   writeServerHello,
 } from "./messages";
 
 /**
  * Each way of breaking a handshake, the groups it applies to (the hybrids, the groups whose ECDH part is X25519, those on
- * a NIST curve, or all), the end that must stop and the alert it sends.
+ * a NIST curve, or all) or that it needs a client certificate the server accepts, the end that must stop and the alert it
+ * sends.
  */
 export const TLS_TAMPERS = [
   { id: "ek-modulus", label: "Send an encapsulation key with a coefficient of q or more", for: "hybrid", stops: "server", alert: "illegal_parameter" },
@@ -41,21 +44,27 @@ export const TLS_TAMPERS = [
   { id: "ecdh-curve", label: "Send a P-256 or P-384 share that is not on the curve", for: "nist", stops: "server", alert: "illegal_parameter" },
   { id: "certificate-verify", label: "Change one byte of the server's CertificateVerify", for: "all", stops: "client", alert: "decrypt_error" },
   { id: "finished", label: "Change one byte of the server's Finished", for: "all", stops: "client", alert: "decrypt_error" },
+  { id: "client-context", label: "Sign the client's CertificateVerify under the server's context string", for: "client", stops: "server",
+    alert: "decrypt_error" },
+  { id: "client-finished", label: "Change one byte of the Finished after the client's certificate", for: "client", stops: "server",
+    alert: "decrypt_error" },
 ] as const;
 export type TlsTamperId = (typeof TLS_TAMPERS)[number]["id"];
 export type TlsTamper = (typeof TLS_TAMPERS)[number];
 
-/** Whether a way of breaking the handshake has the part it breaks in `group`. */
-export function tamperApplies(t: TlsTamper, group: GroupName): boolean {
+/** Whether a way of breaking the handshake has the part it breaks in `group`, or in the client's answer if it sends one. */
+export function tamperApplies(t: TlsTamper, group: GroupName, clientSends?: ClientCertificateId | null): boolean {
   const ecdh = ecdhOf(group).name;
   return t.for === "all" || (t.for === "hybrid" && isHybrid(group)) || (t.for === "x25519" && ecdh === "X25519")
-    || (t.for === "nist" && (ecdh === "P-256" || ecdh === "P-384"));
+    || (t.for === "nist" && (ecdh === "P-256" || ecdh === "P-384"))
+    || (t.for === "client" && (clientSends === "client-auth" || clientSends === "no-purpose"));
 }
 
 /** Who the tamper is for, said for a button that does not apply. */
 export const TAMPER_FOR: Record<TlsTamper["for"], string> = {
   hybrid: "Only the hybrid groups have this part", x25519: "Only x25519 and X25519MLKEM768 have an X25519 share",
-  nist: "Only SecP256r1MLKEM768 and SecP384r1MLKEM1024 have a P-256 or P-384 share", all: "",
+  nist: "Only SecP256r1MLKEM768 and SecP384r1MLKEM1024 have a P-256 or P-384 share",
+  client: "Only a client that answers with a certificate the server accepts sends this", all: "",
 };
 
 export interface Sent {
@@ -75,11 +84,10 @@ export interface HandshakeResult {
   alert?: { from: "client" | "server"; alert: AlertName; why: string };
   /** The client's checks of the server's authentication, when it got that far. */
   checks?: { name: string; ok: boolean; detail: string }[];
+  /** The server's checks of the client's answer, when it asked for a certificate and got that far, and the CA it trusts for clients. */
+  clientAuth?: ClientAuthentication & { ca: Certificate };
 }
 
-const SCHEME_OF: Record<string, number> = {
-  "ML-DSA-44": SIGNATURE_SCHEME.mldsa44, "ML-DSA-65": SIGNATURE_SCHEME.mldsa65, "ML-DSA-87": SIGNATURE_SCHEME.mldsa87,
-};
 /** A u-coordinate of small order on Curve25519 (RFC 7748 section 6 points to such points): X25519 with it is all zero. */
 const LOW_ORDER = new Uint8Array(32);
 
@@ -125,6 +133,8 @@ function locate(message: Uint8Array, share: Uint8Array): number {
 export interface HandshakeOptions {
   alsoX25519?: "independent" | "reused";
   serverChecksIndependence?: boolean;
+  /** The server sends a CertificateRequest, and the client answers it with one of its certificates, or none. */
+  clientAuth?: { pki: ClientPki; sends: ClientCertificateId };
 }
 
 /** Whether `run` can offer a second x25519 share in this way beside `group`'s: beside a hybrid, and reused only beside X25519MLKEM768. */
@@ -148,7 +158,8 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
       : `a second x25519 share goes beside a hybrid, not beside ${group}`);
   }
   const t = TLS_TAMPERS.find((x) => x.id === tamper);
-  if (t && !tamperApplies(t, group)) throw new Error(`${t.label}: ${group} has no such part`);
+  const asked = options.clientAuth;
+  if (t && !tamperApplies(t, group, asked?.sends)) throw new Error(`${t.label}: ${group} has no such part`);
   const leafSet = chain.leaf.alg.set;
   const scheme = SCHEME_OF[leafSet.name];
   if (chain.leaf.alg.kind !== "ml-dsa" || !chain.leaf.signNow || scheme === undefined) {
@@ -212,12 +223,15 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
     extensions: [{ type: EXTENSION.supportedVersions, data: Uint8Array.of(0x03, 0x04) }, serverKeyShare(code, answered)],
   }), answered);
   const ee = send("EncryptedExtensions", "server", encryptedExtensions());
+  const request = asked && send("CertificateRequest", "server", certificateRequest(Object.values(SCHEME_OF)));
+  // What the server's Certificate follows in its flight, in the order RFC 9846 section 4.4.2 gives a CertificateRequest.
+  const toRequest = request ? [ee, request] : [ee];
   const cert = send("Certificate", "server", certificateMessage([chain.leaf.der]));
-  let signature = chain.leaf.signNow(certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert)));
+  let signature = chain.leaf.signNow(certificateVerifyContent(transcriptHash(clientHello, serverHello, ...toRequest, cert)));
   if (tamper === "certificate-verify") signature = flip(signature, 10);
   const cv = send("CertificateVerify", "server", certificateVerifyMessage(scheme, signature));
-  const serverDraft = keySchedule(server.sharedSecret, { clientHello, serverHello, serverFlight: [ee, cert, cv] });
-  let serverVerify = verifyData(serverDraft.serverHandshakeTrafficSecret, transcriptHash(clientHello, serverHello, ee, cert, cv));
+  const serverDraft = keySchedule(server.sharedSecret, { clientHello, serverHello, serverFlight: [...toRequest, cert, cv] });
+  let serverVerify = verifyData(serverDraft.serverHandshakeTrafficSecret, transcriptHash(clientHello, serverHello, ...toRequest, cert, cv));
   if (tamper === "finished") serverVerify = flip(serverVerify, 0);
   const serverFinished = send("Finished", "server", handshakeMessage(HANDSHAKE.finished, serverVerify));
 
@@ -241,24 +255,41 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
   const cvRead = readCertificateVerify(cv);
   const set = ML_DSA[leaf.spkiOid];
   const signed = !!set && cvRead.scheme === scheme
-    && verifyMlDsa(set, leaf.publicKey, certificateVerifyContent(transcriptHash(clientHello, serverHello, ee, cert)), cvRead.signature);
+    && verifyMlDsa(set, leaf.publicKey, certificateVerifyContent(transcriptHash(clientHello, serverHello, ...toRequest, cert)), cvRead.signature);
   checks.push({ name: "CertificateVerify verifies", ok: signed,
     detail: `${set?.name ?? "?"} (SignatureScheme 0x${cvRead.scheme.toString(16).padStart(4, "0")}) over 64 spaces, the context string, a zero byte and the transcript hash` });
   if (!signed) {
     result.checks = checks;
     return stop("client", new TlsAlert("decrypt_error", "the server's CertificateVerify does not verify (RFC 9846 section 4.5.2)"));
   }
-  const clientDraft = keySchedule(client.sharedSecret, { clientHello, serverHello, serverFlight: [ee, cert, cv, serverFinished] });
+  const serverFlight = [...toRequest, cert, cv, serverFinished];
+  const clientDraft = keySchedule(client.sharedSecret, { clientHello, serverHello, serverFlight });
   const finishedOk = equalBytes(readFinished(serverFinished),
-    verifyData(clientDraft.serverHandshakeTrafficSecret, transcriptHash(clientHello, serverHello, ee, cert, cv)));
+    verifyData(clientDraft.serverHandshakeTrafficSecret, transcriptHash(clientHello, serverHello, ...toRequest, cert, cv)));
   checks.push({ name: "the server's Finished is right", ok: finishedOk,
     detail: "HMAC(finished_key, transcript hash) with the server's handshake traffic secret, as the client computed it" });
   result.checks = checks;
   if (!finishedOk) return stop("client", new TlsAlert("decrypt_error", "the server's Finished is not the client's own (RFC 9846 section 4.5.3)"));
-  const clientFinished = send("Finished", "client", handshakeMessage(HANDSHAKE.finished,
-    verifyData(clientDraft.clientHandshakeTrafficSecret, clientDraft.transcriptHashToServerFinished)));
+  let clientFinished: Uint8Array | undefined;
+  if (asked) {
+    const before = [clientHello, serverHello, ...serverFlight];
+    const answer = clientAnswer({ request: request!, before, client: asked.pki.client, certificate: asked.pki.certificates[asked.sends],
+      handshakeTrafficSecret: clientDraft.clientHandshakeTrafficSecret, signAs: tamper === "client-context" ? "server" : "client" });
+    // The last byte of a Finished is its HMAC's.
+    if (tamper === "client-finished") answer[answer.length - 1].bytes = flip(answer[answer.length - 1].bytes, answer[answer.length - 1].bytes.length - 1);
+    const sent = answer.map((m) => send(m.name, "client", m.bytes));
+    // The server reads the answer under the key its own schedule gave it.
+    result.clientAuth = { ca: asked.pki.ca.cert, ...checkClientAnswer({ answer: sent, before, ca: asked.pki.ca.cert, at: asked.pki.madeAt,
+      required: asked.sends === "none-required", handshakeTrafficSecret: serverDraft.clientHandshakeTrafficSecret }) };
+    if (result.clientAuth.alert) stop("server", result.clientAuth.alert);
+    else clientFinished = concat(...sent);
+  } else {
+    clientFinished = send("Finished", "client", handshakeMessage(HANDSHAKE.finished,
+      verifyData(clientDraft.clientHandshakeTrafficSecret, clientDraft.transcriptHashToServerFinished)));
+  }
 
-  const flight = { clientHello, serverHello, serverFlight: [ee, cert, cv, serverFinished], clientFinished };
+  // The client has finished by the time the server refuses its answer, so both schedules are there then too, without the resumption secret.
+  const flight = { clientHello, serverHello, serverFlight, clientFinished };
   result.client = { sharedSecret: client.sharedSecret, kem: client.kemSharedSecret, ecdh: client.ecdhSharedSecret,
     schedule: keySchedule(client.sharedSecret, flight) };
   result.server = { sharedSecret: server.sharedSecret, kem: server.kemSharedSecret, ecdh: server.ecdhSharedSecret,

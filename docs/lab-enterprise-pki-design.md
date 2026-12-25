@@ -305,12 +305,12 @@ line whose base64 is not canonical, which signed-note asks a decoder to refuse, 
 | KEMRecipientInfo, HKDF and the key wrap | RFC 9936 Appendix C, value by value for ML-KEM-512: decapsulation, CMSORIforKEMOtherInfo, the KEK and the wrapped key, then its AuthEnvelopedData (AES-128-GCM) rebuilt byte for byte and opened by the page's own path (CMP itself uses an EnvelopedData, which the same path opens) | Bouncy Castle 1.87 (`BcKEMRecipientInfoGenerator`, RFC 9629), for each of the three strengths ; and OpenSSL 4.1.1's cms opens the envelopes of `/ca`'s CMP exchanges and RFC 9936's example, and refuses the two `/ca` breaks (row 4.4h.32) |
 | CMP and CRMF messages | none published | Bouncy Castle 1.87 reads the page's messages (row 4.4h.13), and the page's checks read the exchanges Bouncy Castle makes playing both parties (row 4.4h.17): all pass but a certConf for an ML-DSA certificate from Bouncy Castle's builder, which names no hash (RFC 9810 section 5.3.18). OpenSSL 4.1.1's cmp client asks the issuing CA, served on 127.0.0.1, for a certificate by the indirect method (row 4.4h.34): it asks in cmp2000, and stops at the CA's error, unsupportedVersion |
 | JOSE for ML-DSA and ES256 (the ACME section, section 11) | RFC 9964 Appendix A.1: for ML-DSA-44, -65 and -87, the key from its seed, the JWK Thumbprint, and a JWS verified, its signing input and signature byte for byte (row 4.4h.35); RFC 7515 Appendix A.3: the ES256 key and JWS (row 4.4h.36) | Pebble 2.10.3 (go-jose 4.1.8) verifies what the page's client signs with each of the four account keys (row 4.4h.39), and the page's server model what lego 5.10.3 signs with each (row 4.4h.40); smallstep's step-ca v0.31.0 (go-jose 4.1.9, through its go.step.sm/crypto) verifies the same four and computes each account key's JWK Thumbprint as the client does, its http-01 validation taking the client's key authorization (row 4.4h.106) |
-| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.10.3 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); eggsampler/acme v3.9.0, a library with ML-DSA account keys since that release, does the same in a third client (row 4.4h.87); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75); Let's Encrypt's Boulder v0.20261214.0, run in CI with its test/config-next configuration, which is not what Let's Encrypt runs in production, serves the page's client a Merkle Tree certificate under its profile mtcshortlived (row 4.4h.92); smallstep's step-ca v0.31.0, its CA an ML-DSA-65 root and intermediate that its own initializer made, serves the page's client after a real http-01 validation and revokes onto its ML-DSA-65 CRL, each place where it differs pinned (rows 4.4h.106 and 4.4h.107) |
+| ACME (RFC 8555) | none published with ML-DSA | Pebble 2.10.3 serves the page's client (row 4.4h.39), rolls its account over and revokes its certificates (row 4.4h.76), three of its answers to the breakages differing from what RFC 8555 asks; lego 5.10.3 gets certificates from the page's server model (row 4.4h.40), then rolls its account over and revokes there (row 4.4h.77); Pebble, lego and Boulder renew by RFC 9773 with them (rows 4.4h.117 to 4.4h.119), and Boulder's CAA check judges the same record sets as the server model's (row 4.4h.120); eggsampler/acme v3.9.0, a library with ML-DSA account keys since that release, does the same in a third client (row 4.4h.87); the page's client and server model read each other (rows 4.4h.37, 4.4h.38 and 4.4h.75); Let's Encrypt's Boulder v0.20261214.0, run in CI with its test/config-next configuration, which is not what Let's Encrypt runs in production, serves the page's client a Merkle Tree certificate under its profile mtcshortlived (row 4.4h.92); smallstep's step-ca v0.31.0, its CA an ML-DSA-65 root and intermediate that its own initializer made, serves the page's client after a real http-01 validation and revokes onto its ML-DSA-65 CRL, each place where it differs pinned (rows 4.4h.106 and 4.4h.107) |
 | OCSP (RFC 6960) with ML-DSA (section 13) | RFC 9654 section 2.1: the encoded Nonce extension of a 32-octet nonce, byte for byte (row 4.4h.79) | OpenSSL 4.1.1's ocsp verifies the page's answers (the CA's and its delegate's) and refuses one changed; as the CA's delegate it answers the page's requests, which the page checks; and it verifies the page's answer to its own request; where its defaults differ from RFC 9919 and RFC 9654 is pinned (row 4.4h.80). Bouncy Castle 1.87 does the same both ways, and verifies the composite answers of the page's default hierarchy (row 4.4h.82) |
 | The issuing CA's key in a PKCS#11 3.2 token (section 12) | none published: the standard's text, step by step (row 4.4h.41) | Kryoptic 1.5.5 answers the same 19 steps, two answers after C_Logout pinned where it differs from the text, and `/ca`'s hierarchy signed inside it passes every check (row 4.4h.42); OpenSSL 4.1.1, through pkcs11-provider 1.3.0, uses the same token: a hierarchy of `/ca`'s shape that OpenSSL signs inside it passes `/ca`'s checks, its cms opens `/ca`'s CMP envelope with the end entity's key there, and `/ca`'s refusals asked through it get the text's answers (rows 4.4h.62 to 4.4h.64); wolfPKCS11 2.2.0 refuses the steps' key pairs for CKA_ALLOWED_MECHANISMS, which it does not take, and with keys made without that attribute answers all but six of the 32 steps as the text does, those pinned, `/ca`'s hierarchy and CMP exchange passing every check with its keys inside it (row 4.4h.94) |
 | Chains, requests and CRLs signed with ML-DSA | RFC 9881 Appendix C (as on `/pki`) | OpenSSL 3.5.8 verifies the chains and CRLs (`openssl verify -crl_check`); cfssl 1.7.2 makes an ML-DSA hierarchy of `/ca`'s shape and two CRLs, which `/ca`'s checks read (row 4.4h.16): the path passes every check, and its CRLs fail one, the cRLNumber they lack ; Go 1.27's crypto/x509 reads the eleven ML-DSA hierarchies and refuses each breakage where Go looks (row 4.4h.33); NSS 3.135's three verifiers, its classic one, libpkix and mozilla::pkix, read the same eleven and refuse each breakage of the path, and its request and CRL checks the broken request and two of the broken CRLs (row 4.4h.67); wolfSSL 5.9.6 signs two CRLs of `/ca`'s issuing CA with its ML-DSA-65 key (`wc_MakeCRL_ex` and `wc_SignCRL_ex2`), which `/ca`'s checks verify and fail on one thing alone, the authority key identifier they lack (row 4.4h.93) |
 | Composite chains and requests | RFC 10073 Appendices D and E (as on `/pki`) | Bouncy Castle 1.87, and the LAMPS working group's reference code, whose ML-DSA is dilithium-py's and its traditional halves pyca/cryptography's (row 4.4h.31): the two tools here with all 18 composites |
-| Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 81 that rest on what `/ca` checks agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
+| Path validation and CRL processing (RFC 5280 sections 6.1 and 6.3) | x509-limbo's testcases at `b1242378`: the 84 that rest on what `/ca` and `/tls` check agree but four, each named with its reason, and the rest are skipped with theirs (row 4.4h.30) | OpenSSL 3.5 and Bouncy Castle 1.87 on `/ca`'s own hierarchies (rows 4.4h.4 and 4.4h.6) |
 | Certificate and CRL structure | none | pkilint 0.13.5 (row 4.4h.15): every certificate, CRL and issuer-subject pair `/ca` makes, the ML-KEM certificates of CMP included; it names the two faults of a single certificate (keyCertSign without cA, a CA without keyCertSign) as `/ca` does. zlint 3.7.4 (row 4.4h.86): its RFC 5280 and RFC 9881 lints over every certificate and CRL `/ca` makes, RFC 9881's three ML-DSA lints applying and passing on each ML-DSA key and signature; it names the same two faults, the second as a pathLenConstraint without keyCertSign |
 | Merkle Tree Certificates | the draft's Appendix C (tree arithmetic only), and draft-ietf-tls-trust-anchor-ids-08's Appendix B (trust anchor ID patterns) | Bouncy Castle 1.87 (`org.bouncycastle.cert.plants`, row 4.4h.27), with ML-DSA-44 cosigners (its package names -65 and -87 too, not exercised here): the CA certificate, IDs, landmarks, MTCProofs, entry hashes and cosigned subtrees the same, and its validator accepting and refusing what the page's relying party does. It does not check the TBSCertificate's signature field or the issuer against the CA it is given, reads a CA ID from a UTF8String as well as a RELATIVE-OID, refuses a serial number of 0 at its own step 3 (rows 4.4h.27 and 4.4h.60, below), and has no trust anchor ID patterns; and the PLANTS working group's demo (plants-07, installed at a fixed version from the Go module proxy, not copied, row 4.4h.28): its verifier accepting and refusing the same certificates with the same policy, the TBSCertificate's signature field and the issuer included, and the page's relying party verifying the certificates it issues, with the same certificate properties; and BoringSSL's own test data (row 4.4h.68): 37 certificate cases made by the same demo, each verdict BoringSSL's tests give but two named (a CA certificate without key usage, which section 5.5 rules out and BoringSSL takes; an ECDSA-with-SHA1 CA cosigner, outside the page's ML-DSA), three gaps of the page's it found fixed (the outer signature algorithm, section 5.5's CA certificate rules, the year 0000), and its large-tree proof files; and BoringSSL's own verifier, built at the same commit (row 4.4h.69): its X509_verify_cert verifies the page's standalone certificates and refuses those the page refuses, and refuses the landmark-relative ones the page accepts, since its X509 API has no trusted subtrees; and the code of Let's Encrypt's Merkle Tree certificate CA, Boulder's trees/mtx509 at its release v0.20261214.0 (row 4.4h.70): its VerifyStandalone verifies the page's standalone certificates against the CA certificate and refuses those the page refuses, and refuses the landmark-relative ones, since it verifies standalone certificates only |
 
@@ -485,6 +485,25 @@ tab, an ACME client and a model of a CA's ACME server in front of the issuing CA
    for all its names, and the certificate's key, and the reasons 0, 1, 3, 4 and 5 (Let's
    Encrypt's). The issuing CA's CRL then lists it, with no reasonCode for 0 (RFC 5280 section
    5.3.1), and the CBOM marks it revoked (CycloneDX 1.7's certificateState).
+5. **When to renew.** The client can ask when to renew the certificate (ACME Renewal Information,
+   RFC 9773), with an unauthenticated GET that names it by its authority key identifier and its
+   serial number (section 4.1). The server suggests a window, computed as Boulder computes its
+   own: a hundredth of the validity period to each side of the time a third of it before the end,
+   half for one under ten days, and from an hour to half an hour ago once the certificate is
+   revoked, with an explanationURL. The client picks a uniform random time in it (section 4.2),
+   waits for it on the page's clock, or for nothing if it is past, and orders again, the new
+   order's replaces naming the certificate. The server checks that the certificate is one this
+   account ordered, shares an identifier with the order and is replaced by no other order that is
+   not invalid (section 5). The page's Merkle Tree certificates have no such identifier: section
+   4.1 builds it from the authority key identifier, which they do not carry, and the RFC has no
+   other form.
+
+**CAA.** Before it issues, the server reads the CAA records of the name (RFC 8659), here one
+the reader sets for lab.example, with RFC 8657's accounturi and validationmethods: it issues
+to the account and by the method the record names, and otherwise answers finalize with the
+problem type caa. Boulder checks them when it validates; this model checks them at finalize.
+The records come from the tab: no DNS query is made, and DNSSEC, without which a CA cannot
+tell that the records are the domain's own (RFC 8657 section 5.6), is not part of the model.
 
 **Break it.** A used nonce, another URL in the header, a changed signature, both jwk and kid,
 another account key's thumbprint at the well-known path, a CSR naming another identifier. The
@@ -493,7 +512,11 @@ with the fresh one, as RFC 8555 section 6.5 asks. After the certificate: a secon
 (alreadyRevoked), reason 7 (badRevocationReason), another account's revocation (unauthorized),
 a key another account holds (409 and that account's URL in Location, as section 7.3.5 says the
 server SHOULD, with Boulder's problem type, conflict, which RFC 8555 does not define), another
-url in the inner JWS, and another key as oldKey (both malformed). Each brings its step with it.
+url in the inner JWS, and another key as oldKey (both malformed). Of the renewal: the identifier
+of a serial number never issued and a new order for another name than the certificate's (both
+malformed, as Boulder answers them; RFC 9773 names no type for either), and a second order that
+replaces the same certificate (alreadyReplaced, RFC 9773 section 7.4). Each brings its step with
+it.
 
 **A model, not a server.** It validates at once, where a server validates later, holds
 everything in memory, and is on no network. In CI, Pebble 2.10.3, Let's Encrypt's test server,
@@ -514,6 +537,12 @@ returning the error as a value that the handler's errors.As, asking for a pointe
 match. lego rolls its account over at the server model and revokes with the new key (row
 4.4h.77); its default reason, 0, first showed the model writing reasonCode 0 in the CRL, which
 RFC 5280 section 5.3.1 says SHOULD be absent; it now is.
+
+Both take part in the renewal too. Pebble suggests a window to the page's client, one in the past
+after the revocation, and takes the order that replaces the certificate, but answers an order that
+shares no name with it 500 serverInternal (row 4.4h.117). lego, run again before the revocation,
+asks the model for the window and orders nothing, and run again after it orders at once with
+replaces (row 4.4h.118).
 
 smallstep's step-ca v0.31.0, in CI too, serves the page's client from a CA whose root and
 intermediate its own initializer made ML-DSA-65 (rows 4.4h.106 and 4.4h.107), and validates
@@ -538,7 +567,12 @@ new order and makes the same checks as before. In CI, Boulder v0.20261214.0, Let
 CA software run with its test/config-next configuration, which is not what Let's Encrypt runs
 in production, serves the client under its profile mtcshortlived with ML-DSA-44 and ES256
 accounts, and the client refuses those certificates under an MTCA key with one byte changed
-(row 4.4h.92).
+(row 4.4h.92). The same Boulder suggests the windows the page's model computes, counted from the
+moment it issues rather than from notBefore, and refuses the renewal's breakages as the model does;
+for its Merkle Tree certificates, which carry the CA's trust anchor ID as authority key identifier,
+it has no window (letsencrypt/boulder#9226; row 4.4h.119). Its CAA check and the lab's agree on
+nine of eleven record sets (row 4.4h.120): Boulder refuses its own name in capitals, and takes a
+list of methods whose malformed label follows the one it looks for.
 
 ## 12. The issuing CA's key in a token (PKCS#11 3.2)
 
