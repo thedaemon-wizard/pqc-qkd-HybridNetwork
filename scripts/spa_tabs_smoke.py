@@ -1802,6 +1802,22 @@ RECONCILIATION_JS = """(() => { const t = document.querySelector('main table[dat
   return { headers: [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim()),
            rows: [...t.querySelectorAll('tbody tr[data-reconciliation-row]')].map((r) => ({
              beta: r.getAttribute('data-reconciliation-row'), reference: cell(r, 'reference'), run: cell(r, 'run') })) }; })()"""
+#: /bb84's distilled block (src/components/Bb84BlockTable.tsx; checklist row 4.6.40): which block it is, and its cells.
+DISTILLED_JS = """(() => { const t = document.querySelector('main table[data-block-table]'); if (!t) return null;
+  return { line: t.querySelector('caption').textContent.trim(), cells: [...t.querySelectorAll('tbody td')].map((c) => c.textContent.trim()) }; })()"""
+
+
+def distilled(t: "Tabs", says: str) -> dict | None:
+    """The block's table once its caption says `says`: its worker answers after the round is drawn."""
+    end = time.monotonic() + 10
+    while time.monotonic() < end:
+        made = t.js(DISTILLED_JS)
+        if made and says in made["line"]:
+            return made
+        time.sleep(0.1)
+    return None
+
+
 #: What the receiver model's part of the run says of the latest block: whether the check discarded it, its line, the
 #: sentence beside the table, and the table's rows.
 RECEIVER_JS = """(() => { const el = document.querySelector('main [data-receiver-readout]'); if (!el) return null;
@@ -2210,10 +2226,22 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
             lights(at, run["without_key"], f"{label!r} set to {value!r}")
             bad += [f"a step without key: the line does not say {say!r}: {at['line'][:80]!r}" for say in run["no_key_says"]
                     if say not in at["line"]]
+            if href == "/bb84":
+                made = distilled(t, "is above the ceiling")
+                if not made or set(made["cells"]) != {"\u2014"}:
+                    bad.append(f"an aborted round's block: {made or t.js(DISTILLED_JS)}")
         set_to(control["value"])
         n = after()
         if press("Step") and (at := block(n)):
             lights(at, len(run["stages"]), f"{label!r} set back")
+            if href == "/bb84":
+                made = distilled(t, f"at round {n}'s QBER")
+                wrong, _, fec, hashes, *bits = made["cells"] if made else [""] * 7
+                kept, spent, gained = (int(re.match(r"-?[\d,]*", b)[0].rstrip(",").replace(",", "") or 0) for b in bits)
+                if not wrong.endswith(", then 0") or hashes != "the two agree" or not kept or kept - spent != gained:
+                    bad.append(f"round {n}'s distilled block: {made or t.js(DISTILLED_JS)}")
+                else:
+                    notes.append(f"a block distilled: f_EC {fec}, {kept} bits kept less {spent} for the tags")
 
     # The receiver model: ticked, a Step draws a block the linear-range check discards before key is counted; cleared,
     # a block has key again. A change of the model starts the run over, so each Step draws block 1.
