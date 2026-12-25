@@ -5,7 +5,7 @@ import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import {
-  CENTRAL, RELAY_SCHEMES, combine, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
+  RELAY_SCHEMES, combine, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
 } from "../lib/sim/protocolLab/relayKnowledge";
 
 /**
@@ -62,7 +62,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
           </p>
           <label style={row}>
             Two nodes that need a relay
-            <select value={at} onChange={(e) => { setAt(Number(e.target.value)); setTaken([]); }} style={narrow ? { width: "100%", minWidth: 0 } : undefined}>
+            <select aria-label="Two nodes that need a relay" value={at} onChange={(e) => { setAt(Number(e.target.value)); setTaken([]); }} style={narrow ? { width: "100%", minWidth: 0 } : undefined}>
               {pairs.map((p, i) => (
                 <option key={`${p.from}|${p.to}`} value={i}>{p.from} and {p.to} ({p.routes.length} separate {p.routes.length === 1 ? "route" : "routes"})</option>
               ))}
@@ -95,7 +95,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
           </ScrollRegion>
           <label style={{ ...row, marginTop: 10 }}>
             How the key is relayed
-            <select value={scheme} onChange={(e) => setScheme(e.target.value as RelayScheme)} style={narrow ? { width: "100%", minWidth: 0 } : undefined}>
+            <select aria-label="How the key is relayed" value={scheme} onChange={(e) => setScheme(e.target.value as RelayScheme)} style={narrow ? { width: "100%", minWidth: 0 } : undefined}>
               {RELAY_SCHEMES.map((s) => <option key={s.id} value={s.id} disabled={s.id === "split" && pair.routes.length < 2}>{s.name}</option>)}
             </select>
           </label>
@@ -105,7 +105,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               <label key={n} style={{ display: "inline-flex", gap: 6, alignItems: "center", minHeight: 24 }}>
                 <input type="checkbox" checked={taken.includes(n)}
                        onChange={(e) => setTaken((t) => (e.target.checked ? [...t, n] : t.filter((x) => x !== n)))} />
-                {n === CENTRAL ? "the central key manager" : n}
+                {n}
               </label>
             ))}
             <label style={{ display: "inline-flex", gap: 6, alignItems: "center", minHeight: 24 }}>

@@ -23,7 +23,7 @@ export const RELAY_SCHEMES: { id: RelayScheme; name: string; source: string }[] 
 ];
 
 /** The central key manager of Fig. 8: not one of the network's nodes. */
-export const CENTRAL = "central key manager";
+export const CENTRAL = "the central key manager";
 
 export interface Term { mask: number; text: string }
 export interface Relay {
