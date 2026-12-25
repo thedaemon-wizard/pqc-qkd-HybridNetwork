@@ -4,13 +4,17 @@
  * computed from the run's state (bb84Run.ts), so the figure and the page say the same
  * thing and the tests can read it without a browser.
  *
- * The counterpart of cvqkdRunView.ts for the discrete-variable page, with the same
- * rule: a stage the page does not run says "not run", and the key store says it is a
- * count. Every number a stage gives of a round is one the engine reported for it; the
+ * The counterpart of cvqkdRunView.ts for the discrete-variable page. Error correction and
+ * privacy amplification are run on one block made at the round's QBER (bb84Distil.ts), and
+ * their stages name that block and its round; the pool is still filled by the engines' fixed
+ * factor, which the amplification stage gives as an illustration, and the key store says it
+ * is a count. Every number a stage gives of a round is one the engine reported for it; the
  * channel's numbers are the ones the engines are configured with, through the same
  * functions (clickThresholds, channelFromParams).
  */
 import { clickThresholds, KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, KEY_POOL_YIELD, PULSES_PER_ROUND } from "./bb84Channel";
+import { BLOCK_BITS } from "./bb84Distil";
+import type { BlockReply } from "./bb84Distil.worker";
 import { framesKept, framesShown, pulsesInRound, type Bb84RunState, type EveSetting, type RoundRecord } from "./bb84Run";
 import { channelFromParams, transmittanceFromLossDb } from "./keyrate";
 
@@ -91,10 +95,11 @@ export interface StageText {
 /**
  * The figure's eight boxes. Before any round each says what it will do, with the Eve
  * setting the controls hold; after one, the round's own numbers and the Eve setting it
- * was run under. A stage the round did not reach says so; error correction and privacy
- * amplification say they are not run whether or not the round reached them.
+ * was run under. A stage the round did not reach says so. `reply` is the distilled block,
+ * null until the first one is back; it names the round it was made for, which while the run
+ * runs can be the one before the latest.
  */
-export function stageTexts(channel: Bb84Channel, eve: EveSetting, state: Bb84RunState): StageText[] {
+export function stageTexts(channel: Bb84Channel, eve: EveSetting, state: Bb84RunState, reply: BlockReply | null): StageText[] {
   const last = state.last;
   const reached = stagesReached(last);
   const notReached = "not reached in this round";
@@ -110,11 +115,17 @@ export function stageTexts(channel: Bb84Channel, eve: EveSetting, state: Bb84Run
     : last.qber === null ? [notReached, "no sifted bit, so no QBER"]
       : [`QBER ${fmtPct(last.qber)}, all sifted bits`,
          last.outcome === "aborted" ? `above ${fmtCeiling(channel.qberAbort)}: round aborted` : `ceiling ${fmtCeiling(channel.qberAbort)}: under it`];
-  const correction = reached > 5 || !last ? ["not run: counted", "no bit is corrected"] : ["not run: counted", notReached];
-  const amplification = last && reached > 6 && last.qber !== null
-    ? ["not run: counted", `${KEY_POOL_YIELD}·(1 − 2·QBER) = ${fmtNum(KEY_POOL_YIELD * (1 - 2 * last.qber))}`,
-       "an illustration, not a bound"]
-    : last ? ["not run: counted", notReached] : ["not run: counted", "an illustration, not a bound"];
+  const block = reply?.ok ? reply.block : null;
+  const correction = !last ? ["Cascade, on one made block", `of ${fmtCount(BLOCK_BITS)} bits`]
+    : reached < 6 ? ["no block is distilled", notReached]
+      : !block ? [`a block of ${fmtCount(BLOCK_BITS)} bits`, reply ? "could not be computed" : "being corrected"]
+        : [`block at round ${fmtCount(reply!.round)}'s QBER`,
+           `${fmtCount(block.parities)} parities${block.fEC === null ? "" : `, f_EC ${block.fEC.toFixed(3)}`}`,
+           `hashes ${block.verified ? "agree" : "differ"}, ${block.errorsLeft} errors left`];
+  const amplification = !last ? ["a Toeplitz hash of the block", "the pool counts by a factor,", "an illustration, not a bound"]
+    : reached < 7 || last.qber === null ? ["no block is distilled", notReached]
+      : [block ? `block: ${fmtCount(BLOCK_BITS)} to ${fmtCount(block.finalBits)} bits` : "waits for the block",
+         `the pool's factor: ${fmtNum(KEY_POOL_YIELD * (1 - 2 * last.qber))}`, "an illustration, not a bound"];
   return [
     { id: "source", title: "Source", lines: [
       `coherent pulses, μ = ${fmtNum(channel.mu)}`,
@@ -140,6 +151,16 @@ export function stageTexts(channel: Bb84Channel, eve: EveSetting, state: Bb84Run
       `${KEY_POOL_DRAIN_PER_ROUND} bits drawn each round`,
     ] },
   ];
+}
+
+/** What the block's table says of itself: which block it is, or why there is none. */
+export function blockLine(state: Bb84RunState, reply: BlockReply | null, qberAbort: number): string {
+  const last = state.last;
+  if (!last) return "no block yet: press Run or Step";
+  if (last.outcome === "empty") return `no block: round ${fmtCount(last.n)} sifted nothing`;
+  if (last.outcome === "aborted") return `no block: round ${fmtCount(last.n)}'s QBER is above the ceiling of ${fmtCeiling(qberAbort)}`;
+  if (!reply) return `round ${fmtCount(last.n)}'s is being computed`;
+  return reply.ok ? `at round ${fmtCount(reply.round)}'s QBER, ${fmtPct(reply.block.qber)}` : `it could not be computed: ${reply.error}`;
 }
 
 const poolText = (pool: number): string => `${fmtCount(pool)} bits of ${fmtCount(KEY_POOL_CAPACITY)}`;

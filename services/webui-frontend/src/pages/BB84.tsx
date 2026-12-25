@@ -15,6 +15,7 @@ import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
+import { useBb84Block } from "../components/useBb84Block";
 
 /**
  * BB84 Live — the photon-level Monte-Carlo runs CLIENT-SIDE in a Web
@@ -107,6 +108,8 @@ export default function BB84() {
   const narrow = useNarrowLayout();
   const reduced = usePrefersReducedMotion();
   const channel = useMemo(() => channelOf(params), [params]);
+  /** One block distilled at the latest round's QBER, from the seed that round was drawn from. */
+  const block = useBb84Block(run.last, seedHistory[seedHistory.length - 1]);
 
   useEffect(() => {
     const eng = new Bb84Engine((u) => {
@@ -232,13 +235,13 @@ export default function BB84() {
         <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
         described below. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
         computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
-        neither error correction nor privacy amplification is run, and the key store is a count of bits that an
-        illustrative yield fills and a fixed draw empties. Nothing physical is measured: the pulses per second, and
-        the rates of the accelerators tried, are the speed of this simulation in your browser. None of it is a key
-        rate, a security proof, a prediction for any product or network, or a statement of conformance to any
-        standard. The channel&apos;s parameters are the running stack&apos;s configured ones when its backend answers
-        and the bundled copies of them when it does not; nothing else is read from the stack, and no key from this
-        page reaches it.
+        error correction and privacy amplification are run on one block made at the round&apos;s QBER and not on the
+        round&apos;s own bits, and the key store is a count of bits that an illustrative yield fills and a fixed draw
+        empties. Nothing physical is measured: the pulses per second, and the rates of the accelerators tried, are the
+        speed of this simulation in your browser. None of it is a key rate, a security proof, a prediction for any
+        product or network, or a statement of conformance to any standard. The channel&apos;s parameters are the
+        running stack&apos;s configured ones when its backend answers and the bundled copies of them when it does not;
+        nothing else is read from the stack, and no key from this page reaches it.
       </div>
 
       {/* This page produced QBER, key-pool and photon-frame data with no way to
@@ -271,6 +274,8 @@ export default function BB84() {
             seed_pinned: pinnedSeed !== null,
             reproducible: pinnedSeed !== null,
             round_seeds: seedHistory,
+            // The block distilled for the latest round, with the round it was made for; null when there is none.
+            distilled_block: block?.ok ? { round: block.round, ...block.block } : null,
           })}
           csvProvider={() => qberHistory.map((q, i) => ({
             round: roundsTotal - qberHistory.length + i, qber: q, pool_size: poolHistory[i] ?? null,
@@ -295,7 +300,7 @@ export default function BB84() {
       </p>
 
       <Bb84RunPanel
-        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} running={running} seed={seed} pinned={pinnedSeed !== null}
+        channel={channel} eve={{ on: eveOn, prob: eveProb }} run={run} block={block} running={running} seed={seed} pinned={pinnedSeed !== null}
         narrow={narrow} reducedMotion={reduced}
         controls={<>
           <Button onClick={runIt} disabled={running}>▶ Run</Button>

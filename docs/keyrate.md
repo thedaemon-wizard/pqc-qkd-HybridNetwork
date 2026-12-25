@@ -295,6 +295,76 @@ i.i.d. variables.
 > while `dead_time_s` and `after_pulse_prob` in the shipped config correlate
 > consecutive ones and this channel model ignores both.
 
+### The block `/bb84` distils
+
+For each round at or under the abort ceiling `/bb84` runs error correction,
+verification and privacy amplification on one block of $`n = 16{,}384`$ bits
+(`bb84Distil.ts`). The block is made for this: Alice's bits are random, and
+Bob's copy has each bit wrong with probability equal to the round's QBER $`Q`$.
+The round's own bits are not used. An engine reports how many bits it sifted
+and how many were wrong, not the bits, and at the shipped parameters a round of
+$`10^6`$ pulses sifts about 30,600 of them at 10 km but 4,900 at 50 km. Above
+the ceiling, or with nothing sifted, there is no block.
+
+**Error correction** is Cascade in the version labelled (8) in Martinez-Mateo,
+Pacher, Peev, Ciurana, Martin, [arXiv:1407.3257](https://arxiv.org/abs/1407.3257)
+(v2, 2014), Table 1: 14 passes, sub-blocks used again, and first two block sizes
+$`2^{\lceil \alpha \rceil}`$ and $`2^{\lceil (\alpha + 12)/2 \rceil}`$ with
+$`\alpha = \log_2(1/Q) - \tfrac12`$, then 4,096 and $`n/2`$. Its efficiency
+$`f_{\mathrm{EC}} = \text{leak}_{\text{EC}} / (n\,h(Q))`$, with
+$`\text{leak}_{\text{EC}}`$ the parities Alice sends, is held to that paper's
+Table 3. The mean of 10,000 blocks for each error rate, run on 2026-12-25, with
+the number of errors a block drew as a control variate:
+
+| $`Q`$ | block sizes 1 and 2 | Table 3 | here | difference |
+|---|---|---|---|---|
+| 1 % | 128, 512 | 1.04219 | 1.04214 ± 0.00009 | −0.005 % |
+| 2 % | 64, 512 | 1.04006 | 1.04004 ± 0.00007 | −0.002 % |
+| 3 % | 32, 512 | 1.03902 | 1.03908 ± 0.00006 | +0.005 % |
+| 5 % | 16, 256 | 1.04313 | 1.04318 ± 0.00005 | +0.005 % |
+| 10 % | 8, 256 | 1.05736 | 1.05736 ± 0.00004 | 0.000 % |
+
+`bb84Distil.test.ts` runs 60 blocks for each and allows 1 %. Two details move
+the figure. The order of the searches: all the blocks of the earliest pass that
+has one with an odd number of errors are searched at once, whatever their size;
+taking the smallest such block of any pass first gave 0.2 to 0.8 % less, over
+600 blocks for each error rate. And the block sizes: at 1 % the paper's
+rule gives 1,024 for the second one, which `/bb84` uses, where its Table 3 has
+512; over 600 blocks the two gave 1.0429 and 1.0423. In the 50,000 blocks above
+Cascade left errors in 3, for which the next step is there.
+
+**Verification** compares a Toeplitz hash of
+$`\lceil \log_2(1/\varepsilon_{\text{cor}}) \rceil = 50`$ bits, which is what
+the last term of $`\ell`$ above pays for. A block whose hashes differ is
+discarded.
+
+**Privacy amplification** keeps
+
+```math
+\ell_{\text{block}} \;=\; \left\lfloor n\left[1 - h(Q)\right] - \text{leak}_{\text{EC}}
+        - 6\log_2\frac{21}{\varepsilon_{\text{sec}}} - \log_2\frac{2}{\varepsilon_{\text{cor}}} \right\rfloor
+```
+
+bits, never below 0: the formula above with $`s_{X,0} = 0`$, $`s_{X,1} = n`$ and
+$`\phi_X = Q`$. Those three are assumptions and not bounds. The run sends no
+decoys, so nothing there says how many bits came from single photons, and it
+sets no sample aside, so nothing bounds the phase error rate. The length shows
+what each step costs; it is not a secure length and not a key rate. It also
+charges the parities of one side only. Tupkary and Lütkenhaus,
+[arXiv:2307.00576](https://arxiv.org/abs/2307.00576), show that this is not
+justified in general, because Bob's answers tell where the errors are, and find
+the rate unchanged for BB84 whose statistics are coarse-grained to the error
+rates.
+
+**Authentication**: one Poly1305 tag (RFC 8439) on what each side sent, each
+under a key used once, 512 bits in all whatever the length of the messages. At
+an error rate near the ceiling a block gives less than that. The messages of
+sifting are not included.
+
+The page's key pool does not use $`\ell_{\text{block}}`$. It is still filled with
+$`0.25\,(1 - 2Q)`$ of each round's sifted bits, the illustrative factor it had
+before, and the page names the two apart.
+
 ---
 
 ## 6. Golden vector
@@ -349,6 +419,8 @@ Being explicit, since the WebUI presents these numbers as physics:
 - **Error correction is not performed.** `reconciliation.py` hashes Alice's bits
   and applies a heuristic entropy margin; it does not run Cascade or LDPC, and
   no real leakage is measured. $`f_{\mathrm{EC}}`$ is an assumed constant.
+  `/bb84` does run Cascade, on one block made for it (section 5), and what that
+  measures does not enter this rate.
 - **Privacy amplification** uses a Toeplitz hash, but the admission test is a
   fixed margin rather than a leftover-hash-lemma bound.
 - **Coherent attacks** are covered by the GLLP bound asymptotically. The

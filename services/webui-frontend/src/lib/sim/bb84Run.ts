@@ -12,6 +12,7 @@
  * No React here and no DOM, so the tests read it without a browser.
  */
 import { PULSES_PER_ROUND } from "./bb84Channel";
+import type { BlockRequest } from "./bb84Distil.worker";
 import { BB84_GPU_THREADS } from "./bb84Gpu";
 import type { Bb84Frame, Bb84Update } from "./bb84Sim";
 
@@ -77,6 +78,14 @@ export function takeRound(state: Bb84RunState, update: Pick<Bb84Update, "qber" |
       frames: update.frames, engine: update.engine, pulsesPerSec: update.pulsesPerSec, eve: { ...eve },
     },
   };
+}
+
+/**
+ * The block to distil for a round: at its QBER, from the seed the round was drawn from. None
+ * for a round above the abort ceiling or with nothing sifted: distillation stops there.
+ */
+export function blockRequest(last: RoundRecord | null, seed: number | undefined): BlockRequest | null {
+  return last?.outcome === "kept" && last.qber !== null && seed !== undefined ? { round: last.n, qber: last.qber, seed } : null;
 }
 
 /** Rows of the page's photon table: the leading ones of the frames a round returns. */
