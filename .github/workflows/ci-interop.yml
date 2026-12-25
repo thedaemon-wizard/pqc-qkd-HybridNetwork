@@ -3741,3 +3741,34 @@ jobs:
           grep -qE "Tests +4 failed \| 50 passed \| 1 skipped \(55\)" "$RUNNER_TEMP/dogtag-swapped-plain.txt"
           test "$(grep -cE '^ FAIL .*(its root is self-signed|its own system certificates)' "$RUNNER_TEMP/dogtag-swapped-plain.txt")" = 4
           echo "the swapped CAs fail the four checks of their keys, and nothing else"
+
+  # The table /ca shows of the CRYPTREC Ciphers List, and the lines /ca, /pki and /tls give from it, are held to the list
+  # itself (VERIFICATION_CHECKLIST row 4.4h.125): the PDF at the address the page links to, by its SHA-256. The PDF is
+  # read here only and is not copied into this repository, an image or the bundle.
+  cryptrec-list:
+    name: CRYPTREC Ciphers List — Table 2 of LS-0001-2026 is the table the pages use
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the list's PDF, and install pdftotext
+        run: |
+          set -eu
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/list.pdf" "$(jq -r .url services/webui-frontend/src/lib/pki/cryptrecTable2.json)"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends poppler-utils
+
+      - name: Each row of the PDF's Table 2 is the page's
+        run: python3 -I scripts/check_cryptrec_table.py "$RUNNER_TEMP/list.pdf"
+
+      # Worth its green only if it can go red: one category of one row changed in a copy of the page's data.
+      - name: With one category changed, the check names that row and fails
+        run: |
+          jq '(.rows[] | select(.name == "ML-DSA-44") | .categories) = [2]' services/webui-frontend/src/lib/pki/cryptrecTable2.json > "$RUNNER_TEMP/planted.json"
+          if python3 -I scripts/check_cryptrec_table.py "$RUNNER_TEMP/list.pdf" "$RUNNER_TEMP/planted.json" > "$RUNNER_TEMP/planted.txt"; then
+            cat "$RUNNER_TEMP/planted.txt"; echo "the check passed with a category changed"; exit 1
+          fi
+          cat "$RUNNER_TEMP/planted.txt"
+          test "$(wc -l < "$RUNNER_TEMP/planted.txt")" = 1
+          grep -q '^ML-DSA-44: ' "$RUNNER_TEMP/planted.txt"
