@@ -17,7 +17,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import Bb84RunSvg, { BB84_RUN_SVG_ID, STEPPED_ROUND_MS } from "./Bb84RunSvg";
 import { advanceKeyPool, PULSES_PER_ROUND, type ChannelCfg } from "../lib/sim/bb84Channel";
-import { EMPTY_BB84_RUN, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
+import { distilBlock } from "../lib/sim/bb84Distil";
+import type { BlockReply } from "../lib/sim/bb84Distil.worker";
+import { EMPTY_BB84_RUN, blockRequest, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
 import { STAGES, channelOf, figureLine, stageTexts } from "../lib/sim/bb84RunView";
 import type { Bb84Update } from "../lib/sim/bb84Sim";
 import { Bb84Wasm, framesFromWorkerRound } from "../lib/sim/bb84Wasm";
@@ -56,10 +58,15 @@ function run(plan: (EveSetting | "dark")[], seed0 = 20261213): { rounds: Round[]
   });
   return { rounds, state };
 }
+/** The block the page's worker answers with for the latest round, when that round has one. */
+function blockFor(state: Bb84RunState): BlockReply | null {
+  const asked = blockRequest(state.last, 5);
+  return asked && { round: asked.round, ok: true, block: distilBlock(asked.qber, asked.seed) };
+}
 function draw(state: Bb84RunState, o: { narrow?: boolean; reducedMotion?: boolean; eve?: EveSetting } = {}) {
   const last = state.last;
   return renderToStaticMarkup(createElement(Bb84RunSvg, {
-    stages: stageTexts(CHANNEL, o.eve ?? NO_EVE, state), rounds: state.rounds, last: last ? { n: last.n, outcome: last.outcome } : null,
+    stages: stageTexts(CHANNEL, o.eve ?? NO_EVE, state, blockFor(state)), rounds: state.rounds, last: last ? { n: last.n, outcome: last.outcome } : null,
     readout: figureLine(state, ABORT), periodMs: STEPPED_ROUND_MS, reducedMotion: o.reducedMotion ?? false, narrow: o.narrow ?? false,
   }));
 }
@@ -143,8 +150,8 @@ describe("which stages are lit", () => {
   it("the five up to parameter estimation for a round above it, and the next two say they were not reached", () => {
     const svg = draw(run([EVE]).state);
     expect(lit(svg)).toEqual(["source", "fibre", "detectors", "sifting", "estimation"]);
-    expect(box(svg, "correction")).toEqual(["6. Error correction", "not run: counted", "not reached in this round"]);
-    expect(box(svg, "amplification")).toEqual(["7. Privacy amplification", "not run: counted", "not reached in this round"]);
+    expect(box(svg, "correction")).toEqual(["6. Error correction", "no block is distilled", "not reached in this round"]);
+    expect(box(svg, "amplification")).toEqual(["7. Privacy amplification", "no block is distilled", "not reached in this round"]);
   });
 
   it("the four up to sifting for a round that sifted nothing", () => {
@@ -161,7 +168,7 @@ describe("which stages are lit", () => {
 });
 
 describe("what a saved picture of it carries", () => {
-  it("says inside the SVG that it is a simulation in the browser, in both layouts, what is not run and that the store is a count", () => {
+  it("says inside the SVG that it is a simulation in the browser, in both layouts, that the block is made and that the store is a count", () => {
     for (const narrow of [false, true]) {
       for (const state of [EMPTY_BB84_RUN, run([NO_EVE, NO_EVE]).state, run([EVE]).state]) {
         const svg = draw(state, { narrow });
@@ -170,8 +177,9 @@ describe("what a saved picture of it carries", () => {
         expect(svg).toMatch(new RegExp(`id="${BB84_RUN_SVG_ID}"`));
         expect(svg).toMatch(/role="img" aria-label="The run from the source to the key store\. [^"]+"/);
         expect(svg).toContain(`data-layout="${narrow ? "narrow" : "wide"}"`);
-        expect(box(svg, "correction")[1]).toBe("not run: counted");
-        expect(box(svg, "amplification")[1]).toBe("not run: counted");
+        if (state.last === null) expect(box(svg, "correction")).toEqual(["6. Error correction", "Cascade, on one made block", "of 16,384 bits"]);
+        if (state.last?.outcome === "kept") expect(box(svg, "correction")[1]).toBe("block at round 2&#x27;s QBER");
+        if (state.last?.outcome === "aborted") expect(box(svg, "correction")[1]).toBe("no block is distilled");
         expect(box(svg, "store")[1]).toBe("a count: no key is held");
       }
     }
