@@ -388,7 +388,13 @@ Permissive:
       JSON file this repository writes; nothing of it is built into an image or
       the page, and its source is not changed. The matrix it decodes is in its
       repository; its documentation says its examples' codes are those of Çil
-      and Schmalen's IR_for_CVQKD (GPL-3.0): read in that job only, not copied.
+      and Schmalen's IR_for_CVQKD (GPL-3.0), and for this one the job checks it:
+      read in that job only, not copied.
+  * information-reconciliation — GPL-3.0-or-later   Erdem Eray Çil, Laurent Schmalen
+      The Python package of IR_for_CVQKD: installed only by the CI job
+      cv-reconciliation, in an environment of its own, to check HDirac against a
+      second implementation; nothing of it is copied, built into an image or the
+      page, or served.
   * mldsa-native     — Apache-2.0 OR ISC OR MIT
                                          © The mldsa-native project authors
                                            (each file's header names its holders)

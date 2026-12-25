@@ -3120,16 +3120,17 @@ jobs:
   # ci/test-regression.py, unmodified and from its root, on its one code at d = 64; then the points /cv-qkd's
   # reconciliation table shows (src/lib/sim/cvqkdReconciliation.json) held to the submodule, and every point of this
   # run under a threshold on its frame counts (tools/cvqkd-reconciliation, VERIFICATION_CHECKLIST rows 4.4l.47 and
-  # 4.4l.48). The parity-check matrix it
-  # decodes is in HDirac's repository; its documentation says its examples' codes are those of Çil and Schmalen's
-  # IR_for_CVQKD (GPL-3.0). Nothing of it is built into an image or the bundle: the page reads only that JSON.
+  # 4.4l.48). Then a second implementation, Çil and Schmalen's information-reconciliation 1.0.0 (their repository
+  # IR_for_CVQKD, GPL-3.0-or-later), from which HDirac's matrix comes, held to HDirac at d = 8 (row 4.4l.64). Nothing
+  # of either is built into an image or the bundle: the page reads only that JSON.
   cv-reconciliation:
-    name: CV-QKD reconciliation — HDirac's own regression, and the points /cv-qkd's table shows
+    name: CV-QKD reconciliation — HDirac's own regression, the points /cv-qkd's table shows, and a second implementation
     runs-on: ubuntu-24.04
     # Its steps, run in an ubuntu:24.04 container on 4 CPUs on 2026-12-18: the regression 300 s, and from a cold
-    # cache the checkout of what HDirac is built from 28 s and its build 480 s. With the build in the cache the job is
-    # mostly the regression's 5 minutes; the timeout leaves room for a cold-cache build on a slower runner.
-    timeout-minutes: 30
+    # cache the checkout of what HDirac is built from 28 s and its build 480 s; the second implementation's steps,
+    # on 2026-12-25, 290 s. With the build in the cache the job is about 10 minutes; the timeout leaves room for a
+    # cold-cache build on a slower runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -3288,6 +3289,55 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/hdirac-points-run.txt")" = 1
           grep -q "^FAIL beta 91\.00 %: the run's 6 of 1000 frames failed: 6 or more failed of 1000 fail the point " "$RUNNER_TEMP/hdirac-points-run.txt"
           echo "each change is found, and nothing else fails"
+
+      # A second implementation of the same reconciliation (row 4.4l.64): Cil and Schmalen's information-reconciliation
+      # 1.0.0 (github.com/erdemeray/IR_for_CVQKD, GPL-3.0-or-later), its wheel from PyPI pinned by hash and installed
+      # in a virtual environment of its own, dropped with the runner.
+      - name: Install information-reconciliation 1.0.0, pinned by hash, in an environment of its own
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ir-venv"
+          "$RUNNER_TEMP/ir-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/cvqkd-reconciliation/ir-requirements.txt
+          "$RUNNER_TEMP/ir-venv/bin/pip" freeze --exclude pip | sort | tr '\n' ' ' | tee "$RUNNER_TEMP/ir-freeze.txt"; echo
+          test "$(cat "$RUNNER_TEMP/ir-freeze.txt")" = "information_reconciliation==1.0.0 numpy==2.5.5 "
+          g++ -O2 -shared -fPIC -I submodules/HDirac/include submodules/HDirac/src/Tools/Helper.cpp -o "$RUNNER_TEMP/libhdirac-helper.so"
+
+      # What has no chance in it: the matrix HDirac's regression decodes is the package's own, and the mapping at d = 8,
+      # the log-likelihood ratios and the SNR of beta are the same. With one edge of the matrix moved, the matrix and
+      # the syndromes must fail and nothing else; with one sign of the rotation wrong, the rotation and the ratios.
+      - name: HDirac and information-reconciliation have the same matrix, d = 8 mapping, ratios and SNR
+        run: |
+          exact() { "$RUNNER_TEMP/ir-venv/bin/python" -I tools/cvqkd-reconciliation/ir_agrees.py exact --hdirac submodules/HDirac --helper "$RUNNER_TEMP/libhdirac-helper.so" "$@"; }
+          exact | tee "$RUNNER_TEMP/ir-exact.txt"
+          test "$(grep -c '^ok ' "$RUNNER_TEMP/ir-exact.txt")" = 6
+          for plant in edge octonion; do
+            if exact --plant "$plant" > "$RUNNER_TEMP/ir-$plant.txt"; then echo "the comparison passed with a planted $plant"; exit 1; fi
+            grep '^FAIL ' "$RUNNER_TEMP/ir-$plant.txt"
+            test "$(grep -c '^FAIL ' "$RUNNER_TEMP/ir-$plant.txt")" = 2
+          done
+          grep -q "^FAIL HDirac's matrix, " "$RUNNER_TEMP/ir-edge.txt"
+          grep -qE "^FAIL its syndromes of 4 random words " "$RUNNER_TEMP/ir-edge.txt"
+          grep -q "^FAIL Alice's rotation " "$RUNNER_TEMP/ir-octonion.txt"
+          grep -q "^FAIL the log-likelihood ratios " "$RUNNER_TEMP/ir-octonion.txt"
+
+      # What has: 120 frames each at beta 95 %, d = 8, where somewhat under half fail, the same matrix, schedule and 500
+      # iterations. Two counts 31 or more apart fail the step. With equal failure rates p that has a chance of at most
+      # P(|Binomial(240, 1/2) - 120| >= 31) = 7.56e-05, reached at p = 1/2 (1.30e-04 at 30). With the package's decoder
+      # stopped after 50 iterations, where no frame is done, it must fail.
+      - name: HDirac and information-reconciliation fail as many frames at beta 95 %, within the binomial spread
+        run: |
+          start=$(date +%s); out="$RUNNER_TEMP/ir-frames"; mkdir -p "$out"
+          python3 -I tools/cvqkd-reconciliation/hdirac_parallel.py --hdirac "$RUNNER_TEMP/hdirac-bin/HDirac" --keep "$out/hdirac-processes" --jobs "$(nproc)" -- \
+            --file "$PWD/submodules/HDirac/ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse" \
+            --channel octonion --decoder coset --mode sequence --d 8 --beta-max 0.95 --beta-min 0.94 --beta-step 0.05 \
+            --max-error-frame 120 --max-frame 120 | tee "$out/hdirac.txt"
+          echo "HDirac's frames took $(( $(date +%s) - start )) s"
+          frames() { "$RUNNER_TEMP/ir-venv/bin/python" -I tools/cvqkd-reconciliation/ir_agrees.py frames --hdirac-run "$out/hdirac.txt" --jobs "$(nproc)" "$@"; }
+          frames | tee "$out/frames.txt"
+          grep -qE "^ok   HDirac failed [0-9]+ of 120 frames and information-reconciliation [0-9]+ of 120, [0-9]+ apart: 31 or more fail the comparison, which two equal rates reach with a chance of at most 7\.56e-05$" "$out/frames.txt"
+          if frames --plant iterations > "$out/planted.txt"; then cat "$out/planted.txt"; echo "the comparison passed with the package's decoder cut short"; exit 1; fi
+          cat "$out/planted.txt"
+          grep -qE "^FAIL HDirac failed [0-9]+ of 120 frames and information-reconciliation " "$out/planted.txt"
+          echo "the step took $(( $(date +%s) - start )) s"
 
       # tests/test_cvqkd_reconciliation.py runs in the python job too, where the submodule is not checked out and its
       # last test skips; here it must not.

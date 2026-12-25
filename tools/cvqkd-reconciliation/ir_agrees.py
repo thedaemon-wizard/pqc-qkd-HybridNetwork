@@ -23,7 +23,9 @@ frames   The frames each fails at one beta, d = 8, same matrix, flooding sum-pro
   decoder runs with its look-up tables for tanh and atanh, its default; without them it takes three times as long.
 
 --plant makes an error the comparison must find: `edge` moves one edge of HDirac's matrix, `octonion` gives Alice's
-rotation one wrong sign, `snr` decodes the package's frames at the SNR of PLANTED_BETA.
+rotation one wrong sign, `iterations` stops the package's decoder after PLANTED_ITERATIONS, where no frame is done,
+and `snr` decodes its frames at the SNR of PLANTED_BETA, where nearly all are. CI runs the first three: with `snr` the
+counts are closer, and a few runs in ten thousand would miss it.
 
 Exit status: 0 agreed, 1 a comparison failed, 2 the inputs could not be read.
 """
@@ -53,6 +55,7 @@ TOLERANCE = {"Bob's message": 1e-12, "Alice's rotation": 1e-12, "the log-likelih
 BETA = 0.95
 FRAMES = 120
 FALSE_FAILURE = Fraction(1, 10 ** 4)
+ITERATIONS, PLANTED_ITERATIONS = 500, 50
 PLANTED_BETA = 0.92
 BATCH = 10
 
@@ -188,9 +191,9 @@ def exact(hdirac: Path, library: Path, plant: str | None) -> list[tuple[bool, st
 
 # ---- frames --------------------------------------------------------------------------------------------------------
 
-def batch(job: tuple[int, int, float]) -> tuple[int, float]:
+def batch(job: tuple[int, int, float, int]) -> tuple[int, float]:
     """`frames` frames through the package's reconcile(): how many it failed, and its iterations a frame."""
-    entropy, frames, beta = job
+    entropy, frames, beta, iterations = job
     import information_reconciliation as ir
     import numpy as np
 
@@ -198,22 +201,22 @@ def batch(job: tuple[int, int, float]) -> tuple[int, float]:
     alice = rng.standard_normal(frames * N)
     noise_variance = 1 / snr(beta)
     bob = alice + rng.standard_normal(frames * N) * math.sqrt(noise_variance)
-    stats = ir.reconcile(alice, bob, rate=RATE, noise_variance=noise_variance, NoI=500, MDR_dim=D,
+    stats = ir.reconcile(alice, bob, rate=RATE, noise_variance=noise_variance, NoI=iterations, MDR_dim=D,
                          layered_decoding=False, fast_decoding=True, H_file_name=PCM)
     if (stats.get_blocklength(), stats.get_num_of_decoding_frames(), stats.get_rate()) != (N, frames, RATE):
         raise ValueError("reconcile() decoded another code or another number of frames than it was given")
     return stats.get_total_frame_error_count(), stats.get_average_num_of_iterations()
 
 
-def package_frames(beta: float, jobs: int) -> int:
+def package_frames(beta: float, iterations: int, jobs: int) -> int:
     # A new seed each run, printed; the bits are the package's own, from the system's random device.
     entropy = int.from_bytes(os.urandom(6), "little")
-    work = [(entropy + i, min(BATCH, FRAMES - at), beta) for i, at in enumerate(range(0, FRAMES, BATCH))]
+    work = [(entropy + i, min(BATCH, FRAMES - at), beta, iterations) for i, at in enumerate(range(0, FRAMES, BATCH))]
     started = time.monotonic()
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         done = list(pool.map(batch, work))
-    print(f"information-reconciliation: beta {beta * 100:.2f} %, failed of each {BATCH} frames "
-          f"{' '.join(str(fe) for fe, _ in done)}, {sum(i for _, i in done) / len(done):.0f} iterations a frame, "
+    print(f"information-reconciliation: beta {beta * 100:.2f} %, at most {iterations} iterations, failed of each {BATCH} frames "
+          f"{' '.join(str(fe) for fe, _ in done)}, {sum(i for _, i in done) / len(done):.0f} a frame, "
           f"seeds {entropy} and the {len(work) - 1} after it, {time.monotonic() - started:.0f} s in {jobs} processes")
     return sum(fe for fe, _ in done)
 
@@ -242,7 +245,7 @@ def main(argv: list[str]) -> int:
     f = sub.add_parser("frames")
     f.add_argument("--hdirac-run", required=True, type=Path, help="hdirac_parallel.py's output")
     f.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
-    f.add_argument("--plant", choices=("snr",))
+    f.add_argument("--plant", choices=("iterations", "snr"))
     args = p.parse_args(argv)
     os.environ["OMP_NUM_THREADS"] = "1"  # read when the package is first imported; the frames run in processes
     try:
@@ -250,7 +253,9 @@ def main(argv: list[str]) -> int:
             said = exact(args.hdirac, args.helper, args.plant)
         else:
             hdirac = hdirac_frames(args.hdirac_run)
-            said = [decide(hdirac, package_frames(PLANTED_BETA if args.plant else BETA, args.jobs))]
+            said = [decide(hdirac, package_frames(PLANTED_BETA if args.plant == "snr" else BETA,
+                                                  PLANTED_ITERATIONS if args.plant == "iterations" else ITERATIONS,
+                                                  args.jobs))]
     except (OSError, ValueError, ImportError) as error:
         print(f"ir_agrees.py: {error}", file=sys.stderr)
         return 2
