@@ -254,6 +254,17 @@ Code Components copied from IETF RFCs and Internet-Drafts
       2021). Only the tests import it; it is not part of the page and not
       covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/pki/vectors/sshCompositeSigsDraft04.ts
+      The two example public keys and signatures of
+      draft-ietf-sshm-composite-sigs-04, with the string they sign and the
+      fingerprints of its section 6, as test vectors: the draft's hexadecimal
+      dumps written as base64, the octets unchanged.
+      Copyright (c) 2026 IETF Trust and the persons identified as authors of
+      the code. Licensed under the Revised BSD License of the IETF Trust Legal
+      Provisions 5.0, section 4.c, whose full text the file carries. Only the
+      tests import it; it is not part of the page and not covered by the
+      Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/dnssec/vectors/mldsaDraft04Section6.ts
       The ML-DSA-44 example of draft-westerbaan-dnssec-mldsa-04, section 6 (the
       seed, the DNSKEY, the DS, the MX record and its RRSIG), as a test vector:

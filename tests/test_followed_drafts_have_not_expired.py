@@ -4,8 +4,8 @@ services/webui-frontend/src/lib/pki/drafts.ts names as DRAFTS_EXPIRE (VERIFICATI
 read "Expires: 5 June 2027". An Internet-Draft is valid for six months at most, so by that day a newer revision may
 have been published, or the draft may have become an RFC or been dropped. From that day on this test fails, and keeps
 failing until someone has looked: the newer revisions are taken up as row 7.28 describes (the names in drafts.ts and
-every file that names them), and DRAFTS_EXPIRE is moved to the day the new revisions expire. The drafts mtcLdp.ts and
-alternateCerts.ts follow, each with a date and an expiry of its own there, are held the same way.
+every file that names them), and DRAFTS_EXPIRE is moved to the day the new revisions expire. The drafts mtcLdp.ts,
+alternateCerts.ts and src/lib/dnssec/sshfp.ts follow, each with a date and an expiry of its own there, are held the same way.
 """
 
 import datetime as dt
@@ -79,7 +79,8 @@ def own_dates(prefix: str) -> tuple[str, dt.date, dt.date]:
 
 
 @pytest.mark.parametrize("prefix, follower", [("LDP", "/ca's Landmark Distribution Point section"),
-                                              ("ALTERNATES", "src/lib/pki/alternateCerts.ts")])
+                                              ("ALTERNATES", "src/lib/pki/alternateCerts.ts"),
+                                              ("SSH_COMPOSITE", "/dnssec's SSHFP section")])
 def test_a_draft_with_its_own_dates_expires_at_most_six_months_after_them_and_has_not_yet(prefix, follower):
     name, published_on, expires = own_dates(prefix)
     days = (expires - published_on).days

@@ -763,6 +763,38 @@ jobs:
           test "$(grep -c '^FAIL 18-nsec3-key-tag: /dnssec finds it secure, miekg/dns refuses it' "$RUNNER_TEMP/miekg-mislabelled.txt")" = 1
           echo "the two mislabelled zones are refused, and nothing else"
 
+      # Every zone above also publishes the SSHFP records of www's two SSH host keys, ssh-mldsa44-ed25519 (algorithm 7) and
+      # ssh-mldsa87-p384 (8), as the page's does (src/lib/dnssec/sshfp.ts, row 4.4j.14), so each result above covers them.
+      # That the tools do check them is shown here: with the first digit of the first fingerprint changed in the good
+      # ECDSAP256SHA256 and ML-DSA-44 zones, each of the five must refuse both, ldns the first only (it has no algorithm
+      # 18), and say that it is the SSHFP RRset.
+      - name: With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset
+        run: |
+          z="$RUNNER_TEMP/dnssec-sshfp"
+          mkdir -p "$z"
+          cp "$RUNNER_TEMP"/dnssec-export/dnssec/13-good.* "$RUNNER_TEMP"/dnssec-export/dnssec/18-good.* "$z/"
+          grep -E "^(case|13-good|18-good)[[:space:]]" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$z/cases.tsv"
+          test "$(wc -l < "$z/cases.tsv")" = 3
+          sed -i -e '/ SSHFP 7 2 0/{s/ SSHFP 7 2 0/ SSHFP 7 2 1/;b' -e '}' -e 's/ SSHFP 7 2 ./ SSHFP 7 2 0/' "$z"/*.zone
+          f="$RUNNER_TEMP/dnssec-sshfp.txt"
+          "$RUNNER_TEMP/dnspython-venv/bin/python" -I tools/dnssec/dnspython_agrees.py "$z" > "$f" || true
+          docker run --rm --network none --entrypoint /opt/miekg/miekg-agrees -v "$RUNNER_TEMP/miekg-agrees:/opt/miekg/miekg-agrees:ro" \
+            -v "$z:/zones:ro" pqcqkd-dnssec-tools /zones >> "$f" 2>&1 || true
+          docker run --rm --network none -v "$z:/zones:ro" pqcqkd-dnssec-tools /zones > "$f.tools" 2>&1
+          python3 -I tools/dnssec/zone_tools_agree.py "$f.tools" "$z/cases.tsv" >> "$f" || true
+          grep '^FAIL ' "$f"
+          grep SSHFP "$f.tools"
+          for c in 13-good 18-good; do
+            grep -qF "FAIL $c: RRsets that do not validate: ['www.lab.example. SSHFP'], expected []" "$f"
+            grep -q "^FAIL $c: /dnssec finds it secure, miekg/dns refuses it: www.lab.example. SSHFP: the signature does not verify" "$f"
+          done
+          test "$(grep -c '^FAIL 1[38]-good \(bind\|ldns\|jdnssec\): expected it accepts, it refuses' "$f")" = 5
+          test "$(grep -c '^FAIL ' "$f")" = 9
+          test "$(grep -c '^| No correct [A-Z0-9]* signature for www.lab.example SSHFP$' "$f.tools")" = 2
+          test "$(grep -c '^| Error: Bogus DNSSEC signature for www.lab.example.[[:space:]]SSHFP$' "$f.tools")" = 1
+          test "$(grep -c '^| WARNING: RRset www.lab.example./SSHFP did not verify.$' "$f.tools")" = 2
+          echo "each checker refuses the SSHFP RRset whose fingerprint was changed, and nothing else"
+
   # Knot DNS 3.6.3 (CZ.NIC, released 2026-12-09, GPL-2.0-or-later), whose 3.6.3 is its first release with the DNSKEY
   # algorithm ML-DSA-44 (18), its arithmetic GnuTLS's: the first DNSSEC comparison in which the other side makes the zone
   # and the page reads it. Built from its release tarball, checked against the SHA-256 CZ.NIC publishes beside it and
@@ -789,8 +821,8 @@ jobs:
       - run: npm ci
         working-directory: services/webui-frontend
 
-      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A and AAAA of www that the page signs
-      # (zone.ts's zoneData), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
+      # lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A, AAAA and two SSHFP of www that the page
+      # signs (zone.ts's zoneData; the SSHFP of two host keys made from fixed seeds), unsigned, its serial 2026120401 (src/lib/dnssec/knotInterop.test.ts).
       - name: The lab's zone, unsigned, written out for Knot DNS to sign
         working-directory: services/webui-frontend
         run: |
@@ -799,7 +831,8 @@ jobs:
           cat "$RUNNER_TEMP/knot-unsigned.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/knot-unsigned.txt" | grep -qE "Tests +1 passed [|] 1 skipped [(]2[)]"
           cat "$RUNNER_TEMP/knot-unsigned/lab.example.zone"
-          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 6
+          test "$(grep -vc '^;' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 8
+          test "$(grep -cE '^www\.lab\.example\. 3600 IN SSHFP [78] 2 [0-9a-f]{64}$' "$RUNNER_TEMP/knot-unsigned/lab.example.zone")" -eq 2
 
       # The 84 zones of the job dnssec, with their DS lines and cases.tsv, for kzonecheck (row 4.4j.11).
       - name: The zones /dnssec makes, good and broken, written out
@@ -925,6 +958,26 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
           test "$(grep -c '^FAIL 18-good knot: expected it refuses, it accepts (exit 0)' "$RUNNER_TEMP/kzonecheck-mislabelled.txt")" = 1
           echo "the mislabelled zone is refused, and nothing else"
+
+      # As in the job dnssec (row 4.4j.14): one digit of an SSHFP fingerprint changed in the good ECDSAP256SHA256 and
+      # ML-DSA-44 zones, and kzonecheck refuses each for that RRset's signature.
+      - name: With one digit of an SSHFP fingerprint changed, kzonecheck refuses the zone at its SSHFP RRset
+        run: |
+          z="$RUNNER_TEMP/dnssec-sshfp"
+          mkdir -p "$z"
+          cp "$RUNNER_TEMP"/dnssec-export/dnssec/13-good.* "$RUNNER_TEMP"/dnssec-export/dnssec/18-good.* "$z/"
+          grep -E "^(case|13-good|18-good)[[:space:]]" "$RUNNER_TEMP/dnssec-export/dnssec/cases.tsv" > "$z/cases.tsv"
+          test "$(wc -l < "$z/cases.tsv")" = 3
+          sed -i -e '/ SSHFP 7 2 0/{s/ SSHFP 7 2 0/ SSHFP 7 2 1/;b' -e '}' -e 's/ SSHFP 7 2 ./ SSHFP 7 2 0/' "$z"/*.zone
+          f="$RUNNER_TEMP/dnssec-sshfp.txt"
+          docker run --rm --network none -v "$z:/zones:ro" pqcqkd-knot-dnssec sh /opt/knot-check/check_zones.sh /zones > "$f.knot" 2>&1
+          python3 -I tools/dnssec/knot/kzonecheck_agrees.py "$f.knot" "$z/cases.tsv" > "$f" || true
+          grep '^FAIL ' "$f"
+          grep SSHFP "$f.knot"
+          test "$(grep -c '^FAIL 1[38]-good knot: expected it accepts, it refuses' "$f")" = 2
+          test "$(grep -c '^FAIL ' "$f")" = 2
+          test "$(grep -cF '| [www.lab.example.] no valid signature for a record (record type SSHFP)' "$f.knot")" = 2
+          echo "kzonecheck refuses the SSHFP RRset whose fingerprint was changed, and nothing else"
 
   # NSS 3.135 (Mozilla's Network Security Services, released 2026-12-04, MPL-2.0, with NSPR 4.41, MPL-2.0), the TLS and
   # certificate code of Firefox, built from the release tarball ftp.mozilla.org publishes beside its SHA256SUMS. Two
@@ -2653,6 +2706,38 @@ jobs:
           NO_COLOR=1 SSH_CAPTURES="$RUNNER_TEMP/ssh-mldsa/captures" XCRYPTO_PEER="$RUNNER_TEMP/xcrypto-peer" RUSSH_PEER="$RUNNER_TEMP/russh-peer" npx vitest run src/lib/pki/sshHostKeySignatures.test.ts > "$RUNNER_TEMP/ssh-mldsa-page.txt" 2>&1 || { cat "$RUNNER_TEMP/ssh-mldsa-page.txt"; exit 1; }
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
+
+      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites. OpenSSH's development branch has their
+      # algorithm numbers, 7 and 8, since 23 December 2026, when IANA registered them for a year as temporary; no release
+      # has. tools/ssh-mldsa/build_keygen.sh builds ssh-keygen alone from one commit of that branch, fetched by its hash.
+      - name: Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8
+        run: |
+          dpkg -s autoconf libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends autoconf libssl-dev zlib1g-dev; }
+          sh tools/ssh-mldsa/build_keygen.sh "$RUNNER_TEMP/openssh-development" "$RUNNER_TEMP/ssh-keygen-development"
+
+      # The page's code writes four public key files, two host keys it made and the two example keys of
+      # draft-ietf-sshm-composite-sigs-04, and its SSHFP record of each (src/lib/dnssec/sshfpExport.test.ts); ssh-keygen -r
+      # of that commit must print the same records, and 10.6p2's none, which is what the page says of released OpenSSH.
+      - name: ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none
+        run: |
+          s="$RUNNER_TEMP/sshfp"
+          (cd services/webui-frontend && NO_COLOR=1 SSHFP_EXPORT_DIR="$s" npx vitest run src/lib/dnssec/sshfpExport.test.ts) > "$RUNNER_TEMP/sshfp-export.txt" 2>&1 || { cat "$RUNNER_TEMP/sshfp-export.txt"; exit 1; }
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sshfp-export.txt" | grep -qE "Tests +1 passed"
+          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
+          grep -qx "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP record of each of 4 host keys; OpenSSH 10.6p2 prints none" "$RUNNER_TEMP/sshfp.txt"
+
+      # Worth its green only if it can go red: the first digit of one record's fingerprint changed gives exactly that FAIL.
+      - name: The SSHFP comparison refuses a record with one digit changed
+        run: |
+          b="$RUNNER_TEMP/sshfp-changed"
+          cp -r "$RUNNER_TEMP/sshfp" "$b"
+          sed -i -e '/^lab-ssh-mldsa87-p384\t/!b' -e '/ SSHFP 8 2 0/{s/ SSHFP 8 2 0/ SSHFP 8 2 1/;b' -e '}' -e 's/ SSHFP 8 2 ./ SSHFP 8 2 0/' "$b/records.tsv"
+          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
+            echo "the comparison accepted a changed fingerprint"; exit 1
+          fi
+          grep '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt")" = 1
+          grep -q '^FAIL lab-ssh-mldsa87-p384: ' "$RUNNER_TEMP/sshfp-changed.txt" && echo "the changed fingerprint is refused, and nothing else"
 
       # Row 4.4m.3. OpenSSH as four distribution releases ship it, every one a client and a server of every other with its
       # defaults, in containers on a docker network with no way out. What an older end costs depends on which end it is.

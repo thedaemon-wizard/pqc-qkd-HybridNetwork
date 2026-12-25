@@ -72,7 +72,8 @@ export function dnssecSteps(run: DnssecRun): ReplayStep[] {
   steps.push({ label: "KSK signs DNSKEY RRset", actor: "zone", lights: ["dnskeys:zone"],
     text: "The KSK signs the DNSKEY RRset, both keys (RFC 4035 section 2.2)." });
   steps.push({ label: "ZSK signs the data", actor: "zone", lights: ["answer:zone"],
-    text: "The ZSK signs every other RRset: the SOA, NS and TXT at the apex, and the A and AAAA records." });
+    text: `The ZSK signs every other RRset: the SOA, NS and TXT at the apex, and the A${z.records.some((r) => r.rdata.type === "SSHFP")
+      ? ", AAAA and SSHFP" : " and AAAA"} records.` });
   steps.push(d.kind === "nsec3"
     ? { label: "NSEC3 chain, signed", actor: "zone", lights: ["nxdomain:zone", "nodata:zone"],
       text: `The zone hashes each of its names with SHA-1, salt ${saltText(d.salt)} and ${d.iterations} iterations (RFC 5155 section 5), `

@@ -9,6 +9,7 @@ import ReplayControls from "../components/replay/ReplayControls";
 import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import SshfpPanel from "../components/SshfpPanel";
 import { dnssecCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { ALGORITHM_NUMBERS, ALGORITHMS, atOnce, isAlgorithmNumber, type AlgorithmNumber } from "../lib/dnssec/algorithms";
@@ -16,6 +17,7 @@ import {
   denialFor, DNSSEC_TAMPERS, ITERATIONS_ABOVE_LIMIT, OLD_ALGORITHM, runDnssec, sizeTable, type DnssecRun, type DnssecTamperId,
 } from "../lib/dnssec/lab";
 import { EDNS_PAYLOAD, RFC9715_MAXIMUM } from "../lib/dnssec/message";
+import { HOST_KEY_NAMES, makeHostKey, sshfpOf } from "../lib/dnssec/sshfp";
 import { NSEC3_ITERATIONS_LIMIT, QUESTIONS, type ResponseId } from "../lib/dnssec/validate";
 import {
   dsLine, ITERATIONS_INPUT_MAX, makeKeys, NSEC, NSEC3_DEFAULT, zoneFile, type Denial, type ZoneKeys,
@@ -30,7 +32,8 @@ import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecStep
  * (RFC 5155, its iterations, salt and Opt-Out flag the reader's), and validated from its DS as a validating resolver
  * checks an answer (RFC 4035 section 5, RFC 5155 section 8), one step at a time, with ways to break each part.
  * The validator is the page's own code over the records the page made: no query is sent, to this zone or any
- * other. The code behind it reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its erratum 4935
+ * other. The zone also publishes the fingerprints of two post-quantum SSH host keys (SSHFP), which SshfpPanel follows
+ * from the host key to the DS. The code behind it reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its erratum 4935
  * corrects it) and draft-westerbaan-dnssec-mldsa-04; the page does not load them, it makes fresh keys.
  */
 
@@ -67,7 +70,10 @@ export default function DnssecLab() {
   const narrow = useNarrowLayout();
   const [first] = useState(() => {
     const keys = atOnce(makeKeys(FIRST, random));
-    return { keys, run: atOnce(runDnssec({ keys, now: nowSeconds(), random })) };
+    // The SSH host keys of www.lab.example. are its own, not the zone's: "Make new keys" leaves them.
+    const hostKeys = HOST_KEY_NAMES.map((n) => makeHostKey(n, random));
+    const sshfp = hostKeys.map(sshfpOf);
+    return { keys, hostKeys, sshfp, run: atOnce(runDnssec({ keys, now: nowSeconds(), random, sshfp })) };
   });
   const [algorithm, setAlgorithm] = useState<AlgorithmNumber>(FIRST);
   const [keys, setKeys] = useState<ZoneKeys>(first.keys);
@@ -118,7 +124,7 @@ export default function DnssecLab() {
     if (alg === 8 || (t === "ds-algorithm" && OLD_ALGORITHM[alg] === 8)) setWorking(`${what}: WebCrypto is making RSA keys or signatures`);
     try {
       const k = next.newKeys || alg !== keys.ksk.algorithm ? await makeKeys(alg, random) : keys;
-      const r = await runDnssec({ keys: k, now: nowSeconds(), tamper: t, random, denial: d });
+      const r = await runDnssec({ keys: k, now: nowSeconds(), tamper: t, random, denial: d, sshfp: first.sshfp });
       if (n !== job.current) return;
       setAlgorithm(alg);
       setKeys(k);
@@ -305,7 +311,7 @@ export default function DnssecLab() {
           {" "}{run.anchor.digestType} (SHA-256, RFC 4509), digest <code>{short(run.anchor.digest)}</code>
           {run.anchor.keyTag === z.kskTag && toHex(run.anchor.digest) === toHex(z.ds.digest) ? ", the KSK's" : ", which is not the KSK's"}.
           The zone holds an SOA, NS and TXT at its apex, an A record for ns1 and an A and an AAAA record for www (documentation addresses,
-          RFC 5737 and RFC 3849), the DNSKEY RRset, {run.denial.kind === "nsec3"
+          RFC 5737 and RFC 3849), the SSHFP records of www&apos;s two SSH host keys, the DNSKEY RRset, {run.denial.kind === "nsec3"
             ? `an NSEC3PARAM, ${run.published.filter((r) => r.rdata.type === "NSEC3").length} NSEC3 records, at the hashes of its names,`
             : `${run.published.filter((r) => r.rdata.type === "NSEC").length} NSEC records`} and
           {" "}{run.published.filter((r) => r.rdata.type === "RRSIG").length} RRSIGs. The KSK signs the DNSKEY RRset; the ZSK signs the rest.
@@ -411,6 +417,8 @@ export default function DnssecLab() {
           <Button variant="ghost" onClick={() => void redo("put it back", { tamper: null })} disabled={!broken}>Put it back</Button>
         </div>
       </Panel>
+
+      <SshfpPanel run={run} hostKeys={first.hostKeys} />
 
       <CbomPanel what="the signed zone" file="dnssec-zone-cbom" bom={cbom}
                  why="A way of breaking the zone is on, so there is no zone the validator found secure to describe: put it back." />

@@ -975,7 +975,8 @@ export function dnssecCbom(run: DnssecRun, at = new Date(), random = browserRand
   inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/dnssec", name: "DNSSEC",
     description: `RFC 4033, RFC 4034 and RFC 4035: the zone ${run.origin} signed with its KSK over the DNSKEY RRset and its ZSK over `
       + `every other RRset, ${denial}, the KSK's DS (SHA-256) as the validator's trust anchor, and the `
-      + "validator's checks of the DNSKEY RRset, an answer, an NXDOMAIN and a no-data response, all in this tab; no query was sent",
+      + "validator's checks of the DNSKEY RRset, an answer, an NXDOMAIN and a no-data response, all in this tab; no query was sent"
+      + (run.published.some((r) => r.rdata.type === "SSHFP") ? ". The SSH host keys whose fingerprints it publishes are not listed here" : ""),
     cryptoProperties: { assetType: "protocol", protocolProperties: { type: "other",
       relatedCryptographicAssets: [...algorithmsOnce([alg, sha, ...hashed]), ...keys.map((ref) => ({ type: "publicKey", ref }))],
     } } }, [alg, sha, ...hashed, ...keys]);

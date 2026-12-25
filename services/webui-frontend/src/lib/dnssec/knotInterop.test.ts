@@ -4,7 +4,8 @@
  * reads it. Skipped unless KNOT_UNSIGNED_DIR or KNOT_DIR is set.
  *
  * With KNOT_UNSIGNED_DIR, it writes the lab's zone unsigned, lab.example.zone: the SOA, NS and TXT at the apex, the A of
- * ns1 and the A and AAAA of www that zone.ts signs (`zoneData`), for tools/dnssec/knot/sign_zones.sh, in which Knot's
+ * ns1 and the A, AAAA and SSHFP of www that zone.ts signs (`zoneData`; the SSHFP of host keys from fixed seeds, so that
+ * the two runs of this file have the same), for tools/dnssec/knot/sign_zones.sh, in which Knot's
  * kzonesign signs it, with no network, with each of the page's four algorithms (8, 13, 15 and 18, ML-DSA-44), once with
  * NSEC and once with NSEC3, its keys Knot's own, made then, as if at `SIGNED_AT`, and keymgr gives each KSK's DS.
  *
@@ -27,6 +28,7 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ALGORITHMS, isAlgorithmNumber, readRsaDnskey, type AlgorithmNumber } from "./algorithms";
+import { HOST_KEY_NAMES, makeHostKey, sshfpOf } from "./sshfp";
 import { STEP, validate } from "./validate";
 import { dsDigest, hashedOwner, keyTag, labelCount, nsec3Hash, rdataWire, rrsigTime, TYPE, type DnskeyRdata, type Rr, type RrsigRdata } from "./wire";
 import { ordered, ORIGIN, rrset, rrsetsOf, rrsigsOf, zoneData, zoneFile } from "./zone";
@@ -39,6 +41,8 @@ const DIR = process.env.KNOT_DIR;
 const SIGNED_AT = Date.UTC(2026, 11, 4) / 1000;
 /** The unsigned zone's SOA serial: the signing day, and 01. */
 const SERIAL = Number(`${rrsigTime(SIGNED_AT).slice(0, 8)}01`);
+/** www's SSHFP records, of two host keys made from fixed seeds: test values, whose private halves nothing keeps. */
+const SSHFP = HOST_KEY_NAMES.map((n) => sshfpOf(makeHostKey(n, (k) => new Uint8Array(k).fill(7))));
 /** Knot's RRSIG validity by default: from 90 minutes before the signing time (its inception "in the past") for 14 days. */
 const INCEPTION_BEFORE = 90 * 60;
 const LIFETIME = 14 * 86400;
@@ -80,9 +84,9 @@ const STEPS = {
 };
 
 describe.skipIf(!UNSIGNED)("the lab's zone, unsigned, for Knot DNS to sign", () => {
-  it("writes lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A and AAAA of www", () => {
+  it("writes lab.example.zone: the SOA, NS and TXT at the apex, the A of ns1 and the A, AAAA and two SSHFP of www", () => {
     mkdirSync(UNSIGNED!, { recursive: true });
-    const records = zoneData(ORIGIN, SERIAL);
+    const records = zoneData(ORIGIN, SERIAL, SSHFP);
     const text = zoneFile(records, `${ORIGIN} unsigned: the records the DNSSEC lab signs, for Knot DNS to sign\nA model zone for a test; no server serves it.`);
     expect(readZoneFile(text)).toEqual(ordered(records));
     writeFileSync(join(UNSIGNED!, "lab.example.zone"), text);
@@ -134,7 +138,7 @@ describe.skipIf(!DIR)("Knot DNS 3.6.3's zones, validated by the page from their 
         expect(s.signature.length, `${owner} ${type}`).toBe(a.signatureOctets);
       }
       // The lab's records as they were given, the SOA's serial unchanged.
-      expect(ordered(records.filter((r) => !DNSSEC_TYPES.has(r.rdata.type)))).toEqual(ordered(zoneData(ORIGIN, SERIAL)));
+      expect(ordered(records.filter((r) => !DNSSEC_TYPES.has(r.rdata.type)))).toEqual(ordered(zoneData(ORIGIN, SERIAL, SSHFP)));
       // The denial of existence.
       const names = [ORIGIN, `ns1.${ORIGIN}`, `www.${ORIGIN}`];
       if (c.denial === "nsec") {

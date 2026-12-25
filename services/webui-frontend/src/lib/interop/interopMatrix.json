@@ -4140,9 +4140,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "BIND's dnssec-verify, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "BIND's dnssec-verify, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4161,6 +4162,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4183,10 +4188,11 @@
   "lab": "/dnssec",
   "topic": "DNSSEC validation (RFC 4035 section 5; RFC 5155 section 8) and answer sizes",
   "direction": "they read ours",
-  "what_is_checked": "dnspython takes each of the 84 zones /dnssec's code makes (NSEC and NSEC3, algorithms 8, 13, 15 and 18) through the steps /dnssec's validator takes, stopping where it stops for the reason pinned per break, with the page's four verdicts, checks every RRset and chain, hashes each name with its own nsec3_hash, and builds the four answers to the same number of octets (336).",
+  "what_is_checked": "dnspython takes each of the 84 zones /dnssec's code makes (NSEC and NSEC3, algorithms 8, 13, 15 and 18) through the steps /dnssec's validator takes, stopping where it stops for the reason pinned per break, with the page's four verdicts, checks every RRset and chain, hashes each name with its own nsec3_hash, and builds the four answers to the same number of octets (336). Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
    "4.4j.2",
-   "4.4j.5"
+   "4.4j.5",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4201,6 +4207,10 @@
    {
     "job": "dnssec",
     "step": "The dnspython checker fails on three mislabelled zones"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [],
@@ -4218,9 +4228,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "jdnssec-tools' verifyzone, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "jdnssec-tools' verifyzone, with no network, accepts every good zone /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4239,6 +4250,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4265,9 +4280,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification of NSEC and NSEC3 zones, algorithms 8, 13, 15 and 18 (ML-DSA-44)",
   "direction": "they read ours",
-  "what_is_checked": "Knot's kzonecheck, with its DNSSEC checks on, at the validator's time and with no network, accepts every good zone of the 84 /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned.",
+  "what_is_checked": "Knot's kzonecheck, with its DNSSEC checks on, at the validator's time and with no network, accepts every good zone of the 84 /dnssec's code makes, ML-DSA-44's among them, and refuses each break it can see, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.11"
+   "4.4j.11",
+   "4.4j.14"
   ],
   "ci_job": "knot-dnssec",
   "ci_steps": [
@@ -4286,6 +4302,10 @@
    {
     "job": "knot-dnssec",
     "step": "The kzonecheck comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "knot-dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, kzonecheck refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4353,9 +4373,10 @@
   "lab": "/dnssec",
   "topic": "Zone verification against the DS (ldns-verify-zone -k), NSEC and NSEC3 zones",
   "direction": "they read ours",
-  "what_is_checked": "ldns-verify-zone, given the DS and no network, accepts every good zone of algorithms 8, 13 and 15 /dnssec's code makes and refuses each break it can see, both DS breaks included, in its own words, as pinned.",
+  "what_is_checked": "ldns-verify-zone, given the DS and no network, accepts every good zone of algorithms 8, 13 and 15 /dnssec's code makes and refuses each break it can see, both DS breaks included, in its own words, as pinned. Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.6"
+   "4.4j.6",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4374,6 +4395,10 @@
    {
     "job": "dnssec",
     "step": "The zone tools' comparison fails on a mislabelled zone"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [
@@ -4410,9 +4435,10 @@
   "lab": "/dnssec",
   "topic": "RRSIG verification (algorithm 18 among them) and NSEC and NSEC3 chains",
   "direction": "they read ours",
-  "what_is_checked": "A checker on miekg/dns verifies every RRSIG of the 84 zones /dnssec's code makes and checks each NSEC and NSEC3 chain with no network, its first finding being the page's verdict for the reason pinned for each break (16 accepted, 68 refused).",
+  "what_is_checked": "A checker on miekg/dns verifies every RRSIG of the 84 zones /dnssec's code makes and checks each NSEC and NSEC3 chain with no network, its first finding being the page's verdict for the reason pinned for each break (16 accepted, 68 refused). Each zone publishes two SSHFP records of post-quantum SSH host keys, and with one digit of a fingerprint changed it refuses the zone at that RRset.",
   "checklist_rows": [
-   "4.4j.9"
+   "4.4j.9",
+   "4.4j.14"
   ],
   "ci_job": "dnssec",
   "ci_steps": [
@@ -4427,11 +4453,49 @@
    {
     "job": "dnssec",
     "step": "The miekg/dns checker fails on two mislabelled zones"
+   },
+   {
+    "job": "dnssec",
+    "step": "With one digit of an SSHFP fingerprint changed, every checker refuses the zone at its SSHFP RRset"
    }
   ],
   "known_differences": [],
   "notes": [
    "Its algorithm 18 is Go 1.27's crypto/mldsa; version 1 of the library (github.com/miekg/dns) has no algorithm 18."
+  ]
+ },
+ {
+  "id": "dnssec-openssh-sshfp",
+  "implementation": "OpenSSH",
+  "version": "openssh-portable's development branch at fd66e88554168bc97b99762cce2ab0eaf2392cc2 (2026-12-23), its ssh-keygen alone, built from source; no release has the two SSHFP numbers",
+  "version_source": "tools/ssh-mldsa/build_keygen.sh; ci-interop.yml job ssh-mldsa, step \"Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8\"; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "lab": "/dnssec",
+  "topic": "SSHFP records (RFC 4255) of the SSH host keys ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-04), algorithms 7 and 8, provisional at IANA until 2027-12-23",
+  "direction": "they read ours",
+  "what_is_checked": "ssh-keygen -r prints, for two host keys /dnssec's code made and for the draft's two example keys, the SHA-256 SSHFP record the code made of each; with one digit of a record changed the comparison names that key alone.",
+  "checklist_rows": [
+   "4.4j.13"
+  ],
+  "ci_job": "ssh-mldsa",
+  "ci_steps": [
+   {
+    "job": "ssh-mldsa",
+    "step": "Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none"
+   },
+   {
+    "job": "ssh-mldsa",
+    "step": "The SSHFP comparison refuses a record with one digit changed"
+   }
+  ],
+  "known_differences": [],
+  "notes": [
+   "OpenSSH 10.6p2, the latest release on 2026-12-25, prints no SSHFP record for either key: it has no number for ssh-mldsa44-ed25519 and does not read ssh-mldsa87-p384. The job checks that too, so the first release that has them fails it."
   ]
  },
  {
