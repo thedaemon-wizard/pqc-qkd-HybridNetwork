@@ -13,12 +13,14 @@ import {
   advanceKeyPool, clickThresholds, KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, PULSES_PER_ROUND,
   type ChannelCfg,
 } from "./bb84Channel";
+import { distilBlock } from "./bb84Distil";
+import type { BlockReply } from "./bb84Distil.worker";
 import { BB84_GPU_THREADS } from "./bb84Gpu";
 import {
-  EMPTY_BB84_RUN, FRAMES_SHOWN, framesKept, framesShown, pulsesInRound, roundOutcome, takeRound, type Bb84RunState, type EveSetting,
+  blockRequest, EMPTY_BB84_RUN, FRAMES_SHOWN, framesKept, framesShown, pulsesInRound, roundOutcome, takeRound, type Bb84RunState, type EveSetting,
 } from "./bb84Run";
 import {
-  STAGES, STAGES_WHEN_ABORTED, STAGES_WHEN_NOTHING_SIFTED, channelOf, figureLine, fmtCeiling, fmtCount, fmtNum, fmtPct,
+  STAGES, STAGES_WHEN_ABORTED, STAGES_WHEN_NOTHING_SIFTED, blockLine, channelOf, figureLine, fmtCeiling, fmtCount, fmtNum, fmtPct,
   roundsLabel, runLine, stageTexts, stagesReached, type Bb84Channel,
 } from "./bb84RunView";
 import { Bb84Wasm, framesFromWorkerRound } from "./bb84Wasm";
@@ -153,7 +155,7 @@ describe("the channel the figure names", () => {
     expect(CHANNEL.etaTotal).toBe(totalTransmittance(0.2, 0.2, 10));
     // The click probability a stage gives is the engines' threshold, Q_mu of docs/keyrate.md.
     expect(clickThresholds(CHANNEL).click).toBeCloseTo(gainQmu(CHANNEL.Y0, CHANNEL.etaTotal, CHANNEL.mu), 15);
-    const detectors = stageTexts(CHANNEL, NO_EVE, EMPTY_BB84_RUN)[2];
+    const detectors = stageTexts(CHANNEL, NO_EVE, EMPTY_BB84_RUN, null)[2];
     expect(detectors.lines).toEqual(["efficiency 0.2, η = 0.1262", "Q = 0.06115 clicks per pulse", "Y0 = 1e-7, e_d = 0.015"]);
     expect(fmtNum(clickThresholds(CHANNEL).click)).toBe("0.06115");
   });
@@ -176,12 +178,17 @@ describe("the eight stages", () => {
     const empty = takeRound(aborted, round(33, NO_EVE, aborted.last!.pool, DARK, 5000).update, ABORT, NO_EVE);
     return { none: EMPTY_BB84_RUN, kept, aborted, empty };
   };
-  const text = (state: Bb84RunState, eve = NO_EVE, channel = CHANNEL) =>
-    Object.fromEntries(stageTexts(channel, eve, state).map((s) => [s.id, s]));
+  /** What the page's worker answers for the state's latest round, when that round has a block. */
+  const replyFor = (state: Bb84RunState): BlockReply | null => {
+    const asked = blockRequest(state.last, 5);
+    return asked && { round: asked.round, ok: true, block: distilBlock(asked.qber, asked.seed) };
+  };
+  const text = (state: Bb84RunState, eve = NO_EVE, reply = replyFor(state)) =>
+    Object.fromEntries(stageTexts(CHANNEL, eve, state, reply).map((s) => [s.id, s]));
 
   it("are the eight, in order, each with a title and at most three lines", () => {
     for (const state of Object.values(states())) {
-      const stages = stageTexts(CHANNEL, NO_EVE, state);
+      const stages = stageTexts(CHANNEL, NO_EVE, state, replyFor(state));
       expect(stages.map((s) => s.id)).toEqual([...STAGES]);
       expect(stages.map((s) => s.title)).toEqual(["Source", "Fibre, 10 km", "Detectors", "Sifting", "Parameter estimation",
                                                   "Error correction", "Privacy amplification", "Key store"]);
@@ -192,11 +199,9 @@ describe("the eight stages", () => {
     }
   });
 
-  it("say \"not run: counted\" of error correction and privacy amplification in every state, and that the store is a count", () => {
+  it("say in every state that the store is a count", () => {
     for (const [name, state] of Object.entries(states())) {
       const t = text(state);
-      expect(t.correction.lines[0], name).toBe("not run: counted");
-      expect(t.amplification.lines[0], name).toBe("not run: counted");
       expect(t.store.lines[0], name).toBe("a count: no key is held");
       expect(t.store.lines[2], name).toBe("64 bits drawn each round");
     }
@@ -209,9 +214,12 @@ describe("the eight stages", () => {
     expect(t.source.lines[2]).toBe("1,000,000 pulses this round");
     expect(t.sifting.lines[1]).toBe(`kept ${r.frames.slice(0, 14).filter((f) => f.basis_match).length} of 14 clicks shown`);
     expect(t.estimation.lines).toEqual([`QBER ${(r.qber! * 100).toFixed(2)} %, all sifted bits`, "ceiling 11.0 %: under it"]);
-    expect(t.correction.lines[1]).toBe("no bit is corrected");
-    expect(t.amplification.lines[1]).toBe(`0.25·(1 − 2·QBER) = ${Number((0.25 * (1 - 2 * r.qber!)).toPrecision(4))}`);
-    expect(t.amplification.lines[2]).toBe("an illustration, not a bound");
+    // The block's stages give the block's numbers, and the pool's factor beside them under its own name.
+    const block = distilBlock(r.qber!, 5);
+    expect(t.correction.lines).toEqual(["block at round 1's QBER", `${fmtCount(block.parities)} parities, f_EC ${block.fEC!.toFixed(3)}`,
+                                        "hashes agree, 0 errors left"]);
+    expect(t.amplification.lines).toEqual([`block: 16,384 to ${fmtCount(block.finalBits)} bits`,
+                                           `the pool's factor: ${Number((0.25 * (1 - 2 * r.qber!)).toPrecision(4))}`, "an illustration, not a bound"]);
     expect(t.store.lines[1]).toBe(`${r.pool.toLocaleString("en-US")} of 4,096 bits`);
     expect(r.pool).toBe(KEY_POOL_CAPACITY); // a kept round of a million pulses at 10 km fills the count
     expect(t.fibre.lines).toEqual(["transmittance 0.631", "no eavesdropper"]);
@@ -224,8 +232,9 @@ describe("the eight stages", () => {
     const t = text(aborted, NO_EVE);
     expect(t.fibre.lines[1]).toBe("Eve on 1.00 of signal clicks");
     expect(t.estimation.lines).toEqual([`QBER ${(r.qber! * 100).toFixed(2)} %, all sifted bits`, "above 11.0 %: round aborted"]);
-    expect(t.correction.lines).toEqual(["not run: counted", "not reached in this round"]);
-    expect(t.amplification.lines).toEqual(["not run: counted", "not reached in this round"]);
+    expect(t.correction.lines).toEqual(["no block is distilled", "not reached in this round"]);
+    expect(t.amplification.lines).toEqual(["no block is distilled", "not reached in this round"]);
+    expect(blockLine(aborted, null, ABORT)).toBe(`no block: round ${r.n}'s QBER is above the ceiling of 11.0 %`);
     expect(t.store.lines[1]).toBe(`${r.pool.toLocaleString("en-US")} of 4,096 bits`);
     expect(r.pool).toBe(KEY_POOL_CAPACITY - KEY_POOL_DRAIN_PER_ROUND);
   });
@@ -236,6 +245,22 @@ describe("the eight stages", () => {
     expect(t.sifting.lines[1]).toBe("nothing kept in this round");
     expect(t.estimation.lines).toEqual(["not reached in this round", "no sifted bit, so no QBER"]);
     expect(Object.values(t).flatMap((s) => s.lines).join(" ")).not.toMatch(/QBER \d/);
+    expect(blockLine(empty, null, ABORT)).toBe(`no block: round ${empty.last!.n} sifted nothing`);
+  });
+
+  it("say of a block that is not back that it is awaited, of one that failed why, and of an earlier round's whose it is", () => {
+    const { kept } = states();
+    const awaited = text(kept, NO_EVE, null);
+    expect(awaited.correction.lines).toEqual(["a block of 16,384 bits", "being corrected"]);
+    expect(awaited.amplification.lines[0]).toBe("waits for the block");
+    expect(blockLine(kept, null, ABORT)).toBe("round 1's is being computed");
+    const failed: BlockReply = { round: 0, ok: false, error: "out of memory" };
+    expect(text(kept, NO_EVE, failed).correction.lines).toEqual(["a block of 16,384 bits", "could not be computed"]);
+    expect(blockLine(kept, failed, ABORT)).toBe("it could not be computed: out of memory");
+    const next = takeRound(kept, round(34, NO_EVE, kept.last!.pool).update, ABORT, NO_EVE);
+    expect(text(next, NO_EVE, replyFor(kept)).correction.lines[0]).toBe("block at round 1's QBER");
+    expect(blockLine(next, replyFor(kept), ABORT)).toBe(`at round 1's QBER, ${fmtPct(kept.last!.qber!)}`);
+    expect(blockLine(EMPTY_BB84_RUN, null, ABORT)).toBe("no block yet: press Run or Step");
   });
 
   it("before any round say what each will do, with the Eve setting the controls hold and no number of a round", () => {
@@ -244,6 +269,8 @@ describe("the eight stages", () => {
     expect(t.fibre.lines[1]).toBe("Eve on 0.35 of signal clicks");
     expect(t.sifting.lines[1]).toBe("about half the clicks match");
     expect(t.estimation.lines).toEqual(["QBER of every sifted bit", "aborts above 11.0 %"]);
+    expect(t.correction.lines).toEqual(["Cascade, on one made block", "of 16,384 bits"]);
+    expect(t.amplification.lines).toEqual(["a Toeplitz hash of the block", "the pool counts by a factor,", "an illustration, not a bound"]);
     expect(t.store.lines[1]).toBe("0 of 4,096 bits");
   });
 
@@ -254,9 +281,9 @@ describe("the eight stages", () => {
     for (const channel of [CHANNEL, far]) {
       for (const state of [...Object.values(states()), many]) {
         for (const eve of [NO_EVE, EVE, { on: true, prob: 0.05 }]) {
-          for (const s of stageTexts(channel, eve, state)) {
-            for (const line of s.lines) {
-              expect(line.length, `${s.id}: ${line}`).toBeLessThanOrEqual(29);
+          for (const reply of [null, replyFor(state)]) {
+            for (const line of stageTexts(channel, eve, state, reply).flatMap((s) => s.lines)) {
+              expect(line.length, line).toBeLessThanOrEqual(29);
               expect(line).not.toMatch(ODD);
             }
           }

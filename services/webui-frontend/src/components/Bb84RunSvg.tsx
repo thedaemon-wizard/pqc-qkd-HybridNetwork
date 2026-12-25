@@ -71,8 +71,8 @@ function wrapReadout(text: string, perLine: number): string[] {
  * that round computed are lit (lib/sim/bb84RunView.ts, stagesReached): a round that
  * sifted nothing lights the four up to sifting, a round above the abort ceiling the five
  * up to parameter estimation, each ending in the colour of a stop, and the rest stay dim.
- * Error correction and privacy amplification say "not run: counted" lit or not, and the
- * key store that it is a count.
+ * Error correction and privacy amplification give the block distilled at a round's QBER
+ * (lib/sim/bb84Distil.ts), and the key store says that it is a count.
  *
  * With motion allowed a dot runs from the source to the detectors and another along the
  * stages after parameter estimation, and the stages light one after the other, by CSS

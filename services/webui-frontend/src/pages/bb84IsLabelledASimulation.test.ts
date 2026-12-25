@@ -7,7 +7,8 @@
  * What the banner may say comes from what the page computes (lib/sim/bb84Channel.ts and
  * the engines): a round's pulses are drawn from a pseudo-random generator and sifted, and
  * its QBER is taken over every sifted bit; error correction and privacy amplification are
- * not run, and the key pool is a count that a fixed yield fills and a fixed draw empties.
+ * run on one block made at that QBER (lib/sim/bb84Distil.ts), not on the round's own bits,
+ * and the key pool is a count that a fixed yield fills and a fixed draw empties.
  * So the page is a simulation, as the navigation and /e2e's guide call it, its key store
  * is a count, and nothing on it is a key rate.
  */
@@ -35,6 +36,8 @@ const CV = read("CvQkdLab.tsx");
 const RUN = {
   panel: read("../components/Bb84RunPanel.tsx"), svg: read("../components/Bb84RunSvg.tsx"),
   memory: read("../lib/sim/bb84Run.ts"), view: read("../lib/sim/bb84RunView.ts"),
+  distil: read("../lib/sim/bb84Distil.ts"), distilWorker: read("../lib/sim/bb84Distil.worker.ts"),
+  block: read("../components/useBb84Block.ts"), table: read("../components/Bb84BlockTable.tsx"),
 };
 const ENGINE = read("../lib/sim/bb84Sim.ts");
 const WORKER = read("../lib/sim/bb84.worker.ts");
@@ -91,7 +94,7 @@ describe("the banner", () => {
 
   it("says what is run and what is only counted", () => {
     expect(banner.text).toMatch(/The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and computes the QBER of every sifted bit/);
-    expect(banner.text).toMatch(/no light is sent, no sample is set aside for parameter estimation, neither error correction nor privacy amplification is run, and the key store is a count of bits that an illustrative yield fills and a fixed draw empties/);
+    expect(banner.text).toMatch(/no light is sent, no sample is set aside for parameter estimation, error correction and privacy amplification are run on one block made at the round&apos;s QBER and not on the round&apos;s own bits, and the key store is a count of bits that an illustrative yield fills and a fixed draw empties/);
     expect(banner.text).toMatch(/None of it is a key rate, a security proof, a prediction for any product or network, or a statement of conformance to any standard\./);
     // The one thing on the page that is measured is said to be the browser's speed, not the link's.
     expect(banner.text).toMatch(/Nothing physical is measured: the pulses per second, and the rates of the accelerators tried, are the speed of this simulation in your browser\./);
@@ -195,11 +198,23 @@ describe("the run, before any round", () => {
   it("says on the page what a round runs and what it does not, and sends the reader on for what a key is used for", () => {
     expect(shown).toMatch(/What a round runs\. Its pulses, its clicks and its sifting, pulse by pulse/);
     expect(shown).toMatch(/Every sifted bit is compared, where a real exchange discloses a sample and keeps the rest\./);
-    expect(shown).toMatch(/What is not run\. Error correction and privacy amplification: no syndrome is exchanged, and no bit is corrected or hashed\./);
+    expect(shown).toMatch(/What is distilled\. One block of 16,384 bits for each round at or under the ceiling\. It is made for this: random bits, and a copy for Bob/);
+    expect(shown).toMatch(/The round's own bits are not used: .* a round on a long link sifts too few to fill a block, about 4,900 at 50 km\./);
+    expect(shown).toMatch(/A round above the ceiling, or with nothing sifted, has no block\./);
+    expect(shown).toMatch(/This run sends no decoys and sets no sample aside, so it bounds neither, and the length illustrates the bookkeeping: it is not a secure length\./);
+    expect(shown).toMatch(/with ε_sec = 1e-10 and ε_cor = 1e-15/);
+    expect(shown).toMatch(/What is only counted\. The key pool, which does not use the block's length\./);
     expect(shown).toMatch(/an illustration and not a bound on any key/);
-    expect(shown).toMatch(/No key is made, held or delivered: what a key manager and a tunnel do with keys is simulated on \/e2e/);
+    expect(shown).toMatch(/No key is held or delivered, and the block's bits are dropped once they are compared: what a key manager and a tunnel do with keys is simulated on \/e2e/);
     expect(RUN.panel).toMatch(/<Link to="\/e2e">\/e2e<\/Link>/);
     expect(RUN.panel).toMatch(/<Link to="\/physics">\/physics<\/Link>/);
+  });
+
+  it("has the block's table, with a dash in every row and what to press", () => {
+    const table = html.slice(html.indexOf("<table data-block-table"), html.indexOf("</table>", html.indexOf("<table data-block-table")));
+    expect(table.replace(/<[^>]+>/g, "")).toContain("One block of 16,384 bits, distilled (simulated): no block yet: press Run or Step");
+    expect(table.match(/<th scope="row"/g)).toHaveLength(7);
+    expect(table.match(/<td[^>]*>—<\/td>/g)).toHaveLength(7);
   });
 
   it("draws no NaN, undefined, Infinity or [object ...]", () => {
@@ -226,7 +241,7 @@ describe("what the page had before, it still has", () => {
     expect(PAGE.match(/<Plot\n/g)).toHaveLength(2);
   });
 
-  it("its four exports, with the keys and the columns they had, and since 2026-12-14 the run's seed", () => {
+  it("its four exports, with the keys and the columns they had, since 2026-12-14 the run's seed and since 2026-12-25 the block", () => {
     for (const provider of ["logProvider={runLog}", "jsonProvider={() => ({", "csvProvider={() => qberHistory.map((q, i) => ({"]) {
       expect(PAGE, provider).toContain(provider);
     }
@@ -234,7 +249,7 @@ describe("what the page had before, it still has", () => {
     const keys = [...json.matchAll(/^\s{12}(\w+)(?=[:,])/gm)].map((m) => m[1]);
     expect(keys).toEqual(["engine", "pulses_per_sec", "accelerator_trials", "worker_pulses_per_sec", "eve", "qber_threshold_abort",
                           "last_qber", "pool_size", "rounds_total", "qber_history", "pool_history", "frames",
-                          "seed", "seed_pinned", "reproducible", "round_seeds"]);
+                          "seed", "seed_pinned", "reproducible", "round_seeds", "distilled_block"]);
     expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i, qber: q, pool_size: poolHistory\[i\] \?\? null,\s+round_seed: seedHistory\[i\] \?\? null,/);
     expect(PAGE).toContain('"# round\\tqber\\tpool_size\\tround_seed"');
     expect(PAGE).toContain('"# BB84 live simulation run log"');
@@ -305,6 +320,11 @@ describe("what it does not do", () => {
     expect(stop).toMatch(/clearTimeout\(this\.gpuTimer\)/);
     expect(stop).toMatch(/clearTimeout\(this\.upgradeTimer\)/);
     expect(stop).toMatch(/this\.stopWorker\(\);/);
+  });
+
+  it("ends the block's worker with the page too", () => {
+    expect(RUN.block).toMatch(/return \(\) => \{ w\.terminate\(\);/);
+    expect(RUN.block.match(/new Worker\(/g)).toHaveLength(1);
   });
 
   it("delivers no key: no key identifier, no SAE, no key-delivery interface, in the run's files or in what a reader sees", () => {
