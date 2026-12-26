@@ -207,7 +207,7 @@ const labFiles = (): string[] => [
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .map((f) => join(HERE, "protocolLab", f)),
   join(SRC_ROOT, "pages", "ProtocolLab.tsx"),
-  ...["TopologyPresetSvg", "QBufferGauge", "SBufferQueue", "SDNControlPanel",
+  ...["TopologyPresetSvg", "QBufferGauge", "SBufferQueue",
       "LoadPresetDropdown", "MessageTimeline", "LiveTopology", "RunStatusStrip"].map((c) => join(SRC_ROOT, "components", `${c}.tsx`)),
 ];
 

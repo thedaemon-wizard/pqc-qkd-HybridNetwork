@@ -159,6 +159,13 @@ describe("the status strip", () => {
     expect(strip(s)).toContain("Route: none");
   });
 
+  it("lists the routes held so far, each with its time and reason", () => {
+    const s = stateFor("tokyo-2010", (sim) => { sim.step(); sim.injectFailure({ kind: "node", id: "K2" }); sim.step(); });
+    expect(s.reroutes.length).toBeGreaterThan(1);
+    const html = strip(s).replace(/&gt;/g, ">");
+    for (const r of s.reroutes) expect(html).toContain(`t = ${r.t_s} s: ${r.to ? r.to.join(" > ") : "no route"} (${r.reason})`);
+  });
+
   it("puts no tick number in the status line, so it does not speak on every tick", () => {
     const s = stateFor("cambridge-2019", (sim) => { sim.step(); sim.step(); });
     const line = /role="status"[^>]*>(.*?)<\/div>/.exec(strip(s))![1];

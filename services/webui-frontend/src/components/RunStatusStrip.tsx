@@ -141,6 +141,11 @@ export default function RunStatusStrip({ state, stepIndex, routeJustChanged }: {
           </span>
         )}
       </div>
+      {state.reroutes.length > 0 && (
+        <div data-route-history style={{ fontSize: 11, color: colors.textMute, marginTop: 4, overflowWrap: "anywhere" }}>
+          Route history (the latest 6): {state.reroutes.slice(-6).map((x) => `t = ${x.t_s} s: ${x.to ? x.to.join(" > ") : "no route"} (${x.reason})`).join("; ")}
+        </div>
+      )}
 
       <StatusHistory history={state.history} />
     </div>

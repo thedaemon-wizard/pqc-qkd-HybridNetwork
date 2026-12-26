@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from conftest import ci_text
+from conftest import ci_jobs, ci_text
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "spa_tabs_smoke.py"
@@ -161,8 +161,14 @@ def test_it_reads_the_menu_wherever_its_links_are():
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():
+    """Two jobs share the phases, `controls` in one of its own; a phase in neither, or in both, fails here."""
     text = ci_text()
-    assert "run: python3 scripts/spa_tabs_smoke.py --no-sandbox\n" in text
+    runs = {job: re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+)$", step["run"], re.M)
+            for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and "--policy" not in step["run"]}
+    assert set(runs) == {"frontend", "frontend-controls"}
+    assert runs["frontend-controls"] == ["controls"]
+    phases = [p for only in runs.values() for one in only for p in one.split(",")]
+    assert sorted(phases) == sorted(_smoke().PHASES), "a phase of the every-tab check runs in no CI job, or in two"
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
 

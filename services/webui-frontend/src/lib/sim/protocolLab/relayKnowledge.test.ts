@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PRESETS } from "./publishedNetworks";
-import { CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
+import { CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, fewestReaders, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
 import { simplePaths, type RouteGraph } from "./routing";
 
 const CHAIN = ["A", "B", "C", "D"];
@@ -35,14 +35,14 @@ describe("who can compute a relayed key", () => {
     cases.push(["split", [["A", "B", "D"], ["A", "C", "D"]]], ["split", [["A", "B", "C", "F"], ["A", "D", "E", "F"]]]);
     for (const [scheme, routes] of cases) {
       const r = relayOf(scheme, routes);
-      for (const nodes of subsets([...r.knows.keys()])) for (const ciphertexts of [false, true]) {
-        const terms = held(r, nodes, ciphertexts), way = combine(terms, r.key);
-        expect(way !== null, `${scheme} ${nodes} ${ciphertexts}`).toBe(determined(r, terms.map((t) => t.mask)));
+      for (const nodes of subsets([...r.knows.keys()])) for (const ciphertexts of [false, true]) for (const broken of r.mlkem.length ? [false, true] : [false]) {
+        const terms = held(r, nodes, ciphertexts, broken), way = combine(terms, r.key);
+        expect(way !== null, `${scheme} ${nodes} ${ciphertexts} ${broken}`).toBe(determined(r, terms.map((t) => t.mask)));
         if (way) { expect(way.reduce((x, t) => x ^ t.mask, 0)).toBe(r.key); readable++; }
         checked++;
       }
     }
-    expect([checked, readable]).toEqual([208, 144]);
+    expect([checked, readable]).toEqual([292, 174]);
   });
 
   it("gives the reader's answer for each scheme on a chain of four", () => {
@@ -70,6 +70,37 @@ describe("who can compute a relayed key", () => {
       const x = relayOf(id, [CHAIN]);
       expect(combine(held(x, [], true), x.key), id).toBeNull();
     }
+  });
+
+  it("keeps the key from one relay under keys shared past the neighbour, and from two or three together only with one relay", () => {
+    const skip = (...nodes: string[]) => relayOf("skip", [nodes]);
+    expect(skip("A", "B", "C").variables).toEqual(["R", "K(A, B)", "K(A, C)", "K(B, C)"]);
+    expect(fewestReaders(skip("A", "B", "C"))).toEqual([]);
+    expect(fewestReaders(skip(...CHAIN))).toEqual([["B", "C"]]);
+    expect(fewestReaders(skip(...CHAIN, "E"))).toEqual([["B", "C"], ["C", "D"]]);
+    expect(combine(held(skip(...CHAIN, "E"), ["B", "D"], true), skip(...CHAIN, "E").key)).toBeNull();
+  });
+
+  it("keeps the key from every relay under the ends' own post-quantum layer, until ML-KEM is broken", () => {
+    const layered = relayOf("pqc-layer", [[...CHAIN, "E"]]);
+    expect(fewestReaders(layered)).toEqual([]);
+    expect(fewestReaders(layered, true)).toEqual([["B"], ["C"], ["D"]]);
+    // A broken ML-KEM is not enough without a relay, and changes nothing for a way that does not use it.
+    expect(combine(held(layered, [], true, true), layered.key)).toBeNull();
+    for (const { id } of RELAY_SCHEMES.filter((s) => s.id !== "pqc-layer")) expect(relayOf(id, [CHAIN]).mlkem, id).toEqual([]);
+  });
+
+  it("applies both to every pair that needs a relay on the published networks, and no single relay reads the key", () => {
+    const pairs = PRESETS.flatMap((p) => relayedPairs(graphOf(p)));
+    expect([pairs.length, pairs.filter((x) => x.routes.length > 1).length]).toEqual([44, 2]);
+    expect(Math.max(...pairs.map((x) => x.routes[0].length - 2))).toBe(3);
+    const fewest = (s: RelayScheme, broken = false) => pairs.map((x) => fewestReaders(relayOf(s, x.routes), broken)[0]?.length ?? 0);
+    const count = (sizes: number[]) => [0, 1, 2, 3].map((n) => sizes.filter((x) => x === n).length);
+    // Columns: pairs whose relays cannot read the key even all together, and pairs where one, two or three can.
+    expect(count(fewest("skip"))).toEqual([22, 0, 22, 0]);
+    expect(count(fewest("pqc-layer"))).toEqual([44, 0, 0, 0]);
+    expect(count(fewest("pqc-layer", true))).toEqual([0, 44, 0, 0]);
+    expect(count(fewest("random-hop"))).toEqual([0, 44, 0, 0]);
   });
 
   it("finds as many disjoint routes as Menger's theorem says, on every published network", () => {

@@ -18,7 +18,7 @@ import { REFERENCE_POINTS, runControlPki } from "../lib/sim/protocolLab/controlP
 import { presetById } from "../lib/sim/protocolLab/publishedNetworks";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SOURCES = ["ControlPkiSection.tsx", "../lib/sim/protocolLab/controlPki.ts"].map((f) => readFileSync(join(HERE, f), "utf8"));
+const SOURCES = ["ControlPkiSection.tsx", "NodeSettingsPart.tsx", "../lib/sim/protocolLab/controlPki.ts", "../lib/sim/protocolLab/nodeSettings.ts"].map((f) => readFileSync(join(HERE, f), "utf8"));
 const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ControlPkiSection, { narrow: false })));
 const text = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&gt;/g, ">").replace(/\s+/g, " ");
 
@@ -31,7 +31,7 @@ describe("the section", () => {
 
   it("says what it does not show, and claims to follow nothing", () => {
     expect(text).toMatch(/What this does not show: a deployed network's practice, since this is a simulation in the browser and no published certificate profile of a QKD network was found\./);
-    expect(text).toMatch(/Nothing here claims to follow X\.1716, Y\.3804 or Y\.3805\./);
+    expect(text).toMatch(/Nothing here claims to follow X\.1716, Y\.3804, Y\.3805 or GS QKD 015\./);
     expect(text).not.toMatch(/\b(compliant|conformant|conforms|certified by|validated|proven|secure against)\b/i);
   });
 
@@ -39,6 +39,15 @@ describe("the section", () => {
     expect([...html.matchAll(/data-point="([^"]+)"/g)].map((m) => m[1])).toEqual(REFERENCE_POINTS.map((r) => r.points[0]));
     expect(text).toContain("Route before the revocation: Koganei-1 > Koganei-2 > Otemachi-2.");
     expect(html).toMatch(/<select aria-label="Relay to revoke"/);
+  });
+
+  it("shows what the controller writes to each node of the route, and whose the checks and the who-may-write table are", () => {
+    expect([...html.matchAll(/data-node="([^"]+)"/g)].map((m) => m[1])).toEqual(["K1", "K2", "O2"]);
+    expect(text).toContain("Koganei-2 INTERNAL, key from K1-K2 and K2-O2 VIRT Koganei-1 Otemachi-2 1 to Koganei-1, 3 to Otemachi-2");
+    expect(html).toContain('data-settings-check="passes"');
+    expect(text).toContain("This page's own check passes: every hop is over a QKD link of the node; the next hops pass no node twice; every interface named exists.");
+    expect(text).toContain("GS QKD 015 does not say who may write a node's settings, so this table is this page's choice.");
+    expect(text).toContain("The operator yes no");
   });
 
   it("says how rarely another route is left, network by network", () => {

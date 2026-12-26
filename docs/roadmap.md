@@ -478,7 +478,8 @@ and labelled a simulation before anything runs:
   Fig. 3);
 - per-link key stores following this repository's KeyPool rules, a service-side
   store, trusted-node relay with real one-time pads (prefixes only ever leave
-  the simulator), and a route controller panel that displays and does not act;
+  the simulator), the routes held so far, and what a controller would write to
+  each node of a route, which is shown and sent nowhere;
 - a timeline pairing this stack's 014 message shapes per hop (sizes in bits)
   with a simulated 004 V2.1.1 stream end to end (sizes in bytes, status codes
   from Table 2), driven by `etsi004SpecV211.json` -- the same file the KME's

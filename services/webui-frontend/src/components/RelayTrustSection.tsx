@@ -5,7 +5,7 @@ import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import {
-  RELAY_SCHEMES, combine, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
+  RELAY_SCHEMES, combine, fewestReaders, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
 } from "../lib/sim/protocolLab/relayKnowledge";
 
 /**
@@ -23,19 +23,20 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
   const pairs = useMemo(() => relayedPairs({
     nodes: preset.nodes.map((n) => n.id), links: preset.links.filter((l) => l.kind === "qkd"),
   }), [preset]);
-  // Start on a pair whose key can be split, where there is one: the only place the schemes' answers differ in kind.
+  // Start on a pair whose key can be split, where there is one: only there do all the schemes apply.
   const [at, setAt] = useState(() => Math.max(0, pairs.findIndex((p) => p.routes.length > 1)));
   const [scheme, setScheme] = useState<RelayScheme>("random-hop");
   const [taken, setTaken] = useState<string[]>([]);
   const [ciphertexts, setCiphertexts] = useState(false);
+  const [broken, setBroken] = useState(false);
   const split = pairs.filter((p) => p.routes.length > 1).length;
   const pair = pairs[at];
 
   const answer = () => {
     const relay = relayOf(scheme, pair.routes);
     const nodes = [...relay.knows.keys()], chosen = taken.filter((n) => nodes.includes(n));
-    const way = combine(held(relay, chosen, ciphertexts), relay.key);
-    const who = [...chosen, ...(ciphertexts ? ["the ciphertexts"] : [])].join(" + ");
+    const way = combine(held(relay, chosen, ciphertexts, broken), relay.key);
+    const who = [...chosen, ...(ciphertexts ? ["the ciphertexts"] : []), ...(broken && relay.mlkem.length ? ["a broken ML-KEM"] : [])].join(" + ");
     return { nodes, way, who, key: relay.variables.filter((_, i) => relay.key & (1 << i)).join(" \u2295 ") };
   };
   const now = pair ? answer() : null;
@@ -58,7 +59,8 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
             {pairs.length} {pairs.length === 1 ? "pair" : "pairs"} of this network&apos;s nodes {pairs.length === 1 ? "has" : "have"} no
             link of {pairs.length === 1 ? "its" : "their"} own. {split === 0
               ? "None has two routes that share no relay, so no key here can be split over separate routes."
-              : `${split} of them ${split === 1 ? "has" : "have"} two routes that share no relay; only there can a key be split over separate routes.`}
+              : `${split} of them ${split === 1 ? "has" : "have"} two routes that share no relay; only there can a key be split over separate routes.`}{" "}
+            The last two ways in the table need only one route.
           </p>
           <label style={row}>
             Two nodes that need a relay
@@ -71,10 +73,10 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
           <ul style={{ ...text, margin: "0 0 8px 0", paddingLeft: 16 }}>
             {pair.routes.map((r) => <li key={r.join()} style={{ overflowWrap: "anywhere" }}>{r.join(" \u2013 ")}</li>)}
           </ul>
-          <ScrollRegion aria-label="Which relays can compute the key alone, by relay scheme">
+          <ScrollRegion aria-label="Which relays can compute the key, by relay scheme">
             <table data-relay-trust style={{ borderCollapse: "collapse", ...text, width: "100%", minWidth: narrow ? 560 : undefined }}>
               <thead>
-                <tr>{["How the key is relayed", "Relays that can compute it alone", "Alone, with the ciphertexts between key managers", "Source"]
+                <tr>{["How the key is relayed", "Relays that can compute it alone", "The fewest that can, with the ciphertexts between key managers", "Source"]
                   .map((h) => <th key={h} style={head}>{h}</th>)}</tr>
               </thead>
               <tbody>
@@ -84,7 +86,8 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
                     <tr key={s.id} data-row={s.id}>
                       <td style={cell}>{s.name}</td>
                       {none ? <td style={cell} colSpan={2}>not possible: these two nodes have no second separate route</td> : (
-                        <><td style={cell}>{list(readsAlone(relay, false))}</td><td style={cell}>{list(readsAlone(relay, true))}</td></>
+                        <><td style={cell}>{list(readsAlone(relay, false, broken))}</td>
+                          <td style={cell}>{fewestReaders(relay, broken).map((set) => set.join(" + ")).join(" or ") || "none, even all together"}</td></>
                       )}
                       <td style={cell}>{s.source}</td>
                     </tr>
@@ -112,6 +115,10 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               <input type="checkbox" checked={ciphertexts} onChange={(e) => setCiphertexts(e.target.checked)} />
               the ciphertexts between key managers
             </label>
+            <label style={{ display: "inline-flex", gap: 6, alignItems: "center", minHeight: 24 }}>
+              <input type="checkbox" checked={broken} onChange={(e) => setBroken(e.target.checked)} />
+              ML-KEM is broken later
+            </label>
           </fieldset>
           <p role="status" data-relay-answer={now.way ? "readable" : "unknown"}
              style={{ ...text, fontSize: 13, color: now.way ? colors.danger : colors.success, overflowWrap: "anywhere" }}>
@@ -126,6 +133,15 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               ciphertexts. They reduce where the key appears; they do not remove the trust in the relays.</li>
             <li>Split over separate routes, one node on every route is needed. That holds only if the operator really uses
               separate routes, and the two ends are still trusted.</li>
+            <li>Under a post-quantum layer, the two ends also agree a secret P with ML-KEM and the relays carry R &oplus; P. If
+              ML-KEM is broken later, one relay that recorded all of it can read R.</li>
+            <li>Past the neighbouring relay, each node also shares a key with the node after the next, by twin-field or
+              measurement-device-independent (MDI) QKD; the relay between only measures and does not learn that key. Even with
+              every message between the nodes overheard, no relay can read the key alone; where a route has two or three, two
+              relays that work together can, and the table names them.</li>
+            <li>The papers on the five networks describe neither of these two ways of relaying a key. The second needs a
+              measuring station between the two ends of each such key, which they do not describe either. Thuringia&apos;s
+              authors put end-to-end post-quantum cryptography over hop-by-hop QKD for the data itself (arXiv:2608.18869).</li>
             <li>If such a key is the external PSK of a TLS 1.3 connection with a hybrid key exchange (<Link to="/tls">/tls</Link>
               {" "}models one), a relay that read it cannot decrypt a recorded session: the session&apos;s keys also need the
               ML-KEM and X25519 secrets. But the PSK is what authenticates the two ends there, so the relay can pretend to be
@@ -133,7 +149,9 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
           </ul>
           <div style={{ ...text, color: colors.textMute, marginTop: 6 }}>
             Sources: ITU-T Y.3803 (12/2020) clause 9, Figures 5 to 8, for the four relay schemes; Salvail et al.,
-            arXiv:0904.4072, for the split over separate routes; ANSSI, BSI, NLNCSA and the Swedish NCSA, Position Paper on
+            arXiv:0904.4072, for the split over separate routes; ITU-T Technical Report XSTR.hyb-qsafe (06/2026) clauses 7.2 and
+            8.3, which is informative, for the post-quantum layer; Chaudhary et al., arXiv:2411.17547v4 (27 March 2026, a
+            preprint), its first scheme, for the keys shared past a relay; ANSSI, BSI, NLNCSA and the Swedish NCSA, Position Paper on
             Quantum Key Distribution (January 2024), for why this matters: over long distances fibre QKD needs trusted nodes,
             so end-to-end security &quot;cannot be achieved&quot;. The link keys are taken as independent and perfect, and a
             node that changes what it relays is not modelled. Nothing here claims to follow a Recommendation.

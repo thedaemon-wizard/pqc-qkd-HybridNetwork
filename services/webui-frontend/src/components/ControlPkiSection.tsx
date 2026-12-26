@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "./Button";
+import NodeSettingsPart from "./NodeSettingsPart";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
@@ -12,8 +13,9 @@ import { PRESETS, presetById } from "../lib/sim/protocolLab/publishedNetworks";
 
 /**
  * /protocol-lab's "The certificates under a QKD network's control layer", after ITU-T X.1716: its reference points, a
- * hierarchy made in the tab, one relay's certificate revoked, and the controller's re-route. The model, and which of it
- * is this page's choice, is lib/sim/protocolLab/controlPki.ts. Nothing is fetched.
+ * hierarchy made in the tab, one relay's certificate revoked, and the controller's re-route; then what the controller
+ * writes to each node of the route (NodeSettingsPart). The model, and which of it is this page's choice, is
+ * lib/sim/protocolLab/controlPki.ts. Nothing is fetched.
  */
 
 const NARROW_TABLE_MIN_PX = 640;
@@ -77,30 +79,33 @@ export default function ControlPkiSection({ narrow }: { narrow: boolean }) {
         profile: the roles as assigned here, and {CONTROL_PKI_ALG}, are this page&apos;s choice.
       </div>
 
-      <ScrollRegion aria-label="The reference points of X.1716 Table 1">
-        <table style={table}>
-          <thead>
-            <tr>{["Reference point", "Joins", "Who checks whom", "How", "Clause"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {REFERENCE_POINTS.map((r) => (
-              <tr key={r.points[0]} data-point={r.points[0]}>
-                <td style={{ ...cell, whiteSpace: "nowrap" }}>{r.points.join(", ")}</td>
-                <td style={cell}>{r.joins[0] === r.joins[1] ? `two ${r.joins[0]}s` : r.joins.join(" and ")}</td>
-                <td style={cell}>{r.checks ?? "--"}</td>
-                <td style={cell}>{[r.scheme && SCHEME[r.scheme], r.note].filter(Boolean).join("; ")}</td>
-                <td style={cell}>{r.clause}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollRegion>
-      <p style={text}>
-        A KM is a node&apos;s key manager; inside it a KMA relays and stores key and a KSA supplies it. Where the check is
-        cryptographic, X.1716 names TLS (with certificates, a pre-shared key or both) and SSH among the candidates. Implicit
-        means that no protocol runs because the two parts are, for example, one program or sit in one protected node (clause
-        9.2.1 and Appendix II). The table is in this page&apos;s words, not the Recommendation&apos;s.
-      </p>
+      <details style={text}>
+        <summary>The connections of X.1716 Table 1: which two parts each joins, and who checks whom</summary>
+        <ScrollRegion aria-label="The reference points of X.1716 Table 1">
+          <table style={table}>
+            <thead>
+              <tr>{["Reference point", "Joins", "Who checks whom", "How", "Clause"].map((h) => <th key={h} style={head}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {REFERENCE_POINTS.map((r) => (
+                <tr key={r.points[0]} data-point={r.points[0]}>
+                  <td style={{ ...cell, whiteSpace: "nowrap" }}>{r.points.join(", ")}</td>
+                  <td style={cell}>{r.joins[0] === r.joins[1] ? `two ${r.joins[0]}s` : r.joins.join(" and ")}</td>
+                  <td style={cell}>{r.checks ?? "--"}</td>
+                  <td style={cell}>{[r.scheme && SCHEME[r.scheme], r.note].filter(Boolean).join("; ")}</td>
+                  <td style={cell}>{r.clause}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
+        <p style={text}>
+          A KM is a node&apos;s key manager; inside it a KMA relays and stores key and a KSA supplies it. Where the check is
+          cryptographic, X.1716 names TLS (with certificates, a pre-shared key or both) and SSH among the candidates. Implicit
+          means that no protocol runs because the two parts are, for example, one program or sit in one protected node (clause
+          9.2.1 and Appendix II). The table is in this page&apos;s words, not the Recommendation&apos;s.
+        </p>
+      </details>
 
       <h4 style={{ fontSize: 13, color: colors.textPri, margin: "12px 0 6px" }}>Revoke a relay&apos;s certificate</h4>
       <p style={{ ...text, marginTop: 0 }}>
@@ -214,9 +219,14 @@ export default function ControlPkiSection({ narrow }: { narrow: boolean }) {
         Another route is the exception. Over every pair of nodes and every relay on the pair&apos;s route, revoking the relay
         leaves another route in: {counts.map((c) => `${c.title}, ${c.relays ? `${c.another} of ${c.relays}` : "no pair needs a relay"}`).join("; ")}.
       </p>
+
+      {route.chosen && relay && (
+        <NodeSettingsPart key={route.chosen.nodes.join()} preset={preset} route={route.chosen} label={label} narrow={narrow} />
+      )}
+
       <p style={{ ...text, marginBottom: 0 }}>
         What this does not show: a deployed network&apos;s practice, since this is a simulation in the browser and no published
-        certificate profile of a QKD network was found. Nothing here claims to follow X.1716, Y.3804 or Y.3805.
+        certificate profile of a QKD network was found. Nothing here claims to follow X.1716, Y.3804, Y.3805 or GS QKD 015.
       </p>
     </Panel>
   );

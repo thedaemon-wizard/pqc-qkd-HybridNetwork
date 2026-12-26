@@ -3027,6 +3027,47 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/many-demands-rate.txt")" -eq 1
           grep -q "^FAIL tokyo-2010: the rate every pair can have is 1025.000000 bit/s" "$RUNNER_TEMP/many-demands-rate.txt"
 
+      # What /protocol-lab's controller writes to each node (row 4.4c.43), held to the YANG module ETSI publishes with
+      # GS QKD 015 V2.1.1 (BSD-3-Clause), fetched by its commit id alone into a directory of the runner; nothing of it
+      # is copied into this repository, an image or the page. yanglint is Ubuntu's (libyang2-tools).
+      - name: Fetch ETSI's YANG module of GS QKD 015 V2.1.1 at f6abcfd5
+        run: |
+          src="$RUNNER_TEMP/gs015"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://forge.etsi.org/rep/qkd/gs015-ctrl-int-sdn.git f6abcfd5590356f02a3e0c434ebd4f75e25f825a
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = f6abcfd5590356f02a3e0c434ebd4f75e25f825a
+          test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 7b38f7d2dfd6a42dd13e5b19da57cd7dc7b5e2f0
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libyang2-tools
+          yanglint --version
+
+      # yanglint compares a link's type with its prefix, so the module's three conditions on that type are given theirs
+      # first. The 162 nodes' settings on the 44 routes are then accepted, whole and with each of the page's three
+      # faults, which are for the page's own check to find.
+      - name: The settings /protocol-lab writes are data of ETSI's module, its three link-type conditions given their prefix
+        run: |
+          out="$RUNNER_TEMP/node-settings" prefixed="$RUNNER_TEMP/gs015-prefixed"
+          (cd services/webui-frontend && NO_COLOR=1 NODE_SETTINGS_EXPORT="$out" npx vitest run src/lib/sim/protocolLab/nodeSettings.test.ts) > "$RUNNER_TEMP/node-settings.txt" 2>&1 || { cat "$RUNNER_TEMP/node-settings.txt"; exit 1; }
+          grep -qE "Tests +4 passed" "$RUNNER_TEMP/node-settings.txt"
+          for name in ok gap loop interface; do test "$(ls "$out/$name"-*.json | wc -l)" -eq 162; done
+          mkdir "$prefixed"
+          cp "$RUNNER_TEMP"/gs015/*.yang "$prefixed"
+          sed -i -E "s/(when \"(\.\.\/)?qkdl_type = ')(VIRT|PHYS)'/\1etsi-qkdn-types:\3'/" "$prefixed/etsi-qkd-sdn-node.yang"
+          test "$(diff "$RUNNER_TEMP/gs015/etsi-qkd-sdn-node.yang" "$prefixed/etsi-qkd-sdn-node.yang" | grep -c '^>')" -eq 3
+          yanglint -t config -f json "$prefixed"/etsi-qkd-*.yang "$out"/*.json > /dev/null
+
+      # And it can say no: to a relay's link typed as physical, to an identifier that is not a UUID, and, with the
+      # conditions as published, to a virtual link.
+      - name: The module refuses a wrong link type, a wrong identifier and, without the prefix, a virtual link
+        run: |
+          out="$RUNNER_TEMP/node-settings" prefixed="$RUNNER_TEMP/gs015-prefixed"
+          refused() { if yanglint -t config -f json "$1"/etsi-qkd-*.yang "$2" > /dev/null 2> "$RUNNER_TEMP/refused.txt"; then echo "accepted: $2"; exit 1; fi; cat "$RUNNER_TEMP/refused.txt"; grep -qF "$3" "$RUNNER_TEMP/refused.txt"; }
+          sed 's/VIRT/PHYS/' "$out/ok-0-1.json" > "$RUNNER_TEMP/wrong-type.json"
+          sed 's/"qkdn_id":"[^"]*"/"qkdn_id":"node-1"/' "$out/ok-0-1.json" > "$RUNNER_TEMP/wrong-id.json"
+          refused "$prefixed" "$RUNNER_TEMP/wrong-type.json" "When condition \"qkdl_type = 'etsi-qkdn-types:VIRT'\" not satisfied"
+          refused "$prefixed" "$RUNNER_TEMP/wrong-id.json" 'Unsatisfied pattern - "node-1"'
+          refused "$RUNNER_TEMP/gs015" "$out/ok-0-1.json" "When condition \"qkdl_type = 'VIRT'\" not satisfied"
+
   # Siemens' CMP test suite (siemens/cmp-test-suite, Apache-2.0), a CMP client in Robot Framework with no tag or
   # release, fetched at the commit pinned below by its id alone into a directory of the runner, run in a virtual
   # environment of packages pinned by hash, against /ca's issuing CA served on the runner's loopback address
