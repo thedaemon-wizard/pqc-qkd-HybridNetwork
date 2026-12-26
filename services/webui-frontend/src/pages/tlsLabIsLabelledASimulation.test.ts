@@ -54,7 +54,7 @@ describe("the tabs", () => {
   const SECTIONS: Record<string, string[]> = {
     handshake: ["Run a handshake", "The handshake, step by step", "The messages", "The shared secret", "The client's checks of the server",
       "The client's certificate and its purpose", "The key schedule (RFC 9846 section 7.1), the same on both ends",
-      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in TCP's first window?"],
+      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
     psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
@@ -168,9 +168,9 @@ describe("the client's certificate (rows 4.4g.54 and 4.4g.55)", () => {
   });
 });
 
-describe("the server's answer and TCP's initial window (row 4.4g.56)", () => {
+describe("the server's answer and what TCP and QUIC let it send first (row 4.4g.56)", () => {
   const html = markup();
-  const text = shown().slice(shown().indexOf("Does the server's answer fit in TCP's first window?"));
+  const text = shown().slice(shown().indexOf("Does the server's answer fit in what TCP and QUIC let it send first?"));
   const panel = text.slice(0, text.indexOf("no times.") + 9);
 
   it("waits for the reader to open it, and says what bounds the window and whose setting it is", () => {
@@ -178,10 +178,13 @@ describe("the server's answer and TCP's initial window (row 4.4g.56)", () => {
     expect(html).not.toContain("The server sends its certificate alone");
     expect(panel).toContain("RFC 6928 section 2 sets its upper bound, 14,600 bytes where a segment carries 1,460. The window is "
       + "a setting of the server's host");
+    expect(panel).toContain("until the server has confirmed the client's address, it may send at most three times the bytes it has "
+      + "received (RFC 9000 section 8.1). A client's first datagrams have at least 1,200 bytes each (section 14.1), so the limit "
+      + "is 3,600 bytes after one and 7,200 after two.");
   });
 
   it("names what it leaves out, and that a real certificate is larger", () => {
-    for (const s of ["TCP and IP headers", "change_cipher_spec", "Certificate Transparency", "OCSP", "session tickets",
+    for (const s of ["TCP, UDP and IP headers", "QUIC's packet headers and transport parameters", "change_cipher_spec", "Certificate Transparency", "OCSP", "session tickets",
       "certificate compression (RFC 8879)", "short names and few extensions; a real one is larger"]) expect(panel).toContain(s);
   });
 

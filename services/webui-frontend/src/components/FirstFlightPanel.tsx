@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { colors } from "../lib/commonStyles";
 import { SET_NAMES } from "../lib/pki/build";
-import { againstWindow, INITIAL_WINDOW, recordBytes, REPORTED_BYTES, serverAnswers, withCommas } from "../lib/tls/firstFlight";
+import { againstLimit, INITIAL_WINDOW, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers, withCommas } from "../lib/tls/firstFlight";
 import type { GroupName } from "../lib/tls/hybrid";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -10,47 +10,65 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
 const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, textAlign: "left" as const, verticalAlign: "top" as const };
 
-/** /tls: whether the server's answer with ML-DSA certificates fits in TCP's initial window. Sizes only, made when it is opened. */
+/** /tls: whether the server's answer with ML-DSA certificates fits in what TCP and QUIC let it send first. Sizes only, made when it is opened. */
 export default function FirstFlightPanel({ group }: { group: GroupName }) {
-  const [rows, setRows] = useState<{ set: string; sizes: number[] }[]>();
+  const [rows, setRows] = useState<{ set: string; clientHello: number; over: { name: string; sizes: number[]; limit: number }[] }[]>();
   // Nine ML-DSA keys and their signatures: not before a reader asks, and a set at a time, so the page is not held.
   const measure = async () => {
     for (const set of SET_NAMES) {
-      const { alone, withIntermediate } = serverAnswers(set, group, random);
-      setRows((r) => [...(r ?? []), { set, sizes: [alone, withIntermediate].map(recordBytes) }]);
+      const { alone, withIntermediate, clientHello } = serverAnswers(set, group, random);
+      const ways = [alone, withIntermediate];
+      setRows((r) => [...(r ?? []), { set, clientHello, over: [
+        { name: "TCP", sizes: ways.map(recordBytes), limit: INITIAL_WINDOW },
+        { name: "QUIC", sizes: ways.map(messageBytes), limit: quicLimit(clientHello) }] }]);
       await new Promise((r) => setTimeout(r));
     }
   };
 
   return (
-    <Panel title="Does the server's answer fit in TCP's first window?" style={{ marginBottom: 12 }}>
+    <Panel title="Does the server's answer fit in what TCP and QUIC let it send first?" style={{ marginBottom: 12 }}>
       <p style={{ ...text, marginTop: 0 }}>
         At the start of a connection TCP lets a server send only so many bytes before the client has acknowledged any: the
         initial window. RFC 6928 section 2 sets its upper bound, {withCommas(INITIAL_WINDOW)} bytes where a segment carries
         1,460. The window is a setting of the server&apos;s host, so another server&apos;s may differ.
+      </p>
+      <p style={text}>
+        QUIC, which carries HTTP/3, has a limit that is not a setting: until the server has confirmed the client&apos;s address,
+        it may send at most three times the bytes it has received (RFC 9000 section 8.1). A client&apos;s first datagrams have at
+        least 1,200 bytes each (section 14.1), so the limit is 3,600 bytes after one and 7,200 after two.
       </p>
       <details style={text} onToggle={(e) => { if (e.currentTarget.open && !rows) measure(); }}>
         <summary style={{ cursor: "pointer" }}>The size of the server&apos;s answer over {group}, for each ML-DSA parameter set</summary>
         {rows && (
           <ScrollRegion aria-label="The size of the server's answer" style={{ marginTop: 8 }}>
             <table style={{ borderCollapse: "collapse", width: "100%" }}>
-              <thead><tr>{["Every key and signature", "The server sends its certificate alone", "It sends one intermediate CA certificate too"].map((h) => (
+              <thead><tr>{["Every key and signature", "Over", "The server sends its certificate alone", "It sends one intermediate CA certificate too"].map((h) => (
                 <th key={h} style={{ ...cell, color: colors.textPri }}>{h}</th>))}</tr></thead>
               <tbody>
-                {rows.map(({ set, sizes }) => (
-                  <tr key={set}>
-                    <td style={cell}>{set}</td>
-                    {sizes.map((n, i) => <td key={i} style={cell}>{withCommas(n)} bytes, {againstWindow(n)}</td>)}
+                {rows.flatMap(({ set, over }) => over.map(({ name, sizes, limit }, i) => (
+                  <tr key={set + name}>
+                    {i === 0 && <td style={cell} rowSpan={over.length}>{set}</td>}
+                    <td style={cell}>{name}</td>
+                    {sizes.map((n, j) => <td key={j} style={cell}>{withCommas(n)} bytes, {againstLimit(n, limit)}</td>)}
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </ScrollRegion>
         )}
+        {rows && (
+          <p>
+            Over {group} this page&apos;s ClientHello has {withCommas(rows[0].clientHello)} bytes, so a QUIC client
+            sends {quicLimit(rows[0].clientHello) === 3600 ? "one datagram" : "two datagrams"} of 1,200 and the server may answer
+            with {withCommas(quicLimit(rows[0].clientHello))} bytes. A client that sends larger datagrams raises that limit, and it
+            ends once the server has confirmed the address.
+          </p>
+        )}
         <p>
-          Counted: ServerHello to Finished, as this page&apos;s code builds them with new keys and certificates, each message in
-          a TLS record of its own, with the record&apos;s header and AES-128-GCM tag. Not counted: TCP and IP headers, the
-          6-byte change_cipher_spec record that OpenSSL adds, Certificate Transparency timestamps, an OCSP response, session
+          Counted: ServerHello to Finished, as this page&apos;s code builds them with new keys and certificates. Over TCP each
+          message is in a TLS record of its own, with the record&apos;s header and AES-128-GCM tag; QUIC has no TLS records. Not
+          counted: TCP, UDP and IP headers, QUIC&apos;s packet headers and transport parameters, the 6-byte change_cipher_spec
+          record that OpenSSL adds over TCP, Certificate Transparency timestamps, an OCSP response, session
           tickets, and what certificate compression (RFC 8879) would save. These certificates have short names and few
           extensions; a real one is larger. Given the same ones, OpenSSL 3.5 sends messages of the same lengths: row 4.4g.56.
         </p>
