@@ -695,6 +695,18 @@ jobs:
           check openssl "docker run --rm -i --init --network host --user $(id -u):$(id -g) -v $w/openssl:$w/openssl pqcqkd/pqc-tls-demo-native:ci openssl"
           check go "$w/go-client-auth"
 
+      # The bytes a TLS 1.3 server sends before it must wait for the client, as /tls gives them for a chain of each ML-DSA
+      # set (row 4.4g.56): this image's s_server serves the page's own certificates, the end entity alone and with one
+      # intermediate CA's, to its s_client in one container with no network, and what -msg prints of its messages'
+      # lengths and its records' headers must be the page's figures, and one change_cipher_spec record more.
+      - name: OpenSSL 3.5 answers with messages of the lengths /tls sets beside TCP's initial window, for the three ML-DSA sets
+        working-directory: services/webui-frontend
+        run: |
+          f="$RUNNER_TEMP/first-flight.txt"
+          NO_COLOR=1 TLS_FIRST_FLIGHT_SH="docker run --rm -i --network none pqcqkd/pqc-tls-demo-native:ci sh" npx vitest run src/lib/tls/firstFlight.test.ts > "$f" 2>&1 || { cat "$f"; exit 1; }
+          cat "$f"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$f" | grep -qE "Tests +17 passed \(17\)"
+
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:
       # what it does with a reused x25519 share and with x25519 offered twice (row 4.4g.24). Its key log is rustls's
