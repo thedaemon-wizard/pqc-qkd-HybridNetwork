@@ -6,6 +6,7 @@ import { asymptoticSkrPerPulse, channelFromParams, qberEmu } from "../lib/sim/ke
 import { useLiveParamOverrides } from "../lib/useConfig";
 import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
+import FibreDistancePanel from "../components/FibreDistancePanel";
 import FieldReferencePanel from "../components/FieldReferencePanel";
 import TnoCopyPanel from "../components/TnoCopyPanel";
 import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -658,6 +659,8 @@ export default function PhysicsParams() {
           </pre>
         )}
       </div>
+
+      <FibreDistancePanel />
     </div>
   );
 }
