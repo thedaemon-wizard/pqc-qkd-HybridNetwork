@@ -17,8 +17,8 @@ function NavigationName() {
  * There was no boundary anywhere in src, so a page that threw during render --
  * `/verify` calling `.map` on an error body, for instance -- unmounted the
  * entire tree, sidebar included, and left a blank window with nothing to click.
- * App.tsx wraps the routes in this, keyed by the path, so navigating away
- * clears the error.
+ * App.tsx wraps the routes in this, keyed by the path, and RunningStack.tsx wraps
+ * its open tab, keyed by the tab, so navigating away clears the error.
  */
 export default class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };

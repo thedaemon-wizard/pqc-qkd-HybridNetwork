@@ -8,8 +8,8 @@
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
 // so that overlap is measured on all five networks, the tabs of a page's own view
-// switch (/qkd-protocols: DV, CV and the two compared), so that each view is measured
-// and not only the one a bare address shows, and the Step of /cv-qkd's run and of
+// switch (`/`: the running stack's five; /qkd-protocols: DV, CV and the two compared), so
+// that each view is measured and not only the one a bare address shows, and the Step of /cv-qkd's run and of
 // /bb84's, pressed once so that the run's figure is measured before its first step and
 // with a step's numbers in it (a block or a round is computed in the browser; nothing
 // is sent). Exit status 1 if anything is found.
@@ -18,7 +18,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const ROUTES = ["/", "/e2e", "/paper-flow", "/bb84", "/keyflow", "/topology", "/benchmarks", "/console",
+const ROUTES = ["/", "/e2e", "/paper-flow", "/bb84",
   "/physics", "/pqc", "/verify", "/hil", "/vpn", "/protocol-lab", "/qkd-protocols", "/pki", "/tls", "/ca", "/pgp", "/dnssec",
   "/interop", "/cv-qkd"];
 const WIDTHS = [320, 375, 768, 1280];

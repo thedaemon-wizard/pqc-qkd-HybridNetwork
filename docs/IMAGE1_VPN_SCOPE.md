@@ -17,7 +17,7 @@ aside: the toolbar can post an optional copy to the shared gallery, see
 [`deployment-economics.md`](deployment-economics.md)). It reads no KME, no
 Rosenpass output and no arnika state. The running lanes -- arnika, Rosenpass
 and WireGuard in the `alice`/`bob` containers -- are a separate thing,
-observed on `/`, `/vpn` and `/console`. The backend orchestrator the page once
+observed on `/` (its Status and Logs tabs) and `/vpn`. The backend orchestrator the page once
 used is recorded in [`phases.md`](phases.md), Phase 10.
 
 ## Element-by-element mapping

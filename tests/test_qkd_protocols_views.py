@@ -173,9 +173,9 @@ def test_the_navigation_lists_every_route_once():
     assert len(groups) == 8
     listed = [r for _, routes in groups for r in routes]
     routes = re.findall(r'<Route path="(/[\w-]*)" element=', APP)
-    assert len(routes) == 22
+    assert len(routes) == 18
     assert sorted(listed) == sorted(routes)
-    assert len(set(listed)) == 22
+    assert len(set(listed)) == 18
     assert listed[0] == "/"
 
 
@@ -199,8 +199,13 @@ def test_the_navigation_table_in_the_documentation_is_the_one_drawn():
 def test_app_lists_the_routes_in_the_order_the_checklist_numbers_them():
     """App.tsx's `nav` says its order is that of the checklist's rows 4.1.x; the navigation's order is labMap.ts's."""
     order = list(_labels())
-    numbered = re.findall(r"^\| 4\.1\.(\d+) \| `(/[\w-]*)` \|", CHECKLIST, re.M)
-    assert [int(n) for n, _ in numbered] == list(range(1, len(numbered) + 1))
-    assert [route for _, route in numbered] == order[:len(numbered)]
+    numbered = re.findall(r"^\| 4\.1\.(\d+) \| `(/[\w-]*)(\?tab=\w+)?` \|", CHECKLIST, re.M)
+    assert [int(n) for n, *_ in numbered] == list(range(1, len(numbered) + 1))
+    # The rows of the four pages that became tabs of `/` keep their numbers and name the tab.
+    tabs = re.findall(r'\{ id: "(\w+)", title: "[^"]+", kind: "[^"]+", was: ', LAB_MAP)
+    assert len(tabs) == 4
+    assert sorted(route + tab for _, route, tab in numbered if tab) == sorted(f"/?tab={t}" for t in tabs)
+    routes = [route for _, route, tab in numbered if not tab]
+    assert routes == order[:len(routes)]
     assert len(numbered) >= 18
     assert "the order the checklist's rows 4.1.x number them in" in _squash(re.sub(r"\n\s*\* ?", " ", APP))

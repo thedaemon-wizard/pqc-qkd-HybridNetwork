@@ -239,7 +239,7 @@ late in it.
 | `kms.Repository.GetNewKey()` | `submodules/arnika/repositories/kms/kms.go:99-101` | Defines `enc_keys?number=1&size=256` URL |
 | `kms.Repository.GetKeyByID()` | `submodules/arnika/repositories/kms/kms.go:103-109` | Defines `dec_keys?key_ID=...` URL (`:107`) |
 | `type kmsKey struct` | `submodules/arnika/repositories/kms/kms.go:44-47` | JSON field names `key_ID` + `key` — exactly what our Python KME emits |
-| `DeriveKey()` | `submodules/arnika/kdf/kdf.go:14-33` | HKDF-SHA3-256 contract shown in the `/keyflow` Sankey (the Manim scene in `animations/` is not rendered or shipped); the same derivation as at the earlier pins `0bb8401`, `f4cf9ba` and `3a8cc13`: the file is the same at `0bb8401` as at the pin, the copies at `f4cf9ba` and `3a8cc13` are byte-identical, and the pin's differs from theirs only in a renamed local variable and dropped comments |
+| `DeriveKey()` | `submodules/arnika/kdf/kdf.go:14-33` | HKDF-SHA3-256 contract shown in the Sankey of `/?tab=keys` (the Manim scene in `animations/` is not rendered or shipped); the same derivation as at the earlier pins `0bb8401`, `f4cf9ba` and `3a8cc13`: the file is the same at `0bb8401` as at the pin, the copies at `f4cf9ba` and `3a8cc13` are byte-identical, and the pin's differs from theirs only in a renamed local variable and dropped comments |
 | `pqcSuite()` | `submodules/arnika/repositories/pqchpke/pqchpke.go:152-154` | The PQC half: MLKEM1024-P384, HKDF-SHA384, export-only |
 | `keyWriterRepository` | `submodules/arnika/services/keywriter.go:12-14` | The one-method port (`SetPSK(psk []byte) error`) the VICI adapter implements |
 | `RunKeyIDWorker()` | `submodules/arnika/transport/server.go:369-387` | The BACKUP installs its key before it ACKs, and the ACK names the PQC-HPKE round it used (`transport/server.go:294-300`); the PRIMARY sends the key_ID and writes after the ACK, from that round (`main.go:382-405`) |
@@ -308,7 +308,7 @@ pqc-qkd-HybridNetwork/
 │   │                                  #   is the allow-list stack-status serves by
 │   ├── stack-status/                  # The only holder of the Docker socket: a fixed GET API
 │   │                                  #   on status-net (standard-library HTTP + Docker SDK)
-│   ├── webui-frontend/                # React/Vite dashboard, 22 routes incl. /e2e,
+│   ├── webui-frontend/                # React/Vite dashboard, 18 routes incl. /e2e,
 │   │                                  #   /paper-flow, the /protocol-lab simulation,
 │   │                                  #   the /qkd-protocols and /cv-qkd models and the /pki lab
 │   ├── pqc-validator/                 # liboqs; @noble-vs-liboqs ML-KEM interop

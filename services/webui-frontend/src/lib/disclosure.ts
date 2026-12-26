@@ -1,6 +1,7 @@
 /**
- * The dismissal and focus rules of the collapsed shell's menu, kept free of
- * React and of the DOM so they can be tested in the node test environment.
+ * The dismissal and focus rules of the collapsed shell's menu, and the keys of a
+ * tab list, kept free of React and of the DOM so they can be tested in the node
+ * test environment.
  *
  * The menu is a disclosure: a button with aria-expanded that shows or hides
  * the navigation panel. It is not a modal dialog, so it does not trap focus;
@@ -101,4 +102,15 @@ export function focusAfterCrossing(nowNarrow: boolean, heldHref: string | null,
   const same = heldHref === null ? -1 : sidebarHrefs.indexOf(heldHref);
   if (same >= 0) return same;
   return sidebarHrefs.length > 0 ? 0 : -1;
+}
+
+/** The tab an arrow key, Home or End moves to from `open`, round the ends; null for any other key. */
+export function tabAfterKey<T>(tabs: readonly T[], open: T, key: string): T | null {
+  const i = tabs.indexOf(open);
+  const n = tabs.length;
+  if (key === "ArrowRight") return tabs[(i + 1) % n];
+  if (key === "ArrowLeft") return tabs[(i + n - 1) % n];
+  if (key === "Home") return tabs[0];
+  if (key === "End") return tabs[n - 1];
+  return null;
 }

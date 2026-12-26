@@ -2,8 +2,9 @@
 """Load every route of the built SPA under the site's Content-Security-Policy.
 
 Serves `services/webui-frontend/dist` on 127.0.0.1 with the policy that
-deploy/Caddyfile sends, opens each route that src/App.tsx declares in headless
-Chrome, and fails if Chrome reports any CSP violation or if a route renders
+deploy/Caddyfile sends, opens each route that src/App.tsx declares, and each tab
+of `/` that was a route of its own (src/lib/labMap.ts), in headless Chrome, and
+fails if Chrome reports any CSP violation or if a route renders
 nothing into #root (a blocked script leaves the shell empty). There is no
 backend: /api and /ws answer 404, so a page shows its "Not observed" state, which
 is still what runs on load.
@@ -34,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE_RE = re.compile(r'<Route\s+path="([^"*]+)"')
+TAB_RE = re.compile(r'\{ id: "(\w+)", title: "[^"]+", kind: "[^"]+", was: "')
 CSP_LINE = re.compile(r'^\s*Content-Security-Policy\s+"([^"]+)"\s*$')
 TYPES = {".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm",
          ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html"}
@@ -47,6 +49,11 @@ def enforced_policy(caddyfile: Path) -> str | None:
 
 def routes(app_tsx: Path) -> list[str]:
     return ROUTE_RE.findall(app_tsx.read_text())
+
+
+def tabs(app_tsx: Path) -> list[str]:
+    """The addresses of the tabs of `/` that were routes until 2026-12-26."""
+    return [f"/?tab={i}" for i in TAB_RE.findall((app_tsx.parent / "lib/labMap.ts").read_text())]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -133,9 +140,9 @@ def main() -> int:
     if not policy:
         print(f"error: {a.caddyfile} has no single enforced Content-Security-Policy line", file=sys.stderr)
         return 2
-    paths = routes(a.app)
-    if not paths:
-        print(f"error: no <Route path> in {a.app}", file=sys.stderr)
+    paths, own = routes(a.app), tabs(a.app)
+    if not paths or not own:
+        print(f"error: no {'tab of / in lib/labMap.ts' if paths else '<Route path>'} beside {a.app}", file=sys.stderr)
         return 2
     chrome = find_chrome(a.chrome)
     if not chrome:
@@ -147,11 +154,11 @@ def main() -> int:
         ("127.0.0.1", 0), functools.partial(Handler, policy=policy, dist=dist))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    print(f"{version}; {len(paths)} routes; policy {'from --policy' if a.policy else 'from ' + str(a.caddyfile.name)}")
+    print(f"{version}; {len(paths)} routes and {len(own)} tabs of /; policy {'from --policy' if a.policy else 'from ' + str(a.caddyfile.name)}")
 
     bad = 0
     with tempfile.TemporaryDirectory(prefix="csp-smoke-") as tmp:
-        for i, route in enumerate(paths):
+        for i, route in enumerate(paths + own):
             dom, err = visit(chrome, base + route, Path(tmp) / f"p{i}", a.budget_ms, a.no_sandbox)
             found, ok = violations(err), rendered(dom)
             status = "ok" if ok and not found else "FAIL"
@@ -160,7 +167,7 @@ def main() -> int:
             for v in sorted(set(found)):
                 print(f"      {v}")
     server.shutdown()
-    print(f"{len(paths) - bad}/{len(paths)} routes clean")
+    print(f"{len(paths + own) - bad}/{len(paths + own)} addresses clean")
     return 1 if bad else 0
 
 

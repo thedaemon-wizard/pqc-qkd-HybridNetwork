@@ -3,7 +3,7 @@
  *
  * Below 768px the sidebar is hidden behind a menu button (App.tsx). On a phone
  * that button is the only way to reach the other pages (thirteen when this was
- * written, twenty-one now), so its contract is pinned:
+ * written, seventeen now), so its contract is pinned:
  *
  *   * a <button type="button"> whose accessible name is its visible text,
  *     "Menu" -- not an icon, whose name would depend on a font or a label
@@ -137,15 +137,15 @@ describe("focusWentWithLayout", () => {
 });
 
 describe("focusAfterCrossing", () => {
-  const SIDEBAR = ["/", "/e2e", "/console", "/vpn"];
+  const SIDEBAR = ["/", "/e2e", "/verify", "/vpn"];
 
   it("into the collapsed shell is the Menu button, whatever held focus", () => {
-    expect(focusAfterCrossing(true, "/console", SIDEBAR)).toBe("menu-button");
+    expect(focusAfterCrossing(true, "/verify", SIDEBAR)).toBe("menu-button");
     expect(focusAfterCrossing(true, null, SIDEBAR)).toBe("menu-button");
   });
 
   it("into the sidebar is the link to the same page as the menu link that held focus", () => {
-    expect(focusAfterCrossing(false, "/console", SIDEBAR)).toBe(2);
+    expect(focusAfterCrossing(false, "/verify", SIDEBAR)).toBe(2);
     expect(focusAfterCrossing(false, "/vpn", SIDEBAR)).toBe(3);
   });
 
@@ -195,18 +195,18 @@ describe("the menu button in App.tsx", () => {
   it("the panel holds the same links and attribution as the sidebar", () => {
     // One `navContents`, rendered by the sidebar and by the panel.
     expect(APP_CODE.match(/\{navContents\}/g)).toHaveLength(2);
-    expect(APP_CODE.match(/\{ to: "\//g)).toHaveLength(22);
+    expect(APP_CODE.match(/\{ to: "\//g)).toHaveLength(18);
   });
 
-  it("the links are those 22, once each, under eight headings (since 2026-12-13)", () => {
+  it("the links are those 18, once each, under eight headings (since 2026-12-13)", () => {
     // The routes App.tsx lists and the routes the navigation draws are the same set: a route left
     // out of the groups would have no link, and one named twice would have two.
     const routes = [...APP_CODE.matchAll(/\{ to: "(\/[\w-]*)",\s+label: "[^"]+" \}/g)].map((m) => m[1]);
-    expect(routes).toHaveLength(22);
-    expect(NAV_ORDER).toHaveLength(22);
+    expect(routes).toHaveLength(18);
+    expect(NAV_ORDER).toHaveLength(18);
     expect([...NAV_ORDER].sort()).toEqual([...routes].sort());
     expect(NAV_GROUPS.map((g) => [g.title, g.routes.length])).toEqual([
-      ["Running stack", 6], ["End to end (simulated)", 2], ["QKD: DV and CV", 1], ["DV-QKD", 2], ["CV-QKD", 1],
+      ["Running stack", 2], ["End to end (simulated)", 2], ["QKD: DV and CV", 1], ["DV-QKD", 2], ["CV-QKD", 1],
       ["QKD networks", 1], ["PQC, PKI and TLS labs", 6], ["Verification and interop", 3],
     ]);
     // Drawn from the table, the headings named groups and not links (src/navigationIsGrouped.test.ts renders them).
@@ -228,7 +228,7 @@ describe("the menu button in App.tsx", () => {
   });
 
   it("closes on navigation, and on a press or a focus move outside", () => {
-    expect(APP_CODE).toMatch(/useEffect\(\(\) => \{ setMenuOpen\(false\); \}, \[location\.pathname, narrow\]\);/);
+    expect(APP_CODE).toMatch(/useEffect\(\(\) => \{ setMenuOpen\(false\); \}, \[location\.pathname, location\.search, narrow\]\);/);
     expect(APP_CODE).toMatch(/if \(isOutside\(menuRootRef\.current, e\.target\)\) setMenuOpen\(false\);/);
     expect(APP_CODE).toMatch(/document\.addEventListener\("pointerdown", onPointerDown\)/);
     expect(APP_CODE).toMatch(/isOutside\(e\.currentTarget, e\.relatedTarget\)/);

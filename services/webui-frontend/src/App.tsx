@@ -1,18 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from "react";
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { colors, radius, spacing } from "./lib/commonStyles";
 import {
   focusAfterCrossing, focusFallsFromPanel, focusLeftShell, focusWentWithLayout, isDismissKey, isOutside,
 } from "./lib/disclosure";
-import { KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES } from "./lib/labMap";
+import {
+  KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES, pageOf, queryForStackTab, STACK_TABS, type StackTab,
+} from "./lib/labMap";
 import { NARROW_MAIN_PADDING, useNarrowLayout } from "./lib/layout";
-import Overview from "./pages/Overview";
+import RunningStack from "./pages/RunningStack";
 import BB84 from "./pages/BB84";
-import KeyFlow from "./pages/KeyFlow";
-import Topology from "./pages/Topology";
-import Benchmarks from "./pages/Benchmarks";
-import Console from "./pages/Console";
 import PhysicsParams from "./pages/PhysicsParams";
 import PQCValidator from "./pages/PQCValidator";
 import HIL from "./pages/HIL";
@@ -33,7 +31,8 @@ import CvQkdLab from "./pages/CvQkdLab";
 /**
  * Every route with its label, in the order the sidebar listed them until
  * 2026-12-13, each new route appended at its end, which is the order the
- * checklist's rows 4.1.x number them in. It is not the order a reader sees: the
+ * checklist's rows 4.1.x number them in; rows 4.1.5 to 4.1.8 are four pages that
+ * became tabs of `/`. It is not the order a reader sees: the
  * sidebar and the phone's menu draw these links under the headings of NAV_GROUPS
  * (lib/labMap.ts), each with its kind beside it from the same file.
  */
@@ -42,10 +41,6 @@ const nav = [
   { to: "/e2e",         label: "Quantum-Secure E2E" },
   { to: "/paper-flow",  label: "Paper Data Exchange" },
   { to: "/bb84",        label: "BB84 Live" },
-  { to: "/keyflow",     label: "Key Flow" },
-  { to: "/topology",    label: "Topology" },
-  { to: "/benchmarks",  label: "Benchmarks" },
-  { to: "/console",     label: "Console" },
   { to: "/physics",     label: "Physics Params" },
   { to: "/pqc",         label: "PQC Validator" },
   { to: "/verify",      label: "Verification" },
@@ -166,14 +161,23 @@ const NAV_PANEL: CSSProperties = {
   boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
 };
 
+/**
+ * An address that was a page of its own and is now a tab of `/`: it goes to its tab, the
+ * rest of the query and the hash kept, and leaves no entry of its own for the Back button.
+ */
+function Moved({ tab }: { tab: StackTab }) {
+  const { search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: "/", search: `${queryForStackTab(new URLSearchParams(search), tab)}`, hash }} />;
+}
+
 export default function App() {
   const location = useLocation();
-  // One title per route. index.html carried "PQC-QKD Hybrid PoC — Console" on
-  // every page, naming one route's page for all of them.
+  // One title per route, and one per tab of `/`. index.html carried "PQC-QKD Hybrid
+  // PoC — Console" on every page, naming one route's page for all of them.
   useEffect(() => {
-    const page = nav.find((n) => n.to === location.pathname)?.label;
+    const page = pageOf(location.pathname + location.search)?.title;
     document.title = page ? `${page} — ${SITE_TITLE}` : SITE_TITLE;
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   // Below 768px the sidebar is a menu behind a button in a top bar. The
   // 220px column left <main> 155px of a 375px phone, and 13 of 14 routes
@@ -192,7 +196,7 @@ export default function App() {
   // Navigating closes the menu: the reader chose a page and should see it,
   // not the panel over it. So does crossing the breakpoint, so a menu left
   // open at a narrow width is not found open when the window narrows again.
-  useEffect(() => { setMenuOpen(false); }, [location.pathname, narrow]);
+  useEffect(() => { setMenuOpen(false); }, [location.pathname, location.search, narrow]);
 
   // While the menu is open: focus moves into it, to the first link; Escape
   // closes it and returns focus to the button; a pointer pressed outside the
@@ -383,7 +387,7 @@ export default function App() {
         *
         * A grid item's min-width defaults to `auto`, which means "do not
         * shrink below the intrinsic width of my content". The `1fr` track
-        * therefore grew to fit the widest thing inside it, and on /console
+        * therefore grew to fit the widest thing inside it, and on the Logs tab
         * that is a <pre> of container logs whose lines run past 1400px. The
         * <pre> sets overflow-x: auto and could have scrolled internally, but
         * it was never asked to: the track had already widened to accommodate
@@ -391,7 +395,7 @@ export default function App() {
         *
         * Measured on the deployed build at a 1280px viewport: body.scrollWidth
         * 1713 against innerWidth 1280 -- 433px of horizontal scroll, on every
-        * page, because <main> is shared. /console was simply the page with
+        * page, because <main> is shared. The logs were simply the page with
         * content wide enough to trigger it.
         *
         * With minWidth: 0 the track may shrink and the <pre> scrolls itself,
@@ -414,12 +418,8 @@ export default function App() {
             style={{ padding: narrow ? NARROW_MAIN_PADDING : "1.5rem 2rem", minWidth: 0, outline: "none" }}>
         <ErrorBoundary key={location.pathname}>
         <Routes>
-          <Route path="/" element={<Overview />} />
+          <Route path="/" element={<RunningStack />} />
           <Route path="/bb84" element={<BB84 />} />
-          <Route path="/keyflow" element={<KeyFlow />} />
-          <Route path="/topology" element={<Topology />} />
-          <Route path="/benchmarks" element={<Benchmarks />} />
-          <Route path="/console" element={<Console />} />
           <Route path="/physics" element={<PhysicsParams />} />
           <Route path="/pqc" element={<PQCValidator />} />
           <Route path="/verify" element={<Verification />} />
@@ -436,6 +436,7 @@ export default function App() {
           <Route path="/dnssec" element={<DnssecLab />} />
           <Route path="/interop" element={<InteropMatrix />} />
           <Route path="/cv-qkd" element={<CvQkdLab />} />
+          {STACK_TABS.map((t) => t.was && <Route key={t.id} path={t.was} element={<Moved tab={t} />} />)}
         </Routes>
         </ErrorBoundary>
       </main>

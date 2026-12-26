@@ -220,7 +220,7 @@ block of `webui-backend` in a compose override, as the two overlays in
 | `EXPORT_MAX_BYTES` | 25 MiB | Largest single file `POST /api/exports/save` accepts (413 above it, or above `EXPORT_MAX_TOTAL_BYTES` if that is smaller) | both `deploy/` overlays, at the code default |
 | `EXPORT_MAX_FILES` | `100` | Files kept in the server-side export store; the oldest are deleted first | both `deploy/` overlays, at the code default |
 | `EXPORT_MAX_TOTAL_BYTES` | 512 MiB | Total size of the export store; the oldest files are deleted first | no compose file |
-| `STATS_TTL_S` | `1.0` s | Cache lifetime of `GET /api/stats`, which `/benchmarks` polls once a second, so any number of viewers costs one KME sample per second | no compose file |
+| `STATS_TTL_S` | `1.0` s | Cache lifetime of `GET /api/stats`, which `/?tab=rounds` polls once a second, so any number of viewers costs one KME sample per second | no compose file |
 | `PQC_AGILITY_ERROR_TTL_S` | `10.0` s | How long a failed validator call behind `POST /api/pqc/agility` is cached, so an unreachable validator does not cost every viewer a full timeout. A successful matrix is cached for `PQC_AGILITY_TTL_S`, default `300.0` s | no compose file |
 
 The remaining cache and size knobs follow the same pattern and have their

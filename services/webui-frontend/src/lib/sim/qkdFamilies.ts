@@ -12,6 +12,7 @@
  * comes from it.
  */
 import { colors } from "../commonStyles";
+import { tabAfterKey } from "../disclosure";
 import {
   PAGE_DEFAULTS, curveLengths, maxDistanceKm as cvMaxDistanceKm, rateAt,
   type CvParams, type Detection,
@@ -48,13 +49,7 @@ export function queryForView(current: URLSearchParams, view: QkdView): URLSearch
 
 /** The view an arrow key, Home or End moves to from `view`, as a tab list's keys do; null for any other key. */
 export function viewAfterKey(view: QkdView, key: string): QkdView | null {
-  const i = QKD_VIEWS.indexOf(view);
-  const n = QKD_VIEWS.length;
-  if (key === "ArrowRight") return QKD_VIEWS[(i + 1) % n];
-  if (key === "ArrowLeft") return QKD_VIEWS[(i + n - 1) % n];
-  if (key === "Home") return QKD_VIEWS[0];
-  if (key === "End") return QKD_VIEWS[n - 1];
-  return null;
+  return tabAfterKey(QKD_VIEWS, view, key);
 }
 
 /** What a view gives the page's one export toolbar: its log, its JSON and its CSV rows. */

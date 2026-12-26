@@ -5,7 +5,7 @@
  * Until 2026-12-13 the sidebar and the phone's menu were one flat list of 22 links,
  * each new route appended at its end, which put /cv-qkd last, far from the other
  * QKD pages, and said nothing of which page reads the running stack and which is a
- * simulation or a model. The groups, the kinds and the badge words are one table,
+ * simulation or a model. Four of the 22 became tabs of `/` on 2026-12-26. The groups, the kinds and the badge words are one table,
  * src/lib/labMap.ts, the one /e2e's guide reads; App.tsx draws them and adds no
  * route, removes none and renames none. The shell is rendered here on the server,
  * so what is checked is the markup a reader's browser gets, not the source's shape.
@@ -39,7 +39,7 @@ const text = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").re
 describe("the groups", () => {
   it("are these eight, in this order, with these routes", () => {
     expect(NAV_GROUPS.map((g) => [g.title, g.routes])).toEqual([
-      ["Running stack", ["/", "/topology", "/vpn", "/keyflow", "/benchmarks", "/console"]],
+      ["Running stack", ["/", "/vpn"]],
       ["End to end (simulated)", ["/e2e", "/paper-flow"]],
       ["QKD: DV and CV", ["/qkd-protocols"]],
       ["DV-QKD", ["/bb84", "/physics"]],
@@ -50,10 +50,10 @@ describe("the groups", () => {
     ]);
   });
 
-  it("hold each of the app's 22 routes once, and nothing that is not a route", () => {
-    expect(ROUTES).toHaveLength(22);
-    expect(NAV_ORDER).toHaveLength(22);
-    expect(new Set(NAV_ORDER).size).toBe(22);
+  it("hold each of the app's 18 routes once, and nothing that is not a route", () => {
+    expect(ROUTES).toHaveLength(18);
+    expect(NAV_ORDER).toHaveLength(18);
+    expect(new Set(NAV_ORDER).size).toBe(18);
     expect([...NAV_ORDER].sort()).toEqual([...ROUTES].sort());
     expect([...NAV_ORDER].sort()).toEqual(Object.keys(LABELS).sort());
     expect([...NAV_ORDER].sort()).toEqual(Object.keys(PAGES).sort());
@@ -150,10 +150,10 @@ describe("the navigation as the shell draws it", () => {
     });
   });
 
-  it("has the 22 links and no other, the first of them Overview", () => {
+  it("has the 18 links and no other, the first of them Overview", () => {
     const hrefs = [...nav.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs).toEqual([...NAV_ORDER]);
-    expect(hrefs).toHaveLength(22);
+    expect(hrefs).toHaveLength(18);
     expect(nav).not.toMatch(/<button\b|tabindex/);
   });
 
@@ -168,6 +168,10 @@ describe("the navigation as the shell draws it", () => {
     // On Overview only Overview is current: its link matches the root alone.
     const onRoot = shell("/");
     expect(onRoot.slice(onRoot.indexOf("<nav"), onRoot.indexOf("</nav>")).match(/aria-current="page"/g)).toHaveLength(1);
+    // And on its tabs too, which are the same page.
+    const onLogs = shell("/?tab=logs");
+    expect(onLogs.slice(onLogs.indexOf("<nav"), onLogs.indexOf("</nav>")))
+      .toMatch(/<a\b[^>]*aria-current="page"[^>]*href="\/"|<a\b[^>]*href="\/"[^>]*aria-current="page"/);
   });
 
   it("writes a heading as it is read, so its group's accessible name is the heading's own words", () => {
@@ -200,7 +204,7 @@ describe("App.tsx", () => {
   });
 
   it("still lists each route with its label, which the page titles and the table read", () => {
-    expect(Object.keys(LABELS)).toHaveLength(22);
+    expect(Object.keys(LABELS)).toHaveLength(18);
     for (const [route, label] of Object.entries(LABELS)) expect(PAGES[route].title, route).toBe(label);
   });
 });
