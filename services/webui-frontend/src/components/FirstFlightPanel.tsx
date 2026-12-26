@@ -13,11 +13,14 @@ const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, t
 /** /tls: whether the server's answer with ML-DSA certificates fits in TCP's initial window. Sizes only, made when it is opened. */
 export default function FirstFlightPanel({ group }: { group: GroupName }) {
   const [rows, setRows] = useState<{ set: string; sizes: number[] }[]>();
-  // Nine ML-DSA keys and their signatures take a tenth of a second or more, so not before a reader asks.
-  const measure = () => setRows(SET_NAMES.map((set) => {
-    const { alone, withIntermediate } = serverAnswers(set, group, random);
-    return { set, sizes: [alone, withIntermediate].map(recordBytes) };
-  }));
+  // Nine ML-DSA keys and their signatures: not before a reader asks, and a set at a time, so the page is not held.
+  const measure = async () => {
+    for (const set of SET_NAMES) {
+      const { alone, withIntermediate } = serverAnswers(set, group, random);
+      setRows((r) => [...(r ?? []), { set, sizes: [alone, withIntermediate].map(recordBytes) }]);
+      await new Promise((r) => setTimeout(r));
+    }
+  };
 
   return (
     <Panel title="Does the server's answer fit in TCP's first window?" style={{ marginBottom: 12 }}>
