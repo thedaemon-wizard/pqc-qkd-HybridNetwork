@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-711 rows, of which **516 are machine-checked and 195 are not**. Worth knowing
+712 rows, of which **517 are machine-checked and 195 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,7 +28,7 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 32 | **32** | 0 |
 | 2 | IPsec lane | 21 | **13** | 8 |
 | 3 | WireGuard lane | 10 | 4 | **6** |
-| 4 | Browser, every page | **580** | 426 | **154** |
+| 4 | Browser, every page | **581** | 427 | **154** |
 | 5 | Code quality | 13 | 4 | **9** |
 | 6 | Release | 24 | **12** | 12 |
 | 7 | Documentation | 31 | **25** | 6 |
