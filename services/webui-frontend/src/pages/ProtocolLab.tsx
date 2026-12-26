@@ -7,6 +7,7 @@ import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
+import ManyDemandsSection from "../components/ManyDemandsSection";
 import RelayTrustSection from "../components/RelayTrustSection";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
@@ -189,8 +190,8 @@ export default function ProtocolLab() {
         implements no trusted-node key relay and no re-routing. Its KME can serve ETSI GS
         QKD 004 V2.1.1 over this project's own HTTP binding, but that endpoint is switched
         off on this demo. No qkdnetsim binary is run. The section on routing by levels draws its link readings at
-        random instead and says so; the one on relayed keys works out who could read one, and the one on certificates
-        makes its own keys and certificates in this tab.
+        random instead and says so; the one on relayed keys works out who could read one, the one on many demands
+        shares the published rates out among them, and the one on certificates makes its own keys and certificates in this tab.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -395,6 +396,8 @@ export default function ProtocolLab() {
 
       {/* On the network chosen above, whichever figure is shown; keyed, so another network starts it over. */}
       <RelayTrustSection key={preset.meta.id} preset={preset} narrow={narrow} />
+
+      <ManyDemandsSection narrow={narrow} />
 
       <ControlPkiSection narrow={narrow} />
     </div>

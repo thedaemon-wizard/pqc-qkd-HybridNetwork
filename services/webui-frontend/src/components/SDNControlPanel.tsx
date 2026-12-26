@@ -21,7 +21,7 @@ export default function SDNControlPanel({ state }: { state: ProtocolLabState }) 
       <div style={{ color: colors.textMute, fontSize: 11 }}>Policy: {state.policy}</div>
 
       <div style={{ color: colors.textPri, fontWeight: 600, marginTop: 6 }}>2. Priority</div>
-      <div>QoS Priority is not set here. ETSI GS QKD 004 treats it as guidance and leaves handling to the implementation; one demand runs at a time.</div>
+      <div>QoS Priority is not set here. ETSI GS QKD 004 treats it as guidance and leaves handling to the implementation. This relay runs one demand at a time; for several at once, and priorities, see &quot;Many demands at once&quot; below.</div>
 
       <div style={{ color: colors.textPri, fontWeight: 600, marginTop: 6 }}>3. Re-routing history</div>
       {state.reroutes.length === 0 ? <div>none yet</div> : (

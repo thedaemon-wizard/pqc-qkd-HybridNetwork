@@ -15,7 +15,8 @@
  * independent check. Each relay is another trusted node that holds the key in
  * the clear, which is a second reason to prefer fewer hops.
  *
- * No max-flow and no multiple demands in this release (docs/roadmap.md).
+ * One demand at a time and no max-flow here. Several demands at once, and the
+ * most a network could give them, are in manyDemands.ts, which uses this ranking.
  */
 
 export interface RouteGraph {

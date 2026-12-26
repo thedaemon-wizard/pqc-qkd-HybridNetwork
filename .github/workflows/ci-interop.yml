@@ -2992,6 +2992,41 @@ jobs:
           grep -qE "^=+ 11 passed" "$RUNNER_TEMP/cvqkd-oss-tests.txt"
           exit "$rc"
 
+      # "Many demands at once" on /protocol-lab (row 4.4c.41), here because the second environment above already has
+      # networkx, which the authors' code imports, and SciPy. That code, which arXiv:2608.17539 released (MIT, no tag),
+      # is fetched by its commit id alone into a directory of the runner; nothing of it is copied into this repository,
+      # an image or the page. It takes each of the page's requests again by its max-min rule, and SciPy's linprog
+      # solves the page's linear programmes.
+      - name: Fetch the released code of arXiv:2608.17539 at 66a18803
+        run: |
+          src="$RUNNER_TEMP/sdn-path-finding"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 https://github.com/ait-crypto/sdn-path-finding-simulation.git 66a1880357a3bfbc5875903dccdba99381db191b
+          git -C "$src" checkout -q FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = 66a1880357a3bfbc5875903dccdba99381db191b
+          test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 88bdfc1a783fe172a0eb1efc10306ce040f5ed96
+
+      - name: /protocol-lab's max-min routes are the authors' own, and its optima linprog's
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 MANY_DEMANDS_EXPORT="$RUNNER_TEMP/many-demands.json" npx vitest run src/lib/sim/protocolLab/manyDemandsExport.test.ts) > "$RUNNER_TEMP/many-demands-export.txt" 2>&1 || { cat "$RUNNER_TEMP/many-demands-export.txt"; exit 1; }
+          grep -qE "Tests +1 passed" "$RUNNER_TEMP/many-demands-export.txt"
+          "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/qkdn-routing/many_demands_agree.py --page-export "$RUNNER_TEMP/many-demands.json" --sdn-dir "$RUNNER_TEMP/sdn-path-finding" | tee "$RUNNER_TEMP/many-demands.txt"
+          grep -qx "max-min: the authors' released code takes the page's route at each of 339 requests; SciPy 1.18.1's linprog finds the page's optimum in 6 linear programmes" "$RUNNER_TEMP/many-demands.txt"
+
+      # And it can go red: one route of the page's changed, then one optimum by a part in 100,000; each is found alone.
+      - name: The routing comparison fails on one changed route and on one changed rate
+        run: |
+          for change in route rate; do
+            if "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/qkdn-routing/many_demands_agree.py --page-export "$RUNNER_TEMP/many-demands.json" --sdn-dir "$RUNNER_TEMP/sdn-path-finding" --change "$change" > "$RUNNER_TEMP/many-demands-$change.txt"; then
+              echo "the comparison passed with one $change changed"; exit 1
+            fi
+            grep '^FAIL ' "$RUNNER_TEMP/many-demands-$change.txt"
+          done
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/many-demands-route.txt")" -eq 2
+          grep -qx "FAIL example: request 5, 4 to 0: 4-3-2-0, the page 4-1-0" "$RUNNER_TEMP/many-demands-route.txt"
+          test "$(grep -c '^FAIL ' "$RUNNER_TEMP/many-demands-rate.txt")" -eq 1
+          grep -q "^FAIL tokyo-2010: the rate every pair can have is 1025.000000 bit/s" "$RUNNER_TEMP/many-demands-rate.txt"
+
   # Siemens' CMP test suite (siemens/cmp-test-suite, Apache-2.0), a CMP client in Robot Framework with no tag or
   # release, fetched at the commit pinned below by its id alone into a directory of the runner, run in a virtual
   # environment of packages pinned by hash, against /ca's issuing CA served on the runner's loopback address
