@@ -108,13 +108,17 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             4.4l.53). With SPA_SMOKE_SCREENSHOTS set it saves each tab running
             and paused there (CDP Page.captureScreenshot), which CI uploads
 
-A tab that draws one of several views behind a tab list of its own (VIEWS:
-/qkd-protocols has a discrete-variable view, a continuous-variable view and the
-two compared) is used view by view: `tabs` chooses each view by its tab and by
-the arrow keys and holds the address, the menu and the panels to it, and
-`controls`, `leave`, `exports`, `figures` and `scroll` do their work in each
-view in turn (4.4e.11). The menu's links are read wherever they are in the
-menu, under whatever heading: its order is the page's, not this script's.
+A tab that draws one of several views behind a tab list of its own (VIEWS: `/`
+has the running stack's five, /qkd-protocols a discrete-variable view, a
+continuous-variable view and the two compared) is used view by view: `tabs`
+chooses each view by its tab and by the arrow keys and holds the address, the
+menu and the panels to it, and `controls`, `leave`, `exports`, `figures` and
+`scroll` do their work in each view in turn (4.4e.11). Four of `/`'s five were
+pages of their own until 2026-12-26 (MOVED): `tabs` also opens each at its old
+address and goes back and forward through its tabs, and `leave` holds that a
+tab of `/` left for another asks the backend for nothing more (4.3.18). The
+menu's links are read wherever they are in the menu, under whatever heading:
+its order is the page's, not this script's.
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -199,12 +203,24 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
 #: links it. The first is the view a menu link shows. A tab named here whose views are not these is a finding,
 #: and so is a tab not named here that has a tab list: the checks would otherwise stop reaching a view.
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
+    # The running stack's tabs (src/lib/labMap.ts, STACK_TABS); Key flow's says what kind it is, being the one not live.
+    "/": (("Status", ""), ("Topology", "?tab=topology"), ("Key flow diagram", "?tab=keys"), ("KME rounds", "?tab=rounds"), ("Logs", "?tab=logs")),
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
     # ?tab=b, ?tab=c); the first view is the bare address.
     "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
     "/cv-qkd": (("Single-direction CV-QKD + two-way classical communication", ""), ("Single-direction CV-QKD x 2 links (opposite directions)", "?tab=b"), ("Two-way CV-QKD (two-way quantum layer)", "?tab=c")),
 }
+#: The addresses that were pages until 2026-12-26, with the tab of `/` each must open and what that tab asks the
+#: backend for. Written out, not read from the source: a table with two of them swapped must fail here.
+MOVED: dict[str, tuple[str, str]] = {
+    "/topology": ("Topology", "/api/topology"), "/keyflow": ("Key flow diagram", ""),
+    "/benchmarks": ("KME rounds", "/api/stats"), "/console": ("Logs", "/api/logs/"),
+}
+#: What Status asks for, and how long the page is watched once the tabs that ask are left: longer than Logs' 1.5 s
+#: between polls. The other polls are intervals, which are counted.
+STATUS_ASKS = "/api/stack"
+ASKS_S = 2.0
 EXPORTS = ("Logs", "JSON", "CSV", "PNG")
 #: The CBOM buttons of /pki and /tls (src/components/CbomPanel.tsx), pressed in the exports phase only.
 CBOM_BUTTON = r"^Save .+ as a CycloneDX CBOM$"
@@ -272,7 +288,7 @@ HELPER = r"""
     };
   }
 
-  const writes = [];
+  const writes = [], asked = [];
   const NOT_SENT = { detail: "not sent: scripts/spa_tabs_smoke.py lets no request but GET or HEAD leave the page" };
   window.fetch = function (input, init) {
     const req = input instanceof Request ? input : null;
@@ -283,6 +299,7 @@ HELPER = r"""
         { status: 403, headers: { "Content-Type": "application/json" } }));
     }
     live.inflight++;
+    asked.push(new URL(req ? req.url : String(input), location.href).pathname);
     return orig.fetch(input, init).finally(() => { live.inflight--; });
   };
   // The app sends no XMLHttpRequest and no beacon (2026-11-25), so a write by
@@ -391,6 +408,8 @@ HELPER = r"""
   const tabs = {
     takeCsp() { return csp.splice(0); },
     takeWrites() { return writes.splice(0); },
+    /** The paths of the GET and HEAD requests the page made since the last call. */
+    takeAsked() { return asked.splice(0); },
     crashed() {
       const h = [...document.querySelectorAll('[role="alert"] h2')].find((x) => x.textContent.trim() === CRASH);
       if (!h) return null;
@@ -426,8 +445,8 @@ HELPER = r"""
                                 stop: x.tabIndex, controls: x.getAttribute("aria-controls") || "", id: x.id })),
         panels: [...main.querySelectorAll('[role="tabpanel"]')].filter((p) => p.getClientRects().length).length,
         panel: panel ? { role: panel.getAttribute("role"), labelledBy: panel.getAttribute("aria-labelledby") || "" } : null,
-        search: location.search, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
-        headings: panel ? [...panel.querySelectorAll("h3")].map((x) => word(x.textContent)) : [],
+        search: location.search, hash: location.hash, title: document.title, focus: document.activeElement ? word(document.activeElement.textContent).slice(0, 60) : "",
+        headings: panel ? [...panel.querySelectorAll("h2, h3")].map((x) => word(x.textContent)) : [],
       };
     },
     /** Press a key on the chosen tab, as a reader moving through a tab list does. */
@@ -451,7 +470,8 @@ HELPER = r"""
     },
     controls() {
       return enumerate().map(({ el, key, kind, label, text }) => ({
-        key, kind, label, text, title: el.getAttribute("title") || "", skip: skipOf(kind, label, text),
+        key, kind, label, text, title: el.getAttribute("title") || "",
+        skip: el.getAttribute("role") === "tab" ? "" : skipOf(kind, label, text),  // `/` has a tab named Logs, as an export is
         role: el.getAttribute("role") || "", selected: el.getAttribute("aria-selected") === "true",
         disabled: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true",
         opacity: opacity(el), cursor: getComputedStyle(el).cursor,
@@ -912,17 +932,29 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 t.call("follow", link)
                 path = link.split("?")[0].split("#")[0]
                 at = t.arrive(path, before if path != href else None)
-                rep.check(f"{href}: its link to {link}",
-                          t.problems() + arrival_problems(path, at, None, t.lit["crash"]), quiet=True)
+                bad = t.problems() + arrival_problems(path, at, None, t.lit["crash"])
+                # A link to a view (/e2e's to /?tab=keys) must open that view, not only its page.
+                view = next((n for n, q in VIEWS.get(path, ()) if q and link.split("#")[0] == path + q), None)
+                if view and chosen_views(t) != [view]:
+                    bad.append(f"it opens {chosen_views(t)}, not [{view!r}]")
+                rep.check(f"{href}: its link to {link}", bad, quiet=True)
                 followed += 1
             except Hung as e:
                 rep.check(f"{href}: its link to {link}", [f"the page stopped answering ({e})"])
                 t.reopen(href)
     print(f"  {'links inside pages to other tabs:':<48} ok   {followed} followed")
     check_views(t, rep, menu)
+    if "/" in menu:
+        check_moved(t, rep)
 
 
 # --- views (4.4e.11) ----------------------------------------------------------------------------------
+
+def chosen_views(t: Tabs) -> list[str]:
+    """The names of the chosen tabs of the page's own view switch: one, on a page that has views."""
+    now = t.call("views")
+    return [x["label"] for x in now["tabs"] if x["selected"]] if now else []
+
 
 def view_tabs(t: Tabs) -> list[dict]:
     """The tabs of the page's own view switch, as controls; none on a page with one view."""
@@ -1029,8 +1061,11 @@ def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             elif now["focus"] != expect:
                 bad.append(f"{key}: focus is on {now['focus']!r}, not on the tab {expect!r}")
         bad += t.problems()
-        # A link to a view opens it: the address alone chooses the view.
+        # A link to a view opens it: the address alone chooses the view. check_moved opens the tabs of MOVED.
+        moved = [name for name, _ in MOVED.values()] if href == "/" else []
         for name, search in want:
+            if name in moved:
+                continue
             t.load(href + search)
             now = t.call("views")
             chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
@@ -1042,12 +1077,75 @@ def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                   "; ".join(f"{name}: {len(h)} panels" for name, h in seen.items()))
 
 
+# --- the pages that became tabs of `/` (4.3.18) -----------------------------------------------------------
+
+def check_moved(t: Tabs, rep: plab.Report) -> None:
+    """Each address of MOVED opens its tab of `/`, a query and a hash kept; Back and Forward go through the five tabs."""
+    queries = dict(VIEWS["/"])
+    for old, (name, _) in MOVED.items():
+        t.load(old + "?seed=7#here")
+        now, at = t.call("views"), t.call("at")
+        bad = [] if chosen_views(t) == [name] else [f"it opens {chosen_views(t)}"]
+        expected = f"/?seed=7&{queries[name][1:]}#here"
+        address = at["path"] + (now["search"] + now["hash"] if now else "")
+        if address != expected:
+            bad.append(f"the address becomes {address}, not {expected}")
+        title = now["title"].split(" \u2014 ")[0] if now else ""
+        if not title or not name.startswith(title):
+            bad.append(f"the document's title is {title!r}, not the tab's")
+        rep.check(f"{old}?seed=7#here opens / [{name}]", bad + t.problems(), expected)
+
+    old, (first, _) = next(iter(MOVED.items()))
+    visited = [first, "Logs", "Status"]
+    t.load(QUIET)
+    t.load(old)  # an old address takes one entry of the history, not two
+    bad = [p for name in visited[1:] for p in choose_view(t, name)]
+    for how, expected in (("back", visited[-2::-1]), ("forward", visited[1:])):
+        for name in expected:
+            t.js(f"history.{how}()")
+            t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+            if chosen_views(t) != [name]:
+                bad.append(f"{how}: {chosen_views(t)} is chosen, not [{name!r}]")
+    bad += t.problems()
+    t.js(f"history.go({-len(visited)})")
+    at = t.arrive(QUIET, None)
+    if at["path"] != QUIET:
+        bad.append(f"back past the first tab leads to {at['path']}, not to the page before it, {QUIET}")
+    rep.check("/: Back and Forward go through its tabs", bad, " > ".join(visited))
+    t.problems()
+
+
+def check_asks(t: Tabs, rep: plab.Report) -> None:
+    """A tab of `/` asks the backend for its own data alone, and for nothing once another tab is chosen."""
+    still = next(name for name, api in MOVED.values() if not api)  # the tab that asks for nothing
+    asks = {"Status": STATUS_ASKS, **{name: api for name, api in MOVED.values() if api}}
+    t.go(QUIET)
+    t.call("takeAsked")
+    t.go("/")
+    bad: list[str] = []
+    for name, api in asks.items():
+        bad += choose_view(t, name)
+        asked = {a for a in t.call("takeAsked") if a.startswith("/api/")}
+        if not any(a.startswith(api) for a in asked):
+            bad.append(f"[{name}] did not ask for {api} when it was opened")
+        bad += [f"{a} was asked for while [{name}] was open" for a in sorted(asked) if not a.startswith(api)]
+    bad += choose_view(t, still)
+    t.call("takeAsked")
+    time.sleep(ASKS_S)
+    after = collections.Counter(a for a in t.call("takeAsked") if a.startswith("/api/"))
+    if after:
+        bad.append(f"with [{still}] open the page still asked for {dict(after)} in {ASKS_S:g} s")
+    if left := t.call("live")["intervals"]:
+        bad.append(f"with [{still}] open {left} intervals are still set")
+    rep.check("/: only the open tab asks the backend", bad, f"{', '.join(asks)} one after another, then [{still}] without a request or an interval")
+
+
 # --- controls (4.3.9) ---------------------------------------------------------------------------------
 
 def check_controls(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("controls: every control on every tab")
     total = 0
-    shared = dict.fromkeys(toolbar_selects(), "")  # label -> the tab they were set on
+    shared = dict.fromkeys(toolbar_selects(), "")  # label -> the tab, and its view, they were set on
     for href in menu:
         opening: list[str] = []
         for view in each_view(t, href, opening):
@@ -1078,7 +1176,7 @@ def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: di
             c = None if key in done else t.call("control", key)
             if not c or c["skip"]:
                 continue
-            if c["kind"] == "select" and shared.get(c["label"], href) not in ("", href):
+            if c["kind"] == "select" and shared.get(c["label"], "") not in ("", label_of(href, view)):
                 once.add(c["label"])
                 continue
             if c["disabled"]:
@@ -1087,7 +1185,7 @@ def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: di
                 continue
             n, found = exercise(t, href, c)
             if c["kind"] == "select" and c["label"] in shared:
-                shared[c["label"]] = href
+                shared[c["label"]] = label_of(href, view)
             done.add(c["key"])
             actions += n
             bad += found
@@ -1168,6 +1266,8 @@ def check_leave(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             except Hung as e:
                 rep.check(f"{label_of(href, view)}, left for {QUIET}", [f"the page stopped answering ({e})"])
                 t.reopen(QUIET)
+    if "/" in menu:
+        check_asks(t, rep)
 
 
 def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") -> None:
@@ -1263,7 +1363,8 @@ def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: li
     """The exports of one tab, in the view it shows (each_view chose it); 1 if it has any, else 0."""
     where = label_of(href, view)
     cs = t.call("controls")
-    present = [c for c in cs if c["kind"] == "button" and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
+    present = [c for c in cs if c["kind"] == "button" and c["role"] != "tab"
+               and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
     if not present:
         return 0
     bad: list[str] = list(opening or [])

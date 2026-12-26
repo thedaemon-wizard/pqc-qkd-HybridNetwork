@@ -126,8 +126,8 @@ export default function Benchmarks() {
   return (
     <div>
       <PageHeader
-        title="Benchmarks"
-        subtitle="Live BB84 round latency and QBER history."
+        title="KME rounds"
+        subtitle="Live duration and QBER of the BB84 simulation's rounds in the KMEs. Not a performance benchmark."
       />
       {unreachable && (
         <p style={{ color: "#e0777d", margin: "0 0 12px" }}>
@@ -137,7 +137,7 @@ export default function Benchmarks() {
       )}
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
-          name="benchmarks"
+          name="kme-rounds"
           logService="alice"
           jsonProvider={() => ({
             // The node and the provenance travel WITH the numbers. An export

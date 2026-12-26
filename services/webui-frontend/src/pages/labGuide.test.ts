@@ -15,7 +15,7 @@ import { MemoryRouter } from "react-router-dom";
 // The plotting library needs a browser; /qkd-protocols' plots are not what is checked here.
 vi.mock("react-plotly.js", () => ({ default: () => null }));
 
-import { E2E_GUIDE, PAGES, guideGroupOf } from "../lib/labMap";
+import { E2E_GUIDE, PAGES, STACK_TABS, guideGroupOf, pageOf, type PageInfo } from "../lib/labMap";
 import PkiLab from "./PkiLab";
 import ProtocolLab from "./ProtocolLab";
 import QkdProtocols from "./QkdProtocols";
@@ -28,7 +28,16 @@ const ROUTES: Record<string, string> = Object.fromEntries(
   [...APP.matchAll(/<Route path="(\/[\w-]*)" element=\{<(\w+) \/>\} \/>/g)].map((m) => [m[1], m[2]]));
 const NAV: Record<string, string> = Object.fromEntries(
   [...APP.matchAll(/\{ to: "(\/[\w-]*)",\s+label: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]));
-const source = (route: string) => readFileSync(join(HERE, `${ROUTES[route]}.tsx`), "utf8");
+/** `/` is a page of tabs, each drawn by a file of its own, which RunningStack.tsx names. */
+const TABS: Record<string, string> = Object.fromEntries(
+  [.../const TAB_PAGE[^{]*\{([^}]*)\}/.exec(readFileSync(join(HERE, "RunningStack.tsx"), "utf8"))![1].matchAll(/(\w+): (\w+)/g)]
+    .map((m) => [`/?tab=${m[1]}`, m[2]]));
+const source = (address: string) => readFileSync(join(HERE, `${TABS[address] ?? ROUTES[address]}.tsx`), "utf8");
+/** Every page with its kind, `/` as its tabs. */
+const KINDS: [string, PageInfo][] = [
+  ...STACK_TABS.map((t): [string, PageInfo] => [`/?tab=${t.id}`, t]),
+  ...Object.entries(PAGES).filter(([route]) => route !== "/"),
+];
 /**
  * A page asks the backend for something: through src/api.ts, or with an /api/ path of its own in a string
  * (fetch("/api/...") or a helper of the page's, as /verify's getJson). A page without either cannot.
@@ -38,13 +47,16 @@ const render = (page: ComponentType) => renderToStaticMarkup(createElement(Memor
 
 describe("the table of pages", () => {
   it("has every route the app registers, each under its sidebar label", () => {
-    expect(Object.keys(ROUTES)).toHaveLength(22);
+    expect(Object.keys(ROUTES)).toHaveLength(18);
     expect(Object.keys(PAGES).sort()).toEqual(Object.keys(ROUTES).sort());
     for (const [route, p] of Object.entries(PAGES)) expect(p.title, route).toBe(NAV[route]);
+    // `/` has the kind of the tab it opens on, and every tab is drawn by a file.
+    expect(PAGES["/"].kind).toBe(STACK_TABS[0].kind);
+    expect(Object.keys(TABS)).toEqual(STACK_TABS.map((t) => `/?tab=${t.id}`));
   });
 
   it("calls a page the running stack if and only if the page asks the backend for something", () => {
-    for (const [route, p] of Object.entries(PAGES)) {
+    for (const [route, p] of KINDS) {
       if (p.kind === "running stack") expect(readsBackend(source(route)), route).toBe(true);
       if (!readsBackend(source(route))) expect(p.kind, route).not.toBe("running stack");
     }
@@ -52,7 +64,7 @@ describe("the table of pages", () => {
 
   it("calls a page what its own banner calls it", () => {
     let banners = 0;
-    for (const [route, p] of Object.entries(PAGES)) {
+    for (const [route, p] of KINDS) {
       const src = source(route);
       if (/<b>Simulation[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("simulation"); }
       if (/<b>Model[.,]/.test(src)) { banners++; expect(p.kind, route).toBe("model"); }
@@ -69,7 +81,7 @@ describe("the guide on /e2e", () => {
     for (const g of E2E_GUIDE) {
       expect(g.links.length, g.id).toBeGreaterThan(0);
       for (const l of g.links) {
-        expect(PAGES[l.to], l.to).toBeDefined();
+        expect(pageOf(l.to), l.to).toBeDefined();
         expect(l.to).not.toBe("/e2e");
       }
     }
@@ -79,8 +91,8 @@ describe("the guide on /e2e", () => {
     for (const g of E2E_GUIDE) {
       expect(html).toContain(`id="${g.id}"`);
       for (const l of g.links) {
-        const page = PAGES[l.to];
-        expect(html).toMatch(new RegExp(`<a [^>]*href="${l.to}"[^>]*>${page.title}</a> <span title="[^"]+"[^>]*>${page.kind}</span>`));
+        const page = pageOf(l.to)!;
+        expect(html).toMatch(new RegExp(`<a [^>]*href="${l.to.replace("?", "\\?")}"[^>]*>${page.title}</a> <span title="[^"]+"[^>]*>${page.kind}</span>`));
       }
     }
   });

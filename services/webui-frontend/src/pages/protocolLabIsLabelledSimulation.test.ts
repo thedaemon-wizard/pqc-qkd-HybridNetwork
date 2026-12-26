@@ -20,8 +20,10 @@ const ROOT = join(SRC, "..", "..", "..");
 const PAGE = readFileSync(join(HERE, "ProtocolLab.tsx"), "utf8");
 const APP = readFileSync(join(SRC, "App.tsx"), "utf8");
 const SVG = readFileSync(join(SRC, "components", "TopologyPresetSvg.tsx"), "utf8");
-/** The pages that read the running stack; none may import the simulation. */
-const LIVE_STATE_PAGES = ["Topology", "Benchmarks", "VpnProtocols", "Console"];
+/** The pages that read the running stack, by file and address; none may import the simulation. */
+const LIVE_STATE_PAGES: Record<string, string> = {
+  Topology: "/?tab=topology", Benchmarks: "/?tab=rounds", VpnProtocols: "/vpn", Console: "/?tab=logs",
+};
 
 describe("the banner", () => {
   const banner = PAGE.slice(PAGE.indexOf('<div role="note"'), PAGE.indexOf("</div>", PAGE.indexOf('<div role="note"')));
@@ -68,7 +70,7 @@ describe("registration", () => {
   });
 
   it("keeps simulated values off the live-state pages", () => {
-    for (const f of LIVE_STATE_PAGES) {
+    for (const f of Object.keys(LIVE_STATE_PAGES)) {
       expect(readFileSync(join(HERE, `${f}.tsx`), "utf8"), f).not.toMatch(/protocolLab/);
     }
   });
@@ -82,9 +84,15 @@ describe("the subtitle", () => {
     const subtitle = PAGE.slice(start, PAGE.indexOf("</>}", start)).replace(/\s+/g, " ");
     const named = subtitle.match(/running stack on ([^,.]*)/);
     expect(named, subtitle).not.toBeNull();
-    const routes = [...named![1].matchAll(/<Link to="(\/[\w-]*)">|<code>(\/[\w-]*)<\/code>/g)].map((m) => m[1] ?? m[2]);
-    const live = LIVE_STATE_PAGES.map((f) => APP.match(new RegExp(`<Route path="(/[\\w-]*)" element=\\{<${f} />\\}`))?.[1]);
-    expect(live).not.toContain(undefined);
+    const routes = [...named![1].matchAll(/<Link to="(\/[^"]*)">|<code>(\/[\w-]*)<\/code>/g)].map((m) => m[1] ?? m[2]);
+    // The addresses above are the app's: a route's file is named in App.tsx, a tab's in RunningStack.tsx.
+    const stack = readFileSync(join(HERE, "RunningStack.tsx"), "utf8");
+    const live = Object.values(LIVE_STATE_PAGES);
+    for (const [f, address] of Object.entries(LIVE_STATE_PAGES)) {
+      const tab = address.split("?tab=")[1];
+      if (tab) expect(stack, f).toContain(`${tab}: ${f}`);
+      else expect(APP, f).toContain(`<Route path="${address}" element={<${f} />} />`);
+    }
     expect(routes.length).toBeGreaterThan(0);
     for (const r of routes) expect(live, r).toContain(r);
   });

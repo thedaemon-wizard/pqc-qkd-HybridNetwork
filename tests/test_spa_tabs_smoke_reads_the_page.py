@@ -11,6 +11,7 @@ it can fail.
 """
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import re
 import sys
@@ -105,7 +106,7 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     app = (SRC / "App.tsx").read_text(encoding="utf-8")
     families = (SRC / "lib" / "sim" / "qkdFamilies.ts").read_text(encoding="utf-8")
     page = (SRC / "pages" / "QkdProtocols.tsx").read_text(encoding="utf-8")
-    assert set(smoke.VIEWS) == {"/qkd-protocols", "/protocol-lab", "/cv-qkd"}
+    assert set(smoke.VIEWS) == {"/", "/qkd-protocols", "/protocol-lab", "/cv-qkd"}
     # The two state-only tab pages: their tabs' labels are the source's own.
     assert [n for n, _ in smoke.VIEWS["/protocol-lab"]] == ["Topology: the key relay (simulation)", "Routing on levels (this project's model)"]
     assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["Single-direction CV-QKD + two-way classical communication", "Single-direction CV-QKD x 2 links (opposite directions)", "Two-way CV-QKD (two-way quantum layer)"]
@@ -124,12 +125,27 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     # The page draws them as a tab list with a tab each, which is what the helper in the page looks for.
     assert 'role="tablist"' in page and 'role="tab"' in page and 'role="tabpanel"' in page
     # No other page has a tab list: `tabs` reports one that VIEWS does not name, and so would this.
-    tab_pages = {"QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
+    tab_pages = {"RunningStack.tsx", "QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
     for other in (SRC / "pages").glob("*.tsx"):
         if other.name not in tab_pages:
             assert 'role="tablist"' not in other.read_text(encoding="utf-8"), f"{other.name} has views VIEWS does not name"
     for component in (SRC / "components").glob("*.tsx"):
         assert 'role="tablist"' not in component.read_text(encoding="utf-8"), f"{component.name} draws a tab list"
+
+
+def test_the_tabs_of_the_first_page_are_the_ones_it_walks_and_the_old_addresses_open():
+    """The five tabs of `/`, the four addresses that were pages, and csp_smoke's loads of those tabs, against STACK_TABS."""
+    smoke = _smoke()
+    lab_map = (SRC / "lib" / "labMap.ts").read_text(encoding="utf-8")
+    table = lab_map[lab_map.index("export const STACK_TABS"):]
+    drawn = re.findall(r'\{ id: "(\w+)", title: "([^"]+)", kind: "([^"]+)"(?:, was: "([^"]+)")? \}', table[:table.index("];")])
+    assert [i for i, *_ in drawn] == ["status", "topology", "keys", "rounds", "logs"]
+    # A tab that is not live says so on the tab, and the gate reads the tab's text.
+    names = {i: title if kind == "running stack" else f"{title} {kind}" for i, title, kind, _ in drawn}
+    assert smoke.VIEWS["/"] == tuple((names[i], f"?tab={i}" if was else "") for i, _, _, was in drawn)
+    assert {old: name for old, (name, _) in smoke.MOVED.items()} == {was: names[i] for i, _, _, was in drawn if was}
+    csp = importlib.import_module("csp_smoke")
+    assert csp.tabs(SRC / "App.tsx") == [f"/{query}" for _, query in smoke.VIEWS["/"] if query]
 
 
 def test_it_reads_the_menu_wherever_its_links_are():

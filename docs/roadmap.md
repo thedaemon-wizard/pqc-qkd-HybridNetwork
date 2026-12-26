@@ -507,11 +507,11 @@ and readable captions; no number in the engine changed.
   qkdnetsim's own 004 application is partial: point to point, reads only
   Key_chunk_size, returns no status codes and ignores a requested index. The
   real 004 endpoint went into `bb84-kme` instead.
-- *Live buffers on `/topology` and a qkdnetsim statistics poller.* Nothing
+- *Live buffers on `/?tab=topology` and a qkdnetsim statistics poller.* Nothing
   produces those statistics, and a page that reports live state must not show
   browser-simulated values.
 - *A re-routing API.* There is no route controller in the running stack.
-- *Benchmarks fed by qkdnetsim callbacks.* `/benchmarks` is a live-state page.
+- *Benchmarks fed by qkdnetsim callbacks.* `/?tab=rounds` is live state.
 - *Cross-validating relay and the 004 lifecycle against live KMEs.* The running
   stack relays nothing; the 004 endpoint is tested by its own contract suite.
 - *Czech National 13-node.* No source for a 13-node network was found. The one
@@ -550,7 +550,7 @@ or comes back as new work.
 | Hardware-in-the-loop compose profile, dry-run test and a fake HIL device | Deferred | No hardware has been tested against this PoC, and a fake device would test the fake. Blocked on the ETSI 014 TLS gap listed under "Implementation gaps still open" below; `/hil` documents the manual path. |
 | QOSST (CV-QKD software stack) as a backend | Withdrawn as a backend; adopted as a CI check on 2026-12-13 | Not vendored; `cvqkd` already covers GG02 in simulation, and `/cv-qkd` (2026-12-11) is a model in the browser, not a backend. That decision stands: QOSST is GPL-3.0-or-later and drives hardware, and nothing of it is in an image, a service or the page. What changed is that two of its modules now check `/cv-qkd` in the CI job `cvqkd-oss`, installed there from PyPI with their hashes and nowhere else: qosst-skr 0.10.0, whose trusted homodyne and heterodyne calculators are the same closed forms as the page's rate and agree with it to 1e-9 bit over a grid of 45,360 points a detection, and qosst-sim 0.10.0, whose heterodyne channel draws the samples the run's estimators recover the link from. Three differences are pinned, each found by the comparison: its untrusted homodyne bound takes no square roots, its simulated detector's bound leaves the electronic noise out, and it raises where a symplectic eigenvalue is exactly 1 ([`keyrate.md`](keyrate.md) section 10.8; checklist rows 4.4l.13 and 4.4l.14). None was reported upstream. |
 | Cross-validating the Rust ETSI 014 KME | Deferred | `submodules/qkd_kme_server` is vendored and in no compose profile ([`phases.md`](phases.md), Phase 14). Running `tests/test_etsi014_contract.py` against it needs a build stage and a service definition first. |
-| Paper-baseline overlay on `/benchmarks` | Withdrawn | `/benchmarks` shows live state only, and no local measurement exists to overlay ([`benchmarks.md`](benchmarks.md)). The paper's figures are on `/paper-flow` and `/verify`. |
+| Paper-baseline overlay on `/?tab=rounds` | Withdrawn | `/?tab=rounds` (`/benchmarks` until 2026-12-26) shows live state only, and no local measurement exists to overlay ([`benchmarks.md`](benchmarks.md)). The paper's figures are on `/paper-flow` and `/verify`. |
 | Prometheus and Grafana containers | Deferred | The KMEs already expose `/metrics`; a scraper and dashboards would duplicate the WebUI's polling on a single-host demo. |
 | Generated SBOM (CycloneDX or SPDX) for the images | Deferred | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the hand-maintained inventory, checked against the pins by `tests/test_notices_match_the_pins.py`. |
 | A running `wgephemeralpeer` container | Withdrawn | Reasons in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`IMAGE1_VPN_SCOPE.md`](IMAGE1_VPN_SCOPE.md). |

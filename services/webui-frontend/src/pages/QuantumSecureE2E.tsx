@@ -12,7 +12,7 @@ import {
 import { formatRate } from "../lib/formatRate";
 import { bytesOf, consumeKey, liveKeys, type PoolKey } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
-import { E2E_GUIDE, KIND_COLOR, KIND_MEANS, PAGES } from "../lib/labMap";
+import { E2E_GUIDE, KIND_COLOR, KIND_MEANS, pageOf } from "../lib/labMap";
 // Re-exported so existing importers (rateIsLegible.test.ts) keep one path; the
 // definition moved to lib/ so /protocol-lab can share it without importing a page.
 export { formatRate };
@@ -456,7 +456,7 @@ export default function QuantumSecureE2E() {
           <p style={{ color: colors.textMute, fontSize: 11, marginTop: 4 }}>
             Derived with this page&apos;s own parameters: salt <code>pqcqkd-e2e</code>,
             info <code>mode-{mode}</code>. arnika&apos;s <code>kdf.go</code> passes nil for
-            both (see <Link to="/keyflow">Key Flow</Link>), so the same two inputs give a
+            both (see <Link to="/?tab=keys">Key flow</Link>), so the same two inputs give a
             different key there. The construction is the same; the parameters differ.
           </p>
         </Panel>
@@ -544,7 +544,7 @@ function LabGuide() {
           <h4 id={`${g.id}-title`} style={{ margin: "0 0 4px 0", fontSize: 12, color: colors.textPri }}>{g.title}</h4>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: colors.textSec, lineHeight: 1.6 }}>
             {g.links.map((l) => {
-              const page = PAGES[l.to];
+              const page = pageOf(l.to)!;
               return (
                 <li key={l.to}>
                   <Link to={l.to} style={{ color: colors.accent }}>{page.title}</Link>{" "}

@@ -23,7 +23,7 @@ the backend, not one.
 |---|---|---|
 | `/e2e` | none during a run (exports aside) | **Fully works.** Real HKDF-SHA3-256 and ChaCha20-Poly1305 in-browser |
 | `/paper-flow` | none during a run (exports aside) | **Fully works.** Includes the AEAD payload and failure cascade |
-| `/keyflow` | none (exports aside) | **Fully works** (static diagram) |
+| `/?tab=keys` | none (exports aside) | **Fully works** (static diagram) |
 | `/hil` | none | **Fully works** (static) |
 | `/protocol-lab` | none during a run (exports aside) | **Fully works.** Relay, re-routing and the ETSI 014 / 004 timeline are simulated in the browser from published data |
 | `/qkd-protocols` | none (exports aside) | **Fully works.** Idealised rounds and asymptotic rate curves, computed in the browser |
@@ -38,19 +38,22 @@ the backend, not one.
 | `/pqc` | `GET /api/pqc/algorithms`, `POST /api/pqc/roundtrip`, `POST /api/pqc/interop` | **Works client-side**; the liboqs cross-checks are skipped and the UI says so |
 | `/physics` | `GET /api/sim/params/editable`, `GET /api/stats` and `GET /api/sim/params` (5 s poll), `GET /api/stack` (5 s poll, so the two backends that forward to `qkdnetsim-kme` are offered only while it runs), `GET /api/config`; `POST /api/sim/params`, `POST /api/sim/params/reset` and `POST /api/sim/backend` only where live overrides are enabled | **Works**: the form falls back to bundled defaults, and the key rate and optimiser run in the browser. Apply and Reset change only the in-browser model, as they do on any backend with live overrides off; the backend selector is disabled. See [`webui-pages.md`](webui-pages.md#server-side-switches) |
 | `/` | `GET /api/stack` (3 s poll), `GET /api/config`; `GET /api/logs/download/webui-backend?lines=1000` (Logs export only) | Degrades: container status is empty, and the Logs export fails |
-| `/benchmarks` | `GET /api/stats` (1 s poll); `GET /api/logs/download/alice?lines=1000` (Logs export only) | Degrades: no live statistics, and the Logs export fails |
-| `/console` | `GET /api/logs/<name>` (1.5 s poll) | Degrades: no container logs |
-| `/topology` | `GET /api/topology` | Degrades: no graph data |
+| `/?tab=rounds` | `GET /api/stats` (1 s poll); `GET /api/logs/download/alice?lines=1000` (Logs export only) | Degrades: no live statistics, and the Logs export fails |
+| `/?tab=logs` | `GET /api/logs/<name>` (1.5 s poll) | Degrades: no container logs |
+| `/?tab=topology` | `GET /api/topology` | Degrades: no graph data |
 | `/vpn` | `GET /api/vpn/protocols` (5 s poll, served from a 5 s server-side sample cache), `GET /api/vpn/ppk-rotations?window_s=600` (30 s poll) | Degrades: no lane status and no rotation counts |
 | `/verify` | `POST /api/pqc/agility`, `GET /api/verify/keyrate`, `GET /api/verify/paper-budgets` | Degrades: no server evidence; the browser half of the agility cross-check still runs |
 
-**Thirteen routes need no backend call besides the optional export copy below.
-Three more work without one, on bundled defaults or without their server
-cross-check. Six need the backend for their content.**
+**Of these 22 rows, a route each or a tab of `/` (18 routes since 2026-12-26),
+thirteen need no backend call besides the optional export copy below. Three more
+work without one, on bundled defaults or without their server cross-check. Six
+need the backend for their content.** A tab of `/` makes its calls only while it
+is the open one.
 
-Twenty of the twenty-two pages carry an export toolbar (all but `/hil` and `/interop`). Every
-file except the server-log download on `/` and `/benchmarks` is built in the
-browser and delivered from memory. On those two pages the Logs button fetches
+Sixteen of the eighteen pages carry an export toolbar (all but `/hil` and `/interop`), `/` one on
+each of its tabs. Every
+file except the server-log download on `/` and `/?tab=rounds` is built in the
+browser and delivered from memory. On those two tabs the Logs button fetches
 the tail of a server-side log (`webui-backend.log`, and the `alice.log` that
 `bb84-kme-a` writes) through `GET /api/logs/download/<service>`, so it is the
 one export that needs the backend. The toolbar sends `POST /api/exports/save`
@@ -94,7 +97,7 @@ Serve `dist/` from a static host and run only `webui-backend` (plus
 `bb84-kme-a/b` and `pqc-validator` if `/verify` matters) on a small VPS,
 pointing the frontend's `/api` at it via CORS or a proxy.
 
-This keeps all twenty pages and moves the bandwidth — the part that scales
+This keeps every page and moves the bandwidth — the part that scales
 with visitors — off the metered host. A single-region VPS cannot match a
 300-plus-location edge for static delivery, so paying a VPS to serve bundles is
 the wrong way round; paying it to serve the handful of API calls is not.
@@ -155,7 +158,7 @@ can be sized for one user rather than for the internet.
   hands the file to the browser, and posts a copy to `/api/exports/save` only
   when the visitor asked for one; that copy only feeds the Saved-exports
   picker, which a static-only deployment lacks. The exception is the Logs
-  button on `/` and `/benchmarks`, whose file is a server log and so comes
+  button on `/` and `/?tab=rounds`, whose file is a server log and so comes
   from `GET /api/logs/download/<service>`.
 - **The server-side switches matter if a backend is public.** Live parameter
   overrides and deleting from the shared export gallery are both off by

@@ -33,7 +33,7 @@ Reference papers:
 | [`docs/keyrate.md`](docs/keyrate.md) | The decoy-state BB84 key-rate model, derived, with the golden vector CI asserts against; the MDI-QKD and BBM92 rates behind `/qkd-protocols`; and the GG02 rate beside classical channels, with their Raman noise, and the parameter estimation and finite-size rate of the run, behind `/cv-qkd` |
 | [`docs/vici-ppk.md`](docs/vici-ppk.md) | How the QKD key reaches strongSwan (RFC 8784 PPK + RFC 9370 hybrid key exchange), and why a plain IKEv2 PSK would not work |
 | [`docs/etsi004-binding.md`](docs/etsi004-binding.md) | The ETSI GS QKD 004 V2.1.1 endpoint and this project's HTTP binding for it |
-| [`docs/webui-pages.md`](docs/webui-pages.md) | The twenty-two WebUI routes: what each computes in the browser and what it needs the backend for |
+| [`docs/webui-pages.md`](docs/webui-pages.md) | The eighteen WebUI routes: what each computes in the browser and what it needs the backend for |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The detailed design and the annotated repository layout |
 | [`docs/BUILD.md`](docs/BUILD.md) | Toolchains, per-service builds, configuration variables, the dev environment |
 | [`deploy/README.md`](deploy/README.md), [`docs/deployment-economics.md`](docs/deployment-economics.md) | Deploying, redeploying, and what each hosting option costs |
@@ -105,7 +105,7 @@ no quantum hardware anywhere in it.
 
 ```mermaid
 flowchart TB
-  ui["<b>WebUI</b>, 22 routes<br/>several computed in the browser"]
+  ui["<b>WebUI</b>, 18 routes<br/>several computed in the browser"]
   subgraph status["Read-only status"]
     direction LR
     api["<b>webui-backend</b><br/>FastAPI: /api/stack, /api/stats, /api/verify/*"] --> ss["<b>stack-status</b><br/>only holder of the Docker socket, GET only"]
@@ -188,7 +188,7 @@ Captured on 2026-11-06 at 1280 x 800, from this tree with a running stack behind
 | ![Protocol Lab, with a key crossing the SECOQC network](docs/images/webui/protocol-lab.png) | ![QKD Protocols, with one MDI-QKD round](docs/images/webui/qkd-protocols.png) |
 
 <details>
-<summary>The other routes</summary>
+<summary>The other routes, and the tabs of `/`</summary>
 
 | | |
 |---|---|
@@ -196,12 +196,12 @@ Captured on 2026-11-06 at 1280 x 800, from this tree with a running stack behind
 | ![Overview](docs/images/webui/overview.png) | ![Key rate against fibre length](docs/images/webui/qkd-protocols-rates.png) |
 | `/e2e`: the four-step exchange, simulated in the browser with real primitives | `/paper-flow`: the reference paper's multi-hop exchange and its packet budgets |
 | ![Quantum-Secure E2E](docs/images/webui/e2e.png) | ![Paper Data Exchange](docs/images/webui/paper-flow.png) |
-| `/bb84`: photon-level Monte Carlo in the browser | `/keyflow`: where each key's bits go |
-| ![BB84 Live](docs/images/webui/bb84.png) | ![Key Flow](docs/images/webui/keyflow.png) |
-| `/topology`: the running nodes | `/benchmarks`: the KMEs' counters (simulated BB84) |
-| ![Topology](docs/images/webui/topology.png) | ![Benchmarks](docs/images/webui/benchmarks.png) |
-| `/console`: bounded container logs | `/physics`: the parameters and a client-side key rate |
-| ![Console](docs/images/webui/console.png) | ![Physics Params](docs/images/webui/physics.png) |
+| `/bb84`: photon-level Monte Carlo in the browser | `/?tab=keys`: where each key's bits go |
+| ![BB84 Live](docs/images/webui/bb84.png) | ![Key flow](docs/images/webui/keyflow.png) |
+| `/?tab=topology`: the running nodes | `/?tab=rounds`: the duration and QBER of the KMEs' simulated BB84 rounds |
+| ![Topology](docs/images/webui/topology.png) | ![KME rounds](docs/images/webui/benchmarks.png) |
+| `/?tab=logs`: bounded container logs | `/physics`: the parameters and a client-side key rate |
+| ![Logs](docs/images/webui/console.png) | ![Physics Params](docs/images/webui/physics.png) |
 | `/pqc`: FIPS 203, 204 and 205 round trips in the browser | `/verify`: the crypto-agility matrix and the cross-checks |
 | ![PQC Validator](docs/images/webui/pqc.png) | ![Verification](docs/images/webui/verify.png) |
 | `/vpn`: both VPN lanes, live | `/hil`: what attaching a real device would take |

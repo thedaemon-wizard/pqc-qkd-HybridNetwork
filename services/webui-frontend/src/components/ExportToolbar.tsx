@@ -61,7 +61,7 @@ export interface ExportToolbarProps {
    * Twenty pages mount this toolbar and only six -- `/e2e`, `/paper-flow`,
    * `/protocol-lab`, `/qkd-protocols`, `/cv-qkd` and, since 2026-12-13, `/bb84` -- have a
    * Run button, so on the other fourteen the hint would tell the reader to press a control
-   * that does not exist. Pages such as `/benchmarks` and `/console` change as they poll
+   * that does not exist. Tabs such as KME rounds and Logs of `/` change as they poll
    * and need no start; `/bb84` was one of them while its run began with the page.
    * `/qkd-protocols` passes it in its discrete- and continuous-variable views, which have
    * a round to run, and not in its comparison, which has none.
@@ -74,7 +74,7 @@ export interface ExportToolbarProps {
    * Whether the page changes over time, so a WebM or GIF capture shows
    * something a PNG does not. Default true. Pages whose content is a finished
    * result table (`/pqc`, `/verify`), a status page that changes only on its
-   * poll (`/vpn`) or a static figure (`/`, `/topology`, `/keyflow`) pass
+   * poll (`/vpn`) or a static figure (`/`'s Status, Topology and Key flow) pass
    * false, and so does `/pki` until its figure replays
    * (docs/lab-diagrams-design.md); the WebM and GIF buttons and their three
    * selects are then not rendered: ten seconds of video of a table that does

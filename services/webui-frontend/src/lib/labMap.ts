@@ -29,10 +29,6 @@ export const PAGES: Record<string, PageInfo> = {
   "/e2e": { title: "Quantum-Secure E2E", kind: "simulation" },
   "/paper-flow": { title: "Paper Data Exchange", kind: "simulation" },
   "/bb84": { title: "BB84 Live", kind: "simulation" },
-  "/keyflow": { title: "Key Flow", kind: "diagram" },
-  "/topology": { title: "Topology", kind: "running stack" },
-  "/benchmarks": { title: "Benchmarks", kind: "running stack" },
-  "/console": { title: "Console", kind: "running stack" },
   "/physics": { title: "Physics Params", kind: "model" },
   "/pqc": { title: "PQC Validator", kind: "in the browser" },
   "/verify": { title: "Verification", kind: "running stack" },
@@ -48,6 +44,42 @@ export const PAGES: Record<string, PageInfo> = {
   "/interop": { title: "Interop Matrix", kind: "record" },
   "/cv-qkd": { title: "CV-QKD Lab", kind: "simulation" },
 };
+
+export interface StackTab extends PageInfo {
+  /** The tab's name in the address: /?tab=topology. */
+  id: string;
+  /** The tab's address while it was a page of its own, until 2026-12-26. App.tsx sends it to the tab. */
+  was?: string;
+}
+
+/** The tabs of `/`, in the order they are drawn. The first is the one a bare `/` shows. */
+export const STACK_TABS: readonly StackTab[] = [
+  { id: "status", title: "Status", kind: "running stack" },
+  { id: "topology", title: "Topology", kind: "running stack", was: "/topology" },
+  { id: "keys", title: "Key flow", kind: "diagram", was: "/keyflow" },
+  { id: "rounds", title: "KME rounds", kind: "running stack", was: "/benchmarks" },
+  { id: "logs", title: "Logs", kind: "running stack", was: "/console" },
+];
+
+/** The tab of `/` a query names; the first for none, or for a value that names no tab. */
+export function stackTabOf(query: URLSearchParams): StackTab {
+  return STACK_TABS.find((t) => t.id === query.get("tab")) ?? STACK_TABS[0];
+}
+
+/** The query that opens a tab of `/`, the address's other parameters kept. The first tab needs none. */
+export function queryForStackTab(current: URLSearchParams, tab: StackTab): URLSearchParams {
+  const next = new URLSearchParams(current);
+  if (tab === STACK_TABS[0]) next.delete("tab");
+  else next.set("tab", tab.id);
+  return next;
+}
+
+/** The page an address of the app opens, or the tab of `/` when it names one: `/?tab=keys` is Key flow, a diagram. */
+export function pageOf(address: string): PageInfo | undefined {
+  const [path, query] = address.split("?");
+  const tab = stackTabOf(new URLSearchParams(query));
+  return path === "/" && tab !== STACK_TABS[0] ? tab : PAGES[path];
+}
 
 /** What each kind means, as the guide says it. */
 export const KIND_MEANS: Record<PageKind, string> = {
@@ -97,15 +129,15 @@ export interface NavGroup {
 
 /**
  * The navigation: every route once, under a heading that says what its pages are
- * about. The headings are topics and the badges are kinds, so a fixed drawing of
- * the running stack's key path (/keyflow) sits under "Running stack" with the
- * badge "diagram". /qkd-protocols has a discrete-variable view, a
+ * about. The headings are topics and the badges are kinds. Overview's badge says
+ * "live", and its one tab that is not, a fixed drawing of the running stack's key
+ * path, says "diagram" itself. /qkd-protocols has a discrete-variable view, a
  * continuous-variable view and a comparison of the two, so it has a heading of its
  * own above the pages that belong to one family. The first link is Overview, where
  * the phone's menu puts focus when it opens.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { id: "stack", title: "Running stack", routes: ["/", "/topology", "/vpn", "/keyflow", "/benchmarks", "/console"] },
+  { id: "stack", title: "Running stack", routes: ["/", "/vpn"] },
   { id: "e2e", title: "End to end (simulated)", routes: ["/e2e", "/paper-flow"] },
   { id: "qkd", title: "QKD: DV and CV", routes: ["/qkd-protocols"] },
   { id: "dv", title: "DV-QKD", routes: ["/bb84", "/physics"] },
@@ -143,7 +175,7 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
   ] },
   { id: "step-2", title: "Step 2 · QKD Key IDs (ETSI 014)", links: [
     { to: "/protocol-lab", what: "keys relayed hop by hop through trusted nodes over five published QKD networks, through ETSI 014 and 004" },
-    { to: "/keyflow", what: "where each key goes, from QKD and the PQC key into the tunnels' preshared keys" },
+    { to: "/?tab=keys", what: "where each key goes, from QKD and the PQC key into the tunnels' preshared keys" },
     { to: "/hil", what: "what wiring a real ETSI 014 key manager would take" },
   ] },
   { id: "step-3", title: "Step 3 · PQC Handshake", links: [

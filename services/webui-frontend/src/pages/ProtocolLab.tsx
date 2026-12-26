@@ -177,7 +177,7 @@ export default function ProtocolLab() {
         title="Protocol Lab (trusted-node relay over published QKD networks)"
         subtitle={<>Key relay, re-routing and the ETSI GS QKD 014 / 004 application
           interfaces, simulated over five published networks. Compare the running
-          stack on <Link to="/vpn">/vpn</Link> and <Link to="/topology">/topology</Link>, and the multi-hop phases
+          stack on <Link to="/vpn">/vpn</Link> and <Link to="/?tab=topology">/?tab=topology</Link>, and the multi-hop phases
           on <Link to="/paper-flow">/paper-flow</Link>. <E2eStepLink route="/protocol-lab" /></>}
       />
 

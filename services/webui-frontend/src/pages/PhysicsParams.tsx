@@ -584,7 +584,7 @@ export default function PhysicsParams() {
           )}
           <p style={{ fontSize: 11, color: "#6b7796", marginBottom: 0, marginTop: 8 }}>
             Switches the bb84-kme physics backend used by the full-stack real KME
-            (sim-agility); its effect is visible on the Benchmarks page. The
+            (sim-agility); its effect is visible on Overview&apos;s KME rounds tab. The
             client-side key-rate above is computed in-browser and is
             backend-independent.
           </p>
