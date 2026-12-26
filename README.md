@@ -9,8 +9,8 @@
 > it into two VPN lanes on a configurable interval (30 s for demos; the paper
 > uses 120 s). A pluggable BB84 physical simulator -- seven selectable
 > backends, QuTiP among them -- is wrapped behind the ETSI GS QKD 014 REST API
-> and wired into [arnika](https://github.com/arnika-project/arnika) (Go, not
-> modified here), which agrees the PQC half with its peer over HPKE and
+> and wired into [arnika](https://github.com/arnika-project/arnika) (Go; the
+> IPsec lane's build adds one key writer to it), which agrees the PQC half with its peer over HPKE and
 > installs the fused key. The WireGuard lane follows the reference paper's
 > layering: a QKD-keyed hop tunnel, a
 > [Rosenpass](https://github.com/rosenpass/rosenpass) (Rust) exchange carried
@@ -54,14 +54,14 @@ Reference papers:
 
 ## 1. Introduction
 
-The goal of this PoC is to reproduce the three-layer model from
+The goal of this PoC is to reproduce the layered model from
 *"PQC-Enhanced QKD Networks: A Layered Approach"* (Spooren et al.) inside a
 **research environment that has no physical QKD hardware**.
 
 | Layer | Role | Implementation |
 |---|---|---|
 | End-to-End (PQC) | Post-quantum key exchange between alice and bob, carried inside the hop tunnel; its key protects the end-to-end data tunnel `wg1` | Rosenpass v0.2.3 (Classic McEliece 460896 + Kyber512), which writes `wg1`'s WireGuard preshared key through its own WireGuard output |
-| Transport | Fetches the QKD key over ETSI 014, agrees a PQC-HPKE key with its peer, fuses the two with HKDF-SHA3-256 and injects the result | **arnika (Go), pinned to `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries PR #60, and not modified here; this project adds a strongSwan VICI key-writer adapter** |
+| Transport | Fetches the QKD key over ETSI 014, agrees a PQC-HPKE key with its peer, fuses the two with HKDF-SHA3-256 and injects the result | **arnika (Go), pinned to `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries PR #60, built as it is for the WireGuard lane; the IPsec lane's build adds this project's strongSwan VICI key writer** |
 | Hop (WireGuard) | Real encryption with ChaCha20-Poly1305 + Noise + PSK, keyed by arnika | WireGuard `wg0` (kernel module, or `wireguard-go` without one) |
 
 **PQC-HPKE** is arnika's own key agreement: HPKE in Base mode (RFC 9180) with
@@ -91,9 +91,10 @@ nothing about two clocks that differ. See
 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md#arnika).
 
 The QKD layer is supplied by a **pluggable BB84 physical simulator** wrapped
-behind the ETSI GS QKD 014 REST API; seven backends are selectable at runtime
-(QuTiP, SimQN, SeQUeNCe, CV-QKD, TNO, composite and a QKDNetSim proxy). The
-key-rate model they share is derived in [`docs/keyrate.md`](docs/keyrate.md). Eve's intercept-resend attack can be
+behind the ETSI GS QKD 014 REST API. It has seven backends: QuTiP, SimQN,
+SeQUeNCe, CV-QKD and TNO, and two that need the `crossvalidate` overlay,
+composite and a QKDNetSim proxy. The BB84 key-rate model is derived in
+[`docs/keyrate.md`](docs/keyrate.md); the CV-QKD and TNO backends bring their own. Eve's intercept-resend attack can be
 toggled from the WebUI, and the resulting QBER jump is visible in real time.
 The toggle reconfigures the in-browser simulation engine only -- it does not
 reach a KME or arnika, so it does not exercise arnika's fall-back path.
@@ -185,20 +186,20 @@ Captured on 2026-12-26 at 1280 x 800, with the running stack behind it.
 
 | `/protocol-lab`: relay and re-routing, simulated over five published networks | `/qkd-protocols`: one idealised round of BB84, BBM92 or MDI-QKD at a time |
 |---|---|
-| ![Protocol Lab, with a key crossing the SECOQC network](docs/images/webui/protocol-lab.png) | ![QKD Protocols, with one MDI-QKD round](docs/images/webui/qkd-protocols.png) |
+| ![Protocol Lab, during a run on the SECOQC network](docs/images/webui/protocol-lab.png) | ![QKD Protocols, with one MDI-QKD round](docs/images/webui/qkd-protocols.png) |
 
 <details>
-<summary>The other routes, and the tabs of `/`</summary>
+<summary>More routes, and the tabs of `/`</summary>
 
 | | |
 |---|---|
 | `/`: architecture and live container status | `/qkd-protocols`: asymptotic key-rate curves ([`docs/keyrate.md`](docs/keyrate.md) section 9) |
 | ![Overview](docs/images/webui/overview.png) | ![Key rate against fibre length](docs/images/webui/qkd-protocols-rates.png) |
-| `/e2e`: the four-step exchange, simulated in the browser with real primitives | `/paper-flow`: the reference paper's multi-hop exchange and its packet budgets |
+| `/e2e`: the four-step exchange, simulated in the browser; its HKDF-SHA3-256 and ChaCha20-Poly1305 are real | `/paper-flow`: the reference paper's multi-hop exchange and its packet budgets |
 | ![Quantum-Secure E2E](docs/images/webui/e2e.png) | ![Paper Data Exchange](docs/images/webui/paper-flow.png) |
-| `/bb84`: photon-level Monte Carlo in the browser | `/?tab=keys`: where each key's bits go |
+| `/bb84`: pulse-by-pulse Monte Carlo in the browser | `/?tab=keys`: where each key's bits go |
 | ![BB84 Live](docs/images/webui/bb84.png) | ![Key flow](docs/images/webui/keyflow.png) |
-| `/?tab=topology`: the running nodes | `/?tab=rounds`: the duration and QBER of the KMEs' simulated BB84 rounds |
+| `/?tab=topology`: a drawing of the stack's nodes and links | `/?tab=rounds`: the duration and QBER of the KMEs' simulated BB84 rounds |
 | ![Topology](docs/images/webui/topology.png) | ![KME rounds](docs/images/webui/benchmarks.png) |
 | `/?tab=logs`: bounded container logs | `/physics`: the parameters and a client-side key rate |
 | ![Logs](docs/images/webui/console.png) | ![Physics Params](docs/images/webui/physics.png) |
@@ -214,13 +215,15 @@ Captured on 2026-12-26 at 1280 x 800, with the running stack behind it.
 ```bash
 git clone --recurse-submodules https://github.com/thedaemon-wizard/pqc-qkd-HybridNetwork.git
 cd pqc-qkd-HybridNetwork
-make init      # writes .env and fetches submodules
+make init      # writes .env, with a random ARNIKA_PSK, and fetches submodules
 make build     # about 3-5 min the first time: arnika (Go), Rosenpass (Rust), Python
-make up        # the full stack, detached
+make up        # the stack with the WireGuard lane, detached
 make smoke     # ETSI 014 contract, a ping over wg0, PSK rotation in arnika's logs
 ```
 
-The repository has 36 submodules. Adding `--shallow-submodules` to the clone fetches each
+`make up-ipsec` starts the strongSwan lane beside it.
+
+The repository has 40 submodules. Adding `--shallow-submodules` to the clone fetches each
 one at its pinned commit only: on 2026-12-13 a fresh clone that way took 51 s and 2.2 GB, with
 every submodule at the commit this repository pins.
 
@@ -248,7 +251,7 @@ flowchart LR
 |---|---|
 | KMS-free layered overlay | Implemented |
 | ETSI GS QKD 014 client/server contract | Implemented; contract tested in CI against two live KMEs |
-| arnika as key injector | Implemented; the pin is `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries PR #60, not modified here, and this project adds a strongSwan VICI key-writer adapter |
+| arnika as key injector | Implemented; the pin is `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries PR #60; the IPsec lane's build adds this project's strongSwan VICI key writer |
 | Rosenpass PQC layer | Implemented with the real binary, as the paper layers it: the exchange runs through the `wg0` hop tunnel and its key becomes the preshared key of the `wg1` data tunnel |
 | Multi-hop trusted-node chain | Implemented under the `multihop` profile, both layers per leg; unlike the paper, the relay also terminates each leg's `wg1`. Checklist row 3.5 checks every leg |
 | Adaptive security levels (QuLore L1-L4) | Not implemented; see [`docs/roadmap.md`](docs/roadmap.md) |
