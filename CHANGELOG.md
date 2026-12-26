@@ -179,6 +179,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `README.md`, `docs/LIMITATIONS.md`, `docs/BUILD.md` and `docs/THIRD_PARTY_NOTICES.md` still said that arnika v2.0.0 had not been measured on the public demo. It has: in the 168 hours from 2026-12-11 02:35 UTC the public demo's IPsec pair made 20,135 rotations of its pre-shared key, with no interval mismatch and one authentication failure, at start-up, both ends on one host.
 - Twelve CI steps could end green after a failed comparison: their check `[ "$rc" -eq 0 ] && ...` stood before the step's last line, and `bash -e` does not stop there. Each condition is now a line of its own, and `tests/test_ci_steps_keep_the_status_of_pytest.py` refuses the shape (checklist row 7.25).
 - In the sequence figures of `/ca`, `/tls`, `/pgp` and `/dnssec` the second party's name stays inside its box, and on `/e2e` the labels `QKD KEY` and `key_ID` no longer have a frame's dashed line through them. The layout sweep now reports a text that runs over the side of its box (row 4.2.7).
 - A page that reads the backend no longer takes a 200 whose body is not JSON (a proxy's page, for instance) as an empty answer: the request fails and the page says it could not look (`src/api.ts`, `okJson`).

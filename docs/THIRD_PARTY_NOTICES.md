@@ -149,8 +149,7 @@ replaced the two-method key-writer port with
 `SetPSK(psk []byte) error`, which is why the VICI adapter moved to its own
 package. The 168 h after-arm of the before/after measurement, which the move
 to `f4cf9ba` had to wait for, was reported on #51 on 2026-10-12; that
-measurement is of `f4cf9ba`, and how `0bb8401` behaves on the public demo has
-not been measured yet. See [`roadmap.md`](roadmap.md).
+measurement is of `f4cf9ba`, not of `0bb8401`. See [`roadmap.md`](roadmap.md).
 
 **#60 fixes the roles.** #60 (opened 2026-11-20,
 merged on 2026-12-01 as `cd11bea`) replaces the per-interval election of the
@@ -191,8 +190,10 @@ the roles, the PQC-HPKE rounds, the KDF, the key-writer port, the layout
 `services/arnika-vici/build.sh` relies on, and every log message
 `scripts/ppk_race_report.py` and the CI job `ipsec` read. The pin moved on
 2026-12-11 from `0bb8401` to `6210bd8`; `cd11bea` was never pinned on this
-repository's `main`. How v2.0.0 behaves on the public demo has not been
-measured yet.
+repository's `main`. At v2.0.0, in the 168 hours from 2026-12-11 02:35 UTC, the
+public demo's IPsec pair made 20,135 rotations of its pre-shared key, with no
+interval mismatch between the two ends and one authentication failure, at
+start-up; both ends are on one host.
 
 **NOT post-v1.0.1.** `v1.0.1` (`ef5a5c6`) lives only on the `v1.x` branch and
 the two have **diverged**: the pin is the latest release, v2.0.0, but it does

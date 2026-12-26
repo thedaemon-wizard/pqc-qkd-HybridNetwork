@@ -296,8 +296,9 @@ start times, and a process restarted alone rejoins its peer's numbering. At
 `0bb8401` the role election hashed that number; since arnika #60 the role is
 fixed by configuration and nothing is elected. Started on a boundary, the
 PRIMARY's first interval is a whole one rather than the rest of the current
-one. All of this is read from the code, not measured; how the pin behaves on
-the public demo is to be observed after deployment. The rest of this section
+one. All of this is read from the code; what the public demo's first 168 hours
+at the pin showed, with both ends on one host, is in
+[`LIMITATIONS.md`](LIMITATIONS.md). The rest of this section
 explains why the wait was added at `f4cf9ba`, and records what was observed
 there.
 
