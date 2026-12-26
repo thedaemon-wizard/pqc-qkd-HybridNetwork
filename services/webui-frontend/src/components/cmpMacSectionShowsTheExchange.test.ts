@@ -77,7 +77,7 @@ describe("the section, as it opens", () => {
   it("without the hierarchy's CA certificates it runs nothing and says why", () => {
     const broken = { ...h, broken: "path-length" as const };
     const text = shown(renderToStaticMarkup(createElement(CmpMacSection, { h: broken, narrow: true, onLog: () => {} })));
-    expect(text).toContain("Put the hierarchy back to run the PBMAC1 exchange");
+    expect(text).toContain("Put the hierarchy back, on the first tab, to run the PBMAC1 exchange");
   });
 });
 

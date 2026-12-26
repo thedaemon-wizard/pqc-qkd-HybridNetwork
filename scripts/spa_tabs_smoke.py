@@ -109,14 +109,16 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and paused there (CDP Page.captureScreenshot), which CI uploads
 
 A tab that draws one of several views behind a tab list of its own (VIEWS: `/`
-has the running stack's five, /qkd-protocols a discrete-variable view, a
+has the running stack's five, /ca its six, /qkd-protocols a discrete-variable view, a
 continuous-variable view and the two compared) is used view by view: `tabs`
 chooses each view by its tab and by the arrow keys and holds the address, the
 menu and the panels to it, and `controls`, `leave`, `exports`, `figures` and
 `scroll` do their work in each view in turn (4.4e.11). Four of `/`'s five were
 pages of their own until 2026-12-26 (MOVED): `tabs` also opens each at its old
 address and goes back and forward through its tabs, and `leave` holds that a
-tab of `/` left for another asks the backend for nothing more (4.3.18). The
+tab of `/` left for another asks the backend for nothing more (4.3.18). `tabs`
+also holds that what a reader chose or made in a tab of /ca is there after the
+others were open, and that Back goes to the tab before (4.3.19). The
 menu's links are read wherever they are in the menu, under whatever heading:
 its order is the page's, not this script's.
 
@@ -205,6 +207,9 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     # The running stack's tabs (src/lib/labMap.ts, STACK_TABS); Key flow's says what kind it is, being the one not live.
     "/": (("Status", ""), ("Topology", "?tab=topology"), ("Key flow diagram", "?tab=keys"), ("KME rounds", "?tab=rounds"), ("Logs", "?tab=logs")),
+    # /ca's tabs (CA_TABS in the same file), all of them mounted and one shown.
+    "/ca": (("Hierarchy and checks", ""), ("CMP", "?tab=cmp"), ("ACME", "?tab=acme"), ("Key in a token", "?tab=token"),
+            ("Merkle trees", "?tab=mtc"), ("Lists and CBOM", "?tab=lists")),
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
     # ?tab=b, ?tab=c); the first view is the bare address.
@@ -933,8 +938,8 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 path = link.split("?")[0].split("#")[0]
                 at = t.arrive(path, before if path != href else None)
                 bad = t.problems() + arrival_problems(path, at, None, t.lit["crash"])
-                # A link to a view (/e2e's to /?tab=keys) must open that view, not only its page.
-                view = next((n for n, q in VIEWS.get(path, ()) if q and link.split("#")[0] == path + q), None)
+                # A link to a view (/e2e's to /?tab=keys) must open that view, not only its page; a bare address the first.
+                view = next((n for n, q in VIEWS.get(path, ()) if link.split("#")[0] == path + q), None)
                 if view and chosen_views(t) != [view]:
                     bad.append(f"it opens {chosen_views(t)}, not [{view!r}]")
                 rep.check(f"{href}: its link to {link}", bad, quiet=True)
@@ -946,6 +951,8 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     check_views(t, rep, menu)
     if "/" in menu:
         check_moved(t, rep)
+    if "/ca" in menu:
+        check_kept(t, rep)
 
 
 # --- views (4.4e.11) ----------------------------------------------------------------------------------
@@ -1113,6 +1120,35 @@ def check_moved(t: Tabs, rep: plab.Report) -> None:
         bad.append(f"back past the first tab leads to {at['path']}, not to the page before it, {QUIET}")
     rep.check("/: Back and Forward go through its tabs", bad, " > ".join(visited))
     t.problems()
+
+
+def check_kept(t: Tabs, rep: plab.Report) -> None:
+    """What a reader chose or made in a tab of /ca is there after the others were open, and Back goes to the tab before."""
+    names = [name for name, _ in VIEWS["/ca"]]
+    t.load(QUIET)
+    t.go("/ca")
+    bad: list[str] = []
+    for name in names:  # another value in the first select of each tab that has one: a new hierarchy, on the first tab
+        bad += choose_view(t, name)
+        c = next((c for c in t.call("controls") if c["kind"] == "select" and not c["disabled"]), None)
+        if c:
+            t.call("choose", c["key"], next(o for o in c["options"] if o != c["value"]))
+            t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    walks: list[dict[str, tuple]] = []
+    for _ in range(2):
+        walk = {}
+        for name in names:
+            bad += choose_view(t, name)
+            walk[name] = (t.js("document.querySelector('main').innerText"), [(c["key"], c["value"]) for c in t.call("controls")])
+        walks.append(walk)
+    bad += [f"[{name}] is not as it was left, once the other tabs were open" for name in names if walks[0][name] != walks[1][name]]
+    chosen = sum(kind.startswith("select:") for _, controls in walks[0].values() for kind, _ in controls)
+    for name in names[-2::-1]:
+        t.js("history.back()")
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+        if chosen_views(t) != [name]:
+            bad.append(f"back: {chosen_views(t)} is chosen, not [{name!r}]")
+    rep.check("/ca: its tabs keep what was chosen and made", bad + t.problems(), f"{len(names)} tabs, {chosen} selects, then Back through them")
 
 
 def check_asks(t: Tabs, rep: plab.Report) -> None:

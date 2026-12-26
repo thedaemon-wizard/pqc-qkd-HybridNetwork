@@ -145,7 +145,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
           7.1), the password-based MAC RFC 9481 section 6.1.2 gives CMP and section 7.1 makes mandatory, which derives a key
           with PBKDF2 and computes an HMAC over the DER of the message&apos;s header and body. The four messages are those of RFC
           9810 Appendix C.4, the basic authenticated scheme: the end entity sends ir for a new ML-DSA key, proving it holds the
-          key with a signature over the request (section 5.2.8 on POPOSigningKey); the issuing CA above answers with ip, the certificate in the
+          key with a signature over the request (section 5.2.8 on POPOSigningKey); the hierarchy&apos;s issuing CA answers with ip, the certificate in the
           clear; certConf returns the certificate&apos;s hash, and pkiconf acknowledges it. All four carry PBMAC1 with the
           request&apos;s parameters, the reference number as senderKID, and no certificate of the sender (RFC 9483 section 4.1.5).
           Appendix C.4 assumes the end entity can authenticate the CA&apos;s signature by other means. This one cannot: it takes
@@ -181,7 +181,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
         </div>
         <CryptrecLine names={[set]} />
         <p aria-live="polite" data-cmp-mac-outcome style={{ ...text, color: !outcome ? colors.textMute : outcome.ok ? colors.success : colors.danger }}>
-          {!ready ? "Put the hierarchy back to run the PBMAC1 exchange: it needs the root's, the intermediate CA's and the issuing CA's certificates, unbroken."
+          {!ready ? "Put the hierarchy back, on the first tab, to run the PBMAC1 exchange: it needs the root's, the intermediate CA's and the issuing CA's certificates, unbroken."
             : working ? "Working: running the PBMAC1 exchange." : error ? `The PBMAC1 exchange could not run: ${error}.` : outcome?.text}
         </p>
         {run && (
@@ -202,6 +202,8 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
                 ))}
               </tbody>
             </table>
+            <details>
+              <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {run.checks.length} checks, one by one</summary>
             <ScrollRegion aria-label="Checks of the PBMAC1 exchange">
               <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                               minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, marginTop: 8 }}>
@@ -219,6 +221,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
                 </tbody>
               </table>
             </ScrollRegion>
+            </details>
           </>
         )}
         <p style={{ ...text, marginBottom: 0 }}>

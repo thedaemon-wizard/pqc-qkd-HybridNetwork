@@ -625,7 +625,7 @@ cloning and has no cross-instance replication — the very thing the use case is
 about. Standing one up and calling the result "HSM backup over QKD" would
 manufacture exactly the overstatement this document exists to prevent. Since
 2026-12-03 SoftHSMv2 does run, in CI only, as the second software token that
-`/ca`'s model of an issuing CA's key is held to, beside Kryoptic, for that
+`/ca`'s model of an issuing CA's key (`/ca?tab=token`) is held to, beside Kryoptic, for that
 model's signing and decapsulation steps alone (VERIFICATION_CHECKLIST row
 4.4h.50). It backs no key up, clones no partition and carries nothing over a QKD
 link, so it does not close the gap either. Nor does wolfPKCS11 2.2.0, a third
