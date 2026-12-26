@@ -3,7 +3,8 @@
  * 4.4g.56): recounted here from the messages' fields, by sealing them into records, and, in the CI job tls-demo, by
  * OpenSSL 3.5's s_server, given the same certificates and the end entity's key. s_client's -msg prints the length of each
  * message and the header of each record that OpenSSL sent. The messages must have the page's lengths, and the records its
- * bytes and one change_cipher_spec record more, which the page does not count. That part runs only with
+ * bytes and one change_cipher_spec record more, which the page does not count. OpenSSL 3.5's QUIC client is counted too:
+ * three times what it sends first is the limit the page gives for the group. Those parts run only with
  * TLS_FIRST_FLIGHT_SH, a command that runs sh, with OpenSSL 3.5 on its path, on the script it is given on standard input.
  */
 import { execSync } from "node:child_process";
@@ -11,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import { setByName, SET_NAMES } from "../pki/build";
 import { concat, integer, octetString, oid, seq, tlv, toPem } from "../pki/der";
 import { basicConstraints, checkCertificate, maySignCertificates, readCertificate } from "../pki/x509";
-import { againstWindow, INITIAL_WINDOW, recordBytes, REPORTED_BYTES, serverAnswers } from "./firstFlight";
+import { againstLimit, INITIAL_WINDOW, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers } from "./firstFlight";
+import { GROUP_NAMES } from "./hybrid";
 import { HANDSHAKE } from "./keySchedule";
 import { readCertificateMessage } from "./messages";
 import { plainRecord, RECORD, sealRecord } from "./testRecords";
@@ -26,6 +28,9 @@ const lengths = (messages: Uint8Array[]) => messages.map((m) => [NAMES[m[0]], m.
 const certificatesIn = (messages: Uint8Array[]) => readCertificateMessage(messages.find((m) => m[0] === HANDSHAKE.certificate)!);
 /** The figures the page shows over X25519MLKEM768: every length in them is fixed. */
 const SHOWN = { "ML-DSA-44": [7_870, 11_960], "ML-DSA-65": [10_288, 15_907], "ML-DSA-87": [13_564, 21_141] };
+const SHOWN_QUIC = { "ML-DSA-44": [7_777, 11_867], "ML-DSA-65": [10_195, 15_814], "ML-DSA-87": [13_471, 21_048] };
+/** What a QUIC server may send first, for each of the page's groups. */
+const QUIC_LIMITS = { x25519: 3600, X25519MLKEM768: 7200, SecP256r1MLKEM768: 7200, SecP384r1MLKEM1024: 7200, MLKEM1024X448: 7200 };
 
 describe("the size of the server's answer", () => {
   it.each(CASES)("%s, %s: is what its messages' fields and their records add up to", (set, way) => {
@@ -47,6 +52,9 @@ describe("the size of the server's answer", () => {
     const records = concat(plainRecord(RECORD.handshake, serverHello), ...sealed.map((m, i) => sealRecord(keys, i, RECORD.handshake, m)));
     expect(recordBytes(messages)).toBe(records.length);
     expect(records.length).toBe(SHOWN[set][WAYS.indexOf(way)]);
+    // Without the records: five headers of 5 bytes, and a content type and a tag on the four that are sealed.
+    expect(messageBytes(messages)).toBe(records.length - 5 * 5 - 4 * 17);
+    expect(messageBytes(messages)).toBe(SHOWN_QUIC[set][WAYS.indexOf(way)]);
   });
 
   it.each(SET_NAMES)("%s: the second certificate is the CA's that signed the first, and all of it is of the set", (set) => {
@@ -62,9 +70,21 @@ describe("the size of the server's answer", () => {
 describe("the initial window", () => {
   it("is RFC 6928's upper bound for segments of 1460 bytes, itself still within", () => {
     expect(INITIAL_WINDOW).toBe(Math.min(10 * 1460, Math.max(2 * 1460, 14600)));
-    expect(againstWindow(14_600)).toBe("within 14,600 bytes");
-    expect(againstWindow(14_601)).toBe("over 14,600 bytes by 1");
-    expect(againstWindow(15_906)).toBe("over 14,600 bytes by 1,306");
+    expect(againstLimit(14_600, INITIAL_WINDOW)).toBe("within 14,600 bytes");
+    expect(againstLimit(14_601, INITIAL_WINDOW)).toBe("over 14,600 bytes by 1");
+    expect(againstLimit(15_906, INITIAL_WINDOW)).toBe("over 14,600 bytes by 1,306");
+  });
+});
+
+describe("QUIC's limit before the client's address is validated", () => {
+  it("is three times the datagrams of 1200 bytes that hold the ClientHello", () => {
+    expect([1, 1200, 1201, 2400, 2401].map(quicLimit)).toEqual([3600, 3600, 7200, 7200, 10_800]);
+  });
+
+  it("is what the page gives for each of its groups, none of them near a multiple of 1200", () => {
+    const hellos = GROUP_NAMES.map((g) => [g, serverAnswers("ML-DSA-44", g, random).clientHello] as const);
+    expect(Object.fromEntries(hellos.map(([g, n]) => [g, quicLimit(n)]))).toEqual(QUIC_LIMITS);
+    for (const [, n] of hellos) expect(quicLimit(n + 100)).toBe(quicLimit(n));
   });
 });
 
@@ -99,4 +119,28 @@ describe.skipIf(!SH)("OpenSSL 3.5's s_server, given the page's certificates", ()
     expect(records.filter((r) => r.type === RECORD.changeCipherSpec)).toEqual([{ type: RECORD.changeCipherSpec, bytes: 6 }]);
     expect(records.reduce((n, r) => n + r.bytes, 0)).toBe(recordBytes(messages) + 6);
   }, 30_000);
+});
+
+describe.skipIf(!SH)("OpenSSL 3.5's QUIC client", () => {
+  // Not MLKEM1024X448, which OpenSSL 3.5 does not have as a TLS group.
+  it("sends first, for each group, a third of what the page says the server may answer with", () => {
+    const groups = GROUP_NAMES.filter((g) => g !== "MLKEM1024X448");
+    // A socket that never answers: the datagrams that come before a pause of 0.3 seconds are the client's first.
+    const out = execSync(SH, { encoding: "utf8", input: `cat > /tmp/first.pl <<'PERL'
+use IO::Socket::INET; use IO::Select;
+for my $g (@ARGV) {
+  my $s = IO::Socket::INET->new(Proto => "udp", LocalAddr => "127.0.0.1") or die $!;
+  my $pid = fork; die $! unless defined $pid;
+  if (!$pid) { open STDIN, "<", "/dev/null"; open STDOUT, ">", "/dev/null"; open STDERR, ">", "/dev/null";
+    exec "openssl", "s_client", "-quic", "-alpn", "h3", "-groups", $g, "-connect", "127.0.0.1:" . $s->sockport; exit 1; }
+  my ($sel, $wait, @got) = (IO::Select->new($s), 10);
+  while ($sel->can_read($wait)) { $s->recv(my $d, 65535); push @got, length $d; $wait = 0.3; }
+  kill "KILL", $pid; waitpid $pid, 0;
+  print "$g @got\\n";
+}
+PERL
+      perl /tmp/first.pl ${groups.join(" ")}` });
+    const first = Object.fromEntries(out.trim().split("\n").map((l) => l.split(" ")).map(([g, ...n]) => [g, n.map(Number)]));
+    for (const g of groups) expect([g, first[g].every((n) => n === 1200), 3 * first[g].reduce((a, n) => a + n, 0)], out).toEqual([g, true, QUIC_LIMITS[g]]);
+  }, 60_000);
 });
