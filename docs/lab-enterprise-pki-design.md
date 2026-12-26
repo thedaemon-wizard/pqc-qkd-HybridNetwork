@@ -651,7 +651,7 @@ difference is pinned.
 model's keys are in the tab's memory, and each CI token's in a file in the CI runner. Nothing is backed
 up, no partition is cloned, and no QKD key and no ETSI GS QKD interface is involved.
 
-**On the page.** A section of `/ca` makes the model token and the hierarchy, and draws every
+**On the page.** A tab of `/ca` (`/ca?tab=token`) makes the model token and the hierarchy, and draws every
 call to the token as a sequence (`src/lib/replay/tokenSteps.ts`): the private key lit at the
 token alone, the signatures at the CA's software. Six buttons each ask the token for one thing
 the standard says it must refuse, and the run ends on that call with its return value (row

@@ -6,7 +6,7 @@ import {
   focusAfterCrossing, focusFallsFromPanel, focusLeftShell, focusWentWithLayout, isDismissKey, isOutside,
 } from "./lib/disclosure";
 import {
-  KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES, pageOf, queryForStackTab, STACK_TABS, type StackTab,
+  KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES, pageOf, queryForTab, STACK_TABS, type StackTab,
 } from "./lib/labMap";
 import { NARROW_MAIN_PADDING, useNarrowLayout } from "./lib/layout";
 import RunningStack from "./pages/RunningStack";
@@ -167,7 +167,7 @@ const NAV_PANEL: CSSProperties = {
  */
 function Moved({ tab }: { tab: StackTab }) {
   const { search, hash } = useLocation();
-  return <Navigate replace to={{ pathname: "/", search: `${queryForStackTab(new URLSearchParams(search), tab)}`, hash }} />;
+  return <Navigate replace to={{ pathname: "/", search: `${queryForTab(STACK_TABS, new URLSearchParams(search), tab)}`, hash }} />;
 }
 
 export default function App() {

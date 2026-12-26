@@ -680,6 +680,11 @@ beside each table (row 4.4l.16). Nothing of either is computed or reproduced her
 | N. Jain, T. Gehring, H.-M. Chin, H. Mani, C. Lupo, D. S. Nikolic, A. Kordts, T. B. Pedersen, S. Pirandola, C. Pacher, U. L. Andersen, *Raw data used in Figure 3 of practical continuous-variable quantum key distribution with composable security*, Technical University of Denmark (2022), [doi:10.11583/DTU.20198891.v1](https://doi.org/10.11583/DTU.20198891.v1); the data of Fig. 3 of Nat. Commun. 13, 4740 (2022) | CC BY 4.0 | Five of the 25 experimental points of Fig. 3a, the key fraction in the average and in the worst case; the simulated asymptotic value; the one point computed with the earlier proof's confidence intervals. The numbers as the files print them, rounded to three digits on the page | The simulated curves; Fig. 3b's noise, which is in photon number units; the figure itself |
 | I. Derkach, A. Hajomer, *Data summary for "Chip-based 16 GBaud Continuous-Variable Quantum Key Distribution"*, Zenodo (2026), [doi:10.5281/zenodo.19698433](https://doi.org/10.5281/zenodo.19698433); the data of arXiv:2504.09308 | CC BY 4.0 | For each of the 37 measurements, the constellation's size, the symbol rate, the fibre's length, the number of symbols and the three key rates; grouped on the page, each group with its smallest and largest rate | The modulation variance, the detector's efficiency and electronic noise, the column headed "Channel loss", and the excess noise, whose header says "% SNU" while its values are those the paper's Table 1 gives in mSNU |
 
+`/physics`'s section on data light in the same fibre computes the model of arXiv:2612.29498v1 from its equations and
+restates a few results of arXiv:2612.12793v1, each beside its reference. The 90 distances of the first paper's Tables IV
+and V are in `services/webui-frontend/src/lib/sim/fibreDistance.test.ts`, for the test only. No figure or passage of
+either is copied.
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied, the topology drawings are this

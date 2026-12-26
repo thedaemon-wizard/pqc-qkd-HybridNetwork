@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
@@ -18,9 +19,11 @@ import ReplayControls from "../components/replay/ReplayControls";
 import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import TabList, { TabPanel } from "../components/TabList";
 import { caCbom, type MtcMade } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
+import { CA_TABS, tabOf } from "../lib/labMap";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
 import { certificateId } from "../lib/pki/ari";
@@ -56,6 +59,11 @@ import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from 
  * made before the first render; choosing an algorithm makes a new one, which for RSA
  * waits on the browser's WebCrypto. A hierarchy the page has just made that fails any
  * of its own checks is a fault of this page, and is reported on the console.
+ *
+ * The sections are in the tabs of CA_TABS (lib/labMap.ts), and every tab stays mounted,
+ * the closed ones hidden: the JSON export and the CBOM hold what all of them made, and
+ * what a reader chose in one is there on return. None polls; a replay left playing runs
+ * to its last step.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -137,6 +145,7 @@ function renewalRows(run: AcmeRun): [string, string][] {
 
 export default function CaLab() {
   const narrow = useNarrowLayout();
+  const open = tabOf(CA_TABS, useSearchParams()[0]);
   const [algs, setAlgs] = useState<string[]>([...FIRST]);
   const [h, setH] = useState<Hierarchy>(() => makeMlDsaHierarchy(FIRST, new Date(), random));
   const [working, setWorking] = useState<string | null>(null);
@@ -273,6 +282,8 @@ export default function CaLab() {
   const steps = useMemo(() => caSteps(h, reports), [h, reports]);
   const replay = useReplay(steps);
   const figure = useMemo(() => ({ nodes: caNodes(h), edges: caEdges(h), slots: caSlots(h) }), [h]);
+  const pathChecks = rows();
+  const failing = pathChecks.filter((c) => !c.ok);
   const expected = h.broken ? expectedHierarchyFailure(h, h.broken) : null;
   const expectedTier = h.broken ? HIERARCHY_TAMPERS.find((t) => t.id === h.broken)!.tier : null;
 
@@ -354,6 +365,11 @@ export default function CaLab() {
 
   const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
+  // What the PNG, WebM and GIF show: the open tab's figure, or the whole tab where none is drawn, and nothing moves.
+  const figures: Record<string, string | null> = {
+    hierarchy: "#ca-flow", cmp: cmp && "#ca-cmp", acme: acme && "#ca-acme", token: tokenH && "#ca-token",
+  };
+  const shows = figures[open.id];
   const select = (i: number) => (
     <label key={i} style={{ fontSize: 12, color: colors.textSec, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4,
                             minWidth: 0, maxWidth: "100%" }}>{TIER_LABEL[TIERS[i]]}
@@ -396,10 +412,18 @@ export default function CaLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="ca" pngTargetSelector="#ca-flow" logProvider={() => log.join("\n")}
-                       jsonProvider={json} csvProvider={rows} />
+        <ExportToolbar name="ca" pngTargetSelector={shows ?? `#ca-panel-${open.id}`} animated={!!shows}
+                       logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={rows} />
       </div>
 
+      <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
+        {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
+          + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
+      </p>
+
+      <TabList name="ca" label="CA Lab" tabs={CA_TABS} />
+
+      <TabPanel name="ca" id="hierarchy" open={open}>
       <Panel title="Make a hierarchy" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           {TIERS.map((_, i) => select(i))}
@@ -425,10 +449,6 @@ export default function CaLab() {
             CAs use P-384.
           </p>
         )}
-        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
-          {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
-            + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
-        </p>
       </Panel>
 
       <Panel title="The hierarchy, step by step" style={{ marginBottom: 12 }}>
@@ -508,6 +528,12 @@ export default function CaLab() {
               Broken: {HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}. Expected to fail: {expected?.join(" and ")}, at the {expectedTier}.
             </p>
           )}
+          <p style={{ fontSize: 12, color: failing.length ? colors.danger : colors.success, marginTop: 0, overflowWrap: "anywhere" }}>
+            {failing.length ? `${failing.length} of ${pathChecks.length} checks fail: ${failing.map((c) => `${c.tier}, ${c.name} (${c.detail})`).join("; ")}.`
+              : `All ${pathChecks.length} checks pass, from the root to the end entity.`}
+          </p>
+          <details>
+            <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {pathChecks.length} checks, one by one</summary>
           <ScrollRegion aria-label="Checks of the path">
             <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                             minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined }}>
@@ -527,6 +553,7 @@ export default function CaLab() {
               </tbody>
             </table>
           </ScrollRegion>
+          </details>
         </Panel>
       </div>
 
@@ -546,11 +573,13 @@ export default function CaLab() {
           <Button variant="ghost" onClick={() => void remake(algs)} disabled={!h.broken}>Put it back</Button>
         </div>
       </Panel>
+      </TabPanel>
 
+      <TabPanel name="ca" id="cmp" open={open}>
       <Panel title="An ML-KEM certificate, by CMP" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
-          The end entity above asks its issuing CA for a certificate for a new ML-KEM key (RFC 9935), by the indirect method of
-          RFC 9810: the CA returns the certificate encrypted to that key, in a KEMRecipientInfo (RFC 9629, RFC 9936), and the
+          The hierarchy&apos;s end entity asks its issuing CA for a certificate for a new ML-KEM key (RFC 9935), by the indirect method
+          of RFC 9810: the CA returns the certificate encrypted to that key, in a KEMRecipientInfo (RFC 9629, RFC 9936), and the
           end entity proves it holds the key by sending back the certificate&apos;s hash. The CA publishes the certificate only
           then. Both parties run in this tab, each message protected with its sender&apos;s signature.
         </p>
@@ -566,7 +595,7 @@ export default function CaLab() {
         </div>
         <CryptrecLine names={[kemSet]} />
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
-          {h.broken ? "Put the hierarchy back to run CMP: the exchange needs the end entity's and the issuing CA's certificates, unbroken."
+          {h.broken ? "Put the hierarchy back, on the first tab, to run CMP: the exchange needs the end entity's and the issuing CA's certificates, unbroken."
             : cmpWorking ? "Working: running the exchange."
               : cmpError ? `The exchange could not run: ${cmpError}.`
               : cmp ? (cmp.stop ? `The ${cmp.stop.by} stopped at the ${cmp.stop.on}: ${cmp.stop.why}.`
@@ -585,6 +614,8 @@ export default function CaLab() {
                              ci={CMP_CI} />
               </div>
             </ScrollRegion>
+            <details>
+              <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {cmp.checks.length} checks, one by one</summary>
             <ScrollRegion aria-label="Checks of the exchange">
               <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                               minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, marginTop: 8 }}>
@@ -602,6 +633,7 @@ export default function CaLab() {
                 </tbody>
               </table>
             </ScrollRegion>
+            </details>
           </>
         )}
       </Panel>
@@ -625,11 +657,13 @@ export default function CaLab() {
       </Panel>
 
       <CmpMacSection h={h} narrow={narrow} onLog={note} onMade={setCmpMacMade} />
+      </TabPanel>
 
+      <TabPanel name="ca" id="acme" open={open}>
       <Panel title="An ML-DSA certificate, by ACME" style={{ marginBottom: 12 }}>
         <p style={{ fontSize: 12, color: colors.textSec, marginTop: 0 }}>
-          An ACME client (RFC 8555) asks a model of a CA&apos;s ACME server, in front of the issuing CA above, for a certificate for
-          lab.example and a new ML-DSA-44 key. Its account key is ML-DSA, an AKP key (RFC 9964), or ES256, which RFC 8555 asks every
+          An ACME client (RFC 8555) asks a model of a CA&apos;s ACME server, in front of the hierarchy&apos;s issuing CA, for a certificate
+          for lab.example and a new ML-DSA-44 key. Its account key is ML-DSA, an AKP key (RFC 9964), or ES256, which RFC 8555 asks every
           server to implement. The client proves it controls the name with http-01: the server reads the key authorization, the
           challenge&apos;s token and the account key&apos;s thumbprint, at the client&apos;s well-known path. Once it has the certificate,
           the client can roll its account over to a new key (RFC 8555 section 7.3.5), the new key signing an inner JWS that names the
@@ -647,8 +681,8 @@ export default function CaLab() {
           time picked, where a client would keep asking on the way, as often as the answer&apos;s Retry-After says.
         </p>
         <p style={{ fontSize: 12, color: colors.textSec }}>
-          The Merkle Tree certificates below have no such identifier. RFC 9773 section 4.1 builds it from the keyIdentifier of the
-          authority key identifier extension and the serial number; those certificates have a serial number but not the extension,
+          The certificates on the Merkle trees tab have no such identifier. RFC 9773 section 4.1 builds it from the keyIdentifier of
+          the authority key identifier extension and the serial number; those certificates have a serial number but not the extension,
           and name their CA by its trust anchor ID in the issuer field. The RFC gives no other form, so this page makes none up.
           Chrome&apos;s Quantum-resistant Root Program Policy 1.0.0 (4 December 2026) says in section 2.4.2 that a Merkle Tree CA
           MUST support RFC 9773. Boulder&apos;s Merkle Tree certificates carry the extension, but Boulder finds no window for one
@@ -695,7 +729,7 @@ export default function CaLab() {
           </label>
         </div>
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
-          {h.broken ? "Put the hierarchy back to run ACME: the server needs the issuing CA's certificate, unbroken."
+          {h.broken ? "Put the hierarchy back, on the first tab, to run ACME: the server needs the issuing CA's certificate, unbroken."
             : acmeWorking ? "Working: running the ACME exchange."
               : acmeError ? `The ACME exchange could not run: ${acmeError}.`
               : acme ? acmeOutcome(acme.run) : ""}
@@ -715,6 +749,8 @@ export default function CaLab() {
                              steps={acmeReplaySteps} cursor={acmeReplay.state.cursor} sideTitle="At each party" sideRows={ACME_ROWS} ci={ACME_CI} />
               </div>
             </ScrollRegion>
+            <details>
+              <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {acme.run.checks.length + acme.run.clientChecks.length} checks, one by one</summary>
             <ScrollRegion aria-label="Checks of the ACME exchange">
               <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                               minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, marginTop: 8 }}>
@@ -733,6 +769,7 @@ export default function CaLab() {
                 </tbody>
               </table>
             </ScrollRegion>
+            </details>
             {acme.run.windows.length > 0 && (
               <table data-acme-renewal style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%", marginTop: 8 }}>
                 <tbody>
@@ -796,21 +833,30 @@ export default function CaLab() {
           ))}
         <Button variant="ghost" onClick={() => setAcmeTamper(null)} disabled={!acmeTamper}>Put the ACME exchange back</Button>
       </Panel>
+      </TabPanel>
 
+      <TabPanel name="ca" id="token" open={open}>
       <TokenCaSection narrow={narrow} onLog={note} onMade={setTokenH} />
+      </TabPanel>
 
+      <TabPanel name="ca" id="mtc" open={open}>
       <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
 
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
 
       <LdpSection narrow={narrow} cosigners={mtcCosigners} />
+      </TabPanel>
 
+      <TabPanel name="ca" id="lists" open={open}>
       <CryptrecTable2 />
 
       <CbomPanel what="what this page made" file="ca-cbom" bom={cbom}
-                 why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one." />
+                 why="The hierarchy is broken, so there is no hierarchy to describe: put it back, or make a new one, on the first tab." />
+      </TabPanel>
 
-      <p style={{ fontSize: 12, color: colors.textMute }}>
+      <details style={{ fontSize: 12, color: colors.textMute }}>
+        <summary style={{ cursor: "pointer" }}>What holds the code behind this page: its tests and CI</summary>
+      <p>
         The code behind this page is held by its tests to every check passing for ML-DSA alone and for each of the 18
         composites at every tier, the same certificates made at once and asynchronously from the same random bytes, and
         each way of breaking it failing only the checks it names: checklist rows 4.4h.1 to 4.4h.3 and 4.4h.7. The Merkle
@@ -877,6 +923,7 @@ export default function CaLab() {
         carries no key but public ones: rows 4.4h.46 and 4.4h.47; with the exchange protected with PBMAC1 it names PBMAC1, PBKDF2
         and the HMAC with the parameters the request chose, and not the secret: row 4.4h.104.
       </p>
+      </details>
     </div>
   );
 }

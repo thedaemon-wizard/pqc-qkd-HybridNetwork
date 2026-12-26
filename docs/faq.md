@@ -87,8 +87,8 @@ No, and the project does not claim it is. See
 
 ### Are the keys kept in a hardware security module?
 
-No. The project implements no HSM. PKCS#11 appears only in the `/ca` page's model of
-an issuing CA whose keys sit in a token; CI runs that model against software tokens
+No. The project implements no HSM. PKCS#11 appears only in the model, on `/ca?tab=token`,
+of an issuing CA whose keys sit in a token; CI runs that model against software tokens
 (Kryoptic and SoftHSMv2). HSM-backed key-management APIs are out of scope. See
 [`threat-model.md`, section 7](threat-model.md#7-relationship-to-qci-cat-and-what-this-repository-does-not-implement)
 and [`LIMITATIONS.md`, hardware connectivity](LIMITATIONS.md#2-hardware-connectivity).

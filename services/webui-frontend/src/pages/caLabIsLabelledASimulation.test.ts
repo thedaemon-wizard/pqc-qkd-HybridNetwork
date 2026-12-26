@@ -13,6 +13,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
+import { CA_TABS, queryForTab } from "../lib/labMap";
 import CaLab from "./CaLab";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -31,7 +32,7 @@ const MTC = read("../components/MtcSection.tsx");
 const TOKEN = read("../components/TokenCaSection.tsx");
 const CMP_MAC = read("../components/CmpMacSection.tsx");
 const APP = read("../App.tsx");
-const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CaLab)));
+const markup = (address = "/ca") => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [address] }, createElement(CaLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
   .replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
@@ -53,6 +54,92 @@ describe("the banner", () => {
     expect(banner).toMatch(/The issuing CA&apos;s CRL is checked as RFC 5280 section 6\.3\.3 checks a complete CRL/);
     expect(banner).toMatch(/without OCSP, delta CRLs or distribution points/);
     expect(banner).toMatch(/whether a CRL number increases on the last one seen is this page&apos;s own check/);
+  });
+});
+
+describe("the tabs", () => {
+  /** Every section of the page, under the tab that draws it: a new one, or one that moves, is named here. */
+  const SECTIONS: Record<string, string[]> = {
+    hierarchy: ["Make a hierarchy", "The hierarchy, step by step", "Root CA (self-signed)", "Intermediate CA", "Issuing CA", "End entity",
+      "The issuing CA's CRL", "Certificate status by OCSP, signed with ML-DSA", "Break the OCSP exchange", "The path, checked from the root down", "Break it"],
+    cmp: ["An ML-KEM certificate, by CMP", "Break the exchange", "A first certificate by CMP, the request protected with PBMAC1", "Break the PBMAC1 exchange"],
+    acme: ["An ML-DSA certificate, by ACME", "Break the ACME exchange"],
+    token: ["The issuing CA's key in a PKCS#11 token, a model", "Ask the token for what it must refuse"],
+    mtc: ["Merkle Tree Certificates, a model", "Break the site's certificate", "The log's checkpoint as a signed note",
+      "How stale relying parties get: a population model", "Landmark Distribution Points, a model", "Break the exchange with the LDP"],
+    lists: ["Beside Japan's CRYPTREC Ciphers List, Table 2", "What this page made as a CBOM (CycloneDX 1.7)"],
+  };
+  const addressOf = (id: string) => (id === "hierarchy" ? "/ca" : `/ca?tab=${id}`);
+  const drawn = (address: string) => markup(address).split('<div role="tabpanel"').slice(1).map((p) => ({
+    id: /id="ca-panel-(\w+)"/.exec(p)![1], hidden: / hidden=""/.test(p.slice(0, p.indexOf(">"))),
+    titles: [...p.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1].replace(/&#x27;/g, "'")),
+  }));
+
+  it.each(CA_TABS.map((t) => t.id))("%s opens at its address, every section in its tab, and the closed tabs are kept but hidden", (id) => {
+    const panels = drawn(addressOf(id));
+    // Mounted, all six: the JSON export and the CBOM hold what each made, and a reader's choices are there on return.
+    expect(Object.fromEntries(panels.map((p) => [p.id, p.titles]))).toEqual(SECTIONS);
+    expect(panels.map((p) => p.id)).toEqual(CA_TABS.map((t) => t.id));
+    expect(panels.filter((p) => !p.hidden).map((p) => p.id)).toEqual([id]);
+    const tabs = [...markup(addressOf(id)).matchAll(/<button\b([^>]*role="tab"[^>]*)>/g)].map((m) => m[1]);
+    expect(tabs.map((t) => t.includes('aria-selected="true"'))).toEqual(CA_TABS.map((t) => t.id === id));
+    expect(tabs.map((t) => t.includes('tabindex="0"'))).toEqual(CA_TABS.map((t) => t.id === id));
+  });
+
+  it("open the first for a query that names none, and keep the rest of the query", () => {
+    for (const q of ["?tab=", "?tab=logs", "?seed=7"]) expect(drawn(`/ca${q}`).find((p) => !p.hidden)?.id, q).toBe("hierarchy");
+    expect(`${queryForTab(CA_TABS, new URLSearchParams("seed=7&tab=cmp"), CA_TABS[2])}`).toBe("seed=7&tab=acme");
+  });
+
+  it("have the introduction, the label, the exports and which hierarchy they use above them, on every tab", () => {
+    for (const { id } of CA_TABS) {
+      const above = markup(addressOf(id)).split('role="tablist"')[0];
+      for (const s of ["CA Lab (a three-tier CA", "Simulation, not the running stack.", "Save artefact:", "This hierarchy: root ML-DSA-87"]) {
+        expect(above, id).toContain(s);
+      }
+    }
+  });
+
+  it("save a PNG of the open tab, its figure where it draws one, and offer WebM and GIF only there", () => {
+    expect(markup("/ca")).toContain("WebM (HQ)");
+    expect(markup("/ca?tab=mtc")).not.toContain("WebM (HQ)");
+    expect(markup("/ca?tab=lists")).not.toContain("WebM (HQ)");
+    const figures = [...PAGE.matchAll(/(\w+): (?:\w+ && )?"#(ca-[\w-]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(figures).toEqual([["hierarchy", "ca-flow"], ["cmp", "ca-cmp"], ["acme", "ca-acme"], ["token", "ca-token"]]);
+  });
+
+  it("fold away the long tables of checks, and say what came of them above", () => {
+    const page = shown();
+    expect(markup()).not.toMatch(/<details[^>]* open/);
+    const said = /All (\d+) checks pass, from the root to the end entity\. The (\d+) checks, one by one/.exec(page)!;
+    expect(said[1]).toBe(said[2]);
+    expect(Number(said[1])).toBeGreaterThan(40);
+    // A broken hierarchy names each check that fails, with its tier and why, outside the fold.
+    expect(PAGE).toMatch(/\$\{failing\.length\} of \$\{pathChecks\.length\} checks fail: \$\{failing\.map\(\(c\) => `\$\{c\.tier\}, \$\{c\.name\} \(\$\{c\.detail\}\)`\)/);
+    expect(PAGE.match(/<details>\s*<summary [^>]*>The \{[^}]+\} checks, one by one<\/summary>\s*<ScrollRegion aria-label="Checks of /g)).toHaveLength(3);
+    expect(CMP_MAC.match(/<details>\s*<summary [^>]*>The \{[^}]+\} checks, one by one<\/summary>\s*<ScrollRegion aria-label="Checks of /g)).toHaveLength(1);
+  });
+
+  it("are where the app's own links to /ca lead: its first tab, whose sections they name", () => {
+    // Three pages link to it: /e2e, for the path; /protocol-lab, for the CRL and the checks; and the navigation.
+    const links = Object.entries(import.meta.glob("../**/*.{ts,tsx}", { eager: true, query: "?raw", import: "default" }))
+      .filter(([f]) => !f.includes(".test.")).flatMap(([f, text]) => [...String(text).matchAll(/to[:=]\s?"(\/ca(?:\?[^"]*)?)"/g)].map((m) => `${f}: ${m[1]}`));
+    expect(links.sort()).toEqual(["../App.tsx: /ca", "../components/ControlPkiSection.tsx: /ca", "../lib/labMap.ts: /ca"]);
+  });
+
+  it("are where the documents send a reader for a section", () => {
+    const root = (f: string) => read(`../../../../${f}`);
+    // "On `/ca?tab=mtc`, ... `<section>`": the section must be one of that tab's.
+    const sent = [...root("VERIFICATION_CHECKLIST.md").matchAll(/On `\/ca(?:\?tab=(\w+))?`,[^`|]*`([^`]+)`/g)].map((m) => [m[1] ?? "hierarchy", m[2]]);
+    expect(sent.length).toBeGreaterThanOrEqual(6);
+    for (const [tab, section] of sent) expect(SECTIONS[tab], `${tab}: ${section}`).toContain(section);
+    const named = [...root("docs/webui-pages.md").matchAll(/`\/ca\?tab=(\w+)`/g)].map((m) => m[1]);
+    expect(named).toEqual(CA_TABS.slice(1).map((t) => t.id));
+    for (const f of ["docs/faq.md", "docs/threat-model.md", "docs/lab-enterprise-pki-design.md"]) {
+      const tabs = [...root(f).matchAll(/\/ca\?tab=(\w+)/g)].map((m) => m[1]);
+      expect(tabs.length, f).toBeGreaterThan(0);
+      for (const t of tabs) expect(t, f).toBe("token");
+    }
   });
 });
 
@@ -125,7 +212,7 @@ describe("the figure (docs/lab-diagrams-design.md section 4)", () => {
   });
 
   it("is what the PNG export captures, and the page offers WebM and GIF, since the figure moves", () => {
-    expect(PAGE).toMatch(/pngTargetSelector="#ca-flow"/);
+    expect(PAGE).toMatch(/hierarchy: "#ca-flow"/);
     expect(PAGE).toMatch(/useReplay\(steps\)/);
     expect(PAGE).not.toMatch(/animated=\{false\}/);
   });
@@ -226,7 +313,7 @@ describe("the ACME section", () => {
     for (const l of ["Ask when to renew it, wait, and renew it then (RFC 9773)", "Revoke it, ask again when to renew it, and renew it at once (RFC 9773)",
       "After it: the renewal"]) expect(text).toContain(l);
     expect(text).toContain("RFC 9773 leaves the window to the server. This model's is computed as Let's Encrypt's Boulder computes its own");
-    expect(text).toContain("The Merkle Tree certificates below have no such identifier.");
+    expect(text).toContain("The certificates on the Merkle trees tab have no such identifier.");
     expect(text).toContain("those certificates have a serial number but not the extension");
     expect(text).toContain("this page makes none up");
     expect(text).toContain("still an open issue on 25 December 2026 (letsencrypt/boulder#9226)");

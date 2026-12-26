@@ -8,11 +8,11 @@
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
 // so that overlap is measured on all five networks, the tabs of a page's own view
-// switch (`/`: the running stack's five; /qkd-protocols: DV, CV and the two compared), so
+// switch (`/`: the running stack's five; /ca: its six; /qkd-protocols: DV, CV and the two compared), so
 // that each view is measured and not only the one a bare address shows, and the Step of /cv-qkd's run and of
 // /bb84's, pressed once so that the run's figure is measured before its first step and
 // with a step's numbers in it (a block or a round is computed in the browser; nothing
-// is sent). Exit status 1 if anything is found.
+// is sent). It opens what a page folds away (details), which it measures as well. Exit status 1 if anything is found.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,6 +70,8 @@ const evaluate = async (expression) => (await send("Runtime.evaluate", { express
 
 // Runs in the page. Overlap is text against text, in each SVG, as it lies on the screen.
 const MEASURE = `(() => {
+  // What is folded away is measured too: a reader opens it at this width.
+  for (const d of document.querySelectorAll("main details")) d.open = true;
   const named = (el) => !!(el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent.trim()
     || (el.labels && el.labels.length) || el.getAttribute("aria-labelledby"));
   const controls = [...document.querySelectorAll("main button, main select, main input, main textarea, main a[href], nav button, header button")];

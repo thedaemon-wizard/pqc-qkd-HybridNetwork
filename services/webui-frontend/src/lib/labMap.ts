@@ -45,9 +45,17 @@ export const PAGES: Record<string, PageInfo> = {
   "/cv-qkd": { title: "CV-QKD Lab", kind: "simulation" },
 };
 
-export interface StackTab extends PageInfo {
+/** One tab of a page whose open tab is in the address (components/TabList.tsx). */
+export interface PageTab {
   /** The tab's name in the address: /?tab=topology. */
   id: string;
+  title: string;
+  /** Said on the tab where its page's badge in the navigation says another. */
+  kind?: PageKind;
+}
+
+export interface StackTab extends PageTab {
+  kind: PageKind;
   /** The tab's address while it was a page of its own, until 2026-12-26. App.tsx sends it to the tab. */
   was?: string;
 }
@@ -61,15 +69,25 @@ export const STACK_TABS: readonly StackTab[] = [
   { id: "logs", title: "Logs", kind: "running stack", was: "/console" },
 ];
 
-/** The tab of `/` a query names; the first for none, or for a value that names no tab. */
-export function stackTabOf(query: URLSearchParams): StackTab {
-  return STACK_TABS.find((t) => t.id === query.get("tab")) ?? STACK_TABS[0];
+/** The tabs of /ca, in the order they are drawn. The first is the one a bare /ca shows. */
+export const CA_TABS: readonly PageTab[] = [
+  { id: "hierarchy", title: "Hierarchy and checks" },
+  { id: "cmp", title: "CMP" },
+  { id: "acme", title: "ACME" },
+  { id: "token", title: "Key in a token" },
+  { id: "mtc", title: "Merkle trees" },
+  { id: "lists", title: "Lists and CBOM" },
+];
+
+/** The tab a query names; the first for none, or for a value that names no tab. */
+export function tabOf<T extends PageTab>(tabs: readonly T[], query: URLSearchParams): T {
+  return tabs.find((t) => t.id === query.get("tab")) ?? tabs[0];
 }
 
-/** The query that opens a tab of `/`, the address's other parameters kept. The first tab needs none. */
-export function queryForStackTab(current: URLSearchParams, tab: StackTab): URLSearchParams {
+/** The query that opens a tab, the address's other parameters kept. The first tab needs none. */
+export function queryForTab<T extends PageTab>(tabs: readonly T[], current: URLSearchParams, tab: T): URLSearchParams {
   const next = new URLSearchParams(current);
-  if (tab === STACK_TABS[0]) next.delete("tab");
+  if (tab === tabs[0]) next.delete("tab");
   else next.set("tab", tab.id);
   return next;
 }
@@ -77,7 +95,7 @@ export function queryForStackTab(current: URLSearchParams, tab: StackTab): URLSe
 /** The page an address of the app opens, or the tab of `/` when it names one: `/?tab=keys` is Key flow, a diagram. */
 export function pageOf(address: string): PageInfo | undefined {
   const [path, query] = address.split("?");
-  const tab = stackTabOf(new URLSearchParams(query));
+  const tab = tabOf(STACK_TABS, new URLSearchParams(query));
   return path === "/" && tab !== STACK_TABS[0] ? tab : PAGES[path];
 }
 

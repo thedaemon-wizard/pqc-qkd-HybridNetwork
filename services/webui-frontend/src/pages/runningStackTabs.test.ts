@@ -24,7 +24,7 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 
 import App from "../App";
 import { tabAfterKey } from "../lib/disclosure";
-import { KIND_BADGE, pageOf, PAGES, queryForStackTab, STACK_TABS } from "../lib/labMap";
+import { KIND_BADGE, pageOf, PAGES, queryForTab, STACK_TABS } from "../lib/labMap";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const render = (address: string) =>
@@ -57,7 +57,7 @@ describe("the five tabs of /", () => {
     expect(tabs).toHaveLength(5);
     expect(tabs.map((t) => t.includes('aria-selected="true"'))).toEqual(STACK_TABS.map((t) => t.id === id));
     expect(tabs.map((t) => t.includes('tabindex="0"'))).toEqual(STACK_TABS.map((t) => t.id === id));
-    expect(tabs.map((t) => t.includes('aria-controls="stack-panel"'))).toEqual(STACK_TABS.map((t) => t.id === id));
+    expect(tabs.map((t) => t.includes(`aria-controls="stack-panel-${id}"`))).toEqual(STACK_TABS.map((t) => t.id === id));
   });
 
   it("the first opens for a query that names no tab", () => {
@@ -70,8 +70,8 @@ describe("the five tabs of /", () => {
 
   it("keep the rest of the query, and the first needs none", () => {
     const [status, topology] = STACK_TABS;
-    expect(`${queryForStackTab(new URLSearchParams("seed=7&tab=logs"), topology)}`).toBe("seed=7&tab=topology");
-    expect(`${queryForStackTab(new URLSearchParams("tab=logs&seed=7"), status)}`).toBe("seed=7");
+    expect(`${queryForTab(STACK_TABS, new URLSearchParams("seed=7&tab=logs"), topology)}`).toBe("seed=7&tab=topology");
+    expect(`${queryForTab(STACK_TABS, new URLSearchParams("tab=logs&seed=7"), status)}`).toBe("seed=7");
   });
 
   it("move with the arrows, round the ends, and with Home and End", () => {
