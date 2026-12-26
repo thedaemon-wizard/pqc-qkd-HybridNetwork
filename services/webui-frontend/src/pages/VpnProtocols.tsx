@@ -295,50 +295,8 @@ export default function VpnProtocols() {
         The PoC ships <b>two Quantum-Secure VPN lanes</b>. Each runs its own
         arnika pair, and each pair derives its own{" "}
         <code>HKDF-SHA3-256(QKD ‖ PQC-HPKE)</code> output, so the lanes share
-        no key:
+        no key.
       </p>
-      <ul style={{ color: "#cbd6f5", lineHeight: 1.7, maxWidth: 760 }}>
-        <li><b>Note on the word &ldquo;PSK&rdquo;.</b> WireGuard&apos;s preshared key is
-            mixed into the Noise_IKpsk2 chaining key and so contributes to the
-            transport keys; the IKEv2 PSK below does not, which is why that lane
-            needs RFC 8784&apos;s PPK. Same word, opposite property.</li>
-        <li><b>WireGuard</b> — wg0 hop tunnel keyed by arnika (HKDF-SHA3-256
-            over the QKD key and a PQC-HPKE key) + wg1 data tunnel keyed by
-            Rosenpass (Classic McEliece 460896 + Kyber512). arnika writes its
-            32 B WireGuard PSK into <code>wg0</code> through{" "}
-            <code>wgctrl</code> netlink; Rosenpass writes its key into{" "}
-            <code>wg1</code> through its own WireGuard output. wg1&apos;s peer
-            endpoint is the peer&apos;s wg0 address, so wg1 runs inside wg0, and
-            the Rosenpass exchange itself also runs over wg0 (the node with the
-            lower wg0 address initiates it; the other end answers): the
-            layering of arXiv:2604.05599, whose hop keys come from QKD
-            alone.</li>
-        <li><b>strongSwan IPsec/IKEv2</b> — IKEv2 with ML-KEM-768 (RFC 9370) +
-            RFC 8784 PPK = arnika HKDF-SHA3-256(QKD || PQC-HPKE). A native VICI
-            client installs the derived key as an <b>RFC 8784 Post-quantum
-            Preshared Key</b>, on an IKE_SA negotiated with an <b>RFC 9370</b>{" "}
-            hybrid proposal (the shipped default is{" "}
-            <code>ecp256-ke1_mlkem768</code>, set by <code>IKE_PROPOSALS</code>;
-            the Proposal row below shows what the SA actually negotiated). No
-            Rosenpass on this lane.</li>
-        <li><b>PQC-HPKE</b> — the PQC key arnika agrees with its peer over its
-            existing UDP socket, with no key on disk: HPKE Base mode (RFC 9180)
-            with the KEM MLKEM1024-P384, a hybrid of ML-KEM-1024 and P-384
-            (codepoint 0x0051, from draft-ietf-hpke-pq, not yet an RFC), the
-            KDF HKDF-SHA384 and an export-only AEAD. Note: it comes from arnika
-            pull request #51, merged on 2026-11-20 as the commit{" "}
-            <code>c850db6</code>. The arnika pin is <code>6210bd8</code>,
-            arnika&apos;s release v2.0.0 of 2026-12-07, which carries pull
-            request #60, merged on 2026-12-01, which fixes the two roles by
-            configuration: the node given its
-            peer&apos;s address is the PRIMARY and sends every exchange, the other
-            only answers. The pin before it, <code>0bb8401</code>, was #51&apos;s
-            merge and four pull requests (#54 to #57) that harden its key_id
-            exchange. Since the pin before that, <code>f4cf9ba</code> of
-            2026-09-24, arnika also has a PqcOnly mode and numbers its QKD
-            intervals by the system clock. The before/after measurement, at{" "}
-            <code>f4cf9ba</code>, was reported on 2026-10-12.</li>
-      </ul>
       {/* Rows 2.3 and 2.11 are read from this page, and row 2.14's counts
           from the rotations panel, so it produces evidence and must be able
           to export it. Not animated: the lanes change only on the poll. */}
@@ -352,6 +310,8 @@ export default function VpnProtocols() {
           })}
         />
       </div>
+
+      <RotationsPanel r={rotations} failed={rotationsFailed} />
 
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, LANE_COLUMNS),
                      gap: 16, marginTop: 16 }}>
@@ -370,8 +330,8 @@ export default function VpnProtocols() {
                   </div>}
             </>
           ) : failed ? <NotObserved why={failed} /> : <Loading />}
-          <p style={{ marginTop: 10, fontSize: 12, color: "#9aa9d8", lineHeight: 1.5 }}>
-            <b>A recent handshake is the evidence of keying; a set PSK is not.</b>{" "}
+          <details style={{ marginTop: 10, fontSize: 12, color: "#9aa9d8", lineHeight: 1.5 }}>
+            <summary><b>A recent handshake is the evidence of keying; a set PSK is not.</b></summary>
             The preshared key enters every WireGuard handshake, so one completes
             only when both ends hold the same key, and its age says how
             recently they did. The handshake record is kept while the
@@ -393,7 +353,7 @@ export default function VpnProtocols() {
             that write on both ends: a Last handshake age smaller than the time
             since arnika&apos;s (wg0) or Rosenpass&apos;s (wg1) last write,
             which this page does not report.
-          </p>
+          </details>
           <p style={{ marginTop: 10, fontSize: 12, color: "#9aa9d8" }}>
             wg0 PSK path: arnika (Go) → wgctrl netlink → wg0<br />
             wg1 PSK path: Rosenpass → its WireGuard output → wg1
@@ -429,7 +389,51 @@ export default function VpnProtocols() {
         </Panel>
       </div>
 
-      <RotationsPanel r={rotations} failed={rotationsFailed} />
+      <details style={{ marginTop: 16, color: "#9aa9d8" }}>
+        <summary>How each lane gets its keys, and what &ldquo;PSK&rdquo; means in each</summary>
+        <ul style={{ color: "#cbd6f5", lineHeight: 1.7, maxWidth: 760 }}>
+          <li><b>Note on the word &ldquo;PSK&rdquo;.</b> WireGuard&apos;s preshared key is
+              mixed into the Noise_IKpsk2 chaining key and so contributes to the
+              transport keys; the IKEv2 PSK below does not, which is why that lane
+              needs RFC 8784&apos;s PPK. Same word, opposite property.</li>
+          <li><b>WireGuard</b> — wg0 hop tunnel keyed by arnika (HKDF-SHA3-256
+              over the QKD key and a PQC-HPKE key) + wg1 data tunnel keyed by
+              Rosenpass (Classic McEliece 460896 + Kyber512). arnika writes its
+              32 B WireGuard PSK into <code>wg0</code> through{" "}
+              <code>wgctrl</code> netlink; Rosenpass writes its key into{" "}
+              <code>wg1</code> through its own WireGuard output. wg1&apos;s peer
+              endpoint is the peer&apos;s wg0 address, so wg1 runs inside wg0, and
+              the Rosenpass exchange itself also runs over wg0 (the node with the
+              lower wg0 address initiates it; the other end answers): the
+              layering of arXiv:2604.05599, whose hop keys come from QKD
+              alone.</li>
+          <li><b>strongSwan IPsec/IKEv2</b> — IKEv2 with ML-KEM-768 (RFC 9370) +
+              RFC 8784 PPK = arnika HKDF-SHA3-256(QKD || PQC-HPKE). A native VICI
+              client installs the derived key as an <b>RFC 8784 Post-quantum
+              Preshared Key</b>, on an IKE_SA negotiated with an <b>RFC 9370</b>{" "}
+              hybrid proposal (the shipped default is{" "}
+              <code>ecp256-ke1_mlkem768</code>, set by <code>IKE_PROPOSALS</code>;
+              the Proposal row above shows what the SA actually negotiated). No
+              Rosenpass on this lane.</li>
+          <li><b>PQC-HPKE</b> — the PQC key arnika agrees with its peer over its
+              existing UDP socket, with no key on disk: HPKE Base mode (RFC 9180)
+              with the KEM MLKEM1024-P384, a hybrid of ML-KEM-1024 and P-384
+              (codepoint 0x0051, from draft-ietf-hpke-pq, not yet an RFC), the
+              KDF HKDF-SHA384 and an export-only AEAD. Note: it comes from arnika
+              pull request #51, merged on 2026-11-20 as the commit{" "}
+              <code>c850db6</code>. The arnika pin is <code>6210bd8</code>,
+              arnika&apos;s release v2.0.0 of 2026-12-07, which carries pull
+              request #60, merged on 2026-12-01, which fixes the two roles by
+              configuration: the node given its
+              peer&apos;s address is the PRIMARY and sends every exchange, the other
+              only answers. The pin before it, <code>0bb8401</code>, was #51&apos;s
+              merge and four pull requests (#54 to #57) that harden its key_id
+              exchange. Since the pin before that, <code>f4cf9ba</code> of
+              2026-09-24, arnika also has a PqcOnly mode and numbers its QKD
+              intervals by the system clock. The before/after measurement, at{" "}
+              <code>f4cf9ba</code>, was reported on 2026-10-12.</li>
+        </ul>
+      </details>
 
       <div style={{ marginTop: 24, background: "#0d1320", border: "1px solid #1d2741",
                      borderRadius: 8, padding: 14 }}>

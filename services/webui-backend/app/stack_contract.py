@@ -106,6 +106,13 @@ LOGS_MAX_TAIL = 2000
 # streams on every request.
 LOG_WINDOW_MAX_S = 3600
 
+# The most lines a window is read back over. With `since` alone Docker reads a
+# container's log from its start: 4.2 s for 2,768 lines of alice-ipsec's 118 MB
+# on the public host (2026-12-26), against 0.07 s with a `tail` beside it. An
+# hour of that log was 16,480 lines. A window that reaches this many is answered
+# as an error, never as a short count.
+LOG_WINDOW_MAX_LINES = 100_000
+
 # How much of an exception's text, a failed command's output or an upstream
 # error body goes into a response field or a log line: enough to name the
 # failure, not enough to relay a whole log or an upstream page to the caller.

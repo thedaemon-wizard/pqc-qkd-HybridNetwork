@@ -156,9 +156,11 @@ def test_the_window_asked_of_stack_status_is_the_one_reported(client):
     _use(Recording())
     body = client.get("/api/vpn/ppk-rotations?window_s=86400").json()
     assert body["window_s"] == _main.ROTATION_WINDOW_MAX_S == _main.stack_contract.LOG_WINDOW_MAX_S
-    # One windowed read per IPsec node, both streams, no tail.
+    # One windowed read per IPsec node, both streams. Its `tail` only keeps Docker
+    # from reading the log from its start: a window that reaches it is an error.
     assert len(seen) == 2
-    assert all(set(kw) == {"since", "stdout", "stderr"} for kw in seen), seen
+    assert all(set(kw) == {"since", "stdout", "stderr", "tail"} for kw in seen), seen
+    assert {kw["tail"] for kw in seen} == {_main.stack_contract.LOG_WINDOW_MAX_LINES}
 
 
 def test_without_stack_status_each_node_says_it_is_not_available_here(client):

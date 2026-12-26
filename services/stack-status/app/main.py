@@ -269,7 +269,7 @@ class StackStatus:
     def _read_log(self, name: str, **window: int) -> dict[str, Any]:
         """A container's stdout and stderr over `window`, redacted.
 
-        `window` is docker-py's `tail` (lines) or `since` (a Unix time). Both
+        `window` is docker-py's `tail` (lines) and `since` (a Unix time). Both
         streams, explicitly: the pinned arnika (6210bd8, v2.0.0, as 0bb8401 and
         f4cf9ba before it) writes every record to stderr through its slog handler
         (logging.go:30 and :43 there), so a stdout-only read would show no
@@ -341,8 +341,12 @@ class StackStatus:
         _known(name, contract.LOG_WINDOW_CONTAINERS)
         seconds = _int_param(_query(raw_query, ("seconds",)), "seconds",
                              1, contract.LOG_WINDOW_MAX_S)
-        return 200, {**self._read_log(name, since=int(time.time()) - seconds),
-                     "seconds": seconds}
+        reply = self._read_log(name, since=int(time.time()) - seconds,
+                               tail=contract.LOG_WINDOW_MAX_LINES)
+        if reply["log"] is not None and reply["log"].count("\n") >= contract.LOG_WINDOW_MAX_LINES:
+            reply = {**reply, "log": None, "redacted": None,
+                     "error": f"the window holds {contract.LOG_WINDOW_MAX_LINES} lines or more"}
+        return 200, {**reply, "seconds": seconds}
 
     def _wg(self, raw_query: str, node: str) -> tuple[int, dict[str, Any]]:
         _known(node, contract.WG_NODES)
