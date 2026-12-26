@@ -181,8 +181,7 @@ plays no part in that lane. See
 ### The WebUI
 
 Each route says on the page what is live, what is simulated and what is a model.
-Captured at 1280 x 800 with a running stack behind it: the tabs of `/` on 2026-12-26, the
-other routes on 2026-11-06, when the menu still listed those tabs as routes.
+Captured on 2026-12-26 at 1280 x 800, with the running stack behind it.
 
 | `/protocol-lab`: relay and re-routing, simulated over five published networks | `/qkd-protocols`: one idealised round of BB84, BBM92 or MDI-QKD at a time |
 |---|---|

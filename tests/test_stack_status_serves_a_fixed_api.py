@@ -295,8 +295,16 @@ def test_the_bounds_are_the_contracts_and_inclusive():
         code, body = _get(fake, f"{WINDOW}?seconds={seconds}")
         assert code == 200 and body["seconds"] == seconds
         kind, _, kw = fake.calls[-1]
-        assert kind == "logs" and set(kw) == {"stdout", "stderr", "since"}
+        assert kind == "logs" and set(kw) == {"stdout", "stderr", "since", "tail"}
+        assert kw["tail"] == contract.LOG_WINDOW_MAX_LINES
         assert before - seconds <= kw["since"] <= int(time.time()) - seconds
+
+
+def test_a_window_that_may_be_cut_is_an_error_and_not_a_short_count(monkeypatch):
+    monkeypatch.setattr(contract, "LOG_WINDOW_MAX_LINES", 3)
+    assert _get(_Docker(log=b"PPK rotated\n" * 2), f"{WINDOW}?seconds=60")[1]["error"] is None
+    _, body = _get(_Docker(log=b"PPK rotated\n" * 3), f"{WINDOW}?seconds=60")
+    assert body["log"] is None and body["error"] == "the window holds 3 lines or more"
 
 
 def test_the_backend_and_the_service_share_the_bounds():
