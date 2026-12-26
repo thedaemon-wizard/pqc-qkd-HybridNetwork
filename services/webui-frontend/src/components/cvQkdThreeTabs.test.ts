@@ -185,11 +185,9 @@ describe("the classical-channel model on tab D", () => {
     for (const tab of ["a", "b", "c", "d"]) expect(at(tab).match(/aria-label="Power per classical channel \(dBm\)"/g), tab).toHaveLength(1);
   });
 
-  it("goes on with the runs, says whose block its status line gives, and draws no run", () => {
-    const d = at("d");
-    expect(d).toContain('data-run-status="d" data-status="stopped"');
-    expect(d.replace(/&#x27;/g, "'")).toMatch(/The line above is tab A's run\. The runs of tabs A, B and C go on while this tab is open/);
-    expect(d).not.toContain("data-run-log=");
+  it("draws no run, and so has no Run, Pause, Step or Reset, which the tabs with a run have", () => {
+    expect(["a", "b", "c", "d"].filter((tab) => at(tab).includes("data-run-controls"))).toEqual(["a", "b", "c"]);
+    expect(at("d")).not.toMatch(/data-run-log=|data-run-status=/);
   });
 
   it("can take fibre 2's length, by a choice on tab D alone, and says there and on tab C which model is whose", () => {

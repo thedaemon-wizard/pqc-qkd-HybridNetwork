@@ -576,6 +576,8 @@ export default function CvQkdLab() {
         )}
       </div>
 
+      {/* Tab D draws no run, so a press of Run there would show nothing. */}
+      {tab !== "d" && (
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <Button onClick={runAll} disabled={anyRunning}
                 title="Run the three runs: a block a tick on tabs A and B, a stage a tick on tab C">▶ Run</Button>
@@ -593,6 +595,7 @@ export default function CvQkdLab() {
           </select>
         </label>
       </div>
+      )}
 
       <div role="tablist" aria-label="Which view of the CV-QKD Lab" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         {(["a", "b", "c", "d"] as const).map((t) => (
@@ -756,11 +759,6 @@ export default function CvQkdLab() {
 
       {tab === "d" && (
       <div role="tabpanel" id="cvqkd-panel-d" aria-labelledby="cvqkd-tab-d">
-      {statusLine("d", statusA)}
-      <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 12, lineHeight: 1.5 }}>
-        The line above is tab A's run. The runs of tabs A, B and C go on while this tab is open, and nothing here is
-        drawn from their blocks.
-      </div>
       <Panel title="Key rate against fibre length (asymptotic model)" style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           <KPI value={reach.without} label="Longest fibre with key, no classical channel, this model (km)" />
