@@ -28,6 +28,8 @@ and under the same enforced Content-Security-Policy (deploy/Caddyfile):
   demands   the section "Many demands at once" on its three networks: the rate every pair can have, by each rule
             and at best, is the one pinned here, and at every step of every rule what the demands get, what each
             link is left with and which run dry add up (4.4c.40).
+  settings  what the controller writes to each node, in the section on the control layer's certificates: for every pair
+            that needs a relay, the hops are the route's, and each of the three faults is found by its own check (4.4c.42).
 
 Every check fails on the page's error boundary, an uncaught exception, a
 console error, a CSP violation, or a band that does not begin with the
@@ -52,6 +54,7 @@ import argparse
 import fcntl
 import functools
 import http.server
+import itertools
 import json
 import math
 import os
@@ -955,6 +958,10 @@ RELAYS_JS = """(() => { const out = document.querySelector('main [data-relay-ans
            answer: out.dataset.relayAnswer, text: out.textContent.trim() }; })()"""
 
 
+#: The two ticks of the attacker's list that are not nodes.
+OVERHEARD, BROKEN = "the ciphertexts between key managers", "ML-KEM is broken later"
+
+
 def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
     print("relays: who can read a relayed key, on every pair of every network")
     pair_select, scheme_select = "Two nodes that need a relay", "How the key is relayed"
@@ -975,29 +982,105 @@ def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
             page.call("settle")
             r = page.js(RELAYS_JS)
             relays, two = r["routes"][0][1:-1], len(r["routes"]) > 1
-            # Worked out here from the routes alone: every relay of the route, its first relay, or nobody.
-            every, first = ", ".join(sorted(relays)), relays[0]
-            want = {"key-hop": [every, every], "random-hop": [every, every], "destination": [first, every], "central": [first, every],
-                    "split": ["none", "none"] if two else ["not possible: these two nodes have no second separate route"]}
-            got = {k: [", ".join(sorted(c.split(", "))) for c in cells] if k != "split" else cells for k, cells in r["rows"].items()}
-            if got != want:
-                bad.append(f"{r['routes']}: the table says {got}, not {want}")
+            # Worked out here from the routes alone: who can read the key alone, and the fewest who can with the
+            # ciphertexts: every relay, the first, one on each of two routes, two relays together, or nobody. No route
+            # here has more than three relays.
+            every, nobody = [[n] for n in relays], []
+            sides = [[a, b] for a in relays for b in r["routes"][1][1:-1]] if two else []
+            want = {"key-hop": [relays, every], "random-hop": [relays, every], "destination": [relays[:1], every], "central": [relays[:1], every],
+                    "split": [nobody, sides] if two else None, "pqc-layer": [nobody, nobody],
+                    "skip": [nobody, [list(p) for p in zip(relays, relays[1:])]]}
+
+            def differs(rows: dict[str, list[str]], want: dict) -> str | None:
+                """The first row that is not what `want` says, whatever the order it names nodes in."""
+                if list(rows) != list(want):
+                    return f"rows {list(rows)}"
+                for k, cells in rows.items():
+                    if want[k] is None:
+                        if cells != ["not possible: these two nodes have no second separate route"]:
+                            return f"{k}: {cells}"
+                        continue
+                    alone = [] if cells[0] == "none" else cells[0].split(", ")
+                    sets = [] if cells[1] == "none, even all together" else [sorted(s.split(" + ")) for s in cells[1].split(" or ")]
+                    if sorted(alone) != sorted(want[k][0]) or sorted(sets) != sorted(sorted(s) for s in want[k][1]):
+                        return f"{k}: {cells}, not {want[k]}"
+                return None
+
+            if found := differs(r["rows"], want):
+                bad.append(f"{r['routes']}: the table says {found}")
+            # With ML-KEM broken, the post-quantum layer is gone, and nothing else changes.
+            page.js(tick.format(name=json.dumps(BROKEN)))
+            page.call("settle")
+            if found := differs(page.js(RELAYS_JS)["rows"], want | {"pqc-layer": [relays, every]}):
+                bad.append(f"{r['routes']}, ML-KEM broken: the table says {found}")
+            page.js(tick.format(name=json.dumps(BROKEN)))
             for scheme in want:
                 if scheme == "split" and not two:
                     continue
                 page.call("choose", scheme_select, scheme)
                 page.call("settle")
                 shown = page.js(RELAYS_JS)
-                for name in [t for t in shown["ticks"] if t != "the ciphertexts between key managers"]:
+                for name in [t for t in shown["ticks"] if t not in (OVERHEARD, BROKEN)]:
                     page.js(tick.format(name=json.dumps(name)))
                     page.call("settle")
                     one = page.js(RELAYS_JS)
-                    alone = name in want[scheme][0].split(", ")
+                    alone = name in want[scheme][0]
                     if (one["answer"] == "readable") != alone or not one["text"].startswith(name):
                         bad.append(f"{r['routes'][0]}, {scheme}, {name} ticked: {one['text'][:80]!r}")
                     page.js(tick.format(name=json.dumps(name)))
                     asked += 1
         rep.check(f"{cfg[0]}: who can read a relayed key", page.problems() + bad, f"{len(pairs)} pairs, {asked} answers")
+
+
+#: What the controller writes to each node: the table's cells by node, this page's check and the who-may-write table.
+SETTINGS_JS = """(() => { const t = document.querySelector('main table[data-node-settings]'); if (!t) return null;
+  const check = document.querySelector('main [data-settings-check]');
+  return { rows: [...t.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent.trim())), check: check.dataset.settingsCheck,
+           says: check.textContent, route: document.querySelector('main [data-control-route]').textContent,
+           pressed: [...document.querySelectorAll('[aria-label="Break one of the settings"] button[aria-pressed="true"]')].map((b) => b.textContent),
+           may: [...document.querySelectorAll('main table[data-may-write] tbody tr')].map((r) => [...r.cells].slice(0, 3).map((c) => c.textContent)) }; })()"""
+
+
+def check_settings(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
+    print("settings: what the controller writes to each node, for every pair of every network that needs a relay")
+    network, first, second = "Network to certify", "First end node", "Second end node"
+    faults = {"A route that does not connect": "gap", "A loop": "loop", "An interface that does not exist": "interface"}
+    press = "[...document.querySelectorAll('[aria-label=\"Break one of the settings\"] button')].find((b) => b.textContent === {name}).click()"
+    for net in [v for v, _ in page.call("options", network)]:
+        page.call("choose", network, net)
+        page.call("settle")
+        bad: list[str] = []
+        relayed = 0
+        nodes = dict(page.call("options", first)) | dict(page.call("options", second))
+        for a, b in itertools.combinations(sorted(nodes), 2):
+            # Each select leaves out the other's node, so the second end moves out of the first's way.
+            spare = next(n for n in nodes if n not in (a, b))
+            for end, node in ((second, spare), (first, a), (second, b)):
+                if node in dict(page.call("options", end)):
+                    page.call("choose", end, node)
+                    page.call("settle")
+            s = page.js(SETTINGS_JS)
+            if s is None:
+                continue
+            relayed += 1
+            route = s["route"].removeprefix("Route before the revocation: ").rstrip(".").split(" > ")
+            if [r[0] for r in s["rows"]] != route or [r[3] for r in s["rows"]] != ["none", *route[:-1]] or [r[4] for r in s["rows"]] != [*route[1:], "none"]:
+                bad.append(f"{route}: the hops read {[(r[0], r[3], r[4]) for r in s['rows']]}")
+            if s["check"] != "passes" or s["pressed"]:
+                bad.append(f"{route}: {s['says']}")
+            for name, fault in faults.items():
+                page.js(press.format(name=json.dumps(name)))
+                page.call("settle")
+                broken = page.js(SETTINGS_JS)
+                if broken["check"] != fault or broken["pressed"] != [name] or broken["rows"] == s["rows"]:
+                    bad.append(f"{route}, {name}: {broken['says']}")
+            page.js(press.format(name=json.dumps(name)))
+            page.call("settle")
+            if page.js(SETTINGS_JS) != s:
+                bad.append(f"{route}: the last fault, pressed again, is not taken back")
+            if s["may"] != [["The controller", "yes", "yes"], ["The operator", "yes", "no"], ["Anyone else (an outsider)", "no", "no"]]:
+                bad.append(f"who may write reads {s['may']}")
+        rep.check(f"{net}: what the controller writes to each node", page.problems() + bad, f"{relayed} routes, {3 * relayed} faults")
 
 
 #: What "Many demands at once" shows: its replay's line, and its three tables' cells by row.
@@ -1078,7 +1161,7 @@ def check_demands(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
 
 
 PHASES = {"networks": check_networks, "controls": check_controls, "switches": check_switches,
-          "levels": check_levels, "relays": check_relays, "demands": check_demands}
+          "levels": check_levels, "relays": check_relays, "demands": check_demands, "settings": check_settings}
 
 
 def main() -> int:

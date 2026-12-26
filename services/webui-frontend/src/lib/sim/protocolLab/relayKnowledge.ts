@@ -7,12 +7,15 @@
  * partly known: it is unknown.
  *
  * The relay schemes are the four of ITU-T Y.3803 (12/2020) clause 9, Figures 5 to 8, and a key split by XOR over
- * node-disjoint routes, which Y.3803 does not describe (Salvail et al., arXiv:0904.4072). The model covers reading
- * only: a node that alters what it relays is not in it, and nor is anything a QKD module itself leaks.
+ * node-disjoint routes, which Y.3803 does not describe (Salvail et al., arXiv:0904.4072). Two more keep the key from
+ * every single relay on one route: a post-quantum layer of the two ends' own (ITU-T XSTR.hyb-qsafe (06/2026) clauses
+ * 7.2 and 8.3, informative), and keys shared past the neighbouring relay, which only measures (arXiv:2411.17547v4, the
+ * first scheme, its t = 2). The model covers reading only: a node that alters what it relays is not in it, and nor is
+ * anything a QKD module itself leaks.
  */
 import { simplePaths, type RouteGraph } from "./routing";
 
-export type RelayScheme = "key-hop" | "random-hop" | "destination" | "central" | "split";
+export type RelayScheme = "key-hop" | "random-hop" | "destination" | "central" | "split" | "pqc-layer" | "skip";
 
 export const RELAY_SCHEMES: { id: RelayScheme; name: string; source: string }[] = [
   { id: "key-hop", name: "Hop by hop, the first link's key", source: "Y.3803 Fig. 5" },
@@ -20,6 +23,8 @@ export const RELAY_SCHEMES: { id: RelayScheme; name: string; source: string }[] 
   { id: "destination", name: "Each relay sends its XOR to the destination", source: "Y.3803 Fig. 7" },
   { id: "central", name: "Each relay sends its XOR to one central node", source: "Y.3803 Fig. 8" },
   { id: "split", name: "A random key split over node-disjoint routes", source: "arXiv:0904.4072" },
+  { id: "pqc-layer", name: "Hop by hop, under a post-quantum layer the two ends add", source: "XSTR.hyb-qsafe 7.2, 8.3" },
+  { id: "skip", name: "Under keys shared past the neighbouring relay (twin-field or MDI QKD)", source: "arXiv:2411.17547v4, t = 2" },
 ];
 
 /** The central key manager of Fig. 8: not one of the network's nodes. */
@@ -35,6 +40,8 @@ export interface Relay {
   knows: Map<string, Term[]>;
   /** The ciphertexts on the links between key managers. */
   sent: Term[];
+  /** What the two ends' ML-KEM exchange gives whoever recorded it, once ML-KEM is broken. */
+  mlkem: Term[];
 }
 
 /** The relay of one key from the first node of `routes` to the last. `split` uses every route, the others the first. */
@@ -54,11 +61,23 @@ export function relayOf(scheme: RelayScheme, routes: readonly (readonly string[]
     give(from, mask);
     give(to, mask);
   };
-  let key = 0;
+  let key = 0, layer = 0;
   for (const [j, nodes] of (scheme === "split" ? routes : routes.slice(0, 1)).entries()) {
     const last = nodes.length - 1;
-    const random = scheme === "split" || scheme === "random-hop";
+    const random = scheme !== "key-hop" && scheme !== "destination" && scheme !== "central";
     const share = random ? variable(scheme === "split" ? `R${j + 1}` : "R") : 0;
+    if (scheme === "skip") {
+      // Every node XORs all its own keys into the message: each key goes on at one of its two holders and off at the other.
+      const own = nodes.map(() => 0);
+      for (const [a, b] of [[0, 1], ...nodes.slice(2).map((_, i) => [i, i + 2]), [last - 1, last]]) {
+        const k = variable(`K(${nodes[a]}, ${nodes[b]})`);
+        for (const n of [a, b]) { own[n] ^= k; give(nodes[n], k); }
+      }
+      key = share;
+      for (let i = 0, message = share; i < last; i++) { message ^= own[i]; send(nodes[i], nodes[i + 1], message); }
+      continue;
+    }
+    if (scheme === "pqc-layer") layer = variable("P");
     const link = nodes.slice(1).map((n, i) => variable(`K(${nodes[i]}, ${n})`));
     link.forEach((k, i) => { give(nodes[i], k); give(nodes[i + 1], k); });
     if (random) give(nodes[0], share);
@@ -69,11 +88,11 @@ export function relayOf(scheme: RelayScheme, routes: readonly (readonly string[]
       if (scheme === "central" && last > 1) send(CENTRAL, nodes[last], link[0] ^ link[last - 1]);
     } else {
       // Hop i carries the key under link i's key; the first link's own key needs no message on the first hop.
-      for (let i = random ? 0 : 1; i < last; i++) send(nodes[i], nodes[i + 1], (random ? share : link[0]) ^ link[i]);
+      for (let i = random ? 0 : 1; i < last; i++) send(nodes[i], nodes[i + 1], (random ? share ^ layer : link[0]) ^ link[i]);
     }
   }
   for (const end of [routes[0][0], routes[0][routes[0].length - 1]]) knows.delete(end);
-  return { variables, key, knows, sent };
+  return { variables, key, knows, sent, mlkem: layer ? [{ mask: layer, text: "P" }] : [] };
 }
 
 /** The fewest-term way found to XOR `terms` into `target`, or null when no XOR of them gives it. */
@@ -92,15 +111,23 @@ export function combine(terms: readonly Term[], target: number): Term[] | null {
   return end.mask ? null : terms.filter((_, i) => end.from & (1n << BigInt(i)));
 }
 
-/** What the chosen nodes hold together, with the ciphertexts between key managers if those are read too. */
-export function held(relay: Relay, nodes: readonly string[], ciphertexts: boolean): Term[] {
-  const all = [...nodes.flatMap((n) => relay.knows.get(n) ?? []), ...(ciphertexts ? relay.sent : [])];
+/** What the chosen nodes hold together, with the ciphertexts between key managers if read too, and ML-KEM broken if so. */
+export function held(relay: Relay, nodes: readonly string[], ciphertexts: boolean, broken = false): Term[] {
+  const all = [...nodes.flatMap((n) => relay.knows.get(n) ?? []), ...(ciphertexts ? relay.sent : []), ...(broken ? relay.mlkem : [])];
   return all.filter((t, i) => all.findIndex((u) => u.mask === t.mask) === i);
 }
 
 /** The nodes that can compute the key with nobody's help. */
-export function readsAlone(relay: Relay, ciphertexts: boolean): string[] {
-  return [...relay.knows.keys()].filter((n) => combine(held(relay, [n], ciphertexts), relay.key));
+export function readsAlone(relay: Relay, ciphertexts: boolean, broken = false): string[] {
+  return [...relay.knows.keys()].filter((n) => combine(held(relay, [n], ciphertexts, broken), relay.key));
+}
+
+/** The smallest sets of nodes that can compute the key together with every ciphertext read; none if all of them cannot. */
+export function fewestReaders(relay: Relay, broken = false): string[][] {
+  const sets = [...relay.knows.keys()].reduce<string[][]>((s, n) => [...s, ...s.map((x) => [...x, n])], [[]])
+    .filter((x) => combine(held(relay, x, true, broken), relay.key));
+  const least = Math.min(...sets.map((x) => x.length));
+  return sets.filter((x) => x.length === least);
 }
 
 /** A largest set of routes between two nodes that share no node but the ends, shortest routes first. */

@@ -97,11 +97,12 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
     <Panel title="Many demands at once: who gets the key, and by which route (a simulation in your browser)" style={{ marginBottom: 12 }}>
       <div role="note" style={{ border: `1px solid ${colors.warn}`, background: colors.panelDark, color: colors.textPri,
                                  borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 10, lineHeight: 1.5 }}>
-        <b>Simulation in your browser.</b> A relayed key is spent on every link of its route, so pairs of nodes that ask at
-        the same moment compete for it. Place the demands, choose a rule and step through them: the page shows each route,
-        the links that run dry and what each demand gets, beside the best this network could give. The average rates the
-        sources published are taken as constant capacities, which the real links did not have. It says nothing about how the
-        networks shared their key.
+        <b>Simulation in your browser.</b> A relayed key is spent on every link of its route, so pairs of nodes that
+        ask at the same moment compete for it; the relay at the top of the page runs one demand at a time. Place the
+        demands, choose a rule and step through them: the page shows each route, the links that run dry and what each
+        demand gets, beside the best this network could give. The average rates the sources published are taken as
+        constant capacities, which the real links did not have. It says nothing about how the networks shared their
+        key.
       </div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
         <label style={field}>Network

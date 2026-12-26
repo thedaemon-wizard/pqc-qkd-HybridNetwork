@@ -374,14 +374,17 @@ jobs:
       # well, 754 s in each of two runs on that host on 2026-12-14. On main it
       # took 18.6 to 19.2 minutes in December, and with /protocol-lab's section
       # on many demands it passed 20 with every check until then ok. Hence 30
-      # minutes: the limit is for a run that hangs.
+      # minutes: the limit is for a run that hangs. Since 2026-12-26 the phase
+      # that uses every control runs in a job of its own, frontend-controls, at
+      # the same time; tests/test_spa_tabs_smoke_reads_the_page.py fails if a
+      # phase is in neither job.
       # Its `motion` phase (row 4.4l.53) saves /cv-qkd's three tabs running and
       # paused as screenshots, uploaded below as an artifact and never committed.
       - name: Every tab survives its controls, stops what it started and exports
         timeout-minutes: 30
         env:
           SPA_SMOKE_SCREENSHOTS: ${{ runner.temp }}/cvqkd-motion-screenshots
-        run: python3 scripts/spa_tabs_smoke.py --no-sandbox
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs,leave,exports,crypto,figures,scroll,inputs,run,motion,recordings
 
       - name: Upload /cv-qkd's running and paused screenshots
         if: always()
@@ -403,6 +406,30 @@ jobs:
           python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs --policy "default-src 'self'"
           rc=$?
           test "$rc" -eq 1 || { echo "::error::expected exit 1 from the broken policy, got $rc"; exit 1; }
+
+  # The longest phase of the every-tab check above, on its own so that the two run side by side: every control on
+  # every tab used, by the same script on the same build (VERIFICATION_CHECKLIST row 4.3.9).
+  frontend-controls:
+    name: Frontend — every control on every tab
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build
+        run: npx vite build
+        working-directory: services/webui-frontend
+
+      - name: Every control on every tab can be used
+        timeout-minutes: 30
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only controls
 
   # The OpenSSL 3.5 TLS demo, built and run: one handshake over X25519MLKEM768
   # with the server authenticated by the ML-DSA chain the image made, and the two

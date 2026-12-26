@@ -16,13 +16,19 @@ describe("the relayed-key section", () => {
     const text = shown("tokyo-2010");
     expect(text).toContain("Simulation in your browser.");
     expect(text).toContain("9 pairs of this network's nodes have no link of their own. 2 of them have two routes that share no relay");
-    expect(text).toContain("A random key split over node-disjoint routes none none arXiv:0904.4072");
+    expect(text).toContain("A random key split over node-disjoint routes none K1 + O2 arXiv:0904.4072");
+    expect(text).toContain("Hop by hop, under a post-quantum layer the two ends add none none, even all together XSTR.hyb-qsafe 7.2, 8.3");
     expect(text).toContain("With nothing taken over, only the two ends can compute the key R. Tick what the attacker has.");
   });
   it("says when no key can be split, and when no key needs a relay", () => {
     expect(shown("madqci-2024")).toContain("None has two routes that share no relay");
     expect(shown("madqci-2024")).toContain("not possible: these two nodes have no second separate route");
     expect(shown("cambridge-2019")).toContain("Every two nodes of this network have a link of their own");
+  });
+  it("says that the networks' papers describe neither of the last two ways", () => {
+    const text = shown("madqci-2024");
+    expect(text).toContain("The papers on the five networks describe neither of these two ways of relaying a key.");
+    expect(text).toContain("which is informative, for the post-quantum layer");
   });
   it("claims no conformance and names what it leaves out", () => {
     const text = shown("secoqc-vienna-2008");

@@ -13,7 +13,6 @@ import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
 import QBufferGauge from "../components/QBufferGauge";
 import SBufferQueue from "../components/SBufferQueue";
-import SDNControlPanel from "../components/SDNControlPanel";
 import LoadPresetDropdown from "../components/LoadPresetDropdown";
 import MessageTimeline from "../components/MessageTimeline";
 import ScrollRegion from "../components/ScrollRegion";
@@ -333,9 +332,6 @@ export default function ProtocolLab() {
               {String(state.last_relay.recovered_equals_sent)} (prefixes only; zeroed on reset)
             </div>
           )}
-        </Panel>
-        <Panel title="Route controller (simulation, display only)">
-          {state && <SDNControlPanel state={state} />}
         </Panel>
       </div>
 
