@@ -19,7 +19,7 @@ import TlsLab from "./TlsLab";
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
 const PAGE = read("TlsLab.tsx");
-const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts", "clientAuth.ts"].map((f) => read(`../lib/tls/${f}`))
+const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts", "clientAuth.ts", "firstFlight.ts"].map((f) => read(`../lib/tls/${f}`))
   .concat(read("../lib/cbom/cbom.ts"), read("../components/CbomPanel.tsx"))
   .concat(["../lib/replay/replay.ts", "../lib/replay/tlsSteps.ts", "../components/replay/useReplay.ts",
     "../components/replay/ReplayControls.tsx", "../components/replay/SequenceSvg.tsx"].map(read));
@@ -54,7 +54,7 @@ describe("the tabs", () => {
   const SECTIONS: Record<string, string[]> = {
     handshake: ["Run a handshake", "The handshake, step by step", "The messages", "The shared secret", "The client's checks of the server",
       "The client's certificate and its purpose", "The key schedule (RFC 9846 section 7.1), the same on both ends",
-      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it"],
+      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in TCP's first window?"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
     psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
@@ -165,6 +165,31 @@ describe("the client's certificate (rows 4.4g.54 and 4.4g.55)", () => {
     expect(text).toContain("The Chrome Root Program Policy (version 1.8, section 1.3.2) requires every subscriber certificate issued on "
       + "or after 15 March 2027 under a root in Chrome's store to assert serverAuth alone");
     expect(text).toContain("Let's Encrypt set 8 July 2026 as the day after which it issues none for clientAuth (its post of 14 May 2025, updated on 16 March 2026).");
+  });
+});
+
+describe("the server's answer and TCP's initial window (row 4.4g.56)", () => {
+  const html = markup();
+  const text = shown().slice(shown().indexOf("Does the server's answer fit in TCP's first window?"));
+  const panel = text.slice(0, text.indexOf("no times.") + 9);
+
+  it("waits for the reader to open it, and says what bounds the window and whose setting it is", () => {
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>The size of the server&#x27;s answer over X25519MLKEM768/);
+    expect(html).not.toContain("The server sends its certificate alone");
+    expect(panel).toContain("RFC 6928 section 2 sets its upper bound, 14,600 bytes where a segment carries 1,460. The window is "
+      + "a setting of the server's host");
+  });
+
+  it("names what it leaves out, and that a real certificate is larger", () => {
+    for (const s of ["TCP and IP headers", "change_cipher_spec", "Certificate Transparency", "OCSP", "session tickets",
+      "certificate compression (RFC 8879)", "short names and few extensions; a real one is larger"]) expect(panel).toContain(s);
+  });
+
+  it("gives the external report's totals as reported, and claims no time of its own", () => {
+    expect(panel).toContain("An external report that CRYPTREC published on 25 December 2026 (CRYPTREC-EX-3602-2026, section 8.3.3)");
+    expect(panel).toContain("12,389 bytes with ML-DSA-44, 16,336 with ML-DSA-65 and 21,570 with ML-DSA-87");
+    expect(panel).toContain("not reproduced here: this panel shows sizes only, no times.");
+    expect(panel).not.toMatch(/CRYPTREC's|\d ?(ms|s|milliseconds?|seconds?)\b|round.trip|faster|slower|recommend/i);
   });
 });
 

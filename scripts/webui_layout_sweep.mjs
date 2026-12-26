@@ -69,9 +69,11 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++id; wai
 const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
 
 // Runs in the page. Overlap is text against text, in each SVG, as it lies on the screen.
-const MEASURE = `(() => {
-  // What is folded away is measured too: a reader opens it at this width.
-  for (const d of document.querySelectorAll("main details")) d.open = true;
+const MEASURE = `(async () => {
+  // What is folded away is measured too: a reader opens it at this width. /tls computes one fold's table when it opens.
+  const folds = [...document.querySelectorAll("main details:not([open])")];
+  for (const d of folds) d.open = true;
+  if (folds.length) await new Promise((r) => setTimeout(r, 500));
   const named = (el) => !!(el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent.trim()
     || (el.labels && el.labels.length) || el.getAttribute("aria-labelledby"));
   const controls = [...document.querySelectorAll("main button, main select, main input, main textarea, main a[href], nav button, header button")];

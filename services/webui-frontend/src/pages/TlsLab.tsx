@@ -7,6 +7,7 @@ import { CryptrecLine } from "../components/CryptrecTable2";
 import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import ExternalPskPanel from "../components/ExternalPskPanel";
+import FirstFlightPanel from "../components/FirstFlightPanel";
 import GroupChoicePanel from "../components/GroupChoicePanel";
 import HelloRetryPanel, { type RetryRequest } from "../components/HelloRetryPanel";
 import PageHeader from "../components/PageHeader";
@@ -421,6 +422,8 @@ export default function TlsLab() {
           <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
         </div>
       </Panel>
+
+      <FirstFlightPanel key={group} group={group} />
       </TabPanel>
 
       <TabPanel name="tls" id="retry" open={open}>
