@@ -24,6 +24,10 @@ and under the same enforced Content-Security-Policy (deploy/Caddyfile):
             every hop is drawn whole, the band naming as many hops as are drawn;
             and the network changed while its replay plays, which must stop the
             replay (4.4c.31).
+  relays    the section "Who can read a relayed key?" on every pair of every network (4.4c.34).
+  demands   the section "Many demands at once" on its three networks: the rate every pair can have, by each rule
+            and at best, is the one pinned here, and at every step of every rule what the demands get, what each
+            link is left with and which run dry add up (4.4c.40).
 
 Every check fails on the page's error boundary, an uncaught exception, a
 console error, a CSP violation, or a band that does not begin with the
@@ -996,8 +1000,85 @@ def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
         rep.check(f"{cfg[0]}: who can read a relayed key", page.problems() + bad, f"{len(pairs)} pairs, {asked} answers")
 
 
+#: What "Many demands at once" shows: its replay's line, and its three tables' cells by row.
+DEMANDS_JS = """(() => { const rows = (name, key) => { const t = document.querySelector(`main table[data-demands-${name}]`);
+    return t && Object.fromEntries([...t.querySelectorAll('tbody tr')].map((r) => [r.dataset[key], [...r.cells].map((c) => c.textContent.trim())])); };
+  const svg = document.getElementById('protocol-lab-demands-svg');
+  return { line: document.querySelector('main p[data-replay-line="the demands as they are routed"]').textContent, result: rows('result', 'row'),
+           links: rows('links', 'link'), rules: rows('rules', 'rule'), routes: svg.querySelectorAll('[data-route]').length,
+           dry: [...svg.querySelectorAll('line[data-marked="true"]')].map((l) => l.dataset.link), says: svg.getAttribute('aria-label') }; })()"""
+#: The same rate for every pair of nodes, in bit/s: fewest hops, widest, max-min and the best possible.
+SAME_RATE = {"cambridge-2019": [2.22e6, 1.2e6, 1.2e6, 2.31e6], "secoqc-vienna-2008": [333.3, 416.7, 500, 583.3], "tokyo-2010": [700, 525, 1000, 1025]}
+
+
+def bps(text: str) -> float:
+    """"333.3 bit/s" -> 333.3, "2.22 Mbit/s" -> 2220000.0."""
+    number, unit = text.split()
+    return float(number) * {"bit/s": 1, "kbit/s": 1e3, "Mbit/s": 1e6}[unit]
+
+
+def check_demands(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
+    print("demands: many demands at once, by every rule on the three networks that have a choice")
+    network, who, rule_select = "Network for many demands", "Who asks for key", "Rule for many demands"
+    press = "(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title.startsWith({title})); if (b.disabled) return false; b.click(); return true; }})()"
+
+    def click(title: str) -> bool:
+        done = page.js(press.format(title=json.dumps(title)))
+        page.call("settle")
+        return done
+
+    step, reset = "Show the next step of the demands", "Reset the replay of the demands"
+    offered = [v for v, _ in page.call("options", network)]
+    rep.check("the networks offered", [] if offered == list(SAME_RATE) else [f"{offered}"])
+    for net in offered:
+        page.call("choose", network, net)
+        page.call("choose", who, "pairs")
+        page.call("settle")
+        shown = page.js(DEMANDS_JS)
+        got = [bps(shown["rules"][r][1]) for r in ("hops", "widest", "max-min", "best")]
+        bad = [] if got == SAME_RATE[net] else [f"{got}, not {SAME_RATE[net]}"]
+        page.call("choose", who, "demands")
+        page.call("settle")
+        asked = 0
+        for rule in ("hops", "widest", "max-min", "priority"):
+            page.call("choose", rule_select, rule)
+            page.call("settle")
+            click(reset)
+            demands = len(page.js(DEMANDS_JS)["result"]) - 1
+            for k in range(demands):
+                click(step)
+                r = page.js(DEMANDS_JS)
+                where = f"{rule}, step {k + 1}"
+                if not r["line"].startswith(f"Step {k + 1} of {demands}: ") or r["line"] not in r["says"]:
+                    bad.append(f"{where}: the line reads {r['line'][:60]!r}, the figure {r['says'][-60:]!r}")
+                # Added up here from the results alone: what each link carries, is left with, and which are dry.
+                spent = {cells[0]: 0.0 for cells in r["links"].values()}
+                placed = [r["result"][str(i + 1)] for i in range(k + 1)]
+                for _, route, wants, gets, _ in placed:
+                    nodes = route.split(" > ") if " > " in route else []
+                    for a, b in zip(nodes, nodes[1:]):
+                        spent[f"{a}-{b}" if f"{a}-{b}" in spent else f"{b}-{a}"] += bps(gets)
+                    if bps(gets) > bps(wants):
+                        bad.append(f"{where}: {gets} for {wants}")
+                for link, rate, _, left in r["links"].values():
+                    if abs(bps(rate) - spent[link] - (0 if left == "dry" else bps(left))) > 0.012 * bps(rate):
+                        bad.append(f"{where}: {link} has {rate}, spends {spent[link]:.0f} and is left with {left}")
+                if sorted(r["dry"]) != sorted(x for x, c in r["links"].items() if c[3] == "dry"):
+                    bad.append(f"{where}: the figure marks {r['dry']}")
+                if r["routes"] != sum(" > " in row[1] for row in placed):
+                    bad.append(f"{where}: {r['routes']} routes drawn")
+                if bps(r["result"]["total"][2]) > bps(r["result"]["total"][3]) * 1.005:
+                    bad.append(f"{where}: more than the best possible, {r['result']['total']}")
+                asked += 1
+        rep.check(f"{net}: the same rate for every pair as published here, and each rule's shares add up", page.problems() + bad, f"{asked} steps")
+    added = [click("Add a demand") for _ in range(3)]
+    removed = [click("Remove demand 1") for _ in range(4)]
+    left = len(page.js(DEMANDS_JS)["result"]) - 1
+    rep.check("two to five demands", page.problems() + ([] if (added, removed, left) == ([True, True, False], [True] * 3 + [False], 2) else [f"{added} {removed} {left}"]))
+
+
 PHASES = {"networks": check_networks, "controls": check_controls, "switches": check_switches,
-          "levels": check_levels, "relays": check_relays}
+          "levels": check_levels, "relays": check_relays, "demands": check_demands}
 
 
 def main() -> int:

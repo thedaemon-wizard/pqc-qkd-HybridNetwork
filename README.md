@@ -83,8 +83,11 @@ the before/after measurement reported on #51 on 2026-10-12 was made. Past
 `f4cf9ba`, `a2d1734` adds a `PqcOnly` mode and `000a72d` numbers the QKD
 intervals by the system clock instead of by each process's own ticker, so two
 nodes whose clocks agree also agree on the interval number, whatever their
-start times. That is read from the code; how the new pin behaves on the public
-demo has not been measured yet. See
+start times. That is read from the code. The pin has run on the public demo:
+in the 168 hours from 2026-12-11 02:35 UTC the IPsec pair made 20,135 rotations
+of its pre-shared key, with no interval mismatch between the two ends and one
+authentication failure, at start-up. Both ends are on one host, so the run says
+nothing about two clocks that differ. See
 [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md#arnika).
 
 The QKD layer is supplied by a **pluggable BB84 physical simulator** wrapped

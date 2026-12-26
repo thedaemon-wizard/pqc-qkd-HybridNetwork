@@ -371,12 +371,14 @@ jobs:
       # same way since (row 4.6.33), and the run phase leaves each of the two
       # for /hil while it runs: 718 s on that host, within its spread. With
       # /cv-qkd's receiver option stepped in the same phase (row 4.4l.20) as
-      # well, 754 s in each of two runs on that host on 2026-12-14, which 20
-      # minutes still covers.
+      # well, 754 s in each of two runs on that host on 2026-12-14. On main it
+      # took 18.6 to 19.2 minutes in December, and with /protocol-lab's section
+      # on many demands it passed 20 with every check until then ok. Hence 30
+      # minutes: the limit is for a run that hangs.
       # Its `motion` phase (row 4.4l.53) saves /cv-qkd's three tabs running and
       # paused as screenshots, uploaded below as an artifact and never committed.
       - name: Every tab survives its controls, stops what it started and exports
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           SPA_SMOKE_SCREENSHOTS: ${{ runner.temp }}/cvqkd-motion-screenshots
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox
