@@ -94,7 +94,7 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             until the accelerators are tried, Pause, Reset and two Steps on the
             engine Run kept, on two visits, give the same when both visits keep
             the same engine (4.6.37)
-  motion    on /cv-qkd, each of its three tabs as a reader watches its run, in a
+  motion    on /cv-qkd, each of its three tabs with a run as a reader watches it, in a
             viewport as tall as the tab so every figure is on screen: Run moves
             the tab's steps on (tab A's blocks, both of tab B's runs' blocks, tab
             C's stages), its frame-by-frame figures draw frames (the layered
@@ -215,9 +215,9 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "/tls": (("Handshake", ""), ("Group choice and retry", "?tab=retry"), ("External PSK", "?tab=psk"), ("CBOM and ML-KEM check", "?tab=cbom")),
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
-    # ?tab=b, ?tab=c); the first view is the bare address.
+    # ?tab=b, ?tab=c, ?tab=d); the first view is the bare address.
     "/protocol-lab": (("Topology: the key relay (simulation)", ""), ("Routing on levels (this project's model)", "?figure=levels")),
-    "/cv-qkd": (("Single-direction CV-QKD + two-way classical communication", ""), ("Single-direction CV-QKD x 2 links (opposite directions)", "?tab=b"), ("Two-way CV-QKD (two-way quantum layer)", "?tab=c")),
+    "/cv-qkd": (("Single-direction CV-QKD + two-way classical communication", ""), ("Single-direction CV-QKD x 2 links (opposite directions)", "?tab=b"), ("Two-way CV-QKD (two-way quantum layer)", "?tab=c"), ("Key rate and reported results", "?tab=d")),
 }
 #: The addresses that were pages until 2026-12-26, with the tab of `/` each must open and what that tab asks the
 #: backend for. Written out, not read from the source: a table with two of them swapped must fail here.
@@ -2421,7 +2421,7 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 if not info or info["flagged"] != "false" or rcv["off_says"] not in info["check"] or info["rows"] != 0:
                     bad.append(f"with the receiver model off the check does not say it passes: {info}")
 
-    # The CV-QKD page's three tabs (src/pages/CvQkdLab.tsx): after a Step tab A's E2E figure shows block 1 with its
+    # The CV-QKD page's three tabs with a run (src/pages/CvQkdLab.tsx): after a Step tab A's E2E figure shows block 1 with its
     # lanes lit (quantum Alice to Bob, classical Bob to Alice, the Key Lab's keys); tab B's figure shows the two
     # independent links; tab C's figure shows the two-way protocol; and the arrow keys move the selection.
     if href == "/cv-qkd":
@@ -2750,7 +2750,7 @@ def check_motion(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     href = "/cv-qkd"
     if href not in menu:
         return
-    print("motion: /cv-qkd's three tabs, Run, Pause, Step and Reset, and what moves")
+    print("motion: /cv-qkd's three tabs with a run, Run, Pause, Step and Reset, and what moves")
     saved: list[str] = []
     t.cdp.send("Emulation.setDeviceMetricsOverride", {**MOTION_VIEW, "deviceScaleFactor": 1, "mobile": False}, session=t.s)
     try:

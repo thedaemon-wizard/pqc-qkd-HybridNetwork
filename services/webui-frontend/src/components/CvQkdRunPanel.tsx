@@ -99,7 +99,7 @@ export default function CvQkdRunPanel({
   controls?: ReactNode;
   /** Whether the panel draws the speed select; the page's shared bar draws it when this is false. */
   showSpeed?: boolean;
-  /** The page's inputs for the receiver and the length, which the curves below share. */
+  /** The page's inputs for the receiver and the length, which tab D's curves share. */
   linkInputs: ReactNode;
   narrow: boolean;
   /** Whether the run's figure may move: the page's one status (lib/runMotion.ts). */
@@ -321,7 +321,7 @@ export default function CvQkdRunPanel({
         <b>The link and the receiver.</b> They start at those behind{" "}
         <a href="https://arxiv.org/abs/1006.0726" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi et al.
         (2010)</a>, Fig. 4: Table 2's receiver, whose efficiency is the demultiplexer's transmittance times Bob's,
-        0.71 × 0.6. The curves further down use the same ones. A change of any input starts the run over at block 1.
+        0.71 × 0.6. Tab D's curves use the same ones. A change of any input starts the run over at block 1.
       </div>
       <div style={grid}>{linkInputs}</div>
       <div style={{ ...note, marginBottom: 6 }}>
@@ -535,7 +535,7 @@ export default function CvQkdRunPanel({
         <div style={{ color: colors.textMute }}>
           Sources: Leverrier, Grosshans and Grangier, Phys. Rev. A 81, 062343 (2010), arXiv:1005.0339; Jouguet,
           Kunz-Jacques, Diamanti and Leverrier, Phys. Rev. A 86, 032309 (2012), arXiv:1206.6357 (equation numbers as in
-          the arXiv versions); the rate's two halves as below. Derivation and checks: docs/keyrate.md, section 10.6. The
+          the arXiv versions); the rate's two halves as on tab D. Derivation and checks: docs/keyrate.md, section 10.6. The
           receiver model: Qin, Kumar, Makarov and Alléaume, Phys. Rev. A 98, 012312 (2018), arXiv:1805.01620, and Qin,
           Kumar and Alléaume, Phys. Rev. A 94, 012325 (2016), arXiv:1511.01007; docs/keyrate.md, section 10.9.
         </div>

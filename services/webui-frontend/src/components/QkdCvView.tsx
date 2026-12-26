@@ -386,11 +386,11 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
           useResizeHandler
         />
         <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
-          <div><b>Read these together.</b> Both curves are the rate that <Link to="/cv-qkd" style={link}>/cv-qkd</Link> draws
+          <div><b>Read these together.</b> Both curves are the rate that <Link to="/cv-qkd?tab=d" style={link}>/cv-qkd</Link> draws
             without classical channels: asymptotic, under collective attacks, with reverse reconciliation at the
             efficiency set above, the receiver's efficiency and electronic noise trusted, and the channel's excess
             noise counted as the eavesdropper's. /cv-qkd then adds classical channels to the fibre, and the Raman
-            noise they scatter, and above its curves runs the link block by block, with a finite-size rate.</div>
+            noise they scatter, and on its first tab runs the link block by block, with a finite-size rate.</div>
           <div>Variances are in shot-noise units (SNU), the excess noise is referred to the channel input, and a rate
             is in bits per symbol. The modulation variance is an input and the same at every length; it is not chosen
             afresh at each length, as the intensities of the discrete-variable view are.</div>

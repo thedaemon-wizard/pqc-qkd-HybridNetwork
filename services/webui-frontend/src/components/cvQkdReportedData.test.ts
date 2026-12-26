@@ -34,7 +34,7 @@ describe("the two published data sets on /cv-qkd", () => {
     expect(REPORTED_DATA_LABEL).toBe("Reported by the authors, not reproduced here");
     expect(shown.match(/Reported by the authors, not reproduced here\./g)).toHaveLength(2);
     expect(shown).toMatch(/Two published data sets: reported by the authors, not reproduced here/);
-    expect(shown).toMatch(/The run at the top of this page is not this analysis: its rate is not composable/);
+    expect(shown).toMatch(/Tab A's run is not this analysis: its rate is not composable/);
     expect(shown).toMatch(/a discrete modulation, which this page does not compute/);
   });
 
