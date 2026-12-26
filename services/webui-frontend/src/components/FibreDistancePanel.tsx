@@ -79,8 +79,9 @@ export default function FibreDistancePanel() {
         <b>What it leaves out.</b> The source sends single photons, every photon arrives on time (no jitter, no
         dispersion), and the detectors are taken to tell one photon from several. The photon&apos;s width and the
         detection window are the best ones for each distance, and that window, 1 ps, is far shorter than common
-        detectors resolve. Raman noise at 1310 nm is taken as zero: scaled from the noise measured in {arxiv("2612.12793v1")}, it would take up to 0.4 km off for filters to
-        100 GHz, and up to 3.6 km at 1200 GHz and 10 mW.
+        detectors resolve. Raman noise at 1310 nm is taken as zero: scaled from the noise measured in {arxiv("2612.12793v1")},
+        whose detectors are of 10% efficiency too, it would take up to 0.4 km off for filters to 100 GHz, and up to
+        3.6 km at 1200 GHz and 10 mW.
       </p>
       <p style={note}>
         <b>A measured link.</b> That second paper ran another protocol, BBM92 with entangled photons at 1310 nm, for nine
