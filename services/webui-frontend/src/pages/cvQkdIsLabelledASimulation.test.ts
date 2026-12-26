@@ -330,3 +330,55 @@ describe("on a phone", () => {
     }
   });
 });
+
+describe("what a tab folds away (checklist row 4.3.20)", () => {
+  const at = (tab: string) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
+  const words = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,;:])/g, "$1");
+  const folds = (h: string) => [...h.matchAll(/<details[^>]*>(.*?)<\/details>/gs)].map((m) => m[1]);
+  /** What a reader sees with every fold closed, its line included. */
+  const open = (tab: string) => words(at(tab).replace(/<details[^>]*>(<summary[^>]*>.*?<\/summary>).*?<\/details>/gs, "$1"));
+  const SHARED = ["The excess noise, part by part", "The 6 results, one by one, with their conditions and sources",
+    "The 5 points, one by one, with their conditions and source", "The 37 measurements, grouped, with their conditions and source"];
+
+  it("is closed, and is what this names on each tab", () => {
+    const lines = (tab: string, closed: string) => [...at(tab).matchAll(/<details([^>]*)><summary[^>]*>(.*?)<\/summary>/g)]
+      .filter((m) => / open/.test(m[1]) !== (closed === "closed")).map((m) => words(m[2]).trim());
+    expect(lines("a", "closed")).toEqual(["How a block and its rate are computed, equation by equation, and the sources",
+      "The 16 values of β, one by one, and where the two columns come from", "The live keys as ETSI GS QKD 014's Key Container (0 key(s))", ...SHARED]);
+    expect(lines("b", "closed")).toEqual(SHARED);
+    expect(lines("c", "closed")).toEqual(["The bounds, covariance elements and entropies behind the two rates", ...SHARED]);
+    // The Key Lab's settings are controls, and open.
+    expect(["a", "b", "c"].map((tab) => lines(tab, "open"))).toEqual([["Template and pool settings"], [], []]);
+  });
+
+  it("is no statement of what a result assumes or leaves out", () => {
+    for (const tab of ["a", "b", "c"]) for (const s of [/Simulation, not measurement\./, /None of it is measured, a composable security proof/,
+      /and not a ranking: protocols, receivers, fibres and key lengths differ/, /The run at the top of this page is not this analysis: its rate is not composable/,
+      /a discrete modulation, which this page does not compute/]) expect(open(tab), `${tab}: ${s}`).toMatch(s);
+    for (const s of [/What the rate rests on\. Under collective attacks and a Gaussian channel, as the sources assume; not a composable proof, and not one against general attacks\./,
+      /no pilot, no phase recovery, no digitiser/, /Where the page departs from its source\./, /What is not run\./, /What it is not\. Both columns are simulations/,
+      /This page does not decode/]) expect(open("a"), String(s)).toMatch(s);
+    // "Read these together" says what the curves leave out: nothing of it is folded.
+    const together = PAGE.slice(PAGE.indexOf('title="Read these together"'));
+    expect(together.slice(0, together.indexOf("</Panel>"))).not.toContain("<details");
+  });
+
+  it("stands under a line that gives its result, from the same values as the table", () => {
+    const cellsOf = (tab: string, first: string) => [...folds(at(tab)).find((f) => f.includes(first))!.matchAll(/<tr>(.*?)<\/tr>/gs)]
+      .map((r) => [...r[1].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => words(c[1]).trim()));
+    const noise = cellsOf("a", "The excess noise, part by part").filter((r) => r.length === 2);
+    const line = /Key rate at (\d+) km: (.+?) without the classical channels, (.+?) with them\. The excess noise with them is ([\d.e-]+) SNU/.exec(open("a"))!;
+    expect(noise.map((r) => r[1])).toContain(line[4]);
+    const twoWay = cellsOf("c", "behind the two rates");
+    const rate = (name: string) => twoWay.find((r) => r[0]?.startsWith(name))![1];
+    expect(open("c")).toContain(`At these parameters the key rate is ${rate("Ideal asymptotic rate")} bits per symbol in the ideal scenario`);
+    expect(open("c")).toContain(`and ${rate("Finite-size key rate")} bits per symbol with the coefficients set and the finite size.`);
+    // The reported results' line repeats two of the table's: they must stay the table's.
+    const reported = words(folds(at("a")).find((f) => f.includes("The 6 results, one by one"))!);
+    expect(open("a")).toMatch(/6 results others report, five from experiments and one from a simulation\. Those with a key rate go from 0\.49 kbit\/s over 75 km \(Gaussian modulation, finite size\) to 986 kbit\/s over 20 km \(discrete modulation\)\./);
+    expect(reported).toMatch(/0\.49 kbit\/s at 75 km/);
+    expect(reported.match(/A simulation, not an experiment/g)).toHaveLength(1);
+    const rates = [...reported.matchAll(/([\d.]+) kbit\/s/g)].map((m) => Number(m[1]));
+    expect([Math.min(...rates), Math.max(...rates)]).toEqual([0.49, 986]);
+  });
+});

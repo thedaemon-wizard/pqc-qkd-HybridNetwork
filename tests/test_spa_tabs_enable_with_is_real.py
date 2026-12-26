@@ -4,8 +4,8 @@
 starts disabled until a select has some value would never be pressed: on /pki,
 the three ways of breaking a chain that only a composite root has, and the CMS
 section's three breaks that only a composite end entity's SignerInfo has. ENABLE_WITH
-names, per tab, the select and the value that enable them; this holds each to
-the page: the route is registered, the select is labelled so in the page's
+names, per tab and view, the select and the value that enable them; this holds each to
+the page: the route is registered, the view is one the gate walks, the select is labelled so in the page's
 source or in a component the page imports, and the value is one its options
 carry. Otherwise the table would silently stop pressing what it was written for.
 """
@@ -60,7 +60,11 @@ def test_there_is_something_to_enable(gate):
 
 def test_each_select_and_value_is_on_its_page(gate):
     lib = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.ts") if ".test." not in p.name)
-    for route, settings in gate.ENABLE_WITH.items():
+    named = {gate.label_of(route, view): route for route, views in gate.VIEWS.items() for view, _ in views}
+    for where, settings in gate.ENABLE_WITH.items():
+        # A page with views is named with one of them: the gate looks a view up by that label, and would skip any other.
+        route = named.get(where, where)
+        assert (route in gate.VIEWS) == (where in named), f"{where} names no view the gate walks"
         page = _page_and_its_components(route)
         for label, value in settings:
             assert f'"{label}"' in page, f"{route} labels no select {label!r}"
@@ -84,8 +88,8 @@ def test_the_pki_values_are_composites_and_enable_the_composite_only_controls(ga
 
 
 def test_the_tls_values_enable_the_share_and_client_breaks_and_the_group_choices_retry_button(gate):
-    settings = gate.ENABLE_WITH["/tls"]
-    assert settings == (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth"), ("Server's groups", "p256"))
+    assert gate.ENABLE_WITH["/tls [Handshake]"] == (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth"))
+    assert gate.ENABLE_WITH["/tls [Group choice and retry]"] == (("Server's groups", "p256"),)
     # The two breaks of the client's answer are off until it sends a certificate the server accepts.
     handshake = (SRC / "lib" / "tls" / "handshake.ts").read_text(encoding="utf-8")
     assert len(re.findall(r'for: "client", stops', handshake)) == 2

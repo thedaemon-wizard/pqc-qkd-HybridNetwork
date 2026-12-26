@@ -190,6 +190,13 @@ export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, peri
         ))}
       </div>
 
+      <p style={{ fontSize: 12, color: colors.textPri, lineHeight: 1.6, margin: "0 0 6px" }}>
+        At these parameters the key rate is {summary.idealRate === null ? "not physical" : `${fmtT(summary.idealRate)} bits per symbol`} in
+        the ideal scenario (perfect mode matching, asymptotic) and {summary.finiteRate === null ? "not physical"
+          : `${fmtT(summary.finiteRate)} bits per symbol`} with the coefficients set and the finite size. A rate that is not positive gives no key.
+      </p>
+      <details>
+        <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The bounds, covariance elements and entropies behind the two rates</summary>
       <ScrollRegion aria-label="The finite-size bounds and covariance elements">
         <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                         minWidth: narrow ? 420 : undefined }} data-two-way-values>
@@ -218,6 +225,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, peri
           </tbody>
         </table>
       </ScrollRegion>
+      </details>
 
       <div style={{ fontSize: 13, color: colors.textPri, fontWeight: 600, margin: "12px 0 4px" }}>{REPRODUCTION_LABEL}</div>
       <ScrollRegion aria-label="The two-way protocol's reported points against this model">

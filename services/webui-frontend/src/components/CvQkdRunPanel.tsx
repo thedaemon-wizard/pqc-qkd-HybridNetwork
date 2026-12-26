@@ -513,12 +513,13 @@ export default function CvQkdRunPanel({
         </div>
       </div>
 
-      <div style={{ ...note, marginTop: 12 }}>
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>How a block and its rate are computed, equation by equation, and the sources</summary>
+      <div style={note}>
         <div><b>A block.</b> Alice draws both quadratures of each symbol from a Gaussian of variance V_A. What Bob
           measures of a quadrature is y = t·x + z: t² is ηT with homodyne detection, where he measures one quadrature
           chosen at random and Alice keeps hers of that one, and ηT/2 with heterodyne detection, where he measures both,
-          and z has variance 1 + v_el + t²ξ, the 1 being the shot noise. Nothing else happens to a symbol here: no
-          pilot, no phase recovery, no digitiser.</div>
+          and z has variance 1 + v_el + t²ξ, the 1 being the shot noise.</div>
         <div><b>Parameter estimation.</b> From the disclosed pairs, t̂ = Σxy/Σx² and σ̂² = Σ(y − t̂x)²/m, the estimators
           of <a href={LEVERRIER} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Leverrier et al.</a> (Eq. (20))
           and of <a href={JOUGUET} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Jouguet et al. (2012)</a>
@@ -530,8 +531,20 @@ export default function CvQkdRunPanel({
           Δ(n) = 7·√(log₂(2/ε̄)/n) + (2/n)·log₂(1/ε_PA) (Leverrier et al., Eq. (4), with a raw key encoded on bits).
           With heterodyne detection a kept symbol gives two raw-key values and the term is 2·Δ(2n) per symbol, which is
           this page's reading of how the source counts them. A block whose rate is not positive gives no key, and stops
-          before reconciliation. Under collective attacks and a Gaussian channel, as the sources assume; not a
-          composable proof, and not one against general attacks.</div>
+          before reconciliation.</div>
+        <div style={{ color: colors.textMute }}>
+          Sources: Leverrier, Grosshans and Grangier, Phys. Rev. A 81, 062343 (2010), arXiv:1005.0339; Jouguet,
+          Kunz-Jacques, Diamanti and Leverrier, Phys. Rev. A 86, 032309 (2012), arXiv:1206.6357 (equation numbers as in
+          the arXiv versions); the rate's two halves as below. Derivation and checks: docs/keyrate.md, section 10.6. The
+          receiver model: Qin, Kumar, Makarov and Alléaume, Phys. Rev. A 98, 012312 (2018), arXiv:1805.01620, and Qin,
+          Kumar and Alléaume, Phys. Rev. A 94, 012325 (2016), arXiv:1511.01007; docs/keyrate.md, section 10.9.
+        </div>
+      </div>
+      </details>
+      <div style={{ ...note, marginTop: 8 }}>
+        <div><b>What the rate rests on.</b> Under collective attacks and a Gaussian channel, as the sources assume; not a
+          composable proof, and not one against general attacks. Nothing else happens to a symbol here than the
+          channel and the receiver: no pilot, no phase recovery, no digitiser.</div>
         <div><b>Where the page departs from its source.</b> Leverrier et al. evaluate the Holevo bound at the lowest t
           of the confidence region, on the ground that it falls as t rises (their Eqs. (18) and (19)). For Gaussian
           modulation it does so only at high transmittance: below, it rises with t, as it must from a fibre that passes
@@ -546,13 +559,6 @@ export default function CvQkdRunPanel({
           block and makes none. The key store is that count and how many keys of {KEY_BITS} bits it would fill: no key
           is made, held or delivered. What a key manager and a tunnel do with keys is simulated
           on <Link to="/e2e">/e2e</Link>.</div>
-        <div style={{ color: colors.textMute }}>
-          Sources: Leverrier, Grosshans and Grangier, Phys. Rev. A 81, 062343 (2010), arXiv:1005.0339; Jouguet,
-          Kunz-Jacques, Diamanti and Leverrier, Phys. Rev. A 86, 032309 (2012), arXiv:1206.6357 (equation numbers as in
-          the arXiv versions); the rate's two halves as below. Derivation and checks: docs/keyrate.md, section 10.6. The
-          receiver model: Qin, Kumar, Makarov and Alléaume, Phys. Rev. A 98, 012312 (2018), arXiv:1805.01620, and Qin,
-          Kumar and Alléaume, Phys. Rev. A 94, 012325 (2016), arXiv:1511.01007; docs/keyrate.md, section 10.9.
-        </div>
       </div>
     </Panel>
   );

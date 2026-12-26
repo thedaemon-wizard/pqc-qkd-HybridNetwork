@@ -106,7 +106,7 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     app = (SRC / "App.tsx").read_text(encoding="utf-8")
     families = (SRC / "lib" / "sim" / "qkdFamilies.ts").read_text(encoding="utf-8")
     page = (SRC / "pages" / "QkdProtocols.tsx").read_text(encoding="utf-8")
-    assert set(smoke.VIEWS) == {"/", "/ca", "/qkd-protocols", "/protocol-lab", "/cv-qkd"}
+    assert set(smoke.VIEWS) == {"/", "/ca", "/tls", "/qkd-protocols", "/protocol-lab", "/cv-qkd"}
     # The two state-only tab pages: their tabs' labels are the source's own.
     assert [n for n, _ in smoke.VIEWS["/protocol-lab"]] == ["Topology: the key relay (simulation)", "Routing on levels (this project's model)"]
     assert [n for n, _ in smoke.VIEWS["/cv-qkd"]] == ["Single-direction CV-QKD + two-way classical communication", "Single-direction CV-QKD x 2 links (opposite directions)", "Two-way CV-QKD (two-way quantum layer)"]
@@ -125,7 +125,7 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
     # The page draws them as a tab list with a tab each, which is what the helper in the page looks for.
     assert 'role="tablist"' in page and 'role="tab"' in page and 'role="tabpanel"' in page
     # No other page has a tab list: `tabs` reports one that VIEWS does not name, and so would this.
-    tab_pages = {"RunningStack.tsx", "CaLab.tsx", "QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
+    tab_pages = {"RunningStack.tsx", "CaLab.tsx", "TlsLab.tsx", "QkdProtocols.tsx", "ProtocolLab.tsx", "CvQkdLab.tsx"}
     drawing = {f.name for f in (SRC / "pages").glob("*.tsx") if re.search(r'role="tablist"|<TabList\b', f.read_text(encoding="utf-8"))}
     assert drawing == tab_pages, "a page has views VIEWS does not name, or one it names has none"
     # One component draws a tab list, for the pages that name it; none draws one inside a page unseen.
@@ -148,12 +148,26 @@ def test_the_tabs_of_the_first_page_are_the_ones_it_walks_and_the_old_addresses_
     assert csp.tabs(SRC / "App.tsx") == [f"/{query}" for _, query in smoke.VIEWS["/"] if query]
 
 
-def test_the_tabs_of_ca_are_the_ones_it_walks():
-    """/ca's tabs against CA_TABS: the first needs no query, and each other one is named by its id."""
+def test_the_tabs_of_ca_and_tls_are_the_ones_it_walks():
+    """/ca's and /tls's tabs against CA_TABS and TLS_TABS: the first needs no query, and each other one is named by its id.
+    Both pages keep every tab mounted, and `tabs` holds each to keeping what a reader made there."""
+    smoke = _smoke()
     lab_map = (SRC / "lib" / "labMap.ts").read_text(encoding="utf-8")
-    table = lab_map[lab_map.index("export const CA_TABS"):]
-    drawn = re.findall(r'\{ id: "(\w+)", title: "([^"]+)" \}', table[:table.index("];")])
-    assert _smoke().VIEWS["/ca"] == tuple((title, f"?tab={i}" if n else "") for n, (i, title) in enumerate(drawn))
+    for route, name in (("/ca", "CA_TABS"), ("/tls", "TLS_TABS")):
+        table = lab_map[lab_map.index(f"export const {name}"):]
+        drawn = re.findall(r'\{ id: "(\w+)", title: "([^"]+)" \}', table[:table.index("];")])
+        assert len(drawn) > 1, name
+        assert smoke.VIEWS[route] == tuple((title, f"?tab={i}" if n else "") for n, (i, title) in enumerate(drawn))
+    assert smoke.KEPT == ("/ca", "/tls")
+
+
+def test_the_view_that_compares_with_the_browser_is_the_one_that_draws_the_button():
+    """`crypto` presses the ML-KEM comparison on /tls: its button must be in the tab the table opens."""
+    smoke = _smoke()
+    page = (SRC / "pages" / "TlsLab.tsx").read_text(encoding="utf-8")
+    query = dict(smoke.VIEWS["/tls"])[smoke.BROWSER_CRYPTO["/tls"][0]]
+    panel = page[page.index(f'<TabPanel name="tls" id="{query.removeprefix("?tab=")}"'):]
+    assert '<BrowserCryptoPanel kind="ml-kem" />' in panel[:panel.index("</TabPanel>")]
 
 
 def test_it_reads_the_menu_wherever_its_links_are():

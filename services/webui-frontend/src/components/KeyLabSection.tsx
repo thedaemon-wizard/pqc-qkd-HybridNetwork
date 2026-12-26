@@ -202,7 +202,7 @@ export default function KeyLabSection({ lastBits, block, seed }: {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <Button size="sm" onClick={() => take()} disabled={live.length === 0}>{TAKE_LABEL}</Button>
         {taken && <span style={{ fontSize: 12, color: colors.textSec }} data-keylab-taken={taken.keyId}>
-          taken {taken.keyId} ({taken.bits} bits) — /tls can take a key by its ID
+          taken {taken.keyId} ({taken.bits} bits) — /tls can take a key by its ID, in its External PSK tab
         </span>}
         {live.length === 0 && <span style={{ fontSize: 12, color: colors.textMute }}>the pool is empty: run a block with key</span>}
       </div>

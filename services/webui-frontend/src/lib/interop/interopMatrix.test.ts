@@ -10,7 +10,7 @@ import { MemoryRouter } from "react-router-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import data from "./interopMatrix.json";
-import { matrixSummary, upstreamUrl, type InteropEntry } from "./interopMatrix";
+import { differencesLine, matrixSummary, shortVersion, upstreamUrl, type InteropEntry } from "./interopMatrix";
 import InteropMatrix from "../../pages/InteropMatrix";
 
 const rows = data as InteropEntry[];
@@ -42,6 +42,27 @@ describe("the interop matrix", () => {
     expect(s.implementations).toBe(new Set(rows.map((e) => e.implementation)).size);
     expect(s.upstream).toBeLessThanOrEqual(s.differences);
     expect(new Set(rows.map((e) => e.lab))).toEqual(new Set(["/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"]));
+  });
+
+  it("gives the version on a closed row without its explanation, and a commit by seven digits", () => {
+    expect(shortVersion("v2.1.0 (commit c9999d77599a9f0f0281ad745ad59a83f177b22c)")).toBe("v2.1.0");
+    expect(shortVersion("commit c0cfeee0654850a5f407628a00381e6e685227cd")).toBe("commit c0cfeee");
+    for (const e of rows) {
+      const [start, commit = ""] = shortVersion(e.version).split(/(?<=\b[0-9a-f]{7})(?=$| )/);
+      expect(start.trim().length, e.id).toBeGreaterThan(0);
+      expect(e.version.startsWith(start), `${e.id}: ${start}${commit}`).toBe(true);
+    }
+  });
+
+  it("says on a closed row how many differences it names and how many have an upstream report", () => {
+    const d = (upstream: string | null) => ({ summary: "x", upstream });
+    expect(differencesLine({ known_differences: [] })).toBe("no difference named");
+    expect(differencesLine({ known_differences: [d(null)] })).toBe("1 known difference");
+    expect(differencesLine({ known_differences: [d(null), d("a/b#1")] })).toBe("2 known differences, 1 with an upstream report");
+    // The page folds nothing it does not count: what a row holds is read from the same entry, under that line.
+    const page = readFileSync(join(HERE, "../../pages/InteropMatrix.tsx"), "utf8");
+    const folded = /<details>([\s\S]*?)<\/details>/.exec(page)![1];
+    for (const field of ["differencesLine(e)", "e.what_is_checked", "e.known_differences.map", "e.checklist_rows", "e.ci_job", "e.version", "e.licence"]) expect(folded).toContain(field);
   });
 
   it("says, before any row, that it is the repository's record of its own tests and not a certification", () => {

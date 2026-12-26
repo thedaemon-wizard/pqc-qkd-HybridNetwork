@@ -13,6 +13,7 @@ of section 7; rows 4.3.12, 4.4f.12 and 4.4g.6). On 2026-12-13 `/tls` gained a ha
 through a HelloRetryRequest, held to RFC 8448 section 5 (section 4.1, item 7; rows 4.4g.34
 to 4.4g.38). On 2026-12-25 its server could ask for a client certificate, checked for its
 chain and its purpose, both ways with OpenSSL 3.5 and Go 1.27.5 (rows 4.4g.54 and 4.4g.55).
+Since 2026-12-26 `/tls` is four tabs of one route (row 4.3.20).
 It proposes two pages for the web UI, `/pki` and `/tls`, and says what each would
 compute, what it would be checked against, and what it would not claim. The order
 of work is in section 7 and the questions still open are in section 8.
@@ -164,7 +165,7 @@ there.
    placeholder or log field for it. The page can give only the dated check of section 1.
 6. **Runs a handshake authenticated by an external PSK** in psk_dhe_ke mode over each of
    the three hybrids (`src/lib/tls/psk.ts`, `src/lib/tls/pskHandshake.ts`, the section
-   "An external PSK with a hybrid group" of the page): the key schedule's first input is
+   "An external PSK with a hybrid group", `/tls?tab=psk`): the key schedule's first input is
    the PSK, which gives the Early Secret and the binder key ("ext binder"), and its second
    the hybrid secret (RFC 9846 section 7.1, drawn for a hybrid in RFC 9954 section 3.3);
    the binder is an HMAC over the ClientHello truncated before its binders (RFC 9846
@@ -176,7 +177,7 @@ there.
    4.4g.27 to 4.4g.29).
 7. **Runs a handshake through a HelloRetryRequest** (`src/lib/tls/helloRetry.ts`,
    `src/lib/tls/helloRetryHandshake.ts`, the section "A handshake through a
-   HelloRetryRequest" of the page): the client's first ClientHello carries no share for the
+   HelloRetryRequest", `/tls?tab=retry`): the client's first ClientHello carries no share for the
    group the server takes; the server answers with a HelloRetryRequest, a ServerHello whose
    random is the SHA-256 of "HelloRetryRequest", that names the group (RFC 9846 sections
    4.2.3 and 4.2.4); the client checks it and sends its ClientHello again, changed only as

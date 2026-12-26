@@ -142,7 +142,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
             <li>The papers on the five networks describe neither of these two ways of relaying a key. The second needs a
               measuring station between the two ends of each such key, which they do not describe either. Thuringia&apos;s
               authors put end-to-end post-quantum cryptography over hop-by-hop QKD for the data itself (arXiv:2608.18869).</li>
-            <li>If such a key is the external PSK of a TLS 1.3 connection with a hybrid key exchange (<Link to="/tls">/tls</Link>
+            <li>If such a key is the external PSK of a TLS 1.3 connection with a hybrid key exchange (<Link to="/tls?tab=psk">/tls</Link>
               {" "}models one), a relay that read it cannot decrypt a recorded session: the session&apos;s keys also need the
               ML-KEM and X25519 secrets. But the PSK is what authenticates the two ends there, so the relay can pretend to be
               one of them (RFC 9257 section 4).</li>

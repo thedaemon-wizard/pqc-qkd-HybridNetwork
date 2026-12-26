@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Button from "../components/Button";
 import BrowserCryptoPanel from "../components/BrowserCryptoPanel";
 import CbomPanel from "../components/CbomPanel";
@@ -14,8 +15,10 @@ import ReplayControls from "../components/replay/ReplayControls";
 import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
+import TabList, { TabPanel } from "../components/TabList";
 import { tlsCbom } from "../lib/cbom/cbom";
 import { colors } from "../lib/commonStyles";
+import { TLS_TABS, tabOf } from "../lib/labMap";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
@@ -35,7 +38,8 @@ import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
  * the three hybrids of RFC 10024, the server authenticated with an ML-DSA certificate
  * from /pki's library, the client too if the reader has the server ask for one, and the
  * key schedule of RFC 9846 section 7.1 computed by each end separately. The code behind it reproduces RFC 8448 Section 3 byte for
- * byte; the page does not load those vectors, it runs fresh keys.
+ * byte; the page does not load those vectors, it runs fresh keys. Its sections are in
+ * tabs (TLS_TABS), all of them mounted: a retry, a PSK and every choice wait in a closed one.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -47,6 +51,8 @@ const TLS_CI = {
   lines: ["Unit tests: RFC 8448 section 3,", "reproduced byte for byte (4.4g.1)", "OpenSSL 3.5 (job tls-demo): the same",
     "handshake secrets for each hybrid", "(4.4g.9), and the ML-DSA chains", "this code makes (4.4g.5)"],
 } as const;
+/** The figure of each tab that draws one: what the PNG, WebM and GIF show there. */
+const FIGURES: Record<string, string | undefined> = { handshake: "#tls-sequence", retry: "#tls-retry-sequence", psk: "#tls-psk-sequence" };
 const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
@@ -72,6 +78,8 @@ const short = (b: Uint8Array | undefined, n = 16) => (b ? `${hex(b.subarray(0, n
 
 export default function TlsLab() {
   const narrow = useNarrowLayout();
+  const open = tabOf(TLS_TABS, useSearchParams()[0]);
+  const shows = FIGURES[open.id];
   const chain = useMemo(() => makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), []);
   const pki = useMemo(() => makeClientPki(new Date(), random), []);
   const [group, setGroup] = useState<GroupName>("X25519MLKEM768");
@@ -171,7 +179,7 @@ export default function TlsLab() {
           SecP256r1MLKEM768, SecP384r1MLKEM1024), or x25519 alone, the
           server authenticated with an ML-DSA certificate made as /pki makes them, the client too if you have the server
           ask for one, and the key schedule of RFC 9846
-          section 7.1 computed by each end on its own. Further down, a handshake that goes through a HelloRetryRequest, and one
+          section 7.1 computed by each end on its own. In the other tabs, a handshake that goes through a HelloRetryRequest, and one
           that puts an external PSK and a hybrid in the same schedule. <E2eStepLink route="/tls" /></>}
       />
 
@@ -185,10 +193,16 @@ export default function TlsLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="tls" pngTargetSelector="#tls-sequence" logProvider={() => log.join("\n")}
-                       jsonProvider={json} csvProvider={csvRows} />
+        <ExportToolbar name="tls" pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
+                       logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
+        <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
+          PNG, WebM and GIF save what the open tab draws; JSON and CSV save the handshake of the first tab.
+        </p>
       </div>
 
+      <TabList name="tls" label="TLS Lab" tabs={TLS_TABS} />
+
+      <TabPanel name="tls" id="handshake" open={open}>
       <Panel title="Run a handshake" style={{ marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <label style={{ fontSize: 12, color: colors.textSec, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
@@ -407,22 +421,31 @@ export default function TlsLab() {
           <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
         </div>
       </Panel>
+      </TabPanel>
 
+      <TabPanel name="tls" id="retry" open={open}>
       <GroupChoicePanel onRetry={(r) => {
         setRetry((old) => ({ ...r, n: (old?.n ?? 0) + 1 }));
         note(`ran the retry the group choice found: ${r.label}, a HelloRetryRequest for ${r.group}`);
       }} />
 
       <HelloRetryPanel request={retry} />
+      </TabPanel>
 
-      <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
-                 why="The handshake stopped, so there is no finished handshake to describe: put it back, or run it again." />
-
+      <TabPanel name="tls" id="psk" open={open}>
       <ExternalPskPanel />
+      </TabPanel>
+
+      <TabPanel name="tls" id="cbom" open={open}>
+      <CbomPanel what="the handshake" file="tls-handshake-cbom" bom={cbom}
+                 why="The handshake stopped, so there is no finished handshake to describe: on the first tab, put it back, or run it again." />
 
       <BrowserCryptoPanel kind="ml-kem" />
+      </TabPanel>
 
-      <p style={{ fontSize: 12, color: colors.textMute }}>
+      <details style={{ fontSize: 12, color: colors.textMute }}>
+      <summary style={{ cursor: "pointer" }}>What holds the code behind this page: its tests and CI</summary>
+      <p>
         The code behind this page reproduces RFC 8448 Section 3 byte for byte, the X25519 secret, every secret of the
         schedule, the four keys and IVs and both Finished messages, and reads and writes its ClientHello and ServerHello
         back unchanged: checklist rows 4.4g.1 to 4.4g.3. RFC 10024 has no test vectors; the hybrid run is held to its sizes,
@@ -458,6 +481,7 @@ export default function TlsLab() {
         OpenSSL 3.5 and Go 1.27.5 ask the page&apos;s client for its certificate, and their clients answer the page&apos;s
         CertificateRequest: row 4.4g.55.
       </p>
+      </details>
     </div>
   );
 }

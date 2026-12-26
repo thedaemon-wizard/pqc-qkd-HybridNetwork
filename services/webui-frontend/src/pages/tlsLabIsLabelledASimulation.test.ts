@@ -12,6 +12,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
+import { TLS_TABS } from "../lib/labMap";
 import { CLIENT_CERTIFICATES } from "../lib/tls/clientAuth";
 import TlsLab from "./TlsLab";
 
@@ -23,7 +24,7 @@ const LIB = ["keySchedule.ts", "hybrid.ts", "messages.ts", "handshake.ts", "clie
   .concat(["../lib/replay/replay.ts", "../lib/replay/tlsSteps.ts", "../components/replay/useReplay.ts",
     "../components/replay/ReplayControls.tsx", "../components/replay/SequenceSvg.tsx"].map(read));
 const APP = read("../App.tsx");
-const markup = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(TlsLab)));
+const markup = (address = "/tls") => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [address] }, createElement(TlsLab)));
 const shown = () => markup().replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
   .replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
@@ -45,6 +46,84 @@ describe("the banner", () => {
 
   it("says it cannot tell which group the visitor's own connection used", () => {
     expect(banner).toMatch(/cannot tell which group your own connection to this site used/);
+  });
+});
+
+describe("the tabs", () => {
+  /** Every section of the page, under the tab that draws it: a new one, or one that moves, is named here. */
+  const SECTIONS: Record<string, string[]> = {
+    handshake: ["Run a handshake", "The handshake, step by step", "The messages", "The shared secret", "The client's checks of the server",
+      "The client's certificate and its purpose", "The key schedule (RFC 9846 section 7.1), the same on both ends",
+      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it"],
+    retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
+      "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
+    psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
+      "Break the PSK handshake"],
+    cbom: ["The handshake as a CBOM (CycloneDX 1.7)", "The page's ML-KEM against this browser's own"],
+  };
+  const addressOf = (id: string) => (id === "handshake" ? "/tls" : `/tls?tab=${id}`);
+  const drawn = (address: string) => markup(address).split('<div role="tabpanel"').slice(1).map((p) => ({
+    id: /id="tls-panel-(\w+)"/.exec(p)![1], hidden: / hidden=""/.test(p.slice(0, p.indexOf(">"))),
+    titles: [...p.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1].replace(/&#x27;/g, "'")),
+  }));
+
+  it.each(TLS_TABS.map((t) => t.id))("%s opens at its address, every section in its tab, and the closed tabs are kept but hidden", (id) => {
+    const panels = drawn(addressOf(id));
+    // Mounted, all four: the CBOM and the JSON export hold the first tab's handshake, and each tab's run is there on return.
+    expect(Object.fromEntries(panels.map((p) => [p.id, p.titles]))).toEqual(SECTIONS);
+    expect(panels.map((p) => p.id)).toEqual(TLS_TABS.map((t) => t.id));
+    expect(panels.filter((p) => !p.hidden).map((p) => p.id)).toEqual([id]);
+    const tabs = [...markup(addressOf(id)).matchAll(/<button\b([^>]*role="tab"[^>]*)>/g)].map((m) => m[1]);
+    expect(tabs.map((t) => t.includes('aria-selected="true"'))).toEqual(TLS_TABS.map((t) => t.id === id));
+    expect(tabs.map((t) => t.includes('tabindex="0"'))).toEqual(TLS_TABS.map((t) => t.id === id));
+  });
+
+  it("open the first for a query that names none", () => {
+    for (const q of ["?tab=", "?tab=cmp", "?seed=7"]) expect(drawn(`/tls${q}`).find((p) => !p.hidden)?.id, q).toBe("handshake");
+  });
+
+  it("have the introduction, the label and the exports above them, on every tab", () => {
+    for (const { id } of TLS_TABS) {
+      const above = markup(addressOf(id)).split('role="tablist"')[0];
+      for (const s of ["TLS Lab (the TLS 1.3 key schedule", "Simulation, not the running stack.", "Save artefact:",
+        "JSON and CSV save the handshake of the first tab."]) expect(above, id).toContain(s);
+    }
+  });
+
+  it("save a PNG of the open tab, its figure where it draws one, and offer WebM and GIF only there", () => {
+    const figures = [...PAGE.matchAll(/(\w+): "#(tls-[\w-]+)"/g)].map((m) => [m[1], m[2]]);
+    expect(figures).toEqual([["handshake", "tls-sequence"], ["retry", "tls-retry-sequence"], ["psk", "tls-psk-sequence"]]);
+    for (const [id, svg] of figures) {
+      const panel = markup(addressOf(id)).split(`id="tls-panel-${id}"`)[1].split('<div role="tabpanel"')[0];
+      expect(panel, id).toContain(`<svg id="${svg}"`);
+      expect(markup(addressOf(id)), id).toContain("WebM (HQ)");
+    }
+    expect(markup("/tls?tab=cbom")).not.toContain("WebM (HQ)");
+    expect(PAGE).toMatch(/pngTargetSelector=\{shows \?\? `#tls-panel-\$\{open\.id\}`\} animated=\{!!shows\}/);
+  });
+
+  it("fold away the retry's checks and secrets and what CI holds, and say what came of the checks above", () => {
+    expect(markup()).not.toMatch(/<details[^>]* open/);
+    const said = /All (\d+) checks made pass, the client's and the server's\. The (\d+) checks, one by one/.exec(shown())!;
+    expect(said[1]).toBe(said[2]);
+    // A retry that fails a check names it, with its end and why, outside the fold.
+    expect(read("../components/HelloRetryPanel.tsx")).toMatch(/checks fail: \$\{failing\.map\(\(c\) => `\$\{c\.by\}, \$\{c\.name\} \(\$\{c\.detail\}\)`\)/);
+  });
+
+  it("are where the app's own links to /tls lead", () => {
+    // The Protocol Lab's names the external PSK; /e2e's guide and the navigation name the handshake, the first tab.
+    const links = Object.entries(import.meta.glob("../**/*.{ts,tsx}", { eager: true, query: "?raw", import: "default" }))
+      .filter(([f]) => !f.includes(".test.")).flatMap(([f, text]) => [...String(text).matchAll(/to[:=]\s?"(\/tls(?:\?[^"]*)?)"/g)].map((m) => `${f}: ${m[1]}`));
+    expect(links.sort()).toEqual(["../App.tsx: /tls", "../components/RelayTrustSection.tsx: /tls?tab=psk", "../lib/labMap.ts: /tls"]);
+  });
+
+  it("are where the documents send a reader for a section", () => {
+    const root = (f: string) => read(`../../../../${f}`);
+    expect([...root("docs/webui-pages.md").matchAll(/`\/tls\?tab=(\w+)`/g)].map((m) => m[1])).toEqual(TLS_TABS.slice(1).map((t) => t.id));
+    // The design's list of what the page does: the section it names, and the tab it sends the reader to.
+    const sent = [...root("docs/lab-pki-tls-design.md").replace(/\s+/g, " ").matchAll(/the section "([^"]+)", `\/tls\?tab=(\w+)`/g)].map((m) => [m[2], m[1]]);
+    expect(sent.map(([tab]) => tab).sort()).toEqual(["psk", "retry"]);
+    for (const [tab, section] of sent) expect(SECTIONS[tab].some((s) => s.startsWith(section)), `${tab}: ${section}`).toBe(true);
   });
 });
 
@@ -110,7 +189,7 @@ describe("the figure (docs/lab-diagrams-design.md section 3)", () => {
   });
 
   it("is what the PNG export captures, and the page keeps WebM and GIF, since the figure moves", () => {
-    expect(PAGE).toMatch(/pngTargetSelector="#tls-sequence"/);
+    expect(PAGE).toMatch(/handshake: "#tls-sequence"/);
     expect(PAGE).toMatch(/useReplay\(steps\)/);
     expect(PAGE).not.toMatch(/animated=\{false\}/);
   });

@@ -8,7 +8,7 @@
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
 // so that overlap is measured on all five networks, the tabs of a page's own view
-// switch (`/`: the running stack's five; /ca: its six; /qkd-protocols: DV, CV and the two compared), so
+// switch (`/`: the running stack's five; /ca: its six; /tls: its four; /qkd-protocols: DV, CV and the two compared), so
 // that each view is measured and not only the one a bare address shows, and the Step of /cv-qkd's run and of
 // /bb84's, pressed once so that the run's figure is measured before its first step and
 // with a step's numbers in it (a block or a round is computed in the browser; nothing

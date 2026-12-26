@@ -79,6 +79,14 @@ export const CA_TABS: readonly PageTab[] = [
   { id: "lists", title: "Lists and CBOM" },
 ];
 
+/** The tabs of /tls, in the order they are drawn. The first is the one a bare /tls shows. */
+export const TLS_TABS: readonly PageTab[] = [
+  { id: "handshake", title: "Handshake" },
+  { id: "retry", title: "Group choice and retry" },
+  { id: "psk", title: "External PSK" },
+  { id: "cbom", title: "CBOM and ML-KEM check" },
+];
+
 /** The tab a query names; the first for none, or for a value that names no tab. */
 export function tabOf<T extends PageTab>(tabs: readonly T[], query: URLSearchParams): T {
   return tabs.find((t) => t.id === query.get("tab")) ?? tabs[0];

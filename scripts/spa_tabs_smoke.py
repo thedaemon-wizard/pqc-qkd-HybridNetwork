@@ -109,7 +109,7 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and paused there (CDP Page.captureScreenshot), which CI uploads
 
 A tab that draws one of several views behind a tab list of its own (VIEWS: `/`
-has the running stack's five, /ca its six, /qkd-protocols a discrete-variable view, a
+has the running stack's five, /ca its six, /tls its four, /qkd-protocols a discrete-variable view, a
 continuous-variable view and the two compared) is used view by view: `tabs`
 chooses each view by its tab and by the arrow keys and holds the address, the
 menu and the panels to it, and `controls`, `leave`, `exports`, `figures` and
@@ -117,7 +117,7 @@ menu and the panels to it, and `controls`, `leave`, `exports`, `figures` and
 pages of their own until 2026-12-26 (MOVED): `tabs` also opens each at its old
 address and goes back and forward through its tabs, and `leave` holds that a
 tab of `/` left for another asks the backend for nothing more (4.3.18). `tabs`
-also holds that what a reader chose or made in a tab of /ca is there after the
+also holds that what a reader chose or made in a tab of /ca or /tls is there after the
 others were open, and that Back goes to the tab before (4.3.19). The
 menu's links are read wherever they are in the menu, under whatever heading:
 its order is the page's, not this script's.
@@ -185,7 +185,7 @@ WINDOW_S = 1.0      # the window measured on QUIET after leaving
 SPEED_GAP_S = 0.04
 #: Controls that disable one another as a simulation runs: that is the run state, not a busy page.
 RUN_CONTROLS = {"Run", "Pause", "Resume", "Abort", "Step", "Reset", "Inject failure"}
-#: Selects whose value enables controls that start disabled, per tab: on /pki the three ways of
+#: Selects whose value enables controls that start disabled, per tab and view (`label_of`): on /pki the three ways of
 #: breaking a chain that only a composite root has. After a tab's rounds, each select named here is
 #: set to its value, the controls that enabled are used as any other, and it is set back.
 ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
@@ -196,7 +196,8 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
     # client sends with a certificate the server accepts; then the group choice's button that runs a HelloRetryRequest
     # with the lab's own keys, which is on only where the outcome is one: a server with P-256 alone asks the default
     # client, which sends no P-256 share, to retry.
-    "/tls": (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth"), ("Server's groups", "p256")),
+    "/tls [Handshake]": (("Group", "SecP256r1MLKEM768"), ("Client certificate", "client-auth")),
+    "/tls [Group choice and retry]": (("Server's groups", "p256"),),
     # NSEC3's iterations, salt and Opt-Out flag, which the page shows only once the zone denies existence with NSEC3.
     "/dnssec": (("Denial of existence", "nsec3"),),
 }
@@ -210,6 +211,8 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     # /ca's tabs (CA_TABS in the same file), all of them mounted and one shown.
     "/ca": (("Hierarchy and checks", ""), ("CMP", "?tab=cmp"), ("ACME", "?tab=acme"), ("Key in a token", "?tab=token"),
             ("Merkle trees", "?tab=mtc"), ("Lists and CBOM", "?tab=lists")),
+    # /tls's tabs (TLS_TABS in the same file), mounted in the same way.
+    "/tls": (("Handshake", ""), ("Group choice and retry", "?tab=retry"), ("External PSK", "?tab=psk"), ("CBOM and ML-KEM check", "?tab=cbom")),
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
     # ?tab=b, ?tab=c); the first view is the bare address.
@@ -951,8 +954,9 @@ def check_tabs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     check_views(t, rep, menu)
     if "/" in menu:
         check_moved(t, rep)
-    if "/ca" in menu:
-        check_kept(t, rep)
+    for href in KEPT:
+        if href in menu:
+            check_kept(t, rep, href)
 
 
 # --- views (4.4e.11) ----------------------------------------------------------------------------------
@@ -1122,15 +1126,19 @@ def check_moved(t: Tabs, rep: plab.Report) -> None:
     t.problems()
 
 
-def check_kept(t: Tabs, rep: plab.Report) -> None:
-    """What a reader chose or made in a tab of /ca is there after the others were open, and Back goes to the tab before."""
-    names = [name for name, _ in VIEWS["/ca"]]
+#: The pages that keep every tab mounted: what a reader made in one must outlast a look at another.
+KEPT = ("/ca", "/tls")
+
+
+def check_kept(t: Tabs, rep: plab.Report, href: str) -> None:
+    """What a reader chose or made in a tab of `href` is there after the others were open, and Back goes to the tab before."""
+    names = [name for name, _ in VIEWS[href]]
     t.load(QUIET)
-    t.go("/ca")
+    t.go(href)
     bad: list[str] = []
-    for name in names:  # another value in the first select of each tab that has one: a new hierarchy, on the first tab
+    for name in names:  # another value in the first select of each tab that has one: a new hierarchy or handshake, on the first tab
         bad += choose_view(t, name)
-        c = next((c for c in t.call("controls") if c["kind"] == "select" and not c["disabled"]), None)
+        c = next((c for c in t.call("controls") if c["kind"] == "select" and not c["disabled"] and len(c["options"]) > 1), None)
         if c:
             t.call("choose", c["key"], next(o for o in c["options"] if o != c["value"]))
             t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
@@ -1148,7 +1156,7 @@ def check_kept(t: Tabs, rep: plab.Report) -> None:
         t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
         if chosen_views(t) != [name]:
             bad.append(f"back: {chosen_views(t)} is chosen, not [{name!r}]")
-    rep.check("/ca: its tabs keep what was chosen and made", bad + t.problems(), f"{len(names)} tabs, {chosen} selects, then Back through them")
+    rep.check(f"{href}: its tabs keep what was chosen and made", bad + t.problems(), f"{len(names)} tabs, {chosen} selects, then Back through them")
 
 
 def check_asks(t: Tabs, rep: plab.Report) -> None:
@@ -1228,7 +1236,7 @@ def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: di
             progressed = True
         if not progressed:
             break
-    enabled_by = enable_the_rest(t, href, done, bad)
+    enabled_by = enable_the_rest(t, href, view, done, bad)
     actions += sum(enabled_by.values())
     t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
     time.sleep(1.0)
@@ -1250,14 +1258,14 @@ def controls_in_view(t: Tabs, rep: plab.Report, href: str, view: str, shared: di
     return actions
 
 
-def enable_the_rest(t: Tabs, href: str, done: set[str], bad: list[str]) -> dict[str, int]:
-    """Set each select ENABLE_WITH names for `href`, use the controls that enabled, and set it back.
+def enable_the_rest(t: Tabs, href: str, view: str, done: set[str], bad: list[str]) -> dict[str, int]:
+    """Set each select ENABLE_WITH names for this view of `href`, use the controls that enabled, and set it back.
 
     Returns the number of actions per setting, as "<select> = <value>". A select or an option that
     is not there is a finding: the table would otherwise stop pressing what it was written for.
     """
     out: dict[str, int] = {}
-    for label, value in ENABLE_WITH.get(href, ()):
+    for label, value in ENABLE_WITH.get(label_of(href, view), ()):
         sel = next((c for c in t.call("controls") if c["kind"] == "select" and c["label"] == label), None)
         if sel is None:
             bad.append(f"{label!r}, which enables the rest of this tab's controls, is not on the page")
@@ -1835,19 +1843,21 @@ def check_inputs(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen("/pgp")
 
 
-# The tabs whose page compares its post-quantum code with the browser's own, and that button's label
-# (src/components/BrowserCryptoPanel.tsx, BROWSER_CRYPTO_BUTTON).
-BROWSER_CRYPTO = {"/pki": "Compare with this browser's own ML-DSA", "/tls": "Compare with this browser's own ML-KEM"}
+# The tabs whose page compares its post-quantum code with the browser's own, the view that does, and that button's
+# label (src/components/BrowserCryptoPanel.tsx, BROWSER_CRYPTO_BUTTON).
+BROWSER_CRYPTO = {"/pki": ("", "Compare with this browser's own ML-DSA"),
+                  "/tls": ("CBOM and ML-KEM check", "Compare with this browser's own ML-KEM")}
 BROWSER_CRYPTO_S = 90
 
 
 def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("crypto: the page's ML-DSA and ML-KEM against this browser's own")
-    for href, label in BROWSER_CRYPTO.items():
+    for href, (view, label) in BROWSER_CRYPTO.items():
         if href not in menu:
             continue
         try:
             t.go(href)
+            opening = choose_view(t, view) if view else []
             button = next((c for c in t.call("controls") if c["kind"] == "button" and c["text"] == label), None)
             if not button:
                 rep.check(f"{href}: against the browser's own", [f"no button {label!r}: the label moved"])
@@ -1861,7 +1871,7 @@ def check_crypto(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 if result:
                     break
                 time.sleep(0.25)
-            problems = t.problems()
+            problems = opening + t.problems()
             if not result:
                 problems.append(f"no result after {BROWSER_CRYPTO_S} s")
             elif result[0] != "pass":

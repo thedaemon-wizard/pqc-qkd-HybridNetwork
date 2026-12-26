@@ -4,7 +4,7 @@ import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
-import { matrixSummary, type InteropEntry, upstreamUrl } from "../lib/interop/interopMatrix";
+import { differencesLine, matrixSummary, shortVersion, type InteropEntry, upstreamUrl } from "../lib/interop/interopMatrix";
 
 /**
  * /interop: the comparisons this repository's CI makes between the labs' code and other implementations, as rows of
@@ -20,6 +20,8 @@ type Direction = keyof typeof DIRECTIONS;
 const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
+/** The columns' share of the width: fixed, so that opening a row gives its text room and moves no other column. */
+const COLUMNS = { Lab: "7%", Implementation: "19%", Topic: "32%", "Who reads whom": "10%", "Checks and differences": "32%" };
 
 export default function InteropMatrix() {
   const narrow = useNarrowLayout();
@@ -50,7 +52,8 @@ export default function InteropMatrix() {
       <Panel title="The comparisons" style={{ marginBottom: 12 }}>
         <p aria-live="polite" style={{ ...text, marginTop: 0 }}>
           {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations; ${summary.differences} known `
-            + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}.` : "Loading the matrix."}
+            + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}. Open a row's `
+            + "last cell for what is checked, the differences, the checklist rows, the CI job, and the version and licence in full." : "Loading the matrix."}
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
           <label style={{ ...text, display: "flex", gap: 4, alignItems: "center" }}>Lab
@@ -67,30 +70,32 @@ export default function InteropMatrix() {
           </label>
         </div>
         <ScrollRegion aria-label="The interop matrix">
-          <table style={{ borderCollapse: "collapse", ...text, width: "100%", minWidth: narrow ? 900 : undefined }}>
+          <table style={{ borderCollapse: "collapse", ...text, width: "100%", tableLayout: "fixed", overflowWrap: "anywhere", minWidth: narrow ? 720 : undefined }}>
             <thead>
-              <tr>{["Lab", "Implementation", "Topic", "Who reads whom", "What is checked", "Known differences", "Checklist", "CI job"]
-                .map((h) => <th key={h} style={head}>{h}</th>)}</tr>
+              <tr>{Object.entries(COLUMNS).map(([h, width]) => <th key={h} style={{ ...head, width }}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {shown.map((e) => (
                 <tr key={e.id}>
                   <td style={cell}>{e.lab}</td>
-                  <td style={cell}><strong style={{ color: colors.textPri }}>{e.implementation}</strong><br />{e.version}{e.licence ? <><br />{e.licence}</> : null}</td>
+                  <td style={cell}><strong style={{ color: colors.textPri }}>{e.implementation}</strong><br />{shortVersion(e.version)}</td>
                   <td style={cell}>{e.topic}</td>
                   <td style={cell}>{DIRECTIONS[e.direction as Direction] ?? e.direction}</td>
-                  <td style={cell}>{e.what_is_checked}</td>
                   <td style={cell}>
-                    {e.known_differences.length ? (
-                      <ul style={{ margin: 0, paddingLeft: 16 }}>
-                        {e.known_differences.map((k, i) => (
-                          <li key={i}>{k.summary}{k.upstream ? <> (<a href={upstreamUrl(k.upstream)} target="_blank" rel="noopener noreferrer">{k.upstream}</a>)</> : null}</li>
-                        ))}
-                      </ul>
-                    ) : "none named"}
+                    <details>
+                      <summary style={{ cursor: "pointer" }}>{differencesLine(e)}</summary>
+                      <p style={{ margin: "4px 0" }}>{e.what_is_checked}</p>
+                      {e.known_differences.length > 0 && (
+                        <ul style={{ margin: "4px 0", paddingLeft: 16 }}>
+                          {e.known_differences.map((k, i) => (
+                            <li key={i}>{k.summary}{k.upstream ? <> (<a href={upstreamUrl(k.upstream)} target="_blank" rel="noopener noreferrer">{k.upstream}</a>)</> : null}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <p style={{ margin: "4px 0" }}>Checklist: {e.checklist_rows.join(", ")}. CI job: <code>{e.ci_job}</code>.</p>
+                      <p style={{ margin: "4px 0" }}>Version: {e.version}{e.licence ? `. Licence: ${e.licence}` : ""}</p>
+                    </details>
                   </td>
-                  <td style={cell}>{e.checklist_rows.join(", ")}</td>
-                  <td style={cell}><code>{e.ci_job}</code></td>
                 </tr>
               ))}
             </tbody>
