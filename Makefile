@@ -23,7 +23,9 @@ help: ## Show this help
 # -------------------------------------------------------------------
 .PHONY: init
 init: ## Initialize: env file, submodules
-	@test -f .env || cp .env.example .env
+	@# The example's ARNIKA_PSK is a placeholder the nodes refuse: write a random one.
+	@test -f .env || { key=$$(openssl rand -base64 32) && umask 077 && \
+		sed "s|^ARNIKA_PSK=.*|ARNIKA_PSK=$$key|" .env.example > .env; }
 	git submodule update --init --recursive
 	@echo "[init] mTLS certs NOT generated. Nothing consumes them: no compose"
 	@echo "[init] service or Dockerfile references pki/, and /hil says so on"
