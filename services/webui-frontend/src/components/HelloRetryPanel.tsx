@@ -106,6 +106,7 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
   const replay = useReplay(steps);
   const agree = retrySchedulesAgree(run);
   const schedule = run.client?.schedule;
+  const failing = run.checks.filter((c) => !c.ok);
   const sameStart = !!run.transcriptToServerHello.client && !!run.transcriptToServerHello.server
     && equalBytes(run.transcriptToServerHello.client, run.transcriptToServerHello.server);
 
@@ -123,7 +124,7 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
                                    borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
           <b>Modelled in your browser.</b> Both ends of this handshake run in this tab, with keys made here from fresh random
           bytes and kept nowhere; nothing is sent. The cookie&apos;s format is this page&apos;s own, and so is the alert its
-          server sends where RFC 9846 names none. The record layer is left out, as above.
+          server sends where RFC 9846 names none. The record layer is left out, as on the first tab.
         </div>
 
         <p style={{ ...text, marginTop: 0 }}>
@@ -237,6 +238,12 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
           this one does; one that keeps only a cookie cannot.
         </p>
 
+        <p style={{ ...text, color: failing.length ? colors.danger : colors.success, overflowWrap: "anywhere" }}>
+          {failing.length ? `${failing.length} of ${run.checks.length} checks fail: ${failing.map((c) => `${c.by}, ${c.name} (${c.detail})`).join("; ")}.`
+            : `All ${run.checks.length} checks made pass, the client's and the server's.`}
+        </p>
+        <details>
+          <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {run.checks.length} checks, one by one</summary>
         <ScrollRegion aria-label="The checks of the retried handshake">
           <table style={table}>
             <thead><tr>{["By", "Check", "Result", "Detail"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
@@ -252,15 +259,19 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
             </tbody>
           </table>
         </ScrollRegion>
+        </details>
 
         <h3 style={{ fontSize: 13, color: colors.textPri, margin: "12px 0 6px" }}>
           The key schedule after the retry{schedule ? (agree ? ", the same on both ends" : ", the ends disagree") : ""}
         </h3>
+        {schedule && (
+        <details>
+          <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>Its {schedule.steps.length} secrets, one by one</summary>
         <ScrollRegion aria-label="The retried handshake's key schedule">
           <table style={{ ...table, fontFamily: "monospace" }}>
             <thead><tr>{["Secret", "How", "Value (first 16 bytes)", "Server's"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
             <tbody>
-              {(schedule?.steps ?? []).map((s, i) => {
+              {schedule.steps.map((s, i) => {
                 const theirs = run.server?.schedule?.steps[i];
                 const same = !!theirs && equalBytes(s.value, theirs.value);
                 return (
@@ -275,6 +286,8 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
             </tbody>
           </table>
         </ScrollRegion>
+        </details>
+        )}
         {!schedule && <p style={{ ...text, color: colors.textMute }}>The schedule was not reached.</p>}
         {schedule && (
           <p style={{ ...text, color: colors.textMute }}>

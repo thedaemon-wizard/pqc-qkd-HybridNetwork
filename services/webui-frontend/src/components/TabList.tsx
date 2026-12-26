@@ -5,7 +5,7 @@ import { tabAfterKey } from "../lib/disclosure";
 import { KIND_BADGE, KIND_COLOR, KIND_MEANS, queryForTab, tabOf, type PageTab } from "../lib/labMap";
 
 /**
- * The tabs of a page that is one address (`/` and /ca): the tab list, and the panel each
+ * The tabs of a page that is one address (`/`, /ca and /tls): the tab list, and the panel each
  * tab names. The open tab is in the address, which the page reads with `tabOf`, and
  * choosing one adds to the history, so Back goes to the tab before. `name` is the stem
  * of the ids that tie a tab to its panel.

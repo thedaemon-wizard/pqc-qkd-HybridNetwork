@@ -1801,7 +1801,7 @@ numbers (2026-12-17: a long block counts millions of bits, and the cap was silen
 carries the template and KDF it was made under, so changing the settings afterwards does not change
 keys already in the pool.
 
-**Consumption.** `/tls`'s external-PSK section offers "the lab's fixed test value" or "one key from
+**Consumption.** `/tls`'s External PSK tab (`/tls?tab=psk`) offers "the lab's fixed test value" or "one key from
 the Key Lab", the latter taking the first live key (or a named one) under the single-use or reuse
 setting; the identity offered is `keylab:<Key ID>` and the schedule uses the key's bytes. The page
 says it is a simulated key and that nothing is sent. When the pool is empty the choice is disabled

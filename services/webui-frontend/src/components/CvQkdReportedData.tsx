@@ -82,6 +82,8 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
     ({ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? minWidth : undefined });
   const note: CSSProperties = { fontSize: 11, color: colors.textMute, marginTop: 6 };
   const link: CSSProperties = { color: colors.accent };
+  const fold: CSSProperties = { fontSize: 12, color: colors.textSec, cursor: "pointer" };
+  const finite = chip.rows.map((r) => r.finite_gbit_per_s).sort((a, b) => Number(a) - Number(b));
   const title: CSSProperties = { fontSize: 13, color: colors.textPri, fontWeight: 600, margin: "14px 0 6px" };
   const earlier = jain.worst_case_with_the_earlier_proofs_intervals;
   const seconds = (symbols: string) => Number(symbols) / jain.symbol_rate_baud;
@@ -102,7 +104,14 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
         <a href={`https://doi.org/${jain.article.doi}`} target="_blank" rel="noreferrer" style={link}>{jain.article.reference}</a>:
         Gaussian-modulated coherent states at 100 MBaud over 20 km of standard fibre, heterodyne detection, and a key
         composably secure against collective attacks. Their Fig. 3a, the secret key fraction as the symbols accumulate:
+        in the worst case {threeDigits(jain.fig3a[0].worst_case)} bits per symbol at N = {symbolCount(jain.fig3a[0].symbols)}{" "}
+        and {threeDigits(jain.fig3a[jain.fig3a.length - 1].worst_case)} at {symbolCount(jain.fig3a[jain.fig3a.length - 1].symbols)}.
+        The run at the top of this page is not this analysis: its rate is not
+        composable, it takes the reconciliation efficiency as an input, and its confidence intervals are the normal
+        approximations of its two sources.
       </div>
+      <details>
+        <summary style={fold}>The {jain.fig3a.length} points, one by one, with their conditions and source</summary>
       <ScrollRegion aria-label="Jain et al. (2022), Fig. 3a: the key fraction against the number of symbols, as reported">
         <table style={table(520)}>
           <thead>
@@ -128,18 +137,20 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
         to three digits; {symbolCount(jain.fig3a[0].symbols)} is the smallest N of the data with a worst-case key.
         In the same data the simulated asymptotic value is {threeDigits(jain.asymptotic_simulated)} bits per symbol, and at
         N = {symbolCount(earlier.symbols)} the worst case with the confidence intervals of the earlier proof
-        is {threeDigits(earlier.value)}. The run at the top of this page is not this analysis: its rate is not
-        composable, it takes the reconciliation efficiency as an input, and its confidence intervals are the normal
-        approximations of its two sources. {source(jain)} Shown: {jain.changes}
+        is {threeDigits(earlier.value)}. {source(jain)} Shown: {jain.changes}
       </div>
+      </details>
 
       <div style={{ fontSize: 12, color: colors.textSec, margin: "14px 0 4px" }}>
         <b style={{ color: colors.textPri }}>A chip-based system at up to 16 GBaud.</b> {chip.article.authors},{" "}
         <a href={`https://arxiv.org/abs/${chip.article.arxiv}`} target="_blank" rel="noreferrer" style={link}>{chip.article.reference}</a>:
         a silicon photonic transmitter and an integrated photonic-electronic receiver, and probabilistically shaped
         constellations of 16 and 64 states, a discrete modulation, which this page does not compute. The key rates of
-        the {chip.rows.length} measurements of the data summary, grouped:
+        the {chip.rows.length} measurements of the data summary go, with finite size, from{" "}
+        {threeDigits(finite[0])} to {threeDigits(finite[finite.length - 1])} Gbit/s, over {[...new Set(chip.rows.map((r) => whole(r.fibre_km)))].join(" or ")} km of fibre.
       </div>
+      <details>
+        <summary style={fold}>The {chip.rows.length} measurements, grouped, with their conditions and source</summary>
       <ScrollRegion aria-label="Hajomer et al. (2025), chip-based CV-QKD: the key rates of the data summary, as reported">
         <table style={table(640)}>
           <thead>
@@ -168,6 +179,7 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
         rates are the authors' own analysis, with a reconciliation efficiency of 95 % and the finite size counted in
         the parameter estimation. {source(chip)} Shown: {chip.changes}
       </div>
+      </details>
     </div>
   );
 }

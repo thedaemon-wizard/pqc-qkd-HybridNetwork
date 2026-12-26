@@ -838,6 +838,12 @@ export default function CvQkdLab() {
           traffic (section 5.3.3, fully multiplexed). A reading of the power only: the standard sorts the layouts by who runs
           the channels, and prescribes no direction. The dotted line is the power set above.
         </div>
+        <p style={{ fontSize: 12, color: colors.textPri, lineHeight: 1.6, margin: "6px 0" }}>
+          Key rate at {coexLengthKm} km: {fmtRate(here.without)} without the classical channels, {fmtRate(here.with)} with them. The excess
+          noise with them is {fmtNoise(params.xi0 + coexRamanF + coexRamanB)} SNU, referred to the channel input.
+        </p>
+        <details>
+          <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The excess noise, part by part</summary>
         <ScrollRegion aria-label="Excess noise at this length" style={{ marginTop: 6 }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
             <thead><tr>{[`At ${coexLengthKm} km, referred to the channel input`, "SNU"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
@@ -852,6 +858,7 @@ export default function CvQkdLab() {
             </tbody>
           </table>
         </ScrollRegion>
+        </details>
       </Panel>
 
       <Panel title="Read these together" style={{ marginBottom: 12 }}>
@@ -884,6 +891,12 @@ export default function CvQkdLab() {
       </Panel>
 
       <Panel title="Reported results, with their conditions" style={{ marginBottom: 12 }}>
+        <p style={{ fontSize: 12, color: colors.textPri, lineHeight: 1.6, margin: "0 0 6px" }}>
+          {REPORTED.length} results others report, five from experiments and one from a simulation. Those with a key rate go from
+          0.49 kbit/s over 75 km (Gaussian modulation, finite size) to 986 kbit/s over 20 km (discrete modulation).
+        </p>
+        <details>
+          <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {REPORTED.length} results, one by one, with their conditions and sources</summary>
         <ScrollRegion aria-label="Reported CV-QKD results beside classical channels">
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                           minWidth: narrow ? 760 : undefined }}>
@@ -902,6 +915,7 @@ export default function CvQkdLab() {
             </tbody>
           </table>
         </ScrollRegion>
+        </details>
         <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
           Selected on 2026-12-11 from what could be read at the source, and not a ranking: protocols, receivers, fibres and
           key lengths differ, and none of these is computed by this page except where the table above says so. Check the

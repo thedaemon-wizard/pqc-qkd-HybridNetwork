@@ -75,6 +75,15 @@ export default function CvQkdReconciliationTable({ narrow }: { narrow: boolean }
         SNR at which R = β · ½ log₂(1 + SNR), that is SNR = 2^(2R/β) − 1. This page does not decode: its runs use the
         reconciliation efficiency set above, at whatever SNR the link gives, and nothing on the page reads this table.
       </div>
+      <p style={{ fontSize: 12, color: colors.textPri, lineHeight: 1.6, margin: "0 0 6px" }}>
+        {run.points.map((p) => {
+          const theirs = ref.rows.find((r) => r.beta_percent === p.beta_percent)!;
+          return `At β = ${p.beta_percent} %, ${grouped(theirs.fe)} of ${grouped(theirs.fra)} frames failed in HDirac's reference file and `
+            + `${grouped(p.fe)} of ${grouped(p.fra)} in this repository's run. `;
+        })}
+      </p>
+      <details>
+        <summary style={{ fontSize: 12, color: colors.textSec, cursor: "pointer" }}>The {ref.rows.length} values of β, one by one, and where the two columns come from</summary>
       <ScrollRegion aria-label="HDirac: frames that failed against the reconciliation efficiency, one code">
         <table data-reconciliation-table="" style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec,
                                                      width: "100%", minWidth: narrow ? 680 : undefined }}>
@@ -125,6 +134,9 @@ export default function CvQkdReconciliationTable({ narrow }: { narrow: boolean }
           script's verdict, which is printed and does not decide: it reads each FER from the three digits HDirac
           prints, and so fails one decoded frame in 101 at β = 100 %, which this run had.
         </div>
+      </div>
+      </details>
+      <div style={note}>
         <div><b>What it is not.</b> Both columns are simulations, of HDirac's virtual channel and decoder: not
           measurements of a device or a link, and not a statement about any product. The page's own β is a number
           the reader sets; the table shows what that number means for this one code at this one dimension.</div>
