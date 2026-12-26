@@ -429,8 +429,9 @@ describe("the continuous-variable view", () => {
     expect(shown).toMatch(/GG02, homodyne detection: longest fibre with key, this model \(km\) 50\.67/);
     expect(shown).toMatch(/GG02, heterodyne detection: longest fibre with key, this model \(km\) 43\.21/);
     expect(cvReach(CV_VIEW_DEFAULTS)).toEqual({ homodyne: 50.67, heterodyne: 43.21 });
-    // /cv-qkd's own card, at the same parameters.
-    expect(cvQkd.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toMatch(/Longest fibre with key, no classical channel, this model \(km\) 50\.67/);
+    // /cv-qkd's own card, on its tab D, at the same parameters.
+    const curves = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ["/cv-qkd?tab=d"] }, createElement(CvQkdLab)));
+    expect(curves.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toMatch(/Longest fibre with key, no classical channel, this model \(km\) 50\.67/);
     // The chart's two curves are the functions' values, a point without key left out of the line.
     expect(charts).toHaveLength(1);
     const km = cvLengths();

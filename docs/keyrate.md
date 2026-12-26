@@ -805,7 +805,7 @@ reads them. The KME's `cvqkd` backend computes the special case of section 10.1 
 perfect receiver and no classical channels. The decision records are in
 [`roadmap.md`](roadmap.md).
 
-Above the curves the page runs the same link block by block (section 10.6): it draws a
+On tab A the page runs the same link block by block (section 10.6): it draws a
 block's symbols from a seeded generator, estimates the channel from the symbols the block
 discloses, and computes a finite-size rate from the estimates. That is a simulation, not
 a model evaluated once, and it has a reference and tests of its own.
@@ -1074,7 +1074,7 @@ numbers 2.2 times off; each fails its test.
 
 ### 10.6 The run: symbols, parameter estimation and a finite-size rate
 
-The run at the top of `/cv-qkd` takes the link of sections 10.1 and 10.2 at one length and
+The run on tab A of `/cv-qkd` takes the link of sections 10.1 and 10.2 at one length and
 passes blocks of symbols through it. Everything in it is drawn or computed in the browser:
 no light is sent, neither reconciliation nor privacy amplification is run, and its key
 store is a count of bits. Its two sources were read in their arXiv versions, whose
@@ -1895,13 +1895,14 @@ The plugin repository remains unadopted and is not a submodule.
 
 ---
 
-### 10.12 The block in both directions, the keys it hands out, and the three tabs
+### 10.12 The block in both directions, the keys it hands out, and the four tabs
 
-`/cv-qkd` puts its three views in a tab bar (2026-12-16): **A, Single-direction CV-QKD + two-way classical communication** (the
+`/cv-qkd` puts its views in a tab bar (2026-12-16; the fourth since 2026-12-26): **A, Single-direction CV-QKD + two-way classical communication** (the
 seven-stage run, section 10.6, the E2E figure, the Key Lab of section 10.11 and the classical network's
 key assignment), **B, Single-direction CV-QKD x 2 links (opposite directions)** (two independent unidirectional runs, Alice to
-Bob on fibre 1 and Bob to Alice on fibre 2), and **C, Two-way CV-QKD (two-way quantum layer)** (the improved
-two-way protocol in continuous-mode form, section 10.13). The Key Lab is no longer a tab of its own: it sits
+Bob on fibre 1 and Bob to Alice on fibre 2), **C, Two-way CV-QKD (two-way quantum layer)** (the improved
+two-way protocol in continuous-mode form, section 10.13), and **D, Key rate and reported results** (the curves of
+sections 10.1 to 10.5, what they leave out, and the results others report). The Key Lab is no longer a tab of its own: it sits
 inside tab A, with the classical network's send and receive lanes.
 
 Each tab draws its link by the layers of ITU-T Y.3800 (10/2019, with Corrigendum 1 of 04/2020), Fig. 3, with
@@ -2028,10 +2029,12 @@ protocol of tab C). The figure draws Alice on the left and Bob on the right on b
 does: fibre 1 runs left to right and fibre 2 right to left, and the second lane's sender is labelled V_B.
 The two runs' figures have their own ids (`cvqkd-run-svg-ab`, `cvqkd-run-svg-ba`; tab A's keeps
 `cvqkd-run-svg`), so no id is used twice on the page, and fibre 2's run figure names Bob as its sender and
-Alice as its receiver. The classical-channel section under the tabs (the curves and the Raman table)
-is the single-direction GG02 model of tab A's run, at tab A's fibre; on tab B a select gives it fibre 2's length
-instead, and tab A's run keeps its own Raman terms either way. On tab C a note says that this model does not apply
-to the two-way protocol, whose paper gives no model of Raman noise from classical channels. The reported results are the authors' published
+Alice as its receiver. Tab D (the curves and the Raman table)
+is the single-direction GG02 model of tab A's run, at tab A's fibre; a select on it gives it fibre 2's length
+instead, and tab A's run keeps its own Raman terms either way. Tab D says that this model is not the two-way
+protocol's, and tab C that its paper gives no model of Raman noise from classical channels. The fibre's inputs stand
+on every tab, since they set the runs' Raman noise too, and tabs A to C carry with them what that noise assumes and
+leaves out. The reported results are the authors' published
 numbers, not computed here, and neither experiment is this page's two-link set-up: the polychromatic CV-QKD
 network of Y. Xu *et al.* (arXiv:2503.04399v2) reports a network capacity of 19 users and the total secret
 key rate of the whole network, not per user: 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size,
@@ -2048,17 +2051,17 @@ C, and mode B draws none; the key bytes change the derived secret; the source is
 `src/lib/sim/classicalKeyAssignment.test.ts` (8 tests) holds SD-KMS's rates as the defaults, the buffer
 filling at them as the paper says it did, its filling faster at the highest link's rate and emptying when the
 agents out-fetch the link, the lane assignment and the pool fill. `src/components/cvQkdThreeTabs.test.ts`
-(13 tests) holds the tab labels, the order a, b, c, the Key Lab inside tab A, the shared bar's handlers, the
-panels' honest limits and one id per element on each of the three tabs.
+(24 tests) holds the tab labels, the order a, b, c, d, the Key Lab inside tab A, the shared bar's handlers, the
+panels' honest limits, the curves and the reported results on tab D alone, and one id per element on each tab.
 `src/components/cvQkdKeyLabSection.test.ts` holds the line that says how a block's count becomes keys and
 says the per-block limit when it bites. The
 every-tab gate's `run` phase, on `/cv-qkd`, after one Step clicks tab A and reads the E2E figure (block 1,
 its lanes lit, the Key Lab's keys), clicks tab B and reads the two-link figure (block 1, both lanes lit,
 moving dots, arrows clear of text), clicks tab C and reads the two-way figure, sends ArrowRight from tab A
 to tab B and again to tab C, then reads the Key Lab and presses the lane-assignment button. Its `figures`
-phase measures each tab's figures; `views` checks the three views and their addresses `?tab=b` and `?tab=c`;
+phase measures each tab's figures; `tabs` checks the four views and their addresses `?tab=b`, `?tab=c` and `?tab=d`;
 `exports` checks Logs, JSON, CSV and PNG on each tab (tab B's PNG is the two-link figure, tab C's the
-two-way figure). On a 320 px screen the figures draw their narrow layout and the tables scroll in their own
+two-way figure, tab D's its panel). On a 320 px screen the figures draw their narrow layout and the tables scroll in their own
 boxes; the smallest text and contrast are measured by the layout sweep and the figure's phone check, not by
 a new rule.
 

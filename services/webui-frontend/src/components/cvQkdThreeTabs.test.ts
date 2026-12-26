@@ -1,7 +1,7 @@
 /**
- * /cv-qkd's three tabs (docs/keyrate.md sections 10.12 and 10.13): the labels the owner named, the tab order and
- * keyboard navigation, the Key Lab inside tab A rather than a tab of its own, the panels' honest limits, and one id
- * per element on every tab.
+ * /cv-qkd's four tabs (docs/keyrate.md sections 10.12 and 10.13): the labels the owner named, the tab order and
+ * keyboard navigation, the Key Lab inside tab A rather than a tab of its own, the panels' honest limits, the curves and
+ * the reported results on tab D alone, and one id per element on every tab.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,7 +14,7 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("react-plotly.js", () => ({ default: () => null }));
 
-import CvQkdLab, { COEX_FIBRE_LABEL, COEX_TWO_WAY_NOTE } from "../pages/CvQkdLab";
+import CvQkdLab, { COEX_FIBRE_LABEL, COEX_ONE_WAY_NOTE, COEX_TWO_WAY_NOTE } from "../pages/CvQkdLab";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
@@ -34,12 +34,15 @@ const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElemen
 const shown = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
   .replace(/\s+/g, " ");
 
-describe("the three tabs", () => {
-  it("names the tabs as the owner named them, in order a, b, c", () => {
+describe("the four tabs", () => {
+  it("names the tabs as the owner named them, in order a, b, c, d", () => {
     expect(PAGE).toContain('t === "a" ? "Single-direction CV-QKD + two-way classical communication"');
     expect(PAGE).toContain('t === "b" ? "Single-direction CV-QKD x 2 links (opposite directions)"');
-    expect(PAGE).toContain('"Two-way CV-QKD (two-way quantum layer)"');
-    expect(PAGE).toMatch(/const order: TabId\[\] = \["a", "b", "c"\];/);
+    expect(PAGE).toContain('t === "c" ? "Two-way CV-QKD (two-way quantum layer)"');
+    expect(PAGE).toContain('tabAfterKey<TabId>(["a", "b", "c", "d"], t, e.key)');
+    expect([...html.matchAll(/role="tab" [^>]*>([^<]+)</g)].map((m) => m[1])).toEqual([
+      "Single-direction CV-QKD + two-way classical communication", "Single-direction CV-QKD x 2 links (opposite directions)",
+      "Two-way CV-QKD (two-way quantum layer)", "Key rate and reported results"]);
     expect(shown).toContain("Single-direction CV-QKD + two-way classical communication");
     expect(shown).toContain("Single-direction CV-QKD x 2 links (opposite directions)");
     expect(shown).toContain("Two-way CV-QKD (two-way quantum layer)");
@@ -52,8 +55,12 @@ describe("the three tabs", () => {
     expect(PAGE).toMatch(/tab === "a" && \([\s\S]*<ClassicalKeyAssignment/);
   });
 
-  it("reads the tab from ?tab=a|b|c with a as the default", () => {
-    expect(PAGE).toMatch(/const tab: TabId = tabParam === "b" \? "b" : tabParam === "c" \? "c" : "a";/);
+  it("reads the tab from ?tab=a|b|c|d with a as the default", () => {
+    for (const [address, tab] of [["", "a"], ["?tab=a", "a"], ["?tab=b", "b"], ["?tab=c", "c"], ["?tab=d", "d"], ["?tab=e", "a"], ["?tab=", "a"]]) {
+      const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd${address}`] }, createElement(CvQkdLab)));
+      expect([...page.matchAll(/role="tabpanel" id="([^"]+)"/g)].map((m) => m[1]), address).toEqual([`cvqkd-panel-${tab}`]);
+      expect(page, address).toContain(`aria-selected="true" id="cvqkd-tab-${tab}"`);
+    }
     expect(PAGE).toMatch(/if \(next === "a"\) q\.delete\("tab"\); else q\.set\("tab", next\);/);
   });
 
@@ -167,19 +174,35 @@ describe("tab C's honest limits", () => {
   });
 });
 
-describe("the classical-channel model under the tabs", () => {
+describe("the classical-channel model on tab D", () => {
   const at = (tab: string) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
-  it("on tab B can take fibre 2's length, on tab C says it is not the two-way model, and on tab A is tab A's fibre", () => {
-    const a = at("a"), b = at("b"), c = at("c");
-    expect(b).toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
-    expect(b).toContain("Fibre 2, Bob to Alice");
-    expect(a).not.toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
-    expect(c).not.toContain(`aria-label="${COEX_FIBRE_LABEL}"`);
-    expect(c).toContain("data-coexistence-two-way-note");
+  it("has the curves, the reported results and the reported data on tab D alone, and the inputs on every tab", () => {
+    for (const shared of ["Key rate against fibre length (asymptotic model)", "Key rate against the classical channels&#x27; power, at 20 km",
+      "Read these together", "Reported results, with their conditions", "data-reported-data"]) {
+      expect(["a", "b", "c", "d"].filter((tab) => at(tab).includes(shared)), shared).toEqual(["d"]);
+    }
+    // They set the runs' fibre as well as the curves', once a tab, outside the tab's own panel.
+    for (const tab of ["a", "b", "c", "d"]) expect(at(tab).match(/aria-label="Power per classical channel \(dBm\)"/g), tab).toHaveLength(1);
+  });
+
+  it("goes on with the runs, says whose block its status line gives, and draws no run", () => {
+    const d = at("d");
+    expect(d).toContain('data-run-status="d" data-status="stopped"');
+    expect(d.replace(/&#x27;/g, "'")).toMatch(/The line above is tab A's run\. The runs of tabs A, B and C go on while this tab is open/);
+    expect(d).not.toContain("data-run-log=");
+  });
+
+  it("can take fibre 2's length, by a choice on tab D alone, and says there and on tab C which model is whose", () => {
+    const tabs = ["a", "b", "c", "d"], c = at("c"), d = at("d");
+    expect(tabs.filter((tab) => at(tab).includes(`aria-label="${COEX_FIBRE_LABEL}"`))).toEqual(["d"]);
+    expect(d).toContain("Fibre 2, Bob to Alice");
+    expect(d.replace(/&#x27;/g, "'")).toContain(COEX_ONE_WAY_NOTE);
+    expect(tabs.filter((tab) => at(tab).includes("data-coexistence-two-way-note"))).toEqual(["c"]);
     expect(c.replace(/&#x27;/g, "'")).toContain(COEX_TWO_WAY_NOTE);
-    expect(a).not.toContain("data-coexistence-two-way-note");
-    // tab A's run keeps its own Raman terms; the section's length is the chosen one
-    expect(PAGE).toContain('const coexLengthKm = tab === "b" && coexFibre === "ba" ? lengthBA : lengthKm;');
+    // tab A's run keeps its own Raman terms; the curves' length is the chosen one, in the card and the log too
+    expect(PAGE).toContain('const coexLengthKm = coexFibre === "ba" ? lengthBA : lengthKm;');
+    expect(PAGE).toContain("<KPI value={fmtNoise(coexRamanF + coexRamanB)}");
+    expect(PAGE).toContain("`# at ${coexLengthKm} km: Raman noise ${fmtNoise(coexRamanF)} (with) + ${fmtNoise(coexRamanB)} (against)");
     expect(PAGE).toContain("const runRaman = withClassical ? ramanF + ramanB : 0;");
     expect(PAGE).toContain("ramanTerms(params, lengthKm)");
   });
@@ -187,7 +210,7 @@ describe("the classical-channel model under the tabs", () => {
 
 describe("one id per element on every tab", () => {
   const ids = (h: string) => [...h.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
-  for (const tab of ["a", "b", "c"]) {
+  for (const tab of ["a", "b", "c", "d"]) {
     it(`tab ${tab} uses no id twice`, () => {
       const page = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
       const all = ids(page);

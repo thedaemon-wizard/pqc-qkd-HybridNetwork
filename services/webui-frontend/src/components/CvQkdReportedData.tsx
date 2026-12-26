@@ -9,7 +9,7 @@ import data from "../lib/sim/cvqkdReportedData.json";
  * tools/cvqkd-oss/reported_data.py writes from the published files, rounded to three digits for display, and each
  * table names its data set, its creators and its licence (CC BY 4.0), as the licence asks.
  *
- * The first is a finite-size key against the number of symbols, which the run above also computes, under other
+ * The first is a finite-size key against the number of symbols, which tab A's run also computes, under other
  * assumptions: the note under it says what differs. The second is a discrete modulation, which this page does not
  * compute at all. Its file's "Channel loss" and excess-noise columns are not shown: the first holds transmittances
  * and the second's header gives a unit its values do not have (tools/cvqkd-oss/reported_data.py).
@@ -106,7 +106,7 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
         composably secure against collective attacks. Their Fig. 3a, the secret key fraction as the symbols accumulate:
         in the worst case {threeDigits(jain.fig3a[0].worst_case)} bits per symbol at N = {symbolCount(jain.fig3a[0].symbols)}{" "}
         and {threeDigits(jain.fig3a[jain.fig3a.length - 1].worst_case)} at {symbolCount(jain.fig3a[jain.fig3a.length - 1].symbols)}.
-        The run at the top of this page is not this analysis: its rate is not
+        Tab A's run is not this analysis: its rate is not
         composable, it takes the reconciliation efficiency as an input, and its confidence intervals are the normal
         approximations of its two sources.
       </div>

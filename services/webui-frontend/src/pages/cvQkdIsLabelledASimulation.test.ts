@@ -6,10 +6,10 @@
  * the decision records in docs/roadmap.md): the curves' rate is asymptotic, the receiver's
  * noise is trusted and the Raman noise is not, no standard sets a launch power or a Raman
  * budget, and the reported results come from different protocols, receivers and fibres.
- * The run above the curves (2026-12-13) draws its symbols and runs neither reconciliation
+ * The run (2026-12-13) draws its symbols and runs neither reconciliation
  * nor privacy amplification: it is a simulation, its rate holds under collective attacks
  * alone, and its key store is a count. With the run on it the page's banner begins
- * "Simulation", as /bb84's kind is, and calls the curves under the run a model; the
+ * "Simulation", as /bb84's kind is, and calls the curves, on tab D since 2026-12-26, a model; the
  * navigation and /e2e's guide, which read lib/labMap.ts, say the same of the page.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -50,10 +50,16 @@ const RUN = {
 };
 const APP = read("../App.tsx");
 
-const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CvQkdLab)));
+const TABS = ["a", "b", "c", "d"];
+const at = (tab: string) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
 // The text a reader sees: tags dropped, the server render's character references undone.
-const shown = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+const words = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
   .replace(/\s+/g, " ");
+const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CvQkdLab)));
+const shown = words(html);
+/** Tab D: the curves, what they leave out, and the results others report. */
+const htmlD = at("d");
+const shownD = words(htmlD);
 
 describe("the banner", () => {
   const start = PAGE.indexOf('<div role="note"');
@@ -77,7 +83,7 @@ describe("the banner", () => {
   it("says what the run draws and what it does not run, and that its key store is a count", () => {
     expect(banner).toMatch(/The run draws each block's symbols from a seeded random number generator, estimates the channel from them and computes a finite-size key rate under collective attacks/);
     expect(banner).toMatch(/no light is sent, neither reconciliation nor privacy amplification is run, the reconciliation efficiency is an input, and the key store is a count of bits/);
-    expect(banner).toMatch(/The curves under it are a model: the asymptotic GG02 key rate/);
+    expect(banner).toMatch(/Tab D's curves are a model: the asymptotic GG02 key rate/);
   });
 
   it("is called a simulation where the navigation and /e2e's guide name its kind, as the banner begins", () => {
@@ -92,16 +98,16 @@ describe("the banner", () => {
 
 describe("what the page shows at its defaults", () => {
   it("is Qi et al.'s Fig. 4, with this model's reach beside the figure's", () => {
-    expect(shown).toMatch(/Longest fibre with key, no classical channel, this model \(km\) 50\.67/);
-    expect(shown).toMatch(/Longest fibre with key, with the classical channels set above, this model \(km\) 31\.84/);
+    expect(shownD).toMatch(/Longest fibre with key, no classical channel, this model \(km\) 50\.67/);
+    expect(shownD).toMatch(/Longest fibre with key, with the classical channels set above, this model \(km\) 31\.84/);
     // The table of the source against the model: the figure's reading, then the model's, per channel count.
     for (const [m, readKm, model] of [["0", "50.65", "50.67"], ["1", "31.84", "31.84"], ["38", "9.91", "9.89"]]) {
-      expect(html).toMatch(new RegExp(`<td[^>]*>${m}</td><td[^>]*>${readKm.replace(".", "\\.")}</td><td[^>]*>${model.replace(".", "\\.")}</td>`));
+      expect(htmlD).toMatch(new RegExp(`<td[^>]*>${m}</td><td[^>]*>${readKm.replace(".", "\\.")}</td><td[^>]*>${model.replace(".", "\\.")}</td>`));
     }
   });
 
   it("draws no NaN, undefined, Infinity or [object ...]", () => {
-    expect(shown).not.toMatch(/\bNaN\b|\bundefined\b|\bInfinity\b|\[object /);
+    for (const tab of TABS) expect(words(at(tab)), tab).not.toMatch(/\bNaN\b|\bundefined\b|\bInfinity\b|\[object /);
   });
 
   it("plots the figure's readings only as markers of their own, and only for the source's receiver", () => {
@@ -110,10 +116,10 @@ describe("what the page shows at its defaults", () => {
   });
 
   it("keeps the reported results in a table of their own, each with its conditions, and ranks none", () => {
-    expect(shown).toContain("Reported results, with their conditions");
-    expect(shown).toMatch(/not a ranking: protocols, receivers, fibres and key lengths differ, and none of these is computed by this page/);
-    expect(shown).toMatch(/Discrete modulation \(QPSK\) at 800 MBaud with a numerical security proof, which this page does not compute/);
-    expect(shown).toMatch(/The release gives no key rate/);
+    expect(shownD).toContain("Reported results, with their conditions");
+    expect(shownD).toMatch(/not a ranking: protocols, receivers, fibres and key lengths differ, and none of these is computed by this page/);
+    expect(shownD).toMatch(/Discrete modulation \(QPSK\) at 800 MBaud with a numerical security proof, which this page does not compute/);
+    expect(shownD).toMatch(/The release gives no key rate/);
   });
 });
 
@@ -133,10 +139,13 @@ describe("what an export carries", () => {
     }
   });
 
-  it("exports one of the two SVGs tab A draws, the run's unless the reader picks the fibre's, and each id is unique", () => {
+  it("exports what the open tab draws: on tab A one of its two SVGs, the run's unless the reader picks the fibre's; each id is unique", () => {
     expect(PAGE).toMatch(/pngTargetSelector=\{tab === "a" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{FIBRE_LAYER_SVG_ID\}-a`\)/);
-    expect(PAGE).toContain(': tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}');
-    expect(PAGE).toMatch(/csvProvider=\{tab === "a" \? \(saved === "run" \? runRows : csvRows\)/);
+    expect(PAGE).toContain(': tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : tab === "c" ? `#${CVQKD_TWO_WAY_SVG_ID}` : "#cvqkd-panel-d"}');
+    expect(PAGE).toContain('csvProvider={tab === "a" ? runRows : tab === "b" ? twoLinkRows : tab === "c" ? twoWayRows : csvRows}');
+    // Tab D's charts change with the parameters and not with time: no recording is offered there.
+    expect(PAGE).toContain('animated={tab !== "d"}');
+    expect(TABS.map((tab) => />\s*GIF\s*</.test(at(tab)))).toEqual([true, true, true, false]);
     expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
     expect(FIBRE_LAYER_SVG_ID).toBe("cvqkd-fibre-layer-svg");
     expect(QKDN_LAYERS_SVG_ID).toBe("cvqkd-qkdn-layers-svg");
@@ -144,7 +153,8 @@ describe("what an export carries", () => {
     expect(html.match(/id="cvqkd-fibre-layer-svg-a"/g)).toHaveLength(1);
     expect(html.match(/id="cvqkd-qkdn-layers-svg-a"/g)).toHaveLength(1);
     expect(html.match(/id="cvqkd-run-svg"/g)).toHaveLength(1);
-    expect(shown).toContain("What PNG, the recordings and CSV save");
+    // The choice between tab A's two figures is offered on tab A alone: elsewhere it would choose nothing.
+    expect(TABS.map((tab) => at(tab).includes("What PNG, the recordings and CSV save"))).toEqual([true, false, false, false]);
   });
 
   it("tells the toolbar it has a Run button, so the recordings' hint is the one that applies", () => {
@@ -247,7 +257,7 @@ describe("the run", () => {
     for (const [name, src] of Object.entries(RUN)) {
       expect(src, name).not.toMatch(/key_?ID|keyId|\bSAE\b|ETSI|enc_keys|dec_keys|\/api\/v1\/keys/i);
     }
-    expect(shown).not.toMatch(/key ID|\bSAE\b/);
+    for (const s of [shown, shownD]) expect(s).not.toMatch(/key ID|\bSAE\b/);
   });
 });
 
@@ -276,14 +286,14 @@ describe("what it does not do", () => {
 
 describe("the wording", () => {
   it("does not say first, record, compliant, certified or immune, anywhere a reader can see", () => {
-    expect(shown).not.toMatch(/\b(the first|record|compliant|certified|immune|unconditional)\b/i);
+    for (const s of [shown, shownD]) expect(s).not.toMatch(/\b(the first|record|compliant|certified|immune|unconditional)\b/i);
   });
 
   it("says the Raman noise is Eve's and the receiver is trusted, and names the clause that asks for it", () => {
     expect(shown).toMatch(/The noise is Eve's, the receiver is not\./);
     expect(shown).toMatch(/ETSI GR QKD 003 section 5\.2\.5/);
-    expect(shown).toMatch(/No ETSI or ITU-T document sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre/);
-    expect(shown).toMatch(/Nothing here is a claim of conformance to either\./);
+    expect(shownD).toMatch(/No ETSI or ITU-T document sets a launch power, a channel plan or a Raman budget for QKD in a shared fibre/);
+    expect(shownD).toMatch(/Nothing here is a claim of conformance to either\./);
   });
 
   it("says how its count of the noise differs from a source that counts twice as much", () => {
@@ -332,29 +342,33 @@ describe("on a phone", () => {
 });
 
 describe("what a tab folds away (checklist row 4.3.20)", () => {
-  const at = (tab: string) => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/cv-qkd?tab=${tab}`] }, createElement(CvQkdLab)));
-  const words = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,;:])/g, "$1");
   const folds = (h: string) => [...h.matchAll(/<details[^>]*>(.*?)<\/details>/gs)].map((m) => m[1]);
   /** What a reader sees with every fold closed, its line included. */
-  const open = (tab: string) => words(at(tab).replace(/<details[^>]*>(<summary[^>]*>.*?<\/summary>).*?<\/details>/gs, "$1"));
-  const SHARED = ["The excess noise, part by part", "The 6 results, one by one, with their conditions and sources",
+  const open = (tab: string) => words(at(tab).replace(/<details[^>]*>(<summary[^>]*>.*?<\/summary>).*?<\/details>/gs, "$1")).replace(/ ([.,;:])/g, "$1");
+  const TAB_D = ["The excess noise, part by part", "The 6 results, one by one, with their conditions and sources",
     "The 5 points, one by one, with their conditions and source", "The 37 measurements, grouped, with their conditions and source"];
 
   it("is closed, and is what this names on each tab", () => {
     const lines = (tab: string, closed: string) => [...at(tab).matchAll(/<details([^>]*)><summary[^>]*>(.*?)<\/summary>/g)]
       .filter((m) => / open/.test(m[1]) !== (closed === "closed")).map((m) => words(m[2]).trim());
     expect(lines("a", "closed")).toEqual(["How a block and its rate are computed, equation by equation, and the sources",
-      "The 16 values of β, one by one, and where the two columns come from", "The live keys as ETSI GS QKD 014's Key Container (0 key(s))", ...SHARED]);
-    expect(lines("b", "closed")).toEqual(SHARED);
-    expect(lines("c", "closed")).toEqual(["The bounds, covariance elements and entropies behind the two rates", ...SHARED]);
+      "The 16 values of β, one by one, and where the two columns come from", "The live keys as ETSI GS QKD 014's Key Container (0 key(s))"]);
+    expect(lines("b", "closed")).toEqual([]);
+    expect(lines("c", "closed")).toEqual(["The bounds, covariance elements and entropies behind the two rates"]);
+    expect(lines("d", "closed")).toEqual(TAB_D);
     // The Key Lab's settings are controls, and open.
-    expect(["a", "b", "c"].map((tab) => lines(tab, "open"))).toEqual([["Template and pool settings"], [], []]);
+    expect(TABS.map((tab) => lines(tab, "open"))).toEqual([["Template and pool settings"], [], [], []]);
   });
 
   it("is no statement of what a result assumes or leaves out", () => {
-    for (const tab of ["a", "b", "c"]) for (const s of [/Simulation, not measurement\./, /None of it is measured, a composable security proof/,
-      /and not a ranking: protocols, receivers, fibres and key lengths differ/, /The run at the top of this page is not this analysis: its rate is not composable/,
-      /a discrete modulation, which this page does not compute/]) expect(open(tab), `${tab}: ${s}`).toMatch(s);
+    // What qualifies a result of tab A, B or C stands on that tab too, outside every fold.
+    for (const tab of TABS) for (const s of [/Simulation, not measurement\./, /None of it is measured, a composable security proof/,
+      /The Raman noise is counted as the eavesdropper's.*the GG02 receiver's efficiency and electronic noise are trusted/,
+      /Every classical channel scatters with the same coefficient.*amplifier noise are left out/,
+      /A receiver that also takes in its image band, as an RF heterodyne does, sees about twice that/]) expect(open(tab), `${tab}: ${s}`).toMatch(s);
+    expect(open("c")).toMatch(/with this page's assumption, not its paper's, which gives no model of Raman noise/);
+    for (const s of [/and not a ranking: protocols, receivers, fibres and key lengths differ/, /Tab A's run is not this analysis: its rate is not composable/,
+      /a discrete modulation, which this page does not compute/]) expect(open("d"), String(s)).toMatch(s);
     for (const s of [/What the rate rests on\. Under collective attacks and a Gaussian channel, as the sources assume; not a composable proof, and not one against general attacks\./,
       /no pilot, no phase recovery, no digitiser/, /Where the page departs from its source\./, /What is not run\./, /What it is not\. Both columns are simulations/,
       /This page does not decode/]) expect(open("a"), String(s)).toMatch(s);
@@ -366,16 +380,16 @@ describe("what a tab folds away (checklist row 4.3.20)", () => {
   it("stands under a line that gives its result, from the same values as the table", () => {
     const cellsOf = (tab: string, first: string) => [...folds(at(tab)).find((f) => f.includes(first))!.matchAll(/<tr>(.*?)<\/tr>/gs)]
       .map((r) => [...r[1].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => words(c[1]).trim()));
-    const noise = cellsOf("a", "The excess noise, part by part").filter((r) => r.length === 2);
-    const line = /Key rate at (\d+) km: (.+?) without the classical channels, (.+?) with them\. The excess noise with them is ([\d.e-]+) SNU/.exec(open("a"))!;
+    const noise = cellsOf("d", "The excess noise, part by part").filter((r) => r.length === 2);
+    const line = /Key rate at (\d+) km: (.+?) without the classical channels, (.+?) with them\. The excess noise with them is ([\d.e-]+) SNU/.exec(open("d"))!;
     expect(noise.map((r) => r[1])).toContain(line[4]);
     const twoWay = cellsOf("c", "behind the two rates");
     const rate = (name: string) => twoWay.find((r) => r[0]?.startsWith(name))![1];
     expect(open("c")).toContain(`At these parameters the key rate is ${rate("Ideal asymptotic rate")} bits per symbol in the ideal scenario`);
     expect(open("c")).toContain(`and ${rate("Finite-size key rate")} bits per symbol with the coefficients set and the finite size.`);
     // The reported results' line repeats two of the table's: they must stay the table's.
-    const reported = words(folds(at("a")).find((f) => f.includes("The 6 results, one by one"))!);
-    expect(open("a")).toMatch(/6 results others report, five from experiments and one from a simulation\. Those with a key rate go from 0\.49 kbit\/s over 75 km \(Gaussian modulation, finite size\) to 986 kbit\/s over 20 km \(discrete modulation\)\./);
+    const reported = words(folds(at("d")).find((f) => f.includes("The 6 results, one by one"))!);
+    expect(open("d")).toMatch(/6 results others report, five from experiments and one from a simulation\. Those with a key rate go from 0\.49 kbit\/s over 75 km \(Gaussian modulation, finite size\) to 986 kbit\/s over 20 km \(discrete modulation\)\./);
     expect(reported).toMatch(/0\.49 kbit\/s at 75 km/);
     expect(reported.match(/A simulation, not an experiment/g)).toHaveLength(1);
     const rates = [...reported.matchAll(/([\d.]+) kbit\/s/g)].map((m) => Number(m[1]));

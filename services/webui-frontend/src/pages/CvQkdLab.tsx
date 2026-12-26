@@ -30,6 +30,7 @@ import ScrollRegion from "../components/ScrollRegion";
 import { useCvRun } from "../components/useCvRun";
 import { useStageRun } from "../components/useStageRun";
 import { colors } from "../lib/commonStyles";
+import { tabAfterKey } from "../lib/disclosure";
 import { figureMotion, pageRunStatus, runStatusLine, type FigureMotion, type RunAction } from "../lib/runMotion";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
@@ -47,10 +48,10 @@ import {
 import { seedFromLocation } from "../lib/sim/runSeed";
 
 /**
- * CV-QKD Lab: a run of GG02 from symbols to key, block by block, and under it the key
- * rate next to classical channels in the same fibre, against length and against the
- * classical channels' power. Each tab draws its link by ITU-T Y.3800's layers and the fibre
- * under them, with a what-if power of its own that is not a time sequence.
+ * CV-QKD Lab: a run of GG02 from symbols to key, block by block, and on a tab of its own the
+ * key rate next to classical channels in the same fibre, against length and against the
+ * classical channels' power. Each tab with a run draws its link by ITU-T Y.3800's layers and
+ * the fibre under them, with a what-if power of its own that is not a time sequence.
  *
  * Everything here is computed in the browser, and the page makes no request of its own
  * (exports excepted, as on every page). The banner says what it is before anything is
@@ -160,27 +161,28 @@ const REPORTED: { who: string; what: string; result: string; ref: string; url: s
 const ETSI_012 = "https://www.etsi.org/deliver/etsi_gs/QKD/001_099/012/01.01.01_60/gs_qkd012v010101p.pdf";
 const ETSI_003 = "https://www.etsi.org/deliver/etsi_gr/QKD/001_099/003/02.01.01_60/gr_qkd003v020101p.pdf";
 
-/** What the toolbar's PNG, recordings and CSV save: the page has two figures and two tables. */
+/** Which of tab A's two figures the toolbar's PNG and recordings save; its CSV is the run's either way. */
 type Saved = "run" | "coexistence";
 
 /** A one-way row's readout, with a word when the run above leaves the classical channels out. */
 function withRunNote<T extends { readout: string }>(r: T, withClassical: boolean): T {
   return withClassical ? r : { ...r, readout: `${r.readout} The run above leaves the classical channels out.` };
 }
-type TabId = "a" | "b" | "c";
+type TabId = "a" | "b" | "c" | "d";
 const SAVED_LABEL = "What PNG, the recordings and CSV save";
 const SAVED_NAMES: Record<Saved, string> = {
   run: "The run: its figure, and a row per block",
-  coexistence: "Coexistence: tab A's fibre, and the curves against length",
+  coexistence: "The fibre under the run: its figure, and a row per block",
 };
 
 const sameReceiver = (a: CvParams, b: CvParams) =>
   a.detection === b.detection && a.vA === b.vA && a.eta === b.eta && a.vEl === b.vEl && a.xi0 === b.xi0
   && a.beta === b.beta && a.alphaDbPerKm === b.alphaDbPerKm;
 
-/** Tab B's choice of fibre for the classical-channel model, and tab C's note that the model is not the two-way one. */
+/** Tab D's choice of fibre for the classical-channel model, its note of which model that is, and tab C's of its own. */
 export const COEX_FIBRE_LABEL = "The classical-channel curves and the table below use";
-export const COEX_TWO_WAY_NOTE = "The curves and the table below are the single-direction GG02 model of tab A's run, at tab A's fibre length. Tab C's fibre above takes these channels with this page's assumption, not its paper's, which gives no model of Raman noise from classical channels.";
+export const COEX_ONE_WAY_NOTE = "The curves and the table below are the single-direction GG02 model of tab A's run, not tab C's two-way protocol.";
+export const COEX_TWO_WAY_NOTE = "Tab C's fibre above takes these channels with this page's assumption, not its paper's, which gives no model of Raman noise from classical channels.";
 
 export default function CvQkdLab() {
   const narrow = useNarrowLayout();
@@ -188,7 +190,7 @@ export default function CvQkdLab() {
   const [params, setParams] = useState<CvParams>({ ...PAGE_DEFAULTS });
   const [lengthKm, setLengthKm] = useState<number>(PAGE_LENGTH_KM);
   const [lengthBA, setLengthBA] = useState<number>(PAGE_LENGTH_KM);
-  // Which of tab B's fibres the classical-channel model below uses (fibre 1 is tab A's run's fibre).
+  // Which of tab B's fibres tab D's model uses (fibre 1 is tab A's run's fibre).
   const [coexFibre, setCoexFibre] = useState<"ab" | "ba">("ab");
   const [twoWayParams, setTwoWayParams] = useState<TwoWayParams>({ ...TWO_WAY_DEFAULTS });
   // What the reader pressed last on the run bar, and each run's count when it was pressed: a figure starts to move once
@@ -205,9 +207,8 @@ export default function CvQkdLab() {
   const [network, setNetwork] = useState<NetworkSettings>({ ...NETWORK_DEFAULTS });
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: TabId = tabParam === "b" ? "b" : tabParam === "c" ? "c" : "a";
-  // The classical-channel model under the tabs is the single-direction GG02 model: tab A's fibre, or on tab B the fibre chosen.
-  const coexLengthKm = tab === "b" && coexFibre === "ba" ? lengthBA : lengthKm;
+  const tab: TabId = tabParam === "b" || tabParam === "c" || tabParam === "d" ? tabParam : "a";
+  const coexLengthKm = coexFibre === "ba" ? lengthBA : lengthKm;
   function setTab(next: TabId) {
     const q = new URLSearchParams(searchParams);
     if (next === "a") q.delete("tab"); else q.set("tab", next);
@@ -215,10 +216,7 @@ export default function CvQkdLab() {
     document.getElementById(`cvqkd-tab-${next}`)?.focus();
   }
   function tabKey(e: { key: string; preventDefault: () => void }, t: TabId) {
-    const order: TabId[] = ["a", "b", "c"];
-    const i = order.indexOf(t);
-    const next = e.key === "ArrowRight" ? order[(i + 1) % 3] : e.key === "ArrowLeft" ? order[(i - 1 + 3) % 3]
-      : e.key === "Home" ? order[0] : e.key === "End" ? order[2] : null;
+    const next = tabAfterKey<TabId>(["a", "b", "c", "d"], t, e.key);
     if (next) { e.preventDefault(); setTab(next); }
   }
   const [keyLabState, setKeyLabState] = useState(getKeyLabState());
@@ -413,7 +411,7 @@ export default function CvQkdLab() {
       "# The curves and the what-if powers",
       `# parameters: ${JSON.stringify(params)}`,
       `# longest fibre with key, this model (km): without classical channels ${reach.without}, with them ${reach.with}`,
-      `# at ${lengthKm} km: Raman noise ${fmtNoise(ramanF)} (with) + ${fmtNoise(ramanB)} (against) SNU at the input; `
+      `# at ${coexLengthKm} km: Raman noise ${fmtNoise(coexRamanF)} (with) + ${fmtNoise(coexRamanB)} (against) SNU at the input; `
         + `the key ends at ${nullKey === null ? "no excess noise (no key)" : fmtNoise(nullKey)}; `
         + `highest power per channel with key ${topPower === null ? "none" : `${topPower.toFixed(2)} dBm`}`,
       "",
@@ -477,16 +475,33 @@ export default function CvQkdLab() {
     );
   };
 
+  // What the Raman noise assumes, for every tab that shows a result with it.
+  const noiseNotes = (<>
+    <div><b>The noise is Eve's, the receiver is not.</b> The Raman noise is counted as the eavesdropper's, as the
+      strict assumption of ETSI GR QKD 003 section 5.2.5 counts all channel noise; the GG02 receiver's efficiency and
+      electronic noise are trusted, which that clause asks a model to state, and this one does. Count them as Eve's
+      too and every GG02 rate falls.</div>
+    <div><b>One Raman coefficient, one loss.</b> Every classical channel scatters with the same coefficient into the
+      quantum channel, which in fibre depends on the two wavelengths (Kumar et al. measured 1.5e-9 to 3.1e-9 per km
+      per nm across the C band for a quantum channel at 1531.12 nm), and the fibre's loss is the same at every
+      wavelength. Four-wave mixing, leakage through the demultiplexer, the lasers' sidebands, cross-phase modulation
+      and amplifier noise are left out: Kumar et al. estimate each below the smallest system excess noise they could
+      observe, 1e-3 SNU (their Appendix A), and Kawakami et al. found four-wave mixing negligible from 20 km on.</div>
+    <div><b>Counting the noise.</b> The Raman light is counted in the mode the local oscillator selects, as Kumar et
+      al. and Qi et al. count it. A receiver that also takes in its image band, as an RF heterodyne does, sees about
+      twice that (Laudenbach et al. 2018, Eq. 9.63).</div>
+  </>);
+
   return (
     <div>
       <PageHeader
         title="CV-QKD Lab (GG02: a run from symbols to key, and the key rate beside classical channels)"
-        subtitle={<>Gaussian-modulated coherent states, GG02: three tabs. Tab A is a single-direction run, Alice to Bob,
+        subtitle={<>Gaussian-modulated coherent states, GG02: four tabs. Tab A is a single-direction run, Alice to Bob,
           with the classical messages going back Bob to Alice and the keys assigned to the classical network's send and
           receive lanes; tab B is two independent unidirectional runs, Alice to Bob on fibre 1 and Bob to Alice on fibre
           2; tab C is the improved two-way CV-QKD protocol in continuous-mode form, where states go Bob to Alice and
-          back. Under the tabs, the same for all three, is the single-direction key rate when classical channels share
-          the fibre, against length, against the classical channels' power, and step by step as that power rises. The discrete-variable families are on
+          back; tab D is the single-direction key rate when classical channels share the fibre, against length and
+          against the classical channels' power, with the results others report. The discrete-variable families are on{" "}
           <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84 rate behind the running stack's keys
           on <Link to="/physics">/physics</Link>.{" "}
           <E2eStepLink route="/cv-qkd" /></>}
@@ -502,7 +517,7 @@ export default function CvQkdLab() {
         two independent unidirectional links; tab C models the improved two-way protocol in continuous-mode form and
         computes the ideal and finite-size Holevo bounds (Eqs. (24)-(31)); Eq. (21)'s bracket and T_min = (t_min)^2
         make the finite-size covariance positive semidefinite, and Eq. (7) multiplies all three terms by n/N.
-        The curves under it are a model: the asymptotic GG02
+        Tab D's curves are a model: the asymptotic GG02
         key rate with reverse reconciliation under collective attacks, the receiver's efficiency and electronic noise
         trusted, and the Raman noise of the classical channels counted as the eavesdropper's, at the parameters shown.
         None of it is measured, a composable security proof, a prediction for any product or network, or a statement of
@@ -516,9 +531,10 @@ export default function CvQkdLab() {
           hasRunControl
           logProvider={runLog}
           pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${FIBRE_LAYER_SVG_ID}-a`)
-            : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : `#${CVQKD_TWO_WAY_SVG_ID}`}
+            : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : tab === "c" ? `#${CVQKD_TWO_WAY_SVG_ID}` : "#cvqkd-panel-d"}
+          animated={tab !== "d"}
           jsonProvider={() => ({
-            params, length_km: coexLengthKm, coexistence_fibre: tab === "b" ? coexFibre : "ab", reach_km: reach,
+            params, length_km: coexLengthKm, coexistence_fibre: coexFibre, reach_km: reach,
             null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: coexRamanF, backward: coexRamanB }, what_if_powers: states, what_if_dbm: whatIf,
             run: {
@@ -547,9 +563,9 @@ export default function CvQkdLab() {
               },
             },
           })}
-          csvProvider={tab === "a" ? (saved === "run" ? runRows : csvRows)
-            : tab === "b" ? twoLinkRows : twoWayRows}
+          csvProvider={tab === "a" ? runRows : tab === "b" ? twoLinkRows : tab === "c" ? twoWayRows : csvRows}
         />
+        {tab === "a" && (
         <label style={{ ...fieldStyle, marginTop: 6, maxWidth: 520 }}>
           {SAVED_LABEL}
           <select aria-label={SAVED_LABEL} value={saved} style={{ maxWidth: "100%", minWidth: 0 }}
@@ -557,6 +573,7 @@ export default function CvQkdLab() {
             {(Object.keys(SAVED_NAMES) as Saved[]).map((k) => <option key={k} value={k}>{SAVED_NAMES[k]}</option>)}
           </select>
         </label>
+        )}
       </div>
 
       <div data-run-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
@@ -578,7 +595,7 @@ export default function CvQkdLab() {
       </div>
 
       <div role="tablist" aria-label="Which view of the CV-QKD Lab" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-        {(["a", "b", "c"] as const).map((t) => (
+        {(["a", "b", "c", "d"] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} id={`cvqkd-tab-${t}`} aria-controls={`cvqkd-panel-${t}`}
                   tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
                   onKeyDown={(e) => tabKey(e, t)}
@@ -586,7 +603,8 @@ export default function CvQkdLab() {
                            background: tab === t ? colors.panelDark : "transparent", color: tab === t ? colors.textPri : colors.textSec }}>
             {t === "a" ? "Single-direction CV-QKD + two-way classical communication"
               : t === "b" ? "Single-direction CV-QKD x 2 links (opposite directions)"
-              : "Two-way CV-QKD (two-way quantum layer)"}
+              : t === "c" ? "Two-way CV-QKD (two-way quantum layer)"
+              : "Key rate and reported results"}
           </button>
         ))}
       </div>
@@ -700,9 +718,10 @@ export default function CvQkdLab() {
         <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>
           They start at those behind <a href={QI_ARXIV} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Qi
           et al. (2010)</a>, Fig. 4: Table 2's fibre, and one classical channel at 0 dBm set at the fibre's far end. The
-          receiver and the length are set with the run, above, and the curves below use them too.
+          receiver and the length are set with tab A's run, and tab D's curves use them too.
         </div>
-        {tab === "b" && (
+        {tab === "d" && (<>
+          <div style={{ fontSize: 12, color: colors.warn, marginBottom: 8, lineHeight: 1.5 }}>{COEX_ONE_WAY_NOTE}</div>
           <label style={{ ...fieldStyle, marginBottom: 8, maxWidth: 520 }}>
             {COEX_FIBRE_LABEL}
             <select aria-label={COEX_FIBRE_LABEL} value={coexFibre} style={{ maxWidth: "100%", minWidth: 0 }}
@@ -711,7 +730,7 @@ export default function CvQkdLab() {
               <option value="ba">{`Fibre 2, Bob to Alice (${lengthBA} km)`}</option>
             </select>
           </label>
-        )}
+        </>)}
         {tab === "c" && (
           <div style={{ fontSize: 12, color: colors.warn, marginBottom: 8, lineHeight: 1.5 }} data-coexistence-two-way-note>
             {COEX_TWO_WAY_NOTE}
@@ -732,8 +751,16 @@ export default function CvQkdLab() {
         }}>
           Back to the published parameters
         </Button>
+        {tab !== "d" && <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>{noiseNotes}</div>}
       </Panel>
 
+      {tab === "d" && (
+      <div role="tabpanel" id="cvqkd-panel-d" aria-labelledby="cvqkd-tab-d">
+      {statusLine("d", statusA)}
+      <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 12, lineHeight: 1.5 }}>
+        The line above is tab A's run. The runs of tabs A, B and C go on while this tab is open, and nothing here is
+        drawn from their blocks.
+      </div>
       <Panel title="Key rate against fibre length (asymptotic model)" style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           <KPI value={reach.without} label="Longest fibre with key, no classical channel, this model (km)" />
@@ -772,7 +799,7 @@ export default function CvQkdLab() {
         <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
           <b>This model against its source.</b> At Qi et al.'s parameters, where each of their Fig. 4's curves ends, read from
           the figure to a tenth of a kilometre, and where this model's ends. The open circles above are their curve without
-          classical channels, read at 10, 20 and 30 km; they show when the receiver above is theirs.
+          classical channels, read at 10, 20 and 30 km; they show when the receiver set with tab A's run is theirs.
         </div>
         <ScrollRegion aria-label="This model against Qi et al. Fig. 4" style={{ marginTop: 6 }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? 420 : undefined }}>
@@ -794,7 +821,7 @@ export default function CvQkdLab() {
                label={`Highest power per channel with key at ${coexLengthKm} km, this model (dBm)`} />
           <KPI value={nullKey === null ? "no key" : fmtNoise(nullKey)}
                label={`Excess noise at which the key ends at ${coexLengthKm} km (SNU, at the input)`} />
-          <KPI value={fmtNoise(ramanF + ramanB)}
+          <KPI value={fmtNoise(coexRamanF + coexRamanB)}
                label={`Raman noise at ${coexLengthKm} km at the power set above (SNU, at the input)`} />
         </div>
         {channels === 0 && (
@@ -863,19 +890,7 @@ export default function CvQkdLab() {
 
       <Panel title="Read these together" style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6 }}>
-          <div><b>The noise is Eve's, the receiver is not.</b> The Raman noise is counted as the eavesdropper's, as the
-            strict assumption of ETSI GR QKD 003 section 5.2.5 counts all channel noise; the receiver's efficiency and
-            electronic noise are trusted, which that clause asks a model to state, and this one does. Count them as Eve's
-            too and every rate here falls.</div>
-          <div><b>One Raman coefficient, one loss.</b> Every classical channel scatters with the same coefficient into the
-            quantum channel, which in fibre depends on the two wavelengths (Kumar et al. measured 1.5e-9 to 3.1e-9 per km
-            per nm across the C band for a quantum channel at 1531.12 nm), and the fibre's loss is the same at every
-            wavelength. Four-wave mixing, leakage through the demultiplexer, the lasers' sidebands, cross-phase modulation
-            and amplifier noise are left out: Kumar et al. estimate each below the smallest system excess noise they could
-            observe, 1e-3 SNU (their Appendix A), and Kawakami et al. found four-wave mixing negligible from 20 km on.</div>
-          <div><b>Counting the noise.</b> The Raman light is counted in the mode the local oscillator selects, as Kumar et
-            al. and Qi et al. count it, and the curves reproduce their numbers. A receiver that also takes in its image band,
-            as an RF heterodyne does, sees about twice that (Laudenbach et al. 2018, Eq. 9.63).</div>
+          {noiseNotes}
           <div><b>Standards.</b> No ETSI or ITU-T document sets a launch power, a channel plan or a Raman budget for QKD in a
             shared fibre. <a href={ETSI_012} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>ETSI GS QKD
             012</a> (2019) section 5.3.3 names Raman noise from external channels at about 0 dBm or more as what a fully
@@ -923,6 +938,8 @@ export default function CvQkdLab() {
         </div>
         <CvQkdReportedData narrow={narrow} />
       </Panel>
+      </div>
+      )}
     </div>
   );
 }
