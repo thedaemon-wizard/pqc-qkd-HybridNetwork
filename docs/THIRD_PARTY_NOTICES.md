@@ -176,7 +176,7 @@ role to `bob`, `bob-ipsec` and `charlie`
 **v2.0.0 releases it, and the pin is `6210bd8`.** The tag v2.0.0 (2026-12-07)
 is `main` after #60 and #62 to #70, arnika's first release since `v1.0.1`.
 #66 sets Go 1.27.4 as the minimum toolchain (`go 1.27.4` in its go.mod; both
-node images build arnika with `golang:1.27-bookworm`). #67 adds a FIPS 140-3
+node images build arnika with `golang:1.27-trixie`). #67 adds a FIPS 140-3
 build (`GOFIPS140=v1.0.0`, the CMVP-validated Go Cryptographic Module v1.0.0,
 which this repository does not use: its builds keep Go's default,
 `GOFIPS140=off`) with a `FIPS 140-3 Mode:` line in the start-up banner, has
@@ -408,7 +408,7 @@ clone that prints `(v0.2.2-43-g512fe426)` -- a 2024 tag for a 2026 pin, which
 this row once recorded; in the shallow checkout a normal working tree has, it
 prints `(v0.2.3)`. Both are the same commit. Rosenpass requires Rust 1.85 or
 later, because a dependency (`clap_lex` 1.1.0) declares edition 2024, so
-`nodes/alice/Dockerfile` pins `rust:1.90`; bump the two together.
+`nodes/alice/Dockerfile` builds it with `rust:1.100`.
 
 **The KEMs come from liboqs 0.8.0.** Rosenpass depends on `oqs-sys` 0.8 with the
 `classic_mceliece` and `kyber` features; `oqs-sys` 0.8.0 vendors liboqs 0.8.0

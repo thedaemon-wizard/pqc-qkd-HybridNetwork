@@ -86,7 +86,7 @@ RUN test -f /usr/local/lib/ipsec/plugins/libstrongswan-ml.so \
 # ---- Stage 2: arnika + the strongSwan VICI key-writer ------------------
 # Go 1.27.4 or later, as in nodes/alice/Dockerfile: the pin's go.mod says
 # `go 1.27.4`, and the image's GOTOOLCHAIN=local refuses an older toolchain.
-FROM golang:1.27-bookworm AS arnika-build
+FROM golang:1.27-trixie AS arnika-build
 COPY submodules/arnika /src/arnika
 COPY services/arnika-vici /src/arnika-vici
 

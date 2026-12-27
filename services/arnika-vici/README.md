@@ -132,7 +132,7 @@ sh services/arnika-vici/build.sh <arnika-src> <adapter-src> <output-binary>
 `CGO_ENABLED=0 GOEXPERIMENT=runtimesecret`. arnika hardens key material with
 `runtime/secret`, which Go 1.27 still gates behind that GOEXPERIMENT, and the
 pin's `go.mod` asks for Go >= 1.27.4, so `nodes/strongswan/Dockerfile` builds
-it with `golang:1.27-bookworm`.
+it with `golang:1.27-trixie`.
 
 It refuses to run, before copying anything, if the arnika tree already contains
 `repositories/swanvici` or `wire_strongswan_vici.go`: an upstream file of the
