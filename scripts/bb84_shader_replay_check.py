@@ -28,7 +28,7 @@ carrying Alice's bit, a background click with Bob's own bit), Eve on and off,
 and the bundled channel. The golden counts and frames in
 `src/lib/sim/bb84Channel.test.ts` are the ones this check confirmed.
 
-    cd services/webui-frontend && npm ci      # esbuild comes with vite
+    cd services/webui-frontend && npm ci      # esbuild is a dev dependency
     python3 scripts/bb84_shader_replay_check.py [--chrome PATH] [--json]
 
 Nothing is fetched from the network: the bundle is served from 127.0.0.1.
