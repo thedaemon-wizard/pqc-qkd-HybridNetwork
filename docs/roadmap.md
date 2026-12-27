@@ -53,7 +53,7 @@ keys reach a tunnel and what protects them on the way.
 | Shor's algorithm attack simulator | Factoring 15 or 21 says nothing about when a key size falls. The estimates that do are cited in [`threat-model.md`](threat-model.md) |
 | HNDL (harvest now, decrypt later) simulator | [`threat-model.md`](threat-model.md) section 2 makes the argument with its sources, and a recording of the lanes' own traffic would add no evidence to it |
 | NIST PQC algorithm sweep | Mostly built: `/verify` runs liboqs over the algorithms of two families on each side and compares them with the browser's. A table of timings on one machine would not carry over to another |
-| QRNG and AI quality evaluation | No source was ever selected |
+| QRNG and AI quality evaluation | A QRNG simulated in software draws its bits from a pseudorandom generator, so `/bb84` would show nothing new with it. And a black-box test or a trained predictor can show that output bits are bad, not that their source is good, which takes a model of the source ([NIST IR 8446](https://doi.org/10.6028/NIST.IR.8446), sections 2.3 and 3.1) |
 | Quantum federated learning with FHE | It belongs to the sibling project, [QSMPC-QKD-QHE-AI-Hybrid](https://github.com/Quantum-Daemons/QSMPC-QKD-QHE-AI-Hybrid), which has federated training and FHE |
 | A page for SSH's hybrid key exchange (RFC 10042) | CI holds SSH implementations to each other instead (checklist section 4.4m) |
 
