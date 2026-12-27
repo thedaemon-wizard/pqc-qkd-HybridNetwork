@@ -76,7 +76,7 @@
   "id": "pki-webcrypto-chrome-mldsa",
   "implementation": "WebCrypto in Chrome",
   "version": "not pinned: the GitHub runner image's Google Chrome (ubuntu-24.04); the checklist records Chrome 157.0.8103.78, headless, on 2026-12-03, and says the algorithms are in Chrome from version 155",
-  "version_source": "ci.yml job frontend, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
+  "version_source": "ci.yml job frontend-tabs, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
   "licence": null,
   "licence_source": "not listed in docs/THIRD_PARTY_NOTICES.md",
   "lab": "/pki",
@@ -86,10 +86,10 @@
   "checklist_rows": [
    "4.4f.16"
   ],
-  "ci_job": "frontend",
+  "ci_job": "frontend-tabs",
   "ci_steps": [
    {
-    "job": "frontend",
+    "job": "frontend-tabs",
     "step": "Every tab survives its controls, stops what it started and exports"
    }
   ],
@@ -3824,7 +3824,7 @@
   "id": "tls-webcrypto-chrome-mlkem",
   "implementation": "WebCrypto in Chrome",
   "version": "not pinned: the GitHub runner image's Google Chrome (ubuntu-24.04); the checklist records Chrome 157.0.8103.78, headless, on 2026-12-03, and says the algorithms are in Chrome from version 155",
-  "version_source": "ci.yml job frontend, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
+  "version_source": "ci.yml job frontend-tabs, step \"Every tab survives its controls, stops what it started and exports\" (python3 scripts/spa_tabs_smoke.py --no-sandbox, its crypto phase); VERIFICATION_CHECKLIST.md rows 4.4f.16 and 4.4g.12",
   "licence": null,
   "licence_source": "not listed in docs/THIRD_PARTY_NOTICES.md",
   "lab": "/tls",
@@ -3834,10 +3834,10 @@
   "checklist_rows": [
    "4.4g.12"
   ],
-  "ci_job": "frontend",
+  "ci_job": "frontend-tabs",
   "ci_steps": [
    {
-    "job": "frontend",
+    "job": "frontend-tabs",
     "step": "Every tab survives its controls, stops what it started and exports"
    }
   ],

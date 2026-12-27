@@ -144,7 +144,6 @@ Tested on:
 - **RAM**: 128 GB DDR5 5200
 - **GPU**: NVIDIA RTX 6000 PRO Blackwell 96GB (CUDA 13.5, driver 620.70.06)
   — *GPU is optional*; the BB84 simulator is CPU-bound by design for portability.
-  Future Shor-attack-simulator (roadmap A) will leverage CUDA-Q + cuQuantum.
 - **Python**: 3.12 in a `.venv` for host-side scripts (tests, benchmarks, manim)
 - **Docker**: 24+ with Compose v2
 - **WireGuard**: in-tree kernel module (AlmaLinux 9.8 mainline); only
@@ -400,7 +399,7 @@ neither separates the two counts while the two clocks agree: a restarted node
 and a straddled start take their interval number from the clock, as the peer
 does. Since #60 the roles do not depend on the count at all. That is read
 from the code and not measured; what is left to observe is in
-[`roadmap.md`](roadmap.md), "Follow-ups from adopting arnika #51". Neither
+[`decisions.md`](decisions.md), "Follow-ups from adopting arnika #51". Neither
 lane's start timing is a mitigation of the IPsec lane's PPK ordering race,
 and nothing claimed about that race depends on it
 ([`vici-ppk.md`](vici-ppk.md#2026-09-26-arnika-51-head-what-changes-for-the-rotation-race)).

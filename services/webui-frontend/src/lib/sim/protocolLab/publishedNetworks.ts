@@ -18,7 +18,7 @@
  *     the page says so;
  *   - a "Czech National 13-node" topology. No source for one was found: the
  *     only Czech paper models a six-node chain with calculated, not measured,
- *     rates. See docs/roadmap.md.
+ *     rates. See docs/decisions.md.
  *
  * Imports nothing, so the data can be checked in isolation.
  */

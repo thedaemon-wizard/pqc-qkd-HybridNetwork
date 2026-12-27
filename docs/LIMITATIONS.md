@@ -3,8 +3,8 @@
 What this research PoC does *not* do. Kept as its own document because an
 honest account of that is worth more than a footnote. Each entry is stated
 here once; where a limitation has a detailed home elsewhere, the entry links
-to it rather than repeating it. Planned work and closed gaps are tracked in
-[`roadmap.md`](roadmap.md).
+to it rather than repeating it. What is still open is in [`roadmap.md`](roadmap.md),
+and closed gaps are in [`decisions.md`](decisions.md).
 
 When citing or releasing the PoC, **please always disclose the limitations below.**
 

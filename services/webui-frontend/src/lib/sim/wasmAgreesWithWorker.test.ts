@@ -129,7 +129,7 @@ describe("the test's own reference implementation is the worker's", () => {
 
 describe("the artefact stays small, because that is the whole argument", () => {
   it("is under 2 KB", () => {
-    // docs/roadmap.md rejected WASM on bundle cost. 907 bytes was the
+    // docs/decisions.md rejected WASM on bundle cost. 907 bytes was the
     // rebuttal, and 1090 since the background-click branch (2026-12-12); if it
     // grows into the tens of kilobytes the rebuttal weakens and this should be
     // re-argued rather than silently accepted.

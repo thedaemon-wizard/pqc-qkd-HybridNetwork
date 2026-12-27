@@ -1,7 +1,7 @@
 /**
  * One seed source for a simulation run, pinnable from the URL.
  *
- * `docs/roadmap.md` records the state this replaces, and the correction it
+ * `docs/decisions.md` records the state this replaces, and the correction it
  * already carries is worth repeating because it is easy to re-assume:
  *
  *   > every rung reseeds from `Math.random()` each round -- so the rungs are

@@ -261,7 +261,7 @@ QULORE_TABLE_MARKER = "## QuLore"
 DOCUMENTS_THE_CORRECTION = {
     "tests/test_paper_budgets.py",
     "VERIFICATION_CHECKLIST.md",
-    "docs/roadmap.md",
+    "docs/decisions.md",
 }
 RIGHT_ANCHOR = "Table 1"
 

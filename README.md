@@ -40,7 +40,7 @@ Reference papers:
 | [`docs/benchmarks.md`](docs/benchmarks.md) | The benchmark scripts, and what has (not yet) been measured |
 | [`docs/paper_mapping.md`](docs/paper_mapping.md) | The paper's claims, one by one, against this implementation |
 | [`docs/IMAGE1_VPN_SCOPE.md`](docs/IMAGE1_VPN_SCOPE.md), [`docs/IMAGE2_MULTIHOP.md`](docs/IMAGE2_MULTIHOP.md) | The two reference-architecture figures mapped to code: the single tunnel, and the trusted-node multi-hop chain |
-| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), [`docs/roadmap.md`](docs/roadmap.md) | What is simulated rather than measured, known gaps, and future work |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), [`docs/roadmap.md`](docs/roadmap.md), [`docs/decisions.md`](docs/decisions.md) | What is simulated rather than measured; what is open, awaited or closed; and what was decided, with the reasons |
 | [`docs/phases.md`](docs/phases.md), [`CHANGELOG.md`](CHANGELOG.md) | The phase-by-phase implementation record, and the release history it is summarised into |
 | [`docs/references.md`](docs/references.md) | Every paper, standard and dependency, with identifiers and licences |
 | [`docs/pqcmm-evidence-map.md`](docs/pqcmm-evidence-map.md) | Which checks are the kind of evidence five questions of the PKI Consortium's PQC Maturity Model 1.1.0 name; not an assessment, no level |
@@ -62,7 +62,7 @@ model is still what its running stack builds. It now has three parts:
 
 | Part | What it is | What it is checked against |
 |---|---|---|
-| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | IPsec: CI brings the lane up. WireGuard: the smoke test, run by hand |
+| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | CI brings each lane up and checks its keys |
 | QKD models | BB84, CV-QKD, MDI-QKD, fibre shared with data, relays and networks: `/bb84`, `/physics`, `/qkd-protocols`, `/cv-qkd`, `/protocol-lab` | Values printed in papers, and other open-source code, in CI |
 | Browser labs | Certificates, handshakes, messages and zones with ML-DSA and ML-KEM, made in the browser: `/pki`, `/ca`, `/tls`, `/pgp`, `/dnssec`. `/interop` lists the comparisons | The standards' own examples and test vectors, and other implementations, in CI |
 

@@ -325,7 +325,7 @@ pqc-qkd-HybridNetwork/
 ├── animations/                        # Manim scenes (.py)
 ├── benchmarks/                        # Latency / throughput scripts
 ├── tests/                             # pytest contract, unit and repository-guard tests
-└── docs/                              # keyrate, vici-ppk, references, roadmap,
+└── docs/                              # keyrate, vici-ppk, references, roadmap, decisions,
                                        #   phases, paper_mapping, THIRD_PARTY_NOTICES, ...
 ```
 

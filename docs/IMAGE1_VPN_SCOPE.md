@@ -23,7 +23,7 @@ used is recorded in [`phases.md`](phases.md), Phase 10.
 ## Element-by-element mapping
 
 The page numbers its scheme in **steps**, not phases; see the decision record
-in [`roadmap.md`](roadmap.md) on the three "phase" schemes.
+in [`decisions.md`](decisions.md) on the three "phase" schemes.
 
 | Image element | On `/e2e` (`e2eSim.ts`, `QuantumSecureE2E.tsx`) | Running counterpart, outside `/e2e` |
 |---|---|---|

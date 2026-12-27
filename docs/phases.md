@@ -786,7 +786,7 @@ three defects the browser pass found.
 A read-only audit of every document, page, pinned dependency and cited source
 found 329 defects (32 HIGH). This batch corrects most of them, starting with
 the ones a visitor to the public demo could exploit; the rest are in the
-dated deferred table in [`roadmap.md`](roadmap.md).
+dated deferred table in [`decisions.md`](decisions.md).
 
 ### What went in
 
@@ -872,7 +872,7 @@ The first change after the `v0.1.0` tag, released as 0.2.0 on 2026-10-03 (see
 depended on (`PQC_PSK_FILE`) and replaces it with PQC-HPKE, a key agreement
 between the arnika peers themselves. The pin is re-pinned to the merge commit
 once #51 merges, and not before the after-arm of the before/after measurement
-has been reported ([`roadmap.md`](roadmap.md), "Follow-ups from adopting arnika
+has been reported ([`decisions.md`](decisions.md), "Follow-ups from adopting arnika
 #51").
 
 ### What went in
@@ -1231,7 +1231,7 @@ nothing checked it against anything.
 ### `/qkd-protocols`, route 15
 
 - The derivation is `docs/keyrate.md` section 9, and the decision is in
-  `docs/roadmap.md`: the roadmap had withdrawn an MDI-QKD backend and a protocol zoo
+  `docs/decisions.md`: the plans had withdrawn an MDI-QKD backend and a protocol zoo
   for want of a derivation and a golden vector, and these rates meet that bar without
   becoming a backend.
 - `tools/protocol_rates.py` is the reference, and `protocolRates.ts` the browser port.

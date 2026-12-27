@@ -1,7 +1,7 @@
 /**
  * `?seed=` makes a run reproducible. Without it nothing changes.
  *
- * docs/roadmap.md already recorded the gap this closes: "every rung reseeds
+ * docs/decisions.md already recorded the gap this closes: "every rung reseeds
  * from Math.random() each round -- so the rungs are statistically equivalent,
  * not identical, and no run is reproducible." A page whose claim is "here is
  * the physics, check it yourself" cannot hand a reader an unreproducible

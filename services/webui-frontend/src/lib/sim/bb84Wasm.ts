@@ -1,7 +1,7 @@
 /**
  * BB84 Monte-Carlo on WebAssembly — a fourth measured tier.
  *
- * `docs/roadmap.md` rejected WASM for this workload on bundle cost. That was a
+ * `docs/decisions.md` rejected WASM for this workload on bundle cost. That was a
  * reasonable prior held without a measurement. The module is now built (see
  * `wasm/bb84/src/lib.rs`) and the answer was **907 bytes**, release-profile,
  * `no_std`, no `wasm-bindgen`, no `rand` -- 1090 since 2026-12-12, when the

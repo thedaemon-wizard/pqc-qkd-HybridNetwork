@@ -59,7 +59,7 @@ we record (a) where it is implemented and (b) how to reproduce it.
 
 | § | Claim / Component | Implementation status |
 |---|---|---|
-| III.A | vKMS per-node + central QuSec controller | **Future work** (`docs/roadmap.md` §F). Current PoC uses per-node KME only. |
+| III.A | vKMS per-node + central QuSec controller | **Not scheduled** (`docs/roadmap.md`). Current PoC uses per-node KME only. |
 | III.B | 4 security levels (L1-L4) chosen adaptively | Not implemented in PoC-A. Hybrid is fixed at L3 (HKDF-fused QKD+PQC). |
 | IV   | HKDF-SHA256 explicit recipe | We use SHA3-256 (matches arnika); SHA256 variant is a future toggle. |
 | V    | ML-KEM-768 + dual-KEM combinations | **Partly.** The IPsec lane negotiates real FIPS 203 ML-KEM-768 (RFC 9370 `KE1_ML_KEM_768`), but that is the IKE key exchange. The PQC half of arnika's `HKDF(QKD \|\| PQC)` is PQC-HPKE with the KEM MLKEM1024-P384: FIPS 203 ML-KEM-1024 paired with P-384 ECDH, a post-quantum/traditional hybrid rather than a dual-KEM. Rosenpass, which keys the `wg1` data tunnel, is **Classic McEliece 460896 + Kyber512** -- a dual-KEM, but Kyber512 is pre-standardisation Kyber, not ML-KEM. |

@@ -31,7 +31,7 @@ FRONTEND = ROOT / "services" / "webui-frontend" / "src"
 E2E = FRONTEND / "pages" / "QuantumSecureE2E.tsx"
 PAPER = FRONTEND / "pages" / "PaperDataExchange.tsx"
 BUDGETS = ROOT / "services" / "webui-backend" / "app" / "paper_budgets.py"
-ROADMAP = ROOT / "docs" / "roadmap.md"
+DECISIONS = ROOT / "docs" / "decisions.md"
 
 
 def _read(p: Path) -> str:
@@ -69,7 +69,7 @@ def test_the_backend_quotes_table_1_by_its_real_caption():
 def test_the_decision_is_written_down():
     # The whole reason the instruction recurred four times. A fix with no
     # recorded reasoning gets re-litigated.
-    src = _read(ROADMAP)
+    src = _read(DECISIONS)
     assert "three unrelated schemes" in src
     for term in ("Build phases", "Protocol phases", "orchestration"):
         assert term in src, f"the decision record no longer names {term}"

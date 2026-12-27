@@ -295,6 +295,28 @@ i.i.d. variables.
 > while `dead_time_s` and `after_pulse_prob` in the shipped config correlate
 > consecutive ones and this channel model ignores both.
 
+### Against the paper's Fig. 1
+
+The authors' Fig. 1, secret key rate against distance for blocks of $`n_X = 10^4`$ to $`10^9`$ sifted bits, is a vector
+drawing in the paper's arXiv source, so its curves can be read exactly. On 2026-12-27 the key length of this section was
+computed under the paper's own system model and constants and maximised, as the paper does, over the choice of basis, two
+intensities and two probabilities.
+
+| $`n_X`$ | this code over the figure |
+|---|---|
+| $`10^7`$, $`10^8`$, $`10^9`$ | 0.98 to 1.16 |
+| $`10^6`$ | 1.11 at 0 and 47 km, 0.92 at 140 km, 0.72 at 161 km |
+| $`10^5`$ | 1.01 at 0 km, 0.70 at 129 km |
+| $`10^4`$ | 0.65 at 0 km |
+
+to 5 km before each curve's end. **The figure is not reproduced.** The criterion written before the comparison, 4.7 % at
+every point, failed. The asymptotic curve agrees within 3 % to 100 km. Two readings of the formulas were checked. A
+second transcription, written from the paper alone, gives this code's length at every point, so it is not a slip in the
+code. This code keeps each count between 0 and its total after the fluctuation is added, which is sound, since no true
+count lies outside, and which the printed formulas do not do; without it the rate is 17 % lower at $`n_X = 10^5`$ and 0 km
+and 7 % at $`10^9`$, and the figure is not reproduced either. The cause is not known.
+`tests/test_finite_key_against_lims_figure_1.py` has the second transcription and eleven of the points.
+
 ### The block `/bb84` distils
 
 For each round at or under the abort ceiling `/bb84` runs error correction,
@@ -554,7 +576,7 @@ means all rights reserved rather than permissive.
 the browser. It is a teaching model. No backend computes these rates, no key comes
 from them, and nothing in the running stack reads them; the rate that does stand
 behind this stack's keys is the decoy-state BB84 model above. The decision record
-is in [`roadmap.md`](roadmap.md).
+is in [`decisions.md`](decisions.md).
 
 | Where | File |
 |---|---|
@@ -815,7 +837,7 @@ by step as that power rises, in the browser. It is a teaching model, like sectio
 backend computes these rates, no key comes from them, and nothing in the running stack
 reads them. The KME's `cvqkd` backend computes the special case of section 10.1 with a
 perfect receiver and no classical channels. The decision records are in
-[`roadmap.md`](roadmap.md).
+[`decisions.md`](decisions.md).
 
 On tab A the page runs the same link block by block (section 10.6): it draws a
 block's symbols from a seeded generator, estimates the channel from the symbols the block
@@ -2384,6 +2406,12 @@ regression's, and its timeout allows for a build from a cold cache.
 **What this is not.** A simulation, by HDirac, of one code at one dimension and two SNRs (and the authors' sixteen),
 not of a device or a link, and not a statement about any product. It replaces nothing on the page: the run's
 $`\beta`$ is still a number the reader sets, and no number the page computes reads the table.
+
+**A defect at the pin.** At $`d = 64`$ HDirac's transform does not take every sub-vector of Bob's symbols onto his key
+vector: 6,729 of 192,000 were off by more than $`10^{-6}`$ on 2026-12-27, because rounding in the last of its reflections
+can change a sign. One changed line leaves 3 of them. It is reported as
+[aff3ct/HDirac#3](https://github.com/aff3ct/HDirac/issues/3). The table's rows are of the code as it is at the pin, and
+no effect on a frame error rate has been shown.
 
 **Checks.** The job `cv-reconciliation` fails if HDirac does not build, if its regression does not read both
 points, if `tools/cvqkd-reconciliation/hdirac_points.py --check` finds that
