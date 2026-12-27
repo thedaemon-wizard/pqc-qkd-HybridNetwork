@@ -72,7 +72,7 @@ open" below.
 
 ## Implementation gaps still open
 
-Re-verified 2026-09-25 against the code.
+Re-verified 2026-12-27 against the code.
 
 - **ETSI GS QKD 014 runs without TLS.** The KMEs serve plain HTTP and arnika
   connects without a client certificate, while ETSI 014 specifies mutually

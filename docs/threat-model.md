@@ -125,17 +125,18 @@ statement is that the estimates have compressed, not that a year is known.
 halves of both lanes.** Those halves are elliptic-curve: ECP-256 (NIST P-256)
 in the IPsec lane's IKE exchange and X25519 in WireGuard's handshake, both
 prime-field curves of about 256 bits, and P-384 inside the hybrid KEM of
-arnika's PQC-HPKE half. The 2025-2026 preprints, each under stated hardware
-assumptions and none of them a demonstration:
+arnika's PQC-HPKE half. The 2025-2026 papers, preprints unless a journal is named,
+each under stated hardware assumptions and none of them a demonstration:
 
-| Preprint | Target | Estimate | Assumptions |
+| Paper | Target | Estimate | Assumptions |
 |---|---|---|---|
 | Gidney, [arXiv:2505.15917](https://arxiv.org/abs/2505.15917) (2025-05) | RSA-2048 | under a week, fewer than a million noisy qubits | square grid, 0.1 % gate error, 1 µs cycle, 10 µs reaction |
 | Webster et al., "Pinnacle", [arXiv:2602.11457](https://arxiv.org/abs/2602.11457) (2026-02) | RSA-2048 | fewer than 100 000 physical qubits | QLDPC codes, $`10^{-3}`$ error, 1 µs cycle, 10 µs reaction |
 | Webster, Peham, Cohen, [arXiv:2609.21249](https://arxiv.org/abs/2609.21249) (2026-09) | RSA-2048 | one month, about 120 000 physical qubits | as Pinnacle, with fixed degree-8 connectivity |
-| Babbush, Zalcman, Gidney et al., [arXiv:2603.28846](https://arxiv.org/abs/2603.28846) (2026-03) | 256-bit ECDLP (secp256k1) | fewer than 1200 logical qubits and 90 million Toffoli gates; minutes with fewer than half a million physical qubits | superconducting, $`10^{-3}`$ error, planar connectivity |
+| Babbush, Zalcman, Gidney et al., [arXiv:2603.28846](https://arxiv.org/abs/2603.28846) (2026-03), PRX Quantum **7**, 031001 (2026-08) | 256-bit ECDLP (secp256k1) | at most 1200 logical qubits and 90 million Toffoli gates; minutes with fewer than half a million physical qubits | superconducting, $`10^{-3}`$ error, planar connectivity |
 | Cain et al., [arXiv:2603.28627](https://arxiv.org/abs/2603.28627) (2026-03) | P-256 discrete log | "just a few days" with 26 000 physical qubits; Shor with as few as 10 000 | reconfigurable neutral atoms, "under plausible assumptions" |
 | Häner et al., [arXiv:2609.05625](https://arxiv.org/abs/2609.05625) (2026-09) | 256-bit ECDLP (secp256k1) | 26 days with 20 000 qubits, about 1450 logical qubits | trapped ions, Walking Cat architecture |
+| Pappalardo et al., [arXiv:2610.37839](https://arxiv.org/abs/2610.37839) (2026-10, v2 2026-11) | RSA-2048; 256-bit ECDLP (secp256k1) | about 23 000 cat qubits and 3.14 days; at most 30 000 cat qubits and 1 hour | superconducting cat qubits with no bit flips and phase-flip noise of $`5 \times 10^{-4}`$, 1 µs cycle, 10 µs reaction; about 45 000 for RSA-2048 if a bit flips about once an hour |
 
 The secp256k1 figures are a proxy for P-256 and Curve25519, not an estimate for
 them: Shor's cost is of the same order for any prime-field curve of that size,
@@ -197,7 +198,7 @@ moving `oqs-sys` past 0.8 breaks Rosenpass wire compatibility (rosenpass#880),
 so it is not a local bump. Licences and advisories are recorded in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-### 4.1 The code-based half is under active analysis, as of September 2026
+### 4.1 The code-based half is under active analysis, as of December 2026
 
 **What the numbers are.** A line of preprints beginning August 2026 gives
 conditional, heuristic cost estimates for recovering a Classic McEliece private
@@ -207,21 +208,22 @@ claimed Category 3, $`2^{207}`$ classical gates:
 | Source | Estimate for mceliece460896 | Stated basis |
 |---|---|---|
 | Saarinen, [ePrint 2026/1786](https://eprint.iacr.org/2026/1786) (7 revisions, latest 2026-09-15) | $`2^{145.22}`$ bit operations, working memory $`2^{59.10}`$ bits | *"conditional arithmetic estimate"*; the model *"excludes address generation and memory traffic and uses budget estimates for some stages"* |
-| Weis, [ePrint 2026/1984](https://eprint.iacr.org/2026/1984) (2026-09-11; last of 2 revisions 2026-09-25, abstract unchanged from 2026-09-18) | $`2^{94}`$–$`2^{102}`$ in the GIJS cost model, or $`2^{114}`$–$`2^{124}`$ with GIJS's conditions unchanged (v1 abstract); the 2026-09-18 revision adds $`2^{110}`$–$`2^{128}`$ when memory is charged as the Classic McEliece security guide does — against information-set decoding at $`2^{151}`$–$`2^{287}`$ | extends the Ghoshal-Ishai-Jain-Sun hold-out distinguisher ([2026/1630](https://eprint.iacr.org/2026/1630)) to key recovery |
+| Weis, [ePrint 2026/1984](https://eprint.iacr.org/2026/1984) (2026-09-11; last of 5 revisions 2026-10-06, version 0.5) | for one run: $`2^{98.3}`$ gates with memory free, $`2^{114.0}`$ with each operation charged the square root of the memory it addresses, and $`2^{124.5}`$ when memory is charged as the Classic McEliece security guide does, against $`2^{201.0}`$ for information-set decoding under that rule; of its two key recoveries one needs a single run and the other about 1400 | extends the Ghoshal-Ishai-Jain-Sun hold-out distinguisher ([2026/1630](https://eprint.iacr.org/2026/1630)) to key recovery, on four heuristic assumptions tested on small keys; the figures for this set are read from Table 4 of [arXiv:2610.31196](https://arxiv.org/abs/2610.31196) (Fernandez, 2026-10-22), which tabulates version 0.5 |
+| Vedenev, [ePrint 2026/1747](https://eprint.iacr.org/2026/1747) (2026-08-20; last of 10 revisions 2026-11-13) | about $`2^{90}`$ to $`2^{101}`$ bit operations over the five parameter sets, memory access excluded | key recovery from essentially one run of the same distinguisher, on heuristic rank conditions |
 
 **What they do not say, stated first because the numbers invite the wrong
-reading.** Weis's abstract is explicit: *"None of this is close to practical,
-and several ingredients are heuristic."* (abstract as revised on 2026-09-18 and
-unchanged on 2026-09-25; v1 read *"None of the Classic McEliece computations is
-close to practical"*). The 2026-09-25 revision changes only the note on the
-paper's page, which now says that earlier versions over-estimated the McEliece
-parameter sizes needed for the claimed security levels and had *"some errors in
-the cost analysis"* (re-checked 2026-09-26). The
+reading.** Weis's abstract says that none of it is *"close to practical"*, that a
+run at full size cannot be tested, and that the costs rest on four heuristic
+assumptions (version 0.5, re-checked 2026-12-27). Memory-charged figures from the
+versions before 0.4, such as the $`2^{110}`$ to $`2^{128}`$ this table gave until
+2026-12-27, are superseded by those above (arXiv:2610.31196, section 5). That
+paper, an assessment of the whole line by another author, also concludes that
+none of it is a demonstrated attack. The
 demonstrations are on toy challenge instances, not parameter sets — Weis solved
-TII label 253 ($`m=8`$, $`t=9`$, $`n=214`$); Saarinen solved TII-254 ($`m=8`$,
-$`t=12`$, $`n=223`$, a $`[223,127]`$ code) using 27.2 GPU-hours on GH200s
-([2026/1986](https://eprint.iacr.org/2026/1986), a separate paper, revised
-2026-09-24 with its abstract unchanged, that still makes **no claim about any
+TII label 253, and so did Vedenev's October revision ($`m=8`$, $`t=9`$, $`n=214`$); Saarinen solved TII-254 ($`m=8`$,
+$`t=12`$, $`n=223`$, a $`[223,127]`$ code) using 27.3 GPU-hours on GH200s
+([2026/1986](https://eprint.iacr.org/2026/1986), a separate paper, last revised
+2026-12-11, whose abstract makes **no claim about any
 NIST parameter set**). No key has been recovered at any NIST
 size, and nothing in this deployment is broken.
 
@@ -230,7 +232,10 @@ size, and nothing in this deployment is broken.
 algebraic-geometry lower bound forcing $`c_{\text{need}} > 2t + 3`$, which for
 mceliece8192128 puts that attack *"in excess of $`2^{1500}`$ bit operations"*.
 But it is aimed at **Vedenev's route** ([2026/1747](https://eprint.iacr.org/2026/1747))
-specifically and predates Weis's extraction, so it is not a refutation of the
+as that stood in August. Vedenev replaced the step it concerns on 2026-10-07 and
+states that the objection does not apply to the revision, which is the author's
+word and has not been checked here; neither of Weis's key recoveries has such a
+step either (arXiv:2610.31196, section 6). So it is not a refutation of the
 whole line. Citing it as one would be the mirror image of citing the cost
 estimates as a break.
 
@@ -273,7 +278,7 @@ page's 2025-12-29 version, so this project reads that date as a typo for
 **2026-06-23**. An earlier version of this paragraph took the page's date at
 face value and called 2025-11-20 the latest posting. The latest posting is
 June 2026, before the August 2026 line began, and nothing addresses that line.
-Re-checked 2026-09-25. An absence of comment from a team that has commented
+Re-checked 2026-12-27, when the page was still version 2026.06.23. An absence of comment from a team that has commented
 three times is worth more than an absence from a silent one, and it is the
 reason this section reports estimates rather than conclusions.
 
@@ -285,12 +290,12 @@ per instrument, each read at its source:
 | Instrument | Scope | Dates | Force |
 |---|---|---|---|
 | EO 14412 (2026-06-22) and OMB [M-26-15](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf) (2026-06-24) | US federal High Value Assets and high-impact systems, **excluding** National Security Systems | PQC key establishment by **2030-12-31**; PQC digital signatures by **2031-12-31** | binding on agencies |
-| FAR proposed rule directed by EO 14412 | covered federal contractors | comply with NIST's FIPS, including the PQC FIPS, by **2030-12-31** | the EO orders the FAR Council to *publish a proposed rule* within 180 days; not in force |
+| FAR proposed rule directed by EO 14412 | covered federal contractors | comply with NIST's FIPS, including the PQC FIPS, by **2030-12-31** | the EO orders the FAR Council to *publish a proposed rule* within 180 days, a period that ended on 2026-12-19; a search of the Federal Register on 2026-12-27 found none; not in force |
 | NSA CNSA 2.0 / CNSS Policy 15 | US National Security Systems | new acquisitions support CNSA 2.0 from **2027-01-01**; VPNs and routers exclusive by **2030**; all NSS by **2035** (NSM-10) | mandated for NSS |
 | DoW CIO memo, *Preparing for Migration to Post Quantum Cryptography* (2025-11-18) | DoW Components (the QKD prohibition, item 2, is scoped to DoW networks and communications; the phase-outs, item 3, are not) | PSK-for-quantum-resistance and symmetric key distribution phased out by **2030-12-31** (**2031-12-31** for NSA CSfC-registered solutions); no new commercial procurement of either, effective immediately | binding within DoW; the prohibition and phase-outs name a waiver path, the no-procurement sentences do not |
 | EU NIS Cooperation Group, *Coordinated Implementation Roadmap* (2025-06) and its [FAQ](https://ec.europa.eu/newsroom/dae/redirection/document/132120) (2026-04-15) | EU Member States | initial national roadmaps by **end-2026**; high-risk use cases by **end-2030**; medium-risk by **end-2035** | coordinated roadmap, not legislation |
 | UK NCSC, [PQC migration timelines](https://www.ncsc.gov.uk/guidance/pqc-migration-timelines) | UK organisations | discovery and an initial plan by **2028**; highest-priority migrations by **2031**; complete by **2035** | guidance, not statute |
-| Japan, inter-ministerial liaison council on PQC use in government agencies, [interim summary](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf) (2025-11) | Japanese government agencies | migrate "in principle" by **2035**; a roadmap is to follow | interim, government-internal |
+| Japan, inter-ministerial liaison council on PQC use in government agencies, [interim summary](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf) (2025-11) | Japanese government agencies | migrate "in principle" by **2035**; a roadmap is to follow in fiscal 2026. On 2026-12-25 the Prime Minister asked for that roadmap within the fiscal year (by 2027-03-31) and for high-priority systems to be migrated by **2031** ([statement](https://www.kantei.go.jp/jp/105/actions/202612/25security.html), at the Cybersecurity Strategy Headquarters) | interim, government-internal; the 2031 date is an instruction given at that meeting, and no roadmap had been published on 2026-12-27 |
 | Singapore CSA, *Quantum-Safe Migration Handbook V1* (2026-07-16) | Critical Information Infrastructure operators | migration plan **2027-03-31**; procurement **2028-01-01**; complete **2031-12-31** | guidance; the enforcing instrument is the CCoP |
 | ANSSI, *Transition post-quantique d'IPsec*, technical sheet [ANSSI-FT-117](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), version 1.0 (2026-02-02) | IPsec/IKEv2 deployments | none; a pre-shared key "can be a temporary measure" in the transition, and hybridisation must follow | recommendations, stated as non-normative |
 
@@ -562,15 +567,15 @@ conclusion. Stated as a direction, not as done.
 
 | Claim | Source |
 |---|---|
-| CRQC probability 28–49 % in 10 years, 51–70 % in 15; optimistic 34 % (2024) to 49 % (2025), pessimistic 14 % to 28 %; panel 37 (2023) / 32 (2024) / 26 (2025) | Mosca and Piani, *Quantum Threat Timeline Report 2025*, Global Risk Institute / evolutionQ, 9 March 2026. Re-verified against the publishers 2026-08-28. [globalriskinstitute.org](https://globalriskinstitute.org/publication/quantum-threat-timeline-report-2025b/) · [evolutionq.com](https://www.evolutionq.com/publications/quantum-threat-timeline-research-report-2025) |
+| CRQC probability 28–49 % in 10 years, 51–70 % in 15; optimistic 34 % (2024) to 49 % (2025), pessimistic 14 % to 28 %; panel 37 (2023) / 32 (2024) / 26 (2025) | Mosca and Piani, *Quantum Threat Timeline Report 2025*, Global Risk Institute / evolutionQ, 9 March 2026. Re-verified against the publishers 2026-12-27, when it was still their latest survey. [globalriskinstitute.org](https://globalriskinstitute.org/publication/quantum-threat-timeline-report-2025b/) · [evolutionq.com](https://www.evolutionq.com/publications/quantum-threat-timeline-research-report-2025) |
 | Mosca's inequality $`X + Y > Z`$ | M. Mosca, *Cybersecurity in an era with quantum computers: will we be ready?*, IEEE Security & Privacy 16(5), 2018 |
 | CNSA 2.0 algorithms and dates | NSA, *CNSA 2.0 FAQ*, Ver. 2.2, October 2026, at the same address, its dates those of Ver. 2.1 ([Wayback 2026-12-02](http://web.archive.org/web/20261202031648/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)), and Ver. 2.1, December 2024 ([Wayback 2026-09-13](http://web.archive.org/web/20260913123116/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)); NSA, *Announcing the CNSA 2.0 Algorithms* ([Wayback 2024-12-15](http://web.archive.org/web/20241215203633/https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF)). This row cited a news site until 2026-09-25; `media.defense.gov` refuses non-interactive fetches, the archived copies do not. |
 | DoW items 2 and 3 | DoW CIO, *Preparing for Migration to Post Quantum Cryptography*, memorandum of 2025-11-18 ([PDF](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf)), read 2026-09-25 |
 | US federal dates | EO 14412 (2026-06-22), sections 4(b) and 6(c); OMB M-26-15 (2026-06-24) ([PDF](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf)) |
 | EU hybrid definition and QKD position | NIS Cooperation Group, *EU Roadmap on PQC -- Frequently Asked Questions*, 2026-04-15, sections 3.1, 5.6 and 6 ([PDF](https://ec.europa.eu/newsroom/dae/redirection/document/132120)) |
-| Japan | Inter-ministerial liaison council on PQC use in government agencies, interim summary, November 2025 ([PDF](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf), in Japanese); CRYPTREC LS-0001-2026, 2026-12-25 ([PDF](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf), in Japanese), Table 2 |
-| France, IKEv2 pre-shared keys | ANSSI, *Transition post-quantique d'IPsec*, ANSSI-FT-117, version 1.0, 2026-02-02 ([PDF](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), in French), section 3.1; read 2026-09-26. Published under Licence Ouverte v2.0, which permits reuse with attribution to the source and the date of its last update |
-| Physical resource estimates | the arXiv preprints linked in section 3, each read at its abstract page 2026-09-25 |
+| Japan | Inter-ministerial liaison council on PQC use in government agencies, interim summary, November 2025 ([PDF](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf), in Japanese); the Prime Minister's statement of 2026-12-25 ([page](https://www.kantei.go.jp/jp/105/actions/202612/25security.html), in Japanese) and document 4 of the same meeting ([PDF](https://www.cyber.go.jp/pdf/council/cs/n08/08document4.pdf), in Japanese), read 2026-12-27; CRYPTREC LS-0001-2026, 2026-12-25 ([PDF](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf), in Japanese), Table 2 |
+| France, IKEv2 pre-shared keys | ANSSI, *Transition post-quantique d'IPsec*, ANSSI-FT-117, version 1.0, 2026-02-02 ([PDF](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), in French), section 3.1; read 2026-09-26, and still version 1.0 on 2026-12-27. Published under Licence Ouverte v2.0, which permits reuse with attribution to the source and the date of its last update |
+| Physical resource estimates | the papers linked in section 3, each read at its arXiv abstract page 2026-12-27, and Babbush et al. also at its [PRX Quantum page](https://doi.org/10.1103/j3xf-bw18) |
 
 
 ## 7. Relationship to QCI-CAT, and what this repository does not implement
@@ -586,7 +591,7 @@ since Q2 2026. Because this repository vendors arnika and cites that lineage, a
 reader could reasonably assume it implements that use case. It does not, and
 the difference is worth stating precisely.
 
-**What QCI-CAT's use case is**, from its own page (re-verified in a browser 2026-08-28; the page's own text confirms HSM-to-backup-HSM over a QKD-protected VPN, ETSI 014 inside conventional VPN frameworks, PKCS#11, HA partition cloning and the Demo App):
+**What QCI-CAT's use case is**, from its own page (re-verified 2026-12-27; the page's own text confirms HSM-to-backup-HSM over a QKD-protected VPN, ETSI 014 inside conventional VPN frameworks, PKCS#11, HA partition cloning and the Demo App):
 cryptographic material is transferred from a Hardware Security Module to a
 **backup HSM** over a VPN whose link is QKD-protected. The specific link being
 protected is **HA partition synchronisation / cloning** between two HSMs, and a
