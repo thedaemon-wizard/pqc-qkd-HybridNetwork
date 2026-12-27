@@ -1,3 +1,5 @@
+import type { JSX } from "react";
+
 import { colors } from "../lib/commonStyles";
 import { motionSpanMs, transitionFor, type FigureMotion } from "../lib/runMotion";
 import { fmtShort, fmtSnu, fmtT } from "../lib/sim/cvqkdRunView";
