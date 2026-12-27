@@ -531,7 +531,12 @@ implements RFC 9867". libreswan is not vendored here, so neither statement was
 checkable against this repository, and the second credited v5.4 with work that
 landed in v5.2. What it means for the project: mixing a PPK into `IKE_INTERMEDIATE` is
 available today with libreswan, but refreshing a PPK on rekey without a new IKE
-SA (section 3.2) was found in neither libreswan v5.4.2 nor strongSwan 6.2.0, nor in either project's development branch (checked 2026-12-27).
+SA (section 3.2) was found in neither libreswan v5.4.2 nor strongSwan 6.2.0, nor in either project's development branch (checked 2026-12-27). Use v5.4.2 or
+later: v5.4 and v5.4.1 let a peer skip the `IKE_INTERMEDIATE` exchange that a
+configured hybrid key exchange (`addke=`) needs, which left only the classical
+algorithm
+([CVE-2026-115846](https://libreswan.org/security/CVE-2026-115846/), severity Low
+by the project, 2026-11-16).
 
 ### IETF and IRTF — HPKE (arnika's PQC half)
 
