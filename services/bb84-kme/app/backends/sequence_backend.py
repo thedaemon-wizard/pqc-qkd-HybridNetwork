@@ -17,6 +17,7 @@ from hashlib import shake_256
 
 import numpy as np
 
+from ..bb84.reconciliation import raw_key_bits
 from ._skr import (
     accepts_round,
     asymptotic_skr_per_pulse,
@@ -104,8 +105,7 @@ def _run_round_sync(cfg: BackendConfig) -> tuple[bytes, float, int, int]:
     if sifted < 64 or not accepts_round(qber_obs, skr_bps_from_config(cfg), cfg):
         return b"", qber_obs, sifted, n_photons
 
-    raw_bits = rng.integers(0, 2, size=sifted, dtype=np.uint8).tobytes()
-    key = shake_256(raw_bits).digest(cfg.out_bits_per_key // 8)
+    key = shake_256(raw_key_bits(sifted).tobytes()).digest(cfg.out_bits_per_key // 8)
     return key, qber_obs, sifted, n_photons
 
 

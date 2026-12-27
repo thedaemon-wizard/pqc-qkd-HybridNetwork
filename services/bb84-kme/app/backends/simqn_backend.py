@@ -133,7 +133,7 @@ def _run_one_round_sync(cfg: BackendConfig) -> tuple[bytes, float, int, int]:
         physical_qber = qber_Emu(
             Y0, eta_total, cfg.misalignment_error_ed, cfg.intensity_signal_mu,
         )
-        a = rng.integers(0, 2, size=n_keep, dtype=np.uint8)
+        a = reconciliation.raw_key_bits(n_keep)
         flips = rng.random(n_keep) < physical_qber
         b = a ^ flips.astype(np.uint8)
         rec = reconciliation.reconcile(

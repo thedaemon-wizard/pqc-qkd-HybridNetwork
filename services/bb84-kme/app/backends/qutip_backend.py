@@ -61,7 +61,7 @@ class QuTiPBackend(KeyProducer):
 
     async def run_round(self) -> RoundOutcome:
         t0 = time.perf_counter()
-        result = await asyncio.to_thread(run_round, self._round_cfg(), rng=self._rng)
+        result = await asyncio.to_thread(run_round, self._round_cfg(), rng=self._rng, fresh_key_bits=True)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         # n_sifted/n_photons is the SIFTING fraction, not a secret-key rate:
         # it counts pulses surviving basis reconciliation, before error

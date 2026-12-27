@@ -12,6 +12,7 @@ Pipeline:
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,6 +25,16 @@ class ReconcileResult:
     final_key: bytes        # 32 bytes (256 bits) when accepted
     raw_used: int           # number of sifted bits consumed
     leak_estimate: int      # bits of information leaked to Eve (lower bound)
+
+
+def raw_key_bits(n: int) -> np.ndarray:
+    """`n` bits for a key to be made of, from the operating system.
+
+    Never from a round's own generator: `simulator.rng_seed` fixes that one, and
+    the shipped configuration publishes the seed. It is there so that a round's
+    photons and noise can be repeated, which a key must not be.
+    """
+    return np.unpackbits(np.frombuffer(os.urandom((n + 7) // 8), dtype=np.uint8))[:n]
 
 
 def _toeplitz_hash(bits: np.ndarray, out_len: int, seed: int) -> np.ndarray:
