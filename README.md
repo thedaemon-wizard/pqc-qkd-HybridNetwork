@@ -40,7 +40,7 @@ Reference papers:
 | [`docs/benchmarks.md`](docs/benchmarks.md) | The benchmark scripts, and what has (not yet) been measured |
 | [`docs/paper_mapping.md`](docs/paper_mapping.md) | The paper's claims, one by one, against this implementation |
 | [`docs/IMAGE1_VPN_SCOPE.md`](docs/IMAGE1_VPN_SCOPE.md), [`docs/IMAGE2_MULTIHOP.md`](docs/IMAGE2_MULTIHOP.md) | The two reference-architecture figures mapped to code: the single tunnel, and the trusted-node multi-hop chain |
-| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), [`docs/roadmap.md`](docs/roadmap.md) | What is simulated rather than measured, known gaps, and future work |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), [`docs/roadmap.md`](docs/roadmap.md), [`docs/decisions.md`](docs/decisions.md) | What is simulated rather than measured; what is open, awaited or closed; and what was decided, with the reasons |
 | [`docs/phases.md`](docs/phases.md), [`CHANGELOG.md`](CHANGELOG.md) | The phase-by-phase implementation record, and the release history it is summarised into |
 | [`docs/references.md`](docs/references.md) | Every paper, standard and dependency, with identifiers and licences |
 | [`docs/pqcmm-evidence-map.md`](docs/pqcmm-evidence-map.md) | Which checks are the kind of evidence five questions of the PKI Consortium's PQC Maturity Model 1.1.0 name; not an assessment, no level |

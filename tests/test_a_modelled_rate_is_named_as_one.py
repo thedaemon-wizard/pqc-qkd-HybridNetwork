@@ -18,7 +18,7 @@ Bit-identical across a 2000x difference in rounds, and equal to what the config
 alone predicts with no simulator running at all -- while `last_qber` (0.0098 vs
 0.0) and `last_round_ms` (220.8 vs 300.3) differed on the same request, because
 those are measurements. The `last_` prefix and the company it kept asserted a
-provenance the number does not have, and docs/roadmap.md went on to call it
+provenance the number does not have, and docs/decisions.md went on to call it
 "an actual 12.07 Mbps".
 
 The rate itself is correct and worth reporting: it is the right thing to

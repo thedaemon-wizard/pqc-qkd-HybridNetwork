@@ -140,7 +140,7 @@ export interface TickTrace {
 /**
  * What a tick does in each accounting mode, in the order advance() does it.
  * Every TickTrace holds exactly these, in this order. Called neither phases nor
- * stages, which name other things here (docs/roadmap.md).
+ * stages, which name other things here (docs/decisions.md).
  */
 export const TICK_PIPELINE: Record<Accounting, readonly { id: TickStepId; label: string }[]> = {
   keys: [

@@ -286,7 +286,7 @@ export class Bb84Engine {
     // Last, not first. The GPU tiers can win by a large factor when they win at
     // all; WASM competes with an already-JIT-compiled hot loop, so it is the
     // least likely to clear the 15 % margin. Trying it last keeps the common
-    // case cheap. It is here because docs/roadmap.md rejected WASM on bundle
+    // case cheap. It is here because docs/decisions.md rejected WASM on bundle
     // cost without measuring, and the artefact turned out to be 907 bytes
     // (1090 since 2026-12-12).
     try {

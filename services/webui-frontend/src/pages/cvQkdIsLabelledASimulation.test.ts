@@ -3,7 +3,7 @@
  * the sources' numbers apart from its own, and keeps to what its sources allow it to say.
  *
  * The wording rules come from reading the sources in full (docs/keyrate.md section 10 and
- * the decision records in docs/roadmap.md): the curves' rate is asymptotic, the receiver's
+ * the decision records in docs/decisions.md): the curves' rate is asymptotic, the receiver's
  * noise is trusted and the Raman noise is not, no standard sets a launch power or a Raman
  * budget, and the reported results come from different protocols, receivers and fibres.
  * The run (2026-12-13) draws its symbols and runs neither reconciliation

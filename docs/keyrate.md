@@ -554,7 +554,7 @@ means all rights reserved rather than permissive.
 the browser. It is a teaching model. No backend computes these rates, no key comes
 from them, and nothing in the running stack reads them; the rate that does stand
 behind this stack's keys is the decoy-state BB84 model above. The decision record
-is in [`roadmap.md`](roadmap.md).
+is in [`decisions.md`](decisions.md).
 
 | Where | File |
 |---|---|
@@ -815,7 +815,7 @@ by step as that power rises, in the browser. It is a teaching model, like sectio
 backend computes these rates, no key comes from them, and nothing in the running stack
 reads them. The KME's `cvqkd` backend computes the special case of section 10.1 with a
 perfect receiver and no classical channels. The decision records are in
-[`roadmap.md`](roadmap.md).
+[`decisions.md`](decisions.md).
 
 On tab A the page runs the same link block by block (section 10.6): it draws a
 block's symbols from a seeded generator, estimates the channel from the symbols the block
