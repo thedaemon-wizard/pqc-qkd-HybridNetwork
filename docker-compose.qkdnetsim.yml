@@ -1,6 +1,6 @@
 # =====================================================================
 # Override file: adds the qkdnetsim-kme container, a second ETSI 014 server
-# (a Flask facade; the image compiles NS-3/qkdnetsim but does not run it).
+# (a Flask facade; it runs no NS-3 and no qkdnetsim).
 # Apply with:
 #   docker compose -f docker-compose.yml -f docker-compose.qkdnetsim.yml \
 #                   --profile crossvalidate up -d
@@ -40,7 +40,7 @@ services:
       qkd-net: {}
       mgmt-net: {}
     healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:80/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:80/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 20

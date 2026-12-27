@@ -259,14 +259,13 @@ and readable captions; no number in the engine changed.
 **What was withdrawn, and why.**
 
 - *NS-3 / qkdnetsim backend.* No qkdnetsim binary is run anywhere in this
-  repository; `qkdnetsim-kme` is a Flask facade that builds NS-3 and does not
-  execute it. Driving a live page from NS-3 would need its real-time emulation
-  path: qkdnetsim's own ETSI 014 emulation examples attach to real interfaces
-  through `EmuFdNetDevice` (raw sockets, `CAP_NET_RAW`) or, in the `_tap`
-  variant, `TapFdNetDevice` (TAP, `CAP_NET_ADMIN`) under
-  `RealtimeSimulatorImpl`, and the image does not build the `fd-net-device`
-  module. That is a privileged server-side process per demo, for a view the
-  browser can compute. The licence is not the reason: GPL-2.0 does not
+  repository; `qkdnetsim-kme` is a Flask facade, whose image built NS-3 without
+  executing it until 2026-12-27 and no longer builds it. Driving a live page
+  from NS-3 would need its real-time emulation path: qkdnetsim's own ETSI 014
+  emulation examples attach to real interfaces through `EmuFdNetDevice` (raw
+  sockets, `CAP_NET_RAW`) or, in the `_tap` variant, `TapFdNetDevice` (TAP,
+  `CAP_NET_ADMIN`) under `RealtimeSimulatorImpl`. That is a privileged
+  server-side process per demo, for a view the browser can compute. The licence is not the reason: GPL-2.0 does not
   restrict running or hosting the program and permits commercial use; its
   source obligations arise only if the image or binaries are distributed (see
   [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).

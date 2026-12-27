@@ -12,9 +12,8 @@ Backends:
     cvqkd      — submodules/strawberryfields GG02 (continuous variable)
     composite  — SimQN's closed-form key rate pushed to the qkdnetsim-kme
                  container as a token fill rate, keys pulled back over ETSI 014.
-                 That container is a Flask facade minting CSPRNG keys; the NS-3
-                 build in its image is never executed, so there is no simulated
-                 network layer here
+                 That container is a Flask facade minting CSPRNG keys; no NS-3
+                 runs in it, so there is no simulated network layer here
     qkdnetsim_proxy — pulls keys from the same qkdnetsim-kme facade over ETSI
                  014: a second, independently written ETSI 014 server, not a
                  simulator

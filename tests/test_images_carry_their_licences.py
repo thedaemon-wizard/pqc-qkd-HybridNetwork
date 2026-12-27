@@ -16,8 +16,8 @@ the image's final stage:
   * a Rust binary (`cargo build`): the crates compiled into it, the liboqs that
     oqs-sys vendors and the Rust standard library
     (tools/licences/cargo_crate_licences.sh);
-  * a tree cloned or a release archive unpacked at build time (ns-3, ldns,
-    Knot DNS): its licence files;
+  * a release archive unpacked at build time (ldns, Knot DNS): its licence
+    files;
   * the WebUI's bundle (`npm run build`): the npm packages whose code is in it,
     which services/webui-frontend/thirdPartyLicences.ts writes beside dist/.
 
@@ -56,7 +56,6 @@ SUBMODULE_LICENCES: dict[str, tuple[str, tuple[str, ...]]] = {
     "SeQUeNCe": ("sequence", ("LICENSE",)),
     "strawberryfields": ("strawberryfields", ("LICENSE",)),
     "tno-qkd-key-rate": ("tno-qkd-key-rate", ("LICENSE",)),
-    "qkdnetsim": ("qkdnetsim", ("LICENSE",)),
 }
 # Gathered by a script in a build stage and copied to /usr/share/licenses/<dir>/.
 SUBMODULE_SCRIPTS: dict[str, tuple[str, str]] = {
