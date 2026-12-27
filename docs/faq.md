@@ -77,7 +77,7 @@ estimates below the claimed security level, and one of their authors writes that
 none of it is close to practical. On 2026-09-29 BSI advised that Classic McEliece
 should currently no longer be used in new development. In this stack it protects
 only the key of the `wg1` data tunnel. See
-[`threat-model.md`, section 4.1](threat-model.md#41-the-code-based-half-is-under-active-analysis-as-of-september-2026).
+[`threat-model.md`, section 4.1](threat-model.md#41-the-code-based-half-is-under-active-analysis-as-of-december-2026).
 
 ### Is the key combiner NIST-approved?
 
@@ -146,7 +146,9 @@ The threat model lists the mandates in force, with their sources. For example:
   routers exclusive by 2030, and all national security systems by 2035;
 - the EU NIS Cooperation Group's roadmap has national roadmaps by end-2026,
   high-risk uses by end-2030 and medium-risk by end-2035;
-- Japan's government agencies are to migrate "in principle" by 2035.
+- Japan's government agencies are to migrate "in principle" by 2035, and on
+  2026-12-25 the Prime Minister asked for high-priority systems to be migrated
+  by 2031.
 
 See [`threat-model.md`, section 5](threat-model.md#5-migration-mandates-in-force).
 

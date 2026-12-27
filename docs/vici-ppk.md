@@ -631,8 +631,9 @@ So `3e02741` is expected to move the window from alice-PRIMARY to alice-BACKUP
 intervals, at a rate not yet known. Describing it as a fix for the mismatch
 would get ahead of the evidence. Since #60 the roles are fixed, and
 `alice-ipsec` is the PRIMARY of every interval (`docker-compose.strongswan.yml`),
-so every interval is of the first kind; that is read from the code and not
-measured.
+so every interval is of the first kind; that is read from the code. In the 168
+hours from 2026-12-11 02:35 UTC at v2.0.0 the pair had one authentication failure
+in 20,135 rotations, at start-up.
 
 The `f4cf9ba` pin brings three further sources of `AUTH_FAILED` on this lane,
 each visible in the logs:
@@ -878,11 +879,15 @@ rotations until the bootstrap was unloaded.
 
 ### The actual fix
 
-**Not implemented as of 2026-09-26**: the lane still uses one static
-`PPK_ID`, `ppk-qkd@pqcqkd.local`, on both nodes. It is one of two candidate
-mitigations for the alice-BACKUP exposure the `f4cf9ba` pin is expected to
-create; the other is delaying the initiator's reauthentication. Neither is
-taken before the measurement above shows that exposure, and neither can use
+**Not implemented as of 2026-12-27**: the lane still uses one static
+`PPK_ID`, `ppk-qkd@pqcqkd.local`, on both nodes. It was one of two candidate
+mitigations for the alice-BACKUP exposure the `f4cf9ba` pin was expected to
+create; the other was delaying the initiator's reauthentication. The measurement
+above found that exposure, 4 races in 7,354 alice-BACKUP rotations. Since arnika
+#60 `alice-ipsec` is the PRIMARY of every interval, so no interval on this lane
+is of that kind any more, and in the 168 hours from 2026-12-11 02:35 UTC at
+v2.0.0 the pair had one authentication failure in 20,135 rotations, at
+start-up. Neither mitigation could use
 the interval's role or `key_id`: the adapter sees only the 32 bytes `SetPSK`
 hands it.
 

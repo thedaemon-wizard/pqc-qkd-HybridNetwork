@@ -6,13 +6,13 @@ built from. Each retains its original copyright notice and licence terms. Rows
 are kept short; the longer history of a pin is under
 [Notes per dependency](#notes-per-dependency).
 
-| Submodule | License | Project | Phase | Activity (verified 2026-09-25) |
+| Submodule | License | Project | Phase | Activity (verified 2026-12-27) |
 |---|---|---|---|---|
 | `arnika` | Apache-2.0 | [arnika-project/arnika](https://github.com/arnika-project/arnika) — initial prototype and v1.x developed at CANCOM Converged Services GmbH under EU EUROQCI / QCI-CAT (DIGITAL-2021-QCI-01, No. 101091642, co-funded by Austria's National Foundation for Research, Technology and Development; the project ran from 2023-01-01 to 2026-03-31); maintained at XBC Digital GmbH since Q2 2026 | 0–7, 9 | pinned to `6210bd8` (2026-12-07), the tag **v2.0.0**, arnika's first release since `v1.0.1`, tagged on `main`. It carries PR #60 (merged on 2026-12-01 as `cd11bea`), which makes the PRIMARY a fixed role chosen by the configuration (`SERVER_ADDRESS` on the PRIMARY, `LISTEN_ADDRESS` on the BACKUP; `ARNIKA_ID` is no longer read) and changes the HMAC direction labels and the ACK payload, so the two peers of a pair move to it together; after #60 it raises the Go toolchain to 1.27.4 and adds an optional FIPS 140-3 build. Before #60, `main` took PR #51 (`pqc-hpke`), merged as `c850db6`, and the four pull requests #54 to #57, which harden its key_id exchange. Post-v1.x work, not the `v1.x` branch. The previous pin was `0bb8401`, `main` after #57, and before it `f4cf9ba`, #51's head as of 2026-09-24, at which the before/after measurement was made. Three fixes reported from this project are in it (#42, #44, #49). Checked 2026-12-11. See [arnika](#arnika). |
 | `liboqs` | MIT (LICENSE text; GitHub auto-detector shows NOASSERTION) | Open Quantum Safe project | 0–7 | pinned to `53cad902` (2026-12-09), the tag **0.17.0**, built into the `pqc-validator` and `pqc-tls-demo` images. It is not the liboqs in the Rosenpass exchange (see `oqs-sys` below), and arnika uses none. It fixes the four advisories read against the previous pin, 0.16.0 (`5a1a854b`), none of them reached here. See [liboqs](#liboqs). |
 | `oqs-provider` | **MIT** | Open Quantum Safe project | 0–7 | pinned to `0997910` (2026-12-17), a `main` commit and not a release: the latest release, 0.12.0 (`7e9d095a`), does not compile against liboqs 0.17.0. The pin holds all of 0.12.0's provider code, the four memory-safety fixes `5fd81fb` lacked among it, and the 32 commits `main` gained after 0.12.0 branched off, among them the hybrid KEM buffer-capacity checks of open-quantum-safe/oqs-provider#866; reached only through `make pqc-tls-demo-both`. See [oqs-provider](#oqs-provider). |
 | `rosenpass` | MIT / Apache-2.0 (dual) | Rosenpass project contributors | 0–7 | pinned to `512fe426`, the tag **v0.2.3** (2026-08-03); built from source into the `node-alice` image, where it performs the real post-quantum key exchange that keys the `wg1` data tunnel (since release 0.2.0; it no longer feeds arnika). Its KEM code is liboqs 0.8.0, statically linked through `oqs-sys` 0.8.0, not the liboqs pin. See [rosenpass](#rosenpass). |
-| `SimQN` | GPL-3.0 (upstream: "GPLv3") | QNLab, USTC (Cui et al.) | 8 | pinned to `29a94689`, the tag **v0.2.3**, the latest release. `main` is 42 commits ahead, with changes to modules this project does not import. The installed distribution reports version 0.2.1, from upstream's own `setup.py`. Imported in-process by `bb84-kme`; see the licence notes below. |
+| `SimQN` | GPL-3.0 (upstream: "GPLv3") | QNLab, USTC (Cui et al.) | 8 | pinned to `29a94689`, the tag **v0.2.3**, the latest release. `main` is 47 commits ahead (2026-12-27): its README, the topology builders, a decoherence channel that `qns.entity` now also imports, and a corrected coefficient in the swapping of mixed entangled states. The `simqn` backend uses none of these. The installed distribution reports version 0.2.1, from upstream's own `setup.py`. Imported in-process by `bb84-kme`; see the licence notes below. |
 | `SeQUeNCe` | custom Argonne "OPEN SOURCE LICENSE" (BSD-3-Clause-equivalent terms; GitHub shows NOASSERTION) — commercial use permitted with attribution | Argonne National Laboratory | 8 | pinned to `6e548943`, the tag **v1.3.1** (2026-10-17), bumped from `ffd7c837` (v1.0.0, 2026-06-17) on 2026-12-16; v1.3.1's pyproject declares `numpy>=2.3.5`, satisfied by the `bb84-kme` image's `numpy==2.5.3` pin (`services/bb84-kme/requirements.txt`), and the `sequence` backend's before/after run is CI's `test_sequence_backend_actually_uses_sequence.py` inside the image. Brings the LGPL `gmpy2` into the `bb84-kme` process. See [SeQUeNCe](#sequence). |
 | `qkdnetsim` | GPL-2.0-only (SPDX headers; `LICENSE` is the GPL v2 text) | QKDNetSim project (Mehic et al.) | 8 | pinned to `51ddeb07`, the tag **v3.1.5** (2026-11-11), bumped from `1cda34cb` (2026-05-03) on 2026-12-16. CI-only submodule, read as source and not built or run: `tests/test_qkdnetsim_v315_source_read.py` holds the pin, the KMS application's PQC key generation (`ComputePqcMixing`, the QKD+PQC mixed-key concatenation) and the ETSI 004 application's authentication tag defaulting to 32 zeros; no qkdnetsim binary is executed here. Until 2026-12-27 `services/qkdnetsim-kme/Dockerfile` also compiled it, with ns-3, into an image that never ran it. See [qkdnetsim](#qkdnetsim). |
 | `HDirac` | MIT (`LICENSE`: "MIT License", Copyright (c) 2026 Exail - Sorbonne Université); its two submodules, AFF3CT (MIT, `LICENSE`: Copyright (c) 2017-2026 aff3ct) and Eigen (MPL-2.0, its `COPYING.README`: "primarily MPL2", some files under BSD or other MPL2-compatible terms) | [aff3ct/HDirac](https://github.com/aff3ct/HDirac), a simulator of CV-QKD's multidimensional reconciliation (L. Martial *et al.*, arXiv:2606.02323) | 12 | pinned to `8e3b2148` (2026-11-06), the head of its `main` on 2026-12-18, 20 commits after its only tag, v1.0.0 (2026-05-07), which has no regression to run (its `ci/` came on 2026-06-15); its own pins are AFF3CT's tag v4.2.1 (`9c4c8ea1`, 2026-04-15; AFF3CT's latest release is v4.8.0, 2026-12-11) and Eigen's 5.0.1 (`bc3b3987`, 2025-11-08). Built only by the CI job `cv-reconciliation`, from its source with those two and AFF3CT's own submodules (MIPP, cli, date and StreamPU, with rang, cpptrace and nlohmann/json under them: MIT, but rang, which is public domain by the Unlicense; AFF3CT's configuration files and error-rate references are not fetched), with its authors' build script and flags, a static binary that only that job runs. It runs HDirac's own regression, `ci/test-regression.py`, whose points `tools/cvqkd-reconciliation/hdirac_points.py` writes to and checks against `services/webui-frontend/src/lib/sim/cvqkdReconciliation.json`, the numbers `/cv-qkd`'s reconciliation table shows (VERIFICATION_CHECKLIST rows 4.4l.47 and 4.4l.48). The parity-check matrix it decodes, `ci/test_matrices/input/n204800_r0p09765625_cil_RA_SPPCOM_2.bsparse`, is in HDirac's repository; HDirac's documentation says the codes of its examples are those of Çil and Schmalen's [IR_for_CVQKD](https://github.com/erdemeray/IR_for_CVQKD) (GPL-3.0), converted to its format, and asks its users to review that repository's licence; the job checks it edge for edge against the matrix in that repository's PyPI package (row 4.4l.64). It is read only in that job, and no copy of it is made. Its source is not changed; nothing of it is built into an image or the bundle. |
@@ -23,7 +23,7 @@ are kept short; the longer history of a pin is under
 | `strongswan` | **GPL-2.0-or-later** (+ OpenSSL/LGPL linking exception; des/md4/md5 plugins differ) | strongSwan project | 9 | pinned to `c9ee45a6`, the annotated tag **6.2.0** (released 2026-12-07), moved up from 6.1.0 (whose `50177b40` still enforces `ppk_required` on the initiator, see [`vici-ppk.md`](vici-ppk.md)). 6.2.0 is now this lane's **security floor**: its release notes list CVE-2026-132811 to CVE-2026-132821, and it keeps 6.1.0's CVE-2026-78133 and CVE-2026-78127 fixes. It also adds ML-DSA for X.509 and IKEv2 and RFC 10073 composites (`compsigs`); this lane's own proposals are unchanged. Built into the `alice-ipsec` / `bob-ipsec` image only; in CI (job `images`) the same image's `pki` and two charon daemons with a configuration of their own also check `/ca`'s ML-DSA and composite certificates (rows 4.4h.98 and 4.4h.99). See [strongswan](#strongswan). |
 | `qkd-pqc-paper-supplementary` | **NONE — no licence file of any kind** | aparcar / Spooren et al. | 9 | pinned to `712e4b36`. Reference only: not redistributed, not built into any image, and not to be vendored into a derived work without the authors' permission. |
 | `wgephemeralpeer` | GPL-3.0 | Mullvad VPN | 11 | pinned to `d2b724fc` (2026-12-16), the tag **v1.0.7**, whose changelog's Security section, dated 2026-12-15, moves it to Go 1.26.12 and updates its x/net, CIRCL and gRPC dependencies; the pin before it, `0080bf8d` (2026-05-08), is its ancestor. Vendored as a benchmark reference; not built or integrated. |
-| `qkd_kme_server` | MIT (`LICENSE`: "MIT License, Copyright (c) 2025 Thomas Prévost") | Thomas Prévost (`thomasarmel`) | 14 | pinned to `4d53a3dc` (2026-04-01), upstream HEAD, 80 commits past its only tag, the pre-release `v0.0.1-alpha`. Upstream has 10 commits since (to `3fcd7931`, 2026-11-11), not taken: the pin stays where it was read, since the KME is not built. Rust ETSI GS QKD 014 v1.1.1 KME, **vendored for reference and not built**: no Dockerfile, compose file or Makefile target compiles or runs it (checked 2026-09-25). |
+| `qkd_kme_server` | MIT (`LICENSE`: "MIT License, Copyright (c) 2025 Thomas Prévost") | Thomas Prévost (`thomasarmel`) | 14 | pinned to `4d53a3dc` (2026-04-01), upstream HEAD, 80 commits past its only tag, the pre-release `v0.0.1-alpha`. Upstream has 10 commits since (to `3fcd7931`, 2026-11-11), not taken: the pin stays where it was read, since the KME is not built. Rust ETSI GS QKD 014 v1.1.1 KME, **vendored for reference and not built**: no Dockerfile, compose file or Makefile target compiles or runs it (checked 2026-12-27). |
 | `cyclonedx-specification` | Apache-2.0 ("Copyright (c) OWASP Foundation", README) | OWASP CycloneDX | 12 | pinned to `349314a9`, the tag **1.7.2** (2026-09-17), the latest release (checked 2026-11-29). Read by the WebUI's unit tests only: `src/lib/cbom/cbom.test.ts` validates the CBOMs `/pki` and `/tls` save against its `schema/bom-1.7.schema.json` (with `spdx.schema.json`, `jsf-0.82.schema.json` and `cryptography-defs.schema.json`) and names their algorithms by its Cryptography Registry (`schema/cryptography-defs.json`), after its own 1.7 examples under `tools/src/test/resources/1.7/` have shown the validator accepts the valid and refuses the invalid. Nothing of it is built into an image or the bundle. |
 | `bc-java` | MIT (`LICENSE.md`: "MIT License", Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.) | Legion of the Bouncy Castle Inc. | 12 | pinned to `dd1e61c2` (2026-11-12), the commit of the tag `r1rv87`, release 1.87 (its release notes date it 2026-11-11), the latest (checked 2026-11-29). Built only by the CI job `enterprise-pki`, with JDK 25 and the Gradle 9.1.0 its wrapper fetches, and only its provider, utility, PKIX and OpenPGP jars, without running its tests: `tools/enterprise-pki/CaAgrees.java` checks with them the hierarchies and requests `/ca` makes (`src/lib/pki/enterprisePkiExport.test.ts` writes them) and the 21 samples of RFC 10073 Appendix E, `CmpAgrees.java` and `CmpMakes.java` the CMP exchanges, `CmpMacAgrees.java` and `CmpMacMakes.java` the CMP exchanges protected with PBMAC1 (`src/lib/pki/cmpMacExport.test.ts` writes `/ca`'s, and `src/lib/pki/cmpMacFromBouncyCastle.test.ts` reads Bouncy Castle's), `MtcAgrees.java` the Merkle Tree certificates of `/ca`'s model (`src/lib/pki/mtcExport.test.ts` writes them), `PgpAgrees.java` the keys, message and signatures of `/pgp`'s code (`src/lib/pgp/pgpExport.test.ts` writes them), making a key, a message and a signature of its own that `src/lib/pgp/pgpFromBouncyCastle.test.ts` reads, and `OcspAgrees.java` the OCSP requests and answers of `/ca` (`src/lib/pki/ocspExport.test.ts` writes them), answering two as the CA's delegate, which `src/lib/pki/ocspFromBc.test.ts` reads. Nothing of it is built into an image or the bundle. |
 | `pkilint` | MIT (`LICENSE`: "MIT License", Copyright (c) 2020-2026 DigiCert, Inc.) | [digicert/pkilint](https://github.com/digicert/pkilint), DigiCert | 12 | pinned to `1e057c22` (2026-11-30), the tag **v0.13.5**, the latest release (checked 2026-12-01). Installed only by the CI job `enterprise-pki`, from the submodule into a virtual environment, with its dependencies from PyPI: `tools/enterprise-pki/pkilint_agrees.py` runs its `lint_pkix_cert`, `lint_crl` and `lint_pkix_signer_signee_cert_chain` over the certificates, CRLs and issuer-subject pairs `/ca` makes (`src/lib/pki/enterprisePkiExport.test.ts` writes them). It supports neither the composites of RFC 10073 as keys nor post-quantum signatures, and says so. Nothing of it is built into an image or the bundle. |
@@ -383,8 +383,8 @@ in which `KEM_frodokem_*` came to mean the salted variant -- the same identifier
 for a different algorithm. `sphincs` appears nowhere outside the submodules,
 but `frodo` does: `services/pqc-tls-demo/Dockerfile.oqs-provider` puts
 `frodo640aes` in `TLS_GROUPS` and passes it to `openssl s_server -groups`.
-**Checked 2026-09-25: the pinned pair agrees**, and again on 2026-12-10 for
-the current pin. The pin contains `3cd5b688`
+**Checked 2026-09-25: the pinned pair agrees**, and again on 2026-12-27 for
+the current pin, `0997910`, with liboqs 0.17.0. The pin contains `3cd5b688`
 ("Add support for both FrodoKEM variants", #749), so in its `generate.yml`
 `frodo640aes` is the salted FrodoKEM-640-AES (TLS group 65059) and
 `efrodo640aes` the ephemeral one (65024, the codepoint `frodo640aes` had at
@@ -453,8 +453,8 @@ behind master while this table claimed the release outright. The bump is
 behaviour-neutral for the `sequence` backend, and the reason is worth
 recording: that backend read `Noise().depolarizing_rate`, an attribute absent
 from both versions, so it silently used a fallback. See
-`tests/test_sequence_backend_actually_uses_sequence.py`. Both the pin and v1.2.0
-declare `numpy>=2.3.5` and `qutip>=5.2.2`, which is why
+`tests/test_sequence_backend_actually_uses_sequence.py`. Both v1.0.0 and v1.2.0
+declared `numpy>=2.3.5` and `qutip>=5.2.2`, which is why
 `services/bb84-kme/requirements.txt`'s old `numpy<2.3` and `qutip==5.1.1` never
 described the image: this editable install upgraded both past them. Measured in
 the built image on 2026-09-25 -- numpy 2.5.3, qutip 5.3.1 -- and now pinned to
@@ -462,9 +462,8 @@ those in `requirements.txt` and `constraints.txt`.
 
 SeQUeNCe requires `gmpy2`, and its detector and optical-channel modules import
 it, so the LGPL library runs inside the `bb84-kme` process (licence notes
-below). v1.2.0 (licence file byte-identical) is deferred to a change of its own,
-with a before/after run of `tests/test_sequence_backend_actually_uses_sequence.py`;
-the reasons are under "One genuine candidate" below.
+below). The pin moved from v1.0.0 to v1.3.1 on 2026-12-16;
+v1.1.0 was passed over because its tag still reported version 1.0.0.
 
 ### qkdnetsim
 
@@ -744,11 +743,11 @@ provisions, not legal advice.
 
 ## Submodule currency, and how it was checked
 
-Verified 2026-09-25 by querying each upstream directly with
-`git ls-remote --tags`, not from memory or from a package index. The pins in the
-next paragraph and `strongswan` were checked the same way on 2026-11-10: the
-five re-checked are still on their upstream's latest tag, and `oqs-provider`
-moved to its latest tag that day.
+Verified 2026-12-27 by querying each upstream directly with
+`git ls-remote --tags` and its host's API, not from memory or from a package
+index. Every pin that this section calls the latest tag, release or head was
+still that, with two exceptions: the `main` of `wycheproof` had one newer commit,
+to its `go.mod` only, and that of the software token had two.
 
 **Seven pins are exactly on the latest semver tag:** `SimQN` v0.2.3,
 `arnika` v2.0.0 (since 2026-12-11), `liboqs` 0.17.0 (since 2026-12-10), `openQKDsecurity` v2.2.0, `rosenpass` v0.2.3,
@@ -850,23 +849,6 @@ canonical one above -- it caught that on the first run of this section.)
   the deploy scripts and `make init` do not clone it, nor AFF3CT's submodules
   and Eigen through it.
 
-
-### One genuine candidate, deliberately not taken
-
-`SeQUeNCe` is pinned at `v1.0.0`. `v1.1.0` is an **incomplete release**: at that
-tag `pyproject.toml` still reads `version = "1.0.0"`, there is no GitHub Release
-object, `CHANGELOG.md` has no 1.1.0 entry, and PyPI still serves 1.0.0. The tag
-appears to be a semantic-release run that produced a tag without the
-version-bump commit. Pinning it would ship a tree that self-reports the version
-already pinned.
-
-`v1.2.0` (2026-09-12) is complete -- `pyproject.toml` reads
-`version = "1.2.0"`, `CHANGELOG.md` carries a `## v1.2.0` entry, and a GitHub
-Release object exists. The pin is **64 commits behind** it. It is not bumped in
-the change that found it: the `sequence` backend is the only consumer, `v1.0.0`
-was itself a behaviour-motivated bump (see the notes above), and a
-two-minor-version move deserves its own before/after rather than riding along
-with a documentation pass.
 
 ## Licence files in the images
 
