@@ -56,6 +56,27 @@ def at_20(detection: str) -> dict:
     return cr.link_at(dict(wdm.QI2010_FIG4, detection=detection), 20.0, True)
 
 
+def test_blocks_of_the_pages_generator_overlap_as_often_as_the_documentation_says():
+    """docs/keyrate.md section 10.6: mulberry32 has one cycle, and a block's seed is only a place on it."""
+    m, step = 1 << 32, 0x6D2B79F5
+    run = (ROOT / "services/webui-frontend/src/lib/sim/cvqkdRun.ts").read_text(encoding="utf-8")
+    for constant in ("0x9e3779b9", "0x21f0aaad", "0x735a2d97", "0x6d2b79f5"):
+        assert constant in run, "the generator changed: count again, or drop the sentence"
+
+    def place(index: int) -> int:
+        x = (SEED + index * 0x9E3779B9) % m
+        x = (x ^ x >> 16) * 0x21F0AAAD % m
+        x = (x ^ x >> 15) * 0x735A2D97 % m
+        return (x ^ x >> 15) * pow(step, -1, m) % m
+
+    at = np.sort([place(i) for i in range(KS_BLOCKS)])
+    gaps = (at[None, :] - at[:, None]) % m
+    # cvqkdReceiverDraws.test.ts's blocks, 100,000 disclosed symbols: 7 draws a homodyne symbol, 8 a heterodyne one.
+    pairs = [int((gaps < 100_000 * n).sum()) - KS_BLOCKS for n in (7, 8)]
+    text = " ".join((ROOT / "docs/keyrate.md").read_text(encoding="utf-8").split())
+    assert f"{pairs[0]} pairs of its 1,000 homodyne blocks overlap, and {pairs[1]} of its heterodyne ones" in text
+
+
 def test_the_golden_file_is_what_the_reference_writes():
     assert json.loads(json.dumps(cr.golden())) == GOLDEN, "run: python3 tools/cvqkd_run.py --write"
     assert len(GOLDEN["links"]) == 17 and len(GOLDEN["settings"]) == 6

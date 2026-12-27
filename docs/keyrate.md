@@ -1223,11 +1223,17 @@ latest block.
 
 **How a block is drawn.** A block's symbols come from a mulberry32 generator seeded from
 the run's seed and the block's number, so a block is the same on every machine, and
-`?seed=` in the address pins the run. Normals are drawn by Box and Muller's transform from
-53-bit uniforms. Up to a million disclosed symbols, each is drawn: Alice's two quadratures,
-Bob's choice of quadrature (homodyne), and the noise. Above that only the block's leading
-400 are, for the phase-space plot, and the sums of the others are drawn at once from their
-exact distributions:
+`?seed=` in the address pins the run. The generator has one cycle of $`2^{32}`$ states,
+and the seed only says where on it a block starts, so two blocks can read some of the same
+draws: about 1,200 homodyne blocks of a million symbols, half of them disclosed, go once
+round it. In section 10.9's Kolmogorov-Smirnov test, whose blocks have 100,000 disclosed
+symbols, 146 pairs of its 1,000 homodyne blocks overlap, and 162 of its heterodyne ones.
+Statistics over thousands of blocks belong in `tools/cvqkd_run.py`, whose generator is
+NumPy's. Normals are drawn by Box and Muller's transform from 53-bit uniforms. Up to a
+million disclosed symbols, each is drawn: Alice's two quadratures, Bob's choice of
+quadrature (homodyne), and the noise. Above that only the block's leading 400 are, for the
+phase-space plot, and the sums of the others are drawn at once from their exact
+distributions:
 
 ```math
 \textstyle\sum x^2 = V_A\,\chi^2_m, \qquad

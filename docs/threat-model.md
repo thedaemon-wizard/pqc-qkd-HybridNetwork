@@ -484,7 +484,15 @@ snapshots are readable, which this paragraph once denied):
 > the transmission of data in National Security Systems (NSS) unless the
 > limitations below are overcome.**"
 
-The page's PQC section points at **CNSS Policy 15, released 4 March 2025**, and
+NSA restated it in an article of [1 October
+2026](https://www.nsa.gov/Cybersecurity/Post-Quantum-Cryptography-Resource-Hub/Article-Display/Article/4616320/)
+(read in a browser on 2026-12-27): "As of June 2026", it does not recommend QKD or
+quantum cryptography for that purpose "unless several technical limitations are
+overcome". It names five: QKD does not authenticate the source of the transmission,
+it needs special equipment, trusted relays add cost and insider risk, its security
+rests on the hardware and is hard to validate, and it is easy to deny.
+
+The QKD page's PQC section points at **CNSS Policy 15, released 4 March 2025**, and
 the CNSA 2.0 FAQ. Nothing dated after that appears on it, so the CNSA 2.0
 timeline is unchanged as far as this page shows.
 
