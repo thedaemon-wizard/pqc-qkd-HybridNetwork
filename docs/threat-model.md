@@ -177,7 +177,7 @@ only: arnika's combiner no longer takes Rosenpass's key.
 
 **arnika's PQC-HPKE half uses no liboqs.** It is the Go standard library's
 `crypto/hpke` and `crypto/mlkem`, compiled into the `arnika` binary by the
-node images' Go 1.26 toolchain, and it depends on `draft-ietf-hpke-pq`, which
+node images' Go 1.27 toolchain, and it depends on `draft-ietf-hpke-pq`, which
 is not yet an RFC; for that reason upstream's own documentation says to pin
 the Go version and re-verify interoperability on upgrade.
 

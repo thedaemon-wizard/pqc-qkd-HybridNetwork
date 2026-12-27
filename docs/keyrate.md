@@ -481,7 +481,19 @@ is left at the same intensities is a convention, not a disagreement: TNO's
 asymptotic rate, read in its code, is the bound on the vacuum and single-photon
 yield less `gain · h(E)`, with neither BB84's sifting factor of 1/2 nor an
 error-correction inefficiency, and the closed form here has both
-($`\tfrac{1}{2}`$ and $`f_{\mathrm{EC}}`$).
+($`\tfrac{1}{2}`$ and $`f_{\mathrm{EC}}`$). With both taken out of the closed
+form and TNO given the configured intensities (0.5, 0.1, 0), TNO's rate over ours is
+0.998 at 10 km, 0.985 at 50 km and 0.86 at 100 km (2026-12-27).
+`tests/test_tno_asymptotic_rates_are_pinned.py` holds the first two.
+
+What is left grows with distance because the two count dark counts differently. TNO
+takes them per detection window, at the configured $`10^7`$ windows a second, so
+100 counts a second are a probability of $`10^{-5}`$ in each detector; the closed form
+divides the same 100 by the pulse rate of $`10^9`$ and has $`10^{-7}`$. With TNO's
+value for two detectors ($`2 \times 10^{-5}`$) in the closed form, the ratios are
+1.001, 1.003 and 1.04. The configuration is left as it is: the rate copy on `/physics`
+was made with the same windows and says so there.
+
 This repository's own finite-key code (`_skr.py`, Lim et al. 2014) has neither
 error: `_v1` takes the upper bound of the single-photon bit errors from
 `m2+` and `m3-` (Lim Eq. (4)), and the phase-error term passes the rate

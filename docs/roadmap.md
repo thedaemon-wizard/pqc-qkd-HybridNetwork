@@ -809,7 +809,9 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 > takes only `cfg`; two demo nodes at 6 and 12126 rounds report it
 > bit-identically. It is the right number to compare a backend against -- that
 > is the whole point of the comparison below -- but it is a prediction, and
-> "an actual 12.07 Mbps" said otherwise. See `modelled_skr_bps` on /sim/stats.
+> "an actual 12.07 Mbps" said otherwise. (It now returns the
+> finite-key rate, 3.99 Mbps at the shipped configuration, and `/sim/stats` shows
+> that as `modelled_skr_bps`; the asymptotic rate is 12.33 Mbps.)
 
 - **`skr_bps` reported a sifting fraction, not a secret-key rate**, in all
   three backends -- 500 Mbps against a closed-form 12.07 Mbps, a factor of 41. All
@@ -1023,8 +1025,8 @@ Kept with their dates so the roadmap does not argue for work that exists.
   implementations ran a real round-trip) and which is weak (byte lengths,
   where both are reading the same FIPS table).
 
-- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Nineteen of
-  twenty pages carry one (`/dnssec` since 2026-12-04, `/pgp` since 2026-12-03, `/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
+- ~~**Export toolbars are on 5 of 13 pages.**~~ **Done.** Sixteen of
+  eighteen pages carry one (`/dnssec` since 2026-12-04, `/pgp` since 2026-12-03, `/ca`, `/tls` and `/pki` since 2026-11-29, `/qkd-protocols` since 2026-11-05; since 2026-09-25
   including `/vpn`, which exports
   the per-node PPK, ESP-counter and SPI-pairing evidence for checklist rows 2.3
   and 2.11, `/topology`, and `/keyflow`, which exports its Sankey as PNG and

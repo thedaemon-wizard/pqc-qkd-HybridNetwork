@@ -160,6 +160,27 @@ def test_the_optimum_is_where_it_was_within_the_spread_between_cpus(km):
         f"{km} km: the optimal signal intensity moved from {want_mu!r} to {got['mu_opt']!r}")
 
 
+@pytest.mark.parametrize("km, within", [(10.0, 0.01), (50.0, 0.02)])
+def test_the_two_models_agree_once_their_conventions_do(km, within):
+    """Same intensities, no sifting factor and no f_EC on our side: what TNO's rate leaves out (docs/keyrate.md, section 8).
+
+    The verdict on /verify passes anything within a factor of 10, so it also passed while TNO was given the wrong drift
+    angle. This does not: with e_d itself as the angle, the ratio at 10 km is far outside 1 %."""
+    from app.backends import _skr
+    from app.backends.tno_backend import _build_detector
+    from tno.quantum.communication.qkd_key_rate.quantum.bb84 import BB84AsymptoticKeyRateEstimate
+
+    cfg = _cfg(km)
+    loss = float(cfg.fiber_attenuation_db_per_km)
+    mus = [cfg.intensity_signal_mu, cfg.intensity_decoy_1_nu1, cfg.intensity_decoy_2_nu2]
+    ours = _skr.asymptotic_skr_per_pulse(
+        Y0=cfg.dark_count_rate_hz / cfg.pulse_rate_hz,
+        eta_total=_skr.total_transmittance(cfg.detector_efficiency, loss, km),
+        e_d=cfg.misalignment_error_ed, mu=mus[0], nu1=mus[1], nu2=mus[2], f_EC=1.0)
+    tno = BB84AsymptoticKeyRateEstimate(detector=_build_detector(cfg), number_of_decoy=2).compute_rate(mu=mus, attenuation=loss * km)
+    assert tno == pytest.approx(2 * ours, rel=within), f"{km} km: TNO {tno!r}, the closed form without its two factors {2 * ours!r}"
+
+
 def test_far_out_there_is_still_no_key():
     from app.backends.tno_backend import compute_tno_rate
 

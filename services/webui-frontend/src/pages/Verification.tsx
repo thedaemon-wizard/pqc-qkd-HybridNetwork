@@ -185,10 +185,11 @@ export default function Verification() {
       <PageHeader
         title="Implementation Verification"
         subtitle={
-          <>Independent evidence that this PoC matches the research it implements:
-            crypto-agility across NIST PQC algorithms (liboqs), a key-rate
-            cross-check against the independent <b>TNO-Quantum</b> engine, and the
-            paper packet budgets from <code>arXiv:2604.05599</code>.</>
+          <>Three checks: crypto-agility across NIST PQC algorithms (liboqs), a
+            key-rate cross-check against the independent <b>TNO-Quantum</b> engine,
+            and this project&apos;s copy of the packet budgets of{" "}
+            <code>arXiv:2604.05599</code>. The third compares two tables copied
+            from the paper; no packet of this stack is counted.</>
         }
       />
 
@@ -420,7 +421,7 @@ export default function Verification() {
       </Panel>
 
       {/* 3. Paper packet-budget match */}
-      <Panel title="3 · Paper Packet-Budget Match (arXiv:2604.05599 Table 1)">
+      <Panel title="3 · Packet budgets, as copied from arXiv:2604.05599 Table 1">
         {!budgets ? (failed.budgets ? <NotObserved why={failed.budgets} /> : <Loading />) : (
           <>
             <div style={{ display: "grid",
@@ -433,9 +434,9 @@ export default function Verification() {
             </div>
             <table style={{ width: "100%", fontSize: 12, color: colors.textPri }}>
               <tbody>
-                <Row k="Packets match the Table 1 row sum" v={budgets.packets_match ? "YES ✓" : "no"}
+                <Row k="Phase budgets add up to the Table 1 rows (packets)" v={budgets.packets_match ? "YES ✓" : "no"}
                      ok={budgets.packets_match} />
-                <Row k="Bytes match the Table 1 row sum" v={budgets.bytes_match ? "YES ✓" : "no"}
+                <Row k="Phase budgets add up to the Table 1 rows (bytes)" v={budgets.bytes_match ? "YES ✓" : "no"}
                      ok={budgets.bytes_match} />
                 <Row k="Reference" v={budgets.reference} />
               </tbody>
