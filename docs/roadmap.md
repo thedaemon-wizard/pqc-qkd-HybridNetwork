@@ -11,8 +11,8 @@ Nothing outside is awaited for these. The larger ones are under "Implementation 
 |---|---|---|
 | The finite-key rate and Fig. 1 of its source differ | By up to 16 % for blocks of 10^7 sifted bits or more, and by more for small ones, with the cause not known ([`keyrate.md`](keyrate.md) section 5). The rate decides whether a KME accepts a round. | The setting or formula that gives the figure, from the authors or from another published implementation |
 | Strawberry Fields | Archived upstream on 2026-01-16, and still in the `bb84-kme` image because the `cvqkd` backend runs its Gaussian simulator. It imports `pkg_resources`, which holds `setuptools<81`. | Another Gaussian simulator in `cvqkd_backend.py`; then the submodule and the hold go |
-| Base images | The WireGuard node (`nodes/alice/Dockerfile`) and both arnika build stages are on Debian bookworm, `services/qkdnetsim-kme/Dockerfile` on Ubuntu 22.04. | Move them to trixie and 24.04, and run both lanes again |
-| Frontend and backend frameworks | React, Vite, TypeScript, FastAPI, Starlette, uvicorn and pydantic are behind their latest releases (checked 2026-11-10). A security fix that lands only in a newer major would need the move first. | One upgrade at a time, each through every gate |
+| Base image of `qkdnetsim-kme` | `services/qkdnetsim-kme/Dockerfile` is on Ubuntu 22.04, whose standard support ends in the second quarter of 2027. Neither CI nor the public host builds it. | Move it to 24.04, or drop the NS-3 stage, which it builds and does not run |
+| Frontend frameworks | React, Vite, TypeScript and Node.js are behind their latest releases (checked 2026-12-27). A security fix that lands only in a newer major would need the move first, and support for Node.js 22, which builds the page, ends on 2027-04-30. | One upgrade at a time, each through every gate |
 | `/bb84` variability mode | The field data of arXiv:2608.18869 varies with time, and `/bb84` draws every round from one static channel. | A published distribution; its parameters would otherwise be this project's own |
 
 ## Waiting for something outside
@@ -83,7 +83,7 @@ Re-verified 2026-09-25 against the code.
   used at `wire_qkd_kms.go:15`, at `6210bd8`, which also refuses a partial set
   of the three); this repository's compose files and entrypoints set none
   of them, the KME configures no TLS, and nothing consumes `pki/`. The KMEs
-  run uvicorn 0.32.1, which can require a client certificate
+  run uvicorn 0.58.0, which can require a client certificate
   (`--ssl-cert-reqs`) but does not hand it to the application, so confirming
   the calling SAE's ID from its certificate, as section 5.1 of ETSI GS QKD 014
   V1.1.1 requires, needs a TLS-terminating proxy in front of each KME or

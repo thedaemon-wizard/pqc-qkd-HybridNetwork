@@ -41,7 +41,7 @@
 # arnika-project/arnika#51 (merged 2026-11-20) introduced, unchanged since:
 # one package per adapter under repositories/, and the wiring files are
 # wire_*.go.
-FROM golang:1.27-bookworm AS arnika-build
+FROM golang:1.27-trixie AS arnika-build
 WORKDIR /src
 # Vendored, license-vetted upstream (arnika-project/arnika, Apache-2.0).
 COPY submodules/arnika /src/arnika
@@ -96,12 +96,13 @@ RUN sh /tools/licences/go_module_licences.sh /out/arnika /out/arnika-licences
 # ---- Stage 2: build REAL rosenpass from the local submodule -
 # Rosenpass keys wg1, the end-to-end data tunnel. It no longer feeds arnika.
 #
-# rust 1.90, not 1.83. rosenpass v0.2.3 is itself edition 2021, but its
+# Rust 1.85 or later. rosenpass v0.2.3 is itself edition 2021, but its
 # dependency graph pulls clap_lex 1.1.0, which declares edition 2024 --
 # stabilised in Rust 1.85. Cargo 1.83 fails the manifest parse outright:
 #   feature `edition2024` is required ... not stabilized in this version
-# Bump this together with the submodule pin.
-FROM rust:1.90-bookworm AS rosenpass-build
+# This stage and the runtime below stay on the same Debian release: the binary
+# is linked to this stage's glibc and libsodium.
+FROM rust:1.100-trixie AS rosenpass-build
 RUN apt-get update && apt-get install -y --no-install-recommends \
         pkg-config libsodium-dev clang cmake git build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -136,7 +137,7 @@ COPY tools/licences /tools/licences
 RUN sh /tools/licences/cargo_crate_licences.sh /src/rosenpass rosenpass /out/rosenpass-licences
 
 # ---- Stage 3: runtime (Debian / glibc) --------------------
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # wireguard-go is the USERSPACE data plane, for hosts whose kernel has no
 # wireguard module. It is what `wg-quick` falls back to by default:
@@ -148,7 +149,7 @@ FROM debian:bookworm-slim
 # implementation, and wg-quick exits when the module is absent AND the binary
 # is missing -- precisely the case the fallback exists for.
 #
-# It is packaged in bookworm main: 2.5 MB installed, depends only on libc6.
+# It is packaged in Debian main and depends only on libc6.
 # An earlier check concluded it was not packaged; that misread the
 # `Installed: (none)` line of `apt-cache policy` as absence while the
 # `Candidate:` line beneath it said otherwise. Vendoring boringtun was

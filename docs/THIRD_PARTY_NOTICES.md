@@ -54,8 +54,8 @@ are kept short; the longer history of a pin is under
 | `gmpy2` (PyPI) | **LGPL-3.0-or-later** | gmpy2 developers; GMP, MPFR and MPC projects | 8 | 2.3.1 in the `bb84-kme` image, required by SeQUeNCe and imported into the service process. Its wheel bundles GMP (LGPL-3.0-or-later or GPL-2.0-or-later), MPFR and MPC (both LGPL-3.0-or-later) as shared objects. |
 | `certifi`, `tqdm`, `fqdn` (PyPI) | MPL-2.0 (`tqdm`: MPL-2.0 AND MIT) | respective authors | 0–12 | none pinned, so each image build resolves the current release: certifi in `bb84-kme`, `webui-backend` and `stack-status` (in the last through the Docker SDK's `requests`), tqdm and fqdn in `bb84-kme`. The images rebuilt on 2026-11-09 carry certifi 2026.10.23, tqdm 4.70.1 and fqdn 1.6.0 (read from the running containers on 2026-11-10). Transitive and unmodified. |
 | `caddy` (container image) | Apache-2.0 | Caddy project | deploy | `caddy:2-alpine`, pulled at deploy time by `deploy/docker-compose.cloud.yml` as the public TLS front end; not built or redistributed by this repository. A check on 2026-09-25 found it negotiating the hybrid TLS group X25519MLKEM768. |
-| `fastapi` (PyPI) | MIT | Sebastián Ramírez and contributors | 0–12 | v0.141.1 in `bb84-kme`, `pqc-validator` and `webui-backend`. Moved from 0.115.6 on 2026-09-25 because that release capped Starlette below 0.42 (next row). |
-| `starlette` (PyPI) | BSD-3-Clause | Encode OSS and contributors | 0–12 | v1.7.0, pinned next to fastapi in all three services. 0.41.3 carried seven published advisories on 2026-09-25, three HIGH, one of them an O(n^2) Range-header DoS in `FileResponse` that the public demo exposed through `/api/exports/download`. |
+| `fastapi` (PyPI) | MIT | Sebastián Ramírez and contributors | 0–12 | v0.168.4 in `bb84-kme`, `pqc-validator` and `webui-backend`. Moved from 0.115.6 on 2026-09-25 because that release capped Starlette below 0.42 (next row). It now requires `opentelemetry-api` (Apache-2.0, the OpenTelemetry Authors), which is therefore in the three images; without that project's SDK, which none of them has, its calls do nothing. |
+| `starlette` (PyPI) | BSD-3-Clause | Encode OSS and contributors | 0–12 | v1.11.2, pinned next to fastapi in all three services. 0.41.3 carried seven published advisories on 2026-09-25, three HIGH, one of them an O(n^2) Range-header DoS in `FileResponse` that the public demo exposed through `/api/exports/download`. |
 | `liboqs-python` (PyPI) | MIT | Open Quantum Safe project | 0–7 | v0.17.0 (2026-12-12, built for liboqs 0.17.0); see the `liboqs` row for the version coupling. |
 | `html-to-image` (npm) | MIT | bubkoo et al. | 12 | v1.11.13; capture DOM to PNG for ExportToolbar PNG / Animation |
 | `modern-gif` (npm) | MIT | qq15725 | 12 | v2.1.0 (2026-04-16); encodes animated GIF exports in a worker. Replaced `gifshot`, which had not been released since 2017-12-18. |
@@ -176,7 +176,7 @@ role to `bob`, `bob-ipsec` and `charlie`
 **v2.0.0 releases it, and the pin is `6210bd8`.** The tag v2.0.0 (2026-12-07)
 is `main` after #60 and #62 to #70, arnika's first release since `v1.0.1`.
 #66 sets Go 1.27.4 as the minimum toolchain (`go 1.27.4` in its go.mod; both
-node images build arnika with `golang:1.27-bookworm`). #67 adds a FIPS 140-3
+node images build arnika with `golang:1.27-trixie`). #67 adds a FIPS 140-3
 build (`GOFIPS140=v1.0.0`, the CMVP-validated Go Cryptographic Module v1.0.0,
 which this repository does not use: its builds keep Go's default,
 `GOFIPS140=off`) with a `FIPS 140-3 Mode:` line in the start-up banner, has
@@ -408,7 +408,7 @@ clone that prints `(v0.2.2-43-g512fe426)` -- a 2024 tag for a 2026 pin, which
 this row once recorded; in the shallow checkout a normal working tree has, it
 prints `(v0.2.3)`. Both are the same commit. Rosenpass requires Rust 1.85 or
 later, because a dependency (`clap_lex` 1.1.0) declares edition 2024, so
-`nodes/alice/Dockerfile` pins `rust:1.90`; bump the two together.
+`nodes/alice/Dockerfile` builds it with `rust:1.100`.
 
 **The KEMs come from liboqs 0.8.0.** Rosenpass depends on `oqs-sys` 0.8 with the
 `classic_mceliece` and `kyber` features; `oqs-sys` 0.8.0 vendors liboqs 0.8.0

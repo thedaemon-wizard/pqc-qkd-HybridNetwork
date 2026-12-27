@@ -1,9 +1,9 @@
-fastapi==0.141.1
+fastapi==0.168.4
 # Pinned for the same reason as services/bb84-kme/requirements.txt: 0.41.3 had
 # seven published advisories on 2026-09-25, three HIGH.
-starlette==1.7.0
-uvicorn[standard]==0.32.1
-pydantic==2.10.4
+starlette==1.11.2
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
 # Pinned EXACTLY, and coupled to submodules/liboqs (tag 0.17.0 since
 # 2026-12-10), which the Dockerfile builds and installs to /opt/liboqs.
 #

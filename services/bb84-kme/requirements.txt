@@ -1,4 +1,4 @@
-fastapi==0.141.1
+fastapi==0.168.4
 # Pin Starlette explicitly, and move it together with fastapi.
 #
 # 0.41.3 -- forced by fastapi 0.115.6's `starlette<0.42` -- carried seven
@@ -6,7 +6,7 @@ fastapi==0.141.1
 # Range-header DoS in FileResponse (GHSA-7f5h-v6xp-fcq8, fixed 0.49.1), which the
 # public demo exposes through /api/exports/download; request.form() limits
 # silently ignored (GHSA-82w8-qh3p-5jfq, fixed 1.3.1); and UNC-path SSRF in
-# StaticFiles (GHSA-wqp7-x3pw-xc5r, fixed 1.1.0). 1.7.0 clears all seven.
+# StaticFiles (GHSA-wqp7-x3pw-xc5r, fixed 1.1.0). 1.7.0 cleared all seven.
 #
 # The original reason for the explicit pin still holds: this file is also the
 # `-c` constraints input for the editable backend installs in the Dockerfile, and
@@ -14,11 +14,14 @@ fastapi==0.141.1
 # support. That incompatibility once crashed the KME on import with
 # `Router.__init__() got an unexpected keyword argument 'on_startup'`; the
 # build-time `APIRouter(on_startup=[])` check still passes with this pair
-# (verified 2026-09-25).
-starlette==1.7.0
-uvicorn[standard]==0.32.1
-pydantic==2.10.4
-httpx==0.28.1
+# (verified 2026-12-27).
+#
+# uvicorn and pydantic moved with it on 2026-12-27: pydantic fixes only the
+# latest minor of V2, and 2.10.4 was two years old.
+starlette==1.11.2
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+httpx==0.29.0
 # numpy and qutip are pinned to what the image ACTUALLY ships, and repeated in
 # constraints.txt so the editable installs cannot move them.
 #
@@ -31,7 +34,6 @@ httpx==0.28.1
 numpy==2.5.3
 qutip==5.3.1
 prometheus-client==0.21.1
-aiosqlite==0.20.0
 # python-multipart was pinned here at 0.0.20 and REMOVED 2026-08-28.
 #
 # It parses multipart form bodies. Nothing in this service accepts one:
