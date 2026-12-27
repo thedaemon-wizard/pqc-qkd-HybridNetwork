@@ -62,7 +62,7 @@ model is still what its running stack builds. It now has three parts:
 
 | Part | What it is | What it is checked against |
 |---|---|---|
-| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | IPsec: CI brings the lane up. WireGuard: the smoke test, run by hand |
+| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | CI brings each lane up and checks its keys |
 | QKD models | BB84, CV-QKD, MDI-QKD, fibre shared with data, relays and networks: `/bb84`, `/physics`, `/qkd-protocols`, `/cv-qkd`, `/protocol-lab` | Values printed in papers, and other open-source code, in CI |
 | Browser labs | Certificates, handshakes, messages and zones with ML-DSA and ML-KEM, made in the browser: `/pki`, `/ca`, `/tls`, `/pgp`, `/dnssec`. `/interop` lists the comparisons | The standards' own examples and test vectors, and other implementations, in CI |
 

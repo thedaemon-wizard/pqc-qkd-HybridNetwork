@@ -435,7 +435,7 @@ enough that the bundle cost of a WASM build outweighs the throughput gain at
 the sizes used here (a few ML-KEM operations per page view, not a stream).
 Constant time is not part of the reason. `@noble/post-quantum` states that it
 does not claim constant-time execution (its README, *Constant-timeness*, read
-at 0.7.1), and `@noble/ciphers` aims at algorithmic constant time only; the
+at 0.8.1), and `@noble/ciphers` aims at algorithmic constant time only; the
 pages use them on keys they generate in the visitor's browser for one run, not
 on anyone's long-term secrets. It remains the right answer if the PQC sweep in
 section D grows to thousands of keygen operations per run, at which point the

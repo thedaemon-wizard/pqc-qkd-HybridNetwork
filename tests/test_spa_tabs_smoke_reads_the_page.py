@@ -1,6 +1,6 @@
 """What scripts/spa_tabs_smoke.py reads from the frontend's source is still there.
 
-The every-tab check in CI's frontend job leaves the shared-gallery checkbox
+The every-tab check in CI's frontend-tabs job leaves the shared-gallery checkbox
 alone by its label, knows the server-log export by its tooltip and an empty
 CSV by what the exporter writes, and measures what a tab left behind on a tab
 that runs nothing. If one of those moves, the check either stops running
@@ -101,7 +101,7 @@ def test_the_figures_it_holds_to_their_step_are_drawn_and_move():
 def test_the_views_it_walks_are_the_ones_the_page_draws():
     """`tabs` holds each tab of VIEWS to its views, and `controls`, `leave`, `exports`, `figures` and `scroll` work in
     each view in turn. The names are the tabs' text and the queries the page's own (src/lib/sim/qkdFamilies.ts): a
-    renamed tab would be a finding in CI's frontend job after a build and minutes of Chrome, and is one here first."""
+    renamed tab would be a finding in CI's frontend-tabs job after a build and minutes of Chrome, and is one here first."""
     smoke = _smoke()
     app = (SRC / "App.tsx").read_text(encoding="utf-8")
     families = (SRC / "lib" / "sim" / "qkdFamilies.ts").read_text(encoding="utf-8")
@@ -188,11 +188,11 @@ def test_ci_runs_it_and_shows_that_it_can_fail():
     text = ci_text()
     runs = {job: re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+)$", step["run"], re.M)
             for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and "--policy" not in step["run"]}
-    assert set(runs) == {"frontend", "frontend-controls"}
+    assert set(runs) == {"frontend-tabs", "frontend-controls"}
     assert runs["frontend-controls"] == ["controls"]
     phases = [p for only in runs.values() for one in only for p in one.split(",")]
     assert sorted(phases) == sorted(_smoke().PHASES), "a phase of the every-tab check runs in no CI job, or in two"
-    assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --policy \"default-src 'self'\"\n"
+    assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --tabs /vpn --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
 
 

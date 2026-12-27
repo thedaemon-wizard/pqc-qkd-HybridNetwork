@@ -10,7 +10,14 @@
  * reports "agree" when nothing was compared, or that treats byte-length
  * agreement as interoperability, is worse than no cross-check.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The browser half is run once, for real, and every test reads that run: it takes seconds and has no input.
+vi.mock("./pqc", async (original) => {
+  const real = await original<typeof import("./pqc")>();
+  let once: ReturnType<typeof real.agilityMatrix> | undefined;
+  return { ...real, agilityMatrix: () => structuredClone(once ??= real.agilityMatrix()) };
+});
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

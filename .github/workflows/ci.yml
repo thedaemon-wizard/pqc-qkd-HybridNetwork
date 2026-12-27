@@ -54,7 +54,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install ruff pytest pytest-asyncio httpx
+          pip install ruff pytest pytest-asyncio pytest-xdist httpx
           pip install -r services/bb84-kme/requirements.txt
           pip install -r services/webui-backend/requirements.txt
           pip install -r services/stack-status/requirements.txt
@@ -145,9 +145,11 @@ jobs:
           sudo apt-get install -y poppler-utils
 
       # Contract tests self-skip without a live KME; the `live-stack` job runs
-      # them for real.
+      # them for real. One BLAS thread for each of the four workers, or they compete for the cores.
       - name: Unit tests
-        run: pytest tests/ -v
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: pytest tests/ -v -n 4 --dist worksteal
 
   keyrate:
     name: Key-rate model — golden vector and port parity
@@ -246,7 +248,7 @@ jobs:
         run: |
           set -eu
           cli="$RUNNER_TEMP/cyclonedx"
-          curl -fsSL -o "$cli" "$CDX_CLI"
+          curl -fsSL --retry 5 -o "$cli" "$CDX_CLI"
           echo "$CDX_CLI_SHA256  $cli" | sha256sum -c -
           chmod +x "$cli"
           CBOM_EXPORT_DIR="$RUNNER_TEMP/cbom" npx vitest run src/lib/cbom/cbom.test.ts
@@ -277,7 +279,7 @@ jobs:
           sha=$(sed -n 's/^export const LIMBO_SHA256 = "\([0-9a-f]\{64\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
           test -n "$commit"
           test -n "$sha"
-          curl -fsSL -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
           echo "$sha  $RUNNER_TEMP/limbo.json" | sha256sum -c -
           NO_COLOR=1 LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts > "$RUNNER_TEMP/limbo.txt" 2>&1 || { cat "$RUNNER_TEMP/limbo.txt"; exit 1; }
           cat "$RUNNER_TEMP/limbo.txt"
@@ -349,7 +351,27 @@ jobs:
           rc=$?
           test "$rc" -eq 1 || { echo "::error::expected exit 1 from the broken policy, got $rc"; exit 1; }
 
-      # Between those two, the breadth: every tab reached by its menu link, as a
+  # The every-tab check but its longest phase, on this build under the demo's policy. It ran in `frontend` until
+  # 2026-12-27, where it was the longest step of the longest job.
+  frontend-tabs:
+    name: Frontend — every tab, its exports and what it leaves running
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build
+        run: npx vite build
+        working-directory: services/webui-frontend
+
+      # Beside those two, the breadth: every tab reached by its menu link, as a
       # reader does, in the same headless Chrome and under the same policy. The
       # menu walked forward, backward and at speed; every control on every tab
       # used (each option of each select, each number at and past its limits,
@@ -375,9 +397,10 @@ jobs:
       # took 18.6 to 19.2 minutes in December, and with /protocol-lab's section
       # on many demands it passed 20 with every check until then ok. Hence 30
       # minutes: the limit is for a run that hangs. Since 2026-12-26 the phase
-      # that uses every control runs in a job of its own, frontend-controls, at
-      # the same time; tests/test_spa_tabs_smoke_reads_the_page.py fails if a
-      # phase is in neither job.
+      # that uses every control runs in a job of its own, frontend-controls, and
+      # since 2026-12-27 the others run in this one, at the same time;
+      # tests/test_spa_tabs_smoke_reads_the_page.py fails if a phase is in
+      # neither job.
       # Its `motion` phase (row 4.4l.53) saves /cv-qkd's three tabs running and
       # paused as screenshots, uploaded below as an artifact and never committed.
       - name: Every tab survives its controls, stops what it started and exports
@@ -400,10 +423,11 @@ jobs:
       # also plants an exception, a console error, a CSP violation, text a reader
       # should not see, a timer left running and a write, and exits 2 unless it
       # sees them all.
+      # One tab shows it: this took two minutes over all of them.
       - name: The every-tab gate fails on a policy without the style hash
         run: |
           set +e
-          python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs --policy "default-src 'self'"
+          python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs --tabs /vpn --policy "default-src 'self'"
           rc=$?
           test "$rc" -eq 1 || { echo "::error::expected exit 1 from the broken policy, got $rc"; exit 1; }
 
@@ -1043,6 +1067,31 @@ jobs:
       - name: Check out Bouncy Castle at the 1.87 tag
         run: git submodule update --init --depth 1 submodules/bc-java
 
+      # Bouncy Castle's jars, rPGP's checker, lego and the two Botan servers are the same at every run until their pin, the
+      # code here that is linked to them or the compiler changes, and took about 6 to 11 of this job's 14 to 24 minutes. Each
+      # is cached under a key that names those; a step below builds it when the key is new, and the steps that use it are the
+      # same either way.
+      - name: What the cache keys of the builds below name
+        id: pins
+        run: |
+          set -eu
+          for m in bc-java rpgp lego botan; do echo "$m=$(git rev-parse "HEAD:submodules/$m")" >> "$GITHUB_OUTPUT"; done
+          . /etc/os-release
+          echo "system=$ID-$VERSION_ID-$(uname -m)" >> "$GITHUB_OUTPUT"
+          echo "gcc=$(g++ -dumpfullversion)" >> "$GITHUB_OUTPUT"
+          echo "rust=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Bouncy Castle's jars
+        id: bc-jars
+        uses: actions/cache@v6
+        with:
+          path: |
+            submodules/bc-java/prov/build/libs
+            submodules/bc-java/util/build/libs
+            submodules/bc-java/pkix/build/libs
+            submodules/bc-java/pg/build/libs
+          key: bc-java-jars-${{ steps.pins.outputs.bc-java }}-temurin-25
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -1050,9 +1099,13 @@ jobs:
           cache: gradle
 
       - name: Build Bouncy Castle's provider, utility and PKIX jars
+        if: steps.bc-jars.outputs.cache-hit != 'true'
+        working-directory: submodules/bc-java
+        run: ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar :pg:jar -x test
+
+      - name: Bouncy Castle's four jars are there
         working-directory: submodules/bc-java
         run: |
-          ./gradlew --no-daemon -q :prov:jar :util:jar :pkix:jar :pg:jar -x test
           ls -l prov/build/libs/bcprov-jdk18on-1.87.jar util/build/libs/bcutil-jdk18on-1.87.jar pkix/build/libs/bcpkix-jdk18on-1.87.jar pg/build/libs/bcpg-jdk18on-1.87.jar
 
       - name: The hierarchies /ca makes and the samples of RFC 10073 Appendix E, written out
@@ -1119,7 +1172,7 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/lamps"
-          curl -fsSL -o "$RUNNER_TEMP/lamps/generate_test_vectors.py" "https://raw.githubusercontent.com/lamps-wg/draft-composite-sigs/$LAMPS_COMMIT/src/generate_test_vectors.py"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/lamps/generate_test_vectors.py" "https://raw.githubusercontent.com/lamps-wg/draft-composite-sigs/$LAMPS_COMMIT/src/generate_test_vectors.py"
           echo "$LAMPS_SHA256  $RUNNER_TEMP/lamps/generate_test_vectors.py" | sha256sum -c -
           python3 -m venv "$RUNNER_TEMP/lamps-venv"
           "$RUNNER_TEMP/lamps-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/enterprise-pki/lamps-requirements.txt
@@ -1380,7 +1433,15 @@ jobs:
       # are pinned by tools/rpgp/Cargo.lock (rPGP's own Cargo.lock, pruned to what the checker uses) and built --locked
       # (row 4.4i.9). It reads the same files Bouncy Castle read above, and makes its own key, message to Bob and
       # detached text signature for the lab to read.
+      - name: Cache rPGP's checker
+        id: rpgp
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/rpgp-target/release/rpgp-agrees
+          key: rpgp-agrees-${{ steps.pins.outputs.rpgp }}-${{ steps.pins.outputs.system }}-rust-${{ steps.pins.outputs.rust }}-${{ hashFiles('tools/rpgp/Cargo.toml', 'tools/rpgp/Cargo.lock', 'tools/rpgp/src/**') }}
+
       - name: Check out rPGP at v0.23.1 and build its checker
+        if: steps.rpgp.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/rpgp
           test "$(git -C submodules/rpgp rev-parse HEAD)" = f6819bde31dea3c9403cbe5d947231959e2d397e
@@ -1435,7 +1496,7 @@ jobs:
           OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
         run: |
           set -eu
-          curl -fsSL -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
           echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
@@ -1922,12 +1983,27 @@ jobs:
       # lego 5.10.3 (go-acme/lego), an ACME client, from its own source at the v5.10.3 commit (submodules/lego, MIT),
       # built with the same Go 1.27, whose crypto/mldsa gives it ML-DSA keys (an older Go builds it with none); its
       # modules come from the Go module proxy, checked against its go.sum (VERIFICATION_CHECKLIST row 4.4h.40).
+      - name: The Go that builds lego, for its cache key
+        id: lego-go
+        run: echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache lego
+        id: lego
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/lego
+          key: lego-${{ steps.pins.outputs.lego }}-${{ steps.pins.outputs.system }}-${{ steps.lego-go.outputs.version }}
+
       - name: Check out lego at v5.10.3 and build it
+        if: steps.lego.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/lego
           test "$(git -C submodules/lego rev-parse HEAD)" = 5a36ab2498a81306e1b71e893fe0123c6216dccc
-          go version | grep -qE " go1\.27(\.[0-9]+)? "
-          (cd submodules/lego && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lego" .)
+          CGO_ENABLED=0 go -C submodules/lego build -o "$RUNNER_TEMP/lego" .
+
+      - name: lego is there, built with Go 1.27
+        run: |
+          go version "$RUNNER_TEMP/lego" | grep -qE ": go1\.27(\.[0-9]+)?$"
           "$RUNNER_TEMP/lego" --version
 
       # lego against /ca's ACME server model, served over HTTPS on 127.0.0.1 with Pebble's test certificate for
@@ -2321,17 +2397,22 @@ jobs:
       # Botan 3.14.1 (randombit/botan, BSD-2-Clause), a third TLS 1.3 implementation, from its own source at the 3.14.1
       # commit (submodules/botan): a minimized static build of its TLS 1.3 with the post-quantum hybrids (its module
       # tls13_pqc), ML-KEM, X25519, P-256 and P-384, and tools/tls/botan_keylog_server.cpp linked to it (row 4.4g.14).
+      - name: Cache the key log servers on Botan 3.14.1 and on its master at db695112
+        id: botan
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/botan-keylog-server
+            ${{ runner.temp }}/botan-master-keylog-server
+          key: botan-keylog-${{ steps.pins.outputs.botan }}-db6951125517cbec24f853fa4194f0479e87911f-${{ steps.pins.outputs.system }}-gcc-${{ steps.pins.outputs.gcc }}-${{ hashFiles('tools/tls/botan_keylog_server.cpp', 'tools/tls/botan_build.sh') }}
+
       - name: Check out Botan at 3.14.1 and build its key log server
+        if: steps.botan.outputs.cache-hit != 'true'
         run: |
           git submodule update --init --depth 1 submodules/botan
           test "$(git -C submodules/botan rev-parse HEAD)" = 01af88c039fcfaedc418b1af4d6d3a139674e591
-          (cd submodules/botan && python3 configure.py --minimized-build \
-            --enable-modules=tls13,tls13_pqc,ml_kem,x25519,pcurves_secp256r1,pcurves_secp384r1,system_rng,auto_rng,hex \
-            --build-targets=static --disable-shared-library --without-documentation --with-build-dir="$RUNNER_TEMP/botan-build" \
-            && make -f "$RUNNER_TEMP/botan-build/Makefile" -j"$(nproc)" libs)
           g++ --version | head -1
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/botan-build/build/include/public" tools/tls/botan_keylog_server.cpp \
-            "$RUNNER_TEMP/botan-build/libbotan-3.a" -pthread -o "$RUNNER_TEMP/botan-keylog-server"
+          sh tools/tls/botan_build.sh submodules/botan "$RUNNER_TEMP/botan-build" "$RUNNER_TEMP/botan-keylog-server"
 
       # Botan as the TLS 1.3 server: the page's TLS code sends it a ClientHello for each hybrid of RFC 10024 and must reach
       # the handshake traffic secrets Botan writes to its key log. Botan 3.14.1's TLS has no ML-DSA signature scheme
@@ -2394,18 +2475,14 @@ jobs:
       # with ml_dsa added, and the same tools/tls/botan_keylog_server.cpp is linked to it. configure.py records the
       # commit it builds from, which the server prints.
       - name: Fetch Botan's master at db695112, before 3.15.0, and build its key log server
+        if: steps.botan.outputs.cache-hit != 'true'
         run: |
           src="$RUNNER_TEMP/botan-master-src"
           git init -q "$src"
           git -C "$src" fetch -q --depth 1 https://github.com/randombit/botan.git db6951125517cbec24f853fa4194f0479e87911f
           git -C "$src" checkout -q FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = db6951125517cbec24f853fa4194f0479e87911f
-          (cd "$src" && python3 configure.py --minimized-build \
-            --enable-modules=tls13,tls13_pqc,ml_kem,ml_dsa,x25519,pcurves_secp256r1,pcurves_secp384r1,system_rng,auto_rng,hex \
-            --build-targets=static --disable-shared-library --without-documentation --with-build-dir="$RUNNER_TEMP/botan-master-build" \
-            && make -f "$RUNNER_TEMP/botan-master-build/Makefile" -j"$(nproc)" libs)
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/botan-master-build/build/include/public" tools/tls/botan_keylog_server.cpp \
-            "$RUNNER_TEMP/botan-master-build/libbotan-3.a" -pthread -o "$RUNNER_TEMP/botan-master-keylog-server"
+          sh tools/tls/botan_build.sh "$src" "$RUNNER_TEMP/botan-master-build" "$RUNNER_TEMP/botan-master-keylog-server" ml_dsa
 
       # Botan's master as the TLS 1.3 server (row 4.4g.17, pre-release), serving an ML-DSA-65 certificate the job's OpenSSL
       # 4.1.1 makes for the run (its key never leaves the runner), as Erlang and GnuTLS do below; the ClientHello offers
@@ -3473,6 +3550,37 @@ jobs:
               # passed the step whenever nothing skipped.
               exit "$rc"
             '
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: docker compose logs --tail 200
+
+  # The WireGuard lane, the paper's own two tunnels: wg0 keyed by arnika from the simulated KMEs, wg1 inside it keyed by
+  # Rosenpass. `make smoke` ran only by hand until 2026-12-27, so nothing noticed a pin that broke it.
+  wireguard:
+    name: WireGuard lane — both tunnels keyed and answering
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Start both KMEs and both nodes
+        run: |
+          cp .env.example .env
+          sed -i "s|^ARNIKA_PSK=.*|ARNIKA_PSK=$(openssl rand -base64 32)|" .env
+          docker compose up -d --build bb84-kme-a bb84-kme-b alice bob
+
+      - name: Smoke test
+        run: make smoke
+
+      # ... and it can fail: with Bob stopped, nothing answers over wg0.
+      - name: The smoke test fails without the peer
+        run: |
+          docker compose stop bob
+          if make smoke SMOKE_WG0_WAIT_S=10 > "$RUNNER_TEMP/no-peer.txt" 2>&1; then cat "$RUNNER_TEMP/no-peer.txt"; echo "::error::the smoke test passed without Bob"; exit 1; fi
+          grep -x "FAIL: no answer from 10.0.0.2 over wg0 within 10s" "$RUNNER_TEMP/no-peer.txt"
 
       - name: Diagnostics on failure
         if: failure()

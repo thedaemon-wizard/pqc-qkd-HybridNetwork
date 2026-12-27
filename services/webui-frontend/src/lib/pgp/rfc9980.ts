@@ -20,8 +20,8 @@ import { ed448, x448 } from "@noble/curves/ed448.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { sha3_256, sha3_512 } from "@noble/hashes/sha3.js";
-import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { ml_kem1024, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
 import { ocbDecrypt } from "./ocb";
 import { be32, canonical, concat, type PkeskV6, type SignatureV6 } from "./packets";
 
@@ -31,8 +31,8 @@ export const KEM_ALGORITHMS = {
   36: { name: "ML-KEM-1024+X448", ecdh: "X448", ecdhLength: 56, kem: ml_kem1024, ciphertextLength: 1568 },
 } as const;
 export const SIGNATURE_ALGORITHMS = {
-  30: { name: "ML-DSA-65+Ed25519", eddsa: "Ed25519", eddsaKeyLength: 32, eddsaSignatureLength: 64, dsa: ml_dsa65, dsaSignatureLength: 3309 },
-  31: { name: "ML-DSA-87+Ed448", eddsa: "Ed448", eddsaKeyLength: 57, eddsaSignatureLength: 114, dsa: ml_dsa87, dsaSignatureLength: 4627 },
+  30: { name: "ML-DSA-65+Ed25519", eddsa: "Ed25519", eddsaKeyLength: 32, eddsaSignatureLength: 64, dsa: ML_DSA["2.16.840.1.101.3.4.3.18"], dsaSignatureLength: 3309 },
+  31: { name: "ML-DSA-87+Ed448", eddsa: "Ed448", eddsaKeyLength: 57, eddsaSignatureLength: 114, dsa: ML_DSA["2.16.840.1.101.3.4.3.19"], dsaSignatureLength: 4627 },
 } as const;
 type KemId = keyof typeof KEM_ALGORITHMS;
 type SigId = keyof typeof SIGNATURE_ALGORITHMS;
@@ -107,7 +107,7 @@ export function signatureKeysAgree(algorithm: number, publicMaterial: Uint8Array
   const a = sigOf(algorithm);
   const eddsaSecret = secretMaterial.subarray(0, a.eddsaKeyLength);
   const eddsaPublic = a.eddsa === "Ed25519" ? ed25519.getPublicKey(eddsaSecret) : ed448.getPublicKey(eddsaSecret);
-  const dsaPublic = a.dsa.keygen(secretMaterial.subarray(a.eddsaKeyLength, a.eddsaKeyLength + 32)).publicKey;
+  const dsaPublic = a.dsa.impl.keygen(secretMaterial.subarray(a.eddsaKeyLength, a.eddsaKeyLength + 32)).publicKey;
   const eq = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((b, i) => b === y[i]);
   return { eddsa: eq(eddsaPublic, publicMaterial.subarray(0, a.eddsaKeyLength)), mldsa: eq(dsaPublic, publicMaterial.subarray(a.eddsaKeyLength)) };
 }
@@ -141,7 +141,7 @@ export function verifyComposite(sig: SignatureV6, publicMaterial: Uint8Array, da
   const eddsaKey = publicMaterial.subarray(0, a.eddsaKeyLength);
   const dsaKey = publicMaterial.subarray(a.eddsaKeyLength);
   const eddsa = a.eddsa === "Ed25519" ? ed25519.verify(eddsaSig, digest, eddsaKey) : ed448.verify(eddsaSig, digest, eddsaKey);
-  const mldsa = a.dsa.verify(dsaSig, digest, dsaKey);
+  const mldsa = verifyMlDsa(a.dsa, dsaKey, digest, dsaSig);
   return { left16: sig.left16[0] === digest[0] && sig.left16[1] === digest[1], eddsa, mldsa, valid: eddsa && mldsa };
 }
 
