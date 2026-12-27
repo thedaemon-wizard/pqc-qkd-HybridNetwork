@@ -91,8 +91,7 @@ export function unknownReasons(stack: StackItem[]): { names: string[]; why: stri
  */
 const OPTIONAL_ROLE: Record<string, string> = {
   "qkdnetsim-kme":
-    "a Flask facade that serves ETSI GS QKD 014 keys for cross-validation; the NS-3 "
-    + "simulator is built into its image but not run",
+    "a Flask facade that serves ETSI GS QKD 014 keys for cross-validation; it runs no simulator",
 };
 
 export default function Overview() {

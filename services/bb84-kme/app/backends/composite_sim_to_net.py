@@ -16,9 +16,8 @@ This docstring used to say the container "uses it as the `DataRate` parameter
 for its NS-3 `QuantumChannel`". No NS-3 runs. The container's entrypoint is
 `services/qkdnetsim-kme/kme_facade.py`, a Flask app whose own docstring says
 the keys "are produced by a small CSPRNG calibrated to a `keyRate_bps` value"
--- it constructs no `QuantumChannel` and starts no simulator. The image does
-compile NS-3 and qkdnetsim, and the binaries are copied into the runtime
-stage, but nothing at runtime executes them.
+-- it constructs no `QuantumChannel` and starts no simulator. Until 2026-12-27
+its image compiled NS-3 and qkdnetsim without running them; now it has neither.
 
 So what step 2 contributes is a SECOND, INDEPENDENTLY WRITTEN ETSI 014 server
 -- which is a real cross-check of the REST contract, and is the reason the

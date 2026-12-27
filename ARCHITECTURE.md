@@ -288,7 +288,7 @@ pqc-qkd-HybridNetwork/
 │   ├── SeQUeNCe/                      # Photonic discrete-event simulator backend
 │   ├── strawberryfields/              # CV-QKD (GG02) backend
 │   ├── tno-qkd-key-rate/              # TNO-Quantum decoy-state key-rate engine (cross-check)
-│   ├── qkdnetsim/                     # NS-3 qkdnetsim; compiled by qkdnetsim-kme, not run
+│   ├── qkdnetsim/                     # NS-3 module qkdnetsim; read as source by a test, not built
 │   ├── openQKDsecurity/               # MATLAB SDP toolkit (vendored, not used)
 │   ├── qkd_kme_server/                # Rust ETSI 014 KME (vendored, not built)
 │   ├── qkd-pqc-paper-supplementary/   # Spooren et al. containerlab supplementary files
@@ -314,7 +314,7 @@ pqc-qkd-HybridNetwork/
 │   ├── pqc-validator/                 # liboqs; @noble-vs-liboqs ML-KEM interop
 │   ├── pqc-tls-demo/                  # The two PQC TLS lanes; docker-compose.tls.yml runs one
 │   ├── arnika-vici/                   # strongSwan VICI key writer for arnika (RFC 8784 PPK)
-│   └── qkdnetsim-kme/                 # 2nd ETSI 014 server (Flask; image builds NS-3, does not run it)
+│   └── qkdnetsim-kme/                 # 2nd ETSI 014 server (Flask; no NS-3 runs)
 ├── nodes/
 │   ├── alice/                         # WireGuard node image; bob and charlie reuse it
 │   └── strongswan/                    # IPsec node image (alice-ipsec, bob-ipsec)

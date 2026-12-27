@@ -12,9 +12,8 @@ There is no `QuantumChannel`. The container's entrypoint is
 `services/qkdnetsim-kme/kme_facade.py`, a Flask app whose keys come from
 `secrets.token_bytes` -- the CODE is the evidence, which is what the first class
 below asserts on. It imports no NS-3 binding, spawns no process, and
-constructs no simulator object. The image genuinely compiles NS-3 v3.46 and
-qkdnetsim -- and since 2026-08-28 fails the build when that compile fails --
-but nothing at runtime executes the result.
+constructs no simulator object. Until 2026-12-27 the image also compiled
+NS-3 and qkdnetsim, which nothing at runtime executed; that stage is gone.
 
 The facade's own docstring is not evidence, and this file used to lean on it as
 if it were. It said the facade "exposes qkdnetsim's QKD-derived key material",
@@ -107,8 +106,8 @@ class TestTheFacadeCannotReachNs3:
         for spawner in ("subprocess", "os.system", "os.exec", "os.spawn",
                         "popen", "pty.spawn"):
             assert spawner not in src, (
-                f"{spawner} appears in kme_facade.py; it may now invoke the "
-                f"NS-3 binaries the image ships, which would make this file's "
+                f"{spawner} appears in kme_facade.py; it may now start "
+                f"a simulator, which would make this file's "
                 f"premise stale rather than the docs wrong"
             )
 
@@ -127,16 +126,14 @@ class TestTheFacadeCannotReachNs3:
             "claim about what produces the key material"
         )
 
-    def test_the_image_really_does_build_ns3(self) -> None:
-        # The complementary half. The docs must not swing to "NS-3 is not
-        # involved at all" either: it is compiled, and a broken compile has
-        # failed the image since 2026-08-28.
-        df = _read(DOCKERFILE)
-        assert "./ns3 build" in df
-        assert "pipefail" in df, (
-            "the pipefail guard is gone; a failed NS-3 compile would again "
-            "produce a green image"
-        )
+    def test_the_image_builds_no_ns3(self) -> None:
+        # Until 2026-12-27 it did, for 10 to 15 minutes, and shipped GPL-2.0
+        # object code that nothing started.
+        steps = [ln for ln in _read(DOCKERFILE).splitlines()
+                 if ln.strip() and not ln.lstrip().startswith("#")]
+        assert steps[0].startswith("FROM python:")
+        offending = [ln for ln in steps if re.search(r"ns-?3|submodules/|git clone", ln)]
+        assert not offending, offending
 
 
 class TestNoShippedTextPromisesARunningSimulator:

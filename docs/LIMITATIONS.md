@@ -16,9 +16,8 @@ When citing or releasing the PoC, **please always disclose the limitations below
   - `sequence` — the SeQUeNCe physical-layer model (`submodules/SeQUeNCe`, v1.3.1 of 2026-10-17, active, Argonne National Lab)
   - `cvqkd` — Strawberry Fields GG02 continuous-variable QKD (`submodules/strawberryfields`)
   - `composite_sim_to_net` — SimQN physical layer feeding that same second
-    ETSI 014 server over REST. **No NS-3 runs.** The image compiles NS-3 v3.48 and
-    qkdnetsim and copies the binaries into its runtime stage, but the
-    entrypoint is the Flask app named below, which fills a key buffer from a
+    ETSI 014 server over REST. **No NS-3 runs.** The container is the Flask
+    app named below, which fills a key buffer from a
     CSPRNG at the rate SimQN computes. What this backend adds over `simqn`
     alone is a second implementation of the REST contract, not a simulated
     network layer
