@@ -54,9 +54,22 @@ Reference papers:
 
 ## 1. Introduction
 
-The goal of this PoC is to reproduce the layered model from
-*"PQC-Enhanced QKD Networks: A Layered Approach"* (Spooren et al.) inside a
-**research environment that has no physical QKD hardware**.
+The question behind this testbed is how quantum-derived key material can be
+delivered into a running IPsec or WireGuard tunnel. It began as a reproduction of
+the layered model from *"PQC-Enhanced QKD Networks: A Layered Approach"* (Spooren
+et al.) in a **research environment that has no physical QKD hardware**, and that
+model is still what its running stack builds. It now has three parts:
+
+| Part | What it is | What it is checked against |
+|---|---|---|
+| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | IPsec: CI brings the lane up. WireGuard: the smoke test, run by hand |
+| QKD models | BB84, CV-QKD, MDI-QKD, fibre shared with data, relays and networks: `/bb84`, `/physics`, `/qkd-protocols`, `/cv-qkd`, `/protocol-lab` | Values printed in papers, and other open-source code, in CI |
+| Browser labs | Certificates, handshakes, messages and zones with ML-DSA and ML-KEM, made in the browser: `/pki`, `/ca`, `/tls`, `/pgp`, `/dnssec`. `/interop` lists the comparisons | The standards' own examples and test vectors, and other implementations, in CI |
+
+The labs are here because neither VPN lane authenticates with post-quantum
+signatures: they show what that would take. No key made in a lab reaches a lane.
+
+The layers of the paper's model, as the WireGuard lane builds them:
 
 | Layer | Role | Implementation |
 |---|---|---|
@@ -242,7 +255,7 @@ The order a change goes through:
 
 ```mermaid
 flowchart LR
-  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>unit tests, build, images,<br/>the live stack and the IPsec lane,<br/>interop checks with other implementations"] --> d["Demo redeploy<br/>the changed services only"] --> e["Demo browser<br/>checklist rows, every route"]
+  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>unit tests, build, images,<br/>two live KMEs and the IPsec lane,<br/>interop checks with other implementations"] --> d["Demo redeploy<br/>the changed services only"] --> e["Demo browser<br/>checklist rows, every route"]
 ```
 
 ## 5. Paper mapping
@@ -253,7 +266,8 @@ flowchart LR
 | ETSI GS QKD 014 client/server contract | Implemented; contract tested in CI against two live KMEs |
 | arnika as key injector | Implemented; the pin is `6210bd8`, the release tag v2.0.0 (2026-12-07), which carries PR #60; the IPsec lane's build adds this project's strongSwan VICI key writer |
 | Rosenpass PQC layer | Implemented with the real binary, as the paper layers it: the exchange runs through the `wg0` hop tunnel and its key becomes the preshared key of the `wg1` data tunnel |
-| Multi-hop trusted-node chain | Implemented under the `multihop` profile, both layers per leg; unlike the paper, the relay also terminates each leg's `wg1`. Checklist row 3.5 checks every leg |
+| Multi-hop trusted-node chain | Implemented under the `multihop` profile, both layers per leg; unlike the paper, the relay also terminates each leg's `wg1`. Checklist row 3.5 checks every leg; last run by hand on 2026-12-27 |
+| The paper's evaluation (its tests 1 to 5) | Not measured here. The benchmark scripts exist and no results are committed; see [`docs/benchmarks.md`](docs/benchmarks.md) |
 | Adaptive security levels (QuLore L1-L4) | Not implemented; see [`docs/roadmap.md`](docs/roadmap.md) |
 
 Claim by claim, with the evidence for each: [`docs/paper_mapping.md`](docs/paper_mapping.md).

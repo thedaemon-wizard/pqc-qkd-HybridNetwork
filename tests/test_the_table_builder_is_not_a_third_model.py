@@ -180,3 +180,17 @@ def test_the_committed_table_is_what_this_builder_produces(tmp_path):
         f"{len(differing)} of {len(rows_a)} committed rows differ from what the "
         f"builder now produces (first at index {differing[0]}). Either "
         f"regenerate the table or explain the model change.")
+
+
+def test_a_zero_finite_rate_in_the_table_can_be_the_settings():
+    """docs/LIMITATIONS.md section 1 says so, with this row."""
+    rows = json.loads((ROOT / "config/qkd_keyrate_table.json").read_text(encoding="utf-8"))["rows"]
+    assert (sum(r["R_finite_per_pulse"] == 0 for r in rows), len(rows)) == (762, 1170)
+    link = {"distance_km": 100, "eta_d": 0.2, "Y0": 1e-6, "e_d": 0.015}
+    (row,) = [r for r in rows if all(r[k] == v for k, v in link.items())]
+    assert row["R_finite_per_pulse"] == 0
+    skr = _tool()._skr
+    rate = skr.skr_finite(
+        Y0=1e-6, eta_total=skr.total_transmittance(0.2, 0.2, 100), e_d=0.015, mu=0.6, nu1=0.25, nu2=0.0,
+        f_EC=1.16, N=10**9, eps=1e-10, eps_cor=1e-15, qx=0.5, p_mu=0.3, p_nu1=0.5, p_nu2=0.2)
+    assert rate == pytest.approx(3.3e-5, rel=0.02)

@@ -52,8 +52,12 @@ export const VERDICT_DISPLAY: Record<CrosscheckVerdict, VerdictDisplay> = {
     detail:
       "Both implementations predict an extractable key and the two rates are "
       + "within a factor of 10. That is an order-of-magnitude check, not a "
-      + "numerical match: they differ because TNO optimises the intensity mu "
-      + "while the closed form uses the configured mu.",
+      + "numerical match. Most of the difference is convention: TNO's rate has "
+      + "neither BB84's sifting factor of 1/2 nor an error-correction "
+      + "inefficiency, and it picks its own intensities. With the shipped "
+      + "parameters, the same intensities and neither factor, CI holds the two "
+      + "to 1 % at 10 km and 2 % at 50 km; farther out, TNO's larger dark-count "
+      + "probability per detection window takes over.",
   },
   disagree: {
     label: "NO (rates differ by more than 10x)",

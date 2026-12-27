@@ -481,7 +481,19 @@ is left at the same intensities is a convention, not a disagreement: TNO's
 asymptotic rate, read in its code, is the bound on the vacuum and single-photon
 yield less `gain · h(E)`, with neither BB84's sifting factor of 1/2 nor an
 error-correction inefficiency, and the closed form here has both
-($`\tfrac{1}{2}`$ and $`f_{\mathrm{EC}}`$).
+($`\tfrac{1}{2}`$ and $`f_{\mathrm{EC}}`$). With both taken out of the closed
+form and TNO given the configured intensities (0.5, 0.1, 0), TNO's rate over ours is
+0.998 at 10 km, 0.985 at 50 km and 0.86 at 100 km (2026-12-27).
+`tests/test_tno_asymptotic_rates_are_pinned.py` holds the first two.
+
+What is left grows with distance because the two count dark counts differently. TNO
+takes them per detection window, at the configured $`10^7`$ windows a second, so
+100 counts a second are a probability of $`10^{-5}`$ in each detector; the closed form
+divides the same 100 by the pulse rate of $`10^9`$ and has $`10^{-7}`$. With TNO's
+value for two detectors ($`2 \times 10^{-5}`$) in the closed form, the ratios are
+1.001, 1.003 and 1.04. The configuration is left as it is: the rate copy on `/physics`
+was made with the same windows and says so there.
+
 This repository's own finite-key code (`_skr.py`, Lim et al. 2014) has neither
 error: `_v1` takes the upper bound of the single-photon bit errors from
 `m2+` and `m3-` (Lim Eq. (4)), and the phase-error term passes the rate
@@ -1211,11 +1223,17 @@ latest block.
 
 **How a block is drawn.** A block's symbols come from a mulberry32 generator seeded from
 the run's seed and the block's number, so a block is the same on every machine, and
-`?seed=` in the address pins the run. Normals are drawn by Box and Muller's transform from
-53-bit uniforms. Up to a million disclosed symbols, each is drawn: Alice's two quadratures,
-Bob's choice of quadrature (homodyne), and the noise. Above that only the block's leading
-400 are, for the phase-space plot, and the sums of the others are drawn at once from their
-exact distributions:
+`?seed=` in the address pins the run. The generator has one cycle of $`2^{32}`$ states,
+and the seed only says where on it a block starts, so two blocks can read some of the same
+draws: about 1,200 homodyne blocks of a million symbols, half of them disclosed, go once
+round it. In section 10.9's Kolmogorov-Smirnov test, whose blocks have 100,000 disclosed
+symbols, 146 pairs of its 1,000 homodyne blocks overlap, and 162 of its heterodyne ones.
+Statistics over thousands of blocks belong in `tools/cvqkd_run.py`, whose generator is
+NumPy's. Normals are drawn by Box and Muller's transform from 53-bit uniforms. Up to a
+million disclosed symbols, each is drawn: Alice's two quadratures, Bob's choice of
+quadrature (homodyne), and the noise. Above that only the block's leading 400 are, for the
+phase-space plot, and the sums of the others are drawn at once from their exact
+distributions:
 
 ```math
 \textstyle\sum x^2 = V_A\,\chi^2_m, \qquad

@@ -31,7 +31,7 @@ permissions:
 # limits automatic caching to npm; neither input is used here, and every
 # setup-node step names `cache: npm` explicitly.
 
-# Nineteen of CI's jobs, the ones that hold the labs to other implementations, are in ci-interop.yml, the workflow
+# The jobs that hold the labs to other implementations, apart from the largest, are in ci-interop.yml, the workflow
 # "CI interop", which has this file's triggers and permissions: GitHub does not start a run for a workflow file larger
 # than 500 KB (https://docs.github.com/en/actions/reference/limits), and this file was 524,002 bytes on 2026-12-19 with
 # them. tests/test_workflow_files_fit_githubs_size_limit.py holds every workflow file under 500,000 bytes, and the

@@ -702,7 +702,7 @@
     "upstream": "dotnet/runtime#133046"
    },
    {
-    "summary": "Its KEMRecipientInfo code lists no AES key wrap with padding (RFC 5649): the two /ca envelopes that use it are named, not failed, and its error then reads \"Unknown algorithm '{0}'.\" with the placeholder unfilled.",
+    "summary": "Its KEMRecipientInfo code lists no AES key wrap with padding (RFC 5649): the two /ca envelopes that use it are named, not failed, and its error then reads \"Unknown algorithm '{0}'.\" with the placeholder unfilled. dotnet/runtime#138882, merged on 2026-12-10, fills it.",
     "upstream": "dotnet/runtime#138680"
    },
    {
@@ -1347,7 +1347,7 @@
   ],
   "notes": [
    "EJBCA's README says the Community Edition is not intended for production use; it is run here as a test counterpart, in CI only, with no network.",
-   "The image's WildFly carries Bouncy Castle 1.83 modules; whether EJBCA's ML-DSA comes from them was not checked, so it is not counted as independent of Bouncy Castle."
+   "EJBCA 9.6.3 ships Bouncy Castle 1.84 in its own lib/ directory, so it is not counted as independent of Bouncy Castle."
   ]
  },
  {
@@ -1611,7 +1611,7 @@
   ],
   "notes": [
    "Both differences are from PKCS#11 3.2's text; Kryoptic and the model agree at the other 17 ML-DSA steps and all 13 ML-KEM steps.",
-   "latchset/kryoptic#625, a pull request, says it fixes latchset/kryoptic#618."
+   "latchset/kryoptic#625, merged on 2026-12-08, closed latchset/kryoptic#618; the newest release, 1.5.5, is older."
   ]
  },
  {

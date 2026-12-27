@@ -206,6 +206,5 @@ def test_app_lists_the_routes_in_the_order_the_checklist_numbers_them():
     assert len(tabs) == 4
     assert sorted(route + tab for _, route, tab in numbered if tab) == sorted(f"/?tab={t}" for t in tabs)
     routes = [route for _, route, tab in numbered if not tab]
-    assert routes == order[:len(routes)]
-    assert len(numbered) >= 18
+    assert routes == order, "every route has a row in 4.1, in App.tsx's order"
     assert "the order the checklist's rows 4.1.x number them in" in _squash(re.sub(r"\n\s*\* ?", " ", APP))

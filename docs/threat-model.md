@@ -177,7 +177,7 @@ only: arnika's combiner no longer takes Rosenpass's key.
 
 **arnika's PQC-HPKE half uses no liboqs.** It is the Go standard library's
 `crypto/hpke` and `crypto/mlkem`, compiled into the `arnika` binary by the
-node images' Go 1.26 toolchain, and it depends on `draft-ietf-hpke-pq`, which
+node images' Go 1.27 toolchain, and it depends on `draft-ietf-hpke-pq`, which
 is not yet an RFC; for that reason upstream's own documentation says to pin
 the Go version and re-verify interoperability on upgrade.
 
@@ -484,20 +484,28 @@ snapshots are readable, which this paragraph once denied):
 > the transmission of data in National Security Systems (NSS) unless the
 > limitations below are overcome.**"
 
-The page's PQC section points at **CNSS Policy 15, released 4 March 2025**, and
+NSA restated it in an article of [1 October
+2026](https://www.nsa.gov/Cybersecurity/Post-Quantum-Cryptography-Resource-Hub/Article-Display/Article/4616320/)
+(read in a browser on 2026-12-27): "As of June 2026", it does not recommend QKD or
+quantum cryptography for that purpose "unless several technical limitations are
+overcome". It names five: QKD does not authenticate the source of the transmission,
+it needs special equipment, trusted relays add cost and insider risk, its security
+rests on the hardware and is hard to validate, and it is easy to deny.
+
+The QKD page's PQC section points at **CNSS Policy 15, released 4 March 2025**, and
 the CNSA 2.0 FAQ. Nothing dated after that appears on it, so the CNSA 2.0
 timeline is unchanged as far as this page shows.
 
 Counting the instruments in this section and in [`references.md`](references.md)
-section 4: of nine surveyed, **five are sceptical of QKD** (NSA, BSI, the DoW,
-the EU NIS Cooperation Group, the UK NCSC), **two never mention it** (OMB and
+section 4: of ten surveyed, **six are sceptical of QKD** (NSA, BSI, the DoW,
+the EU NIS Cooperation Group, the UK NCSC, Norway's NSM), **two never mention it** (OMB and
 EO 14412; ANSSI-FT-117), and **two treat it as an option** (Singapore for
 layered defence, Japan as something that could be considered). ANSSI's
 scepticism about QKD is on record elsewhere, in the 2024 joint position paper
 listed in [`references.md`](references.md) section 4; the IPsec sheet itself
 is silent. None endorses the whole construction. The conditionals matter --
 NSA's objection is "unless the limitations are overcome", not "never" -- but a
-reading that cites Singapore without the other eight is selecting its
+reading that cites Singapore without the other nine is selecting its
 evidence.
 
 **CNSA 2.0** (US National Security Systems) names **ML-KEM-1024** for key
