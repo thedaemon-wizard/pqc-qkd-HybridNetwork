@@ -489,15 +489,15 @@ the CNSA 2.0 FAQ. Nothing dated after that appears on it, so the CNSA 2.0
 timeline is unchanged as far as this page shows.
 
 Counting the instruments in this section and in [`references.md`](references.md)
-section 4: of nine surveyed, **five are sceptical of QKD** (NSA, BSI, the DoW,
-the EU NIS Cooperation Group, the UK NCSC), **two never mention it** (OMB and
+section 4: of ten surveyed, **six are sceptical of QKD** (NSA, BSI, the DoW,
+the EU NIS Cooperation Group, the UK NCSC, Norway's NSM), **two never mention it** (OMB and
 EO 14412; ANSSI-FT-117), and **two treat it as an option** (Singapore for
 layered defence, Japan as something that could be considered). ANSSI's
 scepticism about QKD is on record elsewhere, in the 2024 joint position paper
 listed in [`references.md`](references.md) section 4; the IPsec sheet itself
 is silent. None endorses the whole construction. The conditionals matter --
 NSA's objection is "unless the limitations are overcome", not "never" -- but a
-reading that cites Singapore without the other eight is selecting its
+reading that cites Singapore without the other nine is selecting its
 evidence.
 
 **CNSA 2.0** (US National Security Systems) names **ML-KEM-1024** for key
