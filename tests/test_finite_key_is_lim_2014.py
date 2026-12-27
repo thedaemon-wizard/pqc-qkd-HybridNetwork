@@ -43,8 +43,9 @@ sys.path.insert(0, str(REPO / "services" / "bb84-kme"))
 
 from app.backends import _skr  # noqa: E402
 
-# The reference point. Every intermediate was cross-checked against an
-# independent transcription of the paper and agreed to 8 significant figures.
+# The reference point. Every intermediate was cross-checked in August against an
+# independent transcription of the paper and agreed to 8 significant figures;
+# that one was not kept. test_finite_key_against_lims_figure_1.py has another.
 REF = {
     "eta_d": 0.20, "alpha_db_km": 0.20, "L_km": 50.0,
     "Y0": 1.0e-7, "e_d": 0.015, "f_EC": 1.16,

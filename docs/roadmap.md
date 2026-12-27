@@ -9,7 +9,7 @@ Nothing outside is awaited for these. The larger ones are under "Implementation 
 
 | Item | Why | What closes it |
 |---|---|---|
-| The finite-key rate is held to no published value | Its test compares this repository's code with this project's own transcription of Lim et al. (arXiv:1311.7129). The rate decides whether a KME accepts a round. | Points of that paper's figures, with the tolerance fixed before the comparison |
+| The finite-key rate and Fig. 1 of its source differ | By up to 16 % for blocks of 10^7 sifted bits or more, and by more for small ones, with the cause not known ([`keyrate.md`](keyrate.md) section 5). The rate decides whether a KME accepts a round. | The setting or formula that gives the figure, from the authors or from another published implementation |
 | Strawberry Fields | Archived upstream on 2026-01-16, and still in the `bb84-kme` image because the `cvqkd` backend runs its Gaussian simulator. It imports `pkg_resources`, which holds `setuptools<81`. | Another Gaussian simulator in `cvqkd_backend.py`; then the submodule and the hold go |
 | Base images | The WireGuard node (`nodes/alice/Dockerfile`) and both arnika build stages are on Debian bookworm, `services/qkdnetsim-kme/Dockerfile` on Ubuntu 22.04. | Move them to trixie and 24.04, and run both lanes again |
 | Frontend and backend frameworks | React, Vite, TypeScript, FastAPI, Starlette, uvicorn and pydantic are behind their latest releases (checked 2026-11-10). A security fix that lands only in a newer major would need the move first. | One upgrade at a time, each through every gate |
