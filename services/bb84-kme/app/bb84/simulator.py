@@ -47,11 +47,18 @@ def _maybe_flip(bit: int, p: float, rng: np.random.Generator) -> int:
     return bit ^ 1 if rng.random() < p else bit
 
 
-def run_round(cfg: RoundConfig, *, rng: np.random.Generator | None = None) -> RoundResult:
+def run_round(cfg: RoundConfig, *, rng: np.random.Generator | None = None, fresh_key_bits: bool = False) -> RoundResult:
+    """One round. `rng` draws it, so a seeded one repeats it, key included.
+
+    With `fresh_key_bits` Alice's bits come from the operating system instead, and
+    a seeded `rng` repeats the bases and the noise only: what a KME's round needs.
+    """
     rng = rng or np.random.default_rng()
     t0 = time.perf_counter()
 
     bits_a, bases_a = alice.prepare(cfg.n_photons, rng)
+    if fresh_key_bits:
+        bits_a = reconciliation.raw_key_bits(cfg.n_photons)
     bases_b = bob.random_bases(cfg.n_photons, rng)
 
     raw_bob = np.zeros(cfg.n_photons, dtype=np.uint8)
