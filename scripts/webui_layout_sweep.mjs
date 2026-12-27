@@ -2,7 +2,7 @@
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
 // Japanese text, page errors, and SVG text lying over other SVG text or over the side of its box. Checklist rows
-// 4.2.5, 4.2.7, 4.2.8b and 4.6.18b. Needs Node 22 (for its WebSocket) and a Chrome.
+// 4.2.5, 4.2.7, 4.2.8b and 4.6.18b. Needs Node 22 or later (for its WebSocket) and a Chrome.
 //
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
 //

@@ -5,11 +5,11 @@
  * /usr/share/licenses/npm/).
  *
  * The bundle is what ships, so the list is read from it, not from
- * package-lock.json: after tree-shaking, Rollup records for each output chunk
+ * package-lock.json: after tree-shaking, Rolldown records for each output chunk
  * the modules whose code it rendered, and a module under node_modules belongs
- * to the package whose directory holds it. Virtual modules Vite itself adds
- * (its preload helper, Rollup's CommonJS helpers) are Vite's code, so they bring
- * Vite's licence. Workers are bundled by a build of their own, so the same
+ * to the package whose directory holds it. Virtual modules are Vite's code (its
+ * preload helper) or Rolldown's (its runtime), so they bring that licence.
+ * Workers are bundled by a build of their own, so the same
  * collector is registered for them too (`worker.plugins`).
  *
  * The directory is outside dist/ on purpose: nginx serves everything in dist/,
@@ -57,6 +57,7 @@ export function thirdPartyLicences(root: string, outDir: string): { main: Plugin
           if (info.renderedLength === 0) continue;
           const dir = packageDir(id);
           if (dir) dirs.add(dir);
+          else if (id.startsWith("\0rolldown/")) dirs.add(join(root, "node_modules", "rolldown"));
           else if (id.startsWith("\0")) dirs.add(vite);
         }
       }

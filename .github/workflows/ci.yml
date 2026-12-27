@@ -161,7 +161,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -183,7 +183,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -360,7 +360,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -440,7 +440,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -469,7 +469,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -1057,7 +1057,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 
@@ -2074,7 +2074,7 @@ jobs:
       # as tools/tink: this repository's own checker on Tink's public API, one JSON request on stdin and one answer on
       # stdout, with Tink a Go module dependency pinned by its go.mod and go.sum (the module proxy's v2.9.0 is the tag's
       # commit 991d2dc20e84ca1159209bab9212c960eb893a2f), built with the Go 1.27 set up for cfssl above and refused if built
-      # against a FIPS 140-3 module. It is run on Node 24 after panva/jose below (row 4.4f.28).
+      # against a FIPS 140-3 module. It is run after panva/jose below (row 4.4f.28).
       - name: Build the Tink checker
         run: |
           go version | grep -qE " go1\.27(\.[0-9]+)? "
@@ -2914,13 +2914,8 @@ jobs:
           echo "the mislabelled checkpoint is refused, and nothing else"
 
       # panva/jose 6.3.1 (MIT, the npm dev dependency pinned in services/webui-frontend/package-lock.json), a JavaScript
-      # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5), which the Node 22 of
-      # the rest of this job does not have. It and /ca's ACME JOSE read each other's AKP keys and JWS (row 4.4h.48). Last
-      # in the job but for the Tink step below, which reads JWTs with it too, so that no earlier step runs on Node 24.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-
+      # JOSE library whose ML-DSA is the runtime's Web Cryptography API: Node 24's (on OpenSSL 3.5). It and /ca's ACME
+      # JOSE read each other's AKP keys and JWS (row 4.4h.48).
       - name: /ca's ACME JOSE and panva/jose agree on ML-DSA (RFC 9964)
         working-directory: services/webui-frontend
         run: |
@@ -3324,7 +3319,7 @@ jobs:
       # strongswan.conf and a swanctl.conf of their own, with no PPK, no arnika and no KME.
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: services/webui-frontend/package-lock.json
 

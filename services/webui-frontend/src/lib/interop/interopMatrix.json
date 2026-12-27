@@ -96,7 +96,7 @@
   "known_differences": [],
   "notes": [
    "Chrome's Web Cryptography API has BoringSSL inside (row 4.4f.16).",
-   "The unit test browserCrypto.test.ts runs against a stand-in built on @noble/post-quantum, since Node 22 has neither algorithm; the comparison with the browser itself is the smoke script's crypto phase, which fails unless the browser's result is a pass."
+   "The unit test browserCrypto.test.ts runs against a stand-in built on @noble/post-quantum; the comparison with the browser itself is the smoke script's crypto phase, which fails unless the browser's result is a pass."
   ]
  },
  {
@@ -2180,7 +2180,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "jose's ML-DSA is the runtime's Web Cryptography API, Node 24's (the checklist's local run: node:24-slim, Node 24.23.0, OpenSSL 3.5.9); the Node 22 of the rest of the job has no ML-DSA.",
+   "jose's ML-DSA is the runtime's Web Cryptography API, Node 24's (the checklist's local run: node:24-slim, Node 24.23.0, OpenSSL 3.5.9).",
    "jose also verifies RFC 9964 Appendix A.1's three examples. It is not imported by any page."
   ]
  },
@@ -3844,7 +3844,7 @@
   "known_differences": [],
   "notes": [
    "ML-KEM-512, which /tls does not use, is not in Chrome's set.",
-   "The unit test browserCrypto.test.ts runs against a stand-in on Node 22, which has neither algorithm."
+   "The unit test browserCrypto.test.ts runs against a stand-in built on @noble/post-quantum."
   ]
  },
  {
@@ -4065,8 +4065,8 @@
  {
   "id": "pgp-openssl-node-ocb",
   "implementation": "OpenSSL (through Node.js crypto)",
-  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 22 (ci.yml job frontend, actions/setup-node node-version \"22\")",
-  "version_source": "ci.yml job frontend, actions/setup-node node-version \"22\" and step \"Unit tests\" (npm test, vitest run); src/lib/pgp/ocb.test.ts uses node:crypto createCipheriv with aes-*-ocb",
+  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 24 (ci.yml job frontend, actions/setup-node node-version \"24\")",
+  "version_source": "ci.yml job frontend, actions/setup-node node-version \"24\" and step \"Unit tests\" (npm test, vitest run); src/lib/pgp/ocb.test.ts uses node:crypto createCipheriv with aes-*-ocb",
   "licence": null,
   "licence_source": "Node.js and its bundled OpenSSL are not listed in docs/THIRD_PARTY_NOTICES.md",
   "lab": "/pgp",
@@ -4501,8 +4501,8 @@
  {
   "id": "dnssec-openssl-node-sha1",
   "implementation": "OpenSSL (through Node.js crypto)",
-  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 22 (ci.yml job frontend, actions/setup-node node-version \"22\")",
-  "version_source": "ci.yml job frontend, actions/setup-node node-version \"22\" and step \"Unit tests\"; src/lib/dnssec/wire.test.ts uses node:crypto createHash(\"sha1\")",
+  "version": "not pinned: the OpenSSL bundled with the runner's Node.js 24 (ci.yml job frontend, actions/setup-node node-version \"24\")",
+  "version_source": "ci.yml job frontend, actions/setup-node node-version \"24\" and step \"Unit tests\"; src/lib/dnssec/wire.test.ts uses node:crypto createHash(\"sha1\")",
   "licence": null,
   "licence_source": "Node.js and its bundled OpenSSL are not listed in docs/THIRD_PARTY_NOTICES.md",
   "lab": "/dnssec",

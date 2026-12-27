@@ -1,3 +1,5 @@
+import type { JSX } from "react";
+
 import { colors } from "../lib/commonStyles";
 
 /** The icon kinds the CV-QKD figures use: a person, a laser source, a fibre, a detector, a beam splitter, a
