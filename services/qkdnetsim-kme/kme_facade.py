@@ -2,9 +2,8 @@
 
 This Flask app is the runtime of the `qkdnetsim-kme` container. It mints keys
 with `secrets.token_bytes` at a rate the `composite_sim_to_net` backend pushes
-in, and serves them over the ETSI 014 GET routes. Nothing here runs NS-3 or
-qkdnetsim: the image compiles both (see the Dockerfile), but no process started
-by this file loads the result, and no key it serves came out of a simulation.
+in, and serves them over the ETSI 014 GET routes. No NS-3 and no
+qkdnetsim runs here, and no key it serves came out of a simulation.
 
 What it is useful for is the REST CONTRACT: `qkdnetsim_proxy` pulls enc_keys
 from it, so the bb84-kme client code is exercised against a server it was not

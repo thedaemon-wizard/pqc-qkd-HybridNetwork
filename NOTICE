@@ -495,9 +495,6 @@ Third-party code compiled into the images but not vendored as a submodule
   * gmpy2            — LGPL-3.0-or-later © gmpy2 developers
       In the bb84-kme image; bundles GMP (LGPL-3.0-or-later or
       GPL-2.0-or-later), MPFR and MPC (LGPL-3.0-or-later) as shared objects.
-  * ns-3             — GPL-2.0-only      © ns-3 project (nsnam)
-      Cloned at build time by services/qkdnetsim-kme/Dockerfile and compiled
-      with qkdnetsim.
   * antlr4-python3-runtime 4.9.2
                      — BSD-3-Clause      © 2012-2017 The ANTLR Project
       In the bb84-kme image, required by quantum-blackbird, which Strawberry
@@ -550,7 +547,6 @@ source, a vendored copy or a module linked into a binary
                      antlr4-python3-runtime/. Every other Python package
                      carries its own in its .dist-info, and the build fails if
                      one does not.
-  * qkdnetsim-kme    ns-3/; qkdnetsim/
   * webui-frontend   npm/ (the npm packages whose code is in the bundle)
   * the zone checkers' image of the CI job dnssec (tools/dnssec)
                      ldns/
@@ -592,12 +588,12 @@ redistributor has to know about:
     for the bundled GMP, MPFR and MPC libraries; because they are shared
     objects, the relinking condition is met.
 
-qkdnetsim and ns-3 (both GPL-2.0-only) are compiled by
-services/qkdnetsim-kme/Dockerfile into an optional image but never executed,
-and the strongSwan lane runs in its own containers. That separation is what
-keeps the rest of the combination distributable, so it is a constraint on how
-this project may be integrated rather than a footnote: GPL-2.0-only code cannot
-be combined into one work with the GPL-3.0 SimQN or with the Apache-2.0 code.
+qkdnetsim (GPL-2.0-only) is a submodule that a test reads as source: no image
+builds or carries it, and the strongSwan lane runs in its own containers. That
+separation is what keeps the rest of the combination distributable, so it is a
+constraint on how this project may be integrated rather than a footnote:
+GPL-2.0-only code cannot be combined into one work with the GPL-3.0 SimQN or
+with the Apache-2.0 code.
 See docs/THIRD_PARTY_NOTICES.md for per-dependency detail, including the npm
 packages.
 
