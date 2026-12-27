@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-import { thirdPartyLicences } from "./thirdPartyLicences";
+import { thirdPartyLicences } from "./thirdPartyLicences.ts";
 
 /**
  * The @noble/post-quantum version that is actually installed, injected as
@@ -43,6 +43,9 @@ export default defineConfig({
   worker: {
     plugins: () => [licences.worker()],
   },
+  // The minifier rewrites index.html's inline <style>, and the site's Content-Security-Policy allows that block by its
+  // hash (deploy/Caddyfile). scripts/csp_smoke.py is what fails.
+  build: { cssMinify: false },
   define: {
     __NOBLE_PQ_VERSION__: JSON.stringify(NOBLE_PQ_VERSION),
     __NOBLE_VERSIONS__: JSON.stringify(NOBLE_VERSIONS),
