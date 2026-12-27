@@ -14,8 +14,8 @@
  * importRawPublic of the example's pub verifies the example's JWS (row 4.4h.48). ML-DSA here is the runtime's own (Node 24's WebCrypto,
  * on OpenSSL 3.5), not the page's @noble/post-quantum.
  *
- * Runs only with PANVA_JOSE set (CI job enterprise-pki, after setup-node 24). Set, it fails rather than skips when the
- * runtime's WebCrypto cannot sign with ML-DSA, as Node 22's cannot.
+ * Runs only with PANVA_JOSE set (CI job enterprise-pki). Set, it fails rather than skips when the
+ * runtime's WebCrypto cannot sign with ML-DSA.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import * as jose from "jose";

@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 # The lockfile is required, not optional (`package-lock.json*` let a build run
 # without it), and `npm ci` installs exactly what it pins -- the same command
