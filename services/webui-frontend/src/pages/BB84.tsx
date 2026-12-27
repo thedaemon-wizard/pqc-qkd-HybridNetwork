@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import Plot from "react-plotly.js";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";

@@ -23,8 +23,8 @@ vi.mock("react", async (importOriginal) => ({
   useEffect: (effect: () => unknown) => { at.effects.push(effect); },
   useLayoutEffect: (effect: () => unknown) => { at.effects.push(effect); },
 }));
-vi.mock("react-router-dom", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react-router-dom")>(),
+vi.mock("react-router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react-router")>(),
   useSearchParams: () => [new URLSearchParams(at.query), () => {}],
 }));
 

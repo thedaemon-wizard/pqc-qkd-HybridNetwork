@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type MutableRefObject, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "./Button";
 import Panel from "./Panel";

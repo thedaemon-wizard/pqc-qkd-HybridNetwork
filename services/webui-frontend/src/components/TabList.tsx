@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { colors } from "../lib/commonStyles";
 import { tabAfterKey } from "../lib/disclosure";
 import { KIND_BADGE, KIND_COLOR, KIND_MEANS, queryForTab, tabOf, type PageTab } from "../lib/labMap";

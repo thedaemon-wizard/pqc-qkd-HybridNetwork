@@ -23,7 +23,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 // Plotly reads the window as it loads, and a server render has no use for a chart: what each chart
 // was given is kept instead, so the series can be held to the functions they should come from.

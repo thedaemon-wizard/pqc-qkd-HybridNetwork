@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { colors, radius, spacing } from "./lib/commonStyles";
 import {

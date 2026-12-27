@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";

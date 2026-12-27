@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 import { TLS_TABS } from "../lib/labMap";
 import { CLIENT_CERTIFICATES } from "../lib/tls/clientAuth";

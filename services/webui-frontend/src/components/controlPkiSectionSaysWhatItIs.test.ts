@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 import ControlPkiSection, { refusal } from "./ControlPkiSection";
 import { REFERENCE_POINTS, runControlPki } from "../lib/sim/protocolLab/controlPki";

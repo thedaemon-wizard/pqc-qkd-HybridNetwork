@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { getStack, postStack, type StackItem } from "../api";
 import { usePoll } from "../lib/usePoll";
 import { useRuntimeConfig } from "../lib/useConfig";

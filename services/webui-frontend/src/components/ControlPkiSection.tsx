@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import Button from "./Button";
 import NodeSettingsPart from "./NodeSettingsPart";
 import Panel from "./Panel";

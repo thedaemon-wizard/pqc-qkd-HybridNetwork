@@ -126,11 +126,12 @@ describe("the PRNG the replay shares with the shaders", () => {
 
   it("draws in [0, 1] across a long run", () => {
     const rng = new Xorshift32(0xfeedface);
+    let outside = 0; // counted, not asserted one by one: 200,000 expects took over 5 s on a busy machine
     for (let i = 0; i < 100000; i++) {
       const v = rng.f32();
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThanOrEqual(1);
+      if (!(v >= 0 && v <= 1)) outside++;
     }
+    expect(outside).toBe(0);
   });
 
   it("produces a fair bit, with 1 meaning BELOW 0.5 as the shaders define it", () => {

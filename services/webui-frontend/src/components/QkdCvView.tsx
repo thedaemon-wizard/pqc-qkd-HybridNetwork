@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MutableRefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "./Button";
 import Gg02RoundSvg, { GG02_VIEW } from "./Gg02RoundSvg";
