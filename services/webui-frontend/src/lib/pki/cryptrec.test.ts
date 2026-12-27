@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 import { CryptrecLine, CryptrecTable2 } from "../../components/CryptrecTable2";
 import CaLab from "../../pages/CaLab";

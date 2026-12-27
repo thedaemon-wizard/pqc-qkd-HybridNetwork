@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";

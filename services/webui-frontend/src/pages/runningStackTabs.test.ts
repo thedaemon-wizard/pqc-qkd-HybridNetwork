@@ -13,11 +13,11 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createPath, MemoryRouter, type To } from "react-router-dom";
+import { createPath, MemoryRouter, type To } from "react-router";
 
 vi.mock("react-plotly.js", () => ({ default: () => null }));
-vi.mock("react-router-dom", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react-router-dom")>(),
+vi.mock("react-router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react-router")>(),
   Navigate: ({ to, replace }: { to: To; replace?: boolean }) =>
     createElement("i", { "data-to": typeof to === "string" ? to : createPath(to), "data-replace": String(replace) }),
 }));

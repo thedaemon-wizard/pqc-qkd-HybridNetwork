@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 // The plotting library needs a browser; /qkd-protocols' plots are not what is checked here.
 vi.mock("react-plotly.js", () => ({ default: () => null }));

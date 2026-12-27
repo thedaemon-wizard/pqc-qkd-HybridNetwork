@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ControlPkiSection from "../components/ControlPkiSection";

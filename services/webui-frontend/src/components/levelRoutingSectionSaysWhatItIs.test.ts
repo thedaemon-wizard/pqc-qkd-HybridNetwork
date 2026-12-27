@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 import LevelRoutingSection from "./LevelRoutingSection";
 import ProtocolLab from "../pages/ProtocolLab";

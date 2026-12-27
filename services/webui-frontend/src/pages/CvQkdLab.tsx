@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import CvQkdReconciliationTable from "../components/CvQkdReconciliationTable";

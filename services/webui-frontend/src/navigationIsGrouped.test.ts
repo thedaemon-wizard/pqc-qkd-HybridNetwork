@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 // The pages draw charts, which need a browser; the shell around them is what is rendered here.
 vi.mock("react-plotly.js", () => ({ default: () => null }));

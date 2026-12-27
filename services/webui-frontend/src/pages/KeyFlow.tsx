@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import Plot from "react-plotly.js";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import ExportToolbar from "../components/ExportToolbar";
 import ScrollRegion, { scrollRegionAttributes, useScrollsSideways } from "../components/ScrollRegion";
 import { PLOT_CONFIG } from "../lib/plotConfig";

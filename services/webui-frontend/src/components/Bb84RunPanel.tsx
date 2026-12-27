@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import Bb84BlockTable from "./Bb84BlockTable";
 import Bb84RunSvg, { STEPPED_ROUND_MS } from "./Bb84RunSvg";
 import KPI from "./KPI";

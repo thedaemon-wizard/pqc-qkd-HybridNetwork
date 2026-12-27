@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import ErrorBoundary from "../components/ErrorBoundary";
 import TabList, { TabPanel } from "../components/TabList";
 import { STACK_TABS, tabOf } from "../lib/labMap";

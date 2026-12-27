@@ -1,7 +1,7 @@
 /** What /protocol-lab's "Who can read a relayed key?" says on first load, on three kinds of network. */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import RelayTrustSection from "./RelayTrustSection";

@@ -270,7 +270,7 @@ now open the tab.
 
 | # | Check | How |
 |---|---|---|
-| 4.2.1 | Zero console errors | DevTools console: no errors and no React Router warnings. The two v7 future-flag warnings that v6 printed were accepted until 2026-09-26; `react-router-dom` 7.18.4 prints none, so any router warning is now a regression. |
+| 4.2.1 | Zero console errors | DevTools console: no errors and no React Router warnings. The two v7 future-flag warnings that v6 printed were accepted until 2026-09-26; React Router 7.18.4 and later print none, so any router warning is now a regression. |
 | 4.2.2 | No Japanese text | `document.documentElement.innerText.match(/[぀-ヿ㐀-䶿一-鿿]/g)` → `null` |
 | 4.2.3 | `<html lang="en">` | view source |
 | 4.2.4 | **Every form control is labelled** | For each page: `[...document.querySelectorAll('input,select')].filter(x => !x.getAttribute('aria-label') && !x.labels?.length && !x.closest('label')).length` -> `0`. `/physics` had 15 unlabelled inputs whose parameter name was only adjacent text, so a screen reader announced bare "number" fields on the page that sets the simulation's physics. **Sample only a fully-settled page** -- querying during an SPA route transition reports false positives, which is how three already-correct pages were first misdiagnosed. |
