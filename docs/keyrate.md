@@ -2407,6 +2407,12 @@ regression's, and its timeout allows for a build from a cold cache.
 not of a device or a link, and not a statement about any product. It replaces nothing on the page: the run's
 $`\beta`$ is still a number the reader sets, and no number the page computes reads the table.
 
+**A defect at the pin.** At $`d = 64`$ HDirac's transform does not take every sub-vector of Bob's symbols onto his key
+vector: 6,729 of 192,000 were off by more than $`10^{-6}`$ on 2026-12-27, because rounding in the last of its reflections
+can change a sign. One changed line leaves 3 of them. It is reported as
+[aff3ct/HDirac#3](https://github.com/aff3ct/HDirac/issues/3). The table's rows are of the code as it is at the pin, and
+no effect on a frame error rate has been shown.
+
 **Checks.** The job `cv-reconciliation` fails if HDirac does not build, if its regression does not read both
 points, if `tools/cvqkd-reconciliation/hdirac_points.py --check` finds that
 `src/lib/sim/cvqkdReconciliation.json`'s reference rows, pins, code and thresholds are not the submodule's and the
