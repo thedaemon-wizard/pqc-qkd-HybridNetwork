@@ -37,11 +37,14 @@ def _started(name: str):
 @pytest.mark.parametrize("name", ["qutip", "simqn", "sequence", "cvqkd"])
 def test_no_key_comes_twice_in_a_run_or_after_a_restart(name):
     keys = []
-    for _ in range(2):
+    for start in (1, 2):
         backend = _started(name)
-        rounds = [asyncio.run(backend.run_round()) for _ in range(3)]
-        keys += [r.key_bytes for r in rounds if r.accepted]
-    assert len(keys) >= 4, f"{name}: only {len(keys)} of 6 rounds gave a key"
+        for _ in range(30):  # a round may give no key: about half of cvqkd's do not
+            r = asyncio.run(backend.run_round())
+            keys += [r.key_bytes] * r.accepted
+            if len(keys) == 2 * start:
+                break
+    assert len(keys) == 4, f"{name}: 30 rounds after a start gave fewer than two keys"
     assert len(set(keys)) == len(keys), f"{name} gave a key twice"
 
 
