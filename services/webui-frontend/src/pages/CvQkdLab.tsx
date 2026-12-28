@@ -502,8 +502,8 @@ export default function CvQkdLab() {
           2; tab C is the improved two-way CV-QKD protocol in continuous-mode form, where states go Bob to Alice and
           back; tab D is the single-direction key rate when classical channels share the fibre, against length and
           against the classical channels' power, with the results others report. The discrete-variable families are on{" "}
-          <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84 rate behind the running stack's keys
-          on <Link to="/physics">/physics</Link>.{" "}
+          <Link to="/qkd-protocols">/qkd-protocols</Link>, and the decoy-state BB84 rate at the running stack's
+          parameters on <Link to="/physics">/physics</Link>.{" "}
           <E2eStepLink route="/cv-qkd" /></>}
       />
 

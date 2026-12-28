@@ -159,9 +159,9 @@ export default function Benchmarks() {
         their round counts diverge, so this is one node, named, not a total.{" "}
         {prov.synthetic === true && (
           <b style={{ color: "#f5a623" }}>
-            The last round was SIMULATED, not measured — the backend
-            under-produced and the stream was synthesised from the configured
-            physics.{" "}
+            The last round was drawn from the configured parameters, not taken
+            from the simulator&apos;s own run, which had fewer sifted bits than a
+            key needs. Its QBER is the configured one with sampling noise.{" "}
           </b>
         )}
         {prov.modelledBps !== null && (

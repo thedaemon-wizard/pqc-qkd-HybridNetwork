@@ -1,7 +1,7 @@
 /** The share by which every decoy-state rate in bit/s is lowered: docs/keyrate.md section 3.2. */
 import { expect, it } from "vitest";
 
-import { BUNDLED_PARAMS as P, channelFromParams, deadTimeShare, skrBpsForLink } from "./keyrate";
+import { asymptoticSkrPerPulse, BUNDLED_PARAMS as P, channelFromParams, deadTimeShare, skrBpsForLink } from "./keyrate";
 
 const share = (linkLengthKm: number, pulseRateHz: number = P.pulseRateHz) => {
   const p = { ...P, linkLengthKm, pulseRateHz };
@@ -20,4 +20,12 @@ it("lowers the finite-key rate by the share and by the smaller block, and does n
   const ratio = skrBpsForLink(P, { km: P.linkLengthKm }) / without;
   expect(ratio).toBeLessThan(share(P.linkLengthKm));
   expect(ratio).toBeGreaterThan(0.9 * share(P.linkLengthKm));
+});
+
+it("leaves /physics's asymptotic rate at 3.3 times the finite-key rate of the KMEs, as the page says", () => {
+  const { etaTotal, Y0 } = channelFromParams(P);
+  const perPulse = asymptoticSkrPerPulse({ Y0, etaTotal, eD: P.misalignmentErrorEd, mu: P.intensitySignalMu,
+    nu1: P.intensityDecoy1Nu1, nu2: P.intensityDecoy2Nu2, fEC: P.ecEfficiencyF });
+  const asymptotic = perPulse * P.pulseRateHz * share(P.linkLengthKm);
+  expect(asymptotic / skrBpsForLink(P, { km: P.linkLengthKm })).toBeCloseTo(3.3, 1);
 });

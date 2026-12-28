@@ -272,7 +272,7 @@ export default function QuantumSecureE2E() {
         </label>
         {qkdSourceChoice === "keylab" && fromLab && (
           <span style={{ fontSize: 11, color: "#6b7796" }} data-e2e-keylab={fromLab.keyId}>
-            simulated key {fromLab.keyId} ({fromLab.bits} bits) from the Key Lab; nothing sent
+            simulated key {fromLab.keyId} ({fromLab.bits} bits) from the Key Lab, the same key in every cycle; nothing sent
           </span>
         )}
         <label style={{ marginLeft: "auto", fontSize: 12, color: "#9aa9d8",

@@ -65,8 +65,8 @@ class RoundOutcome:
     intercepted: int
     elapsed_ms: float
     # Closed-form secret-key rate for THIS CONFIG, not a measurement of this
-    # round. Every backend fills it from `skr_bps_from_config(cfg)`, whose
-    # signature is `(cfg) -> float` -- there is no round argument, so two nodes
+    # round. The BB84 backends fill it from `skr_bps_from_config(cfg)`, `tno`
+    # and `cvqkd` from their own model. There is no round argument, so two nodes
     # differing by thousands of rounds report bit-identical values. Surfaced as
     # `modelled_skr_bps` on /sim/stats for that reason; see keypool.PoolStats.
     #

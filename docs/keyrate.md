@@ -383,6 +383,31 @@ count lies outside, and which the printed formulas do not do; without it the rat
 and 7 % at $`10^9`$, and the figure is not reproduced either. The cause is not known.
 `tests/test_finite_key_against_lims_figure_1.py` has the second transcription and eleven of the points.
 
+### Against another implementation: SatQuMA
+
+SatQuMA (University of Strathclyde, MIT licence) is another group's code for the same paper.
+`tools/satquma/key_lengths.py` ran it at commit `feea3de` on 28 December 2026 on 14 sets of counts,
+0 to 140 km and $`10^8`$ to $`10^{12}`$ pulses. It departs from this code in two places:
+
+- it does not hold a count between 0 and its total after the fluctuation is added;
+- it takes the single-photon errors as at most all errors of the basis, where this code takes them
+  as at most the single-photon events.
+
+With both set as SatQuMA has them, every quantity of Eqs. (1) to (5) agrees to $`10^{-9}`$. As
+shipped, this code gives 0.98 to 1.03 times SatQuMA's key up to 60 km with $`10^9`$ pulses or more,
+and as little as 0.59 of it far out. Where the shipped configuration stops giving key depends on these choices, with the dead
+time of section 3.2 in all three:
+
+| | no key from |
+|---|---|
+| Eqs. (1) to (5) as printed | 92.5 km |
+| this code | 98.1 km |
+| SatQuMA's choices | 104.0 km |
+
+All three are sound bounds: the true counts lie in the ranges to which they are held. This code
+keeps the middle one. SatQuMA's limit on the errors does not explain the difference from Fig. 1 above
+(`tests/test_finite_key_against_satquma.py`).
+
 ### The block `/bb84` distils
 
 For each round at or under the abort ceiling `/bb84` runs error correction,

@@ -617,7 +617,7 @@ export default function PhysicsParams() {
           two Eve fields do not enter these formulas and editing them will not
           move these numbers. They are not inert — the abort threshold gates the
           backend&apos;s accept decision and the Eve settings drive the
-          simulator — but they act elsewhere, and a caption saying &quot;the
+          qutip backend&apos;s simulator — but they act elsewhere, and a caption saying &quot;the
           current parameters&quot; implied all of them.{" "}
           {model && (
             <b>
@@ -630,9 +630,11 @@ export default function PhysicsParams() {
           security parameters do not enter either: this is the Lo-Ma
           asymptotic bound, a different closed form from the finite-key rate
           the KMEs report and not that rate&apos;s large-block limit. With the
-          shipped parameters it lies above the finite-key rate at the shipped
-          block size; at much larger blocks the finite-key rate can exceed
-          it near the QBER at which key stops.
+          shipped parameters it is 3.3 times that rate, which keeps a quarter
+          of the clicks after sifting where this one keeps a half, sends 30 % of
+          its pulses as decoys and pays for a finite block; at much larger
+          blocks the finite-key rate can exceed it near the QBER at which key
+          stops.
           Its bounds read only the gains and error rates the three
           intensities would show: the dark-count rate models those, and the
           vacuum yield is then bounded from the decoys (Ma et al. 2005,

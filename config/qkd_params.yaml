@@ -28,9 +28,10 @@ physical:
   misalignment_error_ed: 0.015           # polarisation basis misalignment
 
 detector:
-  # Timing characteristics of the single-photon detector, used by the TNO
-  # key-rate backend's Detector model; dead_time_s also lowers every rate in
-  # bit/s (dead_time_share in backends/_skr.py). These lived as literals inside
+  # Timing characteristics of the single-photon detector, handed to the TNO
+  # key-rate backend's Detector model. TNO's rate does not use the jitter, the
+  # window or the dead time; dead_time_s lowers this project's rates in bit/s
+  # (dead_time_share in backends/_skr.py). These lived as literals inside
   # services/bb84-kme/app/backends/tno_backend.py, which broke this file's own
   # "single source of truth" rule and made tests/test_no_hardcoded_params.py
   # fail. Values are SNSPD-typical (Hadfield, Nature Photonics 3, 696 (2009)).

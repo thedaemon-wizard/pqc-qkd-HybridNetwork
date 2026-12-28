@@ -32,7 +32,7 @@ import time
 
 import httpx
 
-from ._skr import asymptotic_skr_per_pulse, dead_time_share, total_transmittance
+from ._skr import skr_bps_from_config
 from .base import BackendConfig, KeyProducer, RoundOutcome
 from .qkdnetsim_proxy import QKDNetSimProxyBackend
 
@@ -53,20 +53,7 @@ class CompositeBackend(KeyProducer):
 
     async def _push_rate_to_net(self) -> float:
         """Compute keyRate from physical model and inform qkdnetsim KME."""
-        Y0 = self.cfg.dark_count_rate_hz / max(self.cfg.pulse_rate_hz, 1.0)
-        eta = total_transmittance(
-            self.cfg.detector_efficiency,
-            self.cfg.fiber_attenuation_db_per_km,
-            self.cfg.link_length_km,
-        )
-        skr_pp = asymptotic_skr_per_pulse(
-            Y0=Y0, eta_total=eta, e_d=self.cfg.misalignment_error_ed,
-            mu=self.cfg.intensity_signal_mu,
-            nu1=self.cfg.intensity_decoy_1_nu1,
-            nu2=self.cfg.intensity_decoy_2_nu2,
-            f_EC=self.cfg.ec_efficiency_f,
-        )
-        rate_bps = skr_pp * self.cfg.pulse_rate_hz * dead_time_share(self.cfg)
+        rate_bps = skr_bps_from_config(self.cfg)
         # Push only when rate changed by > threshold — coalesces rounding noise.
         # Threshold loaded from BackendConfig.extras when present.
         rate_change_threshold = float(self.cfg.extras.get(

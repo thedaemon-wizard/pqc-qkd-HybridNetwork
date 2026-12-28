@@ -20,8 +20,6 @@ import numpy as np
 from ..bb84.reconciliation import raw_key_bits
 from ._skr import (
     accepts_round,
-    asymptotic_skr_per_pulse,
-    dead_time_share,
     drop_rate_for_simulator,
     qber_Emu,
     skr_bps_from_config,
@@ -133,19 +131,6 @@ class SeQUeNCeBackend(KeyProducer):
                 backend_meta={"backend": "sequence", "error": str(e)},
             )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        skr_pp = asymptotic_skr_per_pulse(
-            Y0=self.cfg.dark_count_rate_hz / max(self.cfg.pulse_rate_hz, 1.0),
-            eta_total=total_transmittance(
-                self.cfg.detector_efficiency,
-                self.cfg.fiber_attenuation_db_per_km,
-                self.cfg.link_length_km,
-            ),
-            e_d=self.cfg.misalignment_error_ed,
-            mu=self.cfg.intensity_signal_mu,
-            nu1=self.cfg.intensity_decoy_1_nu1,
-            nu2=self.cfg.intensity_decoy_2_nu2,
-            f_EC=self.cfg.ec_efficiency_f,
-        )
         return RoundOutcome(
             accepted=bool(key),
             qber=qber,
@@ -154,6 +139,6 @@ class SeQUeNCeBackend(KeyProducer):
             n_sifted=sifted,
             intercepted=0,
             elapsed_ms=elapsed_ms,
-            skr_bps=skr_pp * self.cfg.pulse_rate_hz * dead_time_share(self.cfg),
+            skr_bps=skr_bps_from_config(self.cfg),
             backend_meta={"backend": "sequence", **self.eve_meta()},
         )

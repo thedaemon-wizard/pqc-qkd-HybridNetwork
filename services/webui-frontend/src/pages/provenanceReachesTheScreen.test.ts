@@ -68,7 +68,7 @@ describe("/benchmarks surfaces what the service already admits", () => {
 
   it("a synthetic round is called out on screen, not only in the export", () => {
     expect(BENCH).toMatch(/prov\.synthetic === true/);
-    expect(BENCH).toMatch(/SIMULATED, not measured/);
+    expect(BENCH).toMatch(/drawn from the configured parameters, not taken/);
   });
 
   it("a stale rate is called out on screen", () => {

@@ -268,8 +268,9 @@ def _bracketed(n_k: float, n_tot: float, k: float, p_k: float,
 
         n^{+/-}_k = (e^k / p_k) * clip(0, n_tot, n_k +/- delta(n_tot, eps))
 
-    The clip to [0, n_tot] is sound because the true count lies there, and it
-    is what the published reference implementations do.
+    The clip to [0, n_tot] is sound because the true count lies there. The paper
+    does not print it, and SatQuMA, another implementation of the paper, has a
+    different one (tests/test_finite_key_against_satquma.py).
     """
     scale = math.exp(k) / p_k
     return (scale * min(max(n_k + dev, 0.0), n_tot),

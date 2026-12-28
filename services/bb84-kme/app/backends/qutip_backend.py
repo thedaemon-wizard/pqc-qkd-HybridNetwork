@@ -35,21 +35,8 @@ class QuTiPBackend(KeyProducer):
 
     def _round_cfg(self) -> RoundConfig:
         # All values derived from BackendConfig — no literals here
-        # The original QuTiP simulator uses a simplified channel; we feed it
-        # the depolarizing prob that matches the closed-form drop rate.
-        from ._skr import drop_rate_for_simulator, total_transmittance
-        Y0 = self.cfg.dark_count_rate_hz / max(self.cfg.pulse_rate_hz, 1.0)
-        eta_total = total_transmittance(
-            self.cfg.detector_efficiency,
-            self.cfg.fiber_attenuation_db_per_km,
-            self.cfg.link_length_km,
-        )
-        # Use 1 - exp(-eta_total*mu) as success prob; convert to bit-flip prob
-        channel_noise = min(self.cfg.misalignment_error_ed
-                            + drop_rate_for_simulator(Y0=Y0, eta_total=eta_total,
-                                                       mu=self.cfg.intensity_signal_mu)
-                              * self.cfg.after_pulse_prob,
-                            0.5)
+        # An after-pulse follows a click with after_pulse_prob and gives a random bit: wrong half the time.
+        channel_noise = min(self.cfg.misalignment_error_ed + self.cfg.after_pulse_prob / 2, 0.5)
         return RoundConfig(
             n_photons=self.cfg.bb84_batch_size,
             channel_noise=channel_noise,

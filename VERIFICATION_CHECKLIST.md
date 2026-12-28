@@ -20,12 +20,12 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-720 rows, of which **523 are machine-checked and 197 are not**. Worth knowing
+721 rows, of which **524 are machine-checked and 197 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
 |---|---|---|---|---|
-| 1 | Build and unit gates | 34 | **34** | 0 |
+| 1 | Build and unit gates | 35 | **35** | 0 |
 | 2 | IPsec lane | 21 | **13** | 8 |
 | 3 | WireGuard lane | 10 | 5 | **5** |
 | 4 | Browser, every page | **588** | 430 | **158** |
@@ -150,6 +150,7 @@ What it does not reproduce, and where each job's work lives instead:
 | 1.33 | **Every workflow file is small enough for GitHub to start a run from it** | `.venv/bin/python -m pytest tests/test_workflow_files_fit_githubs_size_limit.py` -> passes: each file in `.github/workflows` is below 500,000 bytes, the smaller reading of the 500 KB that GitHub's limits for Actions give in "Workflow file size" (https://docs.github.com/en/actions/reference/limits), and the two CI workflows, `ci.yml` ("CI") and `ci-interop.yml` ("CI interop"), have the same triggers and permissions, names and concurrency groups of their own, and no job id in both. On 2026-12-19 a push made `ci.yml` 524,002 bytes and GitHub created a run with no jobs ("This run likely failed because of a workflow file issue") while actionlint reported nothing. The nineteen jobs that hold the labs to other implementations, from `sequoia` to `cv-reconciliation` without `netbird-mlkem`, were then moved verbatim to `ci-interop.yml`: 288,893 and 236,816 bytes that day. The tests that read CI read both files (`CI_WORKFLOWS`, `ci_text()`, `ci_jobs()` and `ci_workflow_of()` in `tests/conftest.py`). | CI `python` |
 | 1.34 | **The decoy-state rate, with a dead-time factor, meets a published fit of a commercial system's measurements** | `.venv/bin/python -m pytest tests/test_key_rate_against_a_commercial_system.py` -> 4 passed: the three numbers and the residual of arXiv:2611.26925v1's fit to Zenodo 21792844; the same fit without dead time is 1.3 to 1.45 times too high at 6 dB; the implied QBER is within 0.2 percentage points up to 23 dB and below the measured one from 27 dB; at the shipped defaults the factor for two detectors is 0.50, and every decoy-state rate in bit/s has it since 2026-12-28 (`dead_time_share` in `services/bb84-kme/app/backends/_skr.py`, `deadTimeShare` in `keyrate.ts`, compared by `tests/test_keyrate_ports_agree.py`) ([`docs/keyrate.md`](docs/keyrate.md) sections 3.1 and 3.2). `tests/test_dead_time_against_an_event_simulation.py` -> 1 passed: with that factor the sifted rates of a published SeQUeNCe simulation with dead time (Zenodo 25695147) are met within 8.5 %, without it they are missed by up to 24 %. A fit, not a prediction, and no measurement of this project | CI `python` |
 | 1.35 | **A configured physical value moves the rate, or is listed with what it acts on instead** | `.venv/bin/python -m pytest tests/test_every_physical_parameter_moves_the_rate.py` -> 1 passed: each numeric field of the KME's configuration is changed by 10 % and the finite-key rate must move; the ten that do not move it are listed with what they act on. With the dead time taken out of the rate again it fails and names `dead_time_s`. A value that is read and then ignored passes `tests/test_every_config_key_is_read_by_something.py` | CI `python` |
+| 1.36 | **The finite-key length is SatQuMA's once two choices are set alike** | `.venv/bin/python -m pytest tests/test_finite_key_against_satquma.py` -> 28 passed: on 14 sets of counts, every quantity of Lim et al.'s Eqs. (1) to (5) agrees to 1e-9 with what SatQuMA's own code gave (`tools/satquma/key_lengths.json`, written by `key_lengths.py` from a checkout at `feea3de`), with its two choices on how a count and the single-photon errors are limited; as shipped the length is 0.58 to 1.03 times SatQuMA's ([`docs/keyrate.md`](docs/keyrate.md) section 5) | CI `python` |
 
 ---
 

@@ -66,7 +66,7 @@ const LINK_DISTANCE = 180;
  * d3-force's default start is a phyllotaxis spiral in array order, and for
  * this graph it settled into a crossed square: the alice-bob edge and the
  * kme-a-kme-b edge as the two diagonals, so the two tunnel labels and the
- * "BB84 quantum + classical channel" label all printed on the same midpoint
+ * "key sync over HTTP (BB84 is simulated)" label all printed on the same midpoint
  * (seen on 2026-09-26, when the second alice-bob label made it worse). Starting
  * from the uncrossed square lets the same forces settle there instead. This
  * reads only `type` and order, so it holds for any graph the API returns; a
