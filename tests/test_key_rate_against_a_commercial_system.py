@@ -27,7 +27,7 @@ SWEEP = np.array([
     (21, .0255, 107485), (22, .0266, 84424), (23, .0286, 66555), (24, .0321, 48596), (25, .0320, 38751),
     (26, .0356, 28173), (27, .0432, 18411), (28, .0473, 11844), (29, .0518, 7740), (30, .0584, 4210)])
 LOSS, QBER, RATE = SWEEP.T
-MU, E_D, F_EC, CLOCK_HZ = 0.5, 0.02, 1.16, 1e9        # the paper's section V; "GHz-clocked"
+MU, E_D, F_EC, CLOCK_HZ = 0.5, 0.02, 1.16, 1e9        # the paper's "Analysis Method"; "GHz-clocked"
 ETA = 1e-3                                            # a receiver efficiency: only its ratio to the background matters
 
 
@@ -56,7 +56,7 @@ def fit(start):
 
 def test_the_published_fit_of_a_commercial_system_is_met():
     (level, noise, dead), rms = fit([-18.0, 40.0, 3.0])
-    # Horgan et al., section VI-D: N0 = -18.3 dB, Ln = 41.4 dB, Ls = 4.3 dB, 0.28 dB rms
+    # Horgan et al., "Testbed Measurements": N0 = -18.3 dB, Ln = 41.4 dB, Ls = 4.3 dB, 0.28 dB rms
     assert abs(level + 18.3) < 0.1 and abs(noise - 41.4) < 0.5 and abs(dead - 4.3) < 0.3 and rms < 0.28
 
 
