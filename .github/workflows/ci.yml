@@ -3202,7 +3202,13 @@ jobs:
 
   images:
     name: Container images build
-    runs-on: ubuntu-24.04
+    # On both processor architectures: the documents tell readers to start the stack on their own machine, and that may be
+    # an arm64 one. GitHub's arm64 runners are free for public repositories, as the x86-64 ones are.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -3555,7 +3561,11 @@ jobs:
   # Rosenpass. `make smoke` ran only by hand until 2026-12-27, so nothing noticed a pin that broke it.
   wireguard:
     name: WireGuard lane — both tunnels keyed and answering
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -3584,7 +3594,11 @@ jobs:
 
   ipsec:
     name: strongSwan lane — two-node IKEv2 with ML-KEM and RFC 8784 PPK
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     # Every assertion here corresponds to a defect that shipped because the lane
     # had only ever been exercised on a single node in isolation. A one-node
     # check can confirm that the config renders, the proposal parses and the PPK
