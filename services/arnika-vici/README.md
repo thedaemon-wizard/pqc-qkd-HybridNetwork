@@ -29,7 +29,7 @@ RFC 9180), merged on 2026-11-20 as `c850db6`, and the four PRs #54 to #57
 that harden its key_id exchange, merged after it in the same minute.
 `c850db6` carries the code of `e37d043`, #51's last head (2026-11-05). The
 pin before `6210bd8` was `0bb8401`, `main` after #57, from 2026-11-21; it was
-re-pinned then from `f4cf9ba`, #51's head as of 2026-09-24, at which the
+re-pinned then from `f4cf9ba`, #51's head from 2026-09-24 to 2026-09-30, at which the
 168 h after-arm of the before/after measurement (checklist row 2.17) ran; it
 was reported on #51 on 2026-10-12. Past `f4cf9ba`, `a2d1734` adds a
 `PqcOnly` mode and `000a72d` numbers the QKD intervals by the system clock
