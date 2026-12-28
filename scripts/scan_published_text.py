@@ -85,7 +85,7 @@ def _categories(text: str, private, publication) -> list[str]:
         found.append("operator-private file name")
     if private._names_a_numbered_note(text):
         found.append("operator working-file name (numbered note)")
-    if publication._DEMO_FQDN.search(text):
+    if publication._names_the_demo_host(text):
         found.append("demo host name")
     for m in publication._IPV4.finditer(text):
         ip = m.group()

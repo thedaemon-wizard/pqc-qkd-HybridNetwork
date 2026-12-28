@@ -126,19 +126,3 @@ def test_style_hash_is_the_one_inline_style_block_of_index_html():
 def test_the_site_still_proxies_only_to_the_frontend():
     site = _public_site_lines()
     assert [ln for ln in site if ln.startswith("reverse_proxy")] == ["reverse_proxy webui-frontend:80"]
-
-
-def test_the_deploy_scripts_recreate_caddy_after_starting_the_stack():
-    """A pulled Caddyfile takes effect only in a new caddy container.
-
-    The Caddyfile is a single-file bind mount; git replaces the file, so a
-    running container keeps the old inode, and `up -d --build` leaves caddy
-    alone because neither its image nor its definition changed. Measured
-    2026-11-20 on the public host: after a fast-forward, the running container
-    still read the old Caddyfile until it was recreated.
-    """
-    for name in ("deploy.sh", "deploy-demo.sh"):
-        src = (REPO / "deploy" / name).read_text()
-        up = src.index("up -d --build")
-        assert "up -d --no-deps --force-recreate caddy" in src[up:], (
-            f"deploy/{name} no longer recreates caddy after `up -d --build`")

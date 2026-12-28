@@ -148,10 +148,10 @@ def test_the_demo_overlay_says_there_is_no_stack_status():
     assert env["STACK_STATUS_URL"] == ""
 
 
-def test_the_demo_deploy_does_not_start_stack_status():
-    script = (ROOT / "deploy" / "deploy-demo.sh").read_text(encoding="utf-8")
-    up = re.search(r"up -d --build ([^\n]+)", script)
-    assert up, "deploy-demo.sh no longer names the services it starts"
+def test_the_documented_demo_start_leaves_stack_status_out():
+    text = (ROOT / "deploy" / "README.md").read_text(encoding="utf-8")
+    up = re.search(r"docker-compose\.demo\.yml \\\n\s*up -d --build ([^\n]+)", text)
+    assert up, "deploy/README.md no longer names the services the simulation-only stack starts"
     services = up.group(1).split()
     assert "webui-backend" in services and "stack-status" not in services, services
 

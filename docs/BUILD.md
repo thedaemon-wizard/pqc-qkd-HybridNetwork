@@ -1,11 +1,11 @@
 # Build details
 
-Host prerequisites, per-service builds, deployment entry points, the dev
+Host prerequisites, per-service builds, ways to start the stack, the dev
 environment and the configuration variables. The README keeps a pointer here.
 
-See also [`../deploy/README.md`](../deploy/README.md) for deploying to a host,
-and [`deployment-economics.md`](deployment-economics.md) for what each option
-costs and which pages survive it.
+See also [`../deploy/README.md`](../deploy/README.md) for the stack
+behind a reverse proxy, and [`deployment-economics.md`](deployment-economics.md)
+for which pages need a backend.
 
 ### 5.1 Host prerequisites (AlmaLinux 9.8)
 
@@ -76,33 +76,23 @@ make up-multihop
 
 This launches the `charlie` relay (compose profile `multihop`).
 
-### 5.5 Cloud deployment (single host + TLS)
+### 5.5 Behind a reverse proxy
 
-The scripts in [`deploy/`](../deploy/) target **Ubuntu 22.04 or 24.04** on a
-KVM VPS, and both should be treated as Ubuntu-only: they install packages with
-`apt-get` and manage the firewall with `ufw`. On a host without `apt-get` they
-fail differently. `deploy.sh` runs under `set -euo pipefail`, and its bare
-`apt-get update -y` stops the script at the WireGuard step. `deploy-demo.sh`
-writes its `apt-get` line as `... || true`, so it carries on and builds. Both
-skip the firewall step with a one-line log when `ufw` is absent, so a host that
-gets past them can be left with no firewall rules from the script.
-To run the full real-WireGuard stack on a supported host behind automatic
-HTTPS:
+`deploy/docker-compose.cloud.yml` puts the full stack behind Caddy on your own machine: the
+proxy is the only service with a published port, and the KMEs, the backend and the WireGuard
+nodes stay on the internal networks. It is where the response headers and the network layout
+are checked.
 
 ```bash
-cp deploy/.env.example .env       # set PUBLIC_HOST + ACME_EMAIL
-sudo bash deploy/deploy.sh        # Docker + WireGuard module + UFW + build & up
-# or manually:
+cp deploy/.env.example .env       # set ARNIKA_PSK
 docker compose -f docker-compose.yml -f deploy/docker-compose.cloud.yml up -d --build
 ```
 
-A Caddy reverse proxy is the only public service (80/443, auto Let's Encrypt);
-the KME/backend and WireGuard nodes stay on the internal networks. The
-privileged WG nodes need a real kernel (fine on a KVM VPS, not on managed PaaS).
-See [`deploy/README.md`](../deploy/README.md). Per-dependency licence terms are
-in [`docs/THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The WebUI is then at `http://localhost/`. See [`deploy/README.md`](../deploy/README.md) for the
+checks and for what to do when a KME does not start. Per-dependency licence terms are in
+[`docs/THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
-### 5.6 Public-demo profile — client-side simulation (near-zero backend load)
+### 5.6 Simulation-only profile — client-side simulation (near-zero backend load)
 
 The **Quantum-Secure E2E**, **Paper Data Exchange**, **Physics Params** and
 **BB84 Live** pages run their simulation **entirely client-side** in the browser
@@ -112,12 +102,11 @@ Monte-Carlo for BB84 (throughput depends on the visitor's device). Optional
 WASM, WebGL2 and **WebGPU** tiers are each benchmarked against the Worker and
 adopted only when at least 15 % faster (`UPGRADE_MARGIN` in
 `services/webui-frontend/src/lib/sim/bb84Sim.ts`); otherwise the Worker keeps
-running. No `/ws/*` sockets are opened for these pages, so each visitor runs an
-independent sim on their own device and a public multi-user demo puts ~no load
-on the server.
+running. No `/ws/*` sockets are opened for these pages, so each reader runs an
+independent sim on their own device.
 
 ```bash
-# Sim-only public-demo profile (DEMO_MODE=1, no privileged WG nodes, and no
+# Sim-only profile (DEMO_MODE=1, no privileged WG nodes, and no
 # stack-status, so no container holds the Docker socket):
 docker compose -f docker-compose.yml -f deploy/docker-compose.demo.yml \
   up -d --build bb84-kme-a bb84-kme-b pqc-validator webui-backend webui-frontend

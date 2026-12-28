@@ -11,8 +11,7 @@ each of those is listed in [section 7](#7-what-is-this-projects-choice). An
 application written against another vendor's 004 binding will not talk to this
 one unchanged.
 
-The binding is **off by default** and off on the public demo, where nothing
-drives it. The browser simulation on `/protocol-lab` does not call it.
+The binding is **off by default**, and nothing in the stack drives it. The browser simulation on `/protocol-lab` does not call it.
 
 Code: [`app/etsi004.py`](../services/bb84-kme/app/etsi004.py) (routes),
 [`app/etsi004_engine.py`](../services/bb84-kme/app/etsi004_engine.py) (the
@@ -203,7 +202,7 @@ the spec file's transition table:
 
 - **No authentication.** Like ETSI 014 on this stack and `/internal/sync`, the
   binding is reachable from any container on `qkd-net` or `mgmt-net` (the KMEs
-  sit on both; on the public host `qkd-net` only, since the cloud overlay takes
+  sit on both; `qkd-net` only with `deploy/docker-compose.cloud.yml`, which takes
   them off `mgmt-net` and takes `webui-backend` off `qkd-net`, so the backend
   reads the KMEs only through `kme-relay`, which refuses this binding) and from
   the Docker host, but not from outside it: no KME port is published, the

@@ -1,12 +1,12 @@
 # ============================================================
-# Cloud overlay for a single public host (any KVM VPS).
+# Overlay that puts the full stack behind a reverse proxy.
 #
 # Usage:
 #   docker compose -f docker-compose.yml -f deploy/docker-compose.cloud.yml up -d --build
 #
 # What it changes vs. the base compose:
 #   - Adds a Caddy reverse proxy as the ONLY public service (80/443),
-#     with automatic Let's Encrypt TLS for $PUBLIC_HOST.
+#     for $PUBLIC_HOST (`:80` for plain HTTP on this machine).
 #   - Keeps the WebUI frontend/backend bound to loopback on the host
 #     (set in deploy/.env.example: WEBUI_FRONTEND_PORT=127.0.0.1:5173,
 #     WEBUI_BACKEND_PORT=127.0.0.1:8000) so they are reachable only via
@@ -27,8 +27,8 @@
 #     internal.
 #
 # The privileged WireGuard nodes (cap NET_ADMIN/SYS_MODULE, /dev/net/tun)
-# require a real kernel — fine on a KVM VPS, impossible on managed PaaS.
-# See deploy/README.md for the deployment rationale.
+# require a real kernel with the wireguard module.
+# See deploy/README.md for how to start and check it.
 # ============================================================
 
 services:

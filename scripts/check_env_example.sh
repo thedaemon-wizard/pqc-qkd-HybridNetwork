@@ -23,7 +23,7 @@ fail=0
 
 # Each pair is: <example env file> : <space-separated compose files that must
 # be satisfiable by it>. Keep in step with the compose invocations in
-# deploy/deploy.sh and deploy/deploy-demo.sh.
+# deploy/README.md.
 check() {
     example="$1"
     shift
@@ -101,7 +101,7 @@ check() {
     fi
 }
 
-# The cloud/demo host copies deploy/.env.example. Both overlays are layered on
+# deploy/README.md tells the reader to copy deploy/.env.example. Both overlays are layered on
 # top of the base compose file, so the base file's requirements apply too.
 check deploy/.env.example \
       docker-compose.yml \

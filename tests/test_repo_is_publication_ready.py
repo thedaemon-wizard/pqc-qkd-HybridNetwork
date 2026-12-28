@@ -36,6 +36,7 @@ where the KaTeX dependency already is.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 from pathlib import Path
@@ -296,9 +297,23 @@ def test_the_path_check_matches_the_shapes_it_exists_for():
         assert not (TOOLING.search(benign) or TOOLING_PATHS.search(benign)), benign
 
 
-# The demo's FQDN as a PATTERN, not a literal, so this file does not become
-# the thing it forbids. Any host under the operator's domain disqualifies.
-_DEMO_FQDN = re.compile(r"\b[a-z0-9-]+(\.[a-z0-9-]+)*\.daemons\.jp\b", re.I)
+# SHA-256 of the operator's registered domain, its last two labels, lowercased.
+# A digest, because a pattern that spells the domain publishes what it forbids.
+# Any host name under the domain disqualifies, and so does the domain alone.
+_DEMO_DOMAIN_DIGESTS = frozenset({
+    "b3149c99c49a0ed9a6fde5467bd86bb1dbf7232a1e1da9f8eb8d8aa9c0895896",
+})
+_HOSTNAME = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.I)
+
+
+def _names_the_demo_host(text: str,
+                         digests: frozenset[str] = _DEMO_DOMAIN_DIGESTS) -> bool:
+    for run in _HOSTNAME.findall(text):
+        labels = run.lower().split(".")
+        for pair in zip(labels, labels[1:]):
+            if hashlib.sha256(".".join(pair).encode()).hexdigest() in digests:
+                return True
+    return False
 
 _CREDENTIALS = (
     # Assembled from fragments so no line here spells the PEM header that
@@ -375,7 +390,7 @@ def test_no_demo_host_identifiers_in_tracked_files():
                 if _IPV6_LOCAL.match(m.group()):
                     continue
                 offenders.append((f, n, "global IPv6", m.group()))
-            if _DEMO_FQDN.search(line):
+            if _names_the_demo_host(line):
                 offenders.append((f, n, "demo hostname", "<redacted>"))
             for label, pat in _CREDENTIALS:
                 if pat.search(line):
@@ -396,9 +411,16 @@ def test_the_host_identifier_patterns_match_what_they_promise():
     rather than quietly widening the hole.
 
     Every sample below is invented for this test. None is a real credential,
-    and the FQDN sample uses a label that does not resolve.
+    and the host name is under example.org, whose digest stands in for the real one.
     """
-    assert _DEMO_FQDN.search("see https://not-a-real-host.daemons.jp/api/config")  # PUBGUARD-ALLOW
+    probe = frozenset({hashlib.sha256(b"example.org").hexdigest()})
+    for text in ("see https://demo.example.org/api/config", "A.B.Example.ORG:443",
+                 "write to ops@example.org.", "example.org", "x.example.org.uk"):
+        assert _names_the_demo_host(text, probe), f"missed: {text!r}"
+    for text in ("see https://example.com/", "notexample.org", "example.organic", "1.25"):
+        assert not _names_the_demo_host(text, probe), f"false positive on {text!r}"
+    assert _DEMO_DOMAIN_DIGESTS, "no demo domain is registered"
+    assert all(re.fullmatch(r"[0-9a-f]{64}", d) for d in _DEMO_DOMAIN_DIGESTS)
     assert _IPV4.search("connect to 203.0.113.7")  # PUBGUARD-ALLOW
     assert _IPV4.search("dial x.203.0.113.7.sslip.io")  # PUBGUARD-ALLOW
     assert not _IPV4.search("id-ml-dsa-44 is 2.16.840.1.101.3.4.3.17")
@@ -425,7 +447,7 @@ def test_the_host_identifier_patterns_match_what_they_promise():
                    "see https://www.wireguard.com/ for details"):
         hits = [lbl for lbl, p in _CREDENTIALS if p.search(benign)]
         assert not hits, f"{benign!r} wrongly flagged as {hits}"
-        assert not _DEMO_FQDN.search(benign), f"{benign!r} wrongly flagged as a host"
+        assert not _names_the_demo_host(benign), f"{benign!r} wrongly flagged as a host"
 
 
 def test_the_tooling_pattern_matches_what_the_tools_actually_emit():

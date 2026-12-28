@@ -1,5 +1,5 @@
 # ============================================================================
-# Public-demo profile (sim-only).
+# Simulation-only profile.
 #
 # The E2E / Paper / Physics / BB84 pages run ENTIRELY CLIENT-SIDE (browser JS +
 # Web Worker / WebGPU, real @noble crypto), so a public multi-user demo puts

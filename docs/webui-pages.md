@@ -158,8 +158,8 @@ attempting the call it guards.
 **Why live overrides are off by default.** The simulator parameters and the
 selected backend live in each KME process and are shared by everyone: one
 visitor's Apply changes what every other visitor sees, and what both live VPN
-lanes draw their QKD keys from, with the last write winning. On a public host
-that is a conflict between visitors, not a feature. Turn it on for a
+lanes draw their QKD keys from, with the last write winning. Where several
+people share a stack that is a conflict between them, not a feature. Turn it on for a
 single-user or local stack.
 
 **What `/physics` does when they are off.** The page already computes the key
@@ -178,7 +178,7 @@ mounted. The backend now mounts no socket, so the route answers **403**
 whatever the environment says, `/api/config` reports `container_control:
 false`, and the Overview shows no restart buttons.
 
-Local full-stack and the `deploy/` cloud real-WireGuard stack run with
+The full stack, with or without the proxy overlay of `deploy/`, runs with
 `DEMO_MODE` unset.
 
 > Note: `webui-backend` holds no Docker socket and no Docker SDK. The one
