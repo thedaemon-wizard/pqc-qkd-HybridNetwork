@@ -32,7 +32,7 @@ httpx==0.29.0
 # Measured in the built image: numpy 2.5.3, qutip 5.3.1. The host test suite
 # passes on that pair (807 passed).
 numpy==2.5.3
-qutip==5.4.0
+qutip==5.3.1
 prometheus-client==0.27.0
 # python-multipart was pinned here at 0.0.20 and REMOVED 2026-08-28.
 #

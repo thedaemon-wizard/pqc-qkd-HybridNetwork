@@ -13,7 +13,7 @@ starlette==1.11.2
 # Same two as requirements.txt, where the reason is recorded: SeQUeNCe's
 # editable install otherwise moves them past the pins.
 numpy==2.5.3
-qutip==5.4.0
+qutip==5.3.1
 uvicorn==0.58.0
 pydantic==2.14.4
 # Same as requirements.txt, where the reason is recorded: SeQUeNCe's install

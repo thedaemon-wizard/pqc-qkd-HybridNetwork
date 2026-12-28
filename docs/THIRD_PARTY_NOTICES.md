@@ -457,9 +457,8 @@ from both versions, so it silently used a fallback. See
 declared `numpy>=2.3.5` and `qutip>=5.2.2`, which is why
 `services/bb84-kme/requirements.txt`'s old `numpy<2.3` and `qutip==5.1.1` never
 described the image: this editable install upgraded both past them. Measured in
-the built image on 2026-09-25 -- numpy 2.5.3, qutip 5.3.1 -- and pinned in
-`requirements.txt` and `constraints.txt` since; qutip there is 5.4.0 from
-2026-12-28.
+the built image on 2026-09-25 -- numpy 2.5.3, qutip 5.3.1 -- and now pinned to
+those in `requirements.txt` and `constraints.txt`.
 
 SeQUeNCe requires `gmpy2`, and its detector and optical-channel modules import
 it, so the LGPL library runs inside the `bb84-kme` process (licence notes
