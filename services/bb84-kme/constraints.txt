@@ -18,7 +18,7 @@ uvicorn==0.58.0
 pydantic==2.14.4
 # Same as requirements.txt, where the reason is recorded: SeQUeNCe's install
 # moved pyyaml past the old pin, and pandas had none.
-pyyaml==6.0.3
+pyyaml==6.0.5
 pandas==3.0.6
 # Strawberry Fields (cvqkd backend) imports the legacy `pkg_resources`, which
 # setuptools >=81 removed. SeQUeNCe's install otherwise upgrades setuptools to
