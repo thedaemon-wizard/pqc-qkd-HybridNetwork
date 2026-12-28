@@ -21,7 +21,7 @@ import time
 from typing import Any
 
 from .. import config_loader as cl
-from ._skr import accepts_round, qber_Emu, total_transmittance
+from ._skr import accepts_round, dead_time_share, qber_Emu, total_transmittance
 from .base import BackendConfig, KeyProducer, RoundOutcome
 
 log = logging.getLogger(__name__)
@@ -163,7 +163,8 @@ def compute_tno_rate(cfg: BackendConfig) -> dict[str, Any]:
     rate = max(0.0, float(rate))
     out = {
         "rate_per_pulse": rate,
-        "skr_bps": rate * float(cfg.pulse_rate_hz),
+        # The package takes `dead_time` and does not use it, so the share is this project's.
+        "skr_bps": rate * float(cfg.pulse_rate_hz) * dead_time_share(cfg),
         "mu_opt": mu_opt,
         "attenuation_db": attenuation_db,
         "protocol": protocol,

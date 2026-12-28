@@ -45,9 +45,9 @@ const FIELDS: Field[] = [
   { key: "sigmaA", label: "Alice's envelope width σ_A (model time units; used when the coefficients come from the envelopes)", step: 0.01 },
   { key: "sigmaB", label: "Bob's envelope width σ_B (model time units; used when the coefficients come from the envelopes)", step: 0.01 },
   { key: "sigmaDsp", label: "Detectors' effective envelope width σ_DSP (used when the coefficients come from the envelopes)", step: 0.01 },
-  { key: "muLo", label: "Mean photons per pulsed LO μ_LO", step: 1 },
-  { key: "dtS", label: "Sampling interval Δt_s (s)", step: 1e-12 },
-  { key: "gDsp", label: "DSP gain g_DSP", step: 0.01 },
+  { key: "muLo", label: "Mean photons per pulsed LO μ_LO (enters σ_SNU only, not the key rate)", step: 1 },
+  { key: "dtS", label: "Sampling interval Δt_s (s; enters σ_SNU only)", step: 1e-12 },
+  { key: "gDsp", label: "DSP gain g_DSP (enters σ_SNU only)", step: 0.01 },
 ];
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };

@@ -94,8 +94,8 @@ const DIFFERENCES: { what: string; dv: ReactNode; cv: ReactNode }[] = [
   {
     what: "Elsewhere on this site",
     dv: <><Link to="/bb84" style={{ color: colors.accent }}>/bb84</Link>, a Monte-Carlo run of BB84 pulses;{" "}
-      <Link to="/physics" style={{ color: colors.accent }}>/physics</Link>, the decoy-state BB84 rate behind the running
-      stack's keys.</>,
+      <Link to="/physics" style={{ color: colors.accent }}>/physics</Link>, the decoy-state BB84 rate at the running stack's
+      parameters.</>,
     cv: <><Link to="/cv-qkd" style={{ color: colors.accent }}>/cv-qkd</Link>, the same GG02 rate beside classical
       channels in the fibre, with the Raman noise they scatter, and a run of that link block by block, from drawn
       symbols to a finite-size rate (simulated: no key is made).</>,

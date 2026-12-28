@@ -89,6 +89,7 @@ class _FullCfg:
     prob_decoy_1_nu1 = float(_SRC["prob_decoy_1_nu1"])
     prob_decoy_2_nu2 = float(_SRC["prob_decoy_2_nu2"])
     qber_threshold_abort = ABORT
+    dead_time_s = float(_CFG["detector"]["dead_time_s"])
 
 
 def _shipped_bps(km: float) -> float:
@@ -186,7 +187,7 @@ def test_the_shipped_curve_is_not_the_displayed_curve():
     """155 km apart, and conflating them is how this file first went wrong.
 
     `/physics` and `/verify` show the asymptotic GLLP rate; `accepts_round` is
-    fed the finite-key one. Between 98.49 and 253.5 km the UI shows a positive
+    fed the finite-key one. Between 98.10 and 253.5 km the UI shows a positive
     rate for a link the backend will not mint a key on.
     """
     qber, asym = _at(150.0)
@@ -208,13 +209,14 @@ def test_the_two_crossings_are_where_the_docs_say():
         return hi
     shipped = crossing(_shipped_bps)
     displayed = crossing(lambda km: _at(km)[1])
-    # 98.49 km: Lim et al. 2014 finite-key at N = 1e9 pulses. The old sqrt(2/N)
+    # 98.10 km: Lim et al. 2014 finite-key at N = 1e9 pulses, with the detectors'
+    # dead time (98.49 km without it). The old sqrt(2/N)
     # penalty put this at 93.3 km, which was within 5 km by coincidence of that
     # one decade -- it had no saturation and would have claimed key past 500 km
     # at N = 1e30. See tests/test_finite_key_is_lim_2014.py.
-    assert shipped == pytest.approx(98.49, abs=0.5), f"shipped {shipped:.2f} km"
+    assert shipped == pytest.approx(98.10, abs=0.05), f"shipped {shipped:.2f} km"
     assert displayed == pytest.approx(253.51, abs=0.5), f"displayed {displayed:.2f} km"
-    assert displayed - shipped == pytest.approx(155.0, abs=1.5)
+    assert displayed - shipped == pytest.approx(155.4, abs=0.5)
 
 
 def test_the_abort_ceiling_still_applies_on_its_own():

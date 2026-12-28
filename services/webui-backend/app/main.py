@@ -2280,7 +2280,7 @@ async def topology():
          "label": "wg1 data tunnel inside wg0 (PSK = Rosenpass)"},
         {"source": "alice", "target": "kme-a", "label": "ETSI 014"},
         {"source": "bob",   "target": "kme-b", "label": "ETSI 014"},
-        {"source": "kme-a", "target": "kme-b", "label": "BB84 quantum + classical channel"},
+        {"source": "kme-a", "target": "kme-b", "label": "key sync over HTTP (BB84 is simulated)"},
     ]
     return {"nodes": nodes, "edges": edges}
 

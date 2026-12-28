@@ -39,6 +39,7 @@ htmlcov/
 # ============================================
 node_modules/
 dist/
+*.tsbuildinfo
 # The bundle's npm licence files (services/webui-frontend/thirdPartyLicences.ts).
 dist-licences/
 .vite/

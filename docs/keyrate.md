@@ -140,14 +140,49 @@ $`f_{\mathrm{EC}} = 1.16`$, and leave three numbers free.
 What it says about this formula:
 
 - **At low loss it is too high for detectors like these.** Without the dead-time factor the best
-  fit gives 1.37 times the measured rate at 6 dB, and a residual of 0.60 dB. No key rate that the
-  KMEs report or the browser pages draw has the factor (section 7).
+  fit gives 1.37 times the measured rate at 6 dB, and a residual of 0.60 dB. Since this comparison
+  every decoy-state rate shown in bit/s has the factor (section 3.2).
 - **The QBER is close, and too low at high loss.** The fit sees the key rate only. The QBER it
   implies is within 0.2 percentage points of the measured one up to 23 dB and up to 0.5 points
   below it from there to 30 dB, where 5.8 % was measured.
 
 Three free numbers make this a fit and not a prediction: the record does not give the system's
 intensities, detector efficiency or block length. Nothing here was measured by this project.
+
+### 3.2 From a rate per pulse to bit/s: the detectors' dead time
+
+After a click a detector is blind for its dead time $`t_d`$ (`detector.dead_time_s`, 45 ns). With
+two detectors that share the clicks evenly, the share of the clicks that is registered is
+
+```math
+s \;=\; \frac{1}{1 + \tfrac{1}{2}\,f\,t_d \sum_k p_k Q_k}
+```
+
+where $`f`$ is the pulse rate and $`p_k`$, $`Q_k`$ are the probability and the gain of each
+intensity (Horgan *et al.*, Eq. (13)). A rate $`R`$ per pulse becomes $`s f R`$ in bit/s. The
+finite-key rate loses a little more: its block $`N`$ is counted in pulses sent, so every count in it
+falls by $`s`$ too, and the rate is $`s f R(sN)`$. At the shipped defaults:
+
+| Length | $`s`$ | Finite-key rate without dead time | With it |
+|---|---|---|---|
+| 10 km | 0.50 | 3.99 Mbit/s | 1.86 Mbit/s |
+| 50 km | 0.86 | 470 kbit/s | 388 kbit/s |
+| 90 km | 0.97 | 18.1 kbit/s | 16.6 kbit/s |
+| no key from | | 98.5 km | 98.1 km |
+
+`dead_time_share` in `_skr.py` and `deadTimeShare` in `keyrate.ts` compute it, for what the KMEs
+report, for `/physics` and for the model's rates on `/protocol-lab`. Until 2026-12-28 no rate had it.
+The formula is exact when the clicks are independent and the blind time is a whole number of pulses:
+the mean time between two registered clicks of a detector is then the mean wait plus the blind time.
+A click in one detector while the other is blind also makes successive bits depend on each other;
+that is not modelled.
+
+Outside check: Cvitić, Peraković and Bošnjak published a simulation of BB84 links with SeQUeNCe,
+event by event (Zenodo 25695147, 27 December 2026; the article is submitted). It uses the same
+factor. With their settings (80 MHz, 20 ns, 1 to 100 km) the sifted rates of the event simulation
+are 8 % below to 3 % above this repository's gain times $`s`$; without $`s`$ they are up to 24 %
+below it. Their $`s`$ stays between 0.83 and 1, so this says nothing about 0.50
+(`tests/test_dead_time_against_an_event_simulation.py`).
 
 ---
 
@@ -323,7 +358,8 @@ i.i.d. variables.
 > never as an achieved one. The $`\varepsilon_{\text{sec}}`$ guarantee does not
 > attach to a simulated number. Hoeffding also assumes independent trials,
 > while `dead_time_s` and `after_pulse_prob` in the shipped config correlate
-> consecutive ones and this channel model ignores both.
+> consecutive ones: the first only lowers the counts here (section 3.2), and the
+> second is ignored.
 
 ### Against the paper's Fig. 1
 
@@ -346,6 +382,31 @@ code. This code keeps each count between 0 and its total after the fluctuation i
 count lies outside, and which the printed formulas do not do; without it the rate is 17 % lower at $`n_X = 10^5`$ and 0 km
 and 7 % at $`10^9`$, and the figure is not reproduced either. The cause is not known.
 `tests/test_finite_key_against_lims_figure_1.py` has the second transcription and eleven of the points.
+
+### Against another implementation: SatQuMA
+
+SatQuMA (University of Strathclyde, MIT licence) is another group's code for the same paper.
+`tools/satquma/key_lengths.py` ran it at commit `feea3de` on 28 December 2026 on 14 sets of counts,
+0 to 140 km and $`10^8`$ to $`10^{12}`$ pulses. It departs from this code in two places:
+
+- it does not hold a count between 0 and its total after the fluctuation is added;
+- it takes the single-photon errors as at most all errors of the basis, where this code takes them
+  as at most the single-photon events.
+
+With both set as SatQuMA has them, every quantity of Eqs. (1) to (5) agrees to $`10^{-9}`$. As
+shipped, this code gives 0.98 to 1.03 times SatQuMA's key up to 60 km with $`10^9`$ pulses or more,
+and as little as 0.59 of it far out. Where the shipped configuration stops giving key depends on these choices, with the dead
+time of section 3.2 in all three:
+
+| | no key from |
+|---|---|
+| Eqs. (1) to (5) as printed | 92.5 km |
+| this code | 98.1 km |
+| SatQuMA's choices | 104.0 km |
+
+All three are sound bounds: the true counts lie in the ranges to which they are held. This code
+keeps the middle one. SatQuMA's limit on the errors does not explain the difference from Fig. 1 above
+(`tests/test_finite_key_against_satquma.py`).
 
 ### The block `/bb84` distils
 
@@ -466,12 +527,9 @@ Being explicit, since the WebUI presents these numbers as physics:
 
 - **Afterpulsing** is configured (`physical.after_pulse_prob`) but only enters
   through one backend's noise term, not the closed-form rate.
-- **Detector dead time** is configured (`detector.dead_time_s`), and no rate uses it; TNO's package
-  takes the value and does not use it either. In the fit of section 3.1 it costs a commercial
-  system with a gigahertz clock 40 % of its rate at 6 dB of loss. At the shipped defaults ($`10^9`$
-  pulses a second, 10 km, detector efficiency 0.2, 45 ns) the same factor, for two detectors, is
-  0.50: a rate shown in bit/s at those settings is about twice what such detectors could give.
-  `/physics` states the share beside its rate.
+- **Detector dead time** lowers every decoy-state rate in bit/s (section 3.2), but no rate per
+  pulse, so not the curves on `/qkd-protocols`. TNO's package takes the value and does not use it;
+  its rate in bit/s is given this project's factor.
 - **Temperature drift, chromatic dispersion, and wavelength-dependent detector
   efficiency** are not modelled at all.
 - **Error correction is not performed.** `reconciliation.py` hashes Alice's bits

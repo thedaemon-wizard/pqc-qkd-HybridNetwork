@@ -425,7 +425,7 @@ async def keyrate_crosscheck():
     """Independent-implementation verification: compare OUR closed-form Lo-Ma
     two-decoy key rate against TNO-Quantum's qkd_key_rate engine (Apache-2.0) at
     the current config. Surfaced in the WebUI verification panel."""
-    from .backends._skr import asymptotic_skr_per_pulse, total_transmittance
+    from .backends._skr import asymptotic_skr_per_pulse, dead_time_share, total_transmittance
     from .backends.base import cfg_from_yaml
     cfg = cfg_from_yaml()
     eta_total = total_transmittance(
@@ -455,7 +455,7 @@ async def keyrate_crosscheck():
         "attenuation_db": cfg.fiber_attenuation_db_per_km * cfg.link_length_km,
         "ours_closed_form": {
             "rate_per_pulse": ours,
-            "skr_bps": ours * cfg.pulse_rate_hz,
+            "skr_bps": ours * cfg.pulse_rate_hz * dead_time_share(cfg),
             "method": "Lo-Ma two-decoy asymptotic bound (PRL 94, 230504 (2005))",
         },
         "tno": tno,

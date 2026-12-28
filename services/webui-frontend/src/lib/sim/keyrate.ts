@@ -30,14 +30,15 @@ export function gainQmu(Y0: number, etaTotal: number, intensity: number): number
 }
 
 /**
- * The share of the clicks that two detectors with the configuration's dead time would keep: Horgan et al.,
- * arXiv:2611.26925v1, Eq. (13), with the configuration's shares of the three intensities. No rate here includes it
- * (docs/keyrate.md section 7).
+ * The share of the clicks that two detectors with this dead time register: `dead_time_share` in
+ * services/bb84-kme/app/backends/_skr.py (Horgan et al., arXiv:2611.26925v1, Eq. (13)).
  */
-export function deadTimeShare(Y0: number, etaTotal: number, intensities: readonly [number, number, number], pulseRateHz: number): number {
-  const { probSignalMu, probDecoy1Nu1, probDecoy2Nu2, deadTimeS } = BUNDLED_PARAMS;
-  const clicks = [probSignalMu, probDecoy1Nu1, probDecoy2Nu2].reduce((sum, share, i) => sum + share * gainQmu(Y0, etaTotal, intensities[i]), 0);
-  return 1 / (1 + (clicks * pulseRateHz * deadTimeS) / 2);
+export function deadTimeShare(p: Pick<LinkRateParams, "pulseRateHz" | "deadTimeS" | "intensitySignalMu" | "intensityDecoy1Nu1"
+  | "intensityDecoy2Nu2" | "probSignalMu" | "probDecoy1Nu1" | "probDecoy2Nu2">, Y0: number, etaTotal: number): number {
+  const clicks = p.probSignalMu * gainQmu(Y0, etaTotal, p.intensitySignalMu)
+    + p.probDecoy1Nu1 * gainQmu(Y0, etaTotal, p.intensityDecoy1Nu1)
+    + p.probDecoy2Nu2 * gainQmu(Y0, etaTotal, p.intensityDecoy2Nu2);
+  return 1 / (1 + (clicks * p.pulseRateHz * p.deadTimeS) / 2);
 }
 
 /** E_μ = [Y0/2 + e_d·(1 - exp(-η·μ))] / Q_μ  (Ma et al. 2005, Eq. 11). */
@@ -343,7 +344,7 @@ export interface LinkRateParams {
   intensitySignalMu: number; intensityDecoy1Nu1: number; intensityDecoy2Nu2: number;
   basisBiasPz: number; probSignalMu: number; probDecoy1Nu1: number; probDecoy2Nu2: number;
   ecEfficiencyF: number; blockSizeN: number; securityEpsilon: number;
-  correctnessEpsilon: number;
+  correctnessEpsilon: number; deadTimeS: number;
 }
 
 /** A span given either by length (loss from the configured attenuation) or by a stated loss. */
@@ -365,10 +366,12 @@ export function skrBpsForLink(p: LinkRateParams, span: LinkSpan): number {
     ? totalTransmittance(p.detectorEfficiency, p.fiberAttenuationDbPerKm, span.km)
     : p.detectorEfficiency * transmittanceFromLossDb(span.lossDb);
   const Y0 = p.darkCountRateHz / Math.max(p.pulseRateHz, 1.0);
-  const perPulse = skrFinite({
+  // `N` is pulses sent. Dead time removes the same share of every count, which is the block that share of the pulses would give.
+  const share = deadTimeShare(p, Y0, etaTotal);
+  const perPulse = share * skrFinite({
     Y0, etaTotal, eD: p.misalignmentErrorEd,
     mu: p.intensitySignalMu, nu1: p.intensityDecoy1Nu1, nu2: p.intensityDecoy2Nu2,
-    fEC: p.ecEfficiencyF, N: p.blockSizeN, eps: p.securityEpsilon,
+    fEC: p.ecEfficiencyF, N: share * p.blockSizeN, eps: p.securityEpsilon,
     qx: p.basisBiasPz, pMu: p.probSignalMu, pNu1: p.probDecoy1Nu1,
     pNu2: p.probDecoy2Nu2, epsCor: p.correctnessEpsilon,
   });

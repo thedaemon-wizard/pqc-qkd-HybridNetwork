@@ -20,6 +20,7 @@ class BackendConfig:
     dark_count_rate_hz: float
     after_pulse_prob: float
     misalignment_error_ed: float
+    dead_time_s: float
     # source / WCP
     pulse_rate_hz: float
     intensity_signal_mu: float
@@ -64,8 +65,8 @@ class RoundOutcome:
     intercepted: int
     elapsed_ms: float
     # Closed-form secret-key rate for THIS CONFIG, not a measurement of this
-    # round. Every backend fills it from `skr_bps_from_config(cfg)`, whose
-    # signature is `(cfg) -> float` -- there is no round argument, so two nodes
+    # round. The BB84 backends fill it from `skr_bps_from_config(cfg)`, `tno`
+    # and `cvqkd` from their own model. There is no round argument, so two nodes
     # differing by thousands of rounds report bit-identical values. Surfaced as
     # `modelled_skr_bps` on /sim/stats for that reason; see keypool.PoolStats.
     #
@@ -158,6 +159,7 @@ def cfg_from_yaml() -> BackendConfig:
         dark_count_rate_hz=float(cl.get("physical.dark_count_rate_hz")),
         after_pulse_prob=float(cl.get("physical.after_pulse_prob")),
         misalignment_error_ed=float(cl.get("physical.misalignment_error_ed")),
+        dead_time_s=float(cl.require("detector.dead_time_s")),
         pulse_rate_hz=float(cl.get("source.pulse_rate_hz")),
         intensity_signal_mu=float(cl.get("source.intensity_signal_mu")),
         intensity_decoy_1_nu1=float(cl.get("source.intensity_decoy_1_nu1")),
