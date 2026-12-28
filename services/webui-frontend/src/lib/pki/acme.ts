@@ -589,8 +589,11 @@ export class AcmeServerModel {
 
 // --- the client ------------------------------------------------------------------------------------
 
-/** How often the client sends a request again after a badNonce answer, each time with the fresh nonce it carried. */
-export const NONCE_RETRIES = 3;
+/**
+ * How often the client sends a request again after a badNonce answer, each time with the fresh nonce it carried.
+ * RFC 8555 section 6.5 sets no number. With three, Pebble's 5% of good nonces refused at random still stopped a CI run.
+ */
+export const NONCE_RETRIES = 5;
 
 /**
  * Each way the page breaks the exchange: what the client does wrong, the request the server refuses (`at`), and the

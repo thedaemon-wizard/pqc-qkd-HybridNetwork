@@ -9,7 +9,7 @@
  * passes the client's checks under Pebble's intermediate, which in turn verifies under Pebble's
  * root. Pebble refuses some good nonces at random (PEBBLE_WFE_NONCEREJECT, 5% by default), before
  * it reads the url; the client sends such a request again with the fresh nonce, as RFC 8555
- * section 6.5 asks, a broken new order still broken, up to three times.
+ * section 6.5 asks, a broken new order still broken, up to five times.
  *
  * After the certificate, the account rolls over to a new key (section 7.3.5) and the certificate
  * is revoked (section 7.6), by the account or by the certificate's own ML-DSA key, and Pebble's
