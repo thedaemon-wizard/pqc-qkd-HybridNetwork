@@ -1,10 +1,7 @@
-# Deployment economics
+# Which pages need a backend
 
-What it costs to host this demo, and which pages survive each option.
-
-The simulation work in this project runs in the browser, so the interesting
-question is not "how big a server" but "how little server". This document
-answers that with the page-by-page reality rather than a slogan.
+The simulation work in this project runs in the browser, so much of the WebUI
+works without any server. This document says which pages do, page by page.
 
 Reviewed 2026-09-25: the route table below was re-read against every page's
 fetch calls on that date.
@@ -63,92 +60,25 @@ Neither is needed for the export itself.
 
 The four pages that carry the project's actual argument — the E2E hybrid
 exchange, the paper reproduction, BB84 and the PQC validator — all work
-without a backend. That is what makes a near-zero-cost deployment worth
-considering.
+without a backend.
 
 ---
 
-## 2. Options
-
-### A. Static only
-
-Build `services/webui-frontend` and serve `dist/`:
+## 2. Without a backend, on your own machine
 
 ```sh
-cd services/webui-frontend && npm ci && npx vite build
+cd services/webui-frontend && npm ci && npx vite build && npx vite preview
 ```
 
-Cost is effectively zero. Cloudflare Pages is the notable option here because,
-as of 2026, its free tier is the only one among the major static hosts that
-does **not** meter bandwidth and charges no egress — which suits a demo whose
-compute happens on the visitor's machine and whose only server cost is shipping
-a bundle. GitHub Pages and Netlify are equivalent in function with metered
-bandwidth.
-
-Requires SPA fallback (rewrite unknown paths to `index.html`); the router uses
-real paths, not hashes. Without it, deep links such as `/paper-flow` return 404
-on reload.
-
-Loses the six backend pages above.
-
-### B. Static edge plus a small backend
-
-Serve `dist/` from a static host and run only `webui-backend` (plus
-`bb84-kme-a/b` and `pqc-validator` if `/verify` matters) on a small VPS,
-pointing the frontend's `/api` at it via CORS or a proxy.
-
-This keeps every page and moves the bandwidth — the part that scales
-with visitors — off the metered host. A single-region VPS cannot match a
-300-plus-location edge for static delivery, so paying a VPS to serve bundles is
-the wrong way round; paying it to serve the handful of API calls is not.
-
-### C. Everything on one VPS
-
-The full stack on one machine: simplest to reason about, one TLS certificate.
-Reasonable while the demo is small; the cost grows with traffic because the
-bundle is served from it.
-
-**This is the full stack, not the sim-only demo profile**, and it has to be
-sized as one. The requirements are the full-stack ones from
-[`../deploy/README.md`](../deploy/README.md): **≥4 GB RAM** (8 GB to build
-everything on-box) and **~15 GB free disk**, because `pqc-validator` builds
-liboqs and `bb84-kme` builds Python wheels. On a smaller box the first build is
-OOM-killed or fills the disk, leaving a broken image. The 2 GB RAM and 8 GB
-disk that apply to the sim-only demo profile are `deploy/deploy-demo.sh`'s
-figures, not these.
-
-**One consequence worth stating.** The full profile runs `stack-status`, the
-one container that mounts the Docker socket, so that `/api/stack` can
-enumerate containers, `/api/logs` can read them and `/vpn` can show `wg show`
-and `swanctl`. `webui-backend`, which serves an unauthenticated HTTP API, no
-longer holds the socket: it asks `stack-status` over an internal network
-that no other container joins, for a fixed, GET-only set of reads, and no
-route starts or stops a container. Container *enumeration* is still public
-through the backend. That suits a demo whose purpose is to show the lanes
-running; on a host that matters, the residual is that code execution in
-`stack-status` itself would hold the socket
-([`LIMITATIONS.md`](LIMITATIONS.md)). The sim-only demo profile runs no
-`stack-status` at all.
+Any static file server does, if it answers unknown paths with `index.html`: the
+router uses real paths, not hashes, and without that rule a deep link such as
+`/paper-flow` returns 404 on reload. The six backend pages above lose their
+content. The ways to start the backend as well are in
+[`../deploy/README.md`](../deploy/README.md).
 
 ---
 
-## 3. Recommendation
-
-**B**, unless `/verify` and the live container views are unnecessary, in which
-case **A** costs nothing.
-
-The reasoning is not about price alone. The pages that demonstrate the
-cryptography need no server, so serving them from an edge is both cheaper and
-faster. The pages that need a server are operational views — container status,
-logs, live statistics — which are interesting to an operator and largely
-uninteresting to a visitor evaluating the research.
-
-Splitting on that line means visitor traffic never touches the VPS, and the VPS
-can be sized for one user rather than for the internet.
-
----
-
-## 4. What must not be assumed
+## 3. What must not be assumed
 
 - **The client-side pages are genuinely client-side.** Verified by recording the
   resource timeline during a run on `/e2e` and `/paper-flow`: zero `/api` and
@@ -160,7 +90,7 @@ can be sized for one user rather than for the internet.
   picker, which a static-only deployment lacks. The exception is the Logs
   button on `/` and `/?tab=rounds`, whose file is a server log and so comes
   from `GET /api/logs/download/<service>`.
-- **The server-side switches matter if a backend is public.** Live parameter
+- **The server-side switches matter if others can reach the backend.** Live parameter
   overrides and deleting from the shared export gallery are both off by
   default, container control no longer exists, and the rate limit is always
   on; what each switch does is in

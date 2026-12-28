@@ -3,11 +3,11 @@
  * claim only what the row establishes.
  *
  * It said each such service sat behind a profile "which this host's deploy
- * script does not start". That is false for the `ipsec` profile:
- * deploy/deploy.sh starts alice-ipsec and bob-ipsec when given `--ipsec`. What
+ * script does not start". That is false for the `ipsec` profile, which
+ * docker-compose.strongswan.yml defines for alice-ipsec and bob-ipsec. What
  * an absent row does establish is that the profile was not started on this
  * host -- so the note says that, with the profile taken from the /api/stack
- * row, and says nothing about which profiles a deploy script can start.
+ * row, and says nothing about which profiles can be started.
  *
  * These assertions read the source rather than mounting React, matching the
  * other page guards in this directory.
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(join(HERE, "Overview.tsx"), "utf8");
-const DEPLOY = readFileSync(join(HERE, "..", "..", "..", "..", "deploy", "deploy.sh"), "utf8");
+const OVERLAY = readFileSync(join(HERE, "..", "..", "..", "..", "docker-compose.strongswan.yml"), "utf8");
 
 /** The rendered paragraph for one absent optional row: its JSX, comments excluded. */
 function absentNote(): string {
@@ -31,10 +31,10 @@ function absentNote(): string {
 }
 
 describe("an absent optional row", () => {
-  it("guards the guard: the deploy script really can start the ipsec profile", () => {
+  it("guards the guard: the ipsec profile really can be started", () => {
     // If this stops holding, the defect this file pins is gone for a different
     // reason, and the assertions below should be reconsidered, not deleted.
-    expect(DEPLOY).toMatch(/--ipsec\)[^\n]*--profile ipsec/);
+    expect(OVERLAY).toMatch(/profiles:\s*\[\s*"?ipsec"?/);
   });
 
   it("makes no claim about what a deploy script starts", () => {

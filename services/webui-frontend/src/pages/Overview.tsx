@@ -230,11 +230,10 @@ export default function Overview() {
             </p>
           ))}
           {/* The profile comes from the row; nothing here says which profiles
-              a deploy script can start. It said "which this host's deploy
-              script does not start" for every absent row, and that is false
-              for the ipsec profile: deploy/deploy.sh starts alice-ipsec and
-              bob-ipsec with --ipsec. What the row does establish is that the
-              profile was not started on this host. */}
+              can be started. It said "which this host's deploy script does
+              not start" for every absent row, and that was false for the
+              ipsec profile. What the row does establish is that the profile
+              was not started on this host. */}
           {stack.filter((s) => s.optional && s.status === "absent").map((s) => (
             // overflowWrap only when narrow: a compose file name is one
             // unbreakable token, and in a phone-width column it may break

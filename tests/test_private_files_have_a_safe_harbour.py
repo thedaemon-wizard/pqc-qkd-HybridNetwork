@@ -165,6 +165,23 @@ def _names_a_numbered_note(text: str,
                for m in _NUMBERED.finditer(text))
 
 
+# SHA-256 of words that describe the operator's own host: where it is rented and
+# where it keeps its records. How to deploy belongs in this repository; how that one
+# host is run does not. Checked on the tree, not on commit messages: two of the words
+# are in an old one.
+_OPERATOR_HOST_DIGESTS = frozenset({
+    "40ed11dc23460c55ed9274489e9bfe10dde5fd3a90526c82d4ab5de4d88c729c",
+    "fe6f24dbec0fa64e6f34cdad08164d809e360ce9b19e5a69fe050dd87a05ce2c",
+    "c49d0411910f674cf6e4c0fc19b69e0a6495e2464ec1e82142b6ef9ee1a2d9d1",
+    "e629529f8d91dccf9327fa2fa7da0c22d82a34a5258b9b8366494d42d9cfc15e",
+})
+
+
+def _describes_the_operators_host(text: str,
+                                  digests: frozenset[str] = _OPERATOR_HOST_DIGESTS) -> bool:
+    return any(hashlib.sha256(t.encode()).hexdigest() in digests for t in _tokens(text))
+
+
 def _ignored(relpath: str) -> bool:
     """Ask git itself, rather than re-implementing gitignore matching."""
     return subprocess.run(
@@ -241,6 +258,36 @@ def test_no_tracked_file_names_the_private_files():
         f"these tracked files name an operator-private file: {offenders}. "
         "Describe the rule, not the filenames."
     )
+
+
+def test_no_tracked_file_describes_the_operators_own_host():
+    """How to deploy is for everybody; how one host is run is the operator's."""
+    offenders = []
+    for rel in _tracked():
+        p = ROOT / rel
+        body = p.read_text(encoding="utf-8", errors="ignore") if p.is_file() else ""
+        if _describes_the_operators_host(rel) or _describes_the_operators_host(body):
+            offenders.append(rel)
+    assert not offenders, (
+        f"these tracked files describe the operator's own host: {offenders}. "
+        "Write what any operator does, and keep the host's own notes outside the repository."
+    )
+    probe = frozenset({_PROBE_DIGEST})
+    assert _describes_the_operators_host(f"mkdir ~/{_PROBE}/visits", probe)
+    assert not _describes_the_operators_host("mkdir ~/logs/visits", probe)
+
+
+# Commands that set up or run a machine on the internet, as words of their own.
+_HOST_SETUP = re.compile(r"\b(?:apt-get|dnf|ufw|firewall-cmd|sshd|sshd_config|crontab|systemctl|sudo)\b")
+
+
+def test_deploy_is_for_a_start_on_ones_own_machine():
+    """deploy/ starts and checks the stack locally; it does not set up a host."""
+    files = [f for f in _tracked() if f.startswith("deploy/")]
+    assert "deploy/README.md" in files and "deploy/Caddyfile" in files, files
+    found = {f: sorted(set(_HOST_SETUP.findall((ROOT / f).read_text(encoding="utf-8")))) for f in files}
+    assert not {f: w for f, w in found.items() if w}, found
+    assert _HOST_SETUP.search("sudo ufw allow 443/tcp")
 
 
 # --------------------------------------------------------------------------
@@ -324,7 +371,7 @@ def test_the_numbered_note_matcher_fires_only_on_a_stored_stem():
 
 def test_every_stored_digest_is_a_sha256_and_none_is_a_plaintext_token():
     """Guards against someone 'fixing' a miss by pasting the name back in."""
-    for d in _PRIVATE_DIGESTS | _NUMBERED_NOTE_STEM_DIGESTS:
+    for d in _PRIVATE_DIGESTS | _NUMBERED_NOTE_STEM_DIGESTS | _OPERATOR_HOST_DIGESTS:
         assert re.fullmatch(r"[0-9a-f]{64}", d), (
             f"{d!r} is not a SHA-256 digest. If a name was pasted in to make a "
             f"check work, the file is disclosing it again.")

@@ -141,9 +141,9 @@ Re-verified 2026-12-27 against the code.
   under a CA of this deployment's own, so the IKE identity stops depending on
   the arnika secret.
 - **The KMEs' key API was reachable from webui-backend** (added 2026-11-10,
-  closed on the public host the same day). The KMEs serve the ETSI GS QKD 014
+  closed in the proxy overlay the same day). The KMEs serve the ETSI GS QKD 014
   key API, `/internal/sync` and the simulator's control routes without
-  authentication. On the public host the cloud overlay first took them, and
+  authentication. The proxy overlay first took them, and
   `pqc-validator`, off `mgmt-net`, where Caddy, the frontend and the other sites
   a `caddy.d/` drop-in proxies to sit; it now also takes `webui-backend` off
   `qkd-net`. The backend reads KME status through `kme-relay`

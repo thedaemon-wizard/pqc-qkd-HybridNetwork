@@ -36,7 +36,7 @@ Reference papers:
 | [`docs/webui-pages.md`](docs/webui-pages.md) | The eighteen WebUI routes: what each computes in the browser and what it needs the backend for |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The detailed design and the annotated repository layout |
 | [`docs/BUILD.md`](docs/BUILD.md) | Toolchains, per-service builds, configuration variables, the dev environment |
-| [`deploy/README.md`](deploy/README.md), [`docs/deployment-economics.md`](docs/deployment-economics.md) | Deploying, redeploying, and what each hosting option costs |
+| [`deploy/README.md`](deploy/README.md), [`docs/deployment-economics.md`](docs/deployment-economics.md) | The stack behind a reverse proxy on your own machine, and which pages need a backend |
 | [`docs/benchmarks.md`](docs/benchmarks.md) | The benchmark scripts, and what has (not yet) been measured |
 | [`docs/paper_mapping.md`](docs/paper_mapping.md) | The paper's claims, one by one, against this implementation |
 | [`docs/IMAGE1_VPN_SCOPE.md`](docs/IMAGE1_VPN_SCOPE.md), [`docs/IMAGE2_MULTIHOP.md`](docs/IMAGE2_MULTIHOP.md) | The two reference-architecture figures mapped to code: the single tunnel, and the trusted-node multi-hop chain |
@@ -62,7 +62,7 @@ model is still what its running stack builds. It now has three parts:
 
 | Part | What it is | What it is checked against |
 |---|---|---|
-| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link. The public demo runs both | CI brings each lane up and checks its keys |
+| Two VPN lanes | arnika, Rosenpass, WireGuard and strongSwan in containers, keyed from a simulated QKD link | CI brings each lane up and checks its keys |
 | QKD models | BB84, CV-QKD, MDI-QKD, fibre shared with data, relays and networks: `/bb84`, `/physics`, `/qkd-protocols`, `/cv-qkd`, `/protocol-lab` | Values printed in papers, and other open-source code, in CI |
 | Browser labs | Certificates, handshakes, messages and zones with ML-DSA and ML-KEM, made in the browser: `/pki`, `/ca`, `/tls`, `/pgp`, `/dnssec`. `/interop` lists the comparisons | The standards' own examples and test vectors, and other implementations, in CI |
 
@@ -255,7 +255,7 @@ The order a change goes through:
 
 ```mermaid
 flowchart LR
-  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>unit tests, build, images,<br/>two live KMEs and the IPsec lane,<br/>interop checks with other implementations"] --> d["Demo redeploy<br/>the changed services only"] --> e["Demo browser<br/>checklist rows, every route"]
+  a["Local build<br/>tests and type check"] --> b["Local browser<br/>the changed routes"] --> c["PR and CI<br/>unit tests, build, images,<br/>two live KMEs and the IPsec lane,<br/>interop checks with other implementations"] --> d["The stack behind the proxy<br/>headers and switches"] --> e["Its pages<br/>checklist rows, every route"]
 ```
 
 ## 5. Paper mapping
