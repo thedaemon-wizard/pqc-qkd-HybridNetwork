@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import { getStack } from "../api";
-import { bundledEditableFields } from "../lib/sim/keyrate";
-import { asymptoticSkrPerPulse, channelFromParams, qberEmu } from "../lib/sim/keyrate";
+import { BUNDLED_PARAMS, bundledEditableFields } from "../lib/sim/keyrate";
+import { asymptoticSkrPerPulse, channelFromParams, deadTimeShare, qberEmu } from "../lib/sim/keyrate";
 import { useLiveParamOverrides } from "../lib/useConfig";
 import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
@@ -346,6 +346,7 @@ export default function PhysicsParams() {
       etaTotal, Y0, eD, mu, nu1, nu2, fEC, pulseRateHz, skrPerPulse,
       qber: qberEmu(Y0, etaTotal, eD, mu),
       skrBps: skrPerPulse * pulseRateHz,
+      deadTimeShare: deadTimeShare(Y0, etaTotal, [mu, nu1, nu2], pulseRateHz),
     };
   })();
 
@@ -614,7 +615,15 @@ export default function PhysicsParams() {
           move these numbers. They are not inert — the abort threshold gates the
           backend&apos;s accept decision and the Eve settings drive the
           simulator — but they act elsewhere, and a caption saying &quot;the
-          current parameters&quot; implied all of them. Block size and the
+          current parameters&quot; implied all of them.{" "}
+          {model && (
+            <b>
+              SKR (bps) leaves out the detectors&apos; dead time: two detectors with the configuration&apos;s{" "}
+              {(BUNDLED_PARAMS.deadTimeS * 1e9).toFixed(0)} ns would keep {(model.deadTimeShare * 100).toFixed(0)} % of the clicks at these
+              settings.
+            </b>
+          )}{" "}
+          Block size and the
           security parameters do not enter either: this is the Lo-Ma
           asymptotic bound, a different closed form from the finite-key rate
           the KMEs report and not that rate&apos;s large-block limit. With the
