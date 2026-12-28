@@ -55,7 +55,7 @@ const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
  */
 export default function CvQkdTwoLinkPanel({
   params, lengthAB, lengthBA, onLengthAB, onLengthBA, linkAB, linkBA, runAB, runBA, settings, seedAB, seedBA,
-  speedMs, narrow, motion, controls,
+  speedMs, narrow, motion,
 }: {
   params: CvParams;
   lengthAB: number;
@@ -73,7 +73,6 @@ export default function CvQkdTwoLinkPanel({
   narrow: boolean;
   /** Whether each figure may move: Alice to Bob's run, Bob to Alice's, and the figure of both links. */
   motion: { ab: FigureMotion; ba: FigureMotion; both: FigureMotion };
-  controls?: ReactNode;
 }) {
   const take = (on: (km: number) => void) => (e: ChangeEvent<HTMLInputElement>) => {
     const v = Number(e.target.value);
@@ -88,9 +87,6 @@ export default function CvQkdTwoLinkPanel({
 
   return (
     <Panel title={TWO_LINK_TITLE} style={{ marginBottom: 12 }}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
-        {controls}
-      </div>
       <div style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.5, marginBottom: 8 }}>
         Each lane is one direction only: Alice sends to Bob on fibre 1 (WDM band 1), Bob sends to Alice on fibre 2 (WDM
         band 2). The two runs are independent: their own seeds ({fmtShort(seedAB)} and {fmtShort(seedBA)}), their own

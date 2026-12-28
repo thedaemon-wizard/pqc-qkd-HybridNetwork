@@ -33,10 +33,6 @@ export function useRuntimeConfig(): RuntimeConfig {
   return cfg;
 }
 
-export function useDemoMode(): boolean {
-  return useRuntimeConfig().demo_mode;
-}
-
 /**
  * Whether the backend will actually accept a container-control request.
  *

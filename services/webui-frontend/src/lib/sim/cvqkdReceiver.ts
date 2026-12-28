@@ -274,15 +274,6 @@ export const checkThreshold = (model: ReceiverModel): number => model.linearRang
 
 // ---- a block's sums: the central moments the estimators use ----
 
-/** The sums a block's pairs have on average under the model: raw sums, as the engine keeps them. */
-export function expectedPairSums(m: PairMoments, pairs: number) {
-  const mu = m.mean;
-  return {
-    pairs, sx: 0, sy: pairs * mu, sxx: pairs * m.means[2], sxy: pairs * m.covariance,
-    syy: pairs * (m.variance + mu * mu),
-  };
-}
-
 /** Anything that draws a standard normal and a uniform on [0, 1): the engine's mulberry32 generator. */
 export interface Draws {
   normal(): number;

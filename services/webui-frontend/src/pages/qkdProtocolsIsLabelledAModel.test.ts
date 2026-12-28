@@ -408,7 +408,7 @@ describe("the switch between the three views", () => {
 
   it("keeps the view in the address, moves with the keys of a tab list, and takes focus to the tab it chooses", () => {
     expect(PAGE).toMatch(/const view = viewFromQuery\(query\.get\(VIEW_PARAM\)\);/);
-    expect(PAGE).toMatch(/const pickView = \(v: QkdView\) => setQuery\(queryForView\(query, v\), \{ replace: true \}\);/);
+    expect(PAGE).toMatch(/const pickView = \(v: QkdView\) => \{ if \(v !== view\) setQuery\(queryForView\(query, v\)\); \};/);
     expect(PAGE).toMatch(/<div role="tablist" aria-label="Protocol family" onKeyDown=\{onTabKey\}/);
     expect(PAGE).toMatch(/const to = viewAfterKey\(view, e\.key\);\s*if \(to === null\) return;\s*e\.preventDefault\(\);\s*pickView\(to\);\s*tabs\.current\[to\]\?\.focus\(\);/);
     expect(PAGE).toMatch(/onClick=\{\(\) => pickView\(v\)\}/);

@@ -329,7 +329,7 @@ export default function VpnProtocols() {
                     wg1 · data tunnel: — not reported by this backend —
                   </div>}
             </>
-          ) : failed ? <NotObserved why={failed} /> : <Loading />}
+          ) : failed ? <NotObserved request="/api/vpn/protocols" why={failed} /> : <Loading />}
           <details style={{ marginTop: 10, fontSize: 12, color: "#9aa9d8", lineHeight: 1.5 }}>
             <summary><b>A recent handshake is the evidence of keying; a set PSK is not.</b></summary>
             The preshared key enters every WireGuard handshake, so one completes
@@ -382,7 +382,7 @@ export default function VpnProtocols() {
               <BothEnds s={ipsec} />
               <EspCounters kids={ipsec.child_sas} />
             </>
-          ) : failed ? <NotObserved why={failed} /> : <Loading />}
+          ) : failed ? <NotObserved request="/api/vpn/protocols" why={failed} /> : <Loading />}
           <p style={{ marginTop: 10, fontSize: 12, color: "#9aa9d8" }}>
             Key path: arnika → VICI <code>load-shared type=ppk</code> → charon reauth
           </p>
@@ -802,7 +802,7 @@ function RotationsPanel({ r, failed }: { r: Rotations | null; failed: string }) 
   return (
     <div style={{ marginTop: 16 }}>
       <Panel title={`PPK rotations, last ${r ? Math.round(r.window_s / 60) : ROTATION_WINDOW_S / 60} min (row 2.14)`} color="#7c5cff">
-        {!r ? (failed ? <NotObserved why={failed} /> : <Loading />) : (
+        {!r ? (failed ? <NotObserved request="/api/vpn/ppk-rotations" why={failed} /> : <Loading />) : (
           <>
             {Object.entries(r.nodes).map(([name, v]) => (
               <div key={name} style={{ marginBottom: 6 }}>
@@ -897,10 +897,10 @@ function Badge({ text, color, title }: { text: string; color: string; title?: st
   );
 }
 
-function NotObserved({ why }: { why: string }) {
+function NotObserved({ request, why }: { request: string; why: string }) {
   // `why` is the backend's error text, which can carry a path or a URL with no
   // space in it; overflowWrap lets it break instead of widening the panel.
-  return <div role="status" style={{ color: "#f5a623", fontSize: 12, overflowWrap: "anywhere" }}>Not observed -- GET /api/vpn/protocols failed: {why}</div>;
+  return <div role="status" style={{ color: "#f5a623", fontSize: 12, overflowWrap: "anywhere" }}>Not observed -- GET {request} failed: {why}</div>;
 }
 
 function Loading() {

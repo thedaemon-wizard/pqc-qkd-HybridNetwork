@@ -42,7 +42,6 @@ export const NAMED_GROUPS = {
   MLKEM1024: 0x0202,
 } as const;
 export type NamedGroupName = keyof typeof NAMED_GROUPS;
-export const NAMED_GROUP_NAMES = Object.keys(NAMED_GROUPS) as NamedGroupName[];
 
 /** What a ClientHello offers: "supported_groups", most preferred first, and the groups "key_share" carries shares for. */
 export interface ClientOffer {

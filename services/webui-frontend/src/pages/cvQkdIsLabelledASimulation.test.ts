@@ -335,7 +335,7 @@ describe("on a phone", () => {
     expect(RUN.panel.match(/gridTemplateColumns: narrowColumns\(narrow, /g)).toHaveLength(2);
     for (const src of [RUN.panel, PAGE]) {
       const selects = src.split("<select").slice(1).map((rest) => rest.slice(0, rest.indexOf("</select>")));
-      expect(selects.length).toBeGreaterThanOrEqual(2);
+      expect(selects.length).toBeGreaterThanOrEqual(src === PAGE ? 2 : 1);
       for (const select of selects) expect(select).toMatch(/maxWidth: "100%", minWidth: 0/);
     }
   });

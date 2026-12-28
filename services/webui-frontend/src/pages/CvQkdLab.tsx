@@ -210,9 +210,10 @@ export default function CvQkdLab() {
   const tab: TabId = tabParam === "b" || tabParam === "c" || tabParam === "d" ? tabParam : "a";
   const coexLengthKm = coexFibre === "ba" ? lengthBA : lengthKm;
   function setTab(next: TabId) {
+    if (next === tab) return;
     const q = new URLSearchParams(searchParams);
     if (next === "a") q.delete("tab"); else q.set("tab", next);
-    setSearchParams(q, { replace: true });
+    setSearchParams(q);
     document.getElementById(`cvqkd-tab-${next}`)?.focus();
   }
   function tabKey(e: { key: string; preventDefault: () => void }, t: TabId) {
@@ -617,8 +618,8 @@ export default function CvQkdLab() {
       {statusLine("a", statusA)}
       <CvQkdRunPanel
         params={params} lengthKm={lengthKm} link={link} raman={runRaman} settings={settings} onSettings={setSettings}
-        withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs} onSpeed={setSpeedMs}
-        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} motion={motionA} showSpeed={false}
+        withClassical={withClassical} onWithClassical={setWithClassical} speedMs={speedMs}
+        seed={seed} pinned={pinned !== null} run={run} narrow={narrow} motion={motionA}
         linkInputs={<>
           <label style={fieldStyle}>
             Detection

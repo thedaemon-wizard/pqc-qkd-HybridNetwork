@@ -8,7 +8,7 @@
  *     made up and wrong for one it is quoting.
  *   - `formatReported` is for values a SOURCE printed. It keeps the source's
  *     own digits and unit. Passed through `formatRate`, "12.7 bit/s" would show
- *     as "13 bps" and "2 kbps" as "2.00 kbps" -- a precision the paper never
+ *     as "13 bit/s" and "2 kbps" as "2.00 kbit/s" -- a precision the paper never
  *     claimed, which is the same fault in the other direction.
  */
 
@@ -61,10 +61,10 @@ export function formatRate(bps: number | null | undefined):
   // "1000.00 Mbps", which is the same four-digit-in-the-wrong-unit reading the
   // thresholds above exist to prevent -- the guard would have had to exempt
   // its own top tier, which is how an exception becomes the bug.
-  if (bps >= 999_999_500) return { value: (bps / 1e9).toFixed(2), unit: "Gbps" };
-  if (bps >= 999_995) return { value: (bps / 1e6).toFixed(2), unit: "Mbps" };
-  if (bps >= 999.5) return { value: (bps / 1e3).toFixed(2), unit: "kbps" };
-  return { value: bps.toFixed(0), unit: "bps" };
+  if (bps >= 999_999_500) return { value: (bps / 1e9).toFixed(2), unit: "Gbit/s" };
+  if (bps >= 999_995) return { value: (bps / 1e6).toFixed(2), unit: "Mbit/s" };
+  if (bps >= 999.5) return { value: (bps / 1e3).toFixed(2), unit: "kbit/s" };
+  return { value: bps.toFixed(0), unit: "bit/s" };
 }
 
 /** A value exactly as a source printed it. */
