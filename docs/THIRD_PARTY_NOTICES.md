@@ -691,6 +691,11 @@ trusted-node BB84 versus one shared entangled-photon source*, Zenodo (2026),
 [doi:10.5281/zenodo.25695147](https://doi.org/10.5281/zenodo.25695147), data CC BY 4.0. Nothing else of it is in this
 repository.
 
+`services/webui-frontend/src/lib/sim/protocolLab/generatedNetworks.json` holds 188 networks, their links and the largest
+common demand of each, from M. Alvarez Roa, S. Verschoor and S. Rommel, *Generated Network Topologies for QKD Key Relaying
+Strategies Evaluation*, Zenodo (2026), [doi:10.5281/zenodo.24504271](https://doi.org/10.5281/zenodo.24504271), CC BY 4.0,
+rewritten in a shorter form by `tools/qkdn-routing/published_capacities.py`. A unit test reads it; the page does not.
+
 `/physics`'s section on data light in the same fibre computes the model of arXiv:2612.29498v1 from its equations and
 restates a few results of arXiv:2612.12793v1, each beside its reference. The 90 distances of the first paper's Tables IV
 and V are in `services/webui-frontend/src/lib/sim/fibreDistance.test.ts`, for the test only. No figure or passage of

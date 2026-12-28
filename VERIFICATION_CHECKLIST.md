@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-722 rows, of which **525 are machine-checked and 197 are not**. Worth knowing
+723 rows, of which **526 are machine-checked and 197 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,12 +28,12 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 35 | **35** | 0 |
 | 2 | IPsec lane | 21 | **13** | 8 |
 | 3 | WireGuard lane | 10 | 5 | **5** |
-| 4 | Browser, every page | **589** | 431 | **158** |
+| 4 | Browser, every page | **590** | 432 | **158** |
 | 5 | Code quality | 14 | 5 | **9** |
 | 6 | Release | 22 | **11** | 11 |
 | 7 | Documentation | 31 | **25** | 6 |
 
-Section 4 is most of the checklist, and 158 of its 589 rows are still manual. That is partly
+Section 4 is most of the checklist, and 158 of its 590 rows are still manual. That is partly
 irreducible -- layout, legibility and whether a control does what its label
 says are not headless assertions -- but it is also where the least automation
 has been attempted, so it is the first place to look for rows worth converting.
@@ -419,6 +419,7 @@ change to the page and replace the dated result.
 | 4.4c.41 | **The max-min routes are those of the authors' released code, and the optima those of SciPy's solver** | CI job `cvqkd-oss`: `tools/qkdn-routing/many_demands_agree.py` runs `ait-crypto/sdn-path-finding-simulation` at `66a18803` (MIT, fetched by its commit id) on what `src/lib/sim/protocolLab/manyDemandsExport.test.ts` writes out: 16 requests for each of the 20 ordered pairs of the five-node example, and one for each of the 19 pairs of the three networks, 339 routes, the same node for node; and SciPy 1.18.1's `linprog` finds the page's optimum, within a part in a million, in 6 linear programmes, the rate every pair can have and the most three demands get together on each network. With one route of the page's changed, or one optimum by a part in 100,000, the comparison fails on that and on nothing else |
 | 4.4c.42 | **What the controller writes to each node gives back the route, and each of three faults fails its own check alone** | `npx vitest run src/lib/sim/protocolLab/nodeSettings.test.ts src/components/controlPkiSectionSaysWhatItIs.test.ts` -> passes; `python3 scripts/protocol_lab_smoke.py --only settings` (CI `frontend`; `--base` against the demo). In the section on the control layer's certificates, for the route chosen there, a table gives each node's settings under the names of ETSI GS QKD 015 V2.1.1 clauses 4.4 to 4.6: the virtual link's application entry, the key association link, the previous and the next hop, the interfaces; as clause 5.4 has it, each relay gets both hops and each end one hop and the bandwidth. Three buttons break one thing each: a next hop no QKD link of the node leads to, a loop, an interface the node does not have; the page's own three checks find each, one check a fault, for all 44 pairs that need a relay, in the unit test and in headless Chrome (132 faults). A second table, who may read and write the settings (the controller, the operator, anyone else), is said to be the page's choice, as GS QKD 015 does not set it, with RFC 8341 named as a mechanism and not run |
 | 4.4c.43 | **The settings the page writes are data of ETSI's YANG module** | CI job `cvqkd-oss`: `nodeSettings.test.ts` writes the settings of the 162 nodes on the 44 routes, whole and with each fault, as JSON (RFC 7951), and Ubuntu's yanglint accepts all 648 documents against ETSI's module of GS QKD 015 V2.1.1, fetched at `f6abcfd5` (BSD-3-Clause), with its three `when` conditions on a link's type given the module prefix. That the faults are accepted too is why the page has checks of its own. The module refuses a relay's link typed as physical, an identifier that is not a UUID and, with the conditions as published, a virtual link |
+| 4.4c.44 | **The best rate every pair can have at once is the published capacity of 188 generated networks** | `npx vitest run src/lib/sim/protocolLab/publishedCapacities.test.ts` (in `services/webui-frontend`) -> 3 passed: `bestSameRate` gives twice the `max_common_demand` that M. Alvarez Roa, S. Verschoor and S. Rommel publish (doi:10.5281/zenodo.24504271, CC BY 4.0; CVXPY and HiGHS over the flow on each link, each direction of a pair a demand of its own), within a part in a million, on every one of their networks of at most 12 nodes. The criterion was set before the first comparison, which missed it on 63 networks: `simplePaths` stopped at 64 routes without saying so. No network of the page has that many; the function now lists every route or throws. `python3 -I tools/qkdn-routing/published_capacities.py DIR` writes the test's data from the published archives, whose SHA-256 it checks |
 
 ### 4.4d Physics parameters (`/physics`)
 

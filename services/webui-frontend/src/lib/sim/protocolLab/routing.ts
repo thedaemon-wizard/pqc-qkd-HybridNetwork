@@ -47,8 +47,8 @@ export interface RouteChoice {
   bottleneckBps: number | null;
 }
 
-/** Safety bound on enumeration. No shipped preset comes near it (routing.test.ts). */
-export const MAX_SIMPLE_PATHS = 64;
+/** Safety bound on enumeration: past it `simplePaths` throws, since a list cut short would pass for every path. */
+export const MAX_SIMPLE_PATHS = 2000;
 
 export const ROUTING_POLICY =
   "fewest hops, then widest bottleneck (this project's inference; the sources do not state a metric)";
@@ -68,8 +68,11 @@ export function simplePaths(
   }
   const out: { nodes: string[]; linkIds: string[] }[] = [];
   const walk = (at: string, nodes: string[], linkIds: string[]) => {
-    if (out.length >= MAX_SIMPLE_PATHS) return;
-    if (at === dst) { out.push({ nodes: [...nodes], linkIds: [...linkIds] }); return; }
+    if (at === dst) {
+      if (out.length >= MAX_SIMPLE_PATHS) throw new Error(`more than ${MAX_SIMPLE_PATHS} paths from ${src} to ${dst}`);
+      out.push({ nodes: [...nodes], linkIds: [...linkIds] });
+      return;
+    }
     for (const e of adj.get(at) ?? []) {
       if (nodes.includes(e.to)) continue;
       nodes.push(e.to); linkIds.push(e.id);
