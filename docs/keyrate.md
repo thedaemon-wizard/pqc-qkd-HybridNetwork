@@ -119,6 +119,36 @@ single-photon pulses *earn*, after privacy amplification removes $`h_2(e_1)`$ bi
 to account for what an eavesdropper could know. Multi-photon pulses contribute
 nothing: they are assumed fully compromised (the photon-number-splitting attack).
 
+### 3.1 Beside a commercial system's published measurements
+
+Horgan *et al.* published the key rate and the QBER of a commercial decoy-state BB84 system, a
+Toshiba production unit, with an attenuator swept from 6 to 30 dB in place of the fibre (Zenodo
+21792844, CC BY 4.0). In a preprint, arXiv:2611.26925v1, three of them fit this asymptotic rate
+to its key rate, times a factor for the detectors' dead time, $`1/(1 + \eta/\eta_s)`$ for a channel
+transmittance $`\eta`$ (their Eqs. (13) and (14)). They set $`\mu = 0.5`$, $`e_d = 2\,\%`$ and
+$`f_{\mathrm{EC}} = 1.16`$, and leave three numbers free.
+`tests/test_key_rate_against_a_commercial_system.py` makes that fit with this repository's formula
+(`bb84_rate` in `tools/protocol_rates.py`):
+
+| | Their fit | Here, on the median at each whole dB |
+|---|---|---|
+| Key per pulse over $`\eta`$, without noise or dead time | −18.3 dB | −18.3 dB |
+| Loss at which dead time halves the count | 4.3 dB | 4.1 dB |
+| Loss at which background and signal are equal | 41.4 dB | 41.1 dB |
+| Root-mean-square residual | 0.28 dB | 0.22 dB |
+
+What it says about this formula:
+
+- **At low loss it is too high for detectors like these.** Without the dead-time factor the best
+  fit gives 1.37 times the measured rate at 6 dB, and a residual of 0.60 dB. No key rate that the
+  KMEs report or the browser pages draw has the factor (section 7).
+- **The QBER is close, and too low at high loss.** The fit sees the key rate only. The QBER it
+  implies is within 0.2 percentage points of the measured one up to 23 dB and up to 0.5 points
+  below it from there to 30 dB, where 5.8 % was measured.
+
+Three free numbers make this a fit and not a prediction: the record does not give the system's
+intensities, detector efficiency or block length. Nothing here was measured by this project.
+
 ---
 
 ## 4. Decoy-state estimation
@@ -436,6 +466,12 @@ Being explicit, since the WebUI presents these numbers as physics:
 
 - **Afterpulsing** is configured (`physical.after_pulse_prob`) but only enters
   through one backend's noise term, not the closed-form rate.
+- **Detector dead time** is configured (`detector.dead_time_s`), and no rate uses it; TNO's package
+  takes the value and does not use it either. In the fit of section 3.1 it costs a commercial
+  system with a gigahertz clock 40 % of its rate at 6 dB of loss. At the shipped defaults ($`10^9`$
+  pulses a second, 10 km, detector efficiency 0.2, 45 ns) the same factor, for two detectors, is
+  0.50: a rate shown in bit/s at those settings is about twice what such detectors could give.
+  `/physics` states the share beside its rate.
 - **Temperature drift, chromatic dispersion, and wavelength-dependent detector
   efficiency** are not modelled at all.
 - **Error correction is not performed.** `reconciliation.py` hashes Alice's bits

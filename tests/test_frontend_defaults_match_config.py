@@ -49,6 +49,7 @@ MAPPING = {
     "darkCountRateHz": "physical.dark_count_rate_hz",
     "misalignmentErrorEd": "physical.misalignment_error_ed",
     "pulseRateHz": "source.pulse_rate_hz",
+    "deadTimeS": "detector.dead_time_s",
     "qberThresholdAbort": "protocol.qber_threshold_abort",
     # The eight added so /physics can render its form with no backend. They
     # are here for the same reason as the seven above: a value compiled into

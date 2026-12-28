@@ -29,6 +29,17 @@ export function gainQmu(Y0: number, etaTotal: number, intensity: number): number
   return Y0 + 1.0 - Math.exp(-etaTotal * intensity);
 }
 
+/**
+ * The share of the clicks that two detectors with the configuration's dead time would keep: Horgan et al.,
+ * arXiv:2611.26925v1, Eq. (13), with the configuration's shares of the three intensities. No rate here includes it
+ * (docs/keyrate.md section 7).
+ */
+export function deadTimeShare(Y0: number, etaTotal: number, intensities: readonly [number, number, number], pulseRateHz: number): number {
+  const { probSignalMu, probDecoy1Nu1, probDecoy2Nu2, deadTimeS } = BUNDLED_PARAMS;
+  const clicks = [probSignalMu, probDecoy1Nu1, probDecoy2Nu2].reduce((sum, share, i) => sum + share * gainQmu(Y0, etaTotal, intensities[i]), 0);
+  return 1 / (1 + (clicks * pulseRateHz * deadTimeS) / 2);
+}
+
 /** E_μ = [Y0/2 + e_d·(1 - exp(-η·μ))] / Q_μ  (Ma et al. 2005, Eq. 11). */
 export function qberEmu(
   Y0: number, etaTotal: number, eD: number, intensity: number,
@@ -425,6 +436,8 @@ export const BUNDLED_PARAMS = {
   // model rate and its buffer rules. Same check, same reason: each one is
   // compared to config/qkd_params.yaml, so the page cannot run a protocol the
   // configuration does not describe.
+  /** detector.dead_time_s */
+  deadTimeS: 4.5e-8,
   probSignalMu: 0.70,
   probDecoy1Nu1: 0.15,
   probDecoy2Nu2: 0.15,
