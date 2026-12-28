@@ -17,6 +17,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deleteExport } from "../api";
+import { isDismissKey } from "../lib/disclosure";
 import { useSharedExportDelete } from "../lib/useConfig";
 import Button from "./Button";
 
@@ -124,7 +125,7 @@ export default function SavedExportsPicker() {
     if (open) refresh();
   }, [open]);
 
-  // close on outside click
+  // Escape closes it and returns focus to its button, as the site menu does; a click outside closes it too.
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
@@ -132,11 +133,21 @@ export default function SavedExportsPicker() {
         setOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isDismissKey(e.key)) return;
+      setOpen(false);
+      boxRef.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
     // Deferred so the click that opened the picker does not close it. The
     // timer is cleared on cleanup: an open-then-close inside one tick used to
     // add the listener AFTER cleanup had run, and it was never removed.
     const t = setTimeout(() => document.addEventListener("click", handler), 0);
-    return () => { clearTimeout(t); document.removeEventListener("click", handler); };
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("click", handler);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open]);
 
   // Keep the open list on screen. It hangs right-aligned under its button,
@@ -178,7 +189,7 @@ export default function SavedExportsPicker() {
   return (
     <div ref={boxRef} style={{ position: "relative", display: "inline-block" }}>
       <Button variant="ghost" size="sm"
-              title="Browse backend-saved exports"
+              title="Browse backend-saved exports" expanded={open}
               onClick={() => setOpen((o) => !o)}>
         Saved exports
       </Button>

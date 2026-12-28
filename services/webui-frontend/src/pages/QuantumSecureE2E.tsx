@@ -307,20 +307,20 @@ export default function QuantumSecureE2E() {
           wrap. */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16, alignItems: "center",
                     flexWrap: "wrap" }}>
-        <Button variant="success" onClick={() => ctl("start")}
+        <Button onClick={() => ctl("start")}
                 disabled={status === "running"}>▶ Run</Button>
-        <Button variant="warn" onClick={() => ctl("pause")}
+        <Button variant="secondary" onClick={() => ctl("pause")}
                 disabled={status !== "running"}>⏸ Pause</Button>
-        <Button variant="secondary" style={{ background: "#7c5cff", color: "#fff" }}
-                onClick={() => ctl("resume")} disabled={status !== "paused"}>▶ Resume</Button>
+        <Button variant="secondary" onClick={() => ctl("resume")}
+                disabled={status !== "paused"}>▶ Resume</Button>
+        <Button variant="secondary" onClick={() => ctl("step")}
+                disabled={status === "running"}>⏭ Step</Button>
         {/* Abort stops the run and wipes derived key material but KEEPS the
             counters and history, so what happened stays inspectable. Reset
             clears everything. Only meaningful while a run is in progress. */}
         <Button variant="danger" onClick={() => ctl("abort")}
                 disabled={status === "idle"}>⛔ Abort</Button>
-        <Button variant="secondary" onClick={() => ctl("reset")}>⏹ Reset</Button>
-        <Button variant="primary" style={{ background: "#5b8def" }}
-                onClick={() => ctl("step")} disabled={status === "running"}>⏭ Step</Button>
+        <Button variant="ghost" onClick={() => ctl("reset")}>⏹ Reset</Button>
         {state?.engine && (
           <span style={{ fontSize: 11, color: "#3ddc84", border: "1px solid #1d4030",
                           borderRadius: 10, padding: "2px 10px", alignSelf: "center" }}>

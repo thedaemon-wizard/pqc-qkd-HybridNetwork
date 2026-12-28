@@ -129,6 +129,3 @@ export function withBinders(clientHello: Uint8Array, binders: Uint8Array[]): Uin
   }
   return concat(truncateClientHello(clientHello, placeholders), vec(2, concat(...binders.map((b) => vec(1, b)))));
 }
-
-/** Whether a binder is the one expected, compared in full (a page's model; not a constant-time comparison). */
-export const binderMatches = (offered: Uint8Array, expected: Uint8Array) => equalBytes(offered, expected);

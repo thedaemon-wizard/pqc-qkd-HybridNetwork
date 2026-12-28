@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { replayLine } from "./replay";
-import { dotPositions, fmtNoise, fmtRate, litDots, ramanStates, ramanSteps } from "./ramanSteps";
+import { dotPositions, fmtNoise, fmtRate, ramanStates, ramanSteps } from "./ramanSteps";
 import { PAGE_DEFAULTS, PAGE_LENGTH_KM, REPLAY_POWERS_DBM } from "../sim/cvqkdWdm";
 
 const ODD = /\bNaN\b|\bundefined\b|\bInfinity\b|\[object /;
@@ -51,18 +51,6 @@ describe("the states", () => {
 });
 
 describe("the figure's dots", () => {
-  const { states } = ramanStates({ ...PAGE_DEFAULTS }, PAGE_LENGTH_KM);
-
-  it("light none for no noise, all once it alone would end the key, and in proportion between", () => {
-    const s = states[2];
-    const margin = s.nullKey! - s.xi0;
-    expect(litDots(0, s, 60)).toBe(0);
-    expect(litDots(margin, s, 60)).toBe(60);
-    expect(litDots(10 * margin, s, 60)).toBe(60);
-    expect(litDots(margin / 4, s, 60)).toBe(15);
-    expect(litDots(1e-6, { ...s, nullKey: null }, 60)).toBe(60);
-  });
-
   it("spread evenly for the forward noise and gather at Bob's end for the backward", () => {
     const f = dotPositions("forward", 60, 20, 0.21);
     const b = dotPositions("backward", 60, 20, 0.21);

@@ -91,7 +91,9 @@ describe("the other backend pages still have the path", () => {
   // forever, and passed the assertion above. Each of these must RENDER a line
   // that names the failed request.
   it.each([
-    ["VpnProtocols.tsx", "GET /api/vpn/protocols failed"],
+    ["VpnProtocols.tsx", "Not observed -- GET {request} failed"],
+    ["VpnProtocols.tsx", '<NotObserved request="/api/vpn/protocols"'],
+    ["VpnProtocols.tsx", '<NotObserved request="/api/vpn/ppk-rotations"'],
     ["Overview.tsx", "GET /api/stack failed"],
     ["Console.tsx", "GET /api/logs/${active} failed"],
     ["Verification.tsx", "Not observed -- the request failed"],

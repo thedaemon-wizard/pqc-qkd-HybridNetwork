@@ -214,7 +214,7 @@ export default function QkdProtocols() {
   const [query, setQuery] = useSearchParams();
   const view = viewFromQuery(query.get(VIEW_PARAM));
   const tabs = useRef<Partial<Record<QkdView, HTMLButtonElement | null>>>({});
-  const pickView = (v: QkdView) => setQuery(queryForView(query, v), { replace: true });
+  const pickView = (v: QkdView) => { if (v !== view) setQuery(queryForView(query, v)); };
   // The keys of a tab list: the arrows, Home and End choose a view and take focus to its tab.
   function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
     const to = viewAfterKey(view, e.key);

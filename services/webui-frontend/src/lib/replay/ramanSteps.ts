@@ -80,14 +80,6 @@ export function ramanSteps(p: CvParams, states: readonly RamanState[]): ReplaySt
   });
 }
 
-/** How many of a figure's dots a noise lights: all of them once it alone would use up what the key can bear. */
-export function litDots(noise: number, s: RamanState, dots: number): number {
-  if (!(noise > 0)) return 0;
-  const margin = s.nullKey === null ? 0 : s.nullKey - s.xi0;
-  if (!(margin > 0)) return dots;
-  return Math.min(dots, Math.round((dots * noise) / margin));
-}
-
 const GOLDEN_RATIO = 0.6180339887498949;
 
 /**

@@ -48,7 +48,7 @@ describe("a rate is shown in a unit that can express it", () => {
   ])("%f Mbps is legible (the card used to read %s)", (mbps, want, oldCard) => {
     const bps = mbps * 1e6;
     const got = formatRate(bps);
-    expect(got.unit).toBe("kbps");
+    expect(got.unit).toBe("kbit/s");
     expect(got.value).toBe(want);
     // Pin what the old expression did, so the motivating numbers stay honest:
     // one rounded to zero, the other to a single misleading significant figure.
@@ -64,10 +64,10 @@ describe("a rate is shown in a unit that can express it", () => {
   });
 
   it("picks the unit from the magnitude", () => {
-    expect(formatRate(940)).toEqual({ value: "940", unit: "bps" });
-    expect(formatRate(1_000)).toEqual({ value: "1.00", unit: "kbps" });
-    expect(formatRate(2_500_000)).toEqual({ value: "2.50", unit: "Mbps" });
-    expect(formatRate(4.2e9)).toEqual({ value: "4.20", unit: "Gbps" });
+    expect(formatRate(940)).toEqual({ value: "940", unit: "bit/s" });
+    expect(formatRate(1_000)).toEqual({ value: "1.00", unit: "kbit/s" });
+    expect(formatRate(2_500_000)).toEqual({ value: "2.50", unit: "Mbit/s" });
+    expect(formatRate(4.2e9)).toEqual({ value: "4.20", unit: "Gbit/s" });
   });
 
   it("promotes at the ROUNDING boundary, not the unit boundary", () => {
@@ -77,13 +77,13 @@ describe("a rate is shown in a unit that can express it", () => {
     // sweep contained 999_999 and walked straight over it, because it only
     // asserted the value was greater than zero.
     for (const bps of [999_995, 999_999, 999_999.5]) {
-      expect(formatRate(bps), `${bps} bps`).toEqual({ value: "1.00", unit: "Mbps" });
+      expect(formatRate(bps), `${bps} bps`).toEqual({ value: "1.00", unit: "Mbit/s" });
     }
-    expect(formatRate(999_994)).toEqual({ value: "999.99", unit: "kbps" });
+    expect(formatRate(999_994)).toEqual({ value: "999.99", unit: "kbit/s" });
     for (const bps of [999.5, 999.999]) {
-      expect(formatRate(bps), `${bps} bps`).toEqual({ value: "1.00", unit: "kbps" });
+      expect(formatRate(bps), `${bps} bps`).toEqual({ value: "1.00", unit: "kbit/s" });
     }
-    expect(formatRate(999.4)).toEqual({ value: "999", unit: "bps" });
+    expect(formatRate(999.4)).toEqual({ value: "999", unit: "bit/s" });
   });
 
   it("no output is a four-digit figure in a unit that should have promoted", () => {
@@ -92,7 +92,7 @@ describe("a rate is shown in a unit that can express it", () => {
       for (const m of [0.9995, 0.99999, 1, 1.5, 9.99, 9.9999]) {
         const bps = m * 10 ** e;
         const { value, unit } = formatRate(bps);
-        if (unit === "bps") continue;               // bps has no lower unit
+        if (unit === "bit/s") continue;               // bps has no lower unit
         expect(Math.abs(Number(value)), `${bps} bps -> ${value} ${unit}`)
           .toBeLessThan(1000);
       }
@@ -102,7 +102,7 @@ describe("a rate is shown in a unit that can express it", () => {
   it("a real zero is still zero, and says bps", () => {
     // Zero is a legitimate reading before any packet is sent. It must not be
     // conflated with absence in EITHER direction.
-    expect(formatRate(0)).toEqual({ value: "0", unit: "bps" });
+    expect(formatRate(0)).toEqual({ value: "0", unit: "bit/s" });
   });
 });
 

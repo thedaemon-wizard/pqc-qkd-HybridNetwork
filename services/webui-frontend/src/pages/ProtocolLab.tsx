@@ -84,9 +84,10 @@ export default function ProtocolLab() {
   const tabParam = searchParams.get("figure");
   const tab: "relay" | "levels" = tabParam === "levels" ? "levels" : "relay";
   function setTab(next: "relay" | "levels") {
+    if (next === tab) return;
     const q = new URLSearchParams(searchParams);
     if (next === "levels") q.set("figure", "levels"); else q.delete("figure");
-    setSearchParams(q, { replace: true });
+    setSearchParams(q);
     document.getElementById(`protocol-lab-tab-${next}`)?.focus();
   }
   function tabKey(e: { key: string; preventDefault: () => void }, t: "relay" | "levels") {
@@ -247,7 +248,7 @@ export default function ProtocolLab() {
       <div data-unified-controls style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <Button onClick={() => unified("run")} disabled={status === "running" && replayPlaying}>▶ Run</Button>
         <Button variant="secondary" onClick={() => unified("pause")} disabled={status !== "running" && !replayPlaying}>⏸ Pause</Button>
-        <Button variant="secondary" onClick={() => unified("resume")} disabled={status !== "paused" && !replayPlaying}>▶ Resume</Button>
+        <Button variant="secondary" onClick={() => unified("resume")} disabled={status !== "paused"}>▶ Resume</Button>
         <Button variant="secondary" onClick={() => unified("step")} disabled={status === "running" && replayPlaying}
                 title="Show the next step of the decisions whose routes differ">⏭ Step</Button>
         <Button variant="ghost" onClick={() => unified("reset")}

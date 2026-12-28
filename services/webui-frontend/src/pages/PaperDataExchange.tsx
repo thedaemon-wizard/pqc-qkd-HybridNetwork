@@ -263,16 +263,16 @@ export default function PaperDataExchange() {
       {/* Run / Pause / Reset + failure injection */}
       <div style={{ display: "flex", gap: 8, margin: "12px 0", flexWrap: "wrap",
                      alignItems: "center" }}>
-        <Button variant="success" onClick={() => ctl("start")}
+        <Button onClick={() => ctl("start")}
                 disabled={status === "running"}>▶ Run</Button>
-        <Button variant="warn" onClick={() => ctl("pause")}
+        <Button variant="secondary" onClick={() => ctl("pause")}
                 disabled={status !== "running"}>⏸ Pause</Button>
         <Button variant="secondary" onClick={() => ctl("resume")}
                 disabled={status !== "paused"}>▶ Resume</Button>
-        <Button variant="danger" onClick={() => ctl("reset")}>⏹ Reset</Button>
         <Button variant="secondary" onClick={() => ctl("step")}
                 disabled={status === "running"}
                 title="Advance exactly one phase (only while stopped or paused)">⏭ Step</Button>
+        <Button variant="ghost" onClick={() => ctl("reset")}>⏹ Reset</Button>
         <span style={{ width: 1, height: 18, background: colors.borderLt,
                         margin: "0 8px" }} />
         <span style={{ color: colors.textSec, fontSize: 12 }}>Inject failure:</span>

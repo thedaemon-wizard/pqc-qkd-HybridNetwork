@@ -77,7 +77,7 @@ export default function LevelRoutingSection({ preset, narrow, sharedControls, re
   useEffect(() => {
     if (!replayRef) return;
     replayRef.current = {
-      play: () => replay.dispatch({ type: replay.state.playing ? "pause" : "play" }),
+      play: () => { if (!replay.state.playing) replay.dispatch({ type: "play" }); },
       pause: () => replay.dispatch({ type: "pause" }),
       step: () => replay.dispatch({ type: "step" }),
       reset: () => replay.dispatch({ type: "reset" }),

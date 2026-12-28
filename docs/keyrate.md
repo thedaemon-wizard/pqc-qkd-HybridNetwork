@@ -1414,6 +1414,40 @@ generator, with which the browser's shares nothing, and holds the reference to w
 first source says of its own formulas: that $`\Delta(n)`$ is above 0.01 for raw keys shorter
 than $`10^7`$, and its Eq. (27), $`\Delta_m\xi \approx z\sqrt{2}/(T\sqrt{m})`$, to 1 %.
 
+**Against published rates.** Two experiments of one laboratory, both with homodyne detection, print
+what their finite-size rate needs and state the formula, which is Leverrier *et al.*'s, with every
+symbol used both for the estimation and for the key
+(`tests/test_cvqkd_finite_size_against_published_rates.py`, since 2026-12-28, which holds the criteria).
+
+| Source | Quantity | The source | This code |
+|---|---|---|---|
+| Zhang *et al.* (2020), Table I, six fibres from 27.27 to 202.81 km | Worst-case excess noise, SNU | 0.0016, 0.0037, 0.0058, 0.0085, 0.0219, 0.0383 | the same to the last digit, with the $`10^{12}`$ symbols the paper states for the last and $`10^{11}`$ for the others, whose number it does not state |
+| | Finite-size rate, bit/s | 278,000; 62,000; 42,800; 11,800; 318.85; 6.214 | within 1 %, and within the table's rounding, with the Holevo bound at the estimated $`T`$ |
+| Zhang *et al.* (2019), 48 blocks over 11.62 dB in Guangzhou | Asymptotic less finite-size rate, kbit/s | 1.658423906 in every row | the same ten digits, from $`\Delta(10^{10})`$ |
+| | Asymptotic and finite-size rates, kbit/s | 5.52 to 9.32 and 3.86 to 7.66 | within 0.05 % and 0.1 % |
+
+With the run's own worst case, the largest bound over the interval of $`t`$, the rate is that of the 2020
+table to 0.5 % on the four shorter fibres, 5 % below it at 140.52 km and 2.6 % below at 202.81 km: the
+price of the departure described above. The two papers differ in what they trust. The 2020 table is met
+with the receiver's electronic noise trusted, and missed by 1 to 15 % with it given to Eve. In the 2019
+paper the mode that carries that noise is Eve's (its appendix C); its rows are met that way, and missed
+by 19 to 41 % with the noise trusted, which is how they were first tried. That paper's other table, 48
+blocks over 12.48 dB in Xi'an, is not used: it does not print the modulation variance, which varies from
+row to row when it is worked out from the signal-to-noise ratio, and 30 of the 48 rates are then more
+than 2 % off, on both sides.
+
+**What that leaves.** For heterodyne detection the only outside statement found is that
+$`3.08\times10^6`$ symbols restrict Aldama *et al.*'s link to "a few km": the run's reach there is
+4.75 km with half the symbols disclosed and the noise at Bob as measured. That $`k\,\Delta(n)`$ is the
+correction per heterodyne symbol, and the share $`n/(kN)`$ of a block that is split, are held to
+nothing outside this document.
+
+**A figure that does not agree with its caption.** Jouguet *et al.*'s Fig. 3 draws this rate for blocks of
+$`10^6`$ to $`10^{10}`$. Read from the vector drawing in the paper's arXiv source, its asymptotic curve is at
+0.6315 bit per pulse at 0 km, above the $`\beta I_{AB} = 0.621`$ of the parameters in its caption, so no
+bound on Eve's information gives it; at 120 km this code is 2.5 times above it. None of the single changes
+of a parameter that were tried brings the two together, and its finite curves are not used.
+
 **What the run does not include.**
 
 - **Reconciliation.** $`\beta`$ is an input and no code is run. The 7 of $`\Delta(n)`$ is for a raw
@@ -1825,26 +1859,30 @@ and (14)). It enters the run as excess noise of the channel, Eq. (8) of that pap
 
 **The model**, in the units of section 10.6, with $`\Delta\nu = \Delta\nu_A + \Delta\nu_B`$ the
 two lasers' combined linewidth, $`S`$ the symbol rate, $`P`$ the symbols between a reference
-and the signal it corrects, $`N`$ the references averaged, $`n_P`$ their mean photons each, and
+and the signal it corrects, $`N`$ the references averaged, $`n_P`$ their mean photons each where the
+receiver sees them, and
 $`\chi`$ the added noise of the receiver referred to the pulse's level:
 
 ```math
 V_{\text{drift}} = 2\pi\,\Delta\nu\,\frac{P}{S}, \qquad
-V_{\text{error}} = \frac{\chi + 1}{N\,n_P}, \qquad
+V_{\text{error}} = \frac{\chi + 1}{4 N\,n_P}, \qquad
 V_{\text{est}} = V_{\text{drift}} + V_{\text{error}},
 ```
 
 $`V_{\text{drift}}`$ is the paper's Eq. (18) with $`|t_R - t_S| = P/S`$; $`V_{\text{error}}`$ is
-its Eq. (14), $`(\chi+1)/E_R^2`$ with $`E_R^2 = n_P`$, divided by the number of references
-averaged as the survey's Eqs. (9.49) to (9.54) put it. The $`1`$ is the shot noise of the
+its Eq. (14), $`(\chi+1)/E_R^2`$, divided by the number of references averaged as the survey's
+Eqs. (9.49) to (9.54) put it. $`E_R`$ is an amplitude in shot-noise units, where a pulse of $`n_P`$
+photons has $`E_R^2 = 4n_P`$ (section 10.8: $`\alpha = (x_A + ip_A)/2`$); until 2026-12-28 the code
+had $`n_P`$ in its place (below). The $`1`$ is the shot noise of the
 reference's measurement, and $`\chi`$ is Eq. (2) of the paper read for a reference pulse that
-meets the receiver with its own efficiency: $`G = \eta`$, $`\xi = v_{\text{el}}/\eta`$, so
+meets the receiver with its own efficiency: $`G = \eta`$, $`\xi = \delta_{\text{det}}v_{\text{el}}/\eta`$, so
 
 ```math
-\chi = \frac{\delta_{\text{det}} - \eta}{\eta} + \frac{v_{\text{el}}}{\eta},
+\chi = \frac{\delta_{\text{det}} - \eta}{\eta} + \frac{\delta_{\text{det}}\,v_{\text{el}}}{\eta},
 ```
 
-with $`\delta_{\text{det}} = 1`$ for homodyne and $`2`$ for heterodyne detection, as in Eq. (2).
+with $`\delta_{\text{det}} = 1`$ for homodyne and $`2`$ for heterodyne detection, as in Eq. (2); the
+latter's two arms each add $`v_{\text{el}}`$, as in section 10.1 and in the paper's Eq. (19).
 This is this repository's reading, and what it leaves out matters: the fibre's attenuation of
 the reference pulse is **not** modelled (the reader sets $`n_P`$ where the receiver sees it),
 and $`v_{\text{el}}`$ is taken at the pulse's level rather than referred to Alice's input
@@ -1866,12 +1904,13 @@ it is exactly the rate at $`\xi + \xi_{\text{phase}}`$ (row 4.4l.22).
 **The defaults**, chosen for a visible but not dominating effect on this page's own link and
 nothing a device states: $`\Delta\nu = 10`$ kHz, $`S = 1`$ GBd, a reference every 10 symbols,
 1,000 photons per reference, 10 of them averaged. At 20 km, $`\eta`$ gives $`\chi = 1.371`$,
-$`V_{\text{drift}} = 6.283\times 10^{-4}`$, $`V_{\text{error}} = 2.371\times 10^{-4}`$ and
-$`V_{\text{est}} = 8.654\times 10^{-4}`$ rad², so $`\xi_{\text{phase}} = 8.652\times 10^{-3}`$ SNU on
+$`V_{\text{drift}} = 6.283\times 10^{-4}`$, $`V_{\text{error}} = 5.927\times 10^{-5}`$ and
+$`V_{\text{est}} = 6.876\times 10^{-4}`$ rad², so $`\xi_{\text{phase}} = 6.875\times 10^{-3}`$ SNU on
 a link whose own excess noise is 0.02316 SNU; the run's expected rate falls from 0.01740 to
-0.01418 bits per symbol. A 1 kHz linewidth gives 0.002999 SNU and 0.01626 bits per symbol;
-100 kHz gives 0.06510 SNU and no key, and 1 MHz 0.6208 SNU and no key, as the paper's
-Fig. 4 has it: at $`V_{\text{drift}} = 0.2`$ and a $`V_A`$ of the page's size the key ends.
+0.01483 bits per symbol. A 1 kHz linewidth gives 0.001221 SNU and 0.01693 bits per symbol;
+100 kHz gives 0.06332 SNU and no key, and 1 MHz 0.6191 SNU and no key at the page's $`V_A`$ of 10. (The
+paper's figure of the sequential design still has key at $`V_{\text{drift}} = 0.2`$, with $`V_A`$ chosen
+for the highest rate at each length.)
 
 **Checks.** The thresholds were written into a registration before either implementation of
 the model was first run (2026-12-14; its SHA-256 is named in `tests/test_cvqkd_phase.py`, the
@@ -1882,11 +1921,35 @@ text kept outside the repository).
 | TS against the reference: the variances, the drift, the estimation, the excess noise, at 80 links and models (both detections, 0 to 50 km, five sets of inputs and the same halved) | relative $`10^{-9}`$ | within it, in `cvqkdPhaseGolden.json` |
 | The small-V limit: the closed form against $`V_A V_{\text{est}}`$ | relative difference $`\le V_{\text{est}}/4`$ | 2.4999996e-7, 2.499996e-6, 2.499958e-5 and 2.499958e-4 at $`10^{-6}`$ to $`10^{-3}`$, each below the bound evaluated without the cancellation of $`1 - e^{-V/2}`$; at $`10^{-6}`$ the double's own resolution is 0.04 % of the bound, and the implementation, whose $`1 - e^{-V/2}`$ does cancel, is held to the bound plus its resolution, as both tests say |
 | The paper's null-key remark: $`V_{\text{drift}}`$ at $`0.1/V_A`$, $`\xi_{\text{phase}}`$ against $`0.1(1 - 0.025/V_A)`$ | within 1 % | 4.2e-4, 2.6e-5, 4.2e-6, 2.6e-7 at $`V_A = 1, 4, 10, 40`$ |
-| The mean of $`\hat\xi`$ over 20 drawn blocks of $`10^6`$ symbols at the page's defaults against $`\xi + \xi_{\text{phase}}`$ | within 4 standard errors | +0.13 (0.032170 against 0.031810 SNU), the browser's port |
-| The expected finite rate with the option on against off | lower, strictly so where a key remains | 0.01740 to 0.01418 at 10 kHz; 0.06510 and 0.6208 SNU end the key, where the registered strict form cannot hold and both tests say so |
+| The mean of $`\hat\xi`$ over 20 drawn blocks of $`10^6`$ symbols at the page's defaults against $`\xi + \xi_{\text{phase}}`$ | within 4 standard errors | +0.13 (0.030392 against 0.030033 SNU), the browser's port |
+| The expected finite rate with the option on against off | lower, strictly so where a key remains | 0.01740 to 0.01483 at 10 kHz; 0.06332 and 0.6191 SNU end the key, where the registered strict form cannot hold and both tests say so |
 | The rate against the rate at $`\xi + \xi_{\text{phase}}`$ | relative $`10^{-12}`$ | the same |
 | $`\xi_{\text{phase}}`$ in each input: linewidth, the interval, photons per reference, references averaged | strictly monotone | up, up, down, down |
 | The control: the option off, absent or off | bit for bit | the record of row 4.4l.19, the added field left out |
+
+**Against photon counts and published values**
+(`tests/test_cvqkd_phase_against_published_values.py`, since 2026-12-28). The checks above hold the
+model to its own closed forms, and they passed while $`V_{\text{error}}`$ was wrong. The page's input is a
+number of photons, and the code put it where Eq. (14) has a squared amplitude in shot-noise units, four
+times that number; and it counted $`v_{\text{el}}`$ once for a heterodyne receiver's two arms. At the
+defaults the excess noise was 0.00865 SNU in place of 0.00688.
+
+| Held to | It gives | $`V_{\text{error}}`$ now | Before |
+|---|---|---|---|
+| The phase read from photon counts drawn at each detector, for 1,000 photons, both detections, $`v_{\text{el}}`$ 0 and 0.5 | the variance of 400,000 readings | within 4 standard errors | 4 times too high; 3.3 times for heterodyne detection with $`v_{\text{el}} = 0.5`$ |
+| Qi *et al.* (2015), 1,000 photons at a heterodyne detector of 50 % efficiency | "about 0.001" rad² | 0.001 | 0.004 |
+| The same paper's measurement: the corrected phase's variance with references of 10,000 and of 100 photons | 0.039 and 0.054 rad², each to 0.001: a rise of 0.015 | 0.005 to 0.027, by whether the signal pulses were weakened too and how much electronic noise there was, which it does not say | 0.020 or more |
+| The survey's phase-recovery noise, for a pilot read by heterodyne detection | $`V_A/(2Nn_P)`$ SNU | the same | 4 times it |
+
+Marie and Alléaume's figure of the sequential design's key rate was read from its vector drawing. With the
+formulas as the text prints them the rate is 1.8 times the drawn one at 0 km, and all seven curves miss the
+criterion (5 % at each point, ends within 1 km). Two readings, found by changing one definition at a time,
+bring three of them inside it: the rate counted per pulse sent, half of which are references, and the
+electronic noise $`v_{\text{el}}/G`$ in place of Eq. (19)'s $`2v_{\text{el}}/G`$. Those are the curves at
+$`V_{\text{drift}} = 0.001`$ with 80, 60 and 45 dB of modulator dynamics: 109 points within 2.7 %, ends
+within 0.8 km. The curve at 30 dB is still missed by up to 16 %, and the three at
+$`V_{\text{drift}} = 0.2`$ by 8 % to a factor of 2.3; the cause was not found. So the figure supports
+Eqs. (8) and (14) where the phase noise is small, and supports nothing where it is large.
 
 **What this does not include.**
 

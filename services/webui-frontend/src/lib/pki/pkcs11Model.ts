@@ -333,10 +333,3 @@ export class Pkcs11Token {
     return { rv: this.log("C_Sign", args, "CKR_OK"), signature };
   }
 }
-
-/** The ML-DSA set of a public key's CKA_PARAMETER_SET, for the verifier outside the token. */
-export function setOfParameter(value: number): MlDsaSet {
-  const name = (Object.keys(PARAMETER_SET) as SetName[]).find((n) => PARAMETER_SET[n] === value);
-  if (!name) throw new Error(`CKA_PARAMETER_SET ${value} is not an ML-DSA parameter set`);
-  return mlDsaSet(setByName(name).oid);
-}

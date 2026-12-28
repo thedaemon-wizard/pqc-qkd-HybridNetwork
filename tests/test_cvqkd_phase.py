@@ -30,6 +30,10 @@ kept outside the repository with the run's notes):
   7  this reference against the browser's port through cvqkdPhaseGolden.json, relative 1e-9;
   8  xi_phase is strictly increasing in linewidth and pilot interval and strictly decreasing
      in the photons per reference and the references averaged.
+
+All of these passed while V_error was four times too high for the photons it was given, since each holds
+the model to its own closed forms. It was corrected on 2026-12-28; the thresholds are unchanged, and
+tests/test_cvqkd_phase_against_published_values.py holds V_error to photon counts and published numbers.
 """
 
 from __future__ import annotations
@@ -78,7 +82,7 @@ def test_the_variance_is_the_drift_plus_the_estimation_variance():
     assert v["v_drift"] == pytest.approx(2 * math.pi * 1e4 * (10 / 1e9), rel=1e-15)
     chi = (1 - link["eta"]) / link["eta"] + link["v_el"] / link["eta"]
     assert v["chi"] == pytest.approx(chi, rel=1e-15)
-    assert v["v_error"] == pytest.approx((chi + 1) / (10 * 1e3), rel=1e-15)
+    assert v["v_error"] == pytest.approx((chi + 1) / (10 * 4e3), rel=1e-15)  # E_R^2 = 4 n in shot-noise units
     assert v["v_est"] == pytest.approx(v["v_drift"] + v["v_error"], rel=1e-15)
     xi = cr.phase_excess(link, m)
     assert xi == pytest.approx(2 * link["v_a"] * (1 - math.exp(-v["v_est"] / 2)), rel=1e-15)
@@ -87,7 +91,7 @@ def test_the_variance_is_the_drift_plus_the_estimation_variance():
 def test_heterodyne_receives_both_quadratures_in_its_chi():
     link = page("heterodyne")
     v = cr.phase_variances(link, on())
-    assert v["chi"] == pytest.approx((2 - link["eta"]) / link["eta"] + link["v_el"] / link["eta"], rel=1e-15)
+    assert v["chi"] == pytest.approx((2 - link["eta"]) / link["eta"] + 2 * link["v_el"] / link["eta"], rel=1e-15)
 
 
 def test_the_small_V_limit_is_V_A_V_est_within_V_est_over_4():

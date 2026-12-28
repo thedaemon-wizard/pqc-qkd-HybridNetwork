@@ -96,9 +96,9 @@ const OPTIONAL_ROLE: Record<string, string> = {
 
 export default function Overview() {
   const [stack, setStack] = useState<StackItem[]>([]);
-  // `useContainerControl`, not `useDemoMode`. Its own doc comment prescribed
+  // `useContainerControl`, not `demo_mode`. Its own doc comment prescribes
   // exactly this -- "Gate the UI on this rather than on !demo_mode" -- and
-  // this page never adopted it.
+  // this page did not follow it at first.
   //
   // The two predicates disagree in one configuration, and it is the one the
   // public demo runs: /api/config reports demo_mode false AND
