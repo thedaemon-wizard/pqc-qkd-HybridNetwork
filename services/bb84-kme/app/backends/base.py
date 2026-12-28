@@ -39,6 +39,7 @@ class BackendConfig:
     out_bits_per_key: int
     # simulator-specific
     bb84_batch_size: int
+    simqn_max_pulses: int
     rng_seed: int | None = None
     # cv-qkd
     cvqkd_protocol: str = "GG02"
@@ -175,6 +176,7 @@ def cfg_from_yaml() -> BackendConfig:
         qber_threshold_abort=float(cl.get("protocol.qber_threshold_abort")),
         out_bits_per_key=int(cl.get("protocol.out_bits_per_key")),
         bb84_batch_size=int(cl.get("simulator.bb84_batch_size")),
+        simqn_max_pulses=int(cl.require("simulator.simqn_max_pulses")),
         rng_seed=None if seed_val is None else int(seed_val),
         cvqkd_protocol=str(cl.get("cvqkd.protocol", "GG02")),
         cvqkd_V_A=float(cl.get("cvqkd.modulation_variance_V_A", 4.0)),

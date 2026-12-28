@@ -9,9 +9,10 @@ use its own closed forms:
     numerically;
   * the Raman noise's closed forms, Kumar et al. (2015), Eq. (6), against the
     integral along the fibre they come from;
-  * three papers' published numbers: the curves of Qi et al. (2010), Fig. 4, read
+  * four papers' published numbers: the curves of Qi et al. (2010), Fig. 4, read
     from the figure; the 120 km key rate of Hajomer et al. (2025); the shape of
-    Kumar et al.'s Raman noise, from their text and Fig. 2b;
+    Kumar et al.'s Raman noise, from their text and Fig. 2b; and the 11 km rate of
+    Aldama et al. (2025), from the measured parameters of their Table 1;
   * the KME's own cvqkd backend, which is the special case of a perfect receiver;
   * near a double root of the heterodyne pair, the form the reference takes it in instead
     (docs/keyrate.md section 10.1), in 50-digit arithmetic, and the pure state's bound,
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import itertools
 import json
 import math
 from pathlib import Path
@@ -367,3 +369,37 @@ def test_kumar2015_section_iii(coefficient, close):
     within = (abs(f / s["reported_forward"] - 1) <= s["tolerance_relative"]
               and abs(b / s["reported_backward"] - 1) <= s["tolerance_relative"])
     assert within is close, (f, b)
+
+
+# J. Aldama et al., Opt. Express 33, 8139 (2025), doi:10.1364/OE.550386, Table 1 as in arXiv:2412.03208v2. The authors' data
+# files are CC BY-NC-ND 4.0 and are not used here.
+# V_A, T, total excess noise at Bob (his efficiency included), eta, v_el: each printed to the third decimal
+ALDAMA_TABLE1 = (2.778, 0.624, 0.027, 0.296, 0.013)
+ALDAMA_BETA, ALDAMA_MBAUD, ALDAMA_KBIT_S = 0.95, 8.0, 156.0
+ALDAMA_READINGS = {
+    "as the paper defines it": lambda va, t, xb, eta, vel: (va, t, xb / (eta * t), eta, vel),
+    "the efficiency untrusted": lambda va, t, xb, eta, vel: (va, eta * t, xb / (eta * t), 1.0, vel),
+    "the whole receiver untrusted": lambda va, t, xb, eta, vel: (va, eta * t, (xb + 2 * vel) / (eta * t), 1.0, 0.0),
+    "the noise as referred to the input": lambda va, t, xb, eta, vel: (va, t, xb, eta, vel),
+    "the noise as at the channel's output": lambda va, t, xb, eta, vel: (va, t, xb / t, eta, vel),
+}
+
+
+def _aldama_range(reading):
+    """The lowest and highest rate, kbit/s, over half a unit in the last printed digit of all five values."""
+    corners = itertools.product(*[(x - 5e-4, x + 5e-4) for x in ALDAMA_TABLE1])
+    rates = [1e3 * ALDAMA_MBAUD * cw.gg02_rate(*ALDAMA_READINGS[reading](*c), ALDAMA_BETA, "heterodyne") for c in corners]
+    return min(rates), max(rates)
+
+
+def test_aldama2025_rate_is_within_what_its_table_allows():
+    """156 kbit/s, asymptotic, over 11 km. Nothing fitted; the printed digits leave 152 to 180, so this is a weak test of size."""
+    low, high = _aldama_range("as the paper defines it")
+    assert low < ALDAMA_KBIT_S < high
+    assert high / low < 1.2
+
+
+@pytest.mark.parametrize("reading", list(ALDAMA_READINGS)[1:])
+def test_misreading_aldama2025_table1_misses_its_rate(reading):
+    low, high = _aldama_range(reading)
+    assert high < 0 or low > 2 * ALDAMA_KBIT_S, (low, high)

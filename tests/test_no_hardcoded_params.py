@@ -48,6 +48,7 @@ _ALLOWED_FLOATS = {
     299_792_458.0,
     4.0, 0.01, 0.95,
     5.0,                            # operational HTTPX timeout
+    50.0,                           # the reference length in SimQN's own noise model
 }
 _ALLOWED_INTS = {0, 1, 2, 3, 4, 8, 10, 16, 32, 64, 128, 256, 512, 1024,
                  -1, 100, 1000, 1_000_000_000}

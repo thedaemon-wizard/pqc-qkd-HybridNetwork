@@ -160,8 +160,8 @@ export default function Benchmarks() {
         {prov.synthetic === true && (
           <b style={{ color: "#f5a623" }}>
             The last round was drawn from the configured parameters, not taken
-            from the simulator&apos;s own run, which had fewer sifted bits than a
-            key needs. Its QBER is the configured one with sampling noise.{" "}
+            from a simulator&apos;s run: a link this long needs more pulses than one
+            is given. Its QBER is the configured one with sampling noise.{" "}
           </b>
         )}
         {prov.modelledBps !== null && (

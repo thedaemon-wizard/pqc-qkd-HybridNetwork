@@ -18,6 +18,7 @@ NOT_IN_THE_RATE = {
     "out_bits_per_key": "the length of a delivered key",
     "bb84_batch_size": "the pulses a simulated round draws",
     "rng_seed": "the simulated round's random numbers",
+    "simqn_max_pulses": "the longest round the simqn backend simulates",
     "cvqkd_V_A": "the cvqkd backend's own rate",
     "cvqkd_xi": "the cvqkd backend's own rate",
     "cvqkd_phi_deg": "the cvqkd backend's own rate",
