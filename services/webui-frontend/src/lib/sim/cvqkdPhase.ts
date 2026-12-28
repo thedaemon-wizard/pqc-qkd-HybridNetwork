@@ -14,12 +14,13 @@
  * reference pulses averaged (Laudenbach et al., Eqs. (9.49) to (9.54)):
  *
  *   V_drift   = 2 pi dnu * (pilotInterval / symbolRate)              [Eq. (18)]
- *   V_error   = (chi + 1) / (pilotsAveraged * pilotPhotons)          [Eq. (14), N averages]
+ *   V_error   = (chi + 1) / (pilotsAveraged * 4 * pilotPhotons)      [Eq. (14), N averages]
  *   V_est     = V_drift + V_error
  *
  * with chi the receiver's added noise as the first source's Eq. (2) puts it for a pulse that
- * meets the receiver directly, (delta - eta) / eta + v_el / eta, delta = 1 for homodyne and 2
- * for heterodyne detection. The path-length difference of the first source's V_channel
+ * meets the receiver directly, delta (1 + v_el) / eta - 1, delta = 1 for homodyne and 2 for
+ * heterodyne detection, whose two arms each add v_el. Eq. (14)'s E_R is an amplitude in
+ * shot-noise units, where a pulse of n photons has E_R^2 = 4 n. The path-length difference of the first source's V_channel
  * (Eq. (17)) is not modelled. The excess noise the residual phase adds, referred to the
  * channel's input, is the first source's Eq. (8) for Gaussian-modulated coherent states and a
  * Gaussian residual phase:
@@ -46,7 +47,7 @@ export interface PhaseModel {
   symbolRateHz: number;
   /** Symbols between a reference pulse and the signal it corrects (the first source's t_R - t_S). */
   pilotInterval: number;
-  /** Mean photons per reference pulse, the vacuum's variance taken as 1 (the first source's E_R^2). */
+  /** Mean photons per reference pulse where the receiver sees it (a quarter of the first source's E_R^2). */
   pilotPhotons: number;
   /** Reference pulses averaged into one phase estimate, N of the survey's Eq. (9.52). */
   pilotsAveraged: number;
@@ -55,7 +56,7 @@ export interface PhaseModel {
 /**
  * The page's defaults, chosen for a visible but not dominating effect at its own link: a
  * 10 kHz combined linewidth, a 1 GBd symbol rate, a reference every 10 symbols, 1,000 photons
- * per reference and 10 of them averaged, which at 20 km adds about 9e-3 SNU. The page states
+ * per reference and 10 of them averaged, which at 20 km adds about 7e-3 SNU. The page states
  * them; they are nothing a device states.
  */
 export const PHASE_DEFAULTS: Readonly<PhaseModel> = Object.freeze({
@@ -79,9 +80,9 @@ export const phaseOf = (p: PhaseModel | undefined): PhaseModel => p ?? PHASE_DEF
 /** The residual phase noise's variance, V_est of the module's formulas (rad^2). */
 export function phaseVariances(link: RunLink, m: PhaseModel): { vDrift: number; vError: number; vEst: number; chi: number } {
   const delta = deltaOf(link.detection);
-  const chi = (delta - link.eta) / link.eta + link.vEl / link.eta;
+  const chi = (delta * (1 + link.vEl)) / link.eta - 1;
   const vDrift = 2 * Math.PI * m.linewidthHz * (m.pilotInterval / m.symbolRateHz);
-  const vError = (chi + 1) / (m.pilotsAveraged * m.pilotPhotons);
+  const vError = (chi + 1) / (m.pilotsAveraged * 4 * m.pilotPhotons);
   return { vDrift, vError, vEst: vDrift + vError, chi };
 }
 

@@ -600,11 +600,16 @@ def phase_of(m: dict | None) -> dict:
 
 
 def phase_variances(link: dict, m: dict) -> dict:
-    """V_est and its parts (rad^2), and chi of Marie and Alleaume's Eq. (2), for a pulse meeting the receiver."""
+    """V_est and its parts (rad^2), and chi of Marie and Alleaume's Eq. (2), for a pulse meeting the receiver.
+
+    chi counts v_el once for each homodyne arm, as their Eq. (19) and this file's linear_model do. Their Eq. (14)
+    divides chi + 1 by E_R^2, the reference's squared amplitude in shot-noise units: a pulse of n photons has
+    quadratures of mean square 4 n there, so E_R^2 = 4 n.
+    """
     delta = quadratures_per_symbol(link["detection"])
-    chi = (delta - link["eta"]) / link["eta"] + link["v_el"] / link["eta"]
+    chi = delta * (1 + link["v_el"]) / link["eta"] - 1
     v_drift = 2 * math.pi * m["linewidth_hz"] * (m["pilot_interval"] / m["symbol_rate_hz"])
-    v_error = (chi + 1) / (m["pilots_averaged"] * m["pilot_photons"])
+    v_error = (chi + 1) / (m["pilots_averaged"] * 4 * m["pilot_photons"])
     return {"v_drift": v_drift, "v_error": v_error, "v_est": v_drift + v_error, "chi": chi}
 
 

@@ -3027,6 +3027,24 @@ jobs:
           test "$(grep -c '^FAIL ' "$RUNNER_TEMP/many-demands-rate.txt")" -eq 1
           grep -q "^FAIL tokyo-2010: the rate every pair can have is 1025.000000 bit/s" "$RUNNER_TEMP/many-demands-rate.txt"
 
+      # /protocol-lab's routing on levels and its relay-knowledge section, decided again from their sources by a second
+      # implementation (row 4.4c.45; standard library only), on the page's networks and on 240 random graphs. Then one
+      # route, one mean share and one set of readers of the page's are changed, and each is found alone.
+      - name: /protocol-lab's levels and relays agree with a second implementation, and the comparison can fail
+        run: |
+          (cd services/webui-frontend && NO_COLOR=1 ROUTING_EXPORT="$RUNNER_TEMP/routing.json" npx vitest run src/lib/sim/protocolLab/routingExport.test.ts) > "$RUNNER_TEMP/routing-export.txt" 2>&1 || { cat "$RUNNER_TEMP/routing-export.txt"; exit 1; }
+          grep -qE "Tests +1 passed" "$RUNNER_TEMP/routing-export.txt"
+          python3 -I tools/qkdn-routing/levels_and_relays_agree.py --page-export "$RUNNER_TEMP/routing.json" | tee "$RUNNER_TEMP/routing.txt"
+          grep -qx "245 networks: the page's route at each of 308400 choices, the weakest links and share of 68355 differing decisions, and the readers of 10430 relayed keys, are the second implementation's" "$RUNNER_TEMP/routing.txt"
+          for change in route share reader; do
+            if python3 -I tools/qkdn-routing/levels_and_relays_agree.py --page-export "$RUNNER_TEMP/routing.json" --change "$change" > "$RUNNER_TEMP/routing-$change.txt"; then
+              echo "the comparison passed with one $change changed"; exit 1
+            fi
+            cut -c1-300 "$RUNNER_TEMP/routing-$change.txt"
+            test "$(grep -c '^FAIL tokyo-2010' "$RUNNER_TEMP/routing-$change.txt")" -eq 1
+            test "$(wc -l < "$RUNNER_TEMP/routing-$change.txt")" -eq 1
+          done
+
       # What /protocol-lab's controller writes to each node (row 4.4c.43), held to the YANG module ETSI publishes with
       # GS QKD 015 V2.1.1 (BSD-3-Clause), fetched by its commit id alone into a directory of the runner; nothing of it
       # is copied into this repository, an image or the page. yanglint is Ubuntu's (libyang2-tools).
