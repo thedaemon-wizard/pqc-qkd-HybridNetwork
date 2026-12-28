@@ -13,12 +13,12 @@ starlette==1.11.2
 # Same two as requirements.txt, where the reason is recorded: SeQUeNCe's
 # editable install otherwise moves them past the pins.
 numpy==2.5.3
-qutip==5.3.1
+qutip==5.4.0
 uvicorn==0.58.0
 pydantic==2.14.4
 # Same as requirements.txt, where the reason is recorded: SeQUeNCe's install
 # moved pyyaml past the old pin, and pandas had none.
-pyyaml==6.0.3
+pyyaml==6.0.5
 pandas==3.0.6
 # Strawberry Fields (cvqkd backend) imports the legacy `pkg_resources`, which
 # setuptools >=81 removed. SeQUeNCe's install otherwise upgrades setuptools to
