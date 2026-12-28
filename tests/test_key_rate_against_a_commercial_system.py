@@ -66,8 +66,8 @@ def test_without_dead_time_the_rate_is_too_high_at_low_loss():
     assert 1.3 < 10 ** ((model(*p)[0][0] - MEASURED[0]) / 10) < 1.45
 
 
-def test_at_the_shipped_defaults_dead_time_would_leave_half():
-    """docs/keyrate.md section 7: the paper's Eq. (13) for two detectors, at config/qkd_params.yaml's own dead time."""
+def test_at_the_shipped_defaults_dead_time_leaves_half():
+    """docs/keyrate.md section 3.2: the paper's Eq. (13) for two detectors, at config/qkd_params.yaml's own dead time."""
     c = yaml.safe_load((ROOT / "config" / "qkd_params.yaml").read_text(encoding="utf-8"))
     ph, src = c["physical"], c["source"]
     eta = ph["detector_efficiency"] * 10 ** (-ph["fiber_attenuation_db_per_km"] * ph["link_length_km"] / 10)

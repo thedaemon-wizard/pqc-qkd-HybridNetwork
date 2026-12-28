@@ -7,7 +7,7 @@
  * detector parameters (config/qkd_params.yaml, via BUNDLED_PARAMS) applied to
  * the span's REPORTED loss. It is not a prediction for the vendor's system,
  * which has its own detectors, intensities and block sizes: on SECOQC's 7.5 dB
- * link it gives about 0.9 Mbit/s against 3.1 kbit/s reported.
+ * link it gives about 0.7 Mbit/s against 3.1 kbit/s reported.
  *
  * It is null unless the link runs decoy-state BB84 over fibre with a reported
  * loss. No loss is estimated from a length, because that would put a number on

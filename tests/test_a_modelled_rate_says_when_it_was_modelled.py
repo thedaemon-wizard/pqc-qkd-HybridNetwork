@@ -14,8 +14,8 @@ Measured against the public demo 2026-08-28::
     baseline (10 km)                        3.9866e+06
     POST link_length_km = 100, +3 s         3.9866e+06   <-- still the 10 km rate
     ... 40 s later, after a round ran       0.0000e+00   <-- correct: 100 km is
-                                                             past the 98.49 km
-                                                             finite-key crossing
+                                                             past the finite-key
+                                                             crossing (98.1 km)
 
 `/benchmarks` polls this every second and plots it, so for those 40 seconds it
 drew a rate for a distance nobody had configured, with nothing in the payload

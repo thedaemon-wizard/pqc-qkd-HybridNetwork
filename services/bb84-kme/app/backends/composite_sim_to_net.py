@@ -32,7 +32,7 @@ import time
 
 import httpx
 
-from ._skr import asymptotic_skr_per_pulse, total_transmittance
+from ._skr import asymptotic_skr_per_pulse, dead_time_share, total_transmittance
 from .base import BackendConfig, KeyProducer, RoundOutcome
 from .qkdnetsim_proxy import QKDNetSimProxyBackend
 
@@ -66,7 +66,7 @@ class CompositeBackend(KeyProducer):
             nu2=self.cfg.intensity_decoy_2_nu2,
             f_EC=self.cfg.ec_efficiency_f,
         )
-        rate_bps = skr_pp * self.cfg.pulse_rate_hz
+        rate_bps = skr_pp * self.cfg.pulse_rate_hz * dead_time_share(self.cfg)
         # Push only when rate changed by > threshold — coalesces rounding noise.
         # Threshold loaded from BackendConfig.extras when present.
         rate_change_threshold = float(self.cfg.extras.get(

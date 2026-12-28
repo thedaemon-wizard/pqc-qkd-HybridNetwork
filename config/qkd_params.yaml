@@ -29,7 +29,8 @@ physical:
 
 detector:
   # Timing characteristics of the single-photon detector, used by the TNO
-  # key-rate backend's Detector model. These lived as literals inside
+  # key-rate backend's Detector model; dead_time_s also lowers every rate in
+  # bit/s (dead_time_share in backends/_skr.py). These lived as literals inside
   # services/bb84-kme/app/backends/tno_backend.py, which broke this file's own
   # "single source of truth" rule and made tests/test_no_hardcoded_params.py
   # fail. Values are SNSPD-typical (Hadfield, Nature Photonics 3, 696 (2009)).
@@ -80,12 +81,12 @@ protocol:
   # Shor-Preskill root of 1 - 2*h2(e) = 0 (computed: 11.003 %), which holds
   # for IDEAL SINGLE PHOTONS with perfect error correction. The shipped
   # source is decoy-state weak-coherent with f_EC = 1.16, and its rate reaches
-  # zero well before 0.11 -- at QBER 1.505 % (L = 98.49 km) for the FINITE-KEY
+  # zero well before 0.11 -- at QBER 1.504 % (L = 98.10 km) for the FINITE-KEY
   # rate the accept predicate uses, and at QBER 6.602 % (L = 253.51 km) for
   # the asymptotic GLLP curve the UI displays. Those are 155 km apart.
   #
   # Keep 0.11 as the hard abort ceiling, but it is NOT the accept criterion:
-  # from ~98.5 km to ~270 km the QBER is under 0.11 while the modelled rate is
+  # from ~98.1 km to ~270 km the QBER is under 0.11 while the modelled rate is
   # exactly 0. Backends require skr_bps > 0 as well -- see `accepts_round()`
   # in services/bb84-kme/app/backends/_skr.py.
   #

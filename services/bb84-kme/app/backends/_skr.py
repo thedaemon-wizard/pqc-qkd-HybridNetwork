@@ -373,8 +373,9 @@ def lim_counts_from_channel(*, N: float, qx: float, mus: Sequence[float],
     achieved one, and the eps_sec guarantee does not attach to it.
 
     Also note Hoeffding assumes independent trials. `dead_time_s` and
-    `after_pulse_prob` in the shipped config correlate consecutive trials and
-    this channel model ignores both; if a discrete-event backend ever supplies
+    `after_pulse_prob` in the shipped config correlate consecutive trials:
+    skr_bps_from_config lowers the counts for the first and this channel model
+    ignores the second; if a discrete-event backend ever supplies
     real counts, that assumption needs revisiting.
     """
     Q = [gain_Qmu(Y0, eta_total, k) for k in mus]
@@ -444,6 +445,24 @@ def drop_rate_for_simulator(*, Y0: float, eta_total: float, mu: float) -> float:
     return max(0.0, min(1.0, 1.0 - gain_Qmu(Y0, eta_total, mu)))
 
 
+def dead_time_share(cfg) -> float:
+    """The share of the clicks that two detectors with `cfg.dead_time_s` register.
+
+    Horgan et al., arXiv:2611.26925v1, Eq. (13): 1 / (1 + r t), with r the clicks
+    one detector would register without dead time. The clicks are those of all
+    three intensities, divided evenly between two detectors.
+    """
+    eta = total_transmittance(
+        cfg.detector_efficiency, cfg.fiber_attenuation_db_per_km, cfg.link_length_km,
+    )
+    Y0 = cfg.dark_count_rate_hz / max(cfg.pulse_rate_hz, 1.0)
+    clicks = sum(p * gain_Qmu(Y0, eta, k) for p, k in (
+        (cfg.prob_signal_mu, cfg.intensity_signal_mu),
+        (cfg.prob_decoy_1_nu1, cfg.intensity_decoy_1_nu1),
+        (cfg.prob_decoy_2_nu2, cfg.intensity_decoy_2_nu2)))
+    return 1.0 / (1.0 + clicks * cfg.pulse_rate_hz * cfg.dead_time_s / 2.0)
+
+
 def skr_bps_from_config(cfg) -> float:
     """Secret-key rate in bits/second for a BackendConfig.
 
@@ -470,11 +489,14 @@ def skr_bps_from_config(cfg) -> float:
         cfg.detector_efficiency, cfg.fiber_attenuation_db_per_km, cfg.link_length_km,
     )
     Y0 = cfg.dark_count_rate_hz / max(cfg.pulse_rate_hz, 1.0)
-    r_per_pulse = skr_finite(
+    # `N` is pulses sent. Dead time removes the same share of every count, which
+    # is the block that share of the pulses would give.
+    share = dead_time_share(cfg)
+    r_per_pulse = share * skr_finite(
         Y0=Y0, eta_total=eta, e_d=cfg.misalignment_error_ed,
         mu=cfg.intensity_signal_mu, nu1=cfg.intensity_decoy_1_nu1,
         nu2=cfg.intensity_decoy_2_nu2, f_EC=cfg.ec_efficiency_f,
-        N=cfg.block_size_N, eps=cfg.security_epsilon,
+        N=share * cfg.block_size_N, eps=cfg.security_epsilon,
         # Passed explicitly rather than left on the defaults: tau_n depends on
         # the intensity probabilities and the Hoeffding deviation is divided by
         # them, so defaults that silently disagree with the YAML would give a
@@ -527,20 +549,20 @@ def accepts_round(qber: float, skr_bps: float, cfg) -> bool:
     asymptotic band, and the test that was supposed to pin it called
     `asymptotic_skr_per_pulse` directly -- so it passed while describing a band
     production never reaches. Measured on the shipped config (mu = 0.5,
-    e_d = 0.015, f_EC = 1.16, N = 1e9, eps = 1e-10)::
+    e_d = 0.015, f_EC = 1.16, N = 1e9, eps = 1e-10, detectors' dead time 45 ns)::
 
          L(km)     QBER    R_asym     R_finite   old pred   this pred
-            90  0.01503  3.04e-04   1.81e-05    accept     accept
-            93  0.01504  2.65e-04   1.04e-05    accept     accept
-            98  0.01504  2.11e-04   7.56e-07    accept     accept
-         98.49  0.01505  2.06e-04   0.000000    accept     REJECT   <-- here
+            90  0.01503  3.04e-04   1.66e-05    accept     accept
+            93  0.01504  2.65e-04   9.33e-06    accept     accept
+            98  0.01504  2.11e-04   1.55e-07    accept     accept
+         98.11  0.01504  2.09e-04   0.000000    accept     REJECT   <-- here
            150  0.01548  1.90e-05   0.000000    accept     REJECT
            253  0.06495  3.29e-09   0.000000    accept     REJECT
            254  0.06705  0.000000   0.000000    accept     REJECT
            270  0.11237  0.000000   0.000000    abort      REJECT
 
     The band where the old QBER-only test accepted a zero-rate round is
-    **98.49 km to 270 km at QBER 1.505 % to 11.0 %**, not the 254-270 km the
+    **98.1 km to 270 km at QBER 1.504 % to 11.0 %**, not the 254-270 km the
     earlier text claimed. The conclusion is unchanged and in fact stronger --
     the QBER test alone admits a far wider dead band than first measured.
 

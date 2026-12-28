@@ -685,6 +685,12 @@ Coexistence Datasets with Standardised Performance Metrics and Experimental Meth
 [doi:10.5281/zenodo.21792844](https://doi.org/10.5281/zenodo.21792844), CC BY 4.0. The files themselves are not in this
 repository.
 
+`tests/test_dead_time_against_an_event_simulation.py` holds the 11 lengths and sifted rates of `runs/A_full/l1_sweep.csv`,
+rounded to 1 bit/s, from I. Cvitić, D. Peraković and J. Bošnjak, *Containerized multi-layer QKD network simulation:
+trusted-node BB84 versus one shared entangled-photon source*, Zenodo (2026),
+[doi:10.5281/zenodo.25695147](https://doi.org/10.5281/zenodo.25695147), data CC BY 4.0. Nothing else of it is in this
+repository.
+
 `/physics`'s section on data light in the same fibre computes the model of arXiv:2612.29498v1 from its equations and
 restates a few results of arXiv:2612.12793v1, each beside its reference. The 90 distances of the first paper's Tables IV
 and V are in `services/webui-frontend/src/lib/sim/fibreDistance.test.ts`, for the test only. No figure or passage of

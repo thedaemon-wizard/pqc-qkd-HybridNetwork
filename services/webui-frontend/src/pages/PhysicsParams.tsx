@@ -342,34 +342,37 @@ export default function PhysicsParams() {
     const fEC = pv("protocol.ec_efficiency_f");
     const pulseRateHz = pv("source.pulse_rate_hz");
     const skrPerPulse = asymptoticSkrPerPulse({ Y0, etaTotal, eD, mu, nu1, nu2, fEC });
+    // The backend does not report the dead time or the shares of the intensities: they are the configuration's.
+    const registered = (muAt: number, nu1At: number) => deadTimeShare(
+      { ...BUNDLED_PARAMS, pulseRateHz, intensitySignalMu: muAt, intensityDecoy1Nu1: nu1At, intensityDecoy2Nu2: nu2 }, Y0, etaTotal);
     return {
-      etaTotal, Y0, eD, mu, nu1, nu2, fEC, pulseRateHz, skrPerPulse,
+      etaTotal, Y0, eD, mu, nu1, nu2, fEC, pulseRateHz, skrPerPulse, registered,
       qber: qberEmu(Y0, etaTotal, eD, mu),
-      skrBps: skrPerPulse * pulseRateHz,
-      deadTimeShare: deadTimeShare(Y0, etaTotal, [mu, nu1, nu2], pulseRateHz),
+      skrBps: skrPerPulse * pulseRateHz * registered(mu, nu1),
     };
   })();
 
-  // Client-side grid search over μ / ν₁ maximising the asymptotic SKR, over
-  // OPT_GRID. That grid is this page's own and is not `optimizer.search_space`
+  // Client-side grid search over μ / ν₁ maximising the asymptotic SKR in bit/s
+  // (the rate per pulse times the share the detectors register), over OPT_GRID. That grid is this page's own and is not `optimizer.search_space`
   // in config/qkd_params.yaml (μ 0.30-0.90, ν₁ 0.05-0.20), which the removed
   // server optimiser used; the result names the grid it searched.
   function runOptimize() {
     if (!model) return;
-    const { Y0, etaTotal, eD, nu2, fEC, pulseRateHz } = model;
+    const { Y0, etaTotal, eD, nu2, fEC, pulseRateHz, registered } = model;
     setBusy(true); setOpt(null);
-    let best = { mu: model.mu, nu1: model.nu1, skr: model.skrPerPulse };
+    let best = { mu: model.mu, nu1: model.nu1, skr: model.skrPerPulse, bps: model.skrBps };
     for (let m = OPT_GRID.muFrom; m <= OPT_GRID.muTo; m += OPT_GRID.step) {
       for (let n = OPT_GRID.nuFrom; n < m - OPT_GRID.nuBelowMu; n += OPT_GRID.step) {
         const r = asymptoticSkrPerPulse({ Y0, etaTotal, eD, mu: m, nu1: n, nu2, fEC });
-        if (r > best.skr) best = { mu: m, nu1: n, skr: r };
+        const bps = r * pulseRateHz * registered(m, n);
+        if (bps > best.bps) best = { mu: m, nu1: n, skr: r, bps };
       }
     }
     setOpt({
       method: "client-side grid search (Lo-Ma closed form, asymptotic)",
       grid: `mu ${OPT_GRID.muFrom}-${OPT_GRID.muTo}, nu1 ${OPT_GRID.nuFrom} to mu-${OPT_GRID.nuBelowMu}, step ${OPT_GRID.step}; not optimizer.search_space`,
       mu: +best.mu.toFixed(3), nu1: +best.nu1.toFixed(3), nu2,
-      skr_per_pulse: best.skr, skr_bps: best.skr * pulseRateHz,
+      skr_per_pulse: best.skr, skr_bps: best.bps,
     });
     setEdits((e) => ({
       ...e,
@@ -618,9 +621,9 @@ export default function PhysicsParams() {
           current parameters&quot; implied all of them.{" "}
           {model && (
             <b>
-              SKR (bps) leaves out the detectors&apos; dead time: two detectors with the configuration&apos;s{" "}
-              {(BUNDLED_PARAMS.deadTimeS * 1e9).toFixed(0)} ns would keep {(model.deadTimeShare * 100).toFixed(0)} % of the clicks at these
-              settings.
+              SKR (bps) includes the detectors&apos; dead time: two detectors with the configuration&apos;s{" "}
+              {(BUNDLED_PARAMS.deadTimeS * 1e9).toFixed(0)} ns register {(model.registered(model.mu, model.nu1) * 100).toFixed(0)} % of
+              the clicks at these settings.
             </b>
           )}{" "}
           Block size and the

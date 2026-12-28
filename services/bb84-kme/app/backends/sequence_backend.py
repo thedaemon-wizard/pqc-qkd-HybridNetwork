@@ -21,6 +21,7 @@ from ..bb84.reconciliation import raw_key_bits
 from ._skr import (
     accepts_round,
     asymptotic_skr_per_pulse,
+    dead_time_share,
     drop_rate_for_simulator,
     qber_Emu,
     skr_bps_from_config,
@@ -153,6 +154,6 @@ class SeQUeNCeBackend(KeyProducer):
             n_sifted=sifted,
             intercepted=0,
             elapsed_ms=elapsed_ms,
-            skr_bps=skr_pp * self.cfg.pulse_rate_hz,
+            skr_bps=skr_pp * self.cfg.pulse_rate_hz * dead_time_share(self.cfg),
             backend_meta={"backend": "sequence", **self.eve_meta()},
         )

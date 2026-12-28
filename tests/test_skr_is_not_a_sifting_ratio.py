@@ -19,6 +19,7 @@ sifting bound.
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -65,12 +66,18 @@ def test_skr_matches_the_shared_model_exactly():
     eta = total_transmittance(
         cfg.detector_efficiency, cfg.fiber_attenuation_db_per_km, cfg.link_length_km,
     )
-    expected = skr_finite(
-        Y0=cfg.dark_count_rate_hz / max(cfg.pulse_rate_hz, 1.0),
-        eta_total=eta, e_d=cfg.misalignment_error_ed,
+    y0 = cfg.dark_count_rate_hz / cfg.pulse_rate_hz
+    # The share two detectors with this dead time register, written out here: docs/keyrate.md section 3.2.
+    clicks_hz = cfg.pulse_rate_hz * sum(p * (y0 + 1 - math.exp(-eta * k)) for p, k in (
+        (cfg.prob_signal_mu, cfg.intensity_signal_mu), (cfg.prob_decoy_1_nu1, cfg.intensity_decoy_1_nu1),
+        (cfg.prob_decoy_2_nu2, cfg.intensity_decoy_2_nu2)))
+    share = 1 / (1 + clicks_hz / 2 * cfg.dead_time_s)
+    assert 0.4 < share < 0.6
+    expected = share * skr_finite(
+        Y0=y0, eta_total=eta, e_d=cfg.misalignment_error_ed,
         mu=cfg.intensity_signal_mu, nu1=cfg.intensity_decoy_1_nu1,
         nu2=cfg.intensity_decoy_2_nu2, f_EC=cfg.ec_efficiency_f,
-        N=cfg.block_size_N, eps=cfg.security_epsilon,
+        N=share * cfg.block_size_N, eps=cfg.security_epsilon,
     ) * cfg.pulse_rate_hz
     assert skr_bps_from_config(cfg) == pytest.approx(expected, rel=1e-12)
 

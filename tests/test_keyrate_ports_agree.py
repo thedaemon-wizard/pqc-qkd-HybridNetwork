@@ -211,7 +211,7 @@ def test_both_ports_refuse_the_same_inputs():
 
 # ---- the per-link helper /protocol-lab uses ---------------------------------
 # Lengths straddling the finite-key zero, which the shipped configuration puts
-# between 98.5 and 99 km (19.69-19.70 dB at 0.2 dB/km).
+# between 98.1 and 98.2 km (19.62 dB at 0.2 dB/km).
 LINK_KM = [0.5, 5.0, 10.6, 25.0, 50.0, 80.0, 98.0, 99.0, 120.0]
 
 
@@ -253,6 +253,7 @@ def _params_from_cfg(cfg) -> dict:
         "blockSizeN": cfg.block_size_N,
         "securityEpsilon": cfg.security_epsilon,
         "correctnessEpsilon": cfg.correctness_epsilon,
+        "deadTimeS": cfg.dead_time_s,
     }
 
 

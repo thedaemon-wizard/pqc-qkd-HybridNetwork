@@ -747,7 +747,7 @@ Kept with their dates so the roadmap does not argue for work that exists.
   [`keyrate.md`](keyrate.md) section 5, "What this replaced, and why".
   Implemented from the paper and cross-checked to 8 significant figures against
   an independent transcription. The zero-crossing moved from 93.3 km to 98.49 km
-  at $`N = 10^9`$, and the curve now saturates against the asymptotic wall
+  at $`N = 10^9`$ (98.10 km with the detectors' dead time, since 2026-12-28), and the curve now saturates against the asymptotic wall
   rather than gaining ~25 km per decade of $`N`$ without limit — the old shape
   would have claimed key past 500 km at $`N = 10^{30}`$.
   `tools/precompute_keyrate_table_fallback.py` held a SECOND copy of the same
@@ -788,8 +788,9 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 > bit-identically. It is the right number to compare a backend against -- that
 > is the whole point of the comparison below -- but it is a prediction, and
 > "an actual 12.07 Mbps" said otherwise. (It now returns the
-> finite-key rate, 3.99 Mbps at the shipped configuration, and `/sim/stats` shows
-> that as `modelled_skr_bps`; the asymptotic rate is 12.33 Mbps.)
+> finite-key rate, 1.86 Mbps at the shipped configuration, and `/sim/stats` shows
+> that as `modelled_skr_bps`; the asymptotic rate is 6.15 Mbps. Both include the
+> detectors' dead time since 2026-12-28; without it they were 3.99 and 12.33 Mbps.)
 
 - **`skr_bps` reported a sifting fraction, not a secret-key rate**, in all
   three backends -- 500 Mbps against a closed-form 12.07 Mbps, a factor of 41. All
