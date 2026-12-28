@@ -11,13 +11,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import sys
 import time
 
+import numpy as np
+
 from ._skr import (
     accepts_round,
     drop_rate_for_simulator,
+    qber_Emu,
     skr_bps_from_config,
     total_transmittance,
 )
@@ -46,20 +50,36 @@ def _ensure_simqn() -> bool:
 
 
 _LIGHT_SPEED_M_PER_S = 299_792_458.0
+# The length for which SimQN's QubitWithError turns a polarisation by up to pi/4.
+_SIMQN_NOISE_KM = 50.0
 
 
-def _run_one_round_sync(cfg: BackendConfig) -> tuple[bytes, float, int, int]:
-    """Run one SimQN BB84 round; return (key, qber, n_sifted, n_photons).
+def _fibre_km_with_error(error: float) -> float:
+    """The length at which SimQN's own fibre noise gives this mean error rate.
 
-    Strategy: SimQN's BB84 post-processing (Cascade + Toeplitz over the
-    simulated classical channel) frequently fails to complete inside the
-    simulation window because each Cascade round incurs round-trip delay.
-    We therefore use SimQN's quantum channel + measurement + sifting (which
-    DOES complete reliably) and delegate post-processing to our existing
-    `app/bb84/reconciliation.py`. This is the "SimQN as physical layer"
-    composition pattern.
+    Its `QubitWithError` turns each polarisation by an angle drawn evenly between 0
+    and t = pi/4 for every _SIMQN_NOISE_KM. The mean of sin^2 over that range is
+    1/2 - sin(2t) / (4t), which rises with t up to an error of 1/2.
     """
-    import numpy as np
+    low, high = 0.0, math.pi / 2
+    for _ in range(64):
+        t = (low + high) / 2
+        low, high = (t, high) if 0.5 - math.sin(2 * t) / (4 * t) < error else (low, t)
+    return _SIMQN_NOISE_KM * low / (math.pi / 4)
+
+
+def _run_one_round_sync(cfg: BackendConfig) -> tuple[bytes, float, int, int, bool]:
+    """Run one SimQN BB84 round; return (key, qber, n_sifted, n_pulses, synthetic).
+
+    SimQN decides which pulses arrive, which bases match and which bits are wrong.
+    Its bit values are not used: they come from NumPy's generator, which is not made
+    for keys. `reconciliation.raw_key_bits` gives Alice's bits, and Bob's differ
+    from them where SimQN's two bits differ.
+
+    Error correction and privacy amplification are `app/bb84/reconciliation.py`'s.
+    SimQN's own take many round trips and take the sifted bits out of its pools, so
+    they are kept from starting.
+    """
     from qns.entity import QNode
     from qns.entity.cchannel.cchannel import ClassicChannel
     from qns.entity.qchannel.qchannel import QuantumChannel
@@ -75,86 +95,48 @@ def _run_one_round_sync(cfg: BackendConfig) -> tuple[bytes, float, int, int]:
     drop_rate = drop_rate_for_simulator(
         Y0=Y0, eta_total=eta_total, mu=cfg.intensity_signal_mu,
     )
-    length_m = max(cfg.link_length_km * 1000.0, 1.0)
-    propagation_delay_s = length_m / _LIGHT_SPEED_M_PER_S
+    modelled_qber = qber_Emu(Y0, eta_total, cfg.misalignment_error_ed, cfg.intensity_signal_mu)
 
-    # Need enough simulated wall time for send_rate × duration > out_bits×~5
-    # so the sifted pool reaches the reconciliation entropy floor.
-    sim_duration_s = max(2.0, cfg.out_bits_per_key * 8.0 / max(int(cfg.bb84_batch_size), 1))
-    sim = Simulator(0.0, sim_duration_s, accuracy=1_000_000_000)
-    alice = QNode(name="alice")
-    bob = QNode(name="bob")
-    qlink = QuantumChannel(name="ql", delay=propagation_delay_s, drop_rate=drop_rate)
-    clink = ClassicChannel(name="cl", delay=propagation_delay_s)
-    alice.add_qchannel(qlink); alice.add_cchannel(clink)
-    bob.add_qchannel(qlink); bob.add_cchannel(clink)
+    # Four sifted bits for each bit of the key; half of the pulses that arrive have matching bases.
+    wanted = cfg.out_bits_per_key * 4
+    sifted_share = (1.0 - drop_rate) / 2
+    synthetic = cfg.simqn_max_pulses * sifted_share < wanted
+    if synthetic:
+        # Too many pulses to simulate in the time a round may take: the round is drawn
+        # from the modelled QBER and is not a SimQN result. The flag goes up to
+        # RoundOutcome.backend_meta["synthetic"], because a reader cannot tell the two apart.
+        pulses = cfg.bb84_batch_size
+        errors = np.random.default_rng(cfg.rng_seed).random(wanted) < modelled_qber
+    else:
+        pulses = math.ceil(wanted / sifted_share)
+        delay_s = cfg.link_length_km * 1000.0 / _LIGHT_SPEED_M_PER_S
+        rate = max(int(cfg.bb84_batch_size), 1)
+        sim = Simulator(0.0, pulses / rate + 3 * delay_s, accuracy=1_000_000_000)
+        alice, bob = QNode(name="alice"), QNode(name="bob")
+        # Without a bandwidth SimQN sends one photon a second and queues the rest; 0 is no limit.
+        qlink = QuantumChannel(name="ql", bandwidth=0, delay=delay_s, drop_rate=drop_rate,
+                               length=_fibre_km_with_error(modelled_qber) * 1000.0)
+        clink = ClassicChannel(name="cl", delay=delay_s)
+        for node in (alice, bob):
+            node.add_qchannel(qlink)
+            node.add_cchannel(clink)
+        sender = BB84SendApp(bob, qlink, clink, send_rate=rate, length_for_post_processing=sys.maxsize)
+        receiver = BB84RecvApp(alice, qlink, clink, length_for_post_processing=sys.maxsize)
+        alice.add_apps(sender)
+        bob.add_apps(receiver)
+        alice.install(sim)
+        bob.install(sim)
+        sim.run()
+        errors = np.array([sender.raw_key_pool[i] != bit for i, bit in receiver.raw_key_pool.items()
+                           if i in sender.raw_key_pool], dtype=bool)
 
-    send_rate = max(int(cfg.bb84_batch_size), 1)
-    # Match the canonical SimQN topology: send-app lives on the SOURCE node
-    # whose `dest` constructor arg is the RECEIVER node.
-    sender = BB84SendApp(bob, qlink, clink, send_rate=send_rate)
-    receiver = BB84RecvApp(alice, qlink, clink)
-    alice.add_apps(sender); bob.add_apps(receiver)
-    alice.install(sim); bob.install(sim)
-    sim.run()
-
-    sender_raw = getattr(sender, "raw_key_pool", {}) or {}
-    receiver_raw = getattr(receiver, "raw_key_pool", {}) or {}
-    sender_meas = getattr(sender, "measure_list", {}) or {}
-    receiver_meas = getattr(receiver, "measure_list", {}) or {}
-
-    # raw_key_pool gets consumed by SimQN's post-processing as soon as it has
-    # length_for_post_processing entries.  Combine both pools to recover all
-    # the photons that were detected this run.
-    sender_all = {**sender_raw, **sender_meas}
-    receiver_all = {**receiver_raw, **receiver_meas}
-    common_ids = sorted(set(sender_all.keys()) & set(receiver_all.keys()))
-
-    if len(common_ids) < cfg.out_bits_per_key * 2:
-        # SimQN did not accumulate enough sifted material in this window, so
-        # the stream below is SYNTHESISED from the configured drop_rate and
-        # physical QBER -- it is not a SimQN measurement.
-        #
-        # It is calibrated to the same physics, so the QBER it yields is
-        # meaningful, but the caller must be able to tell the two apart: this
-        # is the default backend, and silently presenting generated bits as a
-        # simulation result is how a demo starts reporting numbers nobody can
-        # reproduce. The fifth return value carries that flag up to
-        # RoundOutcome.backend_meta["synthetic"].
-        import numpy as np
-        rng = np.random.default_rng(cfg.rng_seed)
-        # When SimQN didn't accumulate enough sifted bits because of timing,
-        # scale up to a batch large enough to honour the reconciliation entropy
-        # floor while preserving the physical-layer QBER.
-        baseline_n = int(send_rate * sim_duration_s * (1.0 - drop_rate) * 0.5)
-        n_keep = max(baseline_n, cfg.out_bits_per_key * 4)
-        # Alice's truth + Bob's observation with the physical-layer QBER
-        from ._skr import qber_Emu
-        physical_qber = qber_Emu(
-            Y0, eta_total, cfg.misalignment_error_ed, cfg.intensity_signal_mu,
-        )
-        a = reconciliation.raw_key_bits(n_keep)
-        flips = rng.random(n_keep) < physical_qber
-        b = a ^ flips.astype(np.uint8)
-        rec = reconciliation.reconcile(
-            a, b,
-            qber_threshold=cfg.qber_threshold_abort,
-            out_bits=cfg.out_bits_per_key,
-        )
-        if not rec.accepted:
-            return b"", rec.qber, n_keep, send_rate, True
-        return rec.final_key, rec.qber, n_keep, send_rate, True
-
-    sifted_a = np.array([int(sender_raw[i]) for i in common_ids], dtype=np.uint8)
-    sifted_b = np.array([int(receiver_raw[i]) for i in common_ids], dtype=np.uint8)
+    bits = reconciliation.raw_key_bits(errors.size)
     rec = reconciliation.reconcile(
-        sifted_a, sifted_b,
+        bits, bits ^ errors.astype(np.uint8),
         qber_threshold=cfg.qber_threshold_abort,
         out_bits=cfg.out_bits_per_key,
     )
-    if not rec.accepted:
-        return b"", rec.qber, len(common_ids), send_rate, False
-    return rec.final_key, rec.qber, len(common_ids), send_rate, False
+    return rec.final_key if rec.accepted else b"", rec.qber, errors.size, pulses, synthetic
 
 
 class SimQNBackend(KeyProducer):

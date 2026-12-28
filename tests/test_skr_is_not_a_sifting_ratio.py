@@ -142,3 +142,28 @@ def test_simqn_flags_synthesised_rounds():
         "backend_meta must say whether the stream was measured or synthesised"
     )
     assert isinstance(out.backend_meta["synthetic"], bool)
+
+
+def test_the_shipped_simqn_round_is_simqns_own():
+    """Until 2026-12-28 the channel was made without a bandwidth: SimQN then sends one photon a second, so every round
+    fell back to a draw from the model. The errors are SimQN's too: their share must be the configured one."""
+    import asyncio
+    from dataclasses import replace
+
+    from app.backends import make_backend
+
+    cfg = _cfg()
+    try:
+        backend = make_backend("simqn", cfg)
+    except RuntimeError as e:
+        pytest.skip(f"simqn unavailable: {e}")
+
+    rounds = [asyncio.run(backend.run_round()) for _ in range(8)]
+    assert not any(r.backend_meta["synthetic"] for r in rounds)
+    sifted = sum(r.n_sifted for r in rounds)
+    assert sifted == pytest.approx(8 * 4 * cfg.out_bits_per_key, rel=0.06)      # five standard errors
+    # a tenth of each round is disclosed: about 800 bits, a standard error of 0.0043 at 1.5 %
+    assert sum(r.qber for r in rounds) / len(rounds) == pytest.approx(cfg.misalignment_error_ed, abs=0.02)
+
+    far = asyncio.run(make_backend("simqn", replace(cfg, link_length_km=50.0)).run_round())
+    assert far.backend_meta["synthetic"], "50 km needs more pulses than simulator.simqn_max_pulses"

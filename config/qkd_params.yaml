@@ -99,6 +99,7 @@ protocol:
 simulator:
   backend: "simqn"                       # qutip | simqn | sequence | cvqkd | composite
   bb84_batch_size: 2048                  # photons per discrete-event round
+  simqn_max_pulses: 50000                # a simqn round that needs more is drawn from the model instead
   pool_low_watermark: 8
   pool_max_size: 64
   rng_seed: 42                           # set to null for OS entropy
