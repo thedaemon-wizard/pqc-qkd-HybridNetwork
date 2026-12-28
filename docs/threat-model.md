@@ -147,6 +147,17 @@ than RSA-2048 on current preprints (Cain et al. put RSA-2048 one to two orders
 of magnitude slower than P-256), which is the case for mixing post-quantum
 material into both.
 
+**BSI advises larger curves in the meantime.** Its
+[page on TR-02102](https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/Technische-Richtlinien/TR-nach-Thema-sortiert/tr02102/tr02102_node.html),
+read on 2026-12-28, says that recent publications claim better attacks on
+elliptic curves, that the work is not yet scientifically validated, and that by
+current assessment it is no acute threat. Where a direct move to quantum-safe
+cryptography is not possible soon, it advises replacing 256-bit curves by curves of
+at least 384 bits, as a precaution. It adds that pre-distributed symmetric keys can give
+additional security where they are feasible, if they are generated, distributed and
+stored securely. Both lanes already mix post-quantum material in, so the advice bears on
+their classical halves, ECP-256 and X25519.
+
 ## 4. Why hybrid, specifically
 
 Independent hardness assumptions, combined so that breaking one alone is
@@ -401,9 +412,9 @@ whose signatures, none in the edition before it, are ML-DSA and the 192 and
 256 sets of SLH-DSA. The table recommends Category 3 or higher, and the list
 says nothing about hybrids or QKD.
 
-**Conditionally, from France, on this exact mechanism.** ANSSI-FT-117 is the
-one instrument found that addresses the delivery mechanism here, an IKEv2 PPK,
-by RFC number. Its section 3.1 accepts a pre-shared key for post-quantum
+**Conditionally, from France, on this exact mechanism.** ANSSI-FT-117 is
+one of two ANSSI documents found that address the delivery mechanism here, an
+IKEv2 PPK, by RFC number; the other, ANSSI-PA-120, is next. Its section 3.1 accepts a pre-shared key for post-quantum
 confidentiality, "notably if" the key's classical and post-quantum
 confidentiality and integrity are assured, and says that using one "can be a
 temporary measure" in the transition; hybridisation is "the solution preferred
@@ -570,11 +581,11 @@ conclusion. Stated as a direction, not as done.
 | CRQC probability 28–49 % in 10 years, 51–70 % in 15; optimistic 34 % (2024) to 49 % (2025), pessimistic 14 % to 28 %; panel 37 (2023) / 32 (2024) / 26 (2025) | Mosca and Piani, *Quantum Threat Timeline Report 2025*, Global Risk Institute / evolutionQ, 9 March 2026. Re-verified against the publishers 2026-12-27, when it was still their latest survey. [globalriskinstitute.org](https://globalriskinstitute.org/publication/quantum-threat-timeline-report-2025b/) · [evolutionq.com](https://www.evolutionq.com/publications/quantum-threat-timeline-research-report-2025) |
 | Mosca's inequality $`X + Y > Z`$ | M. Mosca, *Cybersecurity in an era with quantum computers: will we be ready?*, IEEE Security & Privacy 16(5), 2018 |
 | CNSA 2.0 algorithms and dates | NSA, *CNSA 2.0 FAQ*, Ver. 2.2, October 2026, at the same address, its dates those of Ver. 2.1 ([Wayback 2026-12-02](http://web.archive.org/web/20261202031648/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)), and Ver. 2.1, December 2024 ([Wayback 2026-09-13](http://web.archive.org/web/20260913123116/https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF)); NSA, *Announcing the CNSA 2.0 Algorithms* ([Wayback 2024-12-15](http://web.archive.org/web/20241215203633/https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF)). This row cited a news site until 2026-09-25; `media.defense.gov` refuses non-interactive fetches, the archived copies do not. |
-| DoW items 2 and 3 | DoW CIO, *Preparing for Migration to Post Quantum Cryptography*, memorandum of 2025-11-18 ([PDF](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf)), read 2026-09-25 |
+| DoW items 2 and 3 | DoW CIO, *Preparing for Migration to Post Quantum Cryptography*, memorandum of 2025-11-18 ([PDF](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf)), read again 2026-12-28 |
 | US federal dates | EO 14412 (2026-06-22), sections 4(b) and 6(c); OMB M-26-15 (2026-06-24) ([PDF](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf)) |
 | EU hybrid definition and QKD position | NIS Cooperation Group, *EU Roadmap on PQC -- Frequently Asked Questions*, 2026-04-15, sections 3.1, 5.6 and 6 ([PDF](https://ec.europa.eu/newsroom/dae/redirection/document/132120)) |
 | Japan | Inter-ministerial liaison council on PQC use in government agencies, interim summary, November 2025 ([PDF](https://www.cas.go.jp/jp/seisaku/pqc/pdf/report_202511.pdf), in Japanese); the Prime Minister's statement of 2026-12-25 ([page](https://www.kantei.go.jp/jp/105/actions/202612/25security.html), in Japanese) and document 4 of the same meeting ([PDF](https://www.cyber.go.jp/pdf/council/cs/n08/08document4.pdf), in Japanese), read 2026-12-27; CRYPTREC LS-0001-2026, 2026-12-25 ([PDF](https://www.cryptrec.go.jp/list/cryptrec-ls-0001-2026.pdf), in Japanese), Table 2 |
-| France, IKEv2 pre-shared keys | ANSSI, *Transition post-quantique d'IPsec*, ANSSI-FT-117, version 1.0, 2026-02-02 ([PDF](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), in French), section 3.1; read 2026-09-26, and still version 1.0 on 2026-12-27. Published under Licence Ouverte v2.0, which permits reuse with attribution to the source and the date of its last update |
+| France, IKEv2 pre-shared keys | ANSSI, *Transition post-quantique d'IPsec*, ANSSI-FT-117, version 1.0, 2026-02-02 ([PDF](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), in French), section 3.1; read again 2026-12-28, still version 1.0. Published under Licence Ouverte v2.0, which permits reuse with attribution to the source and the date of its last update |
 | Physical resource estimates | the papers linked in section 3, each read at its arXiv abstract page 2026-12-27, and Babbush et al. also at its [PRX Quantum page](https://doi.org/10.1103/j3xf-bw18) |
 
 

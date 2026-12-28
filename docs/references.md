@@ -3,9 +3,12 @@
 Every external work this project relies on, with a stable identifier and — for
 anything redistributed in this repository — its licence.
 
-Verified 2026-09-25; the tables of section 2, the developments of 2026-06 to
-2026-09 and the regulators' pages that could be read were checked again on
-2026-12-27. Rows that were checked on a different day say so.
+Every arXiv number and DOI below was looked up on 2026-12-28: each leads to a
+work its row names, and none is marked as withdrawn. The tables of section 2,
+the developments of 2026-06 to 2026-09 and the regulators' pages that could be
+read were checked on 2026-12-27. What a row says about a work's content dates
+from the day the row or its section gives or, where none is given, from
+2026-09-25 or the day the row was added.
 
 ---
 
@@ -128,7 +131,7 @@ QuantShake's shipped default.
 
 **BSI TR-02102-1** (Federal Office for Information Security, Germany),
 [primary PDF](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-1.pdf?__blob=publicationFile).
-Read directly 2026-08-29 and again 2026-12-27; both quotations are verbatim from the PDF text.
+Read directly, last on 2026-12-28; both quotations are verbatim from the PDF text.
 
 **On QKD, BSI is against**, jointly with European partner authorities:
 
@@ -139,7 +142,8 @@ Read directly 2026-08-29 and again 2026-12-27; both quotations are verbatim from
 > from a security point of view. For these reasons, the BSI does not recommend
 > QKD protocols at this time.**"
 
-**On the KEM this project actually ships, BSI is for it:**
+**On the KEM this project actually ships, the guideline's current text is for it,
+while BSI's note of 2026-09-29 (below) advises against it in new developments:**
 
 > "Classic McEliece with the following parameters is considered to be
 > cryptographically suitable for **the long-term protection of confidential
@@ -152,7 +156,7 @@ submodule's own domain-separation label. Since release 0.2.0 it keys the `wg1`
 data tunnel only; arnika's key combiner no longer takes it.
 
 **Read that endorsement with its date attached.** The current TR-02102-1 is
-dated **2026-01-23** (still Version 2026-01 on 2026-12-27, when BSI's page gave early 2027 for the next regular update), and a line of
+dated **2026-01-23** (still Version 2026-01 on 2026-12-28, when BSI's page gave early 2027 for the next regular update), and a line of
 cryptanalysis preprints on Classic McEliece began in **August 2026** — seven
 months later. BSI has not revisited the Technical Guideline since, so the recommendation above is not a response to that
 work; it predates it. The estimates, their explicit "not close to practical"
@@ -270,7 +274,7 @@ that describes v1.x, not the pinned code.
 | F. Grosshans, P. Grangier, *Continuous variable QKD using coherent states* (GG02), Phys. Rev. Lett. **88**, 057902 (2002): its own analysis covers individual attacks at a line transmission above 50 %, which `/qkd-protocols` gives as the 2002 paper's and not as the rate it draws | [doi:10.1103/PhysRevLett.88.057902](https://doi.org/10.1103/PhysRevLett.88.057902) · [arXiv:quant-ph/0109084](https://arxiv.org/abs/quant-ph/0109084) |
 | H.-K. Lo, M. Curty, B. Qi, *Measurement-device-independent QKD*, Phys. Rev. Lett. **108**, 130503 (2012) | [doi:10.1103/PhysRevLett.108.130503](https://doi.org/10.1103/PhysRevLett.108.130503) |
 | X. Ma, M. Razavi, *Alternative schemes for measurement-device-independent QKD*, Phys. Rev. A **86**, 062319 (2012) | [arXiv:1204.4856](https://arxiv.org/abs/1204.4856) |
-| F. Xu, H. Xu, H.-K. Lo, *Protocol choice and parameter optimization in decoy-state measurement-device-independent QKD*; see also F. Xu *et al.*, New J. Phys. **15**, 113007 (2013) | [arXiv:1305.6965](https://arxiv.org/abs/1305.6965) |
+| F. Xu, H. Xu, H.-K. Lo, *Protocol choice and parameter optimization in decoy-state measurement-device-independent QKD*, Phys. Rev. A **89**, 052333 (2014); see also F. Xu *et al.*, New J. Phys. **15**, 113007 (2013) | [arXiv:1406.0188](https://arxiv.org/abs/1406.0188) · [arXiv:1305.6965](https://arxiv.org/abs/1305.6965) |
 | S. L. Braunstein, S. Pirandola, *Side-channel-free QKD*, Phys. Rev. Lett. **108**, 130502 (2012), an independent entanglement-swapping scheme ("side-channel-free" is its title and model) | [doi:10.1103/PhysRevLett.108.130502](https://doi.org/10.1103/PhysRevLett.108.130502) |
 | X. Ma, C.-H. F. Fung, H.-K. Lo, *QKD with entangled photon sources*, Phys. Rev. A **76**, 012307 (2007) | [arXiv:quant-ph/0703122](https://arxiv.org/abs/quant-ph/0703122) |
 | C. H. Bennett, G. Brassard, *Quantum cryptography: public key distribution and coin tossing*, Proc. IEEE ICCSSP (1984) 175; reprint Theor. Comput. Sci. **560**, 7 (2014) | [arXiv:2003.06557](https://arxiv.org/abs/2003.06557) |
@@ -411,7 +415,8 @@ L. Salvail, M. Peev, E. Diamanti, R. Alléaume, N. Lütkenhaus, T. Länger, *Sec
 Distribution Networks*, [arXiv:0904.4072](https://arxiv.org/abs/0904.4072) (2009). The post-quantum layer the two ends
 add is that of ITU-T Technical Report XSTR.hyb-qsafe (06/2026), clauses 7.2 and 8.3, which is informative; the keys shared
 past the neighbouring relay are the first scheme (t = 2) of S. Chaudhary et al., [arXiv:2411.17547](https://arxiv.org/abs/2411.17547)v4
-(27 March 2026, a preprint). The section's remark on a TLS 1.3 external PSK
+(27 March 2026), also published in IEEE Internet Computing **30**(2), 16-25 (2026),
+[doi:10.1109/MIC.2026.3678029](https://doi.org/10.1109/MIC.2026.3678029), which was not compared with the preprint. The section's remark on a TLS 1.3 external PSK
 is RFC 9257, section 4 (above); why trusted relays matter is the joint position paper of section 4.
 
 | Work | Identifier | What is used here |
@@ -431,7 +436,7 @@ Read 2026-12-25.
 
 | Work | Identifier |
 |---|---|
-| D. Soler *et al.*, *QKDNetSim+: Improvement of the quantum network simulator for NS-3*, SoftwareX **26** (2024). Earlier versions of this row credited M. Mehic, who wrote the original QKDNetSim; Crossref lists Soler, Cillero, Dafonte, Fernández-Veiga, Fernández Vilas and Nóvoa (checked 2026-09-25) | [doi:10.1016/j.softx.2024.101685](https://doi.org/10.1016/j.softx.2024.101685) |
+| D. Soler *et al.*, *QKDNetSim+: Improvement of the quantum network simulator for NS-3*, SoftwareX **26** (2024). Earlier versions of this row credited M. Mehic, who wrote the original QKDNetSim; Crossref lists Soler, Cillero, Dafonte, Fernández-Veiga, Fernández Vilas and Nóvoa (checked 2026-12-28) | [doi:10.1016/j.softx.2024.101685](https://doi.org/10.1016/j.softx.2024.101685) |
 | X. Wu *et al.*, *SeQUeNCe: a customizable discrete-event simulator of quantum networks*, Quantum Sci. Technol. **6**, 045027 (2021) | [doi:10.1088/2058-9565/ac22f6](https://doi.org/10.1088/2058-9565/ac22f6) |
 | K. Thareja, *QFabric: Quantum Network Emulation Platform on FABRIC*, v1.0.0.2 (2026-11-24), Apache-2.0: BB84/E91/BBM92 and entanglement-swapping repeater chains on a FABRIC slice, no photons or quantum states on the wire (a statistical model), slices single-site by default, cross-validated against SeQUeNCe and NetSquid; kept as a CI-only submodule for reference and not run ([`keyrate.md`](keyrate.md) section 10.12) | [github.com/kthare10/qfabric](https://github.com/kthare10/qfabric) |
 | *HDirac*, "a High Dimensional Information Reconciliation Application for CV-QKD" (its README), Exail and Sorbonne Université (its licence), at `8e3b2148` (2026-11-06), MIT: CV-QKD's multidimensional reconciliation simulated, a virtual channel (real, complex, quaternion, octonion, or Householder for any dimension) and LDPC coset decoding by belief propagation; a CI-only submodule, built and run by the job `cv-reconciliation` for its own regression ([`keyrate.md`](keyrate.md) section 10.15) | [github.com/aff3ct/HDirac](https://github.com/aff3ct/HDirac) |
@@ -495,15 +500,16 @@ proof. It lives in the separate
 [`strongswan/strongswan-docs`](https://github.com/strongswan/strongswan-docs/blob/master/docs/modules/ROOT/pages/features/ietf.adoc)
 repository, rendered at
 [docs.strongswan.org/docs/latest/features/ietf.html](https://docs.strongswan.org/docs/latest/features/ietf.html),
-and not in `submodules/strongswan` (the pinned 6.1.0 tree has no `docs/`
+and not in `submodules/strongswan` (the pinned 6.2.0 tree has no `docs/`
 directory), so it cannot be checked against the submodule. Its legend reads
 `S = Status: x = not supported, d = under development`, with blank meaning at
 least partially implemented. RFC 9867 carries `x`; RFC 8784, RFC 9242 and
 RFC 9370 are blank. **The table is not release-scoped**: it also leaves
 draft-ietf-ipsecme-ikev2-pqc-auth and draft-ietf-lamps-dilithium-certificates
-blank, although 6.1.0 contains no ML-DSA code. The second has been RFC 9881
+blank, as it did while the latest release was 6.1.0, which contains no ML-DSA
+code; 6.2.0 (2026-12-07) added it. The second has been RFC 9881
 since October 2025; the table, last changed on 2025-11-11, still lists it
-under its draft name (checked 2026-09-26, and unchanged on 2026-12-27). So its `x` for RFC 9867 agrees
+under its draft name (checked 2026-12-28). So its `x` for RFC 9867 agrees
 with the source-level observations but could not stand in for them.
 
 **libreswan implements the `IKE_INTERMEDIATE` part, and the version history matters.**
@@ -578,7 +584,7 @@ by the project, 2026-11-16).
 | SP 800-131A Rev. 3 | Transitioning the Use of Cryptographic Algorithms | **Initial public draft, 2024-10-21; still not final.** `/r3/final` returns 404, so **Rev. 2 (2019-03-21) remains the effective version**. |
 | SP 800-208 | Stateful Hash-Based Signatures | LMS/XMSS |
 | SP 800-230 | Additional SLH-DSA Parameter Sets for Limited Signature Use Cases | **Initial public draft, 2026-04-13** ([page](https://csrc.nist.gov/pubs/sp/800/230/ipd); comments closed 2026-06-12). New SLH-DSA parameter sets for use cases that need only a limited number of signatures; not in FIPS 205 and not among the sets the WebUI's agility matrix covers. |
-| CSWP 39 | Considerations for Achieving Cryptographic Agility: Strategies and Practices | **Final, 2025-12-19, with updates as of 2026-06-29** (CSWP 39upd1, [page](https://csrc.nist.gov/pubs/cswp/39/upd1/considerations-for-achieving-crypto-agility/final)); the edition without the updates was withdrawn on 2026-06-29. NIST's own crypto-agility paper; this project's agility framing otherwise rests on RFC 7696. |
+| CSWP 39 | Considerations for Achieving Crypto Agility: Strategies and Practices | **Final, 2025-12-19, with the updates of 2026-06-29** (CSWP 39upd1, [page](https://csrc.nist.gov/pubs/cswp/39/upd1/considerations-for-achieving-crypto-agility/final)); the edition without the updates was withdrawn on 2026-06-29. NIST's own crypto-agility paper; this project's agility framing otherwise rests on RFC 7696. |
 | IR 8547 | Transition to Post-Quantum Cryptography Standards | **Final, October 2026** ([page](https://csrc.nist.gov/pubs/ir/8547/final); document history: draft 2024-11-12, final 2026-10-27; read 2026-11-10). NIST will deprecate the quantum-vulnerable signature and key-establishment schemes after 2030 and disallow them under NIST standards and guidelines after 2035 (its Tables 2 and 4), and will revise SP 800-131A for the transition; SP 800-131A Rev. 3 is still an initial public draft. The report says this window does not alter the earlier dates EO 14412 and OMB M-26-15 set for federal HVAs and high-impact systems: PQC key establishment by 2030-12-31 and PQC signatures by 2031-12-31 ([`threat-model.md` §5](threat-model.md)). Until 2026-10-27 the 2030 / 2035 dates were a draft's, though often quoted as settled. NIST's statement of 2026-12-03 ([page](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security), read 2026-12-06) says NIST "will soon release a revised and more aggressive deprecation timeline"; it names no report or date, so the dates here are IR 8547's as published until a revision appears. |
 | IR 8545 | Status Report on the Fourth Round | HQC selected 2025-03-11 as backup KEM. No draft FIPS for it yet: `/pubs/fips/207/ipd` returned 404 on 2026-12-27. |
 | IR 8610 | Status report advancing nine candidates to the third round of the additional digital signature process | **Published 2026-05-14** ([page](https://csrc.nist.gov/pubs/ir/8610/final)). The pinned liboqs 0.17.0 includes several additional-signature candidates (CROSS, FAEST, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign, UOV); none is standardised, and which of them advanced is recorded in the report itself. |
@@ -732,7 +738,7 @@ claiming otherwise:
 - **UK NCSC**, [Quantum networking technologies](https://www.ncsc.gov.uk/paper/quantum-networking-technologies) (2025-08-05) — "The NCSC will not support the use of QKD for government or military applications. PQC is the best mitigation to the threat to cryptography from quantum computers." For other sectors, QKD "should not be solely relied upon", and QKD "should not constitute evidence towards assessments of security of data-in-transit under the NCSC's Cyber Assessment Framework". This calls itself "an updated analysis" of the 2020 white paper [Quantum security technologies](https://www.ncsc.gov.uk/paper/quantum-security-technologies), which **remains published**; the legacy `/whitepaper/` alias has redirected here since around August 2025. The change between them is the verb, not the scope: 2020 already read "does not endorse the use of QKD for **any government or military applications**". Quoting the 2020 line without that scope invents a broadening that did not happen.
 - **NSM (Norway)**, [*Posisjonsnotat om kvantenøkkeldistribusjon*](https://nsm.no/regelverk-og-hjelp/rapporter/posisjonsnotat-om-kvantenokkeldistribusjon), document U-26-35 (2026-06, in Norwegian; read 2026-12-27) — in this project's translation, "owing to several technical and fundamental limitations, NSM advises against the use of quantum key distribution": it needs authentication from elsewhere and special hardware, its standards are unfinished, its reach is about a hundred kilometres in commercial systems, and trusted nodes in between lower its security value. The note calls quantum communication an interesting field of research.
 - **ANSSI / BSI / NLNCSA / Swedish Armed Forces**, [Position Paper on Quantum Key Distribution](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Crypto/Quantum_Positionspapier.pdf) (2024-01-26) — QKD "can however currently only be used in practice in some niche use cases" and is "not yet sufficiently mature from a security perspective"; migration to PQC is "the clear priority". The fourth signatory is the **Swedish** authority, not the UK NCSC, which this list previously named by mistake. The Czech NÚKIB issued a Letter of Support (2024-09-19) but is not a signatory.
-- **ANSSI**, [*Transition post-quantique d'IPsec*](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), technical sheet ANSSI-FT-117, version 1.0 (2026-02-02; in French; Licence Ouverte v2.0, reuse with attribution) — the one instrument surveyed that addresses this project's delivery mechanism, an IKEv2 PPK, by RFC number. It accepts a pre-shared key for post-quantum confidentiality as possibly "a temporary measure" in the transition, provided its classical and post-quantum confidentiality and integrity are assured, and prefers hybridisation; it states RFC 8784's limitation and cites RFC 9867; and it warns that a compromised pre-shared key exposes every session that used it to store-now-decrypt-later. It does not mention QKD. Read 2026-09-26, and still version 1.0 on 2026-12-27; how it sits beside the other instruments is in [`threat-model.md` §5](threat-model.md).
+- **ANSSI**, [*Transition post-quantique d'IPsec*](https://messervices.cyber.gouv.fr/documents-guides/transition_post_quantique_ipsec.pdf), technical sheet ANSSI-FT-117, version 1.0 (2026-02-02; in French; Licence Ouverte v2.0, reuse with attribution) — one of two ANSSI documents surveyed that address this project's delivery mechanism, an IKEv2 PPK, by RFC number (the other is the next entry). It accepts a pre-shared key for post-quantum confidentiality as possibly "a temporary measure" in the transition, provided its classical and post-quantum confidentiality and integrity are assured, and prefers hybridisation; it states RFC 8784's limitation and cites RFC 9867; and it warns that a compromised pre-shared key exposes every session that used it to store-now-decrypt-later. It does not mention QKD. Read again 2026-12-28, still version 1.0; how it sits beside the other instruments is in [`threat-model.md` §5](threat-model.md).
 - **ANSSI**, [*Guide d'implémentation d'IPsec intégrant la cryptographie post-quantique pour la protection de données Diffusion Restreinte*](https://messervices.cyber.gouv.fr/guides/implementation-ipsec-pqc-dr), guide ANSSI-PA-120, version 1.0 (2026-11-17; in French; Licence Ouverte v2.0, reuse with attribution; read 2026-12-06) — for Diffusion Restreinte data: rule 25 forbids a pre-shared key for the confidentiality of IKEv2 exchanges (RFC 8784, RFC 9867), and its strongSwan annex says not to configure `secrets.ppk`. This lane requires a PPK, so it is not a DR configuration in ANSSI's sense; [`threat-model.md`](threat-model.md) sets it beside the guide's rules 20 to 35.
 - **US Department of War**, [Post Quantum Cryptography Strategy](https://dowcio.war.gov/Portals/0/Documents/Library/DoW-PQC-Strategy.pdf) (signed 2026-04-01) — the most direct objection to what this project builds, and therefore the one most worth stating here. Under "Do Not Introduce New Security Risks" it names, verbatim, "quantum key distribution (QKD) and quantum networking, **solutions combining QKD with other cryptographic key establishment**, or non-local quantum randomness generation" as technologies that "will not be used as a means for achieving security for confidentiality, data or entity authentication, key distribution, or non-local randomness generation". The companion CIO memo [Preparing for Migration to Post Quantum Cryptography](https://dowcio.war.gov/Portals/0/Documents/Library/PreparingForMigrationPQC.pdf) (2025-11-18) says Components "will not test, evaluate, pilot, use, or procure" them (item 2.a, *"Quantum Confidentiality or Keying Technologies"*), and goes further, into the mechanism this project uses to deliver the key. Item 3.a phases out *"Use of cryptographic pre-shared keys (PSK) for providing quantum resistance in solutions where the PSK is not provisioned through NSA KMI for Type 1 devices"*, to be replaced by NIST-approved (for NSS, CNSA 2.0-listed) asymmetric PQC key establishment *"no later than December 31, 2030, unless otherwise directed or provided exception by the point of contact above"*, and adds that Components *"will not test, pilot, use, or procure commercial PSK-based solutions for quantum resistance effective immediately."* Item 3.b does the same for *"Symmetric key establishment protocols, symmetric key agreement protocols, and symmetric key distribution protocols"*, by 2030-12-31 or 2031-12-31 for solutions registered with NSA CSfC, with the same waiver wording and an exemption for use cases in place before 2010.
 

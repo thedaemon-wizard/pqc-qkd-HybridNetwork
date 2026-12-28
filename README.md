@@ -91,7 +91,7 @@ optional FIPS 140-3 build, and its key_id exchange and log messages are #60's.
 Before #60, PR #51, which adds PQC-HPKE, was merged on 2026-11-20 as `c850db6`,
 and four pull requests that harden arnika's key_id exchange (#54 to #57) were
 merged after it in the same minute; the pin before this one was `0bb8401`, the
-last of them, and before that `f4cf9ba`, #51's head as of 2026-09-24, at which
+last of them, and before that `f4cf9ba`, #51's head from 2026-09-24 to 2026-09-30, at which
 the before/after measurement reported on #51 on 2026-10-12 was made. Past
 `f4cf9ba`, `a2d1734` adds a `PqcOnly` mode and `000a72d` numbers the QKD
 intervals by the system clock instead of by each process's own ticker, so two

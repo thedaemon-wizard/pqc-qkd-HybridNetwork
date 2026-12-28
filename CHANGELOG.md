@@ -145,6 +145,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- The statements in `docs/` whose "checked on" date was older than 60 days were read against their sources again on 2026-12-28. Corrected: the arXiv number of the MDI-QKD parameter paper, the title of CSWP 39's current edition, two passages that called ANSSI-FT-117 the only document to name an IKEv2 PPK by RFC number (ANSSI-PA-120 does too), and a passage that still spoke of strongSwan 6.1.0 as the pin. `docs/threat-model.md` records BSI's advice on 256-bit curves.
 - The page's unit tests run on Vitest 5 (5.1.2; before: 4.1.12). No test changed.
 - Small updates: PyYAML 6.0.5 and prometheus-client 0.27.0 in the simulated KME, the Docker SDK 7.2.0 in `stack-status`, and ajv 8.21.0, KaTeX 0.19.4 and `@types/node` for the page's tests. PyYAML 6.0.5 fixes CVE-2026-142207, a slow parse of one kind of integer; the KME reads only its own configuration file with PyYAML.
 - `docs/roadmap.md` says only what is open, what waits for something outside and what will not be built, in 167 lines instead of 1,088. Five of its first eight ideas are closed without being built, each with its reason: the simulators of Shor's algorithm and of harvest now, decrypt later, the PQC algorithm sweep, QRNG quality evaluation, and federated learning with FHE. The decision records, the closed gaps and the dated status notes moved word for word to `docs/decisions.md`.
