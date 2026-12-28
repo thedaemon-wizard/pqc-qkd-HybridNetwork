@@ -1133,6 +1133,7 @@ within the same tolerance).
 | | ... 38 channels at 0 dBm each | 9.91 km ("around 10 km") | 9.89 km | 0.5 km |
 | | Rate with no channel at 10, 20 and 30 km | 0.1747, 0.05817, 0.01937 | 0.1768, 0.05871, 0.01935 | 5 % |
 | Hajomer *et al.* (2025), 120 km (conditions from Table 1, rate from the text) | Rate at 125 MBaud, heterodyne | 48.3 kbit/s | 48.08 kbit/s | 1 % |
+| Aldama *et al.* (2025), 11 km, Table 1 | Rate at 8 MBaud, heterodyne | 156 kbit/s | 166 kbit/s | 152 to 180, what the table's rounding leaves |
 | Kumar *et al.* (2015), text and Fig. 2b | Where the forward noise peaks | "1/α ∼ 21 km"; fits read at 21.7 and 20.6 km | 21.71 km | 1.5 km |
 | | The forward peak over the backward plateau | fits read at 0.706 (8 mW) and 0.714 (5 mW) | $`2/e = 0.736`$ | 5 % |
 | | 0 dBm over 25 km, forward and backward | "~1.3e-3" and "~1.6e-3" SNU | 1.43e-3 and 1.77e-3 | 12 % |
@@ -1150,6 +1151,15 @@ the receiver untrusted, 50.8 kbit/s; both miss the reported 48.3 kbit/s by far m
 tolerance. The table gives $`T`$ to two digits, which alone moves the rate by 3 %; the model is
 within 0.5 %. They saw no effect of their 17 CWDM channels on the excess noise, so this row
 checks the heterodyne rate and not the Raman noise.
+
+**Aldama *et al.*'s row is a measured link with every value printed**, in arXiv:2412.03208v2:
+$`V_A = 2.778`$, $`\eta = 0.296`$, $`v_{\text{el}} = 0.013`$, $`T = 0.624`$, $`\beta = 0.95`$ and a
+total excess noise of 0.027 SNU at Bob, which is $`0.027/(\eta T) = 0.146`$ at the channel's input.
+Nothing is fitted. The rate is a small difference of two larger numbers, so half a unit in the last
+digit of the five measured values moves it between 152 and 180 kbit/s, and the test asks no more than
+that. With the efficiency or the whole receiver untrusted there is no key; with the noise read as the
+input's or the channel output's the rate is over twice theirs. Their rate is itself a calculation from
+measured parameters: no key was distilled.
 
 **Kumar *et al.*'s section III numbers are to two digits.** With no demultiplexer loss, as that
 section assumes, the model is 10 % above both, and their ratio, 0.809, is the paper's 0.81;
