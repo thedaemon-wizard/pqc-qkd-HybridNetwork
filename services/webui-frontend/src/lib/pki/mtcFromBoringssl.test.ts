@@ -2,7 +2,7 @@
  * BoringSSL's Merkle Tree certificate test data through /ca's relying party (checklist row 4.4h.68).
  *
  * With BORINGSSL_MTC_DIR naming a directory that holds crypto/x509/test/mtc of google/boringssl (Apache-2.0) at the
- * commit BORINGSSL_COMMIT names, which the CI job frontend fetches file by file and checks against
+ * commit BORINGSSL_COMMIT names, which the CI job frontend fetches with git and checks against
  * tools/boringssl-mtc/files.sha256 (the demo configurations, which carry test-only private keys, are not fetched and
  * not needed), this reads each CA certificate as /ca's relying party is configured from one (section 7.1, the CA's own
  * cosignature required), verifies each certificate by section 7.2, and compares the verdict with the one BoringSSL's

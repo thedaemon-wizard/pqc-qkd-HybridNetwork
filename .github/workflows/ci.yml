@@ -287,7 +287,7 @@ jobs:
 
       # BoringSSL's Merkle Tree certificate test data (google/boringssl, Apache-2.0): its
       # crypto/x509/test/mtc at the commit src/lib/pki/mtcFromBoringssl.test.ts names, fetched
-      # file by file and each checked against tools/boringssl-mtc/files.sha256, never committed
+      # with git and each file checked against tools/boringssl-mtc/files.sha256, never committed
       # (the demo configurations, which carry test-only private keys, are not fetched). Every
       # certificate runs through /ca's relying party and gets BoringSSL's verdict but two named
       # ones (VERIFICATION_CHECKLIST row 4.4h.68). Without BORINGSSL_MTC_DIR the unit tests above
