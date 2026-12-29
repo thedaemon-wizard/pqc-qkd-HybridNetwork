@@ -2,10 +2,15 @@
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
 // Japanese text, page errors, SVG text lying over other SVG text or over the side of its box, and, from 375 px up,
-// SVG text drawn smaller than 8 px. Checklist rows
-// 4.2.5, 4.2.7, 4.2.8b and 4.6.18b. Needs Node 22 or later (for its WebSocket) and a Chrome.
+// SVG text drawn smaller than 8 px, and curves of a chart that differ in nothing but their colour. Checklist rows
+// 4.2.5, 4.2.7, 4.2.8b, 4.2.13 and 4.6.18b. Needs Node 22 or later (for its WebSocket) and a Chrome.
 //
-//   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280] [--smallest 8] [--no-sandbox]
+//   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280] [--smallest 8] [--font "DejaVu Sans"] [--ignore-marks] [--no-sandbox]
+//
+// --font draws every text in one installed font (Linux, through fontconfig). The pages ship no font, so a
+// figure has to hold its words in whatever the reader has; DejaVu Sans is the widest of the common ones.
+// --ignore-marks leaves dashes and points out of the comparison of curves, so that the check must fail: CI proves with it
+// that charts were there to be compared. Without a backend, the topology is answered from the backend's source.
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
 // so that overlap is measured on every network, the tabs of a page's own view
@@ -14,8 +19,8 @@
 // /bb84's, pressed once so that the run's figure is measured before its first step and
 // with a step's numbers in it (a block or a round is computed in the browser; nothing
 // is sent). It opens what a page folds away (details), which it measures as well. Exit status 1 if anything is found.
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,6 +31,8 @@ const WIDTHS = [320, 375, 768, 1280];
 // Pages whose run is drawn in a figure, a step at a time: the figure's id, the attribute that counts its steps
 // and what a step is called.
 const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
+// What a page must have drawn by itself: a chart or a figure that did not load would pass every measurement.
+const MUST_DRAW = { "/": "#topology-svg", "/qkd-protocols": ".js-plotly-plot .main-svg", "/cv-qkd": ".js-plotly-plot .main-svg" };
 const STEP_WAIT_MS = 6000;
 const SETTLE_MS = 2500;
 
@@ -39,9 +46,17 @@ const SMALLEST_PX = Number(opt("--smallest") ?? 8), SMALLEST_FROM_WIDTH = 375;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), "webui-sweep-"));
+const font = opt("--font"), env = { ...process.env };
+if (font) {
+  env.FONTCONFIG_FILE = join(profile, "fonts.conf");
+  writeFileSync(env.FONTCONFIG_FILE, `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>/usr/share/fonts</dir><cachedir>${profile}/fonts</cachedir>
+    <match target="pattern"><edit name="family" mode="assign" binding="strong"><string>${font}</string></edit></match></fontconfig>`);
+  const got = spawnSync("fc-match", ["sans-serif", "family"], { env, encoding: "utf8" }).stdout?.trim();
+  if (got !== font) { console.error(`${font} is not installed (fontconfig gives ${got || "nothing"})`); process.exit(2); }
+}
 const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0",
   `--user-data-dir=${profile}`, "--disable-gpu", "--no-first-run", "--no-default-browser-check", ...(args.includes("--no-sandbox") ? ["--no-sandbox"] : []),
-  "about:blank"], { stdio: "ignore" });
+  "about:blank"], { stdio: "ignore", env });
 
 // Port 0 lets Chrome pick a free port, which it writes to DevToolsActivePort in its own profile. A fixed port could
 // reach another browser already listening there and drive it instead of the one started here.
@@ -63,6 +78,9 @@ let errors = [];
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
+  if (m.method === "Fetch.requestPaused") {
+    send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: topology });
+  }
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.text.slice(0, 120));
   if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
     errors.push(String(m.params.args?.[0]?.value ?? "console.error").slice(0, 120));
@@ -108,15 +126,24 @@ const MEASURE = `(async () => {
       if (x > f.left && x < f.right && y > f.top && y < f.bottom && (b.x < f.left - 0.5 || b.x + b.width > f.right + 0.5)) overlaps.push(s + " x the side of its box");
     }
   }
+  // Two traces of a chart that are drawn alike but for their colour: their dash, their points' shape and their fill are the same.
+  const alike = [];
+  for (const plot of document.querySelectorAll("main .js-plotly-plot")) {
+    const look = (t) => IGNORE_MARKS ? "" : [t.type, /lines/.test(t.mode ?? "") && (t.line?.dash ?? "solid"), /markers/.test(t.mode ?? "") && (t.marker?.symbol ?? "circle"), t.fill ?? ""].join(" ");
+    const traces = (plot._fullData ?? []).filter((t) => /lines|markers/.test(t.mode ?? "") && (t.y ?? []).some((v) => v !== null));
+    traces.forEach((t, i) => traces.slice(i + 1).forEach((u) => {
+      if (look(t) === look(u) && (t.line?.color ?? t.marker?.color) !== (u.line?.color ?? u.marker?.color)) alike.push(t.name + " and " + u.name);
+    }));
+  }
   return {
-    scrollWidth: document.documentElement.scrollWidth,
+    alike, drawn: !!document.querySelector(MUST_DRAW ?? "main"), scrollWidth: document.documentElement.scrollWidth,
     unnamed: controls.filter((c) => !named(c)).length,
     controls: controls.length,
     japanese: /[\\u3040-\\u30ff\\u4e00-\\u9fff]/.test(document.body.innerText),
     chars: document.body.innerText.length,
     overlaps, small: [...small],
   };
-})()`.replace("SMALLEST_FROM", SMALLEST_FROM_WIDTH).replace("SMALLEST", SMALLEST_PX);
+})()`.replace("SMALLEST_FROM", SMALLEST_FROM_WIDTH).replace("SMALLEST", SMALLEST_PX).replace("IGNORE_MARKS", args.includes("--ignore-marks"));
 
 await send("Page.enable");
 await send("Runtime.enable");
@@ -124,6 +151,15 @@ await send("Runtime.enable");
 // (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
 await send("Network.enable");
 await send("Network.setExtraHTTPHeaders", { headers: { "X-Pqcqkd-Probe": "gate" } });
+// A build served without the stack: the Topology tab would only say that nothing answered, and its figure go unmeasured.
+let topology;
+const live = await fetch(`${base}/api/topology`, { headers: { "X-Pqcqkd-Probe": "gate" } }).then((r) => r.ok && r.json()).catch(() => null);
+if (!live?.nodes) {
+  const main = readFileSync(new URL("../services/webui-backend/app/main.py", import.meta.url), "utf8").split('@app.get("/api/topology")')[1].split("return {")[0];
+  const rows = (first) => [...main.matchAll(new RegExp(`\\{"${first}"[^}]*\\}`, "g"))].map((m) => JSON.parse(m[0]));
+  topology = Buffer.from(JSON.stringify({ nodes: rows("id"), edges: rows("source") })).toString("base64");
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/topology" }] });
+}
 const findings = [];
 let layouts = 0;
 for (const width of widths) {
@@ -132,14 +168,15 @@ for (const width of widths) {
     errors = [];
     await send("Page.navigate", { url: base + route });
     await sleep(SETTLE_MS);
-    const checks = [await evaluate(MEASURE)];
+    const measure = MEASURE.replace("MUST_DRAW", JSON.stringify(MUST_DRAW[route] ?? null));
+    const checks = [await evaluate(measure)];
     if (route === "/protocol-lab") {
       for (const value of ["secoqc-vienna-2008", "tokyo-2010", "madqci-2024", "thuringia-2026"]) {
         await evaluate(`(() => { const el = document.querySelector('select[aria-label="Published network"]');
           Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
           el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
         await sleep(300);
-        checks.push(await evaluate(MEASURE));
+        checks.push(await evaluate(measure));
       }
     }
     // A page with views of its own: each view after the first, chosen by its tab, then the first again.
@@ -147,7 +184,7 @@ for (const width of widths) {
     for (let v = 1; v <= views; v++) {
       await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
       await sleep(SETTLE_MS);
-      if (v < views) checks.push(await evaluate(MEASURE));
+      if (v < views) checks.push(await evaluate(measure));
     }
     if (RUN_FIGURES[route]) {
       const [figure, counter, unit] = RUN_FIGURES[route];
@@ -164,16 +201,17 @@ for (const width of widths) {
       for (let waited = 0; drawn !== "1" && waited < STEP_WAIT_MS; waited += 100) { await sleep(100); drawn = await evaluate(count); }
       await sleep(1500);
       if (!stepped || drawn !== "1") errors.push(`${route}'s Step drew no ${unit} (the figure shows ${unit} ${drawn || "?"})`);
-      checks.push(await evaluate(MEASURE));
+      checks.push(await evaluate(measure));
     }
     layouts += 1;
-    const found = [];
+    const found = checks.some((c) => c.drawn) ? [] : [`never drew ${MUST_DRAW[route]}`];
     for (const c of checks) {
       if (c.scrollWidth > width) found.push(`scrolls sideways by ${c.scrollWidth - width}px`);
       if (c.unnamed) found.push(`${c.unnamed} of ${c.controls} controls unnamed`);
       if (c.japanese) found.push("Japanese text");
       if (c.chars < 40) found.push(`only ${c.chars} characters rendered`);
       for (const o of c.overlaps) found.push(`text over text, or over the side of its box: ${o}`);
+      for (const a of c.alike) found.push(`curves told apart by colour alone: ${a}`);
       if (c.small.length) found.push(`${c.small.length} texts of a figure under ${SMALLEST_PX} px: ${c.small.slice(0, 4).join("; ")}`);
     }
     for (const e of errors) found.push(`error: ${e}`);

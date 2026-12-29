@@ -23,7 +23,7 @@ export function rateCurves(link: LinkRateParams, shipped: LinkRateParams) {
   const differs = (Object.keys(shipped) as (keyof LinkRateParams)[]).some((k) => link[k] !== shipped[k]);
   const curves = [
     { name: "Finite key, these values", colour: colors.success, dash: undefined, rate: (km: number) => skrBpsForLink(link, { km }) },
-    { name: "Asymptotic, these values", colour: colors.accent, dash: undefined, rate: (km: number) => asymptoticBpsForLink(link, km) },
+    { name: "Asymptotic, these values", colour: colors.accent, dash: "10 3 2 3", rate: (km: number) => asymptoticBpsForLink(link, km) },
     ...(differs ? [{ name: "Finite key, the values as shipped", colour: colors.textMute, dash: "6 4", rate: (km: number) => skrBpsForLink(shipped, { km }) }] : []),
   ];
   return curves.map((c) => ({ ...c, bps: LENGTHS.map(c.rate), endsAtKm: keyEndsAtKm(c.rate) }));

@@ -242,17 +242,17 @@ describe("what the page had before, it still has", () => {
     expect(PAGE.match(/<Plot\n/g)).toHaveLength(2);
   });
 
-  it("its four exports, with the keys and the columns they had, since 2026-12-14 the run's seed and since 2026-12-25 the block", () => {
-    for (const provider of ["logProvider={runLog}", "jsonProvider={() => ({", "csvProvider={() => qberHistory.map((q, i) => ({"]) {
+  it("its four exports: since 2026-12-30 with the channel and the Eve setting each round was run with", () => {
+    for (const provider of ["logProvider={runLog}", "jsonProvider={() => ({", "csvProvider={() => bb84CsvRows({"]) {
       expect(PAGE, provider).toContain(provider);
     }
     const json = PAGE.slice(PAGE.indexOf("jsonProvider={() => ({"), PAGE.indexOf("csvProvider="));
     const keys = [...json.matchAll(/^\s{12}(\w+)(?=[:,])/gm)].map((m) => m[1]);
-    expect(keys).toEqual(["engine", "pulses_per_sec", "accelerator_trials", "worker_pulses_per_sec", "eve", "qber_threshold_abort",
+    expect(keys).toEqual(["simulation", "channel", "channel_from", "engine", "pulses_per_sec", "accelerator_trials", "worker_pulses_per_sec",
+                          "eve_for_the_next_round", "eve_history", "qber_threshold_abort",
                           "last_qber", "pool_size", "rounds_total", "qber_history", "pool_history", "frames",
                           "seed", "seed_pinned", "reproducible", "round_seeds", "distilled_block"]);
-    expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i \+ 1, qber: q, pool_size: poolHistory\[i\] \?\? null,\s+round_seed: seedHistory\[i\] \?\? null,/);
-    expect(PAGE).toContain('"# round\\tqber\\tpool_size\\tround_seed"');
+    expect(PAGE).toContain('"# round\\tqber\\tpool_size\\tround_seed\\teve_intercept_probability"');
     expect(PAGE).toContain('"# BB84 live simulation run log"');
     // PNG, WebM and GIF take the page, as before: no target of their own is named.
     expect(PAGE).not.toContain("pngTargetSelector");

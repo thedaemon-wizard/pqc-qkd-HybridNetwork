@@ -59,10 +59,23 @@ export interface Bb84RunState {
   kept: number;
   aborted: number;
   empty: number;
+  /** Of them: run with Eve on. Her setting is not in the address, so a pinned seed alone does not give such a run again. */
+  withEve: number;
   last: RoundRecord | null;
 }
 
-export const EMPTY_BB84_RUN: Bb84RunState = Object.freeze({ rounds: 0, kept: 0, aborted: 0, empty: 0, last: null });
+export const EMPTY_BB84_RUN: Bb84RunState = Object.freeze({ rounds: 0, kept: 0, aborted: 0, empty: 0, withEve: 0, last: null });
+
+/** The probability a round was run with: 0 with Eve off, whatever the slider said. */
+export const eveOfRound = (eve: EveSetting): number => (eve.on ? eve.prob : 0);
+
+/** The rounds the page keeps, oldest first, as its CSV has them: `total` is the number of the last one. */
+export function bb84CsvRows(h: { qber: (number | null)[]; pool: number[]; seeds: number[]; eve: number[] }, total: number): Record<string, unknown>[] {
+  return h.qber.map((q, i) => ({
+    round: total - h.qber.length + i + 1, qber: q, pool_size: h.pool[i] ?? null, round_seed: h.seeds[i] ?? null,
+    eve_intercept_probability: h.eve[i] ?? null,
+  }));
+}
 
 /** The run after one more round: `update` is the engine's, unchanged. */
 export function takeRound(state: Bb84RunState, update: Pick<Bb84Update, "qber" | "pool_size" | "frames" | "engine" | "pulsesPerSec">,
@@ -73,6 +86,7 @@ export function takeRound(state: Bb84RunState, update: Pick<Bb84Update, "qber" |
     kept: state.kept + (outcome === "kept" ? 1 : 0),
     aborted: state.aborted + (outcome === "aborted" ? 1 : 0),
     empty: state.empty + (outcome === "empty" ? 1 : 0),
+    withEve: state.withEve + (eveOfRound(eve) > 0 ? 1 : 0),
     last: {
       n: state.rounds + 1, qber: update.qber, outcome, pool: update.pool_size, poolBefore: state.last ? state.last.pool : 0,
       frames: update.frames, engine: update.engine, pulsesPerSec: update.pulsesPerSec, eve: { ...eve },

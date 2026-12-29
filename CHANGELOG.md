@@ -173,6 +173,10 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- Saved files say what they are, where their values came from and which choices they depend on. `EXPORT_SCHEMA_VERSION` is 4, and its comment in `src/lib/exporters.ts` lists what moved; several CSVs have new columns at the front. Figures that did not say what they are have a line in them, so that a saved picture says it too (checklist rows 4.5.17 and 4.5.18).
+- What a colour says in a figure or a chart is said without it too: by a dash, a point's shape, a height, a number or a word. On `/protocol-lab` the history of ticks, the failed nodes and the routes of several demands could not be told apart by a red-green blind reader; on `/cv-qkd` the Raman noise of each direction was named nowhere. CI now fails when two curves of a chart differ in nothing but their colour (checklist row 4.2.13).
+- Figures hold their words in any common font: CI measures every page in DejaVu Sans, the widest (`scripts/webui_layout_sweep.mjs --font`).
+- `/`, tab Topology: the running stack is drawn on Fig. 2 of ETSI GS QKD 014, whose interface it uses, and the standard's three steps can be replayed. A force layout placed four circles before, and captions lay on the lines; `d3-force` is no longer a direct dependency (`src/components/SiteFigure.tsx`; checklist row 4.1.6).
 - Figures keep their text readable: on a tablet's width a figure scrolls inside its box rather than shrink (`FIGURE_MIN_PX`, `src/lib/layout.ts`), `/paper-flow`'s two time axes and `/cv-qkd`'s two runs of tab B have larger text at every width, and on `/qkd-protocols` and `/bb84` the names of the optical parts stand clear of the light (checklist row 4.2.7).
 - GG02 on `/qkd-protocols` plays on the optics of a published figure, homodyne or heterodyne, where it had two boxes and a dot: laser, modulator, local oscillator, couplers and balanced detectors, and waves with the strength and phase of their light (`src/lib/sim/gg02Optics.ts`; checklist row 4.4e.18). The same seed still gives the same rounds.
 - `/qkd-protocols` plays its round on the optics of a published figure for each protocol, where it had three boxes and a dot: sources, modulators, beam splitters and detectors, a pulse with the arrow of its polarization, the entangled pair of BBM92, and the detectors that click at the relay of MDI-QKD (`src/lib/sim/roundOptics.ts`; checklist row 4.4e.17). The same seed still gives the same rounds.
@@ -246,6 +250,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/bb84` saved the Eve setting of the next round as that of the rounds in the file; a latest key rotation was saved as a median with percentiles; `/protocol-lab`'s levels tab saved the relay's numbers, and no picture for Thuringia; `/pqc`'s log gave a false reason when liboqs refused; `/physics` called the stack's last values the bundle's after an outage; a recording went on after its figure was closed (checklist row 4.5.17).
 - The browser gates read the DevTools pipe to the end of each read. An event that came in behind a reply in the same read was lost: now and then the gates missed the exception they plant themselves and stopped, and they could have missed a real one.
 - `/e2e`: "QKD key" stays inside its frame in fonts wider than the ones it was drawn with. The new width check found it on the CI runner.
 - `/tls` replayed the messages under the handshake traffic keys before the end that sends or checks them had derived those keys, in its three figures. Each end now derives them right after the ServerHello, as RFC 9846, section 4.4.1 and Appendix A have it (`src/lib/replay/tlsSteps.ts`, `retrySteps.ts`, `pskSteps.ts`).

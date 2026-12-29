@@ -38,7 +38,11 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             (/pki, /tls) is an export too: one .cdx.json file of CycloneDX's
             media type, a 1.7 BOM with algorithms in it, every reference it
             makes to a bom-ref in it, and no related material but public keys,
-            none with a value (4.3.12)
+            none with a value (4.3.12). A CSV has as many cells in every row as
+            names in its header and no text that a spreadsheet would run as a
+            formula; a JSON of a page that computes what it shows says that it
+            is a simulation or a model, and the picture of a figure says what
+            the figure is, in the figure (4.5.18)
   figures   on every tab, every drawn figure (an svg with role img) has a
             name and a size, and each replay steps: three Steps change the
             line that says where it is each time and redraw its figure, and
@@ -122,6 +126,19 @@ others were open, and that Back goes to the tab before (4.3.19). The
 menu's links are read wherever they are in the menu, under whatever heading:
 its order is the page's, not this script's.
 
+  files     the page used, its files saved, and their text compared with the page's
+            (FILE_CASES): on /bb84, the Eve setting of each round, after her box
+            was ticked for the next one; on /?tab=rotation, one rotation as one
+            time a step; on /cv-qkd, spectra that say they are computed, and a
+            recording whose figure another tab takes away; on /physics, whether
+            the parameters are the stack's or the bundle's; on /pqc, why there is
+            no check against liboqs; on /protocol-lab's second tab, a picture on
+            every network and the tab's own numbers; on Status, KME rounds and
+            /verify, that what is saved is from before an outage; on /ca, the
+            check that a broken certificate fails; and a sample of the choices a
+            file depends on (CHOICES), which it must name in every row. Where a
+            case needs a backend the answers are given in the page (4.5.17)
+
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
 Infinity or [object ...], outside a log or a code block. Each run first plants
@@ -154,8 +171,10 @@ from __future__ import annotations
 import argparse
 import base64
 import collections
+import csv
 import functools
 import http.server
+import io
 import json
 import os
 import re
@@ -255,6 +274,12 @@ def page_literals() -> dict[str, str]:
     }
 
 
+@functools.cache
+def page_kinds() -> dict[str, str]:
+    """Each route's kind, as the navigation shows it (src/lib/labMap.ts, PAGES)."""
+    return dict(re.findall(r'^  "(/[\w-]*)": \{ title: "[^"]+", kind: "([^"]+)"', (SRC / "lib/labMap.ts").read_text(encoding="utf-8"), re.M))
+
+
 def toolbar_selects() -> list[str]:
     """The export toolbar's recording selects (duration, WebM and GIF frame rates), from its source.
 
@@ -297,11 +322,14 @@ HELPER = r"""
     };
   }
 
-  const writes = [], asked = [];
+  const writes = [], asked = [], answers = new Map();
   const NOT_SENT = { detail: "not sent: scripts/spa_tabs_smoke.py lets no request but GET or HEAD leave the page" };
   window.fetch = function (input, init) {
     const req = input instanceof Request ? input : null;
     const method = String((init && init.method) || (req && req.method) || "GET").toUpperCase();
+    // An answer the `files` phase gives in the backend's place: nothing leaves the page.
+    const given = answers.get(new URL(req ? req.url : String(input), location.href).pathname);
+    if (given) return Promise.resolve(new Response(JSON.stringify(given.body), { status: given.status, headers: { "Content-Type": "application/json" } }));
     if (method !== "GET" && method !== "HEAD") {
       writes.push(`${method} ${req ? req.url : String(input)}`);
       return Promise.resolve(new Response(JSON.stringify(NOT_SENT),
@@ -325,7 +353,12 @@ HELPER = r"""
   // Exports: exporters.ts makes a Blob, an object URL and an <a download> it clicks.
   // The Blob is kept and the click read here, so nothing is saved.
   const blobs = new Map(), downloads = [];
-  URL.createObjectURL = function (obj) { const u = orig.objectURL(obj); if (obj instanceof Blob) blobs.set(u, obj); return u; };
+  let drawn = null;  // the last figure an export drew as a picture: exporters.ts makes an SVG file of it first
+  URL.createObjectURL = function (obj) {
+    const u = orig.objectURL(obj);
+    if (obj instanceof Blob) { blobs.set(u, obj); if (/^image\/svg/.test(obj.type)) drawn = obj; }
+    return u;
+  };
   HTMLAnchorElement.prototype.click = function () {
     if (this.hasAttribute("download")) {
       downloads.push({ name: this.getAttribute("download") || "", blob: blobs.get(this.href) || null,
@@ -417,6 +450,8 @@ HELPER = r"""
   const tabs = {
     takeCsp() { return csp.splice(0); },
     takeWrites() { return writes.splice(0); },
+    answer(path, status, body) { answers.set(path, { status, body }); },
+    unanswer() { answers.clear(); },
     /** The paths of the GET and HEAD requests the page made since the last call. */
     takeAsked() { return asked.splice(0); },
     crashed() {
@@ -558,6 +593,7 @@ HELPER = r"""
         const r = { name: d.name, size: b.size, type: b.type, head: [...head].map((x) => x.toString(16).padStart(2, "0")).join("") };
         if (/^(text\/|application\/json)/.test(b.type) || /\.(json|csv|log|txt)$/i.test(d.name)) {
           const text = await b.text(), lines = text.split(/\r?\n/).filter((l) => l.trim());
+          r.text = text;
           r.lines = lines.length;
           r.fields = lines.length ? lines[0].split(",").length : 0;
           r.first = lines.length ? lines[0].slice(0, 120) : "";
@@ -590,6 +626,8 @@ HELPER = r"""
         if (r.head.startsWith("89504e47")) {
           try { const bmp = await createImageBitmap(b); r.png = [bmp.width, bmp.height]; bmp.close(); }
           catch (e) { r.pngError = String(e).slice(0, 120); }
+          if (drawn) r.says = [...new DOMParser().parseFromString(await drawn.text(), "image/svg+xml").querySelectorAll("text")].map((e) => e.textContent).join(" ");
+          drawn = null;
         }
         if (/\.gif$/i.test(d.name) || b.type === "image/gif") {
           try { r.gif = await analyzeGif(b); } catch (e) { r.gifError = String(e).slice(0, 120); }
@@ -1343,6 +1381,28 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") 
 
 # --- exports (4.3.11) ---------------------------------------------------------------------------------
 
+#: What a saved picture of a figure says of itself, in the figure. The architecture drawing of `/` is none of these things.
+PICTURE_SAYS = re.compile(r"simulation|not a measurement|model|idealised|in this tab|not on this run|not observed|computed here|computed from"
+                          r"|medians? |calculated|the running stack|no query|illustrat", re.I)
+PLAIN_DRAWINGS = ("overview",)
+#: ... and a JSON file of a page that computes what it shows (src/lib/labMap.ts, its kind): a key that says so.
+JSON_SAYS = re.compile(r'"(?:simulation|model)":')
+STEM = re.compile(r"-\d{8}-\d{6}Z\.\w+$")
+
+
+def csv_problems(text: str) -> list[str]:
+    """A header with a name for each column, as many cells in every row, and no text cell a spreadsheet would run."""
+    rows = list(csv.reader(io.StringIO(text), strict=True))
+    head = rows[0]
+    bad = [f"row {i} has {len(r)} cells, the header {len(head)}" for i, r in enumerate(rows, 1) if len(r) != len(head)][:2]
+    if "" in head or len(set(head)) != len(head):
+        bad.append(f"a column has no name, or two have one: {head}")
+    cells = [(head[k], c) for r in rows[1:] for k, c in enumerate(r[:len(head)])]
+    bad += [f"{name} holds {c[:60]!r}" for name, c in cells if re.search(ODD, c)][:2]
+    bad += [f"{name} starts as a formula: {c[:60]!r}" for name, c in cells if re.match(r"[=+\-@\t\r]", c) and number(c) is None][:2]
+    return bad
+
+
 def file_problems(label: str, f: dict, empty_csv: str) -> list[str]:
     if f.get("unread"):
         return [f"{f['name']}: {f['unread']}"]
@@ -1356,8 +1416,12 @@ def file_problems(label: str, f: dict, empty_csv: str) -> list[str]:
         return []  # a table with no rows yet, said in the file
     if label == "CSV" and (f.get("lines", 0) < 2 or f.get("fields", 0) < 2):
         return [f"{f['name']}: {f.get('lines', 0)} lines, {f.get('fields', 0)} fields in the first: {f.get('first', '')!r}"]
+    if label == "CSV":
+        return [f"{f['name']}: {p}" for p in csv_problems(f["text"])]
     if label == "PNG" and not (f.get("png") and f["png"][0] > 0 and f["png"][1] > 0):
         return [f"{f['name']} is not a PNG that decodes: head {f.get('head')} {f.get('pngError', '')}"]
+    if label == "PNG" and "says" in f and STEM.sub("", f["name"]) not in PLAIN_DRAWINGS and not PICTURE_SAYS.search(f["says"]):
+        return [f"{f['name']} does not say what it is: {f['says'][:160]!r}"]
     if label == "CBOM":
         b = f.get("cbom")
         if not b:
@@ -1451,6 +1515,8 @@ def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: li
             bad.append(f"{c['text']} made {len(files)} files, not 1: {[f['name'] for f in files]}")
         for f in files:
             bad += [f"{c['text']}: {p}" for p in file_problems(label, f, t.lit["emptyCsv"])]
+            if label == "JSON" and page_kinds().get(href) in ("simulation", "model") and not JSON_SAYS.search(f.get("text", "")):
+                bad.append(f"{f['name']} does not say that it is a {page_kinds()[href]}")
         if files:
             made.append(describe(label, files[0], t.lit["emptyCsv"]))
     failed = [a for a in t.call("alerts") if a.startswith(t.lit["exportFailed"].rstrip())]
@@ -3178,9 +3244,326 @@ def check_recordings(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         t.call("settle", 4)
 
 
+# --- files: what a saved file says beside what the page shows ---------------------------------------------
+
+#: A choice a file depends on, which it must name in every row: the page, its view, the control, its new value, the
+#: file and the column. A sample, one of each kind of control: `controls` sets every option, and saves nothing.
+CHOICES: tuple[tuple[str, str, str, str, str, str, str], ...] = (
+    ("/vpn", "", "Lane", "wireguard", "vpn-packet", "lane", "wireguard"),
+    ("/vpn", "", "A listener on the wire knows", "wg0", "vpn-packet", "listener_knows", "wg0"),
+    ("/", "Key rotation record", "A listener kept every packet and later learns", "both", "ike-messages", "listener_learns", "ECP-256 + ML-KEM-768"),
+    ("/protocol-lab", "", "Rule for many demands", "widest", "protocol-lab-demands", "rule", "widest"),
+    ("/protocol-lab", "", "Network for many demands", "tokyo-2010", "protocol-lab-demands", "network", "tokyo-2010"),
+    ("/tls", "", "Group", "SecP256r1MLKEM768", "tls", "group", "SecP256r1MLKEM768"),
+    ("/qkd-protocols", "Compare DV and CV", "Fibre loss, the same for every curve (dB/km)", "0.25", "qkd-protocols-compare", "fibre_loss_db_per_km", "0.25"),
+)
+#: The text of the page, a table's cells as they are drawn, and a figure's stage, for comparing with a file.
+MAIN_SAYS_JS = "(document.querySelector('main') || {}).innerText || ''"
+CELLS_JS = """((first) => { for (const tab of document.querySelectorAll('main table')) { if (!tab.getClientRects().length) continue;
+  const rows = [...tab.rows].map((r) => [...r.cells].map((c) => c.innerText.trim()));
+  if (rows.length && first.every((h) => rows[0].includes(h))) return rows; } return []; })(__HEAD__)"""
+EVE_JS = "((document.querySelector('#bb84-run-svg [data-stage=\"fibre\"]') || {}).textContent || '')"
+RUN_LINE_JS = "((document.querySelector('[data-run-line]') || {}).textContent || '')"
+FILES_S = 12
+
+
+def until(t: Tabs, js: str, ok, timeout_s: float = FILES_S):
+    """The value of `js` once `ok` holds of it, or the last one read."""
+    deadline = time.monotonic() + timeout_s
+    v = t.js(js)
+    while not ok(v) and time.monotonic() < deadline:
+        time.sleep(0.1)
+        v = t.js(js)
+    return v
+
+
+def control(t: Tabs, kind: str, label: str) -> dict | None:
+    return next((c for c in t.call("controls") if c["kind"] == kind and c["label"].startswith(label)), None)
+
+
+def use(t: Tabs, kind: str, label: str, bad: list[str], value: str | None = None) -> bool:
+    """Press a button or a checkbox, choose a select's option or type a number, and let the page take it."""
+    c = control(t, kind, label)
+    if c is None:
+        bad.append(f"no {kind} labelled {label!r}")
+        return False
+    done = t.call("press", c["key"]) if value is None else t.call("choose" if kind == "select" else "type", c["key"], value)
+    if done != "ok":
+        bad.append(f"{kind} {label!r}: {done}")
+    t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+    return done == "ok"
+
+
+def saved(t: Tabs, label: str, bad: list[str], only: int | None = None) -> dict[str, dict]:
+    """Press the buttons named `label` (the page's own is the first; a section can have one too): each file by its stem."""
+    out: dict[str, dict] = {}
+    t.call("takeDownloads")
+    for c in [c for c in t.call("controls") if c["kind"] == "button" and c["text"] == label][:only]:
+        t.call("press", c["key"])
+        deadline = time.monotonic() + 20
+        while t.call("downloads") == 0 and time.monotonic() < deadline and not refused(t):
+            time.sleep(0.05)
+        out.update({STEM.sub("", f["name"]): f for f in t.call("takeDownloads")})
+        bad += [f"{label}: the toolbar reads {a!r}" for a in refused(t)]
+    return out
+
+
+def refused(t: Tabs) -> list[str]:
+    return [a for a in t.call("alerts") if a.startswith(t.lit["exportFailed"].rstrip())]
+
+
+def rows_of(files: dict[str, dict], stem: str, bad: list[str]) -> list[dict[str, str]]:
+    if stem not in files:
+        bad.append(f"no CSV named {stem}: {sorted(files)}")
+        return []
+    return list(csv.DictReader(io.StringIO(files[stem]["text"])))
+
+
+def json_of(files: dict[str, dict], stem: str, bad: list[str]) -> dict:
+    if stem not in files:
+        bad.append(f"no JSON named {stem}: {sorted(files)}")
+        return {}
+    return json.loads(files[stem]["text"])
+
+
+def files_bb84(t: Tabs, bad: list[str]) -> str:
+    """Three rounds without Eve, then her box ticked: the file must say what the figure says of the rounds it holds."""
+    t.go("/bb84")
+    for _ in range(3):
+        before = t.js(RUN_LINE_JS)
+        use(t, "button", "Step", bad)
+        until(t, RUN_LINE_JS, lambda v, b=before: v != b)
+    use(t, "checkbox", "Enable Eve", bad)
+    shown = t.js(EVE_JS)
+    rows = rows_of(saved(t, "CSV", bad), "bb84", bad)
+    j = json_of(saved(t, "JSON", bad), "bb84", bad)
+    if "no eavesdropper" not in shown:
+        bad.append(f"the figure does not say that the round had none: {shown!r}")
+    if [r.get("eve_intercept_probability") for r in rows] != ["0"] * 3 or j.get("eve_history") != [0, 0, 0]:
+        bad.append(f"three rounds without Eve, saved with {[r.get('eve_intercept_probability') for r in rows]} and {j.get('eve_history', j.get('eve'))}")
+    if not isinstance((j.get("channel") or {}).get("linkLengthKm"), (int, float)) or "channel_from" not in j:
+        bad.append("the JSON does not have the channel the rounds were run over")
+    use(t, "button", "Step", bad)
+    shown = until(t, EVE_JS, lambda v: "Eve on" in v)
+    last = [r.get("eve_intercept_probability") for r in rows_of(saved(t, "CSV", bad), "bb84", bad)]
+    if "Eve on 1.00" not in shown or last != ["0", "0", "0", "1"]:
+        bad.append(f"after a round with Eve the figure says {shown!r} and the file {last}")
+    return f"Eve in the four rounds: {last}"
+
+
+def files_rotation(t: Tabs, bad: list[str]) -> str:
+    """One rotation of the running stack, answered here with times of its own: one time a step, as the table has it."""
+    ids = [s["id"] for s in json.loads((SRC / "lib/rotation/rotationSteps.json").read_text(encoding="utf-8"))["ipsec"]]
+    t.call("answer", "/api/vpn/last-rotation", 200, {"lane": "ipsec", "at_ms": 1_798_513_231_000, "error": None,
+                                                    "steps": {s: {"ms": round(1.25 * i, 2)} for i, s in enumerate(ids)}})
+    t.go("/")
+    bad += choose_view(t, "Key rotation record")
+    use(t, "checkbox", "the running stack's latest rotation", bad)
+    cells = until(t, CELLS_JS.replace("__HEAD__", '["Step", "Who", "Time"]'), bool)
+    rows = rows_of(saved(t, "CSV", bad), "key-rotation-ipsec-latest", bad)
+    if rows and [c for c in rows[0] if re.search("median|p05|p95", c)]:
+        bad.append(f"one rotation is saved under {[c for c in rows[0] if re.search('median|p05|p95', c)]}")
+    if any(r.get("rotation_at") != "2026-12-29T03:00:31.000Z" for r in rows):
+        bad.append("the CSV does not say when the rotation was")
+    drawn = [number(re.sub(r"[^\d.]", "", r[3])) for r in cells[1:]]
+    if [number(r.get("ms")) is not None and abs(number(r["ms"]) - d) <= 0.051 for r, d in zip(rows, drawn)] != [True] * len(ids):
+        bad.append(f"the times saved are not the table's: {[r.get('ms') for r in rows][:4]} beside {drawn[:4]}")
+    use(t, "checkbox", "the running stack's latest rotation", bad)
+    return f"{len(rows)} steps, each time as in the table"
+
+
+def files_experiment(t: Tabs, bad: list[str]) -> str:
+    """/cv-qkd's experiment computes its spectra: the file must say so, and which draw it is."""
+    t.go("/cv-qkd")
+    bad += choose_view(t, "Key rate and reported results")
+    draws = []
+    for again in (False, True):
+        if again:
+            use(t, "button", "New symbols", bad)
+        j = json_of(saved(t, "JSON", bad), "cv-experiment", bad)
+        rows = rows_of(saved(t, "CSV", bad), "cv-experiment", bad)
+        if "computed" not in str(j.get("simulation")) or "source" in j:
+            bad.append(f"the JSON names {j.get('source')!r} as its source and does not say that it is computed")
+        draws.append(({r.get("seed") for r in rows}, [r["awg_dB"] for r in rows[:50]]))
+    if [d[0] for d in draws] != [{"1"}, {"2"}] or draws[0][1] == draws[1][1]:
+        bad.append(f"two draws are saved with the seeds {[d[0] for d in draws]}")
+    return "two draws, seeds 1 and 2"
+
+
+def files_physics(t: Tabs, bad: list[str]) -> str:
+    """The parameters are the bundle's while no backend answers, the stack's once one has, and still the stack's when it stops."""
+    path, seen = "/api/sim/params/editable", []
+    t.call("answer", path, 503, {"detail": "no backend"})
+    t.go("/physics")
+    rows: list[dict[str, str]] = []
+    for says, stack, lost in (("compiled into this bundle", False, True), (None, True, False), ("the last ones the running stack answered", True, True)):
+        if says is None:
+            value = lambda r: r["effective"] == "true" if r["type"] == "bool" else number(r["effective"])
+            t.call("answer", path, 200, {"fields": [{"path": r["path"], "type": r["type"], "value": value(r), "overridden": False} for r in rows]})
+        elif stack:
+            t.call("answer", path, 503, {"detail": "no backend"})
+        text = until(t, MAIN_SAYS_JS, lambda v, s=says: "Backend selector" in v and (s in " ".join(v.split()) if s else "Not observed" not in v))
+        j = json_of(saved(t, "JSON", bad), "physics-params", bad)
+        rows = rows_of(saved(t, "CSV", bad), "physics-params", bad)
+        for what, frm in (("JSON", j.get("parameters_from")), ("CSV", rows[0].get("parameters_from") if rows else None)):
+            if frm is None or frm.startswith("the running stack") != stack:
+                bad.append(f"the page says {says or 'nothing is amiss'!r} and the {what} that the parameters are from {frm!r}")
+        if j.get("request_failed") is not lost or (says or "Backend selector") not in " ".join(text.split()):
+            bad.append(f"at {says!r} the JSON has request_failed {j.get('request_failed')!r}")
+        seen.append(str(j.get("parameters_from")))
+    return "; ".join(seen)
+
+
+def files_pqc(t: Tabs, bad: list[str]) -> str:
+    """liboqs's round-trip refused: the log must give the reason on screen, not that there is no backend."""
+    t.call("answer", "/api/pqc/algorithms", 200, {})
+    t.call("answer", "/api/pqc/roundtrip", 429, {"detail": "too many requests"})
+    t.go("/pqc")
+    use(t, "button", "Run round-trips", bad)
+    text = until(t, MAIN_SAYS_JS, lambda v: "was refused" in v)
+    log = next(iter(saved(t, "Logs", bad).values()), {}).get("text", "")
+    line = next((x for x in log.splitlines() if x.startswith("INTEROP")), "")
+    if "HTTP 429" not in text or "HTTP 429" not in line or "needs the backend" in line:
+        bad.append(f"the page says why, the log says {line!r}")
+    if "HTTP 429" not in str(json_of(saved(t, "JSON", bad), "pqc-validator", bad).get("server_refused")):
+        bad.append("the JSON does not say that the round-trip was refused")
+    return line
+
+
+def files_levels(t: Tabs, bad: list[str]) -> str:
+    """/protocol-lab's second tab: a picture on every network, one without a choice of routes too, and the tab's own numbers."""
+    t.go("/protocol-lab")
+    bad += choose_view(t, "Routing on levels (this project's model)")
+    nets = (control(t, "select", "Published network") or {"options": []})["options"]
+    for net in nets:
+        use(t, "select", "Published network", bad, net)
+        got = saved(t, "PNG", bad, only=1)
+        if list(got) != ["protocol-lab-levels"]:
+            bad.append(f"{net}: the picture is {sorted(got) or 'not made'}")
+    use(t, "select", "Published network", bad, "tokyo-2010")
+    shown = t.js("[...document.querySelectorAll('#protocol-lab-panel-levels tr[data-row]')].map((r) => r.cells[2].innerText.split(' (')[0].replace(/,/g, ''))")
+    rows = rows_of(saved(t, "CSV", bad), "protocol-lab-levels", bad)
+    if not shown or [r.get("routes_differ") for r in rows] != shown:
+        bad.append(f"the table says {shown}, the file {[r.get('routes_differ') for r in rows]}")
+    j = json_of(saved(t, "JSON", bad), "protocol-lab-levels", bad)
+    if [str(c.get("routes_differ")) for c in j.get("comparisons", [])] != shown:
+        bad.append("the JSON does not have the table's comparisons")
+    return f"{len(nets)} networks; routes that differ {shown}"
+
+
+def files_outage(t: Tabs, bad: list[str]) -> str:
+    """A backend that answered and stopped: the page says that what it shows is old, and so must the file."""
+    matrix = [{"algo": "ML-KEM-768", "family": "KEM", "enabled": True, "ok": True, "pk_len": 1184, "ct_len": 1088, "ss_len": 32}]
+    alice = {"rounds_total": 1, "rounds_accepted": 1, "rounds_aborted": 0, "last_round_ms": 5, "last_qber": 0.01}
+    for href, view, path, answer, there, stem in (
+            ("/", "Status", "/api/stack", [{"name": "planted-row", "status": "running"}], "planted-row", "overview"),
+            ("/", "KME rounds", "/api/stats", {"alice": alice, "bob": {}}, "Counters for", "kme-rounds"),
+            ("/verify", "", "/api/pqc/agility", {"matrix": matrix, "summary": {"total": 1, "passed": 1, "all_pass": True}}, "ML-KEM-768", "verification")):
+        t.go(QUIET)
+        t.call("answer", path, 200, answer)
+        t.go(href)
+        if view:
+            bad += choose_view(t, view)
+        until(t, MAIN_SAYS_JS, lambda v, s=there: s in v)
+        if stem == "verification":
+            use(t, "button", "Cross-check against @noble", bad)
+            until(t, MAIN_SAYS_JS, lambda v: "Round-trip passes in BOTH" in v, 60)
+        else:
+            time.sleep(1.2)  # one more poll: both ask every 1 to 3 s
+        fresh = json_of(saved(t, "JSON", bad), stem, bad)
+        t.call("answer", path, 503, {"detail": "stopped"})
+        if stem == "verification":
+            use(t, "button", "Re-run all checks", bad)
+        text = until(t, MAIN_SAYS_JS, lambda v: re.search(r"Not observed.*failed: |The last request for the matrix failed", v))
+        stale = json_of(saved(t, "JSON", bad), stem, bad)
+        said = stale.get("request_failed") or (stale.get("requests_failed") or {}).get("agility")
+        when = fresh.get("observed_at")
+        when = when.get("agility") if isinstance(when, dict) else when
+        if not re.search(r"Not observed.*failed: |The last request for the matrix failed", text):
+            bad.append(f"{href} {view}: the page does not say that the request failed")
+        if not said or fresh.get("request_failed") or not isinstance(when, (int, float)):
+            bad.append(f"{stem}: the file of an outage says {said!r}, and that it was read at {when!r}")
+        if stem == "verification" and [c.get("algo") for c in (stale.get("browser_cross_check") or {}).get("compared", [])] != ["ML-KEM-768"]:
+            bad.append("verification: the comparison with @noble on the page is not in the JSON")
+    return "Status, KME rounds and /verify"
+
+
+def files_recording(t: Tabs, bad: list[str]) -> str:
+    """A GIF started on one of /cv-qkd's tabs, whose figure another tab takes away: nothing is saved, and the toolbar says so."""
+    t.go("/cv-qkd")
+    pick_select(t, "Animation duration", "3", bad, "the toolbar")
+    gif = control(t, "button", "GIF")
+    t.call("takeDownloads")
+    t.call("press", gif["key"] if gif else "")
+    time.sleep(0.8)
+    bad += choose_view(t, "Single-direction CV-QKD x 2 links (opposite directions)")
+    time.sleep(6)
+    made = t.call("takeDownloads")
+    said = "nothing saved: the figure being recorded was closed" in t.js(MAIN_SAYS_JS)
+    if made or not said:
+        bad.append(f"{[f['name'] for f in made] or 'no file'}; the toolbar says that nothing was saved: {said}")
+    return "no file, and the toolbar says so"
+
+
+def files_merkle(t: Tabs, bad: list[str]) -> str:
+    """/ca's Merkle tree certificate, broken: the check that fails on the page fails in the file."""
+    label = plab.literal(SRC / "lib/pki/mtcScenario.ts", r'export const MTC_TAMPERS = \[\n  \{ id: "\w+", label: "([^"]+)"')
+    t.go("/ca")
+    bad += choose_view(t, "Merkle trees")
+    use(t, "button", label, bad)
+    fails = [r for r in t.js(CELLS_JS.replace("__HEAD__", '["Step", "Result", "Detail"]')) if r[1:2] == ["fails"]]
+    rows = rows_of(saved(t, "CSV", bad), "ca", bad)
+    mine = [(r["name"], r["detail"]) for r in rows if r["tab"] == "Merkle trees" and r["ok"] == "false"]
+    if not fails or [(f[0], " ".join(f[2].split())) for f in fails] != [(n, " ".join(d.split())) for n, d in mine]:
+        bad.append(f"the page fails {[f[0] for f in fails]}, the file {[n for n, _ in mine]}")
+    if not any(r["tab"] == "Key in a token" for r in rows):
+        bad.append("the token's checks are not in the file")
+    return f"{label!r}: {mine}"
+
+
+def files_choices(t: Tabs, bad: list[str]) -> str:
+    for href, view, label, value, stem, column, want in CHOICES:
+        t.go(href)
+        if view:
+            bad += choose_view(t, view)
+        use(t, "select" if control(t, "select", label) else "number", label, bad, value)
+        got = {r.get(column) for r in rows_of(saved(t, "CSV", bad), stem, bad)}
+        if got != {want}:
+            bad.append(f"{href}: {label!r} is {value!r}, and {stem}'s rows have {column} {sorted(map(str, got))}")
+    return f"{len(CHOICES)} choices, each named in every row"
+
+
+FILE_CASES = {"/bb84: Eve of each round": files_bb84, "/?tab=rotation: one rotation": files_rotation, "/cv-qkd: the experiment": files_experiment,
+              "/physics: whose parameters": files_physics, "/pqc: a refused check": files_pqc, "/protocol-lab: the levels tab": files_levels,
+              "after an outage": files_outage, "/cv-qkd: a closed recording": files_recording, "/ca: a refused certificate": files_merkle,
+              "choices named in the rows": files_choices}
+
+
+def check_files(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """Each case uses a page as a reader does, saves, and compares the file's text with the page's. The backend's answers
+    are given in the page (`answer`), so the check is the same with and without one (row 4.5.17)."""
+    if len(menu) < len(page_kinds()):
+        print("files: skipped, --tabs leaves pages out of the menu")
+        return
+    print("files: what a saved file says beside what the page shows")
+    for name, case in FILE_CASES.items():
+        bad: list[str] = []
+        note = ""
+        t.problems()
+        try:
+            note = case(t, bad)
+            bad += t.problems()
+        except Hung as e:
+            bad.append(f"the page stopped answering ({e})")
+            t.reopen("/")
+        t.call("unanswer")
+        t.go(QUIET)
+        rep.check(f"files, {name}", bad, "" if bad else note)
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings}
+          "recordings": check_recordings, "files": check_files}
 
 
 def main() -> int:

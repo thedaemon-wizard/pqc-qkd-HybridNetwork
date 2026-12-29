@@ -266,6 +266,7 @@ export default function CaLab() {
   // ML-DSA set, which the freshness model under that section counts its standalone certificate's bytes in.
   const [tokenH, setTokenH] = useState<Hierarchy | null>(null);
   const [mtcMade, setMtcMade] = useState<MtcMade | null>(null);
+  const [mtcChecked, setMtcChecked] = useState<{ broken: string | null; checks: { name: string; ok: boolean; detail: string }[] } | null>(null);
   // The OCSP section's last run, for the CBOM: included when it ran unbroken and the client took the answer.
   const [ocspMade, setOcspMade] = useState<OcspRun | null>(null);
   // The PBMAC1 section's last run, for the CBOM: included when it ran unbroken and the CA published the certificate.
@@ -329,7 +330,10 @@ export default function CaLab() {
       checks.map((c) => ({ tab, tier: "", of: "", name: c.name, ok: c.ok, detail: c.detail ?? "" }));
     return [...rows().map((r) => ({ tab: "hierarchy", ...r })), ...of("OCSP", ocspMade?.checks), ...of("CMP", cmp?.checks),
       ...of("CMP; PBMAC1", cmpMacMade?.checks), ...of("ACME; the server", acme?.run.checks), ...of("ACME; the client", acme?.run.clientChecks),
-      ...of("ACME; the CRL", acme?.crl?.checks)];
+      ...of("ACME; the CRL", acme?.crl?.checks),
+      ...(tokenH ? checkPath(tokenH, new Date(tokenH.madeAt.getTime() + 60_000)) : [])
+        .flatMap((r) => of("Key in a token", [...r.request, ...r.checks]).map((c) => ({ ...c, tier: r.tier }))),
+      ...of("Merkle trees", mtcChecked?.checks)];
   }
 
   function json() {
@@ -381,6 +385,7 @@ export default function CaLab() {
         crl_pem: tokenH.crl ? toPem("X509 CRL", tokenH.crl.der) : null } : null,
       merkle_tree: mtcMade ? { ca_certificate_pem: toPem("CERTIFICATE", mtcMade.caCertificate),
         accepted_certificate_pem: toPem("CERTIFICATE", mtcMade.certificate) } : null,
+      merkle_tree_checks: mtcChecked,
     };
   }
 
@@ -432,7 +437,7 @@ export default function CaLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="ca" pngTargetSelector={shows ?? `#ca-panel-${open.id}`} animated={!!shows}
+        <ExportToolbar name="ca" figureName={`ca-${open.id}`} pngTargetSelector={shows ?? `#ca-panel-${open.id}`} animated={!!shows}
                        logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
         <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
           PNG, WebM and GIF save what the open tab draws; JSON saves what the tabs made, and CSV their checks.
@@ -486,7 +491,7 @@ export default function CaLab() {
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           Solid: what this tab made and checked on this run, with @noble/post-quantum (ML-DSA), @noble/curves (ECDSA, EdDSA),
           the browser&apos;s WebCrypto (RSA) and @noble/hashes. Dashed: what CI checks of the same code, on hierarchies it
-          makes from fixed seeds, not on this run. A tier in red failed the check named beside it.
+          makes from fixed seeds, not on this run. A line in red, with a cross, names the check that tier failed.
         </p>
       </Panel>
 
@@ -863,7 +868,7 @@ export default function CaLab() {
       </TabPanel>
 
       <TabPanel name="ca" id="mtc" open={open}>
-      <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onCosigners={setMtcCosigners} />
+      <MtcSection narrow={narrow} endEntity={endEntity} onLog={note} onMade={setMtcMade} onChecked={setMtcChecked} onCosigners={setMtcCosigners} />
 
       <TrustFreshnessPanel narrow={narrow} cosigners={mtcCosigners} />
 

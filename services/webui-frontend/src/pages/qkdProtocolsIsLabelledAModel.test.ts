@@ -338,7 +338,7 @@ describe("the finite-key curves", () => {
     expect(PAGE).toMatch(/useEffect\(\(\) => \{\s*setFinite\(null\);/);
     expect(PAGE).toMatch(/dvFiniteRates\(lengths, params, relayShare, pF, Number\(signals\)\)/);
     expect(PAGE).toMatch(/timer = window\.setTimeout\(slice\);\s*return \(\) => window\.clearTimeout\(timer\);/);
-    expect(PAGE).toContain("finite_key: { signals_sent: Number(signals), length_km: lengths, rate_bits_per_signal: finite }");
+    expect(PAGE).toContain("finite_key: { signals_sent: Number(signals), length_km: lengths, still_being_computed: finite === null, rate_bits_per_signal: finite }");
     expect(PAGE).toContain('[`${name}_finite_rate_bits_per_signal`, finite?.[name][i] ?? ""]');
   });
 

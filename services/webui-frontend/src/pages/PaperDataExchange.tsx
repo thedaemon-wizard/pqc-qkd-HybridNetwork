@@ -67,6 +67,9 @@ function FullRowWhenNarrow({ narrow, children }: { narrow: boolean; children: Re
  * (src/lib/sim/paperSim.ts); no backend / no /ws/paper-flow.
  */
 
+/** What the run's packets and bytes are, for its log and its JSON. */
+const COUNTED = "the paper's Table 1 budgets of the phases that ran and the one record sealed here in each cycle, not measured traffic";
+
 // PaperFlowState is imported from the simulator rather than re-declared here.
 // The page previously carried its own copy of the interface, and the two drifted:
 // the sim gained `engine` and the page's copy did not, so reading it failed to
@@ -100,7 +103,7 @@ export default function PaperDataExchange() {
       `# status:      ${s.status}`,
       `# hops:        ${s.hop_count}`,
       `# cycles:      ${s.cycles_total} (${s.cycles_succeeded} accepted)`,
-      `# packets:     ${s.packets_total}  bytes: ${s.bytes_total}`,
+      `# packets:     ${s.packets_total}  bytes: ${s.bytes_total}  (${COUNTED})`,
       s.failure.active_layer
         ? `# failure:     ${s.failure.active_layer} (${s.failure.cascade.length}-stage cascade, `
           + `${s.failure.elapsed_s.toFixed(1)} s of cascade time run)`
@@ -179,7 +182,7 @@ export default function PaperDataExchange() {
           hasRunControl
           logProvider={runLog}
           pngTargetSelector="#paper-flow-topology-svg"
-          jsonProvider={() => state ?? { status: "loading" }}
+          jsonProvider={() => (state ? { simulation: `a simulation in the browser; packets and bytes are ${COUNTED}`, ...state } : { status: "loading" })}
           csvProvider={() => paperCsvRows(state?.history ?? [])}
         />
       </div>
@@ -252,7 +255,7 @@ export default function PaperDataExchange() {
           </div>
         </ScrollRegion>
         <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "6px 0 0" }}>
-          Each hop has a key of its own, in a colour of its own: a trusted node ends one hop and begins the next, so it holds both
+          Each hop has a key of its own, with a number and a colour of its own: a trusted node ends one hop and begins the next, so it holds both
           keys and can read what passes between its two tunnels. The PQC handshake goes through all the tunnels from end to end, and
           its key protects the data tunnel, which a trusted node can open only if that cryptography is broken.
         </p>

@@ -8,7 +8,7 @@ import { useReplay } from "./replay/useReplay";
 import { cell, colors } from "../lib/commonStyles";
 import { formatShare, routeText } from "../lib/replay/levelRoutingSteps";
 import { replayLine, shownUpTo, type ReplayStep } from "../lib/replay/replay";
-import { CAPTION_TEMPLATE, hopSegments } from "../lib/sim/protocolLab/levelRoutingView";
+import { CAPTION_TEMPLATE, DEMAND_NUMBER_R, demandNumberAt, hopSegments } from "../lib/sim/protocolLab/levelRoutingView";
 import {
   MAX_DEMANDS, MIN_DEMANDS, ROUTE_RULES, bestSameRate, bestTotal, cannotUse, isDry, place, rateNetwork, sameRate,
   type Demand, type PerLink, type Placement, type RouteRule, type Rule,
@@ -84,6 +84,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
   const replay = useReplay(run.steps);
   const cursor = shownUpTo(run.steps, replay.state.cursor);
   const frame = run.frames[cursor];
+  const saved = () => (frame?.csv ?? []).map((r) => ({ network: presetId, rule, step_shown: `${cursor + 1} of ${run.steps.length}`, ...r }));
 
   const setRow = (i: number, change: Partial<(typeof rows)[number]>) => setRows((all) => all.map((r, k) => {
     if (k !== i) return r;
@@ -187,7 +188,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: colors.textMute, margin: "4px 0 8px" }}>
         {everyPair
           ? <><span>line: the route of the pair just routed</span>{!narrow && <span>caption: the link&apos;s published rate, shared by the pairs routed over it so far</span>}</>
-          : <><span>coloured lines: the demands&apos; routes, the thick one the latest</span>{!narrow && <span>caption: key left / published rate</span>}</>}
+          : <><span>coloured lines with numbers: the demands&apos; routes, the thick one the latest</span>{!narrow && <span>caption: key left / published rate</span>}</>}
         <span style={{ color: colors.danger }}>red dashes: {everyPair ? "the link that sets the rate" : "a link that has run dry"}</span>
         {preset.links.length > net.links.length && <span>grey dashes: a link whose source gives no rate, not used</span>}
       </div>
@@ -269,9 +270,9 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
       <ExportToolbar name="protocol-lab-demands" animated={false} pngTargetSelector={`#${FIGURE_ID}`}
                      jsonProvider={() => ({ simulation: "computed in the browser; published average rates taken as constant capacities",
                        network: preset.meta.title, citation: preset.meta.citation, rule, demands: everyPair ? "every pair of nodes, the same rate" : demands,
-                       links_bps: Object.fromEntries(net.links.map((l) => [l.id, l.bps])), rows: run.csv,
+                       links_bps: Object.fromEntries(net.links.map((l) => [l.id, l.bps])), step_shown: cursor + 1, steps: run.steps.length, rows: saved(),
                        rules: run.rules.map(({ rule: id, result }) => ({ rule: id, bps: result })), best_possible_bps: run.best })}
-                     csvProvider={() => run.csv} />
+                     csvProvider={saved} />
       <div style={{ ...text, color: colors.textMute, marginTop: 8 }}>
         Sources: ITU-T Y.3804 (04/2025) clause 8.1, for key managers that tell the controller the amount of key they need
         and a controller that provisions the route; ITU-T Y.3806 (09/2021) clause 8.4, for routing based on quality of
@@ -294,15 +295,17 @@ const total = (p?: Placement) => p?.grants.reduce((s, g) => s + g.bps, 0) ?? 0;
 
 /** What one step shows: the routes drawn, the pairs or demands on each link, the captions and the links marked. */
 interface Frame {
-  routes: { route: RouteChoice; color: string; latest: boolean }[];
+  routes: { route: RouteChoice; color: string; latest: boolean; demand?: number }[];
   ends: string[];
   usage: PerLink;
   captions: Record<string, string>;
   marked: ReadonlySet<string>;
   placed?: Placement;
   best?: { total: number; got: number[] };
+  /** The step's table as rows for a file: what is not placed yet has no numbers. */
+  csv: Record<string, string | number>[];
 }
-interface Run { steps: ReplayStep[]; frames: Frame[]; rules: RuleRows; best: number; csv: Record<string, string | number>[] }
+interface Run { steps: ReplayStep[]; frames: Frame[]; rules: RuleRows; best: number }
 
 function countUse(routes: readonly { linkIds: string[] }[]): PerLink {
   const usage: PerLink = {};
@@ -317,7 +320,7 @@ export function demandsRun(preset: TopologyPreset, demands: readonly Demand[], r
   const best = demands.map((_, k) => bestTotal(net, demands.slice(0, k + 1)));
   const names = (ids: string[]) => routeText(preset, ids);
   const frames = states.map((placed, k): Frame => ({
-    routes: placed.grants.flatMap((g, i) => (g.route ? [{ route: g.route, color: DEMAND_COLORS[i], latest: i === k }] : [])),
+    routes: placed.grants.flatMap((g, i) => (g.route ? [{ route: g.route, color: DEMAND_COLORS[i], latest: i === k, demand: i + 1 }] : [])),
     ends: [demands[k].from, demands[k].to],
     usage: countUse(placed.grants.flatMap((g) => g.route ?? [])),
     captions: Object.fromEntries(net.links.map((l) => {
@@ -326,6 +329,10 @@ export function demandsRun(preset: TopologyPreset, demands: readonly Demand[], r
     })),
     marked: new Set(net.links.filter((l) => isDry(placed.left[l.id])).map((l) => l.id)),
     placed, best: best[k],
+    csv: demands.map((d, i) => ({
+      demand: i + 1, from: d.from, to: d.to, priority: d.priority, asked_bps: d.bps, got_bps: placed.grants[i]?.bps ?? "",
+      route: placed.grants[i]?.route?.nodes.join(">") ?? "", one_best_split_bps: best[k].got[i] ?? "",
+    })),
   }));
   const steps = states.map((s, k): ReplayStep => {
     const d = demands[k], g = s.grants[k], who = `demand ${k + 1}, ${names([d.from])} to ${names([d.to])}`;
@@ -339,12 +346,7 @@ export function demandsRun(preset: TopologyPreset, demands: readonly Demand[], r
     const end = r === rule ? states.at(-1) : place(r, net, demands).at(-1);
     return { rule: r, result: total(end), note: end!.grants.map((g) => rateText(g.bps)).join(", ") };
   });
-  const last = states.at(-1)!;
-  const csv = demands.map((d, i) => ({
-    demand: i + 1, from: d.from, to: d.to, priority: d.priority, asked_bps: d.bps, got_bps: last.grants[i].bps,
-    route: last.grants[i].route?.nodes.join(">") ?? "", one_best_split_bps: best.at(-1)!.got[i],
-  }));
-  return { steps, frames, rules, best: best.at(-1)!.total, csv };
+  return { steps, frames, rules, best: best.at(-1)!.total };
 }
 
 /** Every pair of nodes, one route a step, and the rate that fits them all. */
@@ -359,6 +361,7 @@ export function pairsRun(preset: TopologyPreset, rule: RouteRule): Run {
       routes: [{ route, color: colors.accent, latest: true }], ends: [from, to], usage,
       captions: Object.fromEntries(net.links.map((l) => [l.id, usage[l.id] ? `${rateText(l.bps)} \u00f7 ${usage[l.id]}` : rateText(l.bps)])),
       marked: new Set(net.links.filter((l) => share(l) === least).map((l) => l.id)),
+      csv: routes.slice(0, k + 1).map((r, i) => ({ pair: i + 1, from: r.from, to: r.to, route: r.route.nodes.join(">"), got_bps: least })),
     };
   });
   const rateAt = (f: Frame) => Math.min(...net.links.map((l) => l.bps / (f.usage[l.id] ?? 0)));
@@ -367,8 +370,7 @@ export function pairsRun(preset: TopologyPreset, rule: RouteRule): Run {
     text: `${routeText(preset, [from])} to ${routeText(preset, [to])} takes ${routeText(preset, route.nodes)}. ${k + 1 === routes.length ? "All" : "The first"} ${k + 1} pair${k ? "s" : ""} can have ${rateText(rateAt(frames[k]))}${k ? " each" : ""}, set by ${[...frames[k].marked].map((id) => linkName(preset, id)).join(", ")}.`,
   }));
   const rules = ROUTE_RULES.map((r) => { const s = sameRate(r, net); return { rule: r, result: s.bps, note: s.tight.map((id) => linkName(preset, id)).join(", ") }; });
-  const each = rateAt(frames[frames.length - 1]);
-  return { steps, frames, rules, best: bestSameRate(net), csv: routes.map((r, i) => ({ pair: i + 1, from: r.from, to: r.to, route: r.route.nodes.join(">"), got_bps: each })) };
+  return { steps, frames, rules, best: bestSameRate(net) };
 }
 
 /** The network's layout with the routes of the step shown. Its text alternative is its title and the replay's line. */
@@ -380,7 +382,7 @@ function Figure({ preset, run, cursor, compact, playing, title, line }: {
   const nodeFont = compact ? COMPACT_LABEL_FONT_PX : LABEL_FONT_PX;
   const places = useMemo(() => placeEdgeLabels(preset, () => CAPTION_TEMPLATE), [preset]);
   const rated = new Set(rateNetwork(preset).links.map((l) => l.id));
-  const gap = compact ? 9 : 6;
+  const gap = compact ? 9 : 6, count = f?.routes.length ?? 0, routeOffset = (i: number) => (i - (count - 1) / 2) * gap + (count % 2 ? gap / 2 : 0);
   return (
     <svg id={FIGURE_ID} viewBox={`0 0 ${W} ${H + bandHeight(1, compact)}`} role="img" aria-label={`${title}. ${line}`} data-cursor={cursor}
          data-replay-what={WHAT} data-playing={playing ? "true" : "false"}
@@ -393,7 +395,7 @@ function Figure({ preset, run, cursor, compact, playing, title, line }: {
       })}
       {f?.routes.map((r, i) => (
         <g key={i} data-route={i + 1}>
-          {hopSegments(preset, r.route, 1, (i - (f.routes.length - 1) / 2) * gap + (f.routes.length % 2 ? gap / 2 : 0)).map((s) => (
+          {hopSegments(preset, r.route, 1, routeOffset(i)).map((s) => (
             <line key={s.hop} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={r.color}
                   strokeWidth={(compact ? 4 : 2.5) + (r.latest ? 2 : 0)} strokeLinecap="round" />
           ))}
@@ -410,6 +412,16 @@ function Figure({ preset, run, cursor, compact, playing, title, line }: {
           </g>
         );
       })}
+      {/* Each demand's number on every hop of its route: the colours alone cannot be told apart by everybody. */}
+      {f?.routes.map((r, i) => r.demand && r.route.linkIds.map((id) => {
+        const at = demandNumberAt(preset, id, r.demand!, routeOffset(i), compact);
+        return (
+          <g key={`${i}-${id}`} data-demand={r.demand} transform={`translate(${at.x} ${at.y})`}>
+            <circle r={DEMAND_NUMBER_R[compact ? "compact" : "wide"]} fill={colors.panelDark} stroke={r.color} strokeWidth={1.5} />
+            <text y={compact ? 5.5 : 4} textAnchor="middle" fontSize={compact ? 16 : 11} fontWeight={700} fill={colors.textPri}>{r.demand}</text>
+          </g>
+        );
+      }))}
       {preset.nodes.map((n) => {
         const b = nodeBox(n, nodeFont), end = f?.ends.includes(n.id);
         return (

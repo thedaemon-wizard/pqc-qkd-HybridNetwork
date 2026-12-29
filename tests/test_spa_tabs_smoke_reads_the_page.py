@@ -314,3 +314,36 @@ def test_the_motion_phase_reads_what_cv_qkd_draws():
     ci = ci_text()
     assert f"{smoke.SHOTS_ENV}: ${{{{ runner.temp }}}}/cvqkd-motion-screenshots" in ci
     assert "uses: actions/upload-artifact@v7" in ci and "name: cvqkd-motion-screenshots" in ci
+
+
+def test_the_files_phase_uses_and_reads_what_the_pages_draw():
+    """`files` finds a page's controls by their labels, waits for the page's own words and compares columns by name
+    (row 4.5.17). One that moved would fail in Chrome after a build; it is named here first."""
+    smoke = _smoke()
+    assert smoke.PHASES["files"] is smoke.check_files and len(smoke.FILE_CASES) == 10
+    source = {f.name: f.read_text(encoding="utf-8") for d in ("pages", "components", "lib") for f in (SRC / d).rglob("*.ts*") if ".test." not in f.name}
+    drawn = re.sub(r"\s+", " ", " ".join(source.values())).replace("&apos;", "'")
+    for says in ("Enable Eve (intercept-resend)", "the running stack's latest rotation", "New symbols", "compiled into this bundle",
+                 "the last ones the running stack answered", "Backend selector", "Run round-trips", "was refused", "Counters for",
+                 "Cross-check against @noble", "Round-trip passes in BOTH", "Re-run all checks", "The last request for",
+                 "nothing saved: the figure being recorded was closed", "Published network", "Eve on ", "no eavesdropper"):
+        assert says in drawn, says
+    for href, view, label, _value, stem, column, _want in smoke.CHOICES:
+        assert label in drawn and stem in drawn and column in drawn, (href, label, stem, column)
+        assert not view or view in [name for name, _ in smoke.VIEWS[href]], view
+    for marker in ('data-stage={s.id}', "data-run-line", 'id="protocol-lab-panel-levels"', "data-row={rowKey(c)}"):
+        assert marker in drawn, marker
+    assert smoke.page_kinds()["/bb84"] == "simulation" and set(smoke.page_kinds()) == set(re.findall(r'<Route path="(/[\w-]*)"', source_app()))
+
+
+def source_app() -> str:
+    return (SRC / "App.tsx").read_text(encoding="utf-8")
+
+
+def test_the_form_of_a_csv_is_checked():
+    problems = _smoke().csv_problems
+    assert problems('a,b\n1,"x, ""y"""\n-2.5,+1e-3\n') == []
+    assert any("cells" in p for p in problems("a,b\n1\n"))
+    assert any("column" in p for p in problems("a,a\n1,2\n"))
+    assert any("formula" in p for p in problems("a\n=1+1\n"))
+    assert any("undefined" in p for p in problems("a\nundefined\n"))

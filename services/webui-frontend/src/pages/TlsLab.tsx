@@ -184,7 +184,7 @@ export default function TlsLab() {
   }
 
   function csvRows() {
-    return (schedule?.steps ?? []).map((s, i) => ({ step: i + 1, name: s.name, how: s.how, value: hex(s.value),
+    return (schedule?.steps ?? []).map((s, i) => ({ group, broken: broken ?? "", step: i + 1, name: s.name, how: s.how, value: hex(s.value),
       server_agrees: !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value) }));
   }
 
@@ -218,7 +218,7 @@ export default function TlsLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name="tls" pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
+        <ExportToolbar name="tls" figureName={`tls-${open.id}`} pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
                        logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
         <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
           PNG, WebM and GIF save what the open tab draws; JSON saves the last handshake of each of the three tabs, and CSV the first
@@ -291,7 +291,7 @@ export default function TlsLab() {
           <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
             Solid: what this tab computed on this run, with @noble/post-quantum (ML-KEM-768, ML-DSA), @noble/curves
             (X25519) and @noble/hashes (HKDF, SHA-256). Dashed: what CI checks of the same code, on inputs fixed in its
-            tests, not on this run. A green cell is a secret that end has derived by the step shown.
+            tests, not on this run. A filled, green cell is a secret that end has derived by the step shown.
           </p>
         </Panel>
         {run.alert && (

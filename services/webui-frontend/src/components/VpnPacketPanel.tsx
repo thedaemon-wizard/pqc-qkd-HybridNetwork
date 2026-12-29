@@ -41,8 +41,9 @@ export function VpnPacketFigure({ lane, inner, step, playing, known }: { lane: L
   const names = ["The application's packet", ...rows.slice(1).map((r, i) => (i === rows.length - 2 ? `${lane === "ipsec" ? "ESP" : r.id}'s packet, as it is on the wire` : `${r.id}'s packet, inside wg0`))];
   const at = step ? rows.findIndex((r) => r.id === step.lights?.[0]) : -1;
   return (
-    <svg id={VPN_PACKET_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
+    <svg id={VPN_PACKET_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
          aria-label={`An application's packet of ${n(inner)} bytes and what ${LANE_NAMES[lane]} makes of it, field by field, with what each tunnel encrypts`}>
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>Sizes computed from the standards' formats, not a capture</T>
       <T x={LEFT - 20} y={18} size={13} colour={colors.textPri} bold>Alice</T><T x={RIGHT + 20} y={18} size={13} colour={colors.textPri} bold>Bob</T>
       {rows.map((row, r) => {
         const opened = row.layer !== null && rows.slice(r).every((x) => known.includes(x.id)); // this tunnel and all around it
@@ -56,7 +57,7 @@ export function VpnPacketFigure({ lane, inner, step, playing, known }: { lane: L
               const { x, w } = places[r][i], hidden = f.under.length > 0, colour = !hidden ? colors.textSec : open[i] ? colors.danger : colors.success;
               return (
                 <g key={i} data-field={f.name} data-of={f.of ?? "app"} data-readable={open[i]}>
-                  <rect x={x + 1} y={bar} width={w - 2} height={BAR} rx={3} fill={hidden && !open[i] ? "#0f2a22" : colors.panelBg} stroke={colour} strokeWidth={f.of === row.id || !row.layer ? 1.8 : 0.8} />
+                  <rect x={x + 1} y={bar} width={w - 2} height={BAR} rx={3} fill={hidden && !open[i] ? "#0f2a22" : colors.panelBg} stroke={colour} strokeWidth={f.of === row.id || !row.layer ? 1.8 : 0.8} strokeDasharray={hidden && open[i] ? "4 4" : undefined} />
                   <T x={x + w / 2} y={bar + 17} size={12} colour={colors.textPri}>{f.name}</T><T x={x + w / 2} y={bar + 32} size={11}>{n(f.bytes)}</T>
                 </g>
               );
@@ -87,7 +88,7 @@ export default function VpnPacketPanel({ narrow }: { narrow: boolean }) {
   const { state, dispatch, stepMs, setStepMs } = useReplay(steps);
   const known = (LISTENERS[lane].find((l) => l.id === listener) ?? LISTENERS[lane][0]).known;
   const rows = packetRows(lane, inner), wire = rows[rows.length - 1].bytes;
-  const fields = () => rows.flatMap((r) => r.fields.map((f) => ({ packet: r.id, field: f.name, bytes: f.bytes, added_by: f.of ?? "application", encrypted_by: f.under.join(" + "), readable_on_the_wire: readableField(f, known) })));
+  const fields = () => rows.flatMap((r) => r.fields.map((f) => ({ lane, listener_knows: known.join(" + ") || "no key", packet: r.id, field: f.name, bytes: f.bytes, added_by: f.of ?? "application", encrypted_by: f.under.join(" + "), readable_on_the_wire: readableField(f, known) })));
   const label = { ...text, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } as const, select = { minWidth: 0, maxWidth: "100%" } as const;
   return (
     <Panel title="One packet through each tunnel" style={{ marginTop: 16 }}>
@@ -108,7 +109,7 @@ export default function VpnPacketPanel({ narrow }: { narrow: boolean }) {
       <ScrollRegion aria-label="The packet, drawn">
         <div style={{ minWidth: FIGURE_MIN_PX }}><VpnPacketFigure lane={lane} inner={inner} step={state.cursor < 0 ? null : steps[state.cursor]} playing={state.playing} known={known} /></div>
       </ScrollRegion>
-      <p style={{ ...text, margin: "8px 0 0" }}>Green fields are encrypted, red ones are encrypted and open to this listener, grey ones are not encrypted in that packet.</p>
+      <p style={{ ...text, margin: "8px 0 0" }}>Green, filled fields are encrypted; red, dashed ones are encrypted and open to this listener; grey ones are not encrypted in that packet.</p>
       <p role="status" style={{ ...text, color: colors.textPri, margin: "4px 0 8px" }}>{listenerLine(lane, inner, known)}</p>
       <p style={{ ...text, margin: "0 0 8px" }}>
         {LAYERS[lane].map((l) => `${l.name}'s keys come from ${l.keys}. `).join("")}

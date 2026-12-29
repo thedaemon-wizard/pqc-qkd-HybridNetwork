@@ -160,7 +160,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, peri
             <div style={{ fontSize: 11, color: colors.textMute, marginTop: 4 }}>
               A sketch in simple shapes, drawn with three.js in WebGL: the same layout as the figure above, not a model of
               any device. Left, Alice: her beam splitter T_A (blue cube) and homodyne detector (grey). Right, Bob: his laser
-              (orange), his T_B = 1/2 splitter (blue cube) and two detectors (grey). The orange pulse goes from Bob to Alice;
+              (orange, the long cylinder above), his T_B = 1/2 splitter (blue cube) and two detectors (grey). The orange pulse goes from Bob to Alice;
               the blue one returns from Alice to Bob on the same fibre, drawn with a spool. The pulses follow the stage
               run: the orange one crosses in the forward leg, the blue one in the return leg. The camera sways slowly and
               the pulses move only while the run runs, and for one stage after a Step; paused, stopped, or with reduced

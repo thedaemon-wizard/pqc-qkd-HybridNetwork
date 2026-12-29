@@ -217,8 +217,8 @@ export default function PgpLab() {
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           Solid: what this tab computed on this run, with @noble/post-quantum (ML-KEM-768, ML-DSA-65), @noble/curves (X25519,
           Ed25519), @noble/hashes (SHA-256, SHA3-256, HKDF) and @noble/ciphers (AES key wrap, and the AES block cipher under the
-          page&apos;s own OCB). Dashed: what CI checks of the same code, on inputs fixed in its tests, not on this run. A green
-          cell is a key or a signature that end holds by the step shown: Bob&apos;s cells light only where his read got them.
+          page&apos;s own OCB). Dashed: what CI checks of the same code, on inputs fixed in its tests, not on this run. A filled,
+          green cell is a key or a signature that end holds by the step shown: Bob&apos;s cells light only where his read got them.
         </p>
       </Panel>
 

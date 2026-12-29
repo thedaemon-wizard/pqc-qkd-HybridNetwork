@@ -633,7 +633,7 @@ export function pkiFigure(run: PkiRun, narrow: boolean): ChainFigure {
   const lineH = g.line;
   const slotLines = narrow ? 4 : 2;
   const slot = { x: m, y: bottom + 4, w: full, h: 12 + slotLines * lineH, lines: slotLines, lineH, textW: full - 20 };
-  const ciLines = wrap(PKI_CI.text, full - 20, g.font.value);
+  const ciLines = wrap(PKI_CI.text, full - 32, g.font.value);
   const ciY = slot.y + slot.h + 12;
   const ci = { x: m, y: ciY, w: full, h: 26 + ciLines.length * lineH, title: PKI_CI.title, lines: ciLines, lineH };
   return { narrow, width: g.width, height: Math.ceil(ci.y + ci.h + 10), font: g.font, header, boxes, edges, ticks, slot, ci };

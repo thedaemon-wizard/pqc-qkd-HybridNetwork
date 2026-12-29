@@ -36,7 +36,7 @@ export const BB84_FLOW: FlowFigure = {
 const light = (name: string, ...ps: P[]): FlowLink => ({ name, heads: "none", ps, kind: "light" });
 const message = (name: string, y: number, from: number, to: number): FlowLink => ({ name, heads: "end", ps: [[from, y], [to, y]], kind: "message", label: { text: name, x: 450, y: y - 5 } });
 const NAMES = ["State preparation", "Information reconciliation", "Parameter estimation", "Privacy amplification"] as const;
-const rows = [252, 318, 384, 450], alice = rows.map((_, i) => 206 + 10 * i), bob = rows.map((_, i) => 664 + 10 * i), BOX = { w: 184, h: 44 };
+const rows = [252, 318, 384, 450], alice = rows.map((_, i) => 206 + 10 * i), bob = rows.map((_, i) => 664 + 7 * i), BOX = { w: 200, h: 44 };
 const half = BOX.w / 2;
 /** Jain et al., arXiv:2110.09262, Fig. 1. The transmitter and the receiver stand in it as small drawings of Fig. 2's. */
 export const CV_FLOW: FlowFigure = {
@@ -45,14 +45,14 @@ export const CV_FLOW: FlowFigure = {
     { label: "QKD system of Alice", quiet: true, x: 9, y: 30, w: 328, h: 456 }, { label: "QKD system of Bob", quiet: true, x: 563, y: 30, w: 328, h: 456 },
     { label: "CV-QKD transmitter", x: 108, y: 100, w: 218, h: 106 }, { label: "CV-QKD receiver", x: 570, y: 100, w: 214, h: 108 }],
   parts: [
-    part("computer", "Alice", "computer", 62, 82, 92, 74), part("Bias control and RF modulation", "Alice", "box", 216, 120, 208, 26), part("laser", "Alice", "laser", 150, 180, 52, 34), part("IQmod", "Alice", "box", 222, 180, 52, 28), part("VATT", "Alice", "box", 294, 180, 48, 26),
+    part("computer", "Alice", "computer", 62, 82, 92, 74), part("Bias control and RF modulation", "Alice", "box", 216, 122, 150, 36), part("laser", "Alice", "laser", 150, 180, 52, 34), part("IQmod", "Alice", "box", 222, 180, 52, 28), part("VATT", "Alice", "box", 294, 180, 48, 26),
     ...NAMES.map((n, i) => part(n, "Alice", "box", alice[i], rows[i], BOX.w, BOX.h)), part("Application", "Alice", "rack", 172, 552, 300, 40),
     part("computer", "Bob", "computer", 838, 76, 92, 74), part("laser", "Bob", "laser", 604, 122, 52, 34), part("PC", "Bob", "polarization", 604, 186, 40, 14), part("50/50 BS", "Bob", "splitter", 674, 154, 18, 9),
     part("PD", "Bob", "detector", 724, 128, 26, 26), part("PD", "Bob", "detector", 724, 180, 26, 26), part("minus", "Bob", "minus", 764, 154, 20, 20),
     ...NAMES.map((n, i) => part(i ? n : "State measurement", "Bob", "box", bob[i], rows[i], BOX.w, BOX.h)), part("Application", "Bob", "rack", 726, 552, 300, 40),
   ],
   links: [
-    { name: "computer>transmitter", heads: "none", kind: "step", ps: [[62, 116], [62, 160], [108, 160]] }, step("Bias control and RF modulation>IQmod", [222, 133], [222, 166]), light("laser>IQmod", [176, 180], [196, 180]), light("IQmod>VATT", [248, 180], [270, 180]),
+    { name: "computer>transmitter", heads: "none", kind: "step", ps: [[62, 116], [62, 160], [108, 160]] }, step("Bias control and RF modulation>IQmod", [222, 140], [222, 166]), light("laser>IQmod", [176, 180], [196, 180]), light("IQmod>VATT", [248, 180], [270, 180]),
     light("VATT>quantum channel", [318, 180], [342, 180]), light("quantum channel>PC", [558, 186], [584, 186]), light("PC>50/50 BS", [624, 186], [642, 186], [656, 158], [665, 154]), light("laser>50/50 BS", [630, 122], [642, 122], [656, 150], [665, 154]),
     light("50/50 BS>PD", [683, 154], [698, 128], [712, 128]), light("50/50 BS>PD", [683, 154], [698, 180], [712, 180]), { name: "PD>minus", heads: "none", kind: "step", ps: [[738, 128], [764, 128], [764, 144]] }, { name: "PD>minus", heads: "none", kind: "step", ps: [[738, 180], [764, 180], [764, 164]] },
     { name: "computer>receiver", heads: "none", kind: "step", ps: [[838, 110], [838, 154], [784, 154]] },
@@ -66,5 +66,21 @@ export const CV_FLOW: FlowFigure = {
     { name: "decode", part: NAMES[1], node: "Alice", side: "left", lines: ["decode"] }, { name: "estimate covariance matrix", part: NAMES[2], node: "Alice", side: "left", lines: ["estimate", "covariance", "matrix"] },
     { name: "apply random hash function", part: NAMES[3], node: "Alice", side: "left", lines: ["apply random", "hash function"] }, { name: "encode", part: NAMES[1], node: "Bob", side: "right", lines: ["encode"] },
     { name: "apply hash function", part: NAMES[3], node: "Bob", side: "right", lines: ["apply hash", "function"] },
+  ],
+};
+
+const call = (name: string, ...ps: P[]): FlowLink => ({ name, heads: "end", ps, kind: "message" });
+const site = (x: number, s: "A" | "B") => ({ sae: part(`SAE ${s}`, `Site ${s}`, "box", x, 118, 264, 60), kme: part(`KME ${s}`, `Site ${s}`, "box", x, 352, 264, 60) });
+const A = site(158, "A"), B = site(742, "B");
+/** ETSI GS QKD 014 V1.1.1, Fig. 2. A site's application (SAE) is above its key management entity (KME). */
+export const SITE_FLOW: FlowFigure = {
+  W: 900, H: 430, loops: [],
+  frames: [{ label: "Site A", x: 10, y: 50, w: 296, h: 366 }, { label: "Site B", x: 594, y: 50, w: 296, h: 366 }],
+  parts: [A.sae, A.kme, B.sae, B.kme],
+  links: [
+    ...([["SAE A>KME A", 158], ["SAE B>KME B", 742]] as const).map(([name, x]): FlowLink => ({ name, heads: "none", kind: "step", ps: [[x, 148], [x, 322]] })),
+    { name: "SAE A>SAE B", heads: "none", kind: "step", ps: [[290, 118], [610, 118]] }, { name: "KME A>KME B", heads: "none", kind: "step", ps: [[290, 352], [610, 352]] },
+    call("Get key", [186, 154], [186, 316]), call("KME A>SAE A", [130, 316], [130, 154]), call("Key ID notification", [330, 72], [570, 72]),
+    call("Get key with key IDs", [770, 154], [770, 316]), call("KME B>SAE B", [714, 316], [714, 154]),
   ],
 };

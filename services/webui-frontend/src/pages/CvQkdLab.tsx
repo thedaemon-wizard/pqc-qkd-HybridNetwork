@@ -536,20 +536,21 @@ export default function CvQkdLab() {
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar
-          name="cv-qkd"
+          name={`cv-qkd-tab-${tab}`}
           hasRunControl
           logProvider={runLog}
           pngTargetSelector={tab === "a" ? (saved === "run" ? `#${CVQKD_RUN_SVG_ID}` : `#${FIBRE_LAYER_SVG_ID}-a`)
             : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : tab === "c" ? `#${CVQKD_TWO_WAY_SVG_ID}` : "#cvqkd-panel-d"}
           animated={tab !== "d"}
           jsonProvider={() => ({
-            params, length_km: coexLengthKm, coexistence_fibre: coexFibre, reach_km: { without: reachText(reach.without), with: reachText(reach.with) },
+            simulation: "runs and models computed in the browser from the formulas the page cites: nothing is measured, and no key is made",
+            params, coexistence_length_km: coexLengthKm, coexistence_fibre: coexFibre, reach_km: { without: reachText(reach.without), with: reachText(reach.with) },
             null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: coexRamanF, backward: coexRamanB }, what_if_powers: states, what_if_dbm: whatIf,
             run: {
               what: "a simulation: symbols drawn from a seeded generator, no key made",
               seed, seed_pinned: pinned !== null, computed_in: run.engine, link, settings,
-              with_classical_channels: withClassical, block_with_estimators_at_their_expected_values: expectedFiniteRate(link, settings),
+              length_km: lengthKm, with_classical_channels: withClassical, block_with_estimators_at_their_expected_values: expectedFiniteRate(link, settings),
               blocks: run.state.blocks, blocks_with_key: run.state.keyed, store_bits: run.state.storeBits,
               keys_of_256_bits: run.state.keys, all_blocks_together: run.state.pooled, history: run.state.history,
               latest_block: run.state.last,
@@ -782,7 +783,7 @@ export default function CvQkdLab() {
             },
             {
               x: lengths, y: curves.with.map((r) => (r > 0 ? r : null)), type: "scatter" as const, mode: "lines" as const,
-              name: "With the classical channels set above", line: { color: colors.warn, width: 2 },
+              name: "With the classical channels set above", line: { color: colors.warn, width: 2, dash: "dot" as const },
               hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
             },
             {

@@ -9,8 +9,7 @@ import { useNarrowLayout } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import type { CvParams, Detection } from "../lib/sim/cvqkdWdm";
 import { PUBLISHED_RATE_PARAMS, fibreTransmittance, plobBound, type RateParams, type RateProtocol } from "../lib/sim/protocolRates";
-import {
-  CV_CURVE_COLOURS, CV_CURVE_NAMES, DETECTIONS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES, RATE_PROTOCOLS,
+import { curveMarks, DV_CURVE_SYMBOLS, CV_CURVE_SYMBOLS, CV_CURVE_COLOURS, CV_CURVE_NAMES, DETECTIONS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES, RATE_PROTOCOLS,
   cvCurve, cvLengths, cvReach, cvReceiver, dvCurves, dvLengths, dvReach, onFibre, type ViewExports,
 } from "../lib/sim/qkdFamilies";
 
@@ -147,14 +146,14 @@ export default function QkdCompareView({ dvParams, setDvParams, relayShare, fake
   function csvRows() {
     return [
       ...RATE_PROTOCOLS.flatMap((name) => dvKm.map((l, i) => ({
-        series: dvName(name), family: "DV", unit: "bits per pulse", length_km: l, rate: dv[name][i].rate,
+        series: dvName(name), family: "DV", unit: "bits per pulse", length_km: l, rate: dv[name][i].rate, fibre_loss_db_per_km: alpha, parameters: dvParameters[name],
       }))),
       ...DETECTIONS.flatMap((d) => cvKm.map((l, i) => ({
-        series: CV_CURVE_NAMES[d], family: "CV", unit: "bits per symbol", length_km: l, rate: cv[d][i],
+        series: CV_CURVE_NAMES[d], family: "CV", unit: "bits per symbol", length_km: l, rate: cv[d][i], fibre_loss_db_per_km: alpha, parameters: cvParameters,
       }))),
       ...dvKm.slice(1).map((l) => ({
         series: "Repeaterless bound, fibre only", family: "bound", unit: "bits per channel use", length_km: l,
-        rate: plobBound(fibreTransmittance(alpha, l)),
+        rate: plobBound(fibreTransmittance(alpha, l)), fibre_loss_db_per_km: alpha, parameters: "",
       })),
     ];
   }
@@ -174,6 +173,7 @@ export default function QkdCompareView({ dvParams, setDvParams, relayShare, fake
     exports.current = {
       log: runLog,
       json: () => ({
+        model: "asymptotic formulas computed in the browser at these parameters: nothing is measured, and it is not a ranking",
         view: "compare", fibre_loss_db_per_km: alpha,
         dv: { params: dvParams, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: dvKmReach },
         cv: { params: cvReceiver(cvHere), reach_km: cvKmReach },
@@ -216,13 +216,13 @@ export default function QkdCompareView({ dvParams, setDvParams, relayShare, fake
             data={[
               ...RATE_PROTOCOLS.map((name) => ({
                 x: dvKm, y: dv[name].map((c) => (c.rate > 0 ? c.rate : null)),
-                type: "scatter" as const, mode: "lines" as const, name: `DV: ${dvName(name)}`,
+                type: "scatter" as const, mode: "lines+markers" as const, marker: curveMarks(DV_CURVE_SYMBOLS[name]), name: `DV: ${dvName(name)}`,
                 line: { color: DV_CURVE_COLOURS[name], width: 2 },
                 hovertemplate: "%{x} km: %{y:.3e} bits per pulse<extra>%{fullData.name}</extra>",
               })),
               ...DETECTIONS.map((d) => ({
                 x: cvKm, y: cv[d].map((r) => (r > 0 ? r : null)),
-                type: "scatter" as const, mode: "lines" as const, name: `CV: ${CV_CURVE_NAMES[d]}`,
+                type: "scatter" as const, mode: "lines+markers" as const, marker: curveMarks(CV_CURVE_SYMBOLS[d]), name: `CV: ${CV_CURVE_NAMES[d]}`,
                 line: { color: CV_CURVE_COLOURS[d], width: 2, dash: "dashdot" as const },
                 hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
               })),

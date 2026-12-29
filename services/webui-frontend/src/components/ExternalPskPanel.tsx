@@ -173,7 +173,7 @@ export default function ExternalPskPanel({ onRun }: {
       </ScrollRegion>
       <p style={{ fontSize: 12, color: colors.textMute }}>
         Solid: what this tab computed on this run. Dashed: what CI checks of the same code, on inputs fixed in its tests,
-        not on this run. A green cell is a secret that end has derived by the step shown.
+        not on this run. A filled, green cell is a secret that end has derived by the step shown.
       </p>
       {run.alert && (
         <div role="alert" style={{ border: `1px solid ${colors.danger}`, borderRadius: 8, padding: "8px 12px",

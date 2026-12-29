@@ -21,8 +21,7 @@ import {
   PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound, reachText,
   type RateParams, type RateProtocol,
 } from "../lib/sim/protocolRates";
-import {
-  CV_VIEW_DEFAULTS, DEFAULT_FINITE_SIGNALS, DEFAULT_ROUND_SPEED_MS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES,
+import { curveMarks, DV_CURVE_SYMBOLS, CV_VIEW_DEFAULTS, DEFAULT_FINITE_SIGNALS, DEFAULT_ROUND_SPEED_MS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES,
   DV_CURVE_STEP_KM, FINITE_SIGNALS, QKD_VIEWS, RATE_PROTOCOLS, ROUND_PLAY_SHARE, ROUND_SPEEDS, VIEW_PARAM, VIEW_TABS,
   dvCurves, dvFiniteRates, dvLengths, dvReach, queryForView, viewAfterKey, viewFromQuery,
   type DvFiniteCurves, type QkdView, type ViewExports,
@@ -357,6 +356,7 @@ export default function QkdProtocols() {
         [`${name}_finite_rate_bits_per_signal`, finite?.[name][i] ?? ""],
       ])),
       finite_signals_sent: Number(signals),
+      finite_rates: finite ? "computed" : "still being computed",
       relay_share: relayShare,
       mdi_fake_announcements_per_pulse_pair: pF,
       ...params,
@@ -420,8 +420,9 @@ export default function QkdProtocols() {
           logProvider={() => (view === "dv" ? runLog() : viewExports.current?.log() ?? "")}
           pngTargetSelector={PNG_TARGET[view]}
           jsonProvider={() => (view === "dv"
-            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: shownReach,
-                finite_key: { signals_sent: Number(signals), length_km: lengths, rate_bits_per_signal: finite },
+            ? { model: "idealised rounds and the cited papers' rate formulas, computed in the browser: nothing is measured",
+                params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: shownReach,
+                finite_key: { signals_sent: Number(signals), length_km: lengths, still_being_computed: finite === null, rate_bits_per_signal: finite },
                 protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
             : viewExports.current?.json() ?? {})}
           csvProvider={() => (view === "dv" ? csvRows() : viewExports.current?.csv() ?? [])}
@@ -589,14 +590,14 @@ export default function QkdProtocols() {
           data={[
             ...RATE_PROTOCOLS.map((name) => ({
               x: lengths, y: curves[name].map((c) => (c.rate > 0 ? c.rate : null)),
-              type: "scatter" as const, mode: "lines" as const,
+              type: "scatter" as const, mode: "lines+markers" as const, marker: curveMarks(DV_CURVE_SYMBOLS[name]),
               name: name === "mdi" && pF > 0 ? `${DV_CURVE_NAMES.mdi}, p_f = ${fakeRate}` : DV_CURVE_NAMES[name],
               line: { color: DV_CURVE_COLOURS[name], width: 2 },
               hovertemplate: "%{x} km: %{y:.3e} bits per pulse<extra>%{fullData.name}</extra>",
             })),
             ...(finite ? RATE_PROTOCOLS : []).map((name) => ({
               x: lengths, y: finite![name].map((rate) => (rate > 0 ? rate : null)),
-              type: "scatter" as const, mode: "lines" as const, showlegend: false,
+              type: "scatter" as const, mode: "lines+markers" as const, marker: curveMarks(DV_CURVE_SYMBOLS[name]), showlegend: false,
               name: `${DV_CURVE_NAMES[name]}, ${signals} signals`,
               line: { color: DV_CURVE_COLOURS[name], width: 2, dash: "dot" as const },
               hovertemplate: "%{x} km: %{y:.3e} bits per signal<extra>%{fullData.name}</extra>",

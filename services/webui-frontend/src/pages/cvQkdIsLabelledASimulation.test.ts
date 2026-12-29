@@ -159,7 +159,7 @@ describe("what an export carries", () => {
   });
 
   it("tells the toolbar it has a Run button, so the recordings' hint is the one that applies", () => {
-    expect(PAGE).toMatch(/<ExportToolbar\s+name="cv-qkd"\s+hasRunControl/);
+    expect(PAGE).toMatch(/<ExportToolbar\s+name=\{`cv-qkd-tab-\$\{tab\}`\}\s+hasRunControl/);
     expect(PAGE.match(/<ExportToolbar/g)).toHaveLength(1);
     expect(PAGE).toMatch(/>▶ Run<\/Button>/);
   });

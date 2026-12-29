@@ -250,7 +250,9 @@ export function protocolLabCsvRows(state: ProtocolLabState): Record<string, unkn
       route: h.route, relays: h.relays,
       delivered_bits: h.delivered_bits, unmet_bits: h.unmet_bits, event: h.event,
     };
-    for (const [id, v] of Object.entries(h.buffers)) row[`buf_${id}`] = v ?? "";
+    // The unit is in the name: keys in free play, bits in a replay of cited stores, nothing where the source gives no store.
+    const unit = state.accounting === "keys" ? "_keys" : state.accounting === "stores" ? "_bits" : "";
+    for (const [id, v] of Object.entries(h.buffers)) row[`buf_${id}${unit}`] = v ?? "";
     return row;
   });
 }

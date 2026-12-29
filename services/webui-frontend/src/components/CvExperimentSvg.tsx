@@ -56,10 +56,11 @@ export default function CvExperimentSvg({ run, lights, playing }: { run: CvExper
   // Up to 600 symbols: what was sent against what was read, one quadrature.
   const some = Array.from({ length: Math.min(600, run.sent.re.length) }, (_, k) => [run.sent.re[k], run.received.re[k]] as const), sx = (v: number) => 715 + (v / 3.6) * 95, sy = (v: number) => 505 - (v / 3.6) * 80, slope = Math.sqrt(JAIN.eta * JAIN.tau);
   return (
-    <svg id={CV_EXPERIMENT_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
+    <svg id={CV_EXPERIMENT_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
          aria-label="The set-up of a published CV-QKD experiment, with computed spectra at its transmitter and its receiver, the transmitted waveform, and the symbols sent against the symbols read">
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>The set-up of Jain et al. (arXiv:2110.09262); its signals are computed here, not measured</T>
       {SETUP_FRAMES.map((f) => <g key={f.label} data-frame={f.label}><rect x={f.x} y={f.y} width={f.w} height={f.h} fill="none" stroke={colors.success} strokeWidth={1.2} strokeDasharray="4 4" /><T x={f.label === "QRNG" ? f.x + 26 : f.x + 62} y={f.y - 7} size={13} colour={colors.textPri} bold>{f.label}</T></g>)}
-      {SETUP_LINKS.map((l, i) => { const on = lit.includes(l); return <g key={i} data-link={l.name} data-lit={on || undefined}><Way ps={l.ps} colour={l.electrical ? ELECTRICAL : colors.accent} on={on} moving={playing} heads={l.heads} /></g>; })}
+      {SETUP_LINKS.map((l, i) => { const on = lit.includes(l); return <g key={i} data-link={l.name} data-lit={on || undefined}><Way ps={l.ps} colour={l.electrical ? ELECTRICAL : colors.accent} dash={l.electrical ? "5 3" : undefined} on={on} moving={playing} heads={l.heads} /></g>; })}
       <T x={92} y={168} size={11}>RF1</T><T x={140} y={168} size={11}>RF2</T>
       <g data-mark="LO"><T x={354} y={326} size={11}>LO</T></g><g data-mark="vacuum"><T x={354} y={362} size={11}>|0⟩</T></g>
       {SETUP_PARTS.map((p, i) => (

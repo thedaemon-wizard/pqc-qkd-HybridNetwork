@@ -186,7 +186,7 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
       )}
       {routeOnly && (
         <div style={{ fontSize: 12, color: colors.warn, marginTop: 4 }}>
-          {ROUTE_ONLY_NOTE} Nothing is generated or relayed here; the green line is the route chosen
+          {ROUTE_ONLY_NOTE} Nothing is generated or relayed here; the thick green line is the route chosen
           from the spans that are up. Inject a failure to see it change.
         </div>
       )}
@@ -194,12 +194,12 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
         {/* Only what this accounting draws: under route-only no key moves and no bar is drawn. */}
         {!routeOnly && <span><Dot color={colors.accent} /> key crossing a link under that hop's pad</span>}
         {!routeOnly && <span><Dot color={colors.warn} /> key in the clear at a trusted node</span>}
-        <span style={{ color: colors.success }}>green line: active route</span>
+        <span style={{ color: colors.success }}>thick green line: active route</span>
         <span style={{ color: colors.warn }}>amber dashes: route just left</span>
-        <span style={{ color: colors.danger }}>red dashes: down</span>
+        <span style={{ color: colors.danger }}>red dashes and a cross: down</span>
         {!compact && hasBars && <span style={{ color: colors.qkd }}>bar under a caption: that link's key store</span>}
         {!compact && state.accounting === "keys" && <span style={{ color: colors.warn }}>amber caption: the hop the relay waits on; its bar is the key it is making</span>}
-        <span>green box: demand endpoints</span>
+        <span>thick green box: demand endpoints</span>
         {!routeOnly && <span>The time a key takes on screen is not a latency.</span>}
       </div>
       {compact && (

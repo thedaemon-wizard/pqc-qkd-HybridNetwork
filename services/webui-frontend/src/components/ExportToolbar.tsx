@@ -53,6 +53,8 @@ export interface ExportToolbarProps {
   csvProvider?: () => Record<string, any>[];
   /** Filename stem (default: "export"). */
   name?: string;
+  /** The stem of PNG, WebM and GIF where they save the open tab and the other files save more than it (default: `name`). */
+  figureName?: string;
   /**
    * Whether this page has a Run control that must be started before an
    * animation capture shows anything.
@@ -109,6 +111,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
   const opts = { gallery };
 
   const name = props.name ?? "export";
+  const figureName = props.figureName ?? name;
 
   const wrap = async (key: string, fn: () => Promise<void> | void) => {
     setBusy(key); setError(""); setNotice("");
@@ -153,7 +156,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
               onClick={() => wrap("png", async () => {
                 const t = target();
                 if (!t) throw new Error("no target");
-                await downloadPNG(name, t, opts);
+                await downloadPNG(figureName, t, opts);
               })}>
         PNG
       </Button>
@@ -179,7 +182,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
               onClick={() => wrap("webm", async () => {
                 const t = target();
                 if (!t) throw new Error("no target");
-                await downloadWebM(name, t, durationSec * 1000, webmFps, DEFAULT_WEBM_BITRATE, { ...opts, signal: left.current?.signal });
+                await downloadWebM(figureName, t, durationSec * 1000, webmFps, DEFAULT_WEBM_BITRATE, { ...opts, signal: left.current?.signal });
               })}>
         WebM (HQ)
       </Button>
@@ -188,7 +191,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
               onClick={() => wrap("gif", async () => {
                 const t = target();
                 if (!t) throw new Error("no target");
-                await downloadGif(name, t, durationSec * 1000, gifFps, { ...opts, signal: left.current?.signal });
+                await downloadGif(figureName, t, durationSec * 1000, gifFps, { ...opts, signal: left.current?.signal });
               })}>
         GIF
       </Button>

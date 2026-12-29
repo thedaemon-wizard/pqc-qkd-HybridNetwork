@@ -4,7 +4,7 @@ import Plot from "react-plotly.js";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
-import { EMPTY_BB84_RUN, framesShown, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
+import { bb84CsvRows, EMPTY_BB84_RUN, eveOfRound, framesShown, takeRound, type Bb84RunState, type EveSetting } from "../lib/sim/bb84Run";
 import { channelOf } from "../lib/sim/bb84RunView";
 import { Bb84Engine, type TierTrial, type Bb84Frame } from "../lib/sim/bb84Sim";
 import { engineChoiceSummary } from "../lib/sim/engineChoice";
@@ -63,6 +63,9 @@ const HISTORY_ROUNDS = 60;
 /** What the engine badge and the exports name before any round: no engine has run one. */
 const NO_ENGINE_YET = "not started";
 
+/** Where the channel's parameters came from, as the files say it. */
+const CHANNEL_FROM = { stack: "from the running stack", bundle: "from the page's bundled copy" } as const;
+
 /**
  * The Shor-Preskill BB84 bound, about 11 %. The chart names it only when the
  * configured ceiling IS it: the label said "Shor-Preskill" whatever
@@ -84,6 +87,8 @@ export default function BB84() {
   const [poolHistory, setPoolHistory] = useState<number[]>([]);
   /** The seed each round of the histories was drawn from: roundSeed(seed, round). */
   const [seedHistory, setSeedHistory] = useState<number[]>([]);
+  /** The intercept probability each of those rounds was run with, 0 with Eve off. */
+  const [eveHistory, setEveHistory] = useState<number[]>([]);
   const [frames, setFrames] = useState<Bb84Frame[]>([]);
   const [eveOn, setEveOn] = useState(false);
   const [eveProb, setEveProb] = useState(EVE_SLIDER_START);
@@ -98,6 +103,7 @@ export default function BB84() {
   const [qberThreshold, setQberThreshold] = useState(DEFAULT_PARAMS.qberThresholdAbort);
   /** The parameters the engine is configured with: the stack's when its backend answers, else the bundled ones. */
   const [params, setParams] = useState<typeof DEFAULT_PARAMS>(DEFAULT_PARAMS);
+  const [channelFrom, setChannelFrom] = useState<keyof typeof CHANNEL_FROM>("bundle");
   /** Whether Run was pressed and Pause, Step or Reset has not been since. */
   const [running, setRunning] = useState(false);
   /** What the run's figure, line and cards are drawn from: the rounds as the engine reported them. */
@@ -109,6 +115,7 @@ export default function BB84() {
   const narrow = useNarrowLayout();
   const reduced = usePrefersReducedMotion();
   const channel = useMemo(() => channelOf(params), [params]);
+  const reproducible = pinnedSeed !== null && run.withEve === 0;
   /** One block distilled at the latest round's QBER, from the seed that round was drawn from. */
   const block = useBb84Block(run.last, seedHistory[seedHistory.length - 1]);
 
@@ -117,6 +124,8 @@ export default function BB84() {
       setQberHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.qber]);
       setPoolHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.pool_size]);
       setSeedHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), u.roundSeed]);
+      const eve = eveOfRound(eveRef.current);
+      setEveHistory((h) => [...h.slice(-(HISTORY_ROUNDS - 1)), eve]);
       setRoundsTotal((n) => n + 1);
       setFrames(u.frames);
       setEngineName(u.engine);
@@ -135,6 +144,7 @@ export default function BB84() {
         const r = await fetch("/api/sim/params");
         if (r.ok) {
           const j = await r.json();
+          setChannelFrom("stack");
           // Spread first: BB84 only needs the eight channel fields, but
           // BUNDLED_PARAMS now carries all fifteen editable ones for
           // /physics. Rebuilding the object from scratch would drop the
@@ -178,7 +188,7 @@ export default function BB84() {
   function resetIt() {
     engineRef.current?.reset();
     setRunning(false);
-    setQberHistory([]); setPoolHistory([]); setSeedHistory([]); setRoundsTotal(0); setFrames([]);
+    setQberHistory([]); setPoolHistory([]); setSeedHistory([]); setEveHistory([]); setRoundsTotal(0); setFrames([]);
     setPps(null); setLastQber(null); setPool(0);
     setRun(EMPTY_BB84_RUN);
   }
@@ -196,17 +206,18 @@ export default function BB84() {
       `# engine:      ${engineName}`,
       `# seed:        ${seed} (${pinnedSeed !== null ? "pinned by ?seed= in the address" : `drawn for this visit; /bb84?seed=${seed} runs the same rounds`})`,
       `# throughput:  ${pps === null ? "(not reported yet)" : pps.toLocaleString()} pulses/s`,
-      `# eve:         ${eveOn ? `on, P(intercept)=${eveProb}` : "off"}`,
+      `# eve, next:   ${eveOn ? `on, P(intercept)=${eveProb}` : "off"} (each round's own is in the table)`,
+      `# channel:     ${JSON.stringify(channel)}, ${CHANNEL_FROM[channelFrom]}`,
       `# abort thr.:  ${qberThreshold}`,
       // The window, and the whole run: the table below is the last rounds
       // only, numbered by their round in the run, not from 0 in the window.
       `# rounds:      last ${qberHistory.length} of ${roundsTotal}`,
       "#",
-      "# round\tqber\tpool_size\tround_seed",
+      "# round\tqber\tpool_size\tround_seed\teve_intercept_probability",
     ];
     const first = roundsTotal - qberHistory.length + 1;
     qberHistory.forEach((q, i) => {
-      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}\t${seedHistory[i] ?? ""}`);
+      lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}\t${seedHistory[i] ?? ""}\t${eveHistory[i] ?? ""}`);
     });
     lines.push("#", "# last photon frames (i, a_bit, a_basis, b_basis, b_bit, match)");
     frames.forEach((f) => {
@@ -253,6 +264,9 @@ export default function BB84() {
           hasRunControl
           logProvider={runLog}
           jsonProvider={() => ({
+            simulation: "a Monte-Carlo of BB84 in the browser: nothing is measured but the speed of the simulation, and the pool is a count of bits",
+            channel,
+            channel_from: channelFrom,
             engine: engineName,
             pulses_per_sec: pps,
             // Which accelerators were benchmarked and what they scored. The
@@ -260,7 +274,10 @@ export default function BB84() {
             // recoverable from it and not only from the screen.
             accelerator_trials: tierTrials,
             worker_pulses_per_sec: workerPps,
-            eve: { enabled: eveOn, intercept_probability: eveProb },
+            // The controls' setting, which the next round takes. Until 2026-12-30 it stood alone here as `eve`, so rounds
+            // run without her were saved as rounds with her once the box was ticked.
+            eve_for_the_next_round: { enabled: eveOn, intercept_probability: eveProb },
+            eve_history: eveHistory,
             qber_threshold_abort: qberThreshold,
             last_qber: lastQber,
             pool_size: pool,
@@ -270,18 +287,15 @@ export default function BB84() {
             frames,
             // The run's seed, whether the address pinned it, and the seed of each round of the histories. Every
             // engine draws round i from roundSeed(seed, i) alone, so `reproducible` -- this address gives these
-            // rounds again on the same engine -- is true exactly when the address pinned the seed.
+            // rounds again on the same engine -- is true when the address pinned the seed and no round was run with Eve.
             seed,
             seed_pinned: pinnedSeed !== null,
-            reproducible: pinnedSeed !== null,
+            reproducible,
             round_seeds: seedHistory,
             // The block distilled for the latest round, with the round it was made for; null when there is none.
             distilled_block: block?.ok ? { round: block.round, ...block.block } : null,
           })}
-          csvProvider={() => qberHistory.map((q, i) => ({
-            round: roundsTotal - qberHistory.length + i + 1, qber: q, pool_size: poolHistory[i] ?? null,
-            round_seed: seedHistory[i] ?? null,
-          }))}
+          csvProvider={() => bb84CsvRows({ qber: qberHistory, pool: poolHistory, seeds: seedHistory, eve: eveHistory }, roundsTotal)}
         />
       </div>
 
@@ -453,11 +467,11 @@ export default function BB84() {
 {JSON.stringify({
   engine: engineName,
   // The seed every engine draws the rounds from, pinned or drawn for the visit. `reproducible` says whether this
-  // address gives these rounds again: true only when ?seed= pinned the seed. Until 2026-12-14 it was printed for
-  // a pinned run on every engine while only the WASM kernel drew from the seed.
+  // address gives these rounds again: true only when ?seed= pinned the seed and none was run with Eve. Until 2026-12-14
+  // it was printed for a pinned run on every engine while only the WASM kernel drew from the seed.
   seed,
   seed_pinned: pinnedSeed !== null,
-  reproducible: pinnedSeed !== null,
+  reproducible,
   pulses_per_sec: pps,
   last_qber: lastQber === null ? null : Number(lastQber.toFixed(4)),
   key_pool_bits: pool,

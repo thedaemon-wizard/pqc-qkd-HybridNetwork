@@ -636,7 +636,7 @@ export class E2ESim {
         const without = this.qkdKey.length === 0 ? "QKD" : this.pqcSecret.length === 0 ? "PQC" : "";
         this.s.last_error = mode === "C" && without
           ? `Degraded: ${without} layer failed; mode ${mode} continued on the other key, as ${this.s.policy} allows` : "";
-        this.exit({ packets, bytes, rate_mbps: this.paced ? (bytes * 8.0) / elapsed / 1e6 : null });
+        this.exit({ packets, bytes, animation_paced_mbps: this.paced ? (bytes * 8.0) / elapsed / 1e6 : null });
         break;
       }
     }

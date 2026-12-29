@@ -91,6 +91,9 @@ const BOUNDS: Record<string, [number | null, number | null]> = {
   "eve.intercept_prob": [0, 1],
 };
 
+/** Where the parameters on screen came from, as the files say it. */
+const PARAMETERS_FROM = { stack: "the running stack", bundle: "the defaults compiled into the page, not the running stack" } as const;
+
 /** Parameters this page's own client-side panel actually reads. */
 const CLIENT_SIDE_INPUTS = new Set([
   "physical.detector_efficiency", "physical.fiber_attenuation_db_per_km",
@@ -181,8 +184,11 @@ export default function PhysicsParams() {
   /** True when `fields` came from BUNDLED_PARAMS rather than the running
    *  stack. Drives the banner; never inferred from the values themselves. */
   const [bundled, setBundled] = useState(false);
+  /** The last request for the parameters brought none: what is shown is the bundle's copy, or what the stack answered before. */
+  const [lost, setLost] = useState(false);
 
   async function load() {
+    let answered = false;
     try {
       const r = await fetch("/api/sim/params/editable");
       const j = await r.json();
@@ -193,6 +199,8 @@ export default function PhysicsParams() {
       // before reaching it -- so after one transient outage the "not observed"
       // banner stayed up over live values for the rest of the visit.
       setBundled(false);
+      setLost(false);
+      answered = true;
       // Read the ACTUAL runtime backend (which `switch_backend` updates) from the
       // live stats — not the static config default in /api/sim/params, which the
       // runtime switch does not change (so the selector would never reflect it).
@@ -203,8 +211,8 @@ export default function PhysicsParams() {
       } catch { /* stats unavailable → fall through to config default */ }
       const p = await fetch("/api/sim/params").then((x) => x.json());
       setBackend(p?.simulator?.backend ?? "");
-      setBundled(false);
     } catch {
+      if (answered) return;
       // The backend is unreachable. This used to swallow the error and leave
       // `fields` null, so the render returned "Loading parameters..." FOREVER
       // -- "the backend is down" and "the request is in flight" were the same
@@ -216,8 +224,9 @@ export default function PhysicsParams() {
       // FLAGGED, not silently substituted: a value read from a running
       // deployment and a value compiled into the bundle are different claims,
       // and the banner says which is on screen.
-      if (!fields) setFields(bundledEditableFields());
-      setBundled(true);
+      // A stack that answered before is another case: its values stay, and until 2026-12-30 the banner called them the bundle's.
+      if (!fields) { setFields(bundledEditableFields()); setBundled(true); }
+      setLost(true);
     }
   }
   usePoll(load, 5000);
@@ -396,6 +405,8 @@ export default function PhysicsParams() {
     for (const f of loaded) params[f.path] = edits[f.path] ?? overlay[f.path] ?? f.value;
     return {
       generated_at: new Date().toISOString(),
+      parameters_from: PARAMETERS_FROM[bundled ? "bundle" : "stack"],
+      request_failed: lost,
       backend,
       // Where Apply puts an edit on this host: on both KMEs, or only in the
       // model this browser runs. The two are different claims about `parameters`.
@@ -432,12 +443,12 @@ export default function PhysicsParams() {
     <div>
       <h2 style={{ marginTop: 0 }}>Physics Parameters</h2>
 
-      {bundled && (
+      {lost && (
         <p style={{ color: "#e0777d", fontSize: 12, margin: "0 0 12px" }}>
-          Not observed &mdash; <code>GET /api/sim/params/editable</code> failed.
-          The values below are the defaults compiled into this bundle from{" "}
+          Not observed &mdash; <code>GET /api/sim/params/editable</code> failed.{" "}
+          {bundled ? <>The values below are the defaults compiled into this bundle from{" "}
           <code>config/qkd_params.yaml</code>, not the running stack's current
-          configuration. The key-rate figures beneath them are still real: that
+          configuration.</> : "The values below are the last ones the running stack answered."} The key-rate figures beneath them are still real: that
           model runs entirely in this browser.{" "}
           {live ? "Applying an edit to the KMEs needs the backend and will fail."
             : "Apply and Reset change only that in-browser model."}
@@ -454,6 +465,7 @@ export default function PhysicsParams() {
             const lines = [
               "# Physics parameters and the rate they imply",
               `# generated: ${s.generated_at}`,
+              `# parameters: ${s.parameters_from}${s.request_failed ? "; the last request for them failed" : ""}`,
               `# backend:   ${s.backend || "(unknown)"}`,
               `# override scope: ${s.override_scope === "kme" ? "both KMEs (live)" : "this browser only"}`,
               `# overridden: ${s.overridden.length ? s.overridden.join(", ") : "(none)"}`,
@@ -494,6 +506,7 @@ export default function PhysicsParams() {
             overridden: f.overridden || f.path in edits || f.path in overlay,
             browser_only_override: f.path in overlay,
             pending_edit: f.path in edits,
+            parameters_from: PARAMETERS_FROM[bundled ? "bundle" : "stack"],
           }))}
         />
       </div>
@@ -706,12 +719,13 @@ function FieldRow({ field, draft, browserValue, onChange }:
         {label}
         {field.overridden && (
           <span title="overridden at runtime on the KMEs"
-                style={{ color: "#f5a623", marginLeft: 6 }}>●</span>
+                style={{ color: "#f5a623", marginLeft: 6, fontSize: 11 }}>● on the KMEs</span>
         )}
         {browserValue !== undefined && (
           <span title="edited in this browser only; not sent to the KMEs"
-                style={{ color: "#5b8def", marginLeft: 6 }}>●</span>
+                style={{ color: "#8fb0f5", marginLeft: 6, fontSize: 11 }}>● in this browser</span>
         )}
+        {dirty && <span style={{ color: "#ffd479", marginLeft: 6, fontSize: 11 }}>edited, not applied</span>}
       </span>
       {/* aria-label, not just adjacent text. The parameter name was rendered in
           a neighbouring <span> with no association to the control, so a screen

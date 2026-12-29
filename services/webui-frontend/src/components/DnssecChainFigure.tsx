@@ -19,7 +19,7 @@ export default function DnssecChainFigure({ chain, reached, at, failed, moving }
   const colourOf = (link: string) => (at.includes(link) ? (failed ? colors.danger : colors.accent) : reached.includes(link) ? colors.success : colors.borderLt);
   const link = (name: string, ps: readonly P[], says: string, [x, y]: P) => (
     <g key={name} data-link={name} data-state={at.includes(name) ? (failed ? "failed" : "now") : reached.includes(name) ? "followed" : "not yet"}>
-      <Way ps={ps} colour={colourOf(name)} on={at.includes(name) || reached.includes(name)} moving={moving && at.includes(name)} />
+      <Way ps={ps} colour={colourOf(name)} on={at.includes(name) || reached.includes(name)} moving={moving && at.includes(name)} dash={failed && at.includes(name) ? "3 5" : undefined} />
       <T x={x} y={y} size={11.5}>{says}</T>
     </g>
   );
@@ -32,8 +32,9 @@ export default function DnssecChainFigure({ chain, reached, at, failed, moving }
   );
   const said = (name: string, k: DnskeyRdata) => [`${name}, tag ${keyTag(rdataWire(k))}`, algorithmName(k.algorithm)] as const;
   return (
-    <svg id={DNSSEC_CHAIN_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: W }} role="img"
+    <svg id={DNSSEC_CHAIN_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" style={{ display: "block", maxWidth: W }} role="img"
          aria-label="The chain of trust from a trust anchor over the root and example. to www.lab.example.; the steps are read out above">
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>A model: three zones signed in this tab, and no query is sent</T>
       {CHAIN_ZONES.map((zone, i) => (
         <g key={zone} data-frame={zone}>
           <rect x={cx(i) - FRAME / 2} y={16} width={FRAME} height={H - 24} rx={12} fill="#0d1320" stroke={colors.borderLt} />

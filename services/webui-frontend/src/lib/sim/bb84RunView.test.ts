@@ -88,7 +88,7 @@ describe("how a round is sorted", () => {
 
 describe("what the run keeps", () => {
   it("starts with nothing", () => {
-    expect(EMPTY_BB84_RUN).toEqual({ rounds: 0, kept: 0, aborted: 0, empty: 0, last: null });
+    expect(EMPTY_BB84_RUN).toEqual({ rounds: 0, kept: 0, aborted: 0, empty: 0, withEve: 0, last: null });
     expect(Object.isFrozen(EMPTY_BB84_RUN)).toBe(true);
   });
 

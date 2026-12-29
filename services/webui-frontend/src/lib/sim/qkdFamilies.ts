@@ -81,6 +81,9 @@ export const DV_CURVE_NAMES: Record<RateProtocol, string> = {
 export const DV_CURVE_COLOURS: Record<RateProtocol, string> = {
   bb84: colors.accent, bbm92: colors.qkd, mdi: colors.success,
 };
+/** Points along a curve, so that two curves are not told apart by their colours alone. */
+export const curveMarks = (symbol: string) => ({ symbol, size: 6, maxdisplayed: 9 });
+export const DV_CURVE_SYMBOLS: Record<RateProtocol, string> = { bb84: "circle", bbm92: "square", mdi: "triangle-up" };
 export const DV_CURVE_MAX_KM = 400;
 export const DV_CURVE_STEP_KM = 5;
 
@@ -128,6 +131,7 @@ export const CV_CURVE_NAMES: Record<Detection, string> = {
 export const CV_CURVE_COLOURS: Record<Detection, string> = {
   homodyne: colors.pqc, heterodyne: colors.vpn,
 };
+export const CV_CURVE_SYMBOLS: Record<Detection, string> = { homodyne: "diamond", heterodyne: "x" };
 
 /**
  * /cv-qkd's parameters (Qi et al. 2010, Table 2) with no classical channel in the

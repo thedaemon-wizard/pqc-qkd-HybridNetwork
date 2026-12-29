@@ -37,6 +37,14 @@ async function signatureRoundtrip(name: SigName): Promise<SigResult> {
   }
 }
 
+/** The log's line for the check against liboqs, with why there is none. Until 2026-12-30 a refused one was logged as "needs the backend". */
+export function interopLine(r: InteropResult | null, refused: string | null, error: string | null, available: boolean | null): string {
+  if (r) return `INTEROP ${r.algo} agrees=${r.agrees} ours=${r.ourSha256} theirs=${r.theirSha256} via=${r.serverImpl}`;
+  if (refused) return `INTEROP (no result; liboqs's round-trip was refused: ${refused})`;
+  if (error) return `INTEROP (no result: ${error})`;
+  return available ? "INTEROP (not run)" : "INTEROP (not run; needs the backend)";
+}
+
 /**
  * PQC Validator.
  *
@@ -154,11 +162,9 @@ export default function PQCValidator() {
                 + `pk=${sig.publicKeyLen} sk=${sig.secretKeyLen} sig=${sig.signatureLen} `
                 + `verified=${sig.verified} rejects_tampered=${sig.rejectsTamperedMessage} `
                 + `${sig.elapsedMs.toFixed(1)}ms` : "SIG (not run)",
-            interop ? `INTEROP ${interop.algo} agrees=${interop.agrees} `
-                + `ours=${interop.ourSha256} theirs=${interop.theirSha256} `
-                + `via=${interop.serverImpl}` : "INTEROP (not run; needs the backend)",
+            interopLine(interop, serverErr, error, serverAvailable),
           ].join("\n") + "\n"}
-          jsonProvider={() => ({ provider: PQC_PROVIDER, kem, sig, interop, server })}
+          jsonProvider={() => ({ provider: PQC_PROVIDER, kem, sig, interop, server, server_refused: serverErr, error })}
           csvProvider={() => [kem, sig].filter(Boolean).map((r: any) => ({
             algo: r.algo, standard: r.standard, family: r.family ?? "KEM",
             category: r.category, public_key_len: r.publicKeyLen,

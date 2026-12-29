@@ -48,6 +48,9 @@ export function tickTone(h: TickRec): string {
   return colors.borderLt;
 }
 
+/** How tall a tick stands in the history, by its tone: the colours alone cannot be told apart by everybody. */
+const TICK_HEIGHT: Readonly<Record<string, number>> = { [colors.success]: 10, [colors.warn]: 6.5, [colors.danger]: 3.5 };
+
 const chip = (on: boolean, tone: string): CSSProperties => ({
   padding: "2px 8px", borderRadius: 10, fontSize: 11, whiteSpace: "nowrap",
   border: `1px solid ${on ? tone : colors.border}`,
@@ -67,11 +70,11 @@ function StatusHistory({ history }: { history: TickRec[] }) {
       <svg viewBox={`0 0 ${n} 10`} preserveAspectRatio="none" role="img"
            aria-label={`The latest ${history.length} tick(s), with ${changes.length} route change(s)`}
            style={{ display: "block", width: "100%", height: 14, background: colors.panelDark, borderRadius: 3 }}>
-        {history.map((h, i) => <rect key={h.tick} x={i} y={0} width={1} height={10} fill={tickTone(h)} />)}
+        {history.map((h, i) => { const tone = tickTone(h), tall = TICK_HEIGHT[tone] ?? 1; return <rect key={h.tick} x={i} y={10 - tall} width={1} height={tall} fill={tone} />; })}
         {changes.map((i) => <rect key={i} x={i} y={0} width={Math.max(0.3, n / 400)} height={10} fill={colors.textPri} />)}
       </svg>
       <div style={{ fontSize: 11, color: colors.textMute, marginTop: 2 }}>
-        The latest {history.length} tick(s): green delivered, amber partly served, red refused or no route, grey nothing due; a white mark is a route change.
+        The latest {history.length} tick(s), by height: full, delivered (green); two thirds, partly served (amber); one third, refused or no route (red); a thin line, nothing due (grey). A white mark over the whole height is a route change.
       </div>
     </div>
   );

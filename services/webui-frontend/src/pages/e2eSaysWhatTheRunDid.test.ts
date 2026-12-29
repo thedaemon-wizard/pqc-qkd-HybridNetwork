@@ -193,8 +193,8 @@ describe("a step that failed", () => {
 
 describe("the step history", () => {
   it("says in words what a step did", () => {
-    expect(detailText({ packets: 64, bytes: 4470, rate_mbps: 0.0178812 })).toBe("packets 64, bytes 4470, rate mbps 0.0179");
-    expect(detailText({ packets: 64, rate_mbps: null })).toBe("packets 64");
+    expect(detailText({ packets: 64, bytes: 4470, animation_paced_mbps: 0.0178812 })).toBe("packets 64, bytes 4470, animation paced mbps 0.0179");
+    expect(detailText({ packets: 64, animation_paced_mbps: null })).toBe("packets 64");
   });
 });
 

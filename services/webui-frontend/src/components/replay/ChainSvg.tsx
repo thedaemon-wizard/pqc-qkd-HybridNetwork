@@ -111,6 +111,7 @@ export default function ChainSvg({ id, title, figure: f, steps, cursor: asked, r
                     fill={state === "pass" ? colors.success : state === "fail" ? colors.danger : "none"}
                     stroke={state === "pending" ? colors.borderLt : state === "not run" ? colors.textMute : "none"}
                     strokeDasharray={state === "not run" ? "2 2" : undefined} opacity={state === "pending" ? 0.6 : 1} />
+              {state === "fail" && <path d={`M${x + 2} ${t.y + 2}l${t.size - 4} ${t.size - 4}m0 ${4 - t.size}l${4 - t.size} ${t.size - 4}`} stroke={colors.bg} strokeWidth={2} />}
               {at === cursor && <rect x={x - 2} y={t.y - 2} width={t.size + 4} height={t.size + 4} rx={3} fill="none"
                                       stroke={state === "fail" ? colors.danger : colors.accent} strokeWidth={1.5} />}
             </g>

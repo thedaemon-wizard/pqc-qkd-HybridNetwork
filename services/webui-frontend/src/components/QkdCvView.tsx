@@ -17,8 +17,7 @@ import {
   type Gg02Round,
 } from "../lib/sim/gg02Round";
 import { CV_OPTICS, GG02_OPTICS_SOURCE, pulsesAt } from "../lib/sim/gg02Optics";
-import {
-  CV_CURVE_COLOURS, CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DEFAULT_ROUND_SPEED_MS, DETECTIONS, ROUND_PLAY_SHARE, ROUND_SPEEDS,
+import { curveMarks, CV_CURVE_SYMBOLS, CV_CURVE_COLOURS, CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DEFAULT_ROUND_SPEED_MS, DETECTIONS, ROUND_PLAY_SHARE, ROUND_SPEEDS,
   cvCurve, cvLengths, cvReach, cvReceiver, type ViewExports,
 } from "../lib/sim/qkdFamilies";
 import { seededDraw } from "../lib/sim/qkdRounds";
@@ -233,7 +232,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
   useEffect(() => {
     exports.current = {
       log: runLog,
-      json: () => ({ view: "cv", params: cvReceiver(params), reach_km: shownReach, detection, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }),
+      json: () => ({ model: "idealised rounds and an asymptotic rate formula, computed in the browser: nothing is measured", view: "cv", params: cvReceiver(params), reach_km: shownReach, detection, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }),
       csv: csvRows,
     };
   });
@@ -272,7 +271,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
           </div>
         </ScrollRegion>
         <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "6px 0 0" }}>
-          The optics are those of {GG02_OPTICS_SOURCE}({CV_OPTICS[detection].fig}), redrawn; the figure writes q for x. Each wave has the strength,
+          The optics are those of {GG02_OPTICS_SOURCE}({CV_OPTICS[detection].fig}), redrawn, light solid and electrical signals dashed; the figure writes q for x. Each wave has the strength,
           against the spread of Alice&apos;s values, and the phase of its light: Alice&apos;s pulse those of her x and p, the local oscillator&apos;s the phase{" "}
           {detection === "homodyne" ? "\u03b8, 0 to measure x and \u03c0/2 to measure p" : "0 at the upper detector, which measures x, and \u03c0/2 at the lower one, which measures p"}.
           A balanced detector takes the difference of its two diodes. The oscillator is drawn far too weak, the strongest waves are cut, and the waves are means: the shot noise is on
@@ -365,7 +364,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
           data={[
             ...DETECTIONS.map((d) => ({
               x: lengths, y: curves[d].map((r) => (r > 0 ? r : null)),
-              type: "scatter" as const, mode: "lines" as const, name: CV_CURVE_NAMES[d],
+              type: "scatter" as const, mode: "lines+markers" as const, marker: curveMarks(CV_CURVE_SYMBOLS[d]), name: CV_CURVE_NAMES[d],
               line: { color: CV_CURVE_COLOURS[d], width: 2 },
               hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
             })),

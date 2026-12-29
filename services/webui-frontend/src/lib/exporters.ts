@@ -96,7 +96,7 @@ function triggerDownload(blob: Blob, filename: string): void {
 /**
  * A note about the last export, for the toolbar to display.
  *
- * Not an error channel: the user always receives their file. It exists because
+ * Not an error channel: the user receives their file, but for a recording whose figure was closed. It exists because
  * the backend save can fail while the download succeeds, and the two outcomes
  * are meaningfully different -- one puts the artefact in the saved-exports
  * gallery, the other does not. Previously that difference was a console.warn,
@@ -121,6 +121,16 @@ export function takeExportNotice(): string {
   const n = pendingNotice;
   pendingNotice = "";
   return n;
+}
+
+/**
+ * Whether the figure being recorded has left the page while its toolbar stayed: a page that changes tab takes it away.
+ * Until 2026-12-30 the recording went on with the last state of it and was saved as if whole.
+ */
+function figureGone(target: Element): boolean {
+  if (target.isConnected) return false;
+  noteExportFallback("nothing saved: the figure being recorded was closed");
+  return true;
 }
 
 /** Per-export options. */
@@ -216,8 +226,20 @@ async function saveToBackendAndDownload(
  *     A round that sifted nothing now has `last_qber` / `qber_history[]` /
  *     the CSV's `qber` null (the log prints n/a) where it was 0, and the
  *     CSV's and log's `round` count from the start of the run instead of
- *     from 0 in the kept window. */
-export const EXPORT_SCHEMA_VERSION = 3;
+ *     from 0 in the kept window.
+ *
+ *  4: /bb84's `eve`, the controls' setting, is `eve_for_the_next_round`, and
+ *     `eve_history` has each round's own; `reproducible` is false once a round
+ *     was run with Eve. /cv-qkd's top-level `length_km`, tab D's fibre, is
+ *     `coexistence_length_km`, and `run` has its own `length_km`. Its
+ *     `cv-experiment` file has no `source`: the paper it named gives the
+ *     parameters, not the spectra. A latest rotation's steps have no `p05` and
+ *     `p95`, which were the one time again. /e2e's `rate_mbps` is
+ *     `animation_paced_mbps`. `protocol-lab-demands` and `protocol-lab-layers`
+ *     hold the step on screen, not the last one. In the CSVs, which carry no
+ *     version: the same, /protocol-lab's `buf_*` columns end in their unit,
+ *     and several files have new columns for the choices they depend on. */
+export const EXPORT_SCHEMA_VERSION = 4;
 
 export async function downloadJSON(
   name: string, data: unknown, opts: ExportOptions = {},
@@ -411,7 +433,7 @@ export async function downloadGif(
   let frameW = 0, frameH = 0;
 
   while (performance.now() - t0 < durationMs) {
-    if (opts.signal?.aborted) return;
+    if (opts.signal?.aborted || figureGone(target)) return;
     captureTimes.push(performance.now());
     let dataUrl: string;
     if (target instanceof SVGSVGElement) {
@@ -558,14 +580,15 @@ export async function downloadWebM(
   const t0 = performance.now();
   // An absolute schedule, as the GIF's: a sleep of a whole interval after each drawing gave 17 frames a second for 25.
   let next = t0;
-  while (performance.now() - t0 < durationMs && !opts.signal?.aborted) {
+  let gone = false;
+  while (performance.now() - t0 < durationMs && !opts.signal?.aborted && !(gone = figureGone(target))) {
     await drawFrame();
     next = Math.max(next + 1000 / fps, performance.now());
     await new Promise((r) => setTimeout(r, next - performance.now()));
   }
   rec.stop();
   await stopped;
-  if (opts.signal?.aborted) return;
+  if (opts.signal?.aborted || gone) return;
   const blob = new Blob(chunks, { type: "video/webm" });
   if (!blob.size) throw new Error("WebM capture produced no data");
   await saveToBackendAndDownload(blob, name, "webm", `${name}-${timestamp()}.webm`, opts);

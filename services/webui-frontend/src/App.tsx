@@ -289,6 +289,7 @@ export default function App() {
                     textDecoration: "none",
                     color: isActive ? "#fff" : "#9aa9d8",
                     background: isActive ? "#1a2440" : "transparent",
+                    boxShadow: isActive ? `inset 3px 0 0 ${colors.accent}` : undefined,
                   })}
                 >
                   <span>{NAV_LABEL[to]}</span>
