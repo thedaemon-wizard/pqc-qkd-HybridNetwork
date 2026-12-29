@@ -5,7 +5,7 @@ import { PROTOCOL_NAMES, stateLabel, type Round, type RoundProtocol } from "../l
 import { angleOf, OPTICS, type Photon } from "../lib/sim/roundOptics";
 
 /** A pulse: a carrier under a Gaussian envelope. */
-const PACKET = Array.from({ length: 41 }, (_, i) => { const t = i - 20; return `${i ? "L" : "M"}${t} ${(-9 * Math.exp(-((t / 9) ** 2)) * Math.cos(t * 0.95)).toFixed(2)}`; }).join("");
+export const PACKET = Array.from({ length: 41 }, (_, i) => { const t = i - 20; return `${i ? "L" : "M"}${t} ${(-9 * Math.exp(-((t / 9) ** 2)) * Math.cos(t * 0.95)).toFixed(2)}`; }).join("");
 const BOX = { w: 80, h: 36 };
 /** In which part of the round each link carries a photon. */
 const PART_OF: Record<string, number> = { "Source>PolM": 0, channel: 1, "PolM>PBS": 2, "PDC>PC": 1, "PC>PBS": 2, "WCP>Pol-M": 0, "Pol-M>Decoy-IM": 0, "Decoy-IM>BS": 1 };
@@ -24,18 +24,22 @@ export function placePhoton(g: SVGGElement | null, photon: Photon | undefined) {
   if (name) name.textContent = photon.state ?? "";
 }
 
+const IDEALISED = "Idealised round: no loss, no noise, no eavesdropper. Not a rate or a security test.";
+
 /**
  * One round of a protocol for /qkd-protocols, on the optics of a published figure of it (lib/sim/roundOptics.ts; held to the figure
  * by lib/figures/figuresAreLikeTheirSources.test.ts). The photons are moved by the page's animation frame, outside React, and hidden
  * until then. An export is this element serialised, so it says inside itself that it is an idealised round.
  */
-export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, compact }: {
+export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, compact, svgId = "qkd-round-svg", caption = IDEALISED, verdict: outcome, wrong = false }: {
   protocol: RoundProtocol;
   round: Round | null;
   /** The part of the round being shown, or null when it has played. */
   partIndex: number | null;
   photonRefs: Ref<SVGGElement>[];
   compact: boolean;
+  /** /bb84 plays its engine's clicks on the same optics, under an id, a caption and an outcome of its own. */
+  svgId?: string; caption?: string; verdict?: string; wrong?: boolean;
 }) {
   const { W, H, frames, parts, links, coils, source } = OPTICS[protocol];
   const font = compact ? 16 : 13, small = compact ? 15 : 12;
@@ -46,16 +50,16 @@ export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, co
   const said = (who: "alice" | "bob") => `${round![who].basis} basis, ${round![who].bit} = ${stateLabel(round![who].basis, round![who].bit)}`;
   const aliceState = round && shown(protocol === "bbm92" ? 3 : 0) ? said("alice") : "";
   const bobState = round && shown(protocol === "mdi" ? 0 : 3) ? said("bob") : "";
-  const verdict = round && partIndex === null ? (round.kept ? `Kept: shared bit ${round.key}. ${round.why}.` : `Discarded: ${round.why}.`) : "";
+  const verdict = outcome ?? (round && partIndex === null ? (round.kept ? `Kept: shared bit ${round.key}. ${round.why}.` : `Discarded: ${round.why}.`) : "");
   const clicks = shown(3) ? round!.clicks : [];
   const relay = protocol === "mdi" && shown(3) ? `${clicks.length > 1 ? `${clicks.join(" and ")} click` : `only ${clicks[0]} clicks`}: ${SAID[round!.relay!]}` : "";
   const foot = protocol === "mdi" ? 446 : 256;
   return (
-    <svg id="qkd-round-svg" viewBox={`0 0 ${W} ${H}`} role="img"
-         aria-label={`${PROTOCOL_NAMES[protocol]}, one idealised round, on the optics of ${source}. ${verdict}`}
+    <svg id={svgId} viewBox={`0 0 ${W} ${H}`} role="img"
+         aria-label={`${PROTOCOL_NAMES[protocol]}, ${caption === IDEALISED ? "one idealised round" : "one click"}, on the optics of ${source}. ${verdict}`}
          style={{ width: "100%", height: "auto", display: "block", background: colors.panelDark, borderRadius: 8 }}>
       <text x={W / 2} y={compact ? 22 : 18} textAnchor="middle" fontSize={small} fontWeight={600} fill={colors.warn}>
-        Idealised round: no loss, no noise, no eavesdropper. Not a rate or a security test.
+        {caption}
       </text>
       {frames.map((f) => (
         <g key={f.label} data-frame={f.label}>
@@ -99,7 +103,7 @@ export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, co
       <text x={protocol === "mdi" ? 225 : 155} y={protocol === "mdi" ? 345 : foot} textAnchor={protocol === "mdi" ? "end" : "middle"} fontSize={small} fill={colors.textSec}>{aliceState}</text>
       <text x={protocol === "mdi" ? 675 : 725} y={protocol === "mdi" ? 345 : foot} textAnchor={protocol === "mdi" ? "start" : "middle"} fontSize={small} fill={colors.textSec}>{bobState}</text>
       {relay && <T x={450} y={80} size={font} colour={round!.relay === "none" ? colors.danger : colors.success} bold>{relay}</T>}
-      <text x={W / 2} y={H - 10} textAnchor="middle" fontSize={font} fontWeight={600} fill={round?.kept ? colors.success : colors.textSec}>{verdict}</text>
+      <text x={W / 2} y={H - 10} textAnchor="middle" fontSize={font} fontWeight={600} fill={wrong ? colors.danger : round?.kept ? colors.success : colors.textSec}>{verdict}</text>
     </svg>
   );
 }

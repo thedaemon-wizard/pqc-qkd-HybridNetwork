@@ -78,3 +78,20 @@ def test_the_record_has_every_step_of_the_list_in_its_order():
         assert list(TIMES[lane]["steps"]) == [s["id"] for s in STEPS[lane]]
         assert TIMES[lane]["rotations"] >= 100
         assert rt.out_of_order(STEPS[lane], TIMES[lane]) == []
+
+
+def test_the_payloads_of_the_ike_messages_are_compared_with_the_list_the_page_shows():
+    messages = json.loads((LIB / "ikeMessages.json").read_text())["messages"]
+    assert [m["id"] for m in messages] == [s["id"] for s in STEPS["ipsec"] if s["wire"].startswith("IKE_")]
+    logs = {n: [(0.0, f"09[ENC] generating {m['exchange']} {'request' if n == 'a' else 'response'} 1 [ {' '.join(m['payloads'])} ]") for m in messages if m["from"] == n]
+            for n in "ab"}
+    more = [(0.0, "09[ENC] generating IKE_INTERMEDIATE request 1 [ EF(1/2) ]"), (0.0, "09[ENC] generating IKE_AUTH response 2 [ N(AUTH_FAILED) ]")]
+    assert rt.other_payloads(messages, {n: lines + more for n, lines in logs.items()}) == []
+    # The first SA after a start says that there is no other, and Bob refuses while his configuration is not loaded.
+    first = {"a": [(t, line.replace("IDi IDr", "IDi N(INIT_CONTACT) IDr")) for t, line in logs["a"]], "b": [*logs["b"], (0.0, "09[ENC] generating IKE_SA_INIT response 0 [ N(NO_PROP) ]")]}
+    assert rt.other_payloads(messages, first) == []
+    # A host with one address says so with another notification; a peer that offers no PPK is another configuration.
+    one = {n: [(t, line.replace("N(ADD_4_ADDR)", "N(NO_ADD_ADDR)")) for t, line in lines] for n, lines in logs.items()}
+    assert rt.other_payloads(messages, one) == []
+    without = {**logs, "a": [(t, line.replace(" N(USE_PPK)", "")) for t, line in logs["a"]]}
+    assert [x[:26] for x in rt.other_payloads(messages, without)] == ["a sends IKE_SA_INIT with S"]

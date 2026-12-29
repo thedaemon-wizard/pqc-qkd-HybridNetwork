@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { gg02Terms, type Detection } from "./cvqkdWdm";
 import {
-  GG02_BLOCK_PARTS_FROM, GG02_PARTS, gaussian, gg02PartAt, measurementNoise, playGg02Round, pulsePosition,
+  GG02_BLOCK_PARTS_FROM, GG02_PARTS, gaussian, gg02PartAt, measurementNoise, playGg02Round,
   quadratureText,
 } from "./gg02Round";
 import { seededDraw } from "./qkdRounds";
@@ -139,16 +139,6 @@ describe("the playback of a round", () => {
     expect(gg02PartAt("homodyne", 0.999)).toBe(6);
     expect(gg02PartAt("heterodyne", 1)).toBe(6);
     expect(gg02PartAt("heterodyne", -1)).toBe(0);
-  });
-
-  it("moves the pulse only while it crosses the fibre, from Alice to Bob", () => {
-    expect(pulsePosition("homodyne", 0)).toBeNull();
-    expect(pulsePosition("homodyne", 0.99 / 7)).toBeNull();
-    expect(pulsePosition("homodyne", 1 / 7)).toBeCloseTo(0, 12);
-    expect(pulsePosition("homodyne", 1.5 / 7)).toBeCloseTo(0.5, 12);
-    expect(pulsePosition("heterodyne", 1.999 / 7)).toBeCloseTo(0.999, 9);
-    expect(pulsePosition("heterodyne", 2 / 7)).toBeNull();
-    expect(pulsePosition("heterodyne", 0.9)).toBeNull();
   });
 });
 

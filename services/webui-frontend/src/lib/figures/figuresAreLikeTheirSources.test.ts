@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import E2eArchSvg from "../../components/E2eArchSvg";
+import Gg02RoundSvg from "../../components/Gg02RoundSvg";
 import MultiHopTopologySvg from "../../components/MultiHopTopologySvg";
 import QkdRoundSvg from "../../components/QkdRoundSvg";
 import { QkdnRelayFigure } from "../../components/QkdnRelaySection";
@@ -17,7 +18,7 @@ import { likeness } from "./likeness";
 import { twoWaySummary, TWO_WAY_DEFAULTS } from "../sim/cvqkdTwoWay";
 import { twoWayStages } from "../sim/cvqkdTwoWayStages";
 import { PAGE_DEFAULTS } from "../sim/cvqkdWdm";
-import { ARNIKA_FIG3, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
+import { ARNIKA_FIG3, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -28,12 +29,14 @@ const optics = (stage: number | null) => draw(createElement(TwoWayOpticsSvg, {
 }));
 const relay = (lights: readonly string[]) => draw(createElement(QkdnRelayFigure, { lights, playing: false }));
 const optic = (protocol: "bb84" | "bbm92" | "mdi") => draw(createElement(QkdRoundSvg, { protocol, round: null, partIndex: null, photonRefs: [], compact: false }));
+const gg02 = (detection: "homodyne" | "heterodyne") => draw(createElement(Gg02RoundSvg, { detection, round: null, partIndex: null, pulsesRef: null, compact: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
 describe("a figure is like the published one it is drawn after", () => {
   it.each([["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
     ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3],
-    ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1]] as const)("%s", (_, svg, source) => {
+    ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1],
+    ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);

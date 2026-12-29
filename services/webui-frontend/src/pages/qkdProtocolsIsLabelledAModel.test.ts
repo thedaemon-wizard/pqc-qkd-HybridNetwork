@@ -135,7 +135,7 @@ describe("what an export carries", () => {
   it("exports the SVG it draws, and that id is unique", () => {
     expect(PAGE).toMatch(/dv: "#qkd-round-svg"/);
     expect(PAGE).toMatch(/pngTargetSelector=\{PNG_TARGET\[view\]\}/);
-    expect(SVG).toMatch(/id="qkd-round-svg"/);
+    expect(SVG).toMatch(/svgId = "qkd-round-svg"/);
     expect(PAGE).not.toMatch(/id="qkd-round-svg"/);
   });
 
@@ -146,7 +146,7 @@ describe("what an export carries", () => {
     for (const compact of [false, true]) {
       for (const detection of DETECTIONS) {
         const html = renderToStaticMarkup(createElement(Gg02RoundSvg, {
-          detection, round: null, partIndex: null, pulseRef: { current: null }, compact,
+          detection, round: null, partIndex: null, pulsesRef: { current: null }, compact,
         }));
         const words = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
         expect(words).toMatch(/Idealised round: no loss, no excess noise, a perfect receiver, no eavesdropper\. Shot noise only\. Not a rate or a security test\./);
@@ -381,7 +381,8 @@ describe("on a phone and on a desk", () => {
     for (const src of [CV_VIEW, COMPARE_VIEW]) {
       const tables = src.match(/<table/g)!.length;
       expect(tables).toBeGreaterThan(0);
-      expect(src.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(tables);
+      // The CV view has one box more, for the round's drawing.
+      expect(src.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(tables + (src === CV_VIEW ? 1 : 0));
       expect(src.match(/minWidth: narrow \? NARROW_\w+_TABLE_MIN_PX : undefined/g)).toHaveLength(tables);
     }
     // A select or an input may not be wider than its column on a phone.

@@ -10,6 +10,7 @@ import { Bb84Engine, type TierTrial, type Bb84Frame } from "../lib/sim/bb84Sim";
 import { engineChoiceSummary } from "../lib/sim/engineChoice";
 import { BUNDLED_PARAMS, channelFromParams } from "../lib/sim/keyrate";
 import { drawSeed, seedFromLocation } from "../lib/sim/runSeed";
+import Bb84ClickReplay from "../components/Bb84ClickReplay";
 import Bb84RunPanel from "../components/Bb84RunPanel";
 import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
@@ -410,6 +411,8 @@ export default function BB84() {
           />
         </ChartCard>
       </div>
+
+      <Bb84ClickReplay frames={frames} rounds={roundsTotal} running={running} narrow={narrow} />
 
       {/* Frames + stats. One column below 768px (lib/layout.ts). This row is
           what scrolled the page sideways at 375px, by 82px: a bare `1fr` track

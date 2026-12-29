@@ -1,95 +1,87 @@
 import type { Ref } from "react";
+import { T } from "./archParts";
+import CvOptics from "./CvOptics";
 import { colors } from "../lib/commonStyles";
 import type { Detection } from "../lib/sim/cvqkdWdm";
+import { CV_FRAME, oscillatorPhases, waveform, type CvPulse } from "../lib/sim/gg02Optics";
 import { quadratureText, type Gg02Round } from "../lib/sim/gg02Round";
 
 export const GG02_SVG_ID = "gg02-round-svg";
-/** The drawing's coordinates: Alice and Bob on a line at Y, and phase space in a square below it. */
-export const GG02_VIEW = { W: 640, H: 274, LEFT: 90, RIGHT: 550, Y: 96, PS_X: 320, PS_Y: 190, PS_R: 56 } as const;
-
-const NODE_W = 92;
-const NODE_H = 44;
-/**
- * What the round leaves out, said inside the drawing. On a phone the drawing is
- * scaled down and its text is set larger to stay legible, so the same words take
- * three lines there instead of two.
- */
+/** The drawing's coordinates: the optics above, and phase space in a square below them. */
+const W = 900, H = 456, PS_X = 450, PS_Y = 342, PS_R = 74;
+/** More pulses than are ever under way at once: heterodyne detection splits signal and oscillator in two. */
+const PULSES = 4;
+const COLOUR: Record<CvPulse["of"], string> = { signal: colors.qkd, oscillator: "#ff7a7a", both: "#f2c14e" };
+/** What the round leaves out, said inside the drawing. */
 const CAPTION = [
   "Idealised round: no loss, no excess noise, a perfect receiver, no eavesdropper.",
   "Shot noise only. Not a rate or a security test.",
 ];
-const COMPACT_CAPTION = [
-  "Idealised round: no loss, no excess noise,",
-  "a perfect receiver, no eavesdropper. Shot noise only.",
-  "Not a rate or a security test.",
-];
 /** The square shows this many standard deviations of what Bob can read, either side of the origin. */
 const PHASE_SPACE_SIGMAS = 3.2;
 
+/** Puts the pulses' drawings where they are, each with its field's strength and phase, and hides the others. The page's frame loop calls it, outside React. */
+export function placePulses(g: SVGGElement | null, pulses: readonly CvPulse[]) {
+  g?.querySelectorAll("[data-pulse]").forEach((e, i) => {
+    const pulse = pulses[i];
+    e.setAttribute("visibility", pulse ? "visible" : "hidden");
+    if (!pulse) return;
+    e.setAttribute("transform", `translate(${pulse.x.toFixed(1)} ${pulse.y.toFixed(1)})`);
+    e.setAttribute("d", waveform(pulse.field));
+    e.setAttribute("stroke", COLOUR[pulse.of]);
+    e.setAttribute("data-pulse", pulse.of);
+  });
+}
+
 /**
- * One round of GG02, drawn for the continuous-variable view of /qkd-protocols in the
- * style of QkdRoundSvg: Alice, the fibre and Bob on a line, and under it the phase
- * space the round happens in. The pulse is moved by the page's animation frame,
- * outside React, and hidden until then. An export is this element serialised, so it
- * says inside itself that it is an idealised round.
+ * One round of GG02, drawn for the continuous-variable view of /qkd-protocols on the optics of a published figure
+ * (lib/sim/gg02Optics.ts; held to it by lib/figures/figuresAreLikeTheirSources.test.ts), and under them the phase space the round
+ * happens in. The pulses are moved by the page's animation frame, outside React, and hidden until then. An export is this element
+ * serialised, so it says inside itself that it is an idealised round.
  *
  * In the square, the dot is the centre of the coherent state Alice sent and the
  * dashed circle around it has a radius of one shot-noise unit. Homodyne detection
  * gives one coordinate, drawn as a line across the square; heterodyne detection
  * gives both, drawn as a cross.
  */
-export default function Gg02RoundSvg({ detection, round, partIndex, pulseRef, compact }: {
+export default function Gg02RoundSvg({ detection, round, partIndex, pulsesRef, compact }: {
   detection: Detection;
   round: Gg02Round | null;
   /** The part of the round being shown, or null when it has played. */
   partIndex: number | null;
-  pulseRef: Ref<SVGCircleElement>;
+  pulsesRef: Ref<SVGGElement>;
   compact: boolean;
 }) {
-  const { W, H, LEFT, RIGHT, Y, PS_X, PS_Y, PS_R } = GG02_VIEW;
-  const font = compact ? 18 : 12;
-  const smallFont = compact ? 15 : 10.5;
+  const smallFont = compact ? 15 : 12;
   const shown = (i: number) => round !== null && (partIndex === null || partIndex >= i);
-  const box = (x: number, label: string, sub: string) => (
-    <g>
-      <rect x={x - NODE_W / 2} y={Y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={6} fill={colors.panelBg} stroke={colors.accent} strokeWidth={1.5} />
-      <text x={x} y={Y - 4} textAnchor="middle" fontSize={font} fill={colors.textPri}>{label}</text>
-      <text x={x} y={Y + 13} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{sub}</text>
-    </g>
-  );
   // Pixels per shot-noise unit: Bob's results spread by V_A plus his noise, at most 2.
   const scale = PS_R / (PHASE_SPACE_SIGMAS * Math.sqrt((round?.vA ?? 1) + 2));
   const clamp = (v: number) => Math.max(-PS_R, Math.min(PS_R, v));
   const px = (v: number) => PS_X + clamp(v * scale);
   const py = (v: number) => PS_Y - clamp(v * scale);
-  const line1 = Y + NODE_H / 2 + (compact ? 22 : 16);
-  const line2 = line1 + (compact ? 20 : 15);
 
   const aliceLines = round && shown(0)
-    ? [`x = ${quadratureText(round.alice.x)}`, `p = ${quadratureText(round.alice.p)}`] : ["", ""];
-  const bobLines = round && shown(2)
+    ? ["Alice sends", `x = ${quadratureText(round.alice.x)}`, `p = ${quadratureText(round.alice.p)}`] : [];
+  const bobLines = round && shown(3)
     ? (round.chosen
-      ? [`measures ${round.chosen}`, `${round.chosen} = ${quadratureText(round.bob[round.chosen]!)}`]
-      : [`x = ${quadratureText(round.bob.x!)}`, `p = ${quadratureText(round.bob.p!)}`])
-    : ["", ""];
+      ? [`Bob measures ${round.chosen}`, `${round.chosen} = ${quadratureText(round.bob[round.chosen]!)}`]
+      : ["Bob measures both", `x = ${quadratureText(round.bob.x!)}`, `p = ${quadratureText(round.bob.p!)}`])
+    : [];
   const verdict = round && partIndex === null ? `Kept: ${round.kept.join(" and ")}. ${round.why}.` : "";
+  const phase = round && detection === "homodyne" && shown(2) ? `\u03b8 = ${oscillatorPhases(round)[0] ? "\u03c0/2" : "0"}` : "";
 
   return (
     <svg id={GG02_SVG_ID} viewBox={`0 0 ${W} ${H}`} role="img"
          aria-label={`GG02 with ${detection} detection, one idealised round. ${verdict}`}
          style={{ width: "100%", height: "auto", display: "block", background: colors.panelDark, borderRadius: 8 }}>
-      {(compact ? COMPACT_CAPTION : CAPTION).map((words, i) => (
-        <text key={words} x={W / 2} y={(compact ? 18 : 15) + i * (compact ? 18 : 14)} textAnchor="middle"
-              fontSize={smallFont} fontWeight={600} fill={colors.warn}>{words}</text>
-      ))}
-      <line x1={LEFT + NODE_W / 2} y1={Y} x2={RIGHT - NODE_W / 2} y2={Y} stroke={colors.borderLt} strokeWidth={2} />
-      {box(LEFT, "Alice", "modulates")}
-      {box(RIGHT, "Bob", detection)}
-      <circle ref={pulseRef} cy={Y} r={compact ? 10 : 6} visibility="hidden" fill={colors.qkd} stroke={colors.textPri} strokeWidth={1} />
-      <text x={LEFT} y={line1} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{aliceLines[0]}</text>
-      <text x={LEFT} y={line2} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{aliceLines[1]}</text>
-      <text x={RIGHT} y={line1} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{bobLines[0]}</text>
-      <text x={RIGHT} y={line2} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{bobLines[1]}</text>
+      <text x={W / 2} y={18} textAnchor="middle" fontSize={smallFont} fontWeight={600} fill={colors.warn}>{CAPTION[0]}</text>
+      <text x={W / 2} y={35} textAnchor="middle" fontSize={smallFont} fontWeight={600} fill={colors.warn}>{CAPTION[1]}</text>
+      <CvOptics detection={detection} during={partIndex} detected={shown(3)} moving={false} compact={compact} />
+      {phase && <T x={468} y={CV_FRAME.y + 116} size={smallFont} colour={COLOUR.oscillator} bold>{phase}</T>}
+      <g ref={pulsesRef}>{Array.from({ length: PULSES }, (_, i) => <path key={i} data-pulse="" fill="none" strokeWidth={2.2} visibility="hidden" />)}</g>
+
+      {aliceLines.map((words, i) => <text key={i} x={190} y={PS_Y - 16 + i * 20} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{words}</text>)}
+      {bobLines.map((words, i) => <text key={i} x={710} y={PS_Y - 16 + i * 20} textAnchor="middle" fontSize={smallFont} fill={colors.textSec}>{words}</text>)}
 
       {/* Phase space: the x quadrature across, the p quadrature up, the origin in the middle. */}
       <rect x={PS_X - PS_R} y={PS_Y - PS_R} width={2 * PS_R} height={2 * PS_R} rx={4} fill={colors.panelBg} stroke={colors.border} strokeWidth={1} />
@@ -104,13 +96,13 @@ export default function Gg02RoundSvg({ detection, round, partIndex, pulseRef, co
           <circle cx={px(round.alice.x)} cy={py(round.alice.p)} r={compact ? 4.5 : 3} fill={colors.accent} />
         </g>
       )}
-      {round && shown(2) && round.chosen === "x" && (
+      {round && shown(3) && round.chosen === "x" && (
         <line x1={px(round.bob.x!)} y1={PS_Y - PS_R} x2={px(round.bob.x!)} y2={PS_Y + PS_R} stroke={colors.qkd} strokeWidth={compact ? 3 : 2} />
       )}
-      {round && shown(2) && round.chosen === "p" && (
+      {round && shown(3) && round.chosen === "p" && (
         <line x1={PS_X - PS_R} y1={py(round.bob.p!)} x2={PS_X + PS_R} y2={py(round.bob.p!)} stroke={colors.qkd} strokeWidth={compact ? 3 : 2} />
       )}
-      {round && shown(2) && round.chosen === null && (
+      {round && shown(3) && round.chosen === null && (
         <g stroke={colors.qkd} strokeWidth={compact ? 3 : 2}>
           <line x1={px(round.bob.x!) - 5} y1={py(round.bob.p!) - 5} x2={px(round.bob.x!) + 5} y2={py(round.bob.p!) + 5} />
           <line x1={px(round.bob.x!) - 5} y1={py(round.bob.p!) + 5} x2={px(round.bob.x!) + 5} y2={py(round.bob.p!) - 5} />

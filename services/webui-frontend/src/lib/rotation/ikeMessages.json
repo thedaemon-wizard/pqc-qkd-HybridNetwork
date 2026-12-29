@@ -1,0 +1,14 @@
+{
+ "$comment": "What strongSwan put into each IKE message of a rotation, in its log's names and order: `generating IKE_... [ ... ]` on alice-ipsec and bob-ipsec, the same in all 60 rotations read on 2026-12-29. tools/rotation_timeline.py compares the running stack with this list; the notifications that depend on the host's addresses are left out of the comparison.",
+ "measured": "2026-12-29",
+ "rotations": 60,
+ "strongswan": "6.2.0",
+ "messages": [
+  {"id": "init-1", "from": "a", "exchange": "IKE_SA_INIT", "payloads": ["SA", "KE", "No", "N(NATD_S_IP)", "N(NATD_D_IP)", "N(FRAG_SUP)", "N(HASH_ALG)", "N(REDIR_SUP)", "N(USE_PPK)", "N(IKE_INT_SUP)"]},
+  {"id": "init-2", "from": "b", "exchange": "IKE_SA_INIT", "payloads": ["SA", "KE", "No", "N(NATD_S_IP)", "N(NATD_D_IP)", "N(FRAG_SUP)", "N(HASH_ALG)", "N(USE_PPK)", "N(CHDLESS_SUP)", "N(IKE_INT_SUP)", "N(MULT_AUTH)"]},
+  {"id": "kem-1", "from": "a", "exchange": "IKE_INTERMEDIATE", "payloads": ["KE"]},
+  {"id": "kem-2", "from": "b", "exchange": "IKE_INTERMEDIATE", "payloads": ["KE"]},
+  {"id": "auth-1", "from": "a", "exchange": "IKE_AUTH", "payloads": ["IDi", "IDr", "AUTH", "SA", "TSi", "TSr", "N(MOBIKE_SUP)", "N(ADD_4_ADDR)", "N(MULT_AUTH)", "N(EAP_ONLY)", "N(MSG_ID_SYN_SUP)", "N(PPK_ID)"]},
+  {"id": "auth-2", "from": "b", "exchange": "IKE_AUTH", "payloads": ["IDr", "AUTH", "SA", "TSi", "TSr", "N(MOBIKE_SUP)", "N(ADD_4_ADDR)", "N(PPK_ID)"]}
+ ]
+}
