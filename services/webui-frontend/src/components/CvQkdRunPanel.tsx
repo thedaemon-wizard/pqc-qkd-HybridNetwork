@@ -9,7 +9,7 @@ import Panel from "./Panel";
 import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import type { CvRun } from "./useCvRun";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import type { FigureMotion } from "../lib/runMotion";
 import { TAB_A_COLUMNS, tabALogRows } from "../lib/sim/cvqkdRunLog";
 import { narrowColumns } from "../lib/layout";
@@ -134,7 +134,6 @@ export default function CvQkdRunPanel({
 
   const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 8 };
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const note = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 };
   const figure = { minWidth: 0 };

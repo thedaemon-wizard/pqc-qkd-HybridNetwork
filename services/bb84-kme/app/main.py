@@ -455,7 +455,7 @@ async def keyrate_crosscheck():
         "attenuation_db": cfg.fiber_attenuation_db_per_km * cfg.link_length_km,
         "ours_closed_form": {
             "rate_per_pulse": ours,
-            "skr_bps": ours * cfg.pulse_rate_hz * dead_time_share(cfg),
+            "skr_bps": ours * cfg.pulse_rate_hz * dead_time_share(cfg, signals_of=cfg.intensity_signal_mu),
             "method": "Lo-Ma two-decoy asymptotic bound (PRL 94, 230504 (2005))",
         },
         "tno": tno,

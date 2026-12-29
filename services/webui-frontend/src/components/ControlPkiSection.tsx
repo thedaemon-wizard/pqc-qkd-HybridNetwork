@@ -4,7 +4,7 @@ import Button from "./Button";
 import NodeSettingsPart from "./NodeSettingsPart";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import {
   accepted, CONTROL_PKI_ALG, controlRoute, REFERENCE_POINTS, relaysOf, reroutable, rerouteSteps, runControlPki,
   type ControlElement, type ControlPkiRun,
@@ -20,7 +20,6 @@ import { PRESETS, presetById } from "../lib/sim/protocolLab/publishedNetworks";
 
 const NARROW_TABLE_MIN_PX = 640;
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.5 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 /** The one network of the five where a revoked relay can leave another route (controlPki.test.ts). */
 const START = "tokyo-2010";

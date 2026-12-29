@@ -18,7 +18,7 @@ import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import TabList, { TabPanel } from "../components/TabList";
 import { tlsCbom } from "../lib/cbom/cbom";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { TLS_TABS, tabOf } from "../lib/labMap";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
@@ -163,7 +163,6 @@ export default function TlsLab() {
       server_agrees: !!run.server?.schedule && equalBytes(s.value, run.server.schedule.steps[i].value) }));
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
     minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };

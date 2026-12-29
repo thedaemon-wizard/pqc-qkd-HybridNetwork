@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { equalBytes, hex } from "../lib/pki/der";
 import { PSK_LANES, PSK_SCHEDULE_ROWS, pskSteps } from "../lib/replay/pskSteps";
@@ -95,7 +95,6 @@ export default function ExternalPskPanel() {
   const ecdh = ecdhNameOf(run.group);
   const kem = HYBRIDS[run.group].kem.name;
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
     minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };

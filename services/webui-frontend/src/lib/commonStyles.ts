@@ -31,3 +31,6 @@ export const spacing = {
 } as const;
 
 export const radius = { sm: 4, md: 6, lg: 8 } as const;
+
+/** A cell of the labs' tables. */
+export const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" } as const;

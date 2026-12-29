@@ -688,7 +688,8 @@ Coexistence Datasets with Standardised Performance Metrics and Experimental Meth
 repository.
 
 `tests/test_dead_time_against_an_event_simulation.py` holds the 11 lengths and sifted rates of `runs/A_full/l1_sweep.csv`,
-rounded to 1 bit/s, from I. Cvitić, D. Peraković and J. Bošnjak, *Containerized multi-layer QKD network simulation:
+rounded to 1 bit/s, and `tests/test_protocol_rates_against_other_groups.py` the seven lengths, rates, error rates and
+intervals of `runs/A_full/l1s_validation.csv`, rounded, from I. Cvitić, D. Peraković and J. Bošnjak, *Containerized multi-layer QKD network simulation:
 trusted-node BB84 versus one shared entangled-photon source*, Zenodo (2026),
 [doi:10.5281/zenodo.25695147](https://doi.org/10.5281/zenodo.25695147), data CC BY 4.0. Nothing else of it is in this
 repository.

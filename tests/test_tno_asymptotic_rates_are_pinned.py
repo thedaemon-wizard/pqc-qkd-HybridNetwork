@@ -181,6 +181,22 @@ def test_the_two_models_agree_once_their_conventions_do(km, within):
     assert tno == pytest.approx(2 * ours, rel=within), f"{km} km: TNO {tno!r}, the closed form without its two factors {2 * ours!r}"
 
 
+def test_tnos_bbm92_gain_and_error_are_the_ones_of_qkd_protocols():
+    """TNO and tools/protocol_rates.py are written from the same paper (Ma, Fung and Lo 2007), by two groups."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import protocol_rates
+    from tno.quantum.communication.qkd_key_rate.quantum import standard_detector
+    from tno.quantum.communication.qkd_key_rate.quantum.bbm92 import compute_gain_and_error_rate
+
+    y0, eta_d, e_d = 6e-6, 0.145, 0.015
+    det = standard_detector.customise(dark_count_rate=y0, polarization_drift=0, error_detector=e_d, efficiency_party=eta_d)
+    for km in (0, 100, 200, 300):
+        for share in (0.5, 0.2):
+            loss = (0.2 * km * share, 0.2 * km * (1 - share))
+            ours = protocol_rates.bbm92_gain_qber(*(eta_d * 10 ** (-x / 10) for x in loss), 0.05, y0, e_d)
+            assert ours == pytest.approx(compute_gain_and_error_rate(det, det, *loss, 0.05), rel=1e-6), f"{km} km, source at {share}"
+
+
 def test_far_out_there_is_still_no_key():
     from app.backends.tno_backend import compute_tno_rate
 

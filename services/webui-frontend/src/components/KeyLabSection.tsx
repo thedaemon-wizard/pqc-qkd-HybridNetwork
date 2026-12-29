@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore, type ChangeEvent } from "react";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import {
   EXPIRY_MAX, ID_FORM_CHOICES, KDF_CHOICES, KEY_BITS_CHOICES, KEY_TEMPLATES, KEYS_PER_BLOCK_MAX, POOL_MAX,
@@ -48,7 +48,6 @@ const ID_FORM_NAMES: Record<string, string> = { uuid: "A UUID-like Key ID (36 ch
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8, marginBottom: 8 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
 /**

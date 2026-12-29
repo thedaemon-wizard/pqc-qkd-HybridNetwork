@@ -1,5 +1,5 @@
 import { useNarrowLayout } from "../lib/layout";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { MEDIA_TYPE, inventoryRows, stamped, type Cbom } from "../lib/cbom/cbom";
 import { downloadTextAs } from "../lib/exporters";
 import Button from "./Button";
@@ -30,7 +30,6 @@ export default function CbomPanel({ what, file, bom, why }: CbomPanelProps) {
   const rows = bom ? inventoryRows(bom) : [];
   const count = (t: string) => bom?.components.filter((c) => c.cryptoProperties?.assetType === t).length ?? 0;
   const protocols = bom?.components.filter((c) => c.cryptoProperties?.assetType === "protocol").map((c) => c.name) ?? [];
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const save = () => {
     if (bom) downloadTextAs(file, "cdx.json", `${JSON.stringify(stamped(bom), null, 2)}\n`, MEDIA_TYPE);

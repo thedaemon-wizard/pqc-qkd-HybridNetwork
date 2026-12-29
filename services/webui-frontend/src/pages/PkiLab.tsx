@@ -13,7 +13,7 @@ import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { pkiCbom } from "../lib/cbom/cbom";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import {
@@ -227,7 +227,6 @@ export default function PkiLab() {
       broken: tampered ? { id: brokenId, what: tampered.what, expected_to_fail: expected } : null, checks: reports };
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const checksTable = (r: CertReport, caption: string) => (
     <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",

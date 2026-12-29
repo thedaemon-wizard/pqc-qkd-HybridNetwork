@@ -29,7 +29,7 @@ import { NETWORK_DEFAULTS, type NetworkSettings } from "../lib/sim/classicalKeyA
 import ScrollRegion from "../components/ScrollRegion";
 import { useCvRun } from "../components/useCvRun";
 import { useStageRun } from "../components/useStageRun";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { tabAfterKey } from "../lib/disclosure";
 import { figureMotion, pageRunStatus, runStatusLine, type FigureMotion, type RunAction } from "../lib/runMotion";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
@@ -433,7 +433,6 @@ export default function CvQkdLab() {
     ].join("\n");
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 8 };

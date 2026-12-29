@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { consumeKey, liveKeys, type PoolKey } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
@@ -25,7 +25,6 @@ const OUTCOME_TEXT: Record<DeliveryResult["outcome"], string> = {
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8, marginBottom: 8 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
 /**

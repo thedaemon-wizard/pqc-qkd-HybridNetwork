@@ -146,7 +146,7 @@ describe("/vpn shows wg1 beside wg0", () => {
   });
 
   it("shows who writes each PSK as configuration, from the API", () => {
-    expect(VPN).toMatch(/<Row k="PSK writer \(configured\)" v=\{s\.psk_source \?\? "—"\} \/>/);
+    expect(VPN).toMatch(/<LabelRow k="PSK writer \(configured\)" v=\{s\.psk_source \?\? "—"\} \/>/);
   });
 
   // Since release 0.2.0 the entrypoint installs a random placeholder PSK on
@@ -157,7 +157,7 @@ describe("/vpn shows wg1 beside wg0", () => {
   // after the two ends diverge; the fresh count (younger than WireGuard's
   // REJECT_AFTER_TIME) is the one that can fall, and it is the headline.
   const wgRows = /function WgInterface[\s\S]*?\n}\n/.exec(VPN)?.[0] ?? "";
-  const rowAt = (label: string) => wgRows.indexOf(`<Row k="${label}"`);
+  const rowAt = (label: string) => wgRows.indexOf(`<LabelRow k="${label}"`);
 
   it("leads with the fresh handshake count and labels the PSK count as not proof", () => {
     expect(wgRows, "WgInterface moved; this test is now vacuous").not.toBe("");
@@ -178,8 +178,8 @@ describe("/vpn shows wg1 beside wg0", () => {
   });
 
   it("reads each count from its own field, and bolds only the fresh one", () => {
-    expect(wgRows).toContain('<Row k="Fresh handshakes" v={<b>{ofPeers(s.peers_fresh, s.peers)}</b>} />');
-    expect(wgRows).toContain('<Row k="Ever handshaked" v={ofPeers(s.active_sa, s.peers)} />');
+    expect(wgRows).toContain('<LabelRow k="Fresh handshakes" v={<b>{ofPeers(s.peers_fresh, s.peers)}</b>} />');
+    expect(wgRows).toContain('<LabelRow k="Ever handshaked" v={ofPeers(s.active_sa, s.peers)} />');
   });
 
   it("defines both counts under the rows, with the limit taken from the API", () => {

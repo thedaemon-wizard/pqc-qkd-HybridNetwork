@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
+import LabelRow from "../components/LabelRow";
+import Panel from "../components/Panel";
 import {
   KEM_NAMES, SIG_NAMES, PQC_PROVIDER, policyStanding,
   kemRoundtrip, sigRoundtrip, SIG_FAMILY, kemInterop, type InteropResult,
@@ -20,22 +22,6 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
  * 63px.
  */
 const RESULT_COLUMNS = "1fr 1fr";
-
-/**
- * The space between a row's label and its value when they share a line: the
- * `gap: 12` that Row's comment explains, named now that the narrow row also
- * uses it. Same value as the Row in VpnProtocols.
- */
-const ROW_GAP_PX = 12;
-
-/**
- * The space between a label and its value when a narrow row puts the value
- * on the line below: small, so the value still reads as that label's and not
- * as a row of its own (rows are 6px apart: Row's 3px padding above and below;
- * measured on 2026-09-26 at 375px after "Run round-trips", 6px between rows
- * and 2px from a label to its wrapped value).
- */
-const NARROW_ROW_LINE_GAP_PX = 2;
 
 /**
  * PQC Validator.
@@ -205,14 +191,14 @@ export default function PQCValidator() {
         <Panel title={`KEM — ${kem?.algo ?? kemName}${kem ? ` (${kem.standard})` : ""}`}>
           {kem ? (
             <>
-              <Row k="Shared secrets agree" v={<Verdict ok={kem.sharedSecretMatch} />} />
-              <Row k="NIST category" v={String(kem.category)} />
-              <Row k="Policy standing" v={policyStanding(kem.algo)} />
-              <Row k="Public key" v={`${kem.publicKeyLen} B`} />
-              <Row k="Secret key" v={`${kem.secretKeyLen} B`} />
-              <Row k="Ciphertext" v={`${kem.cipherTextLen} B`} />
-              <Row k="Shared secret" v={`${kem.sharedSecretLen} B`} />
-              <Row k="Elapsed" v={`${kem.elapsedMs.toFixed(1)} ms`} />
+              <LabelRow k="Shared secrets agree" v={<Verdict ok={kem.sharedSecretMatch} />} />
+              <LabelRow k="NIST category" v={String(kem.category)} />
+              <LabelRow k="Policy standing" v={policyStanding(kem.algo)} />
+              <LabelRow k="Public key" v={`${kem.publicKeyLen} B`} />
+              <LabelRow k="Secret key" v={`${kem.secretKeyLen} B`} />
+              <LabelRow k="Ciphertext" v={`${kem.cipherTextLen} B`} />
+              <LabelRow k="Shared secret" v={`${kem.sharedSecretLen} B`} />
+              <LabelRow k="Elapsed" v={`${kem.elapsedMs.toFixed(1)} ms`} />
             </>
           ) : <Idle />}
         </Panel>
@@ -224,14 +210,14 @@ export default function PQCValidator() {
         <Panel title={`Signature — ${sig?.algo ?? sigName}${sig ? ` (${sig.standard})` : ""}`}>
           {sig ? (
             <>
-              <Row k="Signature verifies" v={<Verdict ok={sig.verified} />} />
-              <Row k="Rejects tampered message" v={<Verdict ok={sig.rejectsTamperedMessage} />} />
-              <Row k="NIST category" v={String(sig.category)} />
-              <Row k="Policy standing" v={policyStanding(sig.algo)} />
-              <Row k="Public key" v={`${sig.publicKeyLen} B`} />
-              <Row k="Secret key" v={`${sig.secretKeyLen} B`} />
-              <Row k="Signature" v={`${sig.signatureLen} B`} />
-              <Row k="Elapsed" v={`${sig.elapsedMs.toFixed(1)} ms`} />
+              <LabelRow k="Signature verifies" v={<Verdict ok={sig.verified} />} />
+              <LabelRow k="Rejects tampered message" v={<Verdict ok={sig.rejectsTamperedMessage} />} />
+              <LabelRow k="NIST category" v={String(sig.category)} />
+              <LabelRow k="Policy standing" v={policyStanding(sig.algo)} />
+              <LabelRow k="Public key" v={`${sig.publicKeyLen} B`} />
+              <LabelRow k="Secret key" v={`${sig.secretKeyLen} B`} />
+              <LabelRow k="Signature" v={`${sig.signatureLen} B`} />
+              <LabelRow k="Elapsed" v={`${sig.elapsedMs.toFixed(1)} ms`} />
             </>
           ) : <Idle />}
         </Panel>
@@ -242,15 +228,15 @@ export default function PQCValidator() {
           {serverAvailable === null ? <Idle /> : serverAvailable ? (
             server ? (
               <>
-                <Row k="Shared secrets agree (liboqs encapsulated to this browser's key)"
+                <LabelRow k="Shared secrets agree (liboqs encapsulated to this browser's key)"
                      v={interop === null ? "—" : <Verdict ok={interop.agrees} />} />
                 {interop && (
                   <>
-                    <Row k="Our SHA-256 (@noble)" v={<code>{interop.ourSha256.slice(0, 32)}…</code>} />
-                    <Row k="Their SHA-256 (liboqs)" v={<code>{interop.theirSha256.slice(0, 32)}…</code>} />
+                    <LabelRow k="Our SHA-256 (@noble)" v={<code>{interop.ourSha256.slice(0, 32)}…</code>} />
+                    <LabelRow k="Their SHA-256 (liboqs)" v={<code>{interop.theirSha256.slice(0, 32)}…</code>} />
                   </>
                 )}
-                <Row k="Lengths agree (weak: both read the same FIPS 203 table)"
+                <LabelRow k="Lengths agree (weak: both read the same FIPS 203 table)"
                      v={lengthsAgree === null ? "—" : <Verdict ok={lengthsAgree} />} />
                 <pre style={preBox}>{JSON.stringify(server, null, 2)}</pre>
               </>
@@ -291,52 +277,6 @@ function Verdict({ ok }: { ok: boolean }) {
 
 function Idle() {
   return <div style={{ color: "#6b7796", fontSize: 12 }}>Press “Run round-trips”.</div>;
-}
-
-export function Row({ k, v }: { k: string; v: React.ReactNode }) {
-  const narrow = useNarrowLayout();
-  return (
-    // gap / flexShrink / minWidth are load-bearing. A bare `space-between` with
-    // two auto-width spans does not overflow -- the value wraps -- but with no
-    // minimum gap the label and value ABUT, and at a 700px content width /vpn
-    // rendered `ProposalAES_GCM_16-256/PRF_HMAC_SHA2_384/...` as one unreadable
-    // token. Measured in the browser on 2026-08-27; first collision at ~900px.
-    // Three near-identical Row components exist (VpnProtocols, PQCValidator,
-    // QuantumSecureE2E; an unused fourth in components/ was deleted); all are
-    // fixed the same way. Consolidating them is a separate change.
-    //
-    // Those rules assume the label fits with room to spare, and on a phone it
-    // did not. A whole label (flexShrink 0) leaves the value only what is left
-    // of the row, and a value with overflowWrap "anywhere" takes one
-    // character's width if that is all there is: at a 375px viewport, measured
-    // on 2026-09-26 after "Run round-trips", five "✓ pass" verdicts wrapped
-    // one character per line, and the longest liboqs label ran past the
-    // screen's edge. So in the narrow layout (below 768px) the row may wrap:
-    // when label, gap and value do not fit on one line the value moves to the
-    // line below, where it has the row's full width, and marginLeft auto keeps
-    // it on the right. The label may shrink too, which with its default
-    // minimum width means wrapping between words, only if it is wider than the
-    // whole row on its own. From 768px up the row is exactly as above. Same
-    // rule as the Row in VpnProtocols.
-    <div style={{ display: "flex", justifyContent: "space-between",
-                   gap: narrow ? `${NARROW_ROW_LINE_GAP_PX}px ${ROW_GAP_PX}px` : ROW_GAP_PX,
-                   padding: "3px 0", fontSize: 13,
-                   ...(narrow ? { flexWrap: "wrap" } : {}) }}>
-      <span style={{ color: "#9aa9d8", flexShrink: narrow ? 1 : 0 }}>{k}</span>
-      <span style={{ fontFamily: "monospace", minWidth: 0, textAlign: "right",
-                     overflowWrap: "anywhere",
-                     ...(narrow ? { marginLeft: "auto" } : {}) }}>{v}</span>
-    </div>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "#0d1320", border: "1px solid #1d2741", borderRadius: 8, padding: 14 }}>
-      <h3 style={{ margin: "0 0 8px 0", fontSize: 14, color: "#9aa9d8" }}>{title}</h3>
-      {children}
-    </div>
-  );
 }
 
 const lbl: React.CSSProperties = { fontSize: 13, color: "#9aa9d8" };

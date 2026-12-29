@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import type { DnssecRun } from "../lib/dnssec/lab";
 import {
   followSshfp, HOST_KEY_NAMES, makeHostKey, SSH_HOST, SSHFP_ALGORITHM, SSHFP_NUMBERS_EXPIRE, SSHFP_NUMBERS_REGISTERED, type HostKey,
@@ -28,7 +28,6 @@ export default function SshfpPanel({ run, hostKeys }: { run: DnssecRun; hostKeys
   const offered = other ?? hostKeys.find((k) => k.name === name)!;
   const steps = useMemo(() => followSshfp(run, offered), [run, offered]);
   const refused = steps.find((s) => !s.ok);
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const text = { fontSize: 12, color: colors.textSec };
   return (

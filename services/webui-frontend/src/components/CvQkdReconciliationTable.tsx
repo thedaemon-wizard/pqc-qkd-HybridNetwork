@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import data from "../lib/sim/cvqkdReconciliation.json";
 
 /**
@@ -52,7 +52,6 @@ export default function CvQkdReconciliationTable({ narrow }: { narrow: boolean }
   const code = data.code;
   const ref = data.reference;
   const run = data.run;
-  const cell: CSSProperties = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" };
   const head: CSSProperties = { ...cell, textAlign: "left", color: colors.textPri };
   const note: CSSProperties = { fontSize: 12, color: colors.textSec, lineHeight: 1.6, marginTop: 8 };
   const link: CSSProperties = { color: colors.accent };

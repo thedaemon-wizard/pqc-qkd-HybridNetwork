@@ -3,7 +3,7 @@ import Button from "./Button";
 import { CryptrecLine } from "./CryptrecTable2";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import type { Chain } from "../lib/pki/build";
 import { issueSigner, issueTsa, partySigner, type IssuedSigner, type LabSignerKind } from "../lib/pki/cmsLab";
@@ -71,7 +71,6 @@ interface Props {
   note: (line: string) => void;
 }
 
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 /** A file input under its label, no wider than the panel on a 320 px screen. */
 const fileLabel = { display: "flex", flexDirection: "column" as const, gap: 2, maxWidth: "100%" };
 const fileInput = { maxWidth: "100%" };

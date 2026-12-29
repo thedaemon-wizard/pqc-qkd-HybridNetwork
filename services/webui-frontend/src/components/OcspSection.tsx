@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { downloadBytes } from "../lib/exporters";
 import { REASON } from "../lib/pki/crl";
 import { ALGORITHM_BY_OID } from "../lib/pki/build";
@@ -22,7 +22,6 @@ import { commonName, readCertificate } from "../lib/pki/x509";
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const NARROW_TABLE_MIN_PX = 560;
 

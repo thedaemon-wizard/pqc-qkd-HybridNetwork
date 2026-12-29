@@ -7,7 +7,7 @@ import KPI from "./KPI";
 import Panel from "./Panel";
 import { PART_EDGES } from "./RunStatusStrip";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { CURVE_MAX_KM, fibreTransmittance, gg02Terms, plobBound, type CvParams, type Detection } from "../lib/sim/cvqkdWdm";
@@ -246,7 +246,6 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
   useEffect(() => () => { exports.current = null; }, [exports]);
 
   const parts = GG02_PARTS[detection];
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const link = { color: colors.accent };
   const bobRead = (r: Gg02Round) => (r.chosen

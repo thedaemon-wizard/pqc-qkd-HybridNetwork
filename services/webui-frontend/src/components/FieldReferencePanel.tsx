@@ -1,4 +1,4 @@
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import ScrollRegion from "./ScrollRegion";
 import { formatRate, formatReported } from "../lib/formatRate";
 import { presetById, type PresetLink } from "../lib/sim/protocolLab/publishedNetworks";
@@ -60,7 +60,6 @@ export function modelReasons(c: FieldComparison, l: PresetLink): string[] {
 export default function FieldReferencePanel() {
   const preset = presetById("thuringia-2026");
   const rows = preset.links.filter((l) => l.kind === "qkd");
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const rate = (bps: number) => {
     const r = formatRate(bps);
     return `${r.value} ${r.unit}`;

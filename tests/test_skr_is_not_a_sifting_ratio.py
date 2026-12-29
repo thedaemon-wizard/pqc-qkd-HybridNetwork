@@ -162,8 +162,9 @@ def test_the_shipped_simqn_round_is_simqns_own():
     assert not any(r.backend_meta["synthetic"] for r in rounds)
     sifted = sum(r.n_sifted for r in rounds)
     assert sifted == pytest.approx(8 * 4 * cfg.out_bits_per_key, rel=0.06)      # five standard errors
-    # a tenth of each round is disclosed: about 800 bits, a standard error of 0.0043 at 1.5 %
-    assert sum(r.qber for r in rounds) / len(rounds) == pytest.approx(cfg.misalignment_error_ed, abs=0.02)
+    # A tenth of each round is disclosed, about 800 bits, a standard error of 0.0043 at 1.5 %. Not 0: until 2026-12-29 the
+    # tolerance was 0.02, which rounds without any error would have passed.
+    assert 0.0 < sum(r.qber for r in rounds) / len(rounds) < 0.035
 
     far = asyncio.run(make_backend("simqn", replace(cfg, link_length_km=50.0)).run_round())
     assert far.backend_meta["synthetic"], "50 km needs more pulses than simulator.simqn_max_pulses"

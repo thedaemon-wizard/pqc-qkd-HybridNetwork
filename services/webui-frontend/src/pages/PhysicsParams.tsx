@@ -2,12 +2,14 @@ import { useState } from "react";
 
 import { getStack } from "../api";
 import { BUNDLED_PARAMS, bundledEditableFields } from "../lib/sim/keyrate";
-import { asymptoticSkrPerPulse, channelFromParams, deadTimeShare, qberEmu } from "../lib/sim/keyrate";
+import { bestIntensities, OPT_GRID } from "../lib/sim/bestIntensities";
+import { asymptoticSkrPerPulse, channelFromParams, deadTimeShare, qberEmu, skrBpsForLink } from "../lib/sim/keyrate";
 import { useLiveParamOverrides } from "../lib/useConfig";
 import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
 import FibreDistancePanel from "../components/FibreDistancePanel";
 import FieldReferencePanel from "../components/FieldReferencePanel";
+import Panel from "../components/Panel";
 import TnoCopyPanel from "../components/TnoCopyPanel";
 import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
 
@@ -94,7 +96,7 @@ const CLIENT_SIDE_INPUTS = new Set([
   "physical.link_length_km", "physical.dark_count_rate_hz",
   "physical.misalignment_error_ed", "source.pulse_rate_hz",
   "source.intensity_signal_mu", "source.intensity_decoy_1_nu1",
-  "source.intensity_decoy_2_nu2", "protocol.ec_efficiency_f",
+  "source.intensity_decoy_2_nu2", "source.basis_bias_pz", "protocol.ec_efficiency_f",
 ]);
 
 const GROUPS: { title: string; prefix: string }[] = [
@@ -121,9 +123,6 @@ const QKDNETSIM_SERVICE = "qkdnetsim-kme";
 /** The page's wording when the host refuses live overrides; matches the backend's 403 detail. */
 const LOCAL_ONLY_REASON =
   "live parameter overrides are disabled on this host (ENABLE_LIVE_PARAM_OVERRIDES=false); edits apply to the in-browser model only";
-
-/** The Optimize button's grid: this page's own, named so the result can cite it. */
-const OPT_GRID = { muFrom: 0.20, muTo: 0.90, nuFrom: 0.02, nuBelowMu: 0.01, step: 0.02 } as const;
 
 /**
  * Key-rate cells per row below the breakpoint in lib/layout.ts. The wide row
@@ -342,44 +341,39 @@ export default function PhysicsParams() {
     const fEC = pv("protocol.ec_efficiency_f");
     const pulseRateHz = pv("source.pulse_rate_hz");
     const skrPerPulse = asymptoticSkrPerPulse({ Y0, etaTotal, eD, mu, nu1, nu2, fEC });
-    // The backend does not report the dead time or the shares of the intensities: they are the configuration's.
-    const registered = (muAt: number, nu1At: number) => deadTimeShare(
-      { ...BUNDLED_PARAMS, pulseRateHz, intensitySignalMu: muAt, intensityDecoy1Nu1: nu1At, intensityDecoy2Nu2: nu2 }, Y0, etaTotal);
+    // The backend does not report the dead time, the shares of the intensities, the block or the security parameters:
+    // they are the configuration's.
+    const km = pv("physical.link_length_km");
+    const link = {
+      ...BUNDLED_PARAMS, detectorEfficiency: pv("physical.detector_efficiency"),
+      fiberAttenuationDbPerKm: pv("physical.fiber_attenuation_db_per_km"), darkCountRateHz: pv("physical.dark_count_rate_hz"),
+      pulseRateHz, misalignmentErrorEd: eD, intensitySignalMu: mu, intensityDecoy1Nu1: nu1, intensityDecoy2Nu2: nu2,
+      basisBiasPz: pv("source.basis_bias_pz"), ecEfficiencyF: fEC,
+    };
+    // The asymptotic rate counts every pulse as a signal, so its clicks are those of signals alone.
+    const registered = deadTimeShare({ ...link, probSignalMu: 1, probDecoy1Nu1: 0, probDecoy2Nu2: 0 }, Y0, etaTotal);
     return {
-      etaTotal, Y0, eD, mu, nu1, nu2, fEC, pulseRateHz, skrPerPulse, registered,
+      etaTotal, Y0, eD, mu, nu1, nu2, skrPerPulse, registered, link, km,
       qber: qberEmu(Y0, etaTotal, eD, mu),
-      skrBps: skrPerPulse * pulseRateHz * registered(mu, nu1),
+      skrBps: skrPerPulse * pulseRateHz * registered,
+      finiteBps: skrBpsForLink(link, { km }),
     };
   })();
 
-  // Client-side grid search over μ / ν₁ maximising the asymptotic SKR in bit/s
-  // (the rate per pulse times the share the detectors register), over OPT_GRID. That grid is this page's own and is not `optimizer.search_space`
-  // in config/qkd_params.yaml (μ 0.30-0.90, ν₁ 0.05-0.20), which the removed
-  // server optimiser used; the result names the grid it searched.
+  // Client-side grid search over μ / ν₁ for the best finite-key rate, over OPT_GRID. That grid is this page's own and is
+  // not `optimizer.search_space` in config/qkd_params.yaml (μ 0.30-0.90, ν₁ 0.05-0.20), which the removed server
+  // optimiser used; the result names the grid it searched.
   function runOptimize() {
     if (!model) return;
-    const { Y0, etaTotal, eD, nu2, fEC, pulseRateHz, registered } = model;
-    setBusy(true); setOpt(null);
-    let best = { mu: model.mu, nu1: model.nu1, skr: model.skrPerPulse, bps: model.skrBps };
-    for (let m = OPT_GRID.muFrom; m <= OPT_GRID.muTo; m += OPT_GRID.step) {
-      for (let n = OPT_GRID.nuFrom; n < m - OPT_GRID.nuBelowMu; n += OPT_GRID.step) {
-        const r = asymptoticSkrPerPulse({ Y0, etaTotal, eD, mu: m, nu1: n, nu2, fEC });
-        const bps = r * pulseRateHz * registered(m, n);
-        if (bps > best.bps) best = { mu: m, nu1: n, skr: r, bps };
-      }
-    }
+    const best = bestIntensities(model.link, model.km);
     setOpt({
-      method: "client-side grid search (Lo-Ma closed form, asymptotic)",
+      method: `client-side grid search (finite-key rate, Lim et al., a block of ${model.link.blockSizeN.toExponential()} pulses)`,
       grid: `mu ${OPT_GRID.muFrom}-${OPT_GRID.muTo}, nu1 ${OPT_GRID.nuFrom} to mu-${OPT_GRID.nuBelowMu}, step ${OPT_GRID.step}; not optimizer.search_space`,
-      mu: +best.mu.toFixed(3), nu1: +best.nu1.toFixed(3), nu2,
-      skr_per_pulse: best.skr, skr_bps: best.bps,
+      mu: best.mu, nu1: best.nu1, nu2: model.nu2,
+      finite_key_bps: best.bps, finite_key_bps_before: model.finiteBps,
+      ...(best.bps > 0 ? {} : { note: "no point of the grid gives a finite key on this link; mu and nu1 are left as they were" }),
     });
-    setEdits((e) => ({
-      ...e,
-      "source.intensity_signal_mu": +best.mu.toFixed(3),
-      "source.intensity_decoy_1_nu1": +best.nu1.toFixed(3),
-    }));
-    setBusy(false);
+    setEdits((e) => ({ ...e, "source.intensity_signal_mu": best.mu, "source.intensity_decoy_1_nu1": best.nu1 }));
   }
 
   /**
@@ -415,6 +409,8 @@ export default function PhysicsParams() {
         skr_per_pulse: model.skrPerPulse,
         skr_bps: model.skrBps,
         model: "Lo-Ma two-decoy asymptotic, closed form (client-side)",
+        finite_key_skr_bps: model.finiteBps,
+        finite_key_model: "Lim et al. 2014, with the configuration's block and security parameters (client-side)",
       } : null,
       not_computed_because_missing: missingInputs,
       optimizer: opt ?? null,
@@ -471,6 +467,7 @@ export default function PhysicsParams() {
               lines.push(`qber\t${s.derived.qber}`);
               lines.push(`skr_per_pulse\t${s.derived.skr_per_pulse}`);
               lines.push(`skr_bps\t${s.derived.skr_bps}`);
+              lines.push(`finite_key_skr_bps\t${s.derived.finite_key_skr_bps}`);
             } else {
               lines.push(`# not computed: the backend did not report ${s.not_computed_because_missing.join(", ")}`);
             }
@@ -510,7 +507,7 @@ export default function PhysicsParams() {
         {live
           ? "Apply also syncs the values to both KMEs (in-memory; the YAML file is never modified; reset on restart), and Reset reverts them."
           : "On this host Apply and Reset change only the model in this browser: the KMEs are shared by every visitor and by the live VPN lanes, so the server does not accept overrides."}{" "}
-        Press <b>Optimize</b> for a client-side μ / ν search (closed-form Lo-Ma).
+        Press <b>Optimize</b> for a client-side search for the μ and ν₁ with the best finite-key rate.
       </p>
 
       {/* Apply / Reset toolbar */}
@@ -544,7 +541,7 @@ export default function PhysicsParams() {
           375px, by 157px: each row's 120px number input does not shrink, and a
           bare `1fr` track is minmax(auto, 1fr), so the tracks grew to fit
           label plus input and ran the right-hand column past the screen. */}
-      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, `${NARROW_COLUMN} ${NARROW_COLUMN}`), gap: 16 }}>
         {GROUPS.map((g) => {
           const groupFields = fields.filter((f) => f.path.startsWith(g.prefix));
           if (groupFields.length === 0) return null;
@@ -597,13 +594,14 @@ export default function PhysicsParams() {
       </div>
 
       {/* Live client-side key-rate (recomputes as you edit; closed-form Lo-Ma) */}
-      <Panel title="Key-rate (client-side · closed-form Lo-Ma, asymptotic)">
+      <Panel title="Key-rate (client-side · closed-form Lo-Ma, asymptotic, and finite key)">
         <div style={{ display: "grid",
-                       gridTemplateColumns: narrow ? NARROW_KPI_TEMPLATE : "repeat(4, 1fr)", gap: 12 }}>
+                       gridTemplateColumns: narrow ? NARROW_KPI_TEMPLATE : "repeat(5, 1fr)", gap: 12 }}>
           <KpiCell label="η_total (transmittance)" value={kpi(model?.etaTotal, (x) => x.toExponential(3))} />
           <KpiCell label="QBER E_μ" value={kpi(model?.qber, (x) => (x * 100).toFixed(2) + " %")} />
-          <KpiCell label="SKR (bits/pulse)" value={kpi(model?.skrPerPulse, (x) => x.toExponential(3))} />
-          <KpiCell label="SKR (bps)" value={kpi(model?.skrBps, (x) => x.toExponential(3))} />
+          <KpiCell label="SKR (bits/pulse), asymptotic" value={kpi(model?.skrPerPulse, (x) => x.toExponential(3))} />
+          <KpiCell label="SKR (bps), asymptotic" value={kpi(model?.skrBps, (x) => x.toExponential(3))} />
+          <KpiCell label="SKR (bps), finite key, as the KMEs report it" value={kpi(model?.finiteBps, (x) => x.toExponential(3))} />
         </div>
         {!model && (
           <p style={{ fontSize: 12, color: "#e0777d", margin: "8px 0 0" }}>
@@ -613,24 +611,25 @@ export default function PhysicsParams() {
         <p style={{ fontSize: 11, color: "#6b7796", marginBottom: 0 }}>
           Computed in the browser — no backend call. From the{" "}
           <b>{CLIENT_SIDE_INPUTS.size} parameters this panel reads</b>, not all
-          fifteen above: basis bias, QBER abort threshold, batch size and the
+          fifteen above: the QBER abort threshold, the batch size and the
           two Eve fields do not enter these formulas and editing them will not
-          move these numbers. They are not inert — the abort threshold gates the
+          move these numbers, and the basis bias moves the finite-key rate alone. They are not inert — the abort threshold gates the
           backend&apos;s accept decision and the Eve settings drive the
           qutip backend&apos;s simulator — but they act elsewhere, and a caption saying &quot;the
           current parameters&quot; implied all of them.{" "}
           {model && (
             <b>
-              SKR (bps) includes the detectors&apos; dead time: two detectors with the configuration&apos;s{" "}
-              {(BUNDLED_PARAMS.deadTimeS * 1e9).toFixed(0)} ns register {(model.registered(model.mu, model.nu1) * 100).toFixed(0)} % of
-              the clicks at these settings.
+              Both rates in bps include the detectors&apos; dead time: two detectors with the configuration&apos;s{" "}
+              {(BUNDLED_PARAMS.deadTimeS * 1e9).toFixed(0)} ns register {(model.registered * 100).toFixed(0)} % of
+              the clicks at these settings if every pulse is a signal, as the asymptotic rate has it.
             </b>
           )}{" "}
-          Block size and the
-          security parameters do not enter either: this is the Lo-Ma
-          asymptotic bound, a different closed form from the finite-key rate
-          the KMEs report and not that rate&apos;s large-block limit. With the
-          shipped parameters it is 3.3 times that rate, which keeps a quarter
+          The finite-key rate (Lim et al. 2014) takes its block size, its
+          security parameters and the shares of the intensities from the
+          configuration. The asymptotic rate has none of them: it is the Lo-Ma
+          bound, a different closed form and not the finite-key rate&apos;s
+          large-block limit. With the
+          shipped parameters it is 2.8 times that rate, which keeps a quarter
           of the clicks after sifting where this one keeps a half, sends 30 % of
           its pulses as decoys and pays for a finite block; at much larger
           blocks the finite-key rate can exceed it near the QBER at which key
@@ -744,15 +743,6 @@ function FieldRow({ field, draft, browserValue, onChange }:
                  border: `1px solid ${dirty ? "#f5a623" : "#2a3760"}`,
                }} />
       )}
-    </div>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "#0d1320", border: "1px solid #1d2741", borderRadius: 8, padding: 14 }}>
-      <h3 style={{ margin: "0 0 10px 0", fontSize: 14, color: "#9aa9d8" }}>{title}</h3>
-      {children}
     </div>
   );
 }

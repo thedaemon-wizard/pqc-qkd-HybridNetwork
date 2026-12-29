@@ -13,7 +13,7 @@ import QkdCvView from "../components/QkdCvView";
 import QkdRoundSvg, { ROUND_VIEW } from "../components/QkdRoundSvg";
 import { PART_EDGES } from "../components/RunStatusStrip";
 import ScrollRegion from "../components/ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
@@ -343,7 +343,6 @@ export default function QkdProtocols() {
   }
 
   const parts = ROUND_PARTS[protocol];
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
   return (

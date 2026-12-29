@@ -143,7 +143,7 @@ print(optimize_from_yaml())
 "
 ```
 The WebUI **Physics Params** page's "Optimize μ / ν" button runs a fast
-**client-side** μ/ν grid search over the closed-form Lo-Ma SKR (no backend call).
+**client-side** μ/ν grid search over the finite-key SKR (no backend call); until 2026-12-29 over the closed-form Lo-Ma one.
 
 ### Verification (host venv)
 
