@@ -4,7 +4,8 @@ import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import Panel from "../components/Panel";
 import Button from "../components/Button";
-import MultiHopTopologySvg from "../components/MultiHopTopologySvg";
+import MultiHopTopologySvg, { chainMinWidth } from "../components/MultiHopTopologySvg";
+import ScrollRegion from "../components/ScrollRegion";
 import PhaseSequenceSvg from "../components/PhaseSequenceSvg";
 import PacketFlowTable from "../components/PacketFlowTable";
 import FailureCascadeTimeline from "../components/FailureCascadeTimeline";
@@ -154,8 +155,8 @@ export default function PaperDataExchange() {
         title="Paper Data Exchange (Spooren et al. arXiv:2604.05599, 4.2 Integration Workflow and 4.3 Fail-Safe Mechanism)"
         subtitle={
           <>
-            Multi-hop trusted-node Data Exchange faithful to the paper's
-            Fig. 3 and its Table 1 packet budgets
+            The Data Exchange over a chain of trusted nodes, drawn after the paper's
+            Fig. 3, with the packet budgets of its Table 1
             ({/* Derived, not typed. This read "(9 packets / 5248 bytes per
                 handshake)" as a literal while the two KPI cards thirty lines
                 below rendered the same figure from
@@ -238,15 +239,23 @@ export default function PaperDataExchange() {
         per-hop traffic is being counted.
       </div>
 
-      {/* Topology — primary image-2 faithful figure */}
-      <Panel title="Multi-Hop Topology (image 2 faithful)">
-        <MultiHopTopologySvg
-          hopCount={state?.hop_count ?? hopCount}
-          currentPhase={phase}
-          failureLayer={state?.failure.active_layer ?? null}
-          cascadeStages={state?.failure.cascade.length ?? 0}
-          idle={status !== "running"}
-        />
+      <Panel title="The chain of trusted nodes, after the paper's Fig. 3">
+        <ScrollRegion aria-label="The chain of trusted nodes">
+          <div style={{ minWidth: chainMinWidth(state?.hop_count ?? hopCount) }}>
+            <MultiHopTopologySvg
+              hopCount={state?.hop_count ?? hopCount}
+              currentPhase={phase}
+              failureLayer={state?.failure.active_layer ?? null}
+              cascadeStages={state?.failure.cascade.length ?? 0}
+              idle={status !== "running"}
+            />
+          </div>
+        </ScrollRegion>
+        <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "6px 0 0" }}>
+          Each hop has a key of its own, in a colour of its own: a trusted node ends one hop and begins the next, so it holds both
+          keys and can read what passes between its two tunnels. The PQC handshake goes through all the tunnels from end to end, and
+          its key protects the data tunnel, which a trusted node can open only if that cryptography is broken.
+        </p>
         <div style={{ display: "flex", gap: 10, alignItems: "center",
                        marginTop: 8, flexWrap: "wrap" }}>
           <span style={{ color: colors.textSec, fontSize: 12 }}>

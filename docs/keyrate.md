@@ -2302,7 +2302,7 @@ inside tab A, with the classical network's send and receive lanes.
 Each tab draws its link by the layers of ITU-T Y.3800 (10/2019, with Corrigendum 1 of 04/2020), Fig. 3, with
 the line names of ITU-T Y.3802 (`src/components/QkdnLayersFigure.tsx`, filled by `src/lib/sim/layersContent.ts`);
 nothing here claims conformance to either. Four bands, top to bottom, in Fig. 3's order (until 2026-12-25 the
-page drew key management above control); Fig. 3's fifth, the QKDN management layer beside them, is not drawn:
+page drew key management above control); Fig. 3's two managers, the user network's and the QKDN's, stand beside them on wide screens since 2026-12-29:
 
 - the **service layer**: the applications at each end and the application link **Ax** (IPsec, TLS);
 - the **QKDN control layer**: a controller joined by **Ck** and **Cq**, which never handles a key (Y.3804, 04/2025,

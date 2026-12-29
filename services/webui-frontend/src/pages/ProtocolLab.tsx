@@ -9,6 +9,7 @@ import LevelRoutingSection, { type LevelsReplayHandle } from "../components/Leve
 import Panel from "../components/Panel";
 import ManyDemandsSection from "../components/ManyDemandsSection";
 import RateAgainstLoss from "../components/RateAgainstLoss";
+import QkdnRelaySection from "../components/QkdnRelaySection";
 import RelayTrustSection from "../components/RelayTrustSection";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
@@ -392,6 +393,8 @@ export default function ProtocolLab() {
       <div role="tabpanel" id="protocol-lab-panel-levels" aria-labelledby="protocol-lab-tab-levels" hidden={tab !== "levels"}>
         <LevelRoutingSection preset={preset} narrow={narrow} sharedControls replayRef={replayRef} onReplay={setReplayInfo} />
       </div>
+
+      <QkdnRelaySection />
 
       {/* On the network chosen above, whichever figure is shown; keyed, so another network starts it over. */}
       <RelayTrustSection key={preset.meta.id} preset={preset} narrow={narrow} />

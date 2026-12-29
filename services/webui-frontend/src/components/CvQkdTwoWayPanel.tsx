@@ -1,5 +1,7 @@
 import { Suspense, lazy, useMemo, useState, type ChangeEvent } from "react";
 import CvQkdTwoWaySvg from "./CvQkdTwoWaySvg";
+import ExportToolbar from "./ExportToolbar";
+import TwoWayOpticsSvg, { TWO_WAY_OPTICS_SVG_ID } from "./TwoWayOpticsSvg";
 import { useTwoWayReproduction } from "./useTwoWayReproduction";
 
 // three.js is loaded only when the reader asks for the 3D sketch.
@@ -123,6 +125,16 @@ export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, peri
         excess noise it computes beside what the paper reports. Nothing is measured, no light is sent, and no key is made.
       </div>
 
+      <ScrollRegion aria-label="The optical layout after the paper's Fig. 1">
+        <div style={{ minWidth: 640 }}>
+          <TwoWayOpticsSvg params={params} transmittance={summary.T} stage={litStage} motion={motion} />
+        </div>
+      </ScrollRegion>
+      <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "4px 0 8px" }}>
+        The parts and the arrowheads are those of the paper&apos;s Fig. 1. The numbers and the words fibre, homodyne and heterodyne are this
+        page&apos;s: V_A and V_B are the variances of the states that Alice and Bob prepare, in shot-noise units.
+      </p>
+      <ExportToolbar name="cv-qkd-optics" pngTargetSelector={`#${TWO_WAY_OPTICS_SVG_ID}`} />
       <ScrollRegion aria-label="The two-way CV-QKD protocol's figure">
         <div style={{ minWidth: narrow ? 360 : undefined }}>
           <CvQkdTwoWaySvg summary={summary} params={params} stages={stages} ticks={ticks} periodMs={periodMs}

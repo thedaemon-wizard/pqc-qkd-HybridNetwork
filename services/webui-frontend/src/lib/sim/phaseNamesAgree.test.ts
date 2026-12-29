@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PHASE_NAMES, PHASE_OF_LAYER } from "./paperSim";
-import { PHASE_COLOR } from "../../components/MultiHopTopologySvg";
+import { PHASE_COLOR, STAGE_OF_PHASE } from "../../components/MultiHopTopologySvg";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SVG = readFileSync(
@@ -107,16 +107,13 @@ describe("the figure body lights on the simulator's phases, not /e2e's", () => {
   });
 
   it("no highlight is keyed on a bare phase number any more", () => {
-    // The /e2e scheme lit the Rosenpass arc at 3 and the data line at `4 || 5`.
+    // The /e2e scheme lit the Rosenpass arc at 3 and the data line at `4 || 5`. What each phase lights is held by
+    // lib/figures/figuresAreLikeTheirSources.test.ts.
     expect(SVG).not.toMatch(/currentPhase === [0-9]/);
-    expect(SVG).toContain('dimUnless(on("rosenpass"))');
-    expect(SVG).toContain('dimUnless(on("data"))');
   });
 
-  it("the in-figure glyphs number the phases paperSim runs them in", () => {
-    expect(SVG).toContain("{CIRCLED[PHASE_OF_LAYER.rosenpass]} PQC Handshake");
-    expect(SVG).toContain("{CIRCLED[PHASE_OF_LAYER.data]} Data Exchange");
-    expect(PHASE_OF_LAYER.rosenpass).toBe(4);
-    expect(PHASE_OF_LAYER.data).toBe(5);
+  it("each phase names the paper's stage it belongs to: stage 3 is split in two", () => {
+    expect(PHASE_NAMES.map(({ phase }) => STAGE_OF_PHASE[phase])).toEqual([1, 2, 3, 3, 4]);
+    expect(SVG).toContain("(stage {STAGE_OF_PHASE[phase]})");
   });
 });

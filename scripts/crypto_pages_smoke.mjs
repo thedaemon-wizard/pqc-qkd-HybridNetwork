@@ -151,6 +151,8 @@ async function open(route, ready) {
 }
 await send("Runtime.enable");
 await send("Page.enable");
+// What the pages save goes with the profile, not into the Downloads folder of whoever runs this.
+await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: profile });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: HELPERS });
 
 let failed = 0;

@@ -15,7 +15,8 @@ export interface ReplayStep {
   /** The lane that acts in this step, when it sends nothing. */
   actor?: string;
   /** A message the step sends from one lane to another. */
-  message?: { from: string; to: string; name: string; detail?: string };
+  /** `sealed`: TLS encrypts it, though the page shows it as it is before that. */
+  message?: { from: string; to: string; name: string; detail?: string; sealed?: boolean };
   /** The cells of the figure's side panel that this step lights, as `row:column`. */
   lights: string[];
   /** A check made in this step, and whether it passed. */
@@ -80,7 +81,7 @@ export const DEFAULT_REPLAY_MS = 800;
 export function replayLine(steps: readonly ReplayStep[], state: ReplayState): string {
   const at = shownUpTo(steps, state.cursor);
   if (at < 0) return "Before the first step: press Play or Step.";
-  return `Step ${at + 1} of ${steps.length}: ${steps[at].text}`;
+  return `Step ${at + 1} of ${steps.length}: ${steps[at].text}${steps[at].message?.sealed ? " TLS encrypts this message." : ""}`;
 }
 
 /** The cursor, kept inside the steps it is read against (a cursor of a longer run shows this run whole). */

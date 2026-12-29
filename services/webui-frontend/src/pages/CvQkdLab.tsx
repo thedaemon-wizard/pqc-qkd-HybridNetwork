@@ -652,7 +652,7 @@ export default function CvQkdLab() {
             channels that share it. Nothing is measured and nothing is sent.
           </div>
           <ScrollRegion aria-label="The QKD network's layers">
-            <div style={{ minWidth: narrow ? 360 : undefined }}>
+            <div style={{ minWidth: narrow ? 360 : 790 }}>
               <QkdnLayersFigure content={layersForTabA({ block: run.state.last, blocks: run.state.blocks, link, disclosed,
                                                           keys: liveKeys(keyLabState, run.state.blocks).length, settings: network })}
                                 block={run.state.blocks} motion={motionA} periodMs={speedMs} narrow={narrow} />
@@ -679,7 +679,7 @@ export default function CvQkdLab() {
                            motion={{ ab: motionA, ba: motionBA, both: motionBoth }} />
         <Panel title="The two links by their layers, and the two fibres under them (simulation)" style={{ marginBottom: 12 }}>
           <ScrollRegion aria-label="The QKD network's layers, two links">
-            <div style={{ minWidth: narrow ? 360 : undefined }}>
+            <div style={{ minWidth: narrow ? 360 : 790 }}>
               <QkdnLayersFigure content={layersForTabB({ blockAB: run.state.last, blockBA: runB.state.last, disclosed, beta: link.beta })}
                                 block={run.state.blocks + runB.state.blocks} motion={motionBoth} periodMs={speedMs}
                                 narrow={narrow} />
@@ -710,7 +710,7 @@ export default function CvQkdLab() {
             runs with the return leg and against the forward leg.
           </div>
           <ScrollRegion aria-label="The QKD network's layers, the two-way link">
-            <div style={{ minWidth: narrow ? 360 : undefined }}>
+            <div style={{ minWidth: narrow ? 360 : 790 }}>
               <QkdnLayersFigure content={layersForTabC({ TA: twoWayParams.TA, VB: twoWayParams.VB, m: twoWayParams.m, N: twoWayParams.N,
                                                           beta: twoWayParams.beta, stage: stageLit ? stageLit.id : null })}
                                 block={stageRun.state.ticks}

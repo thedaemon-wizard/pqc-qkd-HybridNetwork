@@ -7,7 +7,9 @@ import { CvQkdIcon, type CvQkdIconKind } from "./CvQkdArchitectureIcons";
 /** The figure's id stem; each tab's figure adds its tab (`-a`, `-b`, `-c`), so no id is used twice on the page. */
 export const QKDN_LAYERS_SVG_ID = "cvqkd-qkdn-layers-svg";
 export const QKDN_LAYERS_TITLE = "The QKD network's layers, after ITU-T Y.3800 Fig. 3";
-export const QKDN_LAYERS_LEFT_OUT = "Fig. 3's QKDN management layer, beside the others, is not drawn.";
+export const QKDN_LAYERS_MANAGERS = "Beside the layers, two managers: the user network's own, and the QKDN manager, which monitors and manages the QKDN as a whole (Y.3800).";
+/** The wide layout's width without the managers' column. */
+const LAYERS_W = 880;
 export const QKDN_LAYERS_NAMES_NOTE = "Line names follow ITU-T Y.3802; nothing here claims conformance to it.";
 
 /** A link's kind, drawn as ITU-T Y.3803 Fig. 4 draws them: keys solid, synchronisation and control dotted; the
@@ -149,16 +151,21 @@ const BAND_NAMES = ["Service layer", "QKDN control layer", "Key management layer
 /** A line of text in the figure that is not a link's label; `id` "qdist" marks what Qdist carries. */
 export interface LayerNote { x: number; y: number; text: string; anchor: "start" | "middle" | "end"; tone: "danger" | "mute" | "sec"; id?: string }
 
+/** A manager beside the layers it manages, with where its double arrows to them run. */
+export interface LayerManager { id: string; x: number; y: number; w: number; h: number; lines: string[]; arrows: { x0: number; x1: number; y0: number; y1: number }[] }
+
 /** The figure's geometry: boxes, links and their labels, the bands, and the rails the particles run on. */
 export function layersLayout(c: LayersContent, narrow: boolean): {
   W: number; H: number; boxes: LayerBox[]; links: LayerLink[]; bands: { y: number; h: number; text: string }[];
   notes: LayerNote[]; rails: Rail[];
   /** Where the security boundary's dashed line runs, between the service and QKDN control layers (wide only). */
   boundaryY: number | null;
+  /** Fig. 3's two management layers, at the side (wide only). */
+  managers: LayerManager[];
 } {
   const qn = c.quantum.length;
   if (!narrow) {
-    const W = 880;
+    const W = LAYERS_W + 104;
     const L = { x: 132, w: 214 }, R = { x: 626, w: 238 };
     const gx0 = L.x + L.w + 6, gx1 = R.x - 6, mid = (gx0 + gx1) / 2;
     const svc = { y: 62, h: 56 }, ctl = { y: 152, h: 26 }, km = { y: 202, h: 56 };
@@ -220,13 +227,19 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     const notes: LayerNote[] = [
       { x: mid, y: svc.y + svc.h + 19, text: "security boundary: keys leave at Ak (Y.3803 section 7.4)", anchor: "middle" as const, tone: "danger" as const },
       { x: mid, y: ctl.y + 17, text: "the controller never handles a key (ITU-T Y.3804 section 8)", anchor: "middle" as const, tone: "sec" as const },
-      { x: 12, y: H - 44, text: QKDN_LAYERS_LEFT_OUT, anchor: "start" as const, tone: "mute" as const },
+      { x: 12, y: H - 44, text: QKDN_LAYERS_MANAGERS, anchor: "start" as const, tone: "mute" as const },
       { x: 12, y: H - 30, text: "Below this figure, the physical layer: the fibre and what shares it. The QKD link's channels need not share", anchor: "start" as const, tone: "mute" as const },
       { x: 12, y: H - 14, text: "one physical link (ITU-T Y.3800 Appendix II). " + QKDN_LAYERS_NAMES_NOTE, anchor: "start" as const, tone: "mute" as const },
       // What Qdist carries, under its line and between the two modules.
       ...(qdistLink ? c.qdistNote.map((text, k) => ({ x: mid, y: qdistLink.y0 + 15 + k * 14, text, anchor: "middle" as const, tone: "sec" as const, id: "qdist" })) : []),
     ];
-    return { W, H, boxes, links, bands, notes, rails, boundaryY: svc.y + svc.h + 7 };
+    const mx = LAYERS_W + 22, across = (y: number) => ({ x0: LAYERS_W - 4, x1: mx - 2, y0: y, y1: y });
+    const managers: LayerManager[] = [
+      { id: "user-manager", x: mx, y: svc.y, w: 76, h: svc.h, lines: ["Network", "manager"], arrows: [across(svc.y + svc.h / 2)] },
+      { id: "qkdn-manager", x: mx, y: ctl.y - 6, w: 76, h: qk.y + qk.h + 6 - (ctl.y - 6), lines: ["QKDN", "manager"],
+        arrows: [...[ctl, km, qk].map((b) => across(b.y + b.h / 2)), { x0: mx + 38, x1: mx + 38, y0: svc.y + svc.h + 2, y1: ctl.y - 8 }] },
+    ];
+    return { W, H, boxes, links, bands, notes, rails, boundaryY: svc.y + svc.h + 7, managers };
   }
   // Narrow: in each band Alice's box above Bob's, full width, and the band's links listed under them with a sample
   // of each line's style; on the quantum layer the symbols run down the gap between the two modules.
@@ -275,10 +288,12 @@ export function layersLayout(c: LayersContent, narrow: boolean): {
     y += h + 6;
   });
   notes.push({ x: 12, y: y + 12, text: "The physical layer is drawn below this figure.", anchor: "start", tone: "mute" });
-  notes.push({ x: 12, y: y + 28, text: "Fig. 3's QKDN management layer is not drawn.", anchor: "start", tone: "mute" });
-  notes.push({ x: 12, y: y + 44, text: "Line names follow ITU-T Y.3802;", anchor: "start", tone: "mute" });
-  notes.push({ x: 12, y: y + 60, text: "nothing here claims conformance to it.", anchor: "start", tone: "mute" });
-  return { W, H: y + 72, boxes, links, bands, notes, rails, boundaryY: null };
+  notes.push({ x: 12, y: y + 28, text: "Not drawn on a narrow screen: Fig. 3's two managers,", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 44, text: "the user network's own and the QKDN manager, which", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 60, text: "manages the QKDN as a whole.", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 76, text: "Line names follow ITU-T Y.3802;", anchor: "start", tone: "mute" });
+  notes.push({ x: 12, y: y + 92, text: "nothing here claims conformance to it.", anchor: "start", tone: "mute" });
+  return { W, H: y + 104, boxes, links, bands, notes, rails, boundaryY: null, managers: [] };
 }
 
 const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
@@ -295,7 +310,7 @@ const STROKE: Record<LinkKind, { w: number; dash?: string; col: string }> = {
  * management layer (a key manager at each node, the KM link Kx-1, keys handed up at Ak across the security boundary),
  * and the quantum layer (the QKD modules and the QKD link's channels: Qqc, the quantum channel; Qsync and Qdist, the
  * classical channel's synchronisation and distillation). The physical layer, the fibre and what shares it, is
- * components/FibreLayerSvg.tsx, drawn under this figure. Boxes, words and lines are SVG; the moving symbols, keys and
+ * components/FibreLayerSvg.tsx, drawn under this figure. Beside the layers stand Fig. 3's two managers. Boxes, words and lines are SVG; the moving symbols, keys and
  * classical messages are drawn on a Canvas laid over it, hidden from assistive technology, and move only while the
  * page's run runs, or for one step's time after a Step (`motion`, lib/runMotion.ts's GatedLoop): Pause holds them
  * where they are, Reset clears them, and off screen or with "reduce motion" asked for nothing moves. On the classical
@@ -397,7 +412,7 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
         <text x={12} y={36} fontSize={narrow ? 13 : 13} fontWeight={700} fill={colors.textPri}>{QKDN_LAYERS_TITLE}</text>
         {v.bands.map((b, i) => (
           <g key={b.text} data-band={b.text}>
-            <rect x={narrow ? 6 : 126} y={b.y - (narrow ? 0 : 6)} width={narrow ? v.W - 12 : v.W - 132} height={b.h + (narrow ? -4 : 12)} rx={6}
+            <rect x={narrow ? 6 : 126} y={b.y - (narrow ? 0 : 6)} width={narrow ? v.W - 12 : LAYERS_W - 132} height={b.h + (narrow ? -4 : 12)} rx={6}
                   fill="none" stroke={colors.border} strokeDasharray={i === 1 ? "3 3" : undefined} opacity={0.7} />
             {narrow ? (
               <text x={12} y={b.y + 15} fontSize={small} fontWeight={600} fill={colors.textSec}>{b.text}</text>
@@ -420,6 +435,18 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
             ))}
           </g>
         ))}
+        {v.managers.map((m) => (
+          <g key={m.id} data-manager={m.id}>
+            <rect x={m.x} y={m.y} width={m.w} height={m.h} rx={6} fill={colors.panelBg} stroke={colors.textSec} />
+            {m.lines.map((t, k) => (
+              <text key={k} x={m.x + m.w / 2} y={m.y + m.h / 2 - 2 + k * 15} fontSize={font} fontWeight={600} textAnchor="middle" fill={colors.textPri}>{t}</text>
+            ))}
+            {m.arrows.map((a, k) => (
+              <line key={k} data-arrow x1={a.x0} y1={a.y0} x2={a.x1} y2={a.y1} stroke={STROKE.sync.col} strokeWidth={1.4}
+                    markerEnd={`url(#${markerId}-sync)`} markerStart={`url(#${markerId}-sync)`} />
+            ))}
+          </g>
+        ))}
         {v.links.map((l) => {
           const st = STROKE[l.kind];
           const m = `url(#${markerId}-${l.kind})`;
@@ -433,7 +460,7 @@ export default function QkdnLayersFigure({ content, block, motion, periodMs, nar
           );
         })}
         {v.boundaryY !== null && (
-          <line data-boundary x1={126} y1={v.boundaryY} x2={v.W - 6} y2={v.boundaryY} stroke={colors.danger} strokeWidth={1.2}
+          <line data-boundary x1={126} y1={v.boundaryY} x2={LAYERS_W - 6} y2={v.boundaryY} stroke={colors.danger} strokeWidth={1.2}
                 strokeDasharray="6 4" opacity={0.8} />
         )}
         {v.notes.map((n, k) => (

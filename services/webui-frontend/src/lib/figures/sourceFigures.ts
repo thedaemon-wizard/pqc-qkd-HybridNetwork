@@ -1,0 +1,72 @@
+import type { SourceFigure } from "./likeness";
+
+/** Middles in pixels of a print of the page at 300 dpi, read by eye on 2026-12-29. */
+export const SPOOREN_FIG3: SourceFigure = {
+  source: "Spooren et al., arXiv:2604.05599, Fig. 3",
+  parts: [
+    ["QKD Device", "Alice", 352, 115], ["KMS Keystore", "Alice", 352, 185], ["Arnika", "Alice", 352, 330], ["VPN WireGuard", "Alice", 352, 469],
+    ["PQC Rosenpass", "Alice", 188, 583], ["Final VPN WireGuard", "Alice", 352, 722], ["DATA", "Alice", 188, 832],
+    ["QKD Device", "Trusted Node 1", 719, 115], ["QKD Device", "Trusted Node 1", 919, 115],
+    ["KMS Keystore", "Trusted Node 1", 719, 185], ["KMS Keystore", "Trusted Node 1", 919, 185],
+    ["Arnika", "Trusted Node 1", 719, 330], ["Arnika", "Trusted Node 1", 918, 330],
+    ["VPN WireGuard", "Trusted Node 1", 719, 469], ["VPN WireGuard", "Trusted Node 1", 918, 469],
+    ["QKD Device", "Bob", 1211, 115], ["KMS Keystore", "Bob", 1211, 185], ["Arnika", "Bob", 1211, 330], ["VPN WireGuard", "Bob", 1212, 469],
+    ["PQC Rosenpass", "Bob", 1376, 583], ["Final VPN WireGuard", "Bob", 1212, 722], ["DATA", "Bob", 1376, 832],
+  ],
+  links: {
+    "QKD Device>QKD Device": [2, "both"], "Arnika>Arnika": [2, "both"], "VPN WireGuard>VPN WireGuard": [2, "none"], "PQC Rosenpass>PQC Rosenpass": [1, "both"],
+    "KMS Keystore>Arnika": [4, "end"], "Arnika>VPN WireGuard": [4, "end"], "PQC Rosenpass>Final VPN WireGuard": [2, "end"],
+    "Final VPN WireGuard>Final VPN WireGuard": [1, "none"], "DATA>DATA": [1, "both"],
+  },
+  marks: { key: 10, lock: 3, "stage 1": 1, "stage 2": 1, "stage 3": 1, "stage 4": 1 },
+};
+
+/** Middles in the README's picture at 1,400 pixels across, read by eye on 2026-12-29. */
+export const ARNIKA_FIG3: SourceFigure = {
+  source: "arnika README, Figure 3 (img/QKD-PQC-functions_post-quantum-secure-VPN.png at v2.0.0)",
+  parts: [
+    ["KMS Keystore", "a", 93, 307], ["QKD", "a", 93, 356], ["KEY-CONTROL", "a", 331, 280], ["HKDF", "a", 331, 295], ["PQC function", "a", 465, 307], ["VPN function", "a", 593, 307],
+    ["VPN function", "b", 793, 307], ["PQC function", "b", 915, 307], ["KEY-CONTROL", "b", 1051, 280], ["HKDF", "b", 1051, 295], ["KMS Keystore", "b", 1299, 307], ["QKD", "b", 1299, 356],
+  ],
+  // The exchanges and the channel end at the divider between the sites. Not the source's way: there A and B leave before the HKDF.
+  links: {
+    "QKD key": [2, "end", "KMS Keystore", "HKDF"], "key_ID": [2, "end", "KEY-CONTROL", "KMS Keystore"], "PQC key": [2, "end", "PQC function", "HKDF"],
+    "way A": [2, "end", "KEY-CONTROL", "VPN function"], "way B": [2, "end", "KEY-CONTROL", "VPN function"], "way C": [2, "end", "HKDF", "VPN function"],
+    "PQC key exchange": [2, "both", "PQC function"], "key_ID exchange": [2, "both", "KEY-CONTROL"], "quantum channel": [2, "both", "QKD"],
+    "VPN tunnel": [2, "none", "VPN function"],
+  },
+  marks: { pipe: 1, key: 10, "key_ID": 4, polarizations: 2, A: 2, B: 2, C: 2, E: 2 },
+};
+
+/** Middles in pixels of a print of page 2 at 130 dpi, read by eye on 2026-12-29. */
+export const SUN_FIG1: SourceFigure = {
+  source: "Sun et al., arXiv:2601.19348v1, Figure 1",
+  parts: [
+    ["laser A", "Alice", 344, 1198], ["mode A", "Alice", 445, 1198], ["splitter A", "Alice", 577, 1198], ["mirror 1", "Alice", 577, 1132],
+    ["mirror 2", "Alice", 577, 1271], ["detector A", "Alice", 658, 1198],
+    ["mode B", "Bob", 852, 1133], ["laser B", "Bob", 952, 1133], ["splitter B", "Bob", 938, 1265], ["detector B1", "Bob", 989, 1265], ["detector B2", "Bob", 938, 1316],
+  ],
+  links: {
+    "laser B>mode B": [1, "none"], "mode B>mirror 1": [1, "none"], "mirror 1>splitter A": [1, "end"], "laser A>mode A": [1, "none"], "mode A>splitter A": [1, "none"],
+    "splitter A>detector A": [1, "end"], "splitter A>mirror 2": [1, "end"], "mirror 2>splitter B": [1, "none"], "splitter B>detector B1": [1, "end"], "splitter B>detector B2": [1, "end"],
+  },
+  marks: { "ξ_A": 1, "ξ_B": 1, "ξ_A on the beam": 2, "ξ_B on the beam": 2 },
+};
+
+/** Middles in pixels of a print of page 8 at 90 dpi, read by eye on 2026-12-29. */
+export const Y3800_FIG3: SourceFigure = {
+  source: "ITU-T Y.3800 (10/2019), Figure 3",
+  parts: [
+    ["Application", "A", 140, 575], ["Application", "C", 473, 575], ["Network manager", "user network", 583, 575],
+    ["QKDN controller", "A", 172, 667], ["QKDN controller", "B", 306, 667], ["QKDN controller", "C", 441, 667],
+    ["KM", "A", 140, 745], ["KM", "B", 306, 745], ["KM", "C", 473, 745], ["QKDN manager", "QKDN", 583, 745],
+    ["QKD module", "A", 140, 823], ["QKD module", "B", 271, 823], ["QKD module", "B", 342, 823], ["QKD module", "C", 473, 823],
+  ],
+  links: {
+    "Application link": [1, "both", "Application", "Application"], "KM link A-B": [1, "both", "KM", "KM"], "KM link B-C": [1, "both", "KM", "KM"],
+    "QKD link": [2, "both", "QKD module", "QKD module"], "QKD module>KM": [4, "end"], "KM>Application": [2, "end"], "QKDN controller>KM": [1, "both"],
+    // From and to a layer's frame, not a part in it.
+    "KM>quantum layer": [1, "both", "KM", null], "layer>manager": [4, "both", null, null], "Network manager>QKDN manager": [1, "both"],
+  },
+  marks: { "K_AB": 2, "K_BC": 2, "K_1": 2, "security demarcation": 1 },
+};

@@ -428,6 +428,9 @@ network, named in an early plan, was not used: no source for one was found.
 | Thuringia medical-data chain (4 nodes, 2026) | Dosan et al., [arXiv:2608.18869](https://arxiv.org/abs/2608.18869) (above) |
 | Nicosia, Cyprus (7 nodes, 2026) | [arXiv:2609.24561v1](https://arxiv.org/abs/2609.24561v1), CC BY 4.0: M. Minder *et al.*, *A Reconfigurable Multilayer Quantum Key Distribution Network over Existing Metropolitan Fibre*. Rates, QBERs and availability from Table I, lengths and losses from Table S3, the rate model from Supplementary Note 2 and Table S4; read 2026-12-29 |
 
+"One key through the layers of a QKD network" on `/protocol-lab` is drawn after ITU-T Y.3800 (10/2019), *Overview on networks supporting
+quantum key distribution*, Figure 3; its relay is case 2 of the note in clause 8.2.2. Read 2026-12-29.
+
 "What protects users outside the QKD network?" on `/e2e` takes its three ways from ITU-T Y Suppl. 79 (11/2023), *ITU-T Y.3800
 series - Quantum key distribution networks - Role in end-to-end cryptographic services with non-quantum cryptography*, clause 8
 (use cases 1 to 3; post-quantum cryptography is out of its scope, clause 6), and their use with post-quantum cryptography from

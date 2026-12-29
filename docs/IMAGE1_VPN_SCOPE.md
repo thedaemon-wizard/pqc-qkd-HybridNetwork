@@ -22,6 +22,10 @@ used is recorded in [`phases.md`](phases.md), Phase 10.
 
 ## Element-by-element mapping
 
+The drawing is held to the figure's parts, links, letters and icons by
+`services/webui-frontend/src/lib/figures/figuresAreLikeTheirSources.test.ts`, from a list typed in from the image. Until
+2026-12-29 the letters A, B, C and E and the names of the ways that are not in use were missing from it.
+
 The page numbers its scheme in **steps**, not phases; see the decision record
 in [`decisions.md`](decisions.md) on the three "phase" schemes.
 
@@ -35,12 +39,12 @@ in [`decisions.md`](decisions.md) on the three "phase" schemes.
 | **QKD KEY** (label A) | Step 2: `qkdKey = randomBytes(32)` and `keyId = crypto.randomUUID()`, modes A and C | ETSI 014 `enc_keys` / `dec_keys` between arnika and `bb84-kme` |
 | **PQC KEY** (label B) | Step 3: `pqcSecret = randomBytes(32)`, modes B and C | The 32-byte export of arnika's PQC-HPKE round, held in memory; no file (`PQC_PSK_FILE` was removed by arnika#51, merged on 2026-11-20 and contained in the pin) |
 | **QKD+PQC KEY** (label C) | Step 3: `deriveHkdfSha3(qkdKey, pqcSecret, mode)` in `lib/sim/crypto.ts`, 32 bytes | arnika `DeriveKey`, `submodules/arnika/kdf/kdf.go:14-33` |
-| **HKDF (SHA3)** (circle inside ARNIKA) | HKDF-SHA3-256 over `qkd ‖ pqc`, salt `pqcqkd-e2e`, info `mode-A`/`mode-B`/`mode-C` | Same hash, different parameters: arnika passes a nil salt and nil info, so the page's value is **not** the PSK arnika would derive from the same inputs |
-| **QKD key_ID exchange** (green dashed line) | SVG animation during step 2 only; no `dec_keys` request is made | arnika peers send the `key_ID` over UDP and the BACKUP resolves it with `dec_keys` |
-| **PQC KEY exchange** (pink curve) | SVG animation during step 3, modes B and C only | The PQC-HPKE round between the two arnika peers, over arnika's own UDP socket |
-| **Quantum channel** (purple dashed arc) | SVG animation during step 1 only | The BB84 simulation inside `bb84-kme`, which depends on the selected backend |
+| **HKDF (SHA3)** (circle inside ARNIKA) | HKDF-SHA3-256 over `qkd ‖ pqc`, salt `pqcqkd-e2e`, info `mode-A`/`mode-B`/`mode-C`, in every mode; in the image the ways A and B go round it, and the page says so | arnika runs it when there is a PQC key and uses a QKD key alone as it is (`buildPSK` in `main.go`). Same hash, different parameters: arnika passes a nil salt and nil info, so the page's value is **not** the PSK arnika would derive from the same inputs |
+| **QKD key_ID exchange** (green dashed line) | A way between the two arnikas, lit in step 2; no `dec_keys` request is made | arnika peers send the `key_ID` over UDP and the BACKUP resolves it with `dec_keys` |
+| **PQC KEY exchange** | A way between the two ML-KEM boxes, lit in step 3 in modes B and C | The PQC-HPKE round between the two arnika peers, over arnika's own UDP socket |
+| **Quantum channel** | A dotted way between the two QKD devices, lit in step 1 | The BB84 simulation inside `bb84-kme`, which depends on the selected backend |
 | **Mode A / B / C** labels | `setMode(...)` calls `simRef.current.setMode(...)`, no HTTP. A omits the PQC secret, B omits the QKD key, C uses both; `setPolicy(...)` sets what C does without one of them | arnika's `MODE` is a fallback policy, not a fixed key set, except `PqcOnly` (new since `f4cf9ba`), which builds the PSK from the PQC key alone and ignores `KMS_URL`; compose defaults `ARNIKA_MODE` to `QkdAndPqcRequired`, with `PQC_ENABLED` true on every arnika instance |
-| **ETSI interface E** | Badge animation during step 2 | `etsi014.py` serves `/api/v1/keys/{SAE}/{enc,dec}_keys`; wire format below |
+| **ETSI interface E** | The circle E between the key store and arnika | `etsi014.py` serves `/api/v1/keys/{SAE}/{enc,dec}_keys`; wire format below |
 | **Secure Application Entity** (purple dashed box) | SVG only | arnika's README defines the SAE as WireGuard + PQC + arnika, i.e. each node container |
 
 **The ETSI 014 wire format** is the part that can be checked. A byte-for-byte
