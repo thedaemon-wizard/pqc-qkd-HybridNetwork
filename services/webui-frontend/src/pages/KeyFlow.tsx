@@ -114,7 +114,7 @@ export default function KeyFlow() {
         HKDF-SHA3-256 (orange) into the 256-bit WireGuard PSK of <code>wg0</code>,
         the hop tunnel. <b>Widths are bits</b> — the two 256-bit inputs give 512
         bits of keying material, and HKDF emits 256; that narrowing at the
-        orange node is the derivation, not a drawing error.
+        HKDF node is the derivation, not a drawing error.
       </p>
       <p style={{ color: "#9aa9d8", maxWidth: 720 }}>
         The PQC-HPKE key is one arnika agrees with its peer over its existing

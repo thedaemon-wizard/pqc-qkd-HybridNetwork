@@ -61,13 +61,15 @@ function outcomeText(a: Attempt): string {
 /** A share of a lifetime as a whole percentage, the sign kept on the number's line. */
 const percent = (share: number) => `${Math.round(share * 100)} %`;
 
-export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigners }: {
+export default function MtcSection({ narrow, endEntity, onLog, onMade, onChecked, onCosigners }: {
   narrow: boolean;
   /** The key of the hierarchy's end entity, which the site's certificates carry, and its algorithm's name. */
   endEntity: SiteKey;
   onLog: (line: string) => void;
   /** The CA's certificate and the certificate the relying party accepted, for the page's CBOM; null while none is accepted. */
   onMade?: (made: MtcMade | null) => void;
+  /** What the relying party's checks gave, a refused certificate's too, and how it was broken if it was: for the page's files. */
+  onChecked?: (r: { broken: string | null; checks: { name: string; ok: boolean; detail: string }[] }) => void;
   /** The cosigners' ML-DSA set, for the freshness model under the section. */
   onCosigners?: (set: CosignerSetName) => void;
 }) {
@@ -86,6 +88,13 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
   useEffect(() => {
     made.current?.(v.sent && v.verification?.ok ? { caCertificate: world.caCertificate, certificate: v.sent } : null);
   }, [v, world.caCertificate]);
+  const checked = useRef(onChecked);
+  checked.current = onChecked;
+  useEffect(() => {
+    checked.current?.({ broken: tamper ? MTC_TAMPERS.find((t) => t.id === tamper)!.label : null,
+      checks: [...(v.verification?.steps ?? []).map((s) => ({ name: s.step, ok: s.ok, detail: s.detail })),
+        ...(v.validNow === null ? [] : [{ name: "now is inside its validity", ok: v.validNow, detail: "" }])] });
+  }, [v, tamper]);
   useEffect(() => {
     cosigners.current?.(world.cosigners);
   }, [world.cosigners]);

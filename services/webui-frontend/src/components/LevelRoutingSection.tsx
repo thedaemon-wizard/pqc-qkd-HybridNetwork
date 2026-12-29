@@ -12,6 +12,7 @@ import {
   HORIZON_S, LEVEL_ROUTING_SEED, LEVEL_ROUTING_TRIALS, LEVEL_TABLES, PAGE_TABLES, QBER_RANGE, RATE_RANGE, STORE_RANGE,
   SUPPLY_RANGE, compareTables, levelEdges, type Comparison, type LevelTable, type ReadingRange,
 } from "../lib/sim/protocolLab/levelRouting";
+import { LEVEL_ROUTING_BAND, levelsCsvRows } from "../lib/sim/protocolLab/levelRoutingView";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 
 /**
@@ -52,8 +53,9 @@ const qber = (x: number) => `${(x * 100).toFixed(2)} %`;
 /** A level's edge, to two significant figures: 2.2 %, 11 %. */
 const qberEdge = (x: number) => `${Number((x * 100).toPrecision(2))} %`;
 
-/** What the page's one control bar drives in this section: the replay's actions and its state. */
+/** What the page's one control bar drives in this section: the replay's actions and its state; and what its toolbar saves of it. */
 export interface LevelsReplayHandle {
+  json(): unknown; csv(): Record<string, unknown>[]; log(): string;
   play(): void; pause(): void; step(): void; reset(): void; setSpeed(ms: number): void;
   state(): ReplayState; line(): string;
 }
@@ -63,7 +65,8 @@ export default function LevelRoutingSection({ preset, narrow, sharedControls, re
   /** The page's one bar drives this replay too; the section then draws no controls of its own. */
   sharedControls?: boolean;
   replayRef?: MutableRefObject<LevelsReplayHandle | null>;
-  onReplay?: (info: { state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number }) => void;
+  onReplay?: (info: { state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number;
+    /** Whether the figure is drawn: a network with one route between every two nodes has none. */ drawn: boolean }) => void;
 }) {
   const reduced = usePrefersReducedMotion();
   const [tableId, setTableId] = useState<LevelTable>("three");
@@ -83,11 +86,17 @@ export default function LevelRoutingSection({ preset, narrow, sharedControls, re
       setSpeed: (ms: number) => replay.setStepMs(ms),
       state: () => replay.state,
       line: () => replayLine(steps, replay.state),
+      json: () => ({ simulation: LEVEL_ROUTING_BAND, network: preset.meta, comparisons: levelsCsvRows(comparisons), levels_shown: tableId,
+        step_shown: replay.state.cursor + 1, draw_shown: shown.examples[replay.state.cursor] ?? null }),
+      csv: () => levelsCsvRows(comparisons),
+      log: () => [`# Protocol Lab, routing on levels. ${LEVEL_ROUTING_BAND}`, `# generated: ${new Date().toISOString()}`,
+        `# network:   ${preset.meta.citation} (the layout only)`, `# levels:    ${ROW_NAME[tableId]}`,
+        `# draws:     ${LEVEL_ROUTING_TRIALS}, seed ${LEVEL_ROUTING_SEED}`, "", ...steps.map((s) => `${s.label}: ${s.text}`), ""].join("\n"),
     };
-  }, [replayRef, replay, steps]);
+  }, [replayRef, replay, steps, preset, comparisons, shown, tableId]);
   useEffect(() => {
-    onReplay?.({ state: replay.state, line, cursor: replay.state.cursor, playing: replay.state.playing, stepMs: replay.stepMs });
-  }, [onReplay, replay.state, line, replay.stepMs]);
+    onReplay?.({ state: replay.state, line, cursor: replay.state.cursor, playing: replay.state.playing, stepMs: replay.stepMs, drawn: shown.pairs.length > 0 });
+  }, [onReplay, replay.state, line, replay.stepMs, shown]);
   const at = shownUpTo(steps, replay.state.cursor);
   const ex = at >= 0 ? shown.examples[at] : undefined;
   const byKey = Object.fromEntries(comparisons.map((c) => [rowKey(c), c])) as Record<string, Comparison>;
@@ -176,10 +185,10 @@ export default function LevelRoutingSection({ preset, narrow, sharedControls, re
                            preset={preset} steps={steps} examples={shown.examples} cursor={replay.state.cursor}
                            compact={narrow} reducedMotion={reduced} playing={replay.state.playing} />
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: colors.textMute, marginTop: 4 }}>
-            <span style={{ color: colors.success }}>green: the route the numbers controller takes</span>
-            <span style={{ color: colors.warn }}>amber: the route the levels controller takes</span>
+            <span style={{ color: colors.success }}>solid green: the route the numbers controller takes</span>
+            <span style={{ color: colors.warn }}>dashed amber: the route the levels controller takes</span>
             <span>each caption: the level the levels controller reads, and what the link can relay in the next minute</span>
-            <span>green boxes: the two ends of the decision</span>
+            <span>thick green boxes: the two ends of the decision</span>
             <span>Drawn readings, not this network&apos;s data.</span>
           </div>
 

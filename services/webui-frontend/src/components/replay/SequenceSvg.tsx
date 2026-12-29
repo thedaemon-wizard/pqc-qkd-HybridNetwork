@@ -14,13 +14,13 @@ import { shownUpTo, type ReplayStep } from "../../lib/replay/replay";
 export interface SequenceLane { id: string; label: string }
 export interface SideRow { id: string; label: string }
 
-export const SEQUENCE_WIDTH = 760;
+export const SEQUENCE_WIDTH = 776;
 const LANE_X = [130, 430] as const;
 const HEAD_Y = 14;
 const FIRST_ROW_Y = 84;
 const ROW = 30;
 const SIDE_X = 540;
-const SIDE_W = 210;
+const SIDE_W = 226;
 const SIDE_ROW = 30;
 const COLUMN_GAP = 40;
 /** The first column's centre: far enough right of the longest row name, and the last column's name inside the panel. */
@@ -30,8 +30,8 @@ const COLUMN_NAME_Y = [HEAD_Y + 34, HEAD_Y + 49] as const;
 const SIDE_FIRST_ROW = HEAD_Y + 62;
 const CI_LINE = 15;
 
-const SmallLock = ({ x, y, colour }: { x: number; y: number; colour: string }) => (
-  <g transform={`translate(${x} ${y}) scale(0.38)`}><LockIcon x={0} y={0} colour={colour} on={false} /></g>
+const SmallLock = ({ x, y, colour, filled }: { x: number; y: number; colour: string; filled: boolean }) => (
+  <g transform={`translate(${x} ${y}) scale(0.38)`}><LockIcon x={0} y={0} colour={colour} on={filled} /></g>
 );
 
 export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, sideTitle, sideRows, ci }: {
@@ -91,7 +91,7 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
             <g key={i} opacity={opacity} data-step={i}>
               <line x1={x1} y1={y} x2={x2 - dir * 9} y2={y} stroke={stroke} strokeWidth={now ? 2.4 : 1.4} />
               <path d={`M ${x2} ${y} L ${x2 - dir * 10} ${y - 5} L ${x2 - dir * 10} ${y + 5} Z`} fill={stroke} />
-              {s.message.sealed && <SmallLock x={x1 + dir * 16} y={y - 11} colour={red || s.message.sealed === "handshake" ? stroke : colors.success} />}
+              {s.message.sealed && <SmallLock x={x1 + dir * 16} y={y - 11} colour={red || s.message.sealed === "handshake" ? stroke : colors.success} filled={s.message.sealed === "application"} />}
               {/* The name and its detail on one line above the arrow, so a row never reaches the next. */}
               <text x={mid} y={y - 6} textAnchor="middle" fontSize={12} fontWeight={now ? 700 : 400}
                     fill={red ? colors.danger : now ? colors.textPri : colors.textSec}>
@@ -104,7 +104,7 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
         const x = laneX(s.actor);
         return (
           <g key={i} opacity={opacity} data-step={i}>
-            <rect x={x - 84} y={y - 11} width={168} height={21} rx={4} fill={colors.panelBg} stroke={stroke}
+            <rect x={x - 92} y={y - 11} width={184} height={21} rx={4} fill={colors.panelBg} stroke={stroke}
                   strokeWidth={now || red ? 1.8 : 1} />
             <text x={x} y={y + 4} textAnchor="middle" fontSize={11}
                   fill={red ? colors.danger : now ? colors.textPri : colors.textSec}>{s.label}</text>
@@ -142,7 +142,7 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
       ))}
       {locks.map((kind, i) => (
         <g key={kind} data-legend={kind} transform={`translate(0 ${ciTop + ciH + 24 + i * 34})`}>
-          <SmallLock x={SIDE_X + 12} y={0} colour={kind === "handshake" ? colors.textSec : colors.success} />
+          <SmallLock x={SIDE_X + 12} y={0} colour={kind === "handshake" ? colors.textSec : colors.success} filled={kind === "application"} />
           {[`encrypted with the ${kind}`, i ? "traffic keys" : "traffic keys; sizes are before that"].map((t, k) => (
             <text key={t} x={SIDE_X + 28} y={-3 + k * 14} fontSize={10.5} fill={colors.textSec}>{t}</text>
           ))}

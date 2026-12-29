@@ -11,7 +11,7 @@ import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
 import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
-import { ACTORS, atTime, IKE_PUBLISHED, LANES, MEASURED, replaySteps, rotation, rotationCsv, withDelay, type RotationLane, type RotationStep } from "../lib/rotation/rotation";
+import { ACTORS, atTime, IKE_PUBLISHED, LANES, MEASURED, oneRotationCsv, replaySteps, rotation, rotationCsv, withDelay, type RotationLane, type RotationStep } from "../lib/rotation/rotation";
 import DELAYED from "../lib/rotation/rotationWithDelay.json";
 import { useLatestRotation, withLatest } from "../lib/rotation/useLatestRotation";
 
@@ -71,8 +71,8 @@ export default function KeyRotation() {
           : <>its latest one, of {clock} on your clock, read from its logs. The next one is played when it is there.</>}</>} />
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar name={`key-rotation-${lane}${at_ms !== null ? "-latest" : delay ? `-with-${delay}-ms` : ""}`} pngTargetSelector="#rotation-svg" logProvider={log}
-                       jsonProvider={() => (at_ms === null ? { lane, ...MEASURED, rotations, addedOneWayMs: delay, steps } : { lane, rotationAt: new Date(at_ms).toISOString(), steps })}
-                       csvProvider={() => rotationCsv(lane, steps, at_ms === null ? delay : 0)} />
+                       jsonProvider={() => (at_ms === null ? { lane, ...MEASURED, rotations, addedOneWayMs: delay, steps } : { lane, rotationAt: new Date(at_ms).toISOString(), steps: steps.map(({ p05: _p05, p95: _p95, ...s }) => s) })}
+                       csvProvider={() => (at_ms === null ? rotationCsv(lane, steps, delay) : oneRotationCsv(lane, steps, new Date(at_ms).toISOString()))} />
       </div>
       <fieldset style={{ border: "none", padding: 0, margin: "0 0 12px", display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, color: colors.textPri }}>
         <legend style={{ float: "left", padding: 0, marginRight: 14, color: colors.textSec }}>Lane</legend>
@@ -105,12 +105,13 @@ export default function KeyRotation() {
           <div style={{ minWidth: FIGURE_MIN_PX }}>
             <RotationSvg id="rotation-svg" title={`One key rotation of the ${title} lane in ${steps.length} steps; the table below has the same steps`}
                          steps={steps} cursor={state.cursor}
-                         note={at_ms !== null ? { text: `the running stack, ${clock}`, colour: colors.success }
-                           : delay ? { text: `median, and ${delay} ms for each message between Alice and Bob (calculated)`, colour: colors.warn } : undefined} />
+                         note={at_ms !== null ? { text: `the running stack, ${new Date(at_ms).toLocaleString("en-GB")}`, colour: colors.success }
+                           : delay ? { text: `median, and ${delay} ms for each message between Alice and Bob (calculated)`, colour: colors.warn }
+                             : { text: `medians of ${rotations} rotations, ${MEASURED.on}`, colour: colors.textSec }} />
           </div>
         </ScrollRegion>
         <p style={{ ...text, fontSize: 12 }}>
-          The thick bar on a node&apos;s line is the key its end holds: grey the last one, green the new one. Between Alice&apos;s request
+          The thick bar on a node&apos;s line is the key its end holds: grey, above, the last one; green, below, the new one. Between Alice&apos;s request
           and the key_ID, arnika waits for the next full second.{" "}
           {lane === "ipsec"
             ? "The old tunnel is deleted only when the new one is up, so there is always one that carries traffic."

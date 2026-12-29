@@ -16,6 +16,7 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 vi.mock("react", async (importOriginal) => ({
   ...(await import("../lib/eagerLazy")).eagerLazy(await importOriginal<typeof import("react")>()),
   useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, () => {}],
+  useReducer: (_reduce: unknown, arg: unknown, init?: (a: unknown) => unknown) => [init ? init(arg) : arg, () => {}],
   useRef: (current: unknown) => ({ current }),
   useMemo: (make: () => unknown) => make(),
   useCallback: (fn: unknown) => fn,

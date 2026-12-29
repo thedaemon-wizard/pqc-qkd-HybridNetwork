@@ -118,8 +118,8 @@ export default function TopologyPresetSvg({
         );
       })}
       {preset.nodes.map((n) => {
-        const b = nodeBox(n, nodeFont);
-        const isDown = downNodes.includes(n.id);
+        const isDown = downNodes.includes(n.id), says = `${isDown ? DOWN_MARK : ""}${n.label}`;
+        const b = nodeBox({ ...n, label: says }, nodeFont);
         const isEnd = demand && (n.id === demand.from || n.id === demand.to);
         const clear = atNode === n.id;
         return (
@@ -127,9 +127,9 @@ export default function TopologyPresetSvg({
             <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={5}
                   fill={clear ? colors.active : colors.panelBg}
                   stroke={isDown ? colors.danger : clear ? colors.warn : isEnd ? colors.success : colors.accent}
-                  strokeWidth={clear || isEnd ? 2.5 : 1.5} />
+                  strokeWidth={clear || isEnd ? 2.5 : 1.5} strokeDasharray={isDown ? "3 5" : undefined} />
             <text x={n.x} y={n.y + nodeFont / 3} textAnchor="middle" fontSize={nodeFont}
-                  fill={isDown ? colors.danger : colors.textPri}>{n.label}</text>
+                  fill={isDown ? colors.danger : colors.textPri}>{says}</text>
           </g>
         );
       })}

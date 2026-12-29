@@ -116,8 +116,10 @@ export default function Overview() {
   // a failed /api/stack left the previous table (or nothing) with no sign that
   // it had stopped updating.
   const [stackErr, setStackErr] = useState<string>("");
+  /** When the table was last read, as /vpn's file says it: seconds since 1970. */
+  const [readAt, setReadAt] = useState<number | null>(null);
   async function refresh() {
-    try { setStack(await getStack()); setStackErr(""); }
+    try { setStack(await getStack()); setStackErr(""); setReadAt(Date.now() / 1000); }
     catch (e) { setStackErr(e instanceof Error ? e.message : String(e)); }
   }
   usePoll(refresh, STACK_POLL_MS);
@@ -154,7 +156,7 @@ export default function Overview() {
           name="overview"
           logService="webui-backend"
           pngTargetSelector="#overview-arch-svg"
-          jsonProvider={() => ({ stack })}
+          jsonProvider={() => ({ stack, observed_at: readAt, request_failed: stackErr || null })}
           animated={false}
         />
       </div>

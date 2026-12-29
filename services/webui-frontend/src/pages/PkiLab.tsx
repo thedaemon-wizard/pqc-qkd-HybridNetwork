@@ -325,7 +325,7 @@ export default function PkiLab() {
           Solid: what this tab made and checked on this run, with @noble/post-quantum (ML-DSA), @noble/curves (ECDSA,
           EdDSA), the browser&apos;s WebCrypto (RSA) and @noble/hashes. Dashed: what CI checks of the same code, on the
           RFCs&apos; examples and on chains it makes from fixed seeds, not on this run. An outline marks what the step shown
-          reads, red where its check does not pass and amber where a way of breaking the chain changed it. A broken chain
+          reads, red, with a cross on its tick, where its check does not pass and amber where a way of breaking the chain changed it. A broken chain
           stops at its first check that does not pass; the tables below list every check.
         </p>
       </Panel>

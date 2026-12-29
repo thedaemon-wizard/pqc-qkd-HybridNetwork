@@ -46,7 +46,7 @@ export default function CvOptics({ detection, during, detected, moving, compact 
           <T x={f.x + 58} y={CV_FRAME.y + 22} size={font + 1} colour={colors.textPri} bold>{f.label}</T>
         </g>
       ))}
-      {links.map((l, i) => <g key={i} data-link={l.name}><Way ps={l.ps} colour={l.electrical ? ELECTRICAL : colors.accent} on={carries(l)} moving={moving && !l.electrical} heads="none" /></g>)}
+      {links.map((l, i) => <g key={i} data-link={l.name}><Way ps={l.ps} colour={l.electrical ? ELECTRICAL : colors.accent} dash={l.electrical ? "5 3" : undefined} on={carries(l)} moving={moving && !l.electrical} heads="none" /></g>)}
       <g data-mark="fibre" fill="none" stroke={links.some((l) => l.name === "channel" && carries(l)) ? colors.accent : colors.borderLt} strokeWidth={2}>
         {[-10, -5, 0, 5, 10].map((dx) => <ellipse key={dx} cx={301 + dx} cy={117} rx={11} ry={15} />)}
       </g>

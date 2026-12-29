@@ -373,7 +373,7 @@ export default function DnssecLab() {
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           Solid: what this tab computed on this run, with @noble/post-quantum (ML-DSA-44), @noble/curves (P-256, Ed25519),
           @noble/hashes (SHA-256) and the browser&apos;s WebCrypto (RSA), the records and the checks being this page&apos;s own code.
-          Dashed: what CI checks of the same code, not on this run. A green cell is an RRset the zone has signed, or that the validator
+          Dashed: what CI checks of the same code, not on this run. A filled, green cell is an RRset the zone has signed, or that the validator
           found secure by the step shown.
         </p>
       </Panel>

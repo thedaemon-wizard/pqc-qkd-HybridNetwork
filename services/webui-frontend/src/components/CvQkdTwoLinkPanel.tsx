@@ -151,7 +151,7 @@ export default function CvQkdTwoLinkPanel({
         run computes it; the two runs do not share a quantum channel and their keys are counted separately. The
         reported results below are the authors' published numbers, not computed here; both are experiments, and
         neither is this page's two-link set-up: one is a network rate summed over its users, the other a round trip
-        whose quantum signal goes one way.
+        whose quantum signal goes one way. The figure of the two links is this page's own and follows no published one; each link is that of tab A.
       </div>
       <ScrollRegion aria-label="Reported two-direction CV-QKD network results" style={{ marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",

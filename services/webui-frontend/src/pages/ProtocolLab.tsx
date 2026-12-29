@@ -103,7 +103,7 @@ export default function ProtocolLab() {
   const [rate, setRate] = useState<string>("1");
   const simRef = useRef<ProtocolLabSim | null>(null);
   const replayRef = useRef<LevelsReplayHandle | null>(null);
-  const [replayInfo, setReplayInfo] = useState<{ state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number } | null>(null);
+  const [replayInfo, setReplayInfo] = useState<{ state: ReplayState; line: string; cursor: number; playing: boolean; stepMs: number; drawn: boolean } | null>(null);
 
   useEffect(() => {
     const sim = new ProtocolLabSim(setState, { presetId: DEFAULT_PRESET_ID, paceMs: DEFAULT_PACE_MS });
@@ -140,6 +140,7 @@ export default function ProtocolLab() {
   }
 
   const replayPlaying = replayInfo?.playing ?? false;
+  const levelsDrawn = replayInfo?.drawn ?? true;
   /** One bar drives both simulations: Run starts the relay and the levels replay, Step advances both. */
   function unified(action: "run" | "pause" | "resume" | "step" | "reset") {
     if (action === "run") { simRef.current?.start(); replayRef.current?.play(); }
@@ -197,13 +198,17 @@ export default function ProtocolLab() {
       </div>
 
       <div style={{ marginBottom: 12 }}>
+        {/* Each tab saves its own figure and numbers. Until 2026-12-30 the levels tab saved the relay's run beside its figure, under one name. */}
         <ExportToolbar
-          name="protocol-lab"
+          name={tab === "relay" ? "protocol-lab" : "protocol-lab-levels"}
           hasRunControl
-          logProvider={runLog}
-          pngTargetSelector={tab === "relay" ? "#protocol-lab-topology-svg" : "#protocol-lab-level-routing-svg"}
-          jsonProvider={() => state ? { network: preset.meta, scenario, ...state } : { status: "loading" }}
-          csvProvider={() => state ? protocolLabCsvRows(state) : []}
+          animated={tab === "relay" || levelsDrawn}
+          logProvider={() => (tab === "relay" ? runLog() : replayRef.current?.log() ?? "")}
+          pngTargetSelector={tab === "relay" ? "#protocol-lab-topology-svg" : levelsDrawn ? "#protocol-lab-level-routing-svg" : "#protocol-lab-panel-levels"}
+          jsonProvider={() => (tab === "levels" ? replayRef.current?.json()
+            : state ? { simulation: "a key relay computed in the browser from published measurements; nothing is observed from the running stack", network: preset.meta, scenario, ...state }
+              : { status: "loading" })}
+          csvProvider={() => (tab === "levels" ? replayRef.current?.csv() ?? [] : state ? protocolLabCsvRows(state) : [])}
         />
       </div>
 
@@ -281,7 +286,7 @@ export default function ProtocolLab() {
                   onClick={() => setTab(t)}
                   onKeyDown={(e) => tabKey(e, t)}
                   style={{ fontSize: 12, padding: "4px 10px", borderRadius: 6, cursor: "pointer",
-                           border: `1px solid ${colors.border}`, background: tab === t ? colors.panelDark : "transparent",
+                           border: `1px solid ${tab === t ? colors.accent : colors.border}`, background: tab === t ? colors.panelDark : "transparent",
                            color: tab === t ? colors.textPri : colors.textSec }}>
             {t === "relay" ? "Topology: the key relay (simulation)" : "Routing on levels (this project's model)"}
           </button>

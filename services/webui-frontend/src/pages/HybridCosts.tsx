@@ -15,6 +15,11 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 const text = { fontSize: 13, color: colors.textSec, lineHeight: 1.6, maxWidth: 860 };
 const small = { ...text, fontSize: 12 };
 const COLOUR: Record<ExchangeId, string> = { classical: colors.textMute, hybrid: colors.accent, "hybrid-ppk": colors.success, "hybrid-1024": colors.warn };
+/** Each exchange's points have a shape of their own. */
+const Point = ({ id, x, y, hollow }: { id: ExchangeId; x: number; y: number; hollow?: boolean }) => (
+  <path d={{ classical: "M-3.5 0A3.5 3.5 0 1 0 3.5 0A3.5 3.5 0 1 0 -3.5 0Z", hybrid: "M0 -4.5L4.5 3.5H-4.5Z", "hybrid-ppk": "M-3.5 -3.5H3.5V3.5H-3.5Z", "hybrid-1024": "M0 -5L5 0L0 5L-5 0Z" }[id]}
+        transform={`translate(${x} ${y})`} stroke={COLOUR[id]} strokeWidth={1.5} fill={hollow ? colors.panelBg : COLOUR[id]} />
+);
 /** strongSwan with the other timer is dashed. */
 const dashOf = (firstS: number) => (firstS === 4 ? undefined : "6 4");
 const n = (v: number) => v.toLocaleString("en");
@@ -98,7 +103,7 @@ function Lossy({ ownWaitS }: { ownWaitS: number }) {
         <g key={id} stroke={COLOUR[exchange]} fill={COLOUR[exchange]}>
           <polyline fill="none" strokeWidth={1.5} strokeDasharray={dashOf(firstS)} points={line((p) => strongswanSeconds(exchange, p, firstS, factor))} />
           {LOSSES.map((l) => { const s = lossyMean(id, l), e = lossyCell(id, l).ms.sem / 1000; return <line key={l} x1={x(Number(l))} x2={x(Number(l))} y1={y(s - e)} y2={y(s + e)} strokeWidth={1.2} />; })}
-          {LOSSES.map((l) => <circle key={l} cx={x(Number(l))} cy={y(lossyMean(id, l))} r={3.5} fill={firstS === 4 ? undefined : colors.panelBg} stroke={firstS === 4 ? "none" : undefined} strokeWidth={1.5} />)}
+          {LOSSES.map((l) => <Point key={l} id={exchange} x={x(Number(l))} y={y(lossyMean(id, l))} hollow={firstS !== 4} />)}
         </g>
       ))}
       {[OPENIKED.at10Mbit, OPENIKED.at100Mbit].map((v, k) => v.map((s, i) => (
@@ -133,10 +138,11 @@ function KeyAgainstLength() {
   );
 }
 
-const Key = ({ colour, dash, box, children }: { colour: string; dash?: string; box?: boolean; children: ReactNode }) => (
+const Key = ({ colour, dash, box, wide, point, children }: { colour: string; dash?: string; box?: boolean; wide?: boolean; point?: ExchangeId; children: ReactNode }) => (
   <li>
-    <svg width="24" height="8" aria-hidden="true" style={{ marginRight: 6 }}>
-      {box ? <rect x="9" y="1" width="6" height="6" fill="none" stroke={colour} /> : <line x1="0" x2="24" y1="4" y2="4" stroke={colour} strokeWidth={2} strokeDasharray={dash} />}
+    <svg width="24" height="12" viewBox="0 -2 24 12" aria-hidden="true" style={{ marginRight: 6 }}>
+      {box ? <rect x="9" y="1" width="6" height="6" fill="none" stroke={colour} /> : <line x1="0" x2="24" y1="4" y2="4" stroke={colour} strokeWidth={wide ? 3 : 2} opacity={wide ? 0.55 : 1} strokeDasharray={dash} />}
+      {point && <Point id={point} x={12} y={4} hollow={dash !== undefined} />}
     </svg>
     {children}
   </li>
@@ -214,8 +220,8 @@ export default function HybridCosts() {
             </label>
             <Lossy ownWaitS={ownWaitS} />
             <ul style={legend}>
-              {LOSSY.map(({ id, exchange, firstS }) => <Key key={id} colour={COLOUR[exchange]} dash={dashOf(firstS)}>{nameOf(exchange)}, first wait {firstS} s</Key>)}
-              <Key colour={colors.success}>the lane with the wait chosen above</Key>
+              {LOSSY.map(({ id, exchange, firstS }) => <Key key={id} colour={COLOUR[exchange]} dash={dashOf(firstS)} point={exchange}>{nameOf(exchange)}, first wait {firstS} s</Key>)}
+              <Key colour={colors.success} wide>wide and pale: the lane with the wait chosen above</Key>
               <Key colour={colors.textPri} box>openiked with ML-KEM-1024, published, at 10 and 100 Mbit/s (<Paper id={OPENIKED.arxiv} />, Figure 15); dotted, its line</Key>
             </ul>
             <p style={{ ...small, marginBottom: 0 }}>

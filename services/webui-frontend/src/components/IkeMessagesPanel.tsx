@@ -20,8 +20,9 @@ function Figure({ cursor, playing, known }: { cursor: number; playing: boolean; 
   const tops = IKE_ROWS.map((_, i) => TOP + IKE_ROWS.slice(0, i).reduce((n, r) => n + height(r), 0));
   const H = TOP + IKE_ROWS.reduce((n, r) => n + height(r), 0) + 8;
   return (
-    <svg id={IKE_MESSAGES_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
+    <svg id={IKE_MESSAGES_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
          aria-label="The six IKE messages of a rotation with their payloads, the keys derived between them and what protects each">
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>{`Payloads as strongSwan ${IKE_RECORD.strongswan} logged them on ${IKE_RECORD.measured}; no key is computed here`}</T>
       {([["Alice, initiator", A], ["Bob, responder", B]] as const).map(([name, x]) => (
         <g key={name}><T x={x} y={24} size={13} colour={colors.textPri} bold>{name}</T><path d={`M${x} 34V${H - 8}`} stroke={colors.borderLt} /></g>
       ))}
@@ -62,7 +63,7 @@ export default function IkeMessagesPanel({ narrow }: { narrow: boolean }) {
   const [later, setLater] = useState(LATER[0].id);
   const known = LATER.find((l) => l.id === later)!.known;
   const messages = IKE_ROWS.filter((r): r is MessageRow => r.kind === "message");
-  const rows = () => IKE_ROWS.map((r) => ({ row: r.label, from: r.kind === "message" ? (r.from === "a" ? "Alice" : "Bob") : "", payloads: r.kind === "message" ? [...r.payloads, ...r.notes].join(" ") : r.kind === "keys" ? r.formula : "",
+  const rows = () => IKE_ROWS.map((r) => ({ listener_learns: known.map((s) => SECRETS[s]).join(" + ") || "nothing", row: r.label, from: r.kind === "message" ? (r.from === "a" ? "Alice" : "Bob") : "", payloads: r.kind === "message" ? [...r.payloads, ...r.notes].join(" ") : r.kind === "keys" ? r.formula : "",
     secrets: (r.kind === "keys" ? r.from : r.under).map((s) => SECRETS[s]).join(" + "), readable: r.kind === "keys" ? "" : readable(r.under, known) }));
   return (
     <Panel title="Inside the six IKE messages" style={{ marginTop: 12 }}>

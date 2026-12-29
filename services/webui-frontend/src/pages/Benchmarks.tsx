@@ -63,12 +63,15 @@ export default function Benchmarks() {
   // -- so a static deploy produced one console error per second and the page
   // kept rendering its last values as though they were current.
   const [unreachable, setUnreachable] = useState<string | null>(null);
+  /** When the counters were last read, in seconds since 1970. */
+  const [readAt, setReadAt] = useState<number | null>(null);
 
   usePoll(async () => {
       let s: Awaited<ReturnType<typeof getStats>>;
       try {
         s = await getStats();
         setUnreachable(null);
+        setReadAt(Date.now() / 1000);
       } catch (e) {
         setUnreachable(String((e as Error)?.message ?? e));
         return;
@@ -143,14 +146,14 @@ export default function Benchmarks() {
             // The node and the provenance travel WITH the numbers. An export
             // of four arrays with no node, no backend and no synthetic flag is
             // not citable evidence of anything.
-            node: BENCH_NODE,
+            node: BENCH_NODE, observed_at: readAt, request_failed: unreachable,
             accepted, aborted, rounds,
             last_round_synthetic: prov.synthetic,
             modelled_skr_bps: prov.modelledBps,
             skr_provenance: prov.provenance,
             skr_reflects_current_config: prov.current,
           })}
-          csvProvider={() => benchmarksCsvRows(rounds)}
+          csvProvider={() => benchmarksCsvRows(rounds).map((r) => ({ node: BENCH_NODE, ...r }))}
         />
       </div>
 

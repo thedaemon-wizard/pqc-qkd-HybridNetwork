@@ -88,3 +88,10 @@ export function rotationCsv(lane: RotationLane, steps: readonly RotationStep[], 
     lane, step: i + 1, id: s.id, title: s.title, from: s.from ?? s.at, to: s.to ?? "", ms_median: s.ms, ms_p05: s.p05, ms_p95: s.p95, one_way_ms_added: oneWayMs, bytes: s.bytes ?? "",
   }));
 }
+
+/** The same for one rotation of the running stack: a time is one time, which until 2026-12-30 was saved as a median and two percentiles. */
+export function oneRotationCsv(lane: RotationLane, steps: readonly RotationStep[], at: string): Record<string, unknown>[] {
+  return steps.map((s, i) => ({
+    lane, rotation_at: at, step: i + 1, id: s.id, title: s.title, from: s.from ?? s.at, to: s.to ?? "", ms: s.ms, bytes: s.bytes ?? "",
+  }));
+}

@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { compareRouting } from "./levelRouting";
-import { CAPTION_TEMPLATE, ROUTE_OFFSET, hopSegments } from "./levelRoutingView";
+import { CAPTION_TEMPLATE, DEMAND_NUMBER_R, ROUTE_OFFSET, demandNumberAt, hopSegments } from "./levelRoutingView";
+import { rateNetwork } from "./manyDemands";
 import { PRESETS, presetById } from "./publishedNetworks";
 import { formatBits } from "../../replay/levelRoutingSteps";
 import { nodeBox, placeEdgeLabels, type Box } from "./view";
@@ -62,5 +63,18 @@ describe.each(PRESETS.map((p) => [p.meta.id, p] as const))("the captions on %s",
         }
       }
     }
+  });
+});
+
+describe("the numbers of the demands", () => {
+  // Until 2026-12-30 the place was counted along the way a demand travels, so 1 one way and 2 the other lay on each other.
+  // On a phone two short links of Tokyo's have no room for five of them, only for fewer.
+  it.each([["wide", 6, []], ["compact", 9, ["tokyo-2010 K1-O1", "tokyo-2010 K2-O2"]]] as const)("do not hide one another on the links (%s)", (form, gap, short) => {
+    const r = DEMAND_NUMBER_R[form], crowded: string[] = [];
+    for (const p of PRESETS) for (const { id } of rateNetwork(p).links) {
+      const at = [1, 2, 3, 4, 5].map((d) => demandNumberAt(p, id, d, (d - 2.5) * gap, form === "compact"));
+      if (at.some((u, i) => at.slice(i + 1).some((v) => Math.hypot(u.x - v.x, u.y - v.y) < 2 * r))) crowded.push(`${p.meta.id} ${id}`);
+    }
+    expect(crowded).toEqual(short);
   });
 });

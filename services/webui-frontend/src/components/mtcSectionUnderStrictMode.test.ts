@@ -87,7 +87,7 @@ import type { MtcMade } from "../lib/cbom/cbom";
 import { mlDsaParty, party } from "../lib/pki/build";
 import { decode, hex } from "../lib/pki/der";
 import { readMtcCaCertificate, readTbsCertificate } from "../lib/pki/mtcCert";
-import { BATCH, siteKeyOf, type SiteKey } from "../lib/pki/mtcScenario";
+import { BATCH, MTC_TAMPERS, siteKeyOf, type SiteKey } from "../lib/pki/mtcScenario";
 import MtcSection from "./MtcSection";
 
 type Props = Parameters<typeof MtcSection>[0];
@@ -222,4 +222,18 @@ describe("the site is the end entity (row 4.4h.59)", () => {
     expect([value(tree, "Cosigner algorithm"), value(tree, "Cosigner policy")]).toEqual(["ML-DSA-65", "caAndBoth"]);
     expect(made && readMtcCaCertificate(made.caCertificate).cosignerAlgorithm).toBe("2.16.840.1.101.3.4.3.18");
   });
+});
+
+it("reports what the relying party checked, a refused certificate's too, for the page's files", () => {
+  let checked: Parameters<NonNullable<Props["onChecked"]>>[0] | undefined;
+  const p = { ...props(siteKeyOf(mlDsaParty("ML-DSA-44", "Lab end entity (simulated)", random))), onChecked: (r: typeof checked) => { checked = r; } };
+  const tree = render(p);
+  expect(checked!.broken).toBeNull();
+  expect(checked!.checks.length).toBeGreaterThan(1);
+  expect(checked!.checks.every((c) => c.ok)).toBe(true);
+  press(tree, MTC_TAMPERS[0].label);
+  render(p);
+  expect(checked!.broken).toBe(MTC_TAMPERS[0].label);
+  expect(checked!.checks.some((c) => !c.ok && c.detail)).toBe(true);
+  expect(made).toBeNull();
 });

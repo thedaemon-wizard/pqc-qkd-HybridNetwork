@@ -28,7 +28,7 @@ const at = (name: string, kind: "coupler" | "splitter", x: number, y: number): C
 export const DIODE = { dx: -38, dy: 18 } as const;
 
 const transmitter = [box("Signal laser", "Transmitter", 62, Y, 76, "Signal", "laser"), box("I/Q modulation", "Transmitter", 196, Y, 94, "I/Q", "modulation"),
-  box("Gaussian random variables", "Transmitter", 180, 206, 128, "Gaussian", "random variables")];
+  box("Gaussian random variables", "Transmitter", 180, 206, 142, "Gaussian", "random variables")];
 const transmitterLinks = [link("Signal laser>I/Q modulation", 0, [100, Y], [149, Y]), wire("Gaussian random variables>I/Q modulation", 0, [190, 185], [190, Y + 21])];
 const end = [box("ADC", "Receiver", 756, 146, 46, "ADC"), box("Post-processing", "Receiver", 834, 92, 92, "Post-", "processing")];
 const lo = box("Local oscillator", "Receiver", 392, LO_Y, 84, "Local", "oscillator");

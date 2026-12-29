@@ -22,9 +22,10 @@ import CvExperimentSvg from "../../components/CvExperimentSvg";
 import { experimentSteps, runExperiment } from "../sim/cvExperiment";
 import { CvFlowSvg } from "../../components/CvFlowPanel";
 import FlowFigureSvg from "../../components/FlowFigureSvg";
-import { BB84_FLOW, CV_FLOW } from "./flowFigures";
+import { BB84_FLOW, CV_FLOW, SITE_FLOW } from "./flowFigures";
 import { cvFlowSteps } from "../sim/cvExperimentFlow";
-import { ARNIKA_FIG3, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
+import SiteFigure from "../../components/SiteFigure";
+import { ARNIKA_FIG3, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -37,7 +38,7 @@ const relay = (lights: readonly string[]) => draw(createElement(QkdnRelayFigure,
 const optic = (protocol: "bb84" | "bbm92" | "mdi") => draw(createElement(QkdRoundSvg, { protocol, round: null, partIndex: null, photonRefs: [], compact: false }));
 const gg02 = (detection: "homodyne" | "heterodyne") => draw(createElement(Gg02RoundSvg, { detection, round: null, partIndex: null, pulsesRef: null, compact: false }));
 const run = runExperiment(1000, 1), experiment = (lights: readonly string[]) => draw(createElement(CvExperimentSvg, { run, lights, playing: false }));
-const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
+const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, caption: "", label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
 describe("a figure is like the published one it is drawn after", () => {
@@ -45,13 +46,21 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3],
     ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1],
     ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2],
-    ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1]] as const)("%s", (_, svg, source) => {
+    ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1],
+    ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
     expect(l.order).toBeGreaterThan(0.98);
   });
 
+  it("a box that stands in a frame stands in it whole", () => {
+    const out = [CV_FLOW, SITE_FLOW].flatMap((f) => f.parts.flatMap((p) => f.frames
+      .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)
+      .filter((r) => p.x - p.w / 2 < r.x || p.x + p.w / 2 > r.x + r.w || p.y - p.h / 2 < r.y || p.y + p.h / 2 > r.y + r.h)
+      .map((r) => `${p.node}: ${p.name} sticks out of ${r.label}`)));
+    expect(out).toEqual([]);
+  });
   it("the published experiment: every step lights links, every link is lit once, and the light goes from the transmitter to the receiver", () => {
     const lit = experimentSteps(run).map((s) => [...experiment(s.lights).matchAll(/<g data-link="([^"]*)" data-lit="true">/g)].map((m) => m[1].replace("&gt;", ">")));
     expect(lit.map((l) => l.length)).toEqual([8, 1, 9, 2, 6, 1, 1]);

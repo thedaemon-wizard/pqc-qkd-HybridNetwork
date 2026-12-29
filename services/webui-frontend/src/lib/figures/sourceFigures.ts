@@ -136,6 +136,15 @@ export const FUNG_FIG1: SourceFigure = {
   marks: {},
 };
 
+/** Middles in pixels of page 10 printed at 90 dpi, read by eye on 2026-12-30. */
+export const ETSI014_FIG2: SourceFigure = {
+  source: "ETSI GS QKD 014 V1.1.1 (2019-02), Fig. 2",
+  parts: [["SAE A", "Site A", 156, 148], ["KME A", "Site A", 156, 281], ["SAE B", "Site B", 510, 148], ["KME B", "Site B", 510, 281]],
+  links: { "SAE A>KME A": [1, "none"], "SAE B>KME B": [1, "none"], "SAE A>SAE B": [1, "none"], "KME A>KME B": [1, "none"], "Get key": [1, "end", "SAE A", "KME A"], "KME A>SAE A": [1, "end"],
+    "Key ID notification": [1, "end", null, null], "Get key with key IDs": [1, "end", "SAE B", "KME B"], "KME B>SAE B": [1, "end"] },
+  marks: { network: 2, "key store": 2, key: 4 },
+};
+
 /** Middles in pixels of a print of fig1.pdf of the arXiv source, 2363 wide, read by eye on 2026-12-29. */
 export const JAIN_FIG1: SourceFigure = {
   source: "Jain et al., arXiv:2110.09262, Fig. 1",

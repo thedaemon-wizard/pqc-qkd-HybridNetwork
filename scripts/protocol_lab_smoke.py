@@ -358,6 +358,7 @@ HELPER = r"""
       const fig = document.getElementById(LEVELS.figure);
       const lines = fig ? [...fig.querySelectorAll("line[data-hop]")] : [];
       const of = (route) => lines.filter((l) => l.closest("g")?.dataset.route === route).length;
+      const numbers = (dash) => String((dash ?? "").match(/[\d.]+/g) ?? "");
       return {
         panel: Boolean(panel),
         noChoice: Boolean(panel && (panel.textContent || "").includes(LEVELS.none)),
@@ -365,7 +366,8 @@ HELPER = r"""
         cursor: fig ? Number(fig.getAttribute("data-cursor")) : null,
         numbers: of("numbers"), levels: of("levels"),
         running: lines.reduce((n, l) => n + l.getAnimations().filter((a) => a.playState === "running").length, 0),
-        dashed: lines.filter((l) => getComputedStyle(l).strokeDasharray !== "none").length,
+        // A hop being traced has the trace's dash; one drawn whole has its own, which the levels route's hops have.
+        dashed: lines.filter((l) => numbers(getComputedStyle(l).strokeDasharray) !== numbers(l.getAttribute("stroke-dasharray"))).length,
         band: fig ? [...fig.querySelectorAll("text[data-band]")].map((t) => [t.dataset.band, t.textContent || ""]) : [],
         playing: Boolean(fig && fig.getAttribute("data-playing") === "true"),
       };

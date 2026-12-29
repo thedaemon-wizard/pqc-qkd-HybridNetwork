@@ -62,9 +62,9 @@ export default function UsersOutsidePanel() {
         cryptography runs here. The other cryptography is ML-KEM; the supplement leaves post-quantum algorithms out of its scope.
       </p>
       <div style={row}>
-        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <label style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%", minWidth: 0 }}>
           Way
-          <select aria-label="How far the QKD key reaches" value={reach} style={{ maxWidth: "100%" }}
+          <select aria-label="How far the QKD key reaches" value={reach} style={{ maxWidth: "100%", minWidth: 0 }}
                   onChange={(e) => setReach(e.target.value as Reach)}>
             {(Object.keys(REACHES) as Reach[]).map((r) => <option key={r} value={r}>{REACHES[r]}</option>)}
           </select>

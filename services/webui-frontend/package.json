@@ -15,7 +15,6 @@
     "@noble/curves": "2.5.2",
     "@noble/hashes": "^2.5.1",
     "@noble/post-quantum": "^0.8.1",
-    "d3-force": "^3.0.0",
     "html-to-image": "^1.11.13",
     "modern-gif": "^2.1.0",
     "plotly.js": "^4.4.0",
@@ -26,7 +25,6 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/d3-force": "^3.0.10",
     "@types/katex": "^0.16.8",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

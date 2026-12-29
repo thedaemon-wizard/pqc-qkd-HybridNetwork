@@ -18,6 +18,7 @@ export function CvFlowSvg({ lights, playing }: { lights: readonly string[]; play
   const eve = lights.includes("Eve"), told = lights.some((l) => CV_FLOW.links.some((k) => k.name === l && k.kind === "message"));
   return (
     <FlowFigureSvg id={CV_FLOW_SVG_ID} figure={CV_FLOW} lights={lights} playing={playing} lines={CV_FLOW_LINES}
+                   caption="The numbers are those Jain et al. report (arXiv:2110.09262); none is computed here"
                    label="Alice and Bob of a published CV-QKD experiment: from the light through reconciliation, parameter estimation and privacy amplification to the key, with the numbers the paper reports">
       <path data-mark="Eve" d="M372 150C352 108 392 84 412 100C424 62 474 60 486 96C520 82 546 118 528 150C566 190 556 250 540 300C560 380 540 460 512 492C484 526 418 526 392 492C356 460 344 380 360 300C342 250 336 190 372 150Z" fill={eve ? "#3a2c55" : "#231c38"} />
       <g data-mark="RLO"><T x={650} y={116} size={11}>RLO</T></g><g data-mark="Sig"><T x={640} y={202} size={11}>Sig</T></g>
@@ -45,7 +46,7 @@ export default function CvFlowPanel() {
         <div style={{ maxWidth: 900, minWidth: FIGURE_MIN_PX, margin: "0 auto" }}><CvFlowSvg lights={state.cursor < 0 ? [] : steps[state.cursor].lights} playing={state.playing} /></div>
       </ScrollRegion>
       <p style={{ ...text, margin: "6px 0 8px" }}>
-        Two of the numbers follow from others: a code of rate {JAIN_KEY.codeRate} on two quadratures leaks {million(leakFromRate())} bits (reported: 1.60 × 10⁹), and without the frames
+        Broad lines are light, dashed arrows between the two are messages, and a dashed loop is work done at one end. Two of the numbers follow from others: a code of rate {JAIN_KEY.codeRate} on two quadratures leaks {million(leakFromRate())} bits (reported: 1.60 × 10⁹), and without the frames
         that failed {million(symbolsLeft())} symbols are left (reported: 9.84 × 10⁸). The authors reconcile before they estimate, and so estimate from every symbol; the run of tab A
         discloses symbols for the estimate and then takes reconciliation as an efficiency, without running it. That is the order in which Laudenbach et al. (<a href="https://arxiv.org/abs/1703.09278" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:1703.09278</a>) list
         the steps. The authors took their classical channel to be authenticated already.

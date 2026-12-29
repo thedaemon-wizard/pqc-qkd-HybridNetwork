@@ -76,7 +76,7 @@ export default function LevelRoutingSvg({ id, title, preset, steps, examples, cu
       {segs.map((s) => (
         <line key={`${which}-${s.hop}`} data-hop={s.hop} data-length={s.length.toFixed(1)} data-link={s.linkId}
               x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2}
-              stroke={which === "numbers" ? colors.success : colors.warn} strokeWidth={compact ? 6 : 3.5} strokeLinecap="round" />
+              stroke={which === "numbers" ? colors.success : colors.warn} strokeWidth={compact ? 6 : 3.5} strokeLinecap="round" strokeDasharray={which === "levels" ? "7 8" : undefined} />
       ))}
     </g>
   );

@@ -162,12 +162,13 @@ export default function CvQkdTwoWaySvg({ summary, params, stages, ticks, periodM
     <svg id={CVQKD_TWO_WAY_SVG_ID} data-two-way-svg data-layout={narrow ? "narrow" : "wide"} data-ticks={ticks}
          data-cycle={at.cycle} data-stage={at.stage} data-stage-id={stage ? stage.id : ""} data-motion={motion}
          data-lit={lit ? "true" : "false"} role="img" aria-label={label}
-         viewBox={`0 0 ${v.W} ${v.H}`} width="100%" style={{ display: "block", maxWidth: v.W }}>
+         viewBox={`0 -22 ${v.W} ${v.H + 22}`} width="100%" style={{ display: "block", maxWidth: v.W }}>
       <defs>
         <marker id="cvqkd-two-way-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
           <path d="M0,0 L10,5 L0,10 z" fill={colors.accent} />
         </marker>
       </defs>
+      <text x={v.W / 2} y={-5} textAnchor="middle" fontSize={narrow ? 12 : 15} fontWeight={600} fill={colors.warn}>A simulation in your browser, not a measurement</text>
       <text x={narrow ? 12 : 10} y={22} fontSize={title} fontWeight={700} fill={colors.textPri}>
         {stage ? `The improved two-way CV-QKD protocol, cycle ${at.cycle}, stage ${at.stage} of ${stages.length}`
           : "The improved two-way CV-QKD protocol"}

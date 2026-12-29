@@ -68,6 +68,7 @@ export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, o
           <FibreLayerSvg svgId={`${FIBRE_LAYER_SVG_ID}-${tab}`} rows={rows} narrow={narrow} motion={motion} whatIf={whatIf} />
         </div>
       </ScrollRegion>
+      <div style={{ fontSize: 11, color: colors.textMute }}>Dots at the fibre: Raman noise that reaches the receiver, filled from channels that run with the signal, hollow from those against it.</div>
     </div>
   );
 }

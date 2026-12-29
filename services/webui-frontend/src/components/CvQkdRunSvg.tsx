@@ -23,12 +23,13 @@ function wide(): View {
   const margin = 10;
   const gap = 14;
   const topW = (W - 2 * margin - 2 * gap) / 3;
-  const bottomW = (W - 2 * margin - 3 * gap) / 4;
+  // Parameter estimation has the longest title: in the widest fonts it needs more than a quarter of the row.
+  const shares = [1.14, 0.96, 1.04, 0.86], bottomW = shares.map((k) => (k * (W - 2 * margin - 3 * gap)) / 4);
   const box = {} as Record<StageId, Box>;
   TOP.forEach((id, i) => { box[id] = { x: margin + i * (topW + gap), y: 52, w: topW, h: 84 }; });
-  BOTTOM.forEach((id, i) => { box[id] = { x: margin + i * (bottomW + gap), y: 188, w: bottomW, h: 84 }; });
+  BOTTOM.forEach((id, i) => { box[id] = { x: margin + i * gap + bottomW.slice(0, i).reduce((x, w) => x + w, 0), y: 188, w: bottomW[i], h: 84 }; });
   return {
-    W, H: 332, font: 12, title: 13, line: 16, box, readoutY: 300,
+    W, H: 332, font: 12, title: 12, line: 16, box, readoutY: 300,
     rail: (id) => ({ x: box[id].x + box[id].w / 2, y: box[id].y + box[id].h + 8 }),
   };
 }

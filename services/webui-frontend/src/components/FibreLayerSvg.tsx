@@ -204,16 +204,18 @@ export default function FibreLayerSvg({ svgId, rows, narrow, motion, whatIf }: {
               const litW = litFor(l.withNoise, l), litA = litFor(l.againstNoise, l);
               const side = r.legs.length === 1 ? 1 : li === 0 ? -1 : 1;
               const base = fibreY + side * 6;
+              // Each dot in the colour of the channels it comes from, whichever way the signal goes; hollow where those run against it.
+              const [withCol, againstCol] = toBob ? [colors.warn, colors.vpn] : [colors.vpn, colors.warn];
               return (
                 <g key={li} data-leg-noise={`${l.from}-${l.to}`}>
                   {spread.map((u, i) => (
                     <circle key={`w${i}`} data-moves="noise" data-lit={i < litW} cx={xOf(u)} cy={base + side * (((i * 7) % 4) - 1.5)}
-                            r={narrow ? 2.4 : 2} fill={colors.warn}
+                            r={narrow ? 2.4 : 2} fill={withCol}
                             style={{ opacity: i < litW ? 1 : 0, transition: moves("opacity 320ms ease-out") }} />
                   ))}
                   {gathered.map((u, i) => (
                     <circle key={`a${i}`} data-moves="noise" data-lit={i < litA} cx={xOf(u)} cy={base + side * (((i * 3) % 4) - 1.5)}
-                            r={narrow ? 2.4 : 2} fill={colors.vpn}
+                            r={narrow ? 2.4 : 2} fill={colors.panelDark} stroke={againstCol} strokeWidth={1.1}
                             style={{ opacity: i < litA ? 1 : 0, transition: moves("opacity 320ms ease-out") }} />
                   ))}
                 </g>
@@ -228,13 +230,14 @@ export default function FibreLayerSvg({ svgId, rows, narrow, motion, whatIf }: {
               const w0 = wOf(l.own), wf = Math.min(span - w0, wOf(l.withNoise)), wb = Math.min(span - w0 - wf, wOf(l.againstNoise));
               const nullX = l.nullKey !== null && l.nullKey > 0 ? v.left + 0.75 * span : null;
               const est = l.estimate != null && Number.isFinite(l.estimate) ? v.left + wOf(l.estimate) : null;
-              const head = r.legs.length === 1 ? "Excess noise at the channel input (SNU)"
-                : `${li === 0 ? "Forward" : "Return"} leg, ${l.from} to ${l.to}: excess noise at its input (SNU)`;
+              const [withCol, againstCol] = l.to === "Bob" ? [colors.warn, colors.vpn] : [colors.vpn, colors.warn];
+              const parts = `own ${fmtNoise(l.own)}, channels with it ${fmtNoise(l.withNoise)}, against it ${fmtNoise(l.againstNoise)}`;
+              const head = `${r.legs.length === 1 ? "Excess noise" : `${li === 0 ? "Forward" : "Return"} leg, ${l.from} to ${l.to}`}${narrow ? "" : r.legs.length === 1 ? " at the channel input (SNU)" : ": excess noise at its input (SNU)"}: ${narrow ? "" : "left to right, "}${parts}`;
               return (
                 <g key={li} data-gauge={`${l.from}-${l.to}`}>
                   <text x={v.left} y={gy - 8} fontSize={v.small} fill={colors.textSec}>{head}</text>
                   <rect x={v.left} y={gy} width={span} height={14} rx={3} fill={colors.panelBg} stroke={colors.border} />
-                  {([[v.left, w0, colors.textMute], [v.left + w0, wf, colors.warn], [v.left + w0 + wf, wb, colors.vpn]] as const).map(([from, w, fill]) => (
+                  {([[v.left, w0, colors.textMute], [v.left + w0, wf, withCol], [v.left + w0 + wf, wb, againstCol]] as const).map(([from, w, fill]) => (
                     <rect key={fill} data-moves="gauge" x={0} y={gy + 2} width={1} height={10} fill={fill}
                           style={{ transform: `translate(${from}px, 0px) scaleX(${w})`, transformBox: "view-box", transformOrigin: "0px 0px",
                                    transition: moves("transform 320ms ease-out") }} />

@@ -43,8 +43,9 @@ export function QkdnRelayFigure({ lights, playing }: { lights: readonly string[]
   const both = (name: string, ...ps: P[]) => link(name, ps, colors.textPri, undefined, { heads: "both" });
   const bands = [["Service", Y.app, 60, colors.textSec], ["QKDN control", Y.control, 52, colors.textSec], ["Key management", Y.km, 56, colors.success], ["Quantum", Y.module, 56, colors.accent]] as const;
   return (
-    <svg id={QKDN_RELAY_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: 1000 }} role="img"
+    <svg id={QKDN_RELAY_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" style={{ display: "block", maxWidth: 1000 }} role="img"
          aria-label="The layers of a QKD network with three trusted nodes, after ITU-T Y.3800, Fig. 3: applications, controllers, key managers and QKD modules, with a network manager and a QKDN manager beside them. The steps are read out above.">
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>A simulation in your browser: random bytes as keys, nothing is sent</T>
       {bands.map(([name, y, h, colour]) => (
         <g key={name} data-band={name}>
           <rect x={114} y={y - h / 2} width={660} height={h} rx={8} fill="none" stroke={colour} strokeWidth={1.2} opacity={0.8} />
@@ -94,7 +95,7 @@ export default function QkdnRelaySection() {
   const { state, dispatch, stepMs, setStepMs } = useReplay(steps);
   const step = RELAY_STEPS[state.cursor];
   const known = new Set(RELAY_STEPS.slice(0, state.cursor + 1).flatMap((s) => s.shows));
-  const rows = () => VALUES.map((v) => ({ value: v.name, where: v.where, hex: toHex(run[v.key]) }));
+  const rows = () => VALUES.map((v) => ({ value: v.name, where: v.where, hex: known.has(v.key) ? toHex(run[v.key]) : "not there yet", step_shown: `${state.cursor + 1} of ${steps.length}` }));
   return (
     <Panel title="One key through the layers of a QKD network (a simulation in your browser)" style={{ marginBottom: 12 }}>
       <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "0 0 8px" }}>

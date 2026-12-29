@@ -101,7 +101,7 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
   };
   const two = (x: number, y: number, a: string, b?: string, colour: string = colors.textPri) => (
     <>
-      <text x={x} y={b ? y - 2 : y + 5} fontSize={14} fontWeight={700} fill={colour} textAnchor="middle">{a}</text>
+      <text x={x} y={b ? y - 2 : y + 5} fontSize={a.length > 11 ? 12.5 : 14} fontWeight={700} fill={colour} textAnchor="middle">{a}</text>
       {b && <text x={x} y={y + 14} fontSize={13} fill={colors.textSec} textAnchor="middle">{b}</text>}
     </>
   );
@@ -125,7 +125,7 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
   );
 
   return (
-    <svg id="paper-flow-topology-svg" viewBox={`0 0 ${width} ${HEIGHT}`} style={{ width: "100%", display: "block" }}
+    <svg id="paper-flow-topology-svg" viewBox={`0 -24 ${width} ${HEIGHT + 24}`} style={{ width: "100%", display: "block" }}
          role="img"
          // role="img" hides the text inside from assistive technology, so the label carries the failure as well as the subject
          // (checklist row 4.4b.14).
@@ -137,6 +137,7 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
                  + (idle ? ", armed; press Run" : ", cascade running")
                : "")
          }>
+      <T x={width / 2} y={-5} size={17} bold colour={colors.warn}>A simulation in your browser, not a measurement</T>
       {frames.map((f) => (
         <g key={f.label} data-frame={f.label}>
           <rect x={f.x} y={TOP} width={f.w} height={(f.end ? BOTTOM : Y.hop + 50) - TOP} rx={14} fill={f.end ? "#0d1320" : "#0f1830"}
@@ -148,7 +149,7 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
         <g data-rest={rest.count}>
           <rect x={rest.x - REST / 2} y={TOP} width={REST} height={Y.hop + 50 - TOP} rx={14} fill="none" stroke={colors.accent} strokeWidth={1.4} strokeDasharray="6 5" />
           <text x={rest.x} y={150} fontSize={30} fill={colors.textPri} textAnchor="middle">…</text>
-          <text x={rest.x} y={178} fontSize={13} fill={colors.textSec} textAnchor="middle">{rest.count} more trusted nodes,</text>
+          <text x={rest.x} y={178} fontSize={12} fill={colors.textSec} textAnchor="middle">{rest.count} more trusted nodes,</text>
           <text x={rest.x} y={196} fontSize={13} fill={colors.textSec} textAnchor="middle">each like this one</text>
         </g>
       )}
@@ -174,8 +175,9 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
             {link("Arnika>VPN WireGuard", "wireguard", [[s.x, Y.arnika + H / 2], [s.x, Y.hop - H / 2]])}
             <g data-key-of-hop={s.hop + 1}>
               <KeyIcon gap={false} x={s.x + side * 32} y={168} colour={key} /><KeyIcon gap={false} x={s.x + side * 32} y={270} colour={key} />
+              {[168, 270].map((y) => <T key={y} x={s.x + side * 32} y={y + 20} size={12} colour={colors.textPri}>{`K${s.hop + 1}`}</T>)}
             </g>
-            {box("KMS Keystore", s.node, s.x, Y.kms, "qkd", two(s.x, Y.kms + 2, "KMS Keystore", "ETSI 014"), 104, 42, on("arnika"))}
+            {box("KMS Keystore", s.node, s.x, Y.kms, "qkd", two(s.x, Y.kms + 2, "KMS Keystore", "ETSI 014"), 112, 42, on("arnika"))}
             {box("QKD Device", s.node, s.x, Y.qkd, "qkd", two(s.x, Y.qkd, "QKD Device"))}
             {box("Arnika", s.node, s.x, Y.arnika, "arnika", two(s.x, Y.arnika, "Arnika"))}
             {box("VPN WireGuard", s.node, s.x, Y.hop, "wireguard", two(s.x, Y.hop, "WireGuard", "VPN of the hop"))}
@@ -218,7 +220,7 @@ export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLay
         return (
           <g key={phase} data-phase={phase} opacity={lit ? 1 : 0.75}>
             <rect x={x} y={626} width={(width - 20) / PHASE_NAMES.length - 8} height={26} rx={13} fill={lit ? PHASE_COLOR[phase] : "none"} stroke={PHASE_COLOR[phase]} strokeWidth={1.4} />
-            <text x={x + ((width - 20) / PHASE_NAMES.length - 8) / 2} y={644} fontSize={13} fontWeight={600} textAnchor="middle" fill={lit ? colors.bg : PHASE_COLOR[phase]}>
+            <text x={x + ((width - 20) / PHASE_NAMES.length - 8) / 2} y={644} fontSize={12.5} textAnchor="middle" fill={lit ? colors.bg : PHASE_COLOR[phase]}>
               {phase}. {shortName} (stage {STAGE_OF_PHASE[phase]})
             </text>
           </g>

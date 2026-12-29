@@ -150,6 +150,10 @@ export default function Verification() {
   // not there, which blanked the whole app.
   const [failed, setFailed] = useState<{ agility?: string; keyrate?: string; budgets?: string }>({});
 
+  /** When each part was last read, in seconds since 1970: a failed request leaves the one before on screen. */
+  const [readAt, setReadAt] = useState<{ agility: number | null; keyrate: number | null; budgets: number | null }>(
+    { agility: null, keyrate: null, budgets: null });
+
   async function getJson(url: string, init?: RequestInit): Promise<any> {
     const r = await fetch(url, init);
     const body = await r.json().catch(() => null);
@@ -173,6 +177,8 @@ export default function Verification() {
       if (k.status === "fulfilled") setKeyrate(k.value); else f.keyrate = why(k);
       if (b.status === "fulfilled") setBudgets(b.value); else f.budgets = why(b);
       setFailed(f);
+      setReadAt((was) => ({ agility: f.agility ? was.agility : Date.now() / 1000, keyrate: f.keyrate ? was.keyrate : Date.now() / 1000,
+                            budgets: f.budgets ? was.budgets : Date.now() / 1000 }));
       if (f.agility && f.keyrate && f.budgets) setErr("Backend services unavailable.");
     } finally { setBusy(false); }
   }
@@ -214,6 +220,7 @@ export default function Verification() {
               "# Implementation verification evidence",
               `# generated: ${new Date().toISOString()}`,
               "#",
+              ...Object.entries(failed).map(([what, why]) => `# the last request for ${what} failed: ${why}. What is below is from the one before, if there was one`),
               "# Crypto-agility matrix (liboqs)",
             ];
             const rows = agility?.matrix ?? [];
@@ -224,6 +231,15 @@ export default function Verification() {
                 + (r.ct_len ? ` ct=${r.ct_len}` : "")
                 + (r.ss_len ? ` ss=${r.ss_len}` : "")
                 + (r.sig_len ? ` sig=${r.sig_len}` : ""));
+            }
+            if (cross) {
+              lines.push("#", "# The same matrix in this browser (@noble), against liboqs");
+              lines.push(`algorithms_compared\t${cross.compared.length}`);
+              lines.push(`round_trips_pass_in_both\t${cross.allBothPass}`);
+              lines.push(`byte_lengths_agree\t${cross.allLengthsAgree}`);
+              if (cross.serverTamperNotReported.length) lines.push(`liboqs_tamper_check_not_reported\t${cross.serverTamperNotReported.join(", ")}`);
+              if (cross.serverOnly.length) lines.push(`liboqs_only\t${cross.serverOnly.join(", ")}`);
+              if (cross.clientOnly.length) lines.push(`browser_only\t${cross.clientOnly.join(", ")}`);
             }
             if (keyrate) {
               lines.push("#", "# Key-rate cross-check");
@@ -256,7 +272,7 @@ export default function Verification() {
             }
             return lines.join("\n") + "\n";
           }}
-          jsonProvider={() => ({ agility, keyrate, budgets })}
+          jsonProvider={() => ({ agility, browser_cross_check: cross, keyrate, budgets, observed_at: readAt, requests_failed: failed })}
           csvProvider={() => (agility?.matrix ?? []).map((r: any) => ({
             algo: r.algo, family: r.family, enabled: r.enabled, ok: r.ok,
             // null, not false, for a KEM row or a validator that does not

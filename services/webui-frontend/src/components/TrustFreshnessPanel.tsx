@@ -40,7 +40,7 @@ function linesFor(choice: FreshnessChoice): Line[] {
   }
   const lines: Line[] = [{ key: "stale", label: "still stale", color: colors.accent, dash: "4 3" },
     { key: "wrong", label: "wrong verdict: the distrusted CA's certificate still verifies", color: colors.danger }];
-  if (choice.behaviour === "closed") lines.push({ key: "unable", label: "cannot verify: state older than its maximum age", color: colors.warn });
+  if (choice.behaviour === "closed") lines.push({ key: "unable", label: "cannot verify: state older than its maximum age", color: colors.warn, dash: "1.5 3.5" });
   return lines;
 }
 
@@ -74,7 +74,7 @@ function Chart({ series, lines, summary, narrow, note }: { series: FreshnessPoin
       </svg>
       <figcaption style={{ ...text, display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 4 }}>
         {lines.map((l) => (
-          <span key={l.key}><span aria-hidden="true" style={{ color: l.color }}>■</span> {l.label}</span>
+          <span key={l.key}><svg width="24" height="8" aria-hidden="true"><line x1="0" x2="24" y1="4" y2="4" stroke={l.color} strokeWidth={2} strokeDasharray={l.dash} /></svg> {l.label}</span>
         ))}
         {note && <span>{note}</span>}
       </figcaption>

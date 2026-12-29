@@ -62,11 +62,12 @@ export default function TwoWayOpticsSvg({ params, transmittance, stage, motion }
     </g>
   );
   return (
-    <svg id={TWO_WAY_OPTICS_SVG_ID} viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: "block", maxWidth: W }} role="img" data-stage-id={stage?.id ?? ""}
+    <svg id={TWO_WAY_OPTICS_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" style={{ display: "block", maxWidth: W }} role="img" data-stage-id={stage?.id ?? ""}
          aria-label={"Optical layout after Sun et al., Fig. 1: Bob's laser and spectrum reshaping send ξ_B over the fibre to Alice's beam splitter, where it meets "
            + "ξ_A from her own laser; one output goes to her detector, the other back over the fibre to Bob's splitter and his two detectors"
            + (stage ? `. Lit: ${stage.title}` : "")}>
       <defs><linearGradient id={shade} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#0f1830" /><stop offset="1" stopColor="#0d1320" /></linearGradient></defs>
+      <T x={W / 2} y={-5} size={16} bold colour={colors.warn}>A simulation in your browser, not a measurement</T>
       {([["Alice", 8, 484], ["Bob", 622, 250]] as const).map(([name, x, w]) => (
         <g key={name} data-frame={name}>
           <rect x={x} y={26} width={w} height={H - 34} rx={14} fill={`url(#${shade})`} stroke={colors.accent} strokeWidth={1.4} />

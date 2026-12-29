@@ -228,6 +228,8 @@ export function paperCsvRows(
       ? Math.round((h.completed_at - h.started_at) * 1000) : "",
     nominal_dwell_ms: NOMINAL_PHASE_DWELL_MS,
     packets: h.packets, bytes: h.bytes,
+    // What the two are: the paper's numbers, but for the one record this page seals (2026-12-30: they stood alone and read as traffic).
+    counted_from: !h.completed_at ? "" : h.phase === 5 && h.packets ? "the record sealed in this page" : "the budgets of arXiv:2604.05599, Table 1; not traffic",
   }));
 }
 

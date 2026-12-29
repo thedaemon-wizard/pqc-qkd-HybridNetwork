@@ -22,7 +22,7 @@ Endpoints:
                                ENABLE_LIVE_PARAM_OVERRIDES is set
     DELETE /api/exports/{filename}
                              : 403 unless ENABLE_SHARED_EXPORT_DELETE is set
-    GET  /api/topology       : graph nodes/edges for D3
+    GET  /api/topology       : graph nodes/edges
 
     This module holds no Docker socket and imports no Docker SDK. What it
     reports about containers -- their status, their logs, `wg show` and

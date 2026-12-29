@@ -146,8 +146,9 @@ export default function E2eArchSvg({ mode, step, moving, failedLayer, fatal }: {
 }) {
   const on = litParts(mode, step, failedLayer, fatal);
   return (
-    <svg id="e2e-arch-svg" viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", display: "block" }} role="img"
+    <svg id="e2e-arch-svg" viewBox={`0 -24 ${W} ${H + 24}`} style={{ width: "100%", display: "block" }} role="img"
          aria-label={`Two sites, each with a QKD key store, arnika, ML-KEM and WireGuard. Mode ${mode}: the VPN's key is the ${KEY_NAME[mode]}`}>
+      <T x={MID} y={-5} size={16} bold colour={colors.warn}>A simulation in your browser, not a measurement</T>
       <rect x={164} y={60} width={W - 328} height={396} rx={8} fill="none" stroke={FRAME.vpn} strokeWidth={1.4} strokeDasharray="6 4" />
       <line x1={MID} x2={MID} y1={24} y2={H - 6} stroke={colors.borderLt} strokeWidth={1.5} strokeDasharray="6 5" />
       <Site side="a" mode={mode} on={on} moving={moving} />

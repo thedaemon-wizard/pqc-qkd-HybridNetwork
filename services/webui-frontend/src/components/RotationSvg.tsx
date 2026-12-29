@@ -65,7 +65,7 @@ export default function RotationSvg({ id, title, steps, cursor, note }: {
         );
       })}
       {note
-        ? <text x={8} y={82} fontSize="11" fill={note.colour} stroke={colors.panelBg} strokeWidth={4} paintOrder="stroke">{note.text}</text>
+        ? <text x={8} y={82} fontSize="12" fill={note.colour} stroke={colors.panelBg} strokeWidth={4} paintOrder="stroke">{note.text}</text>
         : <text x={TIME_X} y={76} fontSize="11" textAnchor="end" fill={colors.textSec}>median</text>}
       {steps.map((s, i) => {
         const lit = i === cursor, shown = i <= cursor;

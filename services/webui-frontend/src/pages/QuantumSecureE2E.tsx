@@ -223,7 +223,8 @@ export default function QuantumSecureE2E() {
           hasRunControl
           logProvider={runLog}
           pngTargetSelector="#e2e-arch-svg"
-          jsonProvider={() => state ?? { status: "loading" }}
+          jsonProvider={() => (state ? { simulation: "a simulation in the browser with drawn keys; rate_bps and animation_paced_mbps follow the animation's pace, not a cipher or a tunnel", ...state }
+            : { status: "loading" })}
           csvProvider={csvRows}
         />
       </div>

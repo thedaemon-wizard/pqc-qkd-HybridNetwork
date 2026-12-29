@@ -43,7 +43,7 @@ const BACKEND_PAGES = ["Topology.tsx", "VpnProtocols.tsx", "Benchmarks.tsx", "Co
 
 describe("/topology distinguishes cannot-look from still-looking", () => {
   it("handles the rejection instead of leaving it unhandled", () => {
-    expect(TOPOLOGY).toMatch(/getTopology\(\)[\s\S]{0,80}\.catch\(/);
+    expect(TOPOLOGY).toMatch(/getTopology\(\)[\s\S]{0,240}\.catch\(/);
   });
 
   it("keeps a failure state separate from the absent-data state", () => {

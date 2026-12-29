@@ -18,12 +18,12 @@ export default function CvExperimentPanel({ narrow }: { narrow: boolean }) {
   const run = useMemo(() => runExperiment(SYMBOLS, seed), [seed]);
   const steps = useMemo(() => experimentSteps(run), [run]);
   const { state, dispatch, stepMs, setStepMs } = useReplay(steps);
-  const curves = () => { const adc = spectrum({ re: run.adc }); return spectrum(run.awg).map((p, i) => ({ mhz: p.mhz, awg_dB: p.dB, adc_dB: adc[i].dB })); };
+  const curves = () => { const adc = spectrum({ re: run.adc }); return spectrum(run.awg).map((p, i) => ({ mhz: p.mhz, awg_dB: p.dB, adc_dB: adc[i].dB, seed, symbols: SYMBOLS })); };
   return (
     <div style={{ margin: "14px 0" }}>
       <h4 style={{ fontSize: 13, color: colors.textPri, fontWeight: 600, margin: "0 0 6px" }}>How Jain et al.&apos;s experiment was built, and its signals computed</h4>
       <p style={{ ...text, margin: "0 0 8px" }}>
-        The set-up is that of <a href="https://arxiv.org/abs/2110.09262" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Jain et al.</a>, Fig. 2, redrawn. The signals
+        The set-up is that of <a href="https://arxiv.org/abs/2110.09262" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Jain et al.</a>, Fig. 2, redrawn: solid lines are light, dashed ones electrical. The signals
         in it are computed here from the numbers of their Table I and the recipe of their supplement, with {SYMBOLS.toLocaleString("en-US")} symbols; none of their samples are used.
       </p>
       <div style={{ marginBottom: 8 }}><Button size="sm" variant="secondary" onClick={() => setSeed((s) => s + 1)} title="Draw other symbols, noise, delay and phase">New symbols</Button></div>
@@ -39,7 +39,8 @@ export default function CvExperimentPanel({ narrow }: { narrow: boolean }) {
         figure.
       </p>
       <ExportToolbar name="cv-experiment" pngTargetSelector={`#${CV_EXPERIMENT_SVG_ID}`} csvProvider={curves}
-                     jsonProvider={() => ({ source: JAIN.source, parameters: JAIN, symbols: SYMBOLS, seed, delay_ns: run.delay, snr: run.snr, snr_from_table: snrFromTable(), spectra: curves() })} />
+                     jsonProvider={() => ({ simulation: `spectra computed in the browser from the numbers of ${JAIN.source} and Table I; none of the authors' samples are in this file`,
+                       parameters: JAIN, symbols: SYMBOLS, seed, delay_ns: run.delay, snr: run.snr, snr_from_table: snrFromTable(), spectra: curves() })} />
     </div>
   );
 }

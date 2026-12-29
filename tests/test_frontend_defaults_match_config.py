@@ -169,7 +169,12 @@ def test_physics_asks_the_backend_first_and_says_when_it_could_not():
         "the fallback flag is never cleared, so a later successful load would "
         "keep showing the not-observed banner"
     )
-    assert "{bundled &&" in src, "the fallback is silent; the banner is not rendered"
+    # Since 2026-12-30 the banner is for a request that failed, and says which values it is over: the bundle's, or the
+    # last ones the stack answered, which it had called the bundle's.
+    assert "{lost && (" in src and "setLost(true)" in src, "the fallback is silent; the banner is not rendered"
+    assert "{bundled ? <>The values below are the defaults compiled into this bundle" in src
+    assert "The values below are the last ones the running stack answered." in src
+    assert src.index("setLost(false)") < src.index("setLost(true)"), "the success path must clear the failure first"
     # And the banner must not be reachable when the data IS live.
     assert src.index("setBundled(false)") < src.index("setBundled(true)"), (
         "the success path must clear the flag before the catch sets it"

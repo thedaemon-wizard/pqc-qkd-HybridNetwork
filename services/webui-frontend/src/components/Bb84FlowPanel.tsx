@@ -32,12 +32,12 @@ export default function Bb84FlowPanel({ last: latest, reply, channel, running }:
         : <p data-flow-line style={{ ...text, margin: "0 0 8px" }}>{running ? "Pause the run to follow its latest round." : "No round yet: press Run or Step."}</p>}
       <ScrollRegion aria-label="From clicks to key, drawn">
         <div style={{ maxWidth: 900, minWidth: FIGURE_MIN_PX, margin: "0 auto" }}>
-          <FlowFigureSvg id={BB84_FLOW_SVG_ID} figure={BB84_FLOW} lights={at < 0 ? [] : flow.steps[at].lights} bad={at === flow.steps.length - 1 ? flow.bad : []} playing={state.playing} lines={flow.lines}
+          <FlowFigureSvg id={BB84_FLOW_SVG_ID} figure={BB84_FLOW} lights={at < 0 ? [] : flow.steps[at].lights} bad={at === flow.steps.length - 1 ? flow.bad : []} playing={state.playing} lines={flow.lines} caption="A simulation in your browser, not a measurement"
                          label="A flow chart from the detectors' clicks to the key pool, with the latest round's numbers. A simulation, not a measurement." />
         </div>
       </ScrollRegion>
       <p style={{ ...text, margin: "6px 0 8px" }}>
-        The block is not made of the round&apos;s own bits, and the pool&apos;s count at the top of the page does not use it. Dashed is what the chart has and this page does not do. The
+        The broad arrows are key taken from the pool. The block is not made of the round&apos;s own bits, and the pool&apos;s count at the top of the page does not use it. Dashed is what the chart has and this page does not do. The
         authors encrypt the messages of error correction and verification with key from the pool; here the parities and the hash go in the clear, and privacy amplification takes them
         off, as Lim et al. do. The two tags cover the parities too, which the chart does not have, and not the messages of sifting, which it does. Cascade never gives up here, and a block
         whose hashes differ is not corrected again. The authors also estimate the phase error rate, which needs no message and is not in their chart.

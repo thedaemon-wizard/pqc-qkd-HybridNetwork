@@ -163,7 +163,7 @@ export default function CvQkdRunPanel({
   const limit = receiver.on ? Math.min(receiver.linearRange, 200) : null;
   const ring = (r: number, cx = 0, cy = 0) => circle(r, cx, cy);
   // The circles are named in the caption under the plot, not in its legend, which would be longer than the plot.
-  const line = (r: { x: number[]; y: number[] }, name: string, colour: string, dash: "dash" | "dot" | "solid") => ({
+  const line = (r: { x: number[]; y: number[] }, name: string, colour: string, dash: "dash" | "dashdot" | "dot" | "solid") => ({
     ...r, type: "scatter" as const, mode: "lines" as const, name, line: { color: colour, width: 1.5, dash },
     hoverinfo: "skip" as const, showlegend: false,
   });
@@ -176,11 +176,11 @@ export default function CvQkdRunPanel({
     ...(bob ? [{
       x: bob.x, y: bob.y, type: "scatter" as const, mode: "markers" as const,
       name: "Bob's values, as measured",
-      marker: { color: colors.warn, size: 4, opacity: 0.7 },
+      marker: { color: colors.warn, size: 5, opacity: 0.7, symbol: "circle-open" as const },
       hovertemplate: "measured: x %{x:.2f}, p %{y:.2f}<extra></extra>",
     }] : []),
     line(ring(radii.alice), "One standard deviation of Alice's modulation", colors.accent, "dash"),
-    ...(receiver.on ? [] : [line(ring(radii.bob), "One standard deviation of Bob's values", colors.warn, "dash")]),
+    ...(receiver.on ? [] : [line(ring(radii.bob), "One standard deviation of Bob's values", colors.warn, "dashdot")]),
     line(ring(radii.shot), "The shot noise, 1 SNU", colors.textMute, "dot"),
     ...(limit !== null ? [line({ x: [-limit, limit, limit, -limit, -limit], y: [-limit, -limit, limit, limit, -limit] },
                                "Bob's linear range, ±α", colors.danger, "solid")] : []),
@@ -254,7 +254,7 @@ export default function CvQkdRunPanel({
     },
     {
       x: curves.lengths, y: curves.finite.map(positive), type: "scatter" as const, mode: "lines" as const,
-      name: `Finite size, ${fmtShort(split.symbols)} symbols`, line: { color: colors.warn, width: 2 },
+      name: `Finite size, ${fmtShort(split.symbols)} symbols`, line: { color: colors.warn, width: 2, dash: "dot" as const },
       hovertemplate: "%{x} km: %{y:.3e} bits per symbol<extra>%{fullData.name}</extra>",
     },
     ...(onCurve && expected.rate > 0 ? [{
@@ -288,7 +288,7 @@ export default function CvQkdRunPanel({
       </ScrollRegion>
       <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "4px 0 8px" }}>
         The optics are those of {GG02_OPTICS_SOURCE}({CV_OPTICS[link.detection].fig}), redrawn, with this run&apos;s parameters under the parts they
-        belong to. The run computes with these numbers and does not simulate the parts one by one. Classical channels in the same fibre are in the
+        belong to; solid lines are light, dashed ones electrical. The run computes with these numbers and does not simulate the parts one by one. Classical channels in the same fibre are in the
         figure of the layers, not here. The figure has a laser of its own in the receiver; the noise of its phase counts only when you choose below to
         generate the local oscillator there.
       </p>
@@ -385,7 +385,7 @@ export default function CvQkdRunPanel({
           />
           <div style={note}>
             {last
-              ? <>Blue: the leading {last.sample.xA.length} symbols of block {last.index + 1} as Alice sent them. Orange: what
+              ? <>Blue, filled: the leading {last.sample.xA.length} symbols of block {last.index + 1} as Alice sent them. Orange, open: what
                 Bob measured of them, each value Alice's times t = {model.slope.toPrecision(3)} plus noise of
                 variance {fmtSnu(model.noiseVar)} SNU{link.detection === "homodyne"
                   ? "; he measures one quadrature of each symbol, chosen at random, so each value is drawn on the axis he measured"
@@ -395,7 +395,7 @@ export default function CvQkdRunPanel({
               ? <>Dashed circle: one standard deviation of Alice's modulation; dotted: the shot noise; red square: Bob's
                 linear range, ±{limit}, against which the receiver model's offset of {receiver.offset} pushes his values, and
                 at which they are cut ({`after Qin et al. (2018), Eq. (9)`}).</>
-              : <>Dashed circles: one standard deviation of Alice's modulation and of Bob's values; dotted: the shot noise.
+              : <>Circles: one standard deviation of Alice's modulation (dashed) and of Bob's values (dash and dot), and the shot noise (dotted).
                 {last ? " The solid circle is the noise about where one symbol, the diamond, lands, the cross." : ""}</>}
           </div>
         </div>
@@ -506,7 +506,7 @@ export default function CvQkdRunPanel({
             useResizeHandler
           />
           <div style={note}>
-            Blue: the asymptotic rate. Orange: the finite-size rate of a block of {fmtShort(split.symbols)} symbols whose
+            Blue, solid: the asymptotic rate. Orange, dotted: the finite-size rate of a block of {fmtShort(split.symbols)} symbols whose
             estimators take their expected values{withClassical && channels > 0 ? ", with the classical channels' Raman noise"
               : ", without Raman noise"}: it {curves.finiteReachKm === null ? "gives no key at any length"
               : `gives key up to ${curves.finiteReachKm} km on this 1 km grid`}. Dashed: the kept share of the asymptotic
