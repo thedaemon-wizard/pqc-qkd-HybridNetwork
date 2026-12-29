@@ -1678,7 +1678,8 @@ def figure_on_a_phone(t: Tabs, svg_id: str, what: str, notes: list[str]) -> list
     try:
         deadline = time.monotonic() + 5
         at = t.js(probe)
-        while at and at["layout"] != "narrow" and time.monotonic() < deadline:
+        # On a busy machine a chart beside the figure may still have its old width: wait for it too.
+        while at and (at["layout"] != "narrow" or at["page"] > PHONE_PX) and time.monotonic() < deadline:
             time.sleep(0.1)
             at = t.js(probe)
         t.call("settle", 4)

@@ -18,7 +18,7 @@
  * and illegal_parameter (47) for a pre_shared_key that is not the last extension.
  *
  * The records are opened and sealed by the few lines below (AES-128-GCM, RFC 9846 sections 5.2 and 5.3), as
- * serverFlight.test.ts does for its servers; the page leaves the record layer out.
+ * serverFlight.test.ts does for its servers.
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1), TLS_KEYLOG (its key log) and TLS_PSK_HEX (the PSK
  * the server was given, in hex) set; TLS_PEER names the server.

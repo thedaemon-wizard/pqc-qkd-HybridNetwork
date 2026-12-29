@@ -14,6 +14,7 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ReplayControls from "../components/replay/ReplayControls";
 import SequenceSvg from "../components/replay/SequenceSvg";
+import TlsRecordPanel from "../components/TlsRecordPanel";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import TabList, { TabPanel } from "../components/TabList";
@@ -53,7 +54,7 @@ const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const TLS_CI = {
   title: "Checked in CI, not on this run",
-  lines: ["Unit tests: RFC 8448 section 3,", "reproduced byte for byte (4.4g.1)", "OpenSSL 3.5 (job tls-demo): the same",
+  lines: ["Unit tests: RFC 8448 section 3,", "byte for byte (4.4g.1, 4.4g.58)", "OpenSSL 3.5 (job tls-demo): the same",
     "handshake secrets for each hybrid", "(4.4g.9), and the ML-DSA chains", "this code makes (4.4g.5)"],
 } as const;
 /** The figure of each tab that draws one: what the PNG, WebM and GIF show there. */
@@ -212,8 +213,8 @@ export default function TlsLab() {
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
         <b>Simulation, not the running stack.</b> Both ends of the handshake run in this tab, with keys made here from
-        fresh random bytes and kept nowhere; nothing is sent. The record layer is left out: the messages are shown as they
-        are before encryption, beside the keys that would protect them. This page cannot tell which group your own
+        fresh random bytes and kept nowhere; nothing is sent. The first tab also seals the messages and a line of data in
+        TLS records and opens them at the other end; the other tabs show the messages before encryption. This page cannot tell which group your own
         connection to this site used: a browser gives a page no way to read it.
       </div>
 
@@ -318,6 +319,8 @@ export default function TlsLab() {
             </table>
           </ScrollRegion>
         </Panel>
+
+        <TlsRecordPanel run={run} />
 
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
           <Panel title="The shared secret">

@@ -38,7 +38,7 @@
  * message_hash, must be the ones the server logs. Computed with the first ClientHello itself, or from the second
  * ClientHello on, they must not be: with the control set, the test fails on that.
  *
- * The records are opened and sealed by testRecords.ts; the page leaves the record layer out.
+ * The records are opened and sealed by record.ts, which the page uses too.
  */
 import { readFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";

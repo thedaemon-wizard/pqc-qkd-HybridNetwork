@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { T, Way, type Heads, type P } from "./archParts";
+import { DetectorIcon, SplitterIcon, T, Way, type Heads, type P } from "./archParts";
 import { colors } from "../lib/commonStyles";
 import type { FigureMotion } from "../lib/runMotion";
 import type { TwoWayParams } from "../lib/sim/cvqkdTwoWay";
@@ -39,14 +39,10 @@ export default function TwoWayOpticsSvg({ params, transmittance, stage, motion }
     <rect x={x - 48} y={y - 25} width={96} height={50} rx={6} fill={colors.panelBg} stroke={used(name) ? colors.textPri : colors.borderLt} strokeWidth={used(name) ? 2.2 : 1.4} />
     <T x={x} y={y - 3} size={13} colour={colors.textPri} bold>{a}</T><T x={x} y={y + 14} size={13} colour={colors.textPri} bold>{b}</T>
   </>, "96,50");
-  const splitter = (name: string, node: string, x: number, y: number) => part(name, node, x, y,
-    <g transform={`translate(${x} ${y})`} stroke={used(name) ? colors.textPri : colors.textSec} strokeWidth={2}>
-      <rect x={-19} y={-19} width={38} height={38} fill={colors.panelBg} /><path d="M-19 -19L19 19" />
-    </g>);
+  const splitter = (name: string, node: string, x: number, y: number) => part(name, node, x, y, <SplitterIcon x={x} y={y} on={used(name)} />);
   const mirror = (name: string, y: number, turn: number) => part(name, "Alice", SPLIT, y,
     <rect x={-22} y={-5} width={44} height={10} rx={2} fill={colors.textSec} transform={`translate(${SPLIT} ${y}) rotate(${turn})`} />);
-  const detector = (name: string, node: string, x: number, y: number, turn: number) => part(name, node, x, y,
-    <path d="M-12 -14H0A14 14 0 0 1 0 14H-12Z" fill={used(name) ? "#f2c14e" : colors.panelBg} stroke="#f2c14e" strokeWidth={2} transform={`translate(${x} ${y}) rotate(${turn})`} />);
+  const detector = (name: string, node: string, x: number, y: number, turn: number) => part(name, node, x, y, <DetectorIcon x={x} y={y} turn={turn} on={used(name)} />);
   /** A wavepacket's spectrum on its axis. */
   const spectrum = (name: string, x: number, y: number, colour: string, says: string) => (
     <g data-mark={name} transform={`translate(${x} ${y})`}>

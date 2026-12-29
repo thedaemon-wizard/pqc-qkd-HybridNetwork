@@ -10,7 +10,7 @@ import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import QkdCompareView, { COMPARE_FIGURE_ID } from "../components/QkdCompareView";
 import QkdCvView from "../components/QkdCvView";
-import QkdRoundSvg, { ROUND_VIEW } from "../components/QkdRoundSvg";
+import QkdRoundSvg, { placePhoton } from "../components/QkdRoundSvg";
 import { PART_EDGES } from "../components/RunStatusStrip";
 import ScrollRegion from "../components/ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
@@ -27,8 +27,9 @@ import {
   dvCurves, dvFiniteRates, dvLengths, dvReach, queryForView, viewAfterKey, viewFromQuery,
   type DvFiniteCurves, type QkdView, type ViewExports,
 } from "../lib/sim/qkdFamilies";
+import { OPTICS, photonsAt } from "../lib/sim/roundOptics";
 import {
-  PROTOCOL_NAMES, ROUND_PARTS, partAt, photonPositions, playRound, seededDraw, stateLabel,
+  PROTOCOL_NAMES, ROUND_PARTS, partAt, playRound, seededDraw, stateLabel,
   type Round, type RoundProtocol,
 } from "../lib/sim/qkdRounds";
 import { seedFromLocation } from "../lib/sim/runSeed";
@@ -59,6 +60,12 @@ import { seedFromLocation } from "../lib/sim/runSeed";
 
 /** Rounds kept in the table. No total is kept: this is not a key generator. */
 const ROUNDS_SHOWN = 10;
+/** What the figure of a round shows and leaves out, under it. */
+const OPTICS_NOTE: Record<RoundProtocol, string> = {
+  bb84: "PolM is a polarization modulator: Alice's sets the state, Bob's chooses the basis he measures in. PBS is a polarizing beam splitter, SPD0 and SPD1 are single-photon detectors for the bits 0 and 1. The figure has sending and receiving in two rows, without the fibre between them, and writes SPD once for both detectors.",
+  bbm92: "PDC is the source, parametric down-conversion; PC, a polarization controller, chooses the basis; DA0, DA1, DB0 and DB1 are detectors for the bits 0 and 1. The pair of this round is (HH + VV)/\u221a2, whose two results agree in both bases. The paper's source makes (HV \u2212 VH)/\u221a2, whose results are opposite, so that one side has to flip its bit.",
+  mdi: "WCP is a source of weak coherent pulses, here one photon each; Pol-M sets the polarization; Decoy-IM would vary the intensity and does nothing in this round. Behind the beam splitter a photon is drawn where one is found: the relay cannot tell whose it is.",
+};
 /** The table's width below the shell's breakpoint; its own box scrolls past that. */
 const NARROW_ROUNDS_TABLE_MIN_PX = 560;
 const NARROW_FAMILIES_TABLE_MIN_PX = 800;
@@ -235,14 +242,14 @@ export default function QkdProtocols() {
   const seed = useMemo(() => seedFromLocation(), []);
   const draw = useRef(drawOf(seed));
   const counter = useRef(0);
-  const photon0 = useRef<SVGCircleElement>(null);
-  const photon1 = useRef<SVGCircleElement>(null);
+  const photon0 = useRef<SVGGElement>(null);
+  const photon1 = useRef<SVGGElement>(null);
   const frame = useRef(0);
   const nextRound = useRef(0);
 
   const hidePhotons = () => {
-    photon0.current?.setAttribute("visibility", "hidden");
-    photon1.current?.setAttribute("visibility", "hidden");
+    placePhoton(photon0.current, undefined);
+    placePhoton(photon1.current, undefined);
   };
   const stopPlay = () => {
     cancelAnimationFrame(frame.current);
@@ -273,18 +280,12 @@ export default function QkdProtocols() {
     const playMs = speedMs * ROUND_PLAY_SHARE;
     const started = performance.now();
     const refs = [photon0.current, photon1.current];
-    const { LEFT, RIGHT } = ROUND_VIEW;
     const step = (t: number) => {
       const p = Math.min(1, (t - started) / playMs);
       if (p >= 1) { finish(); return; }
       setPartIndex(partAt(round.protocol, p));
-      const at = photonPositions(round.protocol, p);
-      refs.forEach((c, i) => {
-        if (!c) return;
-        if (at[i] === undefined) { c.setAttribute("visibility", "hidden"); return; }
-        c.setAttribute("cx", (LEFT + (RIGHT - LEFT) * at[i]).toFixed(1));
-        c.setAttribute("visibility", "visible");
-      });
+      const at = photonsAt(round, p);
+      refs.forEach((g, i) => placePhoton(g, at[i]));
       frame.current = requestAnimationFrame(step);
     };
     frame.current = requestAnimationFrame(step);
@@ -471,10 +472,15 @@ export default function QkdProtocols() {
             </select>
           </label>
         </div>
-        <div style={{ maxWidth: 780, margin: "0 auto" }}>
-          <QkdRoundSvg protocol={protocol} round={round} partIndex={partIndex}
-                       photonRefs={[photon0, photon1]} compact={narrow} />
-        </div>
+        <ScrollRegion aria-label="The round, drawn">
+          <div style={{ maxWidth: 900, minWidth: narrow ? 620 : undefined, margin: "0 auto" }}>
+            <QkdRoundSvg protocol={protocol} round={round} partIndex={partIndex}
+                         photonRefs={[photon0, photon1]} compact={narrow} />
+          </div>
+        </ScrollRegion>
+        <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "6px 0 0" }}>
+          The optics are those of {OPTICS[protocol].source}, redrawn. {OPTICS_NOTE[protocol]}
+        </p>
         <ol style={{ listStyle: "none", margin: "8px 0 0 0", padding: 0, display: "grid", gap: 6,
                      gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
           {parts.map((label, i) => {

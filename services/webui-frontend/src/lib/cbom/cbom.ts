@@ -328,8 +328,8 @@ const HKDF_SHA256: Alg = { name: "HKDF-SHA-256", primitive: "kdf", family: "HKDF
 /** id-aes128-GCM (RFC 5084 section 3.2). */
 const AES_128_GCM: Alg = { name: "AES-128-GCM", primitive: "ae", family: "AES", parameterSetIdentifier: "128", mode: "gcm",
   oid: "2.16.840.1.101.3.4.1.6",
-  description: "Named by the cipher suite. Its keys and IVs are derived here (RFC 9846 section 7.3), but the record layer that "
-    + "would use them is left out, so it encrypts nothing in this tab", by: [] };
+  description: "The cipher suite's record protection, RFC 9846 section 5.2: it seals and opens the handshake messages after "
+    + "ServerHello and one line of application data each way, in this tab", by: ["@noble/ciphers"] };
 
 /** HKDF with SHA-256 as a KEMRecipientInfo uses it (RFC 9629 section 5): the empty salt of RFC 9936 section 2.2.1. */
 const HKDF_SHA256_CMS: Alg = { ...HKDF_SHA256, description: "RFC 5869 with an empty salt, as RFC 9629 section 5 and RFC 9936 section 2.2.1 use it: "
@@ -571,7 +571,7 @@ export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), ran
   const hkdf = inv.algorithm(HKDF_SHA256, ["keyderive"]);
   const hmac = inv.algorithm(HMAC_SHA256, ["tag", "verify"]);
   const sha = inv.algorithm(SHA2["SHA-256"], ["digest"]);
-  const aes = inv.algorithm(AES_128_GCM, []);
+  const aes = inv.algorithm(AES_128_GCM, ["encrypt", "decrypt"]);
   const leafAlg = chain.leaf.alg;
   if (leafAlg.kind !== "ml-dsa") throw new Error("/tls signs its CertificateVerify with ML-DSA alone");
   const c = addChain(inv, chain, true);
@@ -588,7 +588,7 @@ export function tlsCbom(run: HandshakeResult, chain: Chain, at = new Date(), ran
   inv.add({ type: "cryptographic-asset", "bom-ref": "protocol/tls-1.3", name: "TLS 1.3",
     description: `One full handshake, both ends in this tab, over ${run.group}: the server's ${chain.leaf.alg.name} certificate and `
       + `CertificateVerify, ${client.length ? "the client's too, " : ""}the key schedule of RFC 9846 section 7.1 and both `
-      + "Finished messages; the record layer is left out",
+      + "Finished messages, in records sealed with AES-128-GCM, with one line of application data each way",
     cryptoProperties: { assetType: "protocol", protocolProperties: { type: "tls", version: "1.3",
       cipherSuites: [{ name: "TLS_AES_128_GCM_SHA256", algorithms: [aes, sha], identifiers: ["0x1301"],
         tlsGroups: [run.group], tlsSignatureSchemes: [SCHEME[leafAlg.name]] }],

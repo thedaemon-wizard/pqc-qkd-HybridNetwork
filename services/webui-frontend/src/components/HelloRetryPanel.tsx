@@ -131,7 +131,7 @@ export default function HelloRetryPanel({ request, onRun }: {
                                    borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
           <b>Modelled in your browser.</b> Both ends of this handshake run in this tab, with keys made here from fresh random
           bytes and kept nowhere; nothing is sent. The cookie&apos;s format is this page&apos;s own, and so is the alert its
-          server sends where RFC 9846 names none. The record layer is left out, as on the first tab.
+          server sends where RFC 9846 names none. The record layer is left out here; the first tab has it.
         </div>
 
         <p style={{ ...text, marginTop: 0 }}>

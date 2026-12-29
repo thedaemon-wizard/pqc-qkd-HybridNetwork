@@ -6,8 +6,8 @@
  * with. A step lights a cell beside the lanes only where the run computed that then: each end's message_hash when it
  * puts it where the first ClientHello was in its transcript (the client once it has checked the HelloRetryRequest, the
  * server once its cookie has given it the hash; a server broken to hash the first ClientHello itself lights nothing),
- * each end's shared secret, the server's handshake traffic secret with its Finished, the client's once its check of the
- * CertificateVerify has passed, and both main secrets when the handshake finishes. Where the run stopped is read from
+ * each end's shared secret, each end's handshake traffic secret before the first message that is encrypted under it (RFC 9846
+ * section 4.4.1), and both main secrets when the handshake finishes. Where the run stopped is read from
  * the record: the check that failed names the message, and a second HelloRetryRequest is its own message.
  */
 import {
@@ -44,7 +44,7 @@ const parts = (s: Sent) => (s.share ? s.share.parts.map((p) => `${p.length} byte
 const kind = (group: RetryGroupName) => (retryIsHybrid(group) ? "an ML-KEM key pair and an ECDH one" : "a key pair");
 
 const SAYS: Record<string, string> = {
-  EncryptedExtensions: "EncryptedExtensions, shown as it is before encryption (the page leaves the record layer out).",
+  EncryptedExtensions: "EncryptedExtensions, shown as it is before encryption (this tab leaves the record layer out).",
   Certificate: "Certificate: the server's end entity, issued under the root the client trusts.",
   CertificateVerify: "CertificateVerify: the server's ML-DSA signature over the transcript hash, message_hash first.",
 };
@@ -116,13 +116,16 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
 
   const after = run.sent.slice(run.sent.indexOf(clientHello2) + 1);
   for (const s of after.filter((m) => m.from === "server")) {
-    const finished = s.name === "Finished";
-    steps.push({ label: s.name, lights: finished ? ["handshake:server"] : [],
-      message: { from: "server", to: "client", name: s.name, sealed: !["ServerHello", "HelloRetryRequest"].includes(s.name), detail: s.name === "HelloRetryRequest" ? "a second one" : s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
+    steps.push({ label: s.name, lights: [],
+      message: { from: "server", to: "client", name: s.name, sealed: ["ServerHello", "HelloRetryRequest"].includes(s.name) ? undefined : "handshake", detail: s.name === "HelloRetryRequest" ? "a second one" : s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
       text: s.name === "ServerHello" ? `ServerHello carries the server's key share: ${parts(s)}.`
         : s.name === "HelloRetryRequest" ? "A second HelloRetryRequest, where a ServerHello belongs."
-          : finished ? "Finished: an HMAC over the transcript with the server's handshake traffic secret."
+          : s.name === "Finished" ? "Finished: an HMAC over the transcript with the server's handshake traffic secret."
             : SAYS[s.name] ?? `${s.name}.` });
+    if (s.name === "ServerHello") {
+      steps.push({ label: "handshake traffic secret", actor: "server", lights: ["handshake:server"],
+        text: "The server derives the handshake secret and its handshake traffic secrets, over its transcript up to ServerHello." });
+    }
   }
   if (after.some((m) => m.name === "HelloRetryRequest")) {
     if (run.alert) steps.push(stopped("HelloRetryRequest", "server"));
@@ -138,6 +141,8 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
   }
   steps.push({ label: `shared secret, ${secret} B`, actor: "client", lights: ["shared:client"],
     text: `The client computes its side of ${run.group}: a ${secret}-byte shared secret.` });
+  steps.push({ label: "handshake traffic secret", actor: "client", lights: ["handshake:client"],
+    text: "The client derives the handshake secret and its handshake traffic secrets, over the transcript that starts with message_hash." });
 
   let failed: RetryCheck | undefined;
   for (const name of [RETRY_CHECK.chain, RETRY_CHECK.signature, RETRY_CHECK.finished]) {
@@ -145,10 +150,6 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
     if (!c) continue;
     steps.push(checkStep(c));
     if (!c.ok) failed ??= c;
-    if (name === RETRY_CHECK.signature && c.ok) {
-      steps.push({ label: "handshake traffic secret", actor: "client", lights: ["handshake:client"],
-        text: "The client derives the handshake secret and its handshake traffic secrets, over the transcript that starts with message_hash." });
-    }
   }
   if (failed && run.alert?.from === "client") {
     steps.push(stopped(CHECKED[failed.name].message, CHECKED[failed.name].from));
@@ -158,7 +159,7 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
   const clientFinished = after.find((m) => m.from === "client" && m.name === "Finished");
   if (clientFinished) {
     steps.push({ label: "Finished", lights: [],
-      message: { from: "client", to: "server", name: "Finished", sealed: true, detail: `${clientFinished.bytes.length} B` },
+      message: { from: "client", to: "server", name: "Finished", sealed: "handshake", detail: `${clientFinished.bytes.length} B` },
       text: "Finished: the client's HMAC over the transcript with its handshake traffic secret." });
   }
   if (run.client?.schedule && run.server?.schedule && !run.alert) {

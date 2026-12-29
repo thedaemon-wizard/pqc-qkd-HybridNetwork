@@ -73,8 +73,8 @@ When citing or releasing the PoC, **please always disclose the limitations below
 Each page says this before it shows anything; it is collected here.
 - **`/pki`, `/ca`, `/tls`, `/pgp` and `/dnssec` are not products and not the running stack.** Keys are made in the browser tab, kept nowhere and used by neither lane. Agreement with other implementations, in CI, is not a validation of the cryptography, and nothing here has been audited.
   - `/pki` checks a path minimally; `/ca` follows RFC 5280 section 6.1 without policies or name constraints.
-  - `/tls` runs both ends in one tab and leaves the record layer out: it shows sizes and key schedules, not time.
-  - `/pgp` decrypts nothing that is pasted into it; `/dnssec` signs its own example zone and asks no one else's servers.
+  - `/tls` runs both ends in one tab: it shows sizes, key schedules and records, not time. Its record layer has one message a record, without padding, key updates or change_cipher_spec, on the first tab alone.
+  - `/pgp` decrypts nothing that is pasted into it; `/dnssec` signs its own example zones and asks no one else's servers; its chain of trust refuses a zone without a DS instead of calling it insecure.
 - **`/protocol-lab` is computed from published averages.** Its networks, relays and controller are not the lanes above, and its key-rate column is this project's own finite-key calculation.
 - **`/cv-qkd` assumes collective attacks and takes the reconciliation efficiency as an input.** It corrects no errors, and its run counts key bits instead of making a key.
 

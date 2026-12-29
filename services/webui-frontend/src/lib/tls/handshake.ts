@@ -5,9 +5,9 @@
  * made by /pki's library (CertificateVerify with the ML-DSA SignatureScheme of
  * draft-ietf-tls-mldsa); the client checks the chain against the root it trusts,
  * the signature and the Finished. The server can ask for the client's certificate
- * too (clientAuth.ts), and then checks it the same way, and its purpose. Record
- * protection is left out: the messages are shown as RFC 8448 shows them before
- * encryption, beside the keys that would protect them.
+ * too (clientAuth.ts), and then checks it the same way, and its purpose. The
+ * messages here are as RFC 8448 shows them before encryption; record.ts seals
+ * them with the keys and opens them at the other end.
  *
  * Each way of breaking it names the end that must stop and the alert it sends.
  */

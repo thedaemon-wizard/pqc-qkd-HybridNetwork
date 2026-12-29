@@ -221,8 +221,8 @@ there.
   ML-DSA CertificateVerify and Finished with the page's functions, sends a Finished the
   server accepts and one line of application data, and opens the server's answer, so both
   application traffic keys are used as the server derived them. The few lines of record
-  protection this needs are in `src/lib/tls/testRecords.ts`, which only these tests
-  import; the page still leaves the record layer out.
+  protection this needs are in `src/lib/tls/record.ts`, which since 2026-12-29 the page
+  uses too: its first tab seals the messages and a line of data and opens them (row 4.4g.58).
   Erlang's ML-KEM and ML-DSA are the OpenSSL it links; GnuTLS's are leancrypto's, built
   into Fedora's libgnutls, and its ECDH is Nettle's; NSS's are libcrux's, in its freebl;
   wolfSSL's, its ECDH and its TLS are wolfCrypt's own; Botan links no other cryptography
@@ -256,7 +256,7 @@ there.
   what the page's ends refuse, OpenSSL's refuse with the same alerts, but for a second
   ClientHello with a new random, which OpenSSL's server takes, and a server without
   message_hash, which its client answers with bad_record_mac where the page, having no
-  record layer, stops at the CertificateVerify (row 4.4g.36). Go's crypto/tls reaches the
+  record layer on that tab, stops at the CertificateVerify (row 4.4g.36). Go's crypto/tls reaches the
   same handshake secrets through a retry (row 4.4g.38).
 - The PSK branch of the schedule is checked against RFC 8448 section 4, the resumed
   handshake in psk_dhe_ke mode over X25519, byte for byte: the PSK from section 3's
@@ -276,7 +276,7 @@ there.
 
 ### 4.3 Not in scope
 
-Record protection, certificates inside the handshake (`/pki` covers certificates),
+Certificates inside the handshake (`/pki` covers certificates),
 resumption PSKs and their tickets, 0-RTT, RFC 9973's certificate together with an external
 PSK (OpenSSL 3.5 does not implement it, so CI could not check it), RFC 9258's imported PSKs,
 and a HelloRetryRequest in a handshake with a PSK, whose binder covers the retried

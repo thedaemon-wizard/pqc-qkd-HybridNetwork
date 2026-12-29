@@ -6,7 +6,7 @@
  * This code computes them from the shared secret it puts together (the ML-KEM part decapsulated and the ECDH part
  * computed, in the group's order) and from the hash of the two messages. They depend on every byte of the shared secret,
  * so a part out of order, of the wrong length or computed differently would show. Nothing past the ServerHello is read:
- * the handshake traffic secrets need only these two messages, so the record layer the page leaves out is not needed.
+ * the handshake traffic secrets need only these two messages, so no record has to be opened.
  *
  * Runs only with TLS_INTEROP_PORT (the server's port on 127.0.0.1) and TLS_KEYLOG (its key log) set; TLS_PEER names the
  * server in the test's title (OpenSSL by default), and TLS_GROUPS the hybrids to run, separated by spaces (RFC 10024's

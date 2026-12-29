@@ -5,7 +5,7 @@
  * Only the run's own record decides what is drawn: the messages it sent, each end's checks and the alert it stopped
  * with. A step lights a cell of the key schedule only where the run computed it then: each end's Early Secret from the
  * PSK (the client's before it sends its binder, the server's when it checks it), each end's hybrid shared secret, the
- * server's handshake traffic secret with its Finished, the client's after its checks of the ServerHello, and both main
+ * server's handshake traffic secret after its ServerHello, the client's after its checks of the ServerHello, and both main
  * secrets when the handshake finishes. Where the run stopped is read from the record: an alert from the server is about
  * the ClientHello, the only message it reads; one from the client is about the ServerHello or the server's Finished,
  * whichever check failed.
@@ -80,14 +80,17 @@ export function pskSteps(run: PskHandshakeResult): ReplayStep[] {
     : { label: "no key share (psk_ke)", actor: "server", lights: [],
       text: "The server answers without a key share, as a server in psk_ke would: its Handshake Secret would come from the PSK alone." });
   for (const s of rest.filter((m) => m.from === "server")) {
-    const finished = s.name === "Finished";
-    steps.push({ label: s.name, lights: finished ? ["handshake:server"] : [],
-      message: { from: "server", to: "client", name: s.name, sealed: s.name !== "ServerHello",
+    steps.push({ label: s.name, lights: [],
+      message: { from: "server", to: "client", name: s.name, sealed: s.name === "ServerHello" ? undefined : "handshake",
         detail: s.name === "ServerHello" ? (hasShare ? `key share ${s.share?.length ?? "?"} B, PSK` : "PSK, no key share") : `${s.bytes.length} B` },
       text: s.name === "ServerHello" ? `ServerHello carries ${hasShare ? `its key share (${s.share?.length} bytes)` : "no key share"} and `
           + "pre_shared_key with the index of the identity it took."
-        : finished ? "Finished: an HMAC over the transcript with the server's handshake traffic secret. No Certificate came before it: the PSK authenticates the server."
-          : "EncryptedExtensions, shown as it is before encryption (the page leaves the record layer out)." });
+        : s.name === "Finished" ? "Finished: an HMAC over the transcript with the server's handshake traffic secret. No Certificate came before it: the PSK authenticates the server."
+          : "EncryptedExtensions, shown as it is before encryption (this tab leaves the record layer out)." });
+    if (s.name === "ServerHello") {
+      steps.push({ label: "handshake traffic secret", actor: "server", lights: ["handshake:server"],
+        text: "The server derives its Handshake Secret and the handshake traffic secrets, over the transcript up to ServerHello." });
+    }
   }
 
   const hello = check("client", HELLO_CHECK);
@@ -117,7 +120,7 @@ export function pskSteps(run: PskHandshakeResult): ReplayStep[] {
   const clientFinished = rest.find((m) => m.from === "client" && m.name === "Finished");
   if (clientFinished) {
     steps.push({ label: "Finished", lights: [],
-      message: { from: "client", to: "server", name: "Finished", sealed: true, detail: `${clientFinished.bytes.length} B` },
+      message: { from: "client", to: "server", name: "Finished", sealed: "handshake", detail: `${clientFinished.bytes.length} B` },
       text: "Finished: the client's HMAC over the transcript with its handshake traffic secret." });
   }
   if (run.client?.schedule && run.server?.schedule) {

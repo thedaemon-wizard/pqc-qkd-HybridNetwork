@@ -14,8 +14,7 @@
  * makes (offering the ML-DSA signature schemes only, unless the server is one that signs with ECDSA, below) goes to the
  * server over TCP; from the ServerHello the client's side of /tls computes the shared secret and the server's handshake
  * traffic key, and with it this test opens the records that
- * follow (AES-128-GCM, RFC 9846 sections 5.2 and 5.3; the page leaves the record layer out, so the few lines that open
- * and seal a record are in testRecords.ts, which no page imports). The messages inside are checked with the page's own
+ * follow (AES-128-GCM, RFC 9846 sections 5.2 and 5.3, with the functions of record.ts, which the page uses too). The messages inside are checked with the page's own
  * functions, as runHandshake checks the flight of its in-tab server: the Certificate holds the certificates the server
  * was given, as TLS_SERVER_CERT has them, its end entity first and of the ML-DSA set TLS_SERVER_SET names (ML-DSA-65
  * unless it is set: Erlang and GnuTLS serve one ML-DSA-65 certificate, selfserv the TLS demo's ML-DSA-44 end entity

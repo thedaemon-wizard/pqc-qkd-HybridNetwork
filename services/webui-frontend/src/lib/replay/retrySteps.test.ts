@@ -31,9 +31,9 @@ describe("a finished handshake retried from x25519 to X25519MLKEM768", () => {
   it("replays both ClientHellos, the HelloRetryRequest and the rest in the order the run sent them", () => {
     expect(said(steps)).toEqual([
       "keys for x25519", "ClientHello1", "takes X25519MLKEM768", "HelloRetryRequest", "✓ HelloRetryRequest", "message_hash", "ClientHello2",
-      "✓ cookie", "✓ ClientHello2", "message_hash, from the cookie", "shared secret, 64 B", "ServerHello", "EncryptedExtensions",
-      "Certificate", "CertificateVerify", "Finished", "✓ ServerHello", "shared secret, 64 B", "✓ Certificate", "✓ CertificateVerify",
-      "handshake traffic secret", "✓ Finished", "Finished", "both schedules agree",
+      "✓ cookie", "✓ ClientHello2", "message_hash, from the cookie", "shared secret, 64 B", "ServerHello", "handshake traffic secret", "EncryptedExtensions",
+      "Certificate", "CertificateVerify", "Finished", "✓ ServerHello", "shared secret, 64 B", "handshake traffic secret", "✓ Certificate", "✓ CertificateVerify",
+      "✓ Finished", "Finished", "both schedules agree",
     ]);
     expect(steps.filter((s) => s.message).map((s) => [s.message!.from, s.message!.name])).toEqual([
       ["client", "ClientHello1"], ["server", "HelloRetryRequest"], ["client", "ClientHello2"], ["server", "ServerHello"],
@@ -123,7 +123,7 @@ describe("each way of breaking it", () => {
   it("a server that hashes the first ClientHello itself lights no message_hash, and the client's two checks fail", () => {
     const steps = stepsOf("X25519MLKEM768", "no-message-hash");
     expect(said(steps)).toContain("ClientHello1 itself");
-    expect(litBy(steps)).toEqual(["transcript:client", "shared:server", "handshake:server", "shared:client"]);
+    expect(litBy(steps)).toEqual(["transcript:client", "shared:server", "handshake:server", "shared:client", "handshake:client"]);
     expect(steps.filter((s) => s.check && !s.check.ok).map((s) => s.label)).toEqual(["✗ CertificateVerify", "✗ Finished"]);
   });
 

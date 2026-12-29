@@ -50,12 +50,15 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "4.3.9": { title: "Pre-Shared Key Exchange Modes", names: /psk_key_exchange_modes|psk_dhe_ke|psk_ke|key exchange mode/i },
     // Its subsection PSK Binder is cited in words, "section 4.3.11 and its PSK Binder subsection", as section 4.3.8's is.
     "4.3.11": { title: "Pre-Shared Key Extension", names: /pre_shared_key|binder|\bPSK\b|identit/i },
+    "4.4.1": { title: "Encrypted Extensions", names: /first message that is encrypted/ },
     "4.4.2": { title: "Certificate Request", names: /CertificateRequest/ },
     // Its subsections name the alerts for a certificate not accepted and for none sent.
     "4.5.1": { title: "Certificate", names: /\bCertificate\b(?!Verify)|unsupported_certificate|certificate_required/ },
     "4.5.2": { title: "Certificate Verify", names: /CertificateVerify/ },
     "4.5.3": { title: "Finished", names: /Finished|finished_key/ },
-    "5.2": { title: "Record Payload Protection", names: /payload protection|AEAD|AES-128-GCM/i },
+    "5": { title: "Record Protocol", names: /record/i },
+    "5.1": { title: "Record Layer", names: /record/i },
+    "5.2": { title: "Record Payload Protection", names: /payload protection|record protection|AEAD|AES-128-GCM/i },
     "5.3": { title: "Per-Record Nonce", names: /nonce/i },
     "6.2": { title: "Error Alerts", names: /alert/i },
     "7.1": { title: "Key Schedule", names: /key schedule|HKDF/i },

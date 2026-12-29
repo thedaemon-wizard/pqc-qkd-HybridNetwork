@@ -291,7 +291,7 @@ export default function ProtocolLab() {
         Both simulations stay live while hidden: switching tabs does not stop the relay run or the levels replay.
       </div>
       <div role="tabpanel" id="protocol-lab-panel-relay" aria-labelledby="protocol-lab-tab-relay" hidden={tab !== "relay"}>
-      <Panel title={`Topology: ${preset.meta.title} (this project's layout, not the source's figure)`} style={{ marginBottom: 12 }}>
+      <Panel title={`Topology: ${preset.meta.title} (this project's drawing, the nodes in the order of the source's ${preset.meta.layoutAfter})`} style={{ marginBottom: 12 }}>
         {state && <LiveTopology preset={preset} state={state} compact={narrow} scaleBits={scaleBits} />}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
           <select aria-label="Failure target" value={target} onChange={(e) => setTarget(e.target.value)}>
