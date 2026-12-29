@@ -1,0 +1,5 @@
+{
+ "measured": "2026-12-29",
+ "ipsec": [{ "inner": 84, "wire": 148 }, { "inner": 576, "wire": 640 }, { "inner": 1360, "wire": 1424 }, { "inner": 1438, "wire": 1500 }],
+ "wireguard": [{ "inner": 84, "wg1": 156, "wire": 220 }, { "inner": 576, "wg1": 636, "wire": 700 }, { "inner": 1360, "wg1": 1420, "wire": 1480 }]
+}
