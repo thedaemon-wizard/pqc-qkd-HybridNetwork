@@ -11,18 +11,12 @@
   </head>
   <body>
     <!--
-      Two markers for the Content-Security-Policy in deploy/Caddyfile, which
-      allows no inline <style> but the one above (by its hash). Without them the
-      bundled plotly.js inserts two <style> elements at start-up:
-        - its own rules, unless an element with this id and class exists
-          (plotly.js lib/dom.js); src/main.tsx imports dist/plotly.css instead;
-        - maplibre-gl's stylesheet, unless an element with this id exists. No
-          chart here is a map, so nothing needs those rules.
-      src/cspMarkers.test.ts reads the second id out of plotly.js, so an upgrade
-      that changes it fails the tests instead of the policy.
+      A marker for the Content-Security-Policy in deploy/Caddyfile, which allows
+      no inline <style> but the one above (by its hash). plotly.js inserts its
+      own rules as a <style> unless an element with this id and class exists
+      (its src/lib/dom.js); src/main.tsx imports dist/plotly.css instead.
     -->
     <div id="plotly.js-style-global" class="no-inline-styles" hidden></div>
-    <div id="17ae9e42e4fa3e7c06fe95ec91b1119e5a4c05dc79afabe050bbaba88da47580" hidden></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
