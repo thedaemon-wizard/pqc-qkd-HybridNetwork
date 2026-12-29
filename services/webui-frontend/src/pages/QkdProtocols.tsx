@@ -18,7 +18,7 @@ import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
 import {
-  PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound,
+  PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound, reachText,
   type RateParams,
 } from "../lib/sim/protocolRates";
 import {
@@ -72,12 +72,13 @@ const EXPORT_NAME: Record<QkdView, string> = {
   dv: "qkd-protocols", cv: "qkd-protocols-cv", compare: "qkd-protocols-compare",
 };
 
-const FIELDS: { key: keyof RateParams; label: string; step: number }[] = [
-  { key: "alphaDbPerKm", label: "Fibre loss (dB/km)", step: 0.01 },
-  { key: "etaD", label: "Detector efficiency", step: 0.005 },
-  { key: "pd", label: "Background per detector, per pulse", step: 1e-6 },
-  { key: "eD", label: "Misalignment error", step: 0.001 },
-  { key: "f", label: "Error-correction inefficiency", step: 0.01 },
+/** The page's inputs with the values that mean something: two of them are probabilities, and no code corrects errors with f below 1. */
+const FIELDS: { key: keyof RateParams; label: string; step: number; min: number; max: number }[] = [
+  { key: "alphaDbPerKm", label: "Fibre loss (dB/km)", step: 0.01, min: 0, max: 10 },
+  { key: "etaD", label: "Detector efficiency", step: 0.005, min: 0, max: 1 },
+  { key: "pd", label: "Background per detector, per pulse", step: 1e-6, min: 0, max: 1 },
+  { key: "eD", label: "Misalignment error", step: 0.001, min: 0, max: 0.5 },
+  { key: "f", label: "Error-correction inefficiency", step: 0.01, min: 1, max: 5 },
 ];
 
 /**
@@ -310,6 +311,7 @@ export default function QkdProtocols() {
   // Only MDI-QKD has a relay that announces results, so only its curve takes p_f (lib/sim/qkdFamilies.ts).
   const curves = useMemo(() => dvCurves(lengths, params, relayShare, pF), [lengths, params, relayShare, pF]);
   const reach = useMemo(() => dvReach(params, relayShare, pF), [params, relayShare, pF]);
+  const shownReach = Object.fromEntries(Object.entries(reach).map(([name, km]) => [name, reachText(km)]));
   const honestMdiReach = useMemo(() => maxDistanceKm("mdi", params, relayShare), [params, relayShare]);
 
   function csvRows() {
@@ -333,7 +335,7 @@ export default function QkdProtocols() {
       `# seed:      ${seed === null ? "unpinned" : seed}`,
       `# rates at:  ${JSON.stringify(params)}, relay share ${relayShare}`,
       `# MDI relay's fake announcements per pulse pair (this page's model): ${pF}`,
-      `# longest fibre with key in this model, km: ${JSON.stringify(reach)}`,
+      `# longest fibre with key in this model, km: ${JSON.stringify(shownReach)}`,
       "",
     ];
     const body = [...rounds].reverse().map(({ n, r }) =>
@@ -382,7 +384,7 @@ export default function QkdProtocols() {
           logProvider={() => (view === "dv" ? runLog() : viewExports.current?.log() ?? "")}
           pngTargetSelector={PNG_TARGET[view]}
           jsonProvider={() => (view === "dv"
-            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: reach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
+            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: shownReach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
             : viewExports.current?.json() ?? {})}
           csvProvider={() => (view === "dv" ? csvRows() : viewExports.current?.csv() ?? [])}
         />
@@ -497,10 +499,10 @@ export default function QkdProtocols() {
           {FIELDS.map((f) => (
             <label key={f.key} style={{ fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column", gap: 2 }}>
               {f.label}
-              <input aria-label={f.label} type="number" min={0} step={f.step} value={params[f.key]}
+              <input aria-label={f.label} type="number" min={f.min} max={f.max} step={f.step} value={params[f.key]}
                      onChange={(e) => {
                        const v = Number(e.target.value);
-                       if (Number.isFinite(v) && v >= 0) setParams({ ...params, [f.key]: v });
+                       if (e.target.value !== "" && v >= f.min && v <= f.max) setParams({ ...params, [f.key]: v });
                      }} />
             </label>
           ))}
@@ -524,13 +526,13 @@ export default function QkdProtocols() {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           {RATE_PROTOCOLS.map((name) => (
-            <KPI key={name} value={reach[name]}
+            <KPI key={name} value={reachText(reach[name])}
                  label={`${DV_CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, this model (km)`} />
           ))}
         </div>
         {pF > 0 && (
           <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8 }}>
-            With an honest relay the same MDI-QKD curve reaches {honestMdiReach} km.
+            With an honest relay the same MDI-QKD curve reaches {reachText(honestMdiReach)} km.
           </div>
         )}
         <Plot

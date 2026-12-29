@@ -12,7 +12,7 @@
  * it by its Unicode name ("floppy disk"), which is not what the control does.
  * SavedExportsPicker uses the same file-type words.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_CAPTURE_MS, DEFAULT_GIF_FPS, DEFAULT_WEBM_BITRATE, DEFAULT_WEBM_FPS,
   downloadCSV, downloadGif, downloadJSON, downloadPNG, downloadServiceLog, downloadText,
@@ -102,6 +102,10 @@ export default function ExportToolbar(props: ExportToolbarProps) {
   // Off by default: a download stays on this device unless the user asks for
   // a copy in the shared gallery (exporters.ts, ExportOptions.gallery).
   const [gallery, setGallery] = useState(false);
+  // A recording ends with the page it was started on: `main` stays when the page in it changes, so without this the file went
+  // on with whatever came next.
+  const left = useRef<AbortController | null>(null);
+  useEffect(() => { const c = new AbortController(); left.current = c; return () => c.abort(); }, []);
   const opts = { gallery };
 
   const name = props.name ?? "export";
@@ -175,7 +179,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
               onClick={() => wrap("webm", async () => {
                 const t = target();
                 if (!t) throw new Error("no target");
-                await downloadWebM(name, t, durationSec * 1000, webmFps, DEFAULT_WEBM_BITRATE, opts);
+                await downloadWebM(name, t, durationSec * 1000, webmFps, DEFAULT_WEBM_BITRATE, { ...opts, signal: left.current?.signal });
               })}>
         WebM (HQ)
       </Button>
@@ -184,7 +188,7 @@ export default function ExportToolbar(props: ExportToolbarProps) {
               onClick={() => wrap("gif", async () => {
                 const t = target();
                 if (!t) throw new Error("no target");
-                await downloadGif(name, t, durationSec * 1000, gifFps, opts);
+                await downloadGif(name, t, durationSec * 1000, gifFps, { ...opts, signal: left.current?.signal });
               })}>
         GIF
       </Button>

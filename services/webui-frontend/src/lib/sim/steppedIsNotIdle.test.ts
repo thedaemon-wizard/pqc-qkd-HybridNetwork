@@ -34,6 +34,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ranE2e } from "./ranE2e";
 import { E2ESim, type E2EState } from "./e2eSim";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -111,17 +112,19 @@ describe("throughput distinguishes absent from zero", () => {
   });
 
   it("a real measurement is still reported", () => {
-    // Not vacuous: every assertion above would pass on a field that is always
-    // null. Step through complete cycles -- step() is refused while running,
-    // so this drives the machine manually rather than starting it -- and
-    // require a positive rate once packets exist.
+    // Not vacuous: every assertion above would pass on a field that is always null.
+    const snap = ranE2e(5000);
+    expect(snap.total_packets).toBeGreaterThan(0);
+    // 64 packets, 4470 bytes with their tags and nonce, in a cycle of four times 500 ms.
+    expect(snap.rate_bps).toBeCloseTo((4470 * 8) / 2, -3);
+  });
+
+  it("a cycle that was stepped or paused has no rate: its length is the reader's, not the page's", () => {
     const { s, last } = sim();
     for (let i = 0; i < 24; i++) s.step();
-    const snap = last();
-    expect(snap.total_packets,
-      "no packets were encrypted, so this test proves nothing about a real rate")
-      .toBeGreaterThan(0);
-    expect(typeof snap.rate_bps).toBe("number");
-    expect(snap.rate_bps as number).toBeGreaterThan(0);
+    expect(last().total_packets).toBeGreaterThan(0);
+    expect(last().rate_bps).toBeNull();
+    // Paused and resumed in the first cycle, which then ends.
+    expect(ranE2e(3000, (x) => { x.pause(); x.resume(); }).rate_bps).toBeNull();
   });
 });

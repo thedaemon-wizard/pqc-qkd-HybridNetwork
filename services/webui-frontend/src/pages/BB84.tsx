@@ -203,7 +203,7 @@ export default function BB84() {
       "#",
       "# round\tqber\tpool_size\tround_seed",
     ];
-    const first = roundsTotal - qberHistory.length;
+    const first = roundsTotal - qberHistory.length + 1;
     qberHistory.forEach((q, i) => {
       lines.push(`${first + i}\t${q === null ? "n/a (nothing sifted)" : q.toFixed(6)}\t${poolHistory[i] ?? ""}\t${seedHistory[i] ?? ""}`);
     });
@@ -278,7 +278,7 @@ export default function BB84() {
             distilled_block: block?.ok ? { round: block.round, ...block.block } : null,
           })}
           csvProvider={() => qberHistory.map((q, i) => ({
-            round: roundsTotal - qberHistory.length + i, qber: q, pool_size: poolHistory[i] ?? null,
+            round: roundsTotal - qberHistory.length + i + 1, qber: q, pool_size: poolHistory[i] ?? null,
             round_seed: seedHistory[i] ?? null,
           }))}
         />

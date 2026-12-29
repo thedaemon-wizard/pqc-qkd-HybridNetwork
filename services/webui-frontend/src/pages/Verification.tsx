@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import { assumptionOf, crossCheckAgility, type CrossCheckResult } from "../lib/sim/agilityCrossCheck";
+import type { agilityMatrix } from "../lib/sim/pqc";
 
 import { describeVerdict } from "./crosscheckVerdict";
 import PageHeader from "../components/PageHeader";
@@ -116,6 +117,7 @@ export default function Verification() {
   // the heading true and adds a second, independent implementation.
   const [cross, setCross] = useState<CrossCheckResult | null>(null);
   const [crossBusy, setCrossBusy] = useState(false);
+  const [crossError, setCrossError] = useState("");
 
   /** Deliberately NOT run on mount. Measured at 5.9 s on a desktop -- the four
    *  SLH-DSA parameter sets dominate it, and checklist row 4.6.11 records
@@ -124,15 +126,19 @@ export default function Verification() {
    *  it is an explicit action with the cost on the button, which is also how
    *  /pqc handles its own round-trips. */
   async function runCross() {
-    setCrossBusy(true);
-    // Yield first so the button's disabled state paints before the main
-    // thread is taken; without this the UI shows nothing until it finishes.
-    // (The cost is the browser running its four SLH-DSA sets, SHA2 128s, 128f,
-    // 192s and 256s; the liboqs matrix runs the same four server-side.)
-    await new Promise((r) => setTimeout(r, 0));
+    setCrossBusy(true); setCrossError("");
+    // In a worker: the browser's four SLH-DSA sets, SHA2 128s, 128f, 192s and 256s, take seconds.
+    const worker = new Worker(new URL("../lib/sim/agility.worker.ts", import.meta.url), { type: "module" });
     try {
-      setCross(crossCheckAgility(agility?.matrix ?? null));
-    } finally { setCrossBusy(false); }
+      const own = await new Promise<ReturnType<typeof agilityMatrix>>((resolve, reject) => {
+        worker.onmessage = (e) => resolve(e.data);
+        worker.onerror = (e) => reject(new Error(e.message || "the worker failed"));
+        worker.postMessage(null);
+      });
+      setCross(crossCheckAgility(agility?.matrix ?? null, own));
+    } catch (e) {
+      setCrossError(e instanceof Error ? e.message : String(e));
+    } finally { worker.terminate(); setCrossBusy(false); }
   }
   const [keyrate, setKeyrate] = useState<any>(null);
   const [budgets, setBudgets] = useState<any>(null);
@@ -148,6 +154,7 @@ export default function Verification() {
     const r = await fetch(url, init);
     const body = await r.json().catch(() => null);
     if (!r.ok) throw new Error(`HTTP ${r.status}${body?.detail ? `: ${body.detail}` : ""}`);
+    if (body === null) throw new Error("the answer is not JSON");
     return body;
   }
 
@@ -267,6 +274,11 @@ export default function Verification() {
           {busy ? "Running…" : "Re-run all checks"}
         </Button>
         {err && <span style={{ marginLeft: 12, color: colors.danger, fontSize: 12 }}>{err}</span>}
+        {([["the matrix", agility, failed.agility], ["the key rates", keyrate, failed.keyrate], ["the budgets", budgets, failed.budgets]] as const)
+          .filter(([, shown, why]) => shown && why).map(([what, , why]) => (
+            <p key={what} role="status" style={{ color: colors.warn, fontSize: 12, overflowWrap: "anywhere", margin: "6px 0 0" }}>
+              The last request for {what} failed: {why}. What is shown below is from the one before.
+            </p>))}
       </div>
 
       {/* 1. Crypto-agility matrix */}
@@ -300,17 +312,22 @@ export default function Verification() {
 
         <div style={{ marginTop: 14, borderTop: `1px solid ${colors.borderLt}`,
                       paddingTop: 10 }}>
-          <button onClick={runCross} disabled={crossBusy}
-                  style={{ fontSize: 12 }}>
+          <Button size="sm" onClick={runCross} disabled={crossBusy}>
             {crossBusy
               ? "Running the matrix in this browser..."
               : "Cross-check against @noble in this browser (~6 s)"}
-          </button>
+          </Button>
           {!cross && !crossBusy && (
             <p style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
               Not run automatically: the four SLH-DSA parameter sets take
-              seconds each in pure JavaScript, and doing that on page load
-              would freeze the tab.
+              seconds in pure JavaScript.
+            </p>
+          )}
+          {crossError && <p role="status" style={{ color: colors.warn, fontSize: 12 }}>Not run: {crossError}.</p>}
+          {cross && cross.compared.length === 0 && (
+            <p role="status" style={{ color: colors.warn, fontSize: 12 }}>
+              Nothing to compare: this browser ran its {cross.clientOnly.length} algorithms, and liboqs has not answered.
+              Re-run the checks above first.
             </p>
           )}
         </div>

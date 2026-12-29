@@ -115,6 +115,12 @@ export default function FailureCascadeTimeline({
           </g>
         )}
       </svg>
+      {activeLayer && (
+        <p style={{ color: colors.textSec, fontSize: 11, margin: "4px 8px" }}>
+          New cycles stop at the failed layer from now on. A tunnel that is already up keeps the key it has, and goes on
+          until the marker of its own layer.
+        </p>
+      )}
       {!activeLayer && (
         <p style={{ color: colors.textMute, fontSize: 11, margin: "4px 8px" }}>
           No layer failure injected. Use the buttons above to start a cascade.

@@ -27,9 +27,9 @@ in [`decisions.md`](decisions.md) on the three "phase" schemes.
 
 | Image element | On `/e2e` (`e2eSim.ts`, `QuantumSecureE2E.tsx`) | Running counterpart, outside `/e2e` |
 |---|---|---|
-| Site A / Site B boundary | `ArchSvg`, centre divider line | Two containers on one host; see [`LIMITATIONS.md`](LIMITATIONS.md) |
+| Site A / Site B boundary | `E2eArchSvg`, centre divider line | Two containers on one host; see [`LIMITATIONS.md`](LIMITATIONS.md) |
 | **KEY-CONTROL function** "ARNIKA" | Step 2 draws the QKD surrogate; step 3 runs the HKDF | `submodules/arnika` (Go, not modified here; pinned to `6210bd8`, the release tag v2.0.0, which carries PR #60) in `alice`/`bob` |
-| **PQC function** "ROSENPASS" | Step 3: `pqcSecret = randomBytes(32)` in modes B and C; nothing is exchanged | No single component since release 0.2.0. The PQC key arnika mixes in (label B) now comes from arnika itself, a PQC-HPKE round with its peer (HPKE, MLKEM1024-P384). Rosenpass still runs in `alice`/`bob` (Classic McEliece 460896 + Kyber512), but it keys the separate `wg1` data tunnel, which is the reference paper's layering rather than this figure's |
+| **PQC function** "ML KEM" | Step 3: `pqcSecret = randomBytes(32)` in modes B and C; nothing is exchanged | arnika itself, since release 0.2.0: the PQC key it mixes in (label B) comes from a PQC-HPKE round with its peer (HPKE, MLKEM1024-P384). Rosenpass still runs in `alice`/`bob` (Classic McEliece 460896 + Kyber512), but it keys the separate `wg1` data tunnel, which is the reference paper's layering rather than this figure's |
 | **VPN function** "WIREGUARD" | Step 4: ChaCha20-Poly1305 over 64 ping-sized payloads keyed by the derived value | Kernel WireGuard in `alice`/`bob`, or `wireguard-go` when the kernel module is absent: `wg0`, keyed by arnika, and `wg1` inside it, keyed by Rosenpass |
 | **KMS Keystore [ETSI 014]** | A key-pool counter: step 1 adds one key, step 2 draws one in modes A and C | `services/bb84-kme/app/etsi014.py` |
 | **QKD KEY** (label A) | Step 2: `qkdKey = randomBytes(32)` and `keyId = crypto.randomUUID()`, modes A and C | ETSI 014 `enc_keys` / `dec_keys` between arnika and `bb84-kme` |
@@ -54,18 +54,19 @@ exactly those, and the CI job `live-stack` drives the real endpoints with
 
 ## Active-element highlighting rules
 
-The glow on each element follows these rules (`QuantumSecureE2E.tsx::ArchSvg`):
+What is lit follows what the run did, not the step's number alone
+(`litParts` in `services/webui-frontend/src/components/E2eArchSvg.tsx`):
 
-```
-step 1 → Quantum-channel lane glows
-step 2 → KMS keystores, the "E" badges, both KMS↔ARNIKA arrows and the
-         QKD key_ID exchange lane glow; ARNIKA boxes glow
-step 3 → ARNIKA boxes stay lit; ROSENPASS boxes and the PQC KEY exchange
-         lane glow when mode ∈ {B, C}; the HKDF (SHA3) badges glow when
-         mode === "C"
-step 4 → WIREGUARD boxes, the VPN lock and the tunnel line across the
-         divider glow
-```
+| Step | Lit | Unless |
+|---|---|---|
+| 1 | the quantum channel and both QKD devices | the QKD layer is down |
+| 2 | the key stores, the QKD key, its key_ID and arnika | mode B, or the QKD layer is down |
+| 3 | ML-KEM and its exchange | mode A, or the PQC layer is down |
+| 3 | HKDF, arnika and the way to the VPN | there is neither key |
+| 4 | WireGuard and the tunnel | the failure is fatal |
+
+While a run is going, a dot moves along each lit way; with reduced motion set
+in the system, the ways are lit and nothing moves.
 
 ## Live verification
 
@@ -79,9 +80,10 @@ Idle, running and paused states were reviewed on screen. **No capture was commit
 
 ## Layout
 
-The SVG is geometry-driven (`GEO` in `QuantumSecureE2E.tsx`), with a
-`1240×600` viewBox, and Site B mirrors Site A about the divider. The A/B/C/E
-legend is an HTML strip (`ArchLegend`) below the SVG rather than part of it.
+The figure is `E2eArchSvg.tsx`: every position is Site A's, and Site B is its
+mirror about the divider. The three ways a key can take from arnika to the VPN
+(A, B and C) are drawn as in the reference image, the current mode's in full
+and the others faint. On a narrow screen the figure keeps its size and scrolls.
 The earlier 880×280 layout and its Phase 11 and Phase 14 revisions are
 recorded in [`phases.md`](phases.md).
 

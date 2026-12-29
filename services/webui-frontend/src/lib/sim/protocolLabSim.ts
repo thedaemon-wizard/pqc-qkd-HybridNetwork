@@ -259,10 +259,20 @@ const KEY_BITS: number = BUNDLED_PARAMS.outBitsPerKey;
 const KEY_BYTES = KEY_BITS / 8;
 const LOW_WM: number = BUNDLED_PARAMS.poolLowWatermark;
 const MAX_KEYS: number = BUNDLED_PARAMS.poolMaxSize;
+/** The most key requests a second the page takes: 125 rounds of the stores in one tick. */
+export const KEY_REQUESTS_MAX = 1000;
 const KEY_BITS_SOURCE = "protocol.out_bits_per_key (this project's config)";
 
 const reasonFor = (l: LinkState): Reroute["reason"] =>
   l.downReason === "qber-alarm" ? "qber-alarm" : l.downReason === "node-down" ? "node-down" : "link-down";
+
+/** What the requests of a tick, or of a part of it, got. */
+interface Served {
+  delivered: number; unmet: number; requested: number; served: number;
+  /** The indices of the first and the last key served, -1 for none. */
+  first: number; last: number;
+  why: string | null; fail: CallResult | null;
+}
 
 export class ProtocolLabSim {
   private status: SimStatus = "idle";
@@ -411,7 +421,7 @@ export class ProtocolLabSim {
   setDemand(from: string, to: string, keysPerS: number) {
     if (this.scenario) return;
     this.demandFrom = from; this.demandTo = to;
-    this.keysPerS = Number.isFinite(keysPerS) && keysPerS >= 0 ? keysPerS : 0;
+    this.keysPerS = Number.isFinite(keysPerS) && keysPerS >= 0 ? Math.min(keysPerS, KEY_REQUESTS_MAX) : 0;
     this.stopLoop();
     this.status = "idle";
     this.load(this.preset.meta.id, null, { from, to, keysPerS: this.keysPerS });
@@ -557,9 +567,10 @@ export class ProtocolLabSim {
     this.traceWaitingOn = null;
 
     if (this.accounting === "keys") {
-      const made = this.generateKeys();
-      this.traceStep("generate", made.keys > 0 ? "ok" : "idle",
-        made.keys > 0 ? `+${made.keys} key(s) on ${made.links} link(s)` : "no whole key this tick");
+      // A store is filled only up to the low watermark, so one round of make, relay and serve moves at most that many
+      // keys. A tick with more requests is that many rounds: until 2026-12-29 it was one, and 8 keys/s the most any link gave.
+      const rounds = Math.max(1, Math.ceil(((this.keysPerS ?? 0) * this.tickS) / LOW_WM));
+      const made = this.generateKeys(rounds);
       if (this.ksid === null || !this.km.isEstablished(this.ksid)) this.openStream();
       const established = this.ksid !== null && this.km.isEstablished(this.ksid);
       this.traceStep("stream", established ? "ok" : "fail", established ? "ESTABLISHED"
@@ -567,6 +578,21 @@ export class ProtocolLabSim {
       this.chooseRoute();
       this.traceRoute();
       const refill = this.refillStream();
+      const r = this.consumeStream(rounds);
+      for (let i = 1; i < rounds; i++) {
+        const more = this.generateKeys(rounds);
+        made.keys += more.keys; made.links = Math.max(made.links, more.links);
+        const again = this.refillStream();
+        refill.relayed += again.relayed; refill.waiting = again.waiting; refill.waitingOn = again.waitingOn;
+        const got = this.consumeStream(rounds);
+        r.delivered += got.delivered; r.unmet += got.unmet; r.requested += got.requested; r.served += got.served;
+        r.why = got.why ?? r.why; r.fail = got.fail ?? r.fail;
+        if (got.served > 0) { r.first = r.first < 0 ? got.first : r.first; r.last = got.last; }
+      }
+      this.traceSteps.unshift({ id: "generate", outcome: made.keys > 0 ? "ok" : "idle",
+        detail: made.keys > 0 ? `+${made.keys} key(s) on ${made.links} link(s)` : "no whole key this tick" });
+      this.logRefill(refill);
+      this.logServed(r);
       if (refill.relayed > 0 && this.route) {
         this.traceStep("relay", "ok", `${refill.relayed} key(s) over ${this.route.hops} hop(s)`);
         this.traceRelayOver(`${refill.relayed} key(s)`);
@@ -580,7 +606,6 @@ export class ProtocolLabSim {
       } else {
         this.traceStep("relay", "idle", "the stream holds enough keys");
       }
-      const r = this.consumeStream();
       deliveredNow = r.delivered; unmetNow = r.unmet;
       if (r.requested === 0) this.traceStep("deliver", "idle", "no request due this tick");
       else if (r.served === r.requested) this.traceStep("deliver", "ok", `${r.served} key(s) delivered`);
@@ -693,7 +718,8 @@ export class ProtocolLabSim {
     if (this.route) this.traceRelay = { nodes: [...this.route.nodes], linkIds: [...this.route.linkIds], amount };
   }
 
-  private generateKeys(): { keys: number; links: number } {
+  /** What the links make in one of the `rounds` a tick is split into. */
+  private generateKeys(rounds: number): { keys: number; links: number } {
     let keys = 0;
     let links = 0;
     for (const l of this.links) {
@@ -704,7 +730,7 @@ export class ProtocolLabSim {
       // KeyPool's producer gate: production runs only below the low watermark
       // (services/bb84-kme/app/keypool.py), so credit does not bank while full.
       if (l.storedKeys >= LOW_WM) { this.credit.set(l.id, 0); l.nextKeyFraction = null; continue; }
-      const c = (this.credit.get(l.id) ?? 0) + (l.genBps * this.tickS) / KEY_BITS;
+      const c = (this.credit.get(l.id) ?? 0) + (l.genBps * this.tickS) / KEY_BITS / rounds;
       const made = Math.min(Math.floor(c), LOW_WM - l.storedKeys, MAX_KEYS - l.storedKeys);
       l.storedKeys += made;
       this.credit.set(l.id, l.storedKeys >= LOW_WM ? 0 : c - made);
@@ -749,6 +775,11 @@ export class ProtocolLabSim {
       key.fill(0);
       relayed += 1;
     }
+    return { relayed, waiting, waitingOn };
+  }
+
+  private logRefill({ relayed, waiting }: { relayed: number; waiting: string | null }) {
+    if (this.ksid === null || !this.km.isEstablished(this.ksid)) return;
     if (relayed > 0 && this.route) {
       this.log("014", `${relayed} key(s) relayed over ${routeKey(this.route.nodes)}: per hop enc_keys + dec_keys, size ${KEY_BITS} ${ETSI014_THIS_REPO.sizeUnit}`);
     } else if (waiting) {
@@ -756,41 +787,45 @@ export class ProtocolLabSim {
     } else if (this.route === null && this.routeNone) {
       this.log("014", `no relay: ${this.routeNone} (a KME with an empty pool answers enc_keys with HTTP ${ETSI014_THIS_REPO.http.poolEmpty})`);
     }
-    return { relayed, waiting, waitingOn };
   }
 
-  private consumeStream(): { delivered: number; unmet: number; requested: number; served: number; why: string | null } {
-    this.demandCredit += (this.keysPerS ?? 0) * this.tickS;
-    const n = Math.floor(this.demandCredit);
+  private consumeStream(rounds: number): Served {
+    this.demandCredit += ((this.keysPerS ?? 0) * this.tickS) / rounds;
+    const n = Math.floor(this.demandCredit + 1e-9);
     this.demandCredit -= n;
-    if (n === 0) return { delivered: 0, unmet: 0, requested: 0, served: 0, why: null };
+    const r: Served = { delivered: 0, unmet: 0, requested: n, served: 0, first: -1, last: -1, why: null, fail: null };
+    if (n === 0) return r;
     if (this.ksid === null) {
       this.failed += n;
       this.lastStatus = this.km4Status("NO_QKD_CONNECTION");
-      this.log("004", `GET_KEY x${n}: no stream (OPEN_CONNECT has not succeeded)`, this.lastStatus);
-      return { delivered: 0, unmet: n * KEY_BITS, requested: n, served: 0, why: "no stream" };
+      return { ...r, unmet: n * KEY_BITS, why: "no stream" };
     }
-    let okN = 0, lastFail: CallResult | null = null, first = -1, last = -1;
     for (let i = 0; i < n; i++) {
       const a = this.km.getKey("A", this.ksid, null, 0);
-      if (a.status !== this.km4Status("SUCCESSFUL")) { lastFail = a; break; }
+      if (a.status !== this.km4Status("SUCCESSFUL")) { r.fail = a; break; }
       const b = this.km.getKey("B", this.ksid, a.index ?? null, 0);
       a.Key_buffer?.fill(0); b.Key_buffer?.fill(0);
-      if (b.status !== this.km4Status("SUCCESSFUL")) { lastFail = b; break; }
-      okN += 1; if (first < 0) first = a.index ?? -1; last = a.index ?? -1;
+      if (b.status !== this.km4Status("SUCCESSFUL")) { r.fail = b; break; }
+      r.served += 1; if (r.first < 0) r.first = a.index ?? -1; r.last = a.index ?? -1;
     }
     const bits = (this.km.chunkBytes(this.ksid) ?? KEY_BYTES) * 8;
-    this.ok += okN; this.failed += n - okN;
-    if (okN > 0) {
-      this.lastStatus = this.km4Status("SUCCESSFUL");
-      this.log("004", `GET_KEY x${okN} on both sides, index ${first}..${last}, Key_chunk_size ${bits / 8} bytes, metadata hops ${this.route?.relays ?? 0}`, this.lastStatus, "T11");
+    this.ok += r.served; this.failed += n - r.served;
+    this.lastStatus = r.fail ? r.fail.status : this.km4Status("SUCCESSFUL");
+    r.delivered = r.served * bits; r.unmet = (n - r.served) * bits;
+    r.why = r.fail ? r.fail.detail ?? statusById(r.fail.status ?? 0).paraphrase : null;
+    return r;
+  }
+
+  private logServed(r: Served) {
+    if (r.requested === 0) return;
+    if (this.ksid === null) {
+      this.log("004", `GET_KEY x${r.requested}: no stream (OPEN_CONNECT has not succeeded)`, this.km4Status("NO_QKD_CONNECTION"));
+      return;
     }
-    if (lastFail) {
-      this.lastStatus = lastFail.status;
-      this.log("004", `GET_KEY x${n - okN} failed: ${lastFail.detail ?? statusById(lastFail.status ?? 0).paraphrase}`, lastFail.status, lastFail.transition);
+    if (r.served > 0) {
+      this.log("004", `GET_KEY x${r.served} on both sides, index ${r.first}..${r.last}, Key_chunk_size ${this.km.chunkBytes(this.ksid) ?? KEY_BYTES} bytes, metadata hops ${this.route?.relays ?? 0}`, this.km4Status("SUCCESSFUL"), "T11");
     }
-    return { delivered: okN * bits, unmet: (n - okN) * bits, requested: n, served: okN,
-             why: lastFail ? lastFail.detail ?? statusById(lastFail.status ?? 0).paraphrase : null };
+    if (r.fail) this.log("004", `GET_KEY x${r.requested - r.served} failed: ${r.why}`, r.fail.status, r.fail.transition);
   }
 
   // ---- routing ----------------------------------------------------------------

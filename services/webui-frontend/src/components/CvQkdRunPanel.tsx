@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import Plotly from "plotly.js/lib/core";
 import contour from "plotly.js/lib/contour";
 import surface from "plotly.js/lib/surface";
-import Plot from "react-plotly.js";
+import Plot from "./LivePlot";
 import CvQkdRunSvg from "./CvQkdRunSvg";
 import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
 import { PhaseControls, PhaseReadout } from "./CvQkdPhasePart";
@@ -19,7 +19,7 @@ import { narrowColumns } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import {
   BLOCK_SYMBOLS_MAX, BLOCK_SYMBOLS_MIN, DISCLOSED_FRACTION_MAX, DISCLOSED_FRACTION_MIN, EPSILONS, KEY_BITS,
-  WORST_CASE_STEPS, blockSplit, expectedFiniteRate, linearModel, type RunLink, type RunSettings,
+  WORST_CASE_STEPS, blockSplit, expectedFiniteRate, linearModel, simulatedLink, type RunLink, type RunSettings,
 } from "../lib/sim/cvqkdRun";
 import { receiverOf } from "../lib/sim/cvqkdReceiver";
 import { bobPoints, circle, phaseSpaceRadii, rateCurves, wignerSurface } from "../lib/sim/cvqkdRunFigures";
@@ -110,15 +110,17 @@ export default function CvQkdRunPanel({
   // The receiver model (cvqkdReceiver.ts): off unless the reader turns it on, and then the channel the figures call the
   // truth carries the added noise, and Bob's values are offset and cut at his linear range.
   const receiver = receiverOf(settings.receiver);
-  const trueXi = receiver.on ? link.xi + receiver.addedNoise : link.xi;
+  const simulated = simulatedLink(link, settings);
+  const phaseNoise = simulated.xi - link.xi;
+  const trueXi = receiver.on ? simulated.xi + receiver.addedNoise : simulated.xi;
   const webgl = useWebGl();
   const split = blockSplit(settings, link.detection);
-  const model = linearModel(link);
+  const model = linearModel(simulated);
   const channels = params.forwardChannels + params.backwardChannels;
   const stages = stageTexts(link, settings, lengthKm, raman, channels, state);
   const expected = useMemo(() => expectedFiniteRate(link, settings), [link, settings]);
   const curves = useMemo(() => rateCurves(params, settings, withClassical), [params, settings, withClassical]);
-  const radii = phaseSpaceRadii(link);
+  const radii = phaseSpaceRadii(simulated);
   const example: [number, number] = last && last.sample.xA.length > 0
     ? [last.sample.xA[0], last.sample.pA[0]] : [Math.sqrt(link.vA), 0];
   const wigner = useMemo(() => wignerSurface(link, example), [link, example[0], example[1]]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -404,7 +406,7 @@ export default function CvQkdRunPanel({
             with the bounds its {fmtShort(split.disclosed)} disclosed symbols give at ε_PE = {settings.epsPe}. Orange line: the
             same from the disclosed symbols of all blocks so far taken together, and dotted its bounds, which narrow as the
             square root of their number; the key of a block is computed from that block alone. Green, dashed: the values the
-            model is run with, T = {fmtT(link.transmittance)} and ξ = {fmtSnu(trueXi)} SNU
+            model is run with, T = {fmtT(link.transmittance)} and ξ = {fmtSnu(trueXi)} SNU{phaseNoise > 0 ? `, the ${fmtSnu(phaseNoise)} SNU of the phase model included` : ""}
             {receiver.on ? `, the ${fmtSnu(receiver.addedNoise)} SNU the receiver model adds included: the estimates fall below it` : ""}.
             The latest {rows.length} of{" "}{state.blocks} blocks are drawn.
           </div>
@@ -471,6 +473,7 @@ export default function CvQkdRunPanel({
             average over Alice's modulation a Gaussian of variance T·V_A + 1 + Tξ = {fmtSnu(wigner.averageVar)} SNU about the
             origin. The vacuum's variance is 1.{receiver.on
               ? " With the receiver model on it is drawn for the link as set, without the noise the model adds or its offset." : ""}
+            {phaseNoise > 0 ? " The phase model's noise is not in it: that arises in the measurement." : ""}
           </div>
         </div>
 
@@ -495,7 +498,9 @@ export default function CvQkdRunPanel({
               : `gives key up to ${curves.finiteReachKm} km on this 1 km grid`}. Dashed: the kept share of the asymptotic
             rate, which the finite-size rate tends to as the block grows. At {lengthKm} km
             {expected.rate > 0 ? ` the finite-size rate is ${fmtBits(expected.rate)} bits per symbol, the open circle` : " it gives no key"}
-            {onCurve ? "" : ", beyond the figure's 120 km"}; a drawn block falls about it, as the diamond does.
+            {onCurve ? "" : ", beyond the figure's 120 km"}{receiver.on
+              ? ". The curves leave the receiver model out: with it on, a drawn block gives less, or no key."
+              : "; a drawn block falls about it, as the diamond does."}
           </div>
         </div>
       </div>

@@ -238,6 +238,14 @@ export function ratePoint(protocol: RateProtocol, lengthKm: number, p: RateParam
   return value > 0 ? { rate: value, intensity: at } : { rate: 0, intensity: null };
 }
 
+/** The longest length the pages give a key's end at, in km: the end of their longest chart. */
+export const REACH_MAX_KM = 400;
+/**
+ * The longest fibre with key as the pages and their exports say it. With no background the key never ends in these formulas;
+ * further out it is double precision that ends it, and that number says nothing about the protocol.
+ */
+export const reachText = (km: number): number | string => (km >= REACH_MAX_KM ? `beyond ${REACH_MAX_KM}` : km);
+
 /** The longest fibre that still gives key, to 0.1 km. */
 export function maxDistanceKm(protocol: RateProtocol, p: RateParams, relayShare = 0.5, pF = 0, topKm = 1000): number {
   if (ratePoint(protocol, 0, p, relayShare, pF).rate <= 0) return 0;

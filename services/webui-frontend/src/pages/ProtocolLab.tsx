@@ -27,7 +27,7 @@ import {
 import { MODEL_LABEL, modelRateFor } from "../lib/sim/protocolLab/rates";
 import { routeSupply } from "../lib/sim/protocolLab/view";
 import {
-  DEFAULT_PACE_MS, ProtocolLabSim, TICK_PACES, protocolLabCsvRows, type ProtocolLabState,
+  DEFAULT_PACE_MS, KEY_REQUESTS_MAX, ProtocolLabSim, TICK_PACES, protocolLabCsvRows, type ProtocolLabState,
 } from "../lib/sim/protocolLabSim";
 
 /**
@@ -221,7 +221,7 @@ export default function ProtocolLab() {
               </select>
             </label>
             <label>Key requests per second{" "}
-              <input aria-label="Key requests per second" type="number" min={0} step={0.1} value={rate}
+              <input aria-label="Key requests per second" type="number" min={0} max={KEY_REQUESTS_MAX} step={0.1} value={rate}
                      style={{ width: 70 }}
                      onChange={(e) => applyDemand(state.demand.from, state.demand.to, e.target.value)} />
             </label>

@@ -14,6 +14,7 @@ import {
   readProtectionAlg, runCmpMac, type CmpMacRun, type CmpMacTamperId, type MacHashName,
 } from "../lib/pki/cmpMac";
 import { hex } from "../lib/pki/der";
+import { whenIdle } from "../lib/whenIdle";
 import type { Hierarchy } from "../lib/pki/hierarchy";
 import { CMP_MAC_CI, CMP_MAC_LANES, CMP_MAC_ROWS, cmpMacSteps } from "../lib/replay/cmpMacSteps";
 import { commonName } from "../lib/pki/x509";
@@ -111,7 +112,9 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
     }
     setWorking(true);
     setError(null);
-    runCmpMac(h, random, new Date(h.madeAt.getTime() + 60_000), tamper ?? undefined, { set, hash, iterations })
+    // PBKDF2 takes a tenth of a second here: after the page has been drawn, not before.
+    new Promise<void>((go) => { whenIdle(go); })
+      .then(() => runCmpMac(h, random, new Date(h.madeAt.getTime() + 60_000), tamper ?? undefined, { set, hash, iterations }))
       .then((r) => {
         if (n !== job.current) return;
         setRun(r);

@@ -250,7 +250,7 @@ describe("what the page had before, it still has", () => {
     expect(keys).toEqual(["engine", "pulses_per_sec", "accelerator_trials", "worker_pulses_per_sec", "eve", "qber_threshold_abort",
                           "last_qber", "pool_size", "rounds_total", "qber_history", "pool_history", "frames",
                           "seed", "seed_pinned", "reproducible", "round_seeds", "distilled_block"]);
-    expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i, qber: q, pool_size: poolHistory\[i\] \?\? null,\s+round_seed: seedHistory\[i\] \?\? null,/);
+    expect(PAGE).toMatch(/round: roundsTotal - qberHistory\.length \+ i \+ 1, qber: q, pool_size: poolHistory\[i\] \?\? null,\s+round_seed: seedHistory\[i\] \?\? null,/);
     expect(PAGE).toContain('"# round\\tqber\\tpool_size\\tround_seed"');
     expect(PAGE).toContain('"# BB84 live simulation run log"');
     // PNG, WebM and GIF take the page, as before: no target of their own is named.

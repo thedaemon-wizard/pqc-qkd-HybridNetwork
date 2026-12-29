@@ -97,14 +97,14 @@ class KMEStatus(BaseModel):
 @router.get("/{sae_id}/status", response_model=KMEStatus)
 async def status(sae_id: str, request: Request) -> KMEStatus:
     pool = request.app.state.pool
-    stats = pool.stats()
     return KMEStatus(
         source_KME_ID=pool.sae_id,
         target_KME_ID=sae_id,
         master_SAE_ID=pool.sae_id,
         slave_SAE_ID=sae_id,
         key_size=pool.key_size_bits,
-        stored_key_count=stats.pool_size,
+        # What enc_keys can hand out, not the pool: that also holds the peer KME's keys, for dec_keys.
+        stored_key_count=pool.dispensable(),
         max_key_count=pool.capacity,
     )
 

@@ -36,7 +36,7 @@ describe("the keys are the run's, derived deterministically", () => {
 
   it("names a key by the form the template asks for", () => {
     expect(keyIdFor(SEED, 2, 0, "uuid")).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    expect(keyIdFor(SEED, 2, 3, "seq")).toBe("key-4");
+    expect(keyIdFor(SEED, 2, 3, "seq")).toBe("key-2-4");
     expect(keyIdFor(SEED, 2, 0, "hex16")).toMatch(/^[0-9a-f]{16}$/);
     expect(keyIdFor(SEED, 2, 0, "uuid")).toBe(keyIdFor(SEED, 2, 0, "uuid"));
   });

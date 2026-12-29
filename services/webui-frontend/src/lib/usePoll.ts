@@ -18,11 +18,24 @@ export interface VisibilitySource {
  * 2026-09-25 /physics sat on that line for minutes in exactly that case.
  * Loading once costs one request; skipping it costs a page that says nothing.
  */
+const LOST_AFTER_MS = 30_000;
+
 export function startPoll(fn: () => unknown, ms: number, doc: VisibilitySource): () => void {
-  const tick = () => { if (doc.visibilityState !== "hidden") void fn(); };
-  void fn();
+  // One request at a time: behind a slow backend the ticks used to pile up and arrive together. One that has not been
+  // answered for half a minute is taken for lost.
+  let askedAt: number | null = null;
+  const ask = () => {
+    if (askedAt !== null && Date.now() - askedAt < LOST_AFTER_MS) return;
+    const r = fn();
+    if (!(r instanceof Promise)) return;
+    const mine = Date.now();
+    askedAt = mine;
+    void r.finally(() => { if (askedAt === mine) askedAt = null; });
+  };
+  const tick = () => { if (doc.visibilityState !== "hidden") ask(); };
+  ask();
   const t = setInterval(tick, ms);
-  const onVisible = () => { if (doc.visibilityState === "visible") void fn(); };
+  const onVisible = () => { if (doc.visibilityState === "visible") ask(); };
   doc.addEventListener("visibilitychange", onVisible);
   return () => { clearInterval(t); doc.removeEventListener("visibilitychange", onVisible); };
 }

@@ -19,6 +19,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import PageHeader from "../components/PageHeader";
+import { reachText } from "../lib/sim/protocolRates";
 import Panel from "../components/Panel";
 import FibreLayerPanel from "../components/FibreLayerPanel";
 import { FIBRE_LAYER_SVG_ID } from "../components/FibreLayerSvg";
@@ -35,7 +36,7 @@ import { figureMotion, pageRunStatus, runStatusLine, type FigureMotion, type Run
 import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { fmtNoise, fmtRate, ramanStates, ramanSteps } from "../lib/replay/ramanSteps";
-import { RUN_DEFAULTS, blockSplit, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
+import { RUN_DEFAULTS, blockSplit, checkSeed, expectedFiniteRate, linkAt, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
 import { TWO_WAY_DEFAULTS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams } from "../lib/sim/cvqkdTwoWay";
 import { runLogLines } from "../lib/sim/cvqkdRunView";
 import { tabCLogLines } from "../lib/sim/cvqkdRunLog";
@@ -264,7 +265,8 @@ export default function CvQkdLab() {
   const link = useMemo(() => linkAt(params, lengthKm, withClassical), [params, lengthKm, withClassical]);
   const run = useCvRun(link, settings, seed, speedMs);
   // Tab B: the second independent unidirectional link, Bob to Alice on fibre 2, with its own seed and length.
-  const seedBA = (seed ^ 0x9e3779b9) >>> 0;
+  // Not a multiple of the constant that blockSeed counts blocks with: some seeds gave both links the same blocks, one apart.
+  const seedBA = checkSeed(seed);
   const linkBA = useMemo(() => linkAt(params, lengthBA, withClassical), [params, lengthBA, withClassical]);
   const runB = useCvRun(linkBA, settings, seedBA, speedMs);
   // What a block discloses for parameter estimation, which Qdist carries on the layered figure; both links share it.
@@ -330,18 +332,8 @@ export default function CvQkdLab() {
       };
     });
   }
-  function runRows() {
-    return run.state.history.map((r) => ({
-      block: r.n,
-      transmittance_estimate: r.transmittance, transmittance_min: r.transmittanceMin, transmittance_max: r.transmittanceMax,
-      excess_noise_estimate_snu: r.xi, excess_noise_min_snu: r.xiMin ?? "", excess_noise_max_snu: r.xiMax ?? "",
-      beta_i_ab_bits_per_symbol: r.betaIAb, holevo_bound_worst_case_bits_per_symbol: r.chiWorst ?? "",
-      finite_size_term_bits_per_symbol: r.delta, rate_bits_per_symbol: r.rate, final_bits: r.finalBits,
-      no_key_because: r.reason ?? "",
-      all_blocks_transmittance_estimate: r.pooledTransmittance, all_blocks_excess_noise_estimate_snu: r.pooledXi,
-      seed, length_km: lengthKm, with_classical_channels: withClassical,
-      ...link, block_symbols: settings.blockSymbols, disclosed_fraction: settings.disclosedFraction,
-      eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth, eps_pa: settings.epsPa,
+  function optionColumns(r: typeof run.state.history[number]) {
+    return {
       // The receiver model's columns, only with it on: the run without it saves what it saved before.
       ...(settings.receiver?.on && r.check ? {
         receiver_linear_range_root_snu: settings.receiver.linearRange, receiver_offset_root_snu: settings.receiver.offset,
@@ -357,6 +349,21 @@ export default function CvQkdLab() {
         residual_phase_drift_rad2: r.phase.vDrift, residual_phase_estimation_rad2: r.phase.vError,
         phase_excess_noise_snu: r.phase.xiPhase, excess_noise_with_phase_snu: r.phase.trueXi,
       } : {}),
+    };
+  }
+  function runRows() {
+    return run.state.history.map((r) => ({
+      block: r.n,
+      transmittance_estimate: r.transmittance, transmittance_min: r.transmittanceMin, transmittance_max: r.transmittanceMax,
+      excess_noise_estimate_snu: r.xi, excess_noise_min_snu: r.xiMin ?? "", excess_noise_max_snu: r.xiMax ?? "",
+      beta_i_ab_bits_per_symbol: r.betaIAb, holevo_bound_worst_case_bits_per_symbol: r.chiWorst ?? "",
+      finite_size_term_bits_per_symbol: r.delta, rate_bits_per_symbol: r.rate, final_bits: r.finalBits,
+      no_key_because: r.reason ?? "",
+      all_blocks_transmittance_estimate: r.pooledTransmittance, all_blocks_excess_noise_estimate_snu: r.pooledXi,
+      seed, length_km: lengthKm, with_classical_channels: withClassical,
+      ...link, block_symbols: settings.blockSymbols, disclosed_fraction: settings.disclosedFraction,
+      eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth, eps_pa: settings.epsPa,
+      ...optionColumns(r),
     }));
   }
   function twoLinkRows() {
@@ -367,7 +374,7 @@ export default function CvQkdLab() {
         beta_i_ab_bits_per_symbol: r.betaIAb, finite_size_term_bits_per_symbol: r.delta,
         no_key_because: r.reason ?? "", ...linkOf, block_symbols: settings.blockSymbols,
         disclosed_fraction: settings.disclosedFraction, eps_pe: settings.epsPe, eps_smooth: settings.epsSmooth,
-        eps_pa: settings.epsPa,
+        eps_pa: settings.epsPa, ...optionColumns(r),
       }));
     return [
       ...rows(run.state.history, link, seed, lengthKm, "Alice to Bob (fibre 1)"),
@@ -411,7 +418,7 @@ export default function CvQkdLab() {
       "",
       "# The curves and the what-if powers",
       `# parameters: ${JSON.stringify(params)}`,
-      `# longest fibre with key, this model (km): without classical channels ${reach.without}, with them ${reach.with}`,
+      `# longest fibre with key, this model (km): without classical channels ${reachText(reach.without)}, with them ${reachText(reach.with)}`,
       `# at ${coexLengthKm} km: Raman noise ${fmtNoise(coexRamanF)} (with) + ${fmtNoise(coexRamanB)} (against) SNU at the input; `
         + `the key ends at ${nullKey === null ? "no excess noise (no key)" : fmtNoise(nullKey)}; `
         + `highest power per channel with key ${topPower === null ? "none" : `${topPower.toFixed(2)} dBm`}`,
@@ -534,7 +541,7 @@ export default function CvQkdLab() {
             : tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : tab === "c" ? `#${CVQKD_TWO_WAY_SVG_ID}` : "#cvqkd-panel-d"}
           animated={tab !== "d"}
           jsonProvider={() => ({
-            params, length_km: coexLengthKm, coexistence_fibre: coexFibre, reach_km: reach,
+            params, length_km: coexLengthKm, coexistence_fibre: coexFibre, reach_km: { without: reachText(reach.without), with: reachText(reach.with) },
             null_key_excess_noise: nullKey, max_power_dbm: topPower,
             raman_at_length: { forward: coexRamanF, backward: coexRamanB }, what_if_powers: states, what_if_dbm: whatIf,
             run: {
@@ -761,8 +768,8 @@ export default function CvQkdLab() {
       <div role="tabpanel" id="cvqkd-panel-d" aria-labelledby="cvqkd-tab-d">
       <Panel title="Key rate against fibre length (asymptotic model)" style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
-          <KPI value={reach.without} label="Longest fibre with key, no classical channel, this model (km)" />
-          <KPI value={reach.with} label="Longest fibre with key, with the classical channels set above, this model (km)" />
+          <KPI value={reachText(reach.without)} label="Longest fibre with key, no classical channel, this model (km)" />
+          <KPI value={reachText(reach.with)} label="Longest fibre with key, with the classical channels set above, this model (km)" />
         </div>
         <Plot
           data={[

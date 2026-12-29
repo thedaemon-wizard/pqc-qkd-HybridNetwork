@@ -3581,6 +3581,15 @@ jobs:
       - name: Smoke test
         run: make smoke
 
+      # /?tab=rotation draws one key rotation of this lane from recorded times: this stack takes the same steps in that order.
+      - name: The steps on /?tab=rotation are the ones this lane takes
+        run: |
+          sleep 60
+          python3 tools/rotation_timeline.py --lane wireguard
+          # ... and it can fail: a list with two of Bob's steps swapped.
+          jq '.wireguard |= [.[0:4][], .[5], .[4], .[6:][]]' services/webui-frontend/src/lib/rotation/rotationSteps.json > "$RUNNER_TEMP/swapped.json"
+          if python3 tools/rotation_timeline.py --lane wireguard --steps "$RUNNER_TEMP/swapped.json"; then echo "::error::a swapped list passed"; exit 1; fi
+
       # ... and it can fail: with Bob stopped, nothing answers over wg0.
       - name: The smoke test fails without the peer
         run: |
@@ -3902,6 +3911,10 @@ jobs:
       # Non-fatal by design: it is evidence, not an assertion. Making it fail
       # the build before the mechanism is understood would only add a second
       # red job saying the same thing as the first.
+      # /?tab=rotation draws one key rotation of this lane from recorded times: this stack takes the same steps in that order.
+      - name: The steps on /?tab=rotation are the ones this lane takes
+        run: python3 tools/rotation_timeline.py --lane ipsec --since 600
+
       - name: Which half of HKDF(QKD || PQC) diverges
         if: always()
         run: |

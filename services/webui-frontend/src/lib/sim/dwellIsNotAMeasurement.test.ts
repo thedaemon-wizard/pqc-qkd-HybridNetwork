@@ -23,6 +23,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { ranE2e } from "./ranE2e";
 import {
   E2ESim, NOMINAL_STEP_DWELL_MS as E2E_DWELL, e2eCsvRows,
   type E2EState, type StepRec,
@@ -188,7 +189,7 @@ describe("rate_bps has the same wall-clock dependence", () => {
    * these fail if the simulator stops publishing the term a reader needs.
    */
   it("publishes both terms of the comparison in the run state", () => {
-    const s = e2eCycle();
+    const s = ranE2e(5000);
     expect(s.nominal_cycle_ms).toBe(4 * E2E_DWELL);
     expect(s.nominal_cycle_ms).toBe(2000);
     expect(s.rate_bps).toBeGreaterThan(0);

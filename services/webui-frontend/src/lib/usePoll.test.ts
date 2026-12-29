@@ -46,6 +46,20 @@ describe("startPoll", () => {
     stop();
   });
 
+  it("asks once at a time, and again after half a minute without an answer", () => {
+    vi.useFakeTimers();
+    try {
+      const doc = fakeDoc("visible");
+      const fn = vi.fn(() => new Promise<void>(() => {}));
+      const stop = startPoll(fn, 1000, doc);
+      vi.advanceTimersByTime(29_000);
+      expect(fn).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(2_000);
+      expect(fn).toHaveBeenCalledTimes(2);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("polls on the interval while visible, and stop() ends everything", () => {
     vi.useFakeTimers();
     const fn = vi.fn();

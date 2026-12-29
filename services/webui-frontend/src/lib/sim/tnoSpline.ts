@@ -172,7 +172,8 @@ export function estimate(m: TnoSplineModel, x: RawInput): RateEstimate | null {
   const q = gain(x);
   const r = splineG(m, [f[0], f[1], f[2], f[3]]) * q;
   const noKey = m.classifier.kind === "C1" ? r <= m.classifier.theta : pNoKey(m.classifier, f) > m.classifier.threshold;
-  return { rate: noKey ? null : r, noKey, rateFromSpline: r, gain: q };
+  // Where TNO gives no key its program returns a rate below zero, and the spline follows it there.
+  return { rate: noKey || r <= 0 ? null : r, noKey, rateFromSpline: r, gain: q };
 }
 
 /** The file the page fetches: a JSON header and the coefficients as little-endian float64. */

@@ -4,6 +4,7 @@ import Plot from "react-plotly.js";
 import Button from "./Button";
 import Gg02RoundSvg, { GG02_VIEW } from "./Gg02RoundSvg";
 import KPI from "./KPI";
+import { reachText } from "../lib/sim/protocolRates";
 import Panel from "./Panel";
 import { PART_EDGES } from "./RunStatusStrip";
 import ScrollRegion from "./ScrollRegion";
@@ -208,6 +209,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
   const curves = useMemo(() => Object.fromEntries(DETECTIONS.map((d) => [d, cvCurve(d, lengths, params)])) as Record<Detection, number[]>,
     [lengths, params]);
   const reach = useMemo(() => cvReach(params), [params]);
+  const shownReach = Object.fromEntries(Object.entries(reach).map(([d, km]) => [d, reachText(km)]));
   // The idealised round's own numbers, from the rate formula at T = 1 with no excess noise and a perfect receiver.
   const ideal = useMemo(() => gg02Terms(params.vA, 1, 0, 1, 0, params.beta, detection), [params.vA, params.beta, detection]);
 
@@ -226,7 +228,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
       `# detection of the rounds: ${detection}`,
       `# seed:      ${seed === null ? "unpinned" : seed}`,
       `# rates at:  ${JSON.stringify(cvReceiver(params))}, no classical channel in the fibre`,
-      `# longest fibre with key in this model, km: ${JSON.stringify(reach)}`,
+      `# longest fibre with key in this model, km: ${JSON.stringify(shownReach)}`,
       "",
     ];
     const body = [...rounds].reverse().map(({ n, r }) =>
@@ -239,7 +241,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
   useEffect(() => {
     exports.current = {
       log: runLog,
-      json: () => ({ view: "cv", params: cvReceiver(params), reach_km: reach, detection, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }),
+      json: () => ({ view: "cv", params: cvReceiver(params), reach_km: shownReach, detection, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }),
       csv: csvRows,
     };
   });
@@ -355,7 +357,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           {DETECTIONS.map((d) => (
-            <KPI key={d} value={reach[d]} label={`${CV_CURVE_NAMES[d]}: longest fibre with key, this model (km)`} />
+            <KPI key={d} value={reachText(reach[d])} label={`${CV_CURVE_NAMES[d]}: longest fibre with key, this model (km)`} />
           ))}
         </div>
         <Plot

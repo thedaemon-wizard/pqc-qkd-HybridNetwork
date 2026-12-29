@@ -13,6 +13,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- A tab of `/`, Key rotation (`/?tab=rotation`): one key rotation of each lane, step by step, with the time each step took in the running stack. From the key_ID that Alice sends to a tunnel on the new key it is 10.5 ms on IPsec (median of 119 rotations), and 3.4 ms to the new preshared key on both ends of WireGuard (120), with all containers on one host. `tools/rotation_timeline.py` reads the times from the logs, and CI fails if a lane takes other steps or another order (checklist rows 4.3.22, 4.3.23 and 4.3.25). A delay between the sites can be added; it is calculated, and was checked with a real one on the link.
 - `/physics` draws both of its key rates against the length of the fibre, with the length set above marked, the rates there and the lengths at which they end (`src/components/RateAgainstLength.tsx`; checklist row 4.4d.11).
 - `/qkd-protocols`'s MDI-QKD, BBM92 and BB84 formulas are set beside other groups' numbers: gains measured by Chan et al. (arXiv:1204.0738), a published event-by-event simulation (Zenodo 25695147), TNO's `bbm92.py` and the optimal intensities of Ma et al. (`tests/test_protocol_rates_against_other_groups.py`; `docs/keyrate.md` section 9.5; checklist row 1.37). No formula changed.
 - `/protocol-lab`'s best possible rate for every pair at once is held to the published capacities of 188 generated networks (`tools/qkdn-routing/published_capacities.py`, `src/lib/sim/protocolLab/publishedCapacities.test.ts`; checklist row 4.4c.44). The first comparison showed that the list of routes stopped at 64 without saying so; it is now complete or refused. No network of the page has that many routes, and no number on it changed.
@@ -154,6 +155,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- `/e2e` draws its architecture figure again after the arnika README's: the PQC function is ML-KEM, the three ways a key can take to the VPN are in it, and while a run is going a dot moves along what is in use. The step history says in words what each step did (`src/components/E2eArchSvg.tsx`, `docs/IMAGE1_VPN_SCOPE.md`).
 - Each page of the web UI is a file of its own, fetched when it is opened, and so is each tab of `/`. A first visit downloaded 2.0 MB of JavaScript (gzip) at every address; it is now 0.10 MB at `/` and 0.09 to 0.30 MB at 14 others, and 0.50 to 0.74 MB at `/bb84`, `/qkd-protocols` and `/cv-qkd`, which use the plotting library. A tab left open across a new build loads the site again, once, when a link is followed (checklist row 4.2.11).
 - The charts are built from the parts of plotly.js that they use, and no longer from its whole prebuilt bundle: 0.38 MB for lines and points in place of 1.4 MB, more for the other three kinds of chart. The licence files of 36 packages that came inside it are now in the image, and `npm audit` sees their versions (checklist row 4.2.12).
 - One run bar on every page: Run, Pause, Resume, Step, Abort, Reset in that order and in the same colours. A tab of `/cv-qkd`, `/protocol-lab` and `/qkd-protocols` goes into the browser's history, as on `/`, `/ca` and `/tls`, so Back returns to the tab before instead of leaving the page. The list of saved exports closes on Escape and says to a screen reader whether it is open. Rates the pages compute are written in bit/s, kbit/s and Mbit/s everywhere; a rate quoted from a source keeps the source's unit (`src/pages/runBarsAgree.test.ts`; checklist row 4.6.41).
@@ -219,6 +221,17 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/protocol-lab` handed out at most 8 keys a second however many were asked for. It now serves every request of a tick, up to 1,000 a second.
+- `/cv-qkd` left the phase-noise option out of its rate curves, its figure and tab B's CSV, though the run used it, and tab B's second link shared blocks with the first for some seeds.
+- `/e2e`: a failure that was cleared after step 3 had made no key stopped the page with an error at every tick, Reset and Abort lost a key taken from the CV-QKD Lab, and the byte rate was shown for cycles that had been paused or stepped, whose length is the reader's.
+- `/physics` shows no rate, instead of one below zero, where the copy of TNO's model falls under zero.
+- `/qkd-protocols` took values that mean nothing, such as a probability above 1, and gave a reach of up to 1,000 km for a detector without noise; its fields now have limits, and a reach over 400 km reads "beyond 400". `/bb84` counts the rounds from 1 in its exports, as on the page.
+- `/paper-flow`: Step from a paused run leaves it paused.
+- A page that asks the backend at intervals waits for an answer, for at most 30 s, before it asks again; the configuration is asked for again after a failure; and `/vpn` and `/verify` say so when an answer is incomplete.
+- `/hil` told readers to set the KME's address in `.env`, where it has no effect, and to restart the nodes, which keeps the old one. The Logs tab follows the newest lines, unless the reader has scrolled up.
+- A recording stops when its page is left, and a WebM keeps the length that was chosen.
+- The KME's ETSI GS QKD 014 `status` counted the peer KME's keys in `stored_key_count`, which it holds for `dec_keys` and never hands out. A client could be told of keys and then get 503 from `enc_keys`. It now counts the keys that `enc_keys` can hand out.
+- `/cv-qkd` held the page for 90 ms at every block of a run, and for 0.4 s on a machine four times slower, because four charts were redrawn in one task. Each is now drawn in a task of its own (checklist row 4.3.24).
 - `/physics`'s Optimize button recommended a harmful decoy intensity: it searched the asymptotic rate, for which the weakest decoy of any grid is the best one. At the shipped settings its answer took the finite-key rate, the one the KMEs use, from 1.86 to 0.87 Mbit/s at 10 km and to no key at 50 km. It now searches the finite-key rate, which the page shows beside the asymptotic one (`src/lib/sim/bestIntensities.ts`; `docs/keyrate.md` section 3.2; checklist row 4.4d.4).
 - `/physics` was 15 px wider than a 768 px window with a scroll bar; its two columns now shrink.
 - The test of the KMEs' simulated rounds allowed an error rate 2 percentage points away from 1.5 %, so rounds without any error would have passed.

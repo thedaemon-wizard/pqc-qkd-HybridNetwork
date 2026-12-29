@@ -4,7 +4,7 @@
  * only, computed from the run's state, so the figure, the page and the exports say the
  * same thing and the tests can read it without a browser.
  */
-import { KEY_BITS, PER_SYMBOL_MAX, SHOWN_SYMBOLS, blockSplit, linearModel, quadraturesPerSymbol, type BlockResult,
+import { KEY_BITS, PER_SYMBOL_MAX, SHOWN_SYMBOLS, blockSplit, linearModel, quadraturesPerSymbol, simulatedLink, type BlockResult,
          type RunLink, type RunSettings } from "./cvqkdRun";
 import { CHECK_MARGIN, checkThreshold, receiverOf } from "./cvqkdReceiver";
 import { phaseOf } from "./cvqkdPhase";
@@ -239,7 +239,7 @@ export function stageTexts(link: RunLink, s: RunSettings, lengthKm: number, rama
     ] },
     { id: "channel", title: `Fibre, ${lengthKm} km`, lines: [
       `T = ${fmtT(link.transmittance)}`,
-      `excess noise ${fmtSnu(model.on ? link.xi + model.addedNoise : link.xi)} SNU at its input`,
+      `excess noise ${fmtSnu(simulatedLink(link, s).xi + (model.on ? model.addedNoise : 0))} SNU at its input`,
       model.on ? `${fmtSnu(model.addedNoise)} of it added by the model` : ramanLine,
     ] },
     { id: "bob", title: who.receiver, lines: [

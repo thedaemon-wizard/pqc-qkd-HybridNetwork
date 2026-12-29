@@ -1,0 +1,31 @@
+{
+  "$comment": "One key rotation of each lane, in order. tools/rotation_timeline.py finds each step in the nodes' logs by `log` (a regular expression, matched in order within a node); /?tab=rotation draws the same list. a = alice, the arnika primary; b = bob, the backup; ka and kb = their KMEs. `waits`: messages to and fro between the steps that the list leaves out.",
+  "wireguard": [
+    {"id": "ask", "node": "a", "log": "msg=\"requesting a new QKD key\"", "from": "a", "to": "ka", "title": "Alice asks her KME for a new key", "wire": "GET enc_keys"},
+    {"id": "got", "node": "a", "log": "msg=\"serving this interval\"", "from": "ka", "to": "a", "title": "The KME answers with a key and its key_ID", "wire": "key, key_ID"},
+    {"id": "send", "node": "a", "log": "msg=\"sending the key_id to the peer\"", "from": "a", "to": "b", "title": "At the next full second, Alice sends Bob the key_ID, not the key", "wire": "key_ID"},
+    {"id": "fetch", "node": "b", "log": "msg=\"requesting the QKD key for the peer's key_id\"", "from": "b", "to": "kb", "title": "Bob asks his own KME for the key with that ID", "wire": "GET dec_keys"},
+    {"id": "mix-b", "node": "b", "log": "msg=\"HKDF derivation completed for the QKD\\+PQC key\"", "at": "b", "title": "Bob mixes the QKD key with the latest PQC-HPKE key", "wire": "HKDF-SHA3-256"},
+    {"id": "set-b", "node": "b", "log": "msg=\"PSK configured on WireGuard interface\"", "at": "b", "title": "Bob sets the result as wg0's preshared key", "wire": "wg0 PSK"},
+    {"id": "mix-a", "node": "a", "log": "msg=\"HKDF derivation completed for the QKD\\+PQC key\"", "from": "b", "to": "a", "title": "Bob confirms and names the PQC round he used; Alice mixes the same two keys", "wire": "confirmation"},
+    {"id": "set-a", "node": "a", "log": "msg=\"PSK configured on WireGuard interface\"", "at": "a", "title": "Alice sets the same preshared key", "wire": "wg0 PSK"}
+  ],
+  "ipsec": [
+    {"id": "ask", "node": "a", "log": "msg=\"requesting a new QKD key\"", "from": "a", "to": "ka", "title": "Alice asks her KME for a new key", "wire": "GET enc_keys"},
+    {"id": "got", "node": "a", "log": "msg=\"serving this interval\"", "from": "ka", "to": "a", "title": "The KME answers with a key and its key_ID", "wire": "key, key_ID"},
+    {"id": "send", "node": "a", "log": "msg=\"sending the key_id to the peer\"", "from": "a", "to": "b", "title": "At the next full second, Alice sends Bob the key_ID, not the key", "wire": "key_ID"},
+    {"id": "fetch", "node": "b", "log": "msg=\"requesting the QKD key for the peer's key_id\"", "from": "b", "to": "kb", "title": "Bob asks his own KME for the key with that ID", "wire": "GET dec_keys"},
+    {"id": "mix-b", "node": "b", "log": "msg=\"HKDF derivation completed for the QKD\\+PQC key\"", "at": "b", "title": "Bob mixes the QKD key with the latest PQC-HPKE key", "wire": "HKDF-SHA3-256"},
+    {"id": "set-b", "node": "b", "log": "loaded PPK shared key with id", "at": "b", "title": "Bob loads the result into strongSwan as the PPK", "wire": "PPK"},
+    {"id": "mix-a", "node": "a", "log": "msg=\"HKDF derivation completed for the QKD\\+PQC key\"", "from": "b", "to": "a", "title": "Bob confirms and names the PQC round he used; Alice mixes the same two keys", "wire": "confirmation"},
+    {"id": "set-a", "node": "a", "log": "loaded PPK shared key with id", "at": "a", "title": "Alice loads the same PPK", "wire": "PPK"},
+    {"id": "init-1", "node": "a", "log": "generating IKE_SA_INIT request", "from": "a", "to": "b", "title": "Alice starts a new IKE SA beside the old one: ECDH on P-256, and an offer to use a PPK", "wire": "IKE_SA_INIT"},
+    {"id": "init-2", "node": "b", "log": "generating IKE_SA_INIT response", "from": "b", "to": "a", "title": "Bob answers with his P-256 share and accepts the PPK", "wire": "IKE_SA_INIT"},
+    {"id": "kem-1", "node": "a", "log": "generating IKE_INTERMEDIATE request 1 \\[ KE \\]", "from": "a", "to": "b", "title": "Alice sends an ML-KEM-768 public key, too long for one packet", "wire": "IKE_INTERMEDIATE"},
+    {"id": "kem-2", "node": "b", "log": "generating IKE_INTERMEDIATE response 1 \\[ KE \\]", "from": "b", "to": "a", "title": "Bob returns the ML-KEM ciphertext; both add the secret to the session keys", "wire": "IKE_INTERMEDIATE"},
+    {"id": "auth-1", "node": "a", "log": "generating IKE_AUTH request", "from": "a", "to": "b", "title": "Alice authenticates and names the PPK", "wire": "IKE_AUTH"},
+    {"id": "auth-2", "node": "b", "log": "generating IKE_AUTH response", "from": "b", "to": "a", "title": "Bob mixes the PPK in, authenticates and answers", "wire": "IKE_AUTH"},
+    {"id": "up", "node": "a", "log": "CHILD_SA tunnel\\{\\d+\\} established", "at": "a", "title": "Alice mixes the PPK in too: the new tunnel is up", "wire": "ESP"},
+    {"id": "gone", "node": "a", "waits": 2, "log": "IKE_SA deleted", "at": "a", "title": "Only now is the old IKE SA deleted, and with it its tunnel; Bob confirms", "wire": "DELETE"}
+  ]
+}

@@ -134,8 +134,7 @@ function cmp(
  *   result reports every algorithm as client-only -- a static deployment gets
  *   a real answer rather than an empty panel.
  */
-export function crossCheckAgility(serverMatrix: ServerRow[] | null): CrossCheckResult {
-  const client = agilityMatrix();
+export function crossCheckAgility(serverMatrix: ServerRow[] | null, client = agilityMatrix()): CrossCheckResult {
 
   const clientRows = new Map<string, { pass: boolean; pk: number; ct?: number; ss?: number; sig?: number; family: string }>();
   for (const k of client.kems) {

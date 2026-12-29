@@ -350,10 +350,15 @@ export function finiteRate(e: Estimates, link: RunLink, split: BlockSplit, s: Ru
   };
 }
 
+/** The link as a run simulates it: with the phase model on, the excess noise that adds is in the channel's. */
+export function simulatedLink(link: RunLink, s: RunSettings): RunLink {
+  const ph = phaseOf(s.phase);
+  return ph.on ? { ...link, xi: link.xi + phaseExcess(link, ph) } : link;
+}
+
 /** The rate a block of this size gives when its estimators take their expected values: k_1 of Leverrier et al.'s Eq. (30). */
 export function expectedFiniteRate(link: RunLink, s: RunSettings): RateTerms {
-  const ph = phaseOf(s.phase);
-  const linkEff = ph.on ? { ...link, xi: link.xi + phaseExcess(link, ph) } : link;
+  const linkEff = simulatedLink(link, s);
   const split = blockSplit(s, linkEff.detection);
   return finiteRate(estimate(expectedStats(linkEff, split.disclosedPairs), linkEff, s.epsPe), linkEff, split, s);
 }

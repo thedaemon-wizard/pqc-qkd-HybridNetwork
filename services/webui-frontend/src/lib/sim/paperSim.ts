@@ -353,8 +353,7 @@ export class PaperSim {
     // so an operator stepping and a run dying would read identically.
     const before = this.status;
     this.status = "stepped";
-    if (this.phase === 0) { this.beginCycle(); this.emit(); return; }
-    this.runPhase();
+    if (this.phase === 0) this.beginCycle(); else this.runPhase();
     // A step from a paused run leaves it paused: the operator asked for one
     // phase, not for a resume.
     if (before === "paused") this.status = "paused";

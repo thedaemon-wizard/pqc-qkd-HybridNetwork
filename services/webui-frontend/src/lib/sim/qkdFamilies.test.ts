@@ -193,3 +193,13 @@ describe("the continuous-variable curves", () => {
     expect(CV_CURVE_NAMES).toEqual({ homodyne: "GG02, homodyne detection", heterodyne: "GG02, heterodyne detection" });
   });
 });
+
+describe("how far the pages say a key reaches", () => {
+  it("does not print a length for a key that does not end", async () => {
+    const { reachText } = await import("./protocolRates");
+    const noBackground = { ...PUBLISHED_RATE_PARAMS, pd: 0 };
+    // BBM92's rate ends at 781 km in double precision; in exact arithmetic it does not end.
+    for (const [name, km] of Object.entries(dvReach(noBackground, 0.5, 0))) expect(reachText(km), name).toBe("beyond 400");
+    expect(reachText(dvReach(PUBLISHED_RATE_PARAMS, 0.5, 0).bb84)).toBeLessThan(400);
+  });
+});

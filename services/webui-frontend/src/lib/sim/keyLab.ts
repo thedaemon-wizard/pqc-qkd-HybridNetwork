@@ -134,11 +134,11 @@ export function deriveKeyBytes(seed: number, block: number, index: number, s: Pi
   return hkdf(hash, ikm, salt, toBytes("key"), n);
 }
 
-/** The ID a key is named by: a UUID-like 36 bytes of hex digits, a short sequence number, or 16 hex digits. */
+/** The ID a key is named by: a UUID-like 36 bytes of hex digits, the block and a sequence number, or 16 hex digits. */
 export function keyIdFor(seed: number, block: number, index: number, form: IdForm): string {
   const digest = sha256(toBytes(`pqc-qkd-keylab-id|${seed}|${block}|${index}`));
   const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-  if (form === "seq") return `key-${index + 1}`;
+  if (form === "seq") return `key-${block}-${index + 1}`;
   if (form === "hex16") return hex.slice(0, 16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }

@@ -6,6 +6,7 @@
  * budget (Rosenpass Phase 4 dominates at 4772B).
  */
 import { colors } from "../lib/commonStyles";
+import { PHASE_COLOR } from "./MultiHopTopologySvg";
 import { PHASE_NAMES } from "../lib/sim/paperSim";
 
 /**
@@ -38,11 +39,6 @@ export default function PhaseSequenceSvg({ budgets, currentPhase }: PhaseSequenc
   const laneH = innerH / 5;
   const tMax = 540;
 
-  const phaseColor: Record<number, string> = {
-    1: colors.vpn, 2: colors.qkd, 3: colors.pqc, 4: colors.danger,
-    5: colors.accent,
-  };
-
   // Largest bytes for scaling
   const maxBytes = Math.max(...budgets.map((b) => b.bytes || 0), 1);
 
@@ -72,7 +68,7 @@ export default function PhaseSequenceSvg({ budgets, currentPhase }: PhaseSequenc
       {budgets.slice(0, 5).map((b, i) => {
         const y = padT + i * laneH;
         const active = b.phase === currentPhase;
-        const c = phaseColor[b.phase] ?? colors.accent;
+        const c = PHASE_COLOR[b.phase] ?? colors.accent;
         const bytesW = b.bytes > 0
           ? Math.max(8, (b.bytes / maxBytes) * 200)
           : 6;

@@ -217,6 +217,21 @@ async def test_locally_produced_keys_do_count():
     assert await p.pop_for_enc(slave_sae_id="BOB") is not None
 
 
+async def test_the_014_status_reports_what_enc_keys_can_hand_out():
+    """`stored_key_count` counted the peer's keys too until 2026-12-29: a client was told of keys, and then got a 503."""
+    from types import SimpleNamespace
+
+    from app.etsi014 import status
+    p = _pool()
+    await p.receive_synced("peer-0", "AAAA")
+    ask = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(pool=p)))
+    assert (await status("BOB", ask)).stored_key_count == 0
+    assert await p.pop_for_enc(slave_sae_id="BOB") is None
+    p._admit(StoredKey(key_id="local-0", key_b64="AAAA", created_at=0.0, replicated=False))
+    assert (await status("BOB", ask)).stored_key_count == 1
+    assert await p.pop_for_enc(slave_sae_id="BOB") is not None
+
+
 async def test_a_mixed_pool_counts_only_the_local_half():
     p = _pool()
     for i in range(6):

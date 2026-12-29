@@ -5,7 +5,7 @@
  * symbols and the estimates the figures add to it come from the blocks.
  */
 import {
-  asymptoticRate, expectedFiniteRate, linearModel, linkAt, type RunLink, type RunSettings, type SymbolSample,
+  asymptoticRate, expectedFiniteRate, linearModel, linkAt, simulatedLink, type RunLink, type RunSettings, type SymbolSample,
 } from "./cvqkdRun";
 import { curveLengths, type CvParams } from "./cvqkdWdm";
 
@@ -95,7 +95,7 @@ export function rateCurves(p: CvParams, s: RunSettings, withClassical: boolean):
   const finite: number[] = [];
   for (const km of lengths) {
     const link = linkAt(p, km, withClassical);
-    const a = Math.max(asymptoticRate(link), 0);
+    const a = Math.max(asymptoticRate(simulatedLink(link, s)), 0);
     const r = expectedFiniteRate(link, s);
     asymptotic.push(Number.isFinite(a) ? a : 0);
     keptShareOfAsymptotic.push(Number.isFinite(a) ? r.keptShare * a : 0);
