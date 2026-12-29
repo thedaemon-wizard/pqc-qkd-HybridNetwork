@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
-// Japanese text, page errors, and SVG text lying over other SVG text or over the side of its box. Checklist rows
+// Japanese text, page errors, SVG text lying over other SVG text or over the side of its box, and, from 375 px up,
+// SVG text drawn smaller than 8 px. Checklist rows
 // 4.2.5, 4.2.7, 4.2.8b and 4.6.18b. Needs Node 22 or later (for its WebSocket) and a Chrome.
 //
-//   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280]
+//   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280] [--smallest 8] [--no-sandbox]
 //
 // It only reads: no control is pressed, except /protocol-lab's network select, walked
 // so that overlap is measured on every network, the tabs of a page's own view
@@ -34,11 +35,13 @@ if (!base) { console.error("usage: webui_layout_sweep.mjs <base-url> [--routes a
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1]; };
 const routes = opt("--routes")?.split(",") ?? ROUTES;
 const widths = opt("--widths")?.split(",").map(Number) ?? WIDTHS;
+const SMALLEST_PX = Number(opt("--smallest") ?? 8), SMALLEST_FROM_WIDTH = 375;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), "webui-sweep-"));
 const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=0",
-  `--user-data-dir=${profile}`, "--disable-gpu", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore" });
+  `--user-data-dir=${profile}`, "--disable-gpu", "--no-first-run", "--no-default-browser-check", ...(args.includes("--no-sandbox") ? ["--no-sandbox"] : []),
+  "about:blank"], { stdio: "ignore" });
 
 // Port 0 lets Chrome pick a free port, which it writes to DevToolsActivePort in its own profile. A fixed port could
 // reach another browser already listening there and drive it instead of the one started here.
@@ -85,12 +88,16 @@ const MEASURE = `(async () => {
     const r = t.getBoundingClientRect();
     return { x: r.x, width: r.width, y: r.y + r.height * 0.24, height: r.height * 0.56 };
   };
-  const overlaps = [];
+  const overlaps = [], small = new Set();
   for (const svg of document.querySelectorAll("main svg:not(.main-svg)")) {
     const boxes = [...svg.querySelectorAll("text")]
       .filter((t) => t.textContent.trim() && getComputedStyle(t).visibility !== "hidden" && !t.closest('[visibility="hidden"]')
         && getComputedStyle(t).display !== "none")
-      .map((t) => ({ s: t.textContent.trim().slice(0, 30), b: ink(t) }));
+      .map((t) => {
+        const m = t.getScreenCTM(), px = parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.a, m.b), s = t.textContent.trim().slice(0, 30);
+        if (px > 0 && px < SMALLEST - 0.05 && innerWidth >= SMALLEST_FROM) small.add(s + " at " + px.toFixed(1) + " px");
+        return { s, b: ink(t) };
+      });
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
       if (hit(boxes[i].b, boxes[j].b)) overlaps.push(boxes[i].s + " x " + boxes[j].s);
     }
@@ -107,9 +114,9 @@ const MEASURE = `(async () => {
     controls: controls.length,
     japanese: /[\\u3040-\\u30ff\\u4e00-\\u9fff]/.test(document.body.innerText),
     chars: document.body.innerText.length,
-    overlaps,
+    overlaps, small: [...small],
   };
-})()`;
+})()`.replace("SMALLEST_FROM", SMALLEST_FROM_WIDTH).replace("SMALLEST", SMALLEST_PX);
 
 await send("Page.enable");
 await send("Runtime.enable");
@@ -167,6 +174,7 @@ for (const width of widths) {
       if (c.japanese) found.push("Japanese text");
       if (c.chars < 40) found.push(`only ${c.chars} characters rendered`);
       for (const o of c.overlaps) found.push(`text over text, or over the side of its box: ${o}`);
+      if (c.small.length) found.push(`${c.small.length} texts of a figure under ${SMALLEST_PX} px: ${c.small.slice(0, 4).join("; ")}`);
     }
     for (const e of errors) found.push(`error: ${e}`);
     const unique = [...new Set(found)];

@@ -10,7 +10,7 @@ import ScrollRegion from "../components/ScrollRegion";
 import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
 import { ACTORS, atTime, IKE_PUBLISHED, LANES, MEASURED, replaySteps, rotation, rotationCsv, withDelay, type RotationLane, type RotationStep } from "../lib/rotation/rotation";
 import DELAYED from "../lib/rotation/rotationWithDelay.json";
 import { useLatestRotation, withLatest } from "../lib/rotation/useLatestRotation";
@@ -18,7 +18,6 @@ import { useLatestRotation, withLatest } from "../lib/rotation/useLatestRotation
 const text = { fontSize: 13, color: colors.textSec, lineHeight: 1.6, maxWidth: 860 };
 const name = (id?: string) => ACTORS.find((a) => a.id === id)?.name;
 /** The least width the figure is drawn at: its 12 px text is then 9.5 px. */
-const FIGURE_MIN_PX = 600;
 /** One way between the sites, in milliseconds; light takes about 4.9 microseconds for a kilometre of fibre. */
 const DELAYS: readonly [number, string][] = [[0, "none, as measured"], [0.5, "0.5 ms, about 100 km of fibre"], [5, "5 ms, about 1,000 km"], [10, "10 ms"], [20, "20 ms"]];
 

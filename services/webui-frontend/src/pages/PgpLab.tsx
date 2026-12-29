@@ -11,7 +11,7 @@ import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { pgpCbom } from "../lib/cbom/cbom";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { hex } from "../lib/pki/der";
 import { PGP_TAMPERS, runPgp, type PgpTamperId } from "../lib/pgp/lab";
 import { readPastedCertificate, verifyPastedSignature, type PastedCertificate, type PastedSignatureCheck } from "../lib/pgp/paste";
@@ -28,7 +28,6 @@ import { PGP_LANES, PGP_ROWS, pgpSteps } from "../lib/replay/pgpSteps";
 
 const NARROW_TABLE_MIN_PX = 560;
 /** The figure keeps its text legible on a phone by scrolling inside its own box. */
-const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const PGP_CI = {
   title: "Checked in CI, not on this run",
@@ -209,7 +208,7 @@ export default function PgpLab() {
       <Panel title="The exchange, step by step" style={{ marginBottom: 12 }}>
         <ReplayControls steps={steps} {...replay} what="the exchange" />
         <ScrollRegion aria-label="The exchange, drawn">
-          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+          <div style={{ minWidth: FIGURE_MIN_PX }}>
             <SequenceSvg id="pgp-sequence" title="Alice's message to Bob and her detached signature, step by step" lanes={PGP_LANES}
                          steps={steps} cursor={replay.state.cursor} sideTitle="What each end holds"
                          sideRows={PGP_ROWS} ci={PGP_CI} />

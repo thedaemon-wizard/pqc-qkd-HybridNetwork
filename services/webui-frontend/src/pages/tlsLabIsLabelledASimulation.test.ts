@@ -272,7 +272,7 @@ describe("on a phone", () => {
   it("lets every table, and the figure, scroll in its own named box", () => {
     const boxes = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
     expect(boxes).toBe(PAGE.match(/<table/g)!.length + PAGE.match(/<SequenceSvg/g)!.length);
-    expect(PAGE).toMatch(/<ScrollRegion aria-label="The handshake, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg/);
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The handshake, drawn">\s*<div style=\{\{ minWidth: FIGURE_MIN_PX \}\}>\s*<SequenceSvg/);
   });
 });
 

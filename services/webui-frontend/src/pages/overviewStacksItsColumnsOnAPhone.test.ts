@@ -67,7 +67,7 @@ describe("/ on a phone", () => {
   });
 
   it("the two-column grid is one column when narrow and unchanged otherwise", () => {
-    expect(CODE).toMatch(/const OVERVIEW_WIDE_COLUMNS = "1fr 1fr";/);
+    expect(CODE).toMatch(/const OVERVIEW_WIDE_COLUMNS = "repeat\(auto-fit, minmax\(430px, 1fr\)\)";/);
     expect(CODE).toMatch(/gridTemplateColumns: narrowColumns\(narrow, OVERVIEW_WIDE_COLUMNS\)/);
     // No second, unconditional copy of the template left behind.
     expect(CODE).not.toMatch(/gridTemplateColumns: "1fr 1fr"/);

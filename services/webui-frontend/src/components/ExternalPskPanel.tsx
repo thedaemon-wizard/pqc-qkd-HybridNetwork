@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cell, colors } from "../lib/commonStyles";
-import { useNarrowLayout } from "../lib/layout";
+import { useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { equalBytes, hex } from "../lib/pki/der";
 import { PSK_LANES, PSK_SCHEDULE_ROWS, pskSteps } from "../lib/replay/pskSteps";
 import { HYBRIDS, sizesOf, type HybridName } from "../lib/tls/hybrid";
@@ -27,7 +27,6 @@ import ScrollRegion from "./ScrollRegion";
  */
 
 const NARROW_TABLE_MIN_PX = 560;
-const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const PSK_CI = {
   title: "Checked in CI, not on this run",
@@ -166,7 +165,7 @@ export default function ExternalPskPanel({ onRun }: {
 
       <ReplayControls steps={steps} {...replay} what="the PSK handshake" />
       <ScrollRegion aria-label="The PSK handshake, drawn">
-        <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+        <div style={{ minWidth: FIGURE_MIN_PX }}>
           <SequenceSvg id="tls-psk-sequence" title={`The PSK handshake over ${run.group}, step by step`} lanes={PSK_LANES}
                        steps={steps} cursor={replay.state.cursor} sideTitle="Key schedule, at each end"
                        sideRows={PSK_SCHEDULE_ROWS} ci={PSK_CI} />

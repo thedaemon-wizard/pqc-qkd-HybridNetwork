@@ -51,8 +51,8 @@ export default function FailureCascadeTimeline({
   activeLayer, startedAt, elapsedS, events, status,
 }: FailureCascadeProps) {
   const max = 720;
-  const W = 920, H = 130;
-  const padL = 80, padR = 30, padT = 30, padB = 30;
+  const W = 470, H = 132;
+  const padL = 24, padR = 24, padT = 38, padB = 34;
   const innerW = W - padL - padR;
   const tElapsed = startedAt ? Math.min(max, elapsedS) : 0;
   const headX = padL + (tElapsed / max) * innerW;
@@ -76,13 +76,14 @@ export default function FailureCascadeTimeline({
               <line x1={x} y1={H - padB} x2={x} y2={H - padB + 4}
                     stroke={colors.textMute} />
               <text x={x} y={H - padB + 16} fill={colors.textMute}
-                    fontSize={9} textAnchor="middle">{t}s</text>
+                    fontSize={12} textAnchor="middle">{t}</text>
             </g>
           );
         })}
-        <text x={20} y={H / 2 + 4} fill={colors.textSec} fontSize={11}>
-          {activeLayer ? `↓ ${activeLayer}` : "idle"}
+        <text x={padL} y={14} fill={colors.textSec} fontSize={12}>
+          {activeLayer ? `Failed: ${activeLayer}` : "idle"}
         </text>
+        <text x={W - padR} y={H - 2} fill={colors.textMute} fontSize={12} textAnchor="end">seconds after the failure</text>
 
         {/* Events */}
         {events.map((ev, i) => {
@@ -91,13 +92,13 @@ export default function FailureCascadeTimeline({
           // Anchor labels near the right edge to "end" so they never clip the
           // viewBox; stagger vertically for tightly-spaced events.
           const nearRight = x > W - padR - 30;
-          const stagger = i % 2 === 0 ? 2 : 12;
+          const stagger = i % 2 === 0 ? 0 : 13;
           return (
             <g key={i} transform={`translate(${x}, ${padT})`}>
               <line x1={0} y1={4} x2={0} y2={H - padT - padB}
                     stroke={c} strokeDasharray={ev.fired ? "0" : "2 3"} />
               <circle cx={0} cy={H - padT - padB} r={4} fill={c} />
-              <text x={nearRight ? -4 : 4} y={stagger} fill={c} fontSize={9}
+              <text x={nearRight ? -4 : 4} y={stagger} fill={c} fontSize={12}
                     textAnchor={nearRight ? "end" : "start"}>{ev.t_offset_s}s</text>
               <title>{`${ev.layer}: ${ev.description}`}</title>
             </g>
@@ -109,7 +110,7 @@ export default function FailureCascadeTimeline({
           <g>
             <line x1={headX} y1={padT} x2={headX} y2={H - padB}
                   stroke={colors.warn} strokeWidth={2} />
-            <text x={headX + 4} y={padT + 12} fill={colors.warn} fontSize={10}>
+            <text x={W - padR} y={14} fill={colors.warn} fontSize={12} textAnchor="end">
               t = {tElapsed.toFixed(1)}s{status === "running" ? "" : ` (${status})`}
             </text>
           </g>

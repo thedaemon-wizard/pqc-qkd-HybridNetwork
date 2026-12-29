@@ -123,6 +123,6 @@ describe("its place and its boxes", () => {
   it("lets every table, and the figure, scroll in its own named box", () => {
     const boxes = PANEL.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
     expect(boxes).toBe(PANEL.match(/<table/g)!.length + PANEL.match(/<SequenceSvg/g)!.length);
-    expect(PANEL).toMatch(/<ScrollRegion aria-label="The PSK handshake, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg/);
+    expect(PANEL).toMatch(/<ScrollRegion aria-label="The PSK handshake, drawn">\s*<div style=\{\{ minWidth: FIGURE_MIN_PX \}\}>\s*<SequenceSvg/);
   });
 });

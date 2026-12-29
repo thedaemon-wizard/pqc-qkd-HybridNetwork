@@ -10,6 +10,7 @@ import { checkPath, type Hierarchy } from "../lib/pki/hierarchy";
 import { KEPT_ATTRIBUTES, Pkcs11Token, type AttributeName, type Pkcs11Call } from "../lib/pki/pkcs11Model";
 import { breakToken, ModelDriver, tokenCa, TOKEN_BREAKS, type TokenBreakId } from "../lib/pki/pkcs11Script";
 import { TOKEN_CI, TOKEN_LANES, TOKEN_ROWS, tokenSteps } from "../lib/replay/tokenSteps";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 /**
  * /ca's issuing CA with its key in a model of a PKCS#11 3.2 token (OASIS Standard, 3 June 2026): the token makes the
@@ -21,7 +22,6 @@ import { TOKEN_CI, TOKEN_LANES, TOKEN_ROWS, tokenSteps } from "../lib/replay/tok
  */
 
 const NARROW_TABLE_MIN_PX = 560;
-const FIGURE_MIN_PX = 600;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
@@ -120,7 +120,7 @@ export default function TokenCaSection({ narrow, onLog, onMade }: {
           <>
             <ReplayControls steps={steps} {...replay} what="the calls to the token" />
             <ScrollRegion aria-label="The calls to the token, drawn">
-              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+              <div style={{ minWidth: FIGURE_MIN_PX }}>
                 <SequenceSvg id="ca-token" title="The issuing CA's software and a PKCS#11 3.2 token, call by call" lanes={TOKEN_LANES}
                              steps={steps} cursor={replay.state.cursor} sideTitle="Where it is" sideRows={TOKEN_ROWS} ci={TOKEN_CI} />
               </div>

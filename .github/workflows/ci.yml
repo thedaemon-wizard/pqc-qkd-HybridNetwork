@@ -248,7 +248,7 @@ jobs:
         run: |
           set -eu
           cli="$RUNNER_TEMP/cyclonedx"
-          curl -fsSL --retry 5 -o "$cli" "$CDX_CLI"
+          curl -fsSL --retry 8 --retry-all-errors -o "$cli" "$CDX_CLI"
           echo "$CDX_CLI_SHA256  $cli" | sha256sum -c -
           chmod +x "$cli"
           CBOM_EXPORT_DIR="$RUNNER_TEMP/cbom" npx vitest run src/lib/cbom/cbom.test.ts
@@ -279,7 +279,7 @@ jobs:
           sha=$(sed -n 's/^export const LIMBO_SHA256 = "\([0-9a-f]\{64\}\)";$/\1/p' src/lib/pki/limbo.test.ts)
           test -n "$commit"
           test -n "$sha"
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/limbo.json" "https://raw.githubusercontent.com/C2SP/x509-limbo/$commit/limbo.json"
           echo "$sha  $RUNNER_TEMP/limbo.json" | sha256sum -c -
           NO_COLOR=1 LIMBO_JSON="$RUNNER_TEMP/limbo.json" npx vitest run src/lib/pki/limbo.test.ts > "$RUNNER_TEMP/limbo.txt" 2>&1 || { cat "$RUNNER_TEMP/limbo.txt"; exit 1; }
           cat "$RUNNER_TEMP/limbo.txt"
@@ -350,6 +350,42 @@ jobs:
           python3 scripts/protocol_lab_smoke.py --no-sandbox --only networks --policy "default-src 'self'"
           rc=$?
           test "$rc" -eq 1 || { echo "::error::expected exit 1 from the broken policy, got $rc"; exit 1; }
+
+  # Every page at a phone's two widths, a tablet's and a desktop's: nothing scrolls the page sideways, no text of a figure
+  # lies over another or is drawn too small to read. Until 2026-12-29 this was run by hand, and figures at 768 px had
+  # text of 5 px (VERIFICATION_CHECKLIST row 4.2.7).
+  frontend-widths:
+    name: Frontend — every page at four widths, its figures readable
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build
+        run: npx vite build
+        working-directory: services/webui-frontend
+
+      - name: Every page at 320, 375, 768 and 1280 px
+        run: |
+          (cd services/webui-frontend && exec npx vite preview --port 4173 --strictPort > "$RUNNER_TEMP/preview.txt" 2>&1) &
+          timeout 30 sh -c 'until curl -sf -o /dev/null http://localhost:4173/; do sleep 1; done'
+          failed=0
+          for pair in "320 375" "768 1280"; do
+            pids=""
+            for w in $pair; do node scripts/webui_layout_sweep.mjs http://localhost:4173 --no-sandbox --widths "$w" > "$RUNNER_TEMP/$w.txt" 2>&1 & pids="$pids $!"; done
+            for p in $pids; do wait "$p" || failed=1; done
+          done
+          cat "$RUNNER_TEMP"/{320,375,768,1280}.txt
+          test "$failed" = 0
+          # ... and it can fail: no figure has text of 40 px.
+          if node scripts/webui_layout_sweep.mjs http://localhost:4173 --no-sandbox --routes /vpn --widths 1280 --smallest 40; then echo "::error::small text passed"; exit 1; fi
 
   # The every-tab check but its longest phase, on this build under the demo's policy. It ran in `frontend` until
   # 2026-12-27, where it was the longest step of the longest job.
@@ -1178,7 +1214,7 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/lamps"
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/lamps/generate_test_vectors.py" "https://raw.githubusercontent.com/lamps-wg/draft-composite-sigs/$LAMPS_COMMIT/src/generate_test_vectors.py"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/lamps/generate_test_vectors.py" "https://raw.githubusercontent.com/lamps-wg/draft-composite-sigs/$LAMPS_COMMIT/src/generate_test_vectors.py"
           echo "$LAMPS_SHA256  $RUNNER_TEMP/lamps/generate_test_vectors.py" | sha256sum -c -
           python3 -m venv "$RUNNER_TEMP/lamps-venv"
           "$RUNNER_TEMP/lamps-venv/bin/pip" install -q --require-hashes --only-binary=:all: -r tools/enterprise-pki/lamps-requirements.txt
@@ -1502,7 +1538,7 @@ jobs:
           OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
           echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
@@ -1851,7 +1887,7 @@ jobs:
       # entity of each of the 18 key types it accepts, and two ML-KEM-768 end entities whose keys the CA makes (row 4.4h.88).
       - name: Fetch XiPKI 6.7.2 (the release tarball, SHA-256 pinned)
         run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/xipki.tgz" https://github.com/xipki/xipki/releases/download/v6.7.2/xipki-setup-6.7.2.tar.gz
+          curl -sSfL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/xipki.tgz" https://github.com/xipki/xipki/releases/download/v6.7.2/xipki-setup-6.7.2.tar.gz
           echo "c2dfb9f48c0fe91ace3ce422e55d36f9f35341cb0c4a434521d9d9e7f76e5e03  $RUNNER_TEMP/xipki.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/xipki.tgz" -C "$RUNNER_TEMP"
 
@@ -2897,7 +2933,7 @@ jobs:
           GO_COMMIT: f5502b774a978526436e7e00b1ddcdd37467d183
           GO_FILE_SHA256: 2fc30beaa4115e3468f5d7917622be5c64b7562b626ab7a588b9dc8e2981fb64
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/key.go" "https://raw.githubusercontent.com/golang/go/$GO_COMMIT/src/cmd/go/internal/modfetch/key.go"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/key.go" "https://raw.githubusercontent.com/golang/go/$GO_COMMIT/src/cmd/go/internal/modfetch/key.go"
           echo "$GO_FILE_SHA256  $RUNNER_TEMP/key.go" | sha256sum -c -
           "$RUNNER_TEMP/c2sp-note/c2sp-note" gosum "$RUNNER_TEMP/pki/enterprise-pki/go-checkpoint" "$RUNNER_TEMP/key.go" > "$RUNNER_TEMP/gosum.txt" || { cat "$RUNNER_TEMP/gosum.txt"; exit 1; }
           cat "$RUNNER_TEMP/gosum.txt"

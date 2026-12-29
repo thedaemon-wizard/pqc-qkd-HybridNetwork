@@ -20,7 +20,11 @@ import { twoWayStages } from "../sim/cvqkdTwoWayStages";
 import { PAGE_DEFAULTS } from "../sim/cvqkdWdm";
 import CvExperimentSvg from "../../components/CvExperimentSvg";
 import { experimentSteps, runExperiment } from "../sim/cvExperiment";
-import { ARNIKA_FIG3, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
+import { CvFlowSvg } from "../../components/CvFlowPanel";
+import FlowFigureSvg from "../../components/FlowFigureSvg";
+import { BB84_FLOW, CV_FLOW } from "./flowFigures";
+import { cvFlowSteps } from "../sim/cvExperimentFlow";
+import { ARNIKA_FIG3, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -33,13 +37,15 @@ const relay = (lights: readonly string[]) => draw(createElement(QkdnRelayFigure,
 const optic = (protocol: "bb84" | "bbm92" | "mdi") => draw(createElement(QkdRoundSvg, { protocol, round: null, partIndex: null, photonRefs: [], compact: false }));
 const gg02 = (detection: "homodyne" | "heterodyne") => draw(createElement(Gg02RoundSvg, { detection, round: null, partIndex: null, pulsesRef: null, compact: false }));
 const run = runExperiment(1000, 1), experiment = (lights: readonly string[]) => draw(createElement(CvExperimentSvg, { run, lights, playing: false }));
+const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
 describe("a figure is like the published one it is drawn after", () => {
   it.each([["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
     ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3],
     ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1],
-    ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2]] as const)("%s", (_, svg, source) => {
+    ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2],
+    ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -50,6 +56,18 @@ describe("a figure is like the published one it is drawn after", () => {
     const lit = experimentSteps(run).map((s) => [...experiment(s.lights).matchAll(/<g data-link="([^"]*)" data-lit="true">/g)].map((m) => m[1].replace("&gt;", ">")));
     expect(lit.map((l) => l.length)).toEqual([8, 1, 9, 2, 6, 1, 1]);
     expect(lit.flat().sort()).toEqual(Object.entries(JAIN_FIG2.links).flatMap(([name, [n]]) => Array(n).fill(name)).sort());
+  });
+
+  it("from symbols to a key: every link and every mark is lit in one step, and what each step lights is in the figure", () => {
+    const lights = cvFlowSteps().map((s) => s.lights), names = CV_FLOW.links.map((l) => l.name);
+    expect(lights.flat().filter((l) => names.includes(l)).sort()).toEqual([...new Set(names)].sort());
+    const known = new Set([...names, ...CV_FLOW.parts.map((p) => `${p.node}:${p.name}`), ...CV_FLOW.loops.map((l) => `${l.node}:${l.name}`), "Eve", "Alice:s_A", "Bob:s_B"]);
+    expect(lights.flat().filter((l) => !known.has(l))).toEqual([]);
+    for (const l of CV_FLOW.loops) expect(lights.flat()).toContain(`${l.node}:${l.name}`);
+    // Both sides have a computer and a laser: a step of one lights none of the other's.
+    const lit = (k: number) => [...cvFlow(lights[k]).matchAll(/data-part="[^"]*" data-node="([^"]*)"[^>]* data-lit="true"/g)].map((m) => m[1]);
+    expect([new Set(lit(0)), new Set(lit(2))]).toEqual([new Set(["Alice"]), new Set(["Bob"])]);
+    expect(cvFlow(lights[4])).toMatch(/data-link="correctness check" data-lit="true"/);
   });
 
   it("and the measure notices what is left out, added, turned round or stands elsewhere", () => {

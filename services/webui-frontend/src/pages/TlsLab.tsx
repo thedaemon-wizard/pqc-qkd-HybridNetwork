@@ -21,7 +21,7 @@ import TabList, { TabPanel } from "../components/TabList";
 import { tlsCbom } from "../lib/cbom/cbom";
 import { cell, colors } from "../lib/commonStyles";
 import { TLS_TABS, tabOf } from "../lib/labMap";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
 import { commonName, extendedKeyUsage, purposeName, readCertificate } from "../lib/pki/x509";
@@ -50,7 +50,6 @@ import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
 
 const NARROW_TABLE_MIN_PX = 560;
 /** The figure keeps its text legible on a phone by scrolling inside its own box. */
-const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const TLS_CI = {
   title: "Checked in CI, not on this run",
@@ -283,7 +282,7 @@ export default function TlsLab() {
         <Panel title="The handshake, step by step" style={{ marginBottom: 12 }}>
           <ReplayControls steps={steps} {...replay} what="the handshake" />
           <ScrollRegion aria-label="The handshake, drawn">
-            <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+            <div style={{ minWidth: FIGURE_MIN_PX }}>
               <SequenceSvg id="tls-sequence" title={`The handshake over ${run.group}, step by step`} lanes={TLS_LANES}
                            steps={steps} cursor={replay.state.cursor} sideTitle="Key schedule, at each end"
                            sideRows={TLS_SCHEDULE_ROWS} ci={TLS_CI} />

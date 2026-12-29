@@ -33,7 +33,7 @@ export interface PhaseSequenceProps {
 
 export default function PhaseSequenceSvg({ budgets, currentPhase }: PhaseSequenceProps) {
   const W = 1100, H = 360;
-  const padL = 230, padR = 30, padT = 36, padB = 40;
+  const padL = 264, padR = 30, padT = 20, padB = 44;
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
   const laneH = innerH / 5;
@@ -56,13 +56,13 @@ export default function PhaseSequenceSvg({ budgets, currentPhase }: PhaseSequenc
           <g key={t}>
             <line x1={x} y1={H - padB} x2={x} y2={H - padB + 4}
                   stroke={colors.textMute} />
-            <text x={x} y={H - padB + 16} fill={colors.textMute}
-                  fontSize={9} textAnchor="middle">{t}s</text>
+            <text x={x} y={H - padB + 18} fill={colors.textMute}
+                  fontSize={13} textAnchor="middle">{t}</text>
           </g>
         );
       })}
       <text x={padL + innerW / 2} y={H - 4} fill={colors.textSec}
-            fontSize={11} textAnchor="middle">Time (seconds)</text>
+            fontSize={14} textAnchor="middle">Time (seconds)</text>
 
       {/* Lanes */}
       {budgets.slice(0, 5).map((b, i) => {
@@ -79,18 +79,18 @@ export default function PhaseSequenceSvg({ budgets, currentPhase }: PhaseSequenc
                   stroke={colors.border} strokeDasharray="2 3" />
             {/* phase label + packet badge */}
             <text x={16} y={y + laneH / 2 - 4} fill={c}
-                  fontSize={12} fontWeight={700}>
+                  fontSize={15} fontWeight={700}>
               Phase {b.phase}
             </text>
-            <text x={16} y={y + laneH / 2 + 12} fill={colors.textSec}
-                  fontSize={10}>
+            <text x={16} y={y + laneH / 2 + 14} fill={colors.textSec}
+                  fontSize={13}>
               {SHORT_NAME.get(b.phase) ?? b.name}
               <title>{b.name}</title>
             </text>
-            <rect x={150} y={y + laneH / 2 - 12} width={74} height={24} rx={4}
+            <rect x={158} y={y + laneH / 2 - 12} width={98} height={24} rx={4}
                   fill={`${c}25`} stroke={c} />
-            <text x={187} y={y + laneH / 2 + 4} fill={c}
-                  fontSize={10} fontWeight={700} textAnchor="middle">
+            <text x={207} y={y + laneH / 2 + 5} fill={c}
+                  fontSize={13} fontWeight={700} textAnchor="middle">
               {b.packets}pkt / {b.bytes}B
             </text>
 

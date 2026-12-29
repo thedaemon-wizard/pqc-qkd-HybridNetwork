@@ -82,7 +82,7 @@ function Site({ side, mode, on, moving }: {
         <g key={k} data-link={`way ${k}`} opacity={k === mode ? 1 : 0.6}>
           <Way ps={way(k)} colour={MODE_COLOR[k]} on={k === mode && on.hkdf} moving={moving} dash={k === "C" ? undefined : "3 4"} />
           <KeyIcon x={m(388)} y={WAY[k].y} colour={MODE_COLOR[k]} />
-          <T x={m(k === "C" ? 466 : 446)} y={WAY[k].y + 5} size={13} colour={MODE_COLOR[k]} bold={k === mode}>{KEY_NAME[k]}</T>
+          <T x={m(k === "C" ? 462 : 438)} y={WAY[k].y + 5} size={13} colour={MODE_COLOR[k]} bold={k === mode}>{KEY_NAME[k]}</T>
           <Mark x={m(WAY[k].x)} y={Y.box - 28} letter={k} colour={MODE_COLOR[k]} />
         </g>
       ))}
@@ -104,7 +104,7 @@ function Site({ side, mode, on, moving }: {
       </g>
       <g data-link="key_ID"><Way ps={ps([ARNIKA.x, Y.box + 70], [KMS.x + KMS.w, Y.box + 70])} colour={KEY_ID} on={on.qkd} moving={moving} dash="5 3" /><BadgeIcon x={m(196)} y={Y.box + 68} colour={KEY_ID} /></g>
       <Mark x={m(161)} y={Y.box + 4} letter="E" colour="#f2c14e" />
-      <T x={m(196)} y={Y.box + 28} size={12} colour={MODE_COLOR.A}>QKD key</T>
+      <T x={m(194)} y={Y.box + 28} size={12} colour={MODE_COLOR.A}>QKD key</T>
       <T x={m(196)} y={Y.box + 99} size={12} colour={KEY_ID}>key_ID</T>
 
       <Box part="arnika" x={left(ARNIKA.x, ARNIKA.w)} {...box} w={ARNIKA.w} colour={colors.qkd} on={on.qkd || on.hkdf}>
@@ -116,8 +116,8 @@ function Site({ side, mode, on, moving }: {
       <g data-link="PQC key"><Way ps={ps([PQC.x, Y.box + 42], [HKDF.x + 19, Y.box + 42])} colour={MODE_COLOR.B} on={on.pqc} moving={moving} /></g>
       <g pointerEvents="none" data-part="HKDF" data-node={side} data-at={`${m(HKDF.x)},${HKDF.y}`} data-size="38,38">
         <circle cx={m(HKDF.x)} cy={HKDF.y} r={19} fill={on.hkdf ? MODE_COLOR.C : colors.panelBg} stroke={MODE_COLOR.C} strokeWidth={2} />
-        <text x={m(HKDF.x)} y={HKDF.y + 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
-        <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={9.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
+        <text x={m(HKDF.x)} y={HKDF.y - 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
+        <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={11.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
       </g>
       <Box part="vpn" x={left(VPN.x, VPN.w)} {...box} w={VPN.w} colour="#a08cff" on={on.data}>
         <T x={m(VPN.x + 53)} y={Y.box + 38} colour={colors.textPri} bold>WireGuard</T><T x={m(VPN.x + 53)} y={Y.box + 58} size={12}>VPN function</T>
@@ -148,7 +148,7 @@ export default function E2eArchSvg({ mode, step, moving, failedLayer, fatal }: {
   return (
     <svg id="e2e-arch-svg" viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", display: "block" }} role="img"
          aria-label={`Two sites, each with a QKD key store, arnika, ML-KEM and WireGuard. Mode ${mode}: the VPN's key is the ${KEY_NAME[mode]}`}>
-      <rect x={172} y={60} width={W - 344} height={396} rx={8} fill="none" stroke={FRAME.vpn} strokeWidth={1.4} strokeDasharray="6 4" />
+      <rect x={164} y={60} width={W - 328} height={396} rx={8} fill="none" stroke={FRAME.vpn} strokeWidth={1.4} strokeDasharray="6 4" />
       <line x1={MID} x2={MID} y1={24} y2={H - 6} stroke={colors.borderLt} strokeWidth={1.5} strokeDasharray="6 5" />
       <Site side="a" mode={mode} on={on} moving={moving} />
       <Site side="b" mode={mode} on={on} moving={moving} />

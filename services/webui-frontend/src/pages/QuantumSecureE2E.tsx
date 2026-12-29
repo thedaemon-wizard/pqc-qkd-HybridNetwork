@@ -62,7 +62,7 @@ const KPI_COLUMNS = "repeat(4, 1fr)";
 /** The latest QKD key and the latest derived PSK side by side. */
 const DERIVED_COLUMNS = "1fr 1fr";
 /** The least width the figure is drawn at: its 13-unit text is then 8 px, on a phone, where the figure scrolls. */
-const ARCH_MIN_PX = 760;
+const ARCH_MIN_PX = 880;
 /** The key identifier and the PSK prefix are long: small, and the whole row in one font. */
 const MONO_ROW = { fontSize: 12, fontFamily: "monospace" } as const;
 

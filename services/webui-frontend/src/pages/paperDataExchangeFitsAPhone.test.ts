@@ -177,8 +177,8 @@ describe("the fifth KPI card spans its row when narrow", () => {
 });
 
 describe("the packet flow and cascade panels stack when narrow", () => {
-  it("goes to one column below the breakpoint and keeps 1fr 1fr above it", () => {
-    expect(PAGE_CODE).toMatch(/gridTemplateColumns: narrowColumns\(narrow, "1fr 1fr"\)/);
+  it("goes to one column below the breakpoint, and above it has two where each is wide enough to read", () => {
+    expect(PAGE_CODE).toMatch(/gridTemplateColumns: narrowColumns\(narrow, "repeat\(auto-fit, minmax\(420px, 1fr\)\)"\)/);
   });
 
   it("the packet table scrolls inside a named ScrollRegion, not the page", () => {

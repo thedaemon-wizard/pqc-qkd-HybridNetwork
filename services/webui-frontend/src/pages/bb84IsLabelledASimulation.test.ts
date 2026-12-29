@@ -27,6 +27,7 @@ vi.mock("react-plotly.js", () => ({ default: () => null }));
 import BB84 from "./BB84";
 import { BB84_RUN_SVG_ID } from "../components/Bb84RunSvg";
 import { KIND_BADGE, KIND_MEANS, NAV_GROUPS, PAGES, guideGroupOf } from "../lib/labMap";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
@@ -347,11 +348,10 @@ describe("on a phone", () => {
   it("draws the wide figure no narrower than its text can be read at, in a box of its own that scrolls, and the narrow one as it fits", () => {
     expect(RUN.panel).toMatch(/<ScrollRegion aria-label="The run's figure">\s+<div style=\{\{ minWidth: narrow \? undefined : FIGURE_MIN_PX \}\}>\s+<Bb84RunSvg/);
     // 11 of the wide figure's 880 units is its smallest text: 8.8 px at 704 px, as /cv-qkd's.
-    expect(RUN.panel).toMatch(/const FIGURE_MIN_PX = 704;/);
+    expect(FIGURE_MIN_PX).toBe(704);
     expect(RUN.svg).toMatch(/const W = 880;/);
     expect(RUN.svg).toMatch(/W, H: 332, font: 12,/);
     expect(RUN.svg).toMatch(/fontSize=\{v\.font - 1\}/);
-    expect(read("../components/CvQkdRunPanel.tsx")).toMatch(/const FIGURE_MIN_PX = 704;/);
   });
 
   it("stacks the run's cards in one column, and keeps the page's own two grids as they were", () => {

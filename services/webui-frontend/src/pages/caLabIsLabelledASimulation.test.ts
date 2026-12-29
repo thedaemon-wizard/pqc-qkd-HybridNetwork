@@ -281,7 +281,7 @@ describe("the first certificate by CMP, protected with PBMAC1", () => {
     expect(PAGE).toMatch(/<CmpMacSection h=\{h\} narrow=\{narrow\} onLog=\{note\} onMade=\{setCmpMacMade\} \/>/);
     expect(PAGE).toMatch(/caCbom\(h, \{ cmp, cmpMac: cmpMacMade, acme, token: tokenH, mtc: mtcMade, ocsp: ocspMade \}\)/);
     expect(CMP_MAC).toMatch(/const n = \+\+job\.current;/);
-    expect(CMP_MAC).toMatch(/<ScrollRegion aria-label="The PBMAC1 exchange, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg id="ca-cmp-mac"/);
+    expect(CMP_MAC).toMatch(/<ScrollRegion aria-label="The PBMAC1 exchange, drawn">\s*<div style=\{\{ minWidth: FIGURE_MIN_PX \}\}>\s*<SequenceSvg id="ca-cmp-mac"/);
     expect(CMP_MAC.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(2);
     expect(CMP_MAC).not.toMatch(/setInterval|setTimeout|requestAnimationFrame|download/);
     expect(CMP_MAC).not.toMatch(/secretKey|PRIVATE/);
@@ -435,7 +435,7 @@ describe("the issuing CA's key in a PKCS#11 token", () => {
   it("puts its figure and its two tables in named regions", () => {
     expect(TOKEN.match(/<table/g)).toHaveLength(2);
     expect(TOKEN.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(3);
-    expect(TOKEN).toMatch(/<ScrollRegion aria-label="The calls to the token, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<SequenceSvg id="ca-token"/);
+    expect(TOKEN).toMatch(/<ScrollRegion aria-label="The calls to the token, drawn">\s*<div style=\{\{ minWidth: FIGURE_MIN_PX \}\}>\s*<SequenceSvg id="ca-token"/);
   });
 });
 
@@ -478,7 +478,7 @@ describe("on a phone", () => {
     // in named regions.
     expect(PAGE.match(/<table/g)).toHaveLength(7);
     expect(PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)).toHaveLength(6);
-    expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: narrow \? FIGURE_MIN_PX : undefined \}\}>\s*<FlowSvg/);
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The hierarchy, drawn">\s*<div style=\{\{ minWidth: FIGURE_MIN_PX \}\}>\s*<FlowSvg/);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 });

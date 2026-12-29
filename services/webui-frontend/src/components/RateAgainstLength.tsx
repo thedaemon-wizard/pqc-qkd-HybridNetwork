@@ -33,13 +33,13 @@ export function rateCurves(link: LinkRateParams, shipped: LinkRateParams) {
 export default function RateAgainstLength({ link, km, shipped }: { link: LinkRateParams; km: number; shipped: LinkRateParams }) {
   const narrow = useNarrowLayout();
   const curves = rateCurves(link, shipped);
-  const W = narrow ? 360 : 760, H = narrow ? 260 : 300, L = 46, R = 12, T = 10, B = 40;
+  const W = narrow ? 360 : 760, H = narrow ? 260 : 300, L = 46, R = 12, T = 10, B = 44;
   const decades = Math.max(1, Math.ceil(Math.log10(Math.max(1, ...curves.map((c) => c.bps[0])))));
   const x = (l: number) => L + (l / MAX_KM) * (W - L - R);
   const y = (bps: number) => T + (1 - Math.max(0, Math.log10(bps)) / decades) * (H - T - B);
   const ends = (c: (typeof curves)[number]) => c.endsAtKm !== null ? `a key to ${c.endsAtKm} km`
     : c.bps[0] > 0 ? `a key beyond ${MAX_KM} km` : "no key at any length";
-  const font = narrow ? 11 : 12;
+  const font = narrow ? 11 : 14;
   return (
     <Panel title="Key-rate against length (client-side)" style={{ marginTop: 16 }}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ maxWidth: W, display: "block" }}

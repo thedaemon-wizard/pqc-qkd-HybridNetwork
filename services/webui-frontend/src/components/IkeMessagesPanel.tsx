@@ -7,6 +7,7 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { IKE_RECORD, IKE_ROWS, ikeSteps, LATER, readable, readableLine, SECRETS, type IkeRow, type MessageRow, type Secret } from "../lib/rotation/ikeMessages";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 export const IKE_MESSAGES_SVG_ID = "ike-messages-svg";
 const W = 860, A = 70, B = 790, TOP = 54, MID = (A + B) / 2;
@@ -75,7 +76,7 @@ export default function IkeMessagesPanel({ narrow }: { narrow: boolean }) {
       </label>
       <p role="status" style={{ ...text, color: colors.textPri, margin: "0 0 8px" }}>{readableLine(known)}</p>
       <ScrollRegion aria-label="The IKE messages, drawn">
-        <div style={{ minWidth: narrow ? 700 : undefined }}><Figure cursor={state.cursor} playing={state.playing} known={known} /></div>
+        <div style={{ minWidth: FIGURE_MIN_PX }}><Figure cursor={state.cursor} playing={state.playing} known={known} /></div>
       </ScrollRegion>
       <p style={{ ...text, margin: "8px 0" }}>
         The names are strongSwan&apos;s: No is the nonce, N(IKE_INT_SUP) the support of IKE_INTERMEDIATE, N(USE_PPK) that of a PPK, N(PPK_ID) the PPK&apos;s name. Left out of the

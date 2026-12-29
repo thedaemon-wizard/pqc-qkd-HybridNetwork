@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import { DetectorIcon, SplitterIcon, T, Way } from "./archParts";
 import { colors } from "../lib/commonStyles";
 import { PROTOCOL_NAMES, stateLabel, type Round, type RoundProtocol } from "../lib/sim/qkdRounds";
-import { angleOf, OPTICS, type Photon } from "../lib/sim/roundOptics";
+import { angleOf, labelAt, OPTICS, type Photon } from "../lib/sim/roundOptics";
 
 /** A pulse: a carrier under a Gaussian envelope. */
 export const PACKET = Array.from({ length: 41 }, (_, i) => { const t = i - 20; return `${i ? "L" : "M"}${t} ${(-9 * Math.exp(-((t / 9) ** 2)) * Math.cos(t * 0.95)).toFixed(2)}`; }).join("");
@@ -76,12 +76,12 @@ export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, co
       {parts.map((p) => {
         const click = clicked(p.name), key = `${p.name}-${p.node}`, label = p.name.replace(/^PBS[12]$/, "PBS");
         const size = p.kind === "box" ? [BOX.w, BOX.h] : p.kind === "splitter" ? [38, 38] : [28, 28];
-        const [lx, ly] = p.kind === "splitter" ? [p.x, p.y - ((p.turn ?? 0) % 90 ? 32 : 26)] : protocol === "mdi" ? [p.x + (p.x < 450 ? -30 : 30), p.y + 5] : p.turn === 90 ? [p.x + 38, p.y + 6] : [p.x, p.y - 22];
+        const [lx, ly] = labelAt(protocol, p);
         return (
           <g key={key} data-part={label} data-node={p.node} data-at={`${p.x},${p.y}`} data-size={size.join(",")} data-click={click || undefined}>
             {p.kind === "box" ? <>
               <rect x={p.x - BOX.w / 2} y={p.y - BOX.h / 2} width={BOX.w} height={BOX.h} rx={6} fill={colors.panelBg} stroke={colors.accent} strokeWidth={1.4} />
-              <T x={p.x} y={p.y + 5} size={font} colour={colors.textPri}>{label}</T>
+              <T x={lx} y={ly} size={font} colour={colors.textPri}>{label}</T>
             </> : <>
               {p.kind === "splitter" ? <SplitterIcon x={p.x} y={p.y} turn={p.turn} on={partIndex === 2} /> : <DetectorIcon x={p.x} y={p.y} turn={p.turn ?? 0} on={click} />}
               <T x={lx} y={ly} size={small} colour={click ? "#f2c14e" : colors.textSec} bold={click}>{label}</T>

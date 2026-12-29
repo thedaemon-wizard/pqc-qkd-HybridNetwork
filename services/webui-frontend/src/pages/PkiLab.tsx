@@ -15,7 +15,7 @@ import ScrollRegion from "../components/ScrollRegion";
 import { pkiCbom } from "../lib/cbom/cbom";
 import { cell, colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
-import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import { FIGURE_MIN_PX, narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import {
   ALGORITHMS, ALGORITHM_BY_OID, asn1Rows, authorityKeyId, checkBroken, checkChain, expectedToFail, makeChain, makeMlDsaChain,
   OID_NAMES, subjectKeyId, TAMPERS, tamper, type Chain, type CertReport, type TamperId, type Tampered,
@@ -315,8 +315,12 @@ export default function PkiLab() {
 
       <Panel title="The chain, step by step" style={{ marginBottom: 12 }}>
         <ReplayControls steps={steps} {...replay} what="the chain" />
-        <ChainSvg id="pki-flow" title={`The chain${tampered ? ", broken," : ""} step by step`} figure={figure} steps={steps}
-                  cursor={replay.state.cursor} reducedMotion={reduced} />
+        <ScrollRegion aria-label="The chain, drawn">
+          <div style={{ minWidth: narrow ? undefined : FIGURE_MIN_PX }}>
+            <ChainSvg id="pki-flow" title={`The chain${tampered ? ", broken," : ""} step by step`} figure={figure} steps={steps}
+                      cursor={replay.state.cursor} reducedMotion={reduced} />
+          </div>
+        </ScrollRegion>
         <p style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
           Solid: what this tab made and checked on this run, with @noble/post-quantum (ML-DSA), @noble/curves (ECDSA,
           EdDSA), the browser&apos;s WebCrypto (RSA) and @noble/hashes. Dashed: what CI checks of the same code, on the

@@ -40,7 +40,7 @@ export const OPTICS: Record<RoundProtocol, OpticLayout> = {
   mdi: {
     source: "Lo, Curty and Qi, arXiv:1109.1473, Fig. 1", W: 900, H: 470, coils: [],
     frames: [{ label: "Alice", x: 235, y: 258, w: 130, h: 170, trusted: true }, { label: "Bob", x: 535, y: 258, w: 130, h: 170, trusted: true },
-      { label: "Measurement device (untrusted)", x: 235, y: 42, w: 430, h: 190, trusted: false }],
+      { label: "Measurement device (untrusted)", x: 235, y: 42, w: 430, h: 208, trusted: false }],
     parts: [box("WCP", "Alice", 300, 392), box("Pol-M", "Alice", 300, 340), box("Decoy-IM", "Alice", 300, 288), box("WCP", "Bob", 600, 392), box("Pol-M", "Bob", 600, 340), box("Decoy-IM", "Bob", 600, 288),
       split("BS", "middle", 450, 196, 45), split("PBS1", "middle", 375, 134, -45), split("PBS2", "middle", 525, 134, -45),
       det("D1H", "middle", 300, 84, 220), det("D1V", "middle", 300, 184, 140), det("D2H", "middle", 600, 84, -40), det("D2V", "middle", 600, 184, 40)],
@@ -50,6 +50,14 @@ export const OPTICS: Record<RoundProtocol, OpticLayout> = {
       link("PBS1>D1H", "end", [359, 123], [311, 91]), link("PBS1>D1V", "end", [359, 145], [311, 177]), link("PBS2>D2H", "end", [541, 123], [589, 91]), link("PBS2>D2V", "end", [541, 145], [589, 177])],
   },
 };
+
+/** Where a part's name stands: beside the ways, clear of the polarization that is drawn over a photon on them. */
+export function labelAt(protocol: RoundProtocol, p: OpticPart): P {
+  if (p.kind === "box") return [p.x, p.y + 5];
+  if (protocol !== "mdi") return p.kind === "splitter" ? [p.x - 42, p.y + 36] : p.turn === 90 ? [p.x + 46, p.y + 6] : [p.x, p.y + 34];
+  if (p.kind === "splitter") return p.x === 450 ? [450, 243] : [450 + Math.sign(p.x - 450) * 25, 108];
+  return [p.x + (p.x < 450 ? -40 : 40), p.y + 5];
+}
 
 export interface Photon { x: number; y: number; /** null where it has no polarization of its own to draw. */ state: PolState | null }
 const ANGLES: Record<PolState, number> = { H: 0, D: 45, V: 90, A: 135 };

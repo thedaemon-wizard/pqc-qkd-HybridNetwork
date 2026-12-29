@@ -47,7 +47,7 @@ function linesFor(choice: FreshnessChoice): Line[] {
 function Chart({ series, lines, summary, narrow, note }: { series: FreshnessPoint[]; lines: Line[]; summary: string; narrow: boolean; note?: string }) {
   // A narrower drawing on a phone, so that its text stays legible once scaled to the screen.
   const W = narrow ? 360 : 640, H = narrow ? 200 : 220, L = 44, R = 12, T = 10, B = 30;
-  const font = narrow ? 12 : 11;
+  const font = 12;
   const days = narrow ? [0, 7, 14] : [0, 2, 4, 6, 8, 10, 12, 14];
   const x = (t: number) => L + (t / HORIZON) * (W - L - R);
   const y = (v: number) => T + (1 - v) * (H - T - B);
