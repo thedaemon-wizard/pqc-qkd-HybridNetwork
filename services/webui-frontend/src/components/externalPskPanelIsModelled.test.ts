@@ -117,7 +117,7 @@ describe("what it does not do", () => {
 
 describe("its place and its boxes", () => {
   it("is on /tls", () => {
-    expect(read("../pages/TlsLab.tsx")).toMatch(/<ExternalPskPanel \/>/);
+    expect(read("../pages/TlsLab.tsx")).toMatch(/<ExternalPskPanel onRun=\{pskRan\} \/>/);
   });
 
   it("lets every table, and the figure, scroll in its own named box", () => {

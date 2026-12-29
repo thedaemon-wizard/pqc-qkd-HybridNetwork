@@ -30,6 +30,9 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY services/stack-status/app/ ./app/
 COPY services/webui-backend/app/stack_contract.py ./app/stack_contract.py
+# The reading of a key rotation, and the list of its steps where that file looks for it.
+COPY tools/rotation_timeline.py ./app/rotation_timeline.py
+COPY services/webui-frontend/src/lib/rotation/rotationSteps.json ./services/webui-frontend/src/lib/rotation/
 
 # Import the server at build time, so a missing contract, or one whose names
 # the server does not find, fails the build instead of the first request.

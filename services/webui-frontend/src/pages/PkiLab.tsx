@@ -115,6 +115,7 @@ export default function PkiLab() {
   const [chain, setChain] = useState<Chain>(() => makeMlDsaChain(FIRST.root, FIRST.leaf));
   const [making, setMaking] = useState<string | null>(null);
   const [breaking, setBreaking] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ on: "making" | "breaking"; why: string } | null>(null);
   const [broken, setBroken] = useState<{ id: TamperId; of: Chain; t: Tampered } | null>(null);
   const [tree, setTree] = useState<"root" | "end entity" | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -126,6 +127,8 @@ export default function PkiLab() {
   // A breakage belongs to the chain it was made from; a newer chain shows unbroken.
   const tampered = broken && broken.of === chain ? broken.t : null;
   const brokenId = tampered ? broken!.id : null;
+  // The end entity as the page shows it: what it saves is the same certificate.
+  const leaf = tampered ? { ...chain.leaf, cert: tampered.leaf, der: tampered.leaf.raw, publicKey: tampered.leaf.publicKey } : chain.leaf;
   const reports: CertReport[] = useMemo(() => tampered
     ? checkBroken(chain, tampered)
     : checkChain(chain.root.cert, chain.leaf.cert, chain.madeAt), [chain, tampered]);
@@ -143,18 +146,23 @@ export default function PkiLab() {
   async function remake(root: string, leaf: string) {
     const n = ++makeJob.current;
     setMaking(`making the root ${root} and the end entity ${leaf}`);
+    setFailed(null);
     try {
       const c = await makeChain(root, leaf);
       if (n !== makeJob.current) return;
       setChain(c);
       setBroken(null);
       setTree(null);
+      // A file checked with the root this one replaces.
+      setOpened((o) => (o && "withKey" in o && o.withKey === "the root above" ? null : o));
       note(`made the root ${root} and the end entity ${leaf}`);
       const failing = checkChain(c.root.cert, c.leaf.cert, c.madeAt)
         .flatMap((r) => r.checks.filter((x) => !x.ok).map((x) => `${r.which}: ${x.name}`));
       if (failing.length) console.error(`PKI Lab: a chain it has just made fails its own checks: ${failing.join("; ")}`);
     } catch (e) {
-      if (n === makeJob.current) note(`could not make the root ${root} and the end entity ${leaf}: ${(e as Error).message}`);
+      if (n !== makeJob.current) return;
+      setFailed({ on: "making", why: `The root ${root} and the end entity ${leaf} could not be made: ${(e as Error).message}.` });
+      note(`could not make the root ${root} and the end entity ${leaf}: ${(e as Error).message}`);
     } finally {
       if (n === makeJob.current) setMaking(null);
     }
@@ -171,13 +179,16 @@ export default function PkiLab() {
     const of = chain;
     const label = TAMPERS.find((t) => t.id === id)!.label;
     setBreaking(label);
+    setFailed(null);
     try {
       const t = await tamper(of, id);
       if (n !== breakJob.current) return;
       setBroken({ id, of, t });
       note(`broke it: ${label}`);
     } catch (e) {
-      if (n === breakJob.current) note(`could not break it (${label}): ${(e as Error).message}`);
+      if (n !== breakJob.current) return;
+      setFailed({ on: "breaking", why: `"${label}" could not be done: ${(e as Error).message}.` });
+      note(`could not break it (${label}): ${(e as Error).message}`);
     } finally {
       if (n === breakJob.current) setBreaking(null);
     }
@@ -190,7 +201,8 @@ export default function PkiLab() {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-      const der = text.includes("-----BEGIN CERTIFICATE-----") ? pemBlocks(text, "CERTIFICATE")[0] : bytes;
+      const ders = text.includes("-----BEGIN CERTIFICATE-----") ? pemBlocks(text, "CERTIFICATE") : [bytes];
+      const [der] = ders;
       const cert = readCertificate(der);
       const self = equalBytes(cert.issuer.raw, cert.subject.raw);
       const key = self ? cert.publicKey : chain.root.publicKey;
@@ -201,7 +213,7 @@ export default function PkiLab() {
         checks.push({ name: "authority key identifier is the root above's", ok: linked,
           detail: linked ? "issued by the root above" : "not issued by the root above, so its signature is not expected to verify with that key" });
       }
-      setOpened({ file: file.name, cert, withKey: self ? "its own key" : "the root above", checks });
+      setOpened({ file: `${file.name}${ders.length > 1 ? `, the first of its ${ders.length} certificates` : ""}`, cert, withKey: self ? "its own key" : "the root above", checks });
       note(`checked the file ${file.name}`);
     } catch (err) {
       setOpened({ file: file.name, error: (err as Error).message });
@@ -223,7 +235,7 @@ export default function PkiLab() {
       authority_key_identifier: hex(authorityKeyId(p.cert) ?? new Uint8Array()),
       pem: toPem("CERTIFICATE", p.der),
     });
-    return { simulation: true, made_at: chain.madeAt.toISOString(), root: card(chain.root), end_entity: card(chain.leaf),
+    return { simulation: true, made_at: chain.madeAt.toISOString(), root: card(chain.root), end_entity: card(leaf),
       broken: tampered ? { id: brokenId, what: tampered.what, expected_to_fail: expected } : null, checks: reports };
   }
 
@@ -297,7 +309,7 @@ export default function PkiLab() {
         </div>
         <CryptrecLine names={[rootAlg, leafAlg]} />
         <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
-          {making ? `Working: ${making}.` : `This chain: the root ${chain.root.alg.name} over the end entity ${chain.leaf.alg.name}, made ${chain.madeAt.toISOString()}.`}
+          {making ? `Working: ${making}.` : `${failed?.on === "making" ? `${failed.why} ` : ""}This chain: the root ${chain.root.alg.name} over the end entity ${chain.leaf.alg.name}, made ${chain.madeAt.toISOString()}.`}
         </p>
       </Panel>
 
@@ -316,11 +328,11 @@ export default function PkiLab() {
 
       <div id="pki-chain">
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginBottom: 12 }}>
-          {([["root", chain.root], ["end entity", chain.leaf]] as const).map(([which, p]) => (
+          {([["root", chain.root], ["end entity", leaf]] as const).map(([which, p]) => (
             <Panel key={which} title={which === "root" ? "Root (self-signed)" : "End entity (signed by the root)"}>
               <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%" }}>
                 <tbody>
-                  {describeCert(which === "end entity" && tampered ? tampered.leaf : p.cert).map(([k, v]) => (
+                  {describeCert(p.cert).map(([k, v]) => (
                     <tr key={k}><th style={{ ...head, width: "40%" }}>{k}</th><td style={{ ...cell, overflowWrap: "anywhere" }}>{v}</td></tr>
                   ))}
                 </tbody>
@@ -344,7 +356,7 @@ export default function PkiLab() {
                               minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined, fontFamily: "monospace" }}>
                 <thead><tr>{["Offset", "Element", "Length", "Value"].map((h) => <th key={h} style={head}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {asn1Rows((tree === "root" ? chain.root : chain.leaf).der).map((r) => (
+                  {asn1Rows((tree === "root" ? chain.root : leaf).der).map((r) => (
                     <tr key={r.offset}>
                       <td style={cell}>{r.offset}</td>
                       <td style={{ ...cell, paddingLeft: 8 + 12 * r.depth, whiteSpace: "nowrap" }}>{r.tag}</td>
@@ -383,15 +395,17 @@ export default function PkiLab() {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TAMPERS.map((t) => (
-            <Button key={t.id} variant={brokenId === t.id ? "primary" : "secondary"} onClick={() => void breakIt(t.id)}
+            <Button key={t.id} variant={brokenId === t.id ? "primary" : "secondary"} pressed={brokenId === t.id} onClick={() => void breakIt(t.id)}
                     disabled={t.compositeRoot && !compositeRoot}
                     title={t.compositeRoot && !compositeRoot ? "Only a composite root's signature has this part" : undefined}>
               {t.label}
             </Button>
           ))}
-          <Button variant="ghost" onClick={() => { setBroken(null); note("put it back"); }} disabled={!brokenId}>Put it back</Button>
+          <Button variant="ghost" onClick={() => { breakJob.current++; setBreaking(null); setBroken(null); note("put it back"); }} disabled={!brokenId}>Put it back</Button>
         </div>
-        {breaking && <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>Working: {breaking}.</p>}
+        <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute, marginBottom: 0 }}>
+          {breaking ? `Working: ${breaking}.` : failed?.on === "breaking" ? failed.why : ""}
+        </p>
       </Panel>
 
       <CbomPanel what="the chain" file="pki-chain-cbom" bom={cbom} />

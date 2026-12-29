@@ -86,7 +86,7 @@ describe("the tabs", () => {
     for (const { id } of TLS_TABS) {
       const above = markup(addressOf(id)).split('role="tablist"')[0];
       for (const s of ["TLS Lab (the TLS 1.3 key schedule", "Simulation, not the running stack.", "Save artefact:",
-        "JSON and CSV save the handshake of the first tab."]) expect(above, id).toContain(s);
+        "JSON saves the last handshake of each of the three tabs"]) expect(above, id).toContain(s);
     }
   });
 

@@ -115,13 +115,14 @@ export default function PgpLab() {
   function fillWithOwn() {
     setCertText(aliceArmor);
     setSigText(signatureArmor);
-    setSignedText(text);
+    setSignedText(run.text);
+    setPasted(null);
     note("filled the boxes with this page's own certificate, detached signature and text");
   }
 
   function json() {
     return {
-      simulation: true, broken, text,
+      simulation: true, broken, text: run.text,
       keys: { alice: { primary: hex(run.alice.primary.fingerprint), subkey: hex(run.alice.sub.fingerprint) },
         bob: { primary: hex(run.bob.primary.fingerprint), subkey: hex(run.bob.sub.fingerprint) } },
       message_octets: run.message.length,
@@ -275,7 +276,7 @@ export default function PgpLab() {
             </p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {PGP_TAMPERS.map((t) => (
-                <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}>{t.label}</Button>
+                <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} pressed={broken === t.id} onClick={() => breakIt(t.id)}>{t.label}</Button>
               ))}
               <Button variant="ghost" onClick={() => breakIt(null)} disabled={!broken}>Put it back</Button>
             </div>
@@ -314,17 +315,17 @@ export default function PgpLab() {
           <label style={{ fontSize: 12, color: colors.textSec }}>
             Certificate (PUBLIC KEY BLOCK)
             <textarea aria-label="Certificate to read" value={certText} rows={6} style={{ ...box, display: "block", marginTop: 4 }}
-                      onChange={(e) => setCertText(e.target.value)} />
+                      onChange={(e) => { setCertText(e.target.value); setPasted(null); }} />
           </label>
           <label style={{ fontSize: 12, color: colors.textSec }}>
             Signature or signed message
             <textarea aria-label="Signature to check" value={sigText} rows={6} style={{ ...box, display: "block", marginTop: 4 }}
-                      onChange={(e) => setSigText(e.target.value)} />
+                      onChange={(e) => { setSigText(e.target.value); setPasted(null); }} />
           </label>
           <label style={{ fontSize: 12, color: colors.textSec }}>
             The signed text (for a detached signature)
             <textarea aria-label="Signed text" value={signedText} rows={6} style={{ ...box, display: "block", marginTop: 4 }}
-                      onChange={(e) => setSignedText(e.target.value)} />
+                      onChange={(e) => { setSignedText(e.target.value); setPasted(null); }} />
           </label>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

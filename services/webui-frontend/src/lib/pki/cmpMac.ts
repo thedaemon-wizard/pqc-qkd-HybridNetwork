@@ -50,7 +50,7 @@
  * of band.
  */
 import { hmac } from "@noble/hashes/hmac.js";
-import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { pbkdf2, pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import type { CHash } from "@noble/hashes/utils.js";
 import { ALGORITHM_BY_OID, issue, keyIdentifier, KU, name as labName, setByName, type Party, type SetName } from "./build";
@@ -208,8 +208,19 @@ export function pbmac1(secret: Uint8Array, a: Extract<ProtectionAlg, { kind: "pb
   if (a.kdf !== MAC_OID.pbkdf2 || !prf || !mac || !a.salt || a.iterations === undefined || a.keyLength === undefined) {
     throw new Error(`PBMAC1 cannot be computed from ${describeProtectionAlg(a)}`);
   }
-  const key = pbkdf2(MAC_HASH[prf].hash, secret, a.salt, { c: Number(a.iterations), dkLen: Number(a.keyLength) });
-  return hmac(MAC_HASH[mac].hash, key, message);
+  const id = keyId(prf, secret, a.salt, Number(a.iterations), Number(a.keyLength));
+  if (lastKey?.id !== id) lastKey = { id, key: pbkdf2(MAC_HASH[prf].hash, secret, a.salt, { c: Number(a.iterations), dkLen: Number(a.keyLength) }) };
+  return hmac(MAC_HASH[mac].hash, lastKey.key, message);
+}
+
+/** The last key PBKDF2 gave: every MAC of an exchange is under one, and 100,000 iterations take a third of a second. */
+let lastKey: { id: string; key: Uint8Array } | undefined;
+const keyId = (prf: MacHashName, secret: Uint8Array, salt: Uint8Array, c: number, dkLen: number) => [prf, hex(secret), hex(salt), c, dkLen].join("/");
+/** The key of `choice` derived ahead of its exchange, a slice at a time, so that a page is not held while it is. */
+async function deriveAhead(secret: Uint8Array, choice: Pbmac1Choice): Promise<void> {
+  const h = MAC_HASH[choice.hash];
+  const key = await pbkdf2Async(h.hash, secret, choice.salt, { c: choice.iterations, dkLen: choice.keyLength ?? h.length });
+  lastKey = { id: keyId(choice.hash, secret, choice.salt, choice.iterations, choice.keyLength ?? h.length), key };
 }
 
 /**
@@ -753,6 +764,7 @@ export async function runCmpMac(h: Hierarchy, random: (n: number) => Uint8Array,
     salt: random(tamper === "short-salt" ? 4 : SALT_BYTES), iterations: tamper === "weak-iterations" ? 100 : opts.iterations ?? DEFAULT_ITERATIONS,
     hash: opts.hash ?? "SHA-256",
   };
+  await deriveAhead(eeSecret, choice);
   const keySeed = random(32);
   const run: CmpMacRun = { set: setName, reference, choice, messages: [], checks: [], published: false, keySeed, ...(tamper ? { tamper } : {}) };
 

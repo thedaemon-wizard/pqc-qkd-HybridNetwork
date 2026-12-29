@@ -2708,24 +2708,24 @@ jobs:
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
 
-      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites. OpenSSH's development branch has their
-      # algorithm numbers, 7 and 8, since 23 December 2026, when IANA registered them for a year as temporary; no release
-      # has. tools/ssh-mldsa/build_keygen.sh builds ssh-keygen alone from one commit of that branch, fetched by its hash.
-      - name: Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8
+      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites. OpenSSH has their
+      # algorithm numbers, 7 and 8, which IANA registered for a year as temporary on 23 December 2026, from 10.7 of 28
+      # December. tools/ssh-mldsa/build_keygen.sh builds ssh-keygen alone from that release's commit, fetched by its hash.
+      - name: Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8
         run: |
           dpkg -s autoconf libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends autoconf libssl-dev zlib1g-dev; }
-          sh tools/ssh-mldsa/build_keygen.sh "$RUNNER_TEMP/openssh-development" "$RUNNER_TEMP/ssh-keygen-development"
+          sh tools/ssh-mldsa/build_keygen.sh "$RUNNER_TEMP/openssh-10.7p2" "$RUNNER_TEMP/ssh-keygen-10.7p2"
 
       # The page's code writes four public key files, two host keys it made and the two example keys of
       # draft-ietf-sshm-composite-sigs-04, and its SSHFP record of each (src/lib/dnssec/sshfpExport.test.ts); ssh-keygen -r
-      # of that commit must print the same records, and 10.6p2's none, which is what the page says of released OpenSSH.
-      - name: ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none
+      # of 10.7p2 must print the same records, and 10.6p2's none, which is what the page says of the two releases.
+      - name: ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records, and 10.6p2's prints none
         run: |
           s="$RUNNER_TEMP/sshfp"
           (cd services/webui-frontend && NO_COLOR=1 SSHFP_EXPORT_DIR="$s" npx vitest run src/lib/dnssec/sshfpExport.test.ts) > "$RUNNER_TEMP/sshfp-export.txt" 2>&1 || { cat "$RUNNER_TEMP/sshfp-export.txt"; exit 1; }
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sshfp-export.txt" | grep -qE "Tests +1 passed"
-          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
-          grep -qx "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP record of each of 4 host keys; OpenSSH 10.6p2 prints none" "$RUNNER_TEMP/sshfp.txt"
+          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-10.7p2/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
+          grep -qx "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP record of each of 4 host keys; OpenSSH 10.6p2 prints none" "$RUNNER_TEMP/sshfp.txt"
 
       # Worth its green only if it can go red: the first digit of one record's fingerprint changed gives exactly that FAIL.
       - name: The SSHFP comparison refuses a record with one digit changed
@@ -2733,7 +2733,7 @@ jobs:
           b="$RUNNER_TEMP/sshfp-changed"
           cp -r "$RUNNER_TEMP/sshfp" "$b"
           sed -i -e '/^lab-ssh-mldsa87-p384\t/!b' -e '/ SSHFP 8 2 0/{s/ SSHFP 8 2 0/ SSHFP 8 2 1/;b' -e '}' -e 's/ SSHFP 8 2 ./ SSHFP 8 2 0/' "$b/records.tsv"
-          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-development/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
+          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-10.7p2/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
             echo "the comparison accepted a changed fingerprint"; exit 1
           fi
           grep '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt"
@@ -3012,7 +3012,7 @@ jobs:
           (cd services/webui-frontend && NO_COLOR=1 MANY_DEMANDS_EXPORT="$RUNNER_TEMP/many-demands.json" npx vitest run src/lib/sim/protocolLab/manyDemandsExport.test.ts) > "$RUNNER_TEMP/many-demands-export.txt" 2>&1 || { cat "$RUNNER_TEMP/many-demands-export.txt"; exit 1; }
           grep -qE "Tests +1 passed" "$RUNNER_TEMP/many-demands-export.txt"
           "$RUNNER_TEMP/piquasso-venv/bin/python" -I tools/qkdn-routing/many_demands_agree.py --page-export "$RUNNER_TEMP/many-demands.json" --sdn-dir "$RUNNER_TEMP/sdn-path-finding" | tee "$RUNNER_TEMP/many-demands.txt"
-          grep -qx "max-min: the authors' released code takes the page's route at each of 339 requests; SciPy 1.18.1's linprog finds the page's optimum in 6 linear programmes" "$RUNNER_TEMP/many-demands.txt"
+          grep -qx "max-min: the authors' released code takes the page's route at each of 360 requests; SciPy 1.18.1's linprog finds the page's optimum in 8 linear programmes" "$RUNNER_TEMP/many-demands.txt"
 
       # And it can go red: one route of the page's changed, then one optimum by a part in 100,000; each is found alone.
       - name: The routing comparison fails on one changed route and on one changed rate
@@ -3036,7 +3036,7 @@ jobs:
           (cd services/webui-frontend && NO_COLOR=1 ROUTING_EXPORT="$RUNNER_TEMP/routing.json" npx vitest run src/lib/sim/protocolLab/routingExport.test.ts) > "$RUNNER_TEMP/routing-export.txt" 2>&1 || { cat "$RUNNER_TEMP/routing-export.txt"; exit 1; }
           grep -qE "Tests +1 passed" "$RUNNER_TEMP/routing-export.txt"
           python3 -I tools/qkdn-routing/levels_and_relays_agree.py --page-export "$RUNNER_TEMP/routing.json" | tee "$RUNNER_TEMP/routing.txt"
-          grep -qx "245 networks: the page's route at each of 308400 choices, the weakest links and share of 68355 differing decisions, and the readers of 10430 relayed keys, are the second implementation's" "$RUNNER_TEMP/routing.txt"
+          grep -qx "247 networks: the page's route at each of 404400 choices, the weakest links and share of 87478 differing decisions, and the readers of 10409 relayed keys, are the second implementation's" "$RUNNER_TEMP/routing.txt"
           for change in route share reader; do
             if python3 -I tools/qkdn-routing/levels_and_relays_agree.py --page-export "$RUNNER_TEMP/routing.json" --change "$change" > "$RUNNER_TEMP/routing-$change.txt"; then
               echo "the comparison passed with one $change changed"; exit 1
@@ -3061,14 +3061,14 @@ jobs:
           yanglint --version
 
       # yanglint compares a link's type with its prefix, so the module's three conditions on that type are given theirs
-      # first. The 162 nodes' settings on the 44 routes are then accepted, whole and with each of the page's three
+      # first. The 223 nodes' settings on the 60 routes are then accepted, whole and with each of the page's three
       # faults, which are for the page's own check to find.
       - name: The settings /protocol-lab writes are data of ETSI's module, its three link-type conditions given their prefix
         run: |
           out="$RUNNER_TEMP/node-settings" prefixed="$RUNNER_TEMP/gs015-prefixed"
           (cd services/webui-frontend && NO_COLOR=1 NODE_SETTINGS_EXPORT="$out" npx vitest run src/lib/sim/protocolLab/nodeSettings.test.ts) > "$RUNNER_TEMP/node-settings.txt" 2>&1 || { cat "$RUNNER_TEMP/node-settings.txt"; exit 1; }
           grep -qE "Tests +4 passed" "$RUNNER_TEMP/node-settings.txt"
-          for name in ok gap loop interface; do test "$(ls "$out/$name"-*.json | wc -l)" -eq 162; done
+          for name in ok gap loop interface; do test "$(ls "$out/$name"-*.json | wc -l)" -eq 223; done
           mkdir "$prefixed"
           cp "$RUNNER_TEMP"/gs015/*.yang "$prefixed"
           sed -i -E "s/(when \"(\.\.\/)?qkdl_type = ')(VIRT|PHYS)'/\1etsi-qkdn-types:\3'/" "$prefixed/etsi-qkd-sdn-node.yang"

@@ -28,10 +28,10 @@ function Icon({ actor, x }: { actor: Actor; x: number }) {
  * Bob's lines are the key their end holds, grey before the new one is set and green after. Steps after the cursor are
  * faint, so the figure keeps its size.
  */
-export default function RotationSvg({ id, title, steps, cursor, oneWayMs = 0 }: {
+export default function RotationSvg({ id, title, steps, cursor, note }: {
   id: string; title: string; steps: readonly RotationStep[]; cursor: number;
-  /** The delay that the steps' times have in them. */
-  oneWayMs?: number;
+  /** What the times are, when they are not the recorded medians. */
+  note?: { text: string; colour: string };
 }) {
   const H = TOP + steps.length * ROW + 12;
   const y = (i: number) => TOP + i * ROW + ROW / 2;
@@ -64,8 +64,8 @@ export default function RotationSvg({ id, title, steps, cursor, oneWayMs = 0 }: 
           </g>
         );
       })}
-      {oneWayMs > 0
-        ? <text x={8} y={82} fontSize="11" fill={colors.warn} stroke={colors.panelBg} strokeWidth={4} paintOrder="stroke">median, and {oneWayMs} ms for each message between Alice and Bob (calculated)</text>
+      {note
+        ? <text x={8} y={82} fontSize="11" fill={note.colour} stroke={colors.panelBg} strokeWidth={4} paintOrder="stroke">{note.text}</text>
         : <text x={TIME_X} y={76} fontSize="11" textAnchor="end" fill={colors.textSec}>median</text>}
       {steps.map((s, i) => {
         const lit = i === cursor, shown = i <= cursor;

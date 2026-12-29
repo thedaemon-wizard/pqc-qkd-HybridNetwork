@@ -277,6 +277,7 @@ export function fromBase64(text: string): Uint8Array {
 /** Every PEM block in `text` with the given label, its base64 decoded strictly. */
 export function pemBlocks(text: string, label: string): Uint8Array[] {
   const re = new RegExp(`-----BEGIN ${label}-----([\\s\\S]*?)-----END ${label}-----`, "g");
+  if (text.includes(`-----BEGIN ${label}-----`) && text.search(re) < 0) throw new Error(`the ${label} block has no END line`);
   return [...text.matchAll(re)].map((m) => {
     try {
       return fromBase64(m[1]);

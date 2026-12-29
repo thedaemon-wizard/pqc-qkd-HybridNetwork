@@ -202,6 +202,47 @@ below it. Their $`s`$ stays between 0.83 and 1, so this says nothing about 0.50
 
 ---
 
+### 3.3 A finite key with one decoy, beside a deployed network
+
+The commercial systems of the Nicosia network (Minder *et al.*, arXiv:2609.24561v1) use one decoy intensity, where
+section 5 has two. `src/lib/sim/oneDecoyFinite.ts` has the rate for that: Rusca *et al.*
+(arXiv:1801.03443), Eqs. (A16) to (A25) for the length of the key, and (B2) to (B7) for the
+detections, dark counts and dead time. It is used for that network on `/protocol-lab` and nowhere else.
+
+It is held to the eight rates of their Table I. They do not print the error-correction efficiency;
+all eight lie between perfect correction and $`f_{EC} = 1.16`$:
+
+| $`n_Z`$ | Loss | Their rate | Here, $`f_{EC} = 1.16`$ | Here, $`f_{EC} = 1`$ |
+|---|---|---|---|---|
+| $`10^7`$ | 26 dB | 243 kHz | 241 | 250 |
+| $`10^7`$ | 46 dB | 2627 Hz | 2528 | 2635 |
+| $`10^7`$ | 56 dB | 227 Hz | 215 | 229 |
+| $`10^7`$ | 64 dB | 11.3 Hz | 8.6 | 12.5 |
+| $`10^9`$ | 26 dB | 357 kHz | 353 | 366 |
+| $`10^9`$ | 46 dB | 3970 Hz | 3851 | 4009 |
+| $`10^9`$ | 56 dB | 356 Hz | 342 | 362 |
+| $`10^9`$ | 64 dB | 25.5 Hz | 21.7 | 27.5 |
+
+The Nicosia paper prints every parameter of its own rate model (Table S4), the measured loss of each
+quantum channel (Table S3) and, for four links, the measured rate over the model's. With those
+parameters, in kbit/s:
+
+| Link | Loss | Measured, 73 days | Model, here | Model, from their ratio | QBER measured | QBER model, here |
+|---|---|---|---|---|---|---|
+| N4-N3 | 5.1 dB | 3.9 ± 0.4 | 4.03 | | 0.94 % | 1.04 % |
+| N2-N1 | 8.5 dB | 3.1 ± 0.5 | 3.51 | | 0.88 % | 1.06 % |
+| N6-N5 | 11.6 dB | 3.0 ± 0.6 | 2.93 | 2.80 | 1.19 % | 1.10 % |
+| N7-N6 | 13.0 dB | 3.7 ± 0.5 | 2.65 | 2.62 | 1.31 % | 1.12 % |
+| N3-N2 | 16.1 dB | 2.4 ± 0.4 | 1.98 | | 1.12 % | 1.19 % |
+| N5-N1 | 17.3 dB | 2.0 ± 0.9 | 1.72 | 1.72 | 1.50 % | 1.23 % |
+| N2-N4 | 18.6 dB | 1.9 ± 0.4 | 1.45 | | 1.36 % | 1.29 % |
+| N1-N7 | 19.2 dB | 1.7 ± 0.3 | 1.33 | 1.39 | 1.30 % | 1.33 % |
+
+The four model rates agree within 5 %; the ratios are printed to two decimals and the rates to one,
+which leaves 2 to 3 %. Nothing was fitted here, but one factor was not calculated by anyone: the
+supplier's 0.30 for processing and other overheads, the same for all links. Without it every rate
+would be 3.3 times higher. The model rate is 0.71 to 1.13 times the measured one.
+
 ## 4. Decoy-state estimation
 
 $`Q_1`$ and $`e_1`$ are not directly observable. Decoy states bound them by

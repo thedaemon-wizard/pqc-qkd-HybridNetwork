@@ -188,7 +188,7 @@ export default function OcspSection({ h, narrow, onLog, onMade }: {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {OCSP_TAMPERS.map((t) => (
-            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} onClick={() => setTamper(t.id)} disabled={!ready}>{t.label}</Button>
+            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} pressed={tamper === t.id} onClick={() => setTamper(t.id)} disabled={!ready}>{t.label}</Button>
           ))}
           <Button variant="ghost" onClick={() => setTamper(null)} disabled={!tamper}>Put the OCSP exchange back</Button>
         </div>

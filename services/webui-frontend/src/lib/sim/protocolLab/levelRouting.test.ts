@@ -130,7 +130,7 @@ describe("the rule both controllers follow", () => {
         }
       }
     }
-    expect(checked).toBe(44 * 200);
+    expect(checked).toBe(68 * 200);
   });
 });
 

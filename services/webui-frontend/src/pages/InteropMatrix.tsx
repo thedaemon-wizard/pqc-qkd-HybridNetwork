@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
@@ -25,12 +26,14 @@ const COLUMNS = { Lab: "7%", Implementation: "19%", Topic: "32%", "Who reads who
 export default function InteropMatrix() {
   const narrow = useNarrowLayout();
   const [entries, setEntries] = useState<InteropEntry[] | null>(null);
+  const [missing, setMissing] = useState(false);
   const [lab, setLab] = useState<string>("all");
   const [direction, setDirection] = useState<string>("all");
 
   useEffect(() => {
     let live = true;
-    void import("../lib/interop/interopMatrix.json").then((m) => { if (live) setEntries(m.default as InteropEntry[]); });
+    void import("../lib/interop/interopMatrix.json").then((m) => { if (live) setEntries(m.default as InteropEntry[]); })
+      .catch(() => { if (live) setMissing(true); });
     return () => { live = false; };
   }, []);
 
@@ -48,11 +51,23 @@ export default function InteropMatrix() {
           certification of anything, and it says nothing about the other implementations beyond what was checked.</>}
       />
 
+      {entries && (
+        <div style={{ marginBottom: 12 }}>
+          <ExportToolbar name="interop" animated={false} pngTargetSelector="#interop-matrix" jsonProvider={() => shown}
+                         csvProvider={() => shown.map((e) => ({ lab: e.lab, implementation: e.implementation, version: e.version, topic: e.topic,
+                           direction: e.direction, checked: e.what_is_checked, differences: e.known_differences.map((k) => k.summary).join(" | "),
+                           upstream: e.known_differences.flatMap((k) => k.upstream ?? []).join(" "), checklist_rows: e.checklist_rows.join(" "),
+                           ci_job: e.ci_job, licence: e.licence ?? "" }))} />
+          <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>JSON and CSV save the rows shown below.</p>
+        </div>
+      )}
+
+      <div id="interop-matrix">
       <Panel title="The comparisons" style={{ marginBottom: 12 }}>
         <p aria-live="polite" style={{ ...text, marginTop: 0 }}>
           {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations; ${summary.differences} known `
             + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}. Open a row's `
-            + "last cell for what is checked, the differences, the checklist rows, the CI job, and the version and licence in full." : "Loading the matrix."}
+            + "last cell for what is checked, the differences, the checklist rows, the CI job, and the version and licence in full." : missing ? "The matrix could not be loaded: reload the page to try again." : "Loading the matrix."}
         </p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
           <label style={{ ...text, display: "flex", gap: 4, alignItems: "center" }}>Lab
@@ -101,6 +116,7 @@ export default function InteropMatrix() {
           </table>
         </ScrollRegion>
       </Panel>
+      </div>
 
       <Panel title="One end upgraded before the other" style={{ marginBottom: 12 }}>
         <p style={{ ...text, marginTop: 0 }}>

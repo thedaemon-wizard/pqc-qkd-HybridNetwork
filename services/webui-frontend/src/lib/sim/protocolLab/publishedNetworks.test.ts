@@ -25,9 +25,9 @@ const quantities = (l: PresetLink): Quantity[] =>
     .filter((x): x is Quantity => !!x);
 
 describe("presets", () => {
-  it("ships the five verified networks, Cambridge first and default", () => {
+  it("ships the six verified networks, Cambridge first and default, Nicosia once for each position of its switch", () => {
     expect(PRESETS.map((p) => p.meta.id)).toEqual([
-      "cambridge-2019", "secoqc-vienna-2008", "tokyo-2010", "madqci-2024", "thuringia-2026",
+      "cambridge-2019", "secoqc-vienna-2008", "tokyo-2010", "madqci-2024", "thuringia-2026", "nicosia-2026-n1", "nicosia-2026-n4",
     ]);
     expect(DEFAULT_PRESET_ID).toBe("cambridge-2019");
   });
@@ -175,10 +175,28 @@ describe("the values the review flagged", () => {
   });
 });
 
+describe("Nicosia's optical switch", () => {
+  it("leaves 9 pairs of nodes with a route in one position and all 21 in the other, as the source counts", () => {
+    const routed = ["nicosia-2026-n4", "nicosia-2026-n1"].map((id) => {
+      const p = presetById(id), g = { nodes: p.nodes.map((n) => n.id), links: p.links };
+      return g.nodes.flatMap((a, i) => g.nodes.slice(i + 1).filter((b) => simplePaths(g, a, b).length > 0)).length;
+    });
+    expect(routed).toEqual([9, 21]);
+  });
+
+  it("has the means the source prints under its Table I", () => {
+    const [a, b] = ["nicosia-2026-n4", "nicosia-2026-n1"].map((id) => presetById(id).links);
+    const all = [...a, ...b.filter((l) => !a.includes(l))];
+    const mean = (of: (l: PresetLink) => number) => all.reduce((s, l) => s + of(l), 0) / all.length;
+    expect(all).toHaveLength(8);
+    expect([mean((l) => quantityValue(l.rate!) / 1e3).toFixed(1), mean((l) => quantityValue(l.qber!) * 100).toFixed(1)]).toEqual(["2.7", "1.2"]);
+  });
+});
+
 describe("the model column", () => {
-  it("is non-null exactly for decoy-BB84 fibre links with a reported loss", () => {
+  it("is non-null exactly for decoy-BB84 fibre links with a reported loss, and for links whose source prints its own model", () => {
     for (const p of PRESETS) for (const l of p.links) {
-      const eligible = l.kind === "qkd" && MODEL_ELIGIBLE.includes(l.protocol)
+      const eligible = l.kind === "qkd" && (MODEL_ELIGIBLE.includes(l.protocol) || l.protocol === "three-state-decoy")
         && l.medium === "fibre" && l.loss !== null;
       expect(modelRateFor(l).bps !== null, `${p.meta.id} ${l.id}`).toBe(eligible);
     }

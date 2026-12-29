@@ -11,7 +11,7 @@ import {
 import { PRESETS, presetById } from "./publishedNetworks";
 import { simplePaths } from "./routing";
 
-const NETWORKS = ["cambridge-2019", "secoqc-vienna-2008", "tokyo-2010"];
+const NETWORKS = ["cambridge-2019", "secoqc-vienna-2008", "tokyo-2010", "nicosia-2026-n1"];
 const net = (id: string) => rateNetwork(presetById(id));
 const demand = (from: string, to: string, bps: number, priority = 1): Demand => ({ from, to, bps, priority });
 /** What crosses each split of the nodes in two: the links' rates, and how many of `pairs` it parts. */
@@ -23,18 +23,19 @@ const cuts = (n: ReturnType<typeof net>, pairs: [string, string][]) =>
   });
 
 describe("the same rate for every pair of nodes", () => {
-  it("can be asked of three of the five networks, and says why not of the others", () => {
+  it("can be asked of four networks, and says why not of the others", () => {
     expect(PRESETS.map((p) => [p.meta.id, cannotUse(p)])).toEqual([
       ["cambridge-2019", null], ["secoqc-vienna-2008", null], ["tokyo-2010", null],
-      ["madqci-2024", "no rate"], ["thuringia-2026", "one route"],
+      ["madqci-2024", "no rate"], ["thuringia-2026", "one route"], ["nicosia-2026-n1", null], ["nicosia-2026-n4", "no route"],
     ]);
-    expect(NETWORKS.map((id) => [net(id).nodes.length, net(id).links.length, pairsOf(net(id)).length])).toEqual([[3, 3, 3], [5, 5, 10], [4, 4, 6]]);
+    expect(NETWORKS.map((id) => [net(id).nodes.length, net(id).links.length, pairsOf(net(id)).length])).toEqual([[3, 3, 3], [5, 5, 10], [4, 4, 6], [7, 7, 21]]);
   });
 
   it.each([
     ["cambridge-2019", 2_220_000, 1_200_000, 1_200_000, 2_310_000],
     ["secoqc-vienna-2008", 1000 / 3, 2500 / 6, 500, 1750 / 3],
     ["tokyo-2010", 700, 525, 1000, 1025],
+    ["nicosia-2026-n1", 240, 500 / 3, 240, 240],
   ])("%s: fewest hops, widest, max-min and the best possible", (id, hops, widest, maxMin, best) => {
     const got = ROUTE_RULES.map((r) => sameRate(r, net(id)).bps);
     expect(got[0]).toBeCloseTo(hops, 6);
@@ -113,7 +114,7 @@ describe("demands placed one after another", () => {
         expect(best.got.reduce((s, g) => s + g, 0)).toBeCloseTo(best.total, 3);
       }
     }
-    expect(checked).toBe(1440);
+    expect(checked).toBe(1920);
   });
 
   it("finds one demand's best as the smallest cut between its ends", () => {

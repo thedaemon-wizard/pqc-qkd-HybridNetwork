@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PRESETS } from "./publishedNetworks";
-import { CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, fewestReaders, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
+import { MAX_RELAYS, CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, fewestReaders, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
 import { simplePaths, type RouteGraph } from "./routing";
 
 const CHAIN = ["A", "B", "C", "D"];
@@ -92,15 +92,15 @@ describe("who can compute a relayed key", () => {
 
   it("applies both to every pair that needs a relay on the published networks, and no single relay reads the key", () => {
     const pairs = PRESETS.flatMap((p) => relayedPairs(graphOf(p)));
-    expect([pairs.length, pairs.filter((x) => x.routes.length > 1).length]).toEqual([44, 2]);
-    expect(Math.max(...pairs.map((x) => x.routes[0].length - 2))).toBe(3);
+    expect([pairs.length, pairs.filter((x) => x.routes.length > 1).length]).toEqual([59, 6]);
+    expect(Math.max(...pairs.map((x) => x.routes[0].length - 2))).toBe(MAX_RELAYS);
     const fewest = (s: RelayScheme, broken = false) => pairs.map((x) => fewestReaders(relayOf(s, x.routes), broken)[0]?.length ?? 0);
     const count = (sizes: number[]) => [0, 1, 2, 3].map((n) => sizes.filter((x) => x === n).length);
     // Columns: pairs whose relays cannot read the key even all together, and pairs where one, two or three can.
-    expect(count(fewest("skip"))).toEqual([22, 0, 22, 0]);
-    expect(count(fewest("pqc-layer"))).toEqual([44, 0, 0, 0]);
-    expect(count(fewest("pqc-layer", true))).toEqual([0, 44, 0, 0]);
-    expect(count(fewest("random-hop"))).toEqual([0, 44, 0, 0]);
+    expect(count(fewest("skip"))).toEqual([30, 0, 29, 0]);
+    expect(count(fewest("pqc-layer"))).toEqual([59, 0, 0, 0]);
+    expect(count(fewest("pqc-layer", true))).toEqual([0, 59, 0, 0]);
+    expect(count(fewest("random-hop"))).toEqual([0, 59, 0, 0]);
   });
 
   it("finds as many disjoint routes as Menger's theorem says, on every published network", () => {
@@ -118,7 +118,9 @@ describe("who can compute a relayed key", () => {
 
   it("says how few pairs of the published networks could split a key", () => {
     const rows = PRESETS.map((p) => { const pairs = relayedPairs(graphOf(p)); return [p.meta.id, pairs.length, pairs.filter((x) => x.routes.length > 1).length]; });
-    expect(rows).toEqual([["cambridge-2019", 0, 0], ["secoqc-vienna-2008", 7, 0], ["tokyo-2010", 9, 2], ["madqci-2024", 27, 0], ["thuringia-2026", 1, 0]]);
+    expect(rows).toEqual([["cambridge-2019", 0, 0], ["secoqc-vienna-2008", 7, 0], ["tokyo-2010", 9, 2], ["madqci-2024", 27, 0], ["thuringia-2026", 1, 0],
+      // The two pairs of a ring of four that have no link, and with the switch to N1 the pairs across it.
+      ["nicosia-2026-n1", 13, 2], ["nicosia-2026-n4", 2, 2]]);
   });
 
   it("counts a direct link as one route, not many", () => {

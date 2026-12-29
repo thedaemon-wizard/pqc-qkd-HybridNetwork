@@ -37,13 +37,14 @@ the backend, not one.
 | `/` | `GET /api/stack` (3 s poll), `GET /api/config`; `GET /api/logs/download/webui-backend?lines=1000` (Logs export only) | Degrades: container status is empty, and the Logs export fails |
 | `/?tab=rounds` | `GET /api/stats` (1 s poll); `GET /api/logs/download/alice?lines=1000` (Logs export only) | Degrades: no live statistics, and the Logs export fails |
 | `/?tab=logs` | `GET /api/logs/<name>` (1.5 s poll) | Degrades: no container logs |
+| `/?tab=rotation` | `GET /api/vpn/last-rotation?lane=<lane>` (10 s poll) only while "the running stack's latest rotation" is ticked | **Works**: the recorded rotation is in the page |
 | `/?tab=topology` | `GET /api/topology` | Degrades: no graph data |
 | `/vpn` | `GET /api/vpn/protocols` (5 s poll, served from a 5 s server-side sample cache), `GET /api/vpn/ppk-rotations?window_s=600` (30 s poll) | Degrades: no lane status and no rotation counts |
 | `/verify` | `POST /api/pqc/agility`, `GET /api/verify/keyrate`, `GET /api/verify/paper-budgets` | Degrades: no server evidence; the browser half of the agility cross-check still runs |
 
-**Of these 22 rows, a route each or a tab of `/` (18 routes since 2026-12-26),
-thirteen need no backend call besides the optional export copy below. Three more
-work without one, on bundled defaults or without their server cross-check. Six
+**Of these 23 rows, a route each or a tab of `/` (18 routes since 2026-12-26),
+thirteen need no backend call besides the optional export copy below. Four more
+work without one, on bundled defaults or data or without their server cross-check. Six
 need the backend for their content.** A tab of `/` makes its calls only while it
 is the open one.
 

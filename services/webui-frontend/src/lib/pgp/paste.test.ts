@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { hex } from "../pki/der";
 import { RFC9980_SAMPLES } from "./vectors/rfc9980AppendixA";
+import { runPgp } from "./lab";
 import { PACKET, readPackets, readPkeskV6 } from "./packets";
 import { readPastedCertificate, verifyPastedSignature } from "./paste";
 import { decapsulate, decryptSeipdV2 } from "./rfc9980";
@@ -113,4 +114,14 @@ describe("what it says it does not read", () => {
     expect(readPastedCertificate("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nAAAA\n-----END PGP PUBLIC KEY BLOCK-----").refused)
       .toMatch(/could not be read/);
   });
+});
+
+it("a damaged OpenPGP certificate or signature is refused in words, not by an exception the page shows nothing of", () => {
+  const r = runPgp((n) => crypto.getRandomValues(new Uint8Array(n)), "Testing\n", 1_790_000_000);
+  const damaged = Uint8Array.from(r.aliceCertificate);
+  damaged[3 + 7] ^= 0x10; // the key material's length, in the primary key packet (a two-octet header)
+  const cert = readPastedCertificate(armor("PUBLIC KEY BLOCK", r.aliceCertificate));
+  expect(readPastedCertificate(armor("PUBLIC KEY BLOCK", damaged)).refused).toBeTruthy();
+  expect(verifyPastedSignature(cert, armor("SIGNATURE", Uint8Array.of(0xc2, 1, 6)), "").refused).toBeTruthy();
+  expect(readPastedCertificate(armor("PUBLIC KEY BLOCK", Uint8Array.of(0xc2, 0))).refused).toBeTruthy();
 });

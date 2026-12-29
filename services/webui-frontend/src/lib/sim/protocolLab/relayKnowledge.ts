@@ -149,9 +149,12 @@ export function disjointRoutes(g: RouteGraph, from: string, to: string): string[
 
 export interface PairRoutes { from: string; to: string; routes: string[][] }
 
-/** Every pair of nodes with a route but no link of their own: the pairs that need a relay. */
+/** The most relays the section works out: a pair whose first route has more is not offered. */
+export const MAX_RELAYS = 3;
+
+/** The pairs that need a relay: nodes with a route, but with no link of their own. */
 export function relayedPairs(g: RouteGraph): PairRoutes[] {
   const linked = new Set(g.links.flatMap((l) => [`${l.a}|${l.b}`, `${l.b}|${l.a}`]));
   return g.nodes.flatMap((from, i) => g.nodes.slice(i + 1).filter((to) => !linked.has(`${from}|${to}`))
-    .map((to) => ({ from, to, routes: disjointRoutes(g, from, to) })).filter((p) => p.routes.length > 0));
+    .map((to) => ({ from, to, routes: disjointRoutes(g, from, to) })).filter((p) => p.routes.length > 0 && p.routes[0].length - 2 <= MAX_RELAYS));
 }

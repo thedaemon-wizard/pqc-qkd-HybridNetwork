@@ -1996,6 +1996,28 @@ def vpn_ppk_rotations(window_s: int = 600):
     return {**value, "requested_window_s": requested, "capped": requested != window_s}
 
 
+ROTATION_LATEST_TTL_S = 5.0
+
+
+@app.get("/api/vpn/last-rotation")
+def vpn_last_rotation(lane: str = "ipsec") -> dict[str, Any]:
+    """When each step of a lane's latest complete key rotation happened: names of steps, times and packet sizes, no log text.
+
+    `error` says why there is none; it is never an old rotation passed off as the latest.
+    """
+    if lane not in stack_contract.LANES:
+        raise HTTPException(404, f"unknown lane {lane!r}; allowed: {list(stack_contract.LANES)}")
+    key = f"rotation:{lane}"
+    hit, _ = _cached(key, ROTATION_LATEST_TTL_S)
+    if hit is not None:
+        return hit
+    try:
+        reply = _status_get(stack_contract.PATH_ROTATION.format(lane=lane))
+    except _StatusUnavailable as e:
+        raise HTTPException(503, f"container logs are {e}")
+    return _store(key, {k: reply.get(k) for k in ("lane", "at_ms", "steps", "error")})
+
+
 # `wg show wg0` renders one block per peer, e.g.
 #   interface: wg0
 #     public key: <base64>

@@ -906,8 +906,18 @@ function checkTimeStamp(value: DerNode, signature: Uint8Array, pool: Pool): Time
   return done(tsa.status === "unsupported" ? `the TSA's signature cannot be checked here: ${tsa.unsupported}` : undefined);
 }
 
-/** Checks a ContentInfo holding a SignedData, each SignerInfo on its own and then what ties it to the others. */
+/** Checks a ContentInfo holding a SignedData. Whatever does not parse, wherever it is, is a check that fails: the file is a reader's. */
 export function verifySignedData(der: Uint8Array, inputs: VerifyInputs = {}): SignedDataVerdict {
+  try {
+    return checkSignedData(der, inputs);
+  } catch (e) {
+    const c = check("the SignedData's fields parse", false, (e as Error).message);
+    return { checks: [c], notes: [], signers: [], contentSource: "none", status: "fails", ok: false, summary: `${c.name}: ${c.detail}` };
+  }
+}
+
+/** The checks: each SignerInfo on its own and then what ties it to the others. */
+function checkSignedData(der: Uint8Array, inputs: VerifyInputs): SignedDataVerdict {
   const checks: CertCheck[] = [];
   const notes: string[] = [];
   const verdict: SignedDataVerdict = { checks, notes, signers: [], contentSource: "none", status: "fails", ok: false, summary: "" };
@@ -989,10 +999,19 @@ export function verifySignedData(der: Uint8Array, inputs: VerifyInputs = {}): Si
   const parsed = read.filter((r): r is ParsedSignerInfo => !("error" in r));
   const wantSd = parsed.some((s) => s.sidKind === "subjectKeyIdentifier") || eContentType !== CMS_OID.data ? 3 : 1;
   const ctx = { pool, content, contentSource: verdict.contentSource, eContentType, digestAlgorithms, sdVersion, wantSd };
-  verdict.signers = read.map((r) => ("error" in r ? {
-    index: r.index, sid: "unread", signatureAlgorithm: "unread", digestAlgorithm: "unread", family: "other" as const, status: "fails" as const,
-    checks: [check("the SignerInfo parses", false, `${r.error} (RFC 5652 section 5.3)`)], notes: [], timeStamps: [],
-  } : checkSignerInfo(r, ctx)));
+  const unread = (index: number, why: string): SignerReport => ({
+    index, sid: "unread", signatureAlgorithm: "unread", digestAlgorithm: "unread", family: "other", status: "fails",
+    checks: [check("the SignerInfo parses", false, `${why} (RFC 5652 section 5.3)`)], notes: [], timeStamps: [],
+  });
+  verdict.signers = read.map((r) => {
+    if ("error" in r) return unread(r.index, r.error);
+    // Its attributes and certificate are read as they are checked: one that does not parse fails this SignerInfo alone.
+    try {
+      return checkSignerInfo(r, ctx);
+    } catch (e) {
+      return unread(r.index, (e as Error).message);
+    }
+  });
   multipleSignaturesCheck(parsed, parsed.map((p) => verdict.signers[p.index]));
   if (!inputs.nested) {
     parsed.forEach((si) => {

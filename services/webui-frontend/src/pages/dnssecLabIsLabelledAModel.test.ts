@@ -147,7 +147,7 @@ describe("the wording", () => {
   });
 
   it("names its standards, says 18 is from an Internet-Draft, and claims no first", () => {
-    for (const s of ["RFC 4035", "RFC 5702", "RFC 6605", "RFC 8080", "RFC 9904", "draft-westerbaan-dnssec-mldsa-04", "RFC 5155", "RFC 9276",
+    for (const s of ["RFC 4035", "RFC 5702", "RFC 6605", "RFC 8080", "RFC 9904", "DNSSEC_MLDSA_DRAFT", "RFC 5155", "RFC 9276",
       "RFC 4648"]) expect(PAGE).toContain(s);
     expect(shown()).toContain("Algorithm 18 is ML-DSA-44, which IANA registered from an Internet-Draft");
     expect(shown()).not.toMatch(/\bfirst (?:browser|lab|page|tool)|the only\b/i);

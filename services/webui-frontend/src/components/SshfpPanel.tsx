@@ -41,8 +41,8 @@ export default function SshfpPanel({ run, hostKeys }: { run: DnssecRun; hostKeys
       </p>
       <p style={{ ...text, color: colors.warn }}>
         The numbers 7 and 8 are provisional: IANA registered them as temporary on {SSHFP_NUMBERS_REGISTERED}, until {SSHFP_NUMBERS_EXPIRE},
-        and they may change. No released OpenSSH supports them: 10.6p2, the latest release on 25 December 2026, has no SSHFP number for either
-        key. Its development branch has had both since {SSHFP_NUMBERS_REGISTERED}.
+        and they may change. OpenSSH has both keys and both numbers from 10.7, released on 28 December 2026; 10.6p2 and earlier have no SSHFP
+        number for either key.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
         <label style={{ ...text, display: "flex", gap: 6, alignItems: "center" }}>
@@ -78,9 +78,9 @@ export default function SshfpPanel({ run, hostKeys }: { run: DnssecRun; hostKeys
       <p style={{ ...text, color: colors.textMute, marginBottom: 0 }}>
         The host keys are made in this tab, their public halves kept until it closes. No SSH connection is modelled: the server&apos;s
         proof that it holds the key, a signature in the key exchange, is not made. The code gives the fingerprints of the draft&apos;s two
-        example keys and verifies their example signatures, each half checked (row 4.4j.12). In CI, ssh-keygen -r of OpenSSH&apos;s
-        development branch prints the same records for keys this code makes and for the draft&apos;s (row 4.4j.13), and BIND, ldns, dnspython,
-        jdnssec-tools, miekg/dns and Knot DNS check the records&apos; signature in zones this code makes (row 4.4j.14).
+        example keys and verifies their example signatures, each half checked (row 4.4j.12). In CI, ssh-keygen -r of OpenSSH 10.7p2
+        prints the same records for keys this code makes and for the draft&apos;s (row 4.4j.13), and BIND, ldns, dnspython, jdnssec-tools,
+        miekg/dns and Knot DNS check the records&apos; signature in zones this code makes (row 4.4j.14).
       </p>
     </Panel>
   );

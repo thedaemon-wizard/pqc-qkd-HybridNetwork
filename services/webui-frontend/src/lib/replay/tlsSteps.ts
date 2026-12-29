@@ -14,7 +14,7 @@
  * share; one after the checks of either end is about the message whose check failed.
  */
 import { CLIENT_CHECK } from "../tls/clientAuth";
-import type { HandshakeResult, Sent } from "../tls/handshake";
+import { secondShareText, type HandshakeResult, type Sent } from "../tls/handshake";
 import { ecdhOf, HYBRIDS, isHybrid, sizesOf } from "../tls/hybrid";
 import { readCertificateMessage } from "../tls/messages";
 import type { ReplayStep } from "./replay";
@@ -80,8 +80,8 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
 
   const [clientHello, ...rest] = run.sent;
   steps.push({ label: "ClientHello", lights: [],
-    message: { from: "client", to: "server", name: "ClientHello", detail: `key share ${clientHello.share?.length ?? "?"} B` },
-    text: `ClientHello carries the client's key share: ${shareText(clientHello)}.` });
+    message: { from: "client", to: "server", name: "ClientHello", detail: `key share ${clientHello.share?.length ?? "?"} B${clientHello.second ? " + x25519, 32 B" : ""}` },
+    text: `ClientHello carries the client's key share: ${shareText(clientHello)}${secondShareText(clientHello)}.` });
   if (run.alert?.from === "server" && !rest.length) {
     steps.push(stopped("ClientHello", "client"));
     return steps;

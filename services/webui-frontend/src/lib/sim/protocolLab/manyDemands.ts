@@ -50,9 +50,10 @@ const candidates = (net: RateNetwork, from: string, to: string, left: PerLink) =
   selectRoute(net, from, to, (id) => ({ up: left[id] > 0, usable: true, availableBits: null, rateBps: left[id] })).ranked;
 
 /** Why the page cannot use a network here, or null. */
-export function cannotUse(preset: TopologyPreset): "no rate" | "one route" | null {
+export function cannotUse(preset: TopologyPreset): "no rate" | "no route" | "one route" | null {
   const net = rateNetwork(preset);
   if (!net.links.length) return "no rate";
+  if (pairsOf(net).some(([a, b]) => candidates(net, a, b, rates(net)).length === 0)) return "no route";
   return pairsOf(net).some(([a, b]) => candidates(net, a, b, rates(net)).length > 1) ? null : "one route";
 }
 

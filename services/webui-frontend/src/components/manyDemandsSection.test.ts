@@ -21,10 +21,11 @@ describe("the section on many demands", () => {
     expect(text).not.toMatch(/conform|complian/i);
   });
 
-  it("offers the three networks with a choice, and says in a line each why not the other two", () => {
+  it("offers the networks with a choice, and says in a line each why not the others", () => {
     const options = /aria-label="Network for many demands".*?<\/select>/.exec(html)![0].match(/value="[^"]+"/g);
-    expect(options).toEqual(['value="cambridge-2019"', 'value="secoqc-vienna-2008"', 'value="tokyo-2010"']);
+    expect(options).toEqual(['value="cambridge-2019"', 'value="secoqc-vienna-2008"', 'value="tokyo-2010"', 'value="nicosia-2026-n1"']);
     expect(text).toContain("MadQCI, Madrid (2024) cannot be used here: its source gives no rate for any single link.");
+    expect(text).toContain("Nicosia (2026), switch to N4 cannot be used here: in this position of its switch some pairs of nodes have no route.");
     expect(text).toContain("Thuringia medical-data chain (2026) cannot be used here: its links with a rate form a chain, so every pair of nodes has one route");
   });
 

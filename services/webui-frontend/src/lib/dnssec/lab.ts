@@ -152,8 +152,11 @@ function lessOne(h: Uint8Array): Uint8Array {
   return out;
 }
 
-/** A salt the NSEC3PARAM of the break "nsec3param" names: the chain's with the octet 0x5a after it, so no NSEC3 has it. */
-export const mismatchedSalt = (salt: Uint8Array) => concat(salt, Uint8Array.of(0x5a));
+/**
+ * A salt the NSEC3PARAM of the break "nsec3param" names: the chain's with the octet 0x5a after it, or, where the chain's
+ * has the 255 octets a salt may have, without its last, so no NSEC3 has it.
+ */
+export const mismatchedSalt = (salt: Uint8Array) => (salt.length < 255 ? concat(salt, Uint8Array.of(0x5a)) : salt.subarray(0, 254));
 
 /**
  * The zone with the records `gone` and their RRSIGs taken out and `changed` put in, each of them an RRset of its own

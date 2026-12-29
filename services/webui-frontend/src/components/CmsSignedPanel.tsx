@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Button from "./Button";
 import { CryptrecLine } from "./CryptrecTable2";
 import Panel from "./Panel";
@@ -154,6 +154,14 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
   const [stamp, setStamp] = useState(false);
   const [signed, setSigned] = useState<Signed | null>(null);
   const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const job = useRef(0);
+  // What was signed is of the chain, the message and the options it was made with: another of them, and it goes.
+  useEffect(() => {
+    job.current++;
+    setSigned(null);
+    setError(null);
+  }, [chain, message, parallel, detached, bind, stamp]);
   const [fileSd, setFileSd] = useState<{ name: string; der: Uint8Array } | null>(null);
   const [fileContent, setFileContent] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [fileCerts, setFileCerts] = useState<{ names: string[]; certs: Certificate[]; errors: string[] }>({ names: [], certs: [], errors: [] });
@@ -170,9 +178,12 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
   };
 
   const make = async (broken: BreakId | null) => {
+    const n = ++job.current;
     setWorking(true);
+    setError(null);
     try {
       const content = new TextEncoder().encode(message);
+      if (broken === "content" && !content.length) throw new Error("the message is empty, so it has no bit to change");
       const leaf = partySigner(chain.leaf);
       const kinds: LabSignerKind[] = parallel.length || (broken !== "strip" && broken !== "alter") ? parallel : ["ML-DSA-65"];
       const bound = bind || broken === "alter" || broken === "strip";
@@ -219,12 +230,16 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
       if (broken === "strip") der = withSignerRemoved(der, leafAt === order.length - 1 ? 0 : order.length - 1);
       // Checked with what it carries alone, as a file opened below would be.
       const verdict = verifySignedData(der, { content: checkedContent });
+      if (n !== job.current) return;
       setSigned({ der, verdict, broken });
       note(`signed a ${der.length}-byte CMS SignedData with ${[leaf.name, ...extras.map((e) => e.name)].join(", ")}` +
         `${detached ? ", detached" : ""}${bound ? ", bound by RFC 5752" : ""}${stamped ? ", time-stamped" : ""}` +
         `${broken ? `, broken: ${BREAKS.find((b) => b.id === broken)!.label}` : ""}; ${verdict.status}: ${verdict.summary.replace(/\n/g, "; ")}`);
     } catch (e) {
       note(`could not sign: ${(e as Error).message}`);
+      if (n !== job.current) return;
+      setSigned(null);
+      setError((e as Error).message);
     } finally {
       setWorking(false);
     }
@@ -251,6 +266,7 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
       setFileError(null);
       note(`checked the SignedData file ${f.name}`);
     } catch (err) {
+      setFileSd(null);
       setFileError(`${f.name}: ${(err as Error).message}`);
     }
   };
@@ -315,7 +331,7 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
         {BREAKS.map((b) => {
           const off = (b.for === "composite" && !composite) || (b.for === "ml-dsa" && composite);
           return (
-            <Button key={b.id} variant={signed?.broken === b.id ? "primary" : "secondary"} onClick={() => void make(b.id)}
+            <Button key={b.id} variant={signed?.broken === b.id ? "primary" : "secondary"} pressed={signed?.broken === b.id} onClick={() => void make(b.id)}
                     disabled={working || off} title={off ? `This one is for ${b.for === "composite" ? "a composite" : "an ML-DSA"} end entity.` : undefined}>
               {b.label}
             </Button>
@@ -327,7 +343,9 @@ export default function CmsSignedPanel({ chain, narrow, note }: Props) {
           </Button>
         )}
       </div>
-      {working && <p aria-live="polite" style={{ ...text, color: colors.textMute }}>Signing.</p>}
+      <p aria-live="polite" style={{ ...text, color: error ? colors.danger : colors.textMute }}>
+        {working ? "Signing." : error ? `Not signed: ${error}.` : ""}
+      </p>
       {signed && (
         <>
           <p style={text}>

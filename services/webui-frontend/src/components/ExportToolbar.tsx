@@ -58,9 +58,9 @@ export interface ExportToolbarProps {
    * animation capture shows anything.
    *
    * The WebM and GIF tooltips ended with "Press Run first." unconditionally.
-   * Twenty pages mount this toolbar and only six -- `/e2e`, `/paper-flow`,
+   * Twenty-two pages and tabs mount this toolbar and only six -- `/e2e`, `/paper-flow`,
    * `/protocol-lab`, `/qkd-protocols`, `/cv-qkd` and, since 2026-12-13, `/bb84` -- have a
-   * Run button, so on the other fourteen the hint would tell the reader to press a control
+   * Run button, so on the other sixteen the hint would tell the reader to press a control
    * that does not exist. Tabs such as KME rounds and Logs of `/` change as they poll
    * and need no start; `/bb84` was one of them while its run began with the page.
    * `/qkd-protocols` passes it in its discrete- and continuous-variable views, which have

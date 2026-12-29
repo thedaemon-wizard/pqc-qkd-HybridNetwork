@@ -82,23 +82,26 @@ def load_service_app(service: str, alias: str) -> types.ModuleType:
 # before anything imports the package's main module.
 
 STACK_CONTRACT = REPO_ROOT / "services" / "webui-backend" / "app" / "stack_contract.py"
+ROTATION_TIMELINE = REPO_ROOT / "tools" / "rotation_timeline.py"
 
 
 def load_stack_status_main() -> types.ModuleType:
-    """``services/stack-status/app/main.py``, with the contract where the image puts it.
+    """``services/stack-status/app/main.py``, with the two files the image copies into it.
 
     Needs the Docker SDK, as the service does: callers importorskip("docker").
     """
     package = load_service_app("stack-status", "stack_status_app")
-    name = "stack_status_app.stack_contract"
-    if name not in sys.modules:
-        spec = importlib.util.spec_from_file_location(name, STACK_CONTRACT)
+    for short, path in (("stack_contract", STACK_CONTRACT), ("rotation_timeline", ROTATION_TIMELINE)):
+        name = f"stack_status_app.{short}"
+        if name in sys.modules:
+            continue
+        spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:
-            raise RuntimeError(f"cannot build import spec for {STACK_CONTRACT}")
-        contract = importlib.util.module_from_spec(spec)
-        sys.modules[name] = contract
-        spec.loader.exec_module(contract)
-        package.stack_contract = contract
+            raise RuntimeError(f"cannot build import spec for {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        setattr(package, short, module)
     return importlib.import_module("stack_status_app.main")
 
 

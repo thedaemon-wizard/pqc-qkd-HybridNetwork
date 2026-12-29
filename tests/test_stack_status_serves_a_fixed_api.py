@@ -122,6 +122,7 @@ VALID = [
     contract.PATH_STACK,
     contract.PATH_LOGS.format(name="alice") + "?tail=5",
     contract.PATH_LOG_WINDOW.format(name="alice-ipsec") + "?seconds=60",
+    contract.PATH_ROTATION.format(lane="ipsec"),
     contract.PATH_WG.format(node="alice"),
     contract.PATH_IPSEC.format(node="bob-ipsec"),
 ]
@@ -132,6 +133,7 @@ def test_the_image_copies_the_backends_contract_into_the_package():
     text = DOCKERFILE.read_text(encoding="utf-8")
     assert "COPY services/stack-status/app/ ./app/" in text
     assert "COPY services/webui-backend/app/stack_contract.py ./app/stack_contract.py" in text
+    assert "COPY tools/rotation_timeline.py ./app/rotation_timeline.py" in text
     assert re.search(r"^RUN python -c \"from app import main", text, re.M), (
         "the build no longer imports the server, so a missing contract would "
         "fail at the first request instead of the build")
@@ -274,6 +276,7 @@ WINDOW = contract.PATH_LOG_WINDOW.format(name="alice-ipsec")
     WINDOW, WINDOW + "?seconds=0", WINDOW + f"?seconds={contract.LOG_WINDOW_MAX_S + 1}",
     WINDOW + "?seconds=60&seconds=60", WINDOW + "?tail=5", WINDOW + "?since=1",
     contract.PATH_STACK + "?all=1", contract.PATH_HEALTH + "?x=1",
+    contract.PATH_ROTATION.format(lane="ipsec") + "?since=1",
     contract.PATH_WG.format(node="alice") + "?cmd=dump",
     contract.PATH_IPSEC.format(node="alice-ipsec") + "?cmd=x",
 ])

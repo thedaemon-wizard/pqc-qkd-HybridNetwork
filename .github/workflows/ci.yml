@@ -335,9 +335,9 @@ jobs:
       # render" until PR #152; on the build before it this step fails 37 times.
       # Then the section "Routing on levels instead of numbers" on every network,
       # its replay stepped and both routes traced to the end (row 4.4c.31).
-      # About four minutes, under the longest job's time.
+      # About eight minutes with Nicosia, under the longest job's time.
       - name: The Protocol Lab plays every network and survives every switch
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: python3 scripts/protocol_lab_smoke.py --no-sandbox
 
       # ... and it can fail: under a policy without the inline-style hash the page
@@ -450,6 +450,12 @@ jobs:
       - name: Build
         run: npx vite build
         working-directory: services/webui-frontend
+
+      # What the phase below does not see: steps in an unusual order, a damaged file, a key that cannot be made, a backend
+      # that goes away, and what the exports hold (VERIFICATION_CHECKLIST row 4.3.27). A minute and a half on a desktop.
+      - name: The labs' pages hold against unusual steps and damaged input
+        timeout-minutes: 8
+        run: node scripts/crypto_pages_smoke.mjs --no-sandbox
 
       - name: Every control on every tab can be used
         timeout-minutes: 30
@@ -3288,6 +3294,9 @@ jobs:
               ("GET", "/v1/logs/alice?tail=2001", 422),
               ("GET", "/v1/log-window/alice?seconds=60", 404),
               ("GET", "/v1/wg/alice-ipsec", 404),
+              ("GET", "/v1/rotation/caddy", 404),
+              ("GET", "/v1/rotation/ipsec?since=1", 422),
+              ("GET", "/v1/rotation/ipsec", 200),
           ]
           failed = False
           for method, path, want in expected:

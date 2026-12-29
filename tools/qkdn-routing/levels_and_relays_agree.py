@@ -2,7 +2,7 @@
 
     python3 -I tools/qkdn-routing/levels_and_relays_agree.py --page-export FILE [--change route|share|reader]
 
-FILE is what services/webui-frontend/src/lib/sim/protocolLab/routingExport.test.ts wrote: the page's five networks
+FILE is what services/webui-frontend/src/lib/sim/protocolLab/routingExport.test.ts wrote: the page's networks
 (1,000 draws each) and 240 random connected graphs of 3 to 7 nodes (20 draws each). No code is shared with the
 TypeScript, though whoever wrote this had read it. The criterion was written before the first run: every item below the
 same, reals within a part in 10^12.
@@ -19,7 +19,8 @@ same, reals within a part in 10^12.
    (12/2020) clause 9, Figures 5 to 8; a key split over disjoint routes (arXiv:0904.4072); a layer of the two ends'
    own; and the key-forwarding steps 1 to 7 of arXiv:2411.17547v4. Both ends must come out with the same key. A set of
    nodes can compute the key when no change of the secrets leaves all they see alone and changes the key.
-6. The disjoint routes: a largest set, the first in order of length and name, by trying every set.
+6. The disjoint routes: a largest set, the first in order of length and name, by trying every set. The page's section
+   takes up a pair when the first of them has at most three relays.
 
 What this does not show: that the levels are a good table, that an operator routes like this, or that a relay leaks
 nothing else. The rule and the readings' ranges are this project's; two programs agree on what follows from them.
@@ -50,6 +51,7 @@ RATE = (12.7, 2.58e6)
 STORE = (configured("pool_low_watermark") * configured("out_bits_per_key"), 12 * 2**20 * 8)
 QBER_END = 0.11  # Shor and Preskill, PRL 85, 441 (2000)
 MINUTE = 60      # s, the resolution of SECOQC's prototype (Peev et al. 2009, section 5.1.1)
+MAX_RELAYS = 3  # what the page takes up (relayKnowledge.ts)
 SUPPLY = tuple(s + MINUTE * r for s, r in zip(STORE, RATE, strict=True))
 
 
@@ -291,17 +293,23 @@ def readers(scheme: str, routes: list[list[str]]) -> tuple[list[dict], bool]:
     return out, same
 
 
+def disjoint(nodes: list[str], hops: set, a: str, b: str) -> list[tuple[str, ...]]:
+    """The largest set of routes that share no relay, the first in order of length and name; empty without a route."""
+    routes = sorted(all_routes(nodes, hops, a, b), key=lambda r: (len(r), ",".join(r)))
+    return next((list(s) for k in range(len(routes), 0, -1) if k <= len(nodes) - 2
+                 for s in itertools.combinations(routes, k) if len({n for r in s for n in r[1:-1]}) == sum(len(r) - 2 for r in s)), [])
+
+
 def check_relays(net: dict, count: dict) -> list[str]:
     bad = []
     hops = {h for x in net["links"] for h in ((x["a"], x["b"]), (x["b"], x["a"]))}
     need = [p for p in itertools.combinations(net["nodes"], 2) if p not in hops]
-    if [(p["from"], p["to"]) for p in net["relayed"]] != [p for p in need if all_routes(net["nodes"], hops, *p)]:
+    apart_of = {p: disjoint(net["nodes"], hops, *p) for p in need}
+    if [(p["from"], p["to"]) for p in net["relayed"]] != [p for p in need if apart_of[p] and len(apart_of[p][0]) - 2 <= MAX_RELAYS]:
         return [f"{net['id']}: the pairs that need a relay differ"]
     for page in net["relayed"]:
         what = f"{net['id']}, {page['from']} to {page['to']}"
-        routes = sorted(all_routes(net["nodes"], hops, page["from"], page["to"]), key=lambda r: (len(r), ",".join(r)))
-        apart = next(s for k in range(len(routes), 0, -1) if k <= len(net["nodes"]) - 2
-                     for s in itertools.combinations(routes, k) if len({n for r in s for n in r[1:-1]}) == sum(len(r) - 2 for r in s))
+        apart = apart_of[page["from"], page["to"]]
         if [list(r) for r in apart] != page["routes"]:
             bad.append(f"{what}: disjoint routes {apart}, the page {page['routes']}")
             continue

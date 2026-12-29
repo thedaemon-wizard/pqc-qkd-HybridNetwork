@@ -387,3 +387,11 @@ describe("the zone file", () => {
     }
   });
 });
+
+it("the NSEC3PARAM break runs with a salt of 255 octets, the longest the page takes", () => {
+  const random = seeded("a salt of 255 octets");
+  const keys = atOnce(makeKeys(15, random));
+  const run = atOnce(runDnssec({ keys, now: 1_790_000_000, random, tamper: "nsec3param",
+    denial: { kind: "nsec3", iterations: 0, salt: new Uint8Array(255).fill(0xab), optOut: false } }));
+  expect(run.validation.firstFailure).toBeTruthy();
+});
