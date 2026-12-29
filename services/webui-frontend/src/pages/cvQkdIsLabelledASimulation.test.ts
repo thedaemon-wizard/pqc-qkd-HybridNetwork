@@ -143,9 +143,9 @@ describe("what an export carries", () => {
     expect(PAGE).toMatch(/pngTargetSelector=\{tab === "a" \? \(saved === "run" \? `#\$\{CVQKD_RUN_SVG_ID\}` : `#\$\{FIBRE_LAYER_SVG_ID\}-a`\)/);
     expect(PAGE).toContain(': tab === "b" ? `#${CVQKD_TWO_LINK_SVG_ID}` : tab === "c" ? `#${CVQKD_TWO_WAY_SVG_ID}` : "#cvqkd-panel-d"}');
     expect(PAGE).toContain('csvProvider={tab === "a" ? runRows : tab === "b" ? twoLinkRows : tab === "c" ? twoWayRows : csvRows}');
-    // Tab D's charts change with the parameters and not with time: no recording is offered there.
+    // Tab D's charts change with the parameters and not with time: a recording is offered there only for the published experiment's figure.
     expect(PAGE).toContain('animated={tab !== "d"}');
-    expect(TABS.map((tab) => />\s*GIF\s*</.test(at(tab)))).toEqual([true, true, true, false]);
+    expect(TABS.map((tab) => />\s*GIF\s*</.test(at(tab).split("experiment was built, and its signals computed")[0]))).toEqual([true, true, true, false]);
     expect(PAGE).toMatch(/useState<Saved>\("run"\)/);
     expect(FIBRE_LAYER_SVG_ID).toBe("cvqkd-fibre-layer-svg");
     expect(QKDN_LAYERS_SVG_ID).toBe("cvqkd-qkdn-layers-svg");

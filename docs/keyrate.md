@@ -1802,6 +1802,14 @@ not shown: its header says "% SNU" and its values are those the paper's table gi
 mSNU. The run of section 10.6 reproduces neither: its rate is not composable, and it has
 no discrete modulation.
 
+**One of the two experiments is also drawn, with its signals computed** (`src/lib/sim/cvExperiment.ts`,
+since 2026-12-29): Jain *et al.*, Fig. 2, from the numbers of their Table I and the recipe of their
+supplement, section 3. In their units a received symbol's signal-to-noise ratio is
+$`\eta\tau\mu/(1+u+t)`$, which their printed $`\eta = 0.35`$, $`\tau = 0.69`$, $`\mu = 1.45`$,
+$`u = 6.3\times10^{-3}`$ and $`t = 25.71\times10^{-3}`$ make 0.339. The computed runs scatter around that ratio, with a standard deviation of 0.0075 for
+the page's 16,000 symbols. The authors estimated 0.323, 5 % less, which the rounding of the printed
+numbers does not explain.
+
 ### 10.9 The run with Bob's receiver outside its linear range
 
 An option of the run at the top of `/cv-qkd`, off by default: **a model of the page's own

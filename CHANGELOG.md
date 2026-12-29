@@ -13,6 +13,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/cv-qkd`, tab D, draws the set-up of a published experiment (Jain et al., arXiv:2110.09262, Fig. 2) and computes its signals from the numbers it prints: the waveform, the spectra at the transmitter and the receiver, and the symbols read against the symbols sent (`src/lib/sim/cvExperiment.ts`; checklist row 4.4e.19).
+- `/vpn` draws one packet through each lane's tunnels, field by field: what is encrypted, what a listener reads with no key or with one tunnel's keys, and how large it is on the wire (`src/components/VpnPacketPanel.tsx`; checklist row 2.21). `tools/packet_sizes.py`, which CI runs on both lanes, compares the sizes with a running stack's.
 - `/?tab=rotation` has a section on the IPsec lane, Inside the six IKE messages: the payloads as strongSwan logs them, the keys that RFC 7296, RFC 9370 and RFC 8784 derive between them, and what a listener who kept the packets can read once he learns a secret (`src/components/IkeMessagesPanel.tsx`; checklist row 4.3.30). `tools/rotation_timeline.py` compares the running stack's payloads with the page's list.
 - `/bb84` replays the clicks of its latest round one by one on the optics of a published figure (`src/components/Bb84ClickReplay.tsx`; checklist row 4.4d.12).
 - `/cv-qkd` shows the optics of tab A's run, with the run's parameters under the parts they belong to (`src/components/CvQkdOpticsSvg.tsx`; checklist row 4.4e.18).

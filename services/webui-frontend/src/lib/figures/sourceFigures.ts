@@ -123,3 +123,21 @@ export const LAU_FIG51B: SourceFigure = {
     "coupler>Balanced detector": [4, "none"], "Balanced detector>ADC": [2, "none"] },
   marks: { fibre: 1 },
 };
+
+/** Middles in pixels of a print of fig2.pdf of the arXiv source at 220 dpi, read by eye on 2026-12-29. The two insets are parts here. */
+export const JAIN_FIG2: SourceFigure = {
+  source: "Jain et al., arXiv:2110.09262, Fig. 2",
+  parts: [
+    ["Tx laser", "Tx", 80, 158], ["IQmod", "Tx", 230, 158], ["ABC", "Tx", 290, 70], ["1:99 BS", "Tx", 346, 158], ["PD", "Tx", 396, 103], ["VATT", "Tx", 475, 158], ["FI", "Tx", 588, 158], ["AWG", "Tx", 328, 470],
+    ["fibre", "channel", 918, 158], ["computer", "between", 923, 350],
+    ["Rx laser", "Rx", 1332, 80], ["PC", "Rx", 1246, 180], ["50:50 BS", "Rx", 1468, 188], ["PD", "Rx", 1606, 134], ["PD", "Rx", 1606, 241], ["minus", "Rx", 1697, 188], ["ADC", "Rx", 1500, 470],
+    ["BS", "QRNG", 835, 580], ["PD", "QRNG", 944, 540], ["PD", "QRNG", 944, 622], ["minus", "QRNG", 993, 582], ["FPGA", "QRNG", 1076, 582],
+  ],
+  // The computer's arrows end at the dotted frames there; here at the insets, which have no frame of their own there.
+  links: {
+    "Tx laser>IQmod": [1, "none"], "IQmod>1:99 BS": [1, "none"], "1:99 BS>PD": [1, "none"], "PD>ABC": [1, "none"], "ABC>IQmod": [1, "end"], "1:99 BS>VATT": [1, "none"], "VATT>FI": [1, "none"],
+    "AWG>IQmod": [2, "end"], "computer>AWG": [1, "end"], "FI>fibre": [1, "none"], "fibre>PC": [1, "none"], "PC>50:50 BS": [1, "none"], "Rx laser>50:50 BS": [1, "none"], "50:50 BS>PD": [2, "none"],
+    "PD>minus": [4, "none"], "minus>ADC": [1, "end"], "ADC>computer": [1, "end"], "FPGA>computer": [1, "end"], "LO>BS": [1, "none", null, "BS"], "vacuum>BS": [1, "none", null, "BS"], "BS>PD": [2, "none"], "minus>FPGA": [1, "none"],
+  },
+  marks: { LO: 1, vacuum: 1 },
+};

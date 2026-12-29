@@ -5,6 +5,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import ExportToolbar from "../components/ExportToolbar";
 import LabelRow from "../components/LabelRow";
 import Panel from "../components/Panel";
+import VpnPacketPanel from "../components/VpnPacketPanel";
 import ScrollRegion, { scrollRegionAttributes, useScrollsSideways } from "../components/ScrollRegion";
 import { statusColor, wgStatusBadge } from "./wgStatusBadge";
 
@@ -384,6 +385,8 @@ export default function VpnProtocols() {
           </p>
         </Panel>
       </div>
+
+      <VpnPacketPanel narrow={narrow} />
 
       <details style={{ marginTop: 16, color: "#9aa9d8" }}>
         <summary>How each lane gets its keys, and what &ldquo;PSK&rdquo; means in each</summary>
