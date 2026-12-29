@@ -30,7 +30,7 @@ const NAV: Record<string, string> = Object.fromEntries(
   [...APP.matchAll(/\{ to: "(\/[\w-]*)",\s+label: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]));
 /** `/` is a page of tabs, each drawn by a file of its own, which RunningStack.tsx names. */
 const TABS: Record<string, string> = Object.fromEntries(
-  [.../const TAB_PAGE[^{]*\{([^}]*)\}/.exec(readFileSync(join(HERE, "RunningStack.tsx"), "utf8"))![1].matchAll(/(\w+): (\w+)/g)]
+  [.../const TAB_PAGE[^{]*\{([^}]*)\}/.exec(readFileSync(join(HERE, "RunningStack.tsx"), "utf8"))![1].matchAll(/(\w+): lazy\(\(\) => import\("\.\/(\w+)"\)\)/g)]
     .map((m) => [`/?tab=${m[1]}`, m[2]]));
 const source = (address: string) => readFileSync(join(HERE, `${TABS[address] ?? ROUTES[address]}.tsx`), "utf8");
 /** Every page with its kind, `/` as its tabs. */

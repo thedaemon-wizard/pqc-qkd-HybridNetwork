@@ -1,17 +1,14 @@
-import type { ComponentType } from "react";
+import { lazy, type ComponentType } from "react";
 import { useSearchParams } from "react-router";
 import ErrorBoundary from "../components/ErrorBoundary";
+import LazyPage from "../components/LazyPage";
 import TabList, { TabPanel } from "../components/TabList";
 import { STACK_TABS, tabOf } from "../lib/labMap";
-import Benchmarks from "./Benchmarks";
-import Console from "./Console";
-import KeyFlow from "./KeyFlow";
-import Overview from "./Overview";
-import Topology from "./Topology";
 
-/** What each tab of STACK_TABS (lib/labMap.ts) draws, by its id. */
+/** What each tab of STACK_TABS (lib/labMap.ts) draws, by its id. Two of them bring a plotting library, so each is a file of its own. */
 const TAB_PAGE: Record<string, ComponentType> = {
-  status: Overview, topology: Topology, keys: KeyFlow, rounds: Benchmarks, logs: Console,
+  status: lazy(() => import("./Overview")), topology: lazy(() => import("./Topology")), keys: lazy(() => import("./KeyFlow")),
+  rounds: lazy(() => import("./Benchmarks")), logs: lazy(() => import("./Console")),
 };
 
 /**
@@ -30,7 +27,7 @@ export default function RunningStack() {
     <div>
       <TabList name="stack" label="Running stack" tabs={STACK_TABS} />
       <TabPanel name="stack" id={open.id} open={open}>
-        <ErrorBoundary key={open.id}><Page /></ErrorBoundary>
+        <ErrorBoundary key={open.id}><LazyPage><Page /></LazyPage></ErrorBoundary>
       </TabPanel>
     </div>
   );

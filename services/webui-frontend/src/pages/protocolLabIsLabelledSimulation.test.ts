@@ -90,7 +90,7 @@ describe("the subtitle", () => {
     const live = Object.values(LIVE_STATE_PAGES);
     for (const [f, address] of Object.entries(LIVE_STATE_PAGES)) {
       const tab = address.split("?tab=")[1];
-      if (tab) expect(stack, f).toContain(`${tab}: ${f}`);
+      if (tab) expect(stack, f).toContain(`${tab}: lazy(() => import("./${f}"))`);
       else expect(APP, f).toContain(`<Route path="${address}" element={<${f} />} />`);
     }
     expect(routes.length).toBeGreaterThan(0);
