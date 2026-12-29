@@ -56,8 +56,9 @@ import /etc/caddy/conf.d/*.caddy
 	#     (src/lib/sim/bb84Wasm.ts), the hash of the one <style> block in
 	#     index.html, and data:/blob: images for the PNG/GIF/SVG exporters. No
 	#     'unsafe-inline' and no 'unsafe-eval'. Sent report-only first (PR
-	#     #148): on every route the only reports were the two <style>s that
-	#     plotly.js inserts, which index.html now stops with two markers.
+	#     #148): on every route the only reports were two <style>s that plotly.js
+	#     inserted: index.html now stops one with a marker, and the other, for
+	#     maps, is not in the parts of plotly.js that the site is built from.
 	#     scripts/csp_smoke.py loads every route of the build under this line
 	#     and fails on any violation; CI runs it on each change.
 	header {

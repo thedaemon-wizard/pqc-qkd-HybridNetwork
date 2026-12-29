@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
 import { Link } from "react-router";
+import Plotly from "plotly.js/lib/core";
+import contour from "plotly.js/lib/contour";
+import surface from "plotly.js/lib/surface";
 import Plot from "react-plotly.js";
 import CvQkdRunSvg from "./CvQkdRunSvg";
 import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
@@ -24,6 +27,8 @@ import {
   drawPathText, figureLine, fmtBits, fmtCount, fmtShort, fmtSnu, fmtT, runLine, stageTexts,
 } from "../lib/sim/cvqkdRunView";
 import { CURVE_MAX_KM, type CvParams } from "../lib/sim/cvqkdWdm";
+
+Plotly.register([contour, surface]);
 
 /** How often a block is run, and how long the figure takes over one. */
 export const RUN_SPEEDS = [

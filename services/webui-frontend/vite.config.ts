@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 import { thirdPartyLicences } from "./thirdPartyLicences.ts";
@@ -43,10 +43,17 @@ export default defineConfig({
   worker: {
     plugins: () => [licences.worker()],
   },
+  // react-plotly.js loads all of plotly.js, 1.4 MB (gzip) with maps and some forty kinds of chart. Its core draws lines and
+  // points; a file that draws another kind registers it (src/plotlyParts.test.ts checks that it does).
+  resolve: { alias: [{ find: /^plotly\.js\/dist\/plotly$/, replacement: "plotly.js/lib/core" }] },
+  // The unit tests run without a window, which plotly.js reads as it loads; they put a stand-in for react-plotly.js.
+  test: { alias: [{ find: /^plotly\.js\/lib\/\w+$/, replacement: fileURLToPath(new URL("./src/lib/noPlotly.ts", import.meta.url)) }] },
   // The minifier rewrites index.html's inline <style>, and the site's Content-Security-Policy allows that block by its
   // hash (deploy/Caddyfile). scripts/csp_smoke.py is what fails.
   build: { cssMinify: false },
   define: {
+    // Node's name for the global object, which plotly.js's parts use.
+    global: "globalThis",
     __NOBLE_PQ_VERSION__: JSON.stringify(NOBLE_PQ_VERSION),
     __NOBLE_VERSIONS__: JSON.stringify(NOBLE_VERSIONS),
   },

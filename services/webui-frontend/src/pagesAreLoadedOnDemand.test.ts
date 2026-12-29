@@ -33,7 +33,7 @@ it("fetches a page's file only when the page is opened", () => {
 });
 
 it("keeps the plotting and 3D libraries and the cryptography out of what every page fetches", () => {
-  for (const [file, src] of Object.entries(shell())) expect(src, file).not.toMatch(/from "(react-plotly\.js|three|@noble\/)/);
+  for (const [file, src] of Object.entries(shell())) expect(src, file).not.toMatch(/from "(react-plotly\.js|plotly\.js|three|@noble\/)/);
 });
 
 it("loads the site again, once, when a new build has replaced the file", () => {

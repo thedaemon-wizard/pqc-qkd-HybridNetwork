@@ -220,7 +220,8 @@ jobs:
       - name: Start Boulder from its own compose file with test/config-next
         working-directory: submodules/boulder
         run: |
-          docker compose up -d
+          # Boulder's test database picks its ports at random and stops when one is taken (seen twice, 2026-12-11 and -29): start once more.
+          docker compose up -d || docker compose up -d
           timeout 300 sh -c 'until docker compose logs boulder 2> /dev/null | grep -q "All servers running"; do sleep 2; done'
           docker compose ps --format '{{.Service}} {{.Status}}'
           curl -sf http://localhost:4001/directory > "$RUNNER_TEMP/boulder-directory.json"

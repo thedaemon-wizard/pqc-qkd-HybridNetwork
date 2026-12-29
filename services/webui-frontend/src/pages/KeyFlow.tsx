@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import Plotly from "plotly.js/lib/core";
+import sankey from "plotly.js/lib/sankey";
 import Plot from "react-plotly.js";
 import { Link } from "react-router";
 import ExportToolbar from "../components/ExportToolbar";
@@ -7,6 +9,8 @@ import { PLOT_CONFIG } from "../lib/plotConfig";
 import { colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { KEY_FLOW_COLORS, KEY_FLOW_EDGES, KEY_FLOW_LABELS, KEY_FLOW_NODES, toSankeyLinks } from "./keyFlowGraph";
+
+Plotly.register([sankey]);
 
 /**
  * The narrowest the Sankey is drawn below the shell's breakpoint
