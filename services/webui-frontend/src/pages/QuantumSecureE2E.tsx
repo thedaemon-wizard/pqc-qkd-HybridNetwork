@@ -239,6 +239,9 @@ export default function QuantumSecureE2E() {
         <div style={{ marginTop: 6, fontSize: 12, color: colors.textSec }}>
           Active step: <b style={{ color: colors.textPri }}>{step ? STEP_LABELS[step - 1] : state?.step_name === "aborted" ? "aborted" : "none yet"}</b>
           {" · "}Mode: <b style={{ color: MODE_COLOR[mode] }}>{mode}</b>
+          {" · "}A, B and C are the ways a key can take to the VPN; E is the ETSI GS QKD 014 interface.
+          The figure follows the one in arnika&apos;s README, where A and B go round the HKDF. This page runs the HKDF in every mode;
+          arnika v2.0.0 runs it when there is a PQC key, and uses a QKD key alone as it is.
         </div>
       </div>
 

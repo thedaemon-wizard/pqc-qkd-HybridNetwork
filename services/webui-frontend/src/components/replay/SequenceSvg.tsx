@@ -1,3 +1,4 @@
+import { LockIcon } from "../archParts";
 import { colors } from "../../lib/commonStyles";
 import { shownUpTo, type ReplayStep } from "../../lib/replay/replay";
 
@@ -29,6 +30,10 @@ const COLUMN_NAME_Y = [HEAD_Y + 34, HEAD_Y + 49] as const;
 const SIDE_FIRST_ROW = HEAD_Y + 62;
 const CI_LINE = 15;
 
+const SmallLock = ({ x, y, colour }: { x: number; y: number; colour: string }) => (
+  <g transform={`translate(${x} ${y}) scale(0.38)`}><LockIcon x={0} y={0} colour={colour} on={false} /></g>
+);
+
 export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, sideTitle, sideRows, ci }: {
   id: string;
   title: string;
@@ -46,7 +51,8 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
   const sideH = 52 + sideRows.length * SIDE_ROW;
   const ciTop = HEAD_Y + sideH + 16;
   const ciH = 26 + ci.lines.length * CI_LINE;
-  const height = Math.max(bodyEnd + 10, ciTop + ciH + 14);
+  const sealed = steps.some((s) => s.message?.sealed);
+  const height = Math.max(bodyEnd + 10, ciTop + ciH + (sealed ? 62 : 14));
   const lit = new Set(steps.slice(0, cursor + 1).flatMap((s) => s.lights));
   const stopAt = steps.findIndex((s) => s.failure);
   const failure = stopAt >= 0 ? steps[stopAt].failure : undefined;
@@ -85,6 +91,7 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
             <g key={i} opacity={opacity} data-step={i}>
               <line x1={x1} y1={y} x2={x2 - dir * 9} y2={y} stroke={stroke} strokeWidth={now ? 2.4 : 1.4} />
               <path d={`M ${x2} ${y} L ${x2 - dir * 10} ${y - 5} L ${x2 - dir * 10} ${y + 5} Z`} fill={stroke} />
+              {s.message.sealed && <SmallLock x={x1 + dir * 16} y={y - 11} colour={stroke} />}
               {/* The name and its detail on one line above the arrow, so a row never reaches the next. */}
               <text x={mid} y={y - 6} textAnchor="middle" fontSize={12} fontWeight={now ? 700 : 400}
                     fill={red ? colors.danger : now ? colors.textPri : colors.textSec}>
@@ -133,6 +140,14 @@ export default function SequenceSvg({ id, title, lanes, steps, cursor: asked, si
       {ci.lines.map((line, k) => (
         <text key={k} x={SIDE_X + 10} y={ciTop + 34 + k * CI_LINE} fontSize={10} fill={colors.textMute}>{line}</text>
       ))}
+      {sealed && (
+        <g data-legend="sealed">
+          <SmallLock x={SIDE_X + 12} y={ciTop + ciH + 24} colour={colors.textSec} />
+          {["TLS encrypts it with the handshake", "traffic keys. Shown before that."].map((t, k) => (
+            <text key={t} x={SIDE_X + 28} y={ciTop + ciH + 21 + k * 14} fontSize={10.5} fill={colors.textSec}>{t}</text>
+          ))}
+        </g>
+      )}
     </svg>
   );
 }

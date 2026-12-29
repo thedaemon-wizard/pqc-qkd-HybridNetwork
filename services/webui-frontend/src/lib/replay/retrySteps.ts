@@ -118,7 +118,7 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
   for (const s of after.filter((m) => m.from === "server")) {
     const finished = s.name === "Finished";
     steps.push({ label: s.name, lights: finished ? ["handshake:server"] : [],
-      message: { from: "server", to: "client", name: s.name, detail: s.name === "HelloRetryRequest" ? "a second one" : s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
+      message: { from: "server", to: "client", name: s.name, sealed: !["ServerHello", "HelloRetryRequest"].includes(s.name), detail: s.name === "HelloRetryRequest" ? "a second one" : s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
       text: s.name === "ServerHello" ? `ServerHello carries the server's key share: ${parts(s)}.`
         : s.name === "HelloRetryRequest" ? "A second HelloRetryRequest, where a ServerHello belongs."
           : finished ? "Finished: an HMAC over the transcript with the server's handshake traffic secret."
@@ -158,7 +158,7 @@ export function retrySteps(run: RetryResult): ReplayStep[] {
   const clientFinished = after.find((m) => m.from === "client" && m.name === "Finished");
   if (clientFinished) {
     steps.push({ label: "Finished", lights: [],
-      message: { from: "client", to: "server", name: "Finished", detail: `${clientFinished.bytes.length} B` },
+      message: { from: "client", to: "server", name: "Finished", sealed: true, detail: `${clientFinished.bytes.length} B` },
       text: "Finished: the client's HMAC over the transcript with its handshake traffic secret." });
   }
   if (run.client?.schedule && run.server?.schedule && !run.alert) {

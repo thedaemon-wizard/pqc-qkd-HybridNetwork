@@ -1,37 +1,31 @@
 /**
- * Multi-hop trusted-node topology SVG.
+ * /paper-flow's figure, after Fig. 3 of Spooren et al., arXiv:2604.05599 (docs/IMAGE2_MULTIHOP.md maps the parts):
+ * End Node Alice, trusted nodes, End Node Bob.
  *
- * Faithful to Fig. 3 of Spooren et al., arXiv:2604.05599 (docs/IMAGE2_MULTIHOP.md):
- *   End Node Alice | Trusted Node × N | End Node Bob
+ * As there, a trusted node has a QKD device, a key store, an Arnika and a WireGuard for EACH of its two hops, so each hop has
+ * a key of its own, and the PQC handshake goes from Rosenpass to Rosenpass INSIDE the hops' tunnels. Until 2026-12-29 this
+ * figure had one of each per trusted node and drew the handshake as an arc past the tunnels. With more than two trusted nodes
+ * only the first is drawn and the others are counted, so that the text stays readable on a laptop.
  *
- * Each column stacks: QKD Device → KMS Keystore (ETSI 014) → Arnika → VPN
- * WireGuard. End-node columns also carry PQC Rosenpass and a DATA IPv4/IPv6
- * box at the bottom. The numbered markers are paperSim's five phases
- * (PHASE_NAMES), and every box and connector lights on the phase that
- * paperSim's PHASE_OF_LAYER assigns to its layer:
- *   1 Quantum Plane   QKD devices and the quantum-plane connectors
- *   2 key_ID          KMS keystores, Arnika and the key_ID connectors
- *   3 WireGuard hop   hop WireGuard boxes and the hop-tunnel connectors
- *   4 Rosenpass PQC   the Rosenpass boxes and the end-to-end handshake arc
- *   5 Data tunnel     the final WireGuard boxes, the data line and DATA
- *
- * The body used to keep the four /e2e phases after the legend moved to five:
- * the Rosenpass arc lit at phase 3 (the WireGuard hop) and the data line at
- * phase 4 (the Rosenpass handshake), and legend entry 5 had no colour, so it
- * rendered black. This SVG is the PNG/WebM/GIF export target, so the mismatch
- * travelled with every export.
+ * The circled numbers are the paper's stages. What is lit follows paperSim's five phases (PHASE_OF_LAYER), which split the
+ * paper's stage 3 into the hop tunnel and the handshake inside it; the row at the bottom names them. The PNG and the
+ * recordings are taken from this figure.
  */
+import type { ReactNode } from "react";
+import { KeyIcon, LockIcon, T, Way, type Heads, type P } from "./archParts";
 import { colors } from "../lib/commonStyles";
 import { MAX_HOP_COUNT, PHASE_NAMES, PHASE_OF_LAYER } from "../lib/sim/paperSim";
 
 /** One colour per paperSim phase, matching the boxes that phase lights. */
 export const PHASE_COLOR: Record<number, string> = {
   [PHASE_OF_LAYER.qkd]: colors.success,       // green: QKD devices
-  [PHASE_OF_LAYER.arnika]: colors.qkd,        // orange: KMS + Arnika key_ID
+  [PHASE_OF_LAYER.arnika]: colors.qkd,        // orange: key stores and Arnika
   [PHASE_OF_LAYER.wireguard]: colors.vpn,     // purple: WireGuard hop tunnel
   [PHASE_OF_LAYER.rosenpass]: colors.pqc,     // pink: Rosenpass PQC handshake
   [PHASE_OF_LAYER.data]: colors.danger,       // red: final data tunnel
 };
+/** The paper's stage for each phase of this page. */
+export const STAGE_OF_PHASE: Readonly<Record<number, number>> = { 1: 1, 2: 2, 3: 3, 4: 3, 5: 4 };
 
 export interface MultiHopTopologyProps {
   hopCount: number;       // number of Trusted Nodes between Alice and Bob
@@ -43,68 +37,98 @@ export interface MultiHopTopologyProps {
   idle?: boolean;
 }
 
-// U+2460.. as display glyphs for the legend bullets. A map rather than
-// arithmetic on the codepoint, so a phase count above nine fails visibly
-// instead of rendering an unrelated character.
-const CIRCLED: Record<number, string> = {
-  1: "\u2460", 2: "\u2461", 3: "\u2462", 4: "\u2463", 5: "\u2464",
-};
+type Layer = keyof typeof PHASE_OF_LAYER;
+const W = 118, H = 46, GAP = 100, END = 268, TRUSTED = 294, REST = 150;
+/** The middles of the rows. The key store hangs on its device, as in the paper. */
+const Y = { qkd: 77, kms: 119, arnika: 219, hop: 323, rosenpass: 407, final: 493, data: 575 } as const;
+const TOP = 16, BOTTOM = 612, HEIGHT = 690;
+/** The keys of the hops that are drawn, first to last. */
+const HOP_KEYS = ["#2fb3b8", "#b9a5ff", "#ff9f7a", "#8bd450"];
 
-export default function MultiHopTopologySvg({
-  hopCount, currentPhase, failureLayer, cascadeStages, idle,
-}: MultiHopTopologyProps) {
-  const tnCount = Math.max(0, Math.min(MAX_HOP_COUNT, hopCount));
-  // Build columns: [Alice, TN1, TN2, ..., TNn, Bob]
-  const cols: { label: string; isEnd: boolean }[] = [
-    { label: "End Node Alice", isEnd: true },
-    ...Array.from({ length: tnCount }, (_, i) => ({
-      label: `Trusted Node ${i + 1}`, isEnd: false,
-    })),
-    { label: "End Node Bob", isEnd: true },
-  ];
+/** One device stack: the middle of its boxes, its owner, and the hop whose keys it has. */
+interface Stack { x: number; node: string; hop: number }
 
-  const colW = 150;
-  const colGap = 20;
-  // Wider left gutter hosts the phase legend so its labels never overlap the
-  // first Trusted-Node column (previous bug: title text rendered at x=cx+20
-  // landed inside the TN1 column).
-  const padL = 168;
-  const padR = 30;
-  const W = padL + padR + cols.length * colW + (cols.length - 1) * colGap;
-  const H = 720;
+/** Where everything stands for so many trusted nodes. */
+function plan(trusted: number) {
+  const stacks: Stack[] = [], frames: { x: number; w: number; label: string; end: boolean }[] = [];
+  const drawn = trusted > 2 ? 1 : trusted;
+  let x = 10, rest: { x: number; count: number } | null = null, hop = 0;
+  frames.push({ x, w: END, label: "End Node Alice", end: true });
+  stacks.push({ x: x + 197, node: "Alice", hop });
+  x += END + GAP;
+  for (let i = 0; i < drawn; i++) {
+    const label = `Trusted Node ${i + 1}`;
+    frames.push({ x, w: TRUSTED, label, end: false });
+    stacks.push({ x: x + 71, node: label, hop }, { x: x + TRUSTED - 71, node: label, hop: ++hop });
+    x += TRUSTED + GAP;
+    if (trusted > 2) { rest = { x: x + REST / 2, count: trusted - 1 }; x += REST + GAP; hop++; }
+  }
+  frames.push({ x, w: END, label: "End Node Bob", end: true });
+  stacks.push({ x: x + END - 197, node: "Bob", hop });
+  return { stacks, frames, rest, width: x + END + 10 };
+}
 
-  // Phase highlight helpers (return CSS filter for active glow)
-  const glow = (active: boolean, hex: string) =>
-    active && currentPhase > 0 ? `drop-shadow(0 0 6px ${hex})` : "none";
-  const dimUnless = (active: boolean) => (active ? 1 : 0.4);
-  const phaseColor = PHASE_COLOR;
-  /** True while paperSim is in the phase that drives `layer`. */
-  const on = (layer: keyof typeof PHASE_OF_LAYER) => currentPhase === PHASE_OF_LAYER[layer];
+/** How wide the figure has to be for its smallest text to be read: 8.8 px, as the other figures keep. */
+export const chainMinWidth = (hopCount: number) => Math.round(plan(Math.max(0, Math.min(MAX_HOP_COUNT, hopCount))).width * (8.8 / 13));
 
-  // Injected-failure highlight: outline the affected layer's box(es) red so the
-  // failure is visually unambiguous (not just the bottom banner).
-  const failed = (layer: string) => failureLayer === layer;
-  const failStroke = (layer: string, base: string) =>
-    failed(layer) ? colors.danger : base;
-  const failWidth = (layer: string) => (failed(layer) ? 2.5 : 1);
-  const failGlow = (layer: string, phaseGlow: string) =>
-    failed(layer) ? `drop-shadow(0 0 7px ${colors.danger})` : phaseGlow;
+export default function MultiHopTopologySvg({ hopCount, currentPhase, failureLayer, cascadeStages, idle }: MultiHopTopologyProps) {
+  const { stacks, frames, rest, width } = plan(Math.max(0, Math.min(MAX_HOP_COUNT, hopCount)));
+  const on = (layer: Layer) => currentPhase === PHASE_OF_LAYER[layer];
+  const colourOf = (layer: Layer) => PHASE_COLOR[PHASE_OF_LAYER[layer]];
+  const way = (layer: Layer) => ({ on: on(layer), moving: !idle, colour: colourOf(layer) });
+  const alice = stacks[0], bob = stacks[stacks.length - 1];
+  /** Rosenpass and the data stand beside the end node's stack, away from the hop. */
+  const beside = (s: Stack) => s.x + (s === alice ? -1 : 1) * 126;
+  const keyOf = (hop: number) => HOP_KEYS[Math.min(hop, HOP_KEYS.length - 1)];
+  /** Each hop from stack to stack; a hop to the nodes that are left out ends at them. */
+  const hops = rest
+    ? [[alice, stacks[1]], [stacks[2], null], [null, bob]] as const
+    : stacks.slice(0, -1).flatMap((s, i) => (i % 2 === 0 ? [[s, stacks[i + 1]] as const] : []));
+  const from = (s: Stack | null) => (s ? s.x + W / 2 : rest!.x + REST / 2), to = (s: Stack | null) => (s ? s.x - W / 2 : rest!.x - REST / 2);
+  const firstGap = (from(alice) + to(hops[0][1])) / 2, lastGap = (from(hops[hops.length - 1][0]) + to(bob)) / 2;
+
+  const box = (name: string, node: string, x: number, y: number, layer: Layer, lines: ReactNode, w = W, h = H, lit = on(layer), colour = colourOf(layer)) => {
+    const failed = failureLayer === layer;
+    return (
+      <g key={`${name}-${node}-${x}-${y}`} data-part={name} data-node={node} data-at={`${x},${y}`} data-size={`${w},${h}`} data-lit={lit || undefined}
+         style={{ filter: failed ? `drop-shadow(0 0 7px ${colors.danger})` : lit ? `drop-shadow(0 0 6px ${colour})` : undefined }}>
+        <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={6} fill={colors.panelBg} />
+        <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={6} fill={colour} fillOpacity={lit ? 0.32 : 0.14}
+              stroke={failed ? colors.danger : colour} strokeWidth={failed ? 2.6 : lit ? 2.2 : 1.2} />
+        {lines}
+      </g>
+    );
+  };
+  const two = (x: number, y: number, a: string, b?: string, colour: string = colors.textPri) => (
+    <>
+      <text x={x} y={b ? y - 2 : y + 5} fontSize={14} fontWeight={700} fill={colour} textAnchor="middle">{a}</text>
+      {b && <text x={x} y={y + 14} fontSize={13} fill={colors.textSec} textAnchor="middle">{b}</text>}
+    </>
+  );
+  const link = (name: string, layer: Layer, ps: readonly P[], props: { dash?: string; width?: number; heads?: Heads } = {}) => (
+    <g key={`${name}-${ps[0]}`} data-link={name} data-lit={on(layer) || undefined}><Way ps={ps} {...way(layer)} {...props} /></g>
+  );
+  const stage = (n: number, x: number, y: number, layers: Layer[]) => {
+    const lit = layers.some(on), colour = colourOf(lit ? layers.find(on)! : layers[0]);
+    return (
+      <g data-stage={n}>
+        <circle cx={x} cy={y} r={12} fill={lit ? colour : colors.panelBg} stroke={lit ? colour : colors.textSec} strokeWidth={1.6} />
+        <text x={x} y={y + 5} fontSize={14} fontWeight={700} textAnchor="middle" fill={lit ? colors.bg : colors.textPri}>{n}</text>
+      </g>
+    );
+  };
+  /** Two lines with room between them for what goes through the tunnel. */
+  const tunnel = (name: string, layer: Layer, x0: number, x1: number, y: number, colour: string) => (
+    <g key={`${name}-${x0}`} data-link={name} data-heads="none" data-lit={on(layer) || undefined} stroke={colour} strokeWidth={on(layer) ? 3 : 2} opacity={on(layer) ? 1 : 0.6}>
+      <line x1={x0} x2={x1} y1={y - 6} y2={y - 6} /><line x1={x0} x2={x1} y1={y + 6} y2={y + 6} />
+    </g>
+  );
 
   return (
-    <svg id="paper-flow-topology-svg" viewBox={`0 0 ${W} ${H}`}
-         style={{ width: "100%" }}
+    <svg id="paper-flow-topology-svg" viewBox={`0 0 ${width} ${HEIGHT}`} style={{ width: "100%", display: "block" }}
          role="img"
-         // The label carries the STATE, not just the subject. `role="img"`
-         // makes this element a leaf to assistive technology, so all 126 of
-         // the <text> nodes inside -- including the failure banner -- are
-         // invisible to it. Measured in the browser: with a qkd failure armed,
-         // the SVG rendered "qkd failure -- 7-stage cascade (armed; press
-         // Run)" and a screen reader was offered only the static subject.
-         //
-         // Checklist row 4.4b.5 asks for that banner because "a red bar with
-         // no motion and no explanation is not acceptable feedback". For a
-         // non-visual user there was no explanation at all, which is the same
-         // complaint one step further along.
+         // role="img" hides the text inside from assistive technology, so the label carries the failure as well as the subject
+         // (checklist row 4.4b.14).
          aria-label={
            "Multi-hop trusted-node topology (Spooren et al. arXiv:2604.05599)"
            + (failureLayer
@@ -113,208 +137,99 @@ export default function MultiHopTopologySvg({
                  + (idle ? ", armed; press Run" : ", cascade running")
                : "")
          }>
-      {/* Background columns */}
-      {cols.map((c, i) => {
-        const x = padL + i * (colW + colGap);
-        const stripe = c.isEnd ? "#0d1320" : "#0f1830";
+      {frames.map((f) => (
+        <g key={f.label} data-frame={f.label}>
+          <rect x={f.x} y={TOP} width={f.w} height={(f.end ? BOTTOM : Y.hop + 50) - TOP} rx={14} fill={f.end ? "#0d1320" : "#0f1830"}
+                stroke={f.end ? colors.borderLt : colors.accent} strokeWidth={1.4} />
+          <text x={f.x + f.w / 2} y={40} fill={colors.textPri} fontSize={15} fontWeight={700} textAnchor="middle">{f.label}</text>
+        </g>
+      ))}
+      {rest && (
+        <g data-rest={rest.count}>
+          <rect x={rest.x - REST / 2} y={TOP} width={REST} height={Y.hop + 50 - TOP} rx={14} fill="none" stroke={colors.accent} strokeWidth={1.4} strokeDasharray="6 5" />
+          <text x={rest.x} y={150} fontSize={30} fill={colors.textPri} textAnchor="middle">…</text>
+          <text x={rest.x} y={178} fontSize={13} fill={colors.textSec} textAnchor="middle">{rest.count} more trusted nodes,</text>
+          <text x={rest.x} y={196} fontSize={13} fill={colors.textSec} textAnchor="middle">each like this one</text>
+        </g>
+      )}
+
+      {/* Hops first: the boxes lie over the handshake that goes through them. */}
+      {hops.map(([a, b], i) => (
+        <g key={i} data-hop={i + 1}>
+          {link("QKD Device>QKD Device", "qkd", [[from(a), Y.qkd], [to(b), Y.qkd]], { dash: "2 4", heads: "both" })}
+          {link("Arnika>Arnika", "arnika", [[from(a), Y.arnika], [to(b), Y.arnika]], { dash: "7 4", heads: "both" })}
+          {tunnel("VPN WireGuard>VPN WireGuard", "wireguard", from(a), to(b), Y.hop, colourOf("wireguard"))}
+        </g>
+      ))}
+      {link("PQC Rosenpass>PQC Rosenpass", "rosenpass",
+        [[beside(alice), Y.rosenpass - H / 2], [beside(alice), Y.hop], [beside(bob), Y.hop], [beside(bob), Y.rosenpass - H / 2]], { dash: "9 6", width: 2.4, heads: "both" })}
+      {tunnel("Final VPN WireGuard>Final VPN WireGuard", "data", from(alice), to(bob), Y.final, colourOf("rosenpass"))}
+      {link("DATA>DATA", "data", [[beside(alice), Y.data - 20], [beside(alice), Y.final], [beside(bob), Y.final], [beside(bob), Y.data - 20]], { dash: "7 5", heads: "both" })}
+
+      {stacks.map((s, i) => {
+        const side = i % 2 === 0 ? 1 : -1, key = keyOf(s.hop); // the key stands on the side of the hop it belongs to
         return (
-          <g key={i}>
-            <rect x={x} y={20} width={colW} height={H - 40}
-                  fill={stripe} stroke={colors.border}
-                  strokeDasharray={c.isEnd ? "0" : "5 4"} rx={8} />
-            <text x={x + colW / 2} y={42} fill={colors.textPri}
-                  fontSize={13} fontWeight={700} textAnchor="middle">
-              {c.label}
+          <g key={s.x}>
+            {link("KMS Keystore>Arnika", "arnika", [[s.x, Y.kms + 20], [s.x, Y.arnika - H / 2]])}
+            {link("Arnika>VPN WireGuard", "wireguard", [[s.x, Y.arnika + H / 2], [s.x, Y.hop - H / 2]])}
+            <g data-key-of-hop={s.hop + 1}>
+              <KeyIcon gap={false} x={s.x + side * 32} y={168} colour={key} /><KeyIcon gap={false} x={s.x + side * 32} y={270} colour={key} />
+            </g>
+            {box("KMS Keystore", s.node, s.x, Y.kms, "qkd", two(s.x, Y.kms + 2, "KMS Keystore", "ETSI 014"), 104, 42, on("arnika"))}
+            {box("QKD Device", s.node, s.x, Y.qkd, "qkd", two(s.x, Y.qkd, "QKD Device"))}
+            {box("Arnika", s.node, s.x, Y.arnika, "arnika", two(s.x, Y.arnika, "Arnika"))}
+            {box("VPN WireGuard", s.node, s.x, Y.hop, "wireguard", two(s.x, Y.hop, "WireGuard", "VPN of the hop"))}
+          </g>
+        );
+      })}
+      {[alice, bob].map((s) => {
+        const x = beside(s), pink = colourOf("rosenpass");
+        return (
+          <g key={s.node}>
+            {link("PQC Rosenpass>Final VPN WireGuard", "rosenpass", [[x + (s === alice ? W / 2 : -W / 2), Y.rosenpass], [s.x, Y.rosenpass], [s.x, Y.final - H / 2]])}
+            <KeyIcon gap={false} x={s.x + (s === alice ? 1 : -1) * 32} y={440} colour={pink} />
+            {box("PQC Rosenpass", s.node, x, Y.rosenpass, "rosenpass", two(x, Y.rosenpass, "Rosenpass", "PQC"))}
+            {box("Final VPN WireGuard", s.node, s.x, Y.final, "data", two(s.x, Y.final, "WireGuard", "VPN for the data"))}
+            {box("DATA", s.node, x, Y.data, "data", two(x, Y.data, "DATA", "IPv4 / IPv6"), W, 40, on("data"), colors.textSec)}
+          </g>
+        );
+      })}
+
+      <g fontSize={13} textAnchor="end" fill={colors.textSec}>
+        <text x={alice.x - 10} y={172}>Request QKD key</text>
+        <text x={alice.x - 10} y={274}>Inject QKD key</text>
+        <text x={alice.x - 8} y={Y.rosenpass + 42}>Inject PQC key</text>
+      </g>
+      <T x={firstGap} y={Y.qkd - 10} size={13} colour={colourOf("qkd")}>Quantum plane</T>
+      <T x={firstGap} y={Y.arnika - 10} size={13} colour={colourOf("arnika")}>QKD key IDs</T>
+      <T x={firstGap} y={Y.hop - 14} size={13} colour={colourOf("rosenpass")}>PQC handshake</T>
+      <T x={width / 2} y={Y.final - 16} size={13}>Data exchange, ChaCha20-Poly1305</T>
+      {stage(1, firstGap, Y.qkd - 34, ["qkd"])}
+      {stage(2, firstGap, Y.arnika - 34, ["arnika"])}
+      {stage(3, firstGap - 24, Y.hop - 48, ["wireguard", "rosenpass"])}
+      <LockIcon x={firstGap + 24} y={Y.hop - 48} colour={keyOf(0)} on={on("wireguard") || on("rosenpass")} />
+      <LockIcon x={lastGap} y={Y.hop - 48} colour={keyOf(bob.hop)} on={on("wireguard") || on("rosenpass")} />
+      {stage(4, width / 2 - 24, Y.final - 48, ["data"])}
+      <LockIcon x={width / 2 + 24} y={Y.final - 48} colour={colourOf("rosenpass")} on={on("data")} />
+
+      {/* This page's phases, from paperSim, each with the paper's stage it belongs to. */}
+      {PHASE_NAMES.map(({ phase, shortName }, i) => {
+        const lit = currentPhase === phase, x = 14 + (i * (width - 20)) / PHASE_NAMES.length;
+        return (
+          <g key={phase} data-phase={phase} opacity={lit ? 1 : 0.75}>
+            <rect x={x} y={626} width={(width - 20) / PHASE_NAMES.length - 8} height={26} rx={13} fill={lit ? PHASE_COLOR[phase] : "none"} stroke={PHASE_COLOR[phase]} strokeWidth={1.4} />
+            <text x={x + ((width - 20) / PHASE_NAMES.length - 8) / 2} y={644} fontSize={13} fontWeight={600} textAnchor="middle" fill={lit ? colors.bg : PHASE_COLOR[phase]}>
+              {phase}. {shortName} (stage {STAGE_OF_PHASE[phase]})
             </text>
           </g>
         );
       })}
 
-      {/* Phase legend (left gutter) — numbered markers + titles, clear of all
-          columns. Highlights the active phase. */}
-      <text x={24} y={42} fill={colors.textMute} fontSize={11} fontWeight={700}>
-        Phases
-      </text>
-      {/* Derived from paperSim's PHASE_BUDGETS, not restated. This block used
-          to hold the four /e2e phase names -- a different page's phases, in a
-          figure driven by this five-phase counter -- so the legend and the
-          inspector disagreed from phase 3 on and phase 5 never lit. */}
-      {PHASE_NAMES.map(({ phase: idx, shortName: title }) => {
-        const label = CIRCLED[idx] ?? String(idx);
-        const cx = 26;
-        const cy = 80 + (idx - 1) * 44;
-        const active = currentPhase === idx;
-        return (
-          <g key={idx} transform={`translate(${cx}, ${cy})`}>
-            <circle r={12} fill={active ? phaseColor[idx] : colors.panelBg}
-                    stroke={phaseColor[idx]} strokeWidth={active ? 2.5 : 1.5}
-                    style={{ filter: glow(active, phaseColor[idx]) }} />
-            <text textAnchor="middle" dy={4} fill={active ? "#fff" : phaseColor[idx]}
-                  fontSize={11} fontWeight={700}>{label}</text>
-            <text x={20} y={4} fill={phaseColor[idx]} fontSize={10}
-                  opacity={dimUnless(active)}>{title}</text>
-          </g>
-        );
-      })}
-
-      {/* Stack rows: each column gets boxes for QKD Device, KMS, Arnika, WG, Rosenpass (if end), Data (if end) */}
-      {cols.map((c, i) => {
-        const x = padL + i * (colW + colGap);
-        const boxX = x + 18;
-        const boxW = colW - 36;
-        return (
-          <g key={`stack-${i}`}>
-            {/* QKD Device */}
-            <rect x={boxX} y={70} width={boxW} height={50} rx={5}
-                  fill={"#0f3326"} stroke={failStroke("qkd", colors.success)}
-                  strokeWidth={failWidth("qkd")}
-                  style={{ filter: failGlow("qkd", glow(on("qkd"), colors.success)) }} />
-            <text x={boxX + boxW / 2} y={92} fill={colors.success}
-                  fontSize={12} textAnchor="middle" fontWeight={700}>QKD Device</text>
-            <text x={boxX + boxW / 2} y={108} fill={colors.success}
-                  fontSize={10} textAnchor="middle">(physical)</text>
-
-            {/* KMS Keystore [ETSI 014] */}
-            <rect x={boxX} y={140} width={boxW} height={60} rx={5}
-                  fill={"#0f3326"} stroke={failStroke("qkd", colors.success)}
-                  strokeWidth={failWidth("qkd")}
-                  style={{ filter: failGlow("qkd", glow(on("arnika"), colors.success)) }} />
-            <text x={boxX + boxW / 2} y={162} fill={colors.success}
-                  fontSize={11} textAnchor="middle" fontWeight={700}>KMS Keystore</text>
-            <text x={boxX + boxW / 2} y={178} fill={colors.success}
-                  fontSize={10} textAnchor="middle">[ETSI 014]</text>
-            <text x={boxX + boxW / 2} y={193} fill={colors.success}
-                  fontSize={9} textAnchor="middle">QKD key store</text>
-
-            {/* Arnika */}
-            <rect x={boxX} y={230} width={boxW} height={50} rx={5}
-                  fill={`${colors.qkd}25`} stroke={failStroke("arnika", colors.qkd)}
-                  strokeWidth={failWidth("arnika")}
-                  style={{ filter: failGlow("arnika", glow(on("arnika"), colors.qkd)) }} />
-            <text x={boxX + boxW / 2} y={252} fill={colors.qkd}
-                  fontSize={12} textAnchor="middle" fontWeight={700}>Arnika</text>
-            <text x={boxX + boxW / 2} y={268} fill={colors.qkd}
-                  fontSize={10} textAnchor="middle">KEY-CONTROL</text>
-
-            {/* WireGuard VPN */}
-            <rect x={boxX} y={320} width={boxW} height={50} rx={5}
-                  fill={`${colors.vpn}25`} stroke={failStroke("wireguard", colors.vpn)}
-                  strokeWidth={failWidth("wireguard")}
-                  style={{ filter: failGlow("wireguard", glow(on("wireguard"), colors.vpn)) }} />
-            <text x={boxX + boxW / 2} y={342} fill={colors.vpn}
-                  fontSize={12} textAnchor="middle" fontWeight={700}>VPN WireGuard</text>
-            <text x={boxX + boxW / 2} y={358} fill={colors.vpn}
-                  fontSize={10} textAnchor="middle">hop tunnel</text>
-
-            {/* Only end nodes get Rosenpass + DATA */}
-            {c.isEnd && (
-              <>
-                <rect x={boxX} y={410} width={boxW} height={50} rx={5}
-                      fill={`${colors.pqc}25`} stroke={failStroke("rosenpass", colors.pqc)}
-                      strokeWidth={failWidth("rosenpass")}
-                      style={{ filter: failGlow("rosenpass", glow(on("rosenpass"), colors.pqc)) }} />
-                <text x={boxX + boxW / 2} y={432} fill={colors.pqc}
-                      fontSize={12} textAnchor="middle" fontWeight={700}>PQC Rosenpass</text>
-                <text x={boxX + boxW / 2} y={448} fill={colors.pqc}
-                      fontSize={10} textAnchor="middle">end-to-end</text>
-
-                <rect x={boxX} y={490} width={boxW} height={50} rx={5}
-                      fill={`${colors.danger}20`} stroke={colors.danger}
-                      strokeWidth={failWidth("data")}
-                      style={{ filter: failGlow("data", glow(on("data"), colors.danger)) }} />
-                <text x={boxX + boxW / 2} y={512} fill={colors.danger}
-                      fontSize={12} textAnchor="middle" fontWeight={700}>Final WG tunnel</text>
-                <text x={boxX + boxW / 2} y={528} fill={colors.danger}
-                      fontSize={10} textAnchor="middle">ChaCha20-Poly1305</text>
-
-                <rect x={boxX} y={570} width={boxW} height={40} rx={5}
-                      fill="#1a2440" stroke={failStroke("data", colors.borderLt)}
-                      strokeWidth={failWidth("data")}
-                      style={{ filter: failGlow("data", glow(on("data"), colors.danger)) }} />
-                <text x={boxX + boxW / 2} y={596} fill={colors.textPri}
-                      fontSize={11} textAnchor="middle">DATA IPv4 / IPv6</text>
-              </>
-            )}
-          </g>
-        );
-      })}
-
-      {/* Inter-column connectors per phase */}
-      {cols.slice(0, -1).map((_, i) => {
-        const xL = padL + i * (colW + colGap) + colW - 18;
-        const xR = padL + (i + 1) * (colW + colGap) + 18;
-        return (
-          <g key={`conn-${i}`}>
-            {/* QKD Device ↔ QKD Device (Quantum Plane, dashed) */}
-            <line x1={xL} y1={95} x2={xR} y2={95}
-                  stroke={phaseColor[PHASE_OF_LAYER.qkd]} strokeWidth={2} strokeDasharray="4 4"
-                  opacity={dimUnless(on("qkd"))} />
-            {/* Arnika ↔ Arnika (dashed key_ID exchange) */}
-            <line x1={xL} y1={255} x2={xR} y2={255}
-                  stroke={phaseColor[PHASE_OF_LAYER.arnika]} strokeWidth={2} strokeDasharray="6 3"
-                  opacity={dimUnless(on("arnika"))} />
-            {/* WG ↔ WG hop tunnel (solid) */}
-            <line x1={xL} y1={345} x2={xR} y2={345}
-                  stroke={phaseColor[PHASE_OF_LAYER.wireguard]} strokeWidth={2.5}
-                  opacity={dimUnless(on("wireguard"))} />
-          </g>
-        );
-      })}
-
-      {/* End-to-end PQC handshake (Rosenpass overlay) — arc joining the TOP EDGE
-          midpoint of Alice's and Bob's Rosenpass boxes (box top y=410, not the
-          box centre); it bows up to apex 388 so it visibly rises from the edge. */}
-      {(() => {
-        const aliceCx = padL + 18 + (colW - 36) / 2;
-        const bobCx = padL + (cols.length - 1) * (colW + colGap) + 18 + (colW - 36) / 2;
-        const rpTop = 410;            // Rosenpass box top edge (box is y=410 h=50)
-        const midX = (aliceCx + bobCx) / 2;
-        return (
-          <g opacity={dimUnless(on("rosenpass"))}>
-            <path d={`M ${aliceCx} ${rpTop} Q ${midX} 388 ${bobCx} ${rpTop}`}
-                  fill="none" stroke={colors.pqc} strokeWidth={2.5} />
-            <circle cx={aliceCx} cy={rpTop} r={3} fill={colors.pqc} />
-            <circle cx={bobCx} cy={rpTop} r={3} fill={colors.pqc} />
-            <text x={midX} y={381} fill={colors.pqc} fontSize={11}
-                  textAnchor="middle">
-              {CIRCLED[PHASE_OF_LAYER.rosenpass]} PQC Handshake (Rosenpass end-to-end)
-            </text>
-          </g>
-        );
-      })()}
-
-      {/* Final data tunnel — joins the SIDE EDGES of the end-node Final-WG boxes
-          (Alice box right edge → Bob box left edge) at the box mid-height (515),
-          not through the box centres. */}
-      {(() => {
-        const aliceRight = padL + 18 + (colW - 36);                         // Alice box right edge
-        const bobLeft = padL + (cols.length - 1) * (colW + colGap) + 18;    // Bob box left edge
-        const yMid = 515;          // Final-WG box mid (box is y=490 h=50)
-        const midX = (aliceRight + bobLeft) / 2;
-        return (
-          <g opacity={dimUnless(on("data"))}>
-            <line x1={aliceRight} y1={yMid} x2={bobLeft} y2={yMid}
-                  stroke={colors.danger} strokeWidth={3} />
-            <circle cx={aliceRight} cy={yMid} r={3} fill={colors.danger} />
-            <circle cx={bobLeft} cy={yMid} r={3} fill={colors.danger} />
-            <text x={midX} y={508} fill={colors.danger} fontSize={11}
-                  textAnchor="middle" fontWeight={600}>
-              {CIRCLED[PHASE_OF_LAYER.data]} Data Exchange (ChaCha20-Poly1305)
-            </text>
-          </g>
-        );
-      })()}
-
-      {/* Failure layer banner */}
       {failureLayer && (
         <g>
-          <rect x={W / 2 - 200} y={H - 28} width={400} height={20} rx={4}
-                fill={colors.danger} opacity={0.85} />
-          <text x={W / 2} y={H - 14} fill="#fff" fontSize={11}
-                textAnchor="middle" fontWeight={700}>
-            {/* The cascade length is what actually differs between layers --
-                without it every injection renders the same wide red bar with a
-                one-word suffix, which reads as "nothing happened". */}
+          <rect x={width / 2 - 220} y={HEIGHT - 28} width={440} height={22} rx={4} fill={colors.danger} opacity={0.85} />
+          <text x={width / 2} y={HEIGHT - 12} fill="#fff" fontSize={13} textAnchor="middle" fontWeight={700}>
+            {/* The cascade's length is what differs between the layers (row 4.4b.4). */}
             ⚠ {failureLayer} failure
             {cascadeStages ? ` — ${cascadeStages}-stage cascade` : ""}
             {idle ? " (armed; press Run)" : ""}

@@ -82,7 +82,7 @@ export function pskSteps(run: PskHandshakeResult): ReplayStep[] {
   for (const s of rest.filter((m) => m.from === "server")) {
     const finished = s.name === "Finished";
     steps.push({ label: s.name, lights: finished ? ["handshake:server"] : [],
-      message: { from: "server", to: "client", name: s.name,
+      message: { from: "server", to: "client", name: s.name, sealed: s.name !== "ServerHello",
         detail: s.name === "ServerHello" ? (hasShare ? `key share ${s.share?.length ?? "?"} B, PSK` : "PSK, no key share") : `${s.bytes.length} B` },
       text: s.name === "ServerHello" ? `ServerHello carries ${hasShare ? `its key share (${s.share?.length} bytes)` : "no key share"} and `
           + "pre_shared_key with the index of the identity it took."
@@ -117,7 +117,7 @@ export function pskSteps(run: PskHandshakeResult): ReplayStep[] {
   const clientFinished = rest.find((m) => m.from === "client" && m.name === "Finished");
   if (clientFinished) {
     steps.push({ label: "Finished", lights: [],
-      message: { from: "client", to: "server", name: "Finished", detail: `${clientFinished.bytes.length} B` },
+      message: { from: "client", to: "server", name: "Finished", sealed: true, detail: `${clientFinished.bytes.length} B` },
       text: "Finished: the client's HMAC over the transcript with its handshake traffic secret." });
   }
   if (run.client?.schedule && run.server?.schedule) {

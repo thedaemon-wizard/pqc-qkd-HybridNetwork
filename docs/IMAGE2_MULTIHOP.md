@@ -20,23 +20,35 @@ shared gallery, and the Saved-exports list).
 
 ## Element-by-element mapping
 
-| Image element | Code | File / line |
+All of it is in `services/webui-frontend/src/components/MultiHopTopologySvg.tsx`. Every part and link in the drawing has a
+`data-part` or `data-link` attribute with the name below, and
+`services/webui-frontend/src/lib/figures/figuresAreLikeTheirSources.test.ts` holds the drawing with one trusted node to the
+list typed in from the figure (`sourceFigures.ts`): all 22 parts, 19 links and 17 marks and no others, the arrowheads, the
+parts that each link touches, and which part stands left of or above which.
+
+| Image element | On the page | Lit in phase |
 |---|---|---|
-| Three vertical columns (Alice / Trusted Node / Bob) | dashed-rect background per column | `services/webui-frontend/src/components/MultiHopTopologySvg.tsx` |
-| Configurable trusted-node count (1-8) | `hopCount` prop + `<input type="range">` on the page | `services/webui-frontend/src/pages/PaperDataExchange.tsx::configHopCount` |
-| `QKD Device` box (top of every column) | `<rect>` 70..120 + glow on Phase 1 | `MultiHopTopologySvg.tsx` |
-| `KMS Keystore (ETSI014)` box | `<rect>` 140..200 + glow on Phase 2 | same |
-| `Arnika` box (orange) | `<rect>` 230..280 + glow on Phase 2 | same |
-| `VPN WireGuard` box (purple) per column | `<rect>` 320..370 + glow on Phase 3 (the hop tunnel) | same |
-| `PQC Rosenpass` (end-node columns only) | conditional `<rect>` 410..460 + glow on Phase 4 | same |
-| `Final WG tunnel + ChaCha20-Poly1305` (end-node columns) | `<rect>` 490..540 + glow on Phase 5 | same |
-| `DATA IPv4 / IPv6` box (end-node columns) | `<rect>` 570..610 | same |
-| ① Quantum Plane (purple dashed arrows across QKD Devices) | inter-column `<line>` at y=95 | same |
-| ② QKD Key IDs (orange dashed arrows across Arnika) | inter-column `<line>` at y=255 | same |
-| ③ PQC Handshake (pink arc across end-node Rosenpass) | `<path>` from Alice Rosenpass to Bob Rosenpass | same |
-| ④ Data Exchange (red horizontal line across final WG tunnels) | `<line>` at y=515 | same |
-| Numbered phase markers ① to ⑤ | top-left dial pad, one circle per entry of `PHASE_NAMES` in `paperSim.ts` (five), active phase glows | same |
-| Failure layer banner (a warning sign, then "<layer> failure") | optional bottom `<rect>` driven by `failureLayer` prop | same |
+| End Node Alice, Trusted Node, End Node Bob | a frame each. 1 to 8 trusted nodes (`hopCount`, the slider); from three on, only the first is drawn and the others are counted, so that the text stays readable | |
+| `QKD Device`, two in a trusted node | `QKD Device` | 1 |
+| `KMS Keystore (ETSI014)`, under each device | `KMS Keystore` | 2 |
+| `Arnika`, two in a trusted node | `Arnika` | 2 |
+| `VPN WireGuard` of the hop, two in a trusted node | `VPN WireGuard` | 3 |
+| `PQC Rosenpass`, end nodes only | `PQC Rosenpass` | 4 |
+| `VPN WireGuard` of the data tunnel, end nodes only | `Final VPN WireGuard` | 5 |
+| `DATA IPv4/IPv6` | `DATA` | 5 |
+| (1) Quantum Plane, dotted, device to device | `QKD Device>QKD Device`, one for each hop | 1 |
+| Request QKD key, with a key in the hop's colour | `KMS Keystore>Arnika` and a key icon; each hop has a colour of its own | 2 |
+| (2) QKD Key IDs, dashed, Arnika to Arnika | `Arnika>Arnika`, one for each hop | 2 |
+| Inject QKD Key, with the same key | `Arnika>VPN WireGuard` and a key icon | 3 |
+| the hop's tunnel, with a closed lock in the hop's colour | `VPN WireGuard>VPN WireGuard`, two lines | 3 |
+| (3) PQC Handshake, dashed, from Rosenpass to Rosenpass inside the tunnels | `PQC Rosenpass>PQC Rosenpass`, one way through every tunnel | 4 |
+| Inject PQC Key, with a key | `PQC Rosenpass>Final VPN WireGuard` | 4 |
+| (4) Data Exchange: the data tunnel with a closed lock, and the data in it | `Final VPN WireGuard>Final VPN WireGuard` and `DATA>DATA` | 5 |
+| Numbered circles 1 to 4 | the same numbers at the same places. The row at the bottom has this page's five phases, each with the paper's stage | |
+| | Failure banner (a warning sign, then "<layer> failure"), and the failed layer's boxes in red: this page's own | |
+
+Until 2026-12-29 the drawing had one device, key store, Arnika and WireGuard for each trusted node, no keys, and the PQC
+handshake as an arc past the tunnels, and the page called it faithful to the figure.
 
 ## Per-phase handshake cost
 

@@ -1,0 +1,96 @@
+/**
+ * The architecture figures of /paper-flow and /e2e beside the published ones they are drawn after: the same parts, links
+ * and marks, no more and no fewer, the same arrowheads, links that touch the parts they join, and the parts in the same order. Until 2026-12-29 /paper-flow called its figure faithful to the paper's
+ * while a trusted node had one QKD device instead of two and the PQC handshake went past the tunnels.
+ */
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import E2eArchSvg from "../../components/E2eArchSvg";
+import MultiHopTopologySvg from "../../components/MultiHopTopologySvg";
+import { QkdnRelayFigure } from "../../components/QkdnRelaySection";
+import TwoWayOpticsSvg from "../../components/TwoWayOpticsSvg";
+import { MAX_HOP_COUNT, PHASE_OF_LAYER } from "../sim/paperSim";
+import { likeness } from "./likeness";
+import { twoWaySummary, TWO_WAY_DEFAULTS } from "../sim/cvqkdTwoWay";
+import { twoWayStages } from "../sim/cvqkdTwoWayStages";
+import { PAGE_DEFAULTS } from "../sim/cvqkdWdm";
+import { ARNIKA_FIG3, SPOOREN_FIG3, SUN_FIG1, Y3800_FIG3 } from "./sourceFigures";
+
+const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
+const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
+const e2e = draw(createElement(E2eArchSvg, { mode: "C", step: 0, moving: false, failedLayer: null, fatal: false }));
+const stages = twoWayStages(TWO_WAY_DEFAULTS, PAGE_DEFAULTS);
+const optics = (stage: number | null) => draw(createElement(TwoWayOpticsSvg, {
+  params: TWO_WAY_DEFAULTS, transmittance: twoWaySummary(TWO_WAY_DEFAULTS).T, stage: stage === null ? null : stages[stage], motion: "still",
+}));
+const relay = (lights: readonly string[]) => draw(createElement(QkdnRelayFigure, { lights, playing: false }));
+const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+describe("a figure is like the published one it is drawn after", () => {
+  it.each([["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
+    ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3]] as const)("%s", (_, svg, source) => {
+    const l = likeness(svg, source);
+    expect(l.missing, source.source).toEqual([]);
+    expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
+    expect(l.order).toBeGreaterThan(0.98);
+  });
+
+  it("and the measure notices what is left out, added, turned round or stands elsewhere", () => {
+    const cut = chain(1).replace('data-part="Arnika" data-node="Trusted Node 1"', 'data-part="none" data-node="Trusted Node 1"');
+    expect(likeness(cut, SPOOREN_FIG3)).toMatchObject({ parts: 21 / 22 });
+    expect(likeness(cut, SPOOREN_FIG3).missing.slice(0, 2)).toEqual(["part Arnika in Trusted Node 1", "not in the source: part none in Trusted Node 1"]);
+    const mirrored = chain(1).replace(/data-at="([\d.]+),/g, (_, x) => `data-at="${2000 - Number(x)},`);
+    expect(likeness(mirrored, SPOOREN_FIG3).order).toBeLessThan(0.7);
+    expect(likeness(chain(1).replace(/data-link="PQC Rosenpass&gt;PQC Rosenpass"/, ""), SPOOREN_FIG3).links).toBeLessThan(1);
+    // One arrowhead less, a link that ends elsewhere, and a second lock.
+    const spoiled = (from: string | RegExp, to: string) => { const s = relay([]).replace(from, to); expect(s).not.toBe(relay([])); return likeness(s, Y3800_FIG3); };
+    expect(spoiled(/(data-link="KM link A-B".*?data-heads=")both/, "$1end").missing[0]).toBe("link KM link A-B: heads end, not both, or its ends are elsewhere");
+    expect(spoiled(/(data-link="KM link A-B".*?d="M)([\d.]+) /, "$1330 ").links).toBeLessThan(1);
+    expect(spoiled("</svg>", '<g data-mark="K_1"></g></svg>').missing).toEqual(["mark K_1: 3, not 2"]);
+  });
+});
+
+describe("the chain of trusted nodes", () => {
+  it("draws up to two trusted nodes, or the first and how many more there are", () => {
+    for (let n = 1; n <= MAX_HOP_COUNT; n++) {
+      const svg = chain(n), frames = all(svg, "data-frame");
+      expect(frames).toEqual(["End Node Alice", ...(n === 2 ? [1, 2] : [1]).map((i) => `Trusted Node ${i}`), "End Node Bob"]);
+      expect(Number(all(svg, "data-rest")[0] ?? 0) + frames.length - 2, `${n} trusted nodes`).toBe(n);
+    }
+  });
+
+  it("gives each hop a key of its own, the same at both of its ends", () => {
+    for (const n of [1, 2, 5]) {
+      const groups = [...chain(n).matchAll(/<g data-key-of-hop="(\d+)">(.*?stroke="(#[0-9a-f]{6})")/g)].map((m) => [m[1], m[3]]);
+      const colour = new Map(groups.map(([hop, c]) => [hop, c]));
+      for (const [hop, c] of groups) expect(colour.get(hop), `hop ${hop}`).toBe(c);
+      expect(new Set(colour.values()).size, `${n} trusted nodes`).toBe(colour.size);
+      expect(colour.size).toBe(n === 1 ? 2 : 3);
+    }
+  });
+
+  it("lights in each phase what paperSim runs in it", () => {
+    const lit = (phase: number) => {
+      const tags = chain(1, phase).match(/<g [^>]*data-lit="true"[^>]*>/g) ?? [];
+      return [...new Set(tags.map((t) => /data-(?:part|link)="([^"]*)"/.exec(t)![1].replace("&gt;", ">")))].sort();
+    };
+    expect(lit(PHASE_OF_LAYER.qkd)).toEqual(["QKD Device", "QKD Device>QKD Device"]);
+    expect(lit(PHASE_OF_LAYER.arnika)).toEqual(["Arnika", "Arnika>Arnika", "KMS Keystore", "KMS Keystore>Arnika"]);
+    expect(lit(PHASE_OF_LAYER.wireguard)).toEqual(["Arnika>VPN WireGuard", "VPN WireGuard", "VPN WireGuard>VPN WireGuard"]);
+    expect(lit(PHASE_OF_LAYER.rosenpass)).toEqual(["PQC Rosenpass", "PQC Rosenpass>Final VPN WireGuard", "PQC Rosenpass>PQC Rosenpass"]);
+    expect(lit(PHASE_OF_LAYER.data)).toEqual(["DATA", "DATA>DATA", "Final VPN WireGuard", "Final VPN WireGuard>Final VPN WireGuard"]);
+    expect(lit(0)).toEqual([]);
+  });
+});
+
+describe("the two-way optical layout", () => {
+  it("lights the light's way in the order of the protocol, and nothing in the classical stages", () => {
+    const lit = (i: number) => (optics(i).match(/<g data-link="[^"]*" data-lit="true"/g) ?? []).map((t) => /data-link="([^"]*)"/.exec(t)![1].replace("&gt;", ">"));
+    expect(stages.map((_, i) => lit(i))).toEqual([
+      ["laser B>mode B"], ["mode B>mirror 1", "mirror 1>splitter A"], ["laser A>mode A", "mode A>splitter A"], ["splitter A>detector A"],
+      ["splitter A>mirror 2", "mirror 2>splitter B"], ["splitter B>detector B1", "splitter B>detector B2"], [], [],
+    ]);
+  });
+});
