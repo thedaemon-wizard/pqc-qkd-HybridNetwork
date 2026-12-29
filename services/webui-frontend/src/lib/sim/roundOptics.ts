@@ -61,7 +61,7 @@ export const turned = (s: PolState, basis: Basis): PolState =>
 const HV = (bit: Bit): PolState => (bit ? "V" : "H");
 
 /** A point at the share `u` of a way's length. */
-function along(ps: readonly P[], u: number): { x: number; y: number } {
+export function along(ps: readonly P[], u: number): { x: number; y: number } {
   const lengths = ps.slice(1).map((p, i) => Math.hypot(p[0] - ps[i][0], p[1] - ps[i][1]));
   let left = u * lengths.reduce((a, b) => a + b, 0);
   for (const [i, l] of lengths.entries()) {

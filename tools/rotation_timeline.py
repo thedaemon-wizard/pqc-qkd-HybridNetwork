@@ -8,7 +8,8 @@ services/webui-frontend/src/lib/rotation/rotationSteps.json lists, and prints fo
 95th percentile of its time in milliseconds. Zero is the moment Alice sends the key_ID. No log line leaves the program.
 stack-status runs the same reading for GET /api/vpn/last-rotation.
 
-It fails when a lane has no complete rotation, or when the medians are not in the order of the list: the figure on
+It fails when the IPsec nodes put other payloads into their IKE messages than ikeMessages.json, beside that list, says; when
+a lane has no complete rotation; or when the medians are not in the order of the list: the figure on
 /?tab=rotation would then show an order that the stack does not have.
 
 The times are Docker's, one clock for all containers of a host; they include the time a line takes to reach Docker.
@@ -25,9 +26,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STEPS = Path(__file__).resolve().parent.parent / "services/webui-frontend/src/lib/rotation/rotationSteps.json"
+IKE = STEPS.with_name("ikeMessages.json")
 NODES = {"wireguard": {"a": "alice", "b": "bob"}, "ipsec": {"a": "alice-ipsec", "b": "bob-ipsec"}}
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.(\d+)Z (.*)$")
 SENT = re.compile(r"^(\d+)\[NET\] sending packet: .* \((\d+) bytes\)")
+SAID = re.compile(r"generating (IKE_\w+) (?:request|response) \d+ \[ (.*?) \]")
+#: Notifications about the host's addresses, and about there being no SA yet, not about the configuration.
+OF_THE_MOMENT = {"N(NO_ADD_ADDR)", "N(ADD_4_ADDR)", "N(ADD_6_ADDR)", "N(INIT_CONTACT)"}
 #: Docker reads each container's lines on its own, so lines of two nodes may swap by a little.
 BETWEEN_NODES_MS = 1.0
 #: A rotation is over this long after the key_ID was sent; the next one starts 30 s after it.
@@ -93,6 +98,20 @@ def out_of_order(steps: list[dict], made: dict) -> list[str]:
             if x > y + (0 if a["node"] == b["node"] else BETWEEN_NODES_MS)]
 
 
+def other_payloads(messages: list[dict], logs: dict[str, list[tuple[float, str]]]) -> list[str]:
+    """What the nodes put into their IKE messages otherwise than `messages` says; fragments and refusals (one notification alone) are not looked at."""
+    bad = set()
+    for node, lines in logs.items():
+        want = {m["exchange"]: [p for p in m["payloads"] if p not in OF_THE_MOMENT] for m in messages if m["from"] == node}
+        for _, line in lines:
+            if not (m := SAID.search(line)) or m[2].startswith("EF(") or re.fullmatch(r"N\(\w+\)", m[2]):
+                continue
+            got = [p for p in m[2].split() if p not in OF_THE_MOMENT]
+            if got != want.get(m[1]):
+                bad.add(f"{node} sends {m[1]} with {' '.join(got)}; the page says {' '.join(want.get(m[1], ['no such message']))}")
+    return sorted(bad)
+
+
 def docker_logs(name: str, since: int) -> str:
     r = subprocess.run(["docker", "logs", "--timestamps", "--since", f"{since}s", name], check=True, capture_output=True, text=True, errors="replace")
     return r.stdout + r.stderr
@@ -108,7 +127,10 @@ def main() -> int:
     lists = json.loads(a.steps.read_text())
     made, bad = {}, []
     for lane in a.lane or sorted(NODES):
-        found = rotations(lists[lane], {n: parse(docker_logs(c, a.since)) for n, c in NODES[lane].items()})
+        logs = {n: parse(docker_logs(c, a.since)) for n, c in NODES[lane].items()}
+        found = rotations(lists[lane], logs)
+        if lane == "ipsec":
+            bad += [f"{lane}: {x}" for x in other_payloads(json.loads(IKE.read_text())["messages"], logs)]
         if not found:
             bad.append(f"{lane}: no complete rotation in the last {a.since} s")
             continue

@@ -4,10 +4,12 @@ import Plotly from "plotly.js/lib/core";
 import contour from "plotly.js/lib/contour";
 import surface from "plotly.js/lib/surface";
 import Plot from "./LivePlot";
+import CvQkdOpticsSvg, { CVQKD_OPTICS_SVG_ID } from "./CvQkdOpticsSvg";
 import CvQkdRunSvg from "./CvQkdRunSvg";
 import { ReceiverControls, ReceiverReadout } from "./CvQkdReceiverPart";
 import { PhaseControls, PhaseReadout } from "./CvQkdPhasePart";
 import KPI from "./KPI";
+import ExportToolbar from "./ExportToolbar";
 import Panel from "./Panel";
 import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
@@ -27,6 +29,7 @@ import {
   drawPathText, figureLine, fmtBits, fmtCount, fmtShort, fmtSnu, fmtT, runLine, stageTexts,
 } from "../lib/sim/cvqkdRunView";
 import { CURVE_MAX_KM, type CvParams } from "../lib/sim/cvqkdWdm";
+import { CV_OPTICS, GG02_OPTICS_SOURCE } from "../lib/sim/gg02Optics";
 
 Plotly.register([contour, surface]);
 
@@ -279,6 +282,18 @@ export default function CvQkdRunPanel({
         {runLine(state, link)}
       </p>
 
+      <ScrollRegion aria-label="The optics of the run">
+        <div style={{ minWidth: narrow ? 620 : FIGURE_MIN_PX }}>
+          <CvQkdOpticsSvg link={{ ...simulated, xi: trueXi }} lengthKm={lengthKm} ran={state.blocks > 0} motion={motion} narrow={narrow} />
+        </div>
+      </ScrollRegion>
+      <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "4px 0 8px" }}>
+        The optics are those of {GG02_OPTICS_SOURCE}({CV_OPTICS[link.detection].fig}), redrawn, with this run&apos;s parameters under the parts they
+        belong to. The run computes with these numbers and does not simulate the parts one by one. Classical channels in the same fibre are in the
+        figure of the layers, not here. The figure has a laser of its own in the receiver; the noise of its phase counts only when you choose below to
+        generate the local oscillator there.
+      </p>
+      <ExportToolbar name="cv-qkd-one-way-optics" pngTargetSelector={`#${CVQKD_OPTICS_SVG_ID}`} />
       {/* The wide figure is not drawn under FIGURE_MIN_PX, where its text would be too small to read: on a tablet
           it scrolls in its own box, as /tls's sequence figure does. A phone gets the narrow figure, which fits. */}
       <ScrollRegion aria-label="The run's figure">

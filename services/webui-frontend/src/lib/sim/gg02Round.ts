@@ -51,9 +51,6 @@ export const GG02_PARTS: Record<Detection, readonly string[]> = {
 /** From this part on, a step acts on a block of rounds and not on one. The page runs none of them. */
 export const GG02_BLOCK_PARTS_FROM = 4;
 
-/** The part in which the pulse is on the fibre. */
-const CHANNEL_PART = 1;
-
 export interface Gg02Round {
   detection: Detection;
   /** Alice's modulation variance for this round (SNU). */
@@ -109,13 +106,6 @@ export function playGg02Round(detection: Detection, vA: number, draw: () => numb
 /** The part of a round being played at progress `p` (0..1). */
 export const gg02PartAt = (detection: Detection, p: number): number =>
   Math.min(GG02_PARTS[detection].length - 1, Math.floor(Math.max(0, p) * GG02_PARTS[detection].length));
-
-/** Where the pulse is along the fibre at progress `p`, 0 at Alice and 1 at Bob; null when it is not on the fibre. */
-export function pulsePosition(detection: Detection, p: number): number | null {
-  const at = p * GG02_PARTS[detection].length;
-  if (at < CHANNEL_PART || at >= CHANNEL_PART + 1) return null;
-  return Math.max(0, Math.min(1, at - CHANNEL_PART));
-}
 
 /** A quadrature value as the page prints it: a sign and two decimals, in units where the shot noise has variance 1. */
 export const quadratureText = (v: number): string => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}`;

@@ -4564,7 +4564,7 @@
   "known_differences": [
    {
     "summary": "qosst-skr's untrusted homodyne Holevo bound gives the entropy function the squares of the symplectic eigenvalues, where its two trusted calculators take the square roots: it differs from the page's bound for a perfect receiver at almost every point (by up to 2.2 bit on the grid), and its rate is the lower of the two. NumPy's eigenvalues of the covariance matrices give the page's.",
-    "upstream": null
+    "upstream": "qosst/qosst-skr#1"
    },
    {
     "summary": "qosst-skr raises (a math domain error, or a complex number) at a share of the points where a symplectic eigenvalue is exactly 1 or two are equal: no excess noise, a perfect receiver, or no loss with V equal to the receiver's noise. The page returns a number there.",
@@ -4616,7 +4616,7 @@
   "known_differences": [
    {
     "summary": "Its NoisyHeterodyneDetector computes the variance of the receiver's EPR pair from the electronic noise and then sets it to 1, so its Holevo bound for a receiver with electronic noise is the bound without it: larger than the page's at the same v_el, and the page's at v_el = 0.",
-    "upstream": null
+    "upstream": "qosst/qosst-sim#1"
    },
    {
     "summary": "With an efficiency of 1 and electronic noise that detector's bound divides by zero; only I(A:B) is compared there.",
@@ -4677,7 +4677,7 @@
    },
    {
     "summary": "Its DeterministicGaussianChannel refuses the loss channel given as the matrices X = sqrt(T) I and Y = (1 - T + T xi) I, which its Attenuator applies: the validation tests another inequality than its documentation gives. Unvalidated, it gives the Attenuator's state.",
-    "upstream": null
+    "upstream": "Budapest-Quantum-Computing-Group/piquasso#665"
    }
   ],
   "notes": [

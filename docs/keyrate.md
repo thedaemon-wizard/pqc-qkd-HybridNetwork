@@ -1789,7 +1789,8 @@ must be found, and nothing else with it.
 
 **What this is not.** Agreement with a package is agreement between two programs on the
 same formulas; it says nothing of a system, and the packages' authors have not reviewed
-any of it. Nothing here was reported to them.
+any of it. Three of the differences were reported to them on 14 December 2026: qosst/qosst-skr#1,
+qosst/qosst-sim#1 and Budapest-Quantum-Computing-Group/piquasso#665.
 
 **Two published data sets** are shown under the page's reported results, as their authors
 report them, and none of it is computed here: five points of the composable key fraction

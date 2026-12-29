@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MutableRef
 import { Link } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "./Button";
-import Gg02RoundSvg, { GG02_VIEW } from "./Gg02RoundSvg";
+import Gg02RoundSvg, { placePulses } from "./Gg02RoundSvg";
 import KPI from "./KPI";
 import { reachText } from "../lib/sim/protocolRates";
 import Panel from "./Panel";
@@ -13,9 +13,10 @@ import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { CURVE_MAX_KM, fibreTransmittance, gg02Terms, plobBound, type CvParams, type Detection } from "../lib/sim/cvqkdWdm";
 import {
-  GG02_BLOCK_PARTS_FROM, GG02_DETECTION_NAMES, GG02_PARTS, gg02PartAt, playGg02Round, pulsePosition, quadratureText,
+  GG02_BLOCK_PARTS_FROM, GG02_DETECTION_NAMES, GG02_PARTS, gg02PartAt, playGg02Round, quadratureText,
   type Gg02Round,
 } from "../lib/sim/gg02Round";
+import { CV_OPTICS, GG02_OPTICS_SOURCE, pulsesAt } from "../lib/sim/gg02Optics";
 import {
   CV_CURVE_COLOURS, CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DEFAULT_ROUND_SPEED_MS, DETECTIONS, ROUND_PLAY_SHARE, ROUND_SPEEDS,
   cvCurve, cvLengths, cvReach, cvReceiver, type ViewExports,
@@ -128,11 +129,11 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
 
   const draw = useRef(drawOf(seed));
   const counter = useRef(0);
-  const pulse = useRef<SVGCircleElement>(null);
+  const pulses = useRef<SVGGElement>(null);
   const frame = useRef(0);
   const nextRound = useRef(0);
 
-  const hidePulse = () => { pulse.current?.setAttribute("visibility", "hidden"); };
+  const hidePulse = () => placePulses(pulses.current, []);
   const stopPlay = () => {
     cancelAnimationFrame(frame.current);
     window.clearTimeout(nextRound.current);
@@ -161,20 +162,11 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
     if (reduced) { finish(); return () => window.clearTimeout(nextRound.current); }
     const playMs = speedMs * ROUND_PLAY_SHARE;
     const started = performance.now();
-    const { LEFT, RIGHT } = GG02_VIEW;
     const step = (t: number) => {
       const p = Math.min(1, (t - started) / playMs);
       if (p >= 1) { finish(); return; }
       setPartIndex(gg02PartAt(round.detection, p));
-      const at = pulsePosition(round.detection, p);
-      const c = pulse.current;
-      if (c) {
-        if (at === null) c.setAttribute("visibility", "hidden");
-        else {
-          c.setAttribute("cx", (LEFT + (RIGHT - LEFT) * at).toFixed(1));
-          c.setAttribute("visibility", "visible");
-        }
-      }
+      placePulses(pulses.current, pulsesAt(round, p));
       frame.current = requestAnimationFrame(step);
     };
     frame.current = requestAnimationFrame(step);
@@ -274,9 +266,18 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
             </select>
           </label>
         </div>
-        <div style={{ maxWidth: 780, margin: "0 auto" }}>
-          <Gg02RoundSvg detection={detection} round={round} partIndex={partIndex} pulseRef={pulse} compact={narrow} />
-        </div>
+        <ScrollRegion aria-label="The round, drawn">
+          <div style={{ maxWidth: 900, minWidth: narrow ? 620 : undefined, margin: "0 auto" }}>
+            <Gg02RoundSvg detection={detection} round={round} partIndex={partIndex} pulsesRef={pulses} compact={narrow} />
+          </div>
+        </ScrollRegion>
+        <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "6px 0 0" }}>
+          The optics are those of {GG02_OPTICS_SOURCE}({CV_OPTICS[detection].fig}), redrawn; the figure writes q for x. Each wave has the strength,
+          against the spread of Alice&apos;s values, and the phase of its light: Alice&apos;s pulse those of her x and p, the local oscillator&apos;s the phase{" "}
+          {detection === "homodyne" ? "\u03b8, 0 to measure x and \u03c0/2 to measure p" : "0 at the upper detector, which measures x, and \u03c0/2 at the lower one, which measures p"}.
+          A balanced detector takes the difference of its two diodes. The oscillator is drawn far too weak, the strongest waves are cut, and the waves are means: the shot noise is on
+          Bob&apos;s result alone.
+        </p>
         <ol style={{ listStyle: "none", margin: "8px 0 0 0", padding: 0, display: "grid", gap: 6,
                      gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
           {parts.map((label, i) => {

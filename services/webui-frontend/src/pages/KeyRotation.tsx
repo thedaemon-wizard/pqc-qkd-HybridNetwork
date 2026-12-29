@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import ExportToolbar from "../components/ExportToolbar";
+import IkeMessagesPanel from "../components/IkeMessagesPanel";
 import KPI from "../components/KPI";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -137,6 +138,7 @@ export default function KeyRotation() {
           </table>
         </ScrollRegion>
       </Panel>
+      {lane === "ipsec" && <IkeMessagesPanel narrow={narrow} />}
       <Panel title="Beside other groups' measurements" style={{ marginTop: 12 }}>
         <ScrollRegion aria-label="Other groups' measurements">
           <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620, fontSize: 12 }}>

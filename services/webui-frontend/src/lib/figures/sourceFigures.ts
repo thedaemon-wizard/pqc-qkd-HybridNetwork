@@ -101,3 +101,25 @@ export const LO_FIG1: SourceFigure = {
     "PBS1>D1H": [1, "end", "PBS", "D1H"], "PBS1>D1V": [1, "end", "PBS", "D1V"], "PBS2>D2H": [1, "end", "PBS", "D2H"], "PBS2>D2V": [1, "end", "PBS", "D2V"] },
   marks: {},
 };
+
+/** Middles in a print of page 16, read by eye on 2026-12-29. The crossings and forks of the fibres have no name there; they are called couplers and splitters here. */
+const LAU_TRANSMITTER = [["Signal laser", "Transmitter", 115, 207], ["I/Q modulation", "Transmitter", 362, 204], ["Gaussian random variables", "Transmitter", 335, 320]] as const;
+const LAU_LINKS = { "Signal laser>I/Q modulation": [1, "none"], "Gaussian random variables>I/Q modulation": [1, "none"], "ADC>Post-processing": [1, "none"] } as const;
+export const LAU_FIG51A: SourceFigure = {
+  source: "Laudenbach et al., arXiv:1703.09278, Fig. 5.1(a)",
+  parts: [...LAU_TRANSMITTER, ["Local oscillator", "Receiver", 742, 293], ["\u03b8", "Receiver", 900, 289], ["RNG", "Receiver", 1075, 320], ["coupler", "Receiver", 1142, 227],
+    ["Balanced detector", "Receiver", 1275, 225], ["ADC", "Receiver", 1460, 224], ["Post-processing", "Receiver", 1635, 146]],
+  links: { ...LAU_LINKS, channel: [1, "none", "I/Q modulation", "coupler"], "Local oscillator>\u03b8": [1, "none"], "\u03b8>coupler": [1, "none"], "RNG>\u03b8": [1, "none"],
+    "coupler>Balanced detector": [2, "none"], "Balanced detector>ADC": [1, "none"] },
+  marks: { fibre: 1 },
+};
+export const LAU_FIG51B: SourceFigure = {
+  source: "Laudenbach et al., arXiv:1703.09278, Fig. 5.1(b)",
+  parts: [...LAU_TRANSMITTER.map(([n, k, x, y]) => [n, k, x, y + 442] as const), ["Local oscillator", "Receiver", 742, 735], ["\u03c6", "Receiver", 900, 732], ["signal splitter", "Receiver", 980, 648],
+    ["oscillator splitter", "Receiver", 977, 693], ["\u03c0/2", "Receiver", 1063, 761], ["coupler", "Receiver", 1142, 592], ["coupler", "Receiver", 1142, 737],
+    ["Balanced detector", "Receiver", 1275, 592], ["Balanced detector", "Receiver", 1275, 736], ["ADC", "Receiver", 1460, 667], ["Post-processing", "Receiver", 1635, 588]],
+  links: { ...LAU_LINKS, channel: [1, "none", "I/Q modulation", "signal splitter"], "Local oscillator>\u03c6": [1, "none"], "\u03c6>oscillator splitter": [1, "none"],
+    "signal splitter>coupler": [2, "none"], "oscillator splitter>coupler": [1, "none"], "oscillator splitter>\u03c0/2": [1, "none"], "\u03c0/2>coupler": [1, "none"],
+    "coupler>Balanced detector": [4, "none"], "Balanced detector>ADC": [2, "none"] },
+  marks: { fibre: 1 },
+};

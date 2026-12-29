@@ -315,8 +315,8 @@ describe("on a phone", () => {
     // figure scrolls in one of its own panel's.
     expect(boxes(PAGE)).toBe(PAGE.match(/<table/g)!.length + 3);
     expect(read("../components/FibreLayerPanel.tsx")).toMatch(/<ScrollRegion aria-label="The physical layer: the fibre and what shares it">/);
-    // The run's panel has one: its figure's, for a tablet; its run log is RunLogTable's table, in a box of its own.
-    expect(boxes(RUN.panel)).toBe((RUN.panel.match(/<table/g) ?? []).length + 1);
+    // The run's panel has two: its optics' and its figure's; its run log is RunLogTable's table, in a box of its own.
+    expect(boxes(RUN.panel)).toBe((RUN.panel.match(/<table/g) ?? []).length + 2);
     const log = read("../components/RunLogTable.tsx");
     expect(log.match(/<table/g)).toHaveLength(1);
     expect(log).toMatch(/<ScrollRegion aria-label=\{RUN_LOG_TITLE\}>\s+<table/);
