@@ -61,7 +61,8 @@ const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "
 // Port 0 lets Chrome pick a free port, which it writes to DevToolsActivePort in its own profile. A fixed port could
 // reach another browser already listening there and drive it instead of the one started here.
 let ws;
-for (let i = 0; i < 40 && !ws; i++) {
+// A minute: the first start on a CI runner, with the fonts new to it, took longer than ten seconds on 2026-12-30.
+for (let i = 0; i < 240 && !ws; i++) {
   await sleep(250);
   try {
     const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
