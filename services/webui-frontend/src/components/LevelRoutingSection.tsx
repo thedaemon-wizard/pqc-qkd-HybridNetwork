@@ -4,7 +4,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { usePrefersReducedMotion } from "../lib/layout";
 import { formatBitRate, formatBits, formatShare, levelRoutingSteps } from "../lib/replay/levelRoutingSteps";
 import { replayLine, shownUpTo, type ReplayAction, type ReplayState } from "../lib/replay/replay";
@@ -26,7 +26,6 @@ import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
  * figure fits the width instead, in its compact form, as the page's topology does.
  */
 const NARROW_TABLE_MIN_PX = 640;
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.5 };
 

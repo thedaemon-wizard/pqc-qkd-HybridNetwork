@@ -1,4 +1,4 @@
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { categoryText, inTable2, TABLE2, TABLE2_NOTES } from "../lib/pki/cryptrec";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -10,7 +10,6 @@ import ScrollRegion from "./ScrollRegion";
  */
 
 const text = { fontSize: 12, color: colors.textSec };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const link = (
   <a href={TABLE2.url} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>{TABLE2.document}</a>

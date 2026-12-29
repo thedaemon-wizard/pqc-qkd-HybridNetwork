@@ -1,6 +1,6 @@
 import { useState } from "react";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { FAULTS, bandwidth, breakSettings, checkSettings, writeSettings, yangDocuments, type Fault } from "../lib/sim/protocolLab/nodeSettings";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import type { RouteChoice } from "../lib/sim/protocolLab/routing";
@@ -10,7 +10,6 @@ import type { RouteChoice } from "../lib/sim/protocolLab/routing";
  * and who may write it. The settings and the checks are lib/sim/protocolLab/nodeSettings.ts's. Nothing is sent.
  */
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.5 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const title = { fontSize: 13, color: colors.textPri, margin: "12px 0 6px" };
 const button = (on: boolean) => ({

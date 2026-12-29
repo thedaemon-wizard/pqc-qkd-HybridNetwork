@@ -61,6 +61,6 @@ describe("what /physics says about it", () => {
   it("qualifies the comparison with the shipped block size", () => {
     expect(PAGE).not.toMatch(/an upper bound on the finite-key rate/);
     expect(PAGE).toMatch(/at the shipped block size and parameters is lower/);
-    expect(PAGE).toMatch(/not that rate&apos;s large-block limit/);
+    expect(PAGE).toMatch(/not the finite-key rate&apos;s\s+large-block limit/);
   });
 });

@@ -6,7 +6,7 @@ import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import SequenceSvg from "./replay/SequenceSvg";
 import { useReplay } from "./replay/useReplay";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { SET_NAMES, type SetName } from "../lib/pki/build";
 import { FAIL_INFO, readError, readPkiMessage } from "../lib/pki/cmp";
 import {
@@ -28,7 +28,6 @@ import { commonName } from "../lib/pki/x509";
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const NARROW_TABLE_MIN_PX = 560;
 const FIGURE_MIN_PX = 640;

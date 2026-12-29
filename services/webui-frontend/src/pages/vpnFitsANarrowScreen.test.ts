@@ -168,7 +168,7 @@ describe("the IPsec proposal", () => {
     renderToStaticMarkup(createElement(IpsecProposal, { proposal }));
 
   it("is what the Proposal row of the IPsec lane shows", () => {
-    expect(CODE).toContain('<Row k="Proposal" v={<IpsecProposal proposal={ipsec.proposal} />} />');
+    expect(CODE).toContain('<LabelRow k="Proposal" v={<IpsecProposal proposal={ipsec.proposal} />} />');
   });
 
   it("from 768px up is the plain string, as before", () => {

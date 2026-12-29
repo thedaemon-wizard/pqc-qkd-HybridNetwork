@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNarrowLayout } from "../lib/layout";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import {
   browserName, browserSubtle, compareMlDsa, compareMlKem, ML_DSA_SETS, ML_KEM_SETS, type BrowserRun,
 } from "../lib/pki/browserCrypto";
@@ -30,7 +30,6 @@ export default function BrowserCryptoPanel({ kind }: BrowserCryptoPanelProps) {
   const name = kind === "ml-dsa" ? "ML-DSA" : "ML-KEM";
   const sets = kind === "ml-dsa" ? ML_DSA_SETS : ML_KEM_SETS;
   const browser = typeof navigator === "undefined" ? null : browserName(navigator.userAgent);
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 
   const compare = async () => {
     setBusy(true);

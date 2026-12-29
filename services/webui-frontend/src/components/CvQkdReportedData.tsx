@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import data from "../lib/sim/cvqkdReportedData.json";
 
 /**
@@ -76,7 +76,6 @@ export const REPORTED_DATA_LABEL = "Reported by the authors, not reproduced here
 export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
   const jain = data.jain2022;
   const chip = data.hajomer2025;
-  const cell: CSSProperties = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" };
   const head: CSSProperties = { ...cell, textAlign: "left", color: colors.textPri };
   const table = (minWidth: number): CSSProperties =>
     ({ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, minWidth: narrow ? minWidth : undefined });

@@ -10,7 +10,7 @@ import Panel from "./Panel";
 import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import type { CvRun } from "./useCvRun";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import type { FigureMotion } from "../lib/runMotion";
 import { TAB_B_COLUMNS, tabBLogRows } from "../lib/sim/cvqkdRunLog";
@@ -43,7 +43,6 @@ const TWO_LINK_REPORTED: { who: string; what: string; result: string; ref: strin
 ];
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
 /**

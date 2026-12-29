@@ -11,7 +11,7 @@ import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import SshfpPanel from "../components/SshfpPanel";
 import { dnssecCbom } from "../lib/cbom/cbom";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { ALGORITHM_NUMBERS, ALGORITHMS, atOnce, isAlgorithmNumber, type AlgorithmNumber } from "../lib/dnssec/algorithms";
 import {
   denialFor, DNSSEC_TAMPERS, ITERATIONS_ABOVE_LIMIT, OLD_ALGORITHM, runDnssec, sizeTable, type DnssecRun, type DnssecTamperId,
@@ -188,7 +188,6 @@ export default function DnssecLab() {
     return run.validation.steps.map((s, i) => ({ step: i + 1, name: s.name, how: s.how, ok: s.ok, note: s.note }));
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
     minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };

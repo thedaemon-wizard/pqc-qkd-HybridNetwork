@@ -236,10 +236,10 @@ describe("source", () => {
     }
   });
 
-  it("calls the key-rate model from one place only", () => {
+  it("calls the key-rate model from one place only, and /physics for the values the reader types there", () => {
     const callers = [...labFiles(), ...readdirSync(join(SRC_ROOT, "pages")).map((f) => join(SRC_ROOT, "pages", f))]
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts") && !f.endsWith(".test.tsx"))
       .filter((f) => readFileSync(f, "utf8").includes("skrBpsForLink("));
-    expect(callers.map((f) => f.split("/").pop())).toEqual(["rates.ts"]);
+    expect(callers.map((f) => f.split("/").pop())).toEqual(["rates.ts", "PhysicsParams.tsx"]);
   });
 });

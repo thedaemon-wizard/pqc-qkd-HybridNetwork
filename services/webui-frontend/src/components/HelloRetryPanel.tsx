@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
@@ -111,7 +111,6 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
     && equalBytes(run.transcriptToServerHello.client, run.transcriptToServerHello.server);
 
   const text = { fontSize: 12, color: colors.textSec };
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
     minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };

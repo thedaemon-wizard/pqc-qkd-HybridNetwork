@@ -9,6 +9,7 @@ import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
 import FibreDistancePanel from "../components/FibreDistancePanel";
 import FieldReferencePanel from "../components/FieldReferencePanel";
+import Panel from "../components/Panel";
 import TnoCopyPanel from "../components/TnoCopyPanel";
 import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
 
@@ -540,7 +541,7 @@ export default function PhysicsParams() {
           375px, by 157px: each row's 120px number input does not shrink, and a
           bare `1fr` track is minmax(auto, 1fr), so the tracks grew to fit
           label plus input and ran the right-hand column past the screen. */}
-      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, `${NARROW_COLUMN} ${NARROW_COLUMN}`), gap: 16 }}>
         {GROUPS.map((g) => {
           const groupFields = fields.filter((f) => f.path.startsWith(g.prefix));
           if (groupFields.length === 0) return null;
@@ -742,15 +743,6 @@ function FieldRow({ field, draft, browserValue, onChange }:
                  border: `1px solid ${dirty ? "#f5a623" : "#2a3760"}`,
                }} />
       )}
-    </div>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "#0d1320", border: "1px solid #1d2741", borderRadius: 8, padding: 14 }}>
-      <h3 style={{ margin: "0 0 10px 0", fontSize: 14, color: "#9aa9d8" }}>{title}</h3>
-      {children}
     </div>
   );
 }

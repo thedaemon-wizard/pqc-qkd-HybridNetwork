@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import PageHeader from "../components/PageHeader";
 import ExportToolbar from "../components/ExportToolbar";
+import KPI from "../components/KPI";
+import LabelRow from "../components/LabelRow";
+import Panel from "../components/Panel";
 import Button from "../components/Button";
 import ScrollRegion from "../components/ScrollRegion";
 import { colors } from "../lib/commonStyles";
@@ -62,20 +65,8 @@ const STEP_STRIP_COLUMNS = "repeat(4, 1fr)";
 const KPI_COLUMNS = "repeat(4, 1fr)";
 /** The latest QKD key and the latest derived PSK side by side. */
 const DERIVED_COLUMNS = "1fr 1fr";
-
-/**
- * The space between a row's label and its value when they share a line: the
- * `gap: 12` that Row's comment explains, named now that the narrow row also
- * uses it.
- */
-const ROW_GAP_PX = 12;
-
-/**
- * The space between a label and its value when a narrow row puts the value
- * on the line below: small, so the value still reads as that label's and not
- * as a row of its own (two rows are 6px apart: 3px of padding each).
- */
-const NARROW_ROW_LINE_GAP_PX = 2;
+/** The key identifier and the PSK prefix are long: small, and the whole row in one font. */
+const MONO_ROW = { fontSize: 12, fontFamily: "monospace" } as const;
 
 export default function QuantumSecureE2E() {
   const [state, setState] = useState<E2EState | null>(null);
@@ -440,11 +431,11 @@ export default function QuantumSecureE2E() {
       {/* Latest derived material */}
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, DERIVED_COLUMNS),
                      gap: 16 }}>
-        <Panel title="Latest QKD key (ETSI 014)">
-          <Row k="key_ID" v={state?.last_qkd_key_id || "—"} />
+        <Panel style={{ marginTop: 8 }} title="Latest QKD key (ETSI 014)">
+          <LabelRow style={MONO_ROW} k="key_ID" v={state?.last_qkd_key_id || "—"} />
         </Panel>
-        <Panel title="Latest derived WireGuard PSK (HKDF-SHA3-256)">
-          <Row k="hex prefix (16 of 64)" v={state?.last_psk_prefix_hex || "—"} />
+        <Panel style={{ marginTop: 8 }} title="Latest derived WireGuard PSK (HKDF-SHA3-256)">
+          <LabelRow style={MONO_ROW} k="hex prefix (16 of 64)" v={state?.last_psk_prefix_hex || "—"} />
           <p style={{ color: colors.textSec, fontSize: 12, marginTop: 8 }}>
             This is a <b>WireGuard</b> preshared key, mixed into the
             Noise_IKpsk2 chaining key, so it contributes to the transport keys.
@@ -475,7 +466,7 @@ export default function QuantumSecureE2E() {
       )}
 
       {/* Step history (last 8) */}
-      <Panel title="Step history (last 8)">
+      <Panel style={{ marginTop: 8 }} title="Step history (last 8)">
         {/* The detail column is up to 80 characters of JSON, and
             JSON.stringify leaves no spaces in it. In a normal run the only
             places a line may break are the hyphens inside the UUID key_id
@@ -534,7 +525,7 @@ export default function QuantumSecureE2E() {
  */
 function LabGuide() {
   return (
-    <Panel title="Each step on a page of its own">
+    <Panel style={{ marginTop: 8 }} title="Each step on a page of its own">
       <p style={{ color: colors.textSec, fontSize: 12, marginTop: 0 }}>
         The cycle above runs on random stand-in keys. Each step is explored further on the pages below; the label
         beside each says what kind of page it is, so a simulation is never taken for the running stack.
@@ -970,65 +961,6 @@ function KeyLegend({ x, flip, mode }:
         );
       })}
     </g>
-  );
-}
-
-function KPI({ label, value, note }: { label: string; value: any; note?: string }) {
-  return (
-    <div style={{ background: "#0d1320", border: "1px solid #1d2741",
-                   borderRadius: 8, padding: 12 }}>
-      <div style={{ fontSize: 11, color: "#6b7796", marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 22, color: "#d8e1ff", fontWeight: 700,
-                     fontFamily: "monospace" }}>{value}</div>
-      {note && <div style={{ fontSize: 10, color: "#6b7796", marginTop: 4 }}>{note}</div>}
-    </div>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "#0d1320", border: "1px solid #1d2741",
-                   borderRadius: 8, padding: 12, marginTop: 8 }}>
-      <h3 style={{ margin: "0 0 8px 0", fontSize: 13, color: "#9aa9d8" }}>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-function Row({ k, v }: { k: string; v: any }) {
-  const narrow = useNarrowLayout();
-  return (
-    // gap / flexShrink / minWidth are load-bearing. A bare `space-between` with
-    // two auto-width spans does not overflow -- the value wraps -- but with no
-    // minimum gap the label and value ABUT, and at a 700px content width /vpn
-    // rendered `ProposalAES_GCM_16-256/PRF_HMAC_SHA2_384/...` as one unreadable
-    // token. Measured in the browser on 2026-08-27; first collision at ~900px.
-    // Three near-identical Row components exist (VpnProtocols, PQCValidator,
-    // QuantumSecureE2E; an unused fourth in components/ was deleted); all are
-    // fixed the same way. Consolidating them is a separate change.
-    //
-    // Those rules assume the label fits with room to spare, and on a phone it
-    // did not. A whole label leaves the value only what is left of the row,
-    // and a value with overflowWrap "anywhere" will take one character's
-    // width if that is all there is: at a 375px viewport, measured on
-    // 2026-09-26 with the two derived-material panels side by side, the PSK
-    // prefix wrapped one character per line beside "hex prefix (16 of 64)".
-    // The panels now stack below 768px (DERIVED_COLUMNS), and in that narrow
-    // layout the row may also wrap: when label, gap and value do not fit on
-    // one line the value moves to the line below, where it has the row's full
-    // width, and marginLeft auto keeps it on the right. The label may shrink
-    // too, which with its default minimum width means wrapping between words,
-    // only if it is wider than the whole row on its own. From 768px up the row
-    // is exactly as above. Same rule as the Row in VpnProtocols.
-    <div style={{ display: "flex", justifyContent: "space-between",
-                   gap: narrow ? `${NARROW_ROW_LINE_GAP_PX}px ${ROW_GAP_PX}px` : ROW_GAP_PX,
-                   padding: "3px 0", fontSize: 12, fontFamily: "monospace",
-                   ...(narrow ? { flexWrap: "wrap" } : {}) }}>
-      <span style={{ color: "#9aa9d8", flexShrink: narrow ? 1 : 0 }}>{k}</span>
-      <span style={{ color: "#d8e1ff", minWidth: 0, textAlign: "right",
-                     overflowWrap: "anywhere",
-                     ...(narrow ? { marginLeft: "auto" } : {}) }}>{String(v)}</span>
-    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { type ChangeEvent } from "react";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { type BlockResult, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
 import {
   LINEWIDTH_MAX, LINEWIDTH_MIN, phaseOf, PILOT_INTERVAL_MAX, PILOT_INTERVAL_MIN, PILOT_PHOTONS_MAX, PILOT_PHOTONS_MIN,
@@ -94,7 +94,6 @@ export function PhaseReadout({ last, link, narrow }: { last: BlockResult | null;
   if (!last) return null;
   const comparison = phaseComparison(last, link);
   if (!comparison) return null;
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   return (
     <div style={{ margin: "0 0 12px" }} data-phase-readout>

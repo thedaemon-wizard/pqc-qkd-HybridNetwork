@@ -21,7 +21,7 @@ import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import TabList, { TabPanel } from "../components/TabList";
 import { caCbom, type MtcMade } from "../lib/cbom/cbom";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { CA_TABS, tabOf } from "../lib/labMap";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -363,7 +363,6 @@ export default function CaLab() {
     };
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   // What the PNG, WebM and GIF show: the open tab's figure, or the whole tab where none is drawn, and nothing moves.
   const figures: Record<string, string | null> = {

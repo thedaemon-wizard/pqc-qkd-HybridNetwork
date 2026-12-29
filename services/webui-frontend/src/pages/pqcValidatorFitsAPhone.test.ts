@@ -41,7 +41,8 @@ vi.mock("../lib/layout", async (importOriginal) => ({
 }));
 
 import { NARROW_COLUMN } from "../lib/layout";
-import PQCValidator, { Row } from "./PQCValidator";
+import LabelRow from "../components/LabelRow";
+import PQCValidator from "./PQCValidator";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const SRC = readFileSync(join(HERE, "PQCValidator.tsx"), "utf8");
@@ -52,7 +53,7 @@ const CODE = SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(?<!:)\/\/[^\n]*/g, "
 const LONG_LABEL = "Shared secrets agree (liboqs encapsulated to this browser's key)";
 
 function renderRow(): string {
-  return renderToStaticMarkup(createElement(Row, { k: LONG_LABEL, v: "✓ pass" }));
+  return renderToStaticMarkup(createElement(LabelRow, { k: LONG_LABEL, v: "✓ pass" }));
 }
 
 /** The style attribute of the Row's outer div, label span and value span. */

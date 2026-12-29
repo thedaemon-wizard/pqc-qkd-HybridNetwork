@@ -5,7 +5,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { formatShare, routeText } from "../lib/replay/levelRoutingSteps";
 import { replayLine, shownUpTo, type ReplayStep } from "../lib/replay/replay";
 import { CAPTION_TEMPLATE, hopSegments } from "../lib/sim/protocolLab/levelRoutingView";
@@ -28,7 +28,6 @@ import {
 const FIGURE_ID = "protocol-lab-demands-svg";
 const WHAT = "the demands as they are routed";
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.5 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const field: CSSProperties = { ...text, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" };
 const select = { minWidth: 0, maxWidth: "100%" };

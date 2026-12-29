@@ -4,9 +4,10 @@ import { useNarrowLayout } from "../lib/layout";
 export interface KPIProps {
   label: string;
   value: string | number;
+  note?: string;
 }
 
-export default function KPI({ label, value }: KPIProps) {
+export default function KPI({ label, value, note }: KPIProps) {
   const narrow = useNarrowLayout();
   return (
     <div style={{
@@ -32,6 +33,7 @@ export default function KPI({ label, value }: KPIProps) {
         fontSize: 22, color: colors.textPri, fontWeight: 700,
         fontFamily: "monospace",
       }}>{value}</div>
+      {note && <div style={{ fontSize: 10, color: colors.textMute, marginTop: 4 }}>{note}</div>}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import SBufferQueue from "../components/SBufferQueue";
 import LoadPresetDropdown from "../components/LoadPresetDropdown";
 import MessageTimeline from "../components/MessageTimeline";
 import ScrollRegion from "../components/ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { DEFAULT_REPLAY_MS, REPLAY_SPEEDS, type ReplayState } from "../lib/replay/replay";
 import { formatRate, formatReported } from "../lib/formatRate";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -168,7 +168,6 @@ export default function ProtocolLab() {
 
   const delivered = state && state.sim_time_s > 0 ? state.delivered_bits / state.sim_time_s : null;
   const shown = formatRate(delivered);
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const q = (v: Quantity | null) => (v ? formatReported(v) : "not reported");
 
   return (

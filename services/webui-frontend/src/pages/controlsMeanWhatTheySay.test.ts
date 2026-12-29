@@ -134,10 +134,10 @@ describe("/physics says which parameters its panel reads", () => {
       expect(PHYSICS, `${k} is declared as read but never used`)
         .toContain(`pv("${k}")`);
     }
-    expect(declared.size).toBe(10);
+    expect(declared.size).toBe(11);
   });
 
-  it("the five it does not read are named so the reader is not left guessing", () => {
+  it("the four it does not read, and the one that only the finite-key rate reads, are named so the reader is not left guessing", () => {
     for (const word of ["basis bias", "QBER abort threshold", "batch size", "Eve"]) {
       expect(PHYSICS.toLowerCase()).toContain(word.toLowerCase());
     }

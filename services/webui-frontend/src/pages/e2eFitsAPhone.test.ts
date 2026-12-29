@@ -125,15 +125,9 @@ describe("rows that did not fit now wrap or scroll", () => {
   });
 
   it("the key/value row wraps its value below the label only in the narrow layout", () => {
-    const row = fnBody("Row");
-    expect(row, "Row moved; this test is now vacuous").not.toBe("");
-    expect(row).toContain("const narrow = useNarrowLayout();");
-    expect(row).toContain('...(narrow ? { flexWrap: "wrap" } : {})');
-    // From 768px up the label stays whole and the gap is the old 12px.
-    expect(row).toContain("flexShrink: narrow ? 1 : 0");
-    expect(row).toMatch(/gap: narrow \? `\$\{NARROW_ROW_LINE_GAP_PX\}px \$\{ROW_GAP_PX\}px` : ROW_GAP_PX/);
-    expect(CODE).toContain("const ROW_GAP_PX = 12;");
-    expect(row).toContain('overflowWrap: "anywhere"');
+    // The row is components/LabelRow.tsx since 2026-12-29; pqcValidatorFitsAPhone.test.ts renders it on both sides.
+    expect(CODE).toMatch(/<LabelRow style=\{MONO_ROW\} k="key_ID"/);
+    expect(CODE).toMatch(/<LabelRow style=\{MONO_ROW\} k="hex prefix \(16 of 64\)"/);
   });
 });
 

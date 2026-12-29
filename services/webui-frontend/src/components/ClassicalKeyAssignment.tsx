@@ -3,7 +3,7 @@ import Button from "./Button";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
   NETWORK_DEFAULTS, NETWORK_LANES, NETWORK_LIMITS, assignLanes, keyFlow, poolFill,
@@ -30,7 +30,6 @@ const DEMOQUANDT = "https://arxiv.org/abs/2503.21186";
 
 const fieldStyle = { fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column" as const, gap: 2, minWidth: 0 };
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 8 };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 
 /**

@@ -76,7 +76,8 @@ describe("/physics follows the shell's breakpoint", () => {
 
 describe("the grids", () => {
   it("the parameter groups are one column when narrow and two otherwise", () => {
-    expect(PAGE_CODE).toMatch(/gridTemplateColumns: narrowColumns\(narrow, "1fr 1fr"\)/);
+    // Two columns that shrink: with "1fr 1fr" the page was 15px wider than a 768px window with a scroll bar (2026-12-29).
+    expect(PAGE_CODE).toContain("gridTemplateColumns: narrowColumns(narrow, `${NARROW_COLUMN} ${NARROW_COLUMN}`)");
   });
 
   it("the key-rate cells are two across when narrow and five otherwise", () => {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import Panel from "./Panel";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { MTC_DRAFT } from "../lib/pki/drafts";
 import { type CosignerSetName } from "../lib/pki/mtcCert";
 import { WITNESS_IDS } from "../lib/pki/mtcScenario";
@@ -21,7 +21,6 @@ import {
 /** The section's standalone certificate carries a cosignature from the CA cosigner and from each witness. */
 const COSIGNATURES = 1 + WITNESS_IDS.length;
 const text = { fontSize: 12, color: colors.textSec };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 
 /** A duration for people: minutes, hours or days. */
 function duration(seconds: number | null): string {

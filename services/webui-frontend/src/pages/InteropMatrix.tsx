@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ScrollRegion from "../components/ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import { differencesLine, matrixSummary, shortVersion, type InteropEntry, upstreamUrl } from "../lib/interop/interopMatrix";
 
@@ -17,7 +17,6 @@ const LABS = ["/pki", "/ca", "/tls", "/pgp", "/dnssec", "/cv-qkd", "CBOM"] as co
 const DIRECTIONS = { both: "Both ways", "they read ours": "It reads the lab's output", "we read theirs": "The lab reads its output" } as const;
 type Direction = keyof typeof DIRECTIONS;
 
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
 /** The columns' share of the width: fixed, so that opening a row gives its text room and moves no other column. */

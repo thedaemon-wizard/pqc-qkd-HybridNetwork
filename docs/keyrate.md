@@ -172,6 +172,22 @@ falls by $`s`$ too, and the rate is $`s f R(sN)`$. At the shipped defaults:
 
 `dead_time_share` in `_skr.py` and `deadTimeShare` in `keyrate.ts` compute it, for what the KMEs
 report, for `/physics` and for the model's rates on `/protocol-lab`. Until 2026-12-28 no rate had it.
+
+An asymptotic rate counts every pulse as a signal, so its share is taken with $`p_\mu = 1`$: 0.42 at
+10 km, where the asymptotic rate is 5.19 Mbit/s, 2.8 times the finite-key one. For one day the page
+and the TNO comparison used the share of the mixed pulses, 0.50, which gave 6.15 Mbit/s.
+
+`/physics` shows both rates, and its Optimize button searches $`\mu`$ and $`\nu_1`$ for the best
+finite-key rate. Until 2026-12-29 it searched the asymptotic one. There a weaker decoy always gives
+tighter bounds, because nothing in it counts how few clicks that decoy leaves, so the search ended
+at the lower edge of its grid, $`\nu_1 = 0.02`$. For the finite-key rate that is a bad choice:
+
+| Length | Shipped $`\mu = 0.5`$, $`\nu_1 = 0.1`$ | What the old search chose | The best on the grid |
+|---|---|---|---|
+| 10 km | 1.86 Mbit/s | 0.87 Mbit/s (0.44, 0.02) | 2.01 Mbit/s (0.38, 0.16) |
+| 50 km | 388 kbit/s | no key (0.60, 0.02) | 435 kbit/s (0.48, 0.18) |
+| 90 km | 16.6 kbit/s | no key (0.68, 0.02) | 37.6 kbit/s (0.48, 0.20) |
+
 The formula is exact when the clicks are independent and the blind time is a whole number of pulses:
 the mean time between two registered clicks of a detector is then the mean wait plus the blind time.
 A click in one detector while the other is blind also makes successive bits depend on each other;
@@ -841,6 +857,27 @@ At the parameters of section 9.1, with the intensity chosen at each length:
   $`10^{-10}`$ at about 300 km, and this model gives $`8.78\times10^{-4}`$ and 303.0 km,
   with $`q = 1`$. These are readings from a logarithmic plot, not digits.
 - **Section 6 again.** The BB84 line at $`q = 1/2`$ reproduces $`2.555\times10^{-3}`$.
+
+`tests/test_protocol_rates_against_other_groups.py` sets the formulas beside numbers of others:
+
+- **MDI-QKD, measured gains.** Chan *et al.* (arXiv:1204.0738, Table 2) print the Z-basis gain of
+  their system for five fibre links and three intensities. With their detector (14.5 %,
+  $`1.83\times10^{-5}`$ background counts) and nothing fitted, half of $`Q_{\mathrm{rect}}`$, because
+  their relay announces one of the two Bell states, is within 12 % of the measured gain on 11 of the
+  15 lines. The other four leave the rest of the table itself. At 22.7 dB the measured Z gain is 0.68
+  to 0.81 of the X gain, on the other links 0.46 to 0.59, and the model gives 0.57 to 0.79 of it. At
+  9.0 dB and 0.1 photons the printed gain is a tenth of what its neighbours imply, which looks like
+  its exponent. Their error rates are no check: they come from imperfect states, which one $`e_d`$
+  does not describe.
+- **BBM92, an event-by-event simulation.** Cvitić *et al.* (Zenodo 25695147) draw photon pairs,
+  losses, bases and dark counts one event at a time. From 0 to 100 km their coincidence rate and their
+  QBER are $`Q_\lambda/2`$ times the clock and $`E_\lambda`$ here within their 95 % intervals, 0.3 % to
+  4 % of the rate.
+- **BBM92, TNO.** `bbm92.py` of `tno-qkd-key-rate` gives the same gain and error to $`10^{-6}`$, from 0
+  to 300 km and with the source at 0.5 and 0.2 of the way
+  (`tests/test_tno_asymptotic_rates_are_pinned.py`). It is written from the same paper.
+- **BB84, the best intensity.** Ma *et al.* (arXiv:quant-ph/0503005v5) give 0.54 for $`f = 1`$ and 0.48
+  for $`f = 1.22`$; the formula here has its best rate at the same two.
 
 ### 9.6 A relay that fakes announcements
 

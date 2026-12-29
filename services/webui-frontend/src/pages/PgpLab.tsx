@@ -10,7 +10,7 @@ import SequenceSvg from "../components/replay/SequenceSvg";
 import { useReplay } from "../components/replay/useReplay";
 import ScrollRegion from "../components/ScrollRegion";
 import { pgpCbom } from "../lib/cbom/cbom";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import { hex } from "../lib/pki/der";
 import { PGP_TAMPERS, runPgp, type PgpTamperId } from "../lib/pgp/lab";
@@ -135,7 +135,6 @@ export default function PgpLab() {
     return run.read.map((s, i) => ({ step: i + 1, name: s.name, how: s.how, value: s.value ? hex(s.value) : "", ok: s.ok, note: s.note ?? "" }));
   }
 
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const table = { borderCollapse: "collapse" as const, fontSize: 12, color: colors.textSec, width: "100%",
     minWidth: narrow ? NARROW_TABLE_MIN_PX : undefined };

@@ -2,6 +2,8 @@ import { Fragment, useState } from "react";
 import { usePoll } from "../lib/usePoll";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import ExportToolbar from "../components/ExportToolbar";
+import LabelRow from "../components/LabelRow";
+import Panel from "../components/Panel";
 import ScrollRegion, { scrollRegionAttributes, useScrollsSideways } from "../components/ScrollRegion";
 import { statusColor, wgStatusBadge } from "./wgStatusBadge";
 
@@ -15,21 +17,6 @@ import { statusColor, wgStatusBadge } from "./wgStatusBadge";
  * characters per line, the IPsec proposal string among them 570px tall.
  */
 const LANE_COLUMNS = "1fr 1fr";
-
-/**
- * The space between a row's label and its value when they share a line: the
- * `gap: 12` that Row's comment explains, named now that the narrow row also
- * uses it.
- */
-const ROW_GAP_PX = 12;
-
-/**
- * The space between a label and its value when a narrow row puts the value
- * on the line below: small, so the value still reads as that label's and not
- * as a row of its own (adjacent rows are 6px apart: Row's padding is 3px above
- * and 3px below each row).
- */
-const NARROW_ROW_LINE_GAP_PX = 2;
 
 /** The heading over the column-aligned notes, and the source of their region's name. */
 const MECHANISMS_HEADING = "Two independent mechanisms — why both are needed";
@@ -315,7 +302,7 @@ export default function VpnProtocols() {
 
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, LANE_COLUMNS),
                      gap: 16, marginTop: 16 }}>
-        <Panel title="WireGuard (kernel / wireguard-go)" color="#3ddc84">
+        <Panel title={<span style={{ color: "#3ddc84" }}>WireGuard (kernel / wireguard-go)</span>} accent="#3ddc84">
           {wg ? (
             <>
               <WgInterface s={wg} heading="wg0 · hop tunnel" />
@@ -359,26 +346,26 @@ export default function VpnProtocols() {
             wg1 PSK path: Rosenpass → its WireGuard output → wg1
           </p>
         </Panel>
-        <Panel title="strongSwan IPsec/IKEv2 (RFC 9370 + RFC 8784)" color="#7c5cff">
+        <Panel title={<span style={{ color: "#7c5cff" }}>strongSwan IPsec/IKEv2 (RFC 9370 + RFC 8784)</span>} accent="#7c5cff">
           {ipsec ? (
             <>
-              <Row k="Status" v={<Badge text={ipsec.status} color={statusColor(ipsec.status)} />} />
-              <Row k="Active SA" v={ipsec.active_sa ?? "—"} />
+              <LabelRow k="Status" v={<Badge text={ipsec.status} color={statusColor(ipsec.status)} />} />
+              <LabelRow k="Active SA" v={ipsec.active_sa ?? "—"} />
               {/* No fallback constant: an unnegotiated SA must read as such. */}
-              <Row k="Proposal" v={<IpsecProposal proposal={ipsec.proposal} />} />
+              <LabelRow k="Proposal" v={<IpsecProposal proposal={ipsec.proposal} />} />
               {/* `? :` would render "no" for "unknown" -- see TriState. */}
-              <Row k="PQ key exchange" v={
+              <LabelRow k="PQ key exchange" v={
                 <TriState v={ipsec.pq_key_exchange} yes="RFC 9370 ML-KEM" no="classical only" />
               } />
-              <Row k="PPK in use (this SA)" v={
+              <LabelRow k="PPK in use (this SA)" v={
                 <TriState v={ipsec.ppk_used} yes="yes — mixed into SK_d" no="NO — fell back to NO_PPK_AUTH" />
               } />
-              <Row k="PPK configured" v={
+              <LabelRow k="PPK configured" v={
                 ipsec.ppk_id
                   ? `${ipsec.ppk_id}${ipsec.ppk_required ? " (required)" : " (optional)"}`
                   : "— not configured —"
               } />
-              <Row k="Last handshake" v={ipsec.last_handshake ?? "—"} />
+              <LabelRow k="Last handshake" v={ipsec.last_handshake ?? "—"} />
               <BothEnds s={ipsec} />
               <EspCounters kids={ipsec.child_sas} />
             </>
@@ -625,16 +612,16 @@ export function WgInterface({ s, heading }: { s: VpnStatus; heading: string }) {
   return (
     <div style={{ marginBottom: 8 }}>
       <div style={{ fontSize: 11, color: "#6b7796", marginBottom: 4 }}>{heading}</div>
-      <Row k="Status" v={<Badge text={badge.text} color={badge.color} title={badge.title} />} />
-      <Row k="Fresh handshakes" v={<b>{ofPeers(s.peers_fresh, s.peers)}</b>} />
-      <Row k="Last handshake" v={<b>{s.last_handshake ?? "—"}</b>} />
-      <Row k="Ever handshaked" v={ofPeers(s.active_sa, s.peers)} />
+      <LabelRow k="Status" v={<Badge text={badge.text} color={badge.color} title={badge.title} />} />
+      <LabelRow k="Fresh handshakes" v={<b>{ofPeers(s.peers_fresh, s.peers)}</b>} />
+      <LabelRow k="Last handshake" v={<b>{s.last_handshake ?? "—"}</b>} />
+      <LabelRow k="Ever handshaked" v={ofPeers(s.active_sa, s.peers)} />
       {/* No fallback constant, on either lane. WireGuard negotiates no
           suite, so this reads as such rather than restating the
           protocol's fixed primitives as though they were measured. */}
-      <Row k="Proposal" v={s.proposal ?? "— none negotiated (WireGuard has no suite) —"} />
-      <Row k="PSK set (not proof)" v={ofPeers(s.peers_with_psk, s.peers)} />
-      <Row k="PSK writer (configured)" v={s.psk_source ?? "—"} />
+      <LabelRow k="Proposal" v={s.proposal ?? "— none negotiated (WireGuard has no suite) —"} />
+      <LabelRow k="PSK set (not proof)" v={ofPeers(s.peers_with_psk, s.peers)} />
+      <LabelRow k="PSK writer (configured)" v={s.psk_source ?? "—"} />
       <div style={{ marginTop: 4, fontSize: 11, color: "#6b7796", lineHeight: 1.5 }}>
         {s.fresh_within_s != null
           ? <>Fresh: latest handshake under {s.fresh_within_s} s old
@@ -668,16 +655,16 @@ function BothEnds({ s }: { s: VpnStatus }) {
       <div style={{ fontSize: 11, color: "#6b7796", marginBottom: 4 }}>
         BOTH ENDS ({Object.keys(nodes).join(" + ")})
       </div>
-      <Row k="PPK required, both ends" v={
+      <LabelRow k="PPK required, both ends" v={
         <TriState v={s.ppk_required_both_ends} yes="yes" no="not on both" />
       } />
-      <Row k="PPK in use, both ends" v={
+      <LabelRow k="PPK in use, both ends" v={
         <TriState v={s.ppk_used_both_ends} yes="yes" no="NOT on both" />
       } />
-      <Row k="ML-KEM, both ends" v={
+      <LabelRow k="ML-KEM, both ends" v={
         <TriState v={s.pq_key_exchange_both_ends} yes="yes" no="not on both" />
       } />
-      <Row k="SPIs pair across ends" v={
+      <LabelRow k="SPIs pair across ends" v={
         <TriState v={s.spi_paired} yes="yes — same ESP SAs" no="NO — different tunnels" />
       } />
     </div>
@@ -743,8 +730,8 @@ function EspCounters({ kids }: { kids?: ChildSa[] | null }) {
           <div style={{ fontSize: 11, color: "#9aa9d8", overflowWrap: "anywhere" }}>
             {k.name} · {k.state}{k.esp_proposal ? ` · ${k.esp_proposal}` : ""}
           </div>
-          <Row k="in" v={dir(k.in)} />
-          <Row k="out" v={dir(k.out)} />
+          <LabelRow k="in" v={dir(k.in)} />
+          <LabelRow k="out" v={dir(k.out)} />
         </div>
       ))}
       {allIdle && (
@@ -801,17 +788,17 @@ function RotationsPanel({ r, failed }: { r: Rotations | null; failed: string }) 
   const n = (x: number | null | undefined) => (x == null ? "—" : String(x));
   return (
     <div style={{ marginTop: 16 }}>
-      <Panel title={`PPK rotations, last ${r ? Math.round(r.window_s / 60) : ROTATION_WINDOW_S / 60} min (row 2.14)`} color="#7c5cff">
+      <Panel title={<span style={{ color: "#7c5cff" }}>{`PPK rotations, last ${r ? Math.round(r.window_s / 60) : ROTATION_WINDOW_S / 60} min (row 2.14)`}</span>} accent="#7c5cff">
         {!r ? (failed ? <NotObserved request="/api/vpn/ppk-rotations" why={failed} /> : <Loading />) : (
           <>
             {Object.entries(r.nodes).map(([name, v]) => (
               <div key={name} style={{ marginBottom: 6 }}>
                 <div style={{ fontSize: 11, color: "#9aa9d8" }}>{name}</div>
-                <Row k="rotations queued ('PPK rotated')" v={n(v.count)} />
-                <Row k="distinct PPK ids" v={n(v.distinct_ids)} />
-                <Row k="PPK applied ('using PPK for')" v={n(v.ppk_applied)} />
-                <Row k="AUTHENTICATION_FAILED" v={n(v.auth_failed)} />
-                {v.error && <Row k="could not read" v={v.error} />}
+                <LabelRow k="rotations queued ('PPK rotated')" v={n(v.count)} />
+                <LabelRow k="distinct PPK ids" v={n(v.distinct_ids)} />
+                <LabelRow k="PPK applied ('using PPK for')" v={n(v.ppk_applied)} />
+                <LabelRow k="AUTHENTICATION_FAILED" v={n(v.auth_failed)} />
+                {v.error && <LabelRow k="could not read" v={v.error} />}
               </div>
             ))}
             {r.capped && (
@@ -827,64 +814,6 @@ function RotationsPanel({ r, failed }: { r: Rotations | null; failed: string }) 
           </>
         )}
       </Panel>
-    </div>
-  );
-}
-
-function Panel({ title, color, children }: { title: string; color: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "#0d1320", border: `1px solid ${color}40`,
-                   borderLeft: `4px solid ${color}`, borderRadius: 8, padding: 14 }}>
-      <h3 style={{ margin: "0 0 10px 0", fontSize: 14, color }}>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-function Row({ k, v }: { k: string; v: React.ReactNode }) {
-  const narrow = useNarrowLayout();
-  return (
-    // `gap` and the shrink rules are load-bearing, not tidying.
-    //
-    // This was a bare `space-between` with two auto-width spans. Nothing
-    // overflowed the panel -- the value wrapped -- but with no minimum gap the
-    // label and the value ABUT, and at a 700px content width the IPsec row
-    // rendered as `ProposalAES_GCM_16-256/PRF_HMAC_SHA2_384/...`, one
-    // unreadable token. Measured in the browser against the deployed demo on
-    // 2026-08-27: first collision at ~900px, three rows by 600px.
-    //
-    // Same failure mode as the Overview label that spilled its box: fine at
-    // the width it was written at, wrong at a common one, and invisible to
-    // every headless assertion because it is a rendering property.
-    //
-    // flexShrink 0 on the key keeps the label whole; minWidth 0 lets the value
-    // wrap inside its own column instead of pushing into the label; textAlign
-    // right keeps a wrapped value visually attached to its own side.
-    //
-    // Those rules assume the label fits with room to spare, and on a phone it
-    // did not. A whole label leaves the value only what is left of the row,
-    // and a value with overflowWrap "anywhere" will take one character's
-    // width if that is all there is: at a 375px viewport with the lanes still
-    // side by side, measured on 2026-09-26, "1 of 1", "RFC 9370 ML-KEM" and
-    // "yes — mixed into SK_d" each wrapped one or two characters per line,
-    // and at 320px labels kept whole ran past the screen's edge. Stacking the
-    // lanes (LANE_COLUMNS) gives a row the page's width, 255px at 320px, but
-    // "PSK writer (configured)" (140px) and the gap would still leave arnika's
-    // writer name 103px. So in the narrow layout (below 768px) the row may
-    // wrap: when label, gap and value do not fit on one line the value moves
-    // to the line below, where it has the row's full width, and marginLeft
-    // auto keeps it on the right. The label may shrink too, which with its
-    // default minimum width means wrapping between words, only if it is wider
-    // than the whole row on its own. From 768px up the row is exactly as
-    // above.
-    <div style={{ display: "flex", justifyContent: "space-between",
-                   gap: narrow ? `${NARROW_ROW_LINE_GAP_PX}px ${ROW_GAP_PX}px` : ROW_GAP_PX,
-                   padding: "3px 0", fontSize: 13,
-                   ...(narrow ? { flexWrap: "wrap" } : {}) }}>
-      <span style={{ color: "#9aa9d8", flexShrink: narrow ? 1 : 0 }}>{k}</span>
-      <span style={{ fontFamily: "monospace", minWidth: 0, textAlign: "right",
-                     overflowWrap: "anywhere",
-                     ...(narrow ? { marginLeft: "auto" } : {}) }}>{v}</span>
     </div>
   );
 }

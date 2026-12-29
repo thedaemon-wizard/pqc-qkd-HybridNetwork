@@ -2,7 +2,7 @@ import { useState } from "react";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { hex } from "../lib/pki/der";
 import { LDP_DRAFT, LDP_DRAFT_DATE } from "../lib/pki/drafts";
 import { type CosignerSetName } from "../lib/pki/mtcCert";
@@ -25,7 +25,6 @@ import type { RelyingParty } from "../lib/pki/mtcVerify";
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const minute = (s: bigint) => new Date(Number(s) * 1000).toISOString().slice(0, 16).replace("T", " ");
 const NARROW_TABLE_MIN_PX = 520;

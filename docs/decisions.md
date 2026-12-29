@@ -789,7 +789,7 @@ Closed by 2026-08-21, with the evidence rather than the intention:
 > is the whole point of the comparison below -- but it is a prediction, and
 > "an actual 12.07 Mbps" said otherwise. (It now returns the
 > finite-key rate, 1.86 Mbps at the shipped configuration, and `/sim/stats` shows
-> that as `modelled_skr_bps`; the asymptotic rate is 6.15 Mbps. Both include the
+> that as `modelled_skr_bps`; the asymptotic rate is 5.19 Mbps. Both include the
 > detectors' dead time since 2026-12-28; without it they were 3.99 and 12.33 Mbps.)
 
 - **`skr_bps` reported a sifting fraction, not a secret-key rate**, in all

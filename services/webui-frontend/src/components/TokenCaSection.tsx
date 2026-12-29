@@ -5,7 +5,7 @@ import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import SequenceSvg from "./replay/SequenceSvg";
 import { useReplay } from "./replay/useReplay";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { checkPath, type Hierarchy } from "../lib/pki/hierarchy";
 import { KEPT_ATTRIBUTES, Pkcs11Token, type AttributeName, type Pkcs11Call } from "../lib/pki/pkcs11Model";
 import { breakToken, ModelDriver, tokenCa, TOKEN_BREAKS, type TokenBreakId } from "../lib/pki/pkcs11Script";
@@ -23,7 +23,6 @@ import { TOKEN_CI, TOKEN_LANES, TOKEN_ROWS, tokenSteps } from "../lib/replay/tok
 const NARROW_TABLE_MIN_PX = 560;
 const FIGURE_MIN_PX = 600;
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const text = { fontSize: 12, color: colors.textSec };
 

@@ -1,7 +1,7 @@
 import { useMemo, type ChangeEvent } from "react";
 import Button from "./Button";
 import ScrollRegion from "./ScrollRegion";
-import { colors } from "../lib/commonStyles";
+import { cell, colors } from "../lib/commonStyles";
 import { hidingOffset, type BlockResult, type RunLink, type RunSettings } from "../lib/sim/cvqkdRun";
 import {
   ADDED_NOISE_MAX, ADDED_NOISE_MIN, CHECK_MARGIN, LINEAR_RANGE_MAX, LINEAR_RANGE_MIN, OFFSET_MAX, OFFSET_MIN,
@@ -95,7 +95,6 @@ export function ReceiverControls({ link, settings, onSettings }: {
 export function ReceiverReadout({ last, link, narrow }: { last: BlockResult | null; link: RunLink; narrow: boolean }) {
   if (!last) return null;
   const comparison = receiverComparison(last, link);
-  const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, verticalAlign: "top" as const };
   const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
   const flagged = last.check.flagged;
   return (
