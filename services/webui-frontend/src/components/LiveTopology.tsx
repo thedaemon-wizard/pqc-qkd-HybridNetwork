@@ -8,6 +8,7 @@ import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import { bandHeight, linksAlong } from "../lib/sim/protocolLab/view";
 import { TICK_PIPELINE, type ProtocolLabState } from "../lib/sim/protocolLabSim";
 import RunStatusStrip, { serviceState } from "./RunStatusStrip";
+import ScrollRegion from "./ScrollRegion";
 import TopologyPresetSvg from "./TopologyPresetSvg";
 
 /** How long the route just left stays drawn after a re-route. */
@@ -168,13 +169,17 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
   return (
     <>
       <div style={{ maxWidth: `${DRAWING_MAX_VH * aspect}vh`, margin: "0 auto" }}>
-        <TopologyPresetSvg preset={preset} links={state.links} route={state.route} downNodes={state.down_nodes}
-                           accounting={state.accounting} scaleBits={scaleBits} compact={compact}
-                           demand={{ from: state.demand.from, to: state.demand.to }}
-                           previousLinks={leftBehind} atNode={view.atNode} arrived={view.arrived}
-                           noRoute={state.route === null && state.last_tick !== null}
-                           packetRef={packet} packetLabel={packetLabel} band={band}
-                           waitingOn={trace?.waitingOn ?? null} />
+        <ScrollRegion aria-label="The network, drawn">
+          <div style={{ minWidth: compact ? undefined : 0.85 * W }}>
+            <TopologyPresetSvg preset={preset} links={state.links} route={state.route} downNodes={state.down_nodes}
+                               accounting={state.accounting} scaleBits={scaleBits} compact={compact}
+                               demand={{ from: state.demand.from, to: state.demand.to }}
+                               previousLinks={leftBehind} atNode={view.atNode} arrived={view.arrived}
+                               noRoute={state.route === null && state.last_tick !== null}
+                               packetRef={packet} packetLabel={packetLabel} band={band}
+                               waitingOn={trace?.waitingOn ?? null} />
+          </div>
+        </ScrollRegion>
       </div>
       {preset.drawingNote && (
         <div style={{ fontSize: 12, color: colors.warn, marginTop: 4 }}>{preset.drawingNote}</div>

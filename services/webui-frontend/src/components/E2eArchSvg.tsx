@@ -116,8 +116,8 @@ function Site({ side, mode, on, moving }: {
       <g data-link="PQC key"><Way ps={ps([PQC.x, Y.box + 42], [HKDF.x + 19, Y.box + 42])} colour={MODE_COLOR.B} on={on.pqc} moving={moving} /></g>
       <g pointerEvents="none" data-part="HKDF" data-node={side} data-at={`${m(HKDF.x)},${HKDF.y}`} data-size="38,38">
         <circle cx={m(HKDF.x)} cy={HKDF.y} r={19} fill={on.hkdf ? MODE_COLOR.C : colors.panelBg} stroke={MODE_COLOR.C} strokeWidth={2} />
-        <text x={m(HKDF.x)} y={HKDF.y + 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
-        <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={9.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
+        <text x={m(HKDF.x)} y={HKDF.y - 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
+        <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={11.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
       </g>
       <Box part="vpn" x={left(VPN.x, VPN.w)} {...box} w={VPN.w} colour="#a08cff" on={on.data}>
         <T x={m(VPN.x + 53)} y={Y.box + 38} colour={colors.textPri} bold>WireGuard</T><T x={m(VPN.x + 53)} y={Y.box + 58} size={12}>VPN function</T>

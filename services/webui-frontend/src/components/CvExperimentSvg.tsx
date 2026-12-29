@@ -26,7 +26,7 @@ function Spectrum({ part, data, to, floor, top, bar, barAt, title, colour, marks
   );
 }
 
-function Part({ p, on }: { p: SetupPart; on: boolean }) {
+export function Part({ p, on }: { p: SetupPart; on: boolean }) {
   const stroke = on ? colors.textPri : colors.accent, { x, y, w, h } = p;
   if (p.kind === "detector") return <DetectorIcon x={x} y={y} turn={p.node === "Tx" ? -90 : 0} on={on} />;
   if (p.kind === "minus") return <><circle cx={x} cy={y} r={10} fill={colors.panelBg} stroke={stroke} strokeWidth={1.8} /><path d={`M${x - 5} ${y}H${x + 5}`} stroke={colors.textPri} strokeWidth={2} /></>;

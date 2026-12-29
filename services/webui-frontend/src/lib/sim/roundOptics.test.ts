@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import QkdRoundSvg from "../../components/QkdRoundSvg";
 import { playRound, ROUND_PARTS, stateLabel, type Basis, type Bit, type Round, type RoundProtocol } from "./qkdRounds";
-import { OPTICS, photonsAt, turned, type PolState } from "./roundOptics";
+import { labelAt, OPTICS, photonsAt, turned, type PolState } from "./roundOptics";
 
 /** A round with these bases and bits; `u` is the relay's draw, or for BB84 and BBM92 Bob's bit where the bases differ. */
 const round = (protocol: RoundProtocol, a: Basis, aBit: Bit, b: Basis, bBit: Bit, u = 0) => {
@@ -118,4 +118,26 @@ expect(drawn(part).match(/ basis, /g) ?? []).toHaveLength({ bb84: 1, bbm92: 0, m
     expect(at(two, 2, 0.1).map((q) => q.state)).toEqual([null, null]);
     expect(at(two, 2, 0.99).map((q) => q.state)).toEqual(two.clicks.map((k) => k[2]));
   });
+});
+
+it.each(["bb84", "bbm92", "mdi"] as const)("%s: nothing drawn over a photon on its way covers a part's name, at either size of the text", (protocol) => {
+  type Rect = readonly [x0: number, y0: number, x1: number, y1: number];
+  const meet = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const covered = new Set<string>();
+  for (const small of [12, 15]) {
+    const names = OPTICS[protocol].parts.filter((q) => q.kind !== "box").map((q): [string, Rect] => {
+      const [x, y] = labelAt(protocol, q), name = q.name.replace(/^PBS[12]$/, "PBS"), half = name.length * small * 0.33;
+      return [`${q.name} ${q.node}`, [x - half, y - small * 0.8, x + half, y + small * 0.2]];
+    });
+    // The names are clear of each other and of the ways.
+    names.forEach(([a, r], i) => names.slice(i + 1).forEach(([b, s]) => expect(meet(r, s), `${a} and ${b}`).toBe(false)));
+    for (const [a, x, b, y] of CASES) for (const u of [0.1, 0.6]) for (let t = 0; t < 1; t += 0.004) {
+      for (const f of photonsAt(round(protocol, a, x, b, y, u), t)) {
+        // The packet, the polarization's arrow above it and the state's letter beside that.
+        const over: Rect[] = [[f.x - 22, f.y - 12, f.x + 22, f.y + 12], ...(f.state ? [[f.x - 12, f.y - 36, f.x + 12, f.y - 12], [f.x + 19, f.y - 19 - small * 0.8, f.x + 21 + small * 0.75, f.y - 17]] as Rect[] : [])];
+        for (const [name, r] of names) if (over.some((o) => meet(o, r))) covered.add(`${name} at ${Math.round(f.x)},${Math.round(f.y)}, text ${small}`);
+      }
+    }
+  }
+  expect([...new Set([...covered].map((c) => c.replace(/ at .*, text/, ", text")))]).toEqual([]);
 });

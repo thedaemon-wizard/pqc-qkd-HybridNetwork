@@ -24,7 +24,7 @@ import {
   dsLine, ITERATIONS_INPUT_MAX, makeKeys, NSEC, NSEC3_DEFAULT, zoneFile, type Denial, type ZoneKeys,
 } from "../lib/dnssec/zone";
 import { rdataWire, readSalt, saltText, toHex } from "../lib/dnssec/wire";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { DNSSEC_MLDSA_DRAFT } from "../lib/pki/drafts";
 import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecSteps";
 
@@ -41,7 +41,6 @@ import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecStep
 
 const NARROW_TABLE_MIN_PX = 560;
 /** The figure keeps its text legible on a phone by scrolling inside its own box. */
-const FIGURE_MIN_PX = 600;
 /** The algorithm the page opens with: the one this lab adds to the others', whose keys and signatures are made at once. */
 const FIRST: AlgorithmNumber = 18;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
@@ -365,7 +364,7 @@ export default function DnssecLab() {
       <Panel title="The validation, drawn" style={{ marginBottom: 12 }}>
         <ReplayControls steps={steps} {...replay} what="the validation" />
         <ScrollRegion aria-label="The validation, drawn">
-          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+          <div style={{ minWidth: FIGURE_MIN_PX }}>
             <SequenceSvg id="dnssec-sequence" title="The zone signed and its answers validated from its DS, step by step"
                          lanes={DNSSEC_LANES} steps={steps} cursor={replay.state.cursor} sideTitle="Signed, and found secure"
                          sideRows={DNSSEC_ROWS} ci={DNSSEC_CI} />

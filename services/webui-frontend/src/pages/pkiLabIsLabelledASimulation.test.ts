@@ -182,17 +182,16 @@ describe("registration", () => {
 });
 
 describe("on a phone", () => {
-  it("draws the figure to fit, so it needs no box of its own to scroll in", () => {
-    expect(PAGE).not.toMatch(/<ScrollRegion[^>]*>\s*<ChainSvg/);
-    expect(PAGE).toMatch(/<ReplayControls steps=\{steps\} \{\.\.\.replay\} what="the chain" \/>\n\s+<ChainSvg id="pki-flow"/);
+  it("draws the narrow figure to fit, and the wide one no narrower than its text can be read at, in a box of its own that scrolls", () => {
+    expect(PAGE).toMatch(/<ScrollRegion aria-label="The chain, drawn">\s*<div style=\{\{ minWidth: narrow \? undefined : FIGURE_MIN_PX \}\}>\s*<ChainSvg id="pki-flow"/);
   });
 
   it("lets every wide table scroll in its own named box", () => {
     const tables = PAGE.match(/<table/g)!.length;
     const regions = PAGE.match(/<ScrollRegion[^>]*aria-label="[^"]+"/g)!.length;
     // The certificate cards' table is two columns of short text; every other table sits in a named region
-    // (the checks table is drawn twice, once in each of two regions).
-    expect(regions).toBe(tables);
+    // (the checks table is drawn twice, once in each of two regions), and so does the figure.
+    expect(regions).toBe(tables + 1);
     expect(PAGE).toMatch(/narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 });

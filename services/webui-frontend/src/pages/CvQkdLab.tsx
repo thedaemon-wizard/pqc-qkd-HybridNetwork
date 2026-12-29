@@ -4,6 +4,7 @@ import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import CvQkdReconciliationTable from "../components/CvQkdReconciliationTable";
 import CvExperimentPanel from "../components/CvExperimentPanel";
+import CvFlowPanel from "../components/CvFlowPanel";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
@@ -944,6 +945,7 @@ export default function CvQkdLab() {
         </div>
         <CvQkdReportedData narrow={narrow} />
         <CvExperimentPanel narrow={narrow} />
+        <CvFlowPanel />
       </Panel>
       </div>
       )}

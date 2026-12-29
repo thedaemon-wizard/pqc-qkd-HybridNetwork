@@ -13,6 +13,9 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- CI measures every page at four widths in the job `frontend-widths` (`scripts/webui_layout_sweep.mjs`), which also finds text of a figure drawn smaller than 8 px (checklist row 4.2.7).
+- `/interop` counts a project whose parts have rows of their own once, so OpenSSL and strongSwan are no longer counted twice.
+- `/bb84` shows its latest round and its block on a published flow chart, from the clicks to the key pool (Fung, Ma and Chau, arXiv:0910.0312, Fig. 1; `src/components/Bb84FlowPanel.tsx`; checklist row 4.4d.13), and `/cv-qkd`, tab D, follows the published experiment from its symbols to a key with the numbers its authors report (Jain et al., arXiv:2110.09262, Fig. 1; `src/components/CvFlowPanel.tsx`; row 4.4e.20). Neither row of boxes had been set beside a published figure before.
 - `/cv-qkd`, tab D, draws the set-up of a published experiment (Jain et al., arXiv:2110.09262, Fig. 2) and computes its signals from the numbers it prints: the waveform, the spectra at the transmitter and the receiver, and the symbols read against the symbols sent (`src/lib/sim/cvExperiment.ts`; checklist row 4.4e.19).
 - `/vpn` draws one packet through each lane's tunnels, field by field: what is encrypted, what a listener reads with no key or with one tunnel's keys, and how large it is on the wire (`src/components/VpnPacketPanel.tsx`; checklist row 2.21). `tools/packet_sizes.py`, which CI runs on both lanes, compares the sizes with a running stack's.
 - `/?tab=rotation` has a section on the IPsec lane, Inside the six IKE messages: the payloads as strongSwan logs them, the keys that RFC 7296, RFC 9370 and RFC 8784 derive between them, and what a listener who kept the packets can read once he learns a secret (`src/components/IkeMessagesPanel.tsx`; checklist row 4.3.30). `tools/rotation_timeline.py` compares the running stack's payloads with the page's list.
@@ -170,6 +173,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- Figures keep their text readable: on a tablet's width a figure scrolls inside its box rather than shrink (`FIGURE_MIN_PX`, `src/lib/layout.ts`), `/paper-flow`'s two time axes and `/cv-qkd`'s two runs of tab B have larger text at every width, and on `/qkd-protocols` and `/bb84` the names of the optical parts stand clear of the light (checklist row 4.2.7).
 - GG02 on `/qkd-protocols` plays on the optics of a published figure, homodyne or heterodyne, where it had two boxes and a dot: laser, modulator, local oscillator, couplers and balanced detectors, and waves with the strength and phase of their light (`src/lib/sim/gg02Optics.ts`; checklist row 4.4e.18). The same seed still gives the same rounds.
 - `/qkd-protocols` plays its round on the optics of a published figure for each protocol, where it had three boxes and a dot: sources, modulators, beam splitters and detectors, a pulse with the arrow of its polarization, the entangled pair of BBM92, and the detectors that click at the relay of MDI-QKD (`src/lib/sim/roundOptics.ts`; checklist row 4.4e.17). The same seed still gives the same rounds.
 - `/protocol-lab` draws MadQCI and Nicosia with the nodes where their papers' figures have them, as it already did for the other four networks; the title names the figure and a test holds all six (checklist row 4.4c.48).

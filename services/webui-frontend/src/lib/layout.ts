@@ -18,6 +18,12 @@ import { useSyncExternalStore } from "react";
  */
 export const NARROW_LAYOUT_MAX_PX = 767;
 
+/**
+ * A figure drawn about 760 to 900 units wide is not shown under this many px: in a narrower column it scrolls inside its box rather than
+ * shrink until its text cannot be read (scripts/webui_layout_sweep.mjs holds every figure to 8 px).
+ */
+export const FIGURE_MIN_PX = 704;
+
 /** The media query for the collapsed shell, built from NARROW_LAYOUT_MAX_PX. */
 export const NARROW_LAYOUT_QUERY = `(max-width: ${NARROW_LAYOUT_MAX_PX}px)`;
 

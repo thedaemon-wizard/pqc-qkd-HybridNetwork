@@ -5,6 +5,7 @@ import { REPLAY_POWERS_DBM, type CvParams } from "../lib/sim/cvqkdWdm";
 import { fmtDbm } from "../lib/replay/ramanSteps";
 import FibreLayerSvg, { FIBRE_LAYER_SVG_ID, type FibreRow } from "./FibreLayerSvg";
 import ScrollRegion from "./ScrollRegion";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 export const WHAT_IF_LABEL = "What if each classical channel were at";
 export const WHAT_IF_NOTE = "A what-if at this length, not a time sequence: the run above keeps the power set in the section below.";
@@ -63,7 +64,7 @@ export default function FibreLayerPanel({ tab, rows, params, onParams, whatIf, o
       </div>
       <div style={{ fontSize: 11, color: colors.textMute, marginBottom: 6 }}>{WHAT_IF_NOTE} {DIRECTION_NOTE}</div>
       <ScrollRegion aria-label="The physical layer: the fibre and what shares it">
-        <div style={{ minWidth: narrow ? 360 : undefined }}>
+        <div style={{ minWidth: narrow ? 360 : FIGURE_MIN_PX }}>
           <FibreLayerSvg svgId={`${FIBRE_LAYER_SVG_ID}-${tab}`} rows={rows} narrow={narrow} motion={motion} whatIf={whatIf} />
         </div>
       </ScrollRegion>

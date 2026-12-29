@@ -34,6 +34,7 @@ import { KIND_BADGE, PAGES } from "../lib/labMap";
 import { PAGE_DEFAULTS, REPLAY_POWERS_DBM } from "../lib/sim/cvqkdWdm";
 import { atPower, oneWayRow } from "../lib/sim/fibreRows";
 import { layersForTabC } from "../lib/sim/layersContent";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const read = (rel: string) => readFileSync(join(HERE, rel), "utf8");
@@ -325,7 +326,7 @@ describe("on a phone", () => {
   it("draws the wide figure no narrower than its text can be read at, in a box of its own that scrolls, and the narrow one as it fits", () => {
     expect(RUN.panel).toMatch(/<ScrollRegion aria-label="The run's figure">\s+<div style=\{\{ minWidth: narrow \? undefined : FIGURE_MIN_PX \}\}>\s+<CvQkdRunSvg/);
     // 11 of the wide figure's 880 units is its smallest text: 8.8 px at 704 px.
-    expect(RUN.panel).toMatch(/const FIGURE_MIN_PX = 704;/);
+    expect(FIGURE_MIN_PX).toBe(704);
     expect(RUN.svg).toMatch(/const W = 880;/);
     expect(RUN.svg).toMatch(/W, H: 332, font: 12,/);
     expect(RUN.svg).toMatch(/fontSize=\{v\.font - 1\}/);

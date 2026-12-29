@@ -9,7 +9,7 @@ import Panel from "./Panel";
 import { PART_EDGES } from "./RunStatusStrip";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import { CURVE_MAX_KM, fibreTransmittance, gg02Terms, plobBound, type CvParams, type Detection } from "../lib/sim/cvqkdWdm";
 import {
@@ -267,7 +267,7 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
           </label>
         </div>
         <ScrollRegion aria-label="The round, drawn">
-          <div style={{ maxWidth: 900, minWidth: narrow ? 620 : undefined, margin: "0 auto" }}>
+          <div style={{ maxWidth: 900, minWidth: FIGURE_MIN_PX, margin: "0 auto" }}>
             <Gg02RoundSvg detection={detection} round={round} partIndex={partIndex} pulsesRef={pulses} compact={narrow} />
           </div>
         </ScrollRegion>

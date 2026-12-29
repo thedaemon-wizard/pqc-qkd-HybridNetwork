@@ -10,7 +10,7 @@ import PhaseSequenceSvg from "../components/PhaseSequenceSvg";
 import PacketFlowTable from "../components/PacketFlowTable";
 import FailureCascadeTimeline from "../components/FailureCascadeTimeline";
 import { colors } from "../lib/commonStyles";
-import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
+import { NARROW_COLUMN, narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import {
   DEFAULT_HOP_COUNT, MAX_HOP_COUNT, paperCsvRows, PaperSim, type PaperFlowState,
 } from "../lib/sim/paperSim";
@@ -317,7 +317,9 @@ export default function PaperDataExchange() {
 
       {/* Sequence diagram */}
       <Panel title="Sequence Diagram -- this page's 5 phases, splitting the paper's stages (1)-(4); budgets from Evaluation Test 1, Table 1">
-        <PhaseSequenceSvg budgets={budgets} currentPhase={phase} />
+        <ScrollRegion aria-label="The sequence, drawn">
+          <div style={{ minWidth: FIGURE_MIN_PX }}><PhaseSequenceSvg budgets={budgets} currentPhase={phase} /></div>
+        </ScrollRegion>
       </Panel>
 
       {/* Packet flow + cascade. Side by side from 768px up; one column below
@@ -325,7 +327,7 @@ export default function PaperDataExchange() {
           each, and the packet table, 280px at its narrowest, ran out of its
           own panel and across the cascade panel beside it, while the cascade
           SVG shrank to 139px. */}
-      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"),
+      <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(auto-fit, minmax(420px, 1fr))"),
                      gap: 16, marginTop: 16 }}>
         <PacketFlowTable budgets={budgets} currentPhase={phase} />
         <FailureCascadeTimeline

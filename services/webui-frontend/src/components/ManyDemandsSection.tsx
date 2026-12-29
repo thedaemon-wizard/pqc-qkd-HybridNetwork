@@ -177,9 +177,13 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
       )}
 
       <ReplayControls steps={run.steps} {...replay} what={WHAT} />
-      <Figure preset={preset} run={run} cursor={cursor} compact={narrow} playing={replay.state.playing}
-              title={`${preset.meta.title}: ${everyPair ? "one route for every pair of nodes" : "the demands and their routes"}, ${RULES[rule].name}`}
-              line={replayLine(run.steps, { ...replay.state, playing: false })} />
+      <ScrollRegion aria-label="The demands, drawn">
+        <div style={{ minWidth: narrow ? undefined : 560 }}>
+          <Figure preset={preset} run={run} cursor={cursor} compact={narrow} playing={replay.state.playing}
+                  title={`${preset.meta.title}: ${everyPair ? "one route for every pair of nodes" : "the demands and their routes"}, ${RULES[rule].name}`}
+                  line={replayLine(run.steps, { ...replay.state, playing: false })} />
+        </div>
+      </ScrollRegion>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: colors.textMute, margin: "4px 0 8px" }}>
         {everyPair
           ? <><span>line: the route of the pair just routed</span>{!narrow && <span>caption: the link&apos;s published rate, shared by the pairs routed over it so far</span>}</>

@@ -65,7 +65,7 @@ export default function InteropMatrix() {
       <div id="interop-matrix">
       <Panel title="The comparisons" style={{ marginBottom: 12 }}>
         <p aria-live="polite" style={{ ...text, marginTop: 0 }}>
-          {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations; ${summary.differences} known `
+          {summary ? `${summary.entries} comparisons with ${summary.implementations} implementations and test suites; ${summary.differences} known `
             + `differences, ${summary.upstream} of them linked to an upstream issue or fix. Showing ${shown.length}. Open a row's `
             + "last cell for what is checked, the differences, the checklist rows, the CI job, and the version and licence in full." : missing ? "The matrix could not be loaded: reload the page to try again." : "Loading the matrix."}
         </p>

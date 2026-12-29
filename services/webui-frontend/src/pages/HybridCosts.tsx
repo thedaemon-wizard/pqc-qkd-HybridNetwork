@@ -29,7 +29,7 @@ function Bars({ label, rows, unit, digits = 0 }: { label: string; rows: { name: 
   const W = 360, ROW = 34, top = Math.max(...rows.map((r) => r.value));
   const said = (v: number) => `${v.toLocaleString("en", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
   return (
-    <svg viewBox={`0 0 ${W} ${rows.length * ROW + 4}`} width="100%" style={{ maxWidth: 520, display: "block" }} role="img"
+    <svg viewBox={`0 -4 ${W} ${rows.length * ROW + 8}`} width="100%" style={{ maxWidth: 520, display: "block" }} role="img"
          aria-label={`${label}. ${rows.map((r) => `${r.name}: ${said(r.value)}${r.note ? `, ${r.note}` : ""}`).join("; ")}.`}>
       {rows.map((r, i) => (
         <g key={r.name} transform={`translate(0 ${i * ROW})`}>
@@ -69,7 +69,7 @@ function TwoLayers() {
           </text>
         </g>
       ))}
-      {[0, 30, 60].map((s) => <text key={s} x={x(s)} y={166} fontSize={11} fill={colors.textMute} textAnchor={s === 0 ? "start" : s === 60 ? "end" : "middle"}>{s} s</text>)}
+      {[0, 30, 60].map((s) => <text key={s} x={x(s)} y={166} fontSize={12} fill={colors.textMute} textAnchor={s === 0 ? "start" : s === 60 ? "end" : "middle"}>{s} s</text>)}
     </svg>
   );
 }
@@ -87,11 +87,11 @@ function Lossy({ ownWaitS }: { ownWaitS: number }) {
       {[0, 1, 2, 3, 4, 5, 6].map((s) => (
         <g key={s}>
           <line x1={L} x2={W - R} y1={y(s)} y2={y(s)} stroke={colors.border} />
-          <text x={L - 6} y={y(s) + 4} fontSize={11} fill={colors.textMute} textAnchor="end">{s}</text>
+          <text x={L - 6} y={y(s) + 4} fontSize={12} fill={colors.textMute} textAnchor="end">{s}</text>
         </g>
       ))}
-      {[0, 2, 5, 10].map((l) => <text key={l} x={x(l)} y={H - B + 16} fontSize={11} fill={colors.textMute} textAnchor="middle">{l}</text>)}
-      <text x={(L + W - R) / 2} y={H - 6} fontSize={11} fill={colors.textSec} textAnchor="middle">Packets lost (%); mean handshake in seconds</text>
+      {[0, 2, 5, 10].map((l) => <text key={l} x={x(l)} y={H - B + 16} fontSize={12} fill={colors.textMute} textAnchor="middle">{l}</text>)}
+      <text x={(L + W - R) / 2} y={H - 6} fontSize={12} fill={colors.textSec} textAnchor="middle">Packets lost (%); mean handshake in seconds</text>
       <polyline fill="none" stroke={colors.success} strokeWidth={3} opacity={0.55} points={line((p) => strongswanSeconds(LANE, p, ownWaitS, 1.8))} />
       <polyline fill="none" stroke={colors.textPri} strokeWidth={1.2} strokeDasharray="1 3" points={line(openikedSeconds)} />
       {LOSSY.map(({ id, exchange, firstS, factor }) => (
@@ -120,11 +120,11 @@ function KeyAgainstLength() {
       {Array.from({ length: DECADES + 1 }, (_, d) => (
         <g key={d}>
           <line x1={L} x2={W - R} y1={y(10 ** d)} y2={y(10 ** d)} stroke={colors.border} />
-          <text x={L - 6} y={y(10 ** d) + 4} fontSize={11} fill={colors.textMute} textAnchor="end">1e{d}</text>
+          <text x={L - 6} y={y(10 ** d) + 4} fontSize={12} fill={colors.textMute} textAnchor="end">1e{d}</text>
         </g>
       ))}
-      {[0, 50, 100, 150, 200].map((km) => <text key={km} x={x(km)} y={H - B + 16} fontSize={11} fill={colors.textMute} textAnchor="middle">{km}</text>)}
-      <text x={(L + W - R) / 2} y={H - 6} fontSize={11} fill={colors.textSec} textAnchor="middle">Fibre between the two sites (km); key rate in bit/s</text>
+      {[0, 50, 100, 150, 200].map((km) => <text key={km} x={x(km)} y={H - B + 16} fontSize={12} fill={colors.textMute} textAnchor="middle">{km}</text>)}
+      <text x={(L + W - R) / 2} y={H - 6} fontSize={12} fill={colors.textSec} textAnchor="middle">Fibre between the two sites (km); key rate in bit/s</text>
       <polyline fill="none" stroke={colors.accent} strokeWidth={2} strokeDasharray="6 4" points={line(chainBps)} />
       <polyline fill="none" stroke={colors.success} strokeWidth={2} points={line(linkBps)} />
       <line x1={L} x2={W - R} y1={y(need)} y2={y(need)} stroke={colors.warn} strokeWidth={2} strokeDasharray="2 3" />
@@ -147,7 +147,7 @@ const legend = { listStyle: "none", padding: 0, margin: "8px 0 0", fontSize: 12,
 export default function HybridCosts() {
   const narrow = useNarrowLayout();
   const [ownWaitS, setOwnWaitS] = useState(1);
-  const pair = { display: "grid", gridTemplateColumns: narrowColumns(narrow, "1fr 1fr"), gap: 12, marginTop: 12 };
+  const pair = { display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(auto-fit, minmax(400px, 1fr))"), gap: 12, marginTop: 12 };
   const extra = (["0", "10"] as const).map((d) => at[d][LANE].ms.median - at[d].classical.ms.median);
   const slower = Math.round((1 - speed["esp-rotating"].median / speed.esp.median) * 100);
   const slowdown = slower === 0 ? "the same as" : `${Math.abs(slower)} % ${slower > 0 ? "lower" : "higher"} than`;

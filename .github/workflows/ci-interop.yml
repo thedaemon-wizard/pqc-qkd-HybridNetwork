@@ -67,7 +67,7 @@ jobs:
           OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
           echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
@@ -686,9 +686,9 @@ jobs:
           ctx="$RUNNER_TEMP/dnssec-tools"
           mkdir -p "$ctx"
           cp tools/dnssec/Dockerfile tools/dnssec/check_zones.sh "$ctx/"
-          curl -fsSL --retry 5 -o "$ctx/ldns-1.9.2.tar.gz" https://nlnetlabs.nl/downloads/ldns/ldns-1.9.2.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$ctx/ldns-1.9.2.tar.gz" https://nlnetlabs.nl/downloads/ldns/ldns-1.9.2.tar.gz
           echo "$LDNS_SHA256  $ctx/ldns-1.9.2.tar.gz" | sha256sum -c -
-          curl -fsSL --retry 5 -o "$ctx/jdnssec-tools-0.22.2.jar" https://github.com/dblacka/jdnssec-tools/releases/download/v0.22.2/jdnssec-tools-0.22.2.jar
+          curl -fsSL --retry 8 --retry-all-errors -o "$ctx/jdnssec-tools-0.22.2.jar" https://github.com/dblacka/jdnssec-tools/releases/download/v0.22.2/jdnssec-tools-0.22.2.jar
           echo "$JDNSSEC_SHA256  $ctx/jdnssec-tools-0.22.2.jar" | sha256sum -c -
           docker build -q -t pqcqkd-dnssec-tools "$ctx"
 
@@ -857,8 +857,8 @@ jobs:
           ctx="$RUNNER_TEMP/knot-image"
           mkdir -p "$ctx"
           cp tools/dnssec/knot/Dockerfile tools/dnssec/knot/sign_zones.sh tools/dnssec/knot/check_zones.sh "$ctx/"
-          curl -fsSL --retry 5 -o "$ctx/knot-3.6.3.tar.xz.sha256" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz.sha256
-          curl -fsSL --retry 5 -o "$ctx/knot-3.6.3.tar.xz" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz
+          curl -fsSL --retry 8 --retry-all-errors -o "$ctx/knot-3.6.3.tar.xz.sha256" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz.sha256
+          curl -fsSL --retry 8 --retry-all-errors -o "$ctx/knot-3.6.3.tar.xz" https://knot-dns.nic.cz/release/knot-3.6.3.tar.xz
           grep -qx "$KNOT_SHA256  knot-3.6.3.tar.xz" "$ctx/knot-3.6.3.tar.xz.sha256"
           echo "$KNOT_SHA256  $ctx/knot-3.6.3.tar.xz" | sha256sum -c -
           docker build -q -t pqcqkd-knot-dnssec "$ctx"
@@ -1028,8 +1028,8 @@ jobs:
           set -eu
           release=https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_135_RTM/src
           mkdir -p "$RUNNER_TEMP/nss-download" && cd "$RUNNER_TEMP/nss-download"
-          curl -fsSL --retry 5 -o SHA256SUMS "$release/SHA256SUMS"
-          curl -fsSL --retry 5 -o nss-3.135-with-nspr-4.41.tar.gz "$release/nss-3.135-with-nspr-4.41.tar.gz"
+          curl -fsSL --retry 8 --retry-all-errors -o SHA256SUMS "$release/SHA256SUMS"
+          curl -fsSL --retry 8 --retry-all-errors -o nss-3.135-with-nspr-4.41.tar.gz "$release/nss-3.135-with-nspr-4.41.tar.gz"
           grep -qx "$NSS_SHA256  nss-3.135-with-nspr-4.41.tar.gz" SHA256SUMS
           sha256sum -c --ignore-missing SHA256SUMS
           mkdir -p "$RUNNER_TEMP/nss-src" && tar -xzf nss-3.135-with-nspr-4.41.tar.gz -C "$RUNNER_TEMP/nss-src"
@@ -1243,8 +1243,8 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/wolfssl-download"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL --retry 5 -o wolfssl-5.9.6-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.6-stable.tar.gz
-          curl -fsSL --retry 5 -o wolfPKCS11-2.2.0-stable.tar.gz https://github.com/wolfSSL/wolfPKCS11/archive/refs/tags/v2.2.0-stable.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o wolfssl-5.9.6-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.6-stable.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o wolfPKCS11-2.2.0-stable.tar.gz https://github.com/wolfSSL/wolfPKCS11/archive/refs/tags/v2.2.0-stable.tar.gz
           echo "$WOLFSSL_SHA256  wolfssl-5.9.6-stable.tar.gz" | sha256sum -c -
           echo "$WOLFPKCS11_SHA256  wolfPKCS11-2.2.0-stable.tar.gz" | sha256sum -c -
           tar -xzf wolfssl-5.9.6-stable.tar.gz
@@ -2111,8 +2111,8 @@ jobs:
       - name: Fetch Conscrypt 2.10.0's jar from Maven Central and check its SHA-256
         run: |
           mkdir -p "$RUNNER_TEMP/conscrypt"
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" "$CONSCRYPT_JAR_URL"
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/conscrypt-jar.sha256" "$CONSCRYPT_JAR_URL.sha256"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" "$CONSCRYPT_JAR_URL"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/conscrypt-jar.sha256" "$CONSCRYPT_JAR_URL.sha256"
           test "$(tr -d ' \n' < "$RUNNER_TEMP/conscrypt-jar.sha256")" = "$CONSCRYPT_SHA256"
           echo "$CONSCRYPT_SHA256  $RUNNER_TEMP/conscrypt/conscrypt-openjdk-uber-2.10.0.jar" | sha256sum -c -
 
@@ -2292,8 +2292,8 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/libsodium-download"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL --retry 5 -o libsodium-1.0.23.tar.gz "$LIBSODIUM_URL"
-          curl -fsSL --retry 5 -o libsodium-1.0.23.tar.gz.minisig "$LIBSODIUM_URL.minisig"
+          curl -fsSL --retry 8 --retry-all-errors -o libsodium-1.0.23.tar.gz "$LIBSODIUM_URL"
+          curl -fsSL --retry 8 --retry-all-errors -o libsodium-1.0.23.tar.gz.minisig "$LIBSODIUM_URL.minisig"
           echo "$LIBSODIUM_SHA256  libsodium-1.0.23.tar.gz" | sha256sum -c -
           dpkg -s minisign > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign; }
           minisign -V -P "$LIBSODIUM_MINISIGN_PUBLIC" -m libsodium-1.0.23.tar.gz | tee minisign.txt
@@ -2385,7 +2385,7 @@ jobs:
         if: steps.openssl35.outputs.cache-hit != 'true'
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
           echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-3.5.10"
@@ -2583,9 +2583,9 @@ jobs:
           dpkg -s libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libssl-dev zlib1g-dev; }
           d="$RUNNER_TEMP/ssh-mldsa-download"
           mkdir -p "$d" "$d/renamed" && cd "$d"
-          curl -fsSL --retry 5 -o openssh-10.7p2.tar.gz https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p2.tar.gz
-          curl -fsSL --retry 5 -o wolfssl-5.9.6-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.6-stable.tar.gz
-          curl -fsSL --retry 5 -o wolfssh-1.6.0-stable.tar.gz https://github.com/wolfSSL/wolfssh/archive/refs/tags/v1.6.0-stable.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o openssh-10.7p2.tar.gz https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p2.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o wolfssl-5.9.6-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.6-stable.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o wolfssh-1.6.0-stable.tar.gz https://github.com/wolfSSL/wolfssh/archive/refs/tags/v1.6.0-stable.tar.gz
           echo "$OPENSSH_SHA256  openssh-10.7p2.tar.gz" | sha256sum -c -
           echo "$WOLFSSL_SHA256  wolfssl-5.9.6-stable.tar.gz" | sha256sum -c -
           echo "$WOLFSSH_SHA256  wolfssh-1.6.0-stable.tar.gz" | sha256sum -c -
@@ -2767,7 +2767,7 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/spire"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL --retry 5 -o spire-1.16.1-linux-amd64-musl.tar.gz https://github.com/spiffe/spire/releases/download/v1.16.1/spire-1.16.1-linux-amd64-musl.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o spire-1.16.1-linux-amd64-musl.tar.gz https://github.com/spiffe/spire/releases/download/v1.16.1/spire-1.16.1-linux-amd64-musl.tar.gz
           echo "$SPIRE_SHA256  spire-1.16.1-linux-amd64-musl.tar.gz" | sha256sum -c -
           tar -xzf spire-1.16.1-linux-amd64-musl.tar.gz
           "$d/spire-1.16.1/bin/spire-server" --version
@@ -3494,7 +3494,7 @@ jobs:
         if: steps.openssl35.outputs.cache-hit != 'true'
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
           echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-3.5.10"
@@ -3507,7 +3507,7 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/traefik"
           mkdir -p "$d" && cd "$d"
-          curl -fsSL --retry 5 -o traefik.tar.gz "$TRAEFIK_URL"
+          curl -fsSL --retry 8 --retry-all-errors -o traefik.tar.gz "$TRAEFIK_URL"
           echo "$TRAEFIK_SHA256  traefik.tar.gz" | sha256sum -c -
           tar -xzf traefik.tar.gz traefik LICENSE.md
           ./traefik version | tee version.txt
@@ -3810,7 +3810,7 @@ jobs:
           OPENSSL_SHA256: cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-4.1.1.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
           echo "$OPENSSL_SHA256  $RUNNER_TEMP/openssl-4.1.1.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl-src" && tar -xzf "$RUNNER_TEMP/openssl-4.1.1.tar.gz" -C "$RUNNER_TEMP/openssl-src"
           cd "$RUNNER_TEMP/openssl-src/openssl-4.1.1"
@@ -3830,7 +3830,7 @@ jobs:
         if: steps.openssl35.outputs.cache-hit != 'true'
         run: |
           set -eu
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/openssl-3.5.10.tar.gz" https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
           echo "$OPENSSL35_SHA256  $RUNNER_TEMP/openssl-3.5.10.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/openssl35-src" && tar -xzf "$RUNNER_TEMP/openssl-3.5.10.tar.gz" -C "$RUNNER_TEMP/openssl35-src"
           cd "$RUNNER_TEMP/openssl35-src/openssl-3.5.10"
@@ -3862,7 +3862,7 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/opensc-src"
           mkdir -p "$d"
-          curl -fsSL --retry 5 -o "$d/opensc-0.27.1.tar.gz" "$OPENSC_URL"
+          curl -fsSL --retry 8 --retry-all-errors -o "$d/opensc-0.27.1.tar.gz" "$OPENSC_URL"
           echo "$OPENSC_SHA256  $d/opensc-0.27.1.tar.gz" | sha256sum -c -
           tar -xzf "$d/opensc-0.27.1.tar.gz" -C "$d"
           head -2 "$d/opensc-0.27.1/COPYING" | grep -q "GNU LESSER GENERAL PUBLIC LICENSE"
@@ -4001,7 +4001,7 @@ jobs:
       - name: Fetch the list's PDF, and install pdftotext
         run: |
           set -eu
-          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/list.pdf" "$(jq -r .url services/webui-frontend/src/lib/pki/cryptrecTable2.json)"
+          curl -fsSL --retry 8 --retry-all-errors -o "$RUNNER_TEMP/list.pdf" "$(jq -r .url services/webui-frontend/src/lib/pki/cryptrecTable2.json)"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends poppler-utils
 

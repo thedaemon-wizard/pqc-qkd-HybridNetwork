@@ -1959,6 +1959,10 @@ DISTILLED_JS = """(() => { const t = document.querySelector('main table[data-blo
   return { line: t.querySelector('caption').textContent.trim(), cells: [...t.querySelectorAll('tbody td')].map((c) => c.textContent.trim()) }; })()"""
 
 
+#: The published flow chart under it (src/components/Bb84FlowPanel.tsx; checklist row 4.4d.13): the parts its last step lights, and their words.
+FLOW_JS = """(() => [...document.querySelectorAll('#bb84-flow-svg [data-part][data-lit]')].map((p) => [p.getAttribute('data-part'), p.textContent]))()"""
+
+
 def distilled(t: Tabs, says: str) -> dict | None:
     """The block's table once its caption says `says`: its worker answers after the round is drawn."""
     end = time.monotonic() + 10
@@ -2382,6 +2386,8 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                 made = distilled(t, "is above the ceiling")
                 if not made or set(made["cells"]) != {"\u2014"}:
                     bad.append(f"an aborted round's block: {made or t.js(DISTILLED_JS)}")
+                if [name for name, _ in t.js(FLOW_JS)] != ["Abort"]:
+                    bad.append(f"an aborted round on the flow chart: {t.js(FLOW_JS)}")
         set_to(control["value"])
         n = after()
         if press("Step") and (at := block(n)):
@@ -2394,6 +2400,9 @@ def run_one(t: Tabs, rep: plab.Report, href: str, run: dict, waiting: str, base:
                     bad.append(f"round {n}'s distilled block: {made or t.js(DISTILLED_JS)}")
                 else:
                     notes.append(f"a block distilled: f_EC {fec}, {kept} bits kept less {spent} for the tags")
+                    pool = dict(t.js(FLOW_JS)).get("Key pool", "")
+                    if f"{abs(gained):,} bits" not in pool:
+                        bad.append(f"the flow chart's key pool has {pool!r}, the table a gain of {gained}")
 
     # The receiver model: ticked, a Step draws a block the linear-range check discards before key is counted; cleared,
     # a block has key again. A change of the model starts the run over, so each Step draws block 1.

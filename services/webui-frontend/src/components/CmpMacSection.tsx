@@ -18,6 +18,7 @@ import { whenIdle } from "../lib/whenIdle";
 import type { Hierarchy } from "../lib/pki/hierarchy";
 import { CMP_MAC_CI, CMP_MAC_LANES, CMP_MAC_ROWS, cmpMacSteps } from "../lib/replay/cmpMacSteps";
 import { commonName } from "../lib/pki/x509";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 /**
  * /ca's section for an end entity that holds no certificate yet: it asks the issuing CA for its first one by CMP (RFC
@@ -31,7 +32,6 @@ const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const NARROW_TABLE_MIN_PX = 560;
-const FIGURE_MIN_PX = 640;
 /** The iteration counts the section offers: the least this lab's parties take, its default, and ten times that. */
 export const ITERATION_CHOICES = [PBMAC1_POLICY.minIterations, DEFAULT_ITERATIONS, 100_000] as const;
 
@@ -190,7 +190,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
           <>
             <ReplayControls steps={steps} {...replay} what="the PBMAC1 exchange" />
             <ScrollRegion aria-label="The PBMAC1 exchange, drawn">
-              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+              <div style={{ minWidth: FIGURE_MIN_PX }}>
                 <SequenceSvg id="ca-cmp-mac" title={`The CMP exchange protected with PBMAC1, for an ${run.set} certificate, step by step`}
                              lanes={CMP_MAC_LANES} steps={steps} cursor={replay.state.cursor} sideTitle="At each party" sideRows={CMP_MAC_ROWS}
                              ci={CMP_MAC_CI} />

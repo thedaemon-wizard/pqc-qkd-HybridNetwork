@@ -14,7 +14,7 @@ import QkdRoundSvg, { placePhoton } from "../components/QkdRoundSvg";
 import { PART_EDGES } from "../components/RunStatusStrip";
 import ScrollRegion from "../components/ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
 import {
@@ -473,7 +473,7 @@ export default function QkdProtocols() {
           </label>
         </div>
         <ScrollRegion aria-label="The round, drawn">
-          <div style={{ maxWidth: 900, minWidth: narrow ? 620 : undefined, margin: "0 auto" }}>
+          <div style={{ maxWidth: 900, minWidth: FIGURE_MIN_PX, margin: "0 auto" }}>
             <QkdRoundSvg protocol={protocol} round={round} partIndex={partIndex}
                          photonRefs={[photon0, photon1]} compact={narrow} />
           </div>

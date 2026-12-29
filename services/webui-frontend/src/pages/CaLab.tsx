@@ -24,7 +24,7 @@ import { caCbom, type MtcMade } from "../lib/cbom/cbom";
 import { cell, colors } from "../lib/commonStyles";
 import { downloadText } from "../lib/exporters";
 import { CA_TABS, tabOf } from "../lib/labMap";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { ACME_TAMPERS, AcmeServerModel, runAcme, type AcmeClientOptions, type AcmeRun, type AcmeTamperId } from "../lib/pki/acme";
 import { certificateId } from "../lib/pki/ari";
 import { ALGORITHMS, ALGORITHM_BY_OID, authorityKeyId, mlDsaParty, pairsWithP256, subjectKeyId, type SetName } from "../lib/pki/build";
@@ -68,7 +68,6 @@ import { CA_CI, CA_FIGURE, CA_HEADER, caEdges, caNodes, caSlots, caSteps } from 
 
 const NARROW_TABLE_MIN_PX = 560;
 /** The figure keeps its text legible on a phone by scrolling inside its own box. */
-const FIGURE_MIN_PX = 600;
 /** Made before the first render, at once: ML-DSA alone needs no WebCrypto. */
 const FIRST: readonly SetName[] = ["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"];
 
@@ -478,7 +477,7 @@ export default function CaLab() {
       <Panel title="The hierarchy, step by step" style={{ marginBottom: 12 }}>
         <ReplayControls steps={steps} {...replay} what="the hierarchy" />
         <ScrollRegion aria-label="The hierarchy, drawn">
-          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+          <div style={{ minWidth: FIGURE_MIN_PX }}>
             <FlowSvg id="ca-flow" title={`The hierarchy${h.broken ? ", broken," : ""} step by step`} width={CA_FIGURE.width}
                      height={CA_FIGURE.height} nodes={figure.nodes} edges={figure.edges} slots={figure.slots} header={CA_HEADER}
                      steps={steps} cursor={replay.state.cursor} ci={CA_CI} />
@@ -632,7 +631,7 @@ export default function CaLab() {
           <>
             <ReplayControls steps={cmpReplaySteps} {...cmpReplay} what="the exchange" />
             <ScrollRegion aria-label="The exchange, drawn">
-              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+              <div style={{ minWidth: FIGURE_MIN_PX }}>
                 <SequenceSvg id="ca-cmp" title={`The CMP exchange for an ${cmp.set.name} certificate, step by step`} lanes={CMP_LANES}
                              steps={cmpReplaySteps} cursor={cmpReplay.state.cursor} sideTitle="At each party" sideRows={CMP_ROWS}
                              ci={CMP_CI} />
@@ -768,7 +767,7 @@ export default function CaLab() {
             </p>
             <ReplayControls steps={acmeReplaySteps} {...acmeReplay} what="the ACME exchange" />
             <ScrollRegion aria-label="The ACME exchange, drawn">
-              <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+              <div style={{ minWidth: FIGURE_MIN_PX }}>
                 <SequenceSvg id="ca-acme" title={`The ACME exchange with an ${acme.alg} account, step by step`} lanes={ACME_LANES}
                              steps={acmeReplaySteps} cursor={acmeReplay.state.cursor} sideTitle="At each party" sideRows={ACME_ROWS} ci={ACME_CI} />
               </div>

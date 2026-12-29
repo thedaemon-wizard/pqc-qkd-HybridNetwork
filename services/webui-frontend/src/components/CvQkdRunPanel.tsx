@@ -17,7 +17,7 @@ import type { CvRun } from "./useCvRun";
 import { cell, colors } from "../lib/commonStyles";
 import type { FigureMotion } from "../lib/runMotion";
 import { TAB_A_COLUMNS, tabALogRows } from "../lib/sim/cvqkdRunLog";
-import { narrowColumns } from "../lib/layout";
+import { narrowColumns, FIGURE_MIN_PX } from "../lib/layout";
 import { PLOT_CONFIG } from "../lib/plotConfig";
 import {
   BLOCK_SYMBOLS_MAX, BLOCK_SYMBOLS_MIN, DISCLOSED_FRACTION_MAX, DISCLOSED_FRACTION_MIN, EPSILONS, KEY_BITS,
@@ -42,7 +42,6 @@ export const RUN_SPEEDS = [
 export const DEFAULT_RUN_SPEED_MS = 1000;
 const NARROW_TABLE_MIN_PX = 900;
 /** The least width the wide figure is drawn at: its smallest text is then 8.8 px, the narrow figure's at 320 px. */
-const FIGURE_MIN_PX = 704;
 
 const BLOCK_LABEL = "Symbols in a block (N)";
 const FRACTION_LABEL = "Share of a block disclosed for parameter estimation";
@@ -283,7 +282,7 @@ export default function CvQkdRunPanel({
       </p>
 
       <ScrollRegion aria-label="The optics of the run">
-        <div style={{ minWidth: narrow ? 620 : FIGURE_MIN_PX }}>
+        <div style={{ minWidth: FIGURE_MIN_PX }}>
           <CvQkdOpticsSvg link={{ ...simulated, xi: trueXi }} lengthKm={lengthKm} ran={state.blocks > 0} motion={motion} narrow={narrow} />
         </div>
       </ScrollRegion>

@@ -124,6 +124,34 @@ export const LAU_FIG51B: SourceFigure = {
   marks: { fibre: 1 },
 };
 
+const FUNG = "Device characterization, quantum state transmission and measurement", FUNG_CLICKS = "Discard no clicks, randomly assign double clicks";
+/** Middles in pixels of page 5 printed at 130 dpi, read by eye on 2026-12-29. */
+export const FUNG_FIG1: SourceFigure = {
+  source: "Fung, Ma and Chau, arXiv:0910.0312, Fig. 1",
+  parts: [[FUNG, "main", 320, 131], [FUNG_CLICKS, "main", 169, 212], ["Abort", "main", 421, 200], ["Key sift", "main", 326, 240], ["Basis sift", "main", 169, 275], ["Failed", "main", 402, 294], ["Error correction", "main", 325, 328],
+    ["No", "main", 448, 405], ["Error verification", "main", 326, 436], ["Yes", "main", 326, 473], ["Privacy amplification", "main", 326, 524], ["Authentication", "main", 168, 587], ["Key pool", "main", 326, 587], ["Encryption", "main", 482, 587]],
+  links: { [`${FUNG}>Key sift`]: [1, "end"], [`${FUNG_CLICKS}>Key sift`]: [1, "none"], "Basis sift>Key sift": [1, "none"], "Key sift>Error correction": [1, "end"], "Error correction>Error verification": [1, "end"], "Error verification>Privacy amplification": [1, "end"],
+    "Privacy amplification>Key pool": [1, "end"], "Error correction>Abort": [1, "end"], "Error verification>Abort": [1, "end"], "No>Error correction": [1, "end"], "Key pool>Authentication": [1, "end"], "Key pool>Encryption": [1, "end"],
+    "Authentication>Basis sift": [1, "end"], "Authentication>Error verification": [1, "end"], "Authentication>Privacy amplification": [1, "end"], "Encryption>Error correction": [1, "end"] },
+  marks: {},
+};
+
+/** Middles in pixels of a print of fig1.pdf of the arXiv source, 2363 wide, read by eye on 2026-12-29. */
+export const JAIN_FIG1: SourceFigure = {
+  source: "Jain et al., arXiv:2110.09262, Fig. 1",
+  parts: [["computer", "Alice", 258, 185], ["Bias control and RF modulation", "Alice", 400, 388], ["laser", "Alice", 256, 508], ["IQmod", "Alice", 395, 510], ["VATT", "Alice", 541, 508], ["State preparation", "Alice", 419, 605], ["Information reconciliation", "Alice", 447, 725],
+    ["Parameter estimation", "Alice", 475, 845], ["Privacy amplification", "Alice", 502, 966], ["Application", "Alice", 369, 1175], ["laser", "Bob", 1793, 362], ["PC", "Bob", 1790, 494], ["50/50 BS", "Bob", 1966, 427], ["PD", "Bob", 2093, 360], ["PD", "Bob", 2093, 497],
+    ["minus", "Bob", 2135, 424], ["computer", "Bob", 2093, 165], ["State measurement", "Bob", 1879, 610], ["Information reconciliation", "Bob", 1908, 730], ["Parameter estimation", "Bob", 1937, 851], ["Privacy amplification", "Bob", 1966, 971], ["Application", "Bob", 1976, 1175]],
+  // The computers' lines end at the insets' frames there; here at no part, or at the last one inside.
+  links: { "computer>transmitter": [1, "none", "computer", null], "computer>receiver": [1, "none", "computer", null], "Bias control and RF modulation>IQmod": [1, "end"], "laser>IQmod": [1, "none"], "IQmod>VATT": [1, "none"],
+    "VATT>quantum channel": [1, "none", "VATT", null], "quantum channel>PC": [1, "none", null, "PC"], "PC>50/50 BS": [1, "none"], "laser>50/50 BS": [1, "none"], "50/50 BS>PD": [2, "none"], "PD>minus": [2, "none"],
+    "State preparation>Information reconciliation": [1, "end"], "State measurement>Information reconciliation": [1, "end"], "Information reconciliation>Parameter estimation": [2, "end"], "Parameter estimation>Privacy amplification": [2, "end"], "Privacy amplification>Application": [2, "end"],
+    "mapping, syndromes, hash": [1, "end", "Information reconciliation", "Information reconciliation"], "correctness check": [1, "end", "Information reconciliation", "Information reconciliation"], "erroneous frames": [1, "end", "Parameter estimation", "Parameter estimation"],
+    "seed, secret key length": [1, "end", "Privacy amplification", "Privacy amplification"] },
+  // The inner frame on each side holds the computer, the optics and the four steps; the application is outside it.
+  marks: { "QKD system of Alice": 1, "QKD system of Bob": 1, RLO: 1, Sig: 1, Eve: 1, "quantum channel": 1, "authenticated channel": 1, s_A: 1, s_B: 1, decode: 1, encode: 1, "estimate covariance matrix": 1, "apply random hash function": 1, "apply hash function": 1 },
+};
+
 /** Middles in pixels of a print of fig2.pdf of the arXiv source at 220 dpi, read by eye on 2026-12-29. The two insets are parts here. */
 export const JAIN_FIG2: SourceFigure = {
   source: "Jain et al., arXiv:2110.09262, Fig. 2",

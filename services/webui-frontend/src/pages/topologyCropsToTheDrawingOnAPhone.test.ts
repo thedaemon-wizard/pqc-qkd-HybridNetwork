@@ -48,7 +48,7 @@ describe("fittedViewBox", () => {
 
 describe("/topology on a phone", () => {
   it("asks lib/layout.ts whether the layout is narrow", () => {
-    expect(CODE).toMatch(/import \{ useNarrowLayout, usePrefersReducedMotion \} from "\.\.\/lib\/layout";/);
+    expect(CODE).toMatch(/import \{ FIGURE_MIN_PX, useNarrowLayout, usePrefersReducedMotion \} from "\.\.\/lib\/layout";/);
     expect(CODE).toMatch(/const narrow = useNarrowLayout\(\);/);
   });
 

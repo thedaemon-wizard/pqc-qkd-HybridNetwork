@@ -16,7 +16,7 @@ import { cell, colors } from "../lib/commonStyles";
 import type { FigureMotion } from "../lib/runMotion";
 import { TAB_C_COLUMNS, tabCLogRows } from "../lib/sim/cvqkdRunLog";
 import { stageAt, type TwoWayStage } from "../lib/sim/cvqkdTwoWayStages";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { FIGURE_MIN_PX, narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
   TWO_WAY_DEFAULTS, TWO_WAY_LIMITS, TWO_WAY_REPORTED, twoWaySummary, type TwoWayParams,
 } from "../lib/sim/cvqkdTwoWay";
@@ -136,7 +136,7 @@ export default function CvQkdTwoWayPanel({ params, onParams, stages, ticks, peri
       </p>
       <ExportToolbar name="cv-qkd-optics" pngTargetSelector={`#${TWO_WAY_OPTICS_SVG_ID}`} />
       <ScrollRegion aria-label="The two-way CV-QKD protocol's figure">
-        <div style={{ minWidth: narrow ? 360 : undefined }}>
+        <div style={{ minWidth: narrow ? 360 : FIGURE_MIN_PX }}>
           <CvQkdTwoWaySvg summary={summary} params={params} stages={stages} ticks={ticks} periodMs={periodMs}
                          motion={motion} narrow={narrow} />
         </div>

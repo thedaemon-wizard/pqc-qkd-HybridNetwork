@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import Bb84BlockTable from "./Bb84BlockTable";
+import Bb84FlowPanel from "./Bb84FlowPanel";
 import Bb84RunSvg, { STEPPED_ROUND_MS } from "./Bb84RunSvg";
 import KPI from "./KPI";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
-import { narrowColumns } from "../lib/layout";
+import { narrowColumns, FIGURE_MIN_PX } from "../lib/layout";
 import { KEY_POOL_CAPACITY, KEY_POOL_DRAIN_PER_ROUND, KEY_POOL_YIELD } from "../lib/sim/bb84Channel";
 import { BLOCK_BITS, CASCADE_PASSES, TAG_KEY_BITS } from "../lib/sim/bb84Distil";
 import type { BlockReply } from "../lib/sim/bb84Distil.worker";
@@ -19,7 +20,6 @@ import { BUNDLED_PARAMS } from "../lib/sim/keyrate";
 /** How often the engines run a round while the run is running (bb84Sim.ts and bb84.worker.ts: 250 ms). */
 export const ROUND_PERIOD_MS = 250;
 /** The least width the wide figure is drawn at: its smallest text is then 8.8 px, as /cv-qkd's. */
-const FIGURE_MIN_PX = 704;
 
 /**
  * /bb84's run, in the frame of /cv-qkd's (CvQkdRunPanel.tsx): its controls, the line that
@@ -89,6 +89,8 @@ export default function Bb84RunPanel({ channel, eve, run, block, running, seed, 
       {settings}
 
       <Bb84BlockTable block={block?.ok ? block.block : null} line={blockLine(run, block, channel.qberAbort)} />
+
+      <Bb84FlowPanel last={last} reply={block} channel={channel} running={running} />
 
       <div style={{ ...note, marginTop: 12 }}>
         <div><b>What a round runs.</b> Its pulses, its clicks and its sifting, pulse by pulse, as the note above the

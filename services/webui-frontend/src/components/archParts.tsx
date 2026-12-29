@@ -72,7 +72,7 @@ export const PipeIcon = ({ x, y, colour, on }: { x: number; y: number; colour: s
   <g data-icon="pipe" transform={`translate(${x} ${y})`} stroke={on ? colors.bg : colour} strokeWidth={1.6}>
     <circle r={20} fill={on ? colour : colors.panelBg} stroke={colour} strokeWidth={2} />
     <path d="M-10 -6H10A3 6 0 0 1 10 6H-10" fill="none" /><ellipse cx={-10} rx={3} ry={6} fill="none" />
-    <text x={2} y={3.5} fontSize={9} fontWeight={700} textAnchor="middle" stroke="none" fill={on ? colors.bg : colour}>01</text>
+    <text x={2} y={4} fontSize={11.5} fontWeight={700} textAnchor="middle" stroke="none" fill={on ? colors.bg : colour}>01</text>
   </g>
 );
 /** A beam splitter: a square with its diagonal. */

@@ -1810,6 +1810,13 @@ $`u = 6.3\times10^{-3}`$ and $`t = 25.71\times10^{-3}`$ make 0.339. The computed
 the page's 16,000 symbols. The authors estimated 0.323, 5 % less, which the rounding of the printed
 numbers does not explain.
 
+The way from those symbols to a key is their Fig. 1 (`src/lib/sim/cvExperimentFlow.ts`), with the reported
+numbers. Two of them follow from others. A code of rate $`R = 0.19`$ on two quadratures discloses
+$`2(1 - R) \times 9.88\times10^{8} = 1.60\times10^{9}`$ bits, the leak they give; and without the 0.36 % of the
+frames that failed $`9.84\times10^{8}`$ symbols are left, the raw key they give. They reconcile first and estimate
+from every symbol. The run of the page's tab A discloses symbols for the estimate and takes reconciliation as an
+efficiency, without running it.
+
 ### 10.9 The run with Bob's receiver outside its linear range
 
 An option of the run at the top of `/cv-qkd`, off by default: **a model of the page's own

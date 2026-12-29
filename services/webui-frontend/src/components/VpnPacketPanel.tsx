@@ -9,6 +9,7 @@ import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { innerSizes, LANE_NAMES, LAYERS, LISTENERS, listenerLine, PACKET_RECORD, packetRows, packetSteps, readableField, type Lane, type PacketRow } from "../lib/vpn/packets";
 import type { ReplayStep } from "../lib/replay/replay";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 export const VPN_PACKET_SVG_ID = "vpn-packet-svg";
 const W = 860, LEFT = 44, RIGHT = 816, TOP = 34, FIRST = 76, ROW = 118, BAR = 40, SMALL = 50;
@@ -105,7 +106,7 @@ export default function VpnPacketPanel({ narrow }: { narrow: boolean }) {
       </div>
       <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the packet" />
       <ScrollRegion aria-label="The packet, drawn">
-        <div style={{ minWidth: narrow ? 700 : undefined }}><VpnPacketFigure lane={lane} inner={inner} step={state.cursor < 0 ? null : steps[state.cursor]} playing={state.playing} known={known} /></div>
+        <div style={{ minWidth: FIGURE_MIN_PX }}><VpnPacketFigure lane={lane} inner={inner} step={state.cursor < 0 ? null : steps[state.cursor]} playing={state.playing} known={known} /></div>
       </ScrollRegion>
       <p style={{ ...text, margin: "8px 0 0" }}>Green fields are encrypted, red ones are encrypted and open to this listener, grey ones are not encrypted in that packet.</p>
       <p role="status" style={{ ...text, color: colors.textPri, margin: "4px 0 8px" }}>{listenerLine(lane, inner, known)}</p>

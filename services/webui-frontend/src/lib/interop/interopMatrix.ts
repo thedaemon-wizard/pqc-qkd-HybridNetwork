@@ -35,7 +35,8 @@ export function matrixSummary(entries: readonly InteropEntry[]) {
   const differences = entries.flatMap((e) => e.known_differences);
   return {
     entries: entries.length,
-    implementations: new Set(entries.map((e) => e.implementation)).size,
+    // A project whose parts have rows of their own, such as strongSwan (pki) and strongSwan (charon), counts once.
+    implementations: new Set(entries.map((e) => e.implementation.split(" (")[0])).size,
     differences: differences.length,
     upstream: differences.filter((d) => d.upstream).length,
   };

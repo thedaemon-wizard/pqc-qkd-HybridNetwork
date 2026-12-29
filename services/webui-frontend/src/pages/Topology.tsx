@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forceCenter, forceLink, forceManyBody, forceSimulation } from "d3-force";
 import { getTopology, type Topo } from "../api";
 import ExportToolbar from "../components/ExportToolbar";
-import { useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
+import ScrollRegion from "../components/ScrollRegion";
+import { FIGURE_MIN_PX, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 
 const WIDTH = 760, HEIGHT = 460;
 
@@ -212,6 +213,7 @@ export default function Topology() {
         <ExportToolbar name="topology" pngTargetSelector="#topology-svg" animated={false}
                        jsonProvider={() => ({ topology: topo, layout: positions })} />
       </div>
+      <ScrollRegion aria-label="The topology, drawn"><div style={{ minWidth: narrow ? undefined : FIGURE_MIN_PX }}>
       <svg id="topology-svg"
            viewBox={fitted
              ? `${fitted.x} ${fitted.y} ${fitted.width} ${fitted.height}`
@@ -251,6 +253,7 @@ export default function Topology() {
         })}
         </g>
       </svg>
+      </div></ScrollRegion>
     </div>
   );
 }

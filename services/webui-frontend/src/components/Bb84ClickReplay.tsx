@@ -6,7 +6,7 @@ import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
-import { usePrefersReducedMotion } from "../lib/layout";
+import { usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
 import { clickSteps, roundAt } from "../lib/sim/bb84Clicks";
 import type { Bb84Frame } from "../lib/sim/bb84Sim";
 import { partAt, ROUND_PARTS } from "../lib/sim/qkdRounds";
@@ -56,7 +56,7 @@ export default function Bb84ClickReplay({ frames: latest, rounds, running, narro
       {!steps.length ? <p style={{ ...text, margin: 0 }}>{running ? "Pause the run to replay its latest round." : rounds ? "The engine lists no click of the latest round." : "No round yet: press Run or Step."}</p>
         : <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the clicks" />}
       <ScrollRegion aria-label="A click on the optics, drawn">
-        <div style={{ maxWidth: 900, minWidth: narrow ? 620 : undefined, margin: "0 auto" }}>
+        <div style={{ maxWidth: 900, minWidth: FIGURE_MIN_PX, margin: "0 auto" }}>
           <QkdRoundSvg protocol="bb84" round={round} partIndex={partIndex} photonRefs={[photon]} compact={narrow} svgId={BB84_OPTICS_SVG_ID}
                        caption="A simulation in your browser, not a measurement" verdict={round && partIndex === null ? round.why : ""} wrong={round !== null && round.why.includes("an error")} />
         </div>

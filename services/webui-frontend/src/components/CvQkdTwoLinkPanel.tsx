@@ -11,7 +11,7 @@ import RunLogTable from "./RunLogTable";
 import ScrollRegion from "./ScrollRegion";
 import type { CvRun } from "./useCvRun";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { FIGURE_MIN_PX, narrowColumns, useNarrowLayout } from "../lib/layout";
 import type { FigureMotion } from "../lib/runMotion";
 import { TAB_B_COLUMNS, tabBLogRows } from "../lib/sim/cvqkdRunLog";
 import type { RunLink, RunSettings } from "../lib/sim/cvqkdRun";
@@ -93,7 +93,7 @@ export default function CvQkdTwoLinkPanel({
         protocol of tab C. Nothing is measured and nothing is sent.
       </div>
       <ScrollRegion aria-label="The two independent links">
-        <div style={{ minWidth: narrow ? 360 : undefined }}>
+        <div style={{ minWidth: narrow ? 360 : FIGURE_MIN_PX }}>
           <CvQkdTwoLinkSvg ab={lastAB} ba={lastBA} linkAB={linkAB} linkBA={linkBA} blocks={blocks} periodMs={period}
                           motion={motion.both} narrow={narrow} />
         </div>
@@ -125,7 +125,7 @@ export default function CvQkdTwoLinkPanel({
         Fibre 2, Bob to Alice: {runLine(runBA.state, linkBA)}
       </p>
       <ScrollRegion aria-label="The two runs' figures">
-        <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(2, minmax(0, 1fr))"), gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, minWidth: narrow ? undefined : FIGURE_MIN_PX }}>
           <div style={{ minWidth: 0 }}>
             <p style={{ margin: "0 0 4px", fontSize: 13, color: colors.textPri }}>Fibre 1: Alice to Bob</p>
             <CvQkdRunSvg stages={stagesAB} blocks={runAB.state.blocks}

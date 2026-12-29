@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cell, colors } from "../lib/commonStyles";
-import { useNarrowLayout } from "../lib/layout";
+import { useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
 import { RETRY_LANES, RETRY_ROWS, retrySteps } from "../lib/replay/retrySteps";
@@ -24,7 +24,6 @@ import ScrollRegion from "./ScrollRegion";
  */
 
 const NARROW_TABLE_MIN_PX = 560;
-const FIGURE_MIN_PX = 600;
 /** The dashed box of the figure: what CI checks of this code, and on what (docs/lab-diagrams-design.md section 2). */
 const RETRY_CI = {
   title: "Checked in CI, not on this run",
@@ -171,7 +170,7 @@ export default function HelloRetryPanel({ request, onRun }: {
 
         <ReplayControls steps={steps} {...replay} what="the retried handshake" />
         <ScrollRegion aria-label="The retried handshake, drawn">
-          <div style={{ minWidth: narrow ? FIGURE_MIN_PX : undefined }}>
+          <div style={{ minWidth: FIGURE_MIN_PX }}>
             <SequenceSvg id="tls-retry-sequence" title={`The handshake retried to ${run.group}, step by step`} lanes={RETRY_LANES}
                          steps={steps} cursor={replay.state.cursor} sideTitle="At each end" sideRows={RETRY_ROWS} ci={RETRY_CI} />
           </div>

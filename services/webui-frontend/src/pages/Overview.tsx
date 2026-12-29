@@ -22,7 +22,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
  * scrolled sideways by 39px; at 320px, by 94px. The container table's Status
  * column and the "Container Status" heading were what stuck out.
  */
-const OVERVIEW_WIDE_COLUMNS = "1fr 1fr";
+const OVERVIEW_WIDE_COLUMNS = "repeat(auto-fit, minmax(430px, 1fr))"; // on a tablet one column, so that the figure's text can be read
 
 const STATUS_COLOR: Record<string, string> = {
   running: "#3ddc84", restarting: "#f5a623", created: "#5b8def",
@@ -328,22 +328,22 @@ function ArchPanel() {
         {/* arnika */}
         <rect x={ARCH.boxX} y={ARCH.arnika.y} width={ARCH.boxW} height={ARCH.arnika.h} rx="6" fill="#3a2a18" stroke="#ff9442" />
         <text x={cx} y={lineY(ARCH.arnika.y, 0)} fill="#ffd9b8" textAnchor="middle" fontSize="14">arnika: HKDF-SHA3-256 (QKD ‖ PQC-HPKE)</text>
-        <text x={cx} y={lineY(ARCH.arnika.y, 1)} fill="#c8a47e" textAnchor="middle" fontSize="11">QKD key over ETSI 014 · PQC-HPKE key agreed with the peer</text>
-        <text x={cx} y={lineY(ARCH.arnika.y, 2)} fill="#c8a47e" textAnchor="middle" fontSize="11">one arnika pair per lane; the two lanes share no key</text>
+        <text x={cx} y={lineY(ARCH.arnika.y, 1)} fill="#c8a47e" textAnchor="middle" fontSize="11.5">QKD key over ETSI 014 · PQC-HPKE key agreed with the peer</text>
+        <text x={cx} y={lineY(ARCH.arnika.y, 2)} fill="#c8a47e" textAnchor="middle" fontSize="11.5">one arnika pair per lane; the two lanes share no key</text>
         {/* WireGuard lane: wg0 */}
         <rect x={ARCH.boxX} y={ARCH.wg.y} width={ARCH.boxW} height={ARCH.wg.h} rx="6" fill="#1f3322" stroke="#3ddc84" />
         <text x={cx} y={lineY(ARCH.wg.y, 0)} fill="#c4f5d8" textAnchor="middle" fontSize="14">WireGuard wg0 hop tunnel: PSK = arnika</text>
-        <text x={cx} y={lineY(ARCH.wg.y, 1)} fill="#84c89c" textAnchor="middle" fontSize="11">ChaCha20-Poly1305 + Noise_IKpsk2 + preshared key</text>
+        <text x={cx} y={lineY(ARCH.wg.y, 1)} fill="#84c89c" textAnchor="middle" fontSize="11.5">ChaCha20-Poly1305 + Noise_IKpsk2 + preshared key</text>
         {/* wg1, inside wg0 */}
         <rect x={wg1X} y={ARCH.wg1.y} width={wg1W} height={ARCH.wg1.h} rx="5" fill="#332247" stroke="#7c5cff" />
         <text x={cx} y={lineY(ARCH.wg1.y, 0, ARCH.insetTitleBaseline)} fill="#d8c8ff" textAnchor="middle" fontSize="13">wg1 data tunnel, inside wg0: PSK = Rosenpass</text>
-        <text x={cx} y={lineY(ARCH.wg1.y, 1, ARCH.insetTitleBaseline)} fill="#9d8fc8" textAnchor="middle" fontSize="11">Classic McEliece 460896 + Kyber512</text>
-        <text x={cx} y={lineY(ARCH.wg1.y, 2, ARCH.insetTitleBaseline)} fill="#9d8fc8" textAnchor="middle" fontSize="11">the Rosenpass exchange itself also runs over wg0</text>
+        <text x={cx} y={lineY(ARCH.wg1.y, 1, ARCH.insetTitleBaseline)} fill="#9d8fc8" textAnchor="middle" fontSize="11.5">Classic McEliece 460896 + Kyber512</text>
+        <text x={cx} y={lineY(ARCH.wg1.y, 2, ARCH.insetTitleBaseline)} fill="#9d8fc8" textAnchor="middle" fontSize="11.5">the Rosenpass exchange itself also runs over wg0</text>
         {/* IPsec lane. */}
         <rect x={ARCH.boxX} y={ARCH.ipsec.y} width={ARCH.boxW} height={ARCH.ipsec.h} rx="6" fill="#1a2440" stroke="#5b8def" />
         <text x={cx} y={lineY(ARCH.ipsec.y, 0)} fill="#d8e1ff" textAnchor="middle" fontSize="14">IPsec/IKEv2: RFC 8784 PPK = arnika</text>
-        <text x={cx} y={lineY(ARCH.ipsec.y, 1)} fill="#9aa9d8" textAnchor="middle" fontSize="11">AES-GCM-256 + ML-KEM-768 (RFC 9370) + PPK, over VICI</text>
-        <text x={cx} y={lineY(ARCH.ipsec.y, 2)} fill="#9aa9d8" textAnchor="middle" fontSize="11">no Rosenpass on this lane</text>
+        <text x={cx} y={lineY(ARCH.ipsec.y, 1)} fill="#9aa9d8" textAnchor="middle" fontSize="11.5">AES-GCM-256 + ML-KEM-768 (RFC 9370) + PPK, over VICI</text>
+        <text x={cx} y={lineY(ARCH.ipsec.y, 2)} fill="#9aa9d8" textAnchor="middle" fontSize="11.5">no Rosenpass on this lane</text>
         {/* arrows: arnika into wg0 (straight down), and arnika into the
             IPsec lane along a rail right of the boxes, ending on its border. */}
         <line x1={cx} y1={ARCH.arnika.y + ARCH.arnika.h} x2={cx} y2={ARCH.wg.y} stroke="#5b8def" strokeWidth="1.5" markerEnd="url(#arr)" />

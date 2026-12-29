@@ -7,6 +7,7 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { experimentSteps, JAIN, runExperiment, snrFromTable, spectrum } from "../lib/sim/cvExperiment";
+import { FIGURE_MIN_PX } from "../lib/layout";
 
 const SYMBOLS = 16_000;
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 } as const;
@@ -28,7 +29,7 @@ export default function CvExperimentPanel({ narrow }: { narrow: boolean }) {
       <div style={{ marginBottom: 8 }}><Button size="sm" variant="secondary" onClick={() => setSeed((s) => s + 1)} title="Draw other symbols, noise, delay and phase">New symbols</Button></div>
       <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the experiment" />
       <ScrollRegion aria-label="The experiment, drawn">
-        <div style={{ minWidth: narrow ? 760 : undefined }}><CvExperimentSvg run={run} lights={state.cursor < 0 ? [] : steps[state.cursor].lights} playing={state.playing} /></div>
+        <div style={{ minWidth: FIGURE_MIN_PX }}><CvExperimentSvg run={run} lights={state.cursor < 0 ? [] : steps[state.cursor].lights} playing={state.playing} /></div>
       </ScrollRegion>
       <p style={{ ...text, margin: "8px 0" }}>
         Table I&apos;s numbers give a signal-to-noise ratio of {snrFromTable().toFixed(3)}; the authors estimated {JAIN.reportedSnr}, and the paper does not say what makes the difference. Left
