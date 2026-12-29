@@ -12,7 +12,8 @@
  *     non-commercial licences (SECOQC: CC BY-NC-SA 3.0; Tokyo: Optica's
  *     open-access agreement), so this module keeps numbers and names only and
  *     draws its own layout. Coordinates are this project's schematic, not
- *     traced from any figure, and there is no latitude or longitude;
+ *     traced from any figure: only which node stands left of or above which
+ *     follows the source's (`layoutAfter`). There is no latitude or longitude;
  *   - rates the source does not give. A missing value is `null`, never a guess.
  *     A link with no reported rate generates nothing in the simulation, and
  *     the page says so;
@@ -97,6 +98,8 @@ export interface PresetMeta {
   licence: string;
   reuse: "facts-only";
   reuseNote: string;
+  /** The source's figure whose arrangement of the nodes the drawing follows (lib/figures/networksStandAsInTheirSources.test.ts). */
+  layoutAfter: string;
 }
 
 export interface TopologyPreset {
@@ -184,6 +187,7 @@ const cambridge: TopologyPreset = {
     licence: "CC BY 4.0",
     reuse: "facts-only",
     reuseNote: "Link lengths, losses and 580-day average rates restated with attribution; no figure reproduced.",
+    layoutAfter: "Fig. 1(c)",
   },
   viewBox: [520, 300],
   nodes: [
@@ -245,7 +249,8 @@ const secoqc: TopologyPreset = {
     url: "https://doi.org/10.1088/1367-2630/11/7/075001",
     licence: "CC BY-NC-SA 3.0",
     reuse: "facts-only",
-    reuseNote: "Non-commercial licence: only re-typed numbers and names are used, on this project's own layout. No figure, map or text is reproduced.",
+    reuseNote: "Non-commercial licence: only re-typed numbers, names and the order of the nodes are used, in this project's own drawing. No figure, map or text is reproduced.",
+    layoutAfter: "Fig. 2",
   },
   viewBox: [640, 320],
   nodes: [
@@ -366,7 +371,8 @@ const tokyo: TopologyPreset = {
     url: "https://doi.org/10.1364/OE.19.010387",
     licence: "Optica open-access agreement (non-commercial)",
     reuse: "facts-only",
-    reuseNote: "Only re-typed numbers and names are used, on this project's own layout. No figure or text is reproduced.",
+    reuseNote: "Only re-typed numbers, names and the order of the nodes are used, in this project's own drawing. No figure or text is reproduced.",
+    layoutAfter: "Fig. 1(b)",
   },
   viewBox: [640, 320],
   nodes: [
@@ -477,18 +483,19 @@ const madqci: TopologyPreset = {
     licence: "CC BY 4.0",
     reuse: "facts-only",
     reuseNote: "Span lengths and losses restated with attribution; no figure reproduced.",
+    layoutAfter: "Fig. 3",
   },
   viewBox: [700, 320],
   nodes: [
     { id: "QUIRON", label: "Quirón", x: 60, y: 140 },
     { id: "QUIJOTE", label: "Quijote", x: 190, y: 140 },
-    { id: "QUINTIN", label: "Quintín", x: 190, y: 270 },
+    { id: "QUINTIN", label: "Quintín", x: 60, y: 270 },
     { id: "QUEVEDO", label: "Quevedo", x: 340, y: 140 },
     { id: "QUIJANO", label: "Quijano", x: 340, y: 270 },
-    { id: "QUINTO", label: "Quinto", x: 490, y: 270 },
-    { id: "NORTE", label: "Norte", x: 490, y: 140 },
-    { id: "CONCEPCION", label: "Concepción", x: 630, y: 70 },
-    { id: "DISTRITO", label: "Distrito", x: 630, y: 210 },
+    { id: "QUINTO", label: "Quinto", x: 470, y: 270 },
+    { id: "NORTE", label: "Norte", x: 475, y: 140 },
+    { id: "CONCEPCION", label: "Concepción", x: 622, y: 140 },
+    { id: "DISTRITO", label: "Distrito", x: 612, y: 270 },
   ],
   links: [
     madLink("QUIRON-QUIJOTE", "QUIRON", "QUIJOTE", "24.5", "8.72", "span 1", "L1"),
@@ -537,6 +544,7 @@ const thuringia: TopologyPreset = {
     licence: "CC BY 4.0",
     reuse: "facts-only",
     reuseNote: "Table I values and link descriptions restated with attribution; no figure reproduced.",
+    layoutAfter: "Fig. 1(c)",
   },
   viewBox: [640, 260],
   nodes: [
@@ -639,12 +647,13 @@ function nicosia(id: string, position: "N2-N4" | "N2-N1", title: string, pairs: 
       id, title, citation: NIC,
       doi: null, arxiv: "2609.24561", url: "https://arxiv.org/abs/2609.24561v1", licence: "CC BY 4.0",
       reuse: "facts-only", reuseNote: "Table values and node names restated with attribution; no figure or map reproduced.",
+      layoutAfter: "Fig. 1(b)",
     },
     viewBox: [640, 320],
     nodes: [
-      { id: "N7", label: "N7", x: 70, y: 80 }, { id: "N6", label: "N6", x: 70, y: 250 },
-      { id: "N5", label: "N5", x: 250, y: 250 }, { id: "N1", label: "N1", x: 250, y: 80 },
-      { id: "N2", label: "N2", x: 430, y: 80 }, { id: "N3", label: "N3", x: 430, y: 250 }, { id: "N4", label: "N4", x: 580, y: 165 },
+      { id: "N3", label: "N3", x: 70, y: 60 }, { id: "N4", label: "N4", x: 260, y: 60 },
+      { id: "N2", label: "N2", x: 70, y: 180 }, { id: "N1", label: "N1", x: 260, y: 180 },
+      { id: "N5", label: "N5", x: 410, y: 85 }, { id: "N6", label: "N6", x: 575, y: 180 }, { id: "N7", label: "N7", x: 410, y: 270 },
     ],
     links: NIC_LINKS.filter((l) => l.id !== away),
     notes: [

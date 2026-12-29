@@ -51,7 +51,7 @@ const shareText = (s: Sent) =>
   s.share ? `${s.share.length} bytes, ${s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ")}` : `${s.bytes.length} bytes`;
 
 const SAYS: Record<string, string> = {
-  EncryptedExtensions: "EncryptedExtensions, shown as it is before encryption (the page leaves the record layer out).",
+  EncryptedExtensions: "EncryptedExtensions, the first message under the handshake traffic keys.",
   Certificate: "Certificate: the server's end entity, issued under the root the client trusts.",
   CertificateVerify: "CertificateVerify: the server's ML-DSA signature over the transcript hash.",
   CertificateRequest: "CertificateRequest: the server asks for a certificate from the client, and lists the signature schemes it takes.",
@@ -92,12 +92,15 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
       : "The server computes X25519: a 32-byte shared secret." });
 
   for (const s of rest.filter((m) => m.from === "server")) {
-    const finished = s.name === "Finished";
-    steps.push({ label: s.name, lights: finished ? ["handshake:server"] : [],
-      message: { from: "server", to: "client", name: s.name, sealed: s.name !== "ServerHello", detail: s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
+    steps.push({ label: s.name, lights: [],
+      message: { from: "server", to: "client", name: s.name, sealed: s.name === "ServerHello" ? undefined : "handshake", detail: s.share ? `key share ${s.share.length} B` : `${s.bytes.length} B` },
       text: s.name === "ServerHello" ? `ServerHello carries the server's key share: ${shareText(s)}.`
-        : finished ? "Finished: an HMAC over the transcript with the server's handshake traffic secret."
+        : s.name === "Finished" ? "Finished: an HMAC over the transcript with the server's handshake traffic secret."
           : SAYS[s.name] ?? `${s.name}.` });
+    if (s.name === "ServerHello") {
+      steps.push({ label: "handshake traffic secret", actor: "server", lights: ["handshake:server"],
+        text: "The server derives the handshake secret and, with the hash of the two hellos, the handshake traffic secrets. All it sends from here on is sealed." });
+    }
   }
 
   if (run.alert?.from === "client" && !run.checks) {
@@ -108,14 +111,12 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   steps.push({ label: `shared secret, ${shared} B`, actor: "client", lights: ["shared:client"],
     text: hybrid ? `The client decapsulates the ciphertext and computes ${ecdh}: a ${shared}-byte shared secret.`
       : "The client computes X25519: a 32-byte shared secret." });
+  steps.push({ label: "handshake traffic secret", actor: "client", lights: ["handshake:client"],
+    text: "The client derives the same handshake traffic secrets and opens what the server sealed." });
 
   for (const c of run.checks ?? []) {
     steps.push({ label: `${c.ok ? "✓" : "✗"} ${CHECKED[c.name] ?? "check"}`, actor: "client", lights: [],
       check: { name: c.name, ok: c.ok }, text: `The client checks that ${c.name}: ${c.ok ? "it does" : "it does not"}.` });
-    if (c.name === "CertificateVerify verifies" && c.ok) {
-      steps.push({ label: "handshake traffic secret", actor: "client", lights: ["handshake:client"],
-        text: "The client derives the handshake secret and its handshake traffic secrets." });
-    }
     if (!c.ok && run.alert?.from === "client") {
       steps.push(stopped(CHECKED[c.name] ?? c.name, "server"));
       return steps;
@@ -125,7 +126,7 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
   for (const s of rest.filter((m) => m.from === "client")) {
     const empty = s.name === "Certificate" && !readCertificateMessage(s.bytes).length;
     steps.push({ label: s.name, lights: [],
-      message: { from: "client", to: "server", name: s.name, sealed: true, detail: `${empty ? "empty, " : ""}${s.bytes.length} B` },
+      message: { from: "client", to: "server", name: s.name, sealed: "handshake", detail: `${empty ? "empty, " : ""}${s.bytes.length} B` },
       text: empty ? "Certificate: empty, as the client has no certificate to send." : CLIENT_SAYS[s.name] });
   }
   for (const c of run.clientAuth?.checks ?? []) {
@@ -146,6 +147,10 @@ export function tlsSteps(run: HandshakeResult): ReplayStep[] {
     steps.push({ label: agree ? "both schedules agree" : "the schedules differ", lights: ["main:client", "main:server"],
       text: `Both ends derive the main secret and the application traffic secrets; ${agree
         ? "their schedules agree at every step." : "their schedules differ."}` });
+    for (const [from, to] of [["client", "server"], ["server", "client"]] as const) {
+      steps.push({ label: "Application Data", lights: [], message: { from, to, name: "Application Data", sealed: "application" },
+        text: `The ${from} sends application data. The section on the record layer below seals and opens one line of it.` });
+    }
   }
   return steps;
 }

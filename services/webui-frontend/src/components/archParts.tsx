@@ -75,3 +75,13 @@ export const PipeIcon = ({ x, y, colour, on }: { x: number; y: number; colour: s
     <text x={2} y={3.5} fontSize={9} fontWeight={700} textAnchor="middle" stroke="none" fill={on ? colors.bg : colour}>01</text>
   </g>
 );
+/** A beam splitter: a square with its diagonal. */
+export const SplitterIcon = ({ x, y, turn = 0, on }: { x: number; y: number; turn?: number; on: boolean }) => (
+  <g transform={`translate(${x} ${y}) rotate(${turn})`} stroke={on ? colors.textPri : colors.textSec} strokeWidth={2}>
+    <rect x={-19} y={-19} width={38} height={38} fill={colors.panelBg} /><path d="M-19 -19L19 19" />
+  </g>
+);
+/** A detector: a half disc whose flat side takes the light, filled where it is in use. */
+export const DetectorIcon = ({ x, y, turn, on }: { x: number; y: number; turn: number; on: boolean }) => (
+  <path d="M-12 -14H0A14 14 0 0 1 0 14H-12Z" fill={on ? "#f2c14e" : colors.panelBg} stroke="#f2c14e" strokeWidth={2} transform={`translate(${x} ${y}) rotate(${turn})`} />
+);

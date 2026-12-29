@@ -70,3 +70,34 @@ export const Y3800_FIG3: SourceFigure = {
   },
   marks: { "K_AB": 2, "K_BC": 2, "K_1": 2, "security demarcation": 1 },
 };
+
+/**
+ * Encoding above, decoding below, middles in a print of page 21, read by eye on 2026-12-29. The page has both on one line, so `channel`
+ * stands for the arrow that leaves the upper row and the one that enters the lower one; the figure writes SPD once for its two detectors,
+ * numbered here; it has no coil, and the page says so.
+ */
+export const XU_FIG5A: SourceFigure = {
+  source: "Xu et al., arXiv:1903.09051, Fig. 5a",
+  parts: [["Source", "Alice", 1045, 136], ["PolM", "Alice", 1106, 136], ["PolM", "Bob", 1108, 242], ["PBS", "Bob", 1166, 242], ["SPD0", "Bob", 1220, 242], ["SPD1", "Bob", 1166, 289]],
+  links: { "Source>PolM": [1, "none"], channel: [1, "end", "PolM", "PolM"], "PolM>PBS": [1, "none"], "PBS>SPD0": [1, "none"], "PBS>SPD1": [1, "none"] },
+  marks: {},
+};
+
+/** Middles in a print of page 5, read by eye on 2026-12-29. */
+export const MA_FIG1: SourceFigure = {
+  source: "Ma, Fung and Lo, arXiv:quant-ph/0703122, Fig. 1",
+  parts: [["DA1", "Alice", 1076, 1345], ["PBS", "Alice", 1126, 1345], ["PC", "Alice", 1171, 1345], ["DA0", "Alice", 1126, 1380], ["PDC", "middle", 1270, 1347],
+    ["PC", "Bob", 1366, 1345], ["PBS", "Bob", 1415, 1345], ["DB1", "Bob", 1468, 1345], ["DB0", "Bob", 1415, 1380]],
+  links: { "PDC>PC": [2, "none"], "PC>PBS": [2, "none"], "PBS>DA1": [1, "none"], "PBS>DA0": [1, "none"], "PBS>DB1": [1, "none"], "PBS>DB0": [1, "none"] },
+  marks: { fibre: 2 },
+};
+
+/** Middles in a print of page 2, read by eye on 2026-12-29. */
+export const LO_FIG1: SourceFigure = {
+  source: "Lo, Curty and Qi, arXiv:1109.1473, Fig. 1",
+  parts: [["WCP", "Alice", 196, 1330], ["Pol-M", "Alice", 196, 1308], ["Decoy-IM", "Alice", 196, 1286], ["WCP", "Bob", 289, 1330], ["Pol-M", "Bob", 289, 1308], ["Decoy-IM", "Bob", 289, 1286],
+    ["BS", "middle", 241, 1232], ["PBS", "middle", 221, 1211], ["PBS", "middle", 262, 1211], ["D1H", "middle", 202, 1192], ["D1V", "middle", 202, 1229], ["D2H", "middle", 285, 1192], ["D2V", "middle", 287, 1229]],
+  links: { "WCP>Pol-M": [2, "end"], "Pol-M>Decoy-IM": [2, "end"], "Decoy-IM>BS": [2, "end"], "BS>PBS1": [1, "end", "BS", "PBS"], "BS>PBS2": [1, "end", "BS", "PBS"],
+    "PBS1>D1H": [1, "end", "PBS", "D1H"], "PBS1>D1V": [1, "end", "PBS", "D1V"], "PBS2>D2H": [1, "end", "PBS", "D2H"], "PBS2>D2V": [1, "end", "PBS", "D2V"] },
+  marks: {},
+};

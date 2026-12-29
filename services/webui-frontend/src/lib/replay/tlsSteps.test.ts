@@ -2,7 +2,7 @@
  * The steps `/tls` replays, read from the run's own record (docs/lab-diagrams-design.md
  * section 3): a finished handshake over X25519MLKEM768 sends what RFC 10024 section 4
  * says in the order the run sent it, lights each end's secrets only where the run derived
- * them, and ends with both schedules agreeing; the NIST-curve hybrids say their parts ECDH
+ * them, and ends with both schedules agreeing and data each way; the NIST-curve hybrids say their parts ECDH
  * first; each way of breaking it ends at the message whose check failed, with the side that
  * stopped and the alert it sent, in a group that has the part it breaks. Where the server asks
  * for the client's certificate, its request, the client's answer and the server's checks of it
@@ -26,6 +26,8 @@ const stepsOf = (group: GroupName, tamper?: TlsTamperId, sends?: ClientCertifica
   tlsSteps(runHandshake(group, chain, seeded(`replay/${group}/${tamper}`), tamper, sends ? { clientAuth: { pki, sends } } : {}));
 /** The cells lit by the end of the run, in the order the steps light them. */
 const litBy = (steps: ReturnType<typeof tlsSteps>) => steps.flatMap((s) => s.lights);
+/** The last two messages of a finished handshake. */
+const DATA = ["Application Data", "Application Data"];
 const said = (steps: ReturnType<typeof tlsSteps>) => steps.map((s) => s.message?.name ?? s.label);
 
 describe("a finished handshake over X25519MLKEM768", () => {
@@ -33,13 +35,14 @@ describe("a finished handshake over X25519MLKEM768", () => {
 
   it("replays the messages in the order the run sent them, between the ends that sent them", () => {
     expect(said(steps)).toEqual([
-      "ML-KEM-768 + X25519 keys", "ClientHello", "shared secret, 64 B", "ServerHello", "EncryptedExtensions", "Certificate",
-      "CertificateVerify", "Finished", "shared secret, 64 B", "✓ Certificate", "✓ CertificateVerify", "handshake traffic secret",
-      "✓ Finished", "Finished", "both schedules agree",
+      "ML-KEM-768 + X25519 keys", "ClientHello", "shared secret, 64 B", "ServerHello", "handshake traffic secret", "EncryptedExtensions",
+      "Certificate", "CertificateVerify", "Finished", "shared secret, 64 B", "handshake traffic secret", "✓ Certificate", "✓ CertificateVerify",
+      "✓ Finished", "Finished", "both schedules agree", ...DATA,
     ]);
     const messages = steps.filter((s) => s.message).map((s) => [s.message!.from, s.message!.name]);
     expect(messages).toEqual([["client", "ClientHello"], ["server", "ServerHello"], ["server", "EncryptedExtensions"],
-      ["server", "Certificate"], ["server", "CertificateVerify"], ["server", "Finished"], ["client", "Finished"]]);
+      ["server", "Certificate"], ["server", "CertificateVerify"], ["server", "Finished"], ["client", "Finished"],
+      ["client", "Application Data"], ["server", "Application Data"]]);
   });
 
   it("says the key shares' parts as RFC 10024 section 4 lays them out", () => {
@@ -51,7 +54,7 @@ describe("a finished handshake over X25519MLKEM768", () => {
   it("lights each end's secrets where the run derived them, the main secret last, at both ends", () => {
     expect(litBy(steps)).toEqual(["shared:server", "handshake:server", "shared:client", "handshake:client", "main:client", "main:server"]);
     expect(steps.filter((s) => s.failure || (s.check && !s.check.ok))).toEqual([]);
-    expect(steps.at(-1)!.text).toBe("Both ends derive the main secret and the application traffic secrets; their schedules agree at every step.");
+    expect(steps.at(-3)!.text).toBe("Both ends derive the main secret and the application traffic secrets; their schedules agree at every step.");
   });
 });
 
@@ -61,7 +64,7 @@ describe("a finished handshake over x25519 alone", () => {
     expect(steps[0].text).toBe("The client makes an X25519 key pair.");
     expect([steps[1].message!.detail, steps[3].message!.detail]).toEqual(["key share 32 B", "key share 32 B"]);
     expect(steps.filter((s) => s.label === "shared secret, 32 B")).toHaveLength(2);
-    expect(steps.at(-1)!.label).toBe("both schedules agree");
+    expect(steps.slice(-3).map((s) => s.label)).toEqual(["both schedules agree", ...DATA]);
   });
 });
 
@@ -78,7 +81,7 @@ describe.each([
     expect(steps[1].text).toContain(client);
     expect(steps[3].text).toContain(server);
     expect(steps.filter((s) => s.label === `shared secret, ${shared} B`)).toHaveLength(2);
-    expect(steps.at(-1)!.label).toBe("both schedules agree");
+    expect(steps.slice(-3).map((s) => s.label)).toEqual(["both schedules agree", ...DATA]);
   });
 });
 
@@ -90,7 +93,7 @@ describe("each way of breaking it ends where its check failed", () => {
     "ecdh-form": { by: "server", on: "ClientHello", from: "client", lit: [] },
     "ecdh-curve": { by: "server", on: "ClientHello", from: "client", lit: [] },
     "ct-length": { by: "client", on: "ServerHello", from: "server", lit: ["shared:server", "handshake:server"] },
-    "certificate-verify": { by: "client", on: "CertificateVerify", from: "server", lit: ["shared:server", "handshake:server", "shared:client"] },
+    "certificate-verify": { by: "client", on: "CertificateVerify", from: "server", lit: ["shared:server", "handshake:server", "shared:client", "handshake:client"] },
     finished: { by: "client", on: "Finished", from: "server", lit: ["shared:server", "handshake:server", "shared:client", "handshake:client"] },
     "client-context": { by: "server", on: "CertificateVerify", from: "client",
       lit: ["shared:server", "handshake:server", "shared:client", "handshake:client", "main:client", "main:server"] },
@@ -114,6 +117,15 @@ describe("each way of breaking it ends where its check failed", () => {
     expect(litBy(steps)).toEqual(want.lit);
   });
 
+  it("no end seals or opens a record before it has the keys", () => {
+    for (const sends of [undefined, "client-auth"] as const) {
+      const steps = stepsOf("X25519MLKEM768", undefined, sends), at = (light: string) => steps.findIndex((s) => s.lights.includes(light));
+      steps.forEach((s, i) => { if (s.message?.sealed === "handshake") expect(i).toBeGreaterThan(at(`handshake:${s.message.from}`)); });
+      expect(steps.findIndex((s) => s.check)).toBeGreaterThan(at("handshake:client"));
+      steps.forEach((s, i) => { if (s.message?.sealed === "application") expect(i).toBeGreaterThan(at("main:client")); });
+    }
+  });
+
   it("a broken check is drawn as failed before the run stops", () => {
     const steps = stepsOf("X25519MLKEM768", "certificate-verify");
     expect(steps.slice(-2).map((s) => s.label)).toEqual(["✗ CertificateVerify", "✕ decrypt_error"]);
@@ -121,16 +133,16 @@ describe("each way of breaking it ends where its check failed", () => {
 });
 
 describe("a handshake in which the server asks for the client's certificate", () => {
-  const start = said(stepsOf("X25519MLKEM768")).slice(0, -2);
-  start.splice(5, 0, "CertificateRequest");
+  const start = said(stepsOf("X25519MLKEM768")).slice(0, -4);
+  start.splice(6, 0, "CertificateRequest");
   const answer = ["Certificate", "CertificateVerify", "Finished"];
   const checks = ["✓ Certificate", "✓ purpose: TLS client", "✓ CertificateVerify", "✓ Finished"];
   const end: Record<ClientCertificateId, string[]> = {
-    "client-auth": [...answer, ...checks, "both schedules agree"],
-    "no-purpose": [...answer, ...checks, "both schedules agree"],
+    "client-auth": [...answer, ...checks, "both schedules agree", ...DATA],
+    "no-purpose": [...answer, ...checks, "both schedules agree", ...DATA],
     "server-auth": [...answer, "✓ Certificate", "✗ purpose: TLS client", "✕ unsupported_certificate"],
     "other-ca": [...answer, "✗ Certificate", "✕ unknown_ca"],
-    none: ["Certificate", "Finished", "✓ empty Certificate", "✓ Finished", "both schedules agree"],
+    none: ["Certificate", "Finished", "✓ empty Certificate", "✓ Finished", "both schedules agree", ...DATA],
     "none-required": ["Certificate", "Finished", "✗ empty Certificate", "✕ certificate_required"],
   };
 

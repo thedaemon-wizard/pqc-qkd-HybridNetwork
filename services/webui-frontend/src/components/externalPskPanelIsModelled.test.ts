@@ -56,7 +56,7 @@ describe("what it shows on its first render", () => {
     const figure = html.slice(html.indexOf('<svg id="tls-psk-sequence"'), html.indexOf("</svg>", html.indexOf('<svg id="tls-psk-sequence"')));
     expect(figure.match(/data-lit="true"/g)).toHaveLength(8);
     expect(figure.match(/data-lit="false"/g)).toBeNull();
-    expect(shown()).toContain("Step 14 of 14: Both ends derive the main secret and the application traffic secrets; their schedules "
+    expect(shown()).toContain("Step 15 of 15: Both ends derive the main secret and the application traffic secrets; their schedules "
       + "agree at every step, the PSK's and the hybrid secret's.");
     expect(shown()).toContain("Checked in CI, not on this run");
   });

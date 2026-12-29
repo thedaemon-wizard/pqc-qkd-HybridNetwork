@@ -41,6 +41,8 @@ export interface Round {
   /** The shared bit, when the round is kept. */
   key: Bit | null;
   why: string;
+  /** The detectors that click: Bob's; Alice's and Bob's; or the relay's, one alone where both photons end in it. */
+  clicks: readonly string[];
 }
 
 export const stateLabel = (basis: Basis, bit: Bit): string =>
@@ -60,6 +62,19 @@ export function mdiOutcomes(a: Basis, aBit: Bit, b: Basis, bBit: Bit): Record<Re
 export const mdiBobFlips = (basis: Basis, relay: RelayResult): boolean =>
   relay !== "none" && (basis === "Z" || relay === "psi-");
 
+/**
+ * The relay's detectors for its outcome (Lo, Curty and Qi, the caption of Fig. 1): psi- where one clicks on each side of the beam
+ * splitter with crossed polarizations, psi+ where both of one side do. No result: both photons in one detector, of the
+ * polarization that a party who used the Z basis sent. `v` in [0, 1) chooses among equally likely ones.
+ */
+export function relayClicks(relay: RelayResult, alice: Round["alice"], bob: Round["bob"], v: number): string[] {
+  if (relay === "psi-") return v < 0.5 ? ["D1H", "D2V"] : ["D1V", "D2H"];
+  if (relay === "psi+") return v < 0.5 ? ["D1H", "D1V"] : ["D2H", "D2V"];
+  const known = alice.basis === "Z" ? alice.bit : bob.basis === "Z" ? bob.bit : null;
+  const [side, rest] = [v < 0.5 ? 1 : 2, (v * 2) % 1];
+  return [`D${side}${(known ?? (rest < 0.5 ? 0 : 1)) ? "V" : "H"}`];
+}
+
 const pickBasis = (u: number): Basis => (u < 0.5 ? "Z" : "X");
 const pickBit = (u: number): Bit => (u < 0.5 ? 0 : 1);
 
@@ -76,8 +91,11 @@ export function playRound(protocol: RoundProtocol, draw: () => number): Round {
     const same = aBasis === bBasis;
     const kept = same && relay !== "none";
     const flip = same && mdiBobFlips(aBasis, relay);
+    // The outcome took a stretch of [0, 1); where in it the draw fell chooses the detectors, so a seed still gives the same rounds.
+    const from = relay === "psi-" ? 0 : relay === "psi+" ? o["psi-"] : o["psi-"] + o["psi+"];
+    const clicks = relayClicks(relay, { basis: aBasis, bit: aBit }, { basis: bBasis, bit: bBit }, (u - from) / o[relay]);
     return {
-      protocol, alice: { basis: aBasis, bit: aBit }, bob: { basis: bBasis, bit: bBit }, relay, flip, kept,
+      protocol, alice: { basis: aBasis, bit: aBit }, bob: { basis: bBasis, bit: bBit }, relay, flip, kept, clicks,
       key: kept ? aBit : null,
       why: relay === "none" ? "the relay announced no result"
         : !same ? "the relay answered, but the bases differ"
@@ -91,6 +109,7 @@ export function playRound(protocol: RoundProtocol, draw: () => number): Round {
   const bBit = same ? aBit : pickBit(draw());
   return {
     protocol, alice: { basis: aBasis, bit: aBit }, bob: { basis: bBasis, bit: bBit }, relay: null, flip: false,
+    clicks: protocol === "bb84" ? [`SPD${bBit}`] : [`DA${aBit}`, `DB${bBit}`],
     kept: same, key: same ? aBit : null,
     why: same ? "same basis, so the bits agree" : "the bases differ, so Bob's result says nothing",
   };
@@ -102,17 +121,6 @@ export const bobFinalBit = (r: Round): Bit => (r.flip ? ((1 - r.bob.bit) as Bit)
 /** The part of a round being played at progress `p` (0..1). */
 export const partAt = (protocol: RoundProtocol, p: number): number =>
   Math.min(ROUND_PARTS[protocol].length - 1, Math.floor(Math.max(0, p) * ROUND_PARTS[protocol].length));
-
-/** Where the photons are at progress `p`: x positions in [0, 1] along the line, one or two. */
-export function photonPositions(protocol: RoundProtocol, p: number): number[] {
-  const n = ROUND_PARTS[protocol].length;
-  const u = Math.max(0, Math.min(1, (p * n - 1)));
-  // Only during the second part: before it they are held, after it they are gone.
-  if (p * n < 1 || p * n >= 2) return [];
-  if (protocol === "bb84") return [u];
-  if (protocol === "bbm92") return [0.5 - u / 2, 0.5 + u / 2];
-  return [u / 2, 1 - u / 2];
-}
 
 /** A seeded draw for `?seed=`, so a reader can replay the same rounds (mulberry32). */
 export function seededDraw(seed: number): () => number {

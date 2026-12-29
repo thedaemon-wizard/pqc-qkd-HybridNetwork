@@ -706,8 +706,9 @@ either is copied.
 
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
-table image or passage of text is copied, the topology drawings are this
-project's own layout, and each number carries its source reference in
+table image or passage of text is copied. The topology drawings are this
+project's own; which node stands left of or above which follows the sources'
+figures. Each number carries its source reference in
 `services/webui-frontend/src/lib/sim/protocolLab/publishedNetworks.ts`. That
 facts are not protected by copyright is this project's reading, not legal
 advice; the non-commercial sources are held to numbers and names for that

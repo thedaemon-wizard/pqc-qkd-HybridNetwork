@@ -32,20 +32,21 @@ const chain = makeMlDsaChain("ML-DSA-65", "ML-DSA-44", day, random);
 const h = makeMlDsaHierarchy(["ML-DSA-87", "ML-DSA-65", "ML-DSA-65", "ML-DSA-44"], day, random);
 const at = new Date(h.madeAt.getTime() + 60_000);
 
-/** One line per message: `>` from the client or end entity, `<` to it, and braces, as RFC 9846 writes them, for what is encrypted. */
+/** One line per message: `>` from the client or end entity, `<` to it, and the braces and brackets of RFC 9846 for what the handshake and the application keys encrypt. */
 const sequence = (steps: readonly ReplayStep[], asks: string) => steps.flatMap(({ message: m }) =>
-  m ? [`${m.from === asks ? ">" : "<"} ${m.sealed ? `{${m.name}}` : m.name}`] : []);
+  m ? [`${m.from === asks ? ">" : "<"} ${m.sealed === "handshake" ? `{${m.name}}` : m.sealed ? `[${m.name}]` : m.name}`] : []);
 
-// Left out of all three: [Application Data], and in Figure 3 the first handshake with its [NewSessionTicket]; the pages end at Finished.
+// Left out: the [Application Data] of Figures 2 and 3, and in Figure 3 the first handshake with its [NewSessionTicket]; those tabs end at Finished.
 const SERVER_AUTH = ["< ServerHello", "< {EncryptedExtensions}", "< {Certificate}", "< {CertificateVerify}", "< {Finished}"];
+const APPLICATION = ["> [Application Data]", "< [Application Data]"];
 const RFC9846_FIG1 = ["> ClientHello", "< ServerHello", "< {EncryptedExtensions}", "< {CertificateRequest}", "< {Certificate}", "< {CertificateVerify}",
-  "< {Finished}", "> {Certificate}", "> {CertificateVerify}", "> {Finished}"];
+  "< {Finished}", "> {Certificate}", "> {CertificateVerify}", "> {Finished}", ...APPLICATION];
 
 describe("RFC 9846 (TLS 1.3), Figures 1 to 3", () => {
   it("/tls, a full handshake: Figure 1, with the client's certificate and without it", () => {
     const pki = makeClientPki(day, random);
     expect(sequence(tlsSteps(runHandshake("X25519MLKEM768", chain, random, undefined, { clientAuth: { pki, sends: "client-auth" } })), "client")).toEqual(RFC9846_FIG1);
-    expect(sequence(tlsSteps(runHandshake("X25519MLKEM768", chain, random)), "client")).toEqual(["> ClientHello", ...SERVER_AUTH, "> {Finished}"]);
+    expect(sequence(tlsSteps(runHandshake("X25519MLKEM768", chain, random)), "client")).toEqual(["> ClientHello", ...SERVER_AUTH, "> {Finished}", ...APPLICATION]);
   });
 
   it("/tls, a HelloRetryRequest: Figure 2", () => {

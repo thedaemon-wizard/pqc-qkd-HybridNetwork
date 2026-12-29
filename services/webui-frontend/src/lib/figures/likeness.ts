@@ -20,6 +20,23 @@ export interface Likeness { parts: number; links: number; marks: number; order: 
 
 const attr = (tag: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1];
 
+/** The share of the pairs of things that stand in the same order, left to right and top to bottom, in the source and in the drawing. */
+export function orderKept(both: readonly { from: { x: number; y: number }; to: { x: number; y: number } }[]): number {
+  // Two count as level when they are closer than a twentieth of the figure's longer side.
+  const near = (side: "from" | "to") => Math.max(...(["x", "y"] as const).map((axis) => { const v = both.map((f) => f[side][axis]); return Math.max(...v) - Math.min(...v); })) / 20;
+  const level = { from: near("from"), to: near("to") };
+  let kept = 0, pairs = 0;
+  for (const axis of ["x", "y"] as const) {
+    both.forEach((a, i) => both.slice(i + 1).forEach((b) => {
+      const order = (side: "from" | "to") => { const d = b[side][axis] - a[side][axis]; return Math.abs(d) <= level[side] ? 0 : Math.sign(d); };
+      const [p, q] = [order("from"), order("to")];
+      pairs++;
+      if (p === q || p === 0 || q === 0) kept++; // level in one of the two is no contradiction
+    }));
+  }
+  return pairs ? kept / pairs : 1;
+}
+
 /** The first and the last point of the first line or path in a piece of markup. */
 function ends(piece: string): [number, number][] {
   const tag = /<(?:path|line) [^>]*>/.exec(piece)![0], d = attr(tag, "d");
@@ -72,18 +89,6 @@ export function likeness(svg: string, figure: SourceFigure): Likeness {
     }).length;
   }, "link");
   const marks = share(Object.entries(figure.marks), (key) => tags.filter((t) => attr(t, "data-icon") === key || `stage ${attr(t, "data-stage")}` === key || attr(t, "data-mark") === key).length, "mark");
-  // Two parts count as level when they are closer than a twentieth of the figure's longer side.
   const both = found.filter((f) => f !== undefined);
-  const near = (side: "from" | "to") => Math.max(...(["x", "y"] as const).map((axis) => { const v = both.map((f) => f[side][axis]); return Math.max(...v) - Math.min(...v); })) / 20;
-  const level = { from: near("from"), to: near("to") };
-  let kept = 0, pairs = 0;
-  for (const axis of ["x", "y"] as const) {
-    both.forEach((a, i) => both.slice(i + 1).forEach((b) => {
-      const order = (side: "from" | "to") => { const d = b[side][axis] - a[side][axis]; return Math.abs(d) <= level[side] ? 0 : Math.sign(d); };
-      const [p, q] = [order("from"), order("to")];
-      pairs++;
-      if (p === q || p === 0 || q === 0) kept++; // level in one of the two is no contradiction
-    }));
-  }
-  return { parts: both.length / figure.parts.length, links, marks, order: pairs ? kept / pairs : 1, missing };
+  return { parts: both.length / figure.parts.length, links, marks, order: orderKept(both), missing };
 }

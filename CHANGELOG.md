@@ -13,6 +13,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/dnssec` has a section, The chain of trust: three zones signed in the tab, each with an algorithm of its own, and a validator that goes from a trust anchor over the root and example. to www.lab.example. step by step, with three ways to break it (`src/lib/dnssec/chain.ts`; checklist row 4.4j.16). In a test the same validator follows the public DNS's records of one day from IANA's trust anchors to com.'s keys.
+- `/tls` has a record layer on its first tab: every message of the finished handshake and one line of data each way, sealed with AES-128-GCM by one end and opened by the other, with a button that turns one bit of a record on its way (`src/lib/tls/record.ts`, `src/components/TlsRecordPanel.tsx`; checklist row 4.4g.58). The figure ends with the application data of RFC 9846, Figure 1, and the CBOM of the handshake says what AES-128-GCM does.
 - `/tls` marks with a lock the messages that TLS 1.3 encrypts with its handshake traffic keys, as Figure 1 of RFC 9846 does with braces, and a test holds the sequences of `/tls` and `/ca` to the figures and tables of their standards (checklist row 4.4g.57).
 - `/protocol-lab` has a section, One key through the layers of a QKD network: ITU-T Y.3800 (10/2019), Fig. 3, with its three trusted nodes, its layers and its two managers, and one key relayed through it step by step with real bytes (`src/lib/sim/protocolLab/layeredRelay.ts`; checklist row 4.4c.47).
 - `/cv-qkd` draws the optical layout of the two-way protocol after Fig. 1 of arXiv:2601.19348v1, lit by the same run as the boxes under it (checklist row 4.4l.67), and on wide screens its figure of the layers has the two managers of ITU-T Y.3800, Fig. 3, which it had named as left out.
@@ -163,6 +165,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- `/qkd-protocols` plays its round on the optics of a published figure for each protocol, where it had three boxes and a dot: sources, modulators, beam splitters and detectors, a pulse with the arrow of its polarization, the entangled pair of BBM92, and the detectors that click at the relay of MDI-QKD (`src/lib/sim/roundOptics.ts`; checklist row 4.4e.17). The same seed still gives the same rounds.
+- `/protocol-lab` draws MadQCI and Nicosia with the nodes where their papers' figures have them, as it already did for the other four networks; the title names the figure and a test holds all six (checklist row 4.4c.48).
 - The CI job `ssh-mldsa` takes OpenSSH 10.7p2 in the place of 10.6p2. 10.7 is the first release with `ssh-mldsa87-p384`, ML-DSA-87 with ECDSA P-384, and completes the handshake with russh on it both ways; each reads the other's private key file, `/pki`'s verifier takes both signatures, and `ssh-keygen -r` prints `/dnssec`'s SSHFP records (`tools/ssh-mldsa/`; checklist rows 4.4m.1, 4.4m.2 and 4.4j.13).
 - Exports hold more: `/interop` can save the rows it shows, `/ca`'s CSV has the checks of every tab and its JSON the OCSP answer, the token's and the Merkle tree CA's certificates, `/tls`'s JSON and log have the retried and the PSK handshake, and `/dnssec`'s JSON has an SSH client's steps to each host key.
 - `/dnssec` follows draft-westerbaan-dnssec-mldsa-05 (21 December 2026), whose examples are those of -04, and the weekly check of followed drafts now watches it. The page says that OpenSSH has the two SSHFP numbers from 10.7 (28 December 2026).
@@ -232,6 +236,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/tls` replayed the messages under the handshake traffic keys before the end that sends or checks them had derived those keys, in its three figures. Each end now derives them right after the ServerHello, as RFC 9846, section 4.4.1 and Appendix A have it (`src/lib/replay/tlsSteps.ts`, `retrySteps.ts`, `pskSteps.ts`).
 - `scripts/crypto_pages_smoke.mjs` no longer leaves the files it saves in the Downloads folder.
 - `/paper-flow`'s figure was not the paper's Fig. 3, though the page called it faithful to it: a trusted node had one QKD device, key store, Arnika and WireGuard instead of one for each of its two hops, and the PQC handshake went past the tunnels instead of through them. It is drawn again after arXiv:2604.05599, Fig. 3, with a key for each hop and the paper's stage numbers; from three trusted nodes on, only the first is drawn and the others are counted (checklist row 4.4b.16).
 - `/e2e`'s figure lacked what its mapping document said it had: the letters A, B, C and E of the arnika README's figure, the names of the ways that are not in use, the badges of the key_ID, and the arrowheads at the sites' ends of the exchanges. The page now also says where it differs: that figure takes modes A and B round the HKDF, and the page runs the HKDF in every mode (checklist row 4.4.28).

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import Button from "../components/Button";
 import CbomPanel from "../components/CbomPanel";
 import E2eStepLink from "../components/E2eStepLink";
+import DnssecChainPanel from "../components/DnssecChainPanel";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -377,6 +378,8 @@ export default function DnssecLab() {
           found secure by the step shown.
         </p>
       </Panel>
+
+      <DnssecChainPanel />
 
       {/* One above the other, not side by side: the sizes table's seven columns, in half of the 548px
           <main> a 768px viewport leaves, widened its grid track and scrolled the page sideways. */}

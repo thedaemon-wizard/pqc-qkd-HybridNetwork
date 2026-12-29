@@ -39,9 +39,9 @@ describe("the banner", () => {
     expect(start).toBeLessThan(PAGE.indexOf("Run it again"));
   });
 
-  it("says both ends run here, nothing is sent, and the record layer is left out", () => {
+  it("says both ends run here, nothing is sent, and which tab has the record layer", () => {
     expect(banner).toMatch(/Both ends of the handshake run in this tab, with keys made here from fresh random bytes and kept nowhere; nothing is sent/);
-    expect(banner).toMatch(/The record layer is left out/);
+    expect(banner).toMatch(/The first tab also seals the messages and a line of data in TLS records and opens them at the other end; the other tabs show the messages before encryption/);
   });
 
   it("says it cannot tell which group the visitor's own connection used", () => {
@@ -52,7 +52,7 @@ describe("the banner", () => {
 describe("the tabs", () => {
   /** Every section of the page, under the tab that draws it: a new one, or one that moves, is named here. */
   const SECTIONS: Record<string, string[]> = {
-    handshake: ["Run a handshake", "The handshake, step by step", "The messages", "The shared secret", "The client's checks of the server",
+    handshake: ["Run a handshake", "The handshake, step by step", "The messages", "On the wire: the record layer (RFC 9846 section 5)", "The shared secret", "The client's checks of the server",
       "The client's certificate and its purpose", "The key schedule (RFC 9846 section 7.1), the same on both ends",
       "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
@@ -201,8 +201,8 @@ describe("the figure (docs/lab-diagrams-design.md section 3)", () => {
     const html = markup();
     expect(html).toMatch(/<svg id="tls-sequence"[^>]*role="img"[^>]*aria-label="The handshake over X25519MLKEM768, step by step"/);
     expect(shown()).toContain("The handshake, step by step");
-    expect(shown()).toContain("Step 15 of 15: Both ends derive the main secret and the application traffic secrets; their "
-      + "schedules agree at every step.");
+    expect(shown()).toContain("Step 18 of 18: The server sends application data. The section on the record layer below seals and opens one line of it. "
+      + "TLS encrypts it with the sender's application traffic key.");
     // Each end's shared secret, handshake traffic secret and main secret, in this figure (the PSK handshake has its own).
     const figure = html.slice(html.indexOf('<svg id="tls-sequence"'), html.indexOf("</svg>", html.indexOf('<svg id="tls-sequence"')));
     expect(figure.match(/data-lit="true"/g)).toHaveLength(6);
@@ -230,7 +230,7 @@ describe("the CBOM", () => {
     expect(text).toContain("Save the handshake as a CycloneDX CBOM");
     expect(text).toMatch(/X25519MLKEM768 combiner — keygen, encapsulate, decapsulate this page's own code/);
     expect(text).toMatch(/ML-KEM-768 kem 3 keygen, encapsulate, decapsulate @noble\/post-quantum \d+\.\d+\.\d+/);
-    expect(text).toMatch(/AES-128-GCM ae — nothing —/);
+    expect(text).toMatch(/AES-128-GCM ae — encrypt, decrypt @noble\/ciphers/);
     expect(text).toContain("the TLS 1.3 protocol with its cipher suite");
   });
 

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ROUND_PARTS, bobFinalBit, mdiBobFlips, mdiOutcomes, partAt, photonPositions, playRound,
+  ROUND_PARTS, bobFinalBit, mdiBobFlips, mdiOutcomes, partAt, playRound,
   type Basis, type Bit, type RoundProtocol,
 } from "./qkdRounds";
 
@@ -126,13 +126,4 @@ describe("the playback of a round", () => {
     expect(partAt("mdi", (2.5) / n)).toBe(2);
   });
 
-  it("moves the photons only in the second part: one for BB84, two for the others", () => {
-    const at = (p: RoundProtocol, u: number) => photonPositions(p, (1 + u) / ROUND_PARTS[p].length);
-    expect(photonPositions("bb84", 0)).toEqual([]);
-    expect(photonPositions("bb84", 0.99)).toEqual([]);
-    expect(at("bb84", 0.5)).toEqual([0.5]);
-    expect(at("bbm92", 0.5)).toEqual([0.25, 0.75]);
-    expect(at("mdi", 0.5)).toEqual([0.25, 0.75]);
-    expect(at("mdi", 0)).toEqual([0, 1]);
-  });
 });

@@ -15,7 +15,7 @@
  * Each check is one section 4.3.11 or 4.3.9 makes MUST, and each way of breaking the run names the end that must stop
  * and the alert it sends: decrypt_error for a binder that does not validate (section 6.2), illegal_parameter for a
  * pre_shared_key that is not the last extension, for an identity the client did not offer and for a ServerHello without
- * the key share psk_dhe_ke requires. The record layer is left out, as in handshake.ts.
+ * the key share psk_dhe_ke requires. The record layer is left out here; record.ts has it for handshake.ts.
  *
  * The PSK is a fixed configured value (psk.ts): nothing here takes a key from a key manager.
  */

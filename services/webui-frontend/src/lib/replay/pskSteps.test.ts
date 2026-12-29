@@ -26,7 +26,7 @@ describe("a finished PSK handshake over X25519MLKEM768", () => {
   it("replays the PSK flight in the order the run sent it, with no Certificate", () => {
     expect(said(steps)).toEqual([
       "PSK + ML-KEM-768 + X25519", "Early Secret, binder", "ClientHello", "✓ binder", "hybrid secret, 64 B", "ServerHello",
-      "EncryptedExtensions", "Finished", "✓ ServerHello", "hybrid secret, 64 B", "handshake traffic secret", "✓ Finished", "Finished",
+      "handshake traffic secret", "EncryptedExtensions", "Finished", "✓ ServerHello", "hybrid secret, 64 B", "handshake traffic secret", "✓ Finished", "Finished",
       "both schedules agree",
     ]);
     const messages = steps.filter((s) => s.message).map((s) => [s.message!.from, s.message!.name]);

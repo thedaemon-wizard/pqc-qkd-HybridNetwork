@@ -479,8 +479,8 @@ describe("the CBOM of a handshake /tls finished", () => {
     expect(rows["x25519"].category).toBe(0);
     expect(rows["X25519MLKEM768"].category).toBeUndefined();
     expect(rows["ML-DSA-44"].functions).toEqual(["keygen", "sign", "verify"]);
-    // Named by the suite, never run: the record layer is left out.
-    expect(rows["AES-128-GCM"]).toMatchObject({ functions: [], implementedBy: [] });
+    // Run by the record layer (record.ts) for every finished handshake.
+    expect(rows["AES-128-GCM"]).toMatchObject({ functions: ["encrypt", "decrypt"], implementedBy: [expect.stringMatching(/^@noble\/ciphers/)] });
     const x = tlsCbom(runs[1].run, chain, AT, seeded("serial"));
     expect(x.components.some((c) => c.name === "ML-KEM-768")).toBe(false);
   });
