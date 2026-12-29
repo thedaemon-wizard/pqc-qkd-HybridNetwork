@@ -7,8 +7,7 @@
  * ZSK, and the ZSK by the chain down from the DS.
  *
  * The algorithm numbers 7 and 8 are provisional: IANA registered them as temporary on 23 December 2026, until 23
- * December 2027. OpenSSH's development branch has them since that day (dns.h, commit
- * 0e79d81f133573541b76c7000c3d8468e8d0466e); its releases up to 10.6p2 do not.
+ * December 2027. OpenSSH has them (dns.h) from 10.7, released five days later.
  *
  * Only the public half of a host key is made here: no SSH connection is modelled, so nothing is signed with it and its
  * private half is dropped at once.

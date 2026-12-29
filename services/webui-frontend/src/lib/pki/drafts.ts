@@ -39,3 +39,12 @@ export const SSH_COMPOSITE_DRAFT_EXPIRE = "2027-06-26";
 export const ALTERNATES_DRAFT = "draft-davidben-lamps-turducken-certs-03";
 export const ALTERNATES_DRAFT_DATE = "9 December 2026";
 export const ALTERNATES_DRAFT_EXPIRE = "2027-06-12";
+
+/**
+ * The draft of DNSSEC algorithm 18, MLDSA44, which /dnssec signs with (src/lib/dnssec/algorithms.ts), an individual draft.
+ * Its date and its expiry: "Expires: 24 June 2027", 185 days after publication. Its examples, section 7, are those of
+ * section 6 of -04, which src/lib/dnssec/vectors/mldsaDraft04Section6.ts holds.
+ */
+export const DNSSEC_MLDSA_DRAFT = "draft-westerbaan-dnssec-mldsa-05";
+export const DNSSEC_MLDSA_DRAFT_DATE = "21 December 2026";
+export const DNSSEC_MLDSA_DRAFT_EXPIRE = "2027-06-24";

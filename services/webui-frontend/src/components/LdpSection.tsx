@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "./Button";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
@@ -93,6 +93,9 @@ export default function LdpSection({ narrow, cosigners }: { narrow: boolean; cos
   const [cached, setCached] = useState<RelyingParty | null>(null);
   const [last, setLast] = useState<Run | null>(null);
 
+  // A verification is of the choices it was made with: another of them, and it goes.
+  useEffect(() => { setLast(null); }, [cosigners, policy, chain, maxAge]);
+
   // A scene for the cosigners' set and the policy chosen; a new one (and an empty cache) when either changes.
   const sceneNow = (): LdpWorld => {
     const key = `${cosigners}/${policy}`;
@@ -158,7 +161,7 @@ export default function LdpSection({ narrow, cosigners }: { narrow: boolean; cos
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {LDP_FAULTS.map((f) => (
-            <Button key={f.id} variant={last?.fault === f.id ? "primary" : "secondary"} onClick={() => verify(f.id)}>{f.label}</Button>
+            <Button key={f.id} variant={last?.fault === f.id ? "primary" : "secondary"} pressed={last?.fault === f.id} onClick={() => verify(f.id)}>{f.label}</Button>
           ))}
         </div>
         <p style={{ ...text, marginBottom: 0 }}>

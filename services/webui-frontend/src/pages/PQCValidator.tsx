@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
 import LabelRow from "../components/LabelRow";
 import Panel from "../components/Panel";
 import {
   KEM_NAMES, SIG_NAMES, PQC_PROVIDER, policyStanding,
-  kemRoundtrip, sigRoundtrip, SIG_FAMILY, kemInterop, type InteropResult,
+  kemRoundtrip, SIG_FAMILY, kemInterop, PQC_API_TIMEOUT_MS, type InteropResult,
   type KemName, type SigName, type KemResult, type SigResult,
 } from "../lib/sim/pqc";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -22,6 +22,20 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
  * 63px.
  */
 const RESULT_COLUMNS = "1fr 1fr";
+
+/** The signature round trip, in a worker: SLH-DSA's small sets sign for up to a second or more, and would hold the page. */
+async function signatureRoundtrip(name: SigName): Promise<SigResult> {
+  const worker = new Worker(new URL("../lib/sim/agility.worker.ts", import.meta.url), { type: "module" });
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => resolve(e.data);
+      worker.onerror = (e) => reject(new Error(e.message || "the worker failed"));
+      worker.postMessage(name);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
 
 /**
  * PQC Validator.
@@ -58,28 +72,37 @@ export default function PQCValidator() {
 
   // Probe the optional server-side validator once. Its absence is a normal
   // state in the public demo, not an error.
+  const probe = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
-    fetch("/api/pqc/algorithms")
+    probe.current = fetch("/api/pqc/algorithms")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(() => setServerAvailable(true))
-      .catch(() => setServerAvailable(false));
+      .then(() => true, () => false);
+    void probe.current.then(setServerAvailable);
   }, []);
 
   async function run() {
     setBusy(true);
     setError(null);
+    // Nothing of an earlier run stays beside this one's: a check that fails now is not covered by its last pass.
+    setKem(null);
+    setSig(null);
+    setServer(null);
+    setServerErr(null);
+    setInterop(null);
     try {
       // Yield first so the button's disabled state paints before the
       // synchronous crypto blocks the main thread.
       await new Promise((r) => setTimeout(r, 0));
       setKem(kemRoundtrip(kemName));
-      setSig(sigRoundtrip(sigName));
+      setSig(await signatureRoundtrip(sigName));
 
-      if (serverAvailable) {
+      // Run pressed before the probe has answered waits for it, so that the cross-check is not left out.
+      if (await probe.current) {
         const r = await fetch("/api/pqc/roundtrip", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ algo: kemName }),
+          signal: AbortSignal.timeout(PQC_API_TIMEOUT_MS),
         });
         // A refused round-trip is shown as one. Storing null here rendered
         // "Press Run round-trips" right after Run had been pressed.
@@ -91,8 +114,6 @@ export default function PQCValidator() {
         // generated, and we decapsulate what comes back. Agreement here cannot
         // happen unless both implementations are correct.
         setInterop(await kemInterop(kemName));
-      } else {
-        setInterop(null);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -143,6 +164,7 @@ export default function PQCValidator() {
             category: r.category, public_key_len: r.publicKeyLen,
             secret_key_len: r.secretKeyLen,
             ciphertext_or_signature_len: r.cipherTextLen ?? r.signatureLen,
+            passes: r.sharedSecretMatch ?? (r.verified && r.rejectsTamperedMessage),
             elapsed_ms: Number(r.elapsedMs.toFixed(2)),
           }))}
         />
@@ -179,7 +201,7 @@ export default function PQCValidator() {
         </Button>
       </div>
 
-      {error && <div style={errBox}>✗ {error}</div>}
+      {error && <div role="alert" style={errBox}>✗ {error}</div>}
 
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, RESULT_COLUMNS), gap: 16 }}>
         {/* Titled from the RESULT, not the picker. `kemName` is the select
@@ -200,7 +222,7 @@ export default function PQCValidator() {
               <LabelRow k="Shared secret" v={`${kem.sharedSecretLen} B`} />
               <LabelRow k="Elapsed" v={`${kem.elapsedMs.toFixed(1)} ms`} />
             </>
-          ) : <Idle />}
+          ) : <Idle busy={busy} />}
         </Panel>
 
         {/* Standard comes from the result, not a literal. The heading said
@@ -219,13 +241,13 @@ export default function PQCValidator() {
               <LabelRow k="Signature" v={`${sig.signatureLen} B`} />
               <LabelRow k="Elapsed" v={`${sig.elapsedMs.toFixed(1)} ms`} />
             </>
-          ) : <Idle />}
+          ) : <Idle busy={busy} />}
         </Panel>
       </div>
 
       <div style={{ marginTop: 16 }}>
         <Panel title="Independent cross-check — liboqs (server-side)">
-          {serverAvailable === null ? <Idle /> : serverAvailable ? (
+          {serverAvailable === null ? <Idle busy={busy} /> : serverAvailable ? (
             server ? (
               <>
                 <LabelRow k="Shared secrets agree (liboqs encapsulated to this browser's key)"
@@ -245,7 +267,7 @@ export default function PQCValidator() {
                                          overflowWrap: "anywhere" }}>
                 The liboqs round-trip was refused: {serverErr}.
               </p>
-            ) : <Idle />
+            ) : <Idle busy={busy} />
           ) : (
             <p style={{ color: "#9aa9d8", fontSize: 12, margin: 0 }}>
               The liboqs validator service is not reachable, which is expected in
@@ -275,8 +297,8 @@ function Verdict({ ok }: { ok: boolean }) {
   return <span style={{ color: ok ? "#3ddc84" : "#e25555", fontWeight: 600 }}>{ok ? "✓ pass" : "✗ FAIL"}</span>;
 }
 
-function Idle() {
-  return <div style={{ color: "#6b7796", fontSize: 12 }}>Press “Run round-trips”.</div>;
+function Idle({ busy }: { busy: boolean }) {
+  return <div style={{ color: "#6b7796", fontSize: 12 }}>{busy ? "Running…" : "Press “Run round-trips”."}</div>;
 }
 
 const lbl: React.CSSProperties = { fontSize: 13, color: "#9aa9d8" };

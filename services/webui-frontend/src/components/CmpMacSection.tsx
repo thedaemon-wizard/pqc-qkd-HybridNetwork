@@ -255,7 +255,7 @@ export default function CmpMacSection({ h, narrow, onLog, onMade }: {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {CMP_MAC_TAMPERS.map((t) => (
-            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} onClick={() => setTamper(t.id)} disabled={!ready}>{t.label}</Button>
+            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} pressed={tamper === t.id} onClick={() => setTamper(t.id)} disabled={!ready}>{t.label}</Button>
           ))}
           <Button variant="ghost" onClick={() => setTamper(null)} disabled={!tamper}>Put the PBMAC1 exchange back</Button>
         </div>

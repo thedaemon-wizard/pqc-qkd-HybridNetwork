@@ -4,11 +4,12 @@ import { useNarrowLayout } from "../lib/layout";
 import { equalBytes, hex } from "../lib/pki/der";
 import { PSK_LANES, PSK_SCHEDULE_ROWS, pskSteps } from "../lib/replay/pskSteps";
 import { HYBRIDS, sizesOf, type HybridName } from "../lib/tls/hybrid";
-import { LAB_PSK_IDENTITY, LAB_PSK_SENTENCE, labPsk } from "../lib/tls/psk";
+import { LAB_PSK_SENTENCE, labPsk } from "../lib/tls/psk";
 import { consumeKey, liveKeys, pskOf, type PoolKey } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
 import {
-  eavesdropperLabel, eavesdroppers, ecdhNameOf, PSK_GROUPS, PSK_TAMPERS, pskSchedulesAgree, runPskHandshake, type PskTamperId,
+  eavesdropperLabel, eavesdroppers, ecdhNameOf, PSK_GROUPS, PSK_TAMPERS, pskSchedulesAgree, runPskHandshake, type PskHandshakeResult,
+  type PskTamperId,
 } from "../lib/tls/pskHandshake";
 import Button from "./Button";
 import Panel from "./Panel";
@@ -55,7 +56,10 @@ function useSyncKeyLab() {
   return state;
 }
 
-export default function ExternalPskPanel() {
+export default function ExternalPskPanel({ onRun }: {
+  /** Told of each run, and of how it was broken: the page logs and exports it. The same function for the page's life. */
+  onRun?: (run: PskHandshakeResult, broken: PskTamperId | null) => void;
+}) {
   const narrow = useNarrowLayout();
   const [source, setSource] = useState<"lab" | "keylab">("lab");
   const [fromLab, setFromLab] = useState<PoolKey | null>(null);
@@ -64,6 +68,8 @@ export default function ExternalPskPanel() {
   const [group, setGroup] = useState<HybridName>("X25519MLKEM768");
   const [broken, setBroken] = useState<PskTamperId | null>(null);
   const [run, setRun] = useState(() => runPskHandshake("X25519MLKEM768", psk, random));
+
+  useEffect(() => onRun?.(run, broken), [run]);
 
   function again(g = group, t: PskTamperId | null = broken) {
     setRun(runPskHandshake(g, psk, random, t ?? undefined));
@@ -143,8 +149,8 @@ export default function ExternalPskPanel() {
         specification, and is not modelled here).
       </p>
       <p style={{ fontSize: 12, color: colors.textSec, wordBreak: "break-word" }}>
-        The PSK: identity <code>{LAB_PSK_IDENTITY}</code>, key <code style={{ overflowWrap: "anywhere" }}>{hex(psk.key)}</code>,
-        the SHA-256 of &quot;{LAB_PSK_SENTENCE}&quot;, used with SHA-256 and TLS_AES_128_GCM_SHA256.
+        The PSK: identity <code>{new TextDecoder().decode(psk.identity)}</code>, key <code style={{ overflowWrap: "anywhere" }}>{hex(psk.key)}</code>,
+        {" "}{source === "lab" ? <>the SHA-256 of &quot;{LAB_PSK_SENTENCE}&quot;</> : "taken from the Key Lab"}, used with SHA-256 and TLS_AES_128_GCM_SHA256.
       </p>
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
@@ -250,7 +256,7 @@ export default function ExternalPskPanel() {
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {PSK_TAMPERS.map((t) => (
-          <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => { setBroken(t.id); again(group, t.id); }}>
+          <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} pressed={broken === t.id} onClick={() => { setBroken(t.id); again(group, t.id); }}>
             {t.label}
           </Button>
         ))}

@@ -66,13 +66,10 @@ export default function BrowserCryptoPanel({ kind }: BrowserCryptoPanelProps) {
       <Button variant="secondary" onClick={() => void compare()} disabled={busy}>
         {BROWSER_CRYPTO_BUTTON[kind]}
       </Button>
-      {busy && <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>Comparing…</p>}
-      {summary && (
-        <p data-browser-crypto={state ?? undefined} aria-live="polite"
-           style={{ fontSize: 12, color: state === "pass" ? colors.success : state === "unavailable" ? colors.warn : colors.danger }}>
-          {summary}
-        </p>
-      )}
+      <p data-browser-crypto={(!busy && state) || undefined} aria-live="polite"
+         style={{ fontSize: 12, color: busy ? colors.textMute : state === "pass" ? colors.success : state === "unavailable" ? colors.warn : colors.danger }}>
+        {busy ? "Comparing…" : summary}
+      </p>
       {run?.available && (
         <ScrollRegion aria-label="The checks against this browser's own" style={{ marginTop: 8 }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",

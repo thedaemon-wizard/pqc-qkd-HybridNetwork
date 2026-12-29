@@ -16,6 +16,7 @@
 import {
   BUNDLED_PARAMS, qberEmu, skrBpsForLink, transmittanceFromLossDb,
 } from "../keyrate";
+import { nicosiaRate } from "./nicosiaModel";
 import {
   MODEL_ELIGIBLE, quantityHalfStep, quantityValue, type PresetLink,
 } from "./publishedNetworks";
@@ -29,8 +30,11 @@ const MAX_MISALIGNMENT = 0.5;
 export const MODEL_LABEL =
   "model (this project): this repository's decoy-BB84 finite-key rate, with config/qkd_params.yaml source and detector parameters, applied to the reported loss";
 
+export const SOURCE_MODEL_LABEL =
+  "the source's own rate model with the parameters of its Table S4, computed here: a finite key with one decoy (Rusca et al., arXiv:1801.03443), times the supplier's factor of 0.30";
+
 export type ModelRate =
-  | { bps: number; lossShown: string }
+  | { bps: number; lossShown: string; by: "project" | "source" }
   | { bps: null; why: string };
 
 export function modelRateFor(link: PresetLink): ModelRate {
@@ -38,15 +42,21 @@ export function modelRateFor(link: PresetLink): ModelRate {
   // keys were previously generated and stored, not how -- so this names what the
   // hop is ("not live QKD") rather than calling it "not QKD".
   if (link.kind !== "qkd") return { bps: null, why: "keystore hop (not live QKD): no key-rate model applies" };
+  const shown = (q: NonNullable<PresetLink["loss"]>) => {
+    const qual = q.qualifier ?? "";
+    return `${qual}${qual && !["~", ">", "<"].includes(qual) ? " " : ""}${q.printed} dB`;
+  };
+  // Its source prints every parameter of its own rate model, so that one is computed, not this repository's.
+  if (link.protocol === "three-state-decoy" && link.loss) {
+    return { bps: nicosiaRate(quantityValue(link.loss)).bps, lossShown: shown(link.loss), by: "source" };
+  }
   if (!MODEL_ELIGIBLE.includes(link.protocol)) {
     return { bps: null, why: `${link.protocol}: the model describes decoy-state BB84 only` };
   }
   if (link.medium !== "fibre") return { bps: null, why: "not a fibre link" };
   if (!link.loss) return { bps: null, why: "no reported loss" };
   const bps = skrBpsForLink(BUNDLED_PARAMS, { lossDb: quantityValue(link.loss) });
-  const qual = link.loss.qualifier ? `${link.loss.qualifier}` : "";
-  const sep = qual && !["~", ">", "<"].includes(qual) ? " " : "";
-  return { bps, lossShown: `${qual}${sep}${link.loss.printed} dB` };
+  return { bps, lossShown: shown(link.loss), by: "project" };
 }
 
 /**

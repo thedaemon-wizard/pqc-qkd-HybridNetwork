@@ -143,7 +143,7 @@ const SIGS = {
  *           and 5 (Table 5.6), the signatures in their "hedged" variants;
  *   CNSA -- NSA CNSA 2.0: ML-KEM-1024 and ML-DSA-87 only; SLH-DSA "is not
  *           part of CNSA and is not approved for any use in NSS". Re-read on
- *           2026-09-26 in the CNSA 2.0 FAQ, Ver. 2.1 (December 2024), via the
+ *           2026-12-29 in the CNSA 2.0 FAQ, Ver. 2.2 (October 2026), in the
  *           archived copy docs/threat-model.md cites (the NSA host refuses
  *           scripted fetches).
  * Shown on /pqc beside every result, so a green tick on ML-KEM-512 does not
@@ -350,6 +350,9 @@ async function sha256Hex(data: Uint8Array): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** /pqc's two calls take milliseconds; one that has no answer by now will not get one, and the page says so. */
+export const PQC_API_TIMEOUT_MS = 20_000;
+
 export async function kemInterop(name: KemName): Promise<InteropResult> {
   const { impl } = KEMS[name];
   const { publicKey, secretKey } = impl.keygen();
@@ -358,6 +361,7 @@ export async function kemInterop(name: KemName): Promise<InteropResult> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ algo: name, public_key_b64: b64(publicKey) }),
+    signal: AbortSignal.timeout(PQC_API_TIMEOUT_MS),
   });
   if (!r.ok) throw new Error(`interop check failed: HTTP ${r.status}`);
   const body = await r.json();

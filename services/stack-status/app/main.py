@@ -51,6 +51,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import docker
 
+from . import rotation_timeline as timeline
 from . import stack_contract as contract
 
 log = logging.getLogger("stack-status")
@@ -217,13 +218,14 @@ class StackStatus:
             (_pattern(contract.PATH_STACK), self._stack),
             (_pattern(contract.PATH_LOGS), self._logs),
             (_pattern(contract.PATH_LOG_WINDOW), self._log_window),
+            (_pattern(contract.PATH_ROTATION), self._rotation),
             (_pattern(contract.PATH_WG), self._wg),
             (_pattern(contract.PATH_IPSEC), self._ipsec),
         )
 
     PATHS: tuple[str, ...] = (
         contract.PATH_HEALTH, contract.PATH_STACK, contract.PATH_LOGS,
-        contract.PATH_LOG_WINDOW, contract.PATH_WG, contract.PATH_IPSEC,
+        contract.PATH_LOG_WINDOW, contract.PATH_ROTATION, contract.PATH_WG, contract.PATH_IPSEC,
     )
 
     def handle(self, method: str, target: str) -> tuple[int, dict[str, Any], dict[str, str]]:
@@ -347,6 +349,31 @@ class StackStatus:
             reply = {**reply, "log": None, "redacted": None,
                      "error": f"the window holds {contract.LOG_WINDOW_MAX_LINES} lines or more"}
         return 200, {**reply, "seconds": seconds}
+
+    def _rotation(self, raw_query: str, lane: str) -> tuple[int, dict[str, Any]]:
+        """When each step of the lane's latest complete key rotation happened. Step names, times and sizes only: no log text."""
+        if lane not in contract.LANES:
+            raise Refused(404, f"unknown lane {lane!r}; allowed: {list(contract.LANES)}")
+        _query(raw_query, ())
+        logs = {}
+        for node, name in zip("ab", contract.LANES[lane], strict=True):
+            try:
+                raw = self._docker().containers.get(name).logs(
+                    stdout=True, stderr=True, timestamps=True,
+                    since=int(time.time()) - contract.ROTATION_LOOK_BACK_S, tail=contract.ROTATION_MAX_LINES)
+            except Exception as e:
+                log.warning("could not read %s logs: %s", name, e)
+                return 200, {"lane": lane, "at_ms": None, "steps": None, "error": contract.bounded(e)}
+            logs[node] = timeline.parse(raw.decode("utf-8", errors="replace"))
+        listed = json.loads(timeline.STEPS.read_text())[lane]
+        found = timeline.rotations(listed, logs)
+        if not found:
+            return 200, {"lane": lane, "at_ms": None, "steps": None,
+                         "error": f"no complete key rotation in the last {contract.ROTATION_LOOK_BACK_S} s"}
+        at_ms, steps = found[-1]
+        times = {s["id"]: steps[s["id"]] for s in listed}
+        return 200, {"lane": lane, "at_ms": round(at_ms), "error": None, "steps": {
+            step: {"ms": round(ms, 2), **({"bytes": size} if size else {})} for step, (ms, size) in times.items()}}
 
     def _wg(self, raw_query: str, node: str) -> tuple[int, dict[str, Any]]:
         _known(node, contract.WG_NODES)

@@ -201,7 +201,7 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
       + "counted as the eavesdropper's" },
   ] },
   { id: "step-2", title: "Step 2 · QKD Key IDs (ETSI 014)", links: [
-    { to: "/protocol-lab", what: "keys relayed hop by hop through trusted nodes over five published QKD networks, through ETSI 014 and 004" },
+    { to: "/protocol-lab", what: "keys relayed hop by hop through trusted nodes over six published QKD networks, through ETSI 014 and 004" },
     { to: "/?tab=keys", what: "where each key goes, from QKD and the PQC key into the tunnels' preshared keys" },
     { to: "/hil", what: "what wiring a real ETSI 014 key manager would take" },
   ] },

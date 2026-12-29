@@ -53,7 +53,7 @@ import { REASON } from "../pki/crl";
 import { certHashFor, type CmpRun } from "../pki/cmp";
 import type { CmpMacRun, MacHashName } from "../pki/cmpMac";
 import { MANDATORY_WRAP } from "../pki/cms";
-import { MTC_DRAFT } from "../pki/drafts";
+import { DNSSEC_MLDSA_DRAFT, MTC_DRAFT } from "../pki/drafts";
 import { ID_ALG_MTC_PROOF, readMtcCaCertificate } from "../pki/mtcCert";
 import type { Hierarchy } from "../pki/hierarchy";
 import { ES256, type AccountAlg } from "../pki/jose";
@@ -917,11 +917,11 @@ export function pgpCbom(run: PgpRun, at = new Date(), random = browserRandom): C
 /**
  * The DNSSEC algorithm of a /dnssec run, named by the registry's pattern for its family: RSASHA256 as
  * RSA-PKCS1-1.5-SHA-256-2048 (RFC 5702, a 2048-bit modulus), ECDSAP256SHA256 as ECDSA-P-256-SHA-256 (RFC 6605),
- * ED25519 as Ed25519 (RFC 8080) and MLDSA44 as ML-DSA-44, pure, with an empty context (draft-westerbaan-dnssec-mldsa-04).
+ * ED25519 as Ed25519 (RFC 8080) and MLDSA44 as ML-DSA-44, pure, with an empty context (DNSSEC_MLDSA_DRAFT).
  */
 function dnssecAlgorithm(n: DnssecAlgorithmNumber): Alg {
   const said = { 8: "DNSSEC algorithm 8, RSASHA256 (RFC 5702)", 13: "DNSSEC algorithm 13, ECDSAP256SHA256 (RFC 6605)",
-    15: "DNSSEC algorithm 15, ED25519 (RFC 8080)", 18: "DNSSEC algorithm 18, MLDSA44 (draft-westerbaan-dnssec-mldsa-04, an "
+    15: "DNSSEC algorithm 15, ED25519 (RFC 8080)", 18: `DNSSEC algorithm 18, MLDSA44 (${DNSSEC_MLDSA_DRAFT}, an `
       + "Internet-Draft; IANA registered the number on 2026-08-10): pure ML-DSA-44 with an empty context" }[n];
   const base = n === 18 ? mlDsa(ML_DSA["2.16.840.1.101.3.4.3.17"])
     : traditional(n === 8 ? { kind: "rsa-pkcs1", bits: 2048, hash: "SHA-256" } : n === 13 ? { kind: "ecdsa", curve: "P-256" } : { kind: "ed25519" });

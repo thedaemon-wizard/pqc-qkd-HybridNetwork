@@ -197,7 +197,7 @@ plays no part in that lane. See
 Each route says on the page what is live, what is simulated and what is a model.
 Captured on 2026-12-26 at 1280 x 800, with the running stack behind it.
 
-| `/protocol-lab`: relay and re-routing, simulated over five published networks | `/qkd-protocols`: one idealised round of BB84, BBM92 or MDI-QKD at a time |
+| `/protocol-lab`: relay and re-routing, simulated over six published networks | `/qkd-protocols`: one idealised round of BB84, BBM92 or MDI-QKD at a time |
 |---|---|
 | ![Protocol Lab, during a run on the SECOQC network](docs/images/webui/protocol-lab.png) | ![QKD Protocols, with one MDI-QKD round](docs/images/webui/qkd-protocols.png) |
 

@@ -24,7 +24,7 @@ describe("the key rotation of /?tab=rotation", () => {
     expect(newKeyAt(steps, "b")).toBeLessThan(steps.findIndex((s) => s.id === "mix-a"));
     expect(newKeyAt(steps, "a")).toBeGreaterThan(steps.findIndex((s) => s.id === "mix-a"));
     expect(replaySteps(steps).map((r) => r.text)).toEqual(steps.map((s) => `${atTime(s.ms)}: ${s.title}.`));
-    expect(rotationCsv(lane)).toHaveLength(steps.length);
+    expect(rotationCsv(lane, steps)).toHaveLength(steps.length);
   });
 
   it("the old IPsec tunnel goes only after the new one is up, and ML-KEM's messages are the long ones", () => {
@@ -69,11 +69,12 @@ describe("the key rotation of /?tab=rotation", () => {
     IKE_PUBLISHED.delayMs.forEach((d, i) => expect(Math.abs(IKE_PUBLISHED.ms[0] + roundTrips * d - IKE_PUBLISHED.ms[i]), `${d} ms`).toBeLessThan(0.25));
   });
 
-  it("a figure with a delay in it says that it is calculated", () => {
+  it("a figure whose times are not the medians says what they are", () => {
     const { steps } = rotation("ipsec");
-    const svg = (oneWayMs?: number) => renderToStaticMarkup(createElement(RotationSvg, { id: "x", title: "t", steps, cursor: 0, oneWayMs }));
+    const svg = (note?: string) => renderToStaticMarkup(createElement(RotationSvg, { id: "x", title: "t", steps, cursor: 0, note: note ? { text: note, colour: "red" } : undefined }));
     expect(svg()).toContain(">median<");
-    expect(svg(10)).toContain(">median, and 10 ms for each message between Alice and Bob (calculated)<");
+    expect(svg("calculated")).toContain(">calculated<");
+    expect(svg("calculated")).not.toContain(">median<");
   });
 
   it("says that it is a recording, where the time comes from and what is left out", () => {

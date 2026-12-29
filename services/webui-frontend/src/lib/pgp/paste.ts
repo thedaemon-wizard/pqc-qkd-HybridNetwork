@@ -123,6 +123,14 @@ const verifies = (algorithm: number) => algorithm in SIGNATURE_ALGORITHMS;
 
 /** A pasted certificate: its packets, keys and fingerprints, and its self-signatures checked where the lab can. */
 export function readPastedCertificate(text: string): PastedCertificate {
+  try {
+    return readCertificate(text);
+  } catch (e) {
+    return { packets: [], keys: [], selfSignatures: [], signingKeys: [], refused: `The certificate could not be read: ${(e as Error).message}.` };
+  }
+}
+
+function readCertificate(text: string): PastedCertificate {
   const a = readArmor(text);
   if ("refused" in a) return { packets: [], keys: [], selfSignatures: [], signingKeys: [], refused: a.refused };
   const packets = listPackets(a.packets);
@@ -154,6 +162,7 @@ export function readPastedCertificate(text: string): PastedCertificate {
         primaryFingerprint = fingerprint;
       } else lastSubkeyBody = k.publicBody;
     } else if (p.tag === PACKET.signature) {
+      if (p.body.length < 2) throw new Error("a signature packet shorter than its fixed fields");
       const type = `0x${p.body[1].toString(16).padStart(2, "0").toUpperCase()}`;
       if (p.body[0] !== 6) {
         selfSignatures.push({ type, result: `a version ${p.body[0]} signature: this lab checks version 6 signatures only` });
@@ -187,6 +196,14 @@ export function readPastedCertificate(text: string): PastedCertificate {
  * with. A signature whose issuer is not a key of the certificate is not checked.
  */
 export function verifyPastedSignature(certificate: PastedCertificate, signatureText: string, text: string): PastedSignatureCheck {
+  try {
+    return verifySignature(certificate, signatureText, text);
+  } catch (e) {
+    return { packets: [], refused: `The signature could not be read: ${(e as Error).message}.` };
+  }
+}
+
+function verifySignature(certificate: PastedCertificate, signatureText: string, text: string): PastedSignatureCheck {
   const a = readArmor(signatureText);
   if ("refused" in a) return { packets: [], refused: a.refused };
   const packets = listPackets(a.packets);
@@ -203,6 +220,7 @@ export function verifyPastedSignature(certificate: PastedCertificate, signatureT
   if (sigPacket.body[0] !== 6) {
     return { packets, kind, refused: `A version ${sigPacket.body[0]} signature: this lab checks version 6 signatures only.` };
   }
+  if (sigPacket.body.length < 8) throw new Error("a signature packet shorter than its fixed fields");
   const sig = readSignatureV6(sigPacket.body);
   const signatureType = `0x${sig.type.toString(16).padStart(2, "0").toUpperCase()}`;
   const issuerSub = hashedSubpackets(sig).find((s) => s.type === 33);

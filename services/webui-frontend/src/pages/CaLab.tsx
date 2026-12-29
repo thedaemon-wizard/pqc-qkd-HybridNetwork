@@ -6,7 +6,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import MtcSection from "../components/MtcSection";
 import CmpMacSection from "../components/CmpMacSection";
 import { CryptrecLine, CryptrecTable2 } from "../components/CryptrecTable2";
-import OcspSection from "../components/OcspSection";
+import OcspSection, { ocspOutcome } from "../components/OcspSection";
 import type { OcspRun } from "../lib/pki/ocspScenario";
 import LdpSection from "../components/LdpSection";
 import TokenCaSection from "../components/TokenCaSection";
@@ -149,6 +149,7 @@ export default function CaLab() {
   const [algs, setAlgs] = useState<string[]>([...FIRST]);
   const [h, setH] = useState<Hierarchy>(() => makeMlDsaHierarchy(FIRST, new Date(), random));
   const [working, setWorking] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a hierarchy of ${FIRST.join(", ")}`]);
   const job = useRef(0);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
@@ -292,6 +293,7 @@ export default function CaLab() {
     const n = ++job.current;
     const what = t ? `breaking it: ${HIERARCHY_TAMPERS.find((x) => x.id === t)!.label}` : `making a hierarchy of ${next.join(", ")}`;
     setWorking(what);
+    setFailed(null);
     try {
       const made = await makeHierarchy(next, new Date(), random, t);
       if (n !== job.current) return;
@@ -303,7 +305,9 @@ export default function CaLab() {
         if (failing.length) console.error(`CA Lab: a hierarchy it has just made fails its own checks: ${failing.join("; ")}`);
       }
     } catch (e) {
-      if (n === job.current) note(`could not make the hierarchy: ${(e as Error).message}`);
+      if (n !== job.current) return;
+      setFailed(`Not done (${what}): ${(e as Error).message}.`);
+      note(`could not make the hierarchy: ${(e as Error).message}`);
     } finally {
       if (n === job.current) setWorking(null);
     }
@@ -318,6 +322,15 @@ export default function CaLab() {
   function rows() {
     return reports.flatMap((r) => [...r.request.map((c) => ({ tier: r.tier, of: "request", ...c })),
       ...r.checks.map((c) => ({ tier: r.tier, of: of(c.name), ...c }))]);
+  }
+
+  /** The checks of every tab that has some, each row with the tab it is of. */
+  function csvRows() {
+    const of = (tab: string, checks: readonly { name: string; ok: boolean; detail?: string }[] = []) =>
+      checks.map((c) => ({ tab, tier: "", of: "", name: c.name, ok: c.ok, detail: c.detail ?? "" }));
+    return [...rows().map((r) => ({ tab: "hierarchy", ...r })), ...of("OCSP", ocspMade?.checks), ...of("CMP", cmp?.checks),
+      ...of("CMP; PBMAC1", cmpMacMade?.checks), ...of("ACME; the server", acme?.run.checks), ...of("ACME; the client", acme?.run.clientChecks),
+      ...of("ACME; the CRL", acme?.crl?.checks)];
   }
 
   function json() {
@@ -360,6 +373,15 @@ export default function CaLab() {
           problem: x.problem ?? null })),
         server_checks: acme.run.checks, client_checks: acme.run.clientChecks,
       } : null,
+      ocsp: ocspMade ? {
+        broken: ocspMade.tamper ?? null, signed_by: ocspMade.delegate ? "delegate" : "issuing CA", outcome: ocspOutcome(ocspMade).text,
+        request_hex: hex(ocspMade.request), response_hex: hex(ocspMade.response), checks: ocspMade.checks,
+      } : null,
+      token: tokenH ? { issuing_ca_pem: tokenH.tiers[2].der ? toPem("CERTIFICATE", tokenH.tiers[2].der) : null,
+        end_entity_pem: tokenH.tiers[3].der ? toPem("CERTIFICATE", tokenH.tiers[3].der) : null,
+        crl_pem: tokenH.crl ? toPem("X509 CRL", tokenH.crl.der) : null } : null,
+      merkle_tree: mtcMade ? { ca_certificate_pem: toPem("CERTIFICATE", mtcMade.caCertificate),
+        accepted_certificate_pem: toPem("CERTIFICATE", mtcMade.certificate) } : null,
     };
   }
 
@@ -412,11 +434,14 @@ export default function CaLab() {
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar name="ca" pngTargetSelector={shows ?? `#ca-panel-${open.id}`} animated={!!shows}
-                       logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={rows} />
+                       logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
+        <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
+          PNG, WebM and GIF save what the open tab draws; JSON saves what the tabs made, and CSV their checks.
+        </p>
       </div>
 
       <p aria-live="polite" style={{ fontSize: 12, color: colors.textMute }}>
-        {working ? `Working: ${working}.` : `This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
+        {working ? `Working: ${working}.` : `${failed ? `${failed} ` : ""}This hierarchy: ${h.tiers.map((t) => `${t.tier} ${t.party.alg.name}`).join(", ")}, `
           + `made ${h.madeAt.toISOString()}${h.broken ? `, broken: ${HIERARCHY_TAMPERS.find((x) => x.id === h.broken)!.label}` : ""}.`}
       </p>
 
@@ -565,7 +590,7 @@ export default function CaLab() {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {HIERARCHY_TAMPERS.map((t) => (
-            <Button key={t.id} variant={h.broken === t.id ? "primary" : "secondary"} onClick={() => void remake(algs, t.id)}>
+            <Button key={t.id} variant={h.broken === t.id ? "primary" : "secondary"} pressed={h.broken === t.id} onClick={() => void remake(algs, t.id)}>
               {t.label}
             </Button>
           ))}
@@ -647,7 +672,7 @@ export default function CaLab() {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {CMP_TAMPERS.map((t) => (
-            <Button key={t.id} variant={cmpTamper === t.id ? "primary" : "secondary"} onClick={() => setCmpTamper(t.id)} disabled={!!h.broken}>
+            <Button key={t.id} variant={cmpTamper === t.id ? "primary" : "secondary"} pressed={cmpTamper === t.id} onClick={() => setCmpTamper(t.id)} disabled={!!h.broken}>
               {t.label}
             </Button>
           ))}
@@ -823,7 +848,7 @@ export default function CaLab() {
               <p style={{ fontSize: 12, color: colors.textMute, margin: "0 0 4px" }}>{title}</p>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {ACME_TAMPERS.filter((t) => ids.test(t.id)).map((t) => (
-                  <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
+                  <Button key={t.id} variant={acmeTamper === t.id ? "primary" : "secondary"} pressed={acmeTamper === t.id} onClick={() => setAcmeTamper(t.id)} disabled={!!h.broken}>
                     {t.label}
                   </Button>
                 ))}

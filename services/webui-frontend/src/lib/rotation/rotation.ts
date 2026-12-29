@@ -83,8 +83,8 @@ export function replaySteps(steps: readonly RotationStep[]): ReplayStep[] {
   }));
 }
 
-export function rotationCsv(lane: RotationLane, oneWayMs = 0): Record<string, unknown>[] {
-  return withDelay(rotation(lane).steps, oneWayMs).map((s, i) => ({
+export function rotationCsv(lane: RotationLane, steps: readonly RotationStep[], oneWayMs = 0): Record<string, unknown>[] {
+  return steps.map((s, i) => ({
     lane, step: i + 1, id: s.id, title: s.title, from: s.from ?? s.at, to: s.to ?? "", ms_median: s.ms, ms_p05: s.p05, ms_p95: s.p95, one_way_ms_added: oneWayMs, bytes: s.bytes ?? "",
   }));
 }

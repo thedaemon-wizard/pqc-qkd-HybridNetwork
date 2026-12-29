@@ -382,12 +382,12 @@ export default function MtcSection({ narrow, endEntity, onLog, onMade, onCosigne
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {MTC_TAMPERS.map((t) => (
-            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} onClick={() => {
+            <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} pressed={tamper === t.id} onClick={() => {
               setTamper(t.id);
               say(`broke the standalone certificate: ${t.label.toLowerCase()}; expected to stop at step ${t.step.replace(".", "")}.`);
             }}>{t.label}</Button>
           ))}
-          <Button variant="ghost" onClick={() => setTamper(null)} disabled={!tamper}>Put the certificate back</Button>
+          <Button variant="ghost" onClick={() => { setTamper(null); say("put the standalone certificate back."); }} disabled={!tamper}>Put the certificate back</Button>
         </div>
       </Panel>
 

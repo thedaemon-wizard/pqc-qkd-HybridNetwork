@@ -17,13 +17,14 @@ import {
   denialFor, DNSSEC_TAMPERS, ITERATIONS_ABOVE_LIMIT, OLD_ALGORITHM, runDnssec, sizeTable, type DnssecRun, type DnssecTamperId,
 } from "../lib/dnssec/lab";
 import { EDNS_PAYLOAD, RFC9715_MAXIMUM } from "../lib/dnssec/message";
-import { HOST_KEY_NAMES, makeHostKey, sshfpOf } from "../lib/dnssec/sshfp";
+import { followSshfp, HOST_KEY_NAMES, makeHostKey, sshfpOf } from "../lib/dnssec/sshfp";
 import { NSEC3_ITERATIONS_LIMIT, QUESTIONS, type ResponseId } from "../lib/dnssec/validate";
 import {
   dsLine, ITERATIONS_INPUT_MAX, makeKeys, NSEC, NSEC3_DEFAULT, zoneFile, type Denial, type ZoneKeys,
 } from "../lib/dnssec/zone";
 import { rdataWire, readSalt, saltText, toHex } from "../lib/dnssec/wire";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { DNSSEC_MLDSA_DRAFT } from "../lib/pki/drafts";
 import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecSteps";
 
 /**
@@ -34,7 +35,7 @@ import { DNSSEC_LANES, DNSSEC_ROWS, dnssecSteps } from "../lib/replay/dnssecStep
  * The validator is the page's own code over the records the page made: no query is sent, to this zone or any
  * other. The zone also publishes the fingerprints of two post-quantum SSH host keys (SSHFP), which SshfpPanel follows
  * from the host key to the DS. The code behind it reproduces the examples of RFC 5702, RFC 6605, RFC 8080 (as its erratum 4935
- * corrects it) and draft-westerbaan-dnssec-mldsa-04; the page does not load them, it makes fresh keys.
+ * corrects it) and DNSSEC_MLDSA_DRAFT; the page does not load them, it makes fresh keys.
  */
 
 const NARROW_TABLE_MIN_PX = 560;
@@ -84,9 +85,12 @@ export default function DnssecLab() {
   const [saltInput, setSaltInput] = useState("");
   const [run, setRun] = useState<DnssecRun>(first.run);
   const [working, setWorking] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} made a KSK and a ZSK of algorithm ${FIRST}, `
     + "signed lab.example. with NSEC and validated it from its DS"]);
   const job = useRef(0);
+  // What the last request asked for while WebCrypto still works on it: the next one starts from there, not from the zone shown.
+  const asked = useRef<{ algorithm: AlgorithmNumber; tamper: DnssecTamperId | null; denial: Denial; newKeys: boolean } | null>(null);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
   const steps = useMemo(() => dnssecSteps(run), [run]);
@@ -113,17 +117,21 @@ export default function DnssecLab() {
   /** Signs and validates again; a later request supersedes one still waiting on WebCrypto. */
   async function redo(what: string, next: { algorithm?: AlgorithmNumber; newKeys?: boolean; tamper?: DnssecTamperId | null; denial?: Denial }) {
     const n = ++job.current;
-    const alg = next.algorithm ?? algorithm;
-    const asked = next.tamper === undefined ? broken : next.tamper;
-    const d0 = next.denial ?? denial;
+    const from = asked.current ?? { algorithm, tamper: broken, denial, newKeys: false };
+    const newKeys = !!next.newKeys || from.newKeys;
+    const alg = next.algorithm ?? from.algorithm;
+    const wanted = next.tamper === undefined ? from.tamper : next.tamper;
+    const d0 = next.denial ?? from.denial;
     // A break of one denial signs the zone with it; choosing the other denial puts that break back.
-    const needs = DNSSEC_TAMPERS.find((x) => x.id === asked)?.denial;
-    const t = next.denial && needs && needs !== next.denial.kind ? null : asked;
+    const needs = DNSSEC_TAMPERS.find((x) => x.id === wanted)?.denial;
+    const t = next.denial && needs && needs !== next.denial.kind ? null : wanted;
     const d = denialFor(t, d0);
+    asked.current = { algorithm: alg, tamper: t, denial: d, newKeys };
+    setFailed(null);
     // RSA keys and signatures come from WebCrypto, later; the others' at once, with nothing to say while they are made.
     if (alg === 8 || (t === "ds-algorithm" && OLD_ALGORITHM[alg] === 8)) setWorking(`${what}: WebCrypto is making RSA keys or signatures`);
     try {
-      const k = next.newKeys || alg !== keys.ksk.algorithm ? await makeKeys(alg, random) : keys;
+      const k = newKeys || alg !== keys.ksk.algorithm ? await makeKeys(alg, random) : keys;
       const r = await runDnssec({ keys: k, now: nowSeconds(), tamper: t, random, denial: d, sshfp: first.sshfp });
       if (n !== job.current) return;
       setAlgorithm(alg);
@@ -142,9 +150,14 @@ export default function DnssecLab() {
           : insecure.length ? `the validator found ${insecure.join(" and ")} insecure and every other answer secure`
             : "the validator found every answer secure"));
     } catch (e) {
-      if (n === job.current) note(`could not ${what.toLowerCase()}: ${(e as Error).message}`);
+      if (n !== job.current) return;
+      setFailed(`Not done (${what}): ${(e as Error).message}. The zone is as it was.`);
+      note(`not done (${what}): ${(e as Error).message}`);
     } finally {
-      if (n === job.current) setWorking(null);
+      if (n === job.current) {
+        asked.current = null;
+        setWorking(null);
+      }
     }
   }
 
@@ -161,8 +174,9 @@ export default function DnssecLab() {
     } catch {
       return;
     }
-    if (typeof it === "string" || denial.kind !== "nsec3") return;
-    void redo("signed the zone with NSEC3's new parameters", { denial: { ...denial, iterations: it, salt: s, optOut: change.optOut ?? denial.optOut } });
+    const now = asked.current?.denial ?? denial;
+    if (typeof it === "string" || now.kind !== "nsec3") return;
+    void redo("signed the zone with NSEC3's new parameters", { denial: { ...now, iterations: it, salt: s, optOut: change.optOut ?? now.optOut } });
   }
 
   function json() {
@@ -180,6 +194,7 @@ export default function DnssecLab() {
       first_failure: v.firstFailure ?? null, stopped: v.stopped ?? null, verdicts: v.verdicts,
       response_octets: v.sizes, edns_payload: EDNS_PAYLOAD,
       sizes_by_algorithm: sizes,
+      ssh_host_keys: first.hostKeys.map((k) => ({ key: k.name, steps: followSshfp(run, k) })),
       zone_file: zoneText,
     };
   }
@@ -287,8 +302,8 @@ export default function DnssecLab() {
             The Opt-Out flag leaves the NXDOMAIN insecure, not secure (RFC 5155 section 9.2).
           </p>
         )}
-        <p aria-live="polite" style={{ fontSize: 12, color: working ? colors.warn : colors.textMute, marginTop: 0 }}>
-          {working ? `Working: ${working}.` : `This zone: algorithm ${a.number} (${a.mnemonic}, ${a.description}; ${a.specification}), its `
+        <p aria-live="polite" style={{ fontSize: 12, color: working || failed ? colors.warn : colors.textMute, marginTop: 0 }}>
+          {working ? `Working: ${working}.` : `${failed ? `${failed} ` : ""}This zone: algorithm ${a.number} (${a.mnemonic}, ${a.description}; ${a.specification}), its `
             + `signatures valid from ${new Date(z.inception * 1000).toISOString().slice(0, 16)}Z for 30 days, checked at the validator's time `
             + `${new Date(run.now * 1000).toISOString().slice(0, 16)}Z. IANA's registry, in the columns RFC 9904 gave it: use for signing `
             + `${a.iana[0]}, use for validation ${a.iana[1]}, implement for signing ${a.iana[2]}, implement for validation ${a.iana[3]}.`}
@@ -410,7 +425,7 @@ export default function DnssecLab() {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {DNSSEC_TAMPERS.map((t) => (
-            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"}
+            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} pressed={broken === t.id}
                     onClick={() => void redo("signed the zone and validated it", { tamper: t.id })}>{t.label}</Button>
           ))}
           <Button variant="ghost" onClick={() => void redo("put it back", { tamper: null })} disabled={!broken}>Put it back</Button>
@@ -443,7 +458,7 @@ export default function DnssecLab() {
         The code behind this page reproduces the examples of RFC 5702 section 6.1 (RSASHA256: the key tag, and the signature made again
         with WebCrypto), RFC 6605 section 6.1 (ECDSAP256SHA256: the key, the DS and the signature checked), RFC 8080 section 6.1 as its
         Verified Erratum 4935 corrects it (ED25519: both signatures made again; the RFC&apos;s own were made over a Labels field of 3) and
-        draft-westerbaan-dnssec-mldsa-04 section 6 (MLDSA44: the key from its seed, the key tag 59829, the DS and the deterministic
+        {DNSSEC_MLDSA_DRAFT} section 7 (MLDSA44: the key from its seed, the key tag 59829, the DS and the deterministic
         signature, byte for byte): checklist row 4.4j.1. Its wire forms, canonical order, key tags, DS digests, NSEC3&apos;s hashes in
         base32hex (RFC 5155 section 5, RFC 4648 section 7) and response sizes: row 4.4j.2. This page&apos;s run and its ways of breaking
         it: rows 4.4j.3 and 4.4j.4; with NSEC3 (RFC 5155, RFC 9276): row 4.4j.8. In CI, dnspython 2.9.2 validates the zones this code

@@ -1,5 +1,5 @@
 /**
- * What the controller writes to each node, over every pair of the five networks that needs a relay: the settings give
+ * What the controller writes to each node, over every pair of the published networks that needs a relay: the settings give
  * back the route, and each of the three faults is found by its own check and by no other. With NODE_SETTINGS_EXPORT
  * naming a folder, the same settings are written there as YANG data, for CI to hold to ETSI's module (row 4.4c.43).
  */
@@ -25,8 +25,8 @@ describe("the settings of each node on a route", () => {
     ]);
   });
 
-  it("pass this page's three checks for each of the 44 pairs, and each fault fails its own check alone", () => {
-    expect(cases).toHaveLength(44);
+  it("pass this page's three checks for each of the 60 pairs, and each fault fails its own check alone", () => {
+    expect(cases).toHaveLength(60);
     for (const { preset, settings } of cases) {
       const failed = (s: typeof settings) => checkSettings(s).filter((c) => c.broken).map((c) => c.id);
       const where = `${preset.meta.id} ${settings.map((s) => s.node)}`;

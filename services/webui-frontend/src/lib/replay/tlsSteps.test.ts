@@ -142,3 +142,13 @@ describe("a handshake in which the server asks for the client's certificate", ()
     else expect(failure).toBeUndefined();
   });
 });
+
+it("/tls: a second x25519 share the client offers is in the figure's step", () => {
+  const random = seeded("a second share"), chain = makeMlDsaChain("ML-DSA-65", "ML-DSA-44");
+  const step = (alsoX25519?: "independent" | "reused") => tlsSteps(runHandshake("X25519MLKEM768", chain, random, undefined, alsoX25519 ? { alsoX25519 } : {}))[1];
+  expect(step().text).not.toContain("an x25519 share");
+  for (const how of ["independent", "reused"] as const) {
+    expect(step(how).text).toContain("an x25519 share, 32 bytes");
+    expect(step(how).message?.detail).toContain("x25519");
+  }
+});

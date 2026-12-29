@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { colors } from "../lib/commonStyles";
 import { usePrefersReducedMotion } from "../lib/layout";
 import type { E2ELayer } from "../lib/sim/e2eSim";
@@ -57,9 +58,20 @@ function Way({ ps, colour, on, moving, dash, width = 2, head = true }: {
   );
 }
 
-function Box({ x, y, w, h, colour, on, children }: { x: number; y: number; w: number; h: number; colour: string; on: boolean; children: ReactNode }) {
+/** Where a part of the figure leads. For the pointer: the guide under the cycle has the same links, for every reader. */
+export const PART_PAGES = {
+  qkd: { to: "/bb84", says: "BB84 Live: a run of the quantum layer" }, kms: { to: "/protocol-lab", says: "Protocol Lab: keys through ETSI 014 and over a network" },
+  arnika: { to: "/?tab=rotation", says: "Key rotation: what arnika does in the running stack" }, pqc: { to: "/pqc", says: "PQC Validator: ML-KEM in your browser" },
+  vpn: { to: "/vpn", says: "VPN Protocols: the running lanes" },
+} as const;
+
+function Box({ x, y, w, h, colour, on, part, children }: {
+  x: number; y: number; w: number; h: number; colour: string; on: boolean; part: keyof typeof PART_PAGES; children: ReactNode;
+}) {
+  const go = useNavigate();
   return (
-    <g>
+    <g data-to={PART_PAGES[part].to} onClick={() => go(PART_PAGES[part].to)} style={{ cursor: "pointer" }}>
+      <title>{PART_PAGES[part].says}</title>
       <rect x={x} y={y} width={w} height={h} rx={8} fill={colour} fillOpacity={on ? 0.26 : 0.1} stroke={colour} strokeWidth={on ? 3 : 1.3} />
       {children}
     </g>
@@ -107,13 +119,13 @@ function Site({ side, mode, on, moving }: {
       <KeyIcon x={m(430)} y={WAY[mode].y} colour={MODE_COLOR[mode]} />
       <T x={m(430)} y={208} size={13} colour={MODE_COLOR[mode]}>{mode}: {KEY_NAME[mode]}</T>
 
-      <Box x={left(KMS.x, KMS.w)} y={Y.kms} w={KMS.w} h={KMS.h} colour={colors.success} on={on.qkd}>
+      <Box part="kms" x={left(KMS.x, KMS.w)} y={Y.kms} w={KMS.w} h={KMS.h} colour={colors.success} on={on.qkd}>
         <g transform={`translate(${m(90)} ${Y.kms + 24})`} stroke={colors.success} strokeWidth={1.6} fill="none">
           <ellipse cx={0} cy={-8} rx={12} ry={4} /><path d="M-12 -8V8A12 4 0 0 0 12 8V-8M-12 0A12 4 0 0 0 12 0" />
         </g>
         <T x={m(90)} y={Y.kms + 60} colour={colors.textPri} bold>KMS keystore</T><T x={m(90)} y={Y.kms + 79} size={13}>ETSI 014</T>
       </Box>
-      <Box x={left(KMS.x, KMS.w)} y={Y.qkd} w={KMS.w} h={62} colour={colors.accent} on={on.quantum}>
+      <Box part="qkd" x={left(KMS.x, KMS.w)} y={Y.qkd} w={KMS.w} h={62} colour={colors.accent} on={on.quantum}>
         <path d={`M${m(90) - 24} ${Y.qkd + 22}q6 -12 12 0t12 0t12 0t12 0`} fill="none" stroke={colors.accent} strokeWidth={2} />
         <T x={m(90)} y={Y.qkd + 48} colour={colors.textPri} bold>QKD</T>
       </Box>
@@ -123,17 +135,19 @@ function Site({ side, mode, on, moving }: {
       <T x={m(191)} y={Y.box + 32} size={13} colour={MODE_COLOR.A}>QKD key</T>
       <T x={m(191)} y={Y.box + 90} size={13} colour={KEY_ID}>key_ID</T>
 
-      <Box x={left(ARNIKA.x, ARNIKA.w)} {...box} w={ARNIKA.w} colour={colors.qkd} on={on.qkd || on.hkdf}>
+      <Box part="arnika" x={left(ARNIKA.x, ARNIKA.w)} {...box} w={ARNIKA.w} colour={colors.qkd} on={on.qkd || on.hkdf}>
         <T x={m(ARNIKA.x + 64)} y={Y.box + 76} colour={colors.textPri} bold>arnika</T>
       </Box>
-      <Box x={left(PQC.x, PQC.w)} {...box} w={PQC.w} colour={MODE_COLOR.B} on={on.pqc}>
+      <Box part="pqc" x={left(PQC.x, PQC.w)} {...box} w={PQC.w} colour={MODE_COLOR.B} on={on.pqc}>
         <T x={m(PQC.x + 46)} y={Y.box + 38} colour={colors.textPri} bold>ML-KEM</T><T x={m(PQC.x + 46)} y={Y.box + 58} size={12}>PQC function</T>
       </Box>
       <Way ps={ps([PQC.x, Y.box + 42], [HKDF.x + 19, Y.box + 42])} colour={MODE_COLOR.B} on={on.pqc} moving={moving} />
-      <circle cx={m(HKDF.x)} cy={HKDF.y} r={19} fill={on.hkdf ? MODE_COLOR.C : colors.panelBg} stroke={MODE_COLOR.C} strokeWidth={2} />
-      <text x={m(HKDF.x)} y={HKDF.y + 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
-      <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={9.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
-      <Box x={left(VPN.x, VPN.w)} {...box} w={VPN.w} colour="#a08cff" on={on.data}>
+      <g pointerEvents="none">
+        <circle cx={m(HKDF.x)} cy={HKDF.y} r={19} fill={on.hkdf ? MODE_COLOR.C : colors.panelBg} stroke={MODE_COLOR.C} strokeWidth={2} />
+        <text x={m(HKDF.x)} y={HKDF.y + 1} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textPri}>HKDF</text>
+        <text x={m(HKDF.x)} y={HKDF.y + 12} fontSize={9.5} textAnchor="middle" fill={on.hkdf ? colors.bg : colors.textSec}>SHA3</text>
+      </g>
+      <Box part="vpn" x={left(VPN.x, VPN.w)} {...box} w={VPN.w} colour="#a08cff" on={on.data}>
         <T x={m(VPN.x + 53)} y={Y.box + 38} colour={colors.textPri} bold>WireGuard</T><T x={m(VPN.x + 53)} y={Y.box + 58} size={12}>VPN function</T>
       </Box>
 

@@ -8,6 +8,7 @@ import KPI from "../components/KPI";
 import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
 import ManyDemandsSection from "../components/ManyDemandsSection";
+import RateAgainstLoss from "../components/RateAgainstLoss";
 import RelayTrustSection from "../components/RelayTrustSection";
 import Button from "../components/Button";
 import LiveTopology from "../components/LiveTopology";
@@ -24,7 +25,7 @@ import {
   DEFAULT_PRESET_ID, presetById, quantityValue, scenarioById,
   type FailureTarget, type Quantity, type TopologyPreset as TopologyPresetT,
 } from "../lib/sim/protocolLab/publishedNetworks";
-import { MODEL_LABEL, modelRateFor } from "../lib/sim/protocolLab/rates";
+import { MODEL_LABEL, modelRateFor, SOURCE_MODEL_LABEL } from "../lib/sim/protocolLab/rates";
 import { routeSupply } from "../lib/sim/protocolLab/view";
 import {
   DEFAULT_PACE_MS, KEY_REQUESTS_MAX, ProtocolLabSim, TICK_PACES, protocolLabCsvRows, type ProtocolLabState,
@@ -32,7 +33,7 @@ import {
 
 /**
  * Protocol Lab: trusted-node key relay, re-routing and the ETSI GS QKD 014 /
- * 004 interfaces, simulated in the browser over five published QKD networks.
+ * 004 interfaces, simulated in the browser over six published QKD networks.
  *
  * Everything on this page is SIMULATED from published numbers; nothing is read
  * from the running stack, and the page makes no request of its own (exports
@@ -112,6 +113,7 @@ export default function ProtocolLab() {
   const preset = presetById(state?.preset_id ?? DEFAULT_PRESET_ID);
   const scenario = state?.scenario_id ? scenarioById(state.scenario_id) : null;
   const status = state?.status ?? "idle";
+  const ownModel = preset.links.some((l) => l.protocol === "three-state-decoy");
 
   const scaleBits = useMemo(() => {
     if (!scenario || scenario.accounting !== "stores") return null;
@@ -175,7 +177,7 @@ export default function ProtocolLab() {
       <PageHeader
         title="Protocol Lab (trusted-node relay over published QKD networks)"
         subtitle={<>Key relay, re-routing and the ETSI GS QKD 014 / 004 application
-          interfaces, simulated over five published networks. Compare the running
+          interfaces, simulated over six published networks. Compare the running
           stack on <Link to="/vpn">/vpn</Link> and <Link to="/?tab=topology">/?tab=topology</Link>, and the multi-hop phases
           on <Link to="/paper-flow">/paper-flow</Link>. <E2eStepLink route="/protocol-lab" /></>}
       />
@@ -344,7 +346,7 @@ export default function ProtocolLab() {
           <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textSec, width: "100%",
                           minWidth: narrow ? NARROW_LINKS_TABLE_MIN_PX : undefined }}>
             <thead>
-              <tr>{["Link", "System", "Length", "Loss", "Rate (reported)", "QBER (reported)", "Rate (model, this project)", "Notes"].map((h) =>
+              <tr>{["Link", "System", "Length", "Loss", "Rate (reported)", "QBER (reported)", ownModel ? "Rate (the source's model)" : "Rate (model, this project)", "Notes"].map((h) =>
                 <th key={h} style={{ ...cell, textAlign: "left", color: colors.textPri }}>{h}</th>)}</tr>
             </thead>
             <tbody>
@@ -369,9 +371,10 @@ export default function ProtocolLab() {
         </ScrollRegion>
         <div style={{ fontSize: 11, color: colors.textMute, marginTop: 6 }}>
           Reported values keep the source's digits and qualifiers; hover a value for its reference.
-          The model column is {MODEL_LABEL}. It is not a prediction for the vendor's system and never drives the simulation.
+          The model column is {ownModel ? SOURCE_MODEL_LABEL : `${MODEL_LABEL}. It is not a prediction for the vendor's system`}. It never drives the simulation.
           {" "}{preset.notes.join(" ")}
         </div>
+        {ownModel && <RateAgainstLoss links={preset.links} narrow={narrow} />}
       </Panel>
 
       {scenario && (

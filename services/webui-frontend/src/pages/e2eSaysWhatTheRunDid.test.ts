@@ -19,8 +19,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import E2eArchSvg, { litParts } from "../components/E2eArchSvg";
+import { MemoryRouter } from "react-router";
+import E2eArchSvg, { litParts, PART_PAGES } from "../components/E2eArchSvg";
 import { ranE2e } from "../lib/sim/ranE2e";
+import { E2E_GUIDE } from "../lib/labMap";
 import { detailText } from "./QuantumSecureE2E";
 
 import { readFileSync } from "node:fs";
@@ -107,10 +109,19 @@ describe("the figure lights what the run did", () => {
   });
 
   it("names the PQC function as the arnika README's figure does, and the mode's own key", () => {
-    const svg = renderToStaticMarkup(createElement(E2eArchSvg, { mode: "C", step: 3, moving: true, failedLayer: null, fatal: false }));
+    const svg = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(E2eArchSvg, { mode: "C", step: 3, moving: true, failedLayer: null, fatal: false })));
     expect(svg).toContain(">ML-KEM<");
     expect(svg).not.toMatch(/rosenpass/i);
     expect(svg).toContain("C: QKD + PQC".split(":")[1].trim());
+  });
+
+  it("leads from each of its parts, on both sites, to a page that the guide below lists as well", () => {
+    const svg = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(E2eArchSvg, { mode: "C", step: 0, moving: false, failedLayer: null, fatal: false })));
+    for (const { to, says } of Object.values(PART_PAGES)) {
+      expect(svg.split(`data-to="${to}"`), to).toHaveLength(3);
+      expect(svg).toContain(says);
+      expect(E2E_GUIDE.some((g) => g.links.some((l) => l.to === to)), to).toBe(true);
+    }
   });
 });
 

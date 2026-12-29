@@ -6,6 +6,7 @@
 It reads `docker logs --timestamps` of alice, bob, alice-ipsec and bob-ipsec, finds in every rotation the steps that
 services/webui-frontend/src/lib/rotation/rotationSteps.json lists, and prints for each step the median, the 5th and the
 95th percentile of its time in milliseconds. Zero is the moment Alice sends the key_ID. No log line leaves the program.
+stack-status runs the same reading for GET /api/vpn/last-rotation.
 
 It fails when a lane has no complete rotation, or when the medians are not in the order of the list: the figure on
 /?tab=rotation would then show an order that the stack does not have.
@@ -43,8 +44,8 @@ def parse(text: str) -> list[tuple[float, str]]:
     return sorted(out, key=lambda x: x[0])
 
 
-def rotations(steps: list[dict], logs: dict[str, list[tuple[float, str]]]) -> list[dict[str, tuple[float, int]]]:
-    """For each key_ID that Alice sent: step -> (milliseconds from then, bytes sent). Only complete rotations."""
+def rotations(steps: list[dict], logs: dict[str, list[tuple[float, str]]]) -> list[tuple[float, dict[str, tuple[float, int]]]]:
+    """For each key_ID that Alice sent: when, in ms since 1970, and step -> (ms from then, bytes sent). Only complete rotations."""
     send = next(s for s in steps if s["id"] == "send")
     found = []
     for zero in [t for t, line in logs["a"] if re.search(send["log"], line)]:
@@ -71,17 +72,17 @@ def rotations(steps: list[dict], logs: dict[str, list[tuple[float, str]]]) -> li
                     break
             one[s["id"]] = (lines[i][0] - zero, size if "generating IKE" in s["log"] else 0)
         if len(one) == len(steps):
-            found.append(one)
+            found.append((zero, one))
     return found
 
 
-def summary(steps: list[dict], found: list[dict[str, tuple[float, int]]]) -> dict:
+def summary(steps: list[dict], found: list[tuple[float, dict[str, tuple[float, int]]]]) -> dict:
     out = {}
     for s in steps:
-        ms = sorted(r[s["id"]][0] for r in found)
+        ms = sorted(r[s["id"]][0] for _, r in found)
         q = statistics.quantiles(ms, n=20, method="inclusive") if len(ms) > 1 else [ms[0]] * 19
         out[s["id"]] = {"ms": round(statistics.median(ms), 2), "p05": round(q[0], 2), "p95": round(q[-1], 2)}
-        if size := statistics.mode(r[s["id"]][1] for r in found):
+        if size := statistics.mode(r[s["id"]][1] for _, r in found):
             out[s["id"]]["bytes"] = size
     return {"rotations": len(found), "steps": out}
 

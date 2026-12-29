@@ -9,7 +9,7 @@
  *   and the signature as r then s, 32 octets each (section 4). @noble/curves.
  * - 15, ED25519 (RFC 8080): the 32-octet public key and the 64-octet signature of RFC 8032, verified as RFC 8032
  *   section 5.1.7 reads (`zip215: false`, as src/lib/pki/composite.ts verifies). @noble/curves.
- * - 18, MLDSA44 (draft-westerbaan-dnssec-mldsa-04, an Internet-Draft; IANA registered the number on 2026-08-10):
+ * - 18, MLDSA44 (DNSSEC_MLDSA_DRAFT in lib/pki/drafts.ts, an Internet-Draft; IANA registered the number on 2026-08-10):
  *   "pure" ML-DSA-44 with an empty context (FIPS 204), the 1312-octet public key and the 2420-octet signature.
  *   @noble/post-quantum, verified through the labs' one `verifyMlDsa`.
  *
@@ -19,6 +19,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { p256 } from "@noble/curves/nist.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { rsaVerify } from "../pki/composite";
+import { DNSSEC_MLDSA_DRAFT } from "../pki/drafts";
 import { ML_DSA, verifyMlDsa } from "../pki/mldsaKeys";
 import { concat } from "./wire";
 
@@ -56,7 +57,7 @@ export const ALGORITHMS: Record<AlgorithmNumber, DnssecAlgorithm> = {
   15: { number: 15, mnemonic: "ED25519", description: "Ed25519", specification: "RFC 8080",
     publicKeyOctets: 32, signatureOctets: 64, iana: ["RECOMMENDED", "RECOMMENDED", "RECOMMENDED", "RECOMMENDED"] },
   18: { number: 18, mnemonic: "MLDSA44", description: "ML-DSA-44 (FIPS 204), pure, with an empty context",
-    specification: "draft-westerbaan-dnssec-mldsa-04, an Internet-Draft", publicKeyOctets: 1312, signatureOctets: 2420,
+    specification: `${DNSSEC_MLDSA_DRAFT}, an Internet-Draft`, publicKeyOctets: 1312, signatureOctets: 2420,
     iana: ["MAY", "MAY", "MAY", "MAY"] },
 };
 

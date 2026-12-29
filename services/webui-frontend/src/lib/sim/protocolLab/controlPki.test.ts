@@ -124,6 +124,8 @@ describe("the re-route", () => {
       "tokyo-2010": { relays: 12, another: 4 },
       "madqci-2024": { relays: 53, another: 0 },
       "thuringia-2026": { relays: 1, another: 0 },
+      "nicosia-2026-n1": { relays: 27, another: 5 }, // only the relays on the ring can be gone round
+      "nicosia-2026-n4": { relays: 2, another: 2 },
     });
   });
 });

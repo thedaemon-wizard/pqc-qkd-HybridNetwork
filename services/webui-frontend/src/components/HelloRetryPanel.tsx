@@ -61,7 +61,11 @@ function carries(run: RetryResult, i: number): string {
   return share;
 }
 
-export default function HelloRetryPanel({ request }: { request?: RetryRequest | null }) {
+export default function HelloRetryPanel({ request, onRun }: {
+  request?: RetryRequest | null;
+  /** Told of each run, and of how it was broken: the page logs and exports it. The same function for the page's life. */
+  onRun?: (run: RetryResult, broken: RetryTamperId | null) => void;
+}) {
   const narrow = useNarrowLayout();
   const chain = useMemo(() => makeMlDsaChain("ML-DSA-65", "ML-DSA-44"), []);
   const [first, setFirst] = useState<FirstShare>("x25519");
@@ -70,6 +74,7 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
   const [broken, setBroken] = useState<RetryTamperId | null>(null);
   const [run, setRun] = useState(() => runRetryHandshake(ownOffer("x25519"), "X25519MLKEM768", chain, random));
   const section = useRef<HTMLDivElement>(null);
+  useEffect(() => onRun?.(run, broken), [run]);
 
   function again(offer: RetryOffer, group: ListedGroupName, t: RetryTamperId | null) {
     const tamper = t && retryTamperApplies(RETRY_TAMPERS.find((x) => x.id === t)!, offer) ? t : null;
@@ -95,9 +100,12 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
   }
 
   function chooseAskFor(g: RetryGroupName) {
+    // After a retry from the group choice every group is on offer here, the one of this client's first share too: move that share.
+    const share = g === first ? RETRY_GROUP_NAMES.find((x) => x !== g)! : first;
+    setFirst(share);
     setAskFor(g);
     setFrom(null);
-    again(ownOffer(first), g, broken);
+    again(ownOffer(share), g, broken);
   }
 
   const offer = from ? from.offer : ownOffer(first);
@@ -309,7 +317,7 @@ export default function HelloRetryPanel({ request }: { request?: RetryRequest | 
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {RETRY_TAMPERS.map((t) => (
-            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => again(offer, group, t.id)}
+            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} pressed={broken === t.id} onClick={() => again(offer, group, t.id)}
                     disabled={!retryTamperApplies(t, offer)}
                     title={retryTamperApplies(t, offer) ? undefined : "The first ClientHello carries no key share"}>
               {t.label}

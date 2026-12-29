@@ -56,7 +56,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
         <>
           <p style={text}>
             {pairs.length} {pairs.length === 1 ? "pair" : "pairs"} of this network&apos;s nodes {pairs.length === 1 ? "has" : "have"} no
-            link of {pairs.length === 1 ? "its" : "their"} own. {split === 0
+            link of {pairs.length === 1 ? "its" : "their"} own and up to three relays between them; longer relays are not worked out here. {split === 0
               ? "None has two routes that share no relay, so no key here can be split over separate routes."
               : `${split} of them ${split === 1 ? "has" : "have"} two routes that share no relay; only there can a key be split over separate routes.`}{" "}
             The last two ways in the table need only one route.
@@ -138,7 +138,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               measurement-device-independent (MDI) QKD; the relay between only measures and does not learn that key. Even with
               every message between the nodes overheard, no relay can read the key alone; where a route has two or three, two
               relays that work together can, and the table names them.</li>
-            <li>The papers on the five networks describe neither of these two ways of relaying a key. The second needs a
+            <li>The papers on the six networks describe neither of these two ways of relaying a key. The second needs a
               measuring station between the two ends of each such key, which they do not describe either. Thuringia&apos;s
               authors put end-to-end post-quantum cryptography over hop-by-hop QKD for the data itself (arXiv:2608.18869).</li>
             <li>If such a key is the external PSK of a TLS 1.3 connection with a hybrid key exchange (<Link to="/tls?tab=psk">/tls</Link>

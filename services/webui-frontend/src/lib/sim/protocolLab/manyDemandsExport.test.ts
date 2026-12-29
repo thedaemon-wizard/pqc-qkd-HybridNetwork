@@ -25,7 +25,7 @@ it.skipIf(!OUT)("writes the routes and the rates", () => {
       return r.nodes;
     }) };
   }));
-  const networks = Object.fromEntries(["cambridge-2019", "secoqc-vienna-2008", "tokyo-2010"].map((id) => {
+  const networks = Object.fromEntries(["cambridge-2019", "secoqc-vienna-2008", "tokyo-2010", "nicosia-2026-n1"].map((id) => {
     const net = rateNetwork(presetById(id));
     // Three demands for more than the network has, so that the most key together is a question of the links.
     const demands = pairsOf(net).slice(-3).map(([from, to], i) => ({ from, to, bps: net.links[0].bps * (i + 1), priority: 1 }));

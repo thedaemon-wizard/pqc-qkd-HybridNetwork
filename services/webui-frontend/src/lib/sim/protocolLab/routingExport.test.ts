@@ -1,6 +1,6 @@
 /**
  * What levelRouting.ts and relayKnowledge.ts decide, written out for tools/qkdn-routing/levels_and_relays_agree.py to
- * decide again from the cited sources (checklist row 4.4c.45): on the page's five networks, and on random graphs small
+ * decide again from the cited sources (checklist row 4.4c.45): on the page's networks, and on random graphs small
  * enough to enumerate. Skipped unless ROUTING_EXPORT names a file.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -152,7 +152,7 @@ export default function MtcNotePanel({ world }: { world: World }) {
       </details>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {NOTE_TAMPERS.map((t) => (
-          <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} onClick={() => setTamper(t.id)}>{t.label}</Button>
+          <Button key={t.id} variant={tamper === t.id ? "primary" : "secondary"} pressed={tamper === t.id} onClick={() => setTamper(t.id)}>{t.label}</Button>
         ))}
         <Button variant="ghost" onClick={() => setTamper(null)} disabled={!tamper}>Put the note back</Button>
         <Button variant="ghost" onClick={() => downloadText("ca-mtc-checkpoint", "txt", shown)}>Save the note as text</Button>

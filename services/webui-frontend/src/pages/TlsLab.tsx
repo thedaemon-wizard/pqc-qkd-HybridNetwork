@@ -26,12 +26,16 @@ import { equalBytes, hex } from "../lib/pki/der";
 import { commonName, extendedKeyUsage, purposeName, readCertificate } from "../lib/pki/x509";
 import { CLIENT_CERTIFICATES, makeClientPki, type ClientCertificateId } from "../lib/tls/clientAuth";
 import {
-  runHandshake, schedulesAgree, secondShareApplies, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeOptions, type HandshakeResult,
+  runHandshake, schedulesAgree, secondShareApplies, secondShareText, TAMPER_FOR, tamperApplies, TLS_TAMPERS, type HandshakeOptions, type HandshakeResult,
   type Sent, type TlsTamperId,
 } from "../lib/tls/handshake";
+import {
+  RETRY_TAMPERS, retrySchedulesAgree, type RetryResult, type RetryTamperId,
+} from "../lib/tls/helloRetryHandshake";
 import { partsOf, type GroupName } from "../lib/tls/hybrid";
 import { trafficKeys } from "../lib/tls/keySchedule";
 import { readCertificateMessage, readCertificateRequest, SCHEME_OF } from "../lib/tls/messages";
+import { PSK_TAMPERS, pskSchedulesAgree, type PskHandshakeResult, type PskTamperId } from "../lib/tls/pskHandshake";
 import { TLS_LANES, TLS_SCHEDULE_ROWS, tlsSteps } from "../lib/replay/tlsSteps";
 
 /**
@@ -64,7 +68,7 @@ const SECOND_SHARE: Record<SecondShare, string> = {
 /** What a message carries besides its fields: a key share, the signature schemes asked for, or whose certificate for what purpose. */
 function carries(s: Sent): string {
   if (s.share) {
-    return `key share, ${s.share.length} bytes from byte ${s.share.offset}: ${s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ")}`;
+    return `key share, ${s.share.length} bytes from byte ${s.share.offset}: ${s.share.parts.map((p) => `${p.length} of ${p.name}`).join(", then ")}${secondShareText(s)}`;
   }
   if (s.name === "CertificateRequest") {
     return `signature_algorithms: ${readCertificateRequest(s.bytes).map((x) => Object.keys(SCHEME_OF).find((n) => SCHEME_OF[n] === x)).join(", ")}`;
@@ -93,6 +97,9 @@ export default function TlsLab() {
   const [log, setLog] = useState<string[]>(() => [`${new Date().toISOString()} ran a handshake over X25519MLKEM768`]);
   // A retry the group choice found, handed to the HelloRetryRequest section, which runs it with the lab's own keys.
   const [retry, setRetry] = useState<RetryRequest | null>(null);
+  // The last run of each of the other two tabs, as the tab reports it, for the log and the JSON.
+  const [retried, setRetried] = useState<{ run: RetryResult; broken: RetryTamperId | null } | null>(null);
+  const [withPsk, setWithPsk] = useState<{ run: PskHandshakeResult; broken: PskTamperId | null } | null>(null);
   const note = (line: string) => setLog((l) => [...l, `${new Date().toISOString()} ${line}`]);
 
   function again(g = group, t: TlsTamperId | null = broken, sec: SecondShare = second, chk = checks, cert = sends) {
@@ -103,7 +110,17 @@ export default function TlsLab() {
     note(`ran a handshake over ${g}${t ? `, broken: ${TLS_TAMPERS.find((x) => x.id === t)!.label}` : ""}`
       + (sec === "none" ? "" : `, also offering x25519 (${SECOND_SHARE[sec]})`) + (chk ? ", the server checking the shares are independent" : "")
       + (cert ? `, the server asking for the client's certificate (${CLIENT_CERTIFICATES.find((c) => c.id === cert)!.label})` : "")
-      + (r.alert ? `; the ${r.alert.from} sent ${r.alert.alert}` : "; both ends finished"));
+      + ended(r.alert));
+  }
+
+  const ended = (alert?: { from: string; alert: string }) => (alert ? `; the ${alert.from} sent ${alert.alert}` : "; both ends finished");
+  function retryRan(r: RetryResult, t: RetryTamperId | null) {
+    setRetried({ run: r, broken: t });
+    note(`ran a retried handshake, the server asking for ${r.askedFor}${t ? `, broken: ${RETRY_TAMPERS.find((x) => x.id === t)!.label}` : ""}${ended(r.alert)}`);
+  }
+  function pskRan(r: PskHandshakeResult, t: PskTamperId | null) {
+    setWithPsk({ run: r, broken: t });
+    note(`ran a handshake with the PSK ${r.identity} over ${r.group}${t ? `, broken: ${PSK_TAMPERS.find((x) => x.id === t)!.label}` : ""}${ended(r.alert)}`);
   }
 
   function choose(g: GroupName) {
@@ -145,16 +162,24 @@ export default function TlsLab() {
   const sameSecret = !!run.client && !!run.server && equalBytes(run.client.sharedSecret, run.server.sharedSecret);
   const schedule = run.client?.schedule;
 
+  const sizes = (sent: Sent[]) => sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null }));
+
   function json() {
     return {
       simulation: true, group, broken, also_x25519: second === "none" ? null : second, server_checks_independence: checks,
       client_certificate: sends, alert: run.alert ?? null,
-      messages: run.sent.map((s) => ({ from: s.from, message: s.name, bytes: s.bytes.length, key_share: s.share ?? null })),
+      messages: sizes(run.sent),
       shared_secret: run.client ? { bytes: run.client.sharedSecret.length, same_on_both_ends: sameSecret,
         order: partsOf(run.group, "secret").map((p) => p.name), ml_kem: run.client.kem ? hex(run.client.kem) : null,
         ecdh: hex(run.client.ecdh) } : null,
       schedule: schedule?.steps.map((s) => ({ name: s.name, how: s.how, value: hex(s.value) })) ?? null,
       both_ends_agree: agree, client_checks: run.checks ?? null, server_checks: run.clientAuth?.checks ?? null,
+      retried_handshake: retried && { supported_groups: retried.run.offer.supportedGroups, key_shares: retried.run.offer.keyShares,
+        asked_for: retried.run.askedFor, broken: retried.broken, alert: retried.run.alert ?? null, messages: sizes(retried.run.sent),
+        both_ends_agree: retrySchedulesAgree(retried.run), checks: retried.run.checks },
+      psk_handshake: withPsk && { identity: withPsk.run.identity, group: withPsk.run.group, broken: withPsk.broken,
+        alert: withPsk.run.alert ?? null, binder: hex(withPsk.run.binder.value), messages: sizes(withPsk.run.sent),
+        both_ends_agree: pskSchedulesAgree(withPsk.run), checks: withPsk.run.checks },
     };
   }
 
@@ -196,7 +221,8 @@ export default function TlsLab() {
         <ExportToolbar name="tls" pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
                        logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
         <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
-          PNG, WebM and GIF save what the open tab draws; JSON and CSV save the handshake of the first tab.
+          PNG, WebM and GIF save what the open tab draws; JSON saves the last handshake of each of the three tabs, and CSV the first
+          tab&apos;s key schedule.
         </p>
       </div>
 
@@ -412,7 +438,7 @@ export default function TlsLab() {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TLS_TAMPERS.map((t) => (
-            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} onClick={() => breakIt(t.id)}
+            <Button key={t.id} variant={broken === t.id ? "primary" : "secondary"} pressed={broken === t.id} onClick={() => breakIt(t.id)}
                     disabled={!tamperApplies(t, group, sends)}
                     title={tamperApplies(t, group, sends) ? undefined : TAMPER_FOR[t.for]}>
               {t.label}
@@ -431,11 +457,11 @@ export default function TlsLab() {
         note(`ran the retry the group choice found: ${r.label}, a HelloRetryRequest for ${r.group}`);
       }} />
 
-      <HelloRetryPanel request={retry} />
+      <HelloRetryPanel request={retry} onRun={retryRan} />
       </TabPanel>
 
       <TabPanel name="tls" id="psk" open={open}>
-      <ExternalPskPanel />
+      <ExternalPskPanel onRun={pskRan} />
       </TabPanel>
 
       <TabPanel name="tls" id="cbom" open={open}>

@@ -26,7 +26,8 @@ def _line(step: dict) -> str:
     return text
 
 
-def _logs(lane: str, times: dict[str, float], start: str = "2026-12-29T03:00:30") -> dict[str, list[tuple[float, str]]]:
+def raw_logs(lane: str, times: dict[str, float], start: str = "2026-12-29T03:00:30") -> dict[str, str]:
+    """What `docker logs --timestamps` would give of nodes a and b."""
     out = {"a": [], "b": []}
     for s in STEPS[lane]:
         ms = 1000 + times[s["id"]]
@@ -34,36 +35,41 @@ def _logs(lane: str, times: dict[str, float], start: str = "2026-12-29T03:00:30"
         out[s["node"]].append(stamp + ("09[ENC] " if "IKE" in s["log"] else "") + _line(s))
         if "generating IKE" in s["log"]:
             out[s["node"]].append(stamp + "09[NET] sending packet: from x[4500] to y[4500] (300 bytes)")
-    return {n: rt.parse("\n".join(lines)) for n, lines in out.items()}
+    return {n: "\n".join(lines) for n, lines in out.items()}
 
 
-def _times(lane: str) -> dict[str, float]:
+def _logs(lane: str, times: dict[str, float]) -> dict[str, list[tuple[float, str]]]:
+    return {n: rt.parse(text) for n, text in raw_logs(lane, times).items()}
+
+
+def recorded(lane: str) -> dict[str, float]:
     return {k: v["ms"] for k, v in TIMES[lane]["steps"].items()}
 
 
 def test_it_reads_the_recorded_times_back():
     for lane in rt.NODES:
-        found = rt.rotations(STEPS[lane], _logs(lane, _times(lane)))
+        found = rt.rotations(STEPS[lane], _logs(lane, recorded(lane)))
         assert len(found) == 1, lane
+        assert found[0][0] == 1_798_513_231_000.0  # 03:00:31 UTC on 2026-12-29, when the made-up key_ID was sent
         made = rt.summary(STEPS[lane], found)
-        for step, ms in _times(lane).items():
+        for step, ms in recorded(lane).items():
             assert abs(made["steps"][step]["ms"] - ms) < 0.02, (lane, step)
         assert rt.out_of_order(STEPS[lane], made) == []
     assert made["steps"]["kem-1"]["bytes"] == 300
 
 
 def test_a_missing_step_is_not_a_rotation():
-    logs = _logs("ipsec", _times("ipsec"))
+    logs = _logs("ipsec", recorded("ipsec"))
     logs["b"] = [x for x in logs["b"] if "IKE_AUTH response" not in x[1]]
     assert rt.rotations(STEPS["ipsec"], logs) == []
 
 
 def test_another_order_is_refused():
-    late = {**_times("wireguard"), "mix-b": 2.9, "set-b": 2.8}
+    late = {**recorded("wireguard"), "mix-b": 2.9, "set-b": 2.8}
     # Within a node the steps are looked for in order, so a swapped pair leaves the rotation incomplete.
     assert rt.rotations(STEPS["wireguard"], _logs("wireguard", late)) == []
     # Between nodes the medians say it: Alice sets her key long before Bob has set his.
-    early = rt.summary(STEPS["wireguard"], rt.rotations(STEPS["wireguard"], _logs("wireguard", {**_times("wireguard"), "mix-a": 0.5, "set-a": 0.6})))
+    early = rt.summary(STEPS["wireguard"], rt.rotations(STEPS["wireguard"], _logs("wireguard", {**recorded("wireguard"), "mix-a": 0.5, "set-a": 0.6})))
     assert rt.out_of_order(STEPS["wireguard"], early) == ["set-b (2.98 ms) comes after mix-a (0.5 ms)"]
 
 

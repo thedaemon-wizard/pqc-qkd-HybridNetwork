@@ -47,6 +47,9 @@ WG_NODES: tuple[str, ...] = ("alice", "bob")
 # The two strongSwan nodes of the IPsec lane.
 IPSEC_NODES: tuple[str, ...] = ("alice-ipsec", "bob-ipsec")
 
+# The two nodes of each lane, the arnika primary first: whose logs one key rotation is read from.
+LANES: dict[str, tuple[str, str]] = {"wireguard": WG_NODES, "ipsec": IPSEC_NODES}
+
 # What /console tails (Console.tsx NAMES, same order).
 LOG_CONTAINERS: tuple[str, ...] = WG_NODES + ("bb84-kme-a", "bb84-kme-b") + IPSEC_NODES
 
@@ -113,6 +116,11 @@ LOG_WINDOW_MAX_S = 3600
 # as an error, never as a short count.
 LOG_WINDOW_MAX_LINES = 100_000
 
+# How far back the latest key rotation is looked for: two of its 30 s intervals and the second before the first. The lines are
+# bounded as well; a busy minute of alice-ipsec was some 300.
+ROTATION_LOOK_BACK_S = 65
+ROTATION_MAX_LINES = 5000
+
 # How much of an exception's text, a failed command's output or an upstream
 # error body goes into a response field or a log line: enough to name the
 # failure, not enough to relay a whole log or an upstream page to the caller.
@@ -125,6 +133,7 @@ PATH_HEALTH = "/health"
 PATH_STACK = "/v1/stack"
 PATH_LOGS = "/v1/logs/{name}"              # ?tail=1..LOGS_MAX_TAIL, LOG_CONTAINERS
 PATH_LOG_WINDOW = "/v1/log-window/{name}"  # ?seconds=1..LOG_WINDOW_MAX_S, LOG_WINDOW_CONTAINERS
+PATH_ROTATION = "/v1/rotation/{lane}"      # LANES: times of the latest rotation's steps, no log text
 PATH_WG = "/v1/wg/{node}"                  # WG_NODES, runs WG_SHOW_CMDS
 PATH_IPSEC = "/v1/ipsec/{node}"            # IPSEC_NODES, runs SWANCTL_CMDS
 

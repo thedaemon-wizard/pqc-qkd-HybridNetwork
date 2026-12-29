@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
@@ -9,9 +9,10 @@ import ScrollRegion from "../components/ScrollRegion";
 import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
 import { cell, colors } from "../lib/commonStyles";
-import { narrowColumns, useNarrowLayout } from "../lib/layout";
+import { narrowColumns, useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 import { ACTORS, atTime, IKE_PUBLISHED, LANES, MEASURED, replaySteps, rotation, rotationCsv, withDelay, type RotationLane, type RotationStep } from "../lib/rotation/rotation";
 import DELAYED from "../lib/rotation/rotationWithDelay.json";
+import { useLatestRotation, withLatest } from "../lib/rotation/useLatestRotation";
 
 const text = { fontSize: 13, color: colors.textSec, lineHeight: 1.6, maxWidth: 860 };
 const name = (id?: string) => ACTORS.find((a) => a.id === id)?.name;
@@ -34,54 +35,78 @@ export default function KeyRotation() {
   const [lane, setLane] = useState<RotationLane>("ipsec");
   const narrow = useNarrowLayout();
   const [delay, setDelay] = useState(0);
-  const { rotations, steps } = useMemo(() => { const r = rotation(lane); return { ...r, steps: withDelay(r.steps, delay) }; }, [lane, delay]);
+  const [live, setLive] = useState(false);
+  const { got, failed } = useLatestRotation(lane, live);
+  const latest = useMemo(() => (live && got ? withLatest(rotation(lane).steps, got) : null), [live, got, lane]);
+  /** The rotation shown is the running stack's latest one, and not the recorded medians. */
+  const at_ms = Array.isArray(latest) ? got!.at_ms : null;
+  const { rotations, steps } = useMemo(() => {
+    const r = rotation(lane);
+    return { ...r, steps: Array.isArray(latest) ? latest : withDelay(r.steps, delay) };
+  }, [lane, delay, latest]);
   const replayed = useMemo(() => replaySteps(steps), [steps]);
   const { state, dispatch, stepMs, setStepMs } = useReplay(replayed);
+  const still = usePrefersReducedMotion();
+  // Each new rotation plays once, as it is seen.
+  useEffect(() => { if (at_ms !== null && !still) dispatch({ type: "play" }); }, [at_ms, still, dispatch]);
+  const clock = at_ms === null ? "" : new Date(at_ms).toLocaleTimeString("en-GB");
   const at = (id: string) => steps.find((s) => s.id === id)!;
   const end = lane === "ipsec" ? at("up") : at("set-a");
   const real = slowed(lane, end);
   const bytes = steps.reduce((n, s) => n + (s.bytes ?? 0), 0);
   const title = LANES.find((l) => l.id === lane)!.title;
   const log = () => [
-    `# One key rotation, ${title}: medians of ${rotations} rotations, read from the running stack's logs on ${MEASURED.on}`,
-    `# arnika ${MEASURED.arnika}, strongSwan ${MEASURED.strongswan}; zero is the moment Alice sends the key_ID; both nodes on one host`,
-    ...(delay ? [`# calculated: ${delay} ms added for each message between Alice and Bob`] : []),
-    ...steps.map((s, i) => `${String(i + 1).padStart(2)}  ${atTime(s.ms).padStart(9)}  (${s.p05} to ${s.p95} ms)  ${s.title}${s.bytes ? ` [${s.bytes} bytes]` : ""}`), "",
+    at_ms === null ? `# One key rotation, ${title}: medians of ${rotations} rotations, read from the running stack's logs on ${MEASURED.on}`
+      : `# One key rotation, ${title}: the running stack's rotation of ${new Date(at_ms).toISOString()}, read from its logs`,
+    `# ${at_ms === null ? `arnika ${MEASURED.arnika}, strongSwan ${MEASURED.strongswan}; ` : ""}zero is the moment Alice sends the key_ID; both nodes on one host`,
+    ...(delay && at_ms === null ? [`# calculated: ${delay} ms added for each message between Alice and Bob`] : []),
+    ...steps.map((s, i) => `${String(i + 1).padStart(2)}  ${atTime(s.ms).padStart(9)}  ${at_ms === null ? `(${s.p05} to ${s.p95} ms)  ` : ""}${s.title}${s.bytes ? ` [${s.bytes} bytes]` : ""}`), "",
   ].join("\n");
 
   return (
     <div>
       <PageHeader title="Key rotation" subtitle={<>
         Every 30 seconds each lane gets a new key. This is one such rotation, step by step, with the times the running stack
-        took: medians of {rotations} rotations, read from its logs on {MEASURED.on}. It is a recording, not a live view.</>} />
+        took: {at_ms === null ? <>medians of {rotations} rotations, read from its logs on {MEASURED.on}. It is a recording, not a live view.</>
+          : <>its latest one, of {clock} on your clock, read from its logs. The next one is played when it is there.</>}</>} />
       <div style={{ marginBottom: 12 }}>
-        <ExportToolbar name={`key-rotation-${lane}${delay ? `-with-${delay}-ms` : ""}`} pngTargetSelector="#rotation-svg" logProvider={log}
-                       jsonProvider={() => ({ lane, ...MEASURED, rotations, addedOneWayMs: delay, steps })} csvProvider={() => rotationCsv(lane, delay)} />
+        <ExportToolbar name={`key-rotation-${lane}${at_ms !== null ? "-latest" : delay ? `-with-${delay}-ms` : ""}`} pngTargetSelector="#rotation-svg" logProvider={log}
+                       jsonProvider={() => (at_ms === null ? { lane, ...MEASURED, rotations, addedOneWayMs: delay, steps } : { lane, rotationAt: new Date(at_ms).toISOString(), steps })}
+                       csvProvider={() => rotationCsv(lane, steps, at_ms === null ? delay : 0)} />
       </div>
       <fieldset style={{ border: "none", padding: 0, margin: "0 0 12px", display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, color: colors.textPri }}>
         <legend style={{ float: "left", padding: 0, marginRight: 14, color: colors.textSec }}>Lane</legend>
         {LANES.map((l) => (
           <label key={l.id}><input type="radio" name="rotation-lane" checked={lane === l.id} onChange={() => setLane(l.id)} /> {l.title}</label>
         ))}
-        <label>Delay between the sites, one way{" "}
-          <select value={delay} onChange={(e) => setDelay(Number(e.target.value))}>{DELAYS.map(([ms, label]) => <option key={ms} value={ms}>{label}</option>)}</select>
+        <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> the running stack&apos;s latest rotation</label>
+        <label style={{ opacity: live ? 0.6 : 1 }}>Delay between the sites, one way{" "}
+          <select value={delay} disabled={live} onChange={(e) => setDelay(Number(e.target.value))}>{DELAYS.map(([ms, label]) => <option key={ms} value={ms}>{label}</option>)}</select>
         </label>
       </fieldset>
+      {live && at_ms === null && (
+        <p role="status" style={{ ...text, color: failed || latest ? colors.warn : colors.textSec, margin: "0 0 12px" }}>
+          {failed ? `Not observed: GET /api/vpn/last-rotation failed (${failed}).` : typeof latest === "string" ? `Not observed: ${latest}.` : "Asking for the latest rotation."}
+          {" "}Below are the recorded medians.
+        </p>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, 1fr)"), gap: 12, marginBottom: 12 }}>
         <KPI label={lane === "ipsec" ? "From the key_ID to a tunnel on the new key" : "From the key_ID to the new preshared key on both ends"}
-             value={`${end.ms.toFixed(1)} ms`} note={delay ? `calculated: the measured ${(end.ms - end.oneWays * delay).toFixed(1)} ms and ${end.oneWays} messages at ${delay} ms`
+             value={`${end.ms.toFixed(1)} ms`} note={at_ms !== null ? `in the rotation of ${clock}` : delay ? `calculated: the measured ${(end.ms - end.oneWays * delay).toFixed(1)} ms and ${end.oneWays} messages at ${delay} ms`
                : `5th to 95th percentile: ${end.p05.toFixed(1)} to ${end.p95.toFixed(1)} ms`} />
         <KPI label="Alice's request to her KME" value={`${(at("got").ms - at("ask").ms).toFixed(1)} ms`}
-             note="difference of the medians; the KME hands out a key it already holds" />
+             note={`${at_ms === null ? "difference of the medians; " : ""}the KME hands out a key it already holds`} />
         <KPI label="IKE packets" value={bytes ? `${bytes.toLocaleString("en")} bytes` : "none"}
              note={bytes ? "six messages, ML-KEM-768 in two of them" : "WireGuard is not told to do a handshake; its next one takes the new key"} />
       </div>
-      <Panel title={`One rotation: ${title}${delay ? `, with ${delay} ms between the sites` : ""}`}>
+      <Panel title={`One rotation: ${title}${at_ms !== null ? `, ${clock}` : delay ? `, with ${delay} ms between the sites` : ""}`}>
         <ReplayControls steps={replayed} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the rotation" />
         <ScrollRegion aria-label="Key rotation figure">
           <div style={{ minWidth: FIGURE_MIN_PX }}>
             <RotationSvg id="rotation-svg" title={`One key rotation of the ${title} lane in ${steps.length} steps; the table below has the same steps`}
-                         steps={steps} cursor={state.cursor} oneWayMs={delay} />
+                         steps={steps} cursor={state.cursor}
+                         note={at_ms !== null ? { text: `the running stack, ${clock}`, colour: colors.success }
+                           : delay ? { text: `median, and ${delay} ms for each message between Alice and Bob (calculated)`, colour: colors.warn } : undefined} />
           </div>
         </ScrollRegion>
         <p style={{ ...text, fontSize: 12 }}>
@@ -95,7 +120,7 @@ export default function KeyRotation() {
       <Panel title="The steps and their times" style={{ marginTop: 12 }}>
         <ScrollRegion aria-label="Steps of the rotation">
           <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 620, fontSize: 12 }}>
-            <thead><tr>{["#", "Step", "Who", delay ? "Median and delay" : "Median", "5th to 95th percentile", "Bytes"].map((h) => (
+            <thead><tr>{["#", "Step", "Who", at_ms !== null ? "Time" : delay ? "Median and delay" : "Median", ...(at_ms === null ? ["5th to 95th percentile"] : []), "Bytes"].map((h) => (
               <th key={h} scope="col" style={{ ...cell, textAlign: "left", color: colors.textPri }}>{h}</th>))}</tr></thead>
             <tbody>
               {steps.map((s, i) => (
@@ -104,7 +129,7 @@ export default function KeyRotation() {
                   <td style={cell}>{s.title}</td>
                   <td style={cell}>{s.from ? `${name(s.from)} to ${name(s.to)}` : name(s.at)}</td>
                   <td style={{ ...cell, whiteSpace: "nowrap" }}>{atTime(s.ms)}</td>
-                  <td style={{ ...cell, whiteSpace: "nowrap" }}>{atTime(s.p05)} to {atTime(s.p95)}</td>
+                  {at_ms === null && <td style={{ ...cell, whiteSpace: "nowrap" }}>{atTime(s.p05)} to {atTime(s.p95)}</td>}
                   <td style={cell}>{s.bytes?.toLocaleString("en") ?? ""}</td>
                 </tr>
               ))}
@@ -145,7 +170,8 @@ export default function KeyRotation() {
           <p style={{ marginTop: 0 }}>
             <code>tools/rotation_timeline.py</code> finds these steps in the logs of the two nodes of each lane. The times are the ones at
             which Docker received the lines. Zero is the moment Alice sends the key_ID. In CI the same program reads a stack that was just
-            started and fails if a step is missing or comes in another order.
+            started and fails if a step is missing or comes in another order. For the latest rotation the stack runs it on
+            its own logs, and only the names of the steps, their times and the packet sizes leave the service that reads them.
           </p>
           <p>
             Both nodes and both KMEs run on one host, so the network adds almost nothing here. The delay you can choose above is

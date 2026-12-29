@@ -4467,8 +4467,8 @@
  {
   "id": "dnssec-openssh-sshfp",
   "implementation": "OpenSSH",
-  "version": "openssh-portable's development branch at fd66e88554168bc97b99762cce2ab0eaf2392cc2 (2026-12-23), its ssh-keygen alone, built from source; no release has the two SSHFP numbers",
-  "version_source": "tools/ssh-mldsa/build_keygen.sh; ci-interop.yml job ssh-mldsa, step \"Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8\"; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "version": "10.7p2 (2026-12-28; the commit 5e40d7ea67ed844661e51539d169c20f6c8cfc07 of openssh-portable), its ssh-keygen alone, built from source",
+  "version_source": "tools/ssh-mldsa/build_keygen.sh; ci-interop.yml job ssh-mldsa, step \"Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8\"; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
   "lab": "/dnssec",
@@ -4482,11 +4482,11 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build ssh-keygen of OpenSSH's development branch, which has the SSHFP numbers 7 and 8"
+    "step": "Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8"
    },
    {
     "job": "ssh-mldsa",
-    "step": "ssh-keygen -r of OpenSSH's development branch prints /dnssec's SSHFP records, and 10.6p2's prints none"
+    "step": "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records, and 10.6p2's prints none"
    },
    {
     "job": "ssh-mldsa",
@@ -4495,7 +4495,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "OpenSSH 10.6p2, the latest release on 2026-12-25, prints no SSHFP record for either key: it has no number for ssh-mldsa44-ed25519 and does not read ssh-mldsa87-p384. The job checks that too, so the first release that has them fails it."
+   "10.7 is the first release with the two numbers. OpenSSH 10.6p2 prints no SSHFP record for either key: it has no number for ssh-mldsa44-ed25519 and does not read ssh-mldsa87-p384. The job checks that too."
   ]
  },
  {

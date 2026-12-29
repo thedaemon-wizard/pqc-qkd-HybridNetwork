@@ -25,7 +25,7 @@ and under the same enforced Content-Security-Policy (deploy/Caddyfile):
             and the network changed while its replay plays, which must stop the
             replay (4.4c.31).
   relays    the section "Who can read a relayed key?" on every pair of every network (4.4c.34).
-  demands   the section "Many demands at once" on its three networks: the rate every pair can have, by each rule
+  demands   the section "Many demands at once" on the networks that have a choice: the rate every pair can have, by each rule
             and at best, is the one pinned here, and at every step of every rule what the demands get, what each
             link is left with and which run dry add up (4.4c.40).
   settings  what the controller writes to each node, in the section on the control layer's certificates: for every pair
@@ -1091,7 +1091,8 @@ DEMANDS_JS = """(() => { const rows = (name, key) => { const t = document.queryS
            links: rows('links', 'link'), rules: rows('rules', 'rule'), routes: svg.querySelectorAll('[data-route]').length,
            dry: [...svg.querySelectorAll('line[data-marked="true"]')].map((l) => l.dataset.link), says: svg.getAttribute('aria-label') }; })()"""
 #: The same rate for every pair of nodes, in bit/s: fewest hops, widest, max-min and the best possible.
-SAME_RATE = {"cambridge-2019": [2.22e6, 1.2e6, 1.2e6, 2.31e6], "secoqc-vienna-2008": [333.3, 416.7, 500, 583.3], "tokyo-2010": [700, 525, 1000, 1025]}
+SAME_RATE = {"cambridge-2019": [2.22e6, 1.2e6, 1.2e6, 2.31e6], "secoqc-vienna-2008": [333.3, 416.7, 500, 583.3], "tokyo-2010": [700, 525, 1000, 1025],
+             "nicosia-2026-n1": [240, 166.7, 240, 240]}
 
 
 def bps(text: str) -> float:
@@ -1101,7 +1102,7 @@ def bps(text: str) -> float:
 
 
 def check_demands(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
-    print("demands: many demands at once, by every rule on the three networks that have a choice")
+    print("demands: many demands at once, by every rule on the networks that have a choice")
     network, who, rule_select = "Network for many demands", "Who asks for key", "Rule for many demands"
     press = "(() => {{ const b = [...document.querySelectorAll('main button')].find((x) => x.title.startsWith({title})); if (b.disabled) return false; b.click(); return true; }})()"
 

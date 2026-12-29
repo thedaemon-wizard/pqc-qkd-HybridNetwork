@@ -161,7 +161,7 @@ export default function TokenCaSection({ narrow, onLog, onMade }: {
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TOKEN_BREAKS.map((b) => (
-            <Button key={b.id} variant={asked === b.id ? "primary" : "secondary"} onClick={() => setAsked(b.id)}>{b.label}</Button>
+            <Button key={b.id} variant={asked === b.id ? "primary" : "secondary"} pressed={asked === b.id} onClick={() => setAsked(b.id)}>{b.label}</Button>
           ))}
           <Button variant="ghost" onClick={() => setAsked(null)} disabled={!asked}>Put the token back</Button>
         </div>

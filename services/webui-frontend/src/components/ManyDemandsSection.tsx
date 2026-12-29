@@ -53,6 +53,9 @@ const START: Record<string, { from: string; to: string; amount: string; priority
   "tokyo-2010": [
     { from: "O2", to: "K1", amount: "1", priority: 1 }, { from: "K2", to: "K1", amount: "1", priority: 10 },
     { from: "O2", to: "O1", amount: "3", priority: 100 }],
+  "nicosia-2026-n1": [
+    { from: "N2", to: "N4", amount: "2", priority: 1 }, { from: "N6", to: "N4", amount: "2", priority: 10 },
+    { from: "N5", to: "N2", amount: "2", priority: 100 }],
 };
 const USABLE = PRESETS.filter((p) => !cannotUse(p));
 const UNUSABLE = PRESETS.filter((p) => cannotUse(p));
@@ -132,7 +135,8 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
       <ul style={{ ...text, margin: "0 0 8px 0", paddingLeft: 16 }}>
         {UNUSABLE.map((p) => (
           <li key={p.meta.id}>{p.meta.title} cannot be used here: {cannotUse(p) === "no rate"
-            ? "its source gives no rate for any single link."
+            ? "its source gives no rate for any single link." : cannotUse(p) === "no route"
+            ? "in this position of its switch some pairs of nodes have no route."
             : "its links with a rate form a chain, so every pair of nodes has one route and no rule has a choice."}</li>
         ))}
       </ul>

@@ -8,7 +8,7 @@
  * copy of each number and the page can show it with the source's precision.
  *
  * What is NOT here, deliberately:
- *   - figures, maps or text from the papers. Two of the five sources are
+ *   - figures, maps or text from the papers. Two of the six sources are
  *     non-commercial licences (SECOQC: CC BY-NC-SA 3.0; Tokyo: Optica's
  *     open-access agreement), so this module keeps numbers and names only and
  *     draws its own layout. Coordinates are this project's schematic, not
@@ -45,7 +45,7 @@ export interface Quantity extends Cited {
 
 export type Protocol =
   | "decoy-bb84" | "sarg04" | "bb84-or-sarg04" | "cow" | "dps"
-  | "bbm92" | "entanglement" | "cv-qkd" | "multiple-systems" | "none";
+  | "three-state-decoy" | "bbm92" | "entanglement" | "cv-qkd" | "multiple-systems" | "none";
 
 /** The only protocol this repository's key-rate model describes. */
 export const MODEL_ELIGIBLE: readonly Protocol[] = ["decoy-bb84"];
@@ -599,7 +599,70 @@ const thuringia: TopologyPreset = {
   defaultDemand: { from: "SND", to: "IOF" },
 };
 
-export const PRESETS: readonly TopologyPreset[] = [cambridge, secoqc, tokyo, madqci, thuringia];
+// ---------------------------------------------------------------------------
+// 6. Nicosia, 2026 (arXiv:2609.24561v1), once for each position of its optical switch
+// ---------------------------------------------------------------------------
+const NIC = "Minder et al., arXiv:2609.24561v1 (2026)";
+
+function nicLink(a: string, b: string, km: string, fibreDb: string, db: string, rate: string, rateSd: string,
+                 qber: string, qberSd: string, available: string): PresetLink {
+  return {
+    id: `${a}-${b}`, a, b, kind: "qkd", system: "QTI Quell-X or XR",
+    protocol: "three-state-decoy",
+    protocolRef: { ref: `${NIC}, Supplementary Note 2 ("a time-bin-encoded, three-state QKD protocol with one decoy")`, provenance: "text" },
+    medium: "fibre", endpoints: { ref: `${NIC}, Table I`, provenance: "table" },
+    length: q(km, "km", `${NIC}, Table S3`, "table"), lengthAlt: [],
+    loss: q(db, "dB", `${NIC}, Table S3 (the whole quantum channel; the fibre alone ${fibreDb} dB)`, "table"),
+    rate: q(rate, "kbit/s", `${NIC}, Table I`, "table", { sd: rateSd }),
+    qber: q(qber, "%", `${NIC}, Table I`, "table", { sd: qberSd }),
+    campaign: q("73", "days", `${NIC}, abstract`, "text"),
+    notes: [`Fibre ${fibreDb} dB, the rest filters, circulators and other passive parts; available ${available} % of the time.`],
+  };
+}
+
+const NIC_LINKS = [
+  nicLink("N1", "N7", "18.564", "5.2", "19.2", "1.7", "0.3", "1.30", "0.03", "96.6"),
+  nicLink("N7", "N6", "2.347", "0.8", "13.0", "3.7", "0.5", "1.31", "0.05", "99.9"),
+  nicLink("N6", "N5", "5.501", "1.6", "11.6", "3.0", "0.6", "1.19", "0.07", "99.5"),
+  nicLink("N5", "N1", "21.718", "6.0", "17.3", "2.0", "0.9", "1.50", "0.20", "97.7"),
+  nicLink("N3", "N2", "21.920", "5.0", "16.1", "2.4", "0.4", "1.12", "0.06", "99.9"),
+  nicLink("N4", "N3", "5.045", "1.9", "5.1", "3.9", "0.4", "0.94", "0.04", "99.9"),
+  nicLink("N2", "N4", "25.765", "6.5", "18.6", "1.9", "0.4", "1.36", "0.08", "99.7"),
+  nicLink("N2", "N1", "6.690", "2.3", "8.5", "3.1", "0.5", "0.88", "0.05", "99.2"),
+];
+
+/** N2 has one transmitter for two links, so N2-N4 and N2-N1 never run together: each position is a network of its own. */
+function nicosia(id: string, position: "N2-N4" | "N2-N1", title: string, pairs: string, demand: { from: string; to: string }): TopologyPreset {
+  const away = position === "N2-N4" ? "N2-N1" : "N2-N4";
+  return {
+    meta: {
+      id, title, citation: NIC,
+      doi: null, arxiv: "2609.24561", url: "https://arxiv.org/abs/2609.24561v1", licence: "CC BY 4.0",
+      reuse: "facts-only", reuseNote: "Table values and node names restated with attribution; no figure or map reproduced.",
+    },
+    viewBox: [640, 320],
+    nodes: [
+      { id: "N7", label: "N7", x: 70, y: 80 }, { id: "N6", label: "N6", x: 70, y: 250 },
+      { id: "N5", label: "N5", x: 250, y: 250 }, { id: "N1", label: "N1", x: 250, y: 80 },
+      { id: "N2", label: "N2", x: 430, y: 80 }, { id: "N3", label: "N3", x: 430, y: 250 }, { id: "N4", label: "N4", x: 580, y: 165 },
+    ],
+    links: NIC_LINKS.filter((l) => l.id !== away),
+    notes: [
+      `An optical switch gives N2's one transmitter to the link with N4 or to the one with N1. In this position ${pairs}.`,
+      "After a switch the new link's first key came 17 ± 5 min later than the next key of a link left alone; key already stored on the other link stays in use meanwhile. Load the other position to see its routes: the change itself is not simulated.",
+      "The mean of the eight links is 2.7 kbit/s; the ± values are standard deviations over the 73 days.",
+    ],
+    freePlay: { accounting: "keys", why: "Every link has a reported rate." },
+    defaultDemand: demand,
+  };
+}
+
+const nicosiaMesh = nicosia("nicosia-2026-n4", "N2-N4", "Nicosia (2026), switch to N4",
+  "the ring of four and the triangle of three have no link between them: 9 of the 21 pairs of nodes can share a key", { from: "N7", to: "N5" });
+const nicosiaJoined = nicosia("nicosia-2026-n1", "N2-N1", "Nicosia (2026), switch to N1",
+  "all seven nodes are joined: each of the 21 pairs can share a key", { from: "N7", to: "N3" });
+
+export const PRESETS: readonly TopologyPreset[] = [cambridge, secoqc, tokyo, madqci, thuringia, nicosiaJoined, nicosiaMesh];
 
 export const DEFAULT_PRESET_ID = "cambridge-2019";
 

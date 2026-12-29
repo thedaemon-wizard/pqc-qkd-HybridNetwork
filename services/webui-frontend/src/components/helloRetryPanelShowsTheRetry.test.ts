@@ -121,7 +121,7 @@ describe("what it does not do", () => {
 describe("its place and its boxes", () => {
   it("is on /tls, under the group choice, which hands it the retries it finds", () => {
     const page = read("../pages/TlsLab.tsx");
-    expect(page).toMatch(/<HelloRetryPanel request=\{retry\} \/>/);
+    expect(page).toMatch(/<HelloRetryPanel request=\{retry\} onRun=\{retryRan\} \/>/);
     expect(page.indexOf("<GroupChoicePanel")).toBeLessThan(page.indexOf("<HelloRetryPanel"));
     expect(page).toMatch(/<GroupChoicePanel onRetry=\{/);
   });

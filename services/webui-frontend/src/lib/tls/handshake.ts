@@ -73,7 +73,13 @@ export interface Sent {
   bytes: Uint8Array;
   /** What part of the message is the key share, when it carries one. */
   share?: { offset: number; length: number; parts: { name: string; length: number }[] };
+  /** The x25519 share a ClientHello carries after it, and where its key is from. */
+  second?: "independent" | "reused";
 }
+
+/** The second share in words, after the first; "" for a message with one share or none. */
+export const secondShareText = (s: Sent): string => (!s.second ? ""
+  : `; and an x25519 share, 32 bytes, ${s.second === "reused" ? "the hybrid's X25519 part again" : "from a key of its own"}`);
 
 export interface HandshakeResult {
   group: GroupName;
@@ -199,6 +205,7 @@ export function runHandshake(group: GroupName, chain: Chain, random: (n: number)
     random: random(32), sessionId: random(32), cipherSuites: [TLS_AES_128_GCM_SHA256],
     extensions: clientHelloExtensions(shares.map((e) => e.group), [scheme], shares),
   }), offered);
+  if (options.alsoX25519) result.sent[0].second = options.alsoX25519;
 
   // --- The server reads it, answers, and authenticates
   const ch = readClientHello(clientHello);
