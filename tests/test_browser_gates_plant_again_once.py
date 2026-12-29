@@ -12,6 +12,8 @@ A needle never seen across both plantings still stops the run.
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -88,6 +90,21 @@ def test_a_needle_seen_once_counts_across_plantings(plab):
     page = FakePage([[SEEN["exception"]], [SEEN["console error"], SEEN["CSP violation"]]])
     _, missing, note = plab.plant_and_read(page, page.plant, NEED)
     assert missing == [] and page.plantings == 2 and "console error, CSP violation not seen" in note
+
+
+def test_an_event_that_comes_in_behind_a_reply_is_kept(plab):
+    """Until 2026-12-29 what one read of the pipe held after the reply was dropped: a planted exception was missed now and then, and a real one could be."""
+    chrome = plab.Chrome.__new__(plab.Chrome)
+    here, there = os.pipe(), os.pipe()
+    chrome._r, chrome._w, chrome._buf, chrome._id, chrome.events = here[0], there[1], b"", 0, []
+    thrown = {"method": "Runtime.exceptionThrown", "params": {}}
+    os.write(here[1], b"".join(json.dumps(m).encode() + b"\0" for m in ({"method": "Page.loadEventFired"}, {"id": 1, "result": {"ok": 1}}, thrown)))
+    try:
+        assert chrome.send("Runtime.evaluate") == {"ok": 1}
+        assert [e["method"] for e in chrome.take()] == ["Page.loadEventFired", "Runtime.exceptionThrown"]
+    finally:
+        for fd in (*here, *there):
+            os.close(fd)
 
 
 def test_the_timer_counts_that_it_ran_before_it_throws(plab):

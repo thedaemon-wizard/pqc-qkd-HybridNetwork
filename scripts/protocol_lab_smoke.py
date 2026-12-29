@@ -241,15 +241,20 @@ class Chrome:
         while data:
             data = data[os.write(self._w, data):]
         deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        reply = None
+        while reply is None and time.monotonic() < deadline:
+            # To the end of what one read gave: until 2026-12-29 this returned at the reply, and an event that had come in
+            # behind it in the same read was lost, an exception among them.
             for m in self._read(deadline):
                 if m.get("id") == self._id:
-                    if "error" in m:
-                        raise CannotRun(f"{method}: {m['error'].get('message')}")
-                    return m.get("result", {})
-                if "method" in m:
+                    reply = m
+                elif "method" in m:
                     self.events.append(m)
-        raise CannotRun(f"{method}: no reply in {timeout:.0f} s")
+        if reply is None:
+            raise CannotRun(f"{method}: no reply in {timeout:.0f} s")
+        if "error" in reply:
+            raise CannotRun(f"{method}: {reply['error'].get('message')}")
+        return reply.get("result", {})
 
     def take(self) -> list[dict]:
         """The events that came in with the replies so far; clears the list."""

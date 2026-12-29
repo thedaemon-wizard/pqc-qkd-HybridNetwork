@@ -246,6 +246,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- The browser gates read the DevTools pipe to the end of each read. An event that came in behind a reply in the same read was lost: now and then the gates missed the exception they plant themselves and stopped, and they could have missed a real one.
+- `/e2e`: "QKD key" stays inside its frame in fonts wider than the ones it was drawn with. The new width check found it on the CI runner.
 - `/tls` replayed the messages under the handshake traffic keys before the end that sends or checks them had derived those keys, in its three figures. Each end now derives them right after the ServerHello, as RFC 9846, section 4.4.1 and Appendix A have it (`src/lib/replay/tlsSteps.ts`, `retrySteps.ts`, `pskSteps.ts`).
 - `scripts/crypto_pages_smoke.mjs` no longer leaves the files it saves in the Downloads folder.
 - `/paper-flow`'s figure was not the paper's Fig. 3, though the page called it faithful to it: a trusted node had one QKD device, key store, Arnika and WireGuard instead of one for each of its two hops, and the PQC handshake went past the tunnels instead of through them. It is drawn again after arXiv:2604.05599, Fig. 3, with a key for each hop and the paper's stage numbers; from three trusted nodes on, only the first is drawn and the others are counted (checklist row 4.4b.16).
