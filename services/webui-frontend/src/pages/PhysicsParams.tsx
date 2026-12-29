@@ -3,13 +3,14 @@ import { useState } from "react";
 import { getStack } from "../api";
 import { BUNDLED_PARAMS, bundledEditableFields } from "../lib/sim/keyrate";
 import { bestIntensities, OPT_GRID } from "../lib/sim/bestIntensities";
-import { asymptoticSkrPerPulse, channelFromParams, deadTimeShare, qberEmu, skrBpsForLink } from "../lib/sim/keyrate";
+import { asymptoticBpsForLink, asymptoticSkrPerPulse, channelFromParams, deadTimeShare, qberEmu, skrBpsForLink } from "../lib/sim/keyrate";
 import { useLiveParamOverrides } from "../lib/useConfig";
 import { usePoll } from "../lib/usePoll";
 import ExportToolbar from "../components/ExportToolbar";
 import FibreDistancePanel from "../components/FibreDistancePanel";
 import FieldReferencePanel from "../components/FieldReferencePanel";
 import Panel from "../components/Panel";
+import RateAgainstLength, { rateCurves } from "../components/RateAgainstLength";
 import TnoCopyPanel from "../components/TnoCopyPanel";
 import { NARROW_COLUMN, narrowColumns, useNarrowLayout } from "../lib/layout";
 
@@ -355,7 +356,7 @@ export default function PhysicsParams() {
     return {
       etaTotal, Y0, eD, mu, nu1, nu2, skrPerPulse, registered, link, km,
       qber: qberEmu(Y0, etaTotal, eD, mu),
-      skrBps: skrPerPulse * pulseRateHz * registered,
+      skrBps: asymptoticBpsForLink(link, km),
       finiteBps: skrBpsForLink(link, { km }),
     };
   })();
@@ -411,6 +412,7 @@ export default function PhysicsParams() {
         model: "Lo-Ma two-decoy asymptotic, closed form (client-side)",
         finite_key_skr_bps: model.finiteBps,
         finite_key_model: "Lim et al. 2014, with the configuration's block and security parameters (client-side)",
+        key_ends_at_km: Object.fromEntries(rateCurves(model.link, BUNDLED_PARAMS).map((c) => [c.name, c.endsAtKm])),
       } : null,
       not_computed_because_missing: missingInputs,
       optimizer: opt ?? null,
@@ -644,6 +646,8 @@ export default function PhysicsParams() {
           Edit a value above to see it update live.
         </p>
       </Panel>
+
+      {model && <RateAgainstLength link={model.link} km={model.km} shipped={BUNDLED_PARAMS} />}
 
       {/* TNO's decoy-state rate beside it, from a spline copy the reader loads (TnoCopyPanel.tsx) */}
       <TnoCopyPanel

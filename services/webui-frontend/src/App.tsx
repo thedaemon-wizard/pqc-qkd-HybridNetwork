@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from "react";
+import { lazy, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import ErrorBoundary from "./components/ErrorBoundary";
+import LazyPage from "./components/LazyPage";
 import { colors, radius, spacing } from "./lib/commonStyles";
 import {
   focusAfterCrossing, focusFallsFromPanel, focusLeftShell, focusWentWithLayout, isDismissKey, isOutside,
@@ -9,24 +10,26 @@ import {
   KIND_BADGE, KIND_COLOR, KIND_MEANS, NAV_GROUPS, PAGES, pageOf, queryForTab, STACK_TABS, type StackTab,
 } from "./lib/labMap";
 import { NARROW_MAIN_PADDING, useNarrowLayout } from "./lib/layout";
-import RunningStack from "./pages/RunningStack";
-import BB84 from "./pages/BB84";
-import PhysicsParams from "./pages/PhysicsParams";
-import PQCValidator from "./pages/PQCValidator";
-import HIL from "./pages/HIL";
-import VpnProtocols from "./pages/VpnProtocols";
-import QuantumSecureE2E from "./pages/QuantumSecureE2E";
-import PaperDataExchange from "./pages/PaperDataExchange";
-import Verification from "./pages/Verification";
-import ProtocolLab from "./pages/ProtocolLab";
-import QkdProtocols from "./pages/QkdProtocols";
-import PkiLab from "./pages/PkiLab";
-import TlsLab from "./pages/TlsLab";
-import CaLab from "./pages/CaLab";
-import PgpLab from "./pages/PgpLab";
-import DnssecLab from "./pages/DnssecLab";
-import InteropMatrix from "./pages/InteropMatrix";
-import CvQkdLab from "./pages/CvQkdLab";
+
+/** Each page is a file of its own, fetched when it is opened (main.tsx says what happens when a new build has replaced it). */
+const RunningStack = lazy(() => import("./pages/RunningStack"));
+const BB84 = lazy(() => import("./pages/BB84"));
+const PhysicsParams = lazy(() => import("./pages/PhysicsParams"));
+const PQCValidator = lazy(() => import("./pages/PQCValidator"));
+const HIL = lazy(() => import("./pages/HIL"));
+const VpnProtocols = lazy(() => import("./pages/VpnProtocols"));
+const QuantumSecureE2E = lazy(() => import("./pages/QuantumSecureE2E"));
+const PaperDataExchange = lazy(() => import("./pages/PaperDataExchange"));
+const Verification = lazy(() => import("./pages/Verification"));
+const ProtocolLab = lazy(() => import("./pages/ProtocolLab"));
+const QkdProtocols = lazy(() => import("./pages/QkdProtocols"));
+const PkiLab = lazy(() => import("./pages/PkiLab"));
+const TlsLab = lazy(() => import("./pages/TlsLab"));
+const CaLab = lazy(() => import("./pages/CaLab"));
+const PgpLab = lazy(() => import("./pages/PgpLab"));
+const DnssecLab = lazy(() => import("./pages/DnssecLab"));
+const InteropMatrix = lazy(() => import("./pages/InteropMatrix"));
+const CvQkdLab = lazy(() => import("./pages/CvQkdLab"));
 
 /**
  * Every route with its label, in the order the sidebar listed them until
@@ -417,6 +420,7 @@ export default function App() {
       <main ref={mainRef} tabIndex={-1}
             style={{ padding: narrow ? NARROW_MAIN_PADDING : "1.5rem 2rem", minWidth: 0, outline: "none" }}>
         <ErrorBoundary key={location.pathname}>
+        <LazyPage>
         <Routes>
           <Route path="/" element={<RunningStack />} />
           <Route path="/bb84" element={<BB84 />} />
@@ -438,6 +442,7 @@ export default function App() {
           <Route path="/cv-qkd" element={<CvQkdLab />} />
           {STACK_TABS.map((t) => t.was && <Route key={t.id} path={t.was} element={<Moved tab={t} />} />)}
         </Routes>
+        </LazyPage>
         </ErrorBoundary>
       </main>
     </div>

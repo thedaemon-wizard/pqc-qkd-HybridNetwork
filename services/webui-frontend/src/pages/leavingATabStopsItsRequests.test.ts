@@ -14,7 +14,7 @@ const at = vi.hoisted(() => ({ query: "", effects: [] as (() => unknown)[] }));
 
 vi.mock("react-plotly.js", () => ({ default: () => null }));
 vi.mock("react", async (importOriginal) => ({
-  ...await importOriginal<typeof import("react")>(),
+  ...(await import("../lib/eagerLazy")).eagerLazy(await importOriginal<typeof import("react")>()),
   useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, () => {}],
   useRef: (current: unknown) => ({ current }),
   useMemo: (make: () => unknown) => make(),
@@ -34,6 +34,9 @@ import KeyFlow from "./KeyFlow";
 import Overview from "./Overview";
 import RunningStack from "./RunningStack";
 import Topology from "./Topology";
+import { loaded } from "../lib/eagerLazy";
+
+await Promise.all(loaded);
 
 const PAGES: unknown[] = [Overview, Topology, KeyFlow, Benchmarks, Console];
 
@@ -41,7 +44,8 @@ const PAGES: unknown[] = [Overview, Topology, KeyFlow, Benchmarks, Console];
 function mounted(node: unknown): (() => unknown)[] {
   if (Array.isArray(node)) return node.flatMap(mounted);
   if (typeof node !== "object" || node === null || !("props" in node)) return [];
-  const { type, props } = node as ReactElement<{ children?: unknown }>;
+  const { type: drawn, props } = node as ReactElement<{ children?: unknown }>;
+  const type: unknown = (drawn as { page?: unknown }).page ?? drawn;   // a tab's page is loaded when it opens
   return PAGES.includes(type) ? [type as () => unknown] : mounted(props.children);
 }
 

@@ -378,6 +378,17 @@ export function skrBpsForLink(p: LinkRateParams, span: LinkSpan): number {
   return perPulse * p.pulseRateHz;
 }
 
+/**
+ * /physics's asymptotic rate, in bit/s. It counts every pulse as a signal, so the clicks that dead time takes are those of
+ * signals alone.
+ */
+export function asymptoticBpsForLink(p: LinkRateParams, km: number): number {
+  const { etaTotal, Y0 } = channelFromParams({ ...p, linkLengthKm: km });
+  const share = deadTimeShare({ ...p, probSignalMu: 1, probDecoy1Nu1: 0, probDecoy2Nu2: 0 }, Y0, etaTotal);
+  return share * p.pulseRateHz * asymptoticSkrPerPulse({ Y0, etaTotal, eD: p.misalignmentErrorEd, mu: p.intensitySignalMu,
+    nu1: p.intensityDecoy1Nu1, nu2: p.intensityDecoy2Nu2, fEC: p.ecEfficiencyF });
+}
+
 /** Convenience: derive Y0 (dark-count yield) and η_total from device params. */
 export function channelFromParams(p: {
   detectorEfficiency: number; fiberAttenuationDbPerKm: number;

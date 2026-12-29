@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createPath, MemoryRouter, type To } from "react-router";
 
 vi.mock("react-plotly.js", () => ({ default: () => null }));
+vi.mock("react", async (original) => (await import("../lib/eagerLazy")).eagerLazy(await original()));
 vi.mock("react-router", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-router")>(),
   Navigate: ({ to, replace }: { to: To; replace?: boolean }) =>
@@ -24,7 +25,10 @@ vi.mock("react-router", async (importOriginal) => ({
 
 import App from "../App";
 import { tabAfterKey } from "../lib/disclosure";
+import { loaded } from "../lib/eagerLazy";
 import { KIND_BADGE, pageOf, PAGES, queryForTab, STACK_TABS } from "../lib/labMap";
+
+await Promise.all(loaded);
 
 const HERE = new URL(".", import.meta.url).pathname;
 const render = (address: string) =>
@@ -89,7 +93,7 @@ describe("the five tabs of /", () => {
   });
 
   it("clear a failure when another opens: the boundary is keyed by the tab, inside the one keyed by the route", () => {
-    expect(readFileSync(join(HERE, "RunningStack.tsx"), "utf8")).toContain("<ErrorBoundary key={open.id}><Page /></ErrorBoundary>");
+    expect(readFileSync(join(HERE, "RunningStack.tsx"), "utf8")).toContain("<ErrorBoundary key={open.id}><LazyPage><Page /></LazyPage></ErrorBoundary>");
     expect(readFileSync(join(HERE, "../App.tsx"), "utf8")).toContain("<ErrorBoundary key={location.pathname}>");
   });
 });
