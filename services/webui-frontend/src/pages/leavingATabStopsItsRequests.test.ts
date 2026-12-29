@@ -34,9 +34,9 @@ import KeyFlow from "./KeyFlow";
 import Overview from "./Overview";
 import RunningStack from "./RunningStack";
 import Topology from "./Topology";
-import { loaded } from "../lib/eagerLazy";
+import { allLoaded } from "../lib/eagerLazy";
 
-await Promise.all(loaded);
+await allLoaded();
 
 const PAGES: unknown[] = [Overview, Topology, KeyFlow, Benchmarks, Console];
 

@@ -25,10 +25,10 @@ vi.mock("react-router", async (importOriginal) => ({
 
 import App from "../App";
 import { tabAfterKey } from "../lib/disclosure";
-import { loaded } from "../lib/eagerLazy";
+import { allLoaded } from "../lib/eagerLazy";
 import { KIND_BADGE, pageOf, PAGES, queryForTab, STACK_TABS } from "../lib/labMap";
 
-await Promise.all(loaded);
+await allLoaded();
 
 const HERE = new URL(".", import.meta.url).pathname;
 const render = (address: string) =>
