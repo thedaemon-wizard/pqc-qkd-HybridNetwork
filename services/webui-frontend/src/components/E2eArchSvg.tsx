@@ -13,7 +13,7 @@ import type { E2ELayer } from "../lib/sim/e2eSim";
  *   step 2  the key stores, the QKD key and its key_ID, and arnika, only when a QKD key is drawn: not in mode B, not with
  *           the QKD layer down;
  *   step 3  ML-KEM and its exchange, only when a PQC secret is made: not in mode A, not with that layer down; the HKDF and
- *           the way from it to the VPN whenever either key is there;
+ *           the way from it to the VPN when either key is there, unless the failure is fatal;
  *   step 4  WireGuard and the tunnel, unless the failure is fatal.
  * The PNG and the recordings are taken from this figure, so it has to say what the run did.
  */
@@ -165,7 +165,7 @@ export function litParts(mode: "A" | "B" | "C", step: number, failedLayer: E2ELa
   const pqcLeg = mode !== "A" && failedLayer !== "pqc";
   return {
     quantum: step === 1 && failedLayer !== "qkd", qkd: step === 2 && qkdLeg, pqc: step === 3 && pqcLeg,
-    hkdf: step === 3 && (qkdLeg || pqcLeg), data: step === 4 && !fatal,
+    hkdf: step === 3 && (qkdLeg || pqcLeg) && !(fatal && failedLayer !== "data"), data: step === 4 && !fatal,
   };
 }
 

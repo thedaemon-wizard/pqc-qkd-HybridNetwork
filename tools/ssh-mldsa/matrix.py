@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ML-DSA SSH host keys between OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 with
+"""ML-DSA SSH host keys between OpenSSH 10.7p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 with
 RustCrypto's ssh-key 0.7.0 (checklist row 4.4m.1).
 
     python3 tools/ssh-mldsa/matrix.py run --openssh PREFIX --xcrypto PEER --wolfssh PEER --russh PEER
@@ -9,8 +9,8 @@ RustCrypto's ssh-key 0.7.0 (checklist row 4.4m.1).
 `run` asks each implementation which ML-DSA host key algorithms it has (`ssh -Q HostKeyAlgorithms`, x/crypto's
 ssh.SupportedAlgorithms, wolfSSH's default list, russh's Preferred::DEFAULT) and holds the answers to the ones pinned
 below; makes a host key of each of them with that implementation's own key generation, and an Ed25519 user key with
-ssh-keygen; has ssh-keygen, x/crypto and russh each read the other two's ssh-mldsa44-ed25519 private key files back to
-their public keys; then, for every client, server and algorithm, starts the server on 127.0.0.1 and runs the client
+ssh-keygen; has ssh-keygen, x/crypto and russh each read the others' composite private key files back to their public
+keys; then, for every client, server and algorithm, starts the server on 127.0.0.1 and runs the client
 against it. A side that has the algorithm offers it alone; a side that lacks it offers every ML-DSA host key algorithm
 it has, so that the handshake fails as it would between real configurations, on no common host key algorithm. A cell
 where neither side has the algorithm is not run. The key exchange is mlkem768x25519-sha256 (RFC 10042) alone on every
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import itertools
 import json
 import os
 import re
@@ -40,15 +41,15 @@ from pathlib import Path
 
 KEX = "mlkem768x25519-sha256"
 COMMAND = "echo ssh-mldsa-check"
-NAMES = {"openssh": "OpenSSH 10.6p2", "xcrypto": "Go x/crypto/ssh v0.62.0", "wolfssh": "wolfSSH 1.6.0",
+NAMES = {"openssh": "OpenSSH 10.7p2", "xcrypto": "Go x/crypto/ssh v0.62.0", "wolfssh": "wolfSSH 1.6.0",
          "russh": "russh 0.67.1", "wolfssh-renamed": "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519"}
 IMPLS = ["openssh", "xcrypto", "wolfssh", "russh"]
 # The ML-DSA host key algorithms each one has, without certificate forms, as read from its source at the pinned
-# version (OpenSSH myproposal.h and ssh-mldsa-eddsa.c; x/crypto ssh/mldsa.go; wolfSSH src/internal.c; russh
+# version (OpenSSH myproposal.h, ssh-mldsa-eddsa.c and ssh-mldsa-ecdsa.c; x/crypto ssh/mldsa.go; wolfSSH src/internal.c; russh
 # src/negotiation.rs, Preferred::DEFAULT, with its key-mldsa feature, and ssh-key src/algorithm.rs) and checked
 # against what each one says it has before anything runs.
 IMPLEMENTS = {
-    "openssh": ["ssh-mldsa44-ed25519"],
+    "openssh": ["ssh-mldsa44-ed25519", "ssh-mldsa87-p384"],
     "xcrypto": ["ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519"],
     "wolfssh": ["ssh-mldsa-44", "ssh-mldsa-65", "ssh-mldsa-87", "ssh-mldsa44-ed25519@openssh.com",
                 "ssh-mldsa44-es256@wolfssl.com", "ssh-mldsa65-es256@wolfssl.com", "ssh-mldsa65-ed25519@wolfssl.com",
@@ -143,8 +144,7 @@ class Lab:
             for algo in IMPLEMENTS[impl]:
                 priv, pub = self.key(impl, algo)
                 if impl == "openssh":
-                    assert algo == "ssh-mldsa44-ed25519"
-                    subprocess.run([str(self.keygen), "-q", "-t", "mldsa44-ed25519", "-N", "", "-C", "", "-f",
+                    subprocess.run([str(self.keygen), "-q", "-t", algo.removeprefix("ssh-"), "-N", "", "-C", "", "-f",
                                     str(priv)], check=True)
                     priv.with_suffix(".key.pub").rename(pub)
                 else:
@@ -152,21 +152,20 @@ class Lab:
                     subprocess.run([peer, "keygen", algo, str(priv), str(pub)], check=True)
                 if pub.read_text().split()[0] != algo:
                     raise SystemExit(f"{pub} is not a {algo} key")
-        # The composite's key files cross over: each of ssh-keygen, x/crypto and russh reads the private keys the other
-        # two wrote, and makes the public key the writer wrote. (russh's ssh-mldsa87-p384 has no other reader.)
+        # The composites' key files cross over: each of ssh-keygen, x/crypto and russh reads the private keys the others
+        # wrote, of each composite that both have, and makes the public key the writer wrote.
         readers = {"openssh": lambda f: [str(self.keygen), "-y", "-f", str(f)],
                    "xcrypto": lambda f: [self.xcrypto, "pubof", str(f)],
                    "russh": lambda f: [self.russh, "pubof", str(f)]}
-        for reader, command in readers.items():
-            for writer in readers:
-                if writer == reader:
-                    continue
-                priv, pub = self.key(writer, "ssh-mldsa44-ed25519")
-                if self.out(command(priv)).split()[:2] != pub.read_text().split()[:2]:
-                    raise SystemExit(f"{NAMES[reader]} does not read {NAMES[writer]}'s ssh-mldsa44-ed25519 private key "
-                                     "to its public key")
-        print("ssh-keygen, x/crypto and russh each read the other two's ssh-mldsa44-ed25519 private keys, "
-              "each to the writer's public key")
+        crossed = []
+        for algo in ("ssh-mldsa44-ed25519", "ssh-mldsa87-p384"):
+            have = [i for i in readers if algo in IMPLEMENTS[i]]
+            for reader, writer in itertools.permutations(have, 2):
+                priv, pub = self.key(writer, algo)
+                if self.out(readers[reader](priv)).split()[:2] != pub.read_text().split()[:2]:
+                    raise SystemExit(f"{NAMES[reader]} does not read {NAMES[writer]}'s {algo} private key to its public key")
+            crossed.append(f"{algo} by {len(have)}")
+        print(f"private key files read by each other implementation that has the algorithm, each to the writer's public key: {', '.join(crossed)}")
 
     # --- servers ---------------------------------------------------------------------------------------------------
 
@@ -344,7 +343,7 @@ def table(results: list[dict]) -> None:
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write("### ML-DSA SSH host keys: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0, russh 0.67.1\n\n"
+            f.write("### ML-DSA SSH host keys: OpenSSH 10.7p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0, russh 0.67.1\n\n"
                     + text + "\n")
 
 

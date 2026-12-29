@@ -340,14 +340,14 @@
  {
   "id": "pki-openssh-ssh-host-keys",
   "implementation": "OpenSSH",
-  "version": "10.6p2 (the portable release tarball, SHA-256 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b, which the release's .asc signs), built from source",
-  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "version": "10.7p2 (the portable release tarball, SHA-256 16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460, which the release's .asc signs), built from source",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.7p2 paragraph",
   "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.7p2 paragraph",
   "lab": "/pki",
-  "topic": "SSH host keys with ML-DSA: the composite ssh-mldsa44-ed25519 (draft-ietf-sshm-composite-sigs-01, RFC 10073's id-MLDSA44-Ed25519-SHA512)",
+  "topic": "SSH host keys with ML-DSA: the composites ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-01, RFC 10073's id-MLDSA44-Ed25519-SHA512 and id-MLDSA87-ECDSA-P384-SHA512)",
   "direction": "we read theirs",
-  "what_is_checked": "The page's verifyComposite verifies the ssh-mldsa44-ed25519 host key signature OpenSSH's sshd makes over the exchange hash in handshakes with x/crypto's client, which reads it off the wire, and russh's, which keeps it with the hash it verified it over, and refuses it with a bit of the signature or of the hash changed, each half of the composite failing alone. Around it, OpenSSH's ssh and sshd complete the handshake with x/crypto's and russh's servers and clients with that composite, mlkem768x25519-sha256 the key exchange and the host key pinned, and ssh-keygen, x/crypto and russh read each other's private key files.",
+  "what_is_checked": "The page's verifyComposite verifies the host key signatures OpenSSH's sshd makes over the exchange hash, ssh-mldsa44-ed25519's in handshakes with x/crypto's client, which reads it off the wire, and both composites' in handshakes with russh's, which keeps them with the hash it verified them over, and refuses each with a bit of the signature or of the hash changed, each half of a composite failing alone. Around it, OpenSSH's ssh and sshd complete the handshake with russh's server and client with both composites and with x/crypto's with the first, mlkem768x25519-sha256 the key exchange and the host key pinned, and ssh-keygen, x/crypto and russh read each other's private key files.",
   "checklist_rows": [
    "4.4m.1"
   ],
@@ -355,7 +355,7 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
+    "step": "Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
    },
    {
     "job": "ssh-mldsa",
@@ -376,8 +376,8 @@
   ],
   "known_differences": [],
   "notes": [
-   "OpenSSH 10.6 has the composite alone, no pure ML-DSA host key algorithm, and dropped 10.4's experimental name ssh-mldsa44-ed25519@openssh.com for the IANA name, so it shares no ML-DSA host key algorithm with wolfSSH 1.6.0 (row 4.4m.1), and of russh's two composites only that one.",
-   "Its ML-DSA and ML-KEM are Cryspen's libcrux (MIT), built in (libcrux_internal.h); its composite signature is RFC 10073's, ML-DSA-44 over M' with the label as the context and Ed25519 over M', with the empty context (ssh-mldsa-eddsa.c)."
+   "OpenSSH has the draft's two composites, ssh-mldsa87-p384 from 10.7 (2026-12-28), and no pure ML-DSA host key algorithm. 10.6 dropped 10.4's experimental name ssh-mldsa44-ed25519@openssh.com for the IANA name, so it shares no ML-DSA host key algorithm with wolfSSH 1.6.0 (row 4.4m.1).",
+   "Its ML-DSA and ML-KEM are Cryspen's libcrux (MIT), built in (libcrux_internal.h); its composite signature is RFC 10073's, ML-DSA-44 over M' with the label as the context and Ed25519 over M', with the empty context (ssh-mldsa-eddsa.c), and in the same way ML-DSA-87 and P-384 (ssh-mldsa-ecdsa.c)."
   ]
  },
  {
@@ -427,7 +427,7 @@
   "id": "pki-wolfssh-ssh-host-keys",
   "implementation": "wolfSSH",
   "version": "1.6.0 (the archive of the release tag v1.6.0-stable, SHA-256 e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56, which the release's .asc signs), built from source on a wolfSSL 5.9.6 of its own",
-  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (WOLFSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "licence": "GPL-3.0 (or wolfSSL Inc.'s commercial licence); CI only",
   "licence_source": "docs/THIRD_PARTY_NOTICES.md, wolfSSH 1.6.0 paragraph",
   "lab": "/pki",
@@ -441,7 +441,7 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
+    "step": "Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
    },
    {
     "job": "ssh-mldsa",
@@ -521,7 +521,7 @@
   ],
   "notes": [
    "Its ML-DSA is RustCrypto's ml-dsa 0.1.3, its Ed25519 ed25519-dalek 3.0.0 and its P-384 RustCrypto's p384 0.14.0, through ssh-key, not the maths of OpenSSH (libcrux), x/crypto (Go's crypto/mldsa), wolfSSH (wolfCrypt) or the page (@noble). ssh-key signs the composites' ML-DSA half with FIPS 204's deterministic variant (CompositeMessage::sign, sign_deterministic; a reading of its source).",
-   "ssh-mldsa87-p384 is russh's alone among the four implementations (OpenSSH 10.6p2 and x/crypto v0.62.0 have ssh-mldsa44-ed25519 only), so its handshakes are russh's with itself; the page is its other reader and signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.67.1 does not name; its security notes concern p521, which this build does not compile."
+   "ssh-mldsa87-p384 is russh's and, from 10.7, OpenSSH's among the four implementations (x/crypto v0.62.0 has ssh-mldsa44-ed25519 only); each completes the handshake with the other and reads the other's private key file, and the page is a third reader and a signer. ssh-key 0.7.1 (2026-12-19) adds standalone ssh-mldsa-44, -65 and -87 behind a feature russh 0.67.1 does not name; its security notes concern p521, which this build does not compile."
   ]
  },
  {
@@ -4467,10 +4467,10 @@
  {
   "id": "dnssec-openssh-sshfp",
   "implementation": "OpenSSH",
-  "version": "10.7p2 (2026-12-28; the commit 5e40d7ea67ed844661e51539d169c20f6c8cfc07 of openssh-portable), its ssh-keygen alone, built from source",
-  "version_source": "tools/ssh-mldsa/build_keygen.sh; ci-interop.yml job ssh-mldsa, step \"Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8\"; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "version": "10.7p2 (the portable release tarball, SHA-256 16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460, which the release's .asc signs), built from source",
+  "version_source": "ci-interop.yml job ssh-mldsa, step \"Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives\" (OPENSSH_SHA256); tools/ssh-mldsa/build.sh; docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.7p2 paragraph",
   "licence": "BSD (its LICENCE: every component under a BSD licence or a freer one)",
-  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.6p2 paragraph",
+  "licence_source": "docs/THIRD_PARTY_NOTICES.md, OpenSSH 10.7p2 paragraph",
   "lab": "/dnssec",
   "topic": "SSHFP records (RFC 4255) of the SSH host keys ssh-mldsa44-ed25519 and ssh-mldsa87-p384 (draft-ietf-sshm-composite-sigs-04), algorithms 7 and 8, provisional at IANA until 2027-12-23",
   "direction": "they read ours",
@@ -4482,11 +4482,11 @@
   "ci_steps": [
    {
     "job": "ssh-mldsa",
-    "step": "Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8"
+    "step": "Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives"
    },
    {
     "job": "ssh-mldsa",
-    "step": "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records, and 10.6p2's prints none"
+    "step": "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records"
    },
    {
     "job": "ssh-mldsa",
@@ -4495,7 +4495,7 @@
   ],
   "known_differences": [],
   "notes": [
-   "10.7 is the first release with the two numbers. OpenSSH 10.6p2 prints no SSHFP record for either key: it has no number for ssh-mldsa44-ed25519 and does not read ssh-mldsa87-p384. The job checks that too."
+   "10.7 is the first release with the two numbers."
   ]
  },
  {

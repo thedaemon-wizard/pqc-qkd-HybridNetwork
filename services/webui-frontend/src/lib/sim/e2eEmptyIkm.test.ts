@@ -30,7 +30,7 @@
 import { describe, expect, it } from "vitest";
 
 import { deriveHkdfSha3 } from "./crypto";
-import { E2ESim, type E2ELayer, type E2EState, type Mode } from "./e2eSim";
+import { E2ESim, type E2ELayer, type E2EState, type Mode, type KeyPolicy } from "./e2eSim";
 
 const MODES: Mode[] = ["A", "B", "C"];
 const LAYERS: E2ELayer[] = ["qkd", "pqc", "data"];
@@ -41,10 +41,11 @@ function hex(b: Uint8Array): string {
 }
 
 /** Run one cycle and hand back the final state plus phase 3's detail. */
-function cycle(mode: Mode, inject: E2ELayer | null) {
+function cycle(mode: Mode, inject: E2ELayer | null, policy: KeyPolicy = "QkdAndPqcRequired") {
   let last: E2EState | null = null;
   const sim = new E2ESim((s) => { last = s; });
   sim.setMode(mode);
+  sim.setPolicy(policy);
   if (inject) sim.injectFailure(inject);
   for (let i = 0; i < PHASES_PER_CYCLE; i++) sim.step();
   const state = last as unknown as E2EState;
@@ -103,9 +104,9 @@ describe("the two cells where nothing survives", () => {
     const survivors: Array<[Mode, E2ELayer | null]> = [
       ["A", null], ["A", "pqc"], ["B", null], ["B", "qkd"],
       ["C", null], ["C", "qkd"], ["C", "pqc"],
-    ];
+    ]; // mode C under the policy that goes on with either key
     for (const [mode, layer] of survivors) {
-      const { state, detail } = cycle(mode, layer);
+      const { state, detail } = cycle(mode, layer, "EitherQkdOrPqcRequired");
       expect(state.last_psk_prefix_hex, `${mode}/${layer ?? "none"}`).toMatch(/^[0-9a-f]{16}$/);
       expect(detail.psk_prefix).toBe(state.last_psk_prefix_hex);
     }

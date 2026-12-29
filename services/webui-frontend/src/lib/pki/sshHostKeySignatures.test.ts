@@ -2,7 +2,7 @@
  * /pki's ML-DSA and composite verifiers on the SSH host key signatures of the CI job `ssh-mldsa` (checklist rows 4.4m.1
  * and 4.4m.2), in both directions where the other side can do it:
  *
- * - the page verifies the host key signatures OpenSSH 10.6p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh
+ * - the page verifies the host key signatures OpenSSH 10.7p2, Go's x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh
  *   0.67.1 made in the job's handshakes (tools/ssh-mldsa/matrix.py), each over the exchange hash H it was made on:
  *   x/crypto's server wrote down each signature it made with H, x/crypto's client read each server's KEX reply off the
  *   wire before NEWKEYS with the session identifier, which is H (RFC 4253 sections 7.2 and 8), and russh's client wrote
@@ -14,8 +14,8 @@
  *   frames its traditional halves the SSH way (its parts of sections 4.1.2 and 4.2.2: the point Q as an SSH string, r
  *   and s as two mpints, where RFC 10073 section 4 has the bare point and an Ecdsa-Sig-Value), so the test takes them to
  *   RFC 10073's encodings, refusing an mpint that is not in its one form (RFC 4251 section 5), and verifyComposite
- *   verifies the result. Only russh has ssh-mldsa87-p384, so those signatures come from russh's handshakes with itself.
- *   Each verifies, and none does with a bit of the signature or of H changed. wolfSSH's ML-DSA-44 and Ed25519 composite
+ *   verifies the result. OpenSSH, from 10.7, and russh have ssh-mldsa87-p384, so those signatures come from their
+ *   handshakes with each other and themselves. Each verifies, and none does with a bit of the signature or of H changed. wolfSSH's ML-DSA-44 and Ed25519 composite
  *   is among them only from the job's wolfSSH built with that composite's name changed to ssh-mldsa44-ed25519, which
  *   x/crypto's and russh's clients can negotiate (wolfSSH 1.6.0 names it ssh-mldsa44-ed25519@openssh.com); its other
  *   five composites have names of wolfSSH's own, which no other implementation has;
@@ -46,14 +46,14 @@ const PURE: Record<string, MlDsaSet> = {
   "ssh-mldsa-65": ML_DSA["2.16.840.1.101.3.4.3.18"],
   "ssh-mldsa-87": ML_DSA["2.16.840.1.101.3.4.3.19"],
 };
-const OPENSSH = "OpenSSH 10.6p2";
+const OPENSSH = "OpenSSH 10.7p2";
 const XCRYPTO = "Go x/crypto/ssh v0.62.0";
 const WOLFSSH = "wolfSSH 1.6.0";
 const WOLFSSH_RENAMED = "wolfSSH 1.6.0 with its composite renamed ssh-mldsa44-ed25519";
 const RUSSH = "russh 0.67.1";
 /** The signer and algorithm of every host key signature the job's handshakes must have given the page. */
 const MUST_HAVE = [
-  `${OPENSSH} ssh-mldsa44-ed25519`,
+  `${OPENSSH} ssh-mldsa44-ed25519`, `${OPENSSH} ssh-mldsa87-p384`,
   `${XCRYPTO} ssh-mldsa-44`, `${XCRYPTO} ssh-mldsa-65`, `${XCRYPTO} ssh-mldsa-87`, `${XCRYPTO} ssh-mldsa44-ed25519`,
   `${WOLFSSH} ssh-mldsa-44`, `${WOLFSSH} ssh-mldsa-65`, `${WOLFSSH} ssh-mldsa-87`,
   `${WOLFSSH_RENAMED} ssh-mldsa44-ed25519`,
@@ -109,7 +109,7 @@ describe.skipIf(!CAPTURES || !PEER || !RUSSH_PEER)("/pki's verifiers and the SSH
   });
 
   it("the composite's two halves are each checked: its ML-DSA-44 half alone changed, then its Ed25519 half alone", () => {
-    const c = captures.find((x) => x.label === OPENSSH)!;
+    const c = captures.find((x) => x.label === OPENSSH && x.algorithm === "ssh-mldsa44-ed25519")!;
     const [, key] = readPair(unb64(c.host_key));
     const [, sig] = readPair(unb64(c.signature));
     const h = unb64(c.h);
@@ -117,8 +117,8 @@ describe.skipIf(!CAPTURES || !PEER || !RUSSH_PEER)("/pki's verifiers and the SSH
     expect(verifyComposite(COMPOSITE, key, h, flipped(sig, sig.length - 1))).toMatchObject({ mldsa: true, traditional: false, ok: false });
   });
 
-  it("russh's ssh-mldsa87-p384 halves are each checked, and its framing is held to the draft's", () => {
-    const c = captures.find((x) => x.label === RUSSH && x.algorithm === "ssh-mldsa87-p384")!;
+  it.each([OPENSSH, RUSSH])("%s: its ssh-mldsa87-p384 halves are each checked, and its framing is held to the draft's", (label) => {
+    const c = captures.find((x) => x.label === label && x.algorithm === "ssh-mldsa87-p384")!;
     const [, key] = readPair(unb64(c.host_key));
     const [, sig] = readPair(unb64(c.signature));
     const h = unb64(c.h);

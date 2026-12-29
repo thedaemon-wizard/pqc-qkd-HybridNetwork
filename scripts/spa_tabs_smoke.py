@@ -109,11 +109,11 @@ same enforced Content-Security-Policy (deploy/Caddyfile):
             and paused there (CDP Page.captureScreenshot), which CI uploads
 
 A tab that draws one of several views behind a tab list of its own (VIEWS: `/`
-has the running stack's six, /ca its six, /tls its four, /qkd-protocols a discrete-variable view, a
+has the running stack's, /ca its, /tls its, /qkd-protocols a discrete-variable view, a
 continuous-variable view and the two compared) is used view by view: `tabs`
 chooses each view by its tab and by the arrow keys and holds the address, the
 menu and the panels to it, and `controls`, `leave`, `exports`, `figures` and
-`scroll` do their work in each view in turn (4.4e.11). Four of `/`'s six were
+`scroll` do their work in each view in turn (4.4e.11). Four of `/`'s were
 pages of their own until 2026-12-26 (MOVED): `tabs` also opens each at its old
 address and goes back and forward through its tabs, and `leave` holds that a
 tab of `/` left for another asks the backend for nothing more (4.3.18). `tabs`
@@ -206,9 +206,9 @@ ENABLE_WITH: dict[str, tuple[tuple[str, str], ...]] = {
 #: links it. The first is the view a menu link shows. A tab named here whose views are not these is a finding,
 #: and so is a tab not named here that has a tab list: the checks would otherwise stop reaching a view.
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
-    # The running stack's tabs (src/lib/labMap.ts, STACK_TABS); two are not live and say what kind they are.
+    # The running stack's tabs (src/lib/labMap.ts, STACK_TABS); those that are not live say what kind they are.
     "/": (("Status", ""), ("Topology", "?tab=topology"), ("Key flow diagram", "?tab=keys"), ("KME rounds", "?tab=rounds"),
-          ("Key rotation record", "?tab=rotation"), ("Logs", "?tab=logs")),
+          ("Key rotation record", "?tab=rotation"), ("What it costs record", "?tab=costs"), ("Logs", "?tab=logs")),
     # /ca's tabs (CA_TABS in the same file), all of them mounted and one shown.
     "/ca": (("Hierarchy and checks", ""), ("CMP", "?tab=cmp"), ("ACME", "?tab=acme"), ("Key in a token", "?tab=token"),
             ("Merkle trees", "?tab=mtc"), ("Lists and CBOM", "?tab=lists")),
@@ -1092,7 +1092,7 @@ def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
 # --- the pages that became tabs of `/` (4.3.18) -----------------------------------------------------------
 
 def check_moved(t: Tabs, rep: plab.Report) -> None:
-    """Each address of MOVED opens its tab of `/`, a query and a hash kept; Back and Forward go through the six tabs."""
+    """Each address of MOVED opens its tab of `/`, a query and a hash kept; Back and Forward go through the tabs."""
     queries = dict(VIEWS["/"])
     for old, (name, _) in MOVED.items():
         t.load(old + "?seed=7#here")

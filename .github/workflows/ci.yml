@@ -3067,7 +3067,7 @@ jobs:
       # fails when a quoted line is no longer in the pinned kdf/kdf.go.
       - name: The /keyflow page quotes the pinned arnika KDF verbatim
         run: |
-          python3 -m pytest tests/test_keyflow_quotes_the_pinned_kdf.py -q
+          python3 -m pytest tests/test_keyflow_quotes_the_pinned_kdf.py tests/test_e2e_policies_are_arnikas.py -q
 
       # This guard derives its claims from two pinned trees -- strongSwan's
       # notify_payload.h (which Status Types exist, and that 16444 is still the
@@ -4043,6 +4043,20 @@ jobs:
         run: |
           python3 -I tools/ipsec-pa120/pa120_pair.py --image pqcqkd/strongswan:local --out "$RUNNER_TEMP/pa120" | tee "$RUNNER_TEMP/pa120.txt"
           grep -qx "PA-120-shaped pair: 3 of 3 runs as they should" "$RUNNER_TEMP/pa120.txt"
+
+      # /?tab=costs shows what a handshake of this lane costs, from a file. The bytes, the packets and the round trips of
+      # that file must be the ones this image makes, and the comparison must be able to say no (row 4.3.29).
+      - name: The handshakes on /?tab=costs have the bytes and round trips this image has
+        run: |
+          recorded=services/webui-frontend/src/lib/costs/measured.json
+          python3 -I benchmarks/hybrid_costs.py --only handshake --runs 20 --out "$RUNNER_TEMP/costs.json" --check "$recorded"
+          python3 - "$recorded" "$RUNNER_TEMP/one-byte-off.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1])); d["handshake"]["0"]["hybrid"]["bytes"] += 1; json.dump(d, open(sys.argv[2], "w"))
+          PY
+          if python3 -I benchmarks/hybrid_costs.py --compare "$RUNNER_TEMP/costs.json" "$RUNNER_TEMP/one-byte-off.json"; then
+            echo "the comparison accepted a byte more"; exit 1
+          fi
 
       # What an operator has between upgrading one end and the other (row 2.20): the previous strongSwan release, 6.1.0
       # (2026-09-07), built from its tag by this lane's Dockerfile, against the release the lane pins, each as initiator.

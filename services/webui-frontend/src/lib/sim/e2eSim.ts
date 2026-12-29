@@ -54,6 +54,8 @@ export interface E2EState {
   step_name: string;
   mode: Mode;
   mode_label: string;
+  /** What a missing key does in mode C: arnika's MODE. */
+  policy: KeyPolicy;
   completed_cycles: number;
   total_bytes_encrypted: number;
   total_packets: number;
@@ -116,10 +118,23 @@ const STEP_NAMES: Record<number, string> = {
  * `/paper-flow` models failure as a cascade down a multi-hop chain, which is
  * what its paper describes. Here the interesting behaviour is different and
  * more to the point of this project: whether a knocked-out layer stops the run
- * depends on the MODE. Mode C keeps going on one leg when the other dies,
- * which is the entire claim a hybrid makes; modes A and B cannot.
+ * depends on the mode and, in mode C, on arnika's MODE. Until 2026-12-29 mode C
+ * always went on with the other key, which the running stack does not do.
  */
 export type E2ELayer = "qkd" | "pqc" | "data";
+
+/**
+ * arnika's MODE values that mix both keys (v2.0.0; its fifth, PqcOnly, is mode B here), each with the keys it cannot go
+ * without. When one of those is missing arnika installs a random PSK, which closes the tunnel, and tries again at the next
+ * interval. The running stack uses the first. tests/test_e2e_policies_are_arnikas.py reads the rule out of arnika's source.
+ */
+export const KEY_POLICIES = {
+  QkdAndPqcRequired: ["qkd", "pqc"],
+  AtLeastPqcRequired: ["pqc"],
+  AtLeastQkdRequired: ["qkd"],
+  EitherQkdOrPqcRequired: [],
+} as const satisfies Record<string, readonly E2ELayer[]>;
+export type KeyPolicy = keyof typeof KEY_POLICIES;
 
 const MODE_LABEL: Record<Mode, string> = {
   A: "QKD-only", B: "PQC-only", C: "Hybrid (QKD ‖ PQC)",
@@ -212,6 +227,8 @@ export class E2ESim {
   private qkdSource: { keyId: string; key: Uint8Array; bits: number; countedBits: number | null } | null = null;
   private pqcSecret: Uint8Array = new Uint8Array(0);
   private derived: Uint8Array = new Uint8Array(0);
+  /** The key step 3 needed and did not have in this cycle. */
+  private missing: "qkd" | "pqc" | null = null;
   private keyId = "";
   private cycleBytes = 0;
   /**
@@ -231,11 +248,11 @@ export class E2ESim {
     this.s = this.fresh("C");
   }
 
-  private fresh(mode: Mode, packetsPerCycle = DEFAULT_PACKETS_PER_CYCLE): E2EState {
+  private fresh(mode: Mode, packetsPerCycle = DEFAULT_PACKETS_PER_CYCLE, policy: KeyPolicy = "QkdAndPqcRequired"): E2EState {
     return {
       status: "idle", current_step: 0, step_name: "idle", mode, failed_layer: null,
       failure_is_fatal: false,
-      mode_label: MODE_LABEL[mode], completed_cycles: 0,
+      mode_label: MODE_LABEL[mode], policy, completed_cycles: 0,
       total_bytes_encrypted: 0, total_packets: 0, last_qkd_key_id: "",
       last_psk_prefix_hex: "", last_error: "", rate_bps: null,
       nominal_cycle_ms: STEPS_PER_CYCLE * NOMINAL_STEP_DWELL_MS,
@@ -283,8 +300,8 @@ export class E2ESim {
     // stepStart/cycleStart were never re-seeded -- making the first step
     // after a reset finish early and the throughput figure meaningless.
     this.stopLoop();
-    // Mode and packets per cycle are settings, not run state: they survive.
-    this.s = this.fresh(this.s.mode, this.s.packets_per_cycle);
+    // Mode, policy and packets per cycle are settings, not run state: they survive.
+    this.s = this.fresh(this.s.mode, this.s.packets_per_cycle, this.s.policy);
     this.clearKeyMaterial();
     this.cycleBytes = 0; this.keyId = ""; this.alicePool = 0;
     // The action log restarts with the run it describes, beginning with the reset.
@@ -364,9 +381,21 @@ export class E2ESim {
     if (this.s.current_step !== 0) return false;
     this.record(`mode ${m}`);
     this.s.mode = m;
+    this.s.last_error = "";
     this.s.mode_label = MODE_LABEL[m];
     // The same failed layer is fatal in one mode and harmless in another, so
     // the verdict is re-derived here rather than only at injection time.
+    this.s.failure_is_fatal = this.failureIsFatal();
+    this.emit();
+    return true;
+  }
+
+  /** Set what a missing key does in mode C. Refused mid-cycle, as setMode is. */
+  setPolicy(p: KeyPolicy): boolean {
+    if (this.s.current_step !== 0) return false;
+    this.record(`policy ${p}`);
+    this.s.policy = p;
+    this.s.last_error = "";
     this.s.failure_is_fatal = this.failureIsFatal();
     this.emit();
     return true;
@@ -459,11 +488,9 @@ export class E2ESim {
    * Knock out a layer, and let the mode decide whether that ends the run.
    *
    * Deliberately not a cascade: on a single tunnel there is nothing to cascade
-   * through. What this shows instead is the layered-security argument the
-   * project rests on -- in hybrid mode, losing the QKD leg degrades the run to
-   * PQC-only rather than stopping it, and losing the PQC leg degrades it to
-   * QKD-only. In single-source modes the same injection aborts, because there
-   * is no second leg to fall back to.
+   * through. In mode C the policy decides: a key that it needs ends the run,
+   * another one leaves it on the key that is there. In single-source modes the
+   * loss of the only key ends it.
    */
   injectFailure(layer: E2ELayer) {
     this.record(`inject ${layer}`);
@@ -480,15 +507,12 @@ export class E2ESim {
     this.emit();
   }
 
-  /** True when the run cannot continue: the failed layer is the only source. */
+  /** True when the run cannot continue: the failed layer is the only source, or one the policy needs. */
   private failureIsFatal(): boolean {
     const f = this.s.failed_layer;
     if (!f) return false;
     if (f === "data") return true;              // AEAD is not duplicated
-    // Fatal only where the failed layer was the mode's ONLY key source.
-    // Mode C has both legs, so neither single-leg failure is fatal for it --
-    // that is the whole point of the hybrid, and writing this as
-    // `mode !== "B"` inverted it and made C the most fragile mode.
+    if (this.s.mode === "C") return (KEY_POLICIES[this.s.policy] as readonly E2ELayer[]).includes(f);
     if (f === "qkd") return this.s.mode === "A";   // A is QKD-only
     return this.s.mode === "B";                    // f === "pqc"; B is PQC-only
   }
@@ -532,51 +556,49 @@ export class E2ESim {
                     alice_pool: this.alicePool,
                     cv_counted_bits: this.qkdSource ? this.qkdSource.countedBits : null });
         break;
-      case 3:
+      case 3: {
         this.pqcSecret = (this.s.failed_layer === "pqc" || mode === "A")
           ? new Uint8Array(0)
           : randomBytes(32);
-        // The derivation still runs on whatever survives. With ONE leg gone the
-        // PSK is weaker, not absent -- that is the property being demonstrated,
-        // so it is shown rather than short-circuited.
-        //
-        // With BOTH gone there is nothing to derive from, and HKDF will not say
-        // so: over a zero-length IKM it returns a value fixed entirely by the
-        // public salt and info, identical on every run. Two of the nine mode x
-        // failure cells reach that state -- mode A with QKD down, mode B with
-        // PQC down -- and both used to display its prefix under the heading
-        // "Latest derived WireGuard PSK". A public constant in the slot the page
-        // labels key material. Report the absence instead; see
-        // e2eEmptyIkm.test.ts, which pins the two cells by name.
-        // (Unreachable in mode C: failing one layer leaves the other.)
-        if (this.qkdKey.length === 0 && this.pqcSecret.length === 0) {
+        // Decided by the keys this cycle has, not by the layer that is down now: a failure can come or go between two steps.
+        const has = { qkd: this.qkdKey.length > 0, pqc: this.pqcSecret.length > 0 };
+        const needs = mode === "A" ? ["qkd"] as const : mode === "B" ? ["pqc"] as const : KEY_POLICIES[this.s.policy];
+        this.missing = needs.find((k) => !has[k]) ?? (has.qkd || has.pqc ? null : "qkd");
+        // With no key at all HKDF would not say so: over a zero-length IKM it returns a value fixed entirely by the public salt
+        // and info, identical on every run, and the page once showed its prefix as the PSK. See e2eEmptyIkm.test.ts.
+        if (this.missing) {
           this.derived = new Uint8Array(0);
           this.s.last_psk_prefix_hex = "";
           this.exit({
-            psk_prefix: null, qkd_bytes: 0, pqc_bytes: 0,
-            note: "no key material survived; HKDF over an empty IKM would return "
-                + "a fixed public constant, not a secret",
+            psk_prefix: null, qkd_bytes: this.qkdKey.length, pqc_bytes: this.pqcSecret.length, failed: this.missing,
+            note: mode === "C"
+              ? `${this.s.policy} needs the missing key; arnika installs a random PSK, which closes the tunnel`
+              : "no key material survived; HKDF over an empty IKM would return a fixed public constant, not a secret",
           });
           break;
         }
         this.derived = deriveHkdfSha3(this.qkdKey, this.pqcSecret, mode);
         this.s.last_psk_prefix_hex = toHex(this.derived).slice(0, 16);
         this.exit({ psk_prefix: this.s.last_psk_prefix_hex,
-          qkd_bytes: this.qkdKey.length, pqc_bytes: this.pqcSecret.length });
+          qkd_bytes: this.qkdKey.length, pqc_bytes: this.pqcSecret.length, ...(has.pqc || mode === "A" ? {} : { failed: "pqc" }) });
         break;
+      }
       case 4: {
-        if (this.failureIsFatal() || this.derived.length === 0) {
+        if (this.s.failed_layer === "data" || this.derived.length === 0) {
           // Nothing survives to key the tunnel. Stop, and say which layer and
           // why -- a run that silently produced no bytes would look like the
           // simulator had hung.
           const f = this.s.failed_layer;
           this.s.last_error = f === "data"
             ? "Data layer failed: AEAD cannot encrypt (no fallback exists)"
-            : f ? `${f.toUpperCase()} layer failed and mode ${mode} has no other key source`
+            : f && f === this.missing
+              ? mode === "C"
+                ? `${f.toUpperCase()} layer failed and ${this.s.policy} needs its key: arnika installs a random PSK, which closes the tunnel`
+                : `${f.toUpperCase()} layer failed and mode ${mode} has no other key source`
             : "Step 3 of this cycle derived no key, so there is nothing to encrypt with";
           this.s.status = "paused";
           this.stopLoop();
-          this.exit({ packets: 0, bytes: 0, failed: f, fatal: true });
+          this.exit({ packets: 0, bytes: 0, failed: f === "data" ? f : this.missing, fatal: true });
           this.emit();
           break;
         }
@@ -610,11 +632,10 @@ export class E2ESim {
         // whether the recording was throttled.
         this.s.rate_bps = this.paced ? (bytes * 8.0) / elapsed : null;
         this.s.nominal_cycle_ms = STEPS_PER_CYCLE * NOMINAL_STEP_DWELL_MS;
-        // Not in mode A or B: a layer that failed there without stopping the run is one the mode never used.
-        this.s.last_error = this.s.failed_layer && mode === "C"
-          ? `Degraded: ${this.s.failed_layer.toUpperCase()} layer failed; `
-            + `mode ${mode} continued on the surviving leg`
-          : "";
+        // Of this cycle's keys, and only in mode C: the other modes use one key by design.
+        const without = this.qkdKey.length === 0 ? "QKD" : this.pqcSecret.length === 0 ? "PQC" : "";
+        this.s.last_error = mode === "C" && without
+          ? `Degraded: ${without} layer failed; mode ${mode} continued on the other key, as ${this.s.policy} allows` : "";
         this.exit({ packets, bytes, rate_mbps: this.paced ? (bytes * 8.0) / elapsed / 1e6 : null });
         break;
       }

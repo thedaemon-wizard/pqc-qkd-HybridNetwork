@@ -81,7 +81,7 @@ const DIFFERENCES: { what: string; dv: ReactNode; cv: ReactNode }[] = [
   {
     what: "What the analysis behind the curve covers",
     dv: "The asymptotic rate formulas of the papers cited. Finite keys, a finite number of decoy states and flaws "
-      + "of the devices are outside them (docs/keyrate.md, section 9.7).",
+      + "of the devices are outside them (docs/keyrate.md, sections 9.7 and 9.8).",
     cv: "The asymptotic rate under collective attacks, for a Gaussian modulation and a trusted receiver. Finite size "
       + "and discrete modulation are outside it, and phase noise is not modelled apart from the excess noise "
       + "(docs/keyrate.md, section 10.5). /cv-qkd's run computes a finite-size rate, which is not drawn here.",

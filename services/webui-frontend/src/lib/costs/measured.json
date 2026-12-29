@@ -1,0 +1,428 @@
+{
+ "$comment": "Written by benchmarks/hybrid_costs.py, whose head says what each number is.",
+ "runs_of": {
+  "lossy": {
+   "measured": "2026-12-29",
+   "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13600K",
+    "kernel": "5.14.0-741.38.1.el9_9.x86_64",
+    "strongswan": "6.2.0"
+   }
+  },
+  "handshake": {
+   "measured": "2026-12-29",
+   "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13600K",
+    "kernel": "5.14.0-741.38.1.el9_9.x86_64",
+    "strongswan": "6.2.0"
+   }
+  },
+  "traffic": {
+   "measured": "2026-12-29",
+   "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13600K",
+    "kernel": "5.14.0-741.38.1.el9_9.x86_64",
+    "strongswan": "6.2.0"
+   }
+  }
+ },
+ "handshake": {
+  "0": {
+   "classical": {
+    "runs": 200,
+    "ms": {
+     "mean": 1.57,
+     "sem": 0.02,
+     "median": 1.57,
+     "p05": 1.2,
+     "p95": 1.98
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "hybrid": {
+    "runs": 200,
+    "ms": {
+     "mean": 2.2,
+     "sem": 0.02,
+     "median": 2.17,
+     "p05": 1.77,
+     "p95": 2.7
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "hybrid-ppk": {
+    "runs": 200,
+    "ms": {
+     "mean": 2.16,
+     "sem": 0.02,
+     "median": 2.15,
+     "p05": 1.71,
+     "p95": 2.7
+    },
+    "bytes": 3620,
+    "packets": 7
+   },
+   "hybrid-1024": {
+    "runs": 200,
+    "ms": {
+     "mean": 3.37,
+     "sem": 0.05,
+     "median": 3.26,
+     "p05": 2.38,
+     "p95": 4.83
+    },
+    "bytes": 4560,
+    "packets": 8
+   }
+  },
+  "10": {
+   "classical": {
+    "runs": 200,
+    "ms": {
+     "mean": 42.09,
+     "sem": 0.03,
+     "median": 41.99,
+     "p05": 41.53,
+     "p95": 42.96
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "hybrid": {
+    "runs": 200,
+    "ms": {
+     "mean": 62.52,
+     "sem": 0.02,
+     "median": 62.52,
+     "p05": 62.07,
+     "p95": 63.0
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "hybrid-ppk": {
+    "runs": 200,
+    "ms": {
+     "mean": 62.83,
+     "sem": 0.03,
+     "median": 62.77,
+     "p05": 62.26,
+     "p95": 63.74
+    },
+    "bytes": 3620,
+    "packets": 7
+   },
+   "hybrid-1024": {
+    "runs": 200,
+    "ms": {
+     "mean": 64.93,
+     "sem": 0.08,
+     "median": 64.85,
+     "p05": 63.31,
+     "p95": 66.78
+    },
+    "bytes": 4560,
+    "packets": 8
+   }
+  }
+ },
+ "lossy": {
+  "classical": {
+   "0": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 203.15,
+     "sem": 0.39,
+     "median": 202.73,
+     "p05": 194.22,
+     "p95": 213.34
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "0.5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 322.31,
+     "sem": 48.41,
+     "median": 202.52,
+     "p05": 192.58,
+     "p95": 214.08
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "2": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 734.73,
+     "sem": 115.38,
+     "median": 203.95,
+     "p05": 193.59,
+     "p95": 4201.02
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 1338.8,
+     "sem": 203.85,
+     "median": 204.07,
+     "p05": 193.22,
+     "p95": 4209.41
+    },
+    "bytes": 1068,
+    "packets": 4
+   },
+   "10": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 3036.53,
+     "sem": 451.87,
+     "median": 206.58,
+     "p05": 195.7,
+     "p95": 11405.27
+    },
+    "bytes": 1068,
+    "packets": 4
+   }
+  },
+  "hybrid": {
+   "0": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 304.43,
+     "sem": 0.47,
+     "median": 304.3,
+     "p05": 291.91,
+     "p95": 315.78
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "0.5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 463.89,
+     "sem": 55.53,
+     "median": 303.71,
+     "p05": 292.78,
+     "p95": 320.03
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "2": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 1020.48,
+     "sem": 127.52,
+     "median": 306.43,
+     "p05": 292.55,
+     "p95": 4310.11
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 1855.71,
+     "sem": 196.81,
+     "median": 308.61,
+     "p05": 291.36,
+     "p95": 8300.54
+    },
+    "bytes": 3567,
+    "packets": 7
+   },
+   "10": {
+    "runs": 199,
+    "unfinished": 1,
+    "ms": {
+     "mean": 3576.66,
+     "sem": 400.54,
+     "median": 313.2,
+     "p05": 295.17,
+     "p95": 15489.18
+    },
+    "bytes": 3567,
+    "packets": 7
+   }
+  },
+  "hybrid-1024": {
+   "0": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 307.05,
+     "sem": 0.46,
+     "median": 306.79,
+     "p05": 297.25,
+     "p95": 319.1
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "0.5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 408.35,
+     "sem": 44.27,
+     "median": 308.31,
+     "p05": 297.29,
+     "p95": 322.12
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "2": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 1042.88,
+     "sem": 122.1,
+     "median": 308.07,
+     "p05": 295.29,
+     "p95": 4312.88
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 2012.17,
+     "sem": 186.67,
+     "median": 312.27,
+     "p05": 299.08,
+     "p95": 8100.68
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "10": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 4875.25,
+     "sem": 421.76,
+     "median": 4298.99,
+     "p05": 300.01,
+     "p95": 15506.11
+    },
+    "bytes": 4855,
+    "packets": 9
+   }
+  },
+  "hybrid-1024-2s": {
+   "0": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 307.29,
+     "sem": 0.47,
+     "median": 308.03,
+     "p05": 295.73,
+     "p95": 317.72
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "0.5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 397.92,
+     "sem": 29.34,
+     "median": 308.37,
+     "p05": 295.76,
+     "p95": 325.05
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "2": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 627.71,
+     "sem": 57.45,
+     "median": 308.94,
+     "p05": 297.78,
+     "p95": 2313.86
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "5": {
+    "runs": 200,
+    "unfinished": 0,
+    "ms": {
+     "mean": 1486.77,
+     "sem": 156.03,
+     "median": 312.87,
+     "p05": 296.77,
+     "p95": 6307.47
+    },
+    "bytes": 4560,
+    "packets": 8
+   },
+   "10": {
+    "runs": 198,
+    "unfinished": 2,
+    "ms": {
+     "mean": 2549.69,
+     "sem": 273.82,
+     "median": 2296.34,
+     "p05": 298.64,
+     "p95": 8302.97
+    },
+    "bytes": 4855,
+    "packets": 9
+   }
+  }
+ },
+ "traffic": {
+  "seconds": 12,
+  "repeats": 5,
+  "rotations_under_traffic": 10,
+  "gbps": {
+   "plain": {
+    "median": 104.6,
+    "min": 89.6,
+    "max": 114.9
+   },
+   "esp": {
+    "median": 2.2,
+    "min": 1.8,
+    "max": 2.2
+   },
+   "esp-rotating": {
+    "median": 2.2,
+    "min": 2.1,
+    "max": 2.4
+   },
+   "wireguard": {
+    "median": 3.6,
+    "min": 3.3,
+    "max": 6.0
+   }
+  }
+ }
+}
