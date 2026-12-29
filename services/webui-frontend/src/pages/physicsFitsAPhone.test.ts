@@ -79,9 +79,9 @@ describe("the grids", () => {
     expect(PAGE_CODE).toMatch(/gridTemplateColumns: narrowColumns\(narrow, "1fr 1fr"\)/);
   });
 
-  it("the key-rate cells are two across when narrow and four otherwise", () => {
+  it("the key-rate cells are two across when narrow and five otherwise", () => {
     expect(PAGE_CODE).toMatch(
-      /gridTemplateColumns: narrow \? NARROW_KPI_TEMPLATE : "repeat\(4, 1fr\)"/);
+      /gridTemplateColumns: narrow \? NARROW_KPI_TEMPLATE : "repeat\(5, 1fr\)"/);
     expect(PAGE_CODE).toMatch(/const NARROW_KPI_COLUMNS = 2;/);
     expect(PAGE_CODE).toContain(
       "const NARROW_KPI_TEMPLATE = `repeat(${NARROW_KPI_COLUMNS}, ${NARROW_COLUMN})`;");

@@ -164,7 +164,7 @@ def compute_tno_rate(cfg: BackendConfig) -> dict[str, Any]:
     out = {
         "rate_per_pulse": rate,
         # The package takes `dead_time` and does not use it, so the share is this project's.
-        "skr_bps": rate * float(cfg.pulse_rate_hz) * dead_time_share(cfg),
+        "skr_bps": rate * float(cfg.pulse_rate_hz) * dead_time_share(cfg, signals_of=mu_opt or cfg.intensity_signal_mu),
         "mu_opt": mu_opt,
         "attenuation_db": attenuation_db,
         "protocol": protocol,

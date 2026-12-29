@@ -446,21 +446,23 @@ def drop_rate_for_simulator(*, Y0: float, eta_total: float, mu: float) -> float:
     return max(0.0, min(1.0, 1.0 - gain_Qmu(Y0, eta_total, mu)))
 
 
-def dead_time_share(cfg) -> float:
+def dead_time_share(cfg, *, signals_of: float | None = None) -> float:
     """The share of the clicks that two detectors with `cfg.dead_time_s` register.
 
     Horgan et al., arXiv:2611.26925v1, Eq. (13): 1 / (1 + r t), with r the clicks
     one detector would register without dead time. The clicks are those of all
-    three intensities, divided evenly between two detectors.
+    three intensities, divided evenly between two detectors. With `signals_of`,
+    every pulse is a signal of that intensity: the asymptotic rates count them so.
     """
     eta = total_transmittance(
         cfg.detector_efficiency, cfg.fiber_attenuation_db_per_km, cfg.link_length_km,
     )
     Y0 = cfg.dark_count_rate_hz / max(cfg.pulse_rate_hz, 1.0)
-    clicks = sum(p * gain_Qmu(Y0, eta, k) for p, k in (
+    pulses = ((1.0, signals_of),) if signals_of is not None else (
         (cfg.prob_signal_mu, cfg.intensity_signal_mu),
         (cfg.prob_decoy_1_nu1, cfg.intensity_decoy_1_nu1),
-        (cfg.prob_decoy_2_nu2, cfg.intensity_decoy_2_nu2)))
+        (cfg.prob_decoy_2_nu2, cfg.intensity_decoy_2_nu2))
+    clicks = sum(p * gain_Qmu(Y0, eta, k) for p, k in pulses)
     return 1.0 / (1.0 + clicks * cfg.pulse_rate_hz * cfg.dead_time_s / 2.0)
 
 
