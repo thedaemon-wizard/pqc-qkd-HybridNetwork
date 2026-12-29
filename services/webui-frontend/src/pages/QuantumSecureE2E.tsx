@@ -8,10 +8,11 @@ import Panel from "../components/Panel";
 import Button from "../components/Button";
 import ScrollRegion from "../components/ScrollRegion";
 import E2eArchSvg, { MODE_COLOR } from "../components/E2eArchSvg";
+import UsersOutsidePanel from "../components/UsersOutsidePanel";
 import { colors } from "../lib/commonStyles";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import {
-  E2ESim, e2eCsvRows, PACKETS_PER_CYCLE_MAX, PACKETS_PER_CYCLE_MIN, type E2ELayer, type E2EState,
+  DEFAULT_PACKETS_PER_CYCLE, E2ESim, e2eCsvRows, KEY_POLICIES, PACKETS_PER_CYCLE_MAX, PACKETS_PER_CYCLE_MIN, type E2ELayer, type E2EState, type KeyPolicy,
 } from "../lib/sim/e2eSim";
 import { formatRate } from "../lib/formatRate";
 import { bytesOf, consumeKey, liveKeys, type PoolKey } from "../lib/sim/keyLab";
@@ -71,6 +72,13 @@ export function detailText(detail: Record<string, unknown>): string {
     .map(([k, v]) => `${k.replaceAll("_", " ")} ${typeof v === "number" && !Number.isInteger(v) ? v.toPrecision(3) : v}`).join(", ");
 }
 
+const POLICY_LABEL: Record<KeyPolicy, string> = {
+  QkdAndPqcRequired: "close the tunnel: QkdAndPqcRequired",
+  AtLeastPqcRequired: "go on with the PQC key: AtLeastPqcRequired",
+  AtLeastQkdRequired: "go on with the QKD key: AtLeastQkdRequired",
+  EitherQkdOrPqcRequired: "go on with either: EitherQkdOrPqcRequired",
+};
+
 export default function QuantumSecureE2E() {
   const [state, setState] = useState<E2EState | null>(null);
   const simRef = useRef<E2ESim | null>(null);
@@ -129,6 +137,7 @@ export default function QuantumSecureE2E() {
       `# generated:  ${new Date().toISOString()}`,
       `# engine:     ${s.engine ?? "client-side"}`,
       `# mode:       ${s.mode}`,
+      `# policy:     ${s.policy} (arnika's MODE; it decides about a missing key in mode C)`,
       `# status:     ${s.status}`,
       `# cycles:     ${s.completed_cycles}`,
       `# packets:    ${s.total_packets} (${s.packets_per_cycle} per cycle)`,
@@ -224,7 +233,7 @@ export default function QuantumSecureE2E() {
         <ScrollRegion aria-label="Architecture figure">
           <div style={{ minWidth: ARCH_MIN_PX }}>
             <E2eArchSvg mode={mode} step={step} moving={status === "running"} failedLayer={state?.failed_layer ?? null}
-                        fatal={state?.failure_is_fatal ?? false} />
+                        fatal={step === 4 ? state?.failed_layer === "data" || !state?.last_psk_prefix_hex : state?.failure_is_fatal ?? false} />
           </div>
         </ScrollRegion>
         <div style={{ marginTop: 6, fontSize: 12, color: colors.textSec }}>
@@ -280,7 +289,7 @@ export default function QuantumSecureE2E() {
                         display: "inline-flex", alignItems: "center", gap: 6 }}>
           Packets per cycle
           <input type="number" min={PACKETS_PER_CYCLE_MIN} max={PACKETS_PER_CYCLE_MAX} step={1}
-                 value={state?.packets_per_cycle ?? ""}
+                 value={state?.packets_per_cycle ?? DEFAULT_PACKETS_PER_CYCLE}
                  aria-label="Packets per cycle"
                  onChange={(e) => {
                    // Refused, not clamped, by the simulator: an out-of-range
@@ -338,9 +347,8 @@ export default function QuantumSecureE2E() {
       {/* Failure injection.
           /paper-flow had this and /e2e did not, though both are specified to
           have it. The outcome here is mode-dependent rather than a cascade:
-          knocking out one leg of a hybrid run degrades it, knocking out the
-          only leg of a single-source run stops it. That difference is the
-          layered-security argument, so it is worth being able to press. */}
+          in mode C the policy beside it, arnika's MODE, decides what a missing
+          key does; the only leg of a single-source run stops it. */}
       <div style={{ display: "flex", gap: 8, alignItems: "center",
                     marginBottom: 16, flexWrap: "wrap" }}>
         <span style={{ fontSize: 12, color: "#9aa9d8" }}>Inject failure:</span>
@@ -353,6 +361,16 @@ export default function QuantumSecureE2E() {
         ))}
         <Button variant="ghost" size="sm" onClick={() => simRef.current?.clearFailure()}
                 disabled={!state?.failed_layer}>clear</Button>
+        {mode === "C" && (
+          <label style={{ fontSize: 12, color: "#9aa9d8", display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+            If a key is missing
+            <select aria-label="If a key is missing" value={state?.policy ?? "QkdAndPqcRequired"} disabled={modeLocked}
+                    style={{ maxWidth: "100%" }}
+                    onChange={(e) => simRef.current?.setPolicy(e.target.value as KeyPolicy)}>
+              {(Object.keys(KEY_POLICIES) as KeyPolicy[]).map((p) => <option key={p} value={p}>{POLICY_LABEL[p]}</option>)}
+            </select>
+          </label>
+        )}
         {state?.failed_layer && (
           <span style={{ fontSize: 11, color: "#e0a33a" }} role="status">
             {/* Reads the simulator's verdict instead of recomputing the rule.
@@ -361,17 +379,32 @@ export default function QuantumSecureE2E() {
             ⚠ {state.failed_layer} layer down —{" "}
             {!state.failure_is_fatal
               ? (state.mode === "C"
-                  ? "mode C continues on the surviving leg"
+                  ? `mode C continues on the other key, as ${state.policy} allows`
                   : `mode ${state.mode} never used this layer; run continues`)
               : state.failed_layer === "data"
                 ? "fatal: AEAD has no fallback"
+                : state.mode === "C"
+                ? `fatal: ${state.policy} needs this key, and arnika installs a random PSK, which closes the tunnel`
                 : `fatal in mode ${state.mode}: no other key source`}
           </span>
         )}
       </div>
 
+      {mode === "C" && (
+        <p style={{ fontSize: 12, color: colors.textSec, margin: "-8px 0 12px", lineHeight: 1.6 }}>
+          The four choices are arnika&apos;s own settings (its MODE), and the running stack uses the first. They are about a
+          key that is missing. A key that is there but known to an attacker is the other case, which mixing both keys is for,
+          whatever the setting. Going on with one key keeps the tunnel up, at a price: whoever can stop one source decides
+          that the tunnel rests on the other alone. Without QKD, arnika waits two intervals before it installs a PSK made
+          from the PQC key only.
+        </p>
+      )}
+
       {state?.last_error && (
-        <div style={{ fontSize: 12, color: "#e0a33a", marginBottom: 12 }} role="status">
+        <div role="status"
+             style={state.failure_is_fatal
+               ? { fontSize: 12, marginBottom: 12, padding: 10, background: "#3a1818", border: "1px solid #e25555", borderRadius: 6, color: "#ffd6d6" }
+               : { fontSize: 12, color: "#e0a33a", marginBottom: 12 }}>
           {state.last_error}
         </div>
       )}
@@ -382,24 +415,25 @@ export default function QuantumSecureE2E() {
         {STEP_LABELS.map((lbl, i) => {
           const idx = i + 1;
           const active = step === idx;
-          const done = state && state.history.some(
-            (h) => h.step === idx && h.completed_at);
+          const last = state?.history.filter((h) => h.step === idx && h.completed_at).pop();
+          const done = Boolean(last), failed = Boolean(last?.detail.failed);
+          const mark = failed ? colors.danger : colors.success;
           return (
             <div key={lbl} data-step={idx}
                  style={{
                    padding: "10px 12px", borderRadius: 8,
                    background: active ? "#1a2440"
-                              : done ? "#0d1f1a" : "#0d1320",
+                              : done && !failed ? "#0d1f1a" : "#0d1320",
                    border: `1px solid ${active ? "#e25555"
-                              : done ? "#3ddc84" : "#1d2741"}`,
-                   color: active ? "#fff" : done ? "#3ddc84" : "#6b7796",
+                              : done ? mark : "#1d2741"}`,
+                   color: active ? "#fff" : done ? mark : "#6b7796",
                    fontSize: 13, fontWeight: active ? 700 : 400,
                    transition: "all 0.2s",
                    boxShadow: active ? "0 0 12px #e2555560" : "none",
                  }}>
               {lbl}
               {active && <span style={{ marginLeft: 8 }}>●</span>}
-              {done && !active && <span style={{ marginLeft: 8 }}>✓</span>}
+              {done && !active && <span style={{ marginLeft: 8 }}>{failed ? "✗ failed" : "✓"}</span>}
             </div>
           );
         })}
@@ -463,18 +497,6 @@ export default function QuantumSecureE2E() {
         </Panel>
       </div>
 
-      {/* Shown once. The amber status line above already carries every
-          last_error; this red box repeated it -- including the non-fatal
-          "Degraded: ..." note, in the colour of a failure. It now appears only
-          when the failure is fatal for the current mode. */}
-      {state?.last_error && state.failure_is_fatal && (
-        <div style={{ marginTop: 14, padding: 10, background: "#3a1818",
-                       border: "1px solid #e25555", borderRadius: 6,
-                       color: "#ffd6d6", fontSize: 12 }}>
-          last error: {state.last_error}
-        </div>
-      )}
-
       {/* Step history (last 8) */}
       <Panel style={{ marginTop: 8 }} title="Step history (last 8)">
         {/* The detail column is up to 80 characters of JSON, and
@@ -518,6 +540,7 @@ export default function QuantumSecureE2E() {
         </ScrollRegion>
       </Panel>
 
+      <UsersOutsidePanel />
       <LabGuide />
     </div>
   );

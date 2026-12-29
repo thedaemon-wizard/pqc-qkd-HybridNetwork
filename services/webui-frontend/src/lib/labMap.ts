@@ -67,6 +67,7 @@ export const STACK_TABS: readonly StackTab[] = [
   { id: "keys", title: "Key flow", kind: "diagram", was: "/keyflow" },
   { id: "rounds", title: "KME rounds", kind: "running stack", was: "/benchmarks" },
   { id: "rotation", title: "Key rotation", kind: "record" },
+  { id: "costs", title: "What it costs", kind: "record" },
   { id: "logs", title: "Logs", kind: "running stack", was: "/console" },
 ];
 
@@ -193,8 +194,8 @@ export interface GuideGroup {
 export const E2E_GUIDE: readonly GuideGroup[] = [
   { id: "step-1", title: "Step 1 · Quantum Plane", links: [
     { to: "/bb84", what: "a Monte-Carlo run of BB84 pulses, sifting and QBER, with the stack's parameters when it answers" },
-    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92, MDI-QKD or GG02 at a time, and their asymptotic key-rate "
-      + "curves: a discrete-variable view, a continuous-variable view, and both on the same axes" },
+    { to: "/qkd-protocols", what: "one idealised round of BB84, BBM92, MDI-QKD or GG02 at a time, and their key-rate curves, "
+      + "asymptotic and, for the first three, for a finite number of signals: a discrete-variable view, a continuous-variable view, and both on the same axes" },
     { to: "/physics", what: "the decoy-state BB84 key rate (asymptotic) as the link's parameters change" },
     { to: "/cv-qkd", what: "a run of GG02 block by block, from drawn symbols to a finite-size key rate and a count of key bits, "
       + "and the GG02 key rate (asymptotic) when classical channels share the fibre, with the Raman noise they scatter "
@@ -210,6 +211,7 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
     { to: "/vpn", what: "the running lanes: on IPsec, IKEv2 with ML-KEM-768 and a PPK. On WireGuard, Rosenpass (Classic McEliece "
       + "460896 + Kyber512) keys the data tunnel" },
     { to: "/?tab=rotation", what: "one key rotation of each running lane, step by step, with the times it took" },
+    { to: "/?tab=costs", what: "what ML-KEM and a QKD key cost the IPsec lane: bytes, round trips, key and speed, measured" },
     { to: "/verify", what: "the crypto-agility matrix, run through liboqs" },
     { to: "/tls", what: "a TLS 1.3 handshake over one of RFC 10024's ML-KEM hybrids with an ML-DSA certificate, both ends in your browser, "
       + "its key schedule reproducing RFC 8448" },

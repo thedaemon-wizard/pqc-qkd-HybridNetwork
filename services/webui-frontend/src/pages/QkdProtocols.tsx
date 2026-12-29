@@ -19,12 +19,13 @@ import { PLOT_CONFIG } from "../lib/plotConfig";
 import type { CvParams } from "../lib/sim/cvqkdWdm";
 import {
   PUBLISHED_RATE_PARAMS, fibreTransmittance, maxDistanceKm, plobBound, reachText,
-  type RateParams,
+  type RateParams, type RateProtocol,
 } from "../lib/sim/protocolRates";
 import {
-  CV_VIEW_DEFAULTS, DEFAULT_ROUND_SPEED_MS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES, QKD_VIEWS, RATE_PROTOCOLS,
-  ROUND_PLAY_SHARE, ROUND_SPEEDS, VIEW_PARAM, VIEW_TABS, dvCurves, dvLengths, dvReach, queryForView, viewAfterKey,
-  viewFromQuery, type QkdView, type ViewExports,
+  CV_VIEW_DEFAULTS, DEFAULT_FINITE_SIGNALS, DEFAULT_ROUND_SPEED_MS, DV_CURVE_COLOURS, DV_CURVE_MAX_KM, DV_CURVE_NAMES,
+  DV_CURVE_STEP_KM, FINITE_SIGNALS, QKD_VIEWS, RATE_PROTOCOLS, ROUND_PLAY_SHARE, ROUND_SPEEDS, VIEW_PARAM, VIEW_TABS,
+  dvCurves, dvFiniteRates, dvLengths, dvReach, queryForView, viewAfterKey, viewFromQuery,
+  type DvFiniteCurves, type QkdView, type ViewExports,
 } from "../lib/sim/qkdFamilies";
 import {
   PROTOCOL_NAMES, ROUND_PARTS, partAt, photonPositions, playRound, seededDraw, stateLabel,
@@ -37,9 +38,9 @@ import { seedFromLocation } from "../lib/sim/runSeed";
  * and `?view=` names, so a view can be linked:
  *
  *   dv       discrete variable: one idealised round of BB84, BBM92 or MDI-QKD at a
- *            time, the asymptotic key-rate curves of the same three, and the
- *            families compared with the conditions of each result. A bare
- *            /qkd-protocols shows this view;
+ *            time, the key-rate curves of the same three, asymptotic and for a
+ *            finite number of signals, and the families compared with the
+ *            conditions of each result. A bare /qkd-protocols shows this view;
  *   cv       continuous variable: one idealised round of GG02 at a time and its
  *            asymptotic key rate with a homodyne or a heterodyne receiver, as
  *            /cv-qkd's curves compute it (components/QkdCvView.tsx); /cv-qkd's run,
@@ -50,9 +51,9 @@ import { seedFromLocation } from "../lib/sim/runSeed";
  * Only the chosen view is drawn. Everything here is computed in the browser, and
  * the page makes no request of its own (exports excepted, as on every page). The
  * banner says what it is before anything runs, in every view. docs/keyrate.md
- * section 9 derives the discrete-variable curves and section 9.6 the one input
- * that is this page's own, an MDI relay that fakes announcements; section 10.1
- * derives GG02's rate. lib/sim/qkdFamilies.ts is the one place the curves of all
+ * section 9 derives the discrete-variable curves, section 9.6 the one input
+ * that is this page's own, an MDI relay that fakes announcements, and section 9.8
+ * the finite rates; section 10.1 derives GG02's rate. lib/sim/qkdFamilies.ts is the one place the curves of all
  * three views are computed.
  */
 
@@ -96,6 +97,9 @@ const FAKE_RATES: { value: string; label: string }[] = [
   { value: "1e-4", label: "1e-4" },
 ];
 const FAKE_RATE_LABEL = "Fake announcements by the MDI relay, per pulse pair (p_f)";
+const SIGNALS_LABEL = "Signals sent, for the dotted finite-key curves";
+/** How long the search for the finite rates may hold the page before it gives way; one length more may follow. */
+const FINITE_SLICE_MS = 8;
 
 /**
  * The discrete-variable families, each result with its conditions. Selected, and not
@@ -207,6 +211,9 @@ export default function QkdProtocols() {
   const [relayShare, setRelayShare] = useState(0.5);
   const [fakeRate, setFakeRate] = useState("0");
   const pF = Number(fakeRate);
+  const [signals, setSignals] = useState<string>(DEFAULT_FINITE_SIGNALS);
+  // Null while they are being computed, so that no curve or export pairs them with other inputs than their own.
+  const [finite, setFinite] = useState<DvFiniteCurves | null>(null);
   // The continuous-variable view's parameters live here, so the comparison draws what that view has set.
   const [cvParams, setCvParams] = useState<CvParams>({ ...CV_VIEW_DEFAULTS });
   const viewExports = useRef<ViewExports | null>(null);
@@ -314,6 +321,31 @@ export default function QkdProtocols() {
   const shownReach = Object.fromEntries(Object.entries(reach).map(([name, km]) => [name, reachText(km)]));
   const honestMdiReach = useMemo(() => maxDistanceKm("mdi", params, relayShare), [params, relayShare]);
 
+  useEffect(() => {
+    setFinite(null);
+    if (view !== "dv") return undefined;
+    const found: DvFiniteCurves = { bb84: [], bbm92: [], mdi: [] };
+    const rates = dvFiniteRates(lengths, params, relayShare, pF, Number(signals));
+    let timer = 0;
+    const slice = () => {
+      const until = performance.now() + FINITE_SLICE_MS;
+      do {
+        const next = rates.next();
+        if (next.done) { setFinite(found); return; }
+        const [name, rate] = next.value;
+        found[name].push(rate);
+      } while (performance.now() < until);
+      timer = window.setTimeout(slice);
+    };
+    timer = window.setTimeout(slice);
+    return () => window.clearTimeout(timer);
+  }, [view, lengths, params, relayShare, pF, signals]);
+  /** The last length of the chart's grid with key; past it there is none. */
+  const finiteEnd = (name: RateProtocol, rates: DvFiniteCurves) => {
+    const withKey = rates[name].filter((r) => r > 0).length;
+    return withKey === 0 ? "none" : `${lengths[withKey - 1]} km`;
+  };
+
   function csvRows() {
     return lengths.map((l, i) => ({
       length_km: l,
@@ -321,7 +353,9 @@ export default function QkdProtocols() {
       ...Object.fromEntries(RATE_PROTOCOLS.flatMap((name) => [
         [`${name}_rate_bits_per_pulse`, curves[name][i].rate],
         [`${name}_intensity`, curves[name][i].intensity ?? ""],
+        [`${name}_finite_rate_bits_per_signal`, finite?.[name][i] ?? ""],
       ])),
+      finite_signals_sent: Number(signals),
       relay_share: relayShare,
       mdi_fake_announcements_per_pulse_pair: pF,
       ...params,
@@ -329,13 +363,14 @@ export default function QkdProtocols() {
   }
   function runLog(): string {
     const head = [
-      "# QKD Protocols: idealised rounds and asymptotic key rates (model; nothing here is measured)",
+      "# QKD Protocols: idealised rounds and key rates (model; nothing here is measured)",
       `# generated: ${new Date().toISOString()}`,
       `# protocol:  ${PROTOCOL_NAMES[protocol]}`,
       `# seed:      ${seed === null ? "unpinned" : seed}`,
       `# rates at:  ${JSON.stringify(params)}, relay share ${relayShare}`,
       `# MDI relay's fake announcements per pulse pair (this page's model): ${pF}`,
-      `# longest fibre with key in this model, km: ${JSON.stringify(shownReach)}`,
+      `# longest fibre with key in this model, asymptotic, km: ${JSON.stringify(shownReach)}`,
+      `# finite-key curves: ${signals} signals sent`,
       "",
     ];
     const body = [...rounds].reverse().map(({ n, r }) =>
@@ -350,16 +385,16 @@ export default function QkdProtocols() {
   return (
     <div>
       <PageHeader
-        title="QKD Protocols (DV and CV: idealised rounds and asymptotic key rates)"
+        title="QKD Protocols (DV and CV: idealised rounds and key rates)"
         subtitle={<>Discrete-variable (DV) protocols encode the key in properties of single-photon pulses and count
           photons; continuous-variable (CV) protocols encode it in quantities that take a continuous range of values,
           the quadratures of a light field, read with a coherent receiver. The DV view plays one round of BB84, BBM92
-          or MDI-QKD at a time and draws the asymptotic key-rate curves of the same three; the CV view does the same
-          for GG02 with a homodyne or a heterodyne receiver, at the asymptotic rate <Link to="/cv-qkd">/cv-qkd</Link>{" "}
+          or MDI-QKD at a time and draws the key-rate curves of the same three, asymptotic and for a finite number of
+          signals; the CV view plays GG02 with a homodyne or a heterodyne receiver, at the asymptotic rate <Link to="/cv-qkd">/cv-qkd</Link>{" "}
           draws (that page also runs the link block by block, with a finite-size rate); the comparison puts both on
           the same axes. The link-by-link simulation is on{" "}
           <Link to="/protocol-lab">/protocol-lab</Link>, and the decoy-state BB84 rate on{" "}
-          <Link to="/physics">/physics</Link> (asymptotic too; the KMEs and /protocol-lab use the finite-key rate).
+          <Link to="/physics">/physics</Link> (asymptotic; the KMEs and /protocol-lab use the finite-key rate).
           {" "}<E2eStepLink route="/qkd-protocols" /></>}
       />
 
@@ -369,8 +404,8 @@ export default function QkdProtocols() {
         <b>Model, not measurement.</b> Everything here is computed in your browser, in each of the three
         views. The rounds are idealised, with no loss, noise or eavesdropper; the continuous-variable
         round keeps the shot noise that a coherent state and its measurement always carry. The curves
-        are the cited papers' asymptotic formulas at the parameters shown: not measured, not a
-        finite-key bound, and not a prediction for any product. The running stack has no MDI-QKD or
+        are the cited papers' formulas at the parameters shown, asymptotic except for the dotted ones of
+        the DV view: not measured, not a bound for any real key, and not a prediction for any product. The running stack has no MDI-QKD or
         BBM92 backend, and no key from these models reaches it; its cvqkd backend computes a simpler
         form of the GG02 rate on its own. One input is this page's own addition, not a cited result: an
         MDI relay that fakes announcements, which can only lower the MDI curve.
@@ -384,7 +419,9 @@ export default function QkdProtocols() {
           logProvider={() => (view === "dv" ? runLog() : viewExports.current?.log() ?? "")}
           pngTargetSelector={PNG_TARGET[view]}
           jsonProvider={() => (view === "dv"
-            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: shownReach, protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
+            ? { params, relay_share: relayShare, mdi_fake_announcements_per_pulse_pair: pF, reach_km: shownReach,
+                finite_key: { signals_sent: Number(signals), length_km: lengths, rate_bits_per_signal: finite },
+                protocol, seed, rounds: rounds.map(({ n, r }) => ({ n, ...r })) }
             : viewExports.current?.json() ?? {})}
           csvProvider={() => (view === "dv" ? csvRows() : viewExports.current?.csv() ?? [])}
         />
@@ -494,7 +531,7 @@ export default function QkdProtocols() {
         </ScrollRegion>
       </Panel>
 
-      <Panel title="Key rate against fibre length (asymptotic model)" style={{ marginBottom: 12 }}>
+      <Panel title="Key rate against fibre length (model)" style={{ marginBottom: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 8 }}>
           {FIELDS.map((f) => (
             <label key={f.key} style={{ fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -518,16 +555,23 @@ export default function QkdProtocols() {
               {FAKE_RATES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </label>
+          <label style={{ fontSize: 12, color: colors.textSec, display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            {SIGNALS_LABEL}
+            <select aria-label={SIGNALS_LABEL} value={signals} onChange={(e) => setSignals(e.target.value)}
+                    style={{ maxWidth: "100%", minWidth: 0 }}>
+              {FINITE_SIGNALS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
         </div>
         <div style={{ marginBottom: 8 }}>
-          <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PUBLISHED_RATE_PARAMS }); setRelayShare(0.5); setFakeRate("0"); }}>
+          <Button variant="ghost" size="sm" onClick={() => { setParams({ ...PUBLISHED_RATE_PARAMS }); setRelayShare(0.5); setFakeRate("0"); setSignals(DEFAULT_FINITE_SIGNALS); }}>
             Back to the published parameters
           </Button>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, "repeat(3, minmax(0, 1fr))"), gap: 12, marginBottom: 8 }}>
           {RATE_PROTOCOLS.map((name) => (
             <KPI key={name} value={reachText(reach[name])}
-                 label={`${DV_CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, this model (km)`} />
+                 label={`${DV_CURVE_NAMES[name]}${name === "mdi" && pF > 0 ? `, relay faking p_f = ${fakeRate}` : ""}: longest fibre with key, asymptotic, this model (km)`} />
           ))}
         </div>
         {pF > 0 && (
@@ -543,6 +587,13 @@ export default function QkdProtocols() {
               name: name === "mdi" && pF > 0 ? `${DV_CURVE_NAMES.mdi}, p_f = ${fakeRate}` : DV_CURVE_NAMES[name],
               line: { color: DV_CURVE_COLOURS[name], width: 2 },
               hovertemplate: "%{x} km: %{y:.3e} bits per pulse<extra>%{fullData.name}</extra>",
+            })),
+            ...(finite ? RATE_PROTOCOLS : []).map((name) => ({
+              x: lengths, y: finite![name].map((rate) => (rate > 0 ? rate : null)),
+              type: "scatter" as const, mode: "lines" as const, showlegend: false,
+              name: `${DV_CURVE_NAMES[name]}, ${signals} signals`,
+              line: { color: DV_CURVE_COLOURS[name], width: 2, dash: "dot" as const },
+              hovertemplate: "%{x} km: %{y:.3e} bits per signal<extra>%{fullData.name}</extra>",
             })),
             {
               x: lengths.slice(1), y: lengths.slice(1).map((l) => plobBound(fibreTransmittance(params.alphaDbPerKm, l))),
@@ -563,7 +614,17 @@ export default function QkdProtocols() {
           useResizeHandler
         />
         <div style={{ fontSize: 12, color: colors.textSec, marginTop: 8, lineHeight: 1.6 }}>
-          <div><b>Read these together.</b> All three are asymptotic, with infinitely many decoy states where
+          <div><b>Dotted: the same three for {signals} signals sent</b>, which are pulses for BB84, pulses of the pair
+            source for BBM92 and pairs of pulses for MDI-QKD; at 1 GHz, 1e12 take 17 minutes.
+            {finite && ` The longest length with key on this chart's ${DV_CURVE_STEP_KM} km grid: ${RATE_PROTOCOLS.map((name) => `${DV_CURVE_NAMES[name]}, ${finiteEnd(name, finite)}`).join("; ")}.`}</div>
+          <div>They take the expected counts, two decoy states where there are decoys, and a failure probability of
+            1e-10. BB84's and BBM92's proofs cover general attacks; BBM92's takes Alice's measurements as ideal ones on a
+            qubit, and whether it holds for this source, which at times emits several pairs, was not checked. MDI-QKD's
+            curve moves each count by 6.47 standard deviations, as if the counts were Gaussian, so it is an estimate and
+            not a security bound. With more background or misalignment than at the start, BB84&apos;s dotted line can pass its
+            solid one where the key ends: its formula also counts events without a photon from Alice as key, and the solid
+            line&apos;s does not.</div>
+          <div><b>Read the solid lines together.</b> All three are asymptotic, with infinitely many decoy states where
             there are decoys and the basis factor at 1, the limit of very biased bases. With balanced bases
             the BB84 and BBM92 curves halve, and the MDI curve quarters if only the Z basis gives key.</div>
           <div>The intensity is chosen afresh at each length. BBM92's source and MDI's relay sit at the
@@ -587,7 +648,9 @@ export default function QkdProtocols() {
             Sources: Lo, Curty and Qi, PRL 108, 130503 (2012), for the parameters and the MDI formula; Ma and
             Razavi, PRA 86, 062319 (2012), for its closed forms; Ma, Fung and Lo, PRA 76, 012307 (2007), for
             BBM92; Lo, Ma and Chen, PRL 94, 230504 (2005), for BB84; Pirandola et al., Nat. Commun. 8, 15043
-            (2017), for the bound. Derivation and checks: docs/keyrate.md, section 9.
+            (2017), for the bound. For the dotted curves: Lim et al., PRA 89, 022307 (2014), for BB84; Lim, Xu, Pan and
+            Ekert, PRL 126, 100501 (2021), for BBM92; Xu, Xu and Lo, PRA 89, 052333 (2014), for MDI-QKD. Derivation and
+            checks: docs/keyrate.md, section 9.
           </div>
         </div>
         <section aria-label="Where monitoring belongs"

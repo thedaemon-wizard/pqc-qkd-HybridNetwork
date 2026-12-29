@@ -2534,7 +2534,7 @@ jobs:
           echo "told the tuples reversed, the model differed from the server for eight offers, and agreed for the other four and the outcome check"
 
   ssh-mldsa:
-    name: OpenSSH 10.6p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 — ML-DSA SSH host keys, and /pki's verifiers on them
+    name: OpenSSH 10.7p2, Go x/crypto/ssh v0.62.0, wolfSSH 1.6.0 and russh 0.67.1 — ML-DSA SSH host keys, and /pki's verifiers on them
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -2558,13 +2558,13 @@ jobs:
         id: os
         run: . /etc/os-release && echo "release=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Cache OpenSSH 10.6p2, wolfSSL 5.9.6 and wolfSSH 1.6.0
+      - name: Cache OpenSSH 10.7p2, wolfSSL 5.9.6 and wolfSSH 1.6.0
         id: ssh-build
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/ssh-mldsa-build
           # The builds link against the runner's C library and libcrypto, so the key names the system they were built on.
-          key: ssh-mldsa-openssh-10.6p2-9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b-wolfssl-5.9.6-e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2-wolfssh-1.6.0-e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/ssh-mldsa/build.sh') }}
+          key: ssh-mldsa-openssh-10.7p2-16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460-wolfssl-5.9.6-e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2-wolfssh-1.6.0-e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56-${{ steps.os.outputs.release }}-${{ runner.arch }}-${{ hashFiles('tools/ssh-mldsa/build.sh') }}
 
       # Each archive must have the SHA-256 pinned here: OpenSSH's is the one its release notes give (in base64), wolfSSL's
       # the wolfssl job's, wolfSSH's that of its v1.6.0-stable tag's archive. tools/ssh-mldsa/build.sh builds OpenSSH with
@@ -2572,10 +2572,10 @@ jobs:
       # Ed448 with streaming verify, key generation), wolfSSH on it, and a second wolfSSH from a second copy of its
       # archive, with its ML-DSA-44 and Ed25519 composite's one name changed to the IANA name (an experiment, installed
       # apart). Nothing else is changed in any source.
-      - name: Build OpenSSH 10.6p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives
+      - name: Build OpenSSH 10.7p2, and wolfSSL 5.9.6 with wolfSSH 1.6.0, from their release archives
         if: steps.ssh-build.outputs.cache-hit != 'true'
         env:
-          OPENSSH_SHA256: 9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+          OPENSSH_SHA256: 16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460
           WOLFSSL_SHA256: e22c032dd03c637f27907b56284d5f17cd3d811ec149fe25cefc6909179a56a2
           WOLFSSH_SHA256: e345b580643af6715a4293ed7bab4e99ea562bb379adb8898eeae55c38b12f56
         run: |
@@ -2583,17 +2583,17 @@ jobs:
           dpkg -s libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libssl-dev zlib1g-dev; }
           d="$RUNNER_TEMP/ssh-mldsa-download"
           mkdir -p "$d" "$d/renamed" && cd "$d"
-          curl -fsSL --retry 5 -o openssh-10.6p2.tar.gz https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.6p2.tar.gz
+          curl -fsSL --retry 5 -o openssh-10.7p2.tar.gz https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.7p2.tar.gz
           curl -fsSL --retry 5 -o wolfssl-5.9.6-stable.tar.gz https://github.com/wolfSSL/wolfssl/archive/refs/tags/v5.9.6-stable.tar.gz
           curl -fsSL --retry 5 -o wolfssh-1.6.0-stable.tar.gz https://github.com/wolfSSL/wolfssh/archive/refs/tags/v1.6.0-stable.tar.gz
-          echo "$OPENSSH_SHA256  openssh-10.6p2.tar.gz" | sha256sum -c -
+          echo "$OPENSSH_SHA256  openssh-10.7p2.tar.gz" | sha256sum -c -
           echo "$WOLFSSL_SHA256  wolfssl-5.9.6-stable.tar.gz" | sha256sum -c -
           echo "$WOLFSSH_SHA256  wolfssh-1.6.0-stable.tar.gz" | sha256sum -c -
-          tar -xzf openssh-10.6p2.tar.gz
+          tar -xzf openssh-10.7p2.tar.gz  # into openssh-10.7p1: the release has one archive under both names
           tar -xzf wolfssl-5.9.6-stable.tar.gz
           tar -xzf wolfssh-1.6.0-stable.tar.gz
           tar -xzf wolfssh-1.6.0-stable.tar.gz -C renamed
-          sh "$GITHUB_WORKSPACE/tools/ssh-mldsa/build.sh" "$d/openssh-10.6p2" "$d/wolfssl-5.9.6-stable" "$d/wolfssh-1.6.0-stable" \
+          sh "$GITHUB_WORKSPACE/tools/ssh-mldsa/build.sh" "$d/openssh-10.7p1" "$d/wolfssl-5.9.6-stable" "$d/wolfssh-1.6.0-stable" \
             "$d/renamed/wolfssh-1.6.0-stable" "$RUNNER_TEMP/ssh-mldsa-build"
 
       # tools/ssh-mldsa/xcrypto, this repository's own peer, on golang.org/x/crypto v0.62.0 (go.mod and go.sum), and
@@ -2630,7 +2630,7 @@ jobs:
 
       # Row 4.4m.1. Each implementation is asked which ML-DSA host key algorithms it has, and the answers must be the
       # ones tools/ssh-mldsa/matrix.py pins; each makes its own host keys, ssh-keygen, x/crypto and russh each read the
-      # other two's ssh-mldsa44-ed25519 private key files, and every client meets every server on 127.0.0.1 with each algorithm,
+      # others' composite private key files, and every client meets every server on 127.0.0.1 with each algorithm,
       # mlkem768x25519-sha256 (RFC 10042) the only key exchange, the host key pinned, an Ed25519 user key, and one command
       # whose line comes back. tools/ssh-mldsa/expected.tsv holds each cell's outcome: ok when both have the algorithm,
       # no common host key algorithm when one has it; each client refuses a server whose host key is not the pinned one;
@@ -2641,7 +2641,7 @@ jobs:
           python3 tools/ssh-mldsa/matrix.py run --openssh "$RUNNER_TEMP/ssh-mldsa-build/openssh" --xcrypto "$RUNNER_TEMP/xcrypto-peer" \
             --wolfssh "$RUNNER_TEMP/wolfssh-peer" --russh "$RUNNER_TEMP/russh-peer" --wolfssh-renamed "$RUNNER_TEMP/wolfssh-renamed-peer" \
             --work "$RUNNER_TEMP/ssh-mldsa" --expected tools/ssh-mldsa/expected.tsv | tee "$RUNNER_TEMP/ssh-mldsa.txt"
-          grep -qx "4 host-key-not-pinned; 72 no-common-host-key-algorithm; 76 not-run; 34 ok; 0 not as expected, of 186" "$RUNNER_TEMP/ssh-mldsa.txt"
+          grep -qx "4 host-key-not-pinned; 74 no-common-host-key-algorithm; 71 not-run; 37 ok; 0 not as expected, of 186" "$RUNNER_TEMP/ssh-mldsa.txt"
 
       # Worth its green only if it can go red: a cell that agrees labelled a failure, and one that fails labelled ok, give
       # exactly those two FAIL lines.
@@ -2706,26 +2706,19 @@ jobs:
         run: |
           NO_COLOR=1 SSH_CAPTURES="$RUNNER_TEMP/ssh-mldsa/captures" XCRYPTO_PEER="$RUNNER_TEMP/xcrypto-peer" RUSSH_PEER="$RUNNER_TEMP/russh-peer" npx vitest run src/lib/pki/sshHostKeySignatures.test.ts > "$RUNNER_TEMP/ssh-mldsa-page.txt" 2>&1 || { cat "$RUNNER_TEMP/ssh-mldsa-page.txt"; exit 1; }
           cat "$RUNNER_TEMP/ssh-mldsa-page.txt"
-          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +6 passed"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/ssh-mldsa-page.txt" | grep -qE "Tests +7 passed"
 
-      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites. OpenSSH has their
-      # algorithm numbers, 7 and 8, which IANA registered for a year as temporary on 23 December 2026, from 10.7 of 28
-      # December. tools/ssh-mldsa/build_keygen.sh builds ssh-keygen alone from that release's commit, fetched by its hash.
-      - name: Build ssh-keygen of OpenSSH 10.7p2, which has the SSHFP numbers 7 and 8
-        run: |
-          dpkg -s autoconf libssl-dev zlib1g-dev > /dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends autoconf libssl-dev zlib1g-dev; }
-          sh tools/ssh-mldsa/build_keygen.sh "$RUNNER_TEMP/openssh-10.7p2" "$RUNNER_TEMP/ssh-keygen-10.7p2"
-
-      # The page's code writes four public key files, two host keys it made and the two example keys of
-      # draft-ietf-sshm-composite-sigs-04, and its SSHFP record of each (src/lib/dnssec/sshfpExport.test.ts); ssh-keygen -r
-      # of 10.7p2 must print the same records, and 10.6p2's none, which is what the page says of the two releases.
-      - name: ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records, and 10.6p2's prints none
+      # Row 4.4j.13, /dnssec's SSHFP records (RFC 4255) of the two composites, whose algorithm numbers, 7 and 8, IANA
+      # registered for a year as temporary on 23 December 2026 and OpenSSH has from 10.7. The page's code writes four
+      # public key files, two host keys it made and the two example keys of draft-ietf-sshm-composite-sigs-04, and its
+      # record of each (src/lib/dnssec/sshfpExport.test.ts); ssh-keygen -r must print the same records.
+      - name: ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP records
         run: |
           s="$RUNNER_TEMP/sshfp"
           (cd services/webui-frontend && NO_COLOR=1 SSHFP_EXPORT_DIR="$s" npx vitest run src/lib/dnssec/sshfpExport.test.ts) > "$RUNNER_TEMP/sshfp-export.txt" 2>&1 || { cat "$RUNNER_TEMP/sshfp-export.txt"; exit 1; }
           sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/sshfp-export.txt" | grep -qE "Tests +1 passed"
-          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-10.7p2/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
-          grep -qx "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP record of each of 4 host keys; OpenSSH 10.6p2 prints none" "$RUNNER_TEMP/sshfp.txt"
+          python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$s" | tee "$RUNNER_TEMP/sshfp.txt"
+          grep -qx "ssh-keygen -r of OpenSSH 10.7p2 prints /dnssec's SSHFP record of each of 4 host keys" "$RUNNER_TEMP/sshfp.txt"
 
       # Worth its green only if it can go red: the first digit of one record's fingerprint changed gives exactly that FAIL.
       - name: The SSHFP comparison refuses a record with one digit changed
@@ -2733,7 +2726,7 @@ jobs:
           b="$RUNNER_TEMP/sshfp-changed"
           cp -r "$RUNNER_TEMP/sshfp" "$b"
           sed -i -e '/^lab-ssh-mldsa87-p384\t/!b' -e '/ SSHFP 8 2 0/{s/ SSHFP 8 2 0/ SSHFP 8 2 1/;b' -e '}' -e 's/ SSHFP 8 2 ./ SSHFP 8 2 0/' "$b/records.tsv"
-          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-keygen-10.7p2/ssh-keygen" "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
+          if python3 -I tools/ssh-mldsa/sshfp_agrees.py "$RUNNER_TEMP/ssh-mldsa-build/openssh/bin/ssh-keygen" "$b" > "$RUNNER_TEMP/sshfp-changed.txt"; then
             echo "the comparison accepted a changed fingerprint"; exit 1
           fi
           grep '^FAIL ' "$RUNNER_TEMP/sshfp-changed.txt"

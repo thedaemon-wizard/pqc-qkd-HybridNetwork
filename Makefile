@@ -201,7 +201,7 @@ bench: ## Run latency / throughput benchmarks
 # this project's packages.
 	$(VENV)/python benchmarks/handshake_timer.py
 	./benchmarks/ping_loop.sh
-	./benchmarks/iperf3_runner.sh
+	$(VENV)/python -I benchmarks/hybrid_costs.py --out benchmarks/results/hybrid_costs.json
 
 # -------------------------------------------------------------------
 # Visualization

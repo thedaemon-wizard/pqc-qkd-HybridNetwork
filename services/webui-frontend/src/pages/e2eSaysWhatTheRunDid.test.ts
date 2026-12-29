@@ -30,7 +30,7 @@ import { join } from "node:path";
 
 import {
   DEFAULT_PACKETS_PER_CYCLE, E2ESim, PACKETS_PER_CYCLE_MAX, PACKETS_PER_CYCLE_MIN,
-  STEPS_PER_CYCLE, type E2EState,
+  STEPS_PER_CYCLE, type E2EState, type KeyPolicy,
 } from "../lib/sim/e2eSim";
 
 const HERE = new URL(".", import.meta.url).pathname;
@@ -105,6 +105,9 @@ describe("the figure lights what the run did", () => {
     expect(lit("C", "qkd")).toEqual(["", "", "pqc+hkdf", "data"]);
     expect(lit("C", "pqc")).toEqual(["quantum", "qkd", "hkdf", "data"]);
     expect(lit("A", "qkd", true)).toEqual(["", "", "", ""]);
+    // The policy needs the missing key: the PQC exchange still runs, and nothing is derived.
+    expect(lit("C", "qkd", true)).toEqual(["", "", "pqc", ""]);
+    expect(lit("C", "pqc", true)).toEqual(["quantum", "qkd", "", ""]);
     expect(lit("C", "data", true)).toEqual(["quantum", "qkd", "pqc+hkdf", ""]);
   });
 
@@ -154,6 +157,37 @@ describe("what a reader does between the steps", () => {
     for (let i = 0; i < 4; i++) sim.step();
     expect(state().last_error).toBe("");
     expect(ranE2e(1000, (x) => { x.abort(); x.start(); }).last_error).toBe("");
+  });
+});
+
+describe("a step that failed", () => {
+  /** The steps that say so, after one cycle with the layer down. */
+  const failed = (mode: "A" | "B" | "C", layer: "qkd" | "pqc" | "data", policy: KeyPolicy = "QkdAndPqcRequired") => {
+    const { sim, state } = driven();
+    sim.setMode(mode); sim.setPolicy(policy); sim.injectFailure(layer);
+    for (let i = 0; i < 4; i++) sim.step();
+    return state().history.filter((h) => h.detail.failed).map((h) => h.step);
+  };
+
+  it("says so in its record, and the strip marks it with a cross and not with the tick it had until 2026-12-29", () => {
+    expect(failed("C", "qkd")).toEqual([1, 2, 3, 4]);
+    expect(failed("C", "pqc")).toEqual([3, 4]);
+    expect(failed("C", "data")).toEqual([4]);
+    expect(failed("C", "qkd", "AtLeastPqcRequired")).toEqual([1, 2]);
+    expect(failed("C", "pqc", "AtLeastQkdRequired")).toEqual([3]);
+    expect(failed("A", "qkd")).toEqual([1, 2, 3, 4]);
+    expect(failed("A", "pqc")).toEqual([]);
+    expect(PAGE).toContain('{failed ? "✗ failed" : "✓"}');
+    expect(PAGE).toContain("failed = Boolean(last?.detail.failed)");
+  });
+
+  it("has its settings filled in before the first action", () => {
+    expect(PAGE).toContain("state?.packets_per_cycle ?? DEFAULT_PACKETS_PER_CYCLE");
+    expect(PAGE).toContain('state?.policy ?? "QkdAndPqcRequired"');
+  });
+
+  it("has its reason on the page once", () => {
+    expect(PAGE.split("{state.last_error}")).toHaveLength(2);
   });
 });
 

@@ -737,6 +737,7 @@ is in [`decisions.md`](decisions.md).
 
 `tests/test_protocol_rates.py` holds the reference to the sources, and
 `protocolRates.test.ts` holds the browser port to the golden vectors. Both run in CI.
+The dotted curves, for a finite number of signals, are section 9.8's.
 
 Since 2026-12-13 the page has three views. Its discrete-variable view draws this
 section's curves, its continuous-variable view section 10.1's rate with no classical
@@ -748,7 +749,7 @@ it to both on a table of inputs and at the two golden files' numbers.
 
 ### 9.1 What the three share
 
-Every rate here is **asymptotic**, with infinitely many decoy states where there
+Every rate of sections 9.2 to 9.6 is **asymptotic**, with infinitely many decoy states where there
 are decoys. The basis factor is $`q = 1`$, the limit of very biased bases, so the
 numbers are bits per pulse (per pair of pulses for MDI-QKD) sent in the key basis.
 With balanced bases, BB84 and BBM92 halve, and MDI-QKD quarters if only the Z basis
@@ -986,10 +987,11 @@ it was at $`p_f = 0`$; `protocolRates.test.ts` holds the browser port to the sam
 
 ### 9.7 What these models do not include
 
-- **Finite-key effects.** MDI-QKD's finite-size analysis is a separate piece of work
-  (Xu *et al.* 2013 and later), and two-photon components make it harder than BB84's.
-  Nothing here is a statement about a block of data.
-- **Finite decoy states.** The single-photon terms are computed, not estimated.
+- **A composable finite key for MDI-QKD.** Section 9.8's rate for it treats the counts as
+  Gaussian. The proof of Curty *et al.* (arXiv:1307.1081) does not, but its rates are
+  published as figures and one round number, too little to hold an implementation to.
+- **Finite decoy states** in the asymptotic curves: their single-photon terms are computed,
+  not estimated.
 - **Mode mismatch, detector imbalance and source flaws.** All sources are taken as
   perfectly characterised, and all detectors as identical. Apart from the relay of
   section 9.6, which can only lower the rate, there is no attack model here: neither
@@ -998,6 +1000,113 @@ it was at $`p_f = 0`$; `protocolRates.test.ts` holds the browser port to the sam
 - **A comparison of systems.** A curve's reach is a statement about these formulas at
   these parameters. Fig. 2's own authors warn about the optimal-brightness assumption
   of the entanglement curve, and real records depend on hardware none of this models.
+
+### 9.8 A finite number of signals
+
+The dotted curves are the same three protocols after $`N`$ signals sent: pulses for BB84, pulses
+of the pair source for BBM92, pairs of pulses for MDI-QKD. The functions are in
+[`finiteProtocolRates.ts`](../services/webui-frontend/src/lib/sim/finiteProtocolRates.ts). As in
+the papers' own simulations the counts are the expected ones of the channel model, so section 5's
+limitation holds here too: none of these is a bound for one run. At each length a search chooses
+the intensities, their probabilities and the choice of basis; 30 random starts found at most
+1.4 % more key. With other detectors the MDI-QKD curve can end one step of 5 km early: 25 random starts beside
+96 settings of background, misalignment, signals and relay position found that twice. Relay and source position and the fake announcements of section 9.6 enter through
+the same gains as in the asymptotic rates.
+
+**BB84** is section 5's key length, Lim *et al.* (2014), with two decoys of which the weaker is the
+vacuum, $`\varepsilon_{\text{sec}} = 10^{-10}`$ and $`\varepsilon_{\text{cor}} = 10^{-15}`$. No
+formula was added.
+
+**BBM92** is Lim, Xu, Pan and Ekert (arXiv:2009.04882v2), Theorem 1 with the sampling bound of their
+Lemma 2. From $`n`$ bits of key and $`k`$ bits compared, $`m = n + k`$, at an error rate $`E`$:
+
+```math
+\ell = n\left[1 - h_2(E + \nu) - f\,h_2(E)\right] - \log_2\frac{1}{\varepsilon_{\text{cor}}} + 2\log_2(2\varepsilon_{\text{pa}}),
+\qquad \varepsilon_{\text{cor}} + 2\varepsilon_{\text{pe}} + \varepsilon_{\text{pa}} = \varepsilon
+```
+
+```math
+\varepsilon_{\text{pe}}^2 = \exp\left(-\frac{2mk\xi^2}{n+1}\right) + \exp\left(-2\Gamma\left[n^2(\nu - \xi)^2 - 1\right]\right),
+\qquad \Gamma = \frac{1}{m(E+\xi)+1} + \frac{1}{m - m(E+\xi) + 1}
+```
+
+with $`\varepsilon = 10^{-10}`$ and $`\varepsilon_{\text{cor}} = \varepsilon/100`$, as they take it.
+They draw the sample from both bases. The page takes the key from one basis, chosen with probability
+$`p`$ on each side, and compares the other, as Tomamichel *et al.* (arXiv:1103.4130v2) do:
+$`n = p^2 N Q_\lambda`$ and $`k = (1-p)^2 N Q_\lambda`$. That is what lets the rate tend to the
+asymptotic one, whose basis factor is 1.
+
+**MDI-QKD** is Xu, Xu and Lo (arXiv:1406.0188v1), Eq. (1) with two decoys, $`\nu`$ and the vacuum.
+Their Eqs. (A5) and (A6), written for two arms with $`\mu_a/\mu_b = \nu_a/\nu_b`$:
+
+```math
+Y_{11} \geq \frac{1}{\mu_a - \nu_a}\left[\frac{\mu_a}{\nu_a\nu_b} M_{\nu\nu} - \frac{\nu_a}{\mu_a\mu_b} M_{\mu\mu}\right],
+\qquad M_{ab} = e^{a+b} Q_{ab} - e^{a} Q_{a0} - e^{b} Q_{0b} + Q_{00}
+```
+
+```math
+e_{11} \leq \frac{e^{\nu_a+\nu_b} E_{\nu\nu}Q_{\nu\nu} - e^{\nu_a} E_{\nu 0}Q_{\nu 0} - e^{\nu_b} E_{0\nu}Q_{0\nu} + E_{00}Q_{00}}{\nu_a\nu_b\,Y_{11}}
+```
+
+$`Y_{11}`$ is estimated in the key basis for the gain and in the other for $`e_{11}`$. Every
+$`Q`$ and $`EQ`$ is moved against the key by 6.47 standard deviations of its count, the two-sided
+Gaussian tail of $`10^{-10}`$. The gains in the second basis are Ma and Razavi's Eqs. (B12) and
+(B16). This is the paper's "standard error analysis": it assumes Gaussian counts and has no term for
+privacy amplification, so the curve is an estimate, and a weaker statement than the other two.
+
+At the parameters of section 9.1, in bits per signal, with the last whole kilometre that has key:
+
+| $`N`$ | BB84, 0 / 50 / 100 km | ends | BBM92, 0 / 50 / 100 km | ends | MDI-QKD, 0 / 50 / 100 km | ends |
+|---|---|---|---|---|---|---|
+| $`10^{10}`$ | 1.83e-2 / 1.36e-3 / 6.47e-5 | 136 | 6.34e-4 / 4.31e-5 / 2.29e-6 | 161 | 4.70e-6 / none / none | 22 |
+| $`10^{12}`$ | 2.37e-2 / 2.01e-3 / 1.42e-4 | 154 | 7.95e-4 / 6.66e-5 / 5.52e-6 | 251 | 1.35e-4 / 3.94e-6 / 9.78e-9 | 111 |
+| $`10^{14}`$ | 2.71e-2 / 2.42e-3 / 1.97e-4 | 159 | 8.51e-4 / 7.57e-5 / 6.98e-6 | 300 | 3.14e-4 / 1.97e-5 / 9.36e-7 | 177 |
+| no limit | 3.22e-2 / 3.13e-3 / 2.90e-4 | 159 | 8.78e-4 / 8.01e-5 / 7.74e-6 | 310 | 5.75e-4 / 5.30e-5 / 4.94e-6 | 232 |
+
+`finiteProtocolRates.test.ts` sets each beside numbers of others:
+
+- **BB84.** The same function against SatQuMA's lengths, as in section 5: 0.59 to 1.03 of them.
+- **BBM92.** J. S. Sidhu's Mathematica program for the same paper (MIT licence, commit `3a41ce8`)
+  keeps its output, the best rate at 49 block lengths from 3,100 to 7,900 bits at
+  $`E = 4.55\%`$, $`f = 1.19`$ and $`\varepsilon = 10^{-6}`$;
+  [`tools/bbm92-finite/key_rates.py`](../tools/bbm92-finite/key_rates.py) reads it from the notebook. 47 of the 49 agree
+  within $`4\times10^{-5}`$. At 3,700 and 3,800 bits theirs is 2.3 and 1.8 % higher; those two also
+  leave the smooth line through their other 47, and the cause is not known. The paper prints one rate,
+  $`1.962\times10^{-3}`$ at 3,100 bits, which is what both programs give at 4.55 %. Its caption says
+  4.51 %, at which this one gives $`3.57\times10^{-3}`$.
+- **MDI-QKD.** The six rates of the paper's Table V for its analytical method, at 0, 50 and 100 km with
+  $`10^{12}`$ and $`10^{14}`$ signals, agree within 1 %, and within 2 % at 100 km with $`10^{12}`$,
+  near the end of that curve; the settings it lists at 50 km agree within 0.02. Two
+  things in this were not taken from the page. The gains are those of the authors' own system model
+  (arXiv:1305.6965, Appendix B), counted detector by detector in the test, because Ma and Razavi's
+  simpler misalignment gives more key. And the deviation is 5 standard deviations, which fits all six;
+  the paper names only a failure probability of $`10^{-7}`$, which is 5.3, and with 5.3 the six come
+  out at 0.22 to 0.99 of the printed ones.
+- **MDI-QKD, another group's run.** Zhou, Yu and Wang (arXiv:1502.01262v4, Table II) computed that
+  method for $`10^{10}`$ pairs and 5.3 standard deviations, and print $`5.32\times10^{-9}`$ at 30 km
+  and no key at 35 km. Here the key ends at 29 km with the page's gains. They do not write out theirs.
+- **The limit.** With every choice of $`N`$ the page offers, each rate is under its asymptotic one at
+  every length and rises with $`N`$. At $`10^{20}`$ and up to 100 km BB84 has 94 to 97 %, BBM92 over 99 %
+  and MDI-QKD 86 to 94 % of it.
+
+What does not fit, or was not checked:
+
+- BB84's finite rate can pass the asymptotic one of section 9.4 at the end of the curve. Lim *et al.* count the
+  vacuum events as key, and section 9.4's rate does not. On the page's 5 km grid this is the last length or two with
+  key: from $`10^{12}`$ pulses with a background of $`10^{-3}`$ and a misalignment of 3 %, from $`10^{14}`$ with $`10^{-5}`$
+  and 3 %, by up to 5.8 times. At the page's starting parameters it does not happen for its choices of $`N`$; the page says so beside the chart.
+- BBM92's proof takes Alice's measurements as ideal measurements of a qubit. The thermal source here emits
+  several pairs at times and the detectors only click or do not; whether the proof holds for that was not checked.
+- No printed rate was found for MDI-QKD's two unequal arms in this protocol. The nearest is Wang, Xu
+  and Lo's (arXiv:1807.03466v3, Table IV), whose signal has an intensity of its own. A calculation
+  outside the tests, with the estimates above and their system model, gave 0.82, 0.81 and 0.72 of
+  its three rates, equal arms included, and the cause was not found.
+- Tomamichel *et al.*'s Table II was not matched either: their Eq. (S3) at the settings
+  printed there gives 0.87 to 0.92 of the printed rates. Only the choice of bases is taken from them.
+- TNO's `BBM92FiniteKeyRateEstimate` (`tno-qkd-key-rate` v2.0.5) is another formula and is not used as
+  a check: its deviation, $`2\sqrt{E(1-E)\ln(1/\varepsilon)/m}`$, divides by all coincidences
+  although one basis alone is compared, and it has no term for the failure probabilities of privacy
+  amplification and verification. Its rate is highest when nothing at all is measured in the compared basis.
 
 ---
 
@@ -2769,8 +2878,14 @@ Full citations in [`references.md`](references.md).
 - H.-K. Lo, M. Curty, B. Qi, Phys. Rev. Lett. **108**, 130503 (2012) — MDI-QKD, its
   rate and Fig. 2.
 - X. Ma, M. Razavi, Phys. Rev. A **86**, 062319 (2012) — the closed forms of section 9.2.
-- F. Xu, H. Xu, H.-K. Lo, New J. Phys. **15**, 113007 (2013) — a system model and the
-  finite-decoy analysis of MDI-QKD.
+- F. Xu, M. Curty, B. Qi, H.-K. Lo, New J. Phys. **15**, 113007 (2013), arXiv:1305.6965 — a system
+  model of MDI-QKD, which section 9.8's test counts.
+- F. Xu, H. Xu, H.-K. Lo, Phys. Rev. A **89**, 052333 (2014), arXiv:1406.0188v1 — section 9.8: MDI-QKD
+  with two decoys and a finite number of signals.
+- C. C.-W. Lim, F. Xu, J.-W. Pan, A. Ekert, Phys. Rev. Lett. **126**, 100501 (2021), arXiv:2009.04882v2 —
+  section 9.8: BBM92's key length.
+- M. Tomamichel, C. C. W. Lim, N. Gisin, R. Renner, Nat. Commun. **3**, 634 (2012), arXiv:1103.4130v2 —
+  section 9.8: the key from one basis and the errors from the other.
 - X. Ma, C.-H. F. Fung, H.-K. Lo, Phys. Rev. A **76**, 012307 (2007) — section 9.3.
 - S. Pirandola, R. Laurenza, C. Ottaviani, L. Banchi, Nat. Commun. **8**, 15043 (2017) —
   the repeaterless bound.

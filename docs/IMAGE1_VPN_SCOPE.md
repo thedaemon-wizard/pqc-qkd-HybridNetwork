@@ -39,7 +39,7 @@ in [`decisions.md`](decisions.md) on the three "phase" schemes.
 | **QKD key_ID exchange** (green dashed line) | SVG animation during step 2 only; no `dec_keys` request is made | arnika peers send the `key_ID` over UDP and the BACKUP resolves it with `dec_keys` |
 | **PQC KEY exchange** (pink curve) | SVG animation during step 3, modes B and C only | The PQC-HPKE round between the two arnika peers, over arnika's own UDP socket |
 | **Quantum channel** (purple dashed arc) | SVG animation during step 1 only | The BB84 simulation inside `bb84-kme`, which depends on the selected backend |
-| **Mode A / B / C** labels | `setMode(...)` calls `simRef.current.setMode(...)`, no HTTP. A omits the PQC secret, B omits the QKD key, C uses both | arnika's `MODE` is a fallback policy, not a fixed key set, except `PqcOnly` (new since `f4cf9ba`), which builds the PSK from the PQC key alone and ignores `KMS_URL`; compose defaults `ARNIKA_MODE` to `QkdAndPqcRequired`, with `PQC_ENABLED` true on every arnika instance |
+| **Mode A / B / C** labels | `setMode(...)` calls `simRef.current.setMode(...)`, no HTTP. A omits the PQC secret, B omits the QKD key, C uses both; `setPolicy(...)` sets what C does without one of them | arnika's `MODE` is a fallback policy, not a fixed key set, except `PqcOnly` (new since `f4cf9ba`), which builds the PSK from the PQC key alone and ignores `KMS_URL`; compose defaults `ARNIKA_MODE` to `QkdAndPqcRequired`, with `PQC_ENABLED` true on every arnika instance |
 | **ETSI interface E** | Badge animation during step 2 | `etsi014.py` serves `/api/v1/keys/{SAE}/{enc,dec}_keys`; wire format below |
 | **Secure Application Entity** (purple dashed box) | SVG only | arnika's README defines the SAE as WireGuard + PQC + arnika, i.e. each node container |
 
@@ -62,8 +62,8 @@ What is lit follows what the run did, not the step's number alone
 | 1 | the quantum channel and both QKD devices | the QKD layer is down |
 | 2 | the key stores, the QKD key, its key_ID and arnika | mode B, or the QKD layer is down |
 | 3 | ML-KEM and its exchange | mode A, or the PQC layer is down |
-| 3 | HKDF, arnika and the way to the VPN | there is neither key |
-| 4 | WireGuard and the tunnel | the failure is fatal |
+| 3 | HKDF, arnika and the way to the VPN | there is neither key, or in mode C one that arnika's `MODE` chosen on the page needs is missing |
+| 4 | WireGuard and the tunnel | step 3 made no key, or the data layer is down |
 
 While a run is going, a dot moves along each lit way; with reduced motion set
 in the system, the ways are lit and nothing moves.

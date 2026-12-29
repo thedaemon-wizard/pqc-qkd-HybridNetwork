@@ -29,7 +29,7 @@ it("fetches a page's file only when the page is opened", () => {
   expect(files).toContain("./App.tsx");
   expect(files.filter((f) => f.startsWith("./pages/"))).toEqual([]);
   expect([...read("./App.tsx").matchAll(/lazy\(\(\) => import\("\.\/pages\//g)]).toHaveLength(18);
-  expect([...read("./pages/RunningStack.tsx").matchAll(/lazy\(\(\) => import\("/g)]).toHaveLength(6);
+  expect([...read("./pages/RunningStack.tsx").matchAll(/lazy\(\(\) => import\("/g)]).toHaveLength(7);
 });
 
 it("keeps the plotting and 3D libraries and the cryptography out of what every page fetches", () => {

@@ -17,6 +17,7 @@ import {
   PAGE_DEFAULTS, curveLengths, maxDistanceKm as cvMaxDistanceKm, rateAt,
   type CvParams, type Detection,
 } from "./cvqkdWdm";
+import { finiteRates } from "./finiteProtocolRates";
 import { maxDistanceKm, ratePoint, type RateParams, type RateProtocol } from "./protocolRates";
 
 export type QkdView = "dv" | "cv" | "compare";
@@ -100,6 +101,21 @@ export function dvReach(params: RateParams, relayShare: number, pF: number): Rec
   return Object.fromEntries(RATE_PROTOCOLS.map((name) => [
     name, maxDistanceKm(name, params, relayShare, name === "mdi" ? pF : 0),
   ])) as Record<RateProtocol, number>;
+}
+
+/** The choices for the number of signals sent, as strings because String(1e12) is "1000000000000". */
+export const FINITE_SIGNALS = ["1e10", "1e11", "1e12", "1e13", "1e14"] as const;
+export const DEFAULT_FINITE_SIGNALS = "1e12";
+export type DvFiniteCurves = Record<RateProtocol, number[]>;
+
+/**
+ * Each protocol's rate with that many signals, one length at a time: the search behind a rate takes up to some milliseconds,
+ * so the page takes these in slices. Only MDI-QKD's takes p_f, as above.
+ */
+export function* dvFiniteRates(lengths: readonly number[], params: RateParams, relayShare: number, pF: number, signals: number): Generator<[RateProtocol, number]> {
+  for (const name of RATE_PROTOCOLS) {
+    for (const rate of finiteRates(name, lengths, params, relayShare, name === "mdi" ? pF : 0, signals)) yield [name, rate];
+  }
 }
 
 // ---- Continuous variable: cvqkdWdm.ts, with no classical channel -------------------

@@ -39,10 +39,11 @@ import { COMPARE_FIBRE_LABEL, COMPARE_FIGURE_ID } from "../components/QkdCompare
 import { CV_FIELDS } from "../components/QkdCvView";
 import QkdRoundSvg from "../components/QkdRoundSvg";
 import { GG02_DETECTION_NAMES, GG02_PARTS } from "../lib/sim/gg02Round";
+import { FINITE_EPS, MDI_DEVIATIONS } from "../lib/sim/finiteProtocolRates";
 import { PUBLISHED_RATE_PARAMS } from "../lib/sim/protocolRates";
 import golden from "../lib/sim/protocolRatesGolden.json";
 import {
-  CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DETECTIONS, DV_CURVE_NAMES, QKD_VIEWS, RATE_PROTOCOLS, VIEW_TABS,
+  CV_CURVE_NAMES, CV_VIEW_DEFAULTS, DETECTIONS, DV_CURVE_NAMES, FINITE_SIGNALS, QKD_VIEWS, RATE_PROTOCOLS, VIEW_TABS,
   cvCurve, cvLengths, cvReach, dvCurves, dvLengths, onFibre, type QkdView,
 } from "../lib/sim/qkdFamilies";
 
@@ -70,7 +71,7 @@ function render(search = ""): { html: string; shown: string; charts: typeof plot
 const VIEW_SEARCH: Record<QkdView, string> = { dv: "", cv: "?view=cv", compare: "?view=compare" };
 /** A panel heading each view has and the other two do not. */
 const VIEW_PANELS: Record<QkdView, string[]> = {
-  dv: ["One round at a time", "Key rate against fibre length (asymptotic model)", "The discrete-variable families compared"],
+  dv: ["One round at a time", "Key rate against fibre length (model)", "The discrete-variable families compared"],
   cv: ["One GG02 round at a time", "GG02 key rate against fibre length (asymptotic model)",
     "What the analysis of GG02 covers, and what is not modelled here"],
   compare: ["Key rate against fibre length: DV and CV on the same axes (asymptotic models)",
@@ -113,7 +114,7 @@ describe("the banner", () => {
 
   it("says what the page is not", () => {
     expect(banner).toMatch(/idealised, with no loss, noise or eavesdropper/);
-    expect(banner).toMatch(/not measured, not a finite-key bound, and not a prediction for any product/);
+    expect(banner).toMatch(/asymptotic except for the dotted ones of the DV view: not measured, not a bound for any real key, and not a prediction for any product/);
     expect(banner).toMatch(/no MDI-QKD or BBM92 backend, and no key from these models reaches it/);
   });
 
@@ -318,6 +319,34 @@ describe("the relay that fakes announcements", () => {
 
   it("does not cite arXiv:2607.01989", () => {
     expect(text).not.toContain("2607.01989");
+  });
+});
+
+describe("the finite-key curves", () => {
+  const { html, shown, charts } = render("");
+
+  it("offers the choices of signals, and starts and resets at 1e12", () => {
+    const select = /<select aria-label="Signals sent, for the dotted finite-key curves"[^>]*>(.*?)<\/select>/.exec(html)![1];
+    expect([...select.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([...FINITE_SIGNALS]);
+    expect(select).toContain('<option value="1e12" selected="">1e12</option>');
+    expect(PAGE).toMatch(/setFakeRate\("0"\); setSignals\(DEFAULT_FINITE_SIGNALS\);/);
+  });
+
+  it("are computed in slices after the page is drawn, dropped while they are, and drawn from the exported numbers", () => {
+    // A server render runs no effect: the chart has the three asymptotic curves and the bound.
+    expect(charts[0].data).toHaveLength(RATE_PROTOCOLS.length + 1);
+    expect(PAGE).toMatch(/useEffect\(\(\) => \{\s*setFinite\(null\);/);
+    expect(PAGE).toMatch(/dvFiniteRates\(lengths, params, relayShare, pF, Number\(signals\)\)/);
+    expect(PAGE).toMatch(/timer = window\.setTimeout\(slice\);\s*return \(\) => window\.clearTimeout\(timer\);/);
+    expect(PAGE).toContain("finite_key: { signals_sent: Number(signals), length_km: lengths, rate_bits_per_signal: finite }");
+    expect(PAGE).toContain('[`${name}_finite_rate_bits_per_signal`, finite?.[name][i] ?? ""]');
+  });
+
+  it("say what they assume, and that MDI-QKD's is an estimate", () => {
+    expect(shown).toMatch(/Dotted: the same three for 1e12 signals sent ?, which are pulses for BB84, pulses of the pair source for BBM92 and pairs of pulses for MDI-QKD/);
+    expect(shown).toMatch(/BB84's and BBM92's proofs cover general attacks; BBM92's takes Alice's measurements as ideal ones on a qubit, and whether it holds for this source, which at times emits several pairs, was not checked\. MDI-QKD's curve moves each count by 6\.47 standard deviations, as if the counts were Gaussian, so it is an estimate and not a security bound\./);
+    expect(MDI_DEVIATIONS).toBe(6.47);
+    expect(FINITE_EPS).toBe(1e-10);
   });
 });
 
