@@ -16,7 +16,12 @@
  *  5. The page's own numbering is "step"; "phase" is the paper's word for a
  *     different scheme, and it survived in the exported JSON keys.
  */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import E2eArchSvg, { litParts } from "../components/E2eArchSvg";
+import { ranE2e } from "../lib/sim/ranE2e";
+import { detailText } from "./QuantumSecureE2E";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -84,21 +89,67 @@ describe("the rate card says what paces it", () => {
 });
 
 describe("the figure lights what the run did", () => {
-  it("gates the QKD path on a QKD key actually being drawn", () => {
-    expect(PAGE).toContain('const qkdLeg = mode !== "B" && failedLayer !== "qkd";');
-    expect(PAGE).toContain("<KmsKeystore x={GEO.kms.lx}  active={qkdOn} />");
-    expect(PAGE).toMatch(/label="QKD key_ID exchange {2}\(ETSI 014\)"\s+active=\{qkdOn\}/);
+  const lit = (mode: "A" | "B" | "C", failed: "qkd" | "pqc" | "data" | null = null, fatal = false) =>
+    [1, 2, 3, 4].map((step) => Object.entries(litParts(mode, step, failed, fatal)).filter(([, on]) => on).map(([part]) => part).join("+"));
+
+  it("in each mode, step by step", () => {
+    expect(lit("C")).toEqual(["quantum", "qkd", "pqc+hkdf", "data"]);
+    // Mode B draws no QKD key and mode A makes no PQC secret; every mode derives a key.
+    expect(lit("B")).toEqual(["quantum", "", "pqc+hkdf", "data"]);
+    expect(lit("A")).toEqual(["quantum", "qkd", "hkdf", "data"]);
   });
 
-  it("lights HKDF whenever either leg produced material, in every mode", () => {
-    expect(PAGE).toContain("const hkdfOn = step === 3 && (qkdLeg || pqcLeg);");
-    expect(PAGE).not.toContain('active={mode === "C" && phase === 3}');
+  it("with a layer down", () => {
+    expect(lit("C", "qkd")).toEqual(["", "", "pqc+hkdf", "data"]);
+    expect(lit("C", "pqc")).toEqual(["quantum", "qkd", "hkdf", "data"]);
+    expect(lit("A", "qkd", true)).toEqual(["", "", "", ""]);
+    expect(lit("C", "data", true)).toEqual(["quantum", "qkd", "pqc+hkdf", ""]);
   });
 
-  it("does not key any highlight on a bare step number alone", () => {
-    const svg = PAGE.slice(PAGE.indexOf("function ArchSvg("), PAGE.indexOf("function ArrowX("));
-    const uses = svg.slice(svg.indexOf("return ("));
-    expect(uses).not.toMatch(/(?:active|hot)=\{step === \d\}/);
+  it("names the PQC function as the arnika README's figure does, and the mode's own key", () => {
+    const svg = renderToStaticMarkup(createElement(E2eArchSvg, { mode: "C", step: 3, moving: true, failedLayer: null, fatal: false }));
+    expect(svg).toContain(">ML-KEM<");
+    expect(svg).not.toMatch(/rosenpass/i);
+    expect(svg).toContain("C: QKD + PQC".split(":")[1].trim());
+  });
+});
+
+describe("what a reader does between the steps", () => {
+  it("a failure cleared after a step 3 that made no key stops the run with a reason, not an error at every tick", () => {
+    const { sim, state } = driven();
+    sim.setMode("A"); sim.injectFailure("qkd");
+    for (let i = 0; i < 3; i++) sim.step();
+    sim.clearFailure();
+    expect(() => sim.step()).not.toThrow();
+    expect([state().status, state().last_error]).toEqual(["paused", "Step 3 of this cycle derived no key, so there is nothing to encrypt with"]);
+  });
+
+  it("Reset and Abort keep the Key Lab key that was taken", () => {
+    for (const end of ["reset", "abort"] as const) {
+      const { sim, state } = driven();
+      sim.setMode("A");
+      sim.setQkdSource({ keyId: "lab", key: new Uint8Array(32).fill(11), bits: 256, countedBits: 1 });
+      for (let i = 0; i < 4; i++) sim.step();
+      const before = state().last_psk_prefix_hex;
+      sim[end]();
+      for (let i = 0; i < 4; i++) sim.step();
+      expect(state().last_psk_prefix_hex, end).toBe(before);
+    }
+  });
+
+  it("a layer the mode never used is not called degraded, and an abort is not said of the next run", () => {
+    const { sim, state } = driven();
+    sim.setMode("A"); sim.injectFailure("pqc");
+    for (let i = 0; i < 4; i++) sim.step();
+    expect(state().last_error).toBe("");
+    expect(ranE2e(1000, (x) => { x.abort(); x.start(); }).last_error).toBe("");
+  });
+});
+
+describe("the step history", () => {
+  it("says in words what a step did", () => {
+    expect(detailText({ packets: 64, bytes: 4470, rate_mbps: 0.0178812 })).toBe("packets 64, bytes 4470, rate mbps 0.0179");
+    expect(detailText({ packets: 64, rate_mbps: null })).toBe("packets 64");
   });
 });
 

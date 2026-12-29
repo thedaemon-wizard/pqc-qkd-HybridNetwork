@@ -27,8 +27,9 @@ export function useRuntimeConfig(): RuntimeConfig {
   const [cfg, setCfg] = useState<RuntimeConfig>(cached ?? RESTRICTIVE);
   useEffect(() => {
     if (cached) { setCfg(cached); return; }
-    inflight = inflight ?? getConfig().catch(() => RESTRICTIVE);
-    inflight.then((c) => { cached = c; setCfg(c); });
+    // A failure is not kept: the next page that asks tries again. Until then the restrictive answer stands.
+    inflight ??= getConfig().then((c) => { cached = c; return c; }).finally(() => { inflight = null; });
+    inflight.then(setCfg, () => {});
   }, []);
   return cfg;
 }

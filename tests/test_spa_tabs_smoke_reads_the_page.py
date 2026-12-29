@@ -135,15 +135,15 @@ def test_the_views_it_walks_are_the_ones_the_page_draws():
 
 
 def test_the_tabs_of_the_first_page_are_the_ones_it_walks_and_the_old_addresses_open():
-    """The five tabs of `/`, the four addresses that were pages, and csp_smoke's loads of those tabs, against STACK_TABS."""
+    """The six tabs of `/`, the four addresses that were pages, and csp_smoke's loads of those tabs, against STACK_TABS."""
     smoke = _smoke()
     lab_map = (SRC / "lib" / "labMap.ts").read_text(encoding="utf-8")
     table = lab_map[lab_map.index("export const STACK_TABS"):]
     drawn = re.findall(r'\{ id: "(\w+)", title: "([^"]+)", kind: "([^"]+)"(?:, was: "([^"]+)")? \}', table[:table.index("];")])
-    assert [i for i, *_ in drawn] == ["status", "topology", "keys", "rounds", "logs"]
+    assert [i for i, *_ in drawn] == ["status", "topology", "keys", "rounds", "rotation", "logs"]
     # A tab that is not live says so on the tab, and the gate reads the tab's text.
     names = {i: title if kind == "running stack" else f"{title} {kind}" for i, title, kind, _ in drawn}
-    assert smoke.VIEWS["/"] == tuple((names[i], f"?tab={i}" if was else "") for i, _, _, was in drawn)
+    assert smoke.VIEWS["/"] == tuple((names[i], f"?tab={i}" if n else "") for n, (i, *_) in enumerate(drawn))
     assert {old: name for old, (name, _) in smoke.MOVED.items()} == {was: names[i] for i, _, _, was in drawn if was}
     csp = importlib.import_module("csp_smoke")
     assert csp.tabs(SRC / "App.tsx") == [f"/{query}" for _, query in smoke.VIEWS["/"] if query]

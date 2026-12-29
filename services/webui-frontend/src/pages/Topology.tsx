@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forceCenter, forceLink, forceManyBody, forceSimulation } from "d3-force";
 import { getTopology, type Topo } from "../api";
 import ExportToolbar from "../components/ExportToolbar";
-import { useNarrowLayout } from "../lib/layout";
+import { useNarrowLayout, usePrefersReducedMotion } from "../lib/layout";
 
 const WIDTH = 760, HEIGHT = 460;
 
@@ -126,6 +126,7 @@ export default function Topology() {
   // stops at its designed size, centred, instead of growing past it. From
   // 768px up the viewBox is the whole canvas and nothing is capped, as before.
   const narrow = useNarrowLayout();
+  const still = usePrefersReducedMotion();
   const drawingRef = useRef<SVGGElement>(null);
   const [fitBox, setFitBox] = useState<Box | null>(null);
   useLayoutEffect(() => {
@@ -154,20 +155,22 @@ export default function Topology() {
     const links = topo.edges
       .filter((_, i) => lane[i] === 0)
       .map(e => ({ source: e.source, target: e.target, label: e.label }));
+    const show = () => {
+      const p: Record<string, { x: number; y: number }> = {};
+      nodes.forEach((n: any) => { p[n.id] = { x: n.x, y: n.y }; });
+      setPositions(p);
+    };
     const sim = forceSimulation(nodes as any)
       .force("link", forceLink(links as any).id((d: any) => d.id).distance(LINK_DISTANCE))
       .force("charge", forceManyBody().strength(-500))
       .force("center", forceCenter(WIDTH/2, HEIGHT/2))
-      .on("tick", () => {
-        const p: Record<string, { x: number; y: number }> = {};
-        nodes.forEach((n: any) => { p[n.id] = { x: n.x, y: n.y }; });
-        setPositions(p);
-      });
+      .on("tick", show);
+    if (still) { sim.stop().tick(300); show(); }   // d3-force's default run is 300 ticks
     simRef.current = sim;
     // Braces matter: d3's stop() returns the simulation, and a React effect
     // cleanup must return void (a returned value is treated as a destructor).
     return () => { sim.stop(); };
-  }, [topo]);
+  }, [topo, still]);
 
   if (failed) {
     return (

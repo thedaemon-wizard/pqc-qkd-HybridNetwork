@@ -62,7 +62,7 @@ export default function KeyLabSection({ lastBits, block, seed }: {
   const narrow = useNarrowLayout();
   const state = useSyncExternalStore(subscribeKeyLab, getKeyLabState, getKeyLabState);
   const [readerName, setReaderName] = useState("");
-  const [taken, setTaken] = useState<{ keyId: string; bits: number } | null>(null);
+  const [taken, setTaken] = useState<PoolKey | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
 
@@ -73,11 +73,11 @@ export default function KeyLabSection({ lastBits, block, seed }: {
     const got = consumeKey(before, block, keyId);
     if (!got.key) return;
     updateKeyLab(() => got.state);
-    setTaken({ keyId: got.key.keyId, bits: got.key.bits });
+    setTaken(got.key);
   };
   const live = liveKeys(state, block);
   const container = useMemo(() => JSON.stringify(containerOf(state, live.map((k) => k.keyId)), null, 2), [state, block]);
-  const takeContainer = taken ? JSON.stringify(containerOf(state, [taken.keyId]), null, 2) : null;
+  const takeContainer = taken ? JSON.stringify(containerOf({ ...state, keys: [taken] }), null, 2) : null;
 
   const template = state.templates.find((t) => t.id === state.settings.templateId) ?? KEY_TEMPLATES[0];
   const chooseTemplate = (id: string) => {

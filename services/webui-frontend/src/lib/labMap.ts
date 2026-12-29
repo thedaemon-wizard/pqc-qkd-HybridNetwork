@@ -66,6 +66,7 @@ export const STACK_TABS: readonly StackTab[] = [
   { id: "topology", title: "Topology", kind: "running stack", was: "/topology" },
   { id: "keys", title: "Key flow", kind: "diagram", was: "/keyflow" },
   { id: "rounds", title: "KME rounds", kind: "running stack", was: "/benchmarks" },
+  { id: "rotation", title: "Key rotation", kind: "record" },
   { id: "logs", title: "Logs", kind: "running stack", was: "/console" },
 ];
 
@@ -208,6 +209,7 @@ export const E2E_GUIDE: readonly GuideGroup[] = [
     { to: "/pqc", what: "ML-KEM, ML-DSA and SLH-DSA in your browser, ML-KEM cross-checked against liboqs" },
     { to: "/vpn", what: "the running lanes: on IPsec, IKEv2 with ML-KEM-768 and a PPK. On WireGuard, Rosenpass (Classic McEliece "
       + "460896 + Kyber512) keys the data tunnel" },
+    { to: "/?tab=rotation", what: "one key rotation of each running lane, step by step, with the times it took" },
     { to: "/verify", what: "the crypto-agility matrix, run through liboqs" },
     { to: "/tls", what: "a TLS 1.3 handshake over one of RFC 10024's ML-KEM hybrids with an ML-DSA certificate, both ends in your browser, "
       + "its key schedule reproducing RFC 8448" },

@@ -37,14 +37,16 @@ export default function HIL() {
             separate KMS rather than the QKD appliance itself — see the table
             below.</li>
         <li>Set <code style={UNBREAKABLE_TOKEN}>KMS_URL=https://&lt;device&gt;/api/v1/keys/&lt;SAE_ID&gt;</code>{" "}
-            in <code>.env</code>.</li>
+            for <code>alice</code>, and the same for <code>bob</code> with his device, in{" "}
+            <code>docker-compose.yml</code>. The file names the simulated KMEs there, so the variable in{" "}
+            <code>.env</code> has no effect.</li>
         <li>Drop the device-issued mTLS certificates into <code>./pki/</code>.{" "}
             <b>mTLS is not implemented.</b> This step used to say to set{" "}
             <code>ETSI_MTLS_ENABLED=true</code>; no code has ever read that
             variable, so setting it changed nothing. Attaching real hardware
             needs the TLS client-certificate path built first.</li>
-        <li>Run <code>docker compose restart alice bob</code> so{" "}
-            <code>arnika</code> picks up the new endpoint.</li>
+        <li>Run <code>docker compose up -d alice bob</code> so{" "}
+            <code>arnika</code> picks up the new endpoint; <code>restart</code> keeps the old one.</li>
         <li>Confirm success with <code>docker logs alice | grep "PSK configured"</code> —
             you should see hardware-sourced PSK rotations.</li>
       </ol>

@@ -45,6 +45,7 @@ import { join } from "node:path";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 
 const viewport = vi.hoisted(() => ({ narrow: false }));
 vi.mock("../lib/layout", async (importOriginal) => ({
@@ -92,13 +93,13 @@ describe("the lane grid", () => {
   it("keeps its two columns from 768px up", () => {
     expect(CODE).toMatch(/const LANE_COLUMNS = "1fr 1fr";/);
     viewport.narrow = false;
-    const html = renderToStaticMarkup(createElement(VpnProtocols));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(VpnProtocols)));
     expect(html).toContain("grid-template-columns:1fr 1fr");
   });
 
   it("stacks the lanes in one shrinkable column below 768px", () => {
     viewport.narrow = true;
-    const html = renderToStaticMarkup(createElement(VpnProtocols));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(VpnProtocols)));
     expect(html).toContain(`grid-template-columns:${NARROW_COLUMN}`);
     expect(html).not.toContain("grid-template-columns:1fr 1fr");
   });
@@ -208,7 +209,7 @@ describe("the column-aligned notes under the lanes", () => {
 
   /** The notes' <pre> and whatever comes right before it, from the whole page. */
   function notes(): { before: string; pre: string; text: string; html: string } {
-    const html = renderToStaticMarkup(createElement(VpnProtocols));
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(VpnProtocols)));
     const m = /(<\/h3>|<div[^>]*>)<pre style="([^"]*)">([^<]*)<\/pre>/.exec(html);
     expect(m, "the notes' <pre> is gone").not.toBeNull();
     return { before: m![1], pre: m![2], text: m![3], html };

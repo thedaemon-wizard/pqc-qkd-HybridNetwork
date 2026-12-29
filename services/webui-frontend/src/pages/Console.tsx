@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getLogs } from "../api";
 import PageHeader from "../components/PageHeader";
 import Button from "../components/Button";
@@ -67,7 +67,13 @@ export default function Console() {
   // the switch -- either way the pane and the export (named for the NEW
   // container) carried another container's log.
   const [tail, setTail] = useState<{ container: string; log: string } | null>(null);
-  const log = tail?.container === active ? tail.log : "";
+  const polled = tail?.container === active;
+  const log = polled ? tail.log : "";
+  // The newest lines are the last ones: stay at the end, unless the reader has scrolled up from it.
+  const pane = useRef<HTMLPreElement>(null);
+  const atEnd = useRef(true);
+  useEffect(() => { atEnd.current = true; }, [active]);
+  useLayoutEffect(() => { if (pane.current && atEnd.current) pane.current.scrollTop = pane.current.scrollHeight; }, [log]);
 
   useEffect(() => {
     let stop = false;
@@ -127,7 +133,7 @@ export default function Console() {
             // backend stub this page's export was just fixed for. The window
             // is short (the poll below fills `log` within 1.5 s) but "saved a
             // 0-byte log" and "the service was quiet" must not look alike.
-            if (!log) throw new Error("no log yet: the first poll has not returned");
+            if (!log) throw new Error(polled ? `${active} has logged nothing yet` : "no log yet: the first poll has not returned");
             return log;
           }}
           jsonProvider={() => ({ container: active, log })}
@@ -140,14 +146,14 @@ export default function Console() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         {NAMES.map(n => (
           <Button key={n} variant={active === n ? "primary" : "ghost"}
-                  size="sm" onClick={() => setActive(n)}>{n}</Button>
+                  size="sm" pressed={active === n} onClick={() => setActive(n)}>{n}</Button>
         ))}
       </div>
-      <pre style={{
+      <pre ref={pane} onScroll={(e) => { const p = e.currentTarget; atEnd.current = p.scrollHeight - p.scrollTop - p.clientHeight < 20; }} style={{
         background: "#070b14", border: "1px solid #1d2741", borderRadius: 8,
         padding: 12, color: "#cbd6f5", fontSize: 11, lineHeight: 1.45,
         maxHeight: "calc(100vh - 220px)", overflow: "auto", whiteSpace: "pre",
-      }}>{log || "loading…"}</pre>
+      }}>{log || (polled ? "(no log lines)" : "loading…")}</pre>
     </div>
   );
 }

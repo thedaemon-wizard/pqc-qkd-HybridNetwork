@@ -35,7 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE_RE = re.compile(r'<Route\s+path="([^"*]+)"')
-TAB_RE = re.compile(r'\{ id: "(\w+)", title: "[^"]+", kind: "[^"]+", was: "')
+TAB_RE = re.compile(r'\{ id: "(\w+)", title: "[^"]+", kind: "[^"]+"')
 CSP_LINE = re.compile(r'^\s*Content-Security-Policy\s+"([^"]+)"\s*$')
 TYPES = {".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm",
          ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html"}
@@ -52,8 +52,8 @@ def routes(app_tsx: Path) -> list[str]:
 
 
 def tabs(app_tsx: Path) -> list[str]:
-    """The addresses of the tabs of `/` that were routes until 2026-12-26."""
-    return [f"/?tab={i}" for i in TAB_RE.findall((app_tsx.parent / "lib/labMap.ts").read_text())]
+    """The addresses of the tabs of `/`, but for the first, which the bare address shows."""
+    return [f"/?tab={i}" for i in TAB_RE.findall((app_tsx.parent / "lib/labMap.ts").read_text())[1:]]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

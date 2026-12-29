@@ -125,6 +125,8 @@ export function takeExportNotice(): string {
 
 /** Per-export options. */
 export interface ExportOptions {
+  /** Aborted when the page the recording was started on is left: it then ends and saves nothing. */
+  signal?: AbortSignal;
   /**
    * Also POST a copy to the shared saved-exports gallery. Off unless the user
    * asks for it.
@@ -409,6 +411,7 @@ export async function downloadGif(
   let frameW = 0, frameH = 0;
 
   while (performance.now() - t0 < durationMs) {
+    if (opts.signal?.aborted) return;
     captureTimes.push(performance.now());
     let dataUrl: string;
     if (target instanceof SVGSVGElement) {
@@ -431,6 +434,7 @@ export async function downloadGif(
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
   }
   const endedAt = performance.now();
+  if (opts.signal?.aborted) return;
 
   if (!frames.length) throw new Error("no frames captured");
   if (!frameW || !frameH) throw new Error("target has zero size; nothing to record");
@@ -552,12 +556,16 @@ export async function downloadWebM(
   const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
   rec.start(WEBM_CHUNK_MS);
   const t0 = performance.now();
-  while (performance.now() - t0 < durationMs) {
+  // An absolute schedule, as the GIF's: a sleep of a whole interval after each drawing gave 17 frames a second for 25.
+  let next = t0;
+  while (performance.now() - t0 < durationMs && !opts.signal?.aborted) {
     await drawFrame();
-    await new Promise((r) => setTimeout(r, 1000 / fps));
+    next = Math.max(next + 1000 / fps, performance.now());
+    await new Promise((r) => setTimeout(r, next - performance.now()));
   }
   rec.stop();
   await stopped;
+  if (opts.signal?.aborted) return;
   const blob = new Blob(chunks, { type: "video/webm" });
   if (!blob.size) throw new Error("WebM capture produced no data");
   await saveToBackendAndDownload(blob, name, "webm", `${name}-${timestamp()}.webm`, opts);

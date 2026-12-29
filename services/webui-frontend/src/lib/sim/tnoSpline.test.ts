@@ -91,6 +91,12 @@ describe.each(COPIES.map((c) => [c.id, c] as const))("copy %s", (_id, copy) => {
     expect(worstP).toBeLessThanOrEqual(1e-12);
   });
 
+  it("gives no rate, rather than one below zero, where the spline follows TNO's program there", () => {
+    const below = f.rows.map((r) => estimate(f.model, inputOf(r))!).filter((e) => e.rateFromSpline <= 0);
+    expect(below.length).toBeGreaterThan(100);
+    expect(below.filter((e) => e.rate !== null)).toEqual([]);
+  });
+
   it("is as accurate against TNO as tnoModel.ts states, and within the criteria it was judged by", () => {
     const err: number[] = [];
     let right = 0;

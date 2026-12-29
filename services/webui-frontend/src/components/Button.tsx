@@ -27,12 +27,14 @@ export interface ButtonProps {
   title?: string;
   /** For a button that opens and closes something: whether it is open. */
   expanded?: boolean;
+  /** For one of several of which one is chosen: whether it is this one. */
+  pressed?: boolean;
   style?: CSSProperties;
 }
 
 export default function Button({
   children, onClick, variant = "primary", size = "md",
-  disabled, title, expanded, style,
+  disabled, title, expanded, pressed, style,
 }: ButtonProps) {
   const bg = variantColor[variant];
   const fg = variantFg[variant];
@@ -42,7 +44,7 @@ export default function Button({
     ? `1px solid ${colors.borderLt}`
     : "none";
   return (
-    <button onClick={onClick} disabled={disabled} title={title} aria-expanded={expanded}
+    <button onClick={onClick} disabled={disabled} title={title} aria-expanded={expanded} aria-pressed={pressed}
             style={{
               background: bg, color: fg, border, borderRadius: radius.sm,
               padding, fontSize, fontWeight: 600,

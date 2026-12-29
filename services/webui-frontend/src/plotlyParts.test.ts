@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 
 const files = (readdirSync(new URL(".", import.meta.url), { recursive: true }) as string[])
   .filter((f) => /\.tsx$/.test(f)).map((f) => [f, readFileSync(new URL(f, import.meta.url), "utf8")] as const)
-  .filter(([, src]) => src.includes('from "react-plotly.js"'));
+  .filter(([, src]) => /from "(react-plotly\.js|\.\/LivePlot)"/.test(src));
 /** The kinds of chart plotly.js has: one file each in its lib/. */
 const all = new Set(readdirSync(new URL("../node_modules/plotly.js/lib", import.meta.url)).map((f) => f.replace(/\.js$/, "")));
 const kinds = (src: string) => new Set([...src.matchAll(/\btype: "([a-z0-9]+)"/g)].map((m) => m[1]).filter((k) => all.has(k)));

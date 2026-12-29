@@ -200,6 +200,8 @@ export class E2ESim {
   private timer: number | null = null;
   private stepStart = 0;
   private cycleStart = 0;
+  /** False once a Pause or a Step has touched the cycle: its wall-clock length is then not the paced one. */
+  private paced = false;
   /** packets_per_cycle as it was when the current cycle began. */
   private cyclePackets = DEFAULT_PACKETS_PER_CYCLE;
   // Annotated explicitly: `new Uint8Array(0)` infers the narrower
@@ -256,6 +258,7 @@ export class E2ESim {
 
   start() {
     this.record("run");
+    this.s.last_error = "";
     this.s.status = "running";
     if (this.s.current_step === 0) this.enter(1);
     this.ensureLoop();
@@ -263,7 +266,7 @@ export class E2ESim {
   }
   /** Freeze the run, keeping all state so resume() can continue it. */
   pause() {
-    this.record("pause");
+    this.record("pause"); this.paced = false;
     this.s.status = "paused";
     // Stop the timer rather than letting tick() early-return on every fire:
     // a paused simulation should not keep waking the main thread 10x a second.
@@ -382,7 +385,7 @@ export class E2ESim {
     return true;
   }
 
-  dispose() { this.stopLoop(); this.clearKeyMaterial(); }
+  dispose() { this.stopLoop(); this.clearKeyMaterial(); this.qkdSource?.key.fill(0); }
 
   private stopLoop() {
     if (this.timer !== null) { clearInterval(this.timer); this.timer = null; }
@@ -393,7 +396,6 @@ export class E2ESim {
    *  worth not forming. */
   private clearKeyMaterial() {
     this.qkdKey.fill(0); this.pqcSecret.fill(0); this.derived.fill(0);
-    this.qkdSource?.key.fill(0);
     this.qkdKey = new Uint8Array(0);
     this.pqcSecret = new Uint8Array(0);
     this.derived = new Uint8Array(0);
@@ -430,7 +432,7 @@ export class E2ESim {
     this.s.current_step = step;
     this.s.step_name = STEP_NAMES[step] ?? "idle";
     if (step === 1) {
-      this.cycleStart = performance.now(); this.cycleBytes = 0;
+      this.cycleStart = performance.now(); this.paced = this.s.status === "running"; this.cycleBytes = 0;
       this.cyclePackets = this.s.packets_per_cycle;
     }
     this.s.history.push({ step, name: STEP_NAMES[step] ?? "",
@@ -563,14 +565,15 @@ export class E2ESim {
           qkd_bytes: this.qkdKey.length, pqc_bytes: this.pqcSecret.length });
         break;
       case 4: {
-        if (this.failureIsFatal()) {
+        if (this.failureIsFatal() || this.derived.length === 0) {
           // Nothing survives to key the tunnel. Stop, and say which layer and
           // why -- a run that silently produced no bytes would look like the
           // simulator had hung.
           const f = this.s.failed_layer;
           this.s.last_error = f === "data"
             ? "Data layer failed: AEAD cannot encrypt (no fallback exists)"
-            : `${f!.toUpperCase()} layer failed and mode ${mode} has no other key source`;
+            : f ? `${f.toUpperCase()} layer failed and mode ${mode} has no other key source`
+            : "Step 3 of this cycle derived no key, so there is nothing to encrypt with";
           this.s.status = "paused";
           this.stopLoop();
           this.exit({ packets: 0, bytes: 0, failed: f, fatal: true });
@@ -605,13 +608,14 @@ export class E2ESim {
         // published beside it for the same reason `nominal_dwell_ms` is
         // published beside `ui_dwell_ms`: a reader can compare the two and see
         // whether the recording was throttled.
-        this.s.rate_bps = (bytes * 8.0) / elapsed;
+        this.s.rate_bps = this.paced ? (bytes * 8.0) / elapsed : null;
         this.s.nominal_cycle_ms = STEPS_PER_CYCLE * NOMINAL_STEP_DWELL_MS;
-        this.s.last_error = this.s.failed_layer
+        // Not in mode A or B: a layer that failed there without stopping the run is one the mode never used.
+        this.s.last_error = this.s.failed_layer && mode === "C"
           ? `Degraded: ${this.s.failed_layer.toUpperCase()} layer failed; `
             + `mode ${mode} continued on the surviving leg`
           : "";
-        this.exit({ packets, bytes, rate_mbps: (bytes * 8.0) / elapsed / 1e6 });
+        this.exit({ packets, bytes, rate_mbps: this.paced ? (bytes * 8.0) / elapsed / 1e6 : null });
         break;
       }
     }

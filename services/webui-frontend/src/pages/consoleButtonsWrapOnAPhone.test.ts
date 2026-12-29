@@ -21,6 +21,6 @@ describe("/console on a phone", () => {
   });
 
   it("the log pane still scrolls inside itself", () => {
-    expect(CODE).toMatch(/<pre style=\{\{[^}]*overflow: "auto", whiteSpace: "pre"/);
+    expect(CODE).toMatch(/<pre ref=\{pane\}[\s\S]{0,500}overflow: "auto", whiteSpace: "pre"/);
   });
 });

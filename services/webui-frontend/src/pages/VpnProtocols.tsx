@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { Fragment, useState } from "react";
 import { usePoll } from "../lib/usePoll";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
@@ -267,6 +268,7 @@ export default function VpnProtocols() {
       const r = await fetch(`/api/vpn/ppk-rotations?window_s=${ROTATION_WINDOW_S}`);
       const j = await r.json().catch(() => null);
       if (!r.ok) throw new Error(`HTTP ${r.status}${j?.detail ? `: ${j.detail}` : ""}`);
+      if (!j?.nodes) throw new Error("the answer has no counts in it");
       setRotations(j);
       setRotationsFailed("");
     } catch (e) {
@@ -282,7 +284,8 @@ export default function VpnProtocols() {
         The PoC ships <b>two Quantum-Secure VPN lanes</b>. Each runs its own
         arnika pair, and each pair derives its own{" "}
         <code>HKDF-SHA3-256(QKD ‖ PQC-HPKE)</code> output, so the lanes share
-        no key.
+        no key. One rotation of each, step by step and with its times:{" "}
+        <Link to="/?tab=rotation">Key rotation</Link>.
       </p>
       {/* Rows 2.3 and 2.11 are read from this page, and row 2.14's counts
           from the rotations panel, so it produces evidence and must be able
@@ -298,6 +301,12 @@ export default function VpnProtocols() {
         />
       </div>
 
+      {failed && (wg || ipsec) && (
+        <NotObserved request="/api/vpn/protocols" why={`${failed}. The lanes below are the last successful reading, not the current state`} />
+      )}
+      {rotationsFailed && rotations && (
+        <NotObserved request="/api/vpn/ppk-rotations" why={`${rotationsFailed}. The counts below are the last successful reading`} />
+      )}
       <RotationsPanel r={rotations} failed={rotationsFailed} />
 
       <div style={{ display: "grid", gridTemplateColumns: narrowColumns(narrow, LANE_COLUMNS),

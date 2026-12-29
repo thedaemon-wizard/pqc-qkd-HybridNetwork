@@ -8,11 +8,11 @@ import { STACK_TABS, tabOf } from "../lib/labMap";
 /** What each tab of STACK_TABS (lib/labMap.ts) draws, by its id. Two of them bring a plotting library, so each is a file of its own. */
 const TAB_PAGE: Record<string, ComponentType> = {
   status: lazy(() => import("./Overview")), topology: lazy(() => import("./Topology")), keys: lazy(() => import("./KeyFlow")),
-  rounds: lazy(() => import("./Benchmarks")), logs: lazy(() => import("./Console")),
+  rounds: lazy(() => import("./Benchmarks")), rotation: lazy(() => import("./KeyRotation")), logs: lazy(() => import("./Console")),
 };
 
 /**
- * `/`: the running stack in five tabs, four of which were pages of their own until
+ * `/`: the running stack in six tabs, four of which were pages of their own until
  * 2026-12-26. Each tab keeps its heading and its export toolbar.
  *
  * Only the open tab is mounted. Status asks the backend every 3 s, KME rounds every
