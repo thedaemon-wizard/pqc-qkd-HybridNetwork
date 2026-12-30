@@ -72,7 +72,7 @@ const VIEW_SEARCH: Record<QkdView, string> = { dv: "", cv: "?view=cv", compare: 
 /** A panel heading each view has and the other two do not. */
 const VIEW_PANELS: Record<QkdView, string[]> = {
   dv: ["One round at a time", "Key rate against fibre length (model)", "Twin-field QKD: two lights that meet in the middle (a published experiment, beside the protocol&#x27;s formula)", "Two experiments over fibre in the field (published), beside this page&#x27;s formulas", "The discrete-variable families compared"],
-  cv: ["One GG02 round at a time", "GG02 key rate against fibre length (asymptotic model)",
+  cv: ["One GG02 round at a time", "GG02 key rate against fibre length (asymptotic model)", "One sender, many users: a key for each from the same light (model)",
     "What the analysis of GG02 covers, and what is not modelled here"],
   compare: ["Key rate against fibre length: DV and CV on the same axes (asymptotic models)",
     "What differs between the two families, as drawn here"],

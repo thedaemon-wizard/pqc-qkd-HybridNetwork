@@ -30,6 +30,7 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., arXiv:2110.09262, Fig. 2 | the same |
 | `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., arXiv:2110.09262, Fig. 1 | the same |
 | `components/TwinFieldPanel.tsx` | `/qkd-protocols`, twin-field QKD | arXiv:1902.10209v1, Fig. 1 | the same |
+| `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | arXiv:2402.16044v1, Fig. 1(a), flat instead of in perspective | the same |
 | `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
 | `components/QkdnRelaySection.tsx` | `/protocol-lab`, one key through the layers | ITU-T Y.3800 (10/2019), Figure 3 | the same |
 | `components/QkdnLayersFigure.tsx` | `/cv-qkd`, the layers under each tab | ITU-T Y.3800 (10/2019), Figure 3: its four layers in their order and its two managers, with fewer boxes | `components/qkdnLayersFigure.test.ts` |

@@ -2968,6 +2968,39 @@ simulations of one code, not a device or a link.
 running on: the wheel and its environment 5 s, the exact comparisons and their two planted errors 5 s, HDirac's frames
 86 s, the package's 163 s and the planted error on frames 31 s; 290 s in all.
 
+### 10.17 One sender, many users
+
+In a passive optical network a splitter gives each of $`N`$ users an equal share of every pulse. `/qkd-protocols?view=cv` calculates the key
+of each user for the two protocols of Hajomer *et al.* (Light: Science & Applications 13, 291, 2024; the figures and tables are numbered as in arXiv:2402.16044v1) in `src/lib/sim/cvManyUsers.ts`: Gaussian modulation, heterodyne
+detection, reverse reconciliation, a trusted detector, collective attacks, an endless run.
+
+- **All others untrusted.** A user behind a fibre of transmittance $`\eta`$ has the rate of section 10.1 at the transmittance $`\eta/N`$: the
+  splitter is a loss like any other. All $`N`$ users make a key from the same pulses, so together they get $`N`$ times that.
+- **Trusted in turn.** User $`i`$ believes that the $`i - 1`$ users before took and measured their shares. Those modes are then not the
+  eavesdropper's: they join the purified state of Alice and user $`i`$ in both entropies of the Holevo bound. The modes are alike, so all of
+  their correlation is in one sum mode, and the matrices stay at three and four modes for any $`N`$.
+
+The settings are those the article prints for its Fig. 2: modulation 4, excess noise 0.005 at the fibre's output, detectors of 86 % with
+noise 0.02, all in shot-noise units, and a reconciliation efficiency of 95 %. At 23 points read from the figure's vector file, for 2, 4, 8 and
+16 users, up to 8 dB and both protocols, the formula is within 0.5 %. For one user it agrees with `gg02Rate` of section 10.1 to 1e-6.
+
+**Beside the article's experiment.** Eight users behind one splitter, modulation 1.26, detectors of 68.5 %, $`10^8`$ pulses a second. `keyWith`
+writes out the modes of users who differ. With the transmittance, noise, efficiency and share of failed blocks that Table 1 prints for
+each user, it gives all sixteen of its key rates within 1 %, with nothing fitted: together 1,510 kbit/s with nobody trusted (reported 1,513)
+and 2,104 with trust in turn (reported 2,109). Two readings are this project's. The table calls its excess noise that at the channel's
+output, but its values are those of Fig. 4(a) times 0.685, so it is taken as what the detectors see and divided by 0.685 here; without that every rate
+comes out too high, by 0.0012 to 0.0022 bits per pulse. And the order of trust is that of the rates at an efficiency of 95 %. The reported rates
+are calculated by the authors from what they measured, so this compares two calculations.
+
+**What trust means.** The key of a user who trusts others is secret from the eavesdropper and from the users who come later, not from those
+trusted. The detectors' own loss and noise are trusted throughout: counted to the eavesdropper, they would leave 4 or more users who trust nobody
+without a key at any loss. A switch that gave all the light to one user at a time would give more in total, at each number of users and loss
+that the page offers.
+
+Not included: a finite number of pulses, and a search for the best order of trust.
+
+---
+
 ## 11. References
 
 Full citations in [`references.md`](references.md).
@@ -3022,6 +3055,8 @@ Full citations in [`references.md`](references.md).
   GMCS QKD beside DWDM channels: the parameters `/cv-qkd` starts at, and its Fig. 4.
 - R. Kumar, H. Qin, R. Alléaume, New J. Phys. **17**, 043027 (2015), arXiv:1412.1403 — the
   Raman noise of section 10.2, their section III and Fig. 2b.
+- A. A. E. Hajomer, I. Derkach, R. Filip, U. L. Andersen, V. C. Usenko, T. Gehring, Light Sci. Appl. **13**,
+  291 (2024), arXiv:2402.16044 — section 10.17: one sender and many users.
 - A. A. E. Hajomer, I. Derkach, V. C. Usenko, U. L. Andersen, T. Gehring, Phys. Rev. Lett.
   **135**, 170804 (2025), arXiv:2502.17388 — the heterodyne check of section 10.4.
 - A. Leverrier, F. Grosshans, P. Grangier, Phys. Rev. A **81**, 062343 (2010),

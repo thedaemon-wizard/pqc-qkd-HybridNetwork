@@ -4,6 +4,7 @@
  * while a trusted node had one QKD device instead of two and the PQC handshake went past the tunnels.
  */
 import { FieldFigure } from "../../components/FieldExperimentsPanel";
+import { ManyUsersFigure } from "../../components/ManyUsersPanel";
 import { TwinFieldFigure } from "../../components/TwinFieldPanel";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -31,9 +32,10 @@ import { UsersFigure } from "../../components/UsersOutsidePanel";
 import HIL from "../../pages/HIL";
 import { DATA_LINKS, USERS_FIGURES, usersSteps } from "./usersFigures";
 import { FIELD_FIGURES, FIELD_STEPS, type Field } from "./fieldFigures";
+import { MANY_USERS_FIGURE, manyUsersSteps } from "./manyUsersFigure";
 import { TWIN_FIGURE, twinSteps } from "./twinFieldFigure";
 import CvQkdOpticsSvg from "../../components/CvQkdOpticsSvg";
-import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, TORONTO_FIG1, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
+import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, QPON_FIG1A, TORONTO_FIG1, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -62,7 +64,7 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
     ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
     ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3],
-    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1]] as const)("%s", (_, svg, source) => {
+    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1], ["/qkd-protocols, one sender and many users", draw(createElement(ManyUsersFigure, { lights: [], playing: false })), QPON_FIG1A]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -98,6 +100,10 @@ describe("a figure is like the published one it is drawn after", () => {
     for (const f of ["shared", "campus"] as const) expect(FIELD_STEPS[f].flatMap((s) => s.lights).sort(), f).toEqual([...new Set(FIELD_FIGURES[f].links.map((l) => l.name))].sort());
     expect(field("shared", ["WDM>WDM"])).toMatch(/one entangled pair/);
     expect(field("shared", ["Ethernet"])).not.toMatch(/one entangled pair/);
+  });
+
+  it("one sender and many users: every link is lit in one step, whoever is trusted", () => {
+    for (const trust of [true, false]) expect(manyUsersSteps(trust).flatMap((s) => s.lights).sort()).toEqual([...new Set(MANY_USERS_FIGURE.links.map((l) => l.name))].sort());
   });
 
   it("twin-field: the light goes into the loop both ways, comes back both ways, and leaves by the detector of the two bits", () => {

@@ -228,9 +228,9 @@ export const TWO_WAY_REPORTED = Object.freeze({
   tolerableEpsAt50KmAbove: 0.05, oneWayTolerableEpsAt50Km: 0.0182,
 });
 
-type Matrix = number[][];
+export type Matrix = number[][];
 
-function matMul(A: Matrix, B: Matrix): Matrix {
+export function matMul(A: Matrix, B: Matrix): Matrix {
   const n = A.length, m = B[0].length, k = B.length;
   const C = Array.from({ length: n }, () => Array(m).fill(0));
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {

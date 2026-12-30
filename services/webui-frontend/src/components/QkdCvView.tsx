@@ -5,6 +5,7 @@ import Button from "./Button";
 import Gg02RoundSvg, { placePulses } from "./Gg02RoundSvg";
 import KPI from "./KPI";
 import { reachText } from "../lib/sim/protocolRates";
+import ManyUsersPanel from "./ManyUsersPanel";
 import Panel from "./Panel";
 import { PART_EDGES } from "./RunStatusStrip";
 import ScrollRegion from "./ScrollRegion";
@@ -406,6 +407,8 @@ export default function QkdCvView({ params, setParams, seed, exports }: {
           </div>
         </div>
       </Panel>
+
+      <ManyUsersPanel />
 
       <Panel title="What the analysis of GG02 covers, and what is not modelled here" style={{ marginBottom: 12 }}>
         <ScrollRegion aria-label="GG02 analyses table">
