@@ -834,16 +834,16 @@ const cambridgeReroute: ServiceBufferScenario = {
   title: "Cambridge global-key refill and link outage",
   summary: "A 100G encryptor pair between TREL and CAPE consumes global keys; the key store is refilled over one-time-pad tunnels, and a CAPE-TREL outage moves the refills round the ring.",
   accounting: "service-buffer",
-  tick: { seconds: 10, why: "Ten seconds, a resolution choice: the consumer takes one key about every 2 s, so a tick is about five keys." },
+  tick: { seconds: 10, why: "Ten seconds, a resolution choice: the consumer takes 0.43 keys a second, so a tick is about four keys." },
   demand: {
     from: "TREL", to: "CAPE",
-    rate: q("0.5", "keys/s", `${CAM}, Results (two line-card pairs, each requesting a key about every 4 s: "on average every 2 s")`, "inferred"),
+    rate: q("0.43", "keys/s", `the data set behind ${CAM}, Fig. 3(b) (doi:10.17863/CAM.44524): what the store lost over the day. The text has "on average every 2 s"`, "inferred"),
   },
   serviceBuffer: {
     capacity: q("1000", "keys", `${CAM}, Fig. 3 caption`, "text"),
     refillAt: q("800", "keys", `${CAM}, Fig. 3 caption ("depleted to a level of 800 keys")`, "text"),
     refillTo: q("1000", "keys", `${CAM}, Fig. 3 caption`, "text"),
-    readingNote: "The caption says the store is refilled when depleted TO 800 keys; the main text says when the keys consumed reach a threshold of 800. The caption's reading is used; under the other the store would refill at 200.",
+    readingNote: "The caption says the store is refilled when depleted TO 800 keys; the main text says when the keys consumed reach a threshold of 800. The data set behind the figure (doi:10.17863/CAM.44524) settles it: the store is refilled each time it is down to 800.",
   },
   events: [
     { id: "outage-cape-trel", label: "CAPE-TREL outage", action: "fail",
@@ -858,7 +858,7 @@ const cambridgeReroute: ServiceBufferScenario = {
   },
   limits: [
     "Link stores are not stated, so a link is usable while it is up and its reported average rate covers the refill within one tick.",
-    "The size of a global key in bits is not stated as such; where bits are shown, the key size is this project's config (protocol.out_bits_per_key), labelled as such.",
+    "The size of a global key in bits is not stated as such; the data set counts about 162 bytes through a one-time-pad tunnel for each key. Where bits are shown, the key size is this project's config (protocol.out_bits_per_key), labelled as such.",
   ],
 };
 

@@ -62,6 +62,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/replay/FlowSvg.tsx` | `/ca` | how a hierarchy is made and checked |
 | `components/FailureCascadeTimeline.tsx` | `/paper-flow` | the times after which each layer stops, from the text of arXiv:2604.05599 on its fail-safe mechanism |
 | `components/PhaseSequenceSvg.tsx` | `/paper-flow` | the phases on a time axis, with the budgets of arXiv:2604.05599, Table 1 |
+| `components/CambridgeDaySection.tsx` | `/protocol-lab`, the measured day | the shared key store of the Cambridge network and the way of each refill, measured and replayed; the measured half is the data behind Dynes et al., Fig. 3(b) |
 | `components/KeyStoreSection.tsx` | `/protocol-lab`, the key store | the measured key rate of two links over three weeks, a demand, and when the store is emptiest |
 | `components/RunStatusStrip.tsx` | `/protocol-lab` | the history of the run |
 | `components/RateAgainstLength.tsx`, `components/RateAgainstLoss.tsx` | `/physics`, `/protocol-lab` | charts of key rates; the second has published measurements beside the source's own model |

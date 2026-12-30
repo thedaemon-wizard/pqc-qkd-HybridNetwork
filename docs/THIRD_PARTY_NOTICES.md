@@ -715,6 +715,12 @@ the National Quantum Communication Infrastructure in Sweden'*, Zenodo (2026),
 [doi:10.5281/zenodo.24080253](https://doi.org/10.5281/zenodo.24080253), data **CC BY 4.0**. The page shows the same (row
 4.4c.49). The files themselves are not in this repository.
 
+The same page's section on the Cambridge network uses four files of J. F. Dynes *et al.*, *Data relating to Cambridge Quantum
+Network*, University of Cambridge (2023), [doi:10.17863/CAM.44524](https://doi.org/10.17863/CAM.44524), **CC BY 4.0**.
+`tools/cambridge-day/day.py` writes `services/webui-frontend/src/lib/sim/protocolLab/cambridgeDay.json` from them (their MD5
+pinned in it): the readings, one every one or two seconds, are replaced by the turning points of the key store and by the time, the way and
+the bytes of each refill. The file and the page name the title, the source, the licence and the change (row 4.4c.50).
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied. The topology drawings are this
@@ -730,7 +736,7 @@ reason.
 | Dynes et al., *Cambridge quantum network*, npj Quantum Inf. 5, 101 (2019), doi:10.1038/s41534-019-0221-4 | CC BY 4.0 | Link lengths, losses, 580-day average rates; the 1000/800-key global store | Figures |
 | Peev et al., *The SECOQC quantum key distribution network in Vienna*, New J. Phys. 11, 075001 (2009), doi:10.1088/1367-2630/11/7/075001 | CC BY-NC-SA 3.0 | Link lengths, losses, rates, QBERs; the section 5.1.2 re-routing stores and times | Figures, map, text |
 | Sasaki et al., *Field test of quantum key distribution in the Tokyo QKD Network*, Opt. Express 19, 10387 (2011), doi:10.1364/OE.19.010387, arXiv:1103.3566 | Optica open-access agreement (non-commercial) | Link lengths, losses, rates, QBERs; the section 4 switch-over | Figures, text |
-| Martin et al., *MadQCI: a heterogeneous and scalable SDN-QKD network deployed in production facilities*, npj Quantum Inf. 10, 80 (2024), doi:10.1038/s41534-024-00873-2, arXiv:2311.12791 | CC BY 4.0 | Span lengths and losses | Figures, Table 1 rates (not bound to spans) |
+| Martin et al., *MadQCI: a heterogeneous and scalable SDN-QKD network deployed in production facilities*, npj Quantum Inf. 10, 80 (2024), doi:10.1038/s41534-024-00873-2, arXiv:2311.12791 | CC BY 4.0 | Span lengths and losses; Table 1's rate, error rate and maker of each system, and which nodes have an optical switch | Figures; Table 1's rows for combinations of links |
 | Dosan et al., *Secure Medical Data Transmission Using Quantum Key Distribution and Post-Quantum Cryptography in Real-World Fiber Networks*, arXiv:2608.18869v2 (2026) | CC BY 4.0 | Table I values (rates, QBERs, coincidence rates); aerial and buried lengths; campaign lengths; the 2022 route of about 75 km; the BBM92 protocol; node names; a short quoted phrase about the keystore; the wind correlation r = 0.78; the QuantShake algorithms and its 120 s interval. One length, the 19 km buried section, is a number read from a Fig. 1(a) label; it also follows from the text (70 - 51 km, section IV.B) | Figures: none is reproduced |
 | Minder et al., *A Reconfigurable Multilayer Quantum Key Distribution Network over Existing Metropolitan Fibre*, arXiv:2609.24561v1 (2026) | CC BY 4.0 | Table I (rates, QBERs, availability), Table S3 (lengths, losses) and Table S4 (the parameters of its rate model); four printed ratios of measured to modelled rate; the 17 ± 5 min after a switch; node names; the numbers of node pairs that can be reached | Figures, map, text |
 | ETSI GS QKD 004 V2.1.1 (2020-08) | ETSI copyright, all rights reserved | Function, parameter and QoS field names, types, units and the numeric status codes 0-8, in `etsi004SpecV211.json` | Any description: every one is this project's paraphrase, and the PDF is not bundled |
