@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link, useSearchParams } from "react-router";
 import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
+import CambridgeDaySection from "../components/CambridgeDaySection";
 import ControlPkiSection from "../components/ControlPkiSection";
 import ExportToolbar from "../components/ExportToolbar";
 import KeyStoreSection from "../components/KeyStoreSection";
@@ -409,6 +410,8 @@ export default function ProtocolLab() {
       <ManyDemandsSection narrow={narrow} />
 
       <KeyStoreSection narrow={narrow} />
+
+      <CambridgeDaySection narrow={narrow} />
 
       <ControlPkiSection narrow={narrow} />
     </div>

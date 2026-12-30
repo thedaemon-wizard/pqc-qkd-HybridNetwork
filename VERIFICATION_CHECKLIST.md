@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-764 rows, of which **589 are machine-checked and 175 are not**. Worth knowing
+765 rows, of which **590 are machine-checked and 175 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,12 +28,12 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 36 | **36** | 0 |
 | 2 | IPsec lane | 22 | **14** | 8 |
 | 3 | WireGuard lane | 10 | 5 | **5** |
-| 4 | Browser, every page | **629** | 493 | **136** |
+| 4 | Browser, every page | **630** | 494 | **136** |
 | 5 | Code quality | 14 | 5 | **9** |
 | 6 | Release | 22 | **11** | 11 |
 | 7 | Documentation | 31 | **25** | 6 |
 
-Section 4 is most of the checklist, and 136 of its 629 rows are still manual. That is partly
+Section 4 is most of the checklist, and 136 of its 630 rows are still manual. That is partly
 irreducible -- layout, legibility and whether a control does what its label
 says are not headless assertions -- but it is also where the least automation
 has been attempted, so it is the first place to look for rows worth converting.
@@ -444,6 +444,7 @@ change to the page and replace the dated result.
 | 4.4c.47 | **`/protocol-lab` relays one key through the layers of ITU-T Y.3800, Fig. 3, with real bytes** | `npx vitest run src/lib/figures src/lib/sim/protocolLab/layeredRelay.test.ts` (in `services/webui-frontend`) -> passes: the drawing has the 14 parts, 18 links with their arrowheads, the six keys and the security demarcation typed in from the figure of the recommendation (10/2019), in the same order; the relay is case 2 of the note in its clause 8.2.2: node C ends with the key that node A drew, node B holds it in the clear, and neither KM link carries it bare; each of the nine steps lights something. By eye: the exclusive or of the two values in the table's rows K_AB and K_1 is the value on the KM link from A to B |
 | 4.4c.48 | **`/protocol-lab`'s networks stand as in the figures they are taken from** | `npx vitest run src/lib/figures/networksStandAsInTheirSources.test.ts` (in `services/webui-frontend`) -> 7 passed: each network has the nodes and the links of its source's figure, typed in from Dynes et al. Fig. 1(c), Peev et al. Fig. 2, Sasaki et al. Fig. 1(b), Martin et al. Fig. 3, Dosan et al. Fig. 1(c) and Minder et al. Fig. 1(b), and no pair of nodes stands the other way round, left to right or top to bottom (a pair may be level in one of the two); mirrored, none passes. The title over the drawing names the figure. Where a network has different systems, each link is labelled with its own, as those figures do; MadQCI's five optical switches are marked, and the link that Nicosia's switch leaves dark is dotted. `npx vitest run src/lib/sim/protocolLab/publishedNetworks.test.ts` -> passes: MadQCI's Table 1 is restated by system, and no model is applied where the loss given is not the quantum channel's |
 | 4.4c.49 | **The key store a steady demand needs, on the published key rates of a real link, is the one every reading gives, by two methods** | `npx vitest run src/lib/sim/protocolLab/keyStore.test.ts src/components/keyStoreSection.test.ts` -> passes; `.venv/bin/python -m pytest tests/test_key_store_on_a_measured_link.py` -> passes, 1 skipped. `tools/qkd-field-rate/key_store.py` sums the 11,050 readings of T12 and the 16,555 of COW (J. Weiss, Zenodo 15873852, CC BY 4.0) into `src/lib/sim/protocolLab/fieldKeyRate.json`, with the store for each demand from 50 to 99 % of the mean rate. The page's function gives those 200 stores again from the file's series; in the Python test a store of each size, filled and emptied along the series, never runs empty, and one smaller by 0.02 minutes does. At 95 %: T12 3.0 minutes of the demand if the link kept its rate through the 623 gaps in its record, 16.6 if it made no key in them; COW, with 66 gaps, 20.3 and 41.0. On a link that became slower, 32 days in Sweden (G. Foletto *et al.*, Zenodo 24080253, CC BY 4.0; 1,787,433 readings), the same demand would have needed 5.3 days of itself. The readings also give what the article says of them (its section 4.1), and the page has the article's own rule for a store beside its answer. The page says that the data are not this project's, and names the licence, the changes and the limits. The skipped test compares the file with what the script writes from the published files (`KEY_STORE_DATA` names their directory; local only, since CI does not download them) |
+| 4.4c.50 | **`/protocol-lab`'s replay of the Cambridge network refills its key store at the level the network did, and changes the way of the refills when a link goes and returns** | `npx vitest run src/lib/sim/protocolLab/cambridgeDay.test.ts src/components/cambridgeDaySection.test.ts` (in `services/webui-frontend`) -> passes; `.venv/bin/python -m pytest tests/test_cambridge_day.py` -> passes, 1 skipped. The data set behind Fig. 3(b) of Dynes *et al.* (doi:10.17863/CAM.44524, CC BY 4.0) has the shared store of keys about once a second for 24 hours, and the bytes in three tunnels. `tools/cambridge-day/day.py` keeps the points where the store turns and the time, way and bytes of each of the 186 refills after the first filling; no reading is farther than 1.29 keys from the lines between those points. From a full store, and given how fast keys were taken (0.43 a second) and when the link was out, the page's replay refills 183 times, which nearly follows from the pace, 470 s apart where the network took 462, and sends 9, 139 and 35 of them over the link, round the ring and over the link again, where the network sent 9, 142 and 35; another choice of the outage's ends between the same refills moves those counts by one. The record also settles two readings of the article: the store is refilled when 800 keys are left, not when 800 are used, and the keys go at one every 2.3 s, not 2. The skipped test compares the file with what the script writes from the published files (`CAMBRIDGE_DAY_DATA` names their directory) |
 
 ### 4.4d Physics parameters (`/physics`)
 

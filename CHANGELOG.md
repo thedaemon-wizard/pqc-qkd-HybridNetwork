@@ -13,6 +13,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/protocol-lab` sets a day of the Cambridge network, measured by its authors and published as data (doi:10.17863/CAM.44524, CC BY 4.0), beside this page's replay of it: the shared store of keys, and the way of each refill before, during and after the outage of a link (checklist row 4.4c.50). The scenario now takes 0.43 keys a second, as the data have it, where it took the text's 0.5.
 - `/qkd-protocols` has a section on two published experiments over fibre in the field: entangled photons beside ordinary optical traffic (arXiv:2612.12793v1) and BB84 with three polarizations through the fibre of a campus (arXiv:2611.41427v1). Their set-ups are redrawn and played step by step, and their reported numbers stand beside this project's formulas (`src/lib/sim/fieldExperiments.ts`, `src/components/FieldExperimentsPanel.tsx`; `docs/keyrate.md` section 9.9; checklist row 4.4e.21).
 - `/protocol-lab` writes the QKD system of each link on the drawings of the SECOQC and Tokyo networks, marks the optical switches of MadQCI, and dots the link that Nicosia's switch leaves dark, as their papers' figures do.
 - The every-tab gate has a phase `bars`: it presses Run, Pause, Step, Resume, Abort and Reset on `/e2e` and `/paper-flow` and injects each failure in each mode (checklist row 4.4.30). Nineteen rows that were checked by eye are now checked on every pull request.

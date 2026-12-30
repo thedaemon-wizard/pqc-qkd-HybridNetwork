@@ -150,14 +150,14 @@ describe("Cambridge refill and outage (Dynes et al. 2019, Fig. 3)", () => {
       if (state().service!.refills > refillsBefore) routesUsed.add(state().route!.nodes.join("-"));
     }
   };
-  // 200 keys at 0.5 keys/s is 400 s, 40 ten-second ticks: step past two refills.
-  stepN(90);
+  // 200 keys at 0.43 keys/s is 465 s, 47 ten-second ticks: step past two refills.
+  stepN(100);
   const phase1 = new Set(routesUsed); routesUsed.clear();
   sim.injectFailure({ kind: "link", id: "CAPE-TREL", reason: "outage" });
-  stepN(90);
+  stepN(100);
   const phase2 = new Set(routesUsed); routesUsed.clear();
   sim.clearFailure({ kind: "link", id: "CAPE-TREL" });
-  stepN(90);
+  stepN(100);
   const phase3 = new Set(routesUsed);
 
   it("refills over CAPE-TREL", () => {
