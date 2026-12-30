@@ -68,4 +68,8 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/RateAgainstLength.tsx`, `components/RateAgainstLoss.tsx` | `/physics`, `/protocol-lab` | charts of key rates; the second has published measurements beside the source's own model |
 | `pages/Overview.tsx` | `/`, tab Status | which key protects which tunnel in the two lanes; the layering of arXiv:2604.05599 with what this project adds |
 | `pages/HybridCosts.tsx` | `/`, tab What it costs | charts of recorded sizes and times, with another group's beside them |
+| `components/PublishedSessionsPanel.tsx` | `/`, tab What it costs | another group's set-up times of strongSwan, each a dot, on the waits this project counts with |
+| `components/PublishedFlights.tsx` | `/tls`, the server's first answer | its size here and as another group measured it, against what TCP and QUIC let a server send first |
+| `components/CvHybridChannel.tsx` | `/cv-qkd`, tab D | key rates another group calculated for a link that fades, against the ones calculated here |
+| `components/RamanDirections.tsx` | `/cv-qkd`, tab D | another group's counts with classical light in both directions; the data are those of the article's Fig. 9 |
 | `pages/KeyFlow.tsx` | `/`, tab Key flow | how many bits of key go where |

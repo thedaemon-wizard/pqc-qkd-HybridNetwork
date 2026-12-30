@@ -206,6 +206,7 @@ QUIET = "/hil"
 SETTLE_S = 0.12
 ARRIVE_S = 15       # a tab's heading must be drawn this soon after its menu link is pressed
 QUIET_S = 1.0       # after a press, wait at most this long for the page's text to stop changing
+VIEW_S = 10.0       # ... and this long for a tab that was pressed to be the chosen one
 BUSY_S = 25.0       # ... and this long for its own requests to finish
 HANG_S = 30.0       # a page that does not answer a call this long has stopped answering
 RUN_S = 1.2         # how long a simulation runs before its tab is left
@@ -1046,7 +1047,12 @@ def choose_view(t: Tabs, name: str) -> list[str]:
         t.call("press", tab["key"])
         t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
     found = t.problems()
-    now = next((c for c in view_tabs(t) if c["label"] == name), None)
+    # On a machine with every core busy the view can take longer to come than the text above needs to be still.
+    deadline = time.monotonic() + VIEW_S
+    while not (now := next((c for c in view_tabs(t) if c["label"] == name), None)) or not now["selected"]:
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.1)
     if not now or not now["selected"]:
         found.append("its tab was pressed and is not the chosen one")
     return found

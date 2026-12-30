@@ -191,7 +191,7 @@ describe("the server's answer and what TCP and QUIC let it send first (row 4.4g.
   it("gives the external report's totals as reported, and claims no time of its own", () => {
     expect(panel).toContain("An external report that CRYPTREC published on 25 December 2026 (CRYPTREC-EX-3602-2026, section 8.3.3)");
     expect(panel).toContain("12,389 bytes with ML-DSA-44, 16,336 with ML-DSA-65 and 21,570 with ML-DSA-87");
-    expect(panel).toContain("not reproduced here: this panel shows sizes only, no times.");
+    expect(panel).toContain("not reproduced here: this page makes sizes only, no times.");
     expect(panel).not.toMatch(/CRYPTREC's|\d ?(ms|s|milliseconds?|seconds?)\b|round.trip|faster|slower|recommend/i);
   });
 });
