@@ -271,7 +271,7 @@ describe("after the certificate: the key change (section 7.3.5) and the revocati
     expect(failing(run.clientChecks)).toEqual([]);
     expect(run.clientChecks.map((c) => c.name)).toEqual(Object.values(ACME_CLIENT_CHECK));
     // The one check of the server's that fails is the refusal the client asked for: the account asked with its old key.
-    expect(run.checks.filter((c) => !c.ok).map((c) => [c.on, c.name])).toEqual([["acct", ACME_CHECK.signature]]);
+    expect(run.checks.filter((c) => !c.ok || c.expected).map((c) => [c.on, c.name, c.expected])).toEqual([["acct", ACME_CHECK.signature, true]]);
     expect(run.checks.filter((c) => c.on === "key-change").map((c) => [c.name, c.ok])).toEqual([
       [ACME_CHECK.flattened, true], [ACME_CHECK.alg, true], [ACME_CHECK.nonce, true], [ACME_CHECK.url, true], [ACME_CHECK.keyRef, true],
       [ACME_CHECK.account, true], [ACME_CHECK.signature, true], [ACME_CHECK.innerJws, true], [ACME_CHECK.innerSignature, true],

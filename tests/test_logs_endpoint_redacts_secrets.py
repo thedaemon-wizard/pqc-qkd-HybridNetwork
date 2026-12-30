@@ -255,6 +255,17 @@ def test_the_download_route_is_bounded_and_redacted(monkeypatch):
     assert too_many.status_code == 422
 
 
+def test_a_log_that_does_not_exist_is_a_404_and_names_the_ones_that_do(monkeypatch):
+    """Until 2026-08-28 it was a 200 with one comment for a body, saved as if it were a log (checklist row 4.5.16)."""
+    monkeypatch.setattr(_main.logging_setup, "list_log_files", lambda: [{"name": "alice.log"}])
+    monkeypatch.setattr(_main.logging_setup, "read_tail", lambda name, lines: f"# log file {name} not found\n")
+    with TestClient(_main.app) as client:
+        r = client.get("/api/logs/download/bb84-kme-a")
+    assert r.status_code == 404
+    assert "alice.log" in r.json()["detail"]
+    assert "content-disposition" not in r.headers
+
+
 @pytest.mark.parametrize("handler", ["logs", "download_log", "stack"])
 def test_blocking_handlers_are_plain_functions(handler):
     """`async def` around the blocking Docker SDK stalls the event loop that

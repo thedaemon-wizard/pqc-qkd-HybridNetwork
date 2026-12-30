@@ -50,7 +50,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / "services" / "webui-frontend" / "src" / "pages"
-BACKEND_MAIN = ROOT / "services" / "webui-backend" / "app" / "main.py"
 
 LOG_SERVICE = re.compile(r'logService=(?:"([^"]+)"|\{([^}]*)\})')
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -143,28 +142,3 @@ def test_every_log_service_names_a_producible_log(page: Path):
             f"logging_setup.configure call sites and SAE_ID in the compose "
             f"files: {sorted(producible)}."
         )
-
-
-def test_a_missing_log_is_a_404_not_an_empty_file():
-    """The stub that hid defect (2).
-
-    Guarding the source text because the behaviour needs a running backend
-    with a populated LOG_DIR, which the host suite does not have.
-    """
-    src = BACKEND_MAIN.read_text(encoding="utf-8")
-    # `async def` until 2026-09-25, plain `def` since (the file read is
-    # blocking). Match either, so the handler is found whatever it is declared as.
-    body = re.split(r"(?:async )?def download_log", src, maxsplit=1)
-    assert len(body) == 2, "download_log is gone; update this test"
-    handler = body[1].split("\n@app.", 1)[0]
-
-    code = "\n".join(line.split("#", 1)[0] for line in handler.splitlines())
-    assert "log file" not in code or "404" in code, (
-        "download_log still substitutes a '# log file ... not found' body for "
-        "a missing file. That returns HTTP 200 with a Content-Disposition "
-        "header, so the caller saves a one-line file that looks like a log."
-    )
-    assert "404" in code, (
-        "download_log must 404 when the requested log does not exist, so a "
-        "wrong service name fails loudly instead of downloading a comment."
-    )
