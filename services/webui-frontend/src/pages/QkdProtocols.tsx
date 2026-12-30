@@ -4,6 +4,7 @@ import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
 import FieldExperimentsPanel from "../components/FieldExperimentsPanel";
+import TwinFieldPanel from "../components/TwinFieldPanel";
 import { GG02_SVG_ID } from "../components/Gg02RoundSvg";
 import KPI from "../components/KPI";
 import E2eStepLink from "../components/E2eStepLink";
@@ -678,6 +679,7 @@ export default function QkdProtocols() {
         </section>
       </Panel>
 
+      <TwinFieldPanel />
       <FieldExperimentsPanel />
 
       <Panel title="The discrete-variable families compared" style={{ marginBottom: 12 }}>

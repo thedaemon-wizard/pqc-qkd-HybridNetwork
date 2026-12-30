@@ -1145,6 +1145,51 @@ For another launch power on Alice's side only the scattered light in Bob's click
 that 0.19 mW gives the reported 6.7 %. That is an estimate. It is offered up to 5 mW, where the measurement of the slope ends. Light from
 Bob's side scatters back less, by the paper, and is left as it was; clicks lost while a detector recovers are not counted.
 
+### 9.10 Twin-field QKD
+
+Alice and Bob each send a weak pulse to a station between them, where one photon from either side is enough. `/qkd-protocols`
+calculates the asymptotic key of Protocol 3 of Curty, Azuma and Lo (npj Quantum Information 5, 64, 2019; the equations are
+those of arXiv:1807.07667v3) in `src/lib/sim/twinField.ts`:
+
+```math
+R \;=\; 2\,p\,\bigl[1 - f\,h(e_X) - h(e_Z)\bigr], \qquad
+e_Z \;\le\; \frac{1}{p} \sum_{j=0,1} \Bigl[ \sum_{n,m \equiv j} c_n c_m \sqrt{Y_{nm}} \Bigr]^2, \qquad
+c_n = e^{-\alpha^2/2}\,\frac{\alpha^n}{\sqrt{n!}}
+```
+
+where $`p`$ is the probability that one given detector clicks alone, $`e_X`$ the bit error and $`Y_{nm}`$ the yield with $`n`$ photons
+from Alice and $`m`$ from Bob; the inner sum runs over $`n`$ and $`m`$ that are both even or both odd. Seven yields (00, 02, 20, 22, 11, 13
+and 31) are taken as known exactly and every other one as 1, as for the article's Fig. 1. Half of the loss, the detectors' included, is on
+each side. The rate is per pair of pulses, one from each side.
+
+- **Against the article's own curves.** Its Fig. 1 has the rate with the best intensity for four dark count rates, 2 % of misalignment
+  and $`f = 1.16`$ (the published version prints it; the preprint does not). At twelve points read from the figure's vector file the
+  formula here is within 1 %, and the four curves end within 0.5 dB of where they end there: 39.9, 58.7, 76.5 and 93.5 dB.
+- **Against an experiment's own analysis.** Zhong *et al.* (arXiv:1902.10209v1) print in their supplement the yields they bound with
+  three decoys. From them, `phaseError` gives their phase error for five detector rows within 0.2 %, and the key follows within 0.5 %.
+- **Against what the experiment counted.** With its loss, intensity, dark counts (750 a second in 900 ps) and visibility (99.8 %), and
+  nothing fitted; the visibility is 99.7 % at 49.4 dB, the one case with 5 km of fibre on each side. Clicks and wrong bits are for one
+  detector, the mean of the two:
+
+| Loss (dB) | Clicks: measured | Calculated | Wrong bits: measured | Calculated | Key: reported (least to most) | Calculated |
+|---|---|---|---|---|---|---|
+| 38.0 | 3.16e-4 | 3.23e-4 | 0.34 % | 0.20 % | 2.65e-4 (1.99e-4 to 3.48e-4) | 3.17e-4 |
+| 46.7 | 1.162e-4 | 1.160e-4 | 0.45 % | 0.39 % | 7.84e-5 (6.91e-5 to 8.85e-5) | 9.54e-5 |
+| 49.4 | 6.30e-5 | 6.27e-5 | 0.58 % | 0.69 % | 3.63e-5 (2.41e-5 to 5.41e-5) | 5.30e-5 |
+| 55.1 | 3.14e-5 | 3.14e-5 | 1.12 % | 1.17 % | 1.75e-5 (1.05e-5 to 2.57e-5) | 1.95e-5 |
+
+The calculated key is 1.1 to 1.5 times the reported one. The experiment has upper bounds on four yields (00, 02, 20 and 11) from three
+decoys; the formula takes seven as known. With those four known exactly it gives 1.07, 0.97, 1.25 and 0.84 times the reported key, so the
+calculated key is no upper limit, and at three losses the reported range reaches above it. The formula's line for these detectors ends at
+64.5 dB; the experiment's own calculated line (its Fig. 3), whose settings are not printed, ends near 68 dB. Where it ends depends
+strongly on the dark counts.
+
+**What the comparison with the bound says.** The page compares the rate with the repeaterless bound, section 9.1's, over the same total
+loss, as the experiment does. That loss counts detectors that catch 11.7 % of the photons, 9.3 dB, and the measured clicks fit when that is
+counted on each side. A perfect receiver would not lose those photons. Over the loss that then remains, 19.4 to 36.5 dB, the bound is 63, 29,
+33 and 19 times the reported keys, so none of them beats the bound of the fibre alone. Not included: a finite number of signals, lasers of Alice's and Bob's own and the work of keeping
+them in phase, and two sides with different losses.
+
 ---
 
 ## 10. CV-QKD beside classical channels: the curves on `/cv-qkd`

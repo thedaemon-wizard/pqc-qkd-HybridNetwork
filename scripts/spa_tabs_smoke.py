@@ -147,9 +147,16 @@ its order is the page's, not this script's.
             first state and its own checks passing; and in every view, the
             document's language, no Japanese text and a name on every input
             and select (4.1.2 to 4.1.22, 4.2.2 to 4.2.4, 4.3.31)
+  values    what a page prints when a choice or an input changes: the reach
+            of each protocol on /qkd-protocols, and on /protocol-lab the
+            outages a pinned seed draws, what each network says it does not
+            know, and no key in a saved file (4.4c.8 to 4.4c.16, 4.4e.4, 4.4e.9);
+            on /pqc a changed message refused and no result under another
+            algorithm's name (4.6.8, 4.6.9, 4.8.11), and on /paper-flow each
+            number of trusted nodes (4.4b.7) and the frame rates offered (4.5.5, 4.5.6)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
-error, a CSP violation, or text a reader should never be shown: NaN, undefined,
+error or warning, a CSP violation, or text a reader should never be shown: NaN, undefined,
 Infinity or [object ...], outside a log or a code block. Each run first plants
 one of each, a timer left running and a write, and exits 2 unless it sees them
 all, so a run that could not see a failure cannot pass.
@@ -781,9 +788,9 @@ class Tabs:
                 d = p.get("exceptionDetails", {})
                 text = (d.get("exception") or {}).get("description") or d.get("text", "")
                 out.append(f"exception: {text.splitlines()[0] if text else '?'}")
-            elif ev["method"] == "Runtime.consoleAPICalled" and p.get("type") in ("error", "assert"):
+            elif ev["method"] == "Runtime.consoleAPICalled" and p.get("type") in ("error", "assert", "warning"):
                 args = " ".join(str(a.get("value", a.get("description", ""))) for a in p.get("args", []))
-                out.append(f"console.error: {args.splitlines()[0] if args else ''}")
+                out.append(f"console.{'warn' if p['type'] == 'warning' else 'error'}: {args.splitlines()[0] if args else ''}")
             elif ev["method"] == "Log.entryAdded" and p.get("entry", {}).get("level") == "error":
                 e = p["entry"]
                 if "Content Security Policy" in e.get("text", ""):
@@ -803,13 +810,13 @@ class Tabs:
         self.go(QUIET)
         time.sleep(0.5)
         base = self.window()
-        need = {"exception": "planted exception", "console error": "planted console error",
+        need = {"exception": "planted exception", "console error": "planted console error", "console warning": "console.warn: spa-tabs-smoke planted console warning",
                 "CSP violation": "spa-tabs-smoke.invalid", "text a reader should not see": "planted NaN"}
 
         def plant() -> None:
             self.call("unplantText")
             self.js(plab.planted_timer_js("spa-tabs-smoke")
-                    + "console.error('spa-tabs-smoke planted console error');"
+                    + "console.error('spa-tabs-smoke planted console error');console.warn('spa-tabs-smoke planted console warning');"
                     "new Image().src = 'https://spa-tabs-smoke.invalid/planted.png'; 0")
             self.call("plantText")
 
@@ -3920,9 +3927,165 @@ def check_opening(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(path)
 
 
+# --- values: what a page prints when a choice or an input changes (4.4c.8 to 4.4c.16, 4.4e.4, 4.4e.9) ----
+
+#: The three cards of /qkd-protocols: the longest fibre with a key, in km, by the first word of its label.
+REACH_JS = """(() => Object.fromEntries([...document.querySelectorAll('main div')].filter((d) => !d.children.length && /longest fibre with key/.test(d.textContent) && d.nextElementSibling)
+  .map((d) => [d.textContent.trim().split(/[ ,]/)[0], d.nextElementSibling.textContent.trim()])))()"""
+PUBLISHED_KM = {"BB84": "159.6", "BBM92": "310.8", "MDI-QKD": "232.1"}
+#: MDI-QKD's reach for each share of announcements that its relay fakes.
+FAKED_KM = {"0": "232.1", "1e-7": "155.6", "1e-6": "109.1", "1e-5": "60.5", "1e-4": "12"}
+
+
+def values_protocols(t: Tabs, bad: list[str]) -> str:
+    """/qkd-protocols: each input moves the reach the way the physics has it, the relay's control moves MDI-QKD alone, and one button restores the paper's values."""
+    def reach(what: str, want: dict[str, str] | None = None) -> dict[str, float]:
+        now = t.js(REACH_JS)
+        if want is not None and now != want:
+            bad.append(f"{what}: the cards read {now}, not {want}")
+        return {k: float(v) for k, v in now.items() if number(v) is not None}
+    t.go("/qkd-protocols")
+    first = reach("as it opens", PUBLISHED_KM)
+    fake = "Fake announcements by the MDI relay, per pulse pair (p_f)"
+    options = [float(o) for o in (control(t, "select", fake) or {}).get("options") or []]
+    if options != [float(k) for k in FAKED_KM]:
+        bad.append(f"the relay's choices are {options}")
+    for value, km in FAKED_KM.items():
+        use(t, "select", fake, bad, next((o for o in control(t, "select", fake)["options"] if float(o) == float(value)), value))
+        reach(f"p_f = {value}", {**PUBLISHED_KM, "MDI-QKD": km})
+    for label, value, moved in (("Detector efficiency", "0.05", PUBLISHED_KM), ("Background per detector, per pulse", "0.00005", PUBLISHED_KM), ("Fibre loss (dB/km)", "0.3", PUBLISHED_KM),
+                                ("Misalignment error", "0.04", PUBLISHED_KM), ("Relay or source position", "0.25", ("BBM92", "MDI-QKD"))):
+        use(t, "button", "Back to the published parameters", bad)
+        reach(f"back, before {label}", PUBLISHED_KM)
+        kind = "range" if label.startswith("Relay") else "number"
+        use(t, kind, label, bad, value)
+        now = reach(label)
+        bad += [f"{label} at {value}: {k} reaches {now.get(k)} km, no less than {first[k]}" for k in moved if not now.get(k, 0) < first[k]]
+        bad += [f"{label} at {value} moved {k} to {now.get(k)} km" for k in first if k not in moved and now.get(k) != first[k]]
+    use(t, "button", "Back to the published parameters", bad)
+    reach("back at the end", PUBLISHED_KM)
+    lit = "[...document.querySelectorAll('#twin-field-svg [data-node=\"Charlie\"][data-lit]')].map((e) => e.dataset.part)"
+    for alice, bob, clicks in (("1", "1", "D0"), ("0", "1", "D1")):
+        use(t, "select", "Alice's bit", bad, alice)
+        use(t, "select", "Bob's bit", bad, bob)
+        # Three replays on the page have a Step of the same name: this section's comes after its own choice of bits.
+        names = [c["key"] for c in t.call("controls")]
+        step = next((k for k in names[names.index("select:Bob's bit#1"):] if k.startswith("button:Step")), "") if "select:Bob's bit#1" in names else ""
+        for _ in range(6):
+            if (done := t.call("press", step)) != "ok":
+                bad.append(f"twin-field, Step: {done}")
+        if clicks not in (on := t.js(lit)) or ({"D0": "D1", "D1": "D0"}[clicks]) in on:
+            bad.append(f"twin-field, bits {alice} and {bob}: lit are {on}, not {clicks} alone of the two detectors")
+    for loss, words in (("46.7", "With 46.7 dB of loss the formula gives"), ("65", "With 65 dB of loss the formula gives no key")):
+        use(t, "select", "Loss between Alice and Bob", bad, loss)
+        if words not in t.js(MAIN_SAYS_JS):
+            bad.append(f"twin-field at {loss} dB: it does not say {words!r}")
+    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses"
+
+
+#: What /protocol-lab has to print of a network, once its cited scenario has taken a step.
+LAB_SAYS = {
+    "secoqc-vienna-2008": ("not counted (stores accounting)", "701.51 kbit/s at 7.5 dB", "also 83 km"),
+    "tokyo-2010": ("not counted (route-only accounting)", "rate sufficiency is not evaluated"),
+    "thuringia-2026": ("keystore (not live QKD)", "keystore hop (not live QKD): no key-rate model applies"),
+}
+
+
+def values_lab(t: Tabs, bad: list[str]) -> str:
+    """/protocol-lab: a pinned seed draws the same outages again, each network says what it does not know, and no file of it holds a key."""
+    def outages() -> list[str]:
+        """The links that three presses take down, in their order, on a network with eight: two seeds agree on them by chance once in 336 times."""
+        t.load("/protocol-lab?seed=42")
+        t.call("settle")
+        use(t, "select", "Published network", bad, "secoqc-vienna-2008")
+        order: list[str] = []
+        for _ in range(3):
+            use(t, "button", "Random link outage", bad)
+            order += [x["id"] for x in json_of(saved(t, "JSON", bad, 1), "protocol-lab", bad).get("links", []) if x.get("down") and x["id"] not in order]
+        return order
+    drawn = [outages() for _ in range(2)]
+    if drawn[0] != drawn[1] or len(drawn[0]) != 3:
+        bad.append(f"?seed=42 twice, three outages each: {drawn}")
+    for network, says in LAB_SAYS.items():
+        t.go("/protocol-lab")
+        use(t, "select", "Published network", bad, network)
+        scenario = [o for o in (control(t, "select", "Cited scenario") or {}).get("options") or [] if o]
+        if scenario:
+            use(t, "select", "Cited scenario", bad, scenario[0])
+        use(t, "button", "Step", bad)
+        text = t.js("document.querySelector('main').textContent.replace(/\\s+/g, ' ')")
+        bad += [f"{network}: it does not say {w!r}" for w in says if w not in text]
+        for name in ("JSON", "CSV", "Logs"):
+            for file in saved(t, name, bad, 1).values():
+                if found := re.search(r"\b[0-9a-f]{64}\b", file["text"]):
+                    bad.append(f"{network}: the {name} holds {found[0][:16]}..., 32 bytes in hex")
+    return f"outages {drawn[0]}; {len(LAB_SAYS)} networks"
+
+
+def values_pqc(t: Tabs, bad: list[str]) -> str:
+    """/pqc: two families of signatures to choose from, a changed message refused, and a panel that never stands under another algorithm's name."""
+    def main() -> str:
+        return re.sub(r"\s*\n\s*", " / ", t.js("document.querySelector('main').innerText"))
+    t.go("/pqc")
+    offered = t.js("(() => { const s = [...document.querySelectorAll('main select')].find((x) => /signature/i.test(x.getAttribute('aria-label') || '')); return s ? [...s.options].map((o) => o.text) : []; })()")
+    for family in (r"ML-DSA-\d+ . module-lattice", r"SLH-DSA-SHA2-\w+ . hash-based"):
+        if not any(re.fullmatch(family, o) for o in offered):
+            bad.append(f"no signature like {family!r} among {offered}")
+    use(t, "button", "Run round-trips", bad)
+    text = until(t, "document.querySelector('main').innerText.replace(/\\s*\\n\\s*/g, ' / ')", lambda v: v and "Rejects tampered message" in v, 30) or main()
+    for words in ("KEM \u2014 ML-KEM-768 (FIPS 203) / Shared secrets agree / \u2713 pass", "Public key / 1184 B", "Rejects tampered message / \u2713 pass", "Signature verifies / \u2713 pass"):
+        if words not in text:
+            bad.append(f"after the run it does not say {words!r}")
+    use(t, "select", "KEM algorithm", bad, "ML-KEM-512")
+    text = main()
+    if "KEM \u2014 ML-KEM-512" not in text or "1184 B" in text:
+        bad.append("with ML-KEM-512 chosen and not run, the panel keeps ML-KEM-768's 1184 bytes, or its name")
+    if "Rejects tampered message / \u2713 pass" not in text:
+        bad.append("the other panel lost its result, though its own choice did not change")
+    return f"{len(offered)} signatures"
+
+
+def values_hops(t: Tabs, bad: list[str]) -> str:
+    """/paper-flow: one and two trusted nodes are drawn whole, from three on one is drawn and the rest are counted; the JSON has the number chosen."""
+    t.go("/paper-flow")
+    selects = {c["label"]: (c["options"], c["value"]) for c in t.call("controls") if c["kind"] == "select"}
+    for label, options, chosen in (("Animation duration (seconds)", "3 5 10 15 20 30 60", "10"), ("WebM frame rate (fps)", "12 15 24 25 30 60", "25"), ("GIF frame rate (fps)", "2 4 8 10 15", "4")):
+        if selects.get(label) != (options.split(), chosen):
+            bad.append(f"{label}: {selects.get(label)}, not {options} with {chosen} chosen")
+    drawn = {}
+    for n in range(1, 9):
+        use(t, "range", "Trusted node hop count", bad, str(n))
+        drawn[n], said = t.js("(() => { const f = document.querySelector('#paper-flow-topology-svg'); return [f.querySelectorAll('*').length, f.textContent]; })()")
+        rest = re.search(r"(\d+) more trusted nodes", said)
+        if (int(rest[1]) if rest else 0) != (n - 1 if n > 2 else 0):
+            bad.append(f"{n} trusted nodes chosen, the figure says {rest[0] if rest else 'nothing of more'}")
+        if (got := json_of(saved(t, "JSON", bad), "paper-data-exchange", bad).get("hop_count")) != n:
+            bad.append(f"{n} trusted nodes chosen, hop_count is {got}")
+    if not drawn[1] < drawn[2]:
+        bad.append(f"two trusted nodes are drawn with {drawn[2]} parts, one with {drawn[1]}")
+    return f"{drawn[1]} and {drawn[2]} parts for one and two, {drawn[8]} for eight"
+
+
+VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops}
+
+
+def check_values(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("values: what a page prints when a choice or an input changes")
+    for href, case in VALUE_CASES.items():
+        if href not in menu:
+            continue
+        bad: list[str] = []
+        try:
+            note = case(t, bad)
+            rep.check(f"values, {href}", bad + t.problems(), note)
+        except Hung as e:
+            rep.check(f"values, {href}", [*bad, f"the page stopped answering ({e})"])
+            t.reopen(href)
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values}
 
 
 def main() -> int:
@@ -3992,7 +4155,7 @@ def main() -> int:
                     raise plab.CannotRun(f"--tabs names no menu link: {unknown}")
                 menu = [m for m in menu if m in wanted]
             loaded += t.self_check()
-            print("planted exception, console error, CSP violation, odd text, held-back write and timer: all seen")
+            print("planted exception, console error and warning, CSP violation, odd text, held-back write and timer: all seen")
             if t.plant_note:
                 print(f"  planted once more after a miss: {t.plant_note}")
             rep.check("/ loads", loaded)

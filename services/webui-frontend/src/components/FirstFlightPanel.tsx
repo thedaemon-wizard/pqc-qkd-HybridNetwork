@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { colors } from "../lib/commonStyles";
 import { SET_NAMES } from "../lib/pki/build";
-import { againstLimit, INITIAL_WINDOW, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers, withCommas } from "../lib/tls/firstFlight";
+import { againstLimit, INITIAL_WINDOW, MEASURED_BYTES, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers, withCommas } from "../lib/tls/firstFlight";
 import type { GroupName } from "../lib/tls/hybrid";
 import Panel from "./Panel";
 import PublishedFlights from "./PublishedFlights";
@@ -82,6 +82,12 @@ export default function FirstFlightPanel({ group }: { group: GroupName }) {
         ML-DSA-65 and {withCommas(REPORTED_BYTES["ML-DSA-87"])} with ML-DSA-87, and its handshake time rose between ML-DSA-44
         and ML-DSA-65, which it puts down to the initial window. Those are its results, not reproduced here: this page makes
         sizes only, no times.
+      </p>
+      <p style={{ ...text, marginBottom: 0 }}>
+        N. Fujie and S. Suzuki (arXiv:2612.40065v1, a preprint) counted what OpenSSL 3.6.5 sends as a server over
+        X25519MLKEM768, again with one intermediate&apos;s certificate: {withCommas(MEASURED_BYTES["ML-DSA-44"])} bytes with
+        ML-DSA-44, {withCommas(MEASURED_BYTES["ML-DSA-65"])} with ML-DSA-65 and {withCommas(MEASURED_BYTES["ML-DSA-87"])} with
+        ML-DSA-87. Each is 67 bytes more than this page&apos;s figure for the same set, group and number of certificates.
       </p>
     </Panel>
   );

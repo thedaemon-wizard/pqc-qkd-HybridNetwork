@@ -26,6 +26,9 @@ export const quicLimit = (clientHello: number) => 3 * INITIAL_DATAGRAM * Math.ce
 /** A handshake's bytes, both directions, over ML-KEM-512 with two certificates sent: CRYPTREC-EX-3602-2026, Table 11. */
 export const REPORTED_BYTES: Record<SetName, number> = { "ML-DSA-44": 12_389, "ML-DSA-65": 16_336, "ML-DSA-87": 21_570 };
 
+/** What a server with OpenSSL 3.6.5 sent over X25519MLKEM768, with its certificate and one intermediate CA's: arXiv:2612.40065v1, Figure 2. */
+export const MEASURED_BYTES: Record<SetName, number> = { "ML-DSA-44": 12_027, "ML-DSA-65": 15_974, "ML-DSA-87": 21_208 };
+
 /** The server's messages where every key that signs is of `set`: with its certificate alone, and with one intermediate CA's too; and the ClientHello's length. */
 export function serverAnswers(set: SetName, group: GroupName, random: (n: number) => Uint8Array<ArrayBuffer>) {
   const chain = makeMlDsaChain(set, set, new Date(), random);

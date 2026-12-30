@@ -703,6 +703,11 @@ restates a few results of arXiv:2612.12793v1, each beside its reference. The 90 
 and V are in `services/webui-frontend/src/lib/sim/fibreDistance.test.ts`, for the test only. No figure or passage of
 either is copied.
 
+`services/webui-frontend/src/lib/sim/twinField.test.ts` has twelve points read off Fig. 1 of M. Curty, K. Azuma and H.-K. Lo,
+*Simple security proof of twin-field type quantum key distribution protocol*, npj Quantum Information 5, 64 (2019),
+[doi:10.1038/s41534-019-0175-6](https://doi.org/10.1038/s41534-019-0175-6), CC BY 4.0, from the vector file of its preprint. The page
+calculates from the article's equations and copies no figure.
+
 `/protocol-lab`'s section on the key store computes from a published data set: J. Weiss, *Performance Assessment of
 Fiber-Optic Railway Infrastructure QKD Testbed by Upper Bounded Deviation Method*, Zenodo (2025),
 [doi:10.5281/zenodo.15873852](https://doi.org/10.5281/zenodo.15873852), **CC BY 4.0**

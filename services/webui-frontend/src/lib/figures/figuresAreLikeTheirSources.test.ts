@@ -4,6 +4,7 @@
  * while a trusted node had one QKD device instead of two and the PQC handshake went past the tunnels.
  */
 import { FieldFigure } from "../../components/FieldExperimentsPanel";
+import { TwinFieldFigure } from "../../components/TwinFieldPanel";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -30,8 +31,9 @@ import { UsersFigure } from "../../components/UsersOutsidePanel";
 import HIL from "../../pages/HIL";
 import { DATA_LINKS, USERS_FIGURES, usersSteps } from "./usersFigures";
 import { FIELD_FIGURES, FIELD_STEPS, type Field } from "./fieldFigures";
+import { TWIN_FIGURE, twinSteps } from "./twinFieldFigure";
 import CvQkdOpticsSvg from "../../components/CvQkdOpticsSvg";
-import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
+import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, TORONTO_FIG1, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -47,6 +49,7 @@ const tabA = (detection: "homodyne" | "heterodyne") => draw(createElement(CvQkdO
 const run = runExperiment(1000, 1), experiment = (lights: readonly string[]) => draw(createElement(CvExperimentSvg, { run, lights, playing: false }));
 const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, caption: "", label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
 const users = (reach: "ends" | "middle" | "forwarded") => draw(createElement(UsersFigure, { reach, inner: false, open: [false, false, false], events: { mlkem: false, relay: false, gateway: false }, lights: [], playing: false }));
+const twin = (step: number | null, bits: readonly [number, number] = [0, 0]) => draw(createElement(TwinFieldFigure, { bits, step, playing: false }));
 const field = (f: Field, lights: readonly string[] = []) => draw(createElement(FieldFigure, { field: f, lights, playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
@@ -58,7 +61,8 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1],
     ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
     ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
-    ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3]] as const)("%s", (_, svg, source) => {
+    ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3],
+    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -66,7 +70,7 @@ describe("a figure is like the published one it is drawn after", () => {
   });
 
   it("a box that stands in a frame stands in it whole", () => {
-    const out = [CV_FLOW, SITE_FLOW, hilFlow(true), ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
+    const out = [CV_FLOW, SITE_FLOW, hilFlow(true), TWIN_FIGURE, ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
       .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)
       .filter((r) => p.x - p.w / 2 < r.x || p.x + p.w / 2 > r.x + r.w || p.y - p.h / 2 < r.y || p.y + p.h / 2 > r.y + r.h)
       .map((r) => `${p.node}: ${p.name} sticks out of ${r.label}`)));
@@ -94,6 +98,21 @@ describe("a figure is like the published one it is drawn after", () => {
     for (const f of ["shared", "campus"] as const) expect(FIELD_STEPS[f].flatMap((s) => s.lights).sort(), f).toEqual([...new Set(FIELD_FIGURES[f].links.map((l) => l.name))].sort());
     expect(field("shared", ["WDM>WDM"])).toMatch(/one entangled pair/);
     expect(field("shared", ["Ethernet"])).not.toMatch(/one entangled pair/);
+  });
+
+  it("twin-field: the light goes into the loop both ways, comes back both ways, and leaves by the detector of the two bits", () => {
+    const names = TWIN_FIGURE.links.map((l) => l.name), lit = (k: number, bits?: readonly [number, number]) => [...twin(k, bits).matchAll(/data-link="([^"]*)" data-lit="true"/g)].map((m) => m[1].replace("&gt;", ">"));
+    for (const same of [true, false]) for (const s of twinSteps(same)) {
+      for (const l of s.lights.filter((x) => x.includes(">"))) expect(names, l).toContain(l);
+      for (const l of s.against) expect(s.lights, l).toContain(l);
+    }
+    expect(new Set([0, 1, 2, 4, 5].flatMap((k) => [...lit(k), ...lit(k, [0, 1])]))).toEqual(new Set(names));
+    expect([lit(5, [1, 1]), lit(5, [0, 1])]).toEqual([["C>BS", "C>D0"], ["BS>D1"]]);
+    // On the way back Bob's half goes from his fibre to the splitter: against the way the link is drawn, which starts at the splitter.
+    const start = (k: number) => /data-link="BS&gt;Att, Bob side"[^>]*>.*?d="M\s*([\d.]+)/.exec(twin(k))?.[1];
+    expect([start(1), start(4)]).toEqual(["416", "485"]);
+    expect(twin(3, [0, 1])).toMatch(/phase 0.*phase π|phase π.*phase 0/s);
+    expect(twin(2, [0, 1])).not.toMatch(/phase/);
   });
 
   it("users outside the network: a step lights links of its figure, all but the network's are lit once, and each stretch of the way has its links", () => {

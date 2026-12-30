@@ -248,3 +248,23 @@ export const LISBON_FIG3: SourceFigure = {
   },
   marks: {},
 };
+
+/**
+ * Middles in pixels of a print of the page at 170 dpi, read by eye on 2026-12-30. Its fibre comes in at the left of Bob's first controller and at the
+ * right of Alice's; no link has an arrowhead. The figure's names carry their owner as an index: IM_A is "IM" of Alice here, F_A-B the "fibre" between.
+ */
+export const TORONTO_FIG1: SourceFigure = {
+  source: "arXiv:1902.10209v1, Fig. 1",
+  parts: [
+    ["laser", "Charlie", 270, 395], ["IM", "Charlie", 392, 397], ["Att", "Charlie", 476, 392], ["C", "Charlie", 557, 390], ["BS", "Charlie", 622, 390], ["D0", "Charlie", 527, 337], ["D1", "Charlie", 592, 337],
+    ["Att", "Bob side", 707, 348], ["fibre", "Bob side", 784, 330], ["PC1", "Bob", 950, 319], ["IM", "Bob", 953, 348], ["PM", "Bob", 957, 387], ["PC2", "Bob", 963, 422], ["fibre", "between", 933, 511],
+    ["PC2", "Alice", 444, 537], ["PM", "Alice", 318, 533], ["IM", "Alice", 321, 490], ["PC1", "Alice", 446, 494], ["fibre", "Alice side", 600, 480], ["Att", "Alice side", 707, 449],
+  ],
+  links: {
+    "laser>IM": [1, "none"], "IM>Att": [1, "none"], "Att>C": [1, "none"], "C>BS": [1, "none"], "C>D0": [1, "none"], "BS>D1": [1, "none"],
+    "BS>Att, Bob side": [1, "none", "BS", "Att"], "Att>fibre, Bob side": [1, "none", "Att", "fibre"], "fibre>Bob": [1, "none", "fibre", "PC1"], "PC1>IM, Bob": [1, "none", "PC1", "IM"], "IM>PM, Bob": [1, "none", "IM", "PM"], "PM>PC2, Bob": [1, "none", "PM", "PC2"],
+    "Bob>fibre": [1, "none", "PC2", "fibre"], "fibre>Alice": [1, "none", "fibre", "PC2"], "PC2>PM, Alice": [1, "none", "PC2", "PM"], "PM>IM, Alice": [1, "none", "PM", "IM"], "IM>PC1, Alice": [1, "none", "IM", "PC1"],
+    "Alice>fibre": [1, "none", "PC1", "fibre"], "fibre>Att, Alice side": [1, "none", "fibre", "Att"], "Att>BS, Alice side": [1, "none", "Att", "BS"],
+  },
+  marks: {},
+};
