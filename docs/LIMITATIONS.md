@@ -75,7 +75,7 @@ Each page says this before it shows anything; it is collected here.
   - `/pki` checks a path minimally; `/ca` follows RFC 5280 section 6.1 without policies or name constraints.
   - `/tls` runs both ends in one tab: it shows sizes, key schedules and records, not time. Its record layer has one message a record, without padding, key updates or change_cipher_spec, on the first tab alone.
   - `/pgp` decrypts nothing that is pasted into it; `/dnssec` signs its own example zones and asks no one else's servers; its chain of trust refuses a zone without a DS instead of calling it insecure.
-- **`/protocol-lab` is computed from published averages.** Its networks, relays and controller are not the lanes above, and its key-rate column is this project's own finite-key calculation.
+- **`/protocol-lab` is computed from published averages.** Its networks, relays and controller are not the lanes above, and its key-rate column is this project's own finite-key calculation. Its section on the key store uses two other groups' measured key rates: three weeks on one route and a month on another, as shares of their mean.
 - **`/cv-qkd` assumes collective attacks and takes the reconciliation efficiency as an input.** It corrects no errors, and its run counts key bits instead of making a key.
 
 ---

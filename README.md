@@ -34,6 +34,7 @@ Reference papers:
 | [`docs/vici-ppk.md`](docs/vici-ppk.md) | How the QKD key reaches strongSwan (RFC 8784 PPK + RFC 9370 hybrid key exchange), and why a plain IKEv2 PSK would not work |
 | [`docs/etsi004-binding.md`](docs/etsi004-binding.md) | The ETSI GS QKD 004 V2.1.1 endpoint and this project's HTTP binding for it |
 | [`docs/webui-pages.md`](docs/webui-pages.md) | The eighteen WebUI routes: what each computes in the browser and what it needs the backend for |
+| [`docs/figures.md`](docs/figures.md) | Every drawing of the pages: the published figure or the standard it is drawn after, or that it is this project's own |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The detailed design and the annotated repository layout |
 | [`docs/BUILD.md`](docs/BUILD.md) | Toolchains, per-service builds, configuration variables, the dev environment |
 | [`deploy/README.md`](deploy/README.md), [`docs/deployment-economics.md`](docs/deployment-economics.md) | The stack behind a reverse proxy on your own machine, and which pages need a backend |

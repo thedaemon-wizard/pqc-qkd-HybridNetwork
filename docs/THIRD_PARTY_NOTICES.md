@@ -703,6 +703,18 @@ restates a few results of arXiv:2612.12793v1, each beside its reference. The 90 
 and V are in `services/webui-frontend/src/lib/sim/fibreDistance.test.ts`, for the test only. No figure or passage of
 either is copied.
 
+`/protocol-lab`'s section on the key store computes from a published data set: J. Weiss, *Performance Assessment of
+Fiber-Optic Railway Infrastructure QKD Testbed by Upper Bounded Deviation Method*, Zenodo (2025),
+[doi:10.5281/zenodo.15873852](https://doi.org/10.5281/zenodo.15873852), **CC BY 4.0**
+(https://creativecommons.org/licenses/by/4.0/). `services/webui-frontend/src/lib/sim/protocolLab/fieldKeyRate.json`,
+which `tools/qkd-field-rate/key_store.py` writes from the published files (their SHA-256 pinned in it), carries the
+title, creator, source and licence and says what was changed: the single readings are left out, and in their place are
+sums of rate times time and the stores computed from every reading. The same file has the sums by the day and the stores of
+one more series, `to_plot.csv` of G. Foletto *et al.*, *Dataset and analysis workflow for 'Deploying QKD on the fiber links of
+the National Quantum Communication Infrastructure in Sweden'*, Zenodo (2026),
+[doi:10.5281/zenodo.24080253](https://doi.org/10.5281/zenodo.24080253), data **CC BY 4.0**. The page shows the same (row
+4.4c.49). The files themselves are not in this repository.
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied. The topology drawings are this

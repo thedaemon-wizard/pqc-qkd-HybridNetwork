@@ -22,10 +22,14 @@ import CvExperimentSvg from "../../components/CvExperimentSvg";
 import { experimentSteps, runExperiment } from "../sim/cvExperiment";
 import { CvFlowSvg } from "../../components/CvFlowPanel";
 import FlowFigureSvg from "../../components/FlowFigureSvg";
-import { BB84_FLOW, CV_FLOW, SITE_FLOW } from "./flowFigures";
+import { BB84_FLOW, CV_FLOW, SITE_FLOW, hilFlow } from "./flowFigures";
 import { cvFlowSteps } from "../sim/cvExperimentFlow";
 import SiteFigure from "../../components/SiteFigure";
-import { ARNIKA_FIG3, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3 } from "./sourceFigures";
+import { UsersFigure } from "../../components/UsersOutsidePanel";
+import HIL from "../../pages/HIL";
+import { DATA_LINKS, USERS_FIGURES, usersSteps } from "./usersFigures";
+import CvQkdOpticsSvg from "../../components/CvQkdOpticsSvg";
+import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -37,17 +41,21 @@ const optics = (stage: number | null) => draw(createElement(TwoWayOpticsSvg, {
 const relay = (lights: readonly string[]) => draw(createElement(QkdnRelayFigure, { lights, playing: false }));
 const optic = (protocol: "bb84" | "bbm92" | "mdi") => draw(createElement(QkdRoundSvg, { protocol, round: null, partIndex: null, photonRefs: [], compact: false }));
 const gg02 = (detection: "homodyne" | "heterodyne") => draw(createElement(Gg02RoundSvg, { detection, round: null, partIndex: null, pulsesRef: null, compact: false }));
+const tabA = (detection: "homodyne" | "heterodyne") => draw(createElement(CvQkdOpticsSvg, { link: { detection, vA: 4, transmittance: 0.4, eta: 0.6, vEl: 0.01, xi: 0.01 }, lengthKm: 20, ran: false, motion: "still", narrow: false }));
 const run = runExperiment(1000, 1), experiment = (lights: readonly string[]) => draw(createElement(CvExperimentSvg, { run, lights, playing: false }));
 const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, caption: "", label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
+const users = (reach: "ends" | "middle" | "forwarded") => draw(createElement(UsersFigure, { reach, inner: false, open: [false, false, false], events: { mlkem: false, relay: false, gateway: false }, lights: [], playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
 describe("a figure is like the published one it is drawn after", () => {
   it.each([["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
     ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3],
     ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1],
-    ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2],
+    ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, tab A, homodyne", tabA("homodyne"), LAU_FIG51A], ["/cv-qkd, tab A, heterodyne", tabA("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2],
     ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1],
-    ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2]] as const)("%s", (_, svg, source) => {
+    ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
+    ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
+    ["/e2e, a key passed on", users("forwarded"), Y79_FIG6]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -55,7 +63,7 @@ describe("a figure is like the published one it is drawn after", () => {
   });
 
   it("a box that stands in a frame stands in it whole", () => {
-    const out = [CV_FLOW, SITE_FLOW].flatMap((f) => f.parts.flatMap((p) => f.frames
+    const out = [CV_FLOW, SITE_FLOW, hilFlow(true)].flatMap((f) => f.parts.flatMap((p) => f.frames
       .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)
       .filter((r) => p.x - p.w / 2 < r.x || p.x + p.w / 2 > r.x + r.w || p.y - p.h / 2 < r.y || p.y + p.h / 2 > r.y + r.h)
       .map((r) => `${p.node}: ${p.name} sticks out of ${r.label}`)));
@@ -79,6 +87,13 @@ describe("a figure is like the published one it is drawn after", () => {
     expect(cvFlow(lights[4])).toMatch(/data-link="correctness check" data-lit="true"/);
   });
 
+  it("users outside the network: a step lights links of its figure, all but the network's are lit once, and each stretch of the way has its links", () => {
+    for (const reach of ["ends", "middle", "forwarded"] as const) {
+      const links = USERS_FIGURES[reach].links, own = [...new Set(links.filter((l) => !l.name.startsWith("QKD link")).map((l) => l.name))];
+      for (const key of [false, true]) expect(usersSteps(reach, key).flatMap((s) => s.lights).sort(), reach).toEqual(own.sort());
+      for (const names of DATA_LINKS[reach]) for (const n of names) expect(links.map((l) => l.name)).toContain(n);
+    }
+  });
   it("and the measure notices what is left out, added, turned round or stands elsewhere", () => {
     const cut = chain(1).replace('data-part="Arnika" data-node="Trusted Node 1"', 'data-part="none" data-node="Trusted Node 1"');
     expect(likeness(cut, SPOOREN_FIG3)).toMatchObject({ parts: 21 / 22 });
@@ -91,6 +106,8 @@ describe("a figure is like the published one it is drawn after", () => {
     expect(spoiled(/(data-link="KM link A-B".*?data-heads=")both/, "$1end").missing[0]).toBe("link KM link A-B: heads end, not both, or its ends are elsewhere");
     expect(spoiled(/(data-link="KM link A-B".*?d="M)([\d.]+) /, "$1330 ").links).toBeLessThan(1);
     expect(spoiled("</svg>", '<g data-mark="K_1"></g></svg>').missing).toEqual(["mark K_1: 3, not 2"]);
+    // A link without an arrowhead that runs the wrong way, since the dot that plays it would.
+    expect(likeness(users("middle"), { ...Y79_FIG5, links: { ...Y79_FIG5.links, "IKE responder>IKE initiator": [1, "none", "IKE initiator", "IKE responder"] } }).links).toBeLessThan(1);
   });
 });
 

@@ -1,7 +1,14 @@
 import { useState } from "react";
+import { KeyIcon, T } from "./archParts";
+import FlowFigureSvg from "./FlowFigureSvg";
 import Panel from "./Panel";
+import ReplayControls from "./replay/ReplayControls";
+import { useReplay } from "./replay/useReplay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
+import type { FlowLink } from "../lib/figures/flowFigures";
+import { DATA_LINKS, USERS_FIGURES, usersSteps } from "../lib/figures/usersFigures";
+import { FIGURE_MIN_PX } from "../lib/layout";
 import { PORTIONS, REACHES, keysOn, readable, type Events, type Reach } from "../lib/sim/usersOutside";
 
 /**
@@ -17,34 +24,32 @@ const EVENTS: Record<keyof Events, string> = {
   relay: "a relay inside the QKD network is read",
   gateway: "a gateway at its edge is read",
 };
+export const USERS_SVG_ID = "users-outside-svg";
 const BLOCKED = "stays closed", OPEN = "is read";
 
-function Figure({ reach, inner, open }: { reach: Reach; inner: boolean; open: readonly boolean[] }) {
-  const inside = reach === "ends", keys = keysOn(reach, inner), X = [60, 270, 510, 720];
-  const node = (x: number, label: string, colour: string) => (
-    <g>
-      <rect x={x - 46} y={78} width={92} height={38} rx={6} fill={colors.panelDark} stroke={colour} strokeWidth={1.5} />
-      <text x={x} y={101} fontSize={12} fontWeight={600} textAnchor="middle" fill={colors.textPri}>{label}</text>
-    </g>
-  );
+/** Where the key and the verdict of each portion are written: over its link. */
+const LABEL_X: Record<Reach, readonly number[]> = { ends: [500], middle: [226, 500, 774], forwarded: [226, 500, 774] };
+const LABEL_Y: Record<Reach, readonly number[]> = { ends: [70], middle: [36, 74, 36], forwarded: [36, 74, 36] };
+
+/** The supplement's figure of a way, with the keys on each stretch and whether it can be read. */
+export function UsersFigure({ reach, inner, open, events, lights, playing }: { reach: Reach; inner: boolean; open: readonly boolean[]; events: Events; lights: readonly string[]; playing: boolean }) {
+  const keys = keysOn(reach, inner), base = USERS_FIGURES[reach];
+  const stateOf = (l: FlowLink) => { const p = PORTIONS.findIndex((_, i) => DATA_LINKS[reach][i].includes(l.name)); return p < 0 ? undefined : open[p] ? "open" as const : "closed" as const; };
+  const bad = [...(events.relay ? ["QKD node"] : []), ...(events.gateway && reach !== "ends" ? ["antenna", "recipient", "IKE initiator"] : [])];
   return (
-    <svg viewBox="0 0 780 172" width="100%" role="img"
-         aria-label={PORTIONS.map((p, i) => `${p}: ${keys[i]}, ${open[i] ? OPEN : BLOCKED}`).join("; ")}>
-      <rect x={inside ? 6 : 212} y={58} width={inside ? 768 : 356} height={106} rx={10} fill="none" stroke={colors.qkd} strokeDasharray="6 4" />
-      <text x={390} y={154} fontSize={12} textAnchor="middle" fill={colors.qkd}>QKD network, with its relays</text>
-      {PORTIONS.map((p, i) => {
-        const colour = open[i] ? colors.danger : colors.success, mid = (X[i] + X[i + 1]) / 2;
-        return (
-          <g key={p}>
-            <line x1={X[i] + 46} x2={X[i + 1] - 46} y1={97} y2={97} stroke={colour} strokeWidth={4} strokeDasharray={open[i] ? "4 5" : undefined} />
-            <text x={mid} y={26} fontSize={12} textAnchor="middle" fill={colors.textPri}>{keys[i]}</text>
-            <text x={mid} y={44} fontSize={12} textAnchor="middle" fill={colour}>{open[i] ? OPEN : BLOCKED}</text>
-          </g>
-        );
-      })}
-      {node(X[0], "User A", colors.accent)}{node(X[3], "User B", colors.accent)}
-      {node(X[1], inside ? "relay" : "gateway", colors.qkd)}{node(X[2], inside ? "relay" : "gateway", colors.qkd)}
-    </svg>
+    <FlowFigureSvg id={USERS_SVG_ID} figure={{ ...base, links: base.links.map((l) => ({ ...l, state: stateOf(l) })) }} lights={lights} playing={playing} bad={bad}
+                   lines={reach === "ends" ? { "User A:TLS client": "user A", "User B:TLS server": "user B" } : { "User A:IKE responder": "user A", "User B:IKE responder": "user B", "Gateway A:IKE initiator": "gateway", "Gateway B:IKE initiator": "gateway" }}
+                   caption="A model: which stretch can be read is worked out from the keys" label={PORTIONS.map((p, i) => `${p}: ${keys[i]}, ${open[i] ? OPEN : BLOCKED}`).join("; ")}
+                   over={<>
+                     {[390, 610].map((x) => <KeyIcon key={x} x={x} y={262} colour={colors.warn} gap />)}<T x={446} y={266} size={12}>QKD key</T><T x={554} y={266} size={12}>QKD key</T>
+                     {reach === "forwarded" && <>{[246, 754].map((x) => <KeyIcon key={x} x={x} y={160} colour={colors.warn} gap />)}{[226, 774].map((x) => <T key={x} x={x} y={190} size={12}>the key, under ML-KEM</T>)}
+                       {[104, 896].map((x) => <T key={x} x={x} y={162} size={12}>originator</T>)}{[332, 668].map((x) => <T key={x} x={x} y={216} size={12}>recipient</T>)}</>}
+                     {reach !== "ends" && <><T x={46} y={reach === "middle" ? 154 : 90} size={12}>user A</T><T x={954} y={reach === "middle" ? 166 : 78} size={12}>user B</T></>}
+                     {LABEL_X[reach].map((x, i) => { const k = reach === "ends" ? 1 : i, y = LABEL_Y[reach][i]; return <g key={x}><T x={x} y={y} size={12} colour={colors.textPri}>{keys[k]}</T><T x={x} y={y + 16} size={12} colour={open[k] ? colors.danger : colors.success}>{open[k] ? OPEN : BLOCKED}</T></g>; })}
+                     {events.relay && <T x={620} y={392} size={12} colour={colors.danger}>a relay is read</T>}{events.gateway && reach !== "ends" && <T x={500} y={176} size={12} colour={colors.danger}>a gateway is read</T>}
+                     <T x={500} y={434} size={12} colour={colors.qkd}>QKD network, with its relays</T></>}>
+      <path data-mark="network" d="M352 392c-44 0 -56 -40 -18 -52c-4 -36 48 -52 78 -32c26 -24 90 -24 114 0c34 -18 92 -6 90 26c44 10 42 52 0 58c-18 24 -66 26 -90 12c-24 14 -72 14 -92 -2c-20 14 -66 12 -82 -10z" fill={colors.panelBg} stroke={colors.qkd} strokeWidth={1.5} />
+    </FlowFigureSvg>
   );
 }
 
@@ -53,13 +58,15 @@ export default function UsersOutsidePanel() {
   const [inner, setInner] = useState(false);
   const [events, setEvents] = useState<Events>({ ...NONE, mlkem: true });
   const open = readable(reach, inner, events), read = open.some(Boolean);
+  const steps = usersSteps(reach, inner), { state, dispatch, stepMs, setStepMs } = useReplay(steps);
   return (
     <Panel title="What protects users outside the QKD network? (a model)" style={{ marginTop: 8 }}>
       <p style={{ ...text, marginTop: 0 }}>
         The run above has a QKD device at each site. A phone, a car or a branch office has none, and its data crosses a stretch
         that no QKD key covers. ITU-T Y Suppl. 79 (11/2023), clause 8, describes three ways to use a QKD key in an end-to-end
-        service. Choose one, and what has happened: the page works out from the keys alone which stretch can be read. No
-        cryptography runs here. The other cryptography is ML-KEM; the supplement leaves post-quantum algorithms out of its scope.
+        service, and the figure is its Figs. 4 to 6, redrawn. Choose one, and what has happened: the page works out from the keys alone which stretch can be read. No
+        cryptography runs here. The other cryptography is ML-KEM; the supplement leaves post-quantum algorithms out of its scope. In
+        way 2 it has the QKD key alone between the gateways; here ML-KEM is added to it, as this stack does.
       </p>
       <div style={row}>
         <label style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%", minWidth: 0 }}>
@@ -82,8 +89,9 @@ export default function UsersOutsidePanel() {
           </label>
         ))}
       </div>
+      <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="the way of the key and the data" />
       <ScrollRegion aria-label="The way between the two users">
-        <div style={{ minWidth: 640, maxWidth: 860 }}><Figure reach={reach} inner={inner} open={open} /></div>
+        <div style={{ minWidth: FIGURE_MIN_PX, maxWidth: 1000 }}><UsersFigure reach={reach} inner={inner} open={open} events={events} lights={steps[state.cursor]?.lights ?? []} playing={state.playing} /></div>
       </ScrollRegion>
       <p role="status" style={{ fontSize: 13, color: read ? colors.danger : colors.success, margin: "6px 0 10px" }}>
         {read

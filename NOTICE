@@ -40,6 +40,22 @@ Non-software content
       (https://creativecommons.org/licenses/by/4.0/). The file is in the
       page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
 
+  * services/webui-frontend/src/lib/sim/protocolLab/fieldKeyRate.json
+      Sums computed from a published data set, which /protocol-lab uses for
+      its section on the key store: J. Weiss, "Performance Assessment of
+      Fiber-Optic Railway Infrastructure QKD Testbed by Upper Bounded
+      Deviation Method", Zenodo (2025),
+      https://doi.org/10.5281/zenodo.15873852; and of a second one: G.
+      Foletto, M. Abu Yahia, S. Gouravaram Navalur, C. Brotons Montoro, H.
+      Karlsson, D. K. Wibowo, P. Lefebvre and K. Gallo, "Dataset and analysis
+      workflow for 'Deploying QKD on the fiber links of the National Quantum
+      Communication Infrastructure in Sweden'", Zenodo (2026),
+      https://doi.org/10.5281/zenodo.24080253. Changed: the single readings
+      are left out; in their place are sums of rate times time and the
+      stores computed from them. Both licensed CC BY 4.0
+      (https://creativecommons.org/licenses/by/4.0/). The file is in the
+      page's bundle and is not covered by the Apache-2.0 grant in LICENSE.
+
   * services/webui-frontend/src/lib/pki/goSumDb.ts
       The two verifier keys of sum.golang.org, copied unchanged from the Go
       source, src/cmd/go/internal/modfetch/key.go at commit

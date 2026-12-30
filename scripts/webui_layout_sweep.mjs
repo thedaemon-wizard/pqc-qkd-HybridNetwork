@@ -12,8 +12,8 @@
 // --ignore-marks leaves dashes and points out of the comparison of curves, so that the check must fail: CI proves with it
 // that charts were there to be compared. Without a backend, the topology is answered from the backend's source.
 //
-// It only reads: no control is pressed, except /protocol-lab's network select, walked
-// so that overlap is measured on every network, the tabs of a page's own view
+// It only reads: no control is pressed, except the selects that change a figure (/protocol-lab's network, /e2e's
+// way of the key), walked so that overlap is measured on each, the tabs of a page's own view
 // switch (`/`, `/ca`, `/tls` and `/qkd-protocols`), so
 // that each view is measured and not only the one a bare address shows, and the Step of /cv-qkd's run and of
 // /bb84's, pressed once so that the run's figure is measured before its first step and
@@ -33,6 +33,8 @@ const WIDTHS = [320, 375, 768, 1280];
 const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
 // What a page must have drawn by itself: a chart or a figure that did not load would pass every measurement.
 const MUST_DRAW = { "/": "#topology-svg", "/qkd-protocols": ".js-plotly-plot .main-svg", "/cv-qkd": ".js-plotly-plot .main-svg" };
+// Pages with selects that put another figure in the same place: each one's label, and a box to tick for the longest words.
+const FIGURE_SELECTS = { "/protocol-lab": { labels: ["Published network", "Network for many demands"] }, "/e2e": { labels: ["How far the QKD key reaches"], tick: "the two users add" } };
 const STEP_WAIT_MS = 6000;
 const SETTLE_MS = 2500;
 
@@ -171,21 +173,31 @@ for (const width of widths) {
     await sleep(SETTLE_MS);
     const measure = MEASURE.replace("MUST_DRAW", JSON.stringify(MUST_DRAW[route] ?? null));
     const checks = [await evaluate(measure)];
-    if (route === "/protocol-lab") {
-      for (const value of ["secoqc-vienna-2008", "tokyo-2010", "madqci-2024", "thuringia-2026"]) {
-        await evaluate(`(() => { const el = document.querySelector('select[aria-label="Published network"]');
-          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
-          el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-        await sleep(300);
-        checks.push(await evaluate(measure));
+    const { labels = [], tick } = FIGURE_SELECTS[route] ?? {};
+    if (tick && !await evaluate(`(() => { const b = [...document.querySelectorAll("main label")].find((l) => l.textContent.trim().startsWith(${JSON.stringify(tick)}))?.querySelector("input");
+      b?.click(); return b?.checked ?? false; })()`)) errors.push(`no box ticked: ${tick}`);
+    const walk = async () => {
+      for (const label of labels) {
+        const at = `document.querySelector('select[aria-label="${label}"]')`;
+        const values = await evaluate(`[...(${at}?.options ?? [])].map((o) => o.value)`) ?? [];
+        if (values.length < 2) errors.push(`no select to walk: ${label}`);
+        for (const value of values) {
+          await evaluate(`(() => { const el = ${at};
+            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, ${JSON.stringify(value)});
+            el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+          await sleep(300);
+          if (await evaluate(`${at}.value`) !== value) errors.push(`${label} did not take ${value}`);
+          checks.push(await evaluate(measure));
+        }
       }
-    }
+    };
+    await walk();
     // A page with views of its own: each view after the first, chosen by its tab, then the first again.
     const views = await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]').length`);
     for (let v = 1; v <= views; v++) {
       await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
       await sleep(SETTLE_MS);
-      if (v < views) checks.push(await evaluate(measure));
+      if (v < views) { checks.push(await evaluate(measure)); await walk(); }
     }
     if (RUN_FIGURES[route]) {
       const [figure, counter, unit] = RUN_FIGURES[route];

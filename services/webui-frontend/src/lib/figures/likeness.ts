@@ -83,6 +83,7 @@ export function likeness(svg: string, figure: SourceFigure): Likeness {
     const named = key.includes(">") ? key.split(">") : [null, null];
     const [, heads, from = named[0], to = named[1]] = figure.links[key];
     return drawnLinks.filter((l) => l.name === key).filter((l) => {
+      // Also where there is no arrowhead: the dot that plays a link goes from its first point to its last.
       const right = l.heads === heads && touches(l.ends[0], from) && touches(l.ends[1], to);
       if (!right) missing.push(`link ${key}: heads ${l.heads}, not ${heads}, or its ends are elsewhere`);
       return right;

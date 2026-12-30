@@ -178,3 +178,37 @@ export const JAIN_FIG2: SourceFigure = {
   },
   marks: { LO: 1, vacuum: 1 },
 };
+
+/** Middles in pixels of page 9 printed at 80 dpi, read by eye on 2026-12-30. */
+export const ETSI014_FIG1: SourceFigure = {
+  source: "ETSI GS QKD 014 V1.1.1 (2019-02), Fig. 1",
+  parts: (["Site A", "Site B", "Site C"] as const).flatMap((s, i) => { const x = [149, 327, 504][i]; return [["Secure Application Entity (SAE)", s, x, 398], ["Key management Entity (KME)", s, x, 483], ...(s === "Site C" ? [] : [["QKDE #1", s, x, 508]]), ...(s === "Site A" ? [] : [["QKDE #n", s, x, 549]])] as [string, string, number, number][]; }),
+  links: { "Secure Application Entity (SAE)>Secure Application Entity (SAE)": [2, "both"], "Secure Application Entity (SAE)>Key management Entity (KME)": [3, "both"], "Key management Entity (KME)>Key management Entity (KME)": [2, "both"],
+    "QKDE #1>QKDE #1": [1, "both"], "QKDE #n>QKDE #n": [1, "both"] },
+  marks: { "Trusted Node (TN)": 3, more: 3 },
+};
+
+/** The network in its cloud, which the supplement draws the same in the three figures: three nodes, their links and the ends of five more. */
+const Y79_LINKS = { "QKD link": [3, "none", "QKD node", "QKD node"], "QKD link onward": [5, "none", "QKD node", null] } as const;
+const y79Nodes = (...at: [number, number][]): [string, string, number, number][] => at.map(([x, y]) => ["QKD node", "QKD network", x, y]);
+/** Middles in pixels of a print of the four figures of pages 4 to 6 side by side, read by eye on 2026-12-30. The first figure prints "TLS clients". */
+export const Y79_FIG4: SourceFigure = {
+  source: "ITU-T Y Suppl. 79 (11/2023), Fig. 4",
+  parts: [["TLS client", "User A", 1738, 102], ["TLS server", "User B", 1953, 102], ...y79Nodes([1738, 264], [1859, 291], [1913, 237])],
+  links: { ...Y79_LINKS, "data in": [1, "end", null, "TLS client"], "TLS client>TLS server": [1, "none"], "data out": [1, "end", "TLS server", null], "KSA-key": [2, "end", null, null] },
+  marks: { network: 1, key: 2 },
+};
+export const Y79_FIG5: SourceFigure = {
+  source: "ITU-T Y Suppl. 79 (11/2023), Fig. 5",
+  parts: [["car", "User A", 93, 632], ["IKE responder", "User A", 172, 598], ["IKE initiator", "Gateway A", 430, 634], ["antenna", "Gateway A", 523, 690], ["antenna", "Gateway B", 732, 690], ["IKE initiator", "Gateway B", 824, 634], ["IKE responder", "User B", 1072, 598],
+    ["person", "User B", 1157, 620], ...y79Nodes([520, 870], [639, 896], [692, 843])],
+  links: { ...Y79_LINKS, "IKE responder>IKE initiator": [1, "none"], "IKE initiator>antenna": [1, "none"], "antenna>IKE initiator": [1, "none"], "IKE initiator>IKE responder": [1, "none"], "antenna>antenna": [1, "none"], "KSA-key": [2, "end", null, "antenna"] },
+  marks: { network: 1, key: 2 },
+};
+export const Y79_FIG6: SourceFigure = {
+  source: "ITU-T Y Suppl. 79 (11/2023), Fig. 6",
+  parts: [["car", "User A", 1326, 640], ["originator", "User A", 1385, 650], ["antenna", "Gateway A", 1758, 690], ["recipient", "Gateway A", 1758, 739], ["antenna", "Gateway B", 1973, 690], ["recipient", "Gateway B", 1973, 739], ["originator", "User B", 2370, 652], ["person", "User B", 2378, 602],
+    ...y79Nodes([1758, 883], [1879, 910], [1932, 856])],
+  links: { ...Y79_LINKS, "car>antenna": [1, "none"], "antenna>antenna": [1, "none"], "antenna>person": [1, "none"], "recipient>originator": [2, "end"], "KSA-key": [2, "end", null, "recipient"] },
+  marks: { network: 1, key: 4 },
+};

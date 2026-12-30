@@ -181,9 +181,11 @@ export default function LevelRoutingSection({ preset, narrow, sharedControls, re
             chose differently with the levels chosen above.
           </p>
           {sharedControls ? null : <ReplayControls steps={steps} {...replay} what="the decisions whose routes differ" />}
+          <ScrollRegion aria-label="The two routes, drawn"><div style={{ minWidth: narrow ? undefined : 0.85 * preset.viewBox[0] }}>
           <LevelRoutingSvg id="protocol-lab-level-routing-svg" title={`${preset.meta.title}: a route by the numbers and a route by the levels`}
                            preset={preset} steps={steps} examples={shown.examples} cursor={replay.state.cursor}
                            compact={narrow} reducedMotion={reduced} playing={replay.state.playing} />
+          </div></ScrollRegion>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: colors.textMute, marginTop: 4 }}>
             <span style={{ color: colors.success }}>solid green: the route the numbers controller takes</span>
             <span style={{ color: colors.warn }}>dashed amber: the route the levels controller takes</span>
