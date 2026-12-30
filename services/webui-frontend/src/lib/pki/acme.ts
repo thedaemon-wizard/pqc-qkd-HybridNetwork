@@ -52,7 +52,8 @@ export interface AcmeRequest { method: "GET" | "HEAD" | "POST"; url: string; bod
 export interface AcmeResponse { status: number; headers: Record<string, string>; body: string }
 
 /** One check the server made of a request: on which resource, its name, whether it held, and what it found. */
-export interface AcmeCheck extends JoseCheck { on: string }
+/** `expected`: a check that has to fail, on a request the client sends to see it refused. */
+export interface AcmeCheck extends JoseCheck { on: string; expected?: true }
 
 export const ACME_CHECK = {
   flattened: "the body is a flattened JWS: one signature, no unprotected header",
@@ -1000,6 +1001,8 @@ export async function runAcme(o: AcmeClientOptions, identifier: string, certKey:
       run.clientChecks.push({ name: ACME_CLIENT_CHECK.newKey, ok: fresh.status === 200, detail: `HTTP ${fresh.status}` });
       const stale = await post("acct", kid, "", kid, signerOf(old));
       run.steps[run.steps.length - 1].refusalExpected = true;
+      const refused = o.serverChecks?.().slice(-1)[0]; // the server's own record: it is copied into the run at the end
+      if (refused && !refused.ok) refused.expected = true;
       run.clientChecks.push({ name: ACME_CLIENT_CHECK.oldKey, ok: stale.status >= 400, detail: stale.status >= 400
         ? `HTTP ${stale.status}, ${String(parseObject(stale.body)?.type ?? "").replace(PROBLEM, "") || "no problem type"}` : `HTTP ${stale.status}` });
     }

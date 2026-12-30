@@ -143,6 +143,10 @@ its order is the page's, not this script's.
             are off, the count and the run's timer read after each; then each
             layer taken down, on /e2e in each mode, and what the page says of
             it (4.4.30)
+  opening   what each tab shows before anything is pressed: its note, its
+            first state and its own checks passing; and in every view, the
+            document's language, no Japanese text and a name on every input
+            and select (4.1.2 to 4.1.22, 4.2.2 to 4.2.4, 4.3.31)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -1364,13 +1368,16 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") 
     opening = choose_view(t, view) if view else []
     run = next((c for c in t.call("controls") if c["kind"] == "button" and c["label"] == "Run" and not c["disabled"]), None)
     if run:
+        t.call("takeAsked")
         t.call("press", run["key"])
     time.sleep(RUN_S)
     there = t.window()
+    # A run in the browser asks the stack for nothing (4.4c.12, 4.4e.6, 4.5.13).
+    asked = sorted({a for a in t.call("takeAsked") if a.startswith("/api/")} - {"/api/config"}) if run else []
     t.go(QUIET)
     time.sleep(0.8)
     left = t.window()
-    bad = [f"view {view!r}: {p}" for p in opening] + t.problems()
+    bad = [f"view {view!r}: {p}" for p in opening] + t.problems() + [f"its run asked for {a}" for a in asked]
     if left["intervals"] > base["intervals"]:
         bad.append(f"{left['intervals'] - base['intervals']} interval(s) still set on {QUIET}")
     if left["sockets"] > base["sockets"]:
@@ -1474,15 +1481,21 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         rep.check("exports: some tab offers them", ["no tab has an export button: the labels moved"])
 
 
+#: The export buttons that a tab does without: `/` has other ones in each view, and /hil makes nothing to save (row 4.6.17).
+LACKS = {"/": {"Logs", "CSV"}, "/interop": {"Logs"}, "/vpn": {"Logs"}, "/hil": set(EXPORTS),
+         "/ [Topology]": set(EXPORTS)}  # that view draws, and saves, what the running stack answers
+
+
 def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: list[str] | None = None) -> int:
     """The exports of one tab, in the view it shows (each_view chose it); 1 if it has any, else 0."""
     where = label_of(href, view)
     cs = t.call("controls")
     present = [c for c in cs if c["kind"] == "button" and c["role"] != "tab"
                and (c["text"] in EXPORTS or re.match(CBOM_BUTTON, c["text"]))]
-    if not present:
+    lacking = sorted(set(EXPORTS) - {c["text"] for c in present} - LACKS.get("/ [Topology]" if t.served_here and where == "/ [Topology]" else href, set()))
+    if not present and not lacking:
         return 0
-    bad: list[str] = list(opening or [])
+    bad: list[str] = list(opening or []) + [f"no {b} button" for b in lacking]
     gallery = next((c for c in cs if c["label"] == t.lit["gallery"]), None)
     if gallery and gallery["value"]:
         rep.check(f"{where}: exports", [f"{t.lit['gallery']!r} is ticked when the tab opens"])
@@ -3539,7 +3552,118 @@ def files_choices(t: Tabs, bad: list[str]) -> str:
     return f"{len(CHOICES)} choices, each named in every row"
 
 
-FILE_CASES = {"/bb84: Eve of each round": files_bb84, "/?tab=rotation: one rotation": files_rotation, "/cv-qkd: the experiment": files_experiment,
+CARD_JS = """((label) => { const c = [...document.querySelectorAll('main div')].find((d) => !d.children.length && d.textContent.trim() === label);
+  return c && c.nextElementSibling ? c.nextElementSibling.textContent.trim() : null; })(__LABEL__)"""
+#: The columns of /e2e's CSV after a run with nothing down, and what one cycle of 64 packets weighs: `PING {i} Alice->Bob over
+#: Quantum-Secure VPN` is 41 octets for i < 10 and 42 after, with a tag of 16 and a nonce of 12 each.
+E2E_COLUMNS = ("step,name,started_at,completed_at,ui_dwell_ms,nominal_dwell_ms,alice_pool,key_id,qkd_key_len,cv_counted_bits,psk_prefix,qkd_bytes,"
+               "pqc_bytes,packets,bytes,animation_paced_mbps").split(",")
+E2E_CYCLE_BYTES = 10 * (41 + 28) + 54 * (42 + 28)
+#: Table 1 of arXiv:2604.05599 by the page's phases: packets and bytes. The fifth is the page's own record.
+PAPER_PHASES = {1: (0, 0), 2: (2, 78), 3: (3, 398), 4: (4, 4772)}
+
+
+def own_log(t: Tabs, stem: str, bad: list[str]) -> str:
+    """The run's own log: made in the page, by a button that says so, and holding no line of a server's."""
+    logs = control(t, "button", "Logs")
+    if logs and "client-side" not in logs["title"]:
+        bad.append(f"the Logs button says {logs['title']!r}")
+    text = saved(t, "Logs", bad).get(stem, {}).get("text", "")
+    if not text or re.search(r"HTTP/1\.\d|GET /", text):
+        bad.append(f"no log of the run, or a server's: {text[:80]!r}")
+    return text
+
+
+def files_e2e(t: Tabs, bad: list[str]) -> str:
+    """Two cycles of /e2e, a step at a time: the files hold these cycles, whole, with counts that come out again by hand."""
+    t.go("/e2e")
+    use(t, "button", "Reset", bad)
+    for _ in range(9):
+        use(t, "button", "Step", bad)
+    j, log = json_of(saved(t, "JSON", bad), "e2e-architecture", bad), own_log(t, "e2e-architecture-log", bad)
+    rows = rows_of(saved(t, "CSV", bad), "e2e-architecture", bad)
+    want = {"completed_cycles": 2, "total_packets": 128, "total_bytes_encrypted": 2 * E2E_CYCLE_BYTES, "failure_is_fatal": False, "schema_version": 4}
+    bad += [f"the JSON has {k} = {j.get(k)!r}, not {v!r}" for k, v in want.items() if j.get(k) != v]
+    if "Hybrid" not in str(j.get("mode_label")):
+        bad.append(f"mode_label is {j.get('mode_label')!r}")
+    for label, value in (("Completed cycles", "2"), ("Packets encrypted", "128")):
+        shown = t.js(CARD_JS.replace("__LABEL__", json.dumps(label)))
+        if shown != value:
+            bad.append(f"the card {label!r} reads {shown!r}, the file {value}")
+    if not rows or list(rows[0]) != E2E_COLUMNS:
+        bad.append(f"the columns are {list(rows[0]) if rows else None}")
+    if [r["step"] for r in rows[:8]] != list("12341234"):
+        bad.append(f"the steps are {[r['step'] for r in rows]}")
+    for cycle in (rows[:4], rows[4:8]):
+        if len(cycle) == 4 and not (re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", cycle[1]["key_id"]) and re.fullmatch(r"[0-9a-f]{16}", cycle[2]["psk_prefix"])
+                                    and (cycle[3]["packets"], cycle[3]["bytes"]) == ("64", str(E2E_CYCLE_BYTES)) and cycle[1]["key_id"] in log and cycle[2]["psk_prefix"] in log):
+            bad.append(f"a cycle without its key_ID, its PSK prefix or its {E2E_CYCLE_BYTES} bytes, in the CSV or the log: {cycle}")
+    if any(re.search(r"\b[0-9a-f]{64}\b", x) for x in (json.dumps(j), json.dumps(rows), log)):
+        bad.append("a file holds 32 bytes in hex, which could be a key")
+    return f"2 cycles of {E2E_CYCLE_BYTES} bytes"
+
+
+def files_paper(t: Tabs, bad: list[str]) -> str:
+    """Two cycles of /paper-flow: the phases carry the paper's packets and bytes, in the JSON and in the log, and the payload is sealed."""
+    t.go("/paper-flow")
+    use(t, "button", "Reset", bad)
+    for _ in range(12):
+        use(t, "button", "Step", bad)
+    j, log = json_of(saved(t, "JSON", bad), "paper-data-exchange", bad), own_log(t, "paper-data-exchange-log", bad)
+    first = {h["phase"]: (h["packets"], h["bytes"]) for h in j.get("history", [])[:5]}
+    if {k: first.get(k) for k in PAPER_PHASES} != PAPER_PHASES or sum(b for _, b in PAPER_PHASES.values()) != 5248:
+        bad.append(f"the first cycle's phases have {first}")
+    in_log = {int(a): (int(b), int(c)) for a, b, c in re.findall(r"phase (\d)  .*?pkts=(\d+) bytes=(\d+)", log)[:5]}
+    if in_log != first:
+        bad.append(f"the log has {in_log}, the JSON {first}")
+    done = [h for h in j.get("history", []) if h.get("completed_at")]
+    for key, field in (("packets_total", "packets"), ("bytes_total", "bytes")):
+        if j.get(key) != sum(h[field] for h in done):
+            bad.append(f"{key} is {j.get(key)}, the phases add up to {sum(h[field] for h in done)}")
+    if (j.get("cycles_succeeded"), j.get("hop_count")) != (2, 4):
+        bad.append(f"cycles_succeeded and hop_count are {j.get('cycles_succeeded')} and {j.get('hop_count')}")
+    sealed = len(base64.b64decode(j.get("last_data_payload_b64") or ""))
+    # The record on the wire is the nonce, the text and Poly1305's tag of 16; the payload shown leaves the nonce out.
+    if sealed != first.get(5, (0, 0))[1] - 12 or sealed <= 16:
+        bad.append(f"the payload has {sealed} bytes, and the fifth phase counts {first.get(5)}")
+    return f"phases {first}, a payload of {sealed} bytes"
+
+
+#: /physics: what each edit does to the derived values. Direction of the QBER, or None where nothing on the panel may move (rows 4.7.2, 4.8.13).
+PHYSICS_MOVES = {"Link length (km)": ("50", 1), "Misalignment e_d": ("0.03", 1), "Dark count rate (Hz)": ("5000", 1),
+                 "QBER abort threshold": ("0.08", None), "BB84 batch size": ("4096", None), "Eve intercept probability": ("0.4", None)}
+PHYSICS_REFUSED = {"Link length (km)": "-50", "Detector efficiency η_d": "2", "EC efficiency f": "0.9"}
+
+
+def files_physics_edits(t: Tabs, bad: list[str]) -> str:
+    """/physics with typed values, read back from its JSON: nonsense is refused, the channel's values move the QBER, and the others move nothing."""
+    def now() -> tuple[dict, dict]:
+        j = json_of(saved(t, "JSON", bad), "physics-params", bad)
+        return j.get("parameters", {}), j.get("derived", {})
+    t.go("/physics")
+    first, derived = now()
+    for label, value in PHYSICS_REFUSED.items():
+        use(t, "number", label, bad, value)
+        after, moved = now()
+        if (after, moved) != (first, derived):
+            bad.append(f"{label} took {value}: {[(k, after[k]) for k in after if after[k] != first.get(k)]}")
+    for label, (value, way) in PHYSICS_MOVES.items():
+        old = (control(t, "number", label) or {"value": ""})["value"]
+        use(t, "number", label, bad, value)
+        after, moved = now()
+        if after == first:
+            bad.append(f"{label} did not take {value}")
+        elif way is None and moved != derived:
+            bad.append(f"{label} moved the panel: {[k for k in moved if moved[k] != derived.get(k)]}")
+        elif way and not (moved["qber"] > derived["qber"] and moved["finite_key_skr_bps"] < derived["finite_key_skr_bps"]):
+            bad.append(f"{label} at {value}: QBER {derived['qber']:.4g} to {moved['qber']:.4g}, finite key {derived['finite_key_skr_bps']:.4g} to {moved['finite_key_skr_bps']:.4g}")
+        use(t, "number", label, bad, str(old))
+        if now() != (first, derived):
+            bad.append(f"{label} set back to {old} does not give the first values again")
+    return f"{len(PHYSICS_REFUSED)} values refused, {len(PHYSICS_MOVES)} taken"
+
+
+FILE_CASES = {"/physics: typed values": files_physics_edits, "/e2e: two cycles": files_e2e, "/paper-flow: two cycles": files_paper, "/bb84: Eve of each round": files_bb84, "/?tab=rotation: one rotation": files_rotation, "/cv-qkd: the experiment": files_experiment,
               "/physics: whose parameters": files_physics, "/pqc: a refused check": files_pqc, "/protocol-lab: the levels tab": files_levels,
               "after an outage": files_outage, "/cv-qkd: a closed recording": files_recording, "/ca: a refused certificate": files_merkle,
               "choices named in the rows": files_choices}
@@ -3728,9 +3852,71 @@ def check_bars(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                 t.reopen(href)
 
 
+# --- opening: what a page shows before anything is pressed (4.3.31) ------------------------------
+
+#: Tab -> the words it shows when it opens, how many checks of its own must read "passes" (and none "fails"), and what is drawn.
+OPENS = {
+    "/e2e": (("4-step Data Exchange", "status: idle"), 0, "svg[role=img]"),
+    "/paper-flow": (("status: idle", "No layer failure injected"), 0, "svg[role=img]"),
+    "/bb84": (("Simulation, not measurement.", "No round yet: press Run or Step.", "QBER"), 0, ".js-plotly-plot"),
+    "/?tab=keys": (("Hybrid Key Derivation Flow",), 0, ".js-plotly-plot"),
+    "/physics": (("Longest fibre with a key", "Link length"), 0, "input[type=number]"),
+    "/pqc": (("FIPS 203 (ML-KEM)", "round-trips in your browser", "Run round-trips"), 0, "select"),
+    "/protocol-lab": (("Simulation.", "Route: TREL > CAPE", "status: idle"), 0, "#protocol-lab-topology-svg"),
+    "/qkd-protocols": (("Model, not measurement.", "Press Run or Step to send a round."), 0, ".js-plotly-plot"),
+    "/pki": (("Simulation, not the running stack.",), 20, "svg[role=img]"),
+    "/tls": (("Simulation, not the running stack.", "X25519MLKEM768", "both schedules agree"), 3, "svg[role=img]"),
+    "/ca": (("Simulation, not the running stack.", "Issuing CA"), 40, "svg[role=img]"),
+    "/pgp": (("Simulation, not the running stack.", "no secret key is shown", "both halves pass"), 6, "svg[role=img]"),
+    "/dnssec": (("Model, not a resolver.", "Signed, and found secure"), 3, "svg[role=img]"),
+    "/interop": (("The comparisons", "Both ways"), 0, "tbody tr:nth-child(60)"),
+    "/cv-qkd": (("Simulation, not measurement.", "No block yet: press Run or Step."), 0, "svg[role=img]"),
+}
+OPENING_JS = """((want) => { const main = document.querySelector('main') || document.body, text = main.innerText;
+  const cells = [...main.querySelectorAll('td')].map((c) => c.innerText.trim());
+  const named = (x) => x.getAttribute('aria-label') || x.getAttribute('aria-labelledby') || (x.labels && x.labels.length) || x.type === 'hidden';
+  return { lang: document.documentElement.lang, foreign: (text.match(/[\\u3040-\\u30ff\\u3400-\\u9fff]+/g) || []).slice(0, 3),
+           unnamed: [...main.querySelectorAll('input,select,textarea')].filter((x) => !named(x)).map((x) => x.outerHTML.slice(0, 90)),
+           missing: want.words.filter((w) => !text.includes(w)), drawn: want.drawn ? main.querySelectorAll(want.drawn).length : 1,
+           passes: cells.filter((c) => /^passes\\b/.test(c)).length, fails: cells.filter((c) => /^fails(?!, as it must)/.test(c)).slice(0, 3) }; })(__WANT__)"""
+OPENS_S = 15
+
+
+def check_opening(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("opening: what each tab shows before anything is pressed, its language and the names of its controls")
+    for href in [h for h in OPENS if h.split("?")[0] in menu] + [h for h in menu if h not in OPENS]:
+        words, least, drawn = OPENS.get(href, ((), 0, ""))
+        look = OPENING_JS.replace("__WANT__", json.dumps({"words": words, "drawn": drawn}))
+        bad: list[str] = []
+        try:
+            path, _, query = href.partition("?")
+            t.go(path)
+            if query:
+                bad += choose_view(t, next(n for n, q in VIEWS[path] if q == f"?{query}"))
+            now = until(t, look, lambda v, n=least: v and not v["missing"] and v["drawn"] and v["passes"] >= n, OPENS_S)
+            bad += [f"it does not say {w!r}" for w in now["missing"]]
+            if not now["drawn"]:
+                bad.append(f"nothing is drawn: {drawn}")
+            if now["passes"] < least:
+                bad.append(f"{now['passes']} of its checks pass, not {least}")
+            bad += [f"a check fails: {f[:80]}" for f in now["fails"]]
+            views = 0
+            for name in [""] if query else each_view(t, href, bad):
+                views += 1
+                seen = t.js(look)
+                where = f" [{name}]" if name else ""
+                if seen["lang"] != "en":
+                    bad.append(f"the document's language is {seen['lang']!r}")
+                bad += [f"{w!r} is not English{where}" for w in seen["foreign"]] + [f"a control without a name{where}: {c}" for c in seen["unnamed"]]
+            rep.check(f"{href}: as it opens", bad + t.problems(), f"{len(words)} statements, {now['passes']} checks, {views} views")
+        except Hung as e:
+            rep.check(f"{href}: as it opens", [f"the page stopped answering ({e})"])
+            t.reopen(path)
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files, "bars": check_bars}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening}
 
 
 def main() -> int:

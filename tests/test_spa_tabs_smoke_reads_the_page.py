@@ -320,7 +320,7 @@ def test_the_files_phase_uses_and_reads_what_the_pages_draw():
     """`files` finds a page's controls by their labels, waits for the page's own words and compares columns by name
     (row 4.5.17). One that moved would fail in Chrome after a build; it is named here first."""
     smoke = _smoke()
-    assert smoke.PHASES["files"] is smoke.check_files and len(smoke.FILE_CASES) == 10
+    assert smoke.PHASES["files"] is smoke.check_files and len(smoke.FILE_CASES) == 13
     source = {f.name: f.read_text(encoding="utf-8") for d in ("pages", "components", "lib") for f in (SRC / d).rglob("*.ts*") if ".test." not in f.name}
     drawn = re.sub(r"\s+", " ", " ".join(source.values())).replace("&apos;", "'")
     for says in ("Enable Eve (intercept-resend)", "the running stack's latest rotation", "New symbols", "compiled into this bundle",

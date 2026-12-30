@@ -790,7 +790,7 @@ export default function CaLab() {
                         <td style={{ ...cell, whiteSpace: "nowrap" }}>{c.by}</td>
                         <td style={cell}>{c.on}</td>
                         <td style={cell}>{c.name}</td>
-                        <td style={{ ...cell, color: c.ok ? colors.success : colors.danger, whiteSpace: "nowrap" }}>{c.ok ? "passes" : "fails"}</td>
+                        <td style={{ ...cell, color: c.ok ? colors.success : "expected" in c ? colors.textSec : colors.danger, whiteSpace: "nowrap" }}>{c.ok ? "passes" : "expected" in c ? "fails, as it must here" : "fails"}</td>
                         <td style={{ ...cell, wordBreak: "break-word" }}>{c.detail}</td>
                       </tr>
                     ))}

@@ -447,7 +447,7 @@ jobs:
         timeout-minutes: 30
         env:
           SPA_SMOKE_SCREENSHOTS: ${{ runner.temp }}/cvqkd-motion-screenshots
-        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs,leave,exports,crypto,figures,scroll,inputs,run,motion,recordings,files,bars
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs,leave,exports,crypto,figures,scroll,inputs,run,motion,recordings,files,bars,opening
 
       - name: Upload /cv-qkd's running and paused screenshots
         if: always()
