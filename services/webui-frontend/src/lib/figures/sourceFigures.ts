@@ -212,3 +212,39 @@ export const Y79_FIG6: SourceFigure = {
   links: { ...Y79_LINKS, "car>antenna": [1, "none"], "antenna>antenna": [1, "none"], "antenna>person": [1, "none"], "recipient>originator": [2, "end"], "KSA-key": [2, "end", null, "recipient"] },
   marks: { network: 1, key: 4 },
 };
+
+/** Middles in pixels of a print of the figure enlarged to 2,600 across, read by eye on 2026-12-30. Alice's 1550 nm link to the WDM has two arrowheads there, Bob's none. */
+export const SINGAPORE_FIG1: SourceFigure = {
+  source: "arXiv:2612.12793v1, Fig. 1",
+  parts: [
+    ["source", "Alice", 200, 170], ["polarization analyzer", "Alice", 778, 153], ["time tagger", "Alice", 1124, 153], ["MPC", "Alice", 1040, 335], ["WDM", "Alice", 1206, 372], ["transceiver", "Alice", 340, 473], ["VOA", "Alice", 553, 430], ["CIR", "Alice", 713, 430],
+    ["WDM", "Bob", 1860, 372], ["time tagger", "Bob", 1945, 153], ["polarization analyzer", "Bob", 2287, 153], ["filters", "Bob", 2098, 320], ["CIR", "Bob", 2003, 430], ["VOA", "Bob", 2159, 430], ["transceiver", "Bob", 2335, 473],
+  ],
+  links: {
+    "586 nm": [1, "end", "source", "polarization analyzer"], "1310 nm": [1, "end", "source", "MPC"], "MPC>WDM": [1, "none"], "polarization analyzer>time tagger": [8, "end"],
+    "transceiver>VOA": [2, "end"], "VOA>CIR": [2, "none"], "CIR>transceiver": [2, "end"], "CIR>WDM": [1, "both"], "WDM>CIR": [1, "none"], Ethernet: [2, "end", "transceiver", null],
+    "WDM>WDM": [1, "none"], "WDM>filters": [1, "end"], "filters>polarization analyzer": [1, "end"],
+  },
+  marks: {},
+};
+
+/**
+ * Middles in pixels of a print of the page at 300 dpi, read by eye on 2026-12-30, without the legend. The figure calls both computers PC;
+ * they are "computer" here, since it calls the polarization controllers PC too. No link in it has an arrowhead. The line to the first SFP branches off the laser's, at a dot.
+ */
+export const LISBON_FIG3: SourceFigure = {
+  source: "arXiv:2611.41427v1, Figure 3",
+  parts: [
+    ["laser", "Alice", 146, 194], ["Intensity modulator", "Alice", 320, 194], ["Circ", "Alice", 507, 194], ["VOA", "Alice", 625, 194], ["PC", "Alice", 515, 283], ["PBS", "Alice", 507, 378], ["Phase modulator", "Alice", 431, 569], ["delay", "Alice", 572, 577],
+    ["computer", "Alice", 165, 627], ["Function Generator", "Alice", 317, 825], ["SFP", "Alice", 572, 758], ["fibre", "fibre", 859, 194],
+    ["BS", "Bob", 1101, 194], ["PC", "Bob", 1307, 133], ["PC", "Bob", 1309, 230], ["PBS", "Bob", 1386, 145], ["PBS", "Bob", 1387, 241], ["PC", "Bob", 1613, 88], ["PC", "Bob", 1613, 172], ["PC", "Bob", 1613, 264],
+    ["detector", "Bob", 1720, 99], ["detector", "Bob", 1720, 183], ["detector", "Bob", 1720, 274], ["Time Tagger", "Bob", 1205, 520], ["SFP", "Bob", 1166, 758], ["computer", "Bob", 1166, 862],
+  ],
+  links: {
+    "laser>Intensity modulator": [1, "none"], "Intensity modulator>Circ": [1, "none"], "Circ>VOA": [1, "none"], "VOA>fibre": [1, "none"], "Circ>PC": [1, "none"], "into the loop": [1, "none", "PC", "PBS"],
+    "PBS>Phase modulator": [1, "none"], "PBS>delay": [1, "none"], "Phase modulator>delay": [1, "none"], "Function Generator>laser": [1, "none"], "Function Generator>Intensity modulator": [1, "none"], "Function Generator>Phase modulator": [1, "none"],
+    "trigger>SFP": [1, "none", null, "SFP"], "computer>Function Generator": [1, "none"], "SFP>SFP": [2, "none"], "fibre>BS": [1, "none"], "BS>PC": [2, "none"], "PC>PBS": [2, "none"], "PBS>PC": [3, "none"], "unused output": [1, "none", "PBS", null],
+    "PC>detector": [3, "none"], "detector>Time Tagger": [3, "none"], "SFP>Time Tagger": [1, "none"], "Time Tagger>computer": [1, "none"],
+  },
+  marks: {},
+};

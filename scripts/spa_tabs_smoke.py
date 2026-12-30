@@ -138,6 +138,11 @@ its order is the page's, not this script's.
             check that a broken certificate fails; and a sample of the choices a
             file depends on (CHOICES), which it must name in every row. Where a
             case needs a backend the answers are given in the page (4.5.17)
+  bars      the run bars of /e2e and /paper-flow: Run, Pause, six Steps,
+            Resume, Abort where there is one and Reset, with the buttons that
+            are off, the count and the run's timer read after each; then each
+            layer taken down, on /e2e in each mode, and what the page says of
+            it (4.4.30)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -3256,6 +3261,7 @@ CHOICES: tuple[tuple[str, str, str, str, str, str, str], ...] = (
     ("/protocol-lab", "", "Network for many demands", "tokyo-2010", "protocol-lab-demands", "network", "tokyo-2010"),
     ("/tls", "", "Group", "SecP256r1MLKEM768", "tls", "group", "SecP256r1MLKEM768"),
     ("/qkd-protocols", "Compare DV and CV", "Fibre loss, the same for every curve (dB/km)", "0.25", "qkd-protocols-compare", "fibre_loss_db_per_km", "0.25"),
+    ("/qkd-protocols", "Discrete variable (DV)", "Which experiment", "campus", "qkd-field-experiment-campus", "experiment", "campus"),
 )
 #: The text of the page, a table's cells as they are drawn, and a figure's stage, for comparing with a file.
 MAIN_SAYS_JS = "(document.querySelector('main') || {}).innerText || ''"
@@ -3561,9 +3567,170 @@ def check_files(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         rep.check(f"files, {name}", bad, "" if bad else note)
 
 
+# --- bars: Run, Pause, Resume, Step, Abort, Reset and the injected failures (4.4.1 to 4.4.19, 4.4b.1 to 4.4b.6) -----------
+
+#: The two simulators with a run bar and failures to inject: the card that counts, and what each failure's banner must hold.
+#: On /e2e the words are the simulator's verdict for each mode (src/lib/sim/e2eSim.ts); the other page's run ends its cycle.
+BAR_CARDS = {"/e2e": "Completed cycles", "/paper-flow": "Sim cycles started (accepted)"}
+E2E_VERDICTS = {
+    ("A", "qkd"): "fatal in mode A", ("A", "pqc"): "never used this layer", ("A", "data"): "AEAD has no fallback",
+    ("B", "qkd"): "never used this layer", ("B", "pqc"): "fatal in mode B", ("B", "data"): "AEAD has no fallback",
+    ("C", "qkd"): "fatal: QkdAndPqcRequired", ("C", "pqc"): "fatal: QkdAndPqcRequired", ("C", "data"): "AEAD has no fallback",
+}
+#: /paper-flow: how many stages the cascade has below each layer (VERIFICATION_CHECKLIST.md, row 4.4b.3).
+CASCADES = {"qkd": 9, "arnika": 8, "wireguard": 7, "rosenpass": 5, "data": 3}
+BAR_JS = """((label) => { const main = document.querySelector('main'); const text = main.innerText;
+  const card = [...main.querySelectorAll('div')].find((d) => !d.children.length && d.textContent.trim() === label);
+  return { status: (/status:\\s*(\\w+)/.exec(text) || [])[1] || '', count: parseInt((card && card.nextElementSibling || {}).textContent, 10),
+           off: [...main.querySelectorAll('button')].filter((b) => b.disabled).map((b) => b.textContent.replace(/^[^A-Za-z]+/, '').trim()),
+           marked: [...main.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((x) => x.startsWith('\u25cf')).map((x) => x.slice(1).trim()),
+           text }; })(__CARD__)"""
+#: Which of the bar's buttons are off in each state.
+BAR_OFF = {"idle": {"Pause", "Resume"}, "running": {"Run", "Resume", "Step"}, "paused": {"Pause"}}
+BAR_BUTTONS = ("Run", "Pause", "Resume", "Step", "Abort", "Reset")
+#: How long a count must stand still, and how long one may take to move: a cycle is paced at two to four seconds.
+STILL_S, MOVES_S = 4.5, 15
+
+
+def bar_of(t: Tabs, href: str, rep: plab.Report) -> None:
+    look = BAR_JS.replace("__CARD__", json.dumps(BAR_CARDS[href]))
+    bad: list[str] = []
+
+    def press(name: str) -> None:
+        b = next((c for c in t.call("controls") if c["kind"] == "button" and re.sub(r"^[^A-Za-z]+", "", c["text"]).strip() == name
+                  and not c["title"].startswith((REPLAY_STEP_TITLE, REPLAY_RESET_TITLE))), None)
+        done = t.call("press", b["key"]) if b else "absent"
+        if done != "ok":
+            bad.append(f"{name}: {done}")
+        time.sleep(0.15)
+
+    def state(want: str, when: str, extra: frozenset[str] = frozenset()) -> dict:
+        now = until(t, look, lambda v: v["status"] == want, 3)
+        if now["status"] != want:
+            bad.append(f"{when}: the status is {now['status']!r}, not {want!r}")
+        off, wanted = set(now["off"]) & set(BAR_BUTTONS), BAR_OFF[want] | extra
+        if off != wanted:
+            bad.append(f"{when}: off are {sorted(off)}, not {sorted(wanted)}")
+        # A run has one timer, and only a run going on has it: a stopped one that kept its timer would wake the page for
+        # nothing, and the next Run would find it and not start its steps anew.
+        ticking = t.call("live")["intervals"] - rest
+        if ticking != (want == "running"):
+            bad.append(f"{when}: {ticking} timers of the run's are set")
+        return now
+
+    def injected(layer: str | None, when: str) -> None:
+        now = t.js(look)
+        if now["marked"] != ([layer] if layer else []) or ("clear" in now["off"]) != (layer is None):
+            bad.append(f"{when}: marked are {now['marked']}, and clear is {'off' if 'clear' in now['off'] else 'on'}")
+
+    def stands(when: str) -> int:
+        a = t.js(look)["count"]
+        time.sleep(STILL_S)
+        b = t.js(look)["count"]
+        if a != b:
+            bad.append(f"{when}: the count went from {a} to {b}")
+        return b
+
+    def climbs(above: int, when: str) -> int:
+        n = until(t, look, lambda v: v["count"] > above, MOVES_S)["count"]
+        if not n > above:
+            bad.append(f"{when}: the count stayed at {n} for {MOVES_S} s")
+        return n
+
+    idle = frozenset({"Abort"}) if href == "/e2e" else frozenset()
+    t.go(href)
+    rest = t.call("live")["intervals"]
+    state("idle", "before Run", idle)
+    press("Run")
+    state("running", "after Run")
+    climbs(1, "running")
+    press("Pause")
+    state("paused", "after Pause")
+    n = stands("paused")
+    for _ in range(6):
+        press("Step")
+        time.sleep(0.35)
+    state("paused", "after six Steps")
+    if not t.js(look)["count"] > n:
+        bad.append(f"six Steps completed no cycle: {n}")
+    n = stands("stepped, then left alone")
+    press("Resume")
+    state("running", "after Resume")
+    n = climbs(n, "resumed")
+    if href == "/e2e":
+        press("Abort")
+        kept = state("idle", "after Abort", idle)["count"]
+        if kept < n:
+            bad.append(f"Abort lowered the count from {n} to {kept}")
+        press("Run")
+        state("running", "Run after Abort")
+    press("Reset")
+    if (left := state("idle", "after Reset", idle)["count"]) != 0:
+        bad.append(f"Reset left the count at {left}")
+    press("Run")
+    climbs(0, "Run after Reset")
+    press("Reset")
+    rep.check(f"{href}: its run bar", bad + t.problems(), "Run, Pause, Step, Resume and Reset do what they say")
+
+    bad = []
+    injected(None, "before any failure")
+    if href == "/e2e":
+        for mode in "ABC":
+            for layer in ("qkd", "pqc", "data"):
+                want = E2E_VERDICTS[mode, layer]
+                press("Reset")
+                use(t, "button", f"{mode} · ", bad)
+                press("Run")
+                climbs(0, f"mode {mode}")
+                press(layer)
+                lives = "never used" in want
+                now = until(t, look, lambda v, w=want, on=lives: w in v["text"] and (on or v["status"] == "paused"), MOVES_S)
+                if want not in now["text"]:
+                    bad.append(f"mode {mode}, {layer} down: the page does not say {want!r}")
+                if lives:
+                    climbs(now["count"], f"mode {mode} without {layer}, which it never used")
+                elif now["status"] != "paused":
+                    bad.append(f"mode {mode}, {layer} down: the run is {now['status']}, not paused")
+                injected(layer, f"mode {mode}, {layer} down")
+                press("clear")
+                injected(None, f"mode {mode}, {layer} cleared")
+                if "layer down" in t.js(look)["text"]:
+                    bad.append(f"mode {mode}, {layer}: clear left the banner")
+        rep.check(f"{href}: a layer down, in each mode", bad + t.problems(), "9 cases")
+        return
+    for layer, stages in CASCADES.items():
+        press("Reset")
+        press(layer)
+        now = t.js(look)["text"]
+        if f"{layer} failure — {stages}-stage cascade" not in now or "(armed; press Run)" not in now:
+            bad.append(f"{layer} before Run: the figure does not say its {stages} stages, or that Run is needed")
+        press("Run")
+        time.sleep(0.4)
+        if "(armed; press Run)" in t.js(look)["text"]:
+            bad.append(f"{layer}: still armed while it runs")
+        injected(layer, f"{layer} down")
+        press("clear")
+        injected(None, f"{layer} cleared")
+        now = t.js(look)["text"]
+        if "-stage cascade" in now or "No layer failure injected" not in now:
+            bad.append(f"{layer}: clear left the banner or the timeline")
+    rep.check(f"{href}: each layer's cascade", bad + t.problems(), "5 layers")
+
+
+def check_bars(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("bars: the run bar and the injected failures of the two simulators that have both")
+    for href in BAR_CARDS:
+        if href in menu:
+            try:
+                bar_of(t, href, rep)
+            except Hung as e:
+                rep.check(f"{href}: its run bar", [f"the page stopped answering ({e})"])
+                t.reopen(href)
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars}
 
 
 def main() -> int:

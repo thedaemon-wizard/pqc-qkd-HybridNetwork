@@ -12,7 +12,7 @@ const joins = (l: FlowLink, p: FlowPart) => [l.ps[0], l.ps[l.ps.length - 1]].som
 
 /** A box with its name and, under it, what the run or the paper says of it. */
 function Box({ p, on, bad, line }: { p: FlowPart; on: boolean; bad: boolean; line?: string }) {
-  const stroke = bad ? colors.danger : on ? colors.textPri : p.unused ? colors.textMute : colors.accent, two = p.name.length * 6.6 > p.w && p.kind === "box" ? p.name.split(/(?<=,) |(?<=control) /) : [p.name];
+  const stroke = bad ? colors.danger : on ? colors.textPri : p.unused ? colors.textMute : colors.accent, two = p.name.length * 6.6 > p.w && p.kind === "box" ? p.name.split(/(?<=,) |(?<=control) |(?<=^\S+) (?=\S+$)/) : [p.name];
   if (p.kind === "oval") return <><ellipse cx={p.x} cy={p.y} rx={p.w / 2} ry={p.h / 2} fill={colors.panelBg} stroke={stroke} strokeWidth={1.6} strokeDasharray={p.unused ? "4 4" : undefined} /><T x={p.x} y={p.y + 4} size={12} colour={colors.textPri}>{p.name}</T></>;
   const texts: ReactNode[] = [...two.map((t, i) => <T key={t} x={p.x} y={p.y + (line ? -4 : 4) - (two.length - 1) * 7 + i * 14} size={p.name.length > 24 ? 11 : 12.5} bold colour={p.unused ? colors.textSec : colors.textPri}>{t}</T>)];
   return (
@@ -29,6 +29,16 @@ const GLYPHS: Record<GlyphKind, ReactNode> = {
   node: <circle r={8} />,
   originator: <><circle r={9} /><path d="M-6 -6L6 6M-6 6L6 -6" /></>,
   recipient: <><circle r={9} strokeWidth={3.4} /><path d="M-6 -6L6 6M-6 6L6 -6" /></>,
+  // Optical parts: two colours into one fibre and out of it, a circulator (light leaves by the next way clockwise, or the other way round), an attenuator, a polarization controller, filters, fibre.
+  joins: <path d="M-10 -46L10 -24V24L-10 46Z" />,
+  parts: <path d="M10 -46L-10 -24V24L10 46Z" />,
+  circulator: <><circle r={14} /><path d="M-6 4A7 7 0 1 1 6 4M2 1L6 5L10 0" fill="none" /></>,
+  circulatorBack: <g transform="scale(-1 1)"><circle r={14} /><path d="M-6 4A7 7 0 1 1 6 4M2 1L6 5L10 0" fill="none" /></g>,
+  attenuator: <><rect x={-15} y={-15} width={30} height={30} /><circle r={6} /><path d="M-10 10L10 -10M4 -10H10V-4" fill="none" /></>,
+  controller: <><rect x={-28} y={-13} width={56} height={26} />{[-15, 0, 15].map((x) => <circle key={x} cx={x} r={6} />)}</>,
+  filters: [-16, 0, 16].map((x) => <rect key={x} x={x - 4} y={-22} width={8} height={44} />),
+  spool: [-16, -8, 0, 8, 16].map((x) => <ellipse key={x} cx={x} rx={13} ry={22} fill="none" />),
+  delay: [-9, 0, 9].map((y) => <circle key={y} cx={6} cy={y} r={7} fill="none" />),
 };
 const isGlyph = (kind: string): kind is GlyphKind => kind in GLYPHS;
 

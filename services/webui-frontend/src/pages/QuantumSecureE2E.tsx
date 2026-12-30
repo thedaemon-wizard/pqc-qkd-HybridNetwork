@@ -399,7 +399,9 @@ export default function QuantumSecureE2E() {
           The four choices are arnika&apos;s own settings (its MODE), and the running stack uses the first. They are about a
           key that is missing. A key that is there but known to an attacker is the other case, which mixing both keys is for,
           whatever the setting. Going on with one key keeps the tunnel up, at a price: whoever can stop one source decides
-          that the tunnel rests on the other alone. Without QKD, arnika waits two intervals before it installs a PSK made
+          that the tunnel rests on the other alone. A preprint proves this for a PQC key that stands in for a missing QKD key: against
+          an attacker who can block the quantum channel, the hybrid is no stronger than the PQC key by itself (<a href="https://arxiv.org/abs/2611.39984v1"
+          target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2611.39984v1</a>, Proposition 6). Without QKD, arnika waits two intervals before it installs a PSK made
           from the PQC key only.
         </p>
       )}

@@ -48,7 +48,7 @@ const START: Record<string, { from: string; to: string; amount: string; priority
     { from: "TREL", to: "ENGI", amount: "1.5", priority: 1 }, { from: "CAPE", to: "TREL", amount: "1.5", priority: 10 },
     { from: "TREL", to: "ENGI", amount: "2", priority: 100 }],
   "secoqc-vienna-2008": [
-    { from: "BRT", to: "FOR", amount: "2", priority: 1 }, { from: "SIE", to: "ERD", amount: "1", priority: 10 },
+    { from: "BRT", to: "FRM", amount: "2", priority: 1 }, { from: "SIE", to: "ERD", amount: "1", priority: 10 },
     { from: "BRT", to: "SIE", amount: "2", priority: 100 }],
   "tokyo-2010": [
     { from: "O2", to: "K1", amount: "1", priority: 1 }, { from: "K2", to: "K1", amount: "1", priority: 10 },
@@ -136,7 +136,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
       <ul style={{ ...text, margin: "0 0 8px 0", paddingLeft: 16 }}>
         {UNUSABLE.map((p) => (
           <li key={p.meta.id}>{p.meta.title} cannot be used here: {cannotUse(p) === "no rate"
-            ? "its source gives no rate for any single link." : cannotUse(p) === "no route"
+            ? "its source gives a rate for each system, often several to a link, and none for a link as a whole." : cannotUse(p) === "no route"
             ? "in this position of its switch some pairs of nodes have no route."
             : "its links with a rate form a chain, so every pair of nodes has one route and no rule has a choice."}</li>
         ))}
@@ -190,7 +190,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
           ? <><span>line: the route of the pair just routed</span>{!narrow && <span>caption: the link&apos;s published rate, shared by the pairs routed over it so far</span>}</>
           : <><span>coloured lines with numbers: the demands&apos; routes, the thick one the latest</span>{!narrow && <span>caption: key left / published rate</span>}</>}
         <span style={{ color: colors.danger }}>red dashes: {everyPair ? "the link that sets the rate" : "a link that has run dry"}</span>
-        {preset.links.length > net.links.length && <span>grey dashes: a link whose source gives no rate, not used</span>}
+        {preset.links.length > net.links.length && <span>grey dashes: a link for which the source gives no one rate, not used</span>}
       </div>
 
       {everyPair ? null : (
@@ -407,7 +407,7 @@ function Figure({ preset, run, cursor, compact, playing, title, line }: {
           <g key={l.id} data-caption={l.id}>
             <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={3} fill={colors.panelDark} stroke={f?.marked.has(l.id) ? colors.danger : colors.border} strokeWidth={f?.marked.has(l.id) ? 1.5 : 0.75} />
             <text x={p.cx} y={p.cy + EDGE_FONT_PX / 3} textAnchor="middle" fontSize={EDGE_FONT_PX} fill={rated.has(l.id) ? colors.textSec : colors.textMute}>
-              {f ? f.captions[l.id] ?? "no rate given" : rated.has(l.id) ? "" : "no rate given"}
+              {f ? f.captions[l.id] ?? "no one rate" : rated.has(l.id) ? "" : "no one rate"}
             </text>
           </g>
         );

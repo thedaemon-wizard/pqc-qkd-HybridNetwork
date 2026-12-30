@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import Plot from "react-plotly.js";
 import Button from "../components/Button";
 import ExportToolbar from "../components/ExportToolbar";
+import FieldExperimentsPanel from "../components/FieldExperimentsPanel";
 import { GG02_SVG_ID } from "../components/Gg02RoundSvg";
 import KPI from "../components/KPI";
 import E2eStepLink from "../components/E2eStepLink";
@@ -676,6 +677,8 @@ export default function QkdProtocols() {
           </ul>
         </section>
       </Panel>
+
+      <FieldExperimentsPanel />
 
       <Panel title="The discrete-variable families compared" style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 12, color: colors.textSec, marginBottom: 8, lineHeight: 1.5 }}>

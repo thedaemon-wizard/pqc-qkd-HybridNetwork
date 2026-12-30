@@ -3,7 +3,7 @@ import type { SetupPart } from "../sim/cvExperimentLayout";
 
 /** The two published flow charts from light to key that /bb84 and /cv-qkd replay, arranged as printed, for drawings 900 wide. */
 /** Drawn as a small picture (components/FlowFigureSvg.tsx). */
-export type GlyphKind = "car" | "person" | "antenna" | "node" | "originator" | "recipient";
+export type GlyphKind = "car" | "person" | "antenna" | "node" | "originator" | "recipient" | "joins" | "parts" | "circulator" | "circulatorBack" | "attenuator" | "controller" | "filters" | "spool" | "delay";
 export interface FlowPart { name: string; node: string; kind: "box" | "oval" | "rack" | GlyphKind | SetupPart["kind"]; x: number; y: number; w: number; h: number; /** The source has it and this page's run does not do it. */ unused?: boolean }
 export interface FlowLink { name: string; heads: Heads; ps: readonly P[]; kind: "step" | "light" | "message" | "key"; unused?: boolean; /** Whether what goes over it can be read, where the figure is about that. */ state?: "open" | "closed"; label?: { text: string; x: number; y: number } }
 /** A dashed loop beside a part: something done there, without a message. */

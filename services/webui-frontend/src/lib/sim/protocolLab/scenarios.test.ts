@@ -46,7 +46,7 @@ describe("SECOQC re-routing (Peev et al. 2009, section 5.1.2)", () => {
 
   it("uses the three published routes in the published order, then none", () => {
     expect(moves.map((m) => m.to)).toEqual([
-      "FOR-ERD-BRT", "FOR-ERD-SIE-BRT", "FOR-ERD-GUD-BRT", null,
+      "FRM-ERD-BRT", "FRM-ERD-SIE-BRT", "FRM-ERD-GUD-BRT", null,
     ]);
   });
 
@@ -72,8 +72,8 @@ describe("SECOQC re-routing (Peev et al. 2009, section 5.1.2)", () => {
     expect(s.limits.join(" ")).toMatch(/lower bound/);
   });
 
-  it("FOR-ERD never reaches its threshold, as the source says ('used all the time')", () => {
-    const forErd = s.links.find((l) => l.id === "ERD-FOR")!;
+  it("FRM-ERD never reaches its threshold, as the source says ('used all the time')", () => {
+    const forErd = s.links.find((l) => l.id === "ERD-FRM")!;
     expect(forErd.storedBits! - forErd.thresholdBits!).toBeGreaterThan(0);
     // About 5.3 MiB remain above the threshold.
     expect((forErd.storedBits! - forErd.thresholdBits!) / MIB_BITS).toBeGreaterThan(3);

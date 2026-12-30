@@ -16,8 +16,8 @@ const FIGURES: Record<string, { nodes: Record<string, number[]>; links: string[]
   "cambridge-2019": { nodes: { CAPE: [165, 541], TREL: [651, 473], ENGI: [586, 680] }, links: ["CAPE TREL", "ENGI TREL", "CAPE ENGI"] },
   // Peev et al. (2009), Fig. 2, which writes FRM for the node of the text's Forum.
   "secoqc-vienna-2008": {
-    nodes: { SIE: [306, 138], ERD: [470, 138], FOR: [558, 138], STP: [178, 257], BRT: [306, 257], GUD: [470, 257] },
-    links: ["ERD SIE", "ERD FOR", "BRT SIE", "ERD GUD", "BRT ERD", "GUD SIE", "BRT STP", "BRT GUD"],
+    nodes: { SIE: [306, 138], ERD: [470, 138], FRM: [558, 138], STP: [178, 257], BRT: [306, 257], GUD: [470, 257] },
+    links: ["ERD SIE", "ERD FRM", "BRT SIE", "ERD GUD", "BRT ERD", "GUD SIE", "BRT STP", "BRT GUD"],
   },
   // Sasaki et al. (2011), Fig. 1(b).
   "tokyo-2010": {
@@ -45,6 +45,9 @@ describe("a published network is drawn as its source draws it", () => {
     expect(preset.links.map((l) => [l.a, l.b].sort().join(" ")).sort()).toEqual([...figure.links].sort());
     const both = preset.nodes.map((n) => ({ from: { x: figure.nodes[n.id][0], y: figure.nodes[n.id][1] }, to: n }));
     expect(orderKept(both)).toBe(1);
+    // "QKD switch" in five boxes of Martin et al.'s Fig. 3; the dotted line that Minder et al.'s Fig. 1(b) has beside the one in use.
+    expect(preset.nodes.filter((n) => n.opticalSwitch).map((n) => n.id)).toEqual(id === "madqci-2024" ? ["QUIJOTE", "QUEVEDO", "NORTE", "CONCEPCION", "DISTRITO"] : []);
+    expect(preset.switchedAway?.id).toBe({ "nicosia-2026-n1": "N2-N4", "nicosia-2026-n4": "N2-N1" }[id]);
     // Mirrored, as Nicosia was until 2026-12-29, it would not pass.
     if (both.length > 1) expect(orderKept(both.map(({ from, to }) => ({ from, to: { x: -to.x, y: to.y } })))).toBeLessThan(0.7);
   });

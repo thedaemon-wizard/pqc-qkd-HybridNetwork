@@ -13,26 +13,26 @@ const up = (bits: Record<string, number | null> = {}): ((id: string) => LinkView
 
 describe("simple paths", () => {
   it("finds SECOQC's five FOR-to-BRT routes (section 5.1.2: 'five possible routes')", () => {
-    expect(simplePaths(G, "FOR", "BRT")).toHaveLength(5);
+    expect(simplePaths(G, "FRM", "BRT")).toHaveLength(5);
   });
 
   it("drops paths through a down link or node", () => {
-    expect(simplePaths(G, "FOR", "BRT", { nodes: new Set(), links: new Set(["SIE-GUD"]) })).toHaveLength(3);
-    expect(simplePaths(G, "FOR", "BRT", { nodes: new Set(["ERD"]), links: new Set() })).toHaveLength(0);
+    expect(simplePaths(G, "FRM", "BRT", { nodes: new Set(), links: new Set(["SIE-GUD"]) })).toHaveLength(3);
+    expect(simplePaths(G, "FRM", "BRT", { nodes: new Set(["ERD"]), links: new Set() })).toHaveLength(0);
   });
 });
 
 describe("ranking", () => {
   const MiB = 8 * 1_048_576;
   // SECOQC at t = 0 of the replay, in MiB above the 2 MiB threshold.
-  const bits = { "ERD-FOR": 10 * MiB, "ERD-BRT": 3.5 * MiB, "SIE-ERD": 4.6 * MiB,
+  const bits = { "ERD-FRM": 10 * MiB, "ERD-BRT": 3.5 * MiB, "SIE-ERD": 4.6 * MiB,
                  "SIE-BRT": 4 * MiB, "ERD-GUD": 1.8 * MiB, "BRT-GUD": 2.9 * MiB };
 
   it("picks route 1 (fewest hops) where pure widest-bottleneck would pick route 2", () => {
-    const sel = selectRoute(G, "FOR", "BRT", up(bits));
-    expect(sel.chosen!.nodes).toEqual(["FOR", "ERD", "BRT"]);
+    const sel = selectRoute(G, "FRM", "BRT", up(bits));
+    expect(sel.chosen!.nodes).toEqual(["FRM", "ERD", "BRT"]);
     const widest = [...sel.ranked].sort((a, b) => (b.bottleneckBits ?? 0) - (a.bottleneckBits ?? 0))[0];
-    expect(widest.nodes).toEqual(["FOR", "ERD", "SIE", "BRT"]);
+    expect(widest.nodes).toEqual(["FRM", "ERD", "SIE", "BRT"]);
   });
 
   it("ranks an unknown bottleneck below every known one", () => {
@@ -42,17 +42,17 @@ describe("ranking", () => {
   });
 
   it("makes one unknown hop make the whole bottleneck unknown", () => {
-    const sel = selectRoute(G, "FOR", "BRT", up({ "ERD-BRT": null }));
-    const r1 = sel.ranked.find((r) => routeKey(r.nodes) === "FOR-ERD-BRT")!;
+    const sel = selectRoute(G, "FRM", "BRT", up({ "ERD-BRT": null }));
+    const r1 = sel.ranked.find((r) => routeKey(r.nodes) === "FRM-ERD-BRT")!;
     expect(r1.bottleneckBits).toBeNull();
   });
 
   it("reports why each unusable route was rejected", () => {
-    const sel = selectRoute(G, "FOR", "BRT", (id) =>
+    const sel = selectRoute(G, "FRM", "BRT", (id) =>
       id === "ERD-BRT" ? { up: true, usable: false, why: "store at its minimum threshold", availableBits: 0, rateBps: 1 }
         : { up: true, usable: true, availableBits: 1, rateBps: 1 });
     expect(sel.rejected.map((r) => r.why)).toContain("ERD-BRT: store at its minimum threshold");
-    expect(sel.chosen!.nodes).not.toEqual(["FOR", "ERD", "BRT"]);
+    expect(sel.chosen!.nodes).not.toEqual(["FRM", "ERD", "BRT"]);
   });
 
   it("honours a preferred route while it is usable", () => {
@@ -63,8 +63,8 @@ describe("ranking", () => {
   });
 
   it("says why there is no route at all", () => {
-    expect(selectRoute(G, "FOR", "BRT", up(), { downNodes: new Set(["BRT"]) }).none).toMatch(/endpoint BRT is down/);
-    const allDown = selectRoute(G, "FOR", "BRT", () => ({ up: false, usable: false, availableBits: null, rateBps: null }));
+    expect(selectRoute(G, "FRM", "BRT", up(), { downNodes: new Set(["BRT"]) }).none).toMatch(/endpoint BRT is down/);
+    const allDown = selectRoute(G, "FRM", "BRT", () => ({ up: false, usable: false, availableBits: null, rateBps: null }));
     expect(allDown.chosen).toBeNull();
     expect(allDown.none).toMatch(/no path/);
   });

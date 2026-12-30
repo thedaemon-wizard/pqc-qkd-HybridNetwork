@@ -29,9 +29,10 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/TwoWayOpticsSvg.tsx` | `/cv-qkd`, tab C | Sun et al., arXiv:2601.19348v1, Figure 1 | the same |
 | `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., arXiv:2110.09262, Fig. 2 | the same |
 | `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., arXiv:2110.09262, Fig. 1 | the same |
+| `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
 | `components/QkdnRelaySection.tsx` | `/protocol-lab`, one key through the layers | ITU-T Y.3800 (10/2019), Figure 3 | the same |
 | `components/QkdnLayersFigure.tsx` | `/cv-qkd`, the layers under each tab | ITU-T Y.3800 (10/2019), Figure 3: its four layers in their order and its two managers, with fewer boxes | `components/qkdnLayersFigure.test.ts` |
-| `components/TopologyPresetSvg.tsx` | `/protocol-lab` | the figures of the six networks' papers, named in the test: the nodes, the links and their places | `lib/figures/networksStandAsInTheirSources.test.ts` |
+| `components/TopologyPresetSvg.tsx` | `/protocol-lab` | the figures of the six networks' papers, named in the test: the nodes, the links and their places, MadQCI's optical switches and the link that Nicosia's switch leaves dark | `lib/figures/networksStandAsInTheirSources.test.ts` |
 | `components/LevelRoutingSvg.tsx`, `components/ManyDemandsSection.tsx` | `/protocol-lab` | the same layouts, the second on the four networks with a rate for each link and a choice of routes, with this project's routes on them | the same |
 
 ## Drawn after the messages of a standard, and compared with them

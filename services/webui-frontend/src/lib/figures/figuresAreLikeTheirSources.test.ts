@@ -3,6 +3,7 @@
  * and marks, no more and no fewer, the same arrowheads, links that touch the parts they join, and the parts in the same order. Until 2026-12-29 /paper-flow called its figure faithful to the paper's
  * while a trusted node had one QKD device instead of two and the PQC handshake went past the tunnels.
  */
+import { FieldFigure } from "../../components/FieldExperimentsPanel";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -28,8 +29,9 @@ import SiteFigure from "../../components/SiteFigure";
 import { UsersFigure } from "../../components/UsersOutsidePanel";
 import HIL from "../../pages/HIL";
 import { DATA_LINKS, USERS_FIGURES, usersSteps } from "./usersFigures";
+import { FIELD_FIGURES, FIELD_STEPS, type Field } from "./fieldFigures";
 import CvQkdOpticsSvg from "../../components/CvQkdOpticsSvg";
-import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
+import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -45,6 +47,7 @@ const tabA = (detection: "homodyne" | "heterodyne") => draw(createElement(CvQkdO
 const run = runExperiment(1000, 1), experiment = (lights: readonly string[]) => draw(createElement(CvExperimentSvg, { run, lights, playing: false }));
 const bb84Flow = draw(createElement(FlowFigureSvg, { id: "f", figure: BB84_FLOW, lights: [], playing: false, lines: {}, caption: "", label: "" })), cvFlow = (lights: readonly string[]) => draw(createElement(CvFlowSvg, { lights, playing: false }));
 const users = (reach: "ends" | "middle" | "forwarded") => draw(createElement(UsersFigure, { reach, inner: false, open: [false, false, false], events: { mlkem: false, relay: false, gateway: false }, lights: [], playing: false }));
+const field = (f: Field, lights: readonly string[] = []) => draw(createElement(FieldFigure, { field: f, lights, playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
 describe("a figure is like the published one it is drawn after", () => {
@@ -55,7 +58,7 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/cv-qkd, from its symbols to a key", cvFlow([]), JAIN_FIG1], ["/bb84, from clicks to key", bb84Flow, FUNG_FIG1],
     ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
     ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
-    ["/e2e, a key passed on", users("forwarded"), Y79_FIG6]] as const)("%s", (_, svg, source) => {
+    ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -63,7 +66,7 @@ describe("a figure is like the published one it is drawn after", () => {
   });
 
   it("a box that stands in a frame stands in it whole", () => {
-    const out = [CV_FLOW, SITE_FLOW, hilFlow(true)].flatMap((f) => f.parts.flatMap((p) => f.frames
+    const out = [CV_FLOW, SITE_FLOW, hilFlow(true), ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
       .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)
       .filter((r) => p.x - p.w / 2 < r.x || p.x + p.w / 2 > r.x + r.w || p.y - p.h / 2 < r.y || p.y + p.h / 2 > r.y + r.h)
       .map((r) => `${p.node}: ${p.name} sticks out of ${r.label}`)));
@@ -85,6 +88,12 @@ describe("a figure is like the published one it is drawn after", () => {
     const lit = (k: number) => [...cvFlow(lights[k]).matchAll(/data-part="[^"]*" data-node="([^"]*)"[^>]* data-lit="true"/g)].map((m) => m[1]);
     expect([new Set(lit(0)), new Set(lit(2))]).toEqual([new Set(["Alice"]), new Set(["Bob"])]);
     expect(cvFlow(lights[4])).toMatch(/data-link="correctness check" data-lit="true"/);
+  });
+
+  it("the field experiments: every link is lit in one step, and what a step lights is in the figure", () => {
+    for (const f of ["shared", "campus"] as const) expect(FIELD_STEPS[f].flatMap((s) => s.lights).sort(), f).toEqual([...new Set(FIELD_FIGURES[f].links.map((l) => l.name))].sort());
+    expect(field("shared", ["WDM>WDM"])).toMatch(/one entangled pair/);
+    expect(field("shared", ["Ethernet"])).not.toMatch(/one entangled pair/);
   });
 
   it("users outside the network: a step lights links of its figure, all but the network's are lit once, and each stretch of the way has its links", () => {

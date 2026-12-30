@@ -48,6 +48,15 @@ export function edgeLabel(l: PresetLink): string {
   return [len, loss].filter(Boolean).join(", ");
 }
 
+/**
+ * A link's caption: over its length and loss the system on it, where the network has a different one on some links, as the figures
+ * of the SECOQC and Tokyo papers print it. A name in brackets is the shorter one, "idQ-1" of "id Quantique (idQ-1)".
+ */
+export function edgeCaption(p: TopologyPreset, l: PresetLink): string {
+  const systems = new Set(p.links.map((x) => x.system));
+  return systems.size > 1 && !systems.has(null) ? `${/\(([^)]+)\)$/.exec(l.system!)?.[1] ?? l.system}\n${edgeLabel(l)}` : edgeLabel(l);
+}
+
 export function midpoint(p: TopologyPreset, l: PresetLink): { x: number; y: number } {
   const a = p.nodes.find((n) => n.id === l.a)!;
   const b = p.nodes.find((n) => n.id === l.b)!;
@@ -56,6 +65,8 @@ export function midpoint(p: TopologyPreset, l: PresetLink): { x: number; y: numb
 
 /** The links' captions, smaller than the nodes' so a node reads first. */
 export const EDGE_FONT_PX = 10.5;
+/** From one line of a caption to the next. */
+export const EDGE_LINE_PX = 12;
 /**
  * Width of one caption glyph, in em, for sizing a plate. It covers the longer
  * captions, which come to 0.47-0.53 em per glyph in the page's font; the room
@@ -121,11 +132,11 @@ const COST_FOREIGN_LINE = 100;
  * draws the same way, so an exported PNG is reproducible. Shortest links go
  * first, because they have the fewest places to offer.
  *
- * `textOf` is the caption a plate is sized for: the link's length and loss by
+ * `textOf` is the caption a plate is sized for, one line or two: edgeCaption's by
  * default; the level-routing figure passes the longest caption it can write, so
  * its plates stay where they are from one draw to the next.
  */
-export function placeEdgeLabels(p: TopologyPreset, textOf: (l: PresetLink) => string = edgeLabel): Map<string, EdgeLabelPlace> {
+export function placeEdgeLabels(p: TopologyPreset, textOf: (l: PresetLink) => string = (l) => edgeCaption(p, l)): Map<string, EdgeLabelPlace> {
   const [W, H] = p.viewBox;
   const nodes = new Map(p.nodes.map((n) => [n.id, n]));
   const boxes = p.nodes.map((n) => nodeBox(n));
@@ -138,8 +149,9 @@ export function placeEdgeLabels(p: TopologyPreset, textOf: (l: PresetLink) => st
   for (const l of order) {
     const a = nodes.get(l.a)!, b = nodes.get(l.b)!;
     const text = textOf(l);
-    const w = Math.ceil((text.length + DOWN_MARK.length) * EDGE_GLYPH_EM * EDGE_FONT_PX + 2 * EDGE_PAD_X);
-    const h = Math.ceil(EDGE_FONT_PX + 2 * EDGE_PAD_Y + EDGE_GAUGE_H);
+    const lines = text.split("\n");
+    const w = Math.ceil((Math.max(...lines.map((s) => s.length)) + DOWN_MARK.length) * EDGE_GLYPH_EM * EDGE_FONT_PX + 2 * EDGE_PAD_X);
+    const h = Math.ceil(EDGE_FONT_PX + (lines.length - 1) * EDGE_LINE_PX + 2 * EDGE_PAD_Y + EDGE_GAUGE_H);
     const len = lengthOf(l) || 1;
     const [nx, ny] = [-(b.y - a.y) / len, (b.x - a.x) / len];
     let best: EdgeLabelPlace | null = null;
@@ -153,7 +165,7 @@ export function placeEdgeLabels(p: TopologyPreset, textOf: (l: PresetLink) => st
         if (box.x < 0 || box.y < 0 || box.x + w > W || box.y + h > H) continue;
         if (boxes.some((n) => overlap(box, n, EDGE_MARGIN))) continue;
         if ([...placed.values()].some((o) => overlap(box, o, EDGE_MARGIN))) continue;
-        const foreign = p.links.filter((o) => o.id !== l.id).filter((o) => {
+        const foreign = [...p.links, ...(p.switchedAway ? [p.switchedAway] : [])].filter((o) => o.id !== l.id).filter((o) => {
           const oa = nodes.get(o.a)!, ob = nodes.get(o.b)!;
           return segmentHitsBox(oa.x, oa.y, ob.x, ob.y, box);
         }).length;

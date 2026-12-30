@@ -1108,6 +1108,43 @@ What does not fit, or was not checked:
   although one basis alone is compared, and it has no term for the failure probabilities of privacy
   amplification and verification. Its rate is highest when nothing at all is measured in the compared basis.
 
+### 9.9 Two experiments over fibre in the field
+
+`/qkd-protocols` redraws two published set-ups and puts their reported numbers beside this project's formulas
+(`src/lib/sim/fieldExperiments.ts`, tests beside it). Nothing was measured by this project.
+
+**BB84 with three states and one decoy, arXiv:2611.41427v1.** Alice and Bob stood in one laboratory; a fibre through the
+campus joined them in one to four round trips, and 1.33 dB is the set-up without it. The formula is the finite-key rate for one decoy of
+arXiv:1801.03443 (`src/lib/sim/oneDecoyFinite.ts`), which the Nicosia network on `/protocol-lab` uses too. The settings are the paper's
+Table 1: 15 MHz, 0.264 and 0.096 photons, 28 % signals, 0.49 and 0.5 for the key's basis, 60 dark counts a second in 6 ns on each
+detector, blocks of 1e6, epsilon 1e-9 and 1e-15; the error correction's 1.12 is section 4's. Table 1 is for 16.68 dB. The
+paper chose Alice's settings anew for each loss and does not print the others, so the same ones are used at every loss.
+
+| Loss (dB) | Reported (kbit/s) | Calculated (kbit/s) | Ratio |
+|---|---|---|---|
+| 1.33 | 269 ± 2 | 245 | 0.91 |
+| 4.76 | 117 ± 1 | 110 | 0.94 |
+| 10.21 | 29.1 ± 0.4 | 31.1 | 1.07 |
+| 16.68 | 6.91 ± 0.07 | 6.98 | 1.01 |
+| 24.82 | 1.09 ± 0.08 | 1.06 | 0.97 |
+
+Nothing is fitted to the rates, but two values are chosen within the paper's ranges: detectors that catch 90 % (it has 85 to 90 %) and
+0.4 % of errors without dark counts (it has 0.34 to 0.51 % in all, over most of the losses). With 85 % the ratios are 0.86, 0.89, 1.01, 0.95
+and 0.92. The rates agree better than their parts: at 24.82 dB the formula needs 64 s to collect 1e5 bits, and the paper
+took 41.5 s. No dead time is included; it would lower the calculated rate at the lowest loss, which is already below the reported one.
+
+**BBM92 beside ordinary traffic, arXiv:2612.12793v1.** From the printed click rates (2.5e6 and 1.3e4 a second) and the window of
+0.75 ns, 24.4 pairs a second come by chance; the paper estimates 25 in the same way. From its measured slope, 3.29e3 counts a second for
+each mW on a spool of 30 km, 0.19 mW of 1550 nm light adds 625; the paper estimates about 650. It counted 46 chance pairs among 470,
+and says that some are real ones, because the peak at times drifts into the window for chance pairs. So chance pairs explain 2.7 to
+4.9 % of errors of the reported 6.7 %. With ideal error correction, an endless key and half of the pairs in one basis,
+`(470 / 2)(1 - 2 h(0.067))` is 68 bit/s; the paper reports 60. That half is an assumption: the paper does not say whether the 470 are
+counted before the bases are compared, and if they are counted after, the rate at most would be twice as high.
+
+For another launch power on Alice's side only the scattered light in Bob's clicks changes; the errors of the other pairs are set so
+that 0.19 mW gives the reported 6.7 %. That is an estimate. It is offered up to 5 mW, where the measurement of the slope ends. Light from
+Bob's side scatters back less, by the paper, and is left as it was; clicks lost while a detector recovers are not counted.
+
 ---
 
 ## 10. CV-QKD beside classical channels: the curves on `/cv-qkd`

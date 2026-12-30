@@ -54,7 +54,7 @@ describe("the same rate for every pair of nodes", () => {
   it("depends on the order of the pairs under max-min on SECOQC, where usage is counted as pairs are routed", () => {
     const n = net("secoqc-vienna-2008");
     const rate = (nodes: string[]) => Math.round(sameRate("max-min", { ...n, nodes }).bps);
-    expect([rate(["BRT", "GUD", "SIE", "ERD", "FOR"]), rate(["SIE", "ERD", "FOR", "GUD", "BRT"])]).toEqual([500, 333]);
+    expect([rate(["BRT", "GUD", "SIE", "ERD", "FRM"]), rate(["SIE", "ERD", "FRM", "GUD", "BRT"])]).toEqual([500, 333]);
   });
 });
 
@@ -78,10 +78,10 @@ describe("max-min, Eq. (3) of arXiv:2608.17539", () => {
 
 describe("demands placed one after another", () => {
   it("gives each demand what is left on its route, by each rule", () => {
-    const asks = [demand("BRT", "FOR", 2000), demand("SIE", "ERD", 1000), demand("BRT", "SIE", 2000)];
+    const asks = [demand("BRT", "FRM", 2000), demand("SIE", "ERD", 1000), demand("BRT", "SIE", 2000)];
     const routes = (rule: Rule) => place(rule, net("secoqc-vienna-2008"), asks).at(-1)!.grants.map((g) => [g.route?.nodes.join("-") ?? "none", Math.round(g.bps)]);
-    expect(routes("hops")).toEqual([["BRT-ERD-FOR", 1000], ["SIE-ERD", 1000], ["BRT-SIE", 2000]]);
-    expect(routes("widest")).toEqual([["BRT-SIE-ERD-FOR", 2000], ["SIE-BRT-ERD", 1000], ["BRT-SIE", 100]]);
+    expect(routes("hops")).toEqual([["BRT-ERD-FRM", 1000], ["SIE-ERD", 1000], ["BRT-SIE", 2000]]);
+    expect(routes("widest")).toEqual([["BRT-SIE-ERD-FRM", 2000], ["SIE-BRT-ERD", 1000], ["BRT-SIE", 100]]);
     expect(bestTotal(net("secoqc-vienna-2008"), asks).total).toBeCloseTo(5000, 6);
   });
 

@@ -24,14 +24,14 @@ describe("the section on many demands", () => {
   it("offers the networks with a choice, and says in a line each why not the others", () => {
     const options = /aria-label="Network for many demands".*?<\/select>/.exec(html)![0].match(/value="[^"]+"/g);
     expect(options).toEqual(['value="cambridge-2019"', 'value="secoqc-vienna-2008"', 'value="tokyo-2010"', 'value="nicosia-2026-n1"']);
-    expect(text).toContain("MadQCI, Madrid (2024) cannot be used here: its source gives no rate for any single link.");
+    expect(text).toContain("MadQCI, Madrid (2024) cannot be used here: its source gives a rate for each system, often several to a link, and none for a link as a whole.");
     expect(text).toContain("Nicosia (2026), switch to N4 cannot be used here: in this position of its switch some pairs of nodes have no route.");
     expect(text).toContain("Thuringia medical-data chain (2026) cannot be used here: its links with a rate form a chain, so every pair of nodes has one route");
   });
 
   it("starts with three demands placed, on which the four rules and the best all differ", () => {
     expect(text).toContain("Step 3 of 3: demand 3, BRT to SIE, gets 2 kbit/s of 2 kbit/s over BRT > SIE. Dry: ERD-BRT.");
-    expect(text).toContain("1: BRT to FOR BRT > ERD > FOR 2 kbit/s 1 kbit/s 2 kbit/s");
+    expect(text).toContain("1: BRT to FRM BRT > ERD > FRM 2 kbit/s 1 kbit/s 2 kbit/s");
     const delivered = [...html.matchAll(/data-rule="[^"]+"[^>]*><td[^>]*>[^<]*<\/td><td[^>]*>([^<]*)</g)].map((m) => m[1]);
     expect(delivered).toEqual(["4 kbit/s", "3.1 kbit/s", "3.6 kbit/s", "4.1 kbit/s", "5 kbit/s"]);
   });

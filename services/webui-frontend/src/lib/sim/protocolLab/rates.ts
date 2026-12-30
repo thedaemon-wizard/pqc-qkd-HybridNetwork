@@ -55,6 +55,7 @@ export function modelRateFor(link: PresetLink): ModelRate {
   }
   if (link.medium !== "fibre") return { bps: null, why: "not a fibre link" };
   if (!link.loss) return { bps: null, why: "no reported loss" };
+  if (link.lossIsNotTheQuantumChannels) return { bps: null, why: `not modelled: ${link.lossIsNotTheQuantumChannels}` };
   const bps = skrBpsForLink(BUNDLED_PARAMS, { lossDb: quantityValue(link.loss) });
   return { bps, lossShown: shown(link.loss), by: "project" };
 }

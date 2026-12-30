@@ -4,7 +4,7 @@ import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import type { RouteChoice } from "../lib/sim/protocolLab/routing";
 import type { Accounting, LinkState } from "../lib/sim/protocolLabSim";
 import {
-  BAND_LINE_PX, COMPACT_BAND_LINE_PX, COMPACT_LABEL_FONT_PX, DOWN_MARK, EDGE_FONT_PX, EDGE_GAUGE_H,
+  BAND_LINE_PX, COMPACT_BAND_LINE_PX, COMPACT_LABEL_FONT_PX, DOWN_MARK, EDGE_FONT_PX, EDGE_GAUGE_H, EDGE_LINE_PX,
   LABEL_FONT_PX, bandHeight, linkEnds, nodeBox, placeEdgeLabels, storeFill, waitingKeyFill,
 } from "../lib/sim/protocolLab/view";
 
@@ -88,23 +88,36 @@ export default function TopologyPresetSvg({
                 strokeDasharray={dash} />
         );
       })}
+      {preset.switchedAway && (() => {
+        const e = linkEnds(preset, preset.switchedAway, nodeFont), x = 0.4 * e.x1 + 0.6 * e.x2, y = 0.4 * e.y1 + 0.6 * e.y2;
+        return (
+          <g data-switched-away={preset.switchedAway.id}>
+            <line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke={colors.textMute} strokeWidth={thin} strokeDasharray="2 6" />
+            {!compact && <text x={x} y={y + EDGE_FONT_PX / 3} textAnchor="middle" fontSize={EDGE_FONT_PX} fill={colors.textSec}
+                               stroke={colors.panelDark} strokeWidth={5} paintOrder="stroke">switched off</text>}
+          </g>
+        );
+      })()}
       {!compact && preset.links.map((l) => {
         const p = places.get(l.id)!;
         const s = state(l.id);
         const waits = waitingOn === l.id && !s?.down;
         const waitFill = waits && s && accounting ? waitingKeyFill(s, accounting) : null;
         const fill = waitFill ?? (s && accounting ? storeFill(s, accounting, scaleBits) : null);
-        const textY = p.cy + EDGE_FONT_PX / 3 - (fill === null ? 0 : EDGE_GAUGE_H / 2);
+        const lines = p.text.split("\n");
+        const textY = p.cy + EDGE_FONT_PX / 3 - ((lines.length - 1) * EDGE_LINE_PX) / 2 - (fill === null ? 0 : EDGE_GAUGE_H / 2);
         const gaugeW = p.w - 8;
         return (
           <g key={l.id}>
             <rect x={p.x} y={p.y} width={p.w} height={p.h} rx={3} fill={colors.panelDark}
                   stroke={s?.down ? colors.danger : waits ? colors.warn : colors.border}
                   strokeWidth={waits ? 1.75 : 0.75} />
-            <text x={p.cx} y={textY} textAnchor="middle" fontSize={EDGE_FONT_PX}
-                  fill={s?.down ? colors.danger : colors.textSec}>
-              {s?.down ? DOWN_MARK : ""}{p.text}
-            </text>
+            {lines.map((line, i) => (
+              <text key={i} x={p.cx} y={textY + i * EDGE_LINE_PX} textAnchor="middle" fontSize={EDGE_FONT_PX}
+                    fill={s?.down ? colors.danger : colors.textSec}>
+                {s?.down && i === lines.length - 1 ? DOWN_MARK : ""}{line}
+              </text>
+            ))}
             {fill !== null && (
               <g>
                 <rect x={p.x + 4} y={p.y + p.h - EDGE_GAUGE_H - 1} width={gaugeW} height={EDGE_GAUGE_H}
@@ -130,6 +143,11 @@ export default function TopologyPresetSvg({
                   strokeWidth={clear || isEnd ? 2.5 : 1.5} strokeDasharray={isDown ? "3 5" : undefined} />
             <text x={n.x} y={n.y + nodeFont / 3} textAnchor="middle" fontSize={nodeFont}
                   fill={isDown ? colors.danger : colors.textPri}>{says}</text>
+            {n.opticalSwitch && (
+              <g data-optical-switch={n.id} transform={`translate(${b.x + b.w} ${b.y}) scale(${compact ? 1.5 : 1})`} fill="none" stroke={colors.qkd} strokeWidth={1.4}>
+                <circle r={7} fill={colors.panelDark} /><path d="M-4 -2.5H-1.5L1.5 2.5H4M-4 2.5H-1.5L1.5 -2.5H4" />
+              </g>
+            )}
           </g>
         );
       })}

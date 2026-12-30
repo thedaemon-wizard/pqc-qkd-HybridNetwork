@@ -133,7 +133,7 @@ describe("/protocol-lab", () => {
 
   it("saves the demands placed at the step shown, with the network and the rule", () => {
     const p = presetById("secoqc-vienna-2008");
-    const demands = [{ from: "BRT", to: "FOR", bps: 2000, priority: 1 }, { from: "SIE", to: "ERD", bps: 1000, priority: 1 }];
+    const demands = [{ from: "BRT", to: "FRM", bps: 2000, priority: 1 }, { from: "SIE", to: "ERD", bps: 1000, priority: 1 }];
     const { frames } = demandsRun(p, demands, "hops");
     expect(frames[0].csv.map((r) => typeof r.got_bps)).toEqual(["number", "string"]);
     expect(frames[1].csv.map((r) => typeof r.got_bps)).toEqual(["number", "number"]);
