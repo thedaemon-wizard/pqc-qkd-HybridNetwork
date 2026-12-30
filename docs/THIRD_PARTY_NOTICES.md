@@ -721,6 +721,17 @@ Network*, University of Cambridge (2023), [doi:10.17863/CAM.44524](https://doi.o
 pinned in it): the readings, one every one or two seconds, are replaced by the turning points of the key store and by the time, the way and
 the bytes of each refill. The file and the page name the title, the source, the licence and the change (row 4.4c.50).
 
+Four more sets of published measurements stand on the pages, each reduced by a script that pins the published file's
+hash and says what was changed. The files themselves are not in this repository. All four are **CC BY 4.0**, and each page
+names the creators, the source and the licence beside the numbers.
+
+| Data | Written by, to | What is kept | Shown |
+|---|---|---|---|
+| S. Kırmızı *et al.*, *pqc-vpn-measurements* v1.1.0, [doi:10.5281/zenodo.25503812](https://doi.org/10.5281/zenodo.25503812) | `tools/published-measurements/sessions.py`, `src/lib/costs/publishedSessions.json` | the set-up times of the IPsec sessions: one median, and 720 times sorted | `/?tab=costs`, row 4.3.32 |
+| A. Tabrani *et al.*, [doi:10.5281/zenodo.24851873](https://doi.org/10.5281/zenodo.24851873) | `tools/published-measurements/first_flight.py`, `src/lib/tls/publishedFlights.json` | medians of 30 handshakes each for 12 settings and three programs | `/tls`, row 4.4g.59 |
+| I. Derkach, A. A. E. Hajomer, H. Q. Nguyen, [doi:10.5281/zenodo.21933410](https://doi.org/10.5281/zenodo.21933410) | `tools/published-measurements/hybrid_channel.py`, `src/lib/sim/cvHybridChannel.json` | 22 of the 30 rows, ten digits kept | `/cv-qkd`, tab D, row 4.4l.68 |
+| N. Linale *et al.*, [doi:10.34810/data3607](https://doi.org/10.34810/data3607) | `tools/published-measurements/raman_directions.py`, `src/lib/sim/ramanDirections.json` | the arrays of one figure | `/cv-qkd`, tab D, row 4.4l.69 |
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied. The topology drawings are this

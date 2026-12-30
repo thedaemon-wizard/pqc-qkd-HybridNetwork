@@ -4,13 +4,14 @@ import { SET_NAMES } from "../lib/pki/build";
 import { againstLimit, INITIAL_WINDOW, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers, withCommas } from "../lib/tls/firstFlight";
 import type { GroupName } from "../lib/tls/hybrid";
 import Panel from "./Panel";
+import PublishedFlights from "./PublishedFlights";
 import ScrollRegion from "./ScrollRegion";
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const text = { fontSize: 12, color: colors.textSec };
 const cell = { padding: "3px 8px", borderBottom: `1px solid ${colors.border}`, textAlign: "left" as const, verticalAlign: "top" as const };
 
-/** /tls: whether the server's answer with ML-DSA certificates fits in what TCP and QUIC let it send first. Sizes only, made when it is opened. */
+/** /tls: whether the server's answer with ML-DSA certificates fits in what TCP and QUIC let it send first. The sizes are made when it is opened; the round trips are another group's. */
 export default function FirstFlightPanel({ group }: { group: GroupName }) {
   const [rows, setRows] = useState<{ set: string; clientHello: number; over: { name: string; sizes: number[]; limit: number }[] }[]>();
   // Nine ML-DSA keys and their signatures: not before a reader asks, and a set at a time, so the page is not held.
@@ -64,6 +65,7 @@ export default function FirstFlightPanel({ group }: { group: GroupName }) {
             ends once the server has confirmed the address.
           </p>
         )}
+        {rows && <PublishedFlights group={group} made={rows.map(({ set, clientHello, over }) => ({ set, clientHello, records: over[0].sizes, messages: over[1].sizes }))} />}
         <p>
           Counted: ServerHello to Finished, as this page&apos;s code builds them with new keys and certificates. Over TCP each
           message is in a TLS record of its own, with the record&apos;s header and AES-128-GCM tag; QUIC has no TLS records. Not
@@ -78,7 +80,7 @@ export default function FirstFlightPanel({ group }: { group: GroupName }) {
         over ML-KEM-512, the server sending its certificate and one intermediate&apos;s. It counts, in both directions
         together, {withCommas(REPORTED_BYTES["ML-DSA-44"])} bytes with ML-DSA-44, {withCommas(REPORTED_BYTES["ML-DSA-65"])} with
         ML-DSA-65 and {withCommas(REPORTED_BYTES["ML-DSA-87"])} with ML-DSA-87, and its handshake time rose between ML-DSA-44
-        and ML-DSA-65, which it puts down to the initial window. Those are its results, not reproduced here: this panel shows
+        and ML-DSA-65, which it puts down to the initial window. Those are its results, not reproduced here: this page makes
         sizes only, no times.
       </p>
     </Panel>

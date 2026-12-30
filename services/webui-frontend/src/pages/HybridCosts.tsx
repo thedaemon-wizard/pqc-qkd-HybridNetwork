@@ -4,12 +4,14 @@ import ExportToolbar from "../components/ExportToolbar";
 import KPI from "../components/KPI";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
+import PublishedSessionsPanel from "../components/PublishedSessionsPanel";
 import ScrollRegion from "../components/ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import {
   chainBps, costsCsv, demandBps, DROPS_AFTER_S, EXCHANGES, FIELD, gigabytesPerKey, LANE, linkBps, LOSSES, LOSSY, lossyCell, lossyMean, MEASURED, nameOf, OPENIKED, openikedSeconds,
   RELAY_EVERY_KM, RETRIES, ROTATION_S, roundTrips, strongswanSeconds, unfinished, type ExchangeId,
 } from "../lib/costs/costs";
+import { expected, KINDS, roundTripsSeen, seen, SESSIONS } from "../lib/costs/published";
 import { narrowColumns, useNarrowLayout } from "../lib/layout";
 
 const text = { fontSize: 13, color: colors.textSec, lineHeight: 1.6, maxWidth: 860 };
@@ -157,7 +159,8 @@ export default function HybridCosts() {
   const extra = (["0", "10"] as const).map((d) => at[d][LANE].ms.median - at[d].classical.ms.median);
   const slower = Math.round((1 - speed["esp-rotating"].median / speed.esp.median) * 100);
   const slowdown = slower === 0 ? "the same as" : `${Math.abs(slower)} % ${slower > 0 ? "lower" : "higher"} than`;
-  const json = () => ({ measured: MEASURED, published: { openiked: OPENIKED, fieldTrial: FIELD },
+  const json = () => ({ measured: MEASURED, published: { openiked: OPENIKED, fieldTrial: FIELD, strongswanSetups: SESSIONS },
+    publishedSetups: KINDS.map(({ id, exchanges }) => ({ exchange: id, round_trips: { counted: exchanges + 1, published: roundTripsSeen(id) }, waited: { counted: expected(id), published: seen(id) } })),
     calculatedSeconds: { loss_percent: PERCENT, first_wait_chosen_s: ownWaitS, lane_with_chosen_wait: PERCENT.map((p) => strongswanSeconds(LANE, p / 100, ownWaitS, 1.8)),
       ...Object.fromEntries(LOSSY.map(({ id, exchange, firstS, factor }) => [id, PERCENT.map((p) => strongswanSeconds(exchange, p / 100, firstS, factor))])),
       openiked: PERCENT.map((p) => openikedSeconds(p / 100)) },
@@ -247,6 +250,8 @@ export default function HybridCosts() {
             </p>
           </Panel>
         </div>
+
+        <PublishedSessionsPanel />
 
         <Panel title="Speed: with one key and with a changing one" style={{ marginTop: 12 }}>
           <Bars label="One TCP stream between two containers on one machine" unit="Gbit/s" digits={1} rows={[

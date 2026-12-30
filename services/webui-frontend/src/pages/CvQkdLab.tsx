@@ -5,6 +5,7 @@ import Button from "../components/Button";
 import CvQkdReconciliationTable from "../components/CvQkdReconciliationTable";
 import CvExperimentPanel from "../components/CvExperimentPanel";
 import CvFlowPanel from "../components/CvFlowPanel";
+import CvHybridChannel from "../components/CvHybridChannel";
 import CvQkdReportedData from "../components/CvQkdReportedData";
 import CvQkdRunPanel, { DEFAULT_RUN_SPEED_MS, RUN_SPEEDS } from "../components/CvQkdRunPanel";
 import KeyLabSection from "../components/KeyLabSection";
@@ -29,6 +30,7 @@ import QkdnLayersFigure from "../components/QkdnLayersFigure";
 import { atPower, oneWayRow, roundTripRow } from "../lib/sim/fibreRows";
 import { layersForTabA, layersForTabB, layersForTabC } from "../lib/sim/layersContent";
 import { NETWORK_DEFAULTS, type NetworkSettings } from "../lib/sim/classicalKeyAssignment";
+import RamanDirections from "../components/RamanDirections";
 import ScrollRegion from "../components/ScrollRegion";
 import { useCvRun } from "../components/useCvRun";
 import { useStageRun } from "../components/useStageRun";
@@ -945,6 +947,8 @@ export default function CvQkdLab() {
           source before repeating a number.
         </div>
         <CvQkdReportedData narrow={narrow} />
+        <CvHybridChannel />
+        <RamanDirections />
         <CvExperimentPanel narrow={narrow} />
         <CvFlowPanel />
       </Panel>

@@ -1854,6 +1854,25 @@ frames that failed $`9.84\times10^{8}`$ symbols are left, the raw key they give.
 from every symbol. The run of the page's tab A discloses symbols for the estimate and takes reconciliation as an
 efficiency, without running it.
 
+**A third data set is calculated again** (`src/lib/sim/cvHybridChannel.ts`, since 2026-12-30). Derkach, Hajomer and Nguyen
+published, for a deployed link of 620 m of free space and up to 2 km of fibre, the noise and the transmittance of 30
+clusters of frames with coherent states, and the asymptotic rate they calculated for each (doi:10.5281/zenodo.21933410;
+arXiv:2608.20088v2). The transmittance $`\eta`$ fluctuates within a cluster. They bound the key by the mean covariance matrix: the
+transmittance is $`\langle\sqrt\eta\rangle^2`$, and the noise at the channel's output grows by
+$`\mathrm{Var}(\sqrt\eta)\,V_M`$. With those two, their detector efficiency of 0.68 and $`\beta = 0.95`$, section 10.1's heterodyne
+rate, times the cluster's share of the frames, gives 0.986 to 1.017 times the published rate for the 22 clusters treated so,
+with a median of 0.991. The 1 % is not explained. Without the fading term the ratios run from 0.99 to 3.4. The other 8
+clusters, with 64 % of the published key, were brought to one transmittance that the data do not name. Both sides are calculations from measured noise, so this
+holds one formula to another group's code, not to a key.
+
+**And section 10.2's two directions are held to counts** (`src/lib/sim/ramanDirections.ts`). In both formulas the coefficient and the
+detectors cancel in the ratio of the noise against the quantum light to the noise with it, which is
+$`\sinh(\alpha L)/(\alpha L)`$. Linale *et al.* counted photons in 50.137 km of deployed fibre against the power of seven classical channels in
+each direction (doi:10.34810/data3607). The counts with the light lie on a straight line. Those against it do up to 300 µW, then step down by 13 % and rise again,
+which the authors do not explain. The ratio of the slopes is 2.87 without the three points after the step and 2.31 with them. The formulas give 2.31 at 0.21 dB/km and 2.87 at 0.24 dB/km, for a
+loss that is even along the fibre. So the counts agree with that range and do not choose within it. The authors give 14.7 dB with splices and connectors and not the fibre's own loss; all of it spread along the fibre
+would give 4.35.
+
 ### 10.9 The run with Bob's receiver outside its linear range
 
 An option of the run at the top of `/cv-qkd`, off by default: **a model of the page's own
