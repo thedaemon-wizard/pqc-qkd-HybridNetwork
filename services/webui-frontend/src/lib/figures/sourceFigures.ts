@@ -268,3 +268,21 @@ export const TORONTO_FIG1: SourceFigure = {
   },
   marks: {},
 };
+
+/**
+ * Middles in pixels of a print of the figure's part (a) enlarged to 1,800 across, read by eye on 2026-12-30. It is drawn in perspective, with three users for N. The marks on its
+ * light are pulses, not arrowheads. The dashed channel branches off to each computer; the eavesdropper's second line does to each user's fibre.
+ */
+export const QPON_FIG1A: SourceFigure = {
+  source: "arXiv:2402.16044v1, Fig. 1(a)",
+  parts: [
+    ["computer", "Provider", 200, 510], ["laser", "Provider", 314, 745], ["Modulation", "Provider", 557, 605], ["Splitter 1:N", "between", 797, 465], ["Eavesdropper", "Eve", 446, 165],
+    ["Heterodyne", "user 1", 848, 212], ["computer", "user 1", 1030, 65], ["Heterodyne", "user 2", 1042, 325], ["computer", "user 2", 1228, 180], ["Heterodyne", "user N", 1382, 520], ["computer", "user N", 1550, 378],
+  ],
+  links: {
+    "computer>laser": [1, "end"], "computer>Modulation": [1, "end"], "laser>Modulation": [1, "none"], "Modulation>Splitter": [1, "none", "Modulation", "Splitter 1:N"],
+    "Splitter>user 1": [1, "none", "Splitter 1:N", "Heterodyne"], "Splitter>user 2": [1, "none", "Splitter 1:N", "Heterodyne"], "Splitter>user N": [1, "none", "Splitter 1:N", "Heterodyne"],
+    "Heterodyne>computer": [3, "end"], "authenticated channel": [3, "none", null, "computer"], "Eve>fibre to the splitter": [1, "none", "Eavesdropper", null], "Eve>fibre to a user": [3, "none", null, null],
+  },
+  marks: {},
+};

@@ -154,6 +154,9 @@ its order is the page's, not this script's.
             on /pqc a changed message refused and no result under another
             algorithm's name (4.6.8, 4.6.9, 4.8.11), and on /paper-flow each
             number of trusted nodes (4.4b.7) and the frame rates offered (4.5.5, 4.5.6)
+  breaks    each of the 113 buttons on /pki, /dnssec and /ca that break something
+            is pressed: the page says that it was refused, and where it names
+            what it expected, that is what happened (4.4f.23, 4.4h.72 to 4.4h.81, 4.4j.15)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error or warning, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -3980,7 +3983,17 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
         use(t, "select", "Loss between Alice and Bob", bad, loss)
         if words not in t.js(MAIN_SAYS_JS):
             bad.append(f"twin-field at {loss} dB: it does not say {words!r}")
-    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses"
+    # One sender, many users, in the continuous-variable view: the key of each falls with the loss, 16 users get none where 8 do, and trust gives more to all together.
+    bad += choose_view(t, "Continuous variable (CV)")
+    def shared(users: str, loss: str, how: str) -> list[float]:
+        for label, value in (("Number of users", users), ("Loss of the fibre, without the splitter", loss), ("How each user treats the others", how)):
+            use(t, "select", label, bad, value)
+        said = next((x for x in t.js(LINES_JS) if x.startswith(f"With {users} users behind {loss} dB of fibre")), "")
+        return [] if "nobody gets a key" in said else [float(x) for x in re.findall(r"\d\.\d+(?= bits)|(?<=all together )\d\.\d+", said)] or [-1.0]
+    eight, sixteen, far, trusted = shared("8", "1", "alone"), shared("16", "1", "alone"), shared("8", "2", "alone"), shared("8", "2", "trust")
+    if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
+        bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
+    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users"
 
 
 #: What /protocol-lab has to print of a network, once its cited scenario has taken a step.
@@ -4083,9 +4096,84 @@ def check_values(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
 
 
+# --- breaks: every button that breaks something in a lab -------------------------------------------------------------
+
+#: The labs' sections with such buttons: the page, its tab, how the section's heading begins, what to do first (a button, or a select and its value),
+#: the buttons in it that break nothing, and how many are left. The verdict of each is held by the lab's own unit tests; here a browser presses it.
+COMPOSITE_END = ("End-entity algorithm", "id-MLDSA44-ECDSA-P256-SHA256")
+BREAKS: tuple[tuple[str, str, str, tuple[tuple[str, ...], ...], str, int], ...] = (
+    ("/pki", "", "Break it", (("Root algorithm", COMPOSITE_END[1]),), "", 10),
+    ("/pki", "", "Sign a message as CMS", (COMPOSITE_END, ("Sign with",)), "Sign with|Download", 11),
+    ("/dnssec", "", "Break it", (), "", 11),
+    ("/dnssec", "", "SSH host keys in the zone", (), "Offer the host's own key", 1),
+    ("/ca", "Hierarchy and checks", "Break the OCSP exchange", (), "", 7),
+    ("/ca", "Hierarchy and checks", "Break it", (), "", 10),
+    ("/ca", "CMP", "Break the exchange", (), "", 7),
+    ("/ca", "CMP", "Break the PBMAC1 exchange", (), "", 10),
+    ("/ca", "ACME", "Break the ACME exchange", (), "", 15),
+    ("/ca", "Key in a token", "Ask the token for what it must refuse", (), "", 6),
+    ("/ca", "Merkle trees", "Break the site's certificate", (), "", 5),
+    ("/ca", "Merkle trees", "The log's checkpoint as a signed note", (), "Save|Load", 8),
+    ("/ca", "Merkle trees", "Break the exchange with the LDP", (), "", 12),
+)
+#: What the page says when something was refused, and the two buttons after which it rightly takes what it got, with what it says then.
+REFUSED = re.compile(r"\bfails?\b|\bfailing\b|\brefuse[sd]?\b|\bstopped at\b|\bnot the host's\b|\bdo(?:es)? not (?:match|verify)\b", re.I)
+TAKEN = {"Send a new order with a nonce already used": "2 failing", "The same, and the LDP rewrites the list to make it a landmark": "The draft leaves this open"}
+LINES_JS = "((document.querySelector('main') || {}).innerText || '').split('\\n').map((l) => l.trim()).filter(Boolean)"
+SECTION_JS = """((head) => { const h = [...document.querySelectorAll('main h2, main h3, main h4')].find((x) => x.getClientRects().length && x.innerText.trim().startsWith(head));
+  const p = h && (h.closest('section') || h.parentElement); return p ? [...p.querySelectorAll('button')].filter((b) => b.getClientRects().length && !b.disabled).map((b) => b.innerText.trim()) : null; })(__HEAD__)"""
+
+
+def check_breaks(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """Each button that breaks something is pressed: the page then says that it was refused, and where it names what it expected, that is what happened; put back, nothing is refused."""
+    print("breaks: every button of the labs that breaks something")
+    for href, tab, head, first, others, count in BREAKS:
+        if href not in menu:
+            continue
+        bad: list[str] = []
+        pressed = 0
+        try:
+            t.load(href)  # a document of its own: what one section broke must not reach the next
+            t.call("settle")
+            bad += choose_view(t, tab) if tab else []
+            for label, *value in first:
+                use(t, "select" if value else "button", label, bad, *value)
+            until(t, SECTION_JS.replace("__HEAD__", json.dumps(head)), bool, BUSY_S)  # some are made ready by work that goes on after the page has settled
+            base = t.js(LINES_JS)
+            names = [b for b in t.js(SECTION_JS.replace("__HEAD__", json.dumps(head))) or [] if not (others and re.match(others, b))]
+            back = [b for b in names if re.fullmatch(r"Put (?:it|the .+) back", b)]
+            # Whole again before the next: two buttons can lead to the same words, and what stands on the page must be this one's doing.
+            again = back[0] if back else next((label for label, *value in reversed(first) if not value), None)
+            for name in [b for b in names if b not in back]:
+                key = next((c["key"] for c in reversed(t.call("controls")) if c["kind"] == "button" and c["text"].strip() == name), None)
+                if key is None or (done := t.call("press", key)) != "ok":
+                    bad.append(f"{name!r} cannot be pressed: {'no such control' if key is None else done}")
+                    continue
+                t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+                pressed += 1
+                new = [x for x in t.js(LINES_JS) if x not in base]
+                taken = next((says for start, says in TAKEN.items() if name.startswith(start)), None)
+                if not any(taken in x if taken else REFUSED.search(x) for x in new):
+                    bad.append(f"{name!r}: the page does not say {taken or 'that anything was refused'!r}, new lines: {new[:2]}")
+                for said, expected in (m.groups() for x in new if (m := re.match(r"(.*?) ?\(expected: (.+?)\)\.?$", x))):
+                    want = re.sub(r".*(?=failinfo)", "", expected.lower().rstrip(".").replace("stops at", "stopped at"))  # the line says it itself (CMP: its failInfo), or the row of that check fails
+                    if (want not in said.lower() and not any(x.lower().startswith(want) and "\tfails" in x for x in new)
+                            and not (want.startswith("accepted") and "accepts it" in said)):
+                        bad.append(f"{name!r}: expected {expected!r}, and it says {said[:90]!r}")
+                if again:
+                    use(t, "button", again, bad)
+                    bad += [f"{again!r} after {name!r}: it still says {x[:90]!r}" for x in t.js(LINES_JS) if x not in base and re.search(r"\tfails|refuses the|refused the|Refused at|stopped at the|It fails", x)]
+        except Hung as e:
+            bad.append(f"the page stopped answering ({e})")
+            t.reopen(href)
+        if pressed != count:
+            bad.append(f"{pressed} buttons were pressed, and {count} are known: a new one belongs in BREAKS")
+        rep.check(f"{href}{f' [{tab}]' if tab else ''}: {head}", bad + t.problems(), f"{pressed} broken, each refused")
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values, "breaks": check_breaks}
 
 
 def main() -> int:

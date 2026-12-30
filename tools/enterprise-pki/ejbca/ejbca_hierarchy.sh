@@ -27,6 +27,8 @@ until docker logs "$NAME" 2>&1 | grep -q WFLYSRV0025; do
   sleep 3
 done
 E() { docker exec "$NAME" /opt/keyfactor/bin/ejbca.sh "$@"; }
+# The same without its output, unless it fails: EJBCA writes its reasons to standard output, and `set -e` ended the script without one on 2026-12-30.
+quiet() { E "$@" > "$work/last.log" 2>&1 || { cat "$work/last.log" >&2; echo "EJBCA refused: $1 $2" >&2; exit 1; }; }
 # The CLI answers before the CA module has finished its first start: wait until it lists the CAs.
 i=0
 until E ca listcas > /dev/null 2>&1; do
@@ -43,18 +45,18 @@ make_ca() {
   if [ -n "$parent" ]; then signedby="--signedby $(caid "$parent")"; fi
   case $alg in
     MLDSA*-*)
-      E cryptotoken create --token "$ca" --pin "$PIN" --autoactivate true --type SoftCryptoToken > /dev/null
-      E cryptotoken generatekey --token "$ca" --alias sign-COMPOSITE --keyspec "$alg" > /dev/null
-      E cryptotoken generatekey --token "$ca" --alias test-COMPOSITE --keyspec "$alg" > /dev/null
+      quiet cryptotoken create --token "$ca" --pin "$PIN" --autoactivate true --type SoftCryptoToken
+      quiet cryptotoken generatekey --token "$ca" --alias sign-COMPOSITE --keyspec "$alg"
+      quiet cryptotoken generatekey --token "$ca" --alias test-COMPOSITE --keyspec "$alg"
       printf 'certSignKey sign-COMPOSITE\ncrlSignKey sign-COMPOSITE\ndefaultKey sign-COMPOSITE\ntestKey test-COMPOSITE\n' \
         | docker exec -i "$NAME" sh -c "cat > /tmp/$ca.properties"
       # shellcheck disable=SC2086
       E ca init --caname "$ca" --dn "$dn" --tokenName "$ca" --tokenPass "$PIN" -v 3650 --policy null -s "$alg" \
-        --tokenprop "/tmp/$ca.properties" -certprofile "$profile" $signedby > "$work/$ca.log" 2>&1 ;;
+        --tokenprop "/tmp/$ca.properties" -certprofile "$profile" $signedby > "$work/$ca.log" 2>&1 || true ;;  # the line below reads the log
     *)
       # shellcheck disable=SC2086
       E ca init --caname "$ca" --dn "$dn" --tokenName "$ca" --tokenType soft --tokenPass "$PIN" -v 3650 --policy null \
-        -s "$alg" --keyspec "$alg" --keytype "$alg" -certprofile "$profile" $signedby > "$work/$ca.log" 2>&1 ;;
+        -s "$alg" --keyspec "$alg" --keytype "$alg" -certprofile "$profile" $signedby > "$work/$ca.log" 2>&1 || true ;;  # the line below reads the log
   esac
   grep -q "CA initialized" "$work/$ca.log" || { cat "$work/$ca.log"; echo "EJBCA did not make $ca" >&2; exit 1; }
 }
@@ -78,20 +80,20 @@ for spec in "$@"; do
   "$OPENSSL" genpkey -algorithm ML-DSA-44 -out "$work/$ee.key"
   "$OPENSSL" req -config "$work/req.cnf" -new -key "$work/$ee.key" -out "$work/$ee.csr"
   docker cp "$work/$ee.csr" "$NAME:/tmp/$ee.csr" > /dev/null
-  E ra addendentity --username "$ee" --dn "CN=EJBCA $name end entity,O=PQC-QKD Hybrid lab" --caname "$issuing" --type 1 \
-    --token USERGENERATED --certprofile ENDUSER --eeprofile EMPTY --password ee-pass > /dev/null
-  E createcert --username "$ee" --password ee-pass -c "/tmp/$ee.csr" -f "/tmp/$ee.pem" > /dev/null
+  quiet ra addendentity --username "$ee" --dn "CN=EJBCA $name end entity,O=PQC-QKD Hybrid lab" --caname "$issuing" --type 1 \
+    --token USERGENERATED --certprofile ENDUSER --eeprofile EMPTY --password ee-pass
+  quiet createcert --username "$ee" --password ee-pass -c "/tmp/$ee.csr" -f "/tmp/$ee.pem"
 
   # The two CRLs: one before the end entity is revoked, one after.
-  E ca createcrl --caname "$issuing" > /dev/null
-  E ca getcrl --caname "$issuing" -pem -f "/tmp/$name-crl-empty.pem" > /dev/null
-  E ra revokeendentity --username "$ee" -r 1 > /dev/null
-  E ca createcrl --caname "$issuing" > /dev/null
-  E ca getcrl --caname "$issuing" -pem -f "/tmp/$name-crl-revoked.pem" > /dev/null
+  quiet ca createcrl --caname "$issuing"
+  quiet ca getcrl --caname "$issuing" -pem -f "/tmp/$name-crl-empty.pem"
+  quiet ra revokeendentity --username "$ee" -r 1
+  quiet ca createcrl --caname "$issuing"
+  quiet ca getcrl --caname "$issuing" -pem -f "/tmp/$name-crl-revoked.pem"
 
   mkdir -p "$OUT/$name"
   for pair in "$root:0-root" "$inter:1-intermediate" "$issuing:2-issuing"; do
-    E ca getcacert --caname "${pair%%:*}" -f "/tmp/${pair%%:*}.pem" > /dev/null
+    quiet ca getcacert --caname "${pair%%:*}" -f "/tmp/${pair%%:*}.pem"
     docker cp "$NAME:/tmp/${pair%%:*}.pem" "$work/${pair%%:*}.pem" > /dev/null
     first_pem "$work/${pair%%:*}.pem" CERTIFICATE > "$OUT/$name/${pair#*:}.pem"
   done

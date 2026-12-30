@@ -708,6 +708,10 @@ either is copied.
 [doi:10.1038/s41534-019-0175-6](https://doi.org/10.1038/s41534-019-0175-6), CC BY 4.0, from the vector file of its preprint. The page
 calculates from the article's equations and copies no figure.
 
+`services/webui-frontend/src/lib/sim/cvManyUsers.ts` has the numbers of Table 1, and its test 23 points read off Fig. 2(a), of A. A. E.
+Hajomer *et al.*, *Continuous-variable quantum passive optical network*, Light: Science & Applications 13, 291 (2024),
+[doi:10.1038/s41377-024-01633-9](https://doi.org/10.1038/s41377-024-01633-9), CC BY 4.0, from the source of its preprint. No figure is copied.
+
 `/protocol-lab`'s section on the key store computes from a published data set: J. Weiss, *Performance Assessment of
 Fiber-Optic Railway Infrastructure QKD Testbed by Upper Bounded Deviation Method*, Zenodo (2025),
 [doi:10.5281/zenodo.15873852](https://doi.org/10.5281/zenodo.15873852), **CC BY 4.0**

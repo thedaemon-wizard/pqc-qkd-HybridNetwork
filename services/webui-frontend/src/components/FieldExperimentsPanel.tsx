@@ -55,7 +55,7 @@ export function Chart({ title, across, ticks, rows, rowName, log, from, to, curv
   const line = (c: (v: number) => number) => Array.from({ length: 61 }, (_, i) => from + (i / 60) * (to - from)).map((v) => [v, c(v)] as const)
     .filter(([, r]) => r >= rows[0] && r <= rows[rows.length - 1]).map(([v, r]) => `${x(v).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", maxWidth: 520 }} aria-label={`${title} against ${across}: calculated, with ${points.length} reported ${points.length > 1 ? "points" : "point"}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", maxWidth: 520 }} aria-label={`${title} against ${across}: calculated${points.length ? `, with ${points.length} reported ${points.length > 1 ? "points" : "point"}` : ""}`}>
       <text x={L} y={15} fontSize={12.5} fill={colors.textPri}>{title}</text>
       {rows.map((v) => <g key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke={colors.border} /><text x={L - 6} y={y(v) + 4} fontSize={12} fill={colors.textMute} textAnchor="end">{rowName?.(v) ?? v}</text></g>)}
       {ticks.map((v) => <text key={v} x={x(v)} y={H - B + 17} fontSize={12} fill={colors.textMute} textAnchor="middle">{v}</text>)}

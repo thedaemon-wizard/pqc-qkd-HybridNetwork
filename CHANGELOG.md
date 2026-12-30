@@ -13,6 +13,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/qkd-protocols`, continuous variables, has a section on one sender and many users behind a passive splitter (arXiv:2402.16044v1): the network of its Fig. 1 played step by step, and the key of 2 to 16 users who trust nobody or trust each other in turn, held to the curves of its Fig. 2 and to the sixteen key rates of its experiment (`src/lib/sim/cvManyUsers.ts`, `src/components/ManyUsersPanel.tsx`; `docs/keyrate.md` section 10.17; checklist row 4.4e.23).
+- The every-tab gate has a phase `breaks`: it presses each of the 113 buttons on `/pki`, `/dnssec` and `/ca` that break something, and the page must say that it was refused, and at the check it names. It runs on a deployed page too (`--base`).
 - `/qkd-protocols` has a section on twin-field QKD, in which Alice's and Bob's light meets in the middle: the loop of a published experiment (arXiv:1902.10209v1, Fig. 1) played step by step for the bits the reader chooses, and its four key rates beside the protocol's formula (npj Quantum Information 5, 64), with nothing fitted (`src/lib/sim/twinField.ts`, `src/components/TwinFieldPanel.tsx`; `docs/keyrate.md` section 9.10; checklist row 4.4e.22).
 - `/tls` sets the size of its server's answer beside what another group counted from OpenSSL 3.6.5 (arXiv:2612.40065v1): 67 bytes apart for each of the three ML-DSA sets.
 - The every-tab gate has a phase `values`: what `/qkd-protocols`, `/protocol-lab`, `/pqc` and `/paper-flow` print when a choice or an input changes, and that a pinned seed draws the same outages again. A warning in the console now fails every phase, as an error did. Nineteen more checklist rows name the check that covers them.
