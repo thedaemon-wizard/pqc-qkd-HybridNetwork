@@ -358,6 +358,9 @@ must still be trusted and characterised; it is not called immune. Its rate does 
 beat the repeaterless bound. Distances carry their fibre, their key-length regime and
 whether the fibre is deployed.
 
+**Added 2026-12-30: twin-field.** `/qkd-protocols` now has a section on it, with one asymptotic formula beside one published
+experiment (`keyrate.md` section 9.10). It is not among the curves above it, which are over the loss of the fibre alone.
+
 **Added 2026-12-10: one adversarial input.** The relay may now fake announcements,
 at a rate per pair of pulses the reader picks from 0 to $`10^{-4}`$. The decoy
 estimates count each fake as background with a 50 % error, and

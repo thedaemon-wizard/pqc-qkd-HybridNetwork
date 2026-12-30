@@ -45,21 +45,26 @@ export function FieldFigure({ field, lights, playing }: { field: Field; lights: 
   );
 }
 
-/** A curve of this project's formula with the reported points on it. `log`: powers of ten up the side. */
-function Chart({ title, across, ticks, rows, log, from, to, curve, chosen, points }: {
-  title: string; across: string; ticks: readonly number[]; rows: readonly number[]; log?: boolean; from: number; to: number; curve: (x: number) => number; /** Where on the line the reader is. */ chosen?: number; points: readonly { x: number; y: number }[];
+/** A curve of this project's formula with the reported points on it. `log`: powers of ten up the side; a curve below the lowest row ends there. */
+export function Chart({ title, across, ticks, rows, rowName, log, from, to, curve, dashed, chosen, points }: {
+  title: string; across: string; ticks: readonly number[]; rows: readonly number[]; log?: boolean; from: number; to: number; curve: (x: number) => number; /** Where on the line the reader is. */ chosen?: number; points: readonly { x: number; y: number; /** The least and the most that were reported. */ least?: number; most?: number }[];
+  /** A second curve, in dashes. */ dashed?: (x: number) => number; rowName?: (v: number) => string;
 }) {
   const W = 420, H = 230, L = 46, R = 12, TOP = 26, B = 40, f = log ? Math.log10 : (v: number) => v, low = f(rows[0]), high = f(rows[rows.length - 1]);
   const x = (v: number) => L + ((v - from) / (to - from)) * (W - L - R), y = (v: number) => TOP + ((high - f(v)) / (high - low)) * (H - TOP - B);
+  const line = (c: (v: number) => number) => Array.from({ length: 61 }, (_, i) => from + (i / 60) * (to - from)).map((v) => [v, c(v)] as const)
+    .filter(([, r]) => r >= rows[0] && r <= rows[rows.length - 1]).map(([v, r]) => `${x(v).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block", maxWidth: 520 }} aria-label={`${title} against ${across}: calculated, with ${points.length} reported ${points.length > 1 ? "points" : "point"}`}>
       <text x={L} y={15} fontSize={12.5} fill={colors.textPri}>{title}</text>
-      {rows.map((v) => <g key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke={colors.border} /><text x={L - 6} y={y(v) + 4} fontSize={12} fill={colors.textMute} textAnchor="end">{v}</text></g>)}
+      {rows.map((v) => <g key={v}><path d={`M${L} ${y(v)}H${W - R}`} stroke={colors.border} /><text x={L - 6} y={y(v) + 4} fontSize={12} fill={colors.textMute} textAnchor="end">{rowName?.(v) ?? v}</text></g>)}
       {ticks.map((v) => <text key={v} x={x(v)} y={H - B + 17} fontSize={12} fill={colors.textMute} textAnchor="middle">{v}</text>)}
       <text x={(L + W - R) / 2} y={H - 5} fontSize={12} fill={colors.textSec} textAnchor="middle">{across}</text>
-      <polyline fill="none" stroke={colors.success} strokeWidth={2} points={Array.from({ length: 61 }, (_, i) => from + (i / 60) * (to - from)).map((v) => `${x(v).toFixed(1)},${y(curve(v)).toFixed(1)}`).join(" ")} />
-      {chosen !== undefined && <circle cx={x(chosen)} cy={y(curve(chosen))} r={6} fill="none" stroke={colors.textPri} strokeWidth={2} />}
-      {points.map((p) => <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4} fill={colors.warn} />)}
+      <polyline fill="none" stroke={colors.success} strokeWidth={2} points={line(curve)} />
+      {dashed && <polyline fill="none" stroke={colors.accent} strokeWidth={2} strokeDasharray="6 4" points={line(dashed)} />}
+      {points.map((p) => p.least !== undefined && p.most !== undefined && <path key={p.x} d={`M${x(p.x)} ${y(p.least)}V${y(p.most)}M${x(p.x) - 5} ${y(p.least)}h10M${x(p.x) - 5} ${y(p.most)}h10`} stroke={colors.warn} strokeWidth={1.6} />)}
+      {chosen !== undefined && curve(chosen) >= rows[0] && <circle cx={x(chosen)} cy={y(curve(chosen))} r={6} fill="none" stroke={colors.textPri} strokeWidth={2} />}
+      {points.map((p) => <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={p.least === undefined ? 4 : 2.6} fill={colors.warn} />)}
     </svg>
   );
 }

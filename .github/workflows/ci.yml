@@ -447,7 +447,7 @@ jobs:
         timeout-minutes: 30
         env:
           SPA_SMOKE_SCREENSHOTS: ${{ runner.temp }}/cvqkd-motion-screenshots
-        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs,leave,exports,crypto,figures,scroll,inputs,run,motion,recordings,files,bars,opening
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only tabs,leave,exports,crypto,figures,scroll,inputs,run,motion,recordings,files,bars,opening,values
 
       - name: Upload /cv-qkd's running and paused screenshots
         if: always()
@@ -776,7 +776,7 @@ jobs:
           f="$RUNNER_TEMP/first-flight.txt"
           NO_COLOR=1 TLS_FIRST_FLIGHT_SH="docker run --rm -i --network none pqcqkd/pqc-tls-demo-native:ci sh" npx vitest run src/lib/tls/firstFlight.test.ts > "$f" 2>&1 || { cat "$f"; exit 1; }
           cat "$f"
-          sed -E 's/\x1b\[[0-9;]*m//g' "$f" | grep -qE "Tests +20 passed \(20\)"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$f" | grep -qE "Tests +21 passed \(21\)"
 
       # rustls 0.23.49 as a server (tools/rustls-hello/src/bin/rustls-server.rs, built by the step above from the same
       # Cargo.lock), with its aws-lc-rs provider's default groups and a self-signed ECDSA P-256 test certificate made here:

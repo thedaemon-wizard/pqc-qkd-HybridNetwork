@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { setByName, SET_NAMES } from "../pki/build";
 import { concat, integer, octetString, oid, seq, tlv, toPem } from "../pki/der";
 import { basicConstraints, checkCertificate, maySignCertificates, readCertificate } from "../pki/x509";
-import { againstLimit, INITIAL_WINDOW, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers } from "./firstFlight";
+import { againstLimit, INITIAL_WINDOW, MEASURED_BYTES, messageBytes, quicLimit, recordBytes, REPORTED_BYTES, serverAnswers } from "./firstFlight";
 import { GROUP_NAMES } from "./hybrid";
 import { HANDSHAKE } from "./keySchedule";
 import { readCertificateMessage } from "./messages";
@@ -91,6 +91,12 @@ describe("QUIC's limit before the client's address is validated", () => {
 describe("the external report's totals", () => {
   it("are two public keys and three signatures of the set, and the same 2505 bytes more for each", () => {
     expect(SET_NAMES.map((s) => REPORTED_BYTES[s] - 2 * setByName(s).pkBytes - 3 * setByName(s).sigBytes)).toEqual([2505, 2505, 2505]);
+  });
+});
+
+describe("another group's OpenSSL server", () => {
+  it("sent the bytes this page gives and the same 67 more, whichever set its certificates were of", () => {
+    expect(SET_NAMES.map((s) => MEASURED_BYTES[s] - SHOWN[s][1])).toEqual([67, 67, 67]);
   });
 });
 
