@@ -2,8 +2,11 @@
 
 `services/webui-frontend/src/pages/HIL.tsx` tells a visitor, on screen:
 
-    mTLS is not implemented. This step used to say to set
-    ETSI_MTLS_ENABLED=true; no code has ever read that variable.
+    mTLS is not implemented in this stack: it sets none of them, it mounts
+    no certificates, and its simulated KMEs speak plain HTTP.
+
+("them": arnika's three variables for a client certificate. Until 2026-12-30 the
+page said that nothing here could do mTLS, and arnika can.)
 
 Meanwhile `README.md` drew "HTTP (mTLS opt.)" in its architecture figure and
 told Quickstart readers that `make init` "generates mTLS certs", and
@@ -107,7 +110,7 @@ class TestTheDocsDoNotClaimItWorks:
     def test_the_disclosure_is_still_on_screen(self) -> None:
         # The other direction: do not resolve the contradiction by deleting the
         # sentence that was telling the truth.
-        assert "mTLS is not implemented" in _read(HIL)
+        assert "mTLS is not implemented in this stack" in _read(HIL)
 
     def test_the_docs_say_so_too(self) -> None:
         both = _read(README) + _read(ARCHITECTURE)

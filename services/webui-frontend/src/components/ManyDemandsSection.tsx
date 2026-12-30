@@ -179,7 +179,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
 
       <ReplayControls steps={run.steps} {...replay} what={WHAT} />
       <ScrollRegion aria-label="The demands, drawn">
-        <div style={{ minWidth: narrow ? undefined : 560 }}>
+        <div style={{ minWidth: narrow ? undefined : 0.85 * preset.viewBox[0] }}>
           <Figure preset={preset} run={run} cursor={cursor} compact={narrow} playing={replay.state.playing}
                   title={`${preset.meta.title}: ${everyPair ? "one route for every pair of nodes" : "the demands and their routes"}, ${RULES[rule].name}`}
                   line={replayLine(run.steps, { ...replay.state, playing: false })} />

@@ -13,6 +13,9 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/protocol-lab` has a section, "How much key must a store hold on a real link?" (`src/lib/sim/protocolLab/keyStore.ts`, `src/components/KeyStoreSection.tsx`; checklist row 4.4c.49): the reader picks one of two QKD systems, T12 or COW, and a steady demand of 50 to 99 % of its mean rate, and the page gives the store that never runs empty, in minutes of that demand, from the key rates the two had over three weeks along a Czech railway (J. Weiss, Zenodo 15873852, CC BY 4.0). At 95 % T12 needs 3.0 minutes if the link kept its rate through the gaps in the record and 16.6 if it made no key in them; COW 20.3 and 41.0. Beside it stands a link that became slower and stayed so, 32 days in Sweden (G. Foletto *et al.*, Zenodo 24080253, CC BY 4.0): 5.3 days for the same share. `tools/qkd-field-rate/key_store.py` writes the page's sums from the published files, which are not in the repository. The article on the railway testbed was read on 30 December: its own rule for a store stands beside the answer, and its statements about the rates are held to the data. Nothing was measured here.
+- `docs/figures.md` lists every drawing of the pages with the published figure or the standard it is drawn after, or says that it is this project's own; a test fails when one is missing (checklist row 4.2.14).
+- `/hil` draws its wiring on Fig. 1 of ETSI GS QKD 014, for the stack as it ships and with a vendor's devices (checklist row 4.1.12).
 - CI measures every page at four widths in the job `frontend-widths` (`scripts/webui_layout_sweep.mjs`), which also finds text of a figure drawn smaller than 8 px (checklist row 4.2.7).
 - `/interop` counts a project whose parts have rows of their own once, so OpenSSL and strongSwan are no longer counted twice.
 - `/bb84` shows its latest round and its block on a published flow chart, from the clicks to the key pool (Fung, Ma and Chau, arXiv:0910.0312, Fig. 1; `src/components/Bb84FlowPanel.tsx`; checklist row 4.4d.13), and `/cv-qkd`, tab D, follows the published experiment from its symbols to a key with the numbers its authors report (Jain et al., arXiv:2110.09262, Fig. 1; `src/components/CvFlowPanel.tsx`; row 4.4e.20). Neither row of boxes had been set beside a published figure before.
@@ -173,6 +176,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Changed
 
+- `/e2e`, users outside the QKD network: the three ways are drawn on the figures of ITU-T Y Suppl. 79 (Figs. 4 to 6), and the way of the key and of the data can be replayed (checklist row 4.4.29).
 - Saved files say what they are, where their values came from and which choices they depend on. `EXPORT_SCHEMA_VERSION` is 4, and its comment in `src/lib/exporters.ts` lists what moved; several CSVs have new columns at the front. Figures that did not say what they are have a line in them, so that a saved picture says it too (checklist rows 4.5.17 and 4.5.18).
 - What a colour says in a figure or a chart is said without it too: by a dash, a point's shape, a height, a number or a word. On `/protocol-lab` the history of ticks, the failed nodes and the routes of several demands could not be told apart by a red-green blind reader; on `/cv-qkd` the Raman noise of each direction was named nowhere. CI now fails when two curves of a chart differ in nothing but their colour (checklist row 4.2.13).
 - Figures hold their words in any common font: CI measures every page in DejaVu Sans, the widest (`scripts/webui_layout_sweep.mjs --font`).
@@ -250,6 +254,8 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/protocol-lab`: with Nicosia chosen, two figures had text under 8 px on a tablet. The width check measured the networks on the first tab only, and not Nicosia; it now takes every network on both tabs and in the section on many demands, and each way of the key on `/e2e` (`scripts/webui_layout_sweep.mjs`; checklist row 4.2.7).
+- `/hil` said that mTLS is not implemented and that a real device "can drop in". arnika can present a client certificate to a KME; what is missing is that this stack's compose file gives it none. The page says so now, and that no device has been attached.
 - `/bb84` saved the Eve setting of the next round as that of the rounds in the file; a latest key rotation was saved as a median with percentiles; `/protocol-lab`'s levels tab saved the relay's numbers, and no picture for Thuringia; `/pqc`'s log gave a false reason when liboqs refused; `/physics` called the stack's last values the bundle's after an outage; a recording went on after its figure was closed (checklist row 4.5.17).
 - The browser gates read the DevTools pipe to the end of each read. An event that came in behind a reply in the same read was lost: now and then the gates missed the exception they plant themselves and stopped, and they could have missed a real one.
 - `/e2e`: "QKD key" stays inside its frame in fonts wider than the ones it was drawn with. The new width check found it on the CI runner.

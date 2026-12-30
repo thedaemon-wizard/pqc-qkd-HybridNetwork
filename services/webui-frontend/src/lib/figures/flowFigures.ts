@@ -2,8 +2,10 @@ import type { Heads, P } from "../../components/archParts";
 import type { SetupPart } from "../sim/cvExperimentLayout";
 
 /** The two published flow charts from light to key that /bb84 and /cv-qkd replay, arranged as printed, for drawings 900 wide. */
-export interface FlowPart { name: string; node: string; kind: "box" | "oval" | "rack" | SetupPart["kind"]; x: number; y: number; w: number; h: number; /** The source has it and this page's run does not do it. */ unused?: boolean }
-export interface FlowLink { name: string; heads: Heads; ps: readonly P[]; kind: "step" | "light" | "message" | "key"; unused?: boolean; label?: { text: string; x: number; y: number } }
+/** Drawn as a small picture (components/FlowFigureSvg.tsx). */
+export type GlyphKind = "car" | "person" | "antenna" | "node" | "originator" | "recipient";
+export interface FlowPart { name: string; node: string; kind: "box" | "oval" | "rack" | GlyphKind | SetupPart["kind"]; x: number; y: number; w: number; h: number; /** The source has it and this page's run does not do it. */ unused?: boolean }
+export interface FlowLink { name: string; heads: Heads; ps: readonly P[]; kind: "step" | "light" | "message" | "key"; unused?: boolean; /** Whether what goes over it can be read, where the figure is about that. */ state?: "open" | "closed"; label?: { text: string; x: number; y: number } }
 /** A dashed loop beside a part: something done there, without a message. */
 export interface FlowLoop { name: string; part: string; node: string; side: "left" | "right"; lines: readonly string[] }
 export interface FlowFigure { W: number; H: number; parts: readonly FlowPart[]; links: readonly FlowLink[]; loops: readonly FlowLoop[]; /** `quiet`: a frame without a name in the source. */ frames: readonly { label: string; quiet?: boolean; x: number; y: number; w: number; h: number }[] }
@@ -84,3 +86,24 @@ export const SITE_FLOW: FlowFigure = {
     call("Get key with key IDs", [770, 154], [770, 316]), call("KME B>SAE B", [714, 316], [714, 154]),
   ],
 };
+
+const HIL_X = { "Site A": 135, "Site B": 470, "Site C": 805 } as const;
+type HilSite = keyof typeof HIL_X;
+const across = (name: string, from: HilSite, to: HilSite, y: number, unused: boolean, label?: string): FlowLink => ({ name, heads: "both", kind: name.startsWith("QKDE") ? "light" : "step", unused, ps: [[HIL_X[from] + 118, y], [HIL_X[to] - 118, y]],
+  label: label ? { text: label, x: (HIL_X[from] + HIL_X[to]) / 2, y: y + 18 } : undefined });
+/** ETSI GS QKD 014 V1.1.1, Fig. 1, with what this stack does not have marked as such: it has two sites and, as it ships, no devices. */
+export function hilFlow(devices: boolean): FlowFigure {
+  const [SAE, KME] = ["Secure Application Entity (SAE)", "Key management Entity (KME)"], sites = Object.keys(HIL_X) as HilSite[], none = (s: HilSite) => s === "Site C";
+  return {
+    W: 940, H: 440, loops: [],
+    frames: sites.flatMap((s) => [{ label: s, x: HIL_X[s] - 130, y: 36, w: 260, h: 398 }]),
+    parts: sites.flatMap((s) => [part(SAE, s, "box", HIL_X[s], 74, 236, 46, none(s)), part(KME, s, "box", HIL_X[s], 226, 236, 46, none(s)),
+      ...(s === "Site C" ? [] : [part("QKDE #1", s, "box", HIL_X[s], 288, 236, 40, !devices)]), ...(s === "Site A" ? [] : [part("QKDE #n", s, "box", HIL_X[s], 364, 236, 40, true)])]),
+    links: [
+      across(`${SAE}>${SAE}`, "Site A", "Site B", 74, false), across(`${SAE}>${SAE}`, "Site B", "Site C", 74, true),
+      ...sites.map((s): FlowLink => ({ name: `${SAE}>${KME}`, heads: "both", kind: "key", unused: none(s), ps: [[HIL_X[s], 97], [HIL_X[s], 203]] })),
+      across(`${KME}>${KME}`, "Site A", "Site B", 226, false), across(`${KME}>${KME}`, "Site B", "Site C", 226, true),
+      across("QKDE #1>QKDE #1", "Site A", "Site B", 288, !devices, "QKD Link #1"), across("QKDE #n>QKDE #n", "Site B", "Site C", 364, true, "QKD Link #n"),
+    ],
+  };
+}

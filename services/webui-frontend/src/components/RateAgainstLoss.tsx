@@ -7,7 +7,7 @@ const MAX_DB = 24;
 const CURVE = Array.from({ length: MAX_DB * 2 + 1 }, (_, i) => ({ db: i / 2, ...nicosiaRate(i / 2) }));
 
 /** Measured links with their spread over the campaign, and the source's own model, against the channel's loss: the rate, and the error rate beside it. */
-export default function RateAgainstLoss({ links, narrow }: { links: readonly PresetLink[]; narrow: boolean }) {
+export default function RateAgainstLoss({ links }: { links: readonly PresetLink[] }) {
   const W = 360, H = 230, L = 40, B = 38, T = 24, R = 10;
   const charts = [
     { name: "Key rate (kbit/s)", top: 6, ticks: [0, 2, 4, 6], colour: colors.success, curve: CURVE.map((c) => c.bps / 1e3), of: (l: PresetLink) => l.rate },
@@ -15,7 +15,7 @@ export default function RateAgainstLoss({ links, narrow }: { links: readonly Pre
   ];
   const x = (db: number) => L + (db / MAX_DB) * (W - L - R);
   return (
-    <figure style={{ margin: "12px 0 0", display: "grid", gridTemplateColumns: narrow ? "1fr" : "1fr 1fr", gap: 12, maxWidth: 820 }}>
+    <figure style={{ margin: "12px 0 0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 12, maxWidth: 820 }}>
       {charts.map((c) => {
         const y = (v: number) => T + (1 - v / c.top) * (H - T - B);
         const value = (q: Quantity) => Number(q.printed), spread = (q: Quantity) => Number(q.sd ?? 0);

@@ -4,6 +4,7 @@ import E2eStepLink from "../components/E2eStepLink";
 import PageHeader from "../components/PageHeader";
 import ControlPkiSection from "../components/ControlPkiSection";
 import ExportToolbar from "../components/ExportToolbar";
+import KeyStoreSection from "../components/KeyStoreSection";
 import KPI from "../components/KPI";
 import LevelRoutingSection, { type LevelsReplayHandle } from "../components/LevelRoutingSection";
 import Panel from "../components/Panel";
@@ -194,7 +195,8 @@ export default function ProtocolLab() {
         QKD 004 V2.1.1 over this project's own HTTP binding, but that endpoint is switched
         off on this demo. No qkdnetsim binary is run. The section on routing by levels draws its link readings at
         random instead and says so; the one on relayed keys works out who could read one, the one on many demands
-        shares the published rates out among them, and the one on certificates makes its own keys and certificates in this tab.
+        shares the published rates out among them, the one on the key store counts with key rates two systems had over
+        three weeks, and the one on certificates makes its own keys and certificates in this tab.
       </div>
 
       <div style={{ marginBottom: 12 }}>
@@ -380,7 +382,7 @@ export default function ProtocolLab() {
           The model column is {ownModel ? SOURCE_MODEL_LABEL : `${MODEL_LABEL}. It is not a prediction for the vendor's system`}. It never drives the simulation.
           {" "}{preset.notes.join(" ")}
         </div>
-        {ownModel && <RateAgainstLoss links={preset.links} narrow={narrow} />}
+        {ownModel && <RateAgainstLoss links={preset.links} />}
       </Panel>
 
       {scenario && (
@@ -405,6 +407,8 @@ export default function ProtocolLab() {
       <RelayTrustSection key={preset.meta.id} preset={preset} narrow={narrow} />
 
       <ManyDemandsSection narrow={narrow} />
+
+      <KeyStoreSection narrow={narrow} />
 
       <ControlPkiSection narrow={narrow} />
     </div>
