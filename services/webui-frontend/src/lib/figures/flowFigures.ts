@@ -4,7 +4,7 @@ import type { SetupPart } from "../sim/cvExperimentLayout";
 /** The two published flow charts from light to key that /bb84 and /cv-qkd replay, arranged as printed, for drawings 900 wide. */
 /** Drawn as a small picture (components/FlowFigureSvg.tsx). */
 export type GlyphKind = "car" | "person" | "antenna" | "node" | "originator" | "recipient" | "joins" | "parts" | "circulator" | "circulatorBack" | "attenuator" | "controller" | "filters" | "spool" | "delay";
-export interface FlowPart { name: string; node: string; kind: "box" | "oval" | "rack" | GlyphKind | SetupPart["kind"]; x: number; y: number; w: number; h: number; /** The source has it and this page's run does not do it. */ unused?: boolean }
+export interface FlowPart { name: string; node: string; kind: "box" | "oval" | GlyphKind | SetupPart["kind"]; x: number; y: number; w: number; h: number; /** The source has it and this page's run does not do it. */ unused?: boolean; /** The middle of its name, where that is not the box's. */ nameX?: number }
 export interface FlowLink { name: string; heads: Heads; ps: readonly P[]; kind: "step" | "light" | "message" | "key"; unused?: boolean; /** Whether what goes over it can be read, where the figure is about that. */ state?: "open" | "closed"; label?: { text: string; x: number; y: number } }
 /** A dashed loop beside a part: something done there, without a message. */
 export interface FlowLoop { name: string; part: string; node: string; side: "left" | "right"; lines: readonly string[] }
@@ -37,37 +37,23 @@ export const BB84_FLOW: FlowFigure = {
 
 const light = (name: string, ...ps: P[]): FlowLink => ({ name, heads: "none", ps, kind: "light" });
 const message = (name: string, y: number, from: number, to: number): FlowLink => ({ name, heads: "end", ps: [[from, y], [to, y]], kind: "message", label: { text: name, x: 450, y: y - 5 } });
-const NAMES = ["State preparation", "Information reconciliation", "Parameter estimation", "Privacy amplification"] as const;
-const rows = [252, 318, 384, 450], alice = rows.map((_, i) => 206 + 10 * i), bob = rows.map((_, i) => 664 + 7 * i), BOX = { w: 200, h: 44 };
-const half = BOX.w / 2;
-/** Jain et al., arXiv:2110.09262, Fig. 1. The transmitter and the receiver stand in it as small drawings of Fig. 2's. */
+const STEPS = ["Information reconciliation", "Parameter estimation", "Privacy amplification"] as const, APPLICATION = "Secure data application", rows = [166, 246, 326] as const;
+const SIDES = [{ node: "Alice", x: 230, first: "State preparation", firstX: 176, nameX: 108, app: 210 }, { node: "Bob", x: 670, first: "State measurement", firstX: 724, nameX: 792, app: 676 }] as const;
+/** Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 1. The modulator and the detectors in its two upper boxes are drawn by CvFlowPanel. */
 export const CV_FLOW: FlowFigure = {
-  W: 900, H: 590,
-  frames: [{ label: "Alice", x: 4, y: 24, w: 338, h: 562 }, { label: "Bob", x: 558, y: 24, w: 338, h: 562 },
-    { label: "QKD system of Alice", quiet: true, x: 9, y: 30, w: 328, h: 456 }, { label: "QKD system of Bob", quiet: true, x: 563, y: 30, w: 328, h: 456 },
-    { label: "CV-QKD transmitter", x: 108, y: 100, w: 218, h: 106 }, { label: "CV-QKD receiver", x: 570, y: 100, w: 214, h: 108 }],
-  parts: [
-    part("computer", "Alice", "computer", 62, 82, 92, 74), part("Bias control and RF modulation", "Alice", "box", 216, 122, 150, 36), part("laser", "Alice", "laser", 150, 180, 52, 34), part("IQmod", "Alice", "box", 222, 180, 52, 28), part("VATT", "Alice", "box", 294, 180, 48, 26),
-    ...NAMES.map((n, i) => part(n, "Alice", "box", alice[i], rows[i], BOX.w, BOX.h)), part("Application", "Alice", "rack", 172, 552, 300, 40),
-    part("computer", "Bob", "computer", 838, 76, 92, 74), part("laser", "Bob", "laser", 604, 122, 52, 34), part("PC", "Bob", "polarization", 604, 186, 40, 14), part("50/50 BS", "Bob", "splitter", 674, 154, 18, 9),
-    part("PD", "Bob", "detector", 724, 128, 26, 26), part("PD", "Bob", "detector", 724, 180, 26, 26), part("minus", "Bob", "minus", 764, 154, 20, 20),
-    ...NAMES.map((n, i) => part(i ? n : "State measurement", "Bob", "box", bob[i], rows[i], BOX.w, BOX.h)), part("Application", "Bob", "rack", 726, 552, 300, 40),
-  ],
+  W: 900, H: 512,
+  frames: [{ label: "Alice", x: 4, y: 24, w: 338, h: 484 }, { label: "Bob", x: 558, y: 24, w: 338, h: 484 },
+    { label: "QKD system of Alice", quiet: true, x: 9, y: 30, w: 328, h: 332 }, { label: "QKD system of Bob", quiet: true, x: 563, y: 30, w: 328, h: 332 }],
+  parts: SIDES.flatMap((s) => [{ ...part(s.first, s.node, "box", s.firstX, 72, 298, 68), nameX: s.nameX }, ...STEPS.map((n, i) => part(n, s.node, "box", s.x, rows[i], 200, 44)), part(APPLICATION, s.node, "box", s.app, 452, 200, 76)]),
   links: [
-    { name: "computer>transmitter", heads: "none", kind: "step", ps: [[62, 116], [62, 160], [108, 160]] }, step("Bias control and RF modulation>IQmod", [222, 140], [222, 166]), light("laser>IQmod", [176, 180], [196, 180]), light("IQmod>VATT", [248, 180], [270, 180]),
-    light("VATT>quantum channel", [318, 180], [342, 180]), light("quantum channel>PC", [558, 186], [584, 186]), light("PC>50/50 BS", [624, 186], [642, 186], [656, 158], [665, 154]), light("laser>50/50 BS", [630, 122], [642, 122], [656, 150], [665, 154]),
-    light("50/50 BS>PD", [683, 154], [698, 128], [712, 128]), light("50/50 BS>PD", [683, 154], [698, 180], [712, 180]), { name: "PD>minus", heads: "none", kind: "step", ps: [[738, 128], [764, 128], [764, 144]] }, { name: "PD>minus", heads: "none", kind: "step", ps: [[738, 180], [764, 180], [764, 164]] },
-    { name: "computer>receiver", heads: "none", kind: "step", ps: [[838, 110], [838, 154], [784, 154]] },
-    ...["State preparation", "State measurement"].map((n, i) => step(`${n}>${NAMES[1]}`, [[alice, bob][i][0] + 60, rows[0] + 22], [[alice, bob][i][0] + 60, rows[1] - 22])),
-    ...[1, 2].flatMap((k) => [alice, bob].map((xs) => step(`${NAMES[k]}>${NAMES[k + 1]}`, [xs[k] + 60, rows[k] + 22], [xs[k] + 60, rows[k + 1] - 22]))),
-    message("mapping, syndromes, hash", rows[1] - 10, bob[1] - half, alice[1] + half), message("correctness check", rows[1] + 14, alice[1] + half, bob[1] - half),
-    message("erroneous frames", rows[2], bob[2] - half, alice[2] + half), message("seed, secret key length", rows[3], alice[3] + half, bob[3] - half),
-    ...[alice, bob].map((xs) => step(`${NAMES[3]}>Application`, [xs[3], rows[3] + 22], [xs[3], 532])),
+    light("State preparation>State measurement", [325, 84], [575, 84]),
+    ...SIDES.flatMap((s) => [step(`${s.first}>${STEPS[0]}`, [s.x, 106], [s.x, 144]), step(`${STEPS[0]}>${STEPS[1]}`, [s.x, 188], [s.x, 224]), step(`${STEPS[1]}>${STEPS[2]}`, [s.x, 268], [s.x, 304]), step(`${STEPS[2]}>${APPLICATION}`, [s.app, 348], [s.app, 414])]),
+    message("mapping, syndromes, hash", rows[0] - 10, 570, 330), message("correctness check", rows[0] + 14, 330, 570), message("erroneous frames, calibration data", rows[1], 570, 330), message("seed, secret key length", rows[2], 330, 570),
+    message("ciphertext B to A", 436, 576, 310), message("ciphertext A to B", 482, 310, 576),
   ],
   loops: [
-    { name: "decode", part: NAMES[1], node: "Alice", side: "left", lines: ["decode"] }, { name: "estimate covariance matrix", part: NAMES[2], node: "Alice", side: "left", lines: ["estimate", "covariance", "matrix"] },
-    { name: "apply random hash function", part: NAMES[3], node: "Alice", side: "left", lines: ["apply random", "hash function"] }, { name: "encode", part: NAMES[1], node: "Bob", side: "right", lines: ["encode"] },
-    { name: "apply hash function", part: NAMES[3], node: "Bob", side: "right", lines: ["apply hash", "function"] },
+    { name: "decode", part: STEPS[0], node: "Alice", side: "left", lines: ["decode"] }, { name: "estimate covariance matrix", part: STEPS[1], node: "Alice", side: "left", lines: ["estimate", "covariance", "matrix"] }, { name: "encode", part: STEPS[0], node: "Bob", side: "right", lines: ["encode"] },
+    ...([["Alice", "left"], ["Bob", "right"]] as const).flatMap(([node, side]): FlowLoop[] => [{ name: "apply hash function", part: STEPS[2], node, side, lines: ["apply hash", "function"] }, { name: "encrypt, decrypt", part: APPLICATION, node, side, lines: ["encrypt,", "decrypt"] }]),
   ],
 };
 

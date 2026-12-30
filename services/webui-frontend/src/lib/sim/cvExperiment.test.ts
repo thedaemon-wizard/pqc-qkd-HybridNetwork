@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beats, CARRIER_BELOW_PILOT_DB, experimentSteps, fft, JAIN, rootRaisedCosine, runExperiment, snrFromTable, snrSpread, spectrum } from "./cvExperiment";
+import { beats, CARRIER_BELOW_PILOT_DB, experimentSteps, fft, JAIN, rootRaisedCosine, runExperiment, snrFromNumbers, snrSpread, spectrum } from "./cvExperiment";
 
 const around = (s: { mhz: number; dB: number }[], mhz: number, by = 2) => Math.max(...s.filter((p) => Math.abs(p.mhz - mhz) <= by).map((p) => p.dB));
 
@@ -23,16 +23,16 @@ describe("the filter and the transform", () => {
 });
 
 describe("the experiment's signals", () => {
-  it("the received symbols have the signal-to-noise ratio of Table I's own numbers; the paper estimates 0.323", () => {
-    expect(snrFromTable()).toBeCloseTo(0.3393, 4);
+  it("the received symbols have the signal-to-noise ratio of the paper's own numbers; it estimates 0.335", () => {
+    expect(snrFromNumbers()).toBeCloseTo(0.3494, 4);
     const run = runExperiment(60_000, 11);
-    expect(Math.abs(run.snr - snrFromTable())).toBeLessThan(4 * snrSpread(60_000));
+    expect(Math.abs(run.snr - snrFromNumbers())).toBeLessThan(4 * snrSpread(60_000));
     // The spread is the one that runs show: 30 of 2,000 symbols.
     const runs = Array.from({ length: 30 }, (_, i) => runExperiment(2000, 100 + i).snr), mean = runs.reduce((a, b) => a + b) / 30;
     const sd = Math.sqrt(runs.reduce((a, b) => a + (b - mean) ** 2, 0) / 29);
     expect(sd / snrSpread(2000)).toBeGreaterThan(0.65); expect(sd / snrSpread(2000)).toBeLessThan(1.4);
-    // Rounding of the printed numbers does not explain the paper's 0.323.
-    expect((0.345 * 0.685 * 1.445) / (1 + JAIN.excess + JAIN.electronic)).toBeGreaterThan(0.33);
+    // Rounding of the printed numbers does not explain the paper's 0.335, nor does that of the total transmittance, 0.25.
+    for (const t of [0.355 * 0.685, 0.245]) expect((t * 1.445) / (1 + JAIN.excess + JAIN.electronic)).toBeGreaterThan(0.34);
   });
 
   it("the delay and the phase between the lasers are found, whatever they are", () => {
@@ -51,8 +51,8 @@ describe("the experiment's signals", () => {
     expect(around(awg, 25) - around(awg, 200, 40)).toBeGreaterThan(10);
     // Right inset: the band low, the pilot below the carrier's beat.
     expect(beats()).toEqual({ band: 120, pilot: 295, carrier: 320 });
-    // The symbols stand on the noise by 10 log10(1 + SNR), 1.27 dB.
-    expect(level(120, 35) - floor).toBeCloseTo(10 * Math.log10(1 + snrFromTable()), 0);
+    // The symbols stand on the noise by 10 log10(1 + SNR), 1.30 dB.
+    expect(level(120, 35) - floor).toBeCloseTo(10 * Math.log10(1 + snrFromNumbers()), 0);
     const [pilot, carrier] = [around(adc, 295), around(adc, 320)];
     expect(pilot - carrier).toBeGreaterThan(8); // both stand on the noise, so by less than in the light
     expect(pilot - carrier).toBeLessThan(CARRIER_BELOW_PILOT_DB);

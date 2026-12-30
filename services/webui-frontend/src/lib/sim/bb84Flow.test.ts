@@ -5,7 +5,8 @@ import { distilBlock } from "./bb84Distil";
 import { bb84Flow } from "./bb84Flow";
 import type { RoundRecord } from "./bb84Run";
 import { channelOf, type Bb84Channel } from "./bb84RunView";
-import { CV_FLOW_LINES, cvFlowSteps, JAIN_KEY, leakFromRate, symbolsLeft } from "./cvExperimentFlow";
+import { CV_FLOW_LINES, cvFlowSteps, efficiencyFromRate, JAIN_KEY, puncturedRate, symbolsLeft } from "./cvExperimentFlow";
+import data from "./cvqkdReportedData.json";
 import { JAIN } from "./cvExperiment";
 import { CV_FLOW } from "../figures/flowFigures";
 
@@ -51,14 +52,19 @@ describe("a round of /bb84 on the published flow chart", () => {
 });
 
 describe("the reported numbers of Jain et al., Fig. 1", () => {
-  it("hold together: the leak follows from the code's rate, the symbols left from the frames that failed", () => {
-    expect(leakFromRate() / JAIN_KEY.leakedBits).toBeCloseTo(1, 2);
-    expect(symbolsLeft() / JAIN_KEY.symbolsForAmplification).toBeCloseTo(1, 3);
+  it("hold together: the efficiency follows from the code, the symbols left from the frames that failed, and the key is the last point of the authors' data", () => {
+    expect(puncturedRate()).toBeCloseTo(0.197, 3);
+    expect(efficiencyFromRate(puncturedRate())).toBeCloseTo(JAIN_KEY.efficiency, 3);
+    expect(efficiencyFromRate(JAIN_KEY.codeRate)).toBeCloseTo(0.912, 3); // Supplementary Note 5, without the puncturing
+    expect(symbolsLeft() / JAIN_KEY.symbolsForAmplification).toBeCloseTo(1, 2);
+    const last = data.jain2022.fig3a.at(-1)!;
+    expect(Number(last.symbols)).toBe(JAIN_KEY.states);
+    expect(Number(last.symbols) * Number(last.worst_case)).toBeCloseTo(JAIN_KEY.keyBits, -1);
     expect([JAIN.eta, JAIN.excess]).toEqual([JAIN_KEY.untrustedEfficiency, JAIN_KEY.untrustedExcess]);
   });
   it("stand under parts that the figure has, and the steps say them", () => {
     const parts = new Set(CV_FLOW.parts.map((p) => `${p.node}:${p.name}`));
     expect(Object.keys(CV_FLOW_LINES).filter((l) => !parts.has(l))).toEqual([]);
-    expect(cvFlowSteps().map((s) => s.text).join(" ")).toMatch(/53,452,436 bits.*53 bits from every 1,000 states/);
+    expect(cvFlowSteps().map((s) => s.text).join(" ")).toMatch(/41,378,264 bits.*41 bits from every 1,000 states/);
   });
 });

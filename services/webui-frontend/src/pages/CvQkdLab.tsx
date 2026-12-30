@@ -566,7 +566,7 @@ export default function CvQkdLab() {
               latest_block_ab: run.state.last, latest_block_ba: runB.state.last,
             },
             two_way: {
-              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and finite-size Holevo bounds Eqs. (24)-(31) of Sun et al., arXiv:2601.19348v1; Eq. (21)'s bracket and T_min = (t_min)^2 make the finite-size covariance positive semidefinite, and Eq. (7) multiplies all three terms by n/N; reported points are the authors' reported results",
+              what: "the improved two-way CV-QKD protocol in continuous-mode form: a model of Eqs. (8), (15), (17), (22)-(23), (24)-(25), (26)-(27), (29) and (39), (41) and the ideal and finite-size Holevo bounds Eqs. (42)-(49) of Sun et al., Symmetry 18, 382 (2026), doi:10.3390/sym18020382; Eq. (39)'s bracket and T_min = (t_min)^2 make the finite-size covariance positive semidefinite, and Eq. (16) multiplies all three terms by n/N; reported points are the authors' reported results",
               params: twoWayParams, summary: twoWay, reported: TWO_WAY_REPORTED,
               stage_run: {
                 what: "the protocol's stages lit one a tick at the run's speed; each stage's values are the closed-form model's at these parameters, the same every cycle: no symbols are drawn and there is no per-block Monte Carlo of the two-way scheme",

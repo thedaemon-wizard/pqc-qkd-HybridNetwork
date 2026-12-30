@@ -3,10 +3,10 @@
  * tools/cvqkd_two_way.py's cvqkdTwoWayGolden.json, the closed forms, and the longest fibre and most tolerable excess
  * noise against the points the paper reports.
  *
- * The reference follows Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen and H. Guo, arXiv:2601.19348v1: Eqs. (2), (6), (8),
- * (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23) and the ideal and finite-size Holevo bounds of Eqs. (24)-(31).
+ * The reference follows Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen and H. Guo, Symmetry 18, 382 (2026): Eqs. (8), (15), (17),
+ * (22)-(23), (24)-(25), (26)-(27), (29) and (39), (41) and the ideal and finite-size Holevo bounds of Eqs. (42)-(49).
  * Its ideal scenario is the paper's: mode matching 1, asymptotic (section 4). tests/test_cvqkd_two_way.py holds
- * the reference's Eq. (18) and ideal Holevo bound to a first-principles construction.
+ * the reference's Eq. (27) and ideal Holevo bound to a first-principles construction.
  */
 import { describe, expect, it } from "vitest";
 
@@ -78,9 +78,9 @@ describe("cvqkdTwoWay against the Python reference", () => {
 
   it("reports the authors' constants unchanged", () => {
     expect(TWO_WAY_REPORTED.idealMaxKm).toBe(48.27);
-    expect(TWO_WAY_REPORTED.practicalMaxKm).toBe(31.38);
+    expect(TWO_WAY_REPORTED.practicalMaxKm).toBe(38.04);
     expect(TWO_WAY_REPORTED.oneWayMaxKm).toBe(25.27);
-    expect(TWO_WAY_REPORTED.advantagePct).toBe(24);
+    expect(TWO_WAY_REPORTED.advantagePct).toBe(50);
     expect(TWO_WAY_REPORTED.excessNoiseRatioAt50Km).toBe(3);
     expect(TWO_WAY_REPORTED.tolerableEpsAt30KmAbove).toBe(0.1);
     expect(TWO_WAY_REPORTED.oneWayTolerableEpsAt30Km).toBe(0.08);
@@ -92,7 +92,7 @@ describe("cvqkdTwoWay against the Python reference", () => {
 
 describe("cvqkdTwoWay against the paper's reported points (section 4, Figs. 3 to 5)", () => {
   const p = { ...TWO_WAY_DEFAULTS };
-  it("the longest fibre with key is within 1 % of the reported 48.27 km (ideal) and 31.38 km (practical)", () => {
+  it("the longest fibre with key is within 1 % of the reported 48.27 km (ideal) and 38.04 km (practical)", () => {
     const ideal = maxDistanceKm(p, "ideal")!, practical = maxDistanceKm(p, "practical")!;
     expect(Math.abs(ideal - TWO_WAY_REPORTED.idealMaxKm) / TWO_WAY_REPORTED.idealMaxKm).toBeLessThan(0.01);
     expect(Math.abs(practical - TWO_WAY_REPORTED.practicalMaxKm) / TWO_WAY_REPORTED.practicalMaxKm).toBeLessThan(0.01);
@@ -100,8 +100,14 @@ describe("cvqkdTwoWay against the paper's reported points (section 4, Figs. 3 to
     expect(rateAt({ ...p, lengthKm: practical + 0.05 }, "practical") ?? -1).toBeLessThanOrEqual(0);
   }, 30000);
 
+  it("with the preprint's one coefficient for all four, the same formula gives the preprint's 31.38 km within 1 %", () => {
+    const km = maxDistanceKm({ ...p, etaLong: 0.97, etaLocal: 0.97 }, "practical")!;
+    expect(Math.abs(km - 31.38) / 31.38).toBeLessThan(0.01);
+  }, 30000);
+
   it("the most tolerable excess noise exceeds 0.1 at 30 km and 0.05 at 50 km, as reported", () => {
-    const at30 = maxExcessNoise(p, 30)!, at50 = maxExcessNoise(p, 50)!;
+    // Fig. 5 keeps 0.97 for all four coefficients.
+    const fig5 = { ...p, etaLocal: p.etaLong }, at30 = maxExcessNoise(fig5, 30)!, at50 = maxExcessNoise(fig5, 50)!;
     expect(at30).toBeGreaterThan(TWO_WAY_REPORTED.tolerableEpsAt30KmAbove);
     expect(at50).toBeGreaterThan(TWO_WAY_REPORTED.tolerableEpsAt50KmAbove);
     // about three times the one-way protocol's 0.0182 at 50 km (the one-way protocol is not computed here)
@@ -142,7 +148,7 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(tighter.sigmaMax2).toBeGreaterThan(a.sigmaMax2);
   });
 
-  it("ideal covariance elements follow Eqs. (17)-(18) and χ = (1-T)/T + ε", () => {
+  it("ideal covariance elements follow Eqs. (26)-(27) and χ = (1-T)/T + ε", () => {
     const p = { ...TWO_WAY_DEFAULTS };
     const T = transmittanceOf(p);
     expect(chiOf(T, p.eps)).toBe((1 - T) / T + p.eps);
@@ -165,7 +171,7 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(f.VA2).toBeGreaterThan(0);
   });
 
-  it("conditional covariance uses Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P", () => {
+  it("conditional covariance uses Eq. (45)'s output order B4,B3,B5,B6,A2,A1X,A1P", () => {
     const p = { ...TWO_WAY_DEFAULTS };
     const T = transmittanceOf(p);
     const e = idealCovarianceElements(T, p);
@@ -177,7 +183,7 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(symplecticEigenvalues(cond, 5)!.length).toBe(5);
   });
 
-  it("Eq. (7) multiplies all three terms by n/N; the ideal rate is the paper's: mode matching 1, asymptotic", () => {
+  it("Eq. (16) multiplies all three terms by n/N; the ideal rate is the paper's: mode matching 1, asymptotic", () => {
     const p = { ...TWO_WAY_DEFAULTS };
     const s = twoWaySummary(p);
     const n = p.N - p.m;
@@ -189,14 +195,14 @@ describe("cvqkdTwoWay's closed forms", () => {
     expect(s.finiteRate!).toBeGreaterThan(0);
   });
 
-  it("Eq. (14) is σ_max² = σ² + z σ² √(2/m)", () => {
+  it("Eq. (23) is σ_max² = σ² + z σ² √(2/m)", () => {
     const p = { ...TWO_WAY_DEFAULTS };
     const b = finiteSizeBounds(transmittanceOf(p), p.eps, p);
     expect(b.sigmaMax2).toBeCloseTo(b.sigma2 + b.z * b.sigma2 * Math.sqrt(2 / p.m), 14);
     expect(b.sigmaMax2 - b.sigma2).toBeLessThan(0.01);
   });
 
-  it("Eq. (29)'s k carries √ηm_BB: it changes the matrix only where γ_k acts", () => {
+  it("Eq. (47)'s k carries √ηm_BB: it changes the matrix only where γ_k acts", () => {
     const p = { ...TWO_WAY_DEFAULTS };
     const T = transmittanceOf(p);
     const e = idealCovarianceElements(T, p);
@@ -206,7 +212,7 @@ describe("cvqkdTwoWay's closed forms", () => {
   });
 
   it("the mode-matching coefficients are set as the paper sets them, or computed from the envelopes", () => {
-    expect(modeCoefficients({ ...TWO_WAY_DEFAULTS })).toEqual({ aa: 0.97, ab: 0.97, ba: 0.97, bb: 0.97 });
+    expect(modeCoefficients({ ...TWO_WAY_DEFAULTS })).toEqual({ aa: 0.995, ab: 0.97, ba: 0.97, bb: 0.995 });
     const env = modeCoefficients({ ...TWO_WAY_DEFAULTS, etaSource: "envelopes" });
     expect(env.ab).toBeCloseTo(modeMatching(TWO_WAY_DEFAULTS.sigmaA, TWO_WAY_DEFAULTS.sigmaDsp), 14);
   });

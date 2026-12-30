@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { T } from "./archParts";
 import ExportToolbar from "./ExportToolbar";
 import { Chart } from "./FieldExperimentsPanel";
@@ -10,7 +11,7 @@ import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import { MANY_USERS_FIGURE, manyUsersSteps } from "../lib/figures/manyUsersFigure";
 import { FIGURE_MIN_PX } from "../lib/layout";
-import { DENMARK, DENMARK_REPORTED, denmark, FIG2, manyUsers } from "../lib/sim/cvManyUsers";
+import { DENMARK, DENMARK_REPORTED, denmark, FIG2, keyAfter, manyUsers, shortestRun } from "../lib/sim/cvManyUsers";
 
 /**
  * /qkd-protocols' "One sender, many users" in the continuous-variable view: a passive optical network, redrawn and played step by step, and
@@ -22,6 +23,7 @@ const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 };
 const USERS = [2, 4, 8, 16] as const, LOSSES = [0, 1, 2, 3, 4, 5, 6, 8, 10] as const;
 const NAMES = [["Provider", 76, 262], ["user 1", 768, 60], ["user 2", 906, 140], ["user N", 946, 324], ["ordinary, authenticated channel", 372, 30]] as const;
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
+const power = (v: number) => { const e = Math.floor(Math.log10(v)); return <>{(v / 10 ** e).toFixed(1)} × 10<sup>{e}</sup></>; };
 const kbit = (v: number): string => v.toFixed(v < 100 ? 1 : 0);
 const bits = (v: number): string => (v >= 0.0995 ? v.toFixed(2) : v >= 0.00995 ? v.toFixed(3) : v.toFixed(4));
 
@@ -36,6 +38,7 @@ export default function ManyUsersPanel() {
   const steps = manyUsersSteps(trust), { state, dispatch, stepMs, setStepMs } = useReplay(steps);
   const at = manyUsers(loss, users, trust), eight = useMemo(denmark, []), other = manyUsers(loss, users, !trust), split = 10 * Math.log10(users);
   const curves = useMemo(() => [false, true].map((t) => { const seen = new Map<number, number>(); return (l: number) => { if (!seen.has(l)) seen.set(l, manyUsers(l, users, t).total); return seen.get(l)!; }; }), [users]);
+  const share = 10 ** (-loss / 10) / users, fewest = useMemo(() => shortestRun(share, FIG2), [share]);
   const some = at.each.filter((k) => k > 0), all = `${users} users behind ${loss} dB of fibre`;
   const answer = at.total === 0 ? `With ${all} and the settings below nobody gets a key${trust ? "" : `; ${other.total > 0 ? `if each trusted those before them, all together would get ${bits(other.total)} bits per pulse` : "nor would they if each trusted those before them"}`}.`
     : trust ? `With ${all} all together get ${bits(at.total)} bits per pulse. ${some.length < users ? `${users - some.length} of them get none, and` : `The first gets ${bits(at.each[0])}, and`} the last, who trusts all others, gets ${bits(at.each[users - 1])}.`
@@ -60,6 +63,12 @@ export default function ManyUsersPanel() {
             <option value="alone">as helpers of the eavesdropper</option><option value="trust">as trusted, if they come earlier in the order</option></select></label>
       </div>
       <p role="status" style={{ fontSize: 14, color: colors.textPri, lineHeight: 1.5, margin: "8px 0" }}>{answer}</p>
+      {at.total > 0 && <p data-run="" style={{ ...text, margin: "0 0 8px" }}>
+        {trust ? "How long a run must be is calculated here only for users who trust nobody."
+          : fewest ? <>That is for an endless run. A real one must first bound the noise: with half of its pulses spent on that, a key is left from about {power(fewest)} pulses, {(fewest / DENMARK.pulsesPerS).toPrecision(2)} s at 100 million a
+            second. After 10<sup>12</sup> pulses each user has {bits(keyAfter(share, 1e12, FIG2))} bits per pulse.</>
+            : <>That is for an endless run. With half of its pulses spent on bounding the noise, not even a run of 10<sup>12</sup> pulses leaves a key.</>}
+      </p>}
       <Chart title={`Key per pulse of all ${users} users (bits)`} across={`Loss of the fibre (dB), without the splitter's ${split.toFixed(0)} dB`} log from={0} to={12} ticks={[0, 2, 4, 6, 8, 10, 12]} rows={[1e-4, 1e-3, 1e-2, 1e-1, 1]}
              curve={curves[trust ? 1 : 0]} dashed={curves[trust ? 0 : 1]} chosen={loss} points={[]} />
       <p style={{ ...text, margin: "2px 0 0" }}>
@@ -71,7 +80,7 @@ export default function ManyUsersPanel() {
         <li>The detectors are trusted: what they lose and add is not counted to the eavesdropper. If it were, 4 or more users who trust nobody would have no key at any loss.</li>
         <li>To trust another user means to believe that they measured their share and do not help the eavesdropper. If that is wrong, the key may not be secret from them.</li>
         <li>A switch that sent all the light to one user at a time would give more in total. A passive splitter needs no power, no control and no waiting.</li>
-        <li>The rates are for an endless run, and all users have fibres of the same loss. A real run has a finite number of pulses, which lowers the key.</li>
+        <li>All users have fibres of the same loss. The shortest run is calculated as on <Link to="/cv-qkd" style={{ color: colors.accent }}>/cv-qkd</Link>: every bound may fail once in 10<sup>10</sup> runs, and the eavesdropper attacks each pulse in the same way.</li>
       </ul>
       <h4 style={{ fontSize: 13, color: colors.textPri, margin: "12px 0 4px" }}>The paper&apos;s experiment: eight users at once</h4>
       <p style={{ ...text, margin: 0 }}>
@@ -91,7 +100,7 @@ export default function ManyUsersPanel() {
         <li>The error correction was run on the data, and the share of blocks that failed is taken off. The rates are for an endless run. For the 100 million pulses that were sent, the paper finds a key for four of the eight, if they trust each other in turn and the error correction reached 96 %.</li>
       </ul>
       <ExportToolbar name="qkd-many-users" animated={false} pngTargetSelector={`#${MANY_USERS_SVG_ID}`}
-                     jsonProvider={() => ({ source: `${PAPER}, ${URL}`, model: "asymptotic, collective attacks, heterodyne detection, trusted detector", settings: FIG2, users, fibre_loss_db: loss, splitter_loss_db: split, others: trust ? "those before are trusted" : "treated as helpers of the eavesdropper", bits_per_pulse_each: at.each, bits_per_pulse_all: at.total, experiment: { settings: DENMARK, unit: "kbit/s", users: eight } })}
+                     jsonProvider={() => ({ source: `${PAPER}, ${URL}`, model: "asymptotic, collective attacks, heterodyne detection, trusted detector", settings: FIG2, users, fibre_loss_db: loss, splitter_loss_db: split, others: trust ? "those before are trusted" : "treated as helpers of the eavesdropper", bits_per_pulse_each: at.each, bits_per_pulse_all: at.total, shortest_run_pulses: trust || at.total === 0 ? null : fewest, experiment: { settings: DENMARK, unit: "kbit/s", users: eight } })}
                      csvProvider={() => Array.from({ length: 13 }, (_, l) => ({ users, fibre_loss_db: l, chosen: l === loss ? "yes" : "", all_untrusted_bits_per_pulse: manyUsers(l, users, false).total.toPrecision(5), all_trusted_in_turn_bits_per_pulse: manyUsers(l, users, true).total.toPrecision(5) }))} />
       <div style={{ ...text, color: colors.textMute, marginTop: 8 }}>
         Source: <a href={URL} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>{PAPER}</a> (Hajomer et al.), Figs. 1, 2 and 4 and Table 1; published in <a href={JOURNAL} target="_blank" rel="noreferrer" style={{ color: colors.accent }}>Light: Science &amp; Applications 13, 291</a> (CC BY 4.0). The drawing follows its Fig. 1; the paper&apos;s picture is not used.

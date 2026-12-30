@@ -1,31 +1,32 @@
 /**
  * The improved two-way CV-QKD protocol, in its continuous-mode form: a model of the page's own simulation after
- * Sun, Ma, Wang, Yu, Chen and Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode Analysis of Improved
- * Two-way CV-QKD", equation numbers as in that arXiv version. Not a test of any device: nothing here is measured.
+ * Sun, Ma, Wang, Yu, Chen and Guo, "Continuous-Mode Analysis of Improved Two-Way CV-QKD", Symmetry 18, 382 (2026),
+ * doi:10.3390/sym18020382, with its equation numbers (its preprint, arXiv:2601.19348v1, has others, and other
+ * mode-matching coefficients in section 4). Not a test of any device: nothing here is measured.
  *
  * The protocol: both parties prepare continuous-mode coherent states; Bob sends his state to Alice; Alice
  * interferes it with her own state through a beam splitter of transmittance TA; Alice measures one output with
  * homodyne detection and sends the other back to Bob, who measures it with heterodyne detection (TB = 1/2).
  * The residual continuous-mode mismatch is modelled by the four mode-matching coefficients ηm_AA, ηm_AB, ηm_BA
  * and ηm_BB (their Table 1), each the squared overlap of the state's envelope ξ and the detector's effective
- * envelope Ξ_DSP (their Eq. (6)); the receiver's shot-noise unit is normalized by σ_SNU (their Eq. (2)).
+ * envelope Ξ_DSP (their Eq. (15)); the receiver's shot-noise unit is normalized by σ_SNU (their Eq. (8)).
  *
  * This module computes the continuous-mode quantities the paper derives: the mode-matching coefficients, the
- * shot-noise normalization, the covariance matrices of the ideal scenario (Eqs. (17) and (18)) and of finite-size
- * adaptive normalization (Eqs. (20) and (21)), the finite-size bounds t_min and σ_max² (Eqs. (13) and (14), with
- * z from Eqs. (15) and (16); σ_max² = σ² + z σ² √(2/m)), the mutual information I_AB (Eq. (23)) and the Holevo
- * bound (Eqs. (24) to (31)) on both matrices: S(E) - S(E|xB,pB) from the symplectic eigenvalues of the seven-mode
+ * shot-noise normalization, the covariance matrices of the ideal scenario (Eqs. (26) and (27)) and of finite-size
+ * adaptive normalization (Eqs. (29) and (39)), the finite-size bounds t_min and σ_max² (Eqs. (22) and (23), with
+ * z from Eqs. (24) and (25); σ_max² = σ² + z σ² √(2/m)), the mutual information I_AB (Eq. (41)) and the Holevo
+ * bound (Eqs. (42) to (49)) on both matrices: S(E) - S(E|xB,pB) from the symplectic eigenvalues of the seven-mode
  * covariance matrix (B2 and B1 split by Bob's heterodyne and A1 by Alice's, each adding a vacuum mode, which is why
- * Eq. (25) sums seven terms) after the gamma_k transform of Eqs. (27)-(28), with k = T √T_A √ηm_BB √((V_B-1)/(V_B+1))
- * of Eq. (29), and the conditional covariance of Eq. (30), conditioned on xB (B4) and pB (B6) with Eq. (27)'s output
- * order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (31)'s five terms). A matrix whose symplectic eigenvalues are not
+ * Eq. (43) sums seven terms) after the gamma_k transform of Eqs. (45)-(46), with k = T √T_A √ηm_BB √((V_B-1)/(V_B+1))
+ * of Eq. (47), and the conditional covariance of Eq. (48), conditioned on xB (B4) and pB (B6) with Eq. (45)'s output
+ * order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (49)'s five terms). A matrix whose symplectic eigenvalues are not
  * all at least 1 is not physical and gives null. The ideal scenario is the paper's: perfect mode matching (I_AB
- * with ηm_AB = 1) and the asymptotic regime; the finite-size one is Eq. (7), K_finite = (n/N) [β_R I_AB −
+ * with ηm_AB = 1) and the asymptotic regime; the finite-size one is Eq. (16), K_finite = (n/N) [β_R I_AB −
  * (S_BE)_εPE − Δ(n)]. The longest fibre with key in each is found by bisection on the length: at the paper's
- * parameters 48.59 km ideal and 31.49 km practical, against the 48.27 km and 31.38 km it reports; m = N/2 and
+ * parameters 48.59 km ideal and 38.17 km practical, against the 48.27 km and 38.04 km it reports; m = N/2 and
  * ε_PE = 1e-10 are this page's choices, which the paper does not give. tools/cvqkd_two_way.py is the reference and
  * writes cvqkdTwoWayGolden.json; tests/test_cvqkd_two_way.py builds the state from first principles and checks
- * Eq. (18), the ideal Holevo bound and I_AB against it.
+ * Eq. (27), the ideal Holevo bound and I_AB against it.
  */
 
 import { ramanTerms, type CvParams } from "./cvqkdWdm";
@@ -45,11 +46,12 @@ export interface TwoWayParams {
   m: number;
   epsPe: number;
   /**
-   * Table 1's mode-matching coefficients: "set" gives all four the value etaSet, as the paper's simulations do
-   * (0.97 each); "envelopes" computes them from the page's Gaussian envelope widths below (Eq. (6)).
+   * Table 1's mode-matching coefficients: "set" gives the two paths over the fibre (AB, BA) the value etaLong and the
+   * two within a station (AA, BB) etaLocal, as the paper's simulations do (0.97 and 0.995); "envelopes" computes them from the page's Gaussian envelope widths below (Eq. (15)).
    */
   etaSource: "set" | "envelopes";
-  etaSet: number;
+  etaLong: number;
+  etaLocal: number;
   /** The envelopes' widths (σ_A, σ_B) and the detectors' effective envelope width σ_DSP, in the model's time units. */
   sigmaA: number;
   sigmaB: number;
@@ -64,7 +66,7 @@ export interface TwoWayParams {
 }
 
 export const TWO_WAY_DEFAULTS: Readonly<TwoWayParams> = Object.freeze({
-  VA: 20, VB: 20, TA: 0.8, eps: 0.1, beta: 0.95, N: 1e8, m: 5e7, epsPe: 1e-10, etaSource: "set", etaSet: 0.97,
+  VA: 20, VB: 20, TA: 0.8, eps: 0.1, beta: 0.95, N: 1e8, m: 5e7, epsPe: 1e-10, etaSource: "set", etaLong: 0.97, etaLocal: 0.995,
   sigmaA: 1, sigmaB: 1, sigmaDsp: 0.78, muLo: 1e4, dtS: 1e-9, gDsp: 1,
   alphaDbPerKm: 0.2, lengthKm: 20,
 });
@@ -72,7 +74,8 @@ export const TWO_WAY_DEFAULTS: Readonly<TwoWayParams> = Object.freeze({
 export const TWO_WAY_LIMITS = {
   VA: { min: 1, max: 100 }, VB: { min: 1, max: 100 }, TA: { min: 0.01, max: 1 }, eps: { min: 0, max: 1 },
   beta: { min: 0.01, max: 1 }, N: { min: 1e4, max: 1e12 }, m: { min: 1e3, max: 1e12 }, epsPe: { min: 1e-16, max: 0.5 },
-  etaSet: { min: 0.01, max: 1 },
+  etaLong: { min: 0.01, max: 1 },
+  etaLocal: { min: 0.01, max: 1 },
   sigmaA: { min: 0.1, max: 10 }, sigmaB: { min: 0.1, max: 10 }, sigmaDsp: { min: 0.1, max: 10 },
   muLo: { min: 1, max: 1e12 }, dtS: { min: 1e-12, max: 1 }, gDsp: { min: 0.01, max: 100 },
   alphaDbPerKm: { min: 0, max: 2 }, lengthKm: { min: 0, max: 200 },
@@ -83,13 +86,13 @@ export function transmittanceOf(p: Pick<TwoWayParams, "alphaDbPerKm" | "lengthKm
   return 10 ** (-p.alphaDbPerKm * p.lengthKm / 10);
 }
 
-/** χ = (1 - T)/T + ε (the paper's Eq. (19)). */
+/** χ = (1 - T)/T + ε (the paper's Eq. (28)). */
 export function chiOf(T: number, eps: number): number {
   return (1 - T) / T + eps;
 }
 
 /**
- * The mode-matching coefficient ηm = |∫ Ξ_DSP*(t) ξ(t) dt|² (Eq. (6)) for two normalized Gaussian envelopes of
+ * The mode-matching coefficient ηm = |∫ Ξ_DSP*(t) ξ(t) dt|² (Eq. (15)) for two normalized Gaussian envelopes of
  * widths σξ and σDSP: it is 2 σξ σDSP / (σξ² + σDSP²), and 1 when the widths are equal.
  */
 export function modeMatching(sigmaXi: number, sigmaDsp: number): number {
@@ -97,12 +100,11 @@ export function modeMatching(sigmaXi: number, sigmaDsp: number): number {
 }
 
 /** The four coefficients of Table 1: Alice's ξ_A against Alice's and Bob's detectors, Bob's ξ_B against both. */
-export function modeCoefficients(p: Pick<TwoWayParams, "sigmaA" | "sigmaB" | "sigmaDsp"> & Partial<Pick<TwoWayParams, "etaSource" | "etaSet">>): {
+export function modeCoefficients(p: Pick<TwoWayParams, "sigmaA" | "sigmaB" | "sigmaDsp"> & Partial<Pick<TwoWayParams, "etaSource" | "etaLong" | "etaLocal">>): {
   aa: number; ab: number; ba: number; bb: number;
 } {
-  if ((p.etaSource ?? "set") === "set" && p.etaSet !== undefined) {
-    const v = p.etaSet;
-    return { aa: v, ab: v, ba: v, bb: v };
+  if ((p.etaSource ?? "set") === "set" && p.etaLong !== undefined && p.etaLocal !== undefined) {
+    return { aa: p.etaLocal, ab: p.etaLong, ba: p.etaLong, bb: p.etaLocal };
   }
   return {
     aa: modeMatching(p.sigmaA, p.sigmaDsp), ab: modeMatching(p.sigmaA, p.sigmaDsp),
@@ -110,7 +112,7 @@ export function modeCoefficients(p: Pick<TwoWayParams, "sigmaA" | "sigmaB" | "si
   };
 }
 
-/** The receiver's shot-noise normalization σ_SNU = √(μ_LO/Δt_s² · ∫|ξ_LO|² |G_DSP|² dτ) (Eq. (2)), with the LO envelope normalized and the DSP gain constant. */
+/** The receiver's shot-noise normalization σ_SNU = √(μ_LO/Δt_s² · ∫|ξ_LO|² |G_DSP|² dτ) (Eq. (8)), with the LO envelope normalized and the DSP gain constant. */
 export function snuNormalization(p: Pick<TwoWayParams, "muLo" | "dtS" | "gDsp">): number {
   return Math.sqrt((p.muLo / (p.dtS * p.dtS)) * p.gDsp * p.gDsp);
 }
@@ -132,7 +134,7 @@ export function erfcOf(x: number): number {
   return 2 * Math.exp(-x * x) * (sum * h / 3) / Math.sqrt(Math.PI);
 }
 
-/** z_{ε_PE/2} solving ½ erfc(z/√2) = ε_PE/2 (Eq. (15)); computed by bisection on erfc. */
+/** z_{ε_PE/2} solving ½ erfc(z/√2) = ε_PE/2 (Eq. (24)); computed by bisection on erfc. */
 export function zOf(epsPe: number): number {
   let lo = 0, hi = 10;
   for (let i = 0; i < 60; i++) {
@@ -143,7 +145,7 @@ export function zOf(epsPe: number): number {
   return (lo + hi) / 2;
 }
 
-/** The one-sided finite-size bounds (Eqs. (13) and (14)): t_min ≈ t̂ - z √(σ̂²/(m V_mod)), σ_max² ≈ σ̂² + z σ̂² √(2/m); V_mod is taken as V_A. */
+/** The one-sided finite-size bounds (Eqs. (22) and (23)): t_min ≈ t̂ - z √(σ̂²/(m V_mod)), σ_max² ≈ σ̂² + z σ̂² √(2/m); V_mod is taken as V_A. */
 export function finiteSizeBounds(T: number, eps: number, p: Pick<TwoWayParams, "m" | "VA" | "epsPe">): {
   tMin: number; sigmaMax2: number; z: number; sigma2: number;
 } {
@@ -161,7 +163,7 @@ export function finiteSizeBounds(T: number, eps: number, p: Pick<TwoWayParams, "
  */
 export type LegNoise = readonly [number, number];
 
-/** The ideal covariance matrix's individual elements (Eq. (18)); T is the channel transmittance. With `legs`, the
+/** The ideal covariance matrix's individual elements (Eq. (27)); T is the channel transmittance. With `legs`, the
  * forward leg's chi enters VA2, CB2A2 and VB2's T T_A (V_B + chi), the return leg's VB2's other chi; without, both are
  * p.eps, as in the paper, to the last bit. */
 export function idealCovarianceElements(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">, legs?: LegNoise): {
@@ -183,7 +185,7 @@ export function idealCovarianceElements(T: number, p: Pick<TwoWayParams, "VA" | 
   return legs ? { ...out, chiF, chiR } : out;
 }
 
-/** The finite-size adaptive-normalization covariance matrix's individual elements (Eq. (21)); Tmin and σmax² from Eqs. (13)-(14). */
+/** The finite-size adaptive-normalization covariance matrix's individual elements (Eq. (39)); Tmin and σmax² from Eqs. (22)-(23). */
 export function fanCovarianceElements(Tmin: number, sigmaMax2: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA">,
                                         eta: { aa: number; ab: number; ba: number; bb: number }): {
   VB1: number; VB2: number; VA2: number; VA1: number;
@@ -205,7 +207,7 @@ export function fanCovarianceElements(Tmin: number, sigmaMax2: number, p: Pick<T
   return { VB1, VB2, VA2, VA1, CB2B1, CB1A2, CB2A2, CB2A1, CA2A1 };
 }
 
-/** The mutual information I_AB of Eq. (23), with the ηm_AB coefficient; with `legs`, the forward leg's chi is the one
+/** The mutual information I_AB of Eq. (41), with the ηm_AB coefficient; with `legs`, the forward leg's chi is the one
  * Alice's beam splitter passes on (T² T_A (chi + 1)), the return leg's the one added on the way back (T chi). */
 export function mutualInformation(T: number, p: Pick<TwoWayParams, "VA" | "TA" | "eps">, etaAb: number, legs?: LegNoise): number {
   const chiF = chiOf(T, legs ? legs[0] : p.eps);
@@ -215,15 +217,15 @@ export function mutualInformation(T: number, p: Pick<TwoWayParams, "VA" | "TA" |
   return Math.log2(num / den);
 }
 
-/** The finite-size privacy-amplification term Δ(n) of Eq. (8), dim H_X = 2, ε̄ = ε_PA = 1e-10. */
+/** The finite-size privacy-amplification term Δ(n) of Eq. (17), dim H_X = 2, ε̄ = ε_PA = 1e-10. */
 export function deltaOf(n: number): number {
   return 7 * Math.sqrt(Math.log2(2 / 1e-10) / n) + (2 / n) * Math.log2(1 / 1e-10);
 }
 
 /** The paper's reported numerical points (section 4, Figs. 3 to 5), shown as the authors report them. */
 export const TWO_WAY_REPORTED = Object.freeze({
-  idealMaxKm: 48.27, practicalMaxKm: 31.38, oneWayMaxKm: 25.27, advantagePct: 24,
-  excessNoiseRatioAt50Km: 3, modeMatching: 0.97, N: 1e8,
+  idealMaxKm: 48.27, practicalMaxKm: 38.04, oneWayMaxKm: 25.27, advantagePct: 50,
+  excessNoiseRatioAt50Km: 3, etaLong: 0.97, etaLocal: 0.995, N: 1e8,
   tolerableEpsAt30KmAbove: 0.1, oneWayTolerableEpsAt30Km: 0.08,
   tolerableEpsAt50KmAbove: 0.05, oneWayTolerableEpsAt50Km: 0.0182,
 });
@@ -313,7 +315,7 @@ export function symplecticEigenvalues(gamma: Matrix, n: number): number[] | null
   return out;
 }
 
-/** Eq. (17)/(20)'s four-mode covariance matrix as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]. */
+/** Eq. (26)/(20)'s four-mode covariance matrix as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]. */
 export function scalarCovariance(e: {
   VB1: number; VB2: number; VA2: number; VA1: number;
   CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
@@ -330,7 +332,7 @@ export function scalarCovariance(e: {
   return g;
 }
 
-/** Eq. (5)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P after the heterodyne beam splitters. */
+/** Eq. (14)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P after the heterodyne beam splitters. */
 export function sevenModeCovariance(e: {
   VB1: number; VB2: number; VA2: number; VA1: number;
   CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
@@ -363,7 +365,7 @@ export function sevenModeCovariance(e: {
   return c;
 }
 
-/** Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P; k carries √ηm_BB (Eq. (29)). */
+/** Eqs. (45)-(47): reorder Eq. (14) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave A2,A1X,A1P; k carries √ηm_BB (Eq. (47)). */
 export function transformedCovariance(e: {
   VB1: number; VB2: number; VA2: number; VA1: number;
   CB2B1: number; CB1A2: number; CB2A2: number; CB2A1: number; CA2A1: number;
@@ -380,8 +382,8 @@ export function transformedCovariance(e: {
   return matMul(matMul(u, cin), transpose(u));
 }
 
-/** Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
- * Eq. (27)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]. */
+/** Eq. (48): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
+ * Eq. (45)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]. */
 export function conditionalCovariance(ab: Matrix): Matrix {
   const rem = [2, 3, 4, 5, 8, 9, 10, 11, 12, 13];
   const b4 = [0, 1], b6 = [6, 7];
@@ -396,14 +398,14 @@ export function conditionalCovariance(ab: Matrix): Matrix {
   return out;
 }
 
-/** Eq. (26): G(lambda). */
+/** Eq. (44): G(lambda). */
 export function gOf(lam: number): number {
   if (lam <= 1) return 0;
   const a = (lam + 1) / 2, b = (lam - 1) / 2;
   return a * Math.log2(a) - b * Math.log2(b);
 }
 
-/** Eqs. (24)-(31) on the ideal covariance matrix Eqs. (17)-(18). */
+/** Eqs. (42)-(49) on the ideal covariance matrix Eqs. (26)-(27). */
 export function holevoIdeal(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps">, legs?: LegNoise): {
   symplectic: number[]; entropyE: number; conditionalSymplectic: number[]; entropyCond: number; holevo: number;
 } | null {
@@ -418,7 +420,7 @@ export function holevoIdeal(T: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" 
   return { symplectic: l, entropyE: se, conditionalSymplectic: lc, entropyCond: sc, holevo: se - sc };
 }
 
-/** Eqs. (24)-(31) on the finite-size covariance matrix Eqs. (20)-(21); null when that matrix is not physical. */
+/** Eqs. (42)-(49) on the finite-size covariance matrix Eqs. (29) and (39); null when that matrix is not physical. */
 export function holevoFan(Tmin: number, sigmaMax2: number, p: Pick<TwoWayParams, "VA" | "VB" | "TA" | "eps" | "lengthKm" | "alphaDbPerKm">,
                           eta: { aa: number; ab: number; ba: number; bb: number }): {
   symplectic: number[]; entropyE: number; conditionalSymplectic: number[]; entropyCond: number; holevo: number;
@@ -460,7 +462,7 @@ export function twoWaySummary(p: TwoWayParams): {
   const holevoIdealV = holevoIdeal(T, p);
   const holevoFanV = holevoFan(bounds.tMin * bounds.tMin, bounds.sigmaMax2, p, eta);
   const idealRate = holevoIdealV ? p.beta * iabIdeal - holevoIdealV.holevo : null;
-  // Eq. (7): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)], all three terms inside the bracket.
+  // Eq. (16): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)], all three terms inside the bracket.
   const finiteRate = n > 0 && holevoFanV ? (n / p.N) * (p.beta * iab - holevoFanV.holevo - delta) : null;
   return { T, chi: chiOf(T, p.eps), eta, sigmaSnu: snuNormalization(p), bounds, ideal, fan, iab, iabIdeal, delta,
            holevoIdeal: holevoIdealV, holevoFan: holevoFanV, idealRate, finiteRate };
@@ -491,7 +493,7 @@ export function legRaman(p: Pick<TwoWayParams, "lengthKm" | "alphaDbPerKm">, wdm
 export const MAX_DISTANCE_SEARCH_KM = 200;
 export const SEARCH_HALVINGS = 50;
 
-/** The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (7) at p; null when the matrix is not physical. */
+/** The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (16) at p; null when the matrix is not physical. */
 export function rateAt(p: TwoWayParams, scenario: "ideal" | "practical"): number | null {
   const T = transmittanceOf(p);
   if (scenario === "ideal") {
@@ -532,8 +534,10 @@ export function maxExcessNoise(p: TwoWayParams, lengthKm: number, scenario: "ide
 export function twoWayReproduction(p: TwoWayParams): {
   idealMaxKm: number | null; practicalMaxKm: number | null; tolerableEpsAt30Km: number | null; tolerableEpsAt50Km: number | null;
 } {
+  // The paper's Fig. 5 keeps the fibre's coefficient for all four, to compare with the one-way protocol fairly (section 4).
+  const fig5 = { ...p, etaLocal: p.etaLong };
   return {
     idealMaxKm: maxDistanceKm(p, "ideal"), practicalMaxKm: maxDistanceKm(p, "practical"),
-    tolerableEpsAt30Km: maxExcessNoise(p, 30), tolerableEpsAt50Km: maxExcessNoise(p, 50),
+    tolerableEpsAt30Km: maxExcessNoise(fig5, 30), tolerableEpsAt50Km: maxExcessNoise(fig5, 50),
   };
 }

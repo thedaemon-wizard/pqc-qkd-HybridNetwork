@@ -153,10 +153,10 @@ def hajomer2025(directory: Path) -> dict:
         "doi": "10.5281/zenodo.19698433", "url": "https://doi.org/10.5281/zenodo.19698433",
         "licence": "CC BY 4.0", "licence_url": CC_BY_4,
         "article": {
-            "authors": "A. A. E. Hajomer, A. Bomhals, C. Bruynsteen, A. Sidhique, I. Derkach, U. L. Andersen, X. Yin and "
-                       "T. Gehring",
-            "title": "Chip-Based 16 GBaud Continuous-Variable Quantum Key Distribution",
-            "reference": "arXiv:2504.09308 (2025)", "arxiv": "2504.09308",
+            "authors": "A. A. E. Hajomer, A. Bomhals, C. Bruynsteen, A. Sidhique, O. Kovalenko, I. Derkach, V. C. Usenko, "
+                       "U. L. Andersen, X. Yin and T. Gehring",
+            "title": "Chip-based 16 GBaud continuous-variable quantum key distribution",
+            "reference": "Optica 13, 1035 (2026)", "doi": "10.1364/OPTICA.590832", "arxiv": "2504.09308",
         },
         "files_sha256": ZENODO_FILES,
         "changes": ("Seven of the 13 columns of every row, the numbers as the file prints them (the fibre's length "

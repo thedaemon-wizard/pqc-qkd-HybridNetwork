@@ -40,7 +40,7 @@ export const ARNIKA_FIG3: SourceFigure = {
 
 /** Middles in pixels of a print of page 2 at 130 dpi, read by eye on 2026-12-29. */
 export const SUN_FIG1: SourceFigure = {
-  source: "Sun et al., arXiv:2601.19348v1, Figure 1",
+  source: "Sun et al., Symmetry 18, 382 (2026), Figure 1",
   parts: [
     ["laser A", "Alice", 344, 1198], ["mode A", "Alice", 445, 1198], ["splitter A", "Alice", 577, 1198], ["mirror 1", "Alice", 577, 1132],
     ["mirror 2", "Alice", 577, 1271], ["detector A", "Alice", 658, 1198],
@@ -145,38 +145,39 @@ export const ETSI014_FIG2: SourceFigure = {
   marks: { network: 2, "key store": 2, key: 4 },
 };
 
-/** Middles in pixels of a print of fig1.pdf of the arXiv source, 2363 wide, read by eye on 2026-12-29. */
+/** Middles in pixels of page 2 of the article printed at 130 dpi, read by eye on 2026-12-31. The preprint's Fig. 1 is another drawing. */
 export const JAIN_FIG1: SourceFigure = {
-  source: "Jain et al., arXiv:2110.09262, Fig. 1",
-  parts: [["computer", "Alice", 258, 185], ["Bias control and RF modulation", "Alice", 400, 388], ["laser", "Alice", 256, 508], ["IQmod", "Alice", 395, 510], ["VATT", "Alice", 541, 508], ["State preparation", "Alice", 419, 605], ["Information reconciliation", "Alice", 447, 725],
-    ["Parameter estimation", "Alice", 475, 845], ["Privacy amplification", "Alice", 502, 966], ["Application", "Alice", 369, 1175], ["laser", "Bob", 1793, 362], ["PC", "Bob", 1790, 494], ["50/50 BS", "Bob", 1966, 427], ["PD", "Bob", 2093, 360], ["PD", "Bob", 2093, 497],
-    ["minus", "Bob", 2135, 424], ["computer", "Bob", 2093, 165], ["State measurement", "Bob", 1879, 610], ["Information reconciliation", "Bob", 1908, 730], ["Parameter estimation", "Bob", 1937, 851], ["Privacy amplification", "Bob", 1966, 971], ["Application", "Bob", 1976, 1175]],
-  // The computers' lines end at the insets' frames there; here at no part, or at the last one inside.
-  links: { "computer>transmitter": [1, "none", "computer", null], "computer>receiver": [1, "none", "computer", null], "Bias control and RF modulation>IQmod": [1, "end"], "laser>IQmod": [1, "none"], "IQmod>VATT": [1, "none"],
-    "VATT>quantum channel": [1, "none", "VATT", null], "quantum channel>PC": [1, "none", null, "PC"], "PC>50/50 BS": [1, "none"], "laser>50/50 BS": [1, "none"], "50/50 BS>PD": [2, "none"], "PD>minus": [2, "none"],
-    "State preparation>Information reconciliation": [1, "end"], "State measurement>Information reconciliation": [1, "end"], "Information reconciliation>Parameter estimation": [2, "end"], "Parameter estimation>Privacy amplification": [2, "end"], "Privacy amplification>Application": [2, "end"],
-    "mapping, syndromes, hash": [1, "end", "Information reconciliation", "Information reconciliation"], "correctness check": [1, "end", "Information reconciliation", "Information reconciliation"], "erroneous frames": [1, "end", "Parameter estimation", "Parameter estimation"],
-    "seed, secret key length": [1, "end", "Privacy amplification", "Privacy amplification"] },
-  // The inner frame on each side holds the computer, the optics and the four steps; the application is outside it.
-  marks: { "QKD system of Alice": 1, "QKD system of Bob": 1, RLO: 1, Sig: 1, Eve: 1, "quantum channel": 1, "authenticated channel": 1, s_A: 1, s_B: 1, decode: 1, encode: 1, "estimate covariance matrix": 1, "apply random hash function": 1, "apply hash function": 1 },
+  source: "Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 1",
+  parts: [["State preparation", "Alice", 224, 134], ["Information reconciliation", "Alice", 272, 208], ["Parameter estimation", "Alice", 272, 283], ["Privacy amplification", "Alice", 272, 358], ["Secure data application", "Alice", 253, 446],
+    ["State measurement", "Bob", 867, 134], ["Information reconciliation", "Bob", 823, 208], ["Parameter estimation", "Bob", 823, 283], ["Privacy amplification", "Bob", 823, 358], ["Secure data application", "Bob", 829, 446]],
+  // The quantum channel is a band there, from box to box.
+  links: { "State preparation>State measurement": [1, "none"], "State preparation>Information reconciliation": [1, "end"], "State measurement>Information reconciliation": [1, "end"],
+    "Information reconciliation>Parameter estimation": [2, "end"], "Parameter estimation>Privacy amplification": [2, "end"], "Privacy amplification>Secure data application": [2, "end"],
+    "mapping, syndromes, hash": [1, "end", "Information reconciliation", "Information reconciliation"], "correctness check": [1, "end", "Information reconciliation", "Information reconciliation"],
+    "erroneous frames, calibration data": [1, "end", "Parameter estimation", "Parameter estimation"], "seed, secret key length": [1, "end", "Privacy amplification", "Privacy amplification"],
+    "ciphertext A to B": [1, "end", "Secure data application", "Secure data application"], "ciphertext B to A": [1, "end", "Secure data application", "Secure data application"] },
+  // The inner frame on each side holds the four steps; the application is outside it.
+  marks: { "QKD system of Alice": 1, "QKD system of Bob": 1, MOD: 1, HD: 1, a_sig: 1, b_sig: 1, beta_LO: 1, Eve: 1, "quantum channel": 1, "authenticated channel": 1, "communication channel": 1, s_A: 1, s_B: 1,
+    decode: 1, encode: 1, "estimate covariance matrix": 1, "apply hash function": 2, "encrypt, decrypt": 2 },
 };
 
-/** Middles in pixels of a print of fig2.pdf of the arXiv source at 220 dpi, read by eye on 2026-12-29. The two insets are parts here. */
+/** Middles in pixels of page 4 of the article printed at 130 dpi, read by eye on 2026-12-31. The two insets are parts here. The preprint's Fig. 2 has no clock and no trigger. */
 export const JAIN_FIG2: SourceFigure = {
-  source: "Jain et al., arXiv:2110.09262, Fig. 2",
+  source: "Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 2",
   parts: [
-    ["Tx laser", "Tx", 80, 158], ["IQmod", "Tx", 230, 158], ["ABC", "Tx", 290, 70], ["1:99 BS", "Tx", 346, 158], ["PD", "Tx", 396, 103], ["VATT", "Tx", 475, 158], ["FI", "Tx", 588, 158], ["AWG", "Tx", 328, 470],
-    ["fibre", "channel", 918, 158], ["computer", "between", 923, 350],
-    ["Rx laser", "Rx", 1332, 80], ["PC", "Rx", 1246, 180], ["50:50 BS", "Rx", 1468, 188], ["PD", "Rx", 1606, 134], ["PD", "Rx", 1606, 241], ["minus", "Rx", 1697, 188], ["ADC", "Rx", 1500, 470],
-    ["BS", "QRNG", 835, 580], ["PD", "QRNG", 944, 540], ["PD", "QRNG", 944, 622], ["minus", "QRNG", 993, 582], ["FPGA", "QRNG", 1076, 582],
+    ["Tx laser", "Tx", 146, 163], ["IQmod", "Tx", 218, 163], ["ABC", "Tx", 247, 121], ["1:99 BS", "Tx", 274, 163], ["PD", "Tx", 297, 137], ["VATT", "Tx", 335, 163], ["FI", "Tx", 389, 163], ["AWG", "Tx", 262, 312],
+    ["clock", "between", 541, 110], ["fibre", "channel", 546, 170], ["computer", "between", 548, 255],
+    ["Rx laser", "Rx", 742, 126], ["PC", "Rx", 702, 170], ["50:50 BS", "Rx", 808, 177], ["PD", "Rx", 873, 152], ["PD", "Rx", 873, 203], ["minus", "Rx", 917, 177], ["ADC", "Rx", 822, 312],
+    ["BS", "QRNG", 506, 336], ["PD", "QRNG", 561, 316], ["PD", "QRNG", 561, 355], ["minus", "QRNG", 581, 336], ["FPGA", "QRNG", 620, 336],
   ],
-  // The computer's arrows end at the dotted frames there; here at the insets, which have no frame of their own there.
+  // The arrows of the computer, the clock and the trigger end at the dotted frames there; the computer's do here at the insets, which have no frame of their own there.
   links: {
     "Tx laser>IQmod": [1, "none"], "IQmod>1:99 BS": [1, "none"], "1:99 BS>PD": [1, "none"], "PD>ABC": [1, "none"], "ABC>IQmod": [1, "end"], "1:99 BS>VATT": [1, "none"], "VATT>FI": [1, "none"],
     "AWG>IQmod": [2, "end"], "computer>AWG": [1, "end"], "FI>fibre": [1, "none"], "fibre>PC": [1, "none"], "PC>50:50 BS": [1, "none"], "Rx laser>50:50 BS": [1, "none"], "50:50 BS>PD": [2, "none"],
     "PD>minus": [4, "none"], "minus>ADC": [1, "end"], "ADC>computer": [1, "end"], "FPGA>computer": [1, "end"], "LO>BS": [1, "none", null, "BS"], "vacuum>BS": [1, "none", null, "BS"], "BS>PD": [2, "none"], "minus>FPGA": [1, "none"],
+    "clock>Tx": [1, "end", "clock", null], "clock>Rx": [1, "end", "clock", null], trigger: [1, "end", null, null],
   },
-  marks: { LO: 1, vacuum: 1 },
+  marks: { LO: 1, vacuum: 1, "Clk in": 2, "Trig out": 1, "Trig in": 1 },
 };
 
 /** Middles in pixels of page 9 printed at 80 dpi, read by eye on 2026-12-30. */

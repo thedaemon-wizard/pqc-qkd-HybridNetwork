@@ -116,17 +116,17 @@ describe("the architecture icons", () => {
 });
 
 describe("tab C's honest limits", () => {
-  it("says what is computed, that each matrix is checked to be physical, and Eq. (7)'s n/N", () => {
-    expect(TWO_WAY_PANEL).toMatch(/Holevo bound Eqs\. \(24\)-\(31\)/);
+  it("says what is computed, that each matrix is checked to be physical, and Eq. (16)'s n/N", () => {
+    expect(TWO_WAY_PANEL).toMatch(/Holevo bound Eqs\. \(42\)-\(49\)/);
     expect(TWO_WAY_PANEL).toMatch(/Each covariance matrix is checked to be physical, its symplectic\s+eigenvalues all at least 1/);
-    expect(TWO_WAY_PANEL).toMatch(/Eq\. \(7\) multiplies all three terms by\s+n\/N/);
+    expect(TWO_WAY_PANEL).toMatch(/Eq\. \(16\) multiplies all three terms by\s+n\/N/);
     expect(TWO_WAY_PANEL).toMatch(/The paper gives neither m nor ε_PE; m = N\/2 and ε_PE = 1e-10\s+are this page's choices/);
     expect(TWO_WAY_PANEL).toMatch(/Nothing is\s+measured, no light is\s+sent, and no key is made/);
-    expect(TWO_WAY_PANEL).toContain("arXiv:2601.19348v1");
+    expect(TWO_WAY_PANEL).toContain("https://doi.org/10.3390/sym18020382");
   });
 
   it("lists the equations the module computes", () => {
-    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(2\), \(6\), \(8\), \(13\)-\(14\), \(15\)-\(16\),\s+\(17\)-\(18\), \(20\)-\(21\), \(23\) and the Holevo bound Eqs\. \(24\)-\(31\)/);
+    expect(TWO_WAY_PANEL).toMatch(/Eqs\. \(8\), \(15\), \(17\), \(22\)-\(23\), \(24\)-\(25\),\s+\(26\)-\(27\), \(29\) and \(39\), \(41\) and the Holevo bound Eqs\. \(42\)-\(49\)/);
   });
 
   it("sets this model's longest fibre and tolerable excess noise beside the reported points, and names the ideal scenario", () => {
@@ -134,7 +134,7 @@ describe("tab C's honest limits", () => {
       expect(TWO_WAY_PANEL).toContain(`data-reproduced="${k}"`);
     }
     expect(TWO_WAY_PANEL).toContain("ideal scenario (ηm = 1, asymptotic; Fig. 3)");
-    expect(TWO_WAY_PANEL).toMatch(/the reported points are the authors' simulation\s+results, read from their text/);
+    expect(TWO_WAY_PANEL).toMatch(/The reported points are the authors' simulation\s+results, read from their text/);
     expect(TWO_WAY_PANEL).toMatch(/not computed here: the one-way coherent-state heterodyne protocol/);
   });
 

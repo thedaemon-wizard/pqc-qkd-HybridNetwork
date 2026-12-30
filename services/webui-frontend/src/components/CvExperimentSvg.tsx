@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { DetectorIcon, T, Way } from "./archParts";
 import { colors } from "../lib/commonStyles";
-import { beats, JAIN, snrFromTable, snrSpread, spectrum, type CvExperiment } from "../lib/sim/cvExperiment";
+import { beats, JAIN, snrFromNumbers, snrSpread, spectrum, type CvExperiment } from "../lib/sim/cvExperiment";
 import { linkIsLit, PLOT, SETUP_FRAMES, SETUP_LINKS, SETUP_PARTS, type SetupPart } from "../lib/sim/cvExperimentLayout";
 
 export const CV_EXPERIMENT_SVG_ID = "cv-experiment-svg";
@@ -32,7 +32,8 @@ export function Part({ p, on }: { p: SetupPart; on: boolean }) {
   if (p.kind === "minus") return <><circle cx={x} cy={y} r={10} fill={colors.panelBg} stroke={stroke} strokeWidth={1.8} /><path d={`M${x - 5} ${y}H${x + 5}`} stroke={colors.textPri} strokeWidth={2} /></>;
   if (p.kind === "splitter") return <><rect x={x - w / 2} y={y - h / 2} width={w} height={h} fill={on ? colors.textPri : colors.textSec} /><T x={x} y={y + (p.node === "QRNG" ? 20 : 21)} size={11}>{p.name}</T></>;
   if (p.kind === "polarization") return <>{[-13, 0, 13].map((d) => <circle key={d} cx={x + d} cy={y - 6} r={6} fill={colors.panelBg} stroke={stroke} strokeWidth={1.6} />)}<T x={x} y={y + 18} size={11}>PC</T></>;
-  if (p.kind === "fibre") return <><g data-mark="fibre" fill="none" stroke={on ? colors.accent : colors.borderLt} strokeWidth={2}>{[-16, -8, 0, 8, 16].map((d) => <ellipse key={d} cx={x + d} cy={y + 4} rx={13} ry={22} />)}</g><T x={x} y={y - 34} size={12}>20 km of fibre</T></>;
+  if (p.kind === "fibre") return <><g data-mark="fibre" fill="none" stroke={on ? colors.accent : colors.borderLt} strokeWidth={2}>{[-16, -8, 0, 8, 16].map((d) => <ellipse key={d} cx={x + d} cy={y + 4} rx={13} ry={22} />)}</g><T x={x} y={y + 44} size={12}>20 km of fibre</T></>;
+  if (p.kind === "clock") return <><circle cx={x} cy={y} r={15} fill={colors.panelBg} stroke={stroke} strokeWidth={1.8} /><path d={`M${x} ${y - 9}V${y}L${x + 6} ${y + 4}`} fill="none" stroke={stroke} strokeWidth={1.8} /></>;
   if (p.kind === "computer") return (
     <><rect x={x - 38} y={y - 37} width={76} height={50} rx={5} fill={colors.panelBg} stroke={stroke} strokeWidth={1.8} /><path d={`M${x - 46} ${y + 34}H${x + 46}L${x + 38} ${y + 18}H${x - 38}Z`} fill={colors.panelBg} stroke={stroke} strokeWidth={1.8} />
       <T x={x} y={y - 8} size={12} colour={colors.textPri}>computer</T></>
@@ -58,11 +59,12 @@ export default function CvExperimentSvg({ run, lights, playing }: { run: CvExper
   return (
     <svg id={CV_EXPERIMENT_SVG_ID} viewBox={`0 -22 ${W} ${H + 22}`} width="100%" role="img" style={{ display: "block", background: colors.panelDark, borderRadius: 8 }}
          aria-label="The set-up of a published CV-QKD experiment, with computed spectra at its transmitter and its receiver, the transmitted waveform, and the symbols sent against the symbols read">
-      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>The set-up of Jain et al. (arXiv:2110.09262); its signals are computed here, not measured</T>
+      <T x={W / 2} y={-5} size={15} bold colour={colors.warn}>The set-up of Jain et al., Nat. Commun. 13, 4740 (2022); its signals are computed here, not measured</T>
       {SETUP_FRAMES.map((f) => <g key={f.label} data-frame={f.label}><rect x={f.x} y={f.y} width={f.w} height={f.h} fill="none" stroke={colors.success} strokeWidth={1.2} strokeDasharray="4 4" /><T x={f.label === "QRNG" ? f.x + 26 : f.x + 62} y={f.y - 7} size={13} colour={colors.textPri} bold>{f.label}</T></g>)}
       {SETUP_LINKS.map((l, i) => { const on = lit.includes(l); return <g key={i} data-link={l.name} data-lit={on || undefined}><Way ps={l.ps} colour={l.electrical ? ELECTRICAL : colors.accent} dash={l.electrical ? "5 3" : undefined} on={on} moving={playing} heads={l.heads} /></g>; })}
       <T x={92} y={168} size={11}>RF1</T><T x={140} y={168} size={11}>RF2</T>
-      <g data-mark="LO"><T x={354} y={326} size={11}>LO</T></g><g data-mark="vacuum"><T x={354} y={362} size={11}>|0⟩</T></g>
+      <g data-mark="LO"><T x={354} y={312} size={11}>LO</T></g><g data-mark="vacuum"><T x={354} y={348} size={11}>|0⟩</T></g>
+      {([["Clk in", 344, 61], ["Clk in", 560, 61], ["Trig out", 350, 391], ["Trig in", 556, 391]] as const).map(([name, x, y]) => <g key={`${name}${x}`} data-mark={name}><T x={x} y={y} size={11}>{name}</T></g>)}
       {SETUP_PARTS.map((p, i) => (
         <g key={i} data-part={p.name} data-node={p.node} data-at={`${p.x},${p.y}`} data-size={`${p.w},${p.h}`}>
           {p.name === "AWG" ? <Spectrum part={p} data={awg} to={500} floor={awgTop - 85} top={awgTop + 8} bar={20} barAt={420} title="Waveform generator (AWG), computed" colour="#f0a020" marks={[[JAIN.pilot + 30, "pilot", 92], [JAIN.band, "symbols", 88]]} />
@@ -80,7 +82,7 @@ export default function CvExperimentSvg({ run, lights, playing }: { run: CvExper
         <path d="M620 505H810M715 438V585" stroke={colors.borderLt} />
         <g fill="#7fb2ff" opacity={0.75}>{some.map(([a, b], i) => <circle key={i} cx={sx(a).toFixed(1)} cy={sy(b).toFixed(1)} r={1.5} />)}</g>
         <path d={`M${sx(-3)} ${sy(-3 * slope)}L${sx(3)} ${sy(3 * slope)}`} stroke={colors.success} strokeWidth={1.6} />
-        <T x={715} y={598} size={11}>Line: the loss alone</T><T x={715} y={614} size={11}>{`Signal to noise ${run.snr.toFixed(3)}, expected ${snrFromTable().toFixed(3)} ± ${snrSpread(run.sent.re.length).toFixed(3)}.`}</T>
+        <T x={715} y={598} size={11}>Line: the loss alone</T><T x={715} y={614} size={11}>{`Signal to noise ${run.snr.toFixed(3)}, expected ${snrFromNumbers().toFixed(3)} ± ${snrSpread(run.sent.re.length).toFixed(3)}.`}</T>
       </g>
     </svg>
   );

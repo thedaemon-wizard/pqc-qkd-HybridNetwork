@@ -13,7 +13,7 @@ export const CVQKD_TWO_WAY_SVG_ID = "cvqkd-two-way-svg";
 export const TWO_WAY_WAITING = "No stage yet: press Run or Step to go through the protocol stage by stage.";
 
 /**
- * Tab C's figure: the improved two-way CV-QKD protocol in continuous-mode form (Sun et al., arXiv:2601.19348v1).
+ * Tab C's figure: the improved two-way CV-QKD protocol in continuous-mode form (Sun et al., Symmetry 18, 382, 2026).
  * Bob prepares a continuous-mode coherent state (ξ_B) and sends it to Alice; Alice interferes it with her own state
  * (ξ_A) through a beam splitter of transmittance T_A; Alice measures one output with homodyne detection and sends the
  * other back to Bob, who measures it with heterodyne detection (T_B = 1/2); the disclosed signals are then compared
@@ -57,7 +57,7 @@ function rows(summary: ReturnType<typeof twoWaySummary> | null, p: TwoWayParams)
     ] },
     { id: "classical", arrow: "right" as const, dotStage: "key-rate", items: [
       { id: "estimation", icon: "message" as const, lines: ["Parameter estimation, classical channel", `m = ${fmtShort(p.m)} of N = ${fmtShort(p.N)} disclosed`] },
-      { id: "key-rate", icon: "key" as const, lines: ["The key rate (Eq. (7))", `ideal ${rate(summary?.idealRate)}, finite size ${rate(summary?.finiteRate)}`] },
+      { id: "key-rate", icon: "key" as const, lines: ["The key rate (Eq. (16))", `ideal ${rate(summary?.idealRate)}, finite size ${rate(summary?.finiteRate)}`] },
     ] },
   ];
 }

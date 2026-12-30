@@ -4,25 +4,26 @@ import { seededDraw } from "./qkdRounds";
 
 /**
  * The signals of a published CV-QKD experiment, computed from its printed numbers: Jain et al., Nature Communications 13, 4740 (2022),
- * arXiv:2110.09262v2, Fig. 2, Table I and section 3 of its supplement. Gaussian symbols ride on a sideband beside a pilot tone, a laser of
+ * doi:10.1038/s41467-022-32161-y, Fig. 2, its text and its Supplementary Notes 3 to 5. Its preprint, arXiv:2110.09262v1, has other
+ * numbers. Gaussian symbols ride on a sideband beside a pilot tone, a laser of
  * the receiver's own, detuned from the transmitter's, turns the light into a beat on two photodiodes, and the receiver finds the symbols
  * again with the pilot's phase. A simulation of the signals: none of the experiment's samples are used. Frequencies in MHz, one sample a
  * nanosecond, powers in photon-number units (PNU).
  */
 export const JAIN = {
-  source: "Jain et al., arXiv:2110.09262, Fig. 2", sampleRate: 1000, symbolRate: 100, rollOff: 0.2, span: 20,
+  source: "Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 2", sampleRate: 1000, symbolRate: 100, rollOff: 0.2, span: 20,
   /** The quantum band's middle and the pilot, both above the transmitter's laser; and how far the receiver's laser is above it. */
   band: 200, pilot: 25, detuning: 320,
-  /** Table I: mean photons per symbol at the channel's input, efficiencies of channel and receiver, noises at the receiver's output; and the signal-to-noise ratio that the supplement estimates. */
-  mu: 1.45, eta: 0.35, tau: 0.69, excess: 6.3e-3, electronic: 25.71e-3, reportedSnr: 0.323,
+  /** Mean photons per symbol at the channel's input, efficiencies of channel and receiver, noises at the receiver's output; and the signal-to-noise ratio that Supplementary Note 5 estimates. */
+  mu: 1.45, eta: 0.36, tau: 0.69, excess: 5.2e-3, electronic: 25.71e-3, reportedSnr: 0.335,
 } as const;
 /** Read by eye from the right inset: what the modulator leaves of the carrier, in dB below the pilot. */
 export const CARRIER_BELOW_PILOT_DB = 14;
 const PER_SYMBOL = JAIN.sampleRate / JAIN.symbolRate;
-/** The signal-to-noise ratio of a symbol that Table I's own numbers give. */
-export const snrFromTable = (): number => (JAIN.eta * JAIN.tau * JAIN.mu) / (1 + JAIN.excess + JAIN.electronic);
+/** The signal-to-noise ratio of a symbol that the paper's own numbers give. */
+export const snrFromNumbers = (): number => (JAIN.eta * JAIN.tau * JAIN.mu) / (1 + JAIN.excess + JAIN.electronic);
 /** The standard deviation of the ratio that `n` symbols show, from that of a correlation. */
-export const snrSpread = (n: number): number => { const share = snrFromTable() / (1 + snrFromTable()); return Math.sqrt((2 * share) / n) / (1 - share); };
+export const snrSpread = (n: number): number => { const share = snrFromNumbers() / (1 + snrFromNumbers()); return Math.sqrt((2 * share) / n) / (1 - share); };
 /** Where the receiver sees each part of the light: the beat between the two lasers turns the spectrum round. */
 export const beats = () => ({ band: JAIN.detuning - JAIN.band, pilot: JAIN.detuning - JAIN.pilot, carrier: JAIN.detuning });
 
@@ -137,7 +138,7 @@ export function experimentSteps(run: Pick<CvExperiment, "snr">): ReplayStep[] {
     step("Fibre", `Of 100 photons ${100 * JAIN.eta} pass the 20 km channel. The polarization controller turns their polarization to that of the receiver's laser.`, "FI>fibre", "fibre>PC"),
     step("Beat", `The receiver's own laser, ${JAIN.detuning} MHz away, meets the light at a beam splitter, and the difference of the two photodiodes holds the beat of the two.`,
       "PC>50:50 BS", "Rx laser>50:50 BS", "50:50 BS>PD", "PD>minus"),
-    step("Samples", `The beat turns the spectrum round: the symbols are at ${at.band} MHz, the pilot at ${at.pilot}, what is left of the first laser at ${at.carrier}.`, "minus>ADC"),
+    step("Samples", `The waveform generator tells the digitizer when to start, and one clock runs both. The beat turns the spectrum round: the symbols are at ${at.band} MHz, the pilot at ${at.pilot}, what is left of the first laser at ${at.carrier}.`, "minus>ADC", "clock>Tx", "clock>Rx", "trigger"),
     step("Symbols", `The computer takes the phase between the lasers from the pilot, shifts the symbols down and reads one each 10 ns. Signal to noise in this run: ${run.snr.toFixed(2)}.`, "ADC>computer"),
   ];
 }

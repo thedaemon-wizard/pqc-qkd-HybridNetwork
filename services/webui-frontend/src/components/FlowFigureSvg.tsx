@@ -14,11 +14,10 @@ const joins = (l: FlowLink, p: FlowPart) => [l.ps[0], l.ps[l.ps.length - 1]].som
 function Box({ p, on, bad, line }: { p: FlowPart; on: boolean; bad: boolean; line?: string }) {
   const stroke = bad ? colors.danger : on ? colors.textPri : p.unused ? colors.textMute : colors.accent, two = p.name.length * 6.6 > p.w && p.kind === "box" ? p.name.split(/(?<=,) |(?<=control) |(?<=^\S+) (?=\S+$)/) : [p.name];
   if (p.kind === "oval") return <><ellipse cx={p.x} cy={p.y} rx={p.w / 2} ry={p.h / 2} fill={colors.panelBg} stroke={stroke} strokeWidth={1.6} strokeDasharray={p.unused ? "4 4" : undefined} /><T x={p.x} y={p.y + 4} size={12} colour={colors.textPri}>{p.name}</T></>;
-  const texts: ReactNode[] = [...two.map((t, i) => <T key={t} x={p.x} y={p.y + (line ? -4 : 4) - (two.length - 1) * 7 + i * 14} size={p.name.length > 24 ? 11 : 12.5} bold colour={p.unused ? colors.textSec : colors.textPri}>{t}</T>)];
+  const x = p.nameX ?? p.x, texts: ReactNode[] = [...two.map((t, i) => <T key={t} x={x} y={p.y + (line ? -4 : 4) - (two.length - 1) * 7 + i * 14} size={p.name.length > 24 ? 11 : 12.5} bold colour={p.unused ? colors.textSec : colors.textPri}>{t}</T>)];
   return (
     <><rect x={p.x - p.w / 2} y={p.y - p.h / 2} width={p.w} height={p.h} rx={5} fill={colors.panelBg} stroke={stroke} strokeWidth={on ? 2.4 : 1.6} strokeDasharray={p.unused ? "4 4" : undefined} />
-      {p.kind === "rack" && [-1, 1].map((s) => <path key={s} d={`M${p.x + s * 132 - 10} ${p.y - 9}h20m-20 9h20m-20 9h20`} stroke={colors.textMute} strokeWidth={3} />)}
-      {texts}{line && <T x={p.x} y={p.y + 13 + (two.length - 1) * 7} size={11.5}>{line}</T>}</>
+      {texts}{line && <T x={x} y={p.y + 13 + (two.length - 1) * 7} size={11.5}>{line}</T>}</>
   );
 }
 
@@ -63,7 +62,7 @@ export default function FlowFigureSvg({ id, figure, lights, bad, playing, lines,
       {figure.parts.map((p, i) => { const on = lights.includes(`${p.node}:${p.name}`) || figure.links.some((l) => lit(l) && joins(l, p)); return (
         <g key={i} data-part={p.name} data-node={p.node} data-at={`${p.x},${p.y}`} data-size={`${p.w},${p.h}`} data-lit={on || undefined}>
           {isGlyph(p.kind) ? <g transform={`translate(${p.x} ${p.y})`} fill={colors.panelBg} stroke={bad?.includes(p.name) ? colors.danger : on ? colors.textPri : p.kind === "node" ? colors.qkd : colors.accent} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round">{GLYPHS[p.kind]}</g>
-            : p.kind === "box" || p.kind === "oval" || p.kind === "rack" ? <Box p={p} on={on} bad={bad?.includes(p.name) ?? false} line={lines[`${p.node}:${p.name}`]} /> : <Part p={{ ...p, node: "Rx" } as SetupPart} on={on} />}
+            : p.kind === "box" || p.kind === "oval" ? <Box p={p} on={on} bad={bad?.includes(p.name) ?? false} line={lines[`${p.node}:${p.name}`]} /> : <Part p={{ ...p, node: "Rx" } as SetupPart} on={on} />}
         </g>); })}
       {over}
     </svg>

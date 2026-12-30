@@ -1149,7 +1149,7 @@ Bob's side scatters back less, by the paper, and is left as it was; clicks lost 
 
 Alice and Bob each send a weak pulse to a station between them, where one photon from either side is enough. `/qkd-protocols`
 calculates the asymptotic key of Protocol 3 of Curty, Azuma and Lo (npj Quantum Information 5, 64, 2019; the equations are
-those of arXiv:1807.07667v3) in `src/lib/sim/twinField.ts`:
+those of arXiv:1807.07667v2) in `src/lib/sim/twinField.ts`:
 
 ```math
 R \;=\; 2\,p\,\bigl[1 - f\,h(e_X) - h(e_Z)\bigr], \qquad
@@ -1877,7 +1877,7 @@ qosst/qosst-sim#1 and Budapest-Quantum-Computing-Group/piquasso#665.
 **Two published data sets** are shown under the page's reported results, as their authors
 report them, and none of it is computed here: five points of the composable key fraction
 against the number of symbols of Jain *et al.* (2022), their Fig. 3a, and the key rates of
-the 37 measurements of Hajomer *et al.*'s chip-based system (2025), grouped. Both are
+the 37 measurements of Hajomer *et al.*'s chip-based system (2026), grouped. Both are
 licensed CC BY 4.0, and the page names each data set, its creators and its source
 ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)). The second file's excess noise is
 not shown: its header says "% SNU" and its values are those the paper's table gives in
@@ -1885,19 +1885,24 @@ mSNU. The run of section 10.6 reproduces neither: its rate is not composable, an
 no discrete modulation.
 
 **One of the two experiments is also drawn, with its signals computed** (`src/lib/sim/cvExperiment.ts`,
-since 2026-12-29): Jain *et al.*, Fig. 2, from the numbers of their Table I and the recipe of their
-supplement, section 3. In their units a received symbol's signal-to-noise ratio is
-$`\eta\tau\mu/(1+u+t)`$, which their printed $`\eta = 0.35`$, $`\tau = 0.69`$, $`\mu = 1.45`$,
-$`u = 6.3\times10^{-3}`$ and $`t = 25.71\times10^{-3}`$ make 0.339. The computed runs scatter around that ratio, with a standard deviation of 0.0075 for
-the page's 16,000 symbols. The authors estimated 0.323, 5 % less, which the rounding of the printed
+since 2026-12-29): Jain *et al.*, Nat. Commun. **13**, 4740 (2022), Fig. 2, from the numbers of their text and the
+recipe of their Supplementary Note 3. In their units a received symbol's signal-to-noise ratio is
+$`\eta\tau\mu/(1+u+t)`$, which their printed $`\eta = 0.36`$, $`\tau = 0.69`$, $`\mu = 1.45`$,
+$`u = 5.2\times10^{-3}`$ and $`t = 25.71\times10^{-3}`$ make 0.349. The computed runs scatter around that ratio, with a standard deviation of 0.0077 for
+the page's 16,000 symbols. The authors estimated 0.335, 4 % less, which the rounding of the printed
 numbers does not explain.
 
 The way from those symbols to a key is their Fig. 1 (`src/lib/sim/cvExperimentFlow.ts`), with the reported
-numbers. Two of them follow from others. A code of rate $`R = 0.19`$ on two quadratures discloses
-$`2(1 - R) \times 9.88\times10^{8} = 1.60\times10^{9}`$ bits, the leak they give; and without the 0.36 % of the
-frames that failed $`9.84\times10^{8}`$ symbols are left, the raw key they give. They reconcile first and estimate
-from every symbol. The run of the page's tab A discloses symbols for the estimate and takes reconciliation as an
+numbers. Three of them follow from others. Their code of rate 0.19 has words of 512,000, of which 17,066 are punctured, which
+makes the rate $`0.19 \times 512{,}000 / (512{,}000 - 17{,}066) = 0.1966`$; at their signal-to-noise ratio of 0.335 a quadrature can
+carry $`\tfrac{1}{2}\log_2 1.335 = 0.2084`$ bits, and the quotient is 94.3 %, the efficiency they give. Without the 12.1 % of the
+frames that failed $`8.68\times10^{8}`$ symbols are left, for which they give $`8.69\times10^{8}`$. And their key of 41,378,264 bits is the
+worst case at $`N = 10^{9}`$ of the data they published. They reconcile first and estimate from every symbol. The run of the page's tab A discloses symbols for the estimate and takes reconciliation as an
 efficiency, without running it.
+
+Until 2026-12-31 both drawings followed the preprint, arXiv:2110.09262v1. Its two figures are other drawings, and its numbers
+differ: $`\eta = 0.35`$, $`u = 6.3\times10^{-3}`$, a ratio of 0.323, 0.36 % of the frames and a key of 53,452,436 bits, which is not what
+the published data give.
 
 **A third data set is calculated again** (`src/lib/sim/cvHybridChannel.ts`, since 2026-12-30). Derkach, Hajomer and Nguyen
 published, for a deployed link of 620 m of free space and up to 2 km of fibre, the noise and the transmittance of 30
@@ -2581,32 +2586,33 @@ a new rule.
 ### 10.13 The improved two-way CV-QKD protocol in continuous-mode form (tab C)
 
 Tab C models the improved two-way CV-QKD protocol in its continuous-mode form, after Y. Sun, J. Ma, X. Wang,
-S. Yu, Z. Chen and H. Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode analysis of improved two-way
-CV-QKD", equation numbers as in that arXiv version. Both parties prepare continuous-mode coherent states; Bob
+S. Yu, Z. Chen and H. Guo, "Continuous-Mode Analysis of Improved Two-Way CV-QKD", Symmetry 18, 382 (2026), with
+its equation numbers. Both parties prepare continuous-mode coherent states; Bob
 sends his state (ξ_B) to Alice; Alice interferes it with her own state (ξ_A) through a beam splitter of
 transmittance T_A; Alice measures one output with homodyne detection and sends the other back to Bob, who
 measures it with heterodyne detection (T_B = 1/2). The quantum layer is two-way: states go Bob to Alice and
 back Alice to Bob. The residual continuous-mode mismatch is modelled by the four mode-matching coefficients
-ηm_AA, ηm_AB, ηm_BA and ηm_BB (Table 1, Eq. (6)); σ_SNU (Eq. (2)) normalizes the receiver's shot noise.
+ηm_AA, ηm_AB, ηm_BA and ηm_BB (Table 1, Eq. (15)); σ_SNU (Eq. (8)) normalizes the receiver's shot noise.
 
 **What the page computes.** `src/lib/sim/cvqkdTwoWay.ts`: the channel transmittance T = 10^(-α L / 10),
-χ = (1 − T)/T + ε (Eq. (19)), the mode-matching coefficients, σ_SNU, the finite-size bounds t_min and
-σ_max² = σ̂² + z σ̂² √(2/m) (Eqs. (13)-(14), z from Eqs. (15)-(16)), the ideal covariance matrix (Eqs.
-(17)-(18)), the finite-size covariance matrix (Eqs. (20)-(21)), the mutual information I_AB (Eq. (23)), Δ(n)
-(Eq. (8)) and the Holevo bounds of Eqs. (24)-(31): Bob's data processing as the symplectic map γ_k with
-k = T √T_A √ηm_BB √((V_B − 1)/(V_B + 1)) (Eqs. (27)-(29)), S(E) over the seven-mode matrix after it and
-S(E|x_B, p_B) over the conditional matrix of Eq. (30). Each matrix is checked to be a state (its symplectic
+χ = (1 − T)/T + ε (Eq. (28)), the mode-matching coefficients, σ_SNU, the finite-size bounds t_min and
+σ_max² = σ̂² + z σ̂² √(2/m) (Eqs. (22)-(23), z from Eqs. (24)-(25)), the ideal covariance matrix (Eqs.
+(26)-(27)), the finite-size covariance matrix (Eqs. (29) and (39)), the mutual information I_AB (Eq. (41)), Δ(n)
+(Eq. (17)) and the Holevo bounds of Eqs. (42)-(49): Bob's data processing as the symplectic map γ_k with
+k = T √T_A √ηm_BB √((V_B − 1)/(V_B + 1)) (Eqs. (45)-(47)), S(E) over the seven-mode matrix after it and
+S(E|x_B, p_B) over the conditional matrix of Eq. (48). Each matrix is checked to be a state (its symplectic
 eigenvalues, by Jacobi rotations of S Ωᵀ γ Ω S with S = γ^½, all at least 1) before its entropy is taken.
 The **ideal scenario** is the paper's (section 4): mode matching 1, asymptotic, K = β_R I_AB(ηm = 1) −
-S_BE. The **practical scenario** is Eq. (7): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)] with the four
+S_BE. The **practical scenario** is Eq. (16): K_finite = (n/N) [β_R I_AB − (S_BE)_εPE − Δ(n)] with the four
 coefficients and the finite size. The defaults are the paper's section 4 parameters: α = 0.2 dB/km,
-V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, the four coefficients set to 0.97 (as the paper sets them;
-the page can instead compute them from Gaussian envelopes, Eq. (6)), N = 1e8. The paper gives neither m nor
+V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, the coefficients of the two paths over the fibre (ηm_AB, ηm_BA)
+set to 0.97 and of the two within a station (ηm_AA, ηm_BB) to 0.995 (as the paper sets them, after a calibration
+experiment it cites; the page can instead compute them from Gaussian envelopes, Eq. (15)), N = 1e8. The paper gives neither m nor
 ε_PE; m = N/2 and ε_PE = 1e-10 are this page's choices.
 
 At the defaults and 20 km: T = 0.3981, β_R I_AB(ηm = 1) = 0.7568 and the ideal Holevo bound 0.6469 bits
-per symbol, so the ideal rate is 0.1099; β_R I_AB = 0.7393, the finite-size Holevo bound 0.6798 and
-Δ(n) = 0.0058, so the practical rate is (1/2)(0.7393 − 0.6798 − 0.0058) = 0.0268 bits per symbol.
+per symbol, so the ideal rate is 0.1099; β_R I_AB = 0.7393, the finite-size Holevo bound 0.6467 and
+Δ(n) = 0.0058, so the practical rate is (1/2)(0.7393 − 0.6467 − 0.0058) = 0.0434 bits per symbol.
 
 **Against the reported points.** Under its parameters the page computes, by bisection on the length and on
 ε, the quantities the paper reports, and sets them beside the reported ones (section 4, Figs. 3 to 5). The
@@ -2616,18 +2622,24 @@ in a Web Worker" until the reply:
 | | reported | this model (paper's parameters, m = N/2, ε_PE = 1e-10) |
 |---|---|---|
 | longest fibre with key, ideal (ηm = 1, asymptotic) | 48.27 km | 48.59 km (+0.7 %) |
-| longest fibre with key, practical (ηm = 0.97, N = 1e8) | 31.38 km | 31.49 km (+0.3 %) |
-| most tolerable excess noise at 30 km, practical | above 0.1 SNU | 0.1045 SNU |
-| most tolerable excess noise at 50 km, practical | above 0.05 SNU | 0.0556 SNU (3.05 times the reported one-way 0.0182) |
+| longest fibre with key, practical (ηm = 0.97 over the fibre, 0.995 within a station, N = 1e8) | 38.04 km | 38.17 km (+0.3 %) |
+| most tolerable excess noise at 30 km, practical, all four ηm = 0.97 | above 0.1 SNU | 0.1045 SNU |
+| most tolerable excess noise at 50 km, practical, all four ηm = 0.97 | above 0.05 SNU | 0.0556 SNU (3.05 times the reported one-way 0.0182) |
 | one-way protocol: 25.27 km; 0.08 and 0.0182 SNU | reported | not computed |
 
 The one-way coherent-state heterodyne protocol the paper compares with is not modelled on this tab, so its
-about 24 % shorter reach and about three times lower tolerance at 50 km are shown only as reported. The
-paper's own curves are not reproduced point by point; m, which the paper does not give, moves the practical
-distance by a few hundred metres. Nothing is measured, no light is sent, and no key is made.
+25.27 km (the paper calls the two-way protocol's reach about 50 % longer) and its tolerance at 50 km, about three
+times lower, are shown only as reported. The paper's Fig. 5 keeps 0.97 for all four coefficients, to compare the two protocols fairly, and so do the
+two rows on the noise. The paper's own curves are not reproduced point by point. It does not give m: with a fifth of N
+the practical distance is 37.45 km and with four fifths 36.85 km. Nothing is measured, no light is sent, and no key is made.
 
-**Corrections of 2026-12-17.** Before this date the page and its reference read Eq. (14) as
-σ_max² = σ̂² + z √(2σ̂²/m) (it is z σ̂² √(2/m)), left √ηm_BB out of Eq. (29)'s k, and computed its "ideal"
+**The published version and its preprint.** Until 2026-12-31 this section followed the preprint, arXiv:2601.19348v1.
+It has the same equations under other numbers, but it set all four coefficients to 0.97 and reported 31.38 km for
+the practical scenario, about 24 % more than the one-way protocol. With those settings the formula here gives 31.49 km. So
+one formula, with nothing fitted, is within 1 % of both versions, and a test holds it to both.
+
+**Corrections of 2026-12-17.** Before this date the page and its reference read Eq. (23) as
+σ_max² = σ̂² + z √(2σ̂²/m) (it is z σ̂² √(2/m)), left √ηm_BB out of Eq. (47)'s k, and computed its "ideal"
 rate with I_AB at ηm_AB = 0.97 instead of 1; the port's symplectic eigenvalues came from a QR iteration
 accurate to about 1e-6. The reported points were shown, not computed. The reference is now held to a
 first-principles construction (below), the port to the reference to 1e-9, and the computed points sit
@@ -2638,9 +2650,9 @@ within 1 % of the reported ones.
 `tests/test_cvqkd_two_way.py` builds the entanglement-based scheme of the paper's section 2.2 a second way,
 with none of the paper's closed forms (two-mode squeezed vacua, the two passes through the channel as
 entangling-cloner attacks, Alice's beam splitter, the heterodynes as 50:50 beam splitters, Bob's processing
-as two QND gates), and checks that Eq. (18) is that construction's covariance matrix element by element
+as two QND gates), and checks that Eq. (27) is that construction's covariance matrix element by element
 (reading C_B2A2 as √(T(1 − T_A)T_A) (V_A − T(V_B + χ))), that the ideal Holevo bound and I_AB(ηm = 1) are
-its bound and mutual information, the forms of Eqs. (14) and (29), the golden file (to a relative 1e-9: numpy's last digits depend on the CPU), the longest fibre and the
+its bound and mutual information, the forms of Eqs. (23) and (47), the golden file (to a relative 1e-9: numpy's last digits depend on the CPU), the longest fibre and the
 most tolerable excess noise against the reported points, and that the finite-size matrix is a state at the
 paper's parameters. The port's test `src/lib/sim/cvqkdTwoWay.test.ts` (20 tests) holds every golden case to
 a relative 1e-12 for the closed-form fields and 1e-9 for the symplectic eigenvalues, the Holevo bounds and
@@ -2663,15 +2675,15 @@ a box or its text.
 and the cycle starts over after the last. `src/lib/sim/cvqkdTwoWayStages.ts` lists the stages and gives each the
 values the model above computes for it at the parameters set, the same numbers the panel's table, its KPIs and the
 fibre's row show: 1, Bob prepares ξ_B (V_B; ηm_BA and ηm_BB, Table 1); 2, the forward leg (L; T = 10^(−αL/10); χ,
-Eq. (19); the leg's Raman noise, this page's assumption, section 10.14); 3, Alice's beam splitter (V_A; T_A; ηm_AA
-and ηm_AB); 4, her homodyne on one output (the ideal V_A2, Eq. (18), the output that stays with her: no return-leg
-factor); 5, the return leg (T; its Raman noise; the ideal V_B2, Eq. (18), the output that returns to Bob, with T and
-the return leg's χ); 6, Bob's heterodyne (σ_SNU, Eq. (2)); 7, parameter estimation (m of N; z, t_min and σ_max²,
-Eqs. (15), (13) and (14); Eq. (21)'s V_B2, V_A2 and C_B2A2, which take t_min and σ_max²); 8, the key rate (I_AB at
-ηm = 1 and with the coefficients, Eq. (23); the ideal and the finite-size Holevo bounds, Eqs. (24)-(31); Δ(n),
-Eq. (8); the ideal rate; the finite-size rate, Eq. (7); and the ideal rate with the classical channels, this page's
+Eq. (28); the leg's Raman noise, this page's assumption, section 10.14); 3, Alice's beam splitter (V_A; T_A; ηm_AA
+and ηm_AB); 4, her homodyne on one output (the ideal V_A2, Eq. (27), the output that stays with her: no return-leg
+factor); 5, the return leg (T; its Raman noise; the ideal V_B2, Eq. (27), the output that returns to Bob, with T and
+the return leg's χ); 6, Bob's heterodyne (σ_SNU, Eq. (8)); 7, parameter estimation (m of N; z, t_min and σ_max²,
+Eqs. (24), (22) and (23); Eq. (39)'s V_B2, V_A2 and C_B2A2, which take t_min and σ_max²); 8, the key rate (I_AB at
+ηm = 1 and with the coefficients, Eq. (41); the ideal and the finite-size Holevo bounds, Eqs. (42)-(49); Δ(n),
+Eq. (17); the ideal rate; the finite-size rate, Eq. (16); and the ideal rate with the classical channels, this page's
 assumption). At the defaults: T = 0.3981, χ = 1.61 SNU, the legs' Raman noise 0.0144 and 0.0126 SNU, the ideal rate
-0.1099, the finite-size rate 0.0268, Δ(n) = 0.0058 and the rate with the classical channels 0.0936 bits per symbol.
+0.1099, the finite-size rate 0.0434, Δ(n) = 0.0058 and the rate with the classical channels 0.0936 bits per symbol.
 The lit stage's box is outlined, the boxes before it in the cycle keep their icons lit, and the readout under the
 figure gives the stage's values with their sources; its height is the longest stage's, so the figure keeps its
 size. A dot crosses the fibre in the two legs' stages and runs to the key rate in the last, by CSS transitions,
@@ -2698,7 +2710,7 @@ on the press. No licence-compatible 3D models of the optical parts were found on
 and models with no stated licence), so the shapes are drawn in code.
 
 **Checks.** `src/components/cvQkdThreeTabs.test.ts` holds tab C's honest limits: what is computed, that each
-matrix is checked to be a state, Eq. (7)'s n/N, that m and ε_PE are the page's choices, the four reproduced
+matrix is checked to be a state, Eq. (16)'s n/N, that m and ε_PE are the page's choices, the four reproduced
 rows and the one-way row not computed. `src/lib/sim/cvqkdTwoWayStages.test.ts` holds the stage run: its clock (one interval,
 exactly one stage a Step, Pause holding, Reset to before the first, new parameters starting it over), the stages'
 order, every value to the summary's, `legRaman`'s and `idealRateWithLegs`'s number and the fibre's row, the page's
@@ -2997,7 +3009,12 @@ trusted. The detectors' own loss and noise are trusted throughout: counted to th
 without a key at any loss. A switch that gave all the light to one user at a time would give more in total, at each number of users and loss
 that the page offers.
 
-Not included: a finite number of pulses, and a search for the best order of trust.
+**A run that ends.** `keyAfter` takes section 10.6's rate for a user who trusts nobody, at the transmittance $`\eta/N`$: half of the pulses
+estimate the line, the noise is the largest its interval allows, and each failure probability is $`10^{-10}`$. The interval of the noise is as
+wide for a weak share as for a strong one, so a run must be longer the more users there are: at 2 dB, two users have a key from about
+$`1.8\times10^{6}`$ pulses, four from $`1.6\times10^{7}`$ and eight from $`4.5\times10^{8}`$. `shortestRun` finds that length by halving the interval of its logarithm.
+
+Not included: the shortest run of users who trust each other, and a search for the best order of trust.
 
 ---
 
@@ -3092,11 +3109,11 @@ Full citations in [`references.md`](references.md).
   5.3.3; ITU-T X.1711 (03/2026), section 7.4.2 — what is counted as Eve's, and the shared
   fibre without numbers.
 - N. Jain *et al.*, Nat. Commun. **13**, 4740 (2022), arXiv:2110.09262, with its Fig. 3 data,
-  doi:10.11583/DTU.20198891.v1; A. A. E. Hajomer *et al.*, arXiv:2504.09308 (2025), with its
+  doi:10.11583/DTU.20198891.v1; A. A. E. Hajomer *et al.*, Optica **13**, 1035 (2026), arXiv:2504.09308, with its
   data summary, doi:10.5281/zenodo.19698433 — the two data sets of section 10.8, reported
   and not reproduced.
 
-- Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen, H. Guo, *Continuous-mode analysis of improved two-way CV-QKD*, arXiv:2601.19348v1 (2026-01-27) — section 10.13: the improved two-way protocol, Eqs. (2), (6), (8), (13)-(14), (15)-(16), (17)-(18), (20)-(21), (23), the ideal and finite-size Holevo bounds (Eqs. (24)-(31)) with Eq. (21)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (7)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 31.38 km practical, 25.27 km one-way, about 24 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97, N = 1e8).
+- Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen, H. Guo, *Continuous-Mode Analysis of Improved Two-Way CV-QKD*, Symmetry **18**, 382 (2026), [doi:10.3390/sym18020382](https://doi.org/10.3390/sym18020382), preprint arXiv:2601.19348v1 — section 10.13: the improved two-way protocol, Eqs. (8), (15), (17), (22)-(23), (24)-(25), (26)-(27), (29) and (39), (41), the ideal and finite-size Holevo bounds (Eqs. (42)-(49)) with Eq. (39)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (16)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 38.04 km practical, 25.27 km one-way, about 50 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97 and 0.995, N = 1e8).
 - Y. Xu, T. Wang, H. Zhao, P. Huang, G. Zeng, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 825.82, 674.46 and 635.95 bit/s for three users over 30 km, asymptotic (the abstract's 600 bps).
 - Y. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: a network capacity of 19 users and whole-network totals, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
 - N. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: links generating 4,060 to 7,081 bit/s, 10,000-key buffers of 256-bit keys, a 1 key/s agent fetch, 0.5 key/min per node for the IPsec encryptors.

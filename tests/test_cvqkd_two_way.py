@@ -1,7 +1,7 @@
 """/cv-qkd's tab C, the improved two-way CV-QKD protocol: the reference, held to first principles and to its paper.
 
-tools/cvqkd_two_way.py follows Sun, Ma, Wang, Yu, Chen and Guo, arXiv:2601.19348v1 (equation numbers as in that
-version). Here the entanglement-based scheme of its section 2.2 is built a second way, from first principles and
+tools/cvqkd_two_way.py follows Sun, Ma, Wang, Yu, Chen and Guo, Symmetry 18, 382 (2026), with its equation
+numbers. Here the entanglement-based scheme of its section 2.2 is built a second way, from first principles and
 with none of the paper's closed forms: Bob's and Alice's two-mode squeezed vacua, the forward and return passes
 through the same lossy channel as entangling-cloner attacks (an eavesdropper's two-mode squeezed vacuum mixed in
 at a beam splitter of transmittance T, its variance chosen so the excess noise referred to the input is ε),
@@ -10,13 +10,13 @@ vacuum. Bob's data processing x_B = x_B2 - k x_B1 and p_B = p_B2 + k p_B1 is app
 Holevo bound is S(trusted) - S(trusted | x_B, p_B), the global state being pure.
 
 What this checks:
-  * the paper's Eq. (18) covariance matrix is the first-principles one, element by element;
-  * the reference's ideal Holevo bound (Eqs. (24)-(31) on Eq. (17)) is the first-principles bound;
-  * its I_AB of Eq. (23), with ηm_AB = 1, is the first-principles mutual information between Bob's (x_B, p_B)
+  * the paper's Eq. (27) covariance matrix is the first-principles one, element by element;
+  * the reference's ideal Holevo bound (Eqs. (42)-(49) on Eq. (26)) is the first-principles bound;
+  * its I_AB of Eq. (41), with ηm_AB = 1, is the first-principles mutual information between Bob's (x_B, p_B)
     and Alice's heterodyne outcomes;
-  * Eq. (14) is σ_max² = σ² + z σ² √(2/m) and Eq. (29)'s k carries √ηm_BB;
+  * Eq. (23) is σ_max² = σ² + z σ² √(2/m) and Eq. (47)'s k carries √ηm_BB;
   * the longest fibre with key, ideal and practical, at the paper's section 4 parameters, against the 48.27 km
-    and 31.38 km the paper reports, and the most tolerable excess noise at 30 and 50 km against its Fig. 5
+    and 38.04 km the paper reports (and its preprint's 31.38 km, with the preprint's coefficients), and the most tolerable excess noise at 30 and 50 km against its Fig. 5
     (m = N/2 and ε_PE = 1e-10 are this repository's choices; the paper gives neither).
 """
 
@@ -226,14 +226,14 @@ def test_more_classical_power_never_raises_the_rate():
 def test_the_ideal_rate_is_perfect_mode_matching_and_the_finite_one_uses_the_set_coefficients():
     p = dict(tw.DEFAULTS)
     s = tw.summary(p)
-    assert s["eta"] == {"aa": 0.97, "ab": 0.97, "ba": 0.97, "bb": 0.97}
+    assert s["eta"] == {"aa": 0.995, "ab": 0.97, "ba": 0.97, "bb": 0.995}
     assert s["idealRate"] == pytest.approx(p["beta"] * s["iabIdeal"] - s["holevoIdeal"]["holevo"], rel=1e-14)
     assert s["iabIdeal"] > s["iab"]
     n = p["N"] - p["m"]
     assert s["finiteRate"] == pytest.approx((n / p["N"]) * (p["beta"] * s["iab"] - s["holevoFan"]["holevo"] - s["delta"]), rel=1e-14)
 
 
-def test_eq14_and_eq29_are_the_papers():
+def test_eq23_and_eq47_are_the_papers():
     p = dict(tw.DEFAULTS)
     T = tw.transmittance(p)
     b = tw.finite_size_bounds(T, p["eps"], p)
@@ -268,23 +268,33 @@ def test_the_golden_file_is_what_the_reference_writes():
 
 
 def test_the_longest_fibre_against_the_papers_reported_points():
-    """The paper (section 4, Figs. 3 and 4) reports 48.27 km ideal and 31.38 km practical; the reference gives
-    48.59 and 31.49 km at m = N/2 (the paper does not state m), within 1 % of each."""
+    """The paper (section 4, Figs. 3 and 4) reports 48.27 km ideal and 38.04 km practical; the reference gives
+    48.59 and 38.17 km at m = N/2 (the paper does not state m), within 1 % of each."""
     ideal = tw.max_distance_km(tw.DEFAULTS, "ideal")
     practical = tw.max_distance_km(tw.DEFAULTS, "practical")
     assert ideal == pytest.approx(48.589, abs=0.002)
-    assert practical == pytest.approx(31.485, abs=0.002)
+    assert practical == pytest.approx(38.171, abs=0.002)
     assert abs(ideal - tw.REPORTED["idealMaxKm"]) / tw.REPORTED["idealMaxKm"] < 0.01
     assert abs(practical - tw.REPORTED["practicalMaxKm"]) / tw.REPORTED["practicalMaxKm"] < 0.01
     assert GOLDEN["reproduced"]["idealMaxKm"] == pytest.approx(ideal, rel=1e-9)
     assert GOLDEN["reproduced"]["practicalMaxKm"] == pytest.approx(practical, rel=1e-9)
 
 
+def test_the_preprints_settings_give_the_preprints_distance():
+    """arXiv:2601.19348v1 set all four coefficients to 0.97 and reported 31.38 km; the published version sets 0.97 over the
+    fibre and 0.995 within a station and reports 38.04 km. One formula gives both, so neither number was fitted."""
+    km = tw.max_distance_km(dict(tw.DEFAULTS, etaLong=0.97, etaLocal=0.97), "practical")
+    assert km == pytest.approx(31.485, abs=0.002)
+    assert abs(km - 31.38) / 31.38 < 0.01
+
+
 def test_the_most_tolerable_excess_noise_against_the_papers_reported_points():
     """The paper (section 4, Fig. 5) reports a tolerable excess noise above 0.1 at 30 km and above 0.05 at 50 km for
     the improved two-way protocol, about three times the one-way protocol's 0.0182 at 50 km."""
-    at30 = tw.max_excess_noise(tw.DEFAULTS, 30.0)
-    at50 = tw.max_excess_noise(tw.DEFAULTS, 50.0)
+    fig5 = tw.one_eta(tw.DEFAULTS)
+    assert set(tw.mode_coefficients(fig5).values()) == {0.97}, "Fig. 5 keeps 0.97 for all four"
+    at30 = tw.max_excess_noise(fig5, 30.0)
+    at50 = tw.max_excess_noise(fig5, 50.0)
     assert at30 > tw.REPORTED["tolerableEpsAt30KmAbove"]
     assert at50 > tw.REPORTED["tolerableEpsAt50KmAbove"]
     assert 2.5 < at50 / tw.REPORTED["oneWayTolerableEpsAt50Km"] < 3.5

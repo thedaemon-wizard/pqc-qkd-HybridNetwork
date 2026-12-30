@@ -11,6 +11,10 @@ to stand in the same order from left to right and from top to bottom in more tha
 drawing shows what the source shows. It does not say that they look alike: colours, icons and proportions are this
 project's, and the pages use no image of a published figure.
 
+Where a paper has appeared in a journal and that version is free to read, the figure follows it, and not the preprint: a figure
+can change between the two, as both of Jain *et al.* did. The other figures name the preprint's
+version they were read from; that of one sender and many users is the same in both.
+
 The curves and histograms drawn with Plotly are not listed: they are charts of the page's own numbers. Nor are icons.
 
 ## Drawn after a published figure, and compared with it
@@ -26,9 +30,9 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/QkdRoundSvg.tsx` | `/bb84` and `/qkd-protocols` | BB84: Xu et al., arXiv:1903.09051, Fig. 5a. BBM92: Ma, Fung and Lo, arXiv:quant-ph/0703122, Fig. 1. MDI-QKD: Lo, Curty and Qi, arXiv:1109.1473, Fig. 1 | the same |
 | `components/Gg02RoundSvg.tsx` | `/qkd-protocols`, continuous variables | Laudenbach et al., arXiv:1703.09278, Fig. 5.1(a); Laudenbach et al., arXiv:1703.09278, Fig. 5.1(b) | the same |
 | `components/CvQkdOpticsSvg.tsx` | `/cv-qkd`, tab A | the two figures of the row above, with the run's parameters | the same |
-| `components/TwoWayOpticsSvg.tsx` | `/cv-qkd`, tab C | Sun et al., arXiv:2601.19348v1, Figure 1 | the same |
-| `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., arXiv:2110.09262, Fig. 2 | the same |
-| `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., arXiv:2110.09262, Fig. 1 | the same |
+| `components/TwoWayOpticsSvg.tsx` | `/cv-qkd`, tab C | Sun et al., Symmetry 18, 382 (2026), Figure 1 | the same |
+| `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 2 | the same |
+| `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 1 | the same |
 | `components/TwinFieldPanel.tsx` | `/qkd-protocols`, twin-field QKD | arXiv:1902.10209v1, Fig. 1 | the same |
 | `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | arXiv:2402.16044v1, Fig. 1(a), flat instead of in perspective | the same |
 | `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
