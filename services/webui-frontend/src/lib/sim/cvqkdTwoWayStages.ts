@@ -1,6 +1,6 @@
 /**
  * Tab C's run, stage by stage: the improved two-way CV-QKD protocol in the order its parts happen (Sun et al.,
- * arXiv:2601.19348v1, Fig. 1, as src/components/CvQkdTwoWaySvg.tsx draws it), each stage with the quantities the
+ * Symmetry 18, 382, 2026, Fig. 1, as src/components/CvQkdTwoWaySvg.tsx draws it), each stage with the quantities the
  * page's model (lib/sim/cvqkdTwoWay.ts, twoWaySummary) computes for it, and, on the two legs and the rate, this page's
  * assumption for classical channels in the fibre (legRaman and idealRateWithLegs, docs/keyrate.md section 10.14).
  *
@@ -8,9 +8,9 @@
  * the parameters set: a stage computes nothing of its own and draws no symbol, so every cycle shows the same values
  * until a parameter changes. Each value goes with the stage whose part of the protocol it describes: Bob's state's
  * variance and its two mode-matching coefficients where he prepares it; T and χ where the state crosses the fibre;
- * Alice's variance and coefficients at her beam splitter; V_A2 (Eq. (18), no return-leg factor) at the output she
- * keeps; V_B2 (Eq. (18), with T and the return leg's χ) at the output that returns to Bob; σ_SNU at the receiver;
- * the finite-size bounds and Eq. (21)'s elements, which take t_min and σ_max², after parameter estimation; the
+ * Alice's variance and coefficients at her beam splitter; V_A2 (Eq. (27), no return-leg factor) at the output she
+ * keeps; V_B2 (Eq. (27), with T and the return leg's χ) at the output that returns to Bob; σ_SNU at the receiver;
+ * the finite-size bounds and Eq. (39)'s elements, which take t_min and σ_max², after parameter estimation; the
  * mutual information, the Holevo bounds and the rates last.
  *
  * Not a per-block Monte Carlo of the two-way scheme: none is computed here (docs/keyrate.md section 10.13).
@@ -79,7 +79,7 @@ export function twoWayStages(params: TwoWayParams, wdm: CvParams, summary = twoW
     { id: "forward-leg", title: "The forward leg: ξ_B over the fibre, Bob to Alice", values: [
       v("L", params.lengthKm, `${params.lengthKm} km`, "parameter"),
       v("T", s.T, fmtT(s.T), "T = 10^(-αL/10)"),
-      v("χ", s.chi, `${fmtSnu(s.chi)} SNU`, "Eq. (19)"),
+      v("χ", s.chi, `${fmtSnu(s.chi)} SNU`, "Eq. (28)"),
       v("Raman noise on this leg", xiF, `${fmtNoise(xiF)} SNU`, assumption),
     ] },
     { id: "alice-interferes", title: "Alice interferes ξ_B with her ξ_A at T_A", values: [
@@ -89,33 +89,33 @@ export function twoWayStages(params: TwoWayParams, wdm: CvParams, summary = twoW
       v("ηm_AB", s.eta.ab, fmtT(s.eta.ab), "Table 1"),
     ] },
     { id: "alice-homodyne", title: "Alice measures one output: homodyne", values: [
-      v("V_A2, ideal", s.ideal.VA2, `${fmtSnu(s.ideal.VA2)} SNU`, "Eq. (18)"),
+      v("V_A2, ideal", s.ideal.VA2, `${fmtSnu(s.ideal.VA2)} SNU`, "Eq. (27)"),
     ] },
     { id: "return-leg", title: "The return leg: the other output back to Bob", values: [
       v("T", s.T, fmtT(s.T), "the same fibre"),
       v("Raman noise on this leg", xiR, `${fmtNoise(xiR)} SNU`, assumption),
-      v("V_B2, ideal", s.ideal.VB2, `${fmtSnu(s.ideal.VB2)} SNU`, "Eq. (18)"),
+      v("V_B2, ideal", s.ideal.VB2, `${fmtSnu(s.ideal.VB2)} SNU`, "Eq. (27)"),
     ] },
     { id: "bob-heterodyne", title: "Bob measures it: heterodyne, T_B = 1/2", values: [
-      v("σ_SNU", s.sigmaSnu, fmtSnu(s.sigmaSnu), "Eq. (2)"),
+      v("σ_SNU", s.sigmaSnu, fmtSnu(s.sigmaSnu), "Eq. (8)"),
     ] },
     { id: "estimation", title: "Parameter estimation: m signals disclosed", values: [
       v("m", params.m, `${fmtShort(params.m)} of N = ${fmtShort(params.N)}`, "parameter"),
-      v("z_{ε_PE/2}", s.bounds.z, fmtT(s.bounds.z), "Eq. (15)"),
-      v("t_min", s.bounds.tMin, fmtT(s.bounds.tMin), "Eq. (13)"),
-      v("σ_max²", s.bounds.sigmaMax2, s.bounds.sigmaMax2.toFixed(6), "Eq. (14)"),
-      v("V_B2, finite size", s.fan.VB2, `${fmtSnu(s.fan.VB2)} SNU`, "Eq. (21)"),
-      v("V_A2, finite size", s.fan.VA2, `${fmtSnu(s.fan.VA2)} SNU`, "Eq. (21)"),
-      v("C_B2A2, finite size", s.fan.CB2A2, `${fmtSnu(s.fan.CB2A2)} SNU`, "Eq. (21)"),
+      v("z_{ε_PE/2}", s.bounds.z, fmtT(s.bounds.z), "Eq. (24)"),
+      v("t_min", s.bounds.tMin, fmtT(s.bounds.tMin), "Eq. (22)"),
+      v("σ_max²", s.bounds.sigmaMax2, s.bounds.sigmaMax2.toFixed(6), "Eq. (23)"),
+      v("V_B2, finite size", s.fan.VB2, `${fmtSnu(s.fan.VB2)} SNU`, "Eq. (39)"),
+      v("V_A2, finite size", s.fan.VA2, `${fmtSnu(s.fan.VA2)} SNU`, "Eq. (39)"),
+      v("C_B2A2, finite size", s.fan.CB2A2, `${fmtSnu(s.fan.CB2A2)} SNU`, "Eq. (39)"),
     ] },
-    { id: "key-rate", title: "The key rate: Holevo bounds and Eq. (7)", values: [
-      v("I_AB, ηm = 1", s.iabIdeal, fmtT(s.iabIdeal), "Eq. (23)"),
-      v("Holevo bound, ideal", s.holevoIdeal?.holevo ?? null, orNot(s.holevoIdeal?.holevo, fmtT), "Eqs. (24)-(31)"),
+    { id: "key-rate", title: "The key rate: Holevo bounds and Eq. (16)", values: [
+      v("I_AB, ηm = 1", s.iabIdeal, fmtT(s.iabIdeal), "Eq. (41)"),
+      v("Holevo bound, ideal", s.holevoIdeal?.holevo ?? null, orNot(s.holevoIdeal?.holevo, fmtT), "Eqs. (42)-(49)"),
       v("Ideal asymptotic rate", s.idealRate, orNot(s.idealRate, fmtT), "β_R I_AB(ηm = 1) − Holevo"),
-      v("I_AB", s.iab, fmtT(s.iab), "Eq. (23)"),
-      v("Holevo bound, finite size", s.holevoFan?.holevo ?? null, orNot(s.holevoFan?.holevo, fmtT), "Eqs. (24)-(31)"),
-      v("Δ(n)", s.delta, fmtT(s.delta), "Eq. (8)"),
-      v("Finite-size key rate", s.finiteRate, orNot(s.finiteRate, fmtT), "Eq. (7)"),
+      v("I_AB", s.iab, fmtT(s.iab), "Eq. (41)"),
+      v("Holevo bound, finite size", s.holevoFan?.holevo ?? null, orNot(s.holevoFan?.holevo, fmtT), "Eqs. (42)-(49)"),
+      v("Δ(n)", s.delta, fmtT(s.delta), "Eq. (17)"),
+      v("Finite-size key rate", s.finiteRate, orNot(s.finiteRate, fmtT), "Eq. (16)"),
       v("Ideal rate with the classical channels", rateWith, rateWith === null ? NOT_PHYSICAL : fmtRate(rateWith), assumption),
     ] },
   ];

@@ -141,13 +141,13 @@ describe("the stages", () => {
   it("write those numbers as the page already does: docs/keyrate.md 10.13's ideal and practical rates, and 10.14's legs", () => {
     expect(valueOf("forward-leg", "T").shown).toBe("0.3981");
     expect(valueOf("key-rate", "Ideal asymptotic rate").shown).toBe("0.1099");
-    expect(valueOf("key-rate", "Finite-size key rate").shown).toBe("0.0268");
+    expect(valueOf("key-rate", "Finite-size key rate").shown).toBe("0.0434");
     expect(valueOf("key-rate", "Δ(n)").shown).toBe("0.0058");
     expect(valueOf("forward-leg", "Raman noise on this leg").shown).toBe("0.0144 SNU");
     expect(valueOf("return-leg", "Raman noise on this leg").shown).toBe("0.0126 SNU");
     expect(valueOf("key-rate", "Ideal rate with the classical channels").shown).toBe("0.0936 bits per symbol");
     expect(stageLine(STAGES[1])).toContain("χ = ");
-    expect(stageLine(STAGES[1])).toContain("(Eq. (19))");
+    expect(stageLine(STAGES[1])).toContain("(Eq. (28))");
   });
 });
 
@@ -174,7 +174,7 @@ describe("the figure lights the stage the run is at", () => {
       expect(litBox(svg)).toEqual([STAGE_BOX[stage.id]]);
       expect(svg).toContain(`Stage ${stage.n} of 8: `);
     }
-    expect(draw(2, "run")).toContain("χ = 1.61 SNU (Eq. (19))");
+    expect(draw(2, "run")).toContain("χ = 1.61 SNU (Eq. (28))");
   });
 
   it("moves a dot over the fibre in the legs' stages while it runs and after a Step, and nothing while still", () => {

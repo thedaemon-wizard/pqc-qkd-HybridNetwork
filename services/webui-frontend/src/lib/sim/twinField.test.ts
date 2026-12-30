@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { bestTwinPoint, phaseError, TORONTO, TORONTO_DETECTORS, TORONTO_REPORTED, torontoAt, twinPoint, withoutMiddle, yieldOf } from "./twinField";
 import { H2 } from "./keyrate";
 
-/** Fig. 1 of arXiv:1807.07667v3, solid lines: [dark counts, loss in dB, key per pulse], read from the figure's vector file on 2026-12-30, the blue bound setting the scale. The article in npj Quantum Information names 2 % and 1.16. */
+/** Fig. 1 of arXiv:1807.07667v2, solid lines: [dark counts, loss in dB, key per pulse], read from the figure's vector file on 2026-12-30, the blue bound setting the scale. The article in npj Quantum Information names 2 % and 1.16. */
 const FIG_1 = [[1e-8, 10, 9.6297e-3], [1e-8, 30, 7.404e-4], [1e-8, 50, 6.1956e-5], [1e-8, 70, 4.1618e-6], [1e-7, 20, 2.5005e-3], [1e-7, 40, 2.0422e-4], [1e-7, 57, 2.0242e-5],
   [1e-6, 20, 2.3637e-3], [1e-6, 40, 1.6035e-4], [1e-6, 50, 2.9319e-5], [1e-5, 10, 8.4491e-3], [1e-5, 30, 3.6873e-4]] as const;
 /** The supplement of arXiv:1902.10209v1: clicks, bit error, the yields 00, 11, 02 and 20 it bounds, its phase error and key of one detector, at the intensity of Table I. */

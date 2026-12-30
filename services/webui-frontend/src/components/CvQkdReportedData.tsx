@@ -142,7 +142,7 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
 
       <div style={{ fontSize: 12, color: colors.textSec, margin: "14px 0 4px" }}>
         <b style={{ color: colors.textPri }}>A chip-based system at up to 16 GBaud.</b> {chip.article.authors},{" "}
-        <a href={`https://arxiv.org/abs/${chip.article.arxiv}`} target="_blank" rel="noreferrer" style={link}>{chip.article.reference}</a>:
+        <a href={`https://doi.org/${chip.article.doi}`} target="_blank" rel="noreferrer" style={link}>{chip.article.reference}</a>:
         a silicon photonic transmitter and an integrated photonic-electronic receiver, and probabilistically shaped
         constellations of 16 and 64 states, a discrete modulation, which this page does not compute. The key rates of
         the {chip.rows.length} measurements of the data summary go, with finite size, from{" "}
@@ -150,7 +150,7 @@ export default function CvQkdReportedData({ narrow }: { narrow: boolean }) {
       </div>
       <details>
         <summary style={fold}>The {chip.rows.length} measurements, grouped, with their conditions and source</summary>
-      <ScrollRegion aria-label="Hajomer et al. (2025), chip-based CV-QKD: the key rates of the data summary, as reported">
+      <ScrollRegion aria-label="Hajomer et al. (2026), chip-based CV-QKD: the key rates of the data summary, as reported">
         <table style={table(640)}>
           <thead>
             <tr>

@@ -9,7 +9,7 @@ import type { TwoWayStage, TwoWayStageId } from "../lib/sim/cvqkdTwoWayStages";
 /** The figure's id, for the checks that look at it. */
 export const TWO_WAY_OPTICS_SVG_ID = "cvqkd-two-way-optics-svg";
 /**
- * Tab C's optical layout, after Fig. 1 of Sun et al., arXiv:2601.19348v1: each side's laser and spectrum reshaping, Alice's
+ * Tab C's optical layout, after Fig. 1 of Sun et al., Symmetry 18, 382 (2026): each side's laser and spectrum reshaping, Alice's
  * beam splitter with the two mirrors, her detector, and Bob's splitter with his two. It is lit by the same stage as the boxes
  * under it; in the two classical stages no light is under way. ξ_A is drawn red and ξ_B blue, as there.
  */

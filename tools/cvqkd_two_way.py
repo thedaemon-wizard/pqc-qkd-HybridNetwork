@@ -1,30 +1,32 @@
 """The improved two-way CV-QKD protocol in its continuous-mode form: the reference for /cv-qkd's third tab.
 
-After Sun, Ma, Wang, Yu, Chen and Guo, arXiv:2601.19348v1 (2026-01-27), "Continuous-mode Analysis of Improved
-Two-way CV-QKD", equation numbers as in that arXiv version. A model of the page's own simulation, not a test of
-any device: nothing here is measured.
+After Sun, Ma, Wang, Yu, Chen and Guo, "Continuous-Mode Analysis of Improved Two-Way CV-QKD", Symmetry 18, 382
+(2026), doi:10.3390/sym18020382, with its equation numbers. The preprint, arXiv:2601.19348v1, has the same equations
+under other numbers and other mode-matching coefficients in section 4. A model of the page's own simulation, not a
+test of any device: nothing here is measured.
 
 The protocol: both parties prepare continuous-mode coherent states; Bob sends his state to Alice; Alice
 interferes it with her own state through a beam splitter of transmittance TA; Alice measures one output with
 homodyne detection and sends the other back to Bob, who measures it with heterodyne detection (TB = 1/2). The
 four mode-matching coefficients ηm_AA, ηm_AB, ηm_BA, ηm_BB (Table 1) are each the squared overlap of the state's
-envelope ξ and the detector's effective envelope Ξ_DSP (Eq. (6)); σ_SNU (Eq. (2)) normalizes the receiver's shot
+envelope ξ and the detector's effective envelope Ξ_DSP (Eq. (15)); σ_SNU (Eq. (8)) normalizes the receiver's shot
 noise. This reference computes the mode-matching coefficients, σ_SNU, the covariance matrices' elements of the
-ideal scenario (Eqs. (17)-(18)) and of finite-size adaptive normalization (Eqs. (20)-(21)), the finite-size bounds
-t_min and σ_max² (Eqs. (13)-(14), z from Eqs. (15)-(16)), the mutual information I_AB (Eq. (23)) and Δ(n) (Eq. (8)).
-The Holevo bound (Eqs. (24)-(31)) is evaluated on both covariance matrices: S(E) - S(E|xB,pB) from the symplectic
+ideal scenario (Eqs. (26)-(27)) and of finite-size adaptive normalization (Eqs. (29) and (39)), the finite-size bounds
+t_min and σ_max² (Eqs. (22)-(23), z from Eqs. (24)-(25)), the mutual information I_AB (Eq. (41)) and Δ(n) (Eq. (17)).
+The Holevo bound (Eqs. (42)-(49)) is evaluated on both covariance matrices: S(E) - S(E|xB,pB) from the symplectic
 eigenvalues of the seven-mode covariance matrix (B2 and B1 split by Bob's heterodyne, A1 by Alice's, each adding a
-vacuum mode, which is why Eq. (25) sums seven terms) after the gamma_k transform of Eqs. (27)-(28) with k of Eq.
-(29), k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)), and the conditional covariance of Eq. (30), conditioned
-on xB (B4) and pB (B6) with Eq. (27)'s output order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (31)'s five
+vacuum mode, which is why Eq. (43) sums seven terms) after the gamma_k transform of Eqs. (45)-(46) with k of Eq.
+(47), k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)), and the conditional covariance of Eq. (48), conditioned
+on xB (B4) and pB (B6) with Eq. (45)'s output order B4,B3,B5,B6,A2,A1X,A1P (five modes left, Eq. (49)'s five
 terms). A covariance matrix whose symplectic eigenvalues are not all at least 1 is not physical and gives None.
-The ideal scenario is the paper's: perfect mode matching (ηm = 1, so I_AB of Eq. (23) with ηm_AB = 1) and the
-asymptotic regime. The finite-size scenario uses Eqs. (13)-(14), sigma_max^2 = sigma^2 + z sigma^2 sqrt(2/m), and
-Eq. (7): K_finite = (n/N) [β_R I_AB - (S_BE)_εPE - Δ(n)]. m and ε_PE are not given in the paper; m = N/2 and
+The ideal scenario is the paper's: perfect mode matching (ηm = 1, so I_AB of Eq. (41) with ηm_AB = 1) and the
+asymptotic regime. The finite-size scenario uses Eqs. (22)-(23), sigma_max^2 = sigma^2 + z sigma^2 sqrt(2/m), and
+Eq. (16): K_finite = (n/N) [β_R I_AB - (S_BE)_εPE - Δ(n)]. m and ε_PE are not given in the paper; m = N/2 and
 ε_PE = 1e-10 are this repository's choices. The longest fibre with key in each scenario is found by bisection
-on the length; at the paper's parameters it is 48.59 km ideal and 31.49 km practical (m = N/2), against the
-48.27 km and 31.38 km the paper reports. tests/test_cvqkd_two_way.py builds the same state from first principles (two-mode
-squeezed vacua, beam splitters and entangling-cloner channels) and checks the paper's Eq. (18) against it.
+on the length; at the paper's parameters it is 48.59 km ideal and 38.17 km practical (m = N/2), against the
+48.27 km and 38.04 km the paper reports. With 0.97 for all four coefficients, as in the preprint, the practical one is
+31.49 km, against its 31.38 km. tests/test_cvqkd_two_way.py builds the same state from first principles (two-mode
+squeezed vacua, beam splitters and entangling-cloner channels) and checks the paper's Eq. (27) against it.
 """
 
 from __future__ import annotations
@@ -38,17 +40,17 @@ import numpy as np
 GOLDEN = Path(__file__).resolve().parent.parent / "services" / "webui-frontend" / "src" / "lib" / "sim" / "cvqkdTwoWayGolden.json"
 
 # The paper's section 4 parameters (V_A = V_B = 20, T_A = 0.8, ε = 0.1, β_R = 0.95, α = 0.2 dB/km, N = 1e8 and the
-# four mode-matching coefficients 0.97 each), with m = N/2 and ε_PE = 1e-10, which the paper does not give, and
-# the page's own envelope model (σ_A, σ_B, σ_DSP) used only when etaSource is "envelopes".
+# mode-matching coefficients 0.97 over the fibre, AB and BA, and 0.995 within a station, AA and BB), with m = N/2 and
+# ε_PE = 1e-10, which the paper does not give, and the page's own envelope model (σ_A, σ_B, σ_DSP) used only when etaSource is "envelopes".
 DEFAULTS = {
     "VA": 20.0, "VB": 20.0, "TA": 0.8, "eps": 0.1, "beta": 0.95, "N": 1e8, "m": 5e7, "epsPe": 1e-10,
-    "etaSource": "set", "etaSet": 0.97,
+    "etaSource": "set", "etaLong": 0.97, "etaLocal": 0.995,
     "sigmaA": 1.0, "sigmaB": 1.0, "sigmaDsp": 0.78, "muLo": 1e4, "dtS": 1e-9, "gDsp": 1.0,
     "alphaDbPerKm": 0.2, "lengthKm": 20.0,
 }
 
-REPORTED = {"idealMaxKm": 48.27, "practicalMaxKm": 31.38, "oneWayMaxKm": 25.27, "advantagePct": 24,
-            "excessNoiseRatioAt50Km": 3, "modeMatching": 0.97, "N": 1e8,
+REPORTED = {"idealMaxKm": 48.27, "practicalMaxKm": 38.04, "oneWayMaxKm": 25.27, "advantagePct": 50,
+            "excessNoiseRatioAt50Km": 3, "etaLong": 0.97, "etaLocal": 0.995, "N": 1e8,
             "tolerableEpsAt30KmAbove": 0.1, "oneWayTolerableEpsAt30Km": 0.08,
             "tolerableEpsAt50KmAbove": 0.05, "oneWayTolerableEpsAt50Km": 0.0182}
 
@@ -66,11 +68,10 @@ def mode_matching(sigma_xi: float, sigma_dsp: float) -> float:
 
 
 def mode_coefficients(p: dict) -> dict:
-    """Table 1's four coefficients: set directly, as the paper's simulations set them (all four equal), or computed
-    from the page's Gaussian envelopes (Eq. (6) for two Gaussian envelopes)."""
+    """Table 1's four coefficients: set directly, as the paper's simulations set them (one value for the two paths over
+    the fibre, one for the two within a station), or computed from the page's Gaussian envelopes (Eq. (15) for two Gaussian envelopes)."""
     if p.get("etaSource", "set") == "set":
-        v = p["etaSet"]
-        return {"aa": v, "ab": v, "ba": v, "bb": v}
+        return {"aa": p["etaLocal"], "ab": p["etaLong"], "ba": p["etaLong"], "bb": p["etaLocal"]}
     return {"aa": mode_matching(p["sigmaA"], p["sigmaDsp"]), "ab": mode_matching(p["sigmaA"], p["sigmaDsp"]),
             "ba": mode_matching(p["sigmaB"], p["sigmaDsp"]), "bb": mode_matching(p["sigmaB"], p["sigmaDsp"])}
 
@@ -100,7 +101,7 @@ def finite_size_bounds(T: float, eps: float, p: dict) -> dict:
 
 
 def ideal_covariance_elements(T: float, p: dict, legs: tuple[float, float] | None = None) -> dict:
-    """Eq. (18). With `legs` = (eps_f, eps_r), this page's assumption, not the paper's: the forward leg (Bob to Alice)
+    """Eq. (27). With `legs` = (eps_f, eps_r), this page's assumption, not the paper's: the forward leg (Bob to Alice)
     and the return leg (Alice to Bob) each have their own excess noise referred to their input (a fibre that carries
     classical channels, whose Raman noise differs by direction). The forward leg's noise enters every term the mode
     sent by Bob carries (VA2, CB2A2 and the T T_A (V_B + chi) of VB2); the return leg's only VB2's other chi. Without
@@ -147,7 +148,7 @@ def fan_covariance_elements(t_min: float, sigma_max2: float, p: dict, eta: dict)
 
 
 def mutual_information(T: float, p: dict, eta_ab: float, legs: tuple[float, float] | None = None) -> float:
-    """Eq. (23); with `legs` = (eps_f, eps_r), this page's assumption (see ideal_covariance_elements): the forward
+    """Eq. (41); with `legs` = (eps_f, eps_r), this page's assumption (see ideal_covariance_elements): the forward
     leg's chi is the one Alice's beam splitter passes on (T^2 T_A (chi + 1)), the return leg's the one added on the
     way back (T chi)."""
     if legs is None:
@@ -165,7 +166,7 @@ def delta_of(n: float) -> float:
 
 
 def scalar_covariance(e: dict) -> np.ndarray:
-    """The four-mode covariance matrix Eq. (17)/(20) as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]."""
+    """The four-mode covariance matrix Eq. (26)/(20) as an 8x8 scalar matrix, quadratures [xB2,pB2,xB1,pB1,xA2,pA2,xA1,pA1]."""
     g = np.zeros((8, 8))
     diag = [e["VB2"], e["VB2"], e["VB1"], e["VB1"], e["VA2"], e["VA2"], e["VA1"], e["VA1"]]
     for i, d in enumerate(diag):
@@ -184,7 +185,7 @@ def scalar_covariance(e: dict) -> np.ndarray:
 
 
 def seven_mode_covariance(e: dict) -> np.ndarray:
-    """Eq. (5)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P (after the heterodyne beam splitters)."""
+    """Eq. (14)'s 14x14 covariance matrix of the seven modes B2X,B2P,B1X,B1P,A2,A1X,A1P (after the heterodyne beam splitters)."""
     i2 = np.eye(2)
     c = np.zeros((14, 14))
 
@@ -216,8 +217,8 @@ def seven_mode_covariance(e: dict) -> np.ndarray:
 
 
 def transformed_covariance(e: dict, T: float, TA: float, VB: float, eta_bb: float = 1.0) -> np.ndarray:
-    """Eqs. (27)-(29): reorder Eq. (5) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave
-    A2,A1X,A1P; k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)) (Eq. (29))."""
+    """Eqs. (45)-(47): reorder Eq. (14) to B2X,B1X,B1P,B2P,A2,A1X,A1P, apply gamma_k to B2X/B1X and B1P/B2P, leave
+    A2,A1X,A1P; k = T sqrt(T_A) sqrt(ηm_BB) sqrt((V_B - 1)/(V_B + 1)) (Eq. (47))."""
     c = seven_mode_covariance(e)
     perm = [0, 1, 4, 5, 6, 7, 2, 3, 8, 9, 10, 11, 12, 13]
     cin = c[np.ix_(perm, perm)]
@@ -231,8 +232,8 @@ def transformed_covariance(e: dict, T: float, TA: float, VB: float, eta_bb: floa
 
 
 def conditional_covariance(ab: np.ndarray) -> np.ndarray:
-    """Eq. (30): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
-    Eq. (27)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]."""
+    """Eq. (48): modes B3,B5,A2,A1X,A1P conditioned on xB (x quadrature of B4) and pB (p quadrature of B6).
+    Eq. (45)'s output order is B4,B3,B5,B6,A2,A1X,A1P, so B5 is [4,5] and B6 is [6,7]."""
     rem = [2, 3, 4, 5, 8, 9, 10, 11, 12, 13]
     b4 = [0, 1]
     b6 = [6, 7]
@@ -273,7 +274,7 @@ def g_of(lam: float) -> float:
 
 
 def holevo_ideal(T: float, p: dict, legs: tuple[float, float] | None = None) -> dict | None:
-    """Eqs. (24)-(31) on the ideal covariance matrix Eq. (17)-(18): S(E) - S(E|xB,pB); `legs` as in
+    """Eqs. (42)-(49) on the ideal covariance matrix Eq. (26)-(27): S(E) - S(E|xB,pB); `legs` as in
     ideal_covariance_elements (Eve purifies both legs' noise, so the bound is still S(AB) - S(AB|xB,pB))."""
     e = ideal_covariance_elements(T, p, legs)
     l = symplectic_eigenvalues(scalar_covariance(e), 4)
@@ -289,7 +290,7 @@ def holevo_ideal(T: float, p: dict, legs: tuple[float, float] | None = None) -> 
 
 
 def holevo_fan(t_min: float, sigma_max2: float, p: dict, eta: dict) -> dict | None:
-    """Eqs. (24)-(31) on the finite-size covariance matrix Eq. (20)-(21); None when that matrix is not physical."""
+    """Eqs. (42)-(49) on the finite-size covariance matrix Eq. (29) and (39); None when that matrix is not physical."""
     e = fan_covariance_elements(t_min * t_min, sigma_max2, p, eta)
     l = symplectic_eigenvalues(scalar_covariance(e), 4)
     if l is None:
@@ -364,7 +365,7 @@ HALVINGS = 50
 
 
 def rate_at(p: dict, scenario: str) -> float | None:
-    """The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (7) at p; None when the matrix is not physical."""
+    """The ideal rate (ηm = 1, asymptotic) or the finite-size rate of Eq. (16) at p; None when the matrix is not physical."""
     T = transmittance(p)
     if scenario == "ideal":
         h = holevo_ideal(T, p)
@@ -407,16 +408,22 @@ def max_excess_noise(p: dict, length_km: float, scenario: str = "practical") -> 
     return _bisect(f, 0.0, 1.0)
 
 
+def one_eta(p: dict) -> dict:
+    """The paper's Fig. 5 keeps the fibre's coefficient for all four, to compare with the one-way protocol fairly (section 4)."""
+    return dict(p, etaLocal=p["etaLong"])
+
+
 def golden() -> dict:
     cases = []
     for length in (0.0, 10.0, 20.0, 50.0):
         for va, vb, ta, eps in ((20.0, 20.0, 0.8, 0.1), (10.0, 20.0, 0.8, 0.1), (20.0, 20.0, 0.5, 0.2)):
-            for source, value in (("set", 0.97), ("set", 0.9), ("envelopes", 0.78), ("envelopes", 1.0), ("envelopes", 0.6)):
-                extra = {"etaSource": "set", "etaSet": value} if source == "set" else {"etaSource": "envelopes", "sigmaDsp": value}
+            for source, value in (("set", (0.97, 0.995)), ("set", (0.9, 0.97)), ("envelopes", 0.78), ("envelopes", 1.0), ("envelopes", 0.6)):
+                extra = {"etaSource": "set", "etaLong": value[0], "etaLocal": value[1]} if source == "set" else {"etaSource": "envelopes", "sigmaDsp": value}
                 p = dict(DEFAULTS, lengthKm=length, VA=va, VB=vb, TA=ta, eps=eps, **extra)
                 cases.append({"params": p, **summary(p)})
+    fig5 = one_eta(DEFAULTS)
     reproduced = {"idealMaxKm": max_distance_km(DEFAULTS, "ideal"), "practicalMaxKm": max_distance_km(DEFAULTS, "practical"),
-                  "tolerableEpsAt30Km": max_excess_noise(DEFAULTS, 30.0), "tolerableEpsAt50Km": max_excess_noise(DEFAULTS, 50.0)}
+                  "tolerableEpsAt30Km": max_excess_noise(fig5, 30.0), "tolerableEpsAt50Km": max_excess_noise(fig5, 50.0)}
     # This page's assumption (not the paper's): each leg's own Raman noise from classical channels in the fibre.
     legs = []
     wdm = _wdm()

@@ -80,7 +80,7 @@ describe("a figure is like the published one it is drawn after", () => {
   });
   it("the published experiment: every step lights links, every link is lit once, and the light goes from the transmitter to the receiver", () => {
     const lit = experimentSteps(run).map((s) => [...experiment(s.lights).matchAll(/<g data-link="([^"]*)" data-lit="true">/g)].map((m) => m[1].replace("&gt;", ">")));
-    expect(lit.map((l) => l.length)).toEqual([8, 1, 9, 2, 6, 1, 1]);
+    expect(lit.map((l) => l.length)).toEqual([8, 1, 9, 2, 6, 4, 1]);
     expect(lit.flat().sort()).toEqual(Object.entries(JAIN_FIG2.links).flatMap(([name, [n]]) => Array(n).fill(name)).sort());
   });
 

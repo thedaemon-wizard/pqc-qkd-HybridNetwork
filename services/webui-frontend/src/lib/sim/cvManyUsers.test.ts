@@ -1,6 +1,6 @@
 /** One sender, many users: the formula against the curves its authors printed, with their settings (checklist row 4.4e.23). */
 import { describe, expect, it } from "vitest";
-import { denmark, FIG2, keyOfOneUser, keyWith, manyUsers } from "./cvManyUsers";
+import { denmark, FIG2, keyAfter, keyOfOneUser, keyWith, manyUsers, shortestRun } from "./cvManyUsers";
 import { gg02Rate } from "./cvqkdWdm";
 
 /** Fig. 2(a) of arXiv:2402.16044v1: [users, do they trust those before them, loss in dB, bits per pulse of all together], read from the figure's vector file on 2026-12-30 between its printed ticks. */
@@ -31,6 +31,22 @@ describe("one sender, many users", () => {
     const users = denmark();
     for (const { user, reported, calculated } of users) for (const k of ["alone", "trusted"] as const) expect(Math.abs(calculated[k] / reported[k] - 1), `user ${user}, ${k}`).toBeLessThan(0.01);
     expect(users.reduce((s, u) => s + u.calculated.trusted, 0) / 1e3).toBeCloseTo(2.1, 1);
+  });
+
+  it("a run that ends leaves less key, more pulses leave more of it, and the shortest run is where key begins", () => {
+    for (const [users, loss] of [[2, 4], [4, 2], [8, 2], [8, 0]]) {
+      const share = 10 ** (-loss / 10) / users, fewest = shortestRun(share, FIG2)!;
+      const runs = [1e9, 1e10, 1e12].map((n) => keyAfter(share, n, FIG2));
+      expect(runs[0]).toBeLessThan(runs[1]); expect(runs[1]).toBeLessThan(runs[2]);
+      // Half of the pulses make no key, so even a very long run stays below half of the endless one.
+      expect(runs[2]).toBeLessThan(keyOfOneUser(share, 0, FIG2) / 2);
+      expect(keyAfter(share, fewest, FIG2)).toBeGreaterThan(0);
+      expect(keyAfter(share, fewest * 0.98, FIG2)).toBe(0);
+    }
+    // Eight users at 2 dB: no key from 10^8 pulses, some from 10^9. Sixteen at 1 dB: from no run.
+    expect(shortestRun(10 ** -0.2 / 8, FIG2)!).toBeGreaterThan(1e8);
+    expect(shortestRun(10 ** -0.2 / 8, FIG2)!).toBeLessThan(1e9);
+    expect(shortestRun(10 ** -0.1 / 16, FIG2)).toBeNull();
   });
 
   it("each further user in the order of trust has more key, and nobody has less than without trust", () => {

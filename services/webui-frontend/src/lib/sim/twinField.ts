@@ -1,6 +1,6 @@
 /**
  * Twin-field QKD: Alice and Bob each send a weak pulse to a station between them, and one photon there, from either of the two, is
- * enough. The protocol and its asymptotic rate are Curty, Azuma and Lo's (npj Quantum Information 5, 64, 2019; arXiv:1807.07667v3,
+ * enough. The protocol and its asymptotic rate are Curty, Azuma and Lo's (npj Quantum Information 5, 64, 2019; arXiv:1807.07667v2,
  * Protocol 3 and the appendix's channel model); the experiment is Zhong et al.'s (arXiv:1902.10209v1). docs/keyrate.md section 9.10.
  */
 import { H2 } from "./keyrate";

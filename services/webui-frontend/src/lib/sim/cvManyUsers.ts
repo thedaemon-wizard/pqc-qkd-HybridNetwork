@@ -5,6 +5,7 @@
  * a user either counts all the other users to the eavesdropper, or trusts those who made their keys before. docs/keyrate.md section 10.17.
  */
 import { g } from "./cvqkdWdm";
+import { blockSplit, estimate, expectedStats, finiteRate, RUN_DEFAULTS, type RunLink } from "./cvqkdRun";
 import { matMul, symplecticEigenvalues, type Matrix } from "./cvqkdTwoWay";
 
 export interface ManyUsersSystem {
@@ -51,6 +52,20 @@ export function manyUsers(lossDb: number, users: number, trust: boolean, s: Many
   const share = 10 ** (-lossDb / 10) / users;
   const alone = Math.max(0, keyOfOneUser(share, 0, s)), each = Array.from({ length: users }, (_, i) => (trust && i ? Math.max(0, keyOfOneUser(share, i, s)) : alone));
   return { each, total: each.reduce((a, b) => a + b, 0) };
+}
+
+/** What a run of so many pulses leaves of one user's key per pulse when nobody is trusted: /cv-qkd's finite-size rate, half of the pulses spent on the estimate. */
+export function keyAfter(share: number, pulses: number, s: ManyUsersSystem): number {
+  const link: RunLink = { detection: "heterodyne", vA: s.modulation, eta: s.detectors, vEl: s.electronic, beta: s.beta, transmittance: share, xi: s.excess / share };
+  const run = { ...RUN_DEFAULTS, blockSymbols: pulses }, split = blockSplit(run, link.detection);
+  return finiteRate(estimate(expectedStats(link, split.disclosedPairs), link, run.epsPe), link, split, run).rate;
+}
+/** The fewest pulses that leave a key, within 1 %; null when 10^12 do not. */
+export function shortestRun(share: number, s: ManyUsersSystem): number | null {
+  let none = 4, some = 12;  // powers of ten
+  if (!(keyAfter(share, 10 ** some, s) > 0)) return null;
+  while (some - none > 0.004) { const mid = (none + some) / 2; if (keyAfter(share, 10 ** mid, s) > 0) some = mid; else none = mid; }
+  return 10 ** some;
 }
 
 /** One user of the experiment: what gets through to them, and the noise in shot-noise units, `excess` at the fibre's end and `electronic` of each of the two detectors. */

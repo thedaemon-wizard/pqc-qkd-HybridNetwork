@@ -1,7 +1,7 @@
 /**
  * Tab C's layout in three dimensions, in simple shapes: Bob's laser (right) sends along the fibre to Alice's beam
  * splitter (left); Alice keeps one output for her homodyne detector and returns the other along the same fibre to
- * Bob's T_B = 1/2 splitter and two detectors (Sun et al., arXiv:2601.19348v1, Fig. 1). Boxes, cylinders and a tube,
+ * Bob's T_B = 1/2 splitter and two detectors (Sun et al., Symmetry 18, 382, 2026, Fig. 1). Boxes, cylinders and a tube,
  * not a model of any device. The scene is built here without a renderer, so it can be checked without WebGL; the view
  * (src/components/TwoWay3dView.tsx) only draws it.
  */

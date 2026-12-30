@@ -453,9 +453,9 @@ HELPER = r"""
     await dec.tracks.ready;
     const track = dec.tracks.selectedTrack;
     const n = track ? track.frameCount : 0;
-    const uniq = new Set(); let prev = null, changed = 0, firstMax = 0, w = 0, h = 0;
+    const uniq = new Set(); let prev = null, changed = 0, firstMax = 0, w = 0, h = 0, seconds = 0;
     for (let i = 0; i < n; i++) {
-      const r = await dec.decode({ frameIndex: i }); const img = r.image;
+      const r = await dec.decode({ frameIndex: i }); const img = r.image; seconds += (img.duration || 0) / 1e6;
       w = img.displayWidth || img.codedWidth; h = img.displayHeight || img.codedHeight;
       const d = grabCanvas(img, w, h); img.close();
       if (i === 0) for (let k = 0; k < d.length; k += 4) firstMax = Math.max(firstMax, d[k], d[k + 1], d[k + 2]);
@@ -464,7 +464,7 @@ HELPER = r"""
       prev = d;
     }
     dec.close();
-    return { frames: n, unique: uniq.size, changed, firstMax, w, h };
+    return { seconds, frames: n, unique: uniq.size, changed, firstMax, w, h };
   };
 
   const tabs = {
@@ -3144,9 +3144,14 @@ WEBM_ANALYSIS_JS = """(async () => {
       if (n > 500) { changed++; count++; } }
     out.push({t, mx, n}); prev = d;
   }
-  URL.revokeObjectURL(url);
-  return {duration: v.duration, vw: v.videoWidth, vh: v.videoHeight, rs: v.readyState, changed, samples: out};
+  await seek(1e6);  // past the end: a recorder writes no length, and the player stops at the last frame
+  const seconds = v.currentTime; URL.revokeObjectURL(url);
+  return {seconds, vw: v.videoWidth, vh: v.videoHeight, rs: v.readyState, changed, samples: out};
 })()"""
+
+
+#: How long a recording of 3 s may be: the last frame is late on a busy runner, and never early by more than two frames.
+SECONDS = (2.6, 4.5)
 
 
 def analyze_webm(cdp: plab.Chrome, b64: str) -> dict:
@@ -3240,7 +3245,9 @@ def check_recordings(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                         if g.get("error"):
                             bad.append(f"GIF decode: {g['error']}")
                         else:
-                            notes.append(f"GIF frames {g.get('frames')}, unique {g.get('unique')}, changed pairs {g.get('changed')} ({g.get('w')}x{g.get('h')})")
+                            if not SECONDS[0] < g.get("seconds", 0) < SECONDS[1]:
+                                bad.append(f"the GIF lasts {g.get('seconds')} s, not the 3 s chosen")
+                            notes.append(f"GIF {g.get('seconds', 0):.1f} s, frames {g.get('frames')}, unique {g.get('unique')}, changed pairs {g.get('changed')} ({g.get('w')}x{g.get('h')})")
                             if not g.get("frames") or g.get("unique", 0) < gif_min_unique or g.get("changed", 0) < gif_min_changed:
                                 bad.append(f"GIF frames are too static (need {gif_min_unique} unique, {gif_min_changed} changed): {g}")
                     webms = press_export(t, "WebM (HQ)", bad, 25)
@@ -3258,7 +3265,9 @@ def check_recordings(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
                             if w.get("error"):
                                 bad.append(f"WebM decode: {w['error']}")
                             else:
-                                notes.append(f"WebM {w.get('vw')}x{w.get('vh')}, first-frame max {w.get('samples', [{}])[0].get('mx')}, "
+                                if not SECONDS[0] < w.get("seconds", 0) < SECONDS[1]:
+                                    bad.append(f"the WebM lasts {w.get('seconds')} s, not the 3 s chosen")
+                                notes.append(f"WebM {w.get('seconds', 0):.1f} s, {w.get('vw')}x{w.get('vh')}, first-frame max {w.get('samples', [{}])[0].get('mx')}, "
                                              f"moving pairs {w.get('changed')}")
                                 if (w.get("samples") or [{}])[0].get("mx", 0) < 128:
                                     bad.append(f"WebM first frame is blank: max channel {w.get('samples', [{}])[0].get('mx')}")
@@ -3990,7 +3999,12 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
             use(t, "select", label, bad, value)
         said = next((x for x in t.js(LINES_JS) if x.startswith(f"With {users} users behind {loss} dB of fibre")), "")
         return [] if "nobody gets a key" in said else [float(x) for x in re.findall(r"\d\.\d+(?= bits)|(?<=all together )\d\.\d+", said)] or [-1.0]
-    eight, sixteen, far, trusted = shared("8", "1", "alone"), shared("16", "1", "alone"), shared("8", "2", "alone"), shared("8", "2", "trust")
+    run = "(document.querySelector('[data-run]')||{}).innerText||''"
+    pulses = lambda: float(m[1]) * 10 ** int(m[2]) if (m := re.search(r"about (\d\.\d) × 10(\d+) pulses", t.js(run))) else 0.0
+    eight, near, sixteen, none = shared("8", "1", "alone"), pulses(), shared("16", "1", "alone"), t.js(run)
+    far, longer, trusted = shared("8", "2", "alone"), pulses(), shared("8", "2", "trust")
+    if not 0 < near < longer or none or "only for users who trust nobody" not in t.js(run):
+        bad.append(f"many users: the shortest run is {near:g} pulses at 1 dB and {longer:g} at 2 dB; where nobody has a key it says {none[:60]!r}, with trust {t.js(run)[:60]!r}")
     if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
         bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
     return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users"
