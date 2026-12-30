@@ -104,9 +104,9 @@ describe("the re-route", () => {
   });
 
   it("says when the network has no other route, and stops there", () => {
-    const steps = rerouteSteps(presetById("secoqc-vienna-2008"), "FOR", "BRT", "ERD");
+    const steps = rerouteSteps(presetById("secoqc-vienna-2008"), "FRM", "BRT", "ERD");
     expect(steps.map((s) => s.step)).toEqual(["1-2", "2", "3", "4", "5-1"]);
-    expect(steps[4].text).toMatch(/there is none: this network has no other route between FOR and BRT\./);
+    expect(steps[4].text).toMatch(/there is none: this network has no other route between FRM and BRT\./);
   });
 
   it("never routes through the revoked relay, on any pair of any network", () => {

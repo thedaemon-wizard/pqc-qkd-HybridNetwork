@@ -165,6 +165,16 @@ describe("the values the review flagged", () => {
     expect(p.links.find((l) => l.id === "NORTE-CONCEPCION")!.notes.join(" ")).toMatch(/swap 5 and 7/);
   });
 
+  it("restates Table 1 of MadQCI for every span but the two that its figures number differently, and models none of them", () => {
+    const { links } = presetById("madqci-2024");
+    expect(links.filter((l) => /see the notes/.test(l.systems![0])).map((l) => l.id)).toEqual(["NORTE-CONCEPCION", "CONCEPCION-DISTRITO"]);
+    expect(links[4].notes.join(" ")).toMatch(/Huawei 0\.09 and Toshiba 1039\.9 kbps \(QBER 3\.4 %\).*Huawei 7\.4 and Toshiba 242\.3 kbps \(4\.0 %\)/);
+    // One system each, by its column "#quantum channels".
+    expect(links.filter((l) => l.system).map((l) => [l.id, l.system, l.protocol])).toEqual([
+      ["QUIRON-QUIJOTE", "Huawei", "cv-qkd"], ["QUEVEDO-QUIJANO", "Toshiba", "decoy-bb84"], ["QUIJANO-QUINTO", "Toshiba", "decoy-bb84"]]);
+    for (const l of links) expect(modelRateFor(l).bps, l.id).toBeNull();
+  });
+
   it("keeps qualifiers the source printed", () => {
     const tok = presetById("tokyo-2010").links;
     expect(tok.find((l) => l.id === "K1-K2")!.rate!.qualifier).toBe("about");
@@ -197,7 +207,7 @@ describe("the model column", () => {
   it("is non-null exactly for decoy-BB84 fibre links with a reported loss, and for links whose source prints its own model", () => {
     for (const p of PRESETS) for (const l of p.links) {
       const eligible = l.kind === "qkd" && (MODEL_ELIGIBLE.includes(l.protocol) || l.protocol === "three-state-decoy")
-        && l.medium === "fibre" && l.loss !== null;
+        && l.medium === "fibre" && l.loss !== null && !l.lossIsNotTheQuantumChannels;
       expect(modelRateFor(l).bps !== null, `${p.meta.id} ${l.id}`).toBe(eligible);
     }
   });

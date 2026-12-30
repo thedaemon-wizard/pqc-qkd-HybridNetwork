@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PRESETS, presetById } from "../lib/sim/protocolLab/publishedNetworks";
 import { ProtocolLabSim, type ProtocolLabState } from "../lib/sim/protocolLabSim";
 import { RunSeeds } from "../lib/sim/runSeed";
-import { edgeLabel, DOWN_MARK } from "../lib/sim/protocolLab/view";
+import { edgeCaption, DOWN_MARK } from "../lib/sim/protocolLab/view";
 import RunStatusStrip, { serviceState, tickTone } from "./RunStatusStrip";
 import TopologyPresetSvg from "./TopologyPresetSvg";
 
@@ -54,7 +54,7 @@ describe("the drawing's order", () => {
   it("captions every link, and a plate lies under every caption", () => {
     const preset = presetById("tokyo-2010");
     const html = draw("tokyo-2010");
-    for (const l of preset.links) expect(html).toContain(edgeLabel(l).replace(/&/g, "&amp;"));
+    for (const l of preset.links) for (const line of edgeCaption(preset, l).split("\n")) expect(html).toContain(line.replace(/&/g, "&amp;"));
     expect(html.split('rx="3"').length - 1).toBe(preset.links.length);
   });
 
@@ -102,7 +102,7 @@ describe("the note under a network whose source did not relay", () => {
   it("is on Thuringia, whose paper relays no key, and on no other network", () => {
     const withNote = PRESETS.filter((p) => p.drawingNote).map((p) => p.meta.id);
     expect(withNote).toEqual(["thuringia-2026"]);
-    expect(presetById("thuringia-2026").drawingNote).toMatch(/paper relays no key/);
+    expect(presetById("thuringia-2026").drawingNote).toMatch(/no key is forwarded.*caption of its Fig\. 1 does say.*this project's model/);
   });
 });
 

@@ -18,10 +18,10 @@ describe("the routes", () => {
   const secoqc = presetById("secoqc-vienna-2008");
 
   it("are drawn hop by hop from the decision's first node", () => {
-    const segs = hopSegments(secoqc, { nodes: ["FOR", "ERD", "SIE", "BRT"], linkIds: ["ERD-FOR", "SIE-ERD", "SIE-BRT"] }, -1, 0);
+    const segs = hopSegments(secoqc, { nodes: ["FRM", "ERD", "SIE", "BRT"], linkIds: ["ERD-FRM", "SIE-ERD", "SIE-BRT"] }, -1, 0);
     const at = (id: string) => secoqc.nodes.find((n) => n.id === id)!;
     expect(segs.map((s) => s.hop)).toEqual([0, 1, 2]);
-    expect([segs[0].x1, segs[0].y1]).toEqual([at("FOR").x, at("FOR").y]);
+    expect([segs[0].x1, segs[0].y1]).toEqual([at("FRM").x, at("FRM").y]);
     expect([segs[2].x2, segs[2].y2]).toEqual([at("BRT").x, at("BRT").y]);
     expect(segs[1].length).toBeCloseTo(Math.hypot(at("SIE").x - at("ERD").x, at("SIE").y - at("ERD").y), 9);
   });
@@ -36,8 +36,8 @@ describe("the routes", () => {
   });
 
   it("refuses a link or node the layout does not have", () => {
-    expect(() => hopSegments(secoqc, { nodes: ["FOR", "XXX"], linkIds: ["ERD-FOR"] }, 1, 1)).toThrow(/no node XXX/);
-    expect(() => hopSegments(secoqc, { nodes: ["FOR", "ERD"], linkIds: ["NO-LINK"] }, 1, 1)).toThrow(/no link NO-LINK/);
+    expect(() => hopSegments(secoqc, { nodes: ["FRM", "XXX"], linkIds: ["ERD-FRM"] }, 1, 1)).toThrow(/no node XXX/);
+    expect(() => hopSegments(secoqc, { nodes: ["FRM", "ERD"], linkIds: ["NO-LINK"] }, 1, 1)).toThrow(/no link NO-LINK/);
   });
 });
 

@@ -57,6 +57,8 @@ export interface PresetNode {
   x: number;
   y: number;
   alias?: string[];
+  /** The source draws a switch for the quantum channels here: it joins a link to another without ending the photons. */
+  opticalSwitch?: boolean;
 }
 
 export interface PresetLink {
@@ -82,6 +84,10 @@ export interface PresetLink {
   /** Secret-key rate as published. */
   rate: Quantity | null;
   qber: Quantity | null;
+  /** What the source reports for each system on the link, where that is no single rate for the link. */
+  systems?: readonly string[];
+  /** The source's words mean that `loss` is not the quantum channel's: no model is applied to it. */
+  lossIsNotTheQuantumChannels?: string;
   aerial?: Quantity;
   buried?: Quantity;
   campaign?: Quantity;
@@ -107,6 +113,8 @@ export interface TopologyPreset {
   viewBox: [number, number];
   nodes: PresetNode[];
   links: PresetLink[];
+  /** A link that an optical switch has taken away in this position. Drawn, never used. */
+  switchedAway?: PresetLink;
   notes: string[];
   /**
    * Said under the drawing and inside it, when the relay drawn there is not
@@ -204,7 +212,7 @@ const cambridge: TopologyPreset = {
       loss: q("3.9", "dB", `${CAM}, Results`, "text"),
       rate: q("2.58", "Mbps", `${CAM}, Results`, "text", { qualifier: "average" }),
       qber: null,
-      notes: ["580-day average including outages.", "QBER is only plotted in the source, so it is not restated."],
+      notes: ["580-day average including outages.", "Over time the QBER is only plotted. The text gives 2.4 % to 2.7 %, rising with the power of the 100G traffic in the same fibre (Fig. 4(b))."],
     },
     {
       id: "TREL-ENGI", a: "TREL", b: "ENGI", kind: "qkd", system: "Toshiba",
@@ -254,12 +262,12 @@ const secoqc: TopologyPreset = {
   },
   viewBox: [640, 320],
   nodes: [
-    { id: "STP", label: "STP", x: 70, y: 250 },
-    { id: "BRT", label: "BRT", x: 230, y: 250 },
-    { id: "GUD", label: "GUD", x: 440, y: 250 },
+    { id: "STP", label: "STP", x: 70, y: 270 },
+    { id: "BRT", label: "BRT", x: 230, y: 270 },
+    { id: "GUD", label: "GUD", x: 440, y: 270 },
     { id: "SIE", label: "SIE", x: 230, y: 80 },
     { id: "ERD", label: "ERD", x: 440, y: 80 },
-    { id: "FOR", label: "FOR", x: 580, y: 80, alias: ["FRM"] },
+    { id: "FRM", label: "FRM", x: 580, y: 80, alias: ["FOR"] },
   ],
   links: [
     {
@@ -296,7 +304,7 @@ const secoqc: TopologyPreset = {
       notes: ["The source also reports a reliable rate above 2 kbit/s over the whole demonstration."],
     },
     {
-      id: "ERD-FOR", a: "ERD", b: "FOR", kind: "qkd", system: "Free-space",
+      id: "ERD-FRM", a: "ERD", b: "FRM", kind: "qkd", system: "Free-space",
       protocol: "decoy-bb84", protocolRef: { ref: `${SEC}, section 3.6 (decoy states, 850 nm)`, provenance: "text" },
       medium: "free-space", endpoints: { ref: `${SEC}, Fig. 2 (ERD to FRM); section 5.1.2 names it FOR`, provenance: "inferred" },
       length: q("80", "m", `${SEC}, section 3.6`, "text"), lengthAlt: [],
@@ -305,6 +313,7 @@ const secoqc: TopologyPreset = {
       qber: q("2.3", "%", `${SEC}, section 3.6`, "text"),
       notes: [
         "FOR (section 5.1.2) is read as the node Fig. 2 labels FRM; the text places FRM in a separate building near ERD.",
+        "17 kbit/s is the most the link achieved, not a mean. In free play it generates at this rate all the time.",
         "A free-space link with no stated loss, so this repository's fibre model is not applied.",
       ],
     },
@@ -332,11 +341,11 @@ const secoqc: TopologyPreset = {
     {
       id: "SIE-GUD", a: "SIE", b: "GUD", kind: "qkd", system: "id Quantique (idQ-2)",
       protocol: "bb84-or-sarg04", protocolRef: { ref: `${SEC}, section 3.1`, provenance: "text" },
-      medium: "fibre", endpoints: { ref: `${SEC}, Fig. 2`, provenance: "inferred" },
+      medium: "fibre", endpoints: { ref: `${SEC}, section 2 and Fig. 4`, provenance: "text" },
       length: q("22", "km", `${SEC}, Fig. 2`, "figure-label"), lengthAlt: [],
       loss: null, rate: null, qber: null,
       notes: [
-        "Endpoints read from the diagonal in Fig. 2; section 5.1.2's five FOR-to-BRT routes come out as five only with this link.",
+        "Section 2 names both ends, and Fig. 2 draws the diagonal; section 5.1.2's five FOR-to-BRT routes come out as five only with this link.",
         "The source says id Quantique followed BB84 and SARG instructions but names SARG only for ERD-BRT.",
       ],
     },
@@ -353,7 +362,7 @@ const secoqc: TopologyPreset = {
     "The six-node prototype ran in October 2008. Each link is a different vendor's system; the network layer relays key hop by hop through trusted nodes.",
   ],
   freePlay: { accounting: "keys", why: "Five of eight links have a reported rate; the rest generate nothing in the simulation and say so." },
-  defaultDemand: { from: "FOR", to: "BRT" },
+  defaultDemand: { from: "FRM", to: "BRT" },
 };
 
 // ---------------------------------------------------------------------------
@@ -432,8 +441,8 @@ const tokyo: TopologyPreset = {
       length: q("45", "km", `${TOK}, section 3.2`, "text"), lengthAlt: [],
       loss: q("14.5", "dB", `${TOK}, section 3.2`, "text"),
       rate: q("304", "kbps", `${TOK}, section 3.2`, "text", { qualifier: "24 h average" }),
-      qber: null,
-      notes: [],
+      qber: q("3.8", "%", `${TOK}, section 3.2`, "text", { qualifier: "around" }),
+      notes: ["The QBER stands in the description of this system's receiver, as an average."],
     },
     {
       id: "O2-HONGO", a: "O2", b: "HONGO", kind: "qkd", system: "IDQ",
@@ -471,6 +480,7 @@ function madLink(id: string, a: string, b: string, km: string, db: string,
     ...extra,
   };
 }
+const O_BAND = "the quantum channel is in the O-band, and the loss given is for the C-band";
 
 const madqci: TopologyPreset = {
   meta: {
@@ -488,38 +498,52 @@ const madqci: TopologyPreset = {
   viewBox: [700, 320],
   nodes: [
     { id: "QUIRON", label: "Quirón", x: 60, y: 140 },
-    { id: "QUIJOTE", label: "Quijote", x: 190, y: 140 },
+    { id: "QUIJOTE", label: "Quijote", x: 190, y: 140, opticalSwitch: true },
     { id: "QUINTIN", label: "Quintín", x: 60, y: 270 },
-    { id: "QUEVEDO", label: "Quevedo", x: 340, y: 140 },
+    { id: "QUEVEDO", label: "Quevedo", x: 340, y: 140, opticalSwitch: true },
     { id: "QUIJANO", label: "Quijano", x: 340, y: 270 },
     { id: "QUINTO", label: "Quinto", x: 470, y: 270 },
-    { id: "NORTE", label: "Norte", x: 475, y: 140 },
-    { id: "CONCEPCION", label: "Concepción", x: 622, y: 140 },
-    { id: "DISTRITO", label: "Distrito", x: 612, y: 270 },
+    { id: "NORTE", label: "Norte", x: 475, y: 140, opticalSwitch: true },
+    { id: "CONCEPCION", label: "Concepción", x: 622, y: 140, opticalSwitch: true },
+    { id: "DISTRITO", label: "Distrito", x: 612, y: 270, opticalSwitch: true },
   ],
   links: [
-    madLink("QUIRON-QUIJOTE", "QUIRON", "QUIJOTE", "24.5", "8.72", "span 1", "L1"),
-    madLink("QUIJOTE-QUINTIN", "QUIJOTE", "QUINTIN", "24.1", "7.47", "span 2", "L2"),
+    madLink("QUIRON-QUIJOTE", "QUIRON", "QUIJOTE", "24.5", "8.72", "span 1", "L1", {
+      system: "Huawei", protocol: "cv-qkd", systems: ["Huawei 3.3 kbps"],
+    }),
+    madLink("QUIJOTE-QUINTIN", "QUIJOTE", "QUINTIN", "24.1", "7.47", "span 2", "L2", {
+      systems: ["Huawei 5.5 and 6.2 kbps", "ID Quantique 1.9 kbps, QBER 2.4 %"],
+    }),
     madLink("QUIJOTE-QUEVEDO", "QUIJOTE", "QUEVEDO", "7.8", "1.40", "span 3", "L3", {
       lengthAlt: [q("7.4", "km", `${MAD}, Fig. 3 (L3)`, "figure-label")],
+      systems: ["Huawei 4 and 2.25 kbps towards Quevedo, 11 and 7.8 kbps towards Quijote", "ID Quantique 2.04 kbps, QBER 2.2 %"],
     }),
-    madLink("QUEVEDO-NORTE", "QUEVEDO", "NORTE", "3.9", "3", "span 4", "L4"),
+    madLink("QUEVEDO-NORTE", "QUEVEDO", "NORTE", "3.9", "3", "span 4", "L4", {
+      systems: ["Huawei 8.7 and 12 kbps towards Norte, 9 and 6.2 kbps towards Quevedo", "ID Quantique 1.4 kbps, QBER 4.2 %"],
+    }),
     madLink("NORTE-CONCEPCION", "NORTE", "CONCEPCION", "8.1", "2.9", "span 5", "L7", {
-      notes: ["Fig. 2 numbers this span 5 and Fig. 3 numbers it L7; the two figures swap 5 and 7, so Table 1 rows 5 and 7 cannot be bound to a span."],
+      systems: ["row 5 or row 7 of Table 1, see the notes"],
+      notes: ["Fig. 2 numbers this span 5 and Fig. 3 numbers it L7; the two figures swap 5 and 7, so rows 5 and 7 of Table 1 cannot be bound to a span: Huawei 0.09 and Toshiba 1039.9 kbps (QBER 3.4 %) in one, Huawei 7.4 and Toshiba 242.3 kbps (4.0 %) in the other."],
     }),
     madLink("NORTE-DISTRITO", "NORTE", "DISTRITO", "15", "8.3", "span 6", "L6", {
       lengthAlt: [q("15.0", "km", `${MAD}, Fig. 3 (L6)`, "figure-label")],
+      systems: ["Huawei 8.1 and 8.4 kbps", "ID Quantique 1.5 kbps, QBER 3.3 %"],
     }),
     madLink("CONCEPCION-DISTRITO", "CONCEPCION", "DISTRITO", "15.3", "14.3", "span 7", "L5", {
+      systems: ["row 5 or row 7 of Table 1, see the notes"],
       notes: ["Fig. 2 numbers this span 7 and Fig. 3 numbers it L5 (see Norte-Concepción)."],
     }),
-    madLink("QUEVEDO-QUIJANO", "QUEVEDO", "QUIJANO", "33.1", "11.8", "span 8", "L8"),
-    madLink("QUIJANO-QUINTO", "QUIJANO", "QUINTO", "1.9", "2.0", "span 9", "L9"),
+    madLink("QUEVEDO-QUIJANO", "QUEVEDO", "QUIJANO", "33.1", "11.8", "span 8", "L8", {
+      system: "Toshiba", protocol: "decoy-bb84", systems: ["Toshiba 37.2 kbps, QBER 3 %"], lossIsNotTheQuantumChannels: O_BAND,
+    }),
+    madLink("QUIJANO-QUINTO", "QUIJANO", "QUINTO", "1.9", "2.0", "span 9", "L9", {
+      system: "Toshiba", protocol: "decoy-bb84", systems: ["Toshiba 2857.1 kbps, QBER 2.5 %"], lossIsNotTheQuantumChannels: O_BAND,
+    }),
   ],
   notes: [
-    "Several vendors' discrete- and continuous-variable systems share spans through optical switches; Table 1 lists each system's average rate, some per direction and from different periods.",
+    "Several vendors' discrete- and continuous-variable systems share a span at different wavelengths, and optical switches change which ends they join; Fig. 3 draws one at five nodes, Fig. 2 marks all of these but Concepción. Table 1 lists each system's average rate, some per direction and from different periods; they are restated here and not added up.",
     "Table 1's optical-bypass 'combination' rows are omitted.",
-    "MadQCI's encryptors took keys over ETSI GS QKD 004 and 014 (Martin et al., section on applications).",
+    "MadQCI's encryptors took keys over ETSI GS QKD 004 and 014 (Martin et al., page 4).",
   ],
   freePlay: {
     accounting: "route-only",
@@ -600,9 +624,9 @@ const thuringia: TopologyPreset = {
   notes: [
     "The two QKD rates come from separate campaigns, two and 22 days long; the links were not run at the same time (section IV.A).",
     "Table I's ± values are temporal standard deviations over each campaign, not measurement uncertainties (section IV.A).",
-    "The paper runs arnika with QKD keys only on each hop and carries post-quantum protection in a separate end-to-end tunnel (QuantShake, SND to UKJ) that the trusted nodes forward without holding its key (sections III and V). This repository's two-node WireGuard lane follows that layering (a wg0 hop tunnel, with Rosenpass keying a wg1 data tunnel inside it), but arnika mixes a PQC-HPKE key agreed hop by hop into each hop's WireGuard PSK, where the paper uses QKD keys alone (also per leg in docker-compose.multihop.yml, where the relay node holds both legs' keys). An end-to-end layer across a relay exists here only in the /paper-flow simulation. The paper relays no key and uses no ETSI GS QKD 004: each hop uses its own QKD key and the end-to-end protection is the PQC tunnel. The trusted-node relay and the 004 stream this preset simulates for SND to IOF model the conventional KMS key-forwarding approach the paper contrasts itself with (section I).",
+    "The paper runs arnika with QKD keys only on each hop and carries post-quantum protection in a separate end-to-end tunnel (QuantShake, SND to UKJ) that the trusted nodes forward without holding its key (sections III and V). This repository's two-node WireGuard lane follows that layering (a wg0 hop tunnel, with Rosenpass keying a wg1 data tunnel inside it), but arnika mixes a PQC-HPKE key agreed hop by hop into each hop's WireGuard PSK, where the paper uses QKD keys alone (also per leg in docker-compose.multihop.yml, where the relay node holds both legs' keys). An end-to-end layer across a relay exists here only in the /paper-flow simulation. In the paper's text no key is forwarded and ETSI GS QKD 004 is not used: each hop uses its own QKD key and the end-to-end protection is the PQC tunnel. The trusted-node relay and the 004 stream this preset simulates for SND to IOF model the conventional KMS key-forwarding approach the paper contrasts itself with (section I).",
   ],
-  drawingNote: "The paper relays no key: this relay is this project's model, not its system.",
+  drawingNote: "In the paper's text no key is forwarded: each hop's keys protect that hop's tunnel. The caption of its Fig. 1 does say that the trusted nodes relay QKD keys. The relay here is this project's model, not its system.",
   freePlay: { accounting: "keys", why: "Both QKD links have a reported rate; the keystore hop is never routed." },
   defaultDemand: { from: "SND", to: "IOF" },
 };
@@ -624,7 +648,7 @@ function nicLink(a: string, b: string, km: string, fibreDb: string, db: string, 
     rate: q(rate, "kbit/s", `${NIC}, Table I`, "table", { sd: rateSd }),
     qber: q(qber, "%", `${NIC}, Table I`, "table", { sd: qberSd }),
     campaign: q("73", "days", `${NIC}, abstract`, "text"),
-    notes: [`Fibre ${fibreDb} dB, the rest filters, circulators and other passive parts; available ${available} % of the time.`],
+    notes: [`Fibre ${fibreDb} dB, the rest filters, circulators and other passive parts; available ${available} % of the time it was scheduled to run.`],
   };
 }
 
@@ -655,7 +679,7 @@ function nicosia(id: string, position: "N2-N4" | "N2-N1", title: string, pairs: 
       { id: "N2", label: "N2", x: 70, y: 180 }, { id: "N1", label: "N1", x: 260, y: 180 },
       { id: "N5", label: "N5", x: 410, y: 85 }, { id: "N6", label: "N6", x: 575, y: 180 }, { id: "N7", label: "N7", x: 410, y: 270 },
     ],
-    links: NIC_LINKS.filter((l) => l.id !== away),
+    links: NIC_LINKS.filter((l) => l.id !== away), switchedAway: NIC_LINKS.find((l) => l.id === away),
     notes: [
       `An optical switch gives N2's one transmitter to the link with N4 or to the one with N1. In this position ${pairs}.`,
       "After a switch the new link's first key came 17 ± 5 min later than the next key of a link left alone; key already stored on the other link stays in use meanwhile. Load the other position to see its routes: the change itself is not simulated.",
@@ -740,13 +764,13 @@ const secoqcReroute: StoresScenario = {
   id: "secoqc-reroute-2008",
   presetId: "secoqc-vienna-2008",
   title: "SECOQC re-routing under key exhaustion",
-  summary: "An application draws about 1 KiB/s between FOR and BRT while most devices are off; routes fail over as link stores reach their minimum.",
+  summary: "An application draws about 1 KiB/s between FRM (FOR in section 5.1.2) and BRT while most devices are off; routes fail over as link stores reach their minimum.",
   accounting: "stores",
   tick: { seconds: 60, why: "One minute, the resolution the prototype reported at (section 5.1.1). A resolution choice, not physics." },
-  demand: { from: "FOR", to: "BRT", rate: q("8192", "bit/s", `${SEC}, Fig. 22 caption ("approximately 1 KiB s-1 = 8192 bit s-1")`, "text", { qualifier: "approximately" }) },
+  demand: { from: "FRM", to: "BRT", rate: q("8192", "bit/s", `${SEC}, Fig. 22 caption ("approximately 1 KiB s-1 = 8192 bit s-1")`, "text", { qualifier: "approximately" }) },
   threshold: q("2", "MiB", `${SEC}, section 5.1.2`, "text"),
   stores: {
-    "ERD-FOR": q("12", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
+    "ERD-FRM": q("12", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
     "ERD-BRT": q("5.5", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
     "SIE-ERD": q("6.6", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
     "SIE-BRT": q("6", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
@@ -754,7 +778,7 @@ const secoqcReroute: StoresScenario = {
     "BRT-GUD": q("4.9", "MiB", `${SEC}, section 5.1.2`, "text", { qualifier: "approximately" }),
   },
   generation: {
-    "ERD-FOR": { kind: "equals-demand", until: q("45", "min", `${SEC}, section 5.1.2`, "text") },
+    "ERD-FRM": { kind: "equals-demand", until: q("45", "min", `${SEC}, section 5.1.2`, "text") },
     "SIE-ERD": { kind: "unquantified" },
     "SIE-BRT": { kind: "unquantified" },
     "ERD-BRT": { kind: "unquantified" },
@@ -768,7 +792,7 @@ const secoqcReroute: StoresScenario = {
   },
   events: [],
   published: {
-    routes: [["FOR", "ERD", "BRT"], ["FOR", "ERD", "SIE", "BRT"], ["FOR", "ERD", "GUD", "BRT"]],
+    routes: [["FRM", "ERD", "BRT"], ["FRM", "ERD", "SIE", "BRT"], ["FRM", "ERD", "GUD", "BRT"]],
     ref: `${SEC}, section 5.1.2 and Fig. 22`,
     note: "Route 1 for about an hour, route 2 until minute 144, route 3 until minute 175, then no route.",
   },

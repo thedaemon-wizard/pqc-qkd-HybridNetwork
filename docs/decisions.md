@@ -293,7 +293,9 @@ basis of a route controller had never been verified and is not repeated.
 **Still open.**
 
 - MadQCI's Table 1 rates are per system, some per direction, and from different
-  periods; binding one to each span is left undone rather than guessed.
+  periods; binding one to each span is left undone rather than guessed. Since 2026-12-30 the
+  page restates them by system. Until then it said that the source gives no rate for any single
+  link, which was wrong.
 - Maximum-flow capacity between two nodes (SECOQC section 5.2) and more than one
   concurrent demand.
 - Edition 3 of GS QKD 004, once published, as a separate spec file.

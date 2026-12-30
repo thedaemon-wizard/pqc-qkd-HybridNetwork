@@ -367,8 +367,8 @@ export default function ProtocolLab() {
                     <td style={cell}>{l.system ?? "--"} ({l.protocol})</td>
                     <td style={cell}>{q(l.length)}{l.lengthAlt.length ? <><br /><span style={{ color: colors.textMute }}>also {l.lengthAlt.map((a) => `${formatReported(a)} (${a.ref})`).join("; ")}</span></> : null}</td>
                     <td style={cell}>{q(l.loss)}</td>
-                    <td style={cell} title={l.rate?.ref}>{q(l.rate)}</td>
-                    <td style={cell} title={l.qber?.ref}>{q(l.qber)}</td>
+                    <td style={cell} title={l.rate?.ref}>{!l.rate && l.systems ? `by system: ${l.systems.join("; ")}` : q(l.rate)}</td>
+                    <td style={cell} title={l.qber?.ref}>{!l.qber && l.systems?.some((x) => x.includes("QBER")) ? "beside the rate" : q(l.qber)}</td>
                     <td style={cell}>{mr ? `${mr.value} ${mr.unit} at ${m.bps !== null ? m.lossShown : ""}` : <span style={{ color: colors.textMute }}>{m.bps === null ? m.why : ""}</span>}</td>
                     <td style={cell}>{l.notes.join(" ")}</td>
                   </tr>

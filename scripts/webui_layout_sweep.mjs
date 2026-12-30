@@ -33,8 +33,9 @@ const WIDTHS = [320, 375, 768, 1280];
 const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
 // What a page must have drawn by itself: a chart or a figure that did not load would pass every measurement.
 const MUST_DRAW = { "/": "#topology-svg", "/qkd-protocols": ".js-plotly-plot .main-svg", "/cv-qkd": ".js-plotly-plot .main-svg" };
-// Pages with selects that put another figure in the same place: each one's label, and a box to tick for the longest words.
-const FIGURE_SELECTS = { "/protocol-lab": { labels: ["Published network", "Network for many demands"] }, "/e2e": { labels: ["How far the QKD key reaches"], tick: "the two users add" } };
+// Pages with selects that put another figure in the same place: each one's label, a box to tick for the longest words, and
+// whether they are on the page's first view alone.
+const FIGURE_SELECTS = { "/protocol-lab": { labels: ["Published network", "Network for many demands"] }, "/e2e": { labels: ["How far the QKD key reaches"], tick: "the two users add" }, "/qkd-protocols": { labels: ["Which experiment"], firstView: true } };
 const STEP_WAIT_MS = 6000;
 const SETTLE_MS = 2500;
 
@@ -173,7 +174,7 @@ for (const width of widths) {
     await sleep(SETTLE_MS);
     const measure = MEASURE.replace("MUST_DRAW", JSON.stringify(MUST_DRAW[route] ?? null));
     const checks = [await evaluate(measure)];
-    const { labels = [], tick } = FIGURE_SELECTS[route] ?? {};
+    const { labels = [], tick, firstView } = FIGURE_SELECTS[route] ?? {};
     if (tick && !await evaluate(`(() => { const b = [...document.querySelectorAll("main label")].find((l) => l.textContent.trim().startsWith(${JSON.stringify(tick)}))?.querySelector("input");
       b?.click(); return b?.checked ?? false; })()`)) errors.push(`no box ticked: ${tick}`);
     const walk = async () => {
@@ -197,7 +198,7 @@ for (const width of widths) {
     for (let v = 1; v <= views; v++) {
       await evaluate(`document.querySelectorAll('main [role="tablist"] [role="tab"]')[${v % views}].click()`);
       await sleep(SETTLE_MS);
-      if (v < views) { checks.push(await evaluate(measure)); await walk(); }
+      if (v < views) { checks.push(await evaluate(measure)); if (!firstView) await walk(); }
     }
     if (RUN_FIGURES[route]) {
       const [figure, counter, unit] = RUN_FIGURES[route];
@@ -235,7 +236,8 @@ for (const width of widths) {
 }
 console.log(`${layouts} layouts, ${findings.length} with findings`);
 ws.close();
+const gone = new Promise((r) => { if (chrome.exitCode !== null || chrome.signalCode !== null) r(); else chrome.once("exit", r); });
 chrome.kill();
-await sleep(300);
-try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome may still hold it */ }
+await Promise.race([gone, sleep(5000)]);
+try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* Chrome may still hold it */ }
 process.exit(findings.length ? 1 : 0);

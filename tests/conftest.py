@@ -19,17 +19,21 @@ and both are handled here rather than worked around in each test module.
 
 from __future__ import annotations
 
+import atexit
 import importlib
 import importlib.util
 import os
 import re
+import shutil
 import sys
 import tempfile
 import types
 from pathlib import Path
 
 # Must run before any test module imports a service package.
-os.environ.setdefault("LOG_DIR", tempfile.mkdtemp(prefix="pqcqkd-test-logs-"))
+if "LOG_DIR" not in os.environ:
+    os.environ["LOG_DIR"] = tempfile.mkdtemp(prefix="pqcqkd-test-logs-")
+    atexit.register(shutil.rmtree, os.environ["LOG_DIR"], ignore_errors=True)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

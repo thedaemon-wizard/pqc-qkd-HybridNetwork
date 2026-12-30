@@ -200,6 +200,8 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
         {!compact && hasBars && <span style={{ color: colors.qkd }}>bar under a caption: that link's key store</span>}
         {!compact && state.accounting === "keys" && <span style={{ color: colors.warn }}>amber caption: the hop the relay waits on; its bar is the key it is making</span>}
         <span>thick green box: demand endpoints</span>
+        {preset.switchedAway && <span>dotted line: a link that the optical switch has taken away in this position</span>}
+        {preset.nodes.some((n) => n.opticalSwitch) && <span style={{ color: colors.qkd }}>two crossing lines at a node: an optical switch for quantum channels</span>}
         {!routeOnly && <span>The time a key takes on screen is not a latency.</span>}
       </div>
       {compact && (

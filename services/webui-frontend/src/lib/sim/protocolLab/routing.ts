@@ -9,7 +9,7 @@
  * then the widest bottleneck in rate, then a stable id -- is THIS PROJECT'S
  * INFERENCE. None of the sources states its routing metric. It was chosen
  * because it reproduces SECOQC's published route order (section 5.1.2), where
- * pure widest-bottleneck routing would have picked FOR-ERD-SIE-BRT first; that
+ * pure widest-bottleneck routing would have picked FRM-ERD-SIE-BRT first; that
  * makes the SECOQC replay a consistency check, not independent evidence.
  * Cambridge's automatic switch back to the direct link after an outage is the
  * independent check. Each relay is another trusted node that holds the key in

@@ -24,7 +24,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -153,7 +152,6 @@ def test_api_config_reports_the_flag(monkeypatch, flag):
 def _flag_in_a_fresh_process(env_value: str | None) -> bool:
     """Import the module in a clean interpreter, as a deployment would."""
     env = {k: v for k, v in os.environ.items() if k != "ENABLE_LIVE_PARAM_OVERRIDES"}
-    env["LOG_DIR"] = tempfile.mkdtemp(prefix="pqcqkd-test-logs-")
     if env_value is not None:
         env["ENABLE_LIVE_PARAM_OVERRIDES"] = env_value
     code = (
