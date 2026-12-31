@@ -6,6 +6,7 @@
 import { FieldFigure } from "../../components/FieldExperimentsPanel";
 import { ManyUsersFigure } from "../../components/ManyUsersPanel";
 import { TwinFieldFigure } from "../../components/TwinFieldPanel";
+import { readFileSync } from "node:fs";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -17,7 +18,7 @@ import QkdRoundSvg from "../../components/QkdRoundSvg";
 import { QkdnRelayFigure } from "../../components/QkdnRelaySection";
 import TwoWayOpticsSvg from "../../components/TwoWayOpticsSvg";
 import { MAX_HOP_COUNT, PHASE_OF_LAYER } from "../sim/paperSim";
-import { likeness } from "./likeness";
+import { likeness, partsAway } from "./likeness";
 import { twoWaySummary, TWO_WAY_DEFAULTS } from "../sim/cvqkdTwoWay";
 import { twoWayStages } from "../sim/cvqkdTwoWayStages";
 import { PAGE_DEFAULTS } from "../sim/cvqkdWdm";
@@ -57,8 +58,7 @@ const twin = (step: number | null, bits: readonly [number, number] = [0, 0]) => 
 const field = (f: Field, lights: readonly string[] = []) => draw(createElement(FieldFigure, { field: f, lights, playing: false }));
 const all = (svg: string, name: string) => [...svg.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
 
-describe("a figure is like the published one it is drawn after", () => {
-  it.each([["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
+const CASES = [["/paper-flow with one trusted node", chain(1), SPOOREN_FIG3], ["/e2e", e2e, ARNIKA_FIG3],
     ["/cv-qkd, two ways", optics(null), SUN_FIG1], ["/protocol-lab, the layers", relay([]), Y3800_FIG3],
     ["/qkd-protocols, BB84", optic("bb84"), XU_FIG5A], ["/qkd-protocols, BBM92", optic("bbm92"), MA_FIG1], ["/qkd-protocols, MDI-QKD", optic("mdi"), LO_FIG1],
     ["/qkd-protocols, GG02, homodyne", gg02("homodyne"), LAU_FIG51A], ["/qkd-protocols, GG02, heterodyne", gg02("heterodyne"), LAU_FIG51B], ["/cv-qkd, tab A, homodyne", tabA("homodyne"), LAU_FIG51A], ["/cv-qkd, tab A, heterodyne", tabA("heterodyne"), LAU_FIG51B], ["/cv-qkd, a published experiment", experiment([]), JAIN_FIG2],
@@ -66,13 +66,33 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
     ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
     ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3],
-    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1], ["/qkd-protocols, one sender and many users", draw(createElement(ManyUsersFigure, { lights: [], playing: false })), QPON_FIG1A], ["/qkd-protocols, the experiment with eight users", draw(createElement(EightUsersFigure, { lights: [], playing: false })), QPON_FIG4]] as const)("%s", (_, svg, source) => {
+    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1], ["/qkd-protocols, one sender and many users", draw(createElement(ManyUsersFigure, { lights: [], playing: false })), QPON_FIG1A], ["/qkd-protocols, the experiment with eight users", draw(createElement(EightUsersFigure, { lights: [], playing: false })), QPON_FIG4]] as const;
+
+describe("a figure is like the published one it is drawn after", () => {
+  it.each(CASES)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
     expect(l.order).toBeGreaterThan(0.98);
   });
 
+  it("the parts are as near to their places as docs/figures.md says of each drawing", () => {
+    const table = CASES.map(([what, svg, source]) => {
+      // The figure of BB84 has its decoder under its encoder, and the page has the two on one line: the decoder is measured by itself.
+      const decoder = source === XU_FIG5A, { away } = likeness(svg, decoder ? { ...source, parts: source.parts.filter((p) => p[1] === "Bob") } : source);
+      expect(away.largest, what).toBeLessThan(12);
+      return `| ${what}${decoder ? ", the decoder" : ""} | ${away.median.toFixed(1)} % | ${away.largest.toFixed(1)} %, ${away.part} |`;
+    });
+    const doc = readFileSync(new URL("../../../../../docs/figures.md", import.meta.url).pathname, "utf8");
+    expect(doc.split("\n").filter((l) => /^\| \/[^|]* \| [\d.]+ % \| [\d.]+ %, /.test(l))).toEqual(table);
+  });
+  it("a drawing with one part moved is found out at that part, whatever its size and shape", () => {
+    const at = [[0, 0], [100, 0], [100, 50], [0, 50], [50, 25]], both = (moved: number, w = 1, h = 1) => at.map(([x, y], i) => ({ name: `p${i}`, from: { x, y }, to: { x: 7 + w * (x + (i === 4 ? moved : 0)), y: 3 + h * y } }));
+    expect(partsAway(both(0, 3, 0.4)).largest).toBeCloseTo(0, 9);
+    const off = partsAway(both(20, 2, 5));
+    // 20 of 100 moved: the best fit goes along a little.
+    expect([off.part, Math.round(off.largest * 10) / 10]).toEqual(["p4", 15.5]);
+  });
   it("a box that stands in a frame stands in it whole", () => {
     const out = [CV_FLOW, SITE_FLOW, hilFlow(true), TWIN_FIGURE, EIGHT_USERS_FIGURE, ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
       .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)

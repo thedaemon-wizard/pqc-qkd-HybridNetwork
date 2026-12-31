@@ -19,8 +19,7 @@ same, reals within a part in 10^12.
    (12/2020) clause 9, Figures 5 to 8; a key split over disjoint routes (arXiv:0904.4072); a layer of the two ends'
    own; and the key-forwarding steps 1 to 7 of arXiv:2411.17547v4. Both ends must come out with the same key. A set of
    nodes can compute the key when no change of the secrets leaves all they see alone and changes the key.
-6. The disjoint routes: a largest set, the first in order of length and name, by trying every set. The page's section
-   takes up a pair when the first of them has at most three relays.
+6. The disjoint routes: a largest set, the first in order of length and name, by trying every set.
 
 What this does not show: that the levels are a good table, that an operator routes like this, or that a relay leaks
 nothing else. The rule and the readings' ranges are this project's; two programs agree on what follows from them.
@@ -51,7 +50,6 @@ RATE = (12.7, 2.58e6)
 STORE = (configured("pool_low_watermark") * configured("out_bits_per_key"), 12 * 2**20 * 8)
 QBER_END = 0.11  # Shor and Preskill, PRL 85, 441 (2000)
 MINUTE = 60      # s, the resolution of SECOQC's prototype (Peev et al. 2009, section 5.1.1)
-MAX_RELAYS = 3  # what the page takes up (relayKnowledge.ts)
 SUPPLY = tuple(s + MINUTE * r for s, r in zip(STORE, RATE, strict=True))
 
 
@@ -305,7 +303,7 @@ def check_relays(net: dict, count: dict) -> list[str]:
     hops = {h for x in net["links"] for h in ((x["a"], x["b"]), (x["b"], x["a"]))}
     need = [p for p in itertools.combinations(net["nodes"], 2) if p not in hops]
     apart_of = {p: disjoint(net["nodes"], hops, *p) for p in need}
-    if [(p["from"], p["to"]) for p in net["relayed"]] != [p for p in need if apart_of[p] and len(apart_of[p][0]) - 2 <= MAX_RELAYS]:
+    if [(p["from"], p["to"]) for p in net["relayed"]] != [p for p in need if apart_of[p]]:
         return [f"{net['id']}: the pairs that need a relay differ"]
     for page in net["relayed"]:
         what = f"{net['id']}, {page['from']} to {page['to']}"

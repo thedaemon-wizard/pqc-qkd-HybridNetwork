@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { colors } from "../lib/commonStyles";
 import { usePrefersReducedMotion } from "../lib/layout";
 import {
-  PLAY_SHARE, packetPose, playbackPlan, relayProgress, stepAt, tickWindows,
+  PLAY_SHARE, packetPose, playbackPlan, relayProgress, stepAt, tickWindows, type PacketPose,
 } from "../lib/sim/protocolLab/playback";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import { bandHeight, linksAlong } from "../lib/sim/protocolLab/view";
 import { TICK_PIPELINE, type ProtocolLabState } from "../lib/sim/protocolLabSim";
+import Button from "./Button";
 import RunStatusStrip, { serviceState } from "./RunStatusStrip";
 import ScrollRegion from "./ScrollRegion";
 import TopologyPresetSvg from "./TopologyPresetSvg";
+
+// three.js is loaded only when the reader asks for the 3D view.
+const LayeredNetwork3dView = lazy(() => import("./LayeredNetwork3dView"));
 
 /** How long the route just left stays drawn after a re-route. */
 const PREVIOUS_ROUTE_MS = 2500;
@@ -77,7 +81,9 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
 }) {
   const reduced = usePrefersReducedMotion();
   const packet = useRef<SVGGElement>(null);
-  const [view, setView] = useState<View>(AT_REST);
+  // Where the key is now, for the 3D view, which draws its own frames.
+  const keyAt = useRef<PacketPose | null>(null);
+  const [view, setView] = useState<View>(AT_REST), [show3d, setShow3d] = useState(false);
 
   // Read when a tick starts or a frame runs, without restarting the play.
   const latest = useRef(state);
@@ -89,6 +95,7 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
   const stop = () => {
     cancelAnimationFrame(frameId.current);
     packet.current?.setAttribute("visibility", "hidden");
+    keyAt.current = null;
     setView(AT_REST);
   };
   useEffect(() => {
@@ -107,6 +114,7 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
       const broken = latest.current.links.some((l) => l.down && trace.relay?.linkIds.includes(l.id));
       const u = broken ? null : relayProgress(trace, windows, p, sweep);
       const pose = u === null ? null : packetPose(preset, trace, u);
+      keyAt.current = pose;
       if (g) {
         if (pose) {
           g.setAttribute("transform", `translate(${pose.x.toFixed(1)} ${pose.y.toFixed(1)})`);
@@ -210,6 +218,14 @@ export default function LiveTopology({ preset, state, compact, scaleBits }: {
         </div>
       )}
       <RunStatusStrip state={state} stepIndex={stepShown} routeJustChanged={leftBehind.length > 0} />
+      <div style={{ margin: "8px 0" }}>
+        <Button variant="secondary" size="sm" expanded={show3d} onClick={() => setShow3d(!show3d)}>{show3d ? "Hide the layers in 3D" : "Show the network in 3D, layer by layer"}</Button>
+        {show3d && <Suspense fallback={<div style={{ fontSize: 12, color: colors.textSec }}>Loading three.js…</div>}>
+          <div style={{ marginTop: 6 }}><LayeredNetwork3dView key={preset.meta.id} preset={preset} state={state} scaleBits={scaleBits} keyAt={keyAt}
+            redraw={JSON.stringify([view, state.status, state.route?.linkIds, state.down_nodes, state.links.map((l) => [l.down, l.storedKeys, l.storedBits]), state.demand.from, state.demand.to])}
+            motion={reduced ? "still" : state.status === "running" ? "run" : "step"} periodMs={playbackPlan(state.nominal_dwell_ms, state.status === "running", false)!.playMs} /></div>
+        </Suspense>}
+      </div>
     </>
   );
 }

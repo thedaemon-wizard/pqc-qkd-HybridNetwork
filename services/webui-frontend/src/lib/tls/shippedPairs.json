@@ -1,0 +1,975 @@
+{
+ "measured": "2026-12-31",
+ "systems": {
+  "Ubuntu 22.04": {
+   "system": "Ubuntu 22.04.5 LTS",
+   "openssl": "3.0.2",
+   "openssh": "8.9p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "sntrup761x25519-sha512@openssh.com", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "sntrup761x25519-sha512@openssh.com", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519"]
+  },
+  "Ubuntu 24.04": {
+   "system": "Ubuntu 24.04.5 LTS",
+   "openssl": "3.0.13",
+   "openssh": "9.6p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "ssh_server": ["sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519"]
+  },
+  "Ubuntu 26.04": {
+   "system": "Ubuntu 26.04.1 LTS",
+   "openssl": "3.5.5",
+   "openssh": "10.2p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "ssh_server": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"],
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Debian 12": {
+   "system": "Debian GNU/Linux 12 (bookworm)",
+   "openssl": "3.0.22",
+   "openssh": "9.2p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "ssh_server": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519"]
+  },
+  "Debian 13": {
+   "system": "Debian GNU/Linux 13 (trixie)",
+   "openssl": "3.5.10",
+   "openssh": "10.0p2",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
+   "ssh_server": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"],
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "RHEL 9": {
+   "system": "Red Hat Enterprise Linux 9.9 (Plow)",
+   "openssl": "3.5.10",
+   "openssh": "9.9p1",
+   "set": null,
+   "has_pq_policy": true,
+   "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519"]
+  },
+  "RHEL 9, DEFAULT:PQ": {
+   "system": "Red Hat Enterprise Linux 9.9 (Plow)",
+   "openssl": "3.5.10",
+   "openssh": "9.9p1",
+   "set": "update-crypto-policies --set DEFAULT:PQ",
+   "has_pq_policy": true,
+   "ssh_client": ["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "RHEL 10": {
+   "system": "Red Hat Enterprise Linux 10.3 (Coughlan)",
+   "openssl": "3.5.10",
+   "openssh": "9.9p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Amazon Linux 2023": {
+   "system": "Amazon Linux 2023.12.20261219",
+   "openssl": "3.5.8",
+   "openssh": "9.9p1",
+   "set": null,
+   "has_pq_policy": true,
+   "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519"]
+  },
+  "openSUSE Leap 16.0": {
+   "system": "openSUSE Leap 16.0",
+   "openssl": "3.5.0",
+   "openssh": "10.0p2",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Fedora 45": {
+   "system": "Fedora Linux 45 (Container Image)",
+   "openssl": "4.0.4",
+   "openssh": "10.6p1",
+   "set": null,
+   "has_pq_policy": false,
+   "ssh_client": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "ssh_server": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
+   "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  }
+ },
+ "pairs": [
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Ubuntu 26.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Debian 13",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "RHEL 10",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "openSUSE Leap 16.0",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 22.04",
+   "server": "Fedora 45",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Ubuntu 26.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Debian 13",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "RHEL 10",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "openSUSE Leap 16.0",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 24.04",
+   "server": "Fedora 45",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": true
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": true
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Ubuntu 26.04",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Ubuntu 26.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Debian 13",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "RHEL 10",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "openSUSE Leap 16.0",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 12",
+   "server": "Fedora 45",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Debian 13",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Ubuntu 26.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Debian 13",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "RHEL 10",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "openSUSE Leap 16.0",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9",
+   "server": "Fedora 45",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 9, DEFAULT:PQ",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "RHEL 10",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Ubuntu 26.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Debian 13",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "RHEL 10",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "openSUSE Leap 16.0",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Amazon Linux 2023",
+   "server": "Fedora 45",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512@openssh.com",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "sntrup761x25519-sha512",
+   "ssh_warned": false
+  },
+  {
+   "client": "openSUSE Leap 16.0",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Ubuntu 22.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Ubuntu 24.04",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Ubuntu 26.04",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Debian 12",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Debian 13",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "RHEL 9",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "RHEL 9, DEFAULT:PQ",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "RHEL 10",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Amazon Linux 2023",
+   "tls": "x25519",
+   "ssh": "curve25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "openSUSE Leap 16.0",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  },
+  {
+   "client": "Fedora 45",
+   "server": "Fedora 45",
+   "tls": "X25519MLKEM768",
+   "ssh": "mlkem768x25519-sha256",
+   "ssh_warned": false
+  }
+ ]
+}

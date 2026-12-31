@@ -16,7 +16,9 @@ export interface SourceFigure {
   /** Icons and numbered marks, with how many there are. */
   marks: Readonly<Record<string, number>>;
 }
-export interface Likeness { parts: number; links: number; marks: number; order: number; missing: string[] }
+export interface Likeness { parts: number; links: number; marks: number; order: number; away: Away; missing: string[] }
+/** How far parts are from their places in the source, in % of its longer side: the middle value, the largest, and which part that is. */
+export interface Away { median: number; largest: number; part: string }
 
 const attr = (tag: string, name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1];
 
@@ -35,6 +37,19 @@ export function orderKept(both: readonly { from: { x: number; y: number }; to: {
     }));
   }
   return pairs ? kept / pairs : 1;
+}
+
+/** What is left between the drawing's places and the source's once the drawing is moved, and stretched by one factor for its width and one for its height, to fit best. */
+export function partsAway(both: readonly { name: string; from: { x: number; y: number }; to: { x: number; y: number } }[]): Away {
+  const axis = (k: "x" | "y") => {
+    const mid = (side: "from" | "to") => both.reduce((a, b) => a + b[side][k], 0) / both.length, [f, t] = [mid("from"), mid("to")];
+    const across = both.reduce((a, b) => a + (b.to[k] - t) ** 2, 0), scale = across ? both.reduce((a, b) => a + (b.to[k] - t) * (b.from[k] - f), 0) / across : 1;
+    const v = both.map((b) => b.from[k]);
+    return { off: both.map((b) => scale * (b.to[k] - t) + f - b.from[k]), long: Math.max(...v) - Math.min(...v) };
+  };
+  const [x, y] = [axis("x"), axis("y")], long = Math.max(x.long, y.long);
+  const d = both.map((b, i) => ({ name: b.name, d: (100 * Math.hypot(x.off[i], y.off[i])) / long })).sort((a, b) => a.d - b.d);
+  return { median: d[d.length >> 1].d, largest: d[d.length - 1].d, part: d[d.length - 1].name };
 }
 
 /** The first and the last point of the first line or path in a piece of markup. */
@@ -62,7 +77,7 @@ export function likeness(svg: string, figure: SourceFigure): Likeness {
     // Of several with the same name in the same node, the leftmost that is not taken yet, as the list goes from left to right.
     const hit = drawn.filter((d) => !d.used && d.name === name && d.node === node).sort((a, b) => a.x - b.x || a.y - b.y)[0];
     if (hit) hit.used = true; else missing.push(`part ${name} in ${node}`);
-    return hit && { from: { x, y }, to: hit };
+    return hit && { name: `${name} in ${node}`, from: { x, y }, to: hit };
   });
   for (const d of drawn) if (!d.used) missing.push(`not in the source: part ${d.name} in ${d.node}`);
   const share = (wanted: readonly (readonly [string, number])[], counted: (key: string) => number, what: string) => {
@@ -91,5 +106,5 @@ export function likeness(svg: string, figure: SourceFigure): Likeness {
   }, "link");
   const marks = share(Object.entries(figure.marks), (key) => tags.filter((t) => attr(t, "data-icon") === key || `stage ${attr(t, "data-stage")}` === key || attr(t, "data-mark") === key).length, "mark");
   const both = found.filter((f) => f !== undefined);
-  return { parts: both.length / figure.parts.length, links, marks, order: orderKept(both), missing };
+  return { parts: both.length / figure.parts.length, links, marks, order: orderKept(both), away: partsAway(both), missing };
 }

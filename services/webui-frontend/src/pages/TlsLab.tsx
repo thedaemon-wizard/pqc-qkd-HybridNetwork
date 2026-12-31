@@ -10,6 +10,7 @@ import ExternalPskPanel from "../components/ExternalPskPanel";
 import FirstFlightPanel from "../components/FirstFlightPanel";
 import GroupChoicePanel from "../components/GroupChoicePanel";
 import HelloRetryPanel, { type RetryRequest } from "../components/HelloRetryPanel";
+import ShippedPairsPanel from "../components/ShippedPairsPanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
 import ReplayControls from "../components/replay/ReplayControls";
@@ -21,6 +22,7 @@ import TabList, { TabPanel } from "../components/TabList";
 import { tlsCbom } from "../lib/cbom/cbom";
 import { cell, colors } from "../lib/commonStyles";
 import { TLS_TABS, tabOf } from "../lib/labMap";
+import { SHIPPED } from "../lib/tls/shippedPairs";
 import { narrowColumns, useNarrowLayout, FIGURE_MIN_PX } from "../lib/layout";
 import { makeMlDsaChain } from "../lib/pki/build";
 import { equalBytes, hex } from "../lib/pki/der";
@@ -57,7 +59,7 @@ const TLS_CI = {
     "handshake secrets for each hybrid", "(4.4g.9), and the ML-DSA chains", "this code makes (4.4g.5)"],
 } as const;
 /** The figure of each tab that draws one: what the PNG, WebM and GIF show there. */
-const FIGURES: Record<string, string | undefined> = { handshake: "#tls-sequence", retry: "#tls-retry-sequence", psk: "#tls-psk-sequence" };
+const FIGURES: Record<string, string | undefined> = { handshake: "#tls-sequence", retry: "#tls-retry-sequence", shipped: "#tls-shipped-lists", psk: "#tls-psk-sequence" };
 const GROUP_NAMES: GroupName[] = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519"];
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 type SecondShare = "none" | NonNullable<HandshakeOptions["alsoX25519"]>;
@@ -213,16 +215,16 @@ export default function TlsLab() {
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
         <b>Simulation, not the running stack.</b> Both ends of the handshake run in this tab, with keys made here from
         fresh random bytes and kept nowhere; nothing is sent. The first tab also seals the messages and a line of data in
-        TLS records and opens them at the other end; the other tabs show the messages before encryption. This page cannot tell which group your own
+        TLS records and opens them at the other end; the other tabs show the messages before encryption, and &ldquo;Linux as shipped&rdquo; is a record of measurements. This page cannot tell which group your own
         connection to this site used: a browser gives a page no way to read it.
       </div>
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar name="tls" figureName={`tls-${open.id}`} pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
-                       logProvider={() => log.join("\n")} jsonProvider={json} csvProvider={csvRows} />
+                       logProvider={() => log.join("\n")} jsonProvider={open.id === "shipped" ? () => ({ simulation: "no: measured between the systems' own packages", ...SHIPPED }) : json} csvProvider={open.id === "shipped" ? () => SHIPPED.pairs : csvRows} />
         <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
           PNG, WebM and GIF save what the open tab draws; JSON saves the last handshake of each of the three tabs, and CSV the first
-          tab&apos;s key schedule.
+          tab&apos;s key schedule. On &ldquo;Linux as shipped&rdquo; both save its record.
         </p>
       </div>
 
@@ -460,6 +462,10 @@ export default function TlsLab() {
       }} />
 
       <HelloRetryPanel request={retry} onRun={retryRan} />
+      </TabPanel>
+
+      <TabPanel name="tls" id="shipped" open={open}>
+      <ShippedPairsPanel />
       </TabPanel>
 
       <TabPanel name="tls" id="psk" open={open}>

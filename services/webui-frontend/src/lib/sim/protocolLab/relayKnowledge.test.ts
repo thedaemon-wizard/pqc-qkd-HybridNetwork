@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PRESETS } from "./publishedNetworks";
-import { MAX_RELAYS, CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, fewestReaders, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
+import { chainOf, CENTRAL, RELAY_SCHEMES, combine, disjointRoutes, fewestReaders, held, readsAlone, relayOf, relayedPairs, type Relay, type RelayScheme } from "./relayKnowledge";
 import { simplePaths, type RouteGraph } from "./routing";
 
 const CHAIN = ["A", "B", "C", "D"];
@@ -81,6 +81,21 @@ describe("who can compute a relayed key", () => {
     expect(combine(held(skip(...CHAIN, "E"), ["B", "D"], true), skip(...CHAIN, "E").key)).toBeNull();
   });
 
+  it("under keys shared past the neighbour, is read by exactly the pairs an odd number of places apart, neighbours or not, and by neighbours alone once each message is under its link's key too", () => {
+    for (let relays = 2; relays <= 10; relays++) {
+      const r = relayOf("skip", chainOf(relays).routes), names = [...r.knows.keys()];
+      const odd = names.flatMap((a, i) => names.slice(i + 1).filter((_, j) => j % 2 === 0).map((b) => [a, b])), next = names.slice(1).map((b, i) => [names[i], b]);
+      expect([...fewestReaders(r)].sort(), `${relays} relays`).toEqual(odd.sort());
+      expect(odd.length).toBe(Math.floor(relays ** 2 / 4));
+      // The same messages, each also under a key that only the two ends of its link hold.
+      const link = r.sent.map((_, i) => 1 << (r.variables.length + i)), sent = r.sent.map((t, i) => ({ ...t, mask: t.mask ^ link[i] }));
+      const has = (k: number) => [...r.knows.get(names[k])!.filter((t) => !t.text.includes("\u2295")), { mask: link[k], text: "" }, { mask: link[k + 1], text: "" }];
+      const reads = names.flatMap((a, i) => names.slice(i + 1).map((b, j) => [i, i + 1 + j, a, b] as const)).filter(([i, j]) => combine([...has(i), ...has(j), ...sent], r.key)).map(([, , a, b]) => [a, b]);
+      expect(reads.sort(), `${relays} relays, each hop encrypted`).toEqual(next.sort());
+    }
+    expect(fewestReaders(relayOf("skip", chainOf(4).routes))).toContainEqual(["N1", "N4"]);
+  });
+
   it("keeps the key from every relay under the ends' own post-quantum layer, until ML-KEM is broken", () => {
     const layered = relayOf("pqc-layer", [[...CHAIN, "E"]]);
     expect(fewestReaders(layered)).toEqual([]);
@@ -92,15 +107,15 @@ describe("who can compute a relayed key", () => {
 
   it("applies both to every pair that needs a relay on the published networks, and no single relay reads the key", () => {
     const pairs = PRESETS.flatMap((p) => relayedPairs(graphOf(p)));
-    expect([pairs.length, pairs.filter((x) => x.routes.length > 1).length]).toEqual([59, 6]);
-    expect(Math.max(...pairs.map((x) => x.routes[0].length - 2))).toBe(MAX_RELAYS);
+    expect([pairs.length, pairs.filter((x) => x.routes.length > 1).length]).toEqual([60, 6]);
+    expect(Math.max(...pairs.map((x) => x.routes[0].length - 2))).toBe(4);
     const fewest = (s: RelayScheme, broken = false) => pairs.map((x) => fewestReaders(relayOf(s, x.routes), broken)[0]?.length ?? 0);
     const count = (sizes: number[]) => [0, 1, 2, 3].map((n) => sizes.filter((x) => x === n).length);
     // Columns: pairs whose relays cannot read the key even all together, and pairs where one, two or three can.
-    expect(count(fewest("skip"))).toEqual([30, 0, 29, 0]);
-    expect(count(fewest("pqc-layer"))).toEqual([59, 0, 0, 0]);
-    expect(count(fewest("pqc-layer", true))).toEqual([0, 59, 0, 0]);
-    expect(count(fewest("random-hop"))).toEqual([0, 59, 0, 0]);
+    expect(count(fewest("skip"))).toEqual([30, 0, 30, 0]);
+    expect(count(fewest("pqc-layer"))).toEqual([60, 0, 0, 0]);
+    expect(count(fewest("pqc-layer", true))).toEqual([0, 60, 0, 0]);
+    expect(count(fewest("random-hop"))).toEqual([0, 60, 0, 0]);
   });
 
   it("finds as many disjoint routes as Menger's theorem says, on every published network", () => {
@@ -120,7 +135,7 @@ describe("who can compute a relayed key", () => {
     const rows = PRESETS.map((p) => { const pairs = relayedPairs(graphOf(p)); return [p.meta.id, pairs.length, pairs.filter((x) => x.routes.length > 1).length]; });
     expect(rows).toEqual([["cambridge-2019", 0, 0], ["secoqc-vienna-2008", 7, 0], ["tokyo-2010", 9, 2], ["madqci-2024", 27, 0], ["thuringia-2026", 1, 0],
       // The two pairs of a ring of four that have no link, and with the switch to N1 the pairs across it.
-      ["nicosia-2026-n1", 13, 2], ["nicosia-2026-n4", 2, 2]]);
+      ["nicosia-2026-n1", 14, 2], ["nicosia-2026-n4", 2, 2]]);
   });
 
   it("counts a direct link as one route, not many", () => {

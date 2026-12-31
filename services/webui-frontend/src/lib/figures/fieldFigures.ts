@@ -32,27 +32,27 @@ const bobArm = (y: number, at: number): FlowLink[] => [link("BS>PC", "none", "li
 const CLICKS = [[56, 1], [104, 2], [156, 3]] as const;
 /** arXiv:2611.41427v1, Fig. 3, without its legend. Both computers are called PC there, as is each polarization controller. */
 const campus: FlowFigure = {
-  W: 1000, H: 480, loops: [], frames: [{ label: "Alice", x: 10, y: 24, w: 372, h: 450 }, { label: "Bob", x: 538, y: 24, w: 452, h: 450 }],
+  W: 1000, H: 500, loops: [], frames: [{ label: "Alice", x: 10, y: 24, w: 372, h: 470 }, { label: "Bob", x: 538, y: 24, w: 452, h: 470 }],
   parts: [
     at("laser", "Alice", "laser", 74, 104, 62, 34), at("Intensity modulator", "Alice", "box", 184, 104, 90, 40), at("Circ", "Alice", "circulatorBack", 282, 104, 28, 28), at("VOA", "Alice", "attenuator", 344, 104, 30, 30),
     at("PC", "Alice", "controller", 282, 152, 56, 26), at("PBS", "Alice", "box", 282, 200, 44, 24), at("Phase modulator", "Alice", "box", 218, 286, 90, 40), at("delay", "Alice", "delay", 340, 286, 26, 34),
-    at("computer", "Alice", "computer", 72, 330, 92, 74), at("Function Generator", "Alice", "box", 184, 436, 90, 40), at("SFP", "Alice", "box", 326, 400, 50, 24),
+    at("computer", "Alice", "computer", 72, 330, 92, 74), at("Function Generator", "Alice", "box", 184, 436, 90, 40), at("SFP", "Alice", "box", 326, 388, 50, 24),
     at("fibre", "fibre", "spool", 460, 104, 58, 44),
     at("BS", "Bob", "box", 580, 104, 40, 24), at("PC", "Bob", "controller", 689, 80, 56, 26), at("PBS", "Bob", "box", 754, 80, 44, 24), at("PC", "Bob", "controller", 689, 142, 56, 26), at("PBS", "Bob", "box", 754, 142, 44, 24),
     ...CLICKS.flatMap(([y]) => [at("PC", "Bob", "controller", 844, y, 56, 26), at("detector", "Bob", "detector", 916, y, 28, 28)]),
-    at("Time Tagger", "Bob", "box", 634, 268, 98, 30), at("SFP", "Bob", "box", 612, 400, 50, 24), at("computer", "Bob", "computer", 720, 420, 92, 74),
+    at("Time Tagger", "Bob", "box", 634, 268, 98, 30), at("SFP", "Bob", "box", 612, 388, 50, 24), at("computer", "Bob", "computer", 618, 452, 92, 74),
   ],
   links: [
     link("laser>Intensity modulator", "none", "light", [105, 104], [139, 104]), link("Intensity modulator>Circ", "none", "light", [229, 104], [268, 104]), link("Circ>VOA", "none", "light", [296, 104], [329, 104]), link("VOA>fibre", "none", "light", [359, 104], [431, 104]),
     link("Circ>PC", "none", "light", [282, 118], [282, 139]), link("into the loop", "none", "light", [282, 165], [282, 188]),
     link("PBS>Phase modulator", "none", "key", [274, 212], [218, 240], [218, 266]), link("PBS>delay", "none", "key", [290, 212], [346, 240], [346, 270]), link("Phase modulator>delay", "none", "key", [218, 306], [218, 334], [250, 352], [314, 352], [346, 334], [346, 302]),
     link("Function Generator>laser", "none", "step", [148, 416], [148, 216], [24, 216], [24, 104], [43, 104]), link("Function Generator>Intensity modulator", "none", "step", [160, 416], [160, 124]), link("Function Generator>Phase modulator", "none", "step", [196, 416], [196, 306]),
-    link("trigger>SFP", "none", "step", [148, 400], [301, 400]), link("computer>Function Generator", "none", "step", [72, 368], [72, 436], [139, 436]),
-    link("SFP>SFP", "none", "message", [351, 396], [587, 396]), link("SFP>SFP", "none", "message", [587, 404], [351, 404]),
+    link("trigger>SFP", "none", "step", [148, 388], [301, 388]), link("computer>Function Generator", "none", "step", [72, 368], [72, 436], [139, 436]),
+    link("SFP>SFP", "none", "message", [351, 384], [587, 384]), link("SFP>SFP", "none", "message", [587, 392], [351, 392]),
     link("fibre>BS", "none", "light", [489, 104], [560, 104]), ...bobArm(80, 754), ...bobArm(142, 754),
     link("PBS>PC", "none", "light", [776, 80], [794, 56], [816, 56]), link("PBS>PC", "none", "light", [776, 80], [794, 104], [816, 104]), link("PBS>PC", "none", "light", [776, 142], [794, 156], [816, 156]), link("unused output", "none", "light", [776, 142], [792, 126]),
     ...CLICKS.flatMap(([y, i]) => [link("PC>detector", "none", "light", [872, y], [902, y]), link("detector>Time Tagger", "none", "step", [930, y], [980 - 12 * i, y], [980 - 12 * i, 226 - 12 * i], [668 - 16 * i, 226 - 12 * i], [668 - 16 * i, 253])]),
-    link("SFP>Time Tagger", "none", "step", [628, 388], [628, 283]), link("Time Tagger>computer", "none", "step", [683, 268], [786, 268], [786, 420], [766, 420]),
+    link("SFP>Time Tagger", "none", "step", [628, 376], [628, 283]), link("Time Tagger>computer", "none", "step", [683, 268], [786, 268], [786, 452], [664, 452]),
   ],
 };
 export const FIELD_FIGURES: Record<Field, FlowFigure> = { shared, campus };

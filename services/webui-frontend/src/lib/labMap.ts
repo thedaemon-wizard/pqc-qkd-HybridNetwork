@@ -85,6 +85,7 @@ export const CA_TABS: readonly PageTab[] = [
 export const TLS_TABS: readonly PageTab[] = [
   { id: "handshake", title: "Handshake" },
   { id: "retry", title: "Group choice and retry" },
+  { id: "shipped", title: "Linux as shipped" },
   { id: "psk", title: "External PSK" },
   { id: "cbom", title: "CBOM and ML-KEM check" },
 ];

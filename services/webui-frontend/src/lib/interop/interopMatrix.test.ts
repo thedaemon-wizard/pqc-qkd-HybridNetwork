@@ -12,6 +12,7 @@ import { join } from "node:path";
 import data from "./interopMatrix.json";
 import { differencesLine, matrixSummary, shortVersion, upstreamUrl, type InteropEntry } from "./interopMatrix";
 import InteropMatrix from "../../pages/InteropMatrix";
+import { isPostQuantum, SHIPPED, SYSTEMS, type System } from "../tls/shippedPairs";
 
 const rows = data as InteropEntry[];
 const HERE = new URL(".", import.meta.url).pathname;
@@ -87,12 +88,12 @@ describe("the interop matrix", () => {
     }
   });
 
-  it("says of OpenSSH releases what CI's table holds: classical only from an 8.9 client, ML-KEM only between two of 10.0 (row 4.4m.3)", () => {
-    const pairs = readFileSync(join(HERE, "../../../../../tools/ssh-skew/expected.tsv"), "utf8").trim().split("\n").slice(1).map((l) => l.split("\t"));
-    expect(new Set(pairs.map(([c, s]) => `${c} ${s}`)).size).toBe(4 ** 2);
-    for (const [client, server, kex] of pairs) {
-      const family = client === "8.9p1" ? /^curve25519-sha256$/ : client === "10.0p2" && server === "10.0p2" ? /^mlkem768x25519-sha256$/ : /^sntrup761x25519-sha512/;
-      expect(kex, `${client} to ${server}`).toMatch(family);
+  it("says of OpenSSH releases what the record of the Linux systems holds: OpenSSH 8.9's client is classical with every server, a later one where the server has none of its hybrids (row 4.4m.3)", () => {
+    const { systems, pairs } = SHIPPED, plain = SYSTEMS.filter((n) => !systems[n].set);
+    expect([plain.length, systems["Ubuntu 22.04"].openssh]).toEqual([10, "8.9p1"]);
+    for (const p of pairs) {
+      const c = systems[p.client as System], s = systems[p.server as System], shared = c.ssh_client.some((m) => isPostQuantum(m) && s.ssh_server.includes(m));
+      expect(isPostQuantum(p.ssh), `${p.client} to ${p.server}`).toBe(c.openssh !== "8.9p1" && shared);
     }
   });
 });

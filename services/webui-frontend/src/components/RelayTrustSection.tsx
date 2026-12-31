@@ -5,7 +5,7 @@ import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import type { TopologyPreset } from "../lib/sim/protocolLab/publishedNetworks";
 import {
-  RELAY_SCHEMES, combine, fewestReaders, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
+  RELAY_SCHEMES, chainOf, combine, fewestReaders, held, readsAlone, relayOf, relayedPairs, type RelayScheme,
 } from "../lib/sim/protocolLab/relayKnowledge";
 
 /**
@@ -16,6 +16,7 @@ import {
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.5 };
 const head = { ...cell, textAlign: "left" as const, color: colors.textPri };
 const row = { ...text, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" as const, marginBottom: 8 };
+const CHAINS = [4, 5, 6];
 const list = (names: string[]) => (names.length ? names.join(", ") : "none");
 
 export default function RelayTrustSection({ preset, narrow }: { preset: TopologyPreset; narrow: boolean }) {
@@ -29,7 +30,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
   const [ciphertexts, setCiphertexts] = useState(false);
   const [broken, setBroken] = useState(false);
   const split = pairs.filter((p) => p.routes.length > 1).length;
-  const pair = pairs[at];
+  const pair = pairs[at] ?? (pairs.length ? chainOf(CHAINS[at - pairs.length]) : undefined);
 
   const answer = () => {
     const relay = relayOf(scheme, pair.routes);
@@ -56,10 +57,10 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
         <>
           <p style={text}>
             {pairs.length} {pairs.length === 1 ? "pair" : "pairs"} of this network&apos;s nodes {pairs.length === 1 ? "has" : "have"} no
-            link of {pairs.length === 1 ? "its" : "their"} own and up to three relays between them; longer relays are not worked out here. {split === 0
+            link of {pairs.length === 1 ? "its" : "their"} own. {split === 0
               ? "None has two routes that share no relay, so no key here can be split over separate routes."
               : `${split} of them ${split === 1 ? "has" : "have"} two routes that share no relay; only there can a key be split over separate routes.`}{" "}
-            The last two ways in the table need only one route.
+            The last two ways in the table need only one route. Three longer chains, which are not part of the network, are at the end of the list.
           </p>
           <label style={row}>
             Two nodes that need a relay
@@ -67,6 +68,7 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               {pairs.map((p, i) => (
                 <option key={`${p.from}|${p.to}`} value={i}>{p.from} and {p.to} ({p.routes.length} separate {p.routes.length === 1 ? "route" : "routes"})</option>
               ))}
+              <optgroup label="Not part of this network">{CHAINS.map((n, i) => <option key={n} value={pairs.length + i}>the ends of a chain of {n} relays</option>)}</optgroup>
             </select>
           </label>
           <ul style={{ ...text, margin: "0 0 8px 0", paddingLeft: 16 }}>
@@ -136,8 +138,10 @@ export default function RelayTrustSection({ preset, narrow }: { preset: Topology
               ML-KEM is broken later, one relay that recorded all of it can read R.</li>
             <li>Past the neighbouring relay, each node also shares a key with the node after the next, by twin-field or
               measurement-device-independent (MDI) QKD; the relay between only measures and does not learn that key. Even with
-              every message between the nodes overheard, no relay can read the key alone; where a route has two or three, two
-              relays that work together can, and the table names them.</li>
+              every message between the nodes overheard, no relay can read the key alone. Two that work together can when they are
+              neighbours, and where a route has four relays or more also when they stand an odd number of places apart, as the
+              first and the fourth do. The paper&apos;s condition names neighbours alone. That would hold if each message were
+              also encrypted with a key of its own link (both worked out here, for every two of up to ten relays).</li>
             <li>The papers on the six networks describe neither of these two ways of relaying a key. The second needs a
               measuring station between the two ends of each such key, which they do not describe either. Thuringia&apos;s
               authors put end-to-end post-quantum cryptography over hop-by-hop QKD for the data itself (arXiv:2608.18869).</li>

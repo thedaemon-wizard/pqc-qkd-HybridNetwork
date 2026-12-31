@@ -89,6 +89,8 @@ export interface LinkState {
   /** Reported rate in bit/s, or null. */
   genBps: number | null;
   genNote: string | null;
+  /** Whether this run has the link make key while it is up. */
+  makesKey: boolean;
   /** keys accounting */
   storedKeys: number | null;
   fillToKeys: number | null;
@@ -514,6 +516,7 @@ export class ProtocolLabSim {
         genBps,
         genNote: l.kind !== "qkd" ? "keystore hop (pre-shared keys, not live QKD): never routed"
           : genBps === null ? "no single reported rate: generates nothing here" : null,
+        makesKey: l.kind === "qkd" && genBps !== null && this.accounting !== "route-only" && !notInRun.has(l.id),
         storedKeys: null, fillToKeys: null, maxKeys: null, nextKeyFraction: null,
         storedBits: null, thresholdBits: null,
       };
@@ -526,6 +529,7 @@ export class ProtocolLabSim {
         st.storedBits = init ? quantityValue(init) : null;
         st.thresholdBits = init ? quantityValue(sc.threshold) : null;
         const g = sc.generation[l.id];
+        st.makesKey = !!g && g.kind !== "none";
         st.genNote = !g ? (st.notInRun ? "not part of the cited run" : "no store in the cited run")
           : g.kind === "equals-demand" ? `generates as fast as the demand for the first ${g.until.printed} ${g.until.unit} (${g.until.ref})`
           : g.kind === "none" ? "not generating (source)"

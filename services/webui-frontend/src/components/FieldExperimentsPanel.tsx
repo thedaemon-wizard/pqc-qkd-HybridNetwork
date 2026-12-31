@@ -26,7 +26,7 @@ const FIELDS: Record<Field, { name: string; paper: string; url: string; file: st
 const NAMES: Record<Field, readonly (readonly [string, number, number])[]> = {
   shared: [["586 nm", 170, 70], ["1310 nm", 190, 126], ["MPC", 400, 192], ["WDM", 468, 250], ["VOA", 213, 192], ["CIR", 275, 192], ["1550 nm", 372, 236], ["Ethernet", 50, 258],
     ["WDM", 716, 250], ["filters", 808, 130], ["CIR", 771, 192], ["VOA", 827, 246], ["29.5 km in the ground", 592, 170], ["1310 nm one way,", 592, 214], ["1550 nm both ways", 592, 231]],
-  campus: [["Circ", 282, 82], ["VOA", 344, 82], ["PC", 326, 156], ["delay", 316, 290], ["fibre of the campus", 460, 70], ["clock and public discussion", 460, 386],
+  campus: [["Circ", 282, 82], ["VOA", 344, 82], ["PC", 326, 156], ["delay", 316, 290], ["fibre of the campus", 460, 70], ["clock and public discussion", 460, 374],
     ["PC", 689, 61], ["PC", 689, 171], ["PC", 844, 38], ["PC", 844, 86], ["PC", 844, 138], ["|D⟩", 946, 46], ["|A⟩", 942, 94], ["|L⟩", 942, 146], ["no detector", 768, 118], ["SNSPD", 914, 183], ["1550 nm", 74, 80], ["1", 262, 97], ["2", 292, 131], ["3", 302, 97]],
 };
 
@@ -39,7 +39,7 @@ export function FieldFigure({ field, lights, playing }: { field: Field; lights: 
                    over={<>
                      {NAMES[field].map(([name, x, y]) => <T key={`${name}${x}${y}`} x={x} y={y} size={12}>{name}</T>)}
                      {pair && <T x={592} y={60} size={12} colour={colors.qkd}>one entangled pair</T>}{pair && <path d="M530 68Q592 92 654 68" fill="none" stroke={colors.qkd} strokeWidth={1.6} strokeDasharray="3 4" />}
-                     {field === "campus" && <circle cx={148} cy={400} r={3.5} fill={colors.vpn} />}
+                     {field === "campus" && <circle cx={148} cy={388} r={3.5} fill={colors.vpn} />}
                      {field === "campus" && lights.includes("PBS>delay") && <PolarizationIcon x={250} y={226} colour={colors.qkd} />}
                    </>} />
   );

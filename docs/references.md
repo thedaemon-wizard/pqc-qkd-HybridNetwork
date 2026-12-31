@@ -452,7 +452,9 @@ Distribution Networks*, [arXiv:0904.4072](https://arxiv.org/abs/0904.4072), [doi
 add is that of ITU-T Technical Report XSTR.hyb-qsafe (06/2026), clauses 7.2 and 8.3, which is informative; the keys shared
 past the neighbouring relay are the first scheme (t = 2) of S. Chaudhary et al., [arXiv:2411.17547](https://arxiv.org/abs/2411.17547)v4
 (27 March 2026), also published in IEEE Internet Computing **30**(2), 16-25 (2026),
-[doi:10.1109/MIC.2026.3678029](https://doi.org/10.1109/MIC.2026.3678029), which was not compared with the preprint. The section's remark on a TLS 1.3 external PSK
+[doi:10.1109/MIC.2026.3678029](https://doi.org/10.1109/MIC.2026.3678029), which was not compared with the preprint. The paper
+calls that scheme secure unless two adjacent nodes collaborate; the page's calculation finds two more distant relays that can
+read the key together, those an odd number of places apart, from four relays on. The section's remark on a TLS 1.3 external PSK
 is RFC 9257, section 4 (above); why trusted relays matter is the joint position paper of section 4.
 
 | Work | Identifier | What is used here |
@@ -613,6 +615,15 @@ by the project, 2026-11-16).
 | **RFC 4255**, **RFC 6594** | Using DNS to Securely Publish Secure Shell (SSH) Key Fingerprints (2006-01); Use of the SHA-256 Algorithm with RSA, DSA, and ECDSA in SSHFP Resource Records (2012-04) | The SSHFP record, how a client matches it (section 2.3) and that it must not be trusted unless DNSSEC authenticates it (section 2.4), and fingerprint type 2, SHA-256: `/dnssec`'s two records and the four steps that follow them. |
 | [IANA, DNS SSHFP Resource Record Parameters](https://www.iana.org/assignments/dns-sshfp-rr-parameters/) | The registry, read 2026-12-25 | 7 MLDSA44-Ed25519 and 8 MLDSA87-P384, each "TEMPORARY - registered 2026-12-23, expires 2027-12-23", naming revision -03 of the draft. OpenSSH has both from 10.7 (2026-12-28, `dns.h`); 10.6p2 has neither. |
 | draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 | ML-DSA 44/Ed25519 composite signatures in SSH (individual draft, 2026-06-02; replaced, through draft-miller-sshm-composite-sigs, by the working-group draft) | Named the composite `ssh-mldsa44-ed25519@openssh.com`, OpenSSH 10.4's experimental name, which 10.6 dropped and wolfSSH 1.6.0 still uses (checklist row 4.4m.1). |
+
+### Key exchange of Linux systems as shipped (`/tls`, tab "Linux as shipped")
+
+The outcomes are this project's own measurements (`tools/shipped-pairs/measure.py`). What the page says of them rests on
+RFC 4253 (T. Ylonen, C. Lonvick, *The Secure Shell (SSH) Transport Layer Protocol*, January 2006), section 7.1: the
+method taken is the first one on the client's list that the server also has. OpenSSL's changes for 3.5.0 name ML-KEM among
+its new features, and X25519MLKEM768 and X25519 as the new default key shares ([NEWS](https://github.com/openssl/openssl/blob/openssl-3.5.0/NEWS.md)). That
+TLS 1.3 derives later keys without a new key exchange is RFC 9846, sections 4.7.3 and 7.2. The policy module is `PQ` of
+the crypto-policies package that RHEL 9 and Amazon Linux 2023 ship. Read or run 2026-12-31.
 
 ### IETF — one certificate for two kinds of client (`src/lib/pki/alternateCerts.ts`)
 

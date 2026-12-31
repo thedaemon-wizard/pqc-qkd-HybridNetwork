@@ -10,8 +10,9 @@
  * node-disjoint routes, which Y.3803 does not describe (Salvail et al., arXiv:0904.4072). Two more keep the key from
  * every single relay on one route: a post-quantum layer of the two ends' own (ITU-T XSTR.hyb-qsafe (06/2026) clauses
  * 7.2 and 8.3, informative), and keys shared past the neighbouring relay, which only measures (arXiv:2411.17547v4, the
- * first scheme, its t = 2). The model covers reading only: a node that alters what it relays is not in it, and nor is
- * anything a QKD module itself leaks.
+ * first scheme, its t = 2). That paper names two neighbouring relays as the ones who can read the key together; two that
+ * stand an odd number of places apart can as well (relayKnowledge.test.ts tries every two of up to ten). The model covers reading
+ * only: a node that alters what it relays is not in it, and nor is anything a QKD module itself leaks.
  */
 import { simplePaths, type RouteGraph } from "./routing";
 
@@ -149,12 +150,12 @@ export function disjointRoutes(g: RouteGraph, from: string, to: string): string[
 
 export interface PairRoutes { from: string; to: string; routes: string[][] }
 
-/** The most relays the section works out: a pair whose first route has more is not offered. */
-export const MAX_RELAYS = 3;
-
 /** The pairs that need a relay: nodes with a route, but with no link of their own. */
 export function relayedPairs(g: RouteGraph): PairRoutes[] {
   const linked = new Set(g.links.flatMap((l) => [`${l.a}|${l.b}`, `${l.b}|${l.a}`]));
   return g.nodes.flatMap((from, i) => g.nodes.slice(i + 1).filter((to) => !linked.has(`${from}|${to}`))
-    .map((to) => ({ from, to, routes: disjointRoutes(g, from, to) })).filter((p) => p.routes.length > 0 && p.routes[0].length - 2 <= MAX_RELAYS));
+    .map((to) => ({ from, to, routes: disjointRoutes(g, from, to) })).filter((p) => p.routes.length > 0));
 }
+
+/** A route of `relays` relays that is not one of a network's: the published networks have few long ones. */
+export const chainOf = (relays: number): PairRoutes => ({ from: "A", to: "B", routes: [["A", ...Array.from({ length: relays }, (_, i) => `N${i + 1}`), "B"]] });
