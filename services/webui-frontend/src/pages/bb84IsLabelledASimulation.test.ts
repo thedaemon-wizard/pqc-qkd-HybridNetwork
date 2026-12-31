@@ -74,6 +74,8 @@ describe("the banner", () => {
     // What the kind is said to mean holds of the page: its rounds are computed in the browser.
     expect(KIND_MEANS[kind]).toMatch(/^computed in your browser/);
     expect(banner.text).toMatch(/Everything here is a simulation in your browser of the channel model described below\./);
+    expect(banner.text).toMatch(/One section is the exception: The same sphere, measured in laid fibre, calculates with two published measurements\./);
+    expect(read("BB84.tsx")).toContain("<PolarisationDrift ");
   });
 
   it("is /cv-qkd's frame: the same box, the same opening words, rendered unconditionally above the run", () => {

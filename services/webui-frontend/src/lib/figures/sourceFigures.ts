@@ -307,3 +307,10 @@ export const QPON_FIG4: SourceFigure = {
   },
   marks: { "10 km": 1, "1 km": 1, "six more outputs": 2 },
 };
+
+/** Middles in a print of page 51 at 110 dpi, read by eye on 2026-12-31. Its two circular states are on the figure for a protocol of six. */
+export const GISIN_FIG2: SourceFigure = {
+  source: "Gisin et al., Rev. Mod. Phys. 74, 145 (2002), Fig. 2 (read in arXiv:quant-ph/0101098v2)",
+  parts: [["middle", "", 666, 696], ["V", "", 546, 696], ["H", "", 787, 696], ["D", "", 709, 660], ["A", "", 621, 734], ["R", "", 666, 577], ["L", "", 666, 816]],
+  links: {}, marks: { polarizations: 4, circles: 2 },
+};

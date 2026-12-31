@@ -27,6 +27,7 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/UsersOutsidePanel.tsx` | `/e2e`, users outside the QKD network | ITU-T Y Suppl. 79 (11/2023), Fig. 4; ITU-T Y Suppl. 79 (11/2023), Fig. 5; ITU-T Y Suppl. 79 (11/2023), Fig. 6 | the same |
 | `components/MultiHopTopologySvg.tsx` | `/paper-flow` | Spooren et al., arXiv:2604.05599, Fig. 3 | the same |
 | `components/Bb84FlowPanel.tsx` | `/bb84`, from clicks to key | Fung, Ma and Chau, arXiv:0910.0312, Fig. 1 | the same |
+| `components/PolarisationSphere.tsx` | `/bb84`, the four polarisations on the sphere | Gisin et al., Rev. Mod. Phys. 74, 145 (2002), Fig. 2 (read in arXiv:quant-ph/0101098v2): its sphere, its equator and its six states, each within 6 % of the sphere's width of its place. The figure is not an exact projection, and this one is, so that the reader can turn it. What is drawn on it for Eve is after Figs. 27 and 29. The figure's two loops for circular light have no names there: which is right and which is left is this page's convention | `lib/sim/polarisation.test.ts` |
 | `components/QkdRoundSvg.tsx` | `/bb84` and `/qkd-protocols` | BB84: Xu et al., arXiv:1903.09051, Fig. 5a, its encoder and its decoder on one line instead of one above the other. BBM92: Ma, Fung and Lo, arXiv:quant-ph/0703122, Fig. 1. MDI-QKD: Lo, Curty and Qi, arXiv:1109.1473, Fig. 1 | the same |
 | `components/Gg02RoundSvg.tsx` | `/qkd-protocols`, continuous variables | Laudenbach et al., arXiv:1703.09278, Fig. 5.1(a); Laudenbach et al., arXiv:1703.09278, Fig. 5.1(b) | the same |
 | `components/CvQkdOpticsSvg.tsx` | `/cv-qkd`, tab A | the two figures of the row above, with the run's parameters | the same |
@@ -110,6 +111,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/replay/FlowSvg.tsx` | `/ca` | how a hierarchy is made and checked |
 | `components/FailureCascadeTimeline.tsx` | `/paper-flow` | the times after which each layer stops, from the text of arXiv:2604.05599 on its fail-safe mechanism |
 | `components/PhaseSequenceSvg.tsx` | `/paper-flow` | the phases on a time axis, with the budgets of arXiv:2604.05599, Table 1 |
+| `components/PolarisationDrift.tsx`, `components/sphereDrawing.tsx` | `/bb84`, the sphere measured in laid fibre | the way of the light over an hour on the sphere of the figure after Gisin *et al.*, and the error of a receiver's setting against its age: both from T. Hühn's two published records, with a random walk (Czegledi *et al.*, eq. 23) fitted to them |
 | `components/CambridgeDaySection.tsx` | `/protocol-lab`, the measured day | the shared key store of the Cambridge network and the way of each refill, measured and replayed; the measured half is the data behind Dynes et al., Fig. 3(b) |
 | `components/KeyStoreSection.tsx` | `/protocol-lab`, the key store | the measured key rate of two links over three weeks, a demand, and when the store is emptiest |
 | `components/RunStatusStrip.tsx` | `/protocol-lab` | the history of the run |

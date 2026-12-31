@@ -4677,7 +4677,97 @@ def values_seed(t: Tabs, bad: list[str]) -> str:
         bad.append(f"thirty rounds: {len(set(qber))} different error rates, on average {mean:.6f}, where the channel gives {want:.6f}, spread {spread:.6f}")
     if wrong := [f["i"] for f in j["frames"] if f["basis_match"] != (f["alice_basis"] == f["bob_basis"])]:
         bad.append(f"frames {wrong} say the bases match where they do not, or the other way round")
-    return f"{given[1]}, {engine.strip()}; thirty rounds {mean:.6f}, the formula {want:.6f}"
+    return f"{given[1]}, {engine.strip()}; thirty rounds {mean:.6f}, the formula {want:.6f}; {sphere(t, bad)}"
+
+
+def sphere(t: Tabs, bad: list[str]) -> str:
+    """/bb84's four polarisations on the sphere (row 4.4d.14): the review's numbers, and the places of the drawing calculated here once more."""
+    t.go("/bb84")
+    says = lambda: next((x for x in t.js(LINES_JS) if x.startswith("Over the four states ")), "")  # noqa: E731
+    point = "(() => { const c = document.querySelector('#bb84-sphere-svg [data-point]'); return c ? [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))] : null; })()"
+    press = "[...document.querySelectorAll('main button')].filter((b) => b.title === '__TITLE__')[0].click()"
+    step, reset = (press.replace("__TITLE__", x) for x in ("Show the next step of one polarisation", "Reset the replay of one polarisation to before its first step"))
+
+    def places(where: str, turn: float, states: dict[str, tuple[float, float, float]]) -> None:
+        """Each mark stands where the sphere, turned by `turn` degrees and seen from 19.5 above, has it."""
+        cx, cy, r = t.js("(() => { const c = document.querySelector('#bb84-sphere-svg > circle'); return ['cx', 'cy', 'r'].map((k) => Number(c.getAttribute(k))); })()")
+        a, up = math.radians(turn), math.radians(19.5)
+        for name, (x, y, z) in states.items():
+            want = (cx + r * (math.cos(a) * x + math.sin(a) * y), cy - r * (z * math.cos(up) + (math.cos(a) * y - math.sin(a) * x) * math.sin(up)))
+            got = t.js(point) if name == "point" else t.js(f"(() => {{ const g = document.querySelector('#bb84-sphere-svg [data-state=\"{name}\"]'), b = g.querySelector('line, path').getBBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }})()")
+            if not got or math.dist(got, want) > (0.2 if name == "point" else 3):
+                bad.append(f"{where}: {name} stands at {got}, and belongs at {[round(v, 1) for v in want]}")
+
+    marks = {"horizontal": (1.19, 0, 0), "vertical": (-1.19, 0, 0), "diagonal": (0, 1.19, 0), "antidiagonal": (0, -1.19, 0), "right circular": (0, 0, 1.13), "left circular": (0, 0, -1.13)}
+    c40, s40 = math.cos(math.radians(40)), math.sin(math.radians(40))
+    places("as it opens", 15, {**marks, "point": (-s40, c40, 0)})
+    row = t.js("[...document.querySelectorAll('main tr')].filter((r) => r.cells[0].innerText === 'horizontal' && r.cells.length === 5).map((r) => [...r.cells].map((c) => c.innerText))[0]")
+    if row != ["horizontal", f"{c40:.3f}", f"{s40:.3f}", "0.000", "11.7 %"]:
+        bad.append(f"turned by 40 degrees, horizontal light arrives as {row}")
+    use(t, "range", "Turn the view", bad, "90")
+    places("turned by the reader", 105, {**marks, "point": (-s40, c40, 0)})
+    if t.js("(document.querySelector('[data-testid=sphere-turn]') || {}).innerText") != "turned by 90\u00b0 to the right":
+        bad.append("it does not say how the sphere is seen")
+    use(t, "range", "Turn the view", bad, "0")
+    for way, want in (("nothing", ("states 0.0 %",)), ("resend", ("states 25.0 %", "Eve can name 75.0 %", "is 0.500 bit")), ("between", ("states 25.0 %", "Eve can name 85.4 %", "is 0.399 bit")), ("shrink", ("states 11.0 %",))):
+        use(t, "select", "On the way", bad, way)
+        bad += [f"on the way {way!r}: it says {says()!r}, without {w!r}" for w in want if w not in says()]
+        places(f"on the way {way!r}", 15, {"point": {"nothing": (0, 1, 0), "resend": (0, 0.5, 0), "between": (0.5, 0.5, 0), "shrink": (0, 0.78, 0)}[way]})
+        chances = sorted(t.js("[...document.querySelectorAll('#bb84-sphere-svg [data-jump] text')].map((x) => x.textContent)"))
+        if chances != {"resend": ["25 %", "25 %", "50 %"], "between": ["15 %", "85 %"]}.get(way, []):
+            bad.append(f"on the way {way!r}, Eve's photons go to {chances}")
+    use(t, "range", "Error the probe leaves", bad, "20")
+    if "states 20.0 %" not in says():
+        bad.append(f"a probe that leaves 20 %: it says {says()!r}")
+    use(t, "select", "On the way", bad, "turn")
+    for axis, degrees, want, at in (("circular", "180", "states 100.0 %", (0, -1, 0)), ("HV", "180", "states 50.0 %", (0, -1, 0)), ("HV", "90", "states 25.0 %", (0, 0, 1)), ("circular", "90", "states 50.0 %", (-1, 0, 0))):
+        use(t, "select", "How", bad, axis)
+        use(t, "range", "Angle on the sphere", bad, degrees)
+        if want not in says():
+            bad.append(f"turned by {degrees} degrees ({axis}): it says {says()!r}, without {want!r}")
+        places(f"turned by {degrees} degrees ({axis})", 15, {"point": at})
+    ways = {}
+    for asked in ("", "reduce"):
+        t.cdp.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": asked}] if asked else []}, session=t.s)
+        t.load("/bb84")
+        end = t.js(point)
+        t.js(reset)
+        gone = t.js(point)
+        t.js(step)
+        time.sleep(0.2)
+        start = t.js(point)
+        t.js(step)
+        seen = [t.js(point) for _ in range(30) if time.sleep(0.04) is None]
+        ways[asked] = len({tuple(x) for x in seen})
+        if gone is not None or start == end or until(t, point, lambda v, end=end: v == end, 5) != end:
+            bad.append(f"motion {asked or 'as usual'}: before the first step the point is at {gone}, sent at {start}, and at the end at {t.js(point)}, not {end}")
+    t.cdp.send("Emulation.setEmulatedMedia", {"features": []}, session=t.s)
+    if ways[""] < 5 or ways["reduce"] != 1:
+        bad.append(f"after the Step that moves it the point was at {ways['']} places, and with reduced motion at {ways['reduce']}")
+    # The measured drift below it (row 4.4d.15), against the file's own points.
+    data = json.loads((ROOT / "services/webui-frontend/src/lib/sim/polarisationDrift.json").read_text(encoding="utf-8"))
+    drift = lambda: t.js("(document.querySelector('[data-testid=drift-says]') || {}).innerText") or ""  # noqa: E731
+    for fibre, line in data["lines"].items():
+        use(t, "select", "Fibre", bad, fibre)
+        for hour, h in line["hours"].items():
+            use(t, "select", "The hour", bad, hour)
+            for minutes in ("0", "5"):
+                use(t, "select", "Bob sets his polarisers", bad, minutes)
+                p, each = h["points"], 6 * int(minutes) or len(h["points"])
+                wrong = [100 * (1 - min(1, sum(a * b for a, b in zip(p[i - i % each], v)))) / 2 for i, v in enumerate(p)]
+                got = [float(x) for x in re.findall(r"([\d.]+) %", drift())]
+                want = (sum(wrong) / len(wrong), max(wrong))
+                if len(got) != 2 or any(abs(a - b) > (0.0051 if b < 1 else 0.051) for a, b in zip(got, want)) or h["began"] not in drift():
+                    bad.append(f"{fibre}, {hour}, set every {minutes} minutes: it says {drift()!r}, and the points give {want[0]:.2f} % and {want[1]:.2f} %")
+        drawn = t.js("[...document.querySelectorAll('#bb84-drift-chart-svg [data-curve]')].map((c) => c.getAttribute('d').split('L').length)")
+        use(t, "select", "Lines of the chart", bad, "gusts")
+        by_gust = t.js("[...document.querySelectorAll('#bb84-drift-chart-svg [data-curve]')].map((c) => c.getAttribute('d').split('L').length)")
+        use(t, "select", "Lines of the chart", bad, "day")
+        by_day = t.js("[...document.querySelectorAll('#bb84-drift-chart-svg [data-curve]')].map((c) => c.getAttribute('d').split('L').length)")
+        use(t, "select", "Lines of the chart", bad, "lines")
+        if (drawn, by_gust, by_day) != ([13] * len(data["lines"]), [13] * len(line["gusts"]["by"]), [13, 13]):
+            bad.append(f"{fibre}: the chart has lines of {drawn} points, by the gusts {by_gust}, and by the hour of the day {by_day}")
+    return "the sphere's marks in their places; the measured hours as in the file"
 
 
 VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,

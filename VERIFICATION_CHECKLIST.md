@@ -20,7 +20,7 @@ NIST ACVP-Server commit `15c0f3de`.
 
 ## Where the work is
 
-772 rows, of which **746 are machine-checked and 26 are not**. Worth knowing
+774 rows, of which **748 are machine-checked and 26 are not**. Worth knowing
 before planning a release, because the manual share is not evenly spread:
 
 | § | Section | Rows | Automated | Manual |
@@ -28,12 +28,12 @@ before planning a release, because the manual share is not evenly spread:
 | 1 | Build and unit gates | 36 | **36** | 0 |
 | 2 | IPsec lane | 23 | **19** | 4 |
 | 3 | WireGuard lane | 10 | **8** | 2 |
-| 4 | Browser, every page | **639** | **628** | 11 |
+| 4 | Browser, every page | **641** | **630** | 11 |
 | 5 | Code quality | 14 | **9** | 5 |
 | 6 | Release | 19 | **17** | 2 |
 | 7 | Documentation | 31 | **29** | 2 |
 
-Section 4 is most of the checklist, and 11 of its 639 rows are still manual. That is partly
+Section 4 is most of the checklist, and 11 of its 641 rows are still manual. That is partly
 irreducible -- layout, legibility and whether a control does what its label
 says are not headless assertions -- but it is also where the least automation
 has been attempted, so it is the first place to look for rows worth converting.
@@ -458,6 +458,8 @@ on a local stack started with `ENABLE_LIVE_PARAM_OVERRIDES=true` for
 | 4.4d.11 | **The figure draws the page's own two rates, and they end where the documents say** | `npx vitest run src/components/rateAgainstLength.test.ts` (in `services/webui-frontend`) -> 3 passed: at the shipped values two curves, the finite key to 98.1 km and the asymptotic rate to 253.5 km (rows 4.7.3 and 4.7.10); with another value set, a third, dashed, for the values as shipped. By eye: the dotted line stands at the length set above, the list under the figure gives the rates there and the lengths at which they end, and pressing Optimize at 10 km raises the curve there and lowers it at 90 km. The JSON export has the lengths as `key_ends_at_km`. |
 | 4.4d.12 | **`/bb84` replays the clicks of its latest round on the optics of a published figure** | `npx vitest run src/lib/sim/bb84Clicks.test.ts` (in `services/webui-frontend`) -> 18 passed: for all 16 combinations of bases and bits the light carries what Alice sent and ends at the detector that clicked, and an error is said to be one; a round with fewer clicks than the last is replayed too; the steps are the rows of the page's table. By eye: Step, then Play under the figure; a new round replaces the replay |
 | 4.4d.13 | **`/bb84` shows its latest round and block on a published flow chart of post-processing** | `python3 scripts/spa_tabs_smoke.py --tabs /bb84` -> 0 failed: a round with key ends at the key pool with the gain of the block's table, one with Eve at Abort. `npx vitest run src/lib/sim/bb84Flow.test.ts src/lib/figures/figuresAreLikeTheirSources.test.ts` (in `services/webui-frontend`) -> passes: the figure has the 14 parts and 16 links of Fung, Ma and Chau, arXiv:0910.0312, Fig. 1, in their places, with their arrowheads. A round lights only what it did, with its block's own numbers; one above the ceiling, or whose hashes differ, ends at Abort, one with nothing kept at sifting, and a block with nothing left at privacy amplification. What the chart has and the page does not do (encrypted parities, tags on the messages of sifting, error correction that fails or is run again) is dashed and is never lit. By eye: Step above, then Play under the figure |
+| 4.4d.14 | **`/bb84` shows the four polarisations on the Poincaré sphere, and what the way and Eve do to them** | `npx vitest run src/lib/sim/polarisation.test.ts` (in `services/webui-frontend`) -> passes: every turn of the sphere, about its axis or a line through two states, gives each polariser the share of the light that Jones's calculus gives it, which knows nothing of a sphere; a turn about a line at right angles to the state leaves the error sin² of its half, and about the line through two of the four states half of that on average; Eve in the two bases or half way between them leaves 25 %, names 75 % or 85.4 % of the bits, as Jones's calculus has it too, and has 0.5 or 0.399 bit for each, as the section “Simple individual attacks” of Gisin *et al.*, Rev. Mod. Phys. 74, 145 (2002) has it; and the six states of its Fig. 2 stand within 6 % of the sphere's width of their places. CI job `frontend-tabs`, phase `values`, reads Eve's numbers, one row of the table and her photons' chances off the page; calculates once more where the six marks and the point belong, for each way and after the reader has turned the view; and sees the point move along its way after a Step, and stand at its end at once with reduced motion |
+| 4.4d.15 | **`/bb84` sets the sphere to two measurements of light in laid fibre: how it turns, and how soon a receiver's setting is of no use** | `.venv/bin/python -m pytest tests/test_polarisation_drift.py` -> passes, 1 skipped; `npx vitest run src/lib/sim/polarisationDrift.test.ts` (in `services/webui-frontend`) -> passes. `tools/polarisation-drift/drift.py` reads T. Hühn's two records (doi:10.5281/zenodo.17078970, 70 km, 2.4 million readings in seven days; doi:10.5281/zenodo.15183223, 71 km, 7.1 million in 4.9 days; CC BY 4.0), their MD5 pinned, and the gusts of the weather station Erfurt-Weimar (DWD, CC BY 4.0). It leaves out the five minutes in which no light came through the second fibre, and on light whose turn is known it gives the error of that turn. No bits were sent: a receiver whose setting is five minutes old would read 11.7 % and 11.6 % of them wrong on average, and with one of an hour 42.4 % and 39.1 %. Ten seconds after the setting the error rises with the gusts, from 0.28 % below 3 m/s to 2.7 % from 9 m/s on for the first line, and from 0.21 % to 2.1 % for the second; after five minutes it is the hour of the day that counts, with 24.0 % and 22.0 % from 9 to 16 h, and 5.2 % and 7.4 % from 20 to 6 h. A random walk on the sphere (Czegledi *et al.*, Sci. Rep. 6, 21217 (2016), eq. 23) with one number fitted is within six points of a hundred of both from five minutes on, and far too low in the first seconds; a simulated walk gives the same formula. A second analysis, written without sight of the first, gave the same numbers (31 December 2026). CI job `frontend-tabs`, phase `values`, works out the two percentages of each hour from the file's points and finds them on the page. With `POLARISATION_DRIFT_DATA` naming the directory of the published files, the skipped test makes the page's file anew |
 
 ### 4.4e QKD Protocols (`/qkd-protocols`)
 
