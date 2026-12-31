@@ -40,6 +40,12 @@ export function meaning(protocol: Protocol, client: System, server: System): { w
   return { word: "classical", tone: "bad", text: common ? `Both ends have ${common}, but the client lists ${method} before it, and in SSH the client's order decides.` : `Both ends have a post-quantum method, but not the same one: the client ${mine[0]}, the server ${theirs[0]}.` };
 }
 
+/** Language runtimes, each from its official container image, as the client and as the server of the reference's openssl, which has ML-KEM. */
+export type Program = keyof typeof record.programs;
+export const PROGRAMS = Object.keys(record.programs) as Program[];
+export const ROLES = ["client", "server"] as const;
+export const programMeaning = (program: Program, role: (typeof ROLES)[number]): { word: string; tone: "good" | "bad" } => (isPostQuantum(record.programs[program][role]) ? { word: "ML-KEM", tone: "good" } : { word: "classical", tone: "bad" });
+
 /** What the figure draws of a list: its post-quantum methods and the first classical one, each with its place. */
 export const drawn = (list: readonly string[]) => list.map((name, i) => ({ name, place: i + 1 })).filter((m) => isPostQuantum(m.name) || m.name === list.find((x) => !isPostQuantum(x)));
 

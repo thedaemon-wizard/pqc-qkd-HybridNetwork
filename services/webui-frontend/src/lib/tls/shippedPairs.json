@@ -10,7 +10,25 @@
    "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "sntrup761x25519-sha512@openssh.com", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "sntrup761x25519-sha512@openssh.com", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["x25519"]
+   "tls_shares": ["x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.18.0",
+     "tls": "x25519"
+    },
+    "Apache": {
+     "version": "2.4.52",
+     "tls": "x25519"
+    },
+    "curl": {
+     "version": "7.81.0",
+     "tls": "x25519"
+    },
+    "Python": {
+     "version": "3.10.12",
+     "tls": "x25519"
+    }
+   }
   },
   "Ubuntu 24.04": {
    "system": "Ubuntu 24.04.5 LTS",
@@ -21,7 +39,25 @@
    "ssh_client": ["sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "ssh_server": ["sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["x25519"]
+   "tls_shares": ["x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.24.0",
+     "tls": "x25519"
+    },
+    "Apache": {
+     "version": "2.4.58",
+     "tls": "x25519"
+    },
+    "curl": {
+     "version": "8.5.0",
+     "tls": "x25519"
+    },
+    "Python": {
+     "version": "3.12.3",
+     "tls": "x25519"
+    }
+   }
   },
   "Ubuntu 26.04": {
    "system": "Ubuntu 26.04.1 LTS",
@@ -32,7 +68,25 @@
    "ssh_client": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "ssh_server": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"],
    "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.28.3",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.66",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "8.18.0",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.14.4",
+     "tls": "X25519MLKEM768"
+    }
+   }
   },
   "Debian 12": {
    "system": "Debian GNU/Linux 12 (bookworm)",
@@ -43,7 +97,25 @@
    "ssh_client": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "ssh_server": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["x25519"]
+   "tls_shares": ["x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.22.1",
+     "tls": "x25519"
+    },
+    "Apache": {
+     "version": "2.4.72",
+     "tls": "x25519"
+    },
+    "curl": {
+     "version": "7.88.1",
+     "tls": "x25519"
+    },
+    "Python": {
+     "version": "3.11.2",
+     "tls": "x25519"
+    }
+   }
   },
   "Debian 13": {
    "system": "Debian GNU/Linux 13 (trixie)",
@@ -54,7 +126,25 @@
    "ssh_client": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256"],
    "ssh_server": ["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"],
    "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.26.3",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.72",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "8.14.1",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.13.5",
+     "tls": "X25519MLKEM768"
+    }
+   }
   },
   "RHEL 9": {
    "system": "Red Hat Enterprise Linux 9.9 (Plow)",
@@ -65,7 +155,25 @@
    "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["x25519"]
+   "tls_shares": ["x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.20.1",
+     "tls": "x25519"
+    },
+    "Apache": {
+     "version": "2.4.62",
+     "tls": "x25519"
+    },
+    "curl": {
+     "version": "7.76.1",
+     "tls": "x25519"
+    },
+    "Python": {
+     "version": "3.9.25",
+     "tls": "x25519"
+    }
+   }
   },
   "RHEL 9, DEFAULT:PQ": {
    "system": "Red Hat Enterprise Linux 9.9 (Plow)",
@@ -76,7 +184,25 @@
    "ssh_client": ["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.20.1",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.62",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "7.76.1",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.9.25",
+     "tls": "X25519MLKEM768"
+    }
+   }
   },
   "RHEL 10": {
    "system": "Red Hat Enterprise Linux 10.3 (Coughlan)",
@@ -87,7 +213,25 @@
    "ssh_client": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.26.3",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.63",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "8.12.1",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.12.16",
+     "tls": "X25519MLKEM768"
+    }
+   }
   },
   "Amazon Linux 2023": {
    "system": "Amazon Linux 2023.12.20261219",
@@ -98,7 +242,25 @@
    "ssh_client": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["x25519"]
+   "tls_shares": ["x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.30.8",
+     "tls": "x25519"
+    },
+    "Apache": {
+     "version": "2.4.72",
+     "tls": "x25519"
+    },
+    "curl": {
+     "version": "8.21.0",
+     "tls": "x25519"
+    },
+    "Python": {
+     "version": "3.9.25",
+     "tls": "x25519"
+    }
+   }
   },
   "openSUSE Leap 16.0": {
    "system": "openSUSE Leap 16.0",
@@ -109,7 +271,25 @@
    "ssh_client": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.27.2",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.72",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "8.22.0",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.13.16",
+     "tls": "X25519MLKEM768"
+    }
+   }
   },
   "Fedora 45": {
    "system": "Fedora Linux 45 (Container Image)",
@@ -120,7 +300,25 @@
    "ssh_client": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "ssh_server": ["mlkem768x25519-sha256", "mlkem768nistp256-sha256", "mlkem1024nistp384-sha384", "curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512", "diffie-hellman-group18-sha512"],
    "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "x25519", "secp256r1", "x448", "secp521r1", "secp384r1", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
-   "tls_shares": ["X25519MLKEM768", "x25519"]
+   "tls_shares": ["X25519MLKEM768", "x25519"],
+   "programs": {
+    "nginx": {
+     "version": "1.30.9",
+     "tls": "X25519MLKEM768"
+    },
+    "Apache": {
+     "version": "2.4.72",
+     "tls": "X25519MLKEM768"
+    },
+    "curl": {
+     "version": "8.21.0",
+     "tls": "X25519MLKEM768"
+    },
+    "Python": {
+     "version": "3.15.3",
+     "tls": "X25519MLKEM768"
+    }
+   }
   }
  },
  "pairs": [
@@ -971,5 +1169,99 @@
    "ssh": "mlkem768x25519-sha256",
    "ssh_warned": false
   }
- ]
+ ],
+ "reference": "Debian 13",
+ "programs": {
+  "Java 17": {
+   "version": "17.0.21, patch 1",
+   "client": "x25519",
+   "server": "x25519",
+   "tls_groups": ["x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519", "secp256r1"]
+  },
+  "Java 21": {
+   "version": "21.0.13, patch 1",
+   "client": "x25519",
+   "server": "x25519",
+   "tls_groups": ["x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["x25519", "secp256r1"]
+  },
+  "Java 25": {
+   "version": "25.0.5, patch 1",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096", "ffdhe6144", "ffdhe8192"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Java 27": {
+   "version": "27.0.1, patch 1",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "secp384r1", "secp521r1", "x448", "ffdhe2048", "ffdhe3072", "ffdhe4096"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Go 1.27": {
+   "version": "1.27.5",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "secp384r1", "secp521r1", "x25519", "secp256r1"],
+   "tls_shares": ["X25519MLKEM768", "secp384r1"]
+  },
+  "Node.js 22": {
+   "version": "22.24.0",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Node.js 24": {
+   "version": "24.24.0",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Node.js 26": {
+   "version": "26.15.1",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "x448", "secp384r1", "secp521r1", "ffdhe2048", "ffdhe3072"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Bun 1": {
+   "version": "1.5.0",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "secp256r1", "secp384r1"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Deno 2": {
+   "version": "2.9.10",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "secp384r1", "x25519", "secp256r1"],
+   "tls_shares": ["X25519MLKEM768", "x25519"]
+  },
+  "Erlang/OTP 27": {
+   "version": "27.3.4",
+   "client": "x25519",
+   "server": "x25519",
+   "tls_groups": ["x25519", "x448", "secp521r1", "secp384r1", "secp256r1", "brainpoolP512r1tls13", "brainpoolP384r1tls13", "brainpoolP256r1tls13"],
+   "tls_shares": ["x25519"]
+  },
+  "Erlang/OTP 28": {
+   "version": "28.5.0",
+   "client": "X25519MLKEM768",
+   "server": "x25519",
+   "tls_groups": ["x25519", "x448", "secp521r1", "secp384r1", "secp256r1", "brainpoolP512r1tls13", "brainpoolP384r1tls13", "brainpoolP256r1tls13", "0x0200", "0x0201", "0x0202", "X25519MLKEM768", "SecP384r1MLKEM1024", "SecP256r1MLKEM768"],
+   "tls_shares": ["x25519"]
+  },
+  "Erlang/OTP 29": {
+   "version": "29.2.1",
+   "client": "X25519MLKEM768",
+   "server": "X25519MLKEM768",
+   "tls_groups": ["X25519MLKEM768", "x25519", "x448", "secp521r1", "secp384r1", "secp256r1", "brainpoolP512r1tls13", "brainpoolP384r1tls13", "brainpoolP256r1tls13"],
+   "tls_shares": ["X25519MLKEM768"]
+  }
+ }
 }

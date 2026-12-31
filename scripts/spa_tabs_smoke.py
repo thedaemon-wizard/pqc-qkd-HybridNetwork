@@ -154,6 +154,13 @@ its order is the page's, not this script's.
             on /pqc a changed message refused and no result under another
             algorithm's name (4.6.8, 4.6.9, 4.8.11), and on /paper-flow each
             number of trusted nodes (4.4b.7) and the frame rates offered (4.5.5, 4.5.6)
+            On /bb84 the mean error rate of thirty rounds against the formula
+            (4.6.22), and what the pictures and files of /protocol-lab and
+            /qkd-protocols hold (4.4c.2, 4.4c.11, 4.4c.21, 4.4e.5)
+  choices   every option of every choice, set in turn: the page must look
+            different with each, at once or after what LATER says the choice
+            waits for. Options that are numbers may round to the same result,
+            and must give two (4.3.4)
   breaks    each of the 113 buttons on /pki, /dnssec and /ca that break something
             is pressed: the page says that it was refused, and where it names
             what it expected, that is what happened (4.4f.23, 4.4h.72 to 4.4h.81, 4.4j.15)
@@ -195,8 +202,10 @@ import functools
 import http.server
 import io
 import json
+import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -470,6 +479,7 @@ HELPER = r"""
   const tabs = {
     takeCsp() { return csp.splice(0); },
     takeWrites() { return writes.splice(0); },
+    writes() { return writes.length; },
     answer(path, status, body) { answers.set(path, { status, body }); },
     unanswer() { answers.clear(); },
     /** The paths of the GET and HEAD requests the page made since the last call. */
@@ -644,7 +654,15 @@ HELPER = r"""
           }
         }
         if (r.head.startsWith("89504e47")) {
-          try { const bmp = await createImageBitmap(b); r.png = [bmp.width, bmp.height]; bmp.close(); }
+          try {
+            const bmp = await createImageBitmap(b); r.png = [bmp.width, bmp.height];
+            // How much of it is not the commonest colour, drawn small: a picture that came out empty is all of one.
+            const c = new OffscreenCanvas(200, Math.max(1, Math.round((200 * bmp.height) / bmp.width))), g = c.getContext("2d");
+            g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+            const px = g.getImageData(0, 0, c.width, c.height).data, seen = new Map();
+            for (let i = 0; i < px.length; i += 4) { const k = `${px[i] >> 4},${px[i + 1] >> 4},${px[i + 2] >> 4},${px[i + 3] >> 6}`; seen.set(k, (seen.get(k) || 0) + 1); }
+            r.ink = 1 - Math.max(...seen.values()) / (px.length / 4);
+          }
           catch (e) { r.pngError = String(e).slice(0, 120); }
           if (drawn) r.says = [...new DOMParser().parseFromString(await drawn.text(), "image/svg+xml").querySelectorAll("text")].map((e) => e.textContent).join(" ");
           drawn = null;
@@ -1413,6 +1431,8 @@ def leave_one(t: Tabs, rep: plab.Report, href: str, base: dict, view: str = "") 
 PICTURE_SAYS = re.compile(r"simulation|not a measurement|model|idealised|in this tab|not on this run|not observed|computed here|computed from"
                           r"|medians? |calculated|the running stack|no query|illustrat", re.I)
 PLAIN_DRAWINGS = ("overview",)
+#: The share of a saved picture that must not be its commonest colour. The barest of 60 had 6 % on 2026-12-31.
+PICTURE_INK_MIN = 0.02
 #: ... and a JSON file of a page that computes what it shows (src/lib/labMap.ts, its kind): a key that says so.
 JSON_SAYS = re.compile(r'"(?:simulation|model)":')
 STEM = re.compile(r"-\d{8}-\d{6}Z\.\w+$")
@@ -1448,6 +1468,8 @@ def file_problems(label: str, f: dict, empty_csv: str) -> list[str]:
         return [f"{f['name']}: {p}" for p in csv_problems(f["text"])]
     if label == "PNG" and not (f.get("png") and f["png"][0] > 0 and f["png"][1] > 0):
         return [f"{f['name']} is not a PNG that decodes: head {f.get('head')} {f.get('pngError', '')}"]
+    if label == "PNG" and f["ink"] < PICTURE_INK_MIN:
+        return [f"{f['name']} is all but one colour: {100 * f['ink']:.2f} % of it is anything else"]
     if label == "PNG" and "says" in f and STEM.sub("", f["name"]) not in PLAIN_DRAWINGS and not PICTURE_SAYS.search(f["says"]):
         return [f"{f['name']} does not say what it is: {f['says'][:160]!r}"]
     if label == "CBOM":
@@ -1495,6 +1517,28 @@ def check_exports(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
             t.reopen(href)
     if not tabs_with:
         rep.check("exports: some tab offers them", ["no tab has an export button: the labels moved"])
+    if "/bb84" in menu:
+        gallery_copies(t, rep)
+
+
+def gallery_copies(t: Tabs, rep: plab.Report) -> None:
+    """With "copy to shared gallery" ticked a saved JSON, CSV and PNG go to the gallery as well, once each, and the log does not (row 4.4b.12)."""
+    bad: list[str] = []
+    t.go("/bb84")
+    use(t, "button", "Step", bad)
+    until(t, RUN_LINE_JS, lambda v: "1" in str(v))
+    use(t, "checkbox", t.lit["gallery"], bad)
+    sent = {}
+    for label in ("JSON", "CSV", "PNG", "Logs"):
+        before = t.call("writes")
+        saved(t, label, bad, 1)
+        time.sleep(0.5)
+        sent[label] = t.call("writes") - before
+    if sent != {"JSON": 1, "CSV": 1, "PNG": 1, "Logs": 0}:
+        bad.append(f"copies sent to the gallery: {sent}")
+    use(t, "checkbox", t.lit["gallery"], bad)
+    t.problems()  # the held-back copies are refused here, and the toolbar says so
+    rep.check("/bb84: copies to the gallery, when they are asked for", bad, f"{sent}")
 
 
 #: The export buttons that a tab does without: `/` has other ones in each view, and /hil makes nothing to save (row 4.6.17).
@@ -1538,12 +1582,15 @@ def export_one(t: Tabs, rep: plab.Report, href: str, view: str = "", opening: li
         if not t.call("enabled", c["key"]):
             made.append(f"{c['text']} disabled")
             continue
+        sent = t.call("writes")
         t.call("press", c["key"])
         deadline = time.monotonic() + 20
         while t.call("downloads") == 0 and time.monotonic() < deadline:
             time.sleep(0.1)
         time.sleep(0.2)
         files = t.call("takeDownloads")
+        if t.call("writes") != sent:
+            bad.append(f"{c['text']} sent something to the server, though no copy to the gallery was asked for")
         label = "CBOM" if re.match(CBOM_BUTTON, c["text"]) else c["text"]
         if len(files) != 1:
             bad.append(f"{c['text']} made {len(files)} files, not 1: {[f['name'] for f in files]}")
@@ -4013,6 +4060,79 @@ PUBLISHED_KM = {"BB84": "159.6", "BBM92": "310.8", "MDI-QKD": "232.1"}
 FAKED_KM = {"0": "232.1", "1e-7": "155.6", "1e-6": "109.1", "1e-5": "60.5", "1e-4": "12"}
 
 
+def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, steps: int) -> bool:
+    """A figure of /qkd-protocols that its article draws in perspective: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it."""
+    in_3d, flat = f"document.querySelector('[data-{name}-3d]')", f"document.querySelector('#{name}-svg')"
+    view = f"(() => {{ const v = {in_3d}; return v ? Number(v.dataset.frames) : {flat} ? -1 : null; }})()"
+    can = t.js("!!document.createElement('canvas').getContext('webgl2')")
+    t.js(f"({in_3d} ?? {flat}).scrollIntoView({{ block: 'center' }})")
+    before = until(t, view, lambda v: v is not None and (v > 0 if can else v == -1), BUSY_S)
+    if (control(t, "select", choice) is not None) != can:
+        bad.append(f"{name}: WebGL is {can}, and the choice between 3D and flat is {'not ' if can else ''}there")
+    above = lambda figure, button: f"[...document.querySelectorAll('main button')].filter((b) => {figure}.compareDocumentPosition(b) & 2 && /{button}$/.test(b.textContent.trim())).at(-1).click()"  # noqa: E731
+
+    def picture() -> str:
+        """What the view shows once it draws no more: no new frame for a second and a half, however busy the machine is."""
+        t.js(f"{in_3d}.scrollIntoView({{ block: 'center' }})")
+        drawn, since, end = t.js(view), time.time(), time.time() + BUSY_S
+        while time.time() - since < 1.5 and time.time() < end:
+            time.sleep(0.1)
+            if (now := t.js(view)) != drawn:
+                drawn, since = now, time.time()
+        box = t.js(f"(() => {{ {in_3d}.scrollIntoView({{ block: 'center' }}); const r = {in_3d}.getBoundingClientRect(); return {{ x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }}; }})()")
+        return t.cdp.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False, "clip": box}, session=t.s, timeout=60)["data"]
+    if before is not None and before > 0:
+        # It opens on the last step, and shows it as going through all of them does: at the end of its motion.
+        opened = picture()
+        for _ in range(steps):
+            t.js(above(in_3d, "Step"))
+            time.sleep(0.2)
+        if picture() != opened:
+            bad.append(f"{name} in 3D: it opens on another picture than its last step leaves")
+        before = t.js(view)
+        use(t, "range", turn_it, bad, "35")
+        if picture() == opened:
+            bad.append(f"{name} in 3D: turned, it looks the same")
+    turned, after = t.js(f"(document.querySelector('[data-testid=\"{name}-turn\"]') || {{}}).innerText || ''"), t.js(view)
+    if before is None or (before > 0 and (turned != "seen from 35\u00b0 further right" or not after > before)) or (before == -1 and turned):
+        bad.append(f"{name} in 3D: it says {turned!r}, and has drawn {before} and then {after} frames")
+    if before is None or before < 0:
+        return False
+
+    def after_a_step(place: str, slow: bool = False) -> str:
+        """A Step seen, one seen on a slow machine and one taken while the view is off screen must leave the same picture: where the step's motion ends."""
+        for button in ("Reset", "Step"):
+            t.js(place)
+            time.sleep(0.4)
+            if slow:  # every frame takes a quarter of a second
+                t.js("window.__slow = 1; (function wait() { const end = performance.now() + 250; while (performance.now() < end); if (window.__slow) requestAnimationFrame(wait); })()")
+            t.js(above(in_3d, button))
+        time.sleep(3 if slow else 0)
+        t.js("window.__slow = 0")
+        return picture()
+    in_view = f"{in_3d}.scrollIntoView({{ block: 'center' }})"
+    first = after_a_step(in_view)
+    for how, other in (("while it is off screen", after_a_step("window.scrollTo(0, 0)")), ("on a slow machine", after_a_step(in_view, slow=True))):
+        if other != first:
+            bad.append(f"{name} in 3D: a step taken {how} leaves another picture than one taken in view")
+    t.js(above(in_3d, "Step"))
+    if picture() == first:
+        bad.append(f"{name} in 3D: a Step does not change it")
+    if not t.js(f"(() => {{ const c = document.querySelector('#{name}-3d-figure canvas'), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; return c.toDataURL() !== b.toDataURL(); }})()"):
+        bad.append(f"{name} in 3D: its drawing cannot be read back, so PNG, WebM and GIF would save an empty picture")
+    for how, wanted in (("flat", lambda v: v == -1), ("3d", lambda v: v is not None and v > 0)):
+        use(t, "select", choice, bad, how)
+        if not wanted(until(t, view, wanted, BUSY_S)):
+            bad.append(f"{name}, drawn {how}: {t.js(view)}")
+        if how == "flat":
+            was = t.js(f"{flat}.outerHTML")
+            t.js(above(flat, "Step"))
+            time.sleep(0.4)
+            if t.js(f"{flat}.outerHTML") == was:
+                bad.append(f"{name}, drawn flat: a Step does not change the figure")
+    return True
+
+
 def values_protocols(t: Tabs, bad: list[str]) -> str:
     """/qkd-protocols: each input moves the reach the way the physics has it, the relay's control moves MDI-QKD alone, and one button restores the paper's values."""
     def reach(what: str, want: dict[str, str] | None = None) -> dict[str, float]:
@@ -4022,6 +4142,26 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
         return {k: float(v) for k, v in now.items() if number(v) is not None}
     t.go("/qkd-protocols")
     first = reach("as it opens", PUBLISHED_KM)
+    # What it saves: the CSV has a row every 5 km and the JSON the values used and the rounds sent; the picture says what it is.
+    for _ in range(3):
+        use(t, "button", "Step", bad)
+    rows, record = rows_of(saved(t, "CSV", bad, 1), "qkd-protocols", bad), json_of(saved(t, "JSON", bad, 1), "qkd-protocols", bad)
+    loss = record.get("params", {}).get("alphaDbPerKm", 0)
+    if [r["length_km"] for r in rows] != [str(5 * i) for i in range(81)] or {len(record.get(k) or ()) for k in ("rounds", "reach_km")} != {3} or not loss:
+        bad.append(f"{len(rows)} rows, {len(record.get('rounds') or ())} rounds after three, parameters {record.get('params')}, reach {record.get('reach_km')}")
+    for name, card in (("bb84", "BB84"), ("bbm92", "BBM92"), ("mdi", "MDI-QKD")):
+        rate = {int(r["length_km"]): number(r[f"{name}_rate_bits_per_pulse"]) or 0 for r in rows}
+        last = max((km for km in rate if rate[km] > 0), default=-1)
+        if not last <= record.get("reach_km", {}).get(name, -9) < last + 5 or f"{record['reach_km'][name]:g}" != PUBLISHED_KM[card]:
+            bad.append(f"{card}: the last row with a key is at {last} km, the JSON's reach {record.get('reach_km')}, the card's {PUBLISHED_KM[card]}")
+        bad += [f"{card} at {r['length_km']} km: a key without an intensity" for r in rows if rate[int(r["length_km"])] > 0 and not number(r[f"{name}_intensity"])]
+        # No point-to-point key passes the bound -log2(1 - eta), which is worked out here again.
+        for km in list(rate)[1:]:
+            eta, says = 10 ** (-loss * km / 10), number(rows[km // 5]["plob_bound_bits_per_use"])
+            if says is None or abs(says / (-math.log1p(-eta) / math.log(2)) - 1) > 1e-6 or not rate[km] < says:
+                bad.append(f"{card} at {km} km: rate {rate[km]}, bound {says}")
+    if "Idealised round" not in (says := next(iter(saved(t, "PNG", bad, 1).values()), {}).get("says", "")):
+        bad.append(f"the picture says {says[:120]!r}")
     fake = "Fake announcements by the MDI relay, per pulse pair (p_f)"
     options = [float(o) for o in (control(t, "select", fake) or {}).get("options") or []]
     if options != [float(k) for k in FAKED_KM]:
@@ -4071,47 +4211,9 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
         bad.append(f"many users: the shortest run is {near:g} pulses at 1 dB and {longer:g} at 2 dB; where nobody has a key it says {none[:60]!r}, with trust {t.js(run)[:60]!r}")
     if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
         bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
-    # The experiment with eight users: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it.
-    view = "(() => { const v = document.querySelector('[data-eight-users-3d]'); return v ? Number(v.dataset.frames) : document.querySelector('#eight-users-svg') ? -1 : null; })()"
-    can = t.js("!!document.createElement('canvas').getContext('webgl2')")
-    t.js("document.querySelector('#eight-users-svg, [data-eight-users-3d]').scrollIntoView({ block: 'center' })")
-    before = until(t, view, lambda v: v is not None and (v > 0 if can else v == -1), BUSY_S)
-    if (control(t, "select", "Drawn") is not None) != can:
-        bad.append(f"the eight users: WebGL is {can}, and the choice between 3D and flat is {'not ' if can else ''}there")
-    if before is not None and before > 0:
-        use(t, "range", "Turn it", bad, "35")
-    turned, after = t.js("(document.querySelector('[data-testid=\"eight-users-turn\"]') || {}).innerText || ''"), t.js(view)
-    if before is None or (before > 0 and (turned != "seen from 35\u00b0 further right" or not after > before)) or (before == -1 and turned):
-        bad.append(f"3D view: it says {turned!r}, and has drawn {before} and then {after} frames")
-    if before is not None and before > 0:
-        # A Step seen and one taken while the view is off screen must leave the same picture: where the step's motion ends.
-        def after_a_step(place: str) -> str:
-            at = "document.querySelector('[data-eight-users-3d]')"
-            above = f"[...document.querySelectorAll('main button')].filter((b) => {at}.compareDocumentPosition(b) & 2)"
-            for name, where in (("Reset", place), ("Step", place)):
-                t.js(where)
-                time.sleep(0.4)
-                t.js(f"{above}.filter((b) => /{name}$/.test(b.textContent.trim())).at(-1).click()")
-            time.sleep(1.7)
-            box = t.js(f"(() => {{ {at}.scrollIntoView({{ block: 'center' }}); const r = {at}.getBoundingClientRect(); return {{ x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }}; }})()")
-            time.sleep(0.6)
-            return t.cdp.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False, "clip": box}, session=t.s, timeout=60)["data"]
-        if after_a_step("document.querySelector('[data-eight-users-3d]').scrollIntoView({ block: 'center' })") != after_a_step("window.scrollTo(0, 0)"):
-            bad.append("3D view: a step taken while it is off screen leaves another picture than one taken in view")
-        if not t.js("(() => { const c = document.querySelector('#eight-users-3d-figure canvas'), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; return c.toDataURL() !== b.toDataURL(); })()"):
-            bad.append("3D view: its drawing cannot be read back, so PNG, WebM and GIF would save an empty picture")
-        for how, wanted in (("flat", lambda v: v == -1), ("3d", lambda v: v is not None and v > 0)):
-            use(t, "select", "Drawn", bad, how)
-            if not wanted(until(t, view, wanted, BUSY_S)):
-                bad.append(f"the eight users, drawn {how}: {t.js(view)}")
-            if how == "flat":
-                figure = "document.querySelector('#eight-users-svg')"
-                was = t.js(f"{figure}.outerHTML")
-                t.js(f"[...document.querySelectorAll('main button')].filter((b) => {figure}.compareDocumentPosition(b) & 2 && /Step$/.test(b.textContent.trim())).at(-1).click()")
-                time.sleep(0.4)
-                if t.js(f"{figure}.outerHTML") == was:
-                    bad.append("the eight users, drawn flat: a Step does not change the figure")
-    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users; {'no WebGL here' if before == -1 else 'the 3D view turned'}"
+    # The two figures that their article draws in perspective.
+    views = [drawn_in_3d(t, bad, *figure) for figure in (("many-users", "The network, drawn", "Turn the network", 5), ("eight-users", "Drawn", "Turn it", 6))]
+    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users; {'both 3D views turned' if all(views) else 'no WebGL here'}"
 
 
 def values_vpn(t: Tabs, bad: list[str]) -> str:
@@ -4131,23 +4233,35 @@ def values_vpn(t: Tabs, bad: list[str]) -> str:
 
 
 def values_shipped(t: Tabs, bad: list[str]) -> str:
-    """/tls, "Linux as shipped": for each pair of systems the page says what the record has, and frames that cell of both tables."""
+    """/tls, "Linux as shipped": for each pair of systems the page says what the record has, and frames that cell of both tables; and its table of programs is the record's."""
     record = json.loads((SRC / "lib" / "tls" / "shippedPairs.json").read_text(encoding="utf-8"))
     t.go("/tls")
     bad += choose_view(t, "Linux as shipped")
     quantum = lambda method: re.search("mlkem|sntrup", method, re.I) is not None  # noqa: E731
+    client = None
     for p in record["pairs"]:
-        for label, value in (("The client runs", p["client"]), ("The server runs", p["server"])):
-            use(t, "select", label, bad, value)
+        if client != (client := p["client"]):
+            use(t, "select", "The client runs", bad, client)
+        use(t, "select", "The server runs", bad, p["server"])
         said = t.js("[...document.querySelectorAll('[data-testid=\"shipped-pair\"] b')].map((b) => b.innerText)")
         want = [f"{name}: {p[key]}, {'' if quantum(p[key]) else 'not '}post-quantum." for name, key in (("TLS 1.3", "tls"), ("SSH", "ssh"))]
         cells = t.js("[...document.querySelectorAll('#tls-panel-shipped td[aria-current]')].map((c) => c.innerText.trim())")
         words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
         if said != want or cells != words:
             bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
-    return f"{len(record['pairs'])} pairs of systems"
+    rows = t.js("[...[...document.querySelectorAll('#tls-panel-shipped table')].at(-1).tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))")
+    want = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
+    if rows != want:
+        bad.append(f"the table of programs: {rows}, not {want}")
+    return f"{len(record['pairs'])} pairs of systems, {len(want)} programs"
 
 
+#: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.
+LAB_CONTROLS = {
+    "button": ("Run", "Pause", "Resume", "Step", "Reset", "Inject failure", "Random link outage", "Clear failures"),
+    "select": ("Simulation speed", "Replay speed", "Failure target", "Published network", "Cited scenario", "Demand from", "Demand to"),
+    "number": ("Key requests per second",)}
+SCENARIO_BUTTONS = {"cambridge-2019": ("CAPE-TREL outage", "Restore CAPE-TREL"), "tokyo-2010": ("Attack the 90 km link (QBER alarm)", "Clear the alarm")}
 #: What /protocol-lab has to print of a network, once its cited scenario has taken a step.
 LAB_SAYS = {
     "secoqc-vienna-2008": ("not counted (stores accounting)", "701.51 kbit/s at 7.5 dB", "also 83 km"),
@@ -4180,10 +4294,43 @@ def values_lab(t: Tabs, bad: list[str]) -> str:
         use(t, "button", "Step", bad)
         text = t.js("document.querySelector('main').textContent.replace(/\\s+/g, ' ')")
         bad += [f"{network}: it does not say {w!r}" for w in says if w not in text]
-        for name in ("JSON", "CSV", "Logs"):
-            for file in saved(t, name, bad, 1).values():
-                if found := re.search(r"\b[0-9a-f]{64}\b", file["text"]):
-                    bad.append(f"{network}: the {name} holds {found[0][:16]}..., 32 bytes in hex")
+        files = {name: saved(t, name, bad, 1) for name in ("JSON", "CSV", "Logs")}
+        for name, got in files.items():
+            for file in got.values():
+                if found := re.search(r"[0-9a-f]{64}", file["text"]):
+                    bad.append(f"{network}: the {name} holds {found[0][:16]}..., 32 bytes or more in hex")
+        picture = next(iter(saved(t, "PNG", bad, 1).values()), {}).get("says", "")
+        # The time, the run's state and the service's, then the route.
+        band = [r"Simulation, not the running stack", r"t = [\d.]+ s; stepped; [A-Za-z]", r"Route: \w+ >|NO ROUTE"]
+        if network == "thuringia-2026":
+            band.append(note := "In the paper's text no key is forwarded")
+            if text.count(note) < 2:
+                bad.append(f"{network}: {note!r} stands {text.count(note)} times on the page, not in the drawing and under it")
+        bad += [f"{network}: the picture does not say {w!r}: {picture[-200:]!r}" for w in band if not re.search(w, picture)]
+        head = next(iter(rows_of(files["CSV"], "protocol-lab", bad)), {})
+        stores, links = [k for k in head if k.startswith("buf_")], json_of(files["JSON"], "protocol-lab", bad).get("links", [])
+        # A run that only chooses routes counts no store, so that its columns have no unit.
+        if head.get("nominal_dwell_ms") != "1200" or "ui_dwell_ms" not in head or not stores or (head["accounting"] != "route-only" and any(not k.endswith(("_keys", "_bits")) for k in stores)):
+            bad.append(f"{network}: the CSV's row has {head}")
+        if len(stores) != len(links):
+            bad.append(f"{network}: {len(stores)} columns for the stores of {len(links)} links")
+    # The speed that was chosen when a tick ran stands in its row.
+    t.go("/protocol-lab")
+    paces = control(t, "select", "Simulation speed")["options"]
+    for pace in paces:
+        use(t, "select", "Simulation speed", bad, pace)
+        use(t, "button", "Step", bad)
+    if (ran := [r["nominal_dwell_ms"] for r in rows_of(saved(t, "CSV", bad, 1), "protocol-lab", bad)][-3:]) != paces or len(paces) != 3:
+        bad.append(f"three ticks at {paces} ms: the CSV has {ran}")
+    t.go("/protocol-lab")
+    have = collections.defaultdict(set)
+    for c in t.call("controls"):
+        have[c["kind"]].add(c["label"])
+    bad += [f"no {kind} {label!r}" for kind, labels in LAB_CONTROLS.items() for label in labels if label not in have[kind]]
+    for network, labels in SCENARIO_BUTTONS.items():
+        use(t, "select", "Published network", bad, network)
+        use(t, "select", "Cited scenario", bad, next(o for o in control(t, "select", "Cited scenario")["options"] if o))
+        bad += [f"{network}: no button {label!r}" for label in labels if not control(t, "button", label)]
     # The network in 3D follows the map's run: a Step moves it for a moment and no longer. Without WebGL it says so and has nothing to turn.
     t.go("/protocol-lab")
     use(t, "select", "Published network", bad, "secoqc-vienna-2008")
@@ -4426,7 +4573,21 @@ def values_seed(t: Tabs, bad: list[str]) -> str:
     engine = next((x for x in t.js(LINES_JS) if "pulses/s" in x), "")
     if not re.search(r"(Worker \(CPU\)|WASM \(Rust, \d+ B\)|WebGL2 \(GPGPU\)|WebGPU \(compute shader\)) \u00b7 [\d.]+[kMG]? pulses/s", engine):
         bad.append(f"the badge does not name the engine: {engine!r}")
-    return f"{given[1]}, {engine.strip()}"
+    t.load("/bb84?seed=7")
+    for _ in range(30):
+        before = t.js(RUN_LINE_JS)
+        use(t, "button", "Step", bad)
+        until(t, RUN_LINE_JS, lambda v, b=before: v != b)
+    j = json_of(saved(t, "JSON", bad), "bb84", bad)
+    c, qber = j["channel"], j["qber_history"]
+    clicks = 1 - math.exp(-c["mu"] * c["detectorEfficiency"] * 10 ** (-c["fiberAttenuationDbPerKm"] * c["linkLengthKm"] / 10))
+    want = (c["Y0"] / 2 + c["eD"] * clicks) / (c["Y0"] + clicks)  # docs/keyrate.md section 2's E_mu
+    mean, spread = statistics.mean(qber), statistics.stdev(qber)
+    if len(set(qber)) != 30 or abs(mean - want) > 4 * spread / 30 ** 0.5:
+        bad.append(f"thirty rounds: {len(set(qber))} different error rates, on average {mean:.6f}, where the channel gives {want:.6f}, spread {spread:.6f}")
+    if wrong := [f["i"] for f in j["frames"] if f["basis_match"] != (f["alice_basis"] == f["bob_basis"])]:
+        bad.append(f"frames {wrong} say the bases match where they do not, or the other way round")
+    return f"{given[1]}, {engine.strip()}; thirty rounds {mean:.6f}, the formula {want:.6f}"
 
 
 VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,
@@ -4522,9 +4683,179 @@ def check_breaks(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         rep.check(f"{href}{f' [{tab}]' if tab else ''}: {head}", bad + t.problems(), f"{pressed} broken, each refused")
 
 
+# --- choices: every option of every choice shows (row 4.3.4) ---------------------------------------------------------
+
+#: What a page looks like: its elements with their attributes and style in one order, whatever order they were set in, and its
+#: text; without its choices' own text and the names Plotly gives its clipping paths. Unless a seed makes them the same again,
+#: also without what is drawn anew each time: keys, hashes, key tags, times.
+LOOKS_JS = r"""((seeded) => {
+  const own = /clip|defs-|legend|modebar-|trace[0-9a-f]{6}/, inOrder = (style) => style.split(';').map((d) => d.trim()).filter(Boolean).sort().join(';');
+  const say = (n) => {
+    if (n.nodeType === 3) return n.data;
+    if (n.nodeType !== 1 || n.tagName === 'SELECT') return '';
+    const its = [...n.attributes].filter((a) => !(['id', 'class', 'clip-path', 'style'].includes(a.name) && own.test(a.value)))
+      .map((a) => `${a.name}=${a.name === 'style' ? inOrder(a.value) : a.value}`).filter((a) => a !== 'style=').sort().join(' ');
+    return `<${n.tagName} ${its}>${[...n.childNodes].map(say).join('')}`;
+  };
+  const boxes = [...document.querySelectorAll('main input, main button')].map((e) => `${e.checked}|${e.type === 'file' ? '' : e.value}|${e.min}|${e.max}|${e.disabled}`).join(';');
+  const all = say(document.querySelector('main')) + boxes;
+  return seeded ? all : all.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{8,}|[A-Za-z0-9+/]{32,}|\d\d:\d\d(:\d\d)?|\btag \d+/g, '#'); })(__SEEDED__)"""
+#: Choices that show nothing at the moment they are made on a page as it opens, by view: what is done first, once, and what is
+#: pressed after each option, so that it shows. One that is not here must show at once, and one that is here must not.
+#: A "visit" is work on another page that this browser tab keeps: a key made on /cv-qkd. Both empty: it shows nothing here, for the reason beside it.
+#: Where a press uses something up, a key of the pool, every option gets the page afresh, with the same seed, and the page is
+#: read after the last press; elsewhere it is read after the first, and the others undo it.
+Doing = tuple[str, str, "str | None"]
+AFRESH = "seed=7"
+POOL: Doing = ("visit", "/cv-qkd?seed=7", "Step")
+LATER: dict[str, dict[str, tuple[tuple[Doing, ...], tuple[str, ...]]]] = {
+    "/e2e": {"If a key is missing": ((), ("qkd", "clear")),
+             "QKD source": ((POOL,), ())},
+    "/tls [External PSK]": {"PSK source": ((POOL,), ())},
+    "/cv-qkd [Single-direction CV-QKD + two-way classical communication]": {
+        "What PNG, the recordings and CSV save": ((), ()),  # it names the files: `exports` and `recordings` save each
+        "Key length (bits)": ((), ("Step", "Take a key from the pool", AFRESH)),
+        "How the key is derived": ((), ("Step", "Take a key from the pool", AFRESH)),
+        "How the key is named": ((), ("Step", "Take a key from the pool", AFRESH)),
+        "The 256-bit key to deliver": ((("button", "Step", None),), ("Deliver one key", AFRESH)),
+        "What the two simulated KMEs do": ((("button", "Step", None),), ("Deliver one key", AFRESH)),
+        "If a KME cannot deliver": ((("button", "Step", None), ("select", "What the two simulated KMEs do", "initiator-missing")), ("Deliver one key", AFRESH))},
+    "/cv-qkd [Key rate and reported results]": {
+        # The two fibres are as long as each other until one is changed on the tab of the two links.
+        "The classical-channel curves and the table below use": ((), ())},
+    "/protocol-lab [Topology: the key relay (simulation)]": {"Failure target": ((), ("Inject failure", "Clear failures"))},
+    "/protocol-lab": {
+        "How the key is relayed": ((("select", "Published network", "tokyo-2010"), ("checkbox", "K1", None)), ()),
+        "Demand 1 priority": ((("select", "Rule for many demands", "priority"),), ()),
+        # As it opens, the second demand shares no link with the others: it is given the third one's ends.
+        "Demand 2 priority": ((("select", "Rule for many demands", "priority"), ("select", "Demand 2 from", "BRT"), ("select", "Demand 2 to", "SIE"), ("number", "Demand 2 amount in kbit/s", "9")), ()),
+        "Demand 3 priority": ((("select", "Rule for many demands", "priority"),), ()),
+        "Two nodes that need a relay": ((("select", "Published network", "secoqc-vienna-2008"),), ()),
+        "Relay to revoke": ((("select", "Published network", "secoqc-vienna-2008"),), ())},
+    "/ca [Merkle trees]": {
+        # The CA makes a landmark as the clock moves, the relying party takes it, and a day later its state is a day old.
+        "Landmark state too old when": ((("button", "Move the clock an hour", None), ("button", "Update the relying party's landmarks", None), ("button", "Move the clock a day", None)), ()),
+        "When nothing matches, the server": ((("select", "The relying party asks for", "empty"),), ()),
+        "Maximum age of its state": ((("select", "When it cannot fetch", "closed"),), ()),
+        "Cosigner policy of the LDP's relying party": ((), ("Verify the site's certificate", "Forget the cached subtree")),
+        "The LDP answers with": ((), ("Verify the site's certificate", "Forget the cached subtree")),
+        "Oldest checkpoint taken": ((), ("Verify the site's certificate", "Forget the cached subtree"))},
+}
+
+
+MANY = 40
+#: Choices that make new keys, of which the page prints lengths and tags as plain numbers: no option of these looks the same twice,
+#: so that the check sees that something moved, and not that it was the choice. The unit tests of the two pages hold what they give.
+MADE_ANEW = {("/dnssec", "DNSSEC algorithm"), ("/ca", None)}
+SHOW_JS = "(() => { const name = %s, e = [...document.querySelectorAll('main select')].find((x) => (x.getAttribute('aria-label') || x.closest('label')?.innerText || '').startsWith(name.slice(0, 12))); e?.scrollIntoView({ block: 'center' }); })()"
+NAMED_JS = "(() => { const name = %s; return [...document.querySelectorAll('main select')].some((e) => (e.getAttribute('aria-label') || '') === name); })()"
+
+
+def choices_of(t: Tabs) -> list[dict]:
+    """The choices of the view shown, but for the speeds, which are for the eye, and the toolbar's recording settings."""
+    return [c for c in t.call("controls") if c["kind"] == "select" and not c["skip"]
+            and not c["label"].endswith("speed") and c["label"] not in toolbar_selects()]
+
+
+def check_choices(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    print("choices: every option of every choice shows on the page")
+    for href in menu:
+        opening: list[str] = []
+        for view in each_view(t, href, opening):
+            choices_in_view(t, rep, href, view, list(opening))
+            opening.clear()
+
+
+def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[str]) -> None:
+    where = label_of(href, view)
+    later = {**LATER.get(href, {}), **LATER.get(where, {})}
+    found, told = {c["label"] for c in choices_of(t)}, []
+    bad += [f"no choice {label!r}: take it out of LATER" for label, (first, after) in LATER.get(where, {}).items() if not (first or after) and label not in found]
+
+    def opened(first: tuple[Doing, ...], query: str = "") -> None:
+        t.js("sessionStorage.clear()")  # /cv-qkd's pool of keys outlives the page
+        for kind, name, value in first:
+            if kind == "visit":
+                t.load(name)
+                use(t, "button", value, bad)
+        t.load(href + query)
+        if view:
+            bad.extend(choose_view(t, view))
+        for kind, name, value in first:
+            if kind != "visit":
+                use(t, kind, name, bad, value)
+
+    def looks(c: dict, after: tuple[str, ...], first: tuple[Doing, ...] = ()) -> dict[str, str]:
+        """What the page looks like with each option, the one it opened with last. Of many of the same kind, the keys of a pool, three are enough."""
+        out, now = {}, LOOKS_JS.replace("__SEEDED__", "true" if AFRESH in after else "false")
+        others = [x for x in c["options"] if x != c["value"]]
+        for v in [*(others if len(others) < MANY else others[:2]), c["value"]]:
+            if AFRESH in after:
+                opened(first, f"?{AFRESH}")
+                until(t, NAMED_JS % json.dumps(c["label"]), bool, 10)  # one that a computed block brings
+            use(t, "select", c["label"], bad, v)
+            presses = [x for x in after if x != AFRESH]
+            for i, label in enumerate(presses):
+                if (button := control(t, "button", label)) and not button["disabled"]:
+                    use(t, "button", label, bad)
+                elif (i == 0 or AFRESH in after) and v:
+                    bad.append(f"{c['label']!r} set to {v!r}: {label!r} cannot be pressed")
+                if i == (len(presses) - 1 if AFRESH in after else 0):
+                    out[v] = t.js(now)
+            if not after:
+                out[v] = t.js(now)
+        return out
+
+    def judged(c: dict, out: dict[str, str], some: bool = False) -> str:
+        """Why the options do not show, or "". Each word must look different at once; two different looks do for numbers, which round, and in a case made for the choice."""
+        if len(set(out.values())) == len(out) or (len(set(out.values())) > 1 and (some or all(number(v) is not None for v in out if v))):
+            return ""
+        same = [v for v in out if list(out.values()).count(out[v]) > 1]
+        return f"{c['label']!r}: {', '.join(repr(v) for v in same)} look the same"
+
+    opened(())  # as a reader finds it, whatever an earlier phase left there
+    for label in [c["label"] for c in choices_of(t)]:
+        t.js(SHOW_JS % json.dumps(label))  # a drawing in 3D is fetched when it comes near the screen
+        t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+        c = control(t, "select", label)
+        if c is None or c["disabled"]:
+            told.append(label)  # one that an earlier choice took away, or that waits for something: its line in LATER opens it
+            continue
+        line = later.get(label)
+        if len(c["options"]) < 2:
+            if line is None:
+                bad.append(f"{label!r} has one option to choose, and LATER does not say when it has more")
+            continue
+        before, set_so = t.js(LOOKS_JS.replace("__SEEDED__", "false")), [x["value"] for x in choices_of(t)]
+        out = looks(c, ())
+        # The control: an option must look like itself. Not where going through the others changed another choice, two ends that may not be the same.
+        if line is None and not {(href, label), (href, None)} & MADE_ANEW and [x["value"] for x in choices_of(t)] == set_so and out[c["value"]] != before:
+            bad.append(f"{label!r}: back at {c['value']!r} the page does not look as before, so that nothing can be compared")
+        if line is None:
+            bad += filter(None, [judged(c, out)])
+        elif not judged(c, out):
+            bad.append(f"{label!r} shows at once: take it out of LATER")
+    for label, (first, after) in later.items():
+        if not (first or after):
+            continue
+        opened(first, f"?{AFRESH}" if AFRESH in after else "")
+        if AFRESH in after:
+            until(t, NAMED_JS % json.dumps(label), bool, 10)
+        if (c := control(t, "select", label)) is None:
+            bad.append(f"no choice {label!r} after {first}: take it out of LATER")
+            continue
+        out = looks(c, after, first)
+        if after and looks({**c, "options": [c["value"]]}, after, first)[c["value"]] != out[c["value"]]:
+            bad.append(f"{label!r}: the same option does not look the same twice, so that nothing can be compared")
+        bad += filter(None, [judged(c, out, some=True)])
+    if any(first or after for first, after in later.values()):
+        opened(())
+    bad += t.problems()
+    rep.check(where, bad, f"{len(found)} choices" + (f", {len(later)} of them once something else was done" if later else "") + (f"; waiting: {', '.join(told)}" if told else ""))
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values, "breaks": check_breaks}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values, "breaks": check_breaks, "choices": check_choices}
 
 
 def main() -> int:

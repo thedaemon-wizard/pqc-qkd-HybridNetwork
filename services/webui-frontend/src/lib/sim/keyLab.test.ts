@@ -2,11 +2,11 @@
  * The Key Lab's pure part (src/lib/sim/keyLab.ts): the keys are the run's own, derived from its seed, and a template
  * only decides how they are derived, how they are named and how they are taken. No key is sent anywhere.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   EMPTY_KEYLAB, KEY_TEMPLATES, KEYLAB_DEFAULTS, addBlockKeys, bytesOf, consumeKey, containerOf, deriveKeyBytes,
-  keyIdFor, keysFromBlock, liveKeys, pskOf, settingsOfTemplate,
+  keyIdFor, keysFromBlock, liveKeys, pskOf, settingsOfTemplate, withSetting, KDF_CHOICES, KEY_BITS_CHOICES,
 } from "./keyLab";
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -32,6 +32,19 @@ describe("the keys are the run's, derived deterministically", () => {
     expect(() => deriveKeyBytes(SEED, 1, 0, s)).toThrow(/HKDF/);
     expect(deriveKeyBytes(SEED, 1, 0, { ...s, kdf: "hkdf-sha256" }).length).toBe(64);
     expect(deriveKeyBytes(SEED, 1, 0, { ...s, kdf: "hkdf-sha384" }).length).toBe(64);
+  });
+
+  it("never leaves settings whose keys cannot be made, whichever choice comes last", () => {
+    for (const keyBits of KEY_BITS_CHOICES) for (const kdf of KDF_CHOICES) {
+      const bitsLast = withSetting(withSetting(KEYLAB_DEFAULTS, { kdf }), { keyBits });
+      const kdfLast = withSetting(withSetting(KEYLAB_DEFAULTS, { keyBits }), { kdf });
+      expect(bitsLast.keyBits, "the choice made last stands").toBe(keyBits);
+      expect(kdfLast.kdf, "the choice made last stands").toBe(kdf);
+      for (const s of [bitsLast, kdfLast]) expect(deriveKeyBytes(SEED, 1, 0, s).length).toBe(Math.ceil(s.keyBits / 8));
+    }
+    expect(withSetting(KEYLAB_DEFAULTS, { keyBits: 512 })).toEqual({ ...KEYLAB_DEFAULTS, keyBits: 512, kdf: "hkdf-sha256" });
+    expect(withSetting({ ...KEYLAB_DEFAULTS, keyBits: 512, kdf: "hkdf-sha384" }, { kdf: "sha256" })).toEqual(KEYLAB_DEFAULTS);
+    expect(settingsOfTemplate({ ...KEY_TEMPLATES[0], id: "reader-long", keyBits: 512, readerMade: true })).toMatchObject({ keyBits: 512, kdf: "hkdf-sha256" });
   });
 
   it("names a key by the form the template asks for", () => {
@@ -125,5 +138,20 @@ describe("the Key Container and the PSK are the shapes the sources use", () => {
     expect(new TextDecoder().decode(psk.identity)).toBe(`keylab:${k.keyId}`);
     expect(psk.key.length * 8).toBeGreaterThanOrEqual(128);
     expect(hex(psk.key)).toBe(hex(bytesOf(k, st.settings)));
+  });
+});
+
+describe("what a tab kept from before", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it("drops the keys that cannot be made, which stopped /cv-qkd at every load, and keeps the others", async () => {
+    const made = (bits: number, kdf: string, index: number) => ({ keyId: `key-1-${index + 1}`, bits, templateId: "etsi014-256", kdf, seed: SEED, block: 1, index, used: 0, madeAtBlock: 1 });
+    const kept = { ...EMPTY_KEYLAB, settings: { ...KEYLAB_DEFAULTS, keyBits: 512 }, keys: [made(512, "sha256", 0), made(256, "sha256", 1), made(512, "hkdf-sha384", 2)] };
+    vi.stubGlobal("sessionStorage", { getItem: () => JSON.stringify(kept), setItem: () => undefined });
+    vi.resetModules();
+    const s = (await import("./keyLabStore")).getKeyLabState();
+    expect(s.keys.map((k) => k.keyId)).toEqual(["key-1-2", "key-1-3"]);
+    expect(containerOf(s).keys).toHaveLength(2);
+    expect(s.settings).toMatchObject({ keyBits: 512, kdf: "hkdf-sha256" });
   });
 });

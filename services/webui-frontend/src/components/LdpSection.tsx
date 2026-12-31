@@ -132,17 +132,17 @@ export default function LdpSection({ narrow, cosigners }: { narrow: boolean; cos
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", marginBottom: 8 }}>
           <label style={field}>Cosigner policy
-            <select value={policy} onChange={(e) => setPolicy(e.target.value as PolicyId)} style={select}>
+            <select aria-label="Cosigner policy of the LDP's relying party" value={policy} onChange={(e) => setPolicy(e.target.value as PolicyId)} style={select}>
               {(Object.keys(POLICIES) as PolicyId[]).map((p) => <option key={p} value={p}>{POLICIES[p].label}</option>)}
             </select>
           </label>
           <label style={field}>The LDP answers with
-            <select value={chain} onChange={(e) => setChain(e.target.value as ChainShape)} style={select}>
+            <select aria-label="The LDP answers with" value={chain} onChange={(e) => setChain(e.target.value as ChainShape)} style={select}>
               {(Object.keys(CHAINS) as ChainShape[]).map((c) => <option key={c} value={c}>{CHAINS[c]}</option>)}
             </select>
           </label>
           <label style={field}>Oldest checkpoint taken
-            <select value={maxAge} onChange={(e) => setMaxAge(e.target.value as MaxAgeId)} style={select}>
+            <select aria-label="Oldest checkpoint taken" value={maxAge} onChange={(e) => setMaxAge(e.target.value as MaxAgeId)} style={select}>
               {(Object.keys(MAX_AGES) as MaxAgeId[]).map((a) => <option key={a} value={a}>{MAX_AGES[a].label}</option>)}
             </select>
           </label>

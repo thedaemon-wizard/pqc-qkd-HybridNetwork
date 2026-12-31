@@ -10,8 +10,8 @@ import App from "./App";
 // A tab left open across a new build asks for page files that the build has replaced. Load the site again, once a minute at
 // most, so that a file that is really missing ends in the page's error box and not in a loop.
 window.addEventListener("vite:preloadError", (e) => {
-  // This one is fetched unasked as its section comes near: without it the flat figure stays, and the reader's page as it is.
-  if (/EightUsers3dView/.test(e.payload?.message ?? "")) return;
+  // These are fetched unasked as their section comes near: without them the flat figure stays, and the reader's page as it is.
+  if (/(Eight|Many)Users3dView/.test(e.payload?.message ?? "")) return;
   const last = Number(sessionStorage.getItem("reloaded-for-a-new-build"));
   if (Date.now() - last < 60_000) return;
   sessionStorage.setItem("reloaded-for-a-new-build", String(Date.now()));

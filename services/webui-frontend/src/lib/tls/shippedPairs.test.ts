@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import ShippedPairsPanel, { ShippedPairsFigure } from "../../components/ShippedPairsPanel";
 import { choose, NAMED_GROUPS, type NamedGroupName } from "./groupChoice";
-import { drawn, isPostQuantum, lists, meaning, PROTOCOLS, recorded, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type System } from "./shippedPairs";
+import { drawn, isPostQuantum, lists, meaning, programMeaning, PROGRAMS, PROTOCOLS, recorded, ROLES, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type System } from "./shippedPairs";
 
 const pairs = SYSTEMS.flatMap((c) => SYSTEMS.map((s) => [c, s] as const)), got = (p: (typeof PROTOCOLS)[number], c: System, s: System) => recorded(c, s)[p === "SSH" ? "ssh" : "tls"];
 const known = (g: readonly string[]) => g.filter((x): x is NamedGroupName => x in NAMED_GROUPS);
@@ -40,6 +40,52 @@ describe("the record of the systems as shipped", () => {
     // Only one of the clients says when the exchange is not post-quantum.
     expect([...new Set(SHIPPED.pairs.filter((p) => p.ssh_warned).map((p) => p.client))]).toEqual(["Ubuntu 26.04"]);
     for (const p of SHIPPED.pairs.filter((x) => x.client === "Ubuntu 26.04")) expect(p.ssh_warned, p.server).toBe(!isPostQuantum(p.ssh));
+  });
+});
+
+/**
+ * What another project measured of the same systems and runtimes: the Post-Quantum Index (pq-doctor and HelloWorld PC), results of
+ * 30 December 2026, CC BY 4.0, by its own keys. Each host is that release's image, for RHEL its rebuild Rocky Linux; each runtime is a client.
+ */
+const INDEX: Record<string, readonly [key: string, library: string, ready: boolean]> = {
+  "Ubuntu 22.04": ["ubuntu/22.04/server/default", "3.0.2", false], "Ubuntu 24.04": ["ubuntu/24.04/server/default", "3.0.13", false], "Ubuntu 26.04": ["ubuntu/26.04/server/default", "3.5.5", true],
+  "Debian 12": ["debian/12/server/default", "3.0.22", false], "Debian 13": ["debian/13/server/default", "3.5.10", true],
+  "RHEL 9": ["rocky-linux/9/server/default", "3.5.10", false], "RHEL 9, DEFAULT:PQ": ["rocky-linux/9/server/policy-pq", "3.5.10", true], "RHEL 10": ["rocky-linux/10/server/default", "3.5.10", true],
+  "Amazon Linux 2023": ["amazon-linux/2023/server/default", "3.5.8", false], "openSUSE Leap 16.0": ["opensuse-leap/16.0/server/default", "3.5.0", true], "Fedora 45": ["fedora/45/server/default", "4.0.4", true],
+  "Java 17": ["java/17/client/default", "17.0.21", false], "Java 21": ["java/21/client/default", "21.0.13", false], "Java 25": ["java/25/client/default", "25.0.5", true], "Java 27": ["java/27/client/default", "27.0.1", true],
+  "Go 1.27": ["go/1.27/client/default", "1.27.5", true], "Node.js 22": ["node/22/client/default", "22.24.0", true], "Node.js 24": ["node/24/client/default", "24.24.0", true], "Node.js 26": ["node/26/client/default", "26.15.1", true],
+  "Bun 1": ["bun/1.5/client/default", "1.5.0", true], "Deno 2": ["deno/2.9/client/default", "2.9.10", true], "Erlang/OTP 27": ["erlang/27/client/default", "27", false], "Erlang/OTP 28": ["erlang/28/client/default", "28", true], "Erlang/OTP 29": ["erlang/29/client/default", "29", true],
+};
+
+describe("the two records beside another project's", () => {
+  it("says of every system and every runtime what the Post-Quantum Index says of it", () => {
+    expect(Object.keys(INDEX)).toEqual([...SYSTEMS, ...PROGRAMS]);
+    for (const n of SYSTEMS) expect(SHIPPED.systems[n].tls_groups.some(isPostQuantum), `${n}, ${INDEX[n][0]}`).toBe(INDEX[n][2]);
+    for (const n of PROGRAMS) expect(isPostQuantum(SHIPPED.programs[n].client), `${n}, ${INDEX[n][0]}`).toBe(INDEX[n][2]);
+  });
+});
+
+describe("the record of the programs", () => {
+  const reference = SHIPPED.reference as System, theirs = SHIPPED.systems[reference].tls_groups;
+  it("has nginx, Apache, curl and Python of every system, each on the group that the system's openssl takes with the reference", () => {
+    expect(isPostQuantum(theirs[0])).toBe(true);
+    for (const n of SYSTEMS) {
+      const { nginx, Apache, curl, Python } = SHIPPED.systems[n].programs;
+      for (const server of [nginx, Apache]) expect(server.tls, n).toBe(taken("TLS 1.3", reference, n));
+      for (const client of [curl, Python]) expect(client.tls, n).toBe(taken("TLS 1.3", n, reference));
+    }
+  });
+  it("has every runtime in both roles: as the client on a hybrid wherever it has one, and three without any", () => {
+    for (const n of PROGRAMS) {
+      const p = SHIPPED.programs[n];
+      // OpenSSL's server takes a hybrid that the client only names, too, and asks for its share: so Erlang/OTP 28's client.
+      expect(p.client, n).toBe(p.tls_groups.find((g) => isPostQuantum(g) && theirs.includes(g)) ?? p.tls_shares.find((g) => theirs.includes(g)));
+      expect(ROLES.map((r) => programMeaning(n, r).word), n).toEqual(ROLES.map((r) => (isPostQuantum(p[r]) ? "ML-KEM" : "classical")));
+    }
+    expect(PROGRAMS.filter((n) => !isPostQuantum(SHIPPED.programs[n].client))).toEqual(["Java 17", "Java 21", "Erlang/OTP 27"]);
+    // Its groups in its own order, which it goes by as the server: x25519 is the first, the hybrid after it.
+    expect(PROGRAMS.filter((n) => isPostQuantum(SHIPPED.programs[n].client) !== isPostQuantum(SHIPPED.programs[n].server))).toEqual(["Erlang/OTP 28"]);
+    expect(SHIPPED.programs["Erlang/OTP 28"].tls_groups[0]).toBe("x25519");
   });
 });
 
@@ -91,7 +137,8 @@ describe("the section", () => {
     // Which systems the sentences name, one by one: they come from the record, and a swapped list must not pass.
     for (const says of ["As shipped, Ubuntu 26.04, Debian 13, RHEL 10, openSUSE Leap 16.0 and Fedora 45 do.", "RHEL 9 and Amazon Linux 2023 have an OpenSSL with ML-KEM, and their system-wide policy leaves it out",
       "Ubuntu 22.04, Ubuntu 24.04 and Debian 12 have only the first, RHEL 10 and Fedora 45 only the second.", "only the ssh of Ubuntu 26.04 warned", "Ubuntu 22.04.5 LTS, OpenSSL 3.0.2, OpenSSH 8.9p1"]) expect(text).toContain(says);
-    expect(text).toMatch(/A web server, a browser or a language's own TLS library can have a list of its own/);
+    for (const says of ["The nginx, Apache, curl and Python of all these systems, with the configuration they come with, used what the system's openssl uses", `Six were tried, in ${PROGRAMS.length} versions, each from its official container image. Java 17, Java 21 and Erlang/OTP 27 are without ML-KEM. Erlang/OTP 28 takes it only as the client`,
+      "An application that uses the TLS of Java 17 or 21 in these builds", `Erlang/OTP 28: ${SHIPPED.programs["Erlang/OTP 28"].version} ML-KEM classical`, `Java 21: ${SHIPPED.programs["Java 21"].version} classical classical`, `Go 1.27: ${SHIPPED.programs["Go 1.27"].version} ML-KEM ML-KEM`, "A browser can have a list of its own too"]) expect(text).toContain(says);
     expect(text).not.toMatch(/\b(secure|safe|compliant|certified)\b/i);
   });
   it("labels the drawing as a record", () => {

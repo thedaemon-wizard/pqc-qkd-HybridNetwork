@@ -623,7 +623,22 @@ RFC 4253 (T. Ylonen, C. Lonvick, *The Secure Shell (SSH) Transport Layer Protoco
 method taken is the first one on the client's list that the server also has. OpenSSL's changes for 3.5.0 name ML-KEM among
 its new features, and X25519MLKEM768 and X25519 as the new default key shares ([NEWS](https://github.com/openssl/openssl/blob/openssl-3.5.0/NEWS.md)). That
 TLS 1.3 derives later keys without a new key exchange is RFC 9846, sections 4.7.3 and 7.2. The policy module is `PQ` of
-the crypto-policies package that RHEL 9 and Amazon Linux 2023 ship. Read or run 2026-12-31.
+the crypto-policies package that RHEL 9 and Amazon Linux 2023 ship; Red Hat's
+[release notes for 9.7](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/9.7_release_notes/new-features)
+give the command, and [its article on RHEL 10](https://www.redhat.com/en/blog/post-quantum-cryptography-red-hat-enterprise-linux-10)
+says that ML-KEM was a technology preview in 10.0 and is in the default policy from 10.1. Read or run 2026-12-31.
+
+When Java's older releases get the hybrid key exchange of JEP 527 is Oracle's plan for its own JDK: JDK 25 in October
+2026, 21 and 17 in the first half of 2027, 11 and 8 in the second (A. Garcia-Ribeyro,
+[*Post-Quantum Cryptography in Long-Term Support JDK Releases*](https://blogs.oracle.com/java/post-quantum-cryptography-in-long-term-support-jdk-releases),
+6 August 2026). Azul added it to its builds of 25, 21 and 17 in an update of 8 December 2026
+([release notes](https://docs.azul.com/core/release-notes)). Both read 2026-12-31. The measured builds are Eclipse
+Temurin's.
+
+An outside check: the Post-Quantum Index (M. Fakiolas, HelloWorld PC, [postquantumindex.org](https://postquantumindex.org/),
+CC BY 4.0) measures one product at a time, 57 of them on 30 December 2026. Its results of that day, commit `34b51b1` of
+[pq-doctor](https://github.com/fakiolinho/pq-doctor), say of these ten releases, of RHEL 9's policy module and of the thirteen
+runtimes as clients what this record says; for RHEL it has its rebuild Rocky Linux. `shippedPairs.test.ts` holds the two together.
 
 ### IETF — one certificate for two kinds of client (`src/lib/pki/alternateCerts.ts`)
 

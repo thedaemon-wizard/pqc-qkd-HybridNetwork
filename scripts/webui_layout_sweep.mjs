@@ -2,15 +2,16 @@
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
 // Japanese text, page errors, SVG text lying over other SVG text or over the side of its box, and, from 375 px up,
-// SVG text drawn smaller than 8 px, and curves of a chart that differ in nothing but their colour. Checklist rows
-// 4.2.5, 4.2.7, 4.2.8b, 4.2.13 and 4.6.18b. Needs Node 22 or later (for its WebSocket) and a Chrome.
+// SVG text drawn smaller than 8 px, curves of a chart that differ in nothing but their colour, and a value that touches
+// its label. Checklist rows 4.2.5, 4.2.7, 4.2.8b, 4.2.13, 4.6.18b and 4.8.9. Needs Node 22 or later (for its WebSocket)
+// and a Chrome.
 //
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280] [--smallest 8] [--font "DejaVu Sans"] [--ignore-marks] [--no-sandbox]
 //
 // --font draws every text in one installed font (Linux, through fontconfig). The pages ship no font, so a
 // figure has to hold its words in whatever the reader has; DejaVu Sans is the widest of the common ones.
 // --ignore-marks leaves dashes and points out of the comparison of curves, so that the check must fail: CI proves with it
-// that charts were there to be compared. Without a backend, the topology is answered from the backend's source.
+// that charts were there to be compared. Without a backend, the topology is answered from the backend's source and /vpn with a reading.
 //
 // It only reads: no control is pressed, except the selects that change a figure (/protocol-lab's network, /e2e's
 // way of the key), walked so that overlap is measured on each, the tabs of a page's own view
@@ -32,6 +33,9 @@ const WIDTHS = [320, 375, 768, 1280];
 // and what a step is called.
 const RUN_FIGURES = { "/cv-qkd": ["cvqkd-run-svg", "data-block", "block"], "/bb84": ["bb84-run-svg", "data-round", "round"] };
 // What a page must have drawn by itself: a chart or a figure that did not load would pass every measurement.
+let answers = {};
+/** The page on which a value once touched its label has this many rows with the stack's answers; without them, none. */
+const MUST_HAVE_ROWS = { "/vpn": 30 };
 const MUST_DRAW = { "/": "#topology-svg", "/qkd-protocols": ".js-plotly-plot .main-svg", "/cv-qkd": ".js-plotly-plot .main-svg" };
 // Pages with selects that put another figure in the same place: each one's label, a box to tick for the longest words, and
 // whether they are on the page's first view alone.
@@ -83,7 +87,7 @@ ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
   if (m.method === "Fetch.requestPaused") {
-    send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: topology });
+    send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(answers[new URL(m.params.request.url).pathname])).toString("base64") });
   }
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.text.slice(0, 120));
   if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
@@ -139,8 +143,27 @@ const MEASURE = `(async () => {
       if (look(t) === look(u) && (t.line?.color ?? t.marker?.color) !== (u.line?.color ?? u.marker?.color)) alike.push(t.name + " and " + u.name);
     }));
   }
+  // A label and a value at the two ends of a row: a value on its label's line starts clear of it, also where the column is
+  // narrower than this window makes it. Without the stack most values are a dash, so each is measured with a long one, which
+  // the running IPsec lane shows on /vpn.
+  const abut = new Set(), column = document.querySelector("main"), was = column.style.width;
+  let rows = 0;
+  for (const w of innerWidth >= 1200 ? [null, 1000, 900, 800, 700, 600, 380] : [null]) {
+    column.style.width = w ? w + "px" : was;
+    for (const row of column.querySelectorAll("div")) {
+      const s = getComputedStyle(row);
+      if (s.display !== "flex" || s.justifyContent !== "space-between" || row.children.length !== 2) continue;
+      const text = document.createTreeWalker(row.children[1], 4).nextNode(), said = text?.data;
+      if (text) text.data = "AES_GCM_16-256/PRF_HMAC_SHA2_384/ECP_256/KE1_ML_KEM_768/PPK";
+      const [k, v] = [...row.children].map((e) => e.getBoundingClientRect());
+      if (text) text.data = said;
+      if (!w) rows += 1;
+      if (k.width && v.width && v.top < k.bottom - 1 && v.left < k.right + 2) abut.add(row.textContent.trim().slice(0, 40) + (w ? " in a column of " + w + " px" : ""));
+    }
+  }
+  column.style.width = was;
   return {
-    alike, drawn: !!document.querySelector(MUST_DRAW ?? "main"), scrollWidth: document.documentElement.scrollWidth,
+    abut: [...abut], rows, alike, drawn: !!document.querySelector(MUST_DRAW ?? "main"), scrollWidth: document.documentElement.scrollWidth,
     unnamed: controls.filter((c) => !named(c)).length,
     controls: controls.length,
     japanese: /[\\u3040-\\u30ff\\u4e00-\\u9fff]/.test(document.body.innerText),
@@ -155,17 +178,27 @@ await send("Runtime.enable");
 // (deploy/Caddyfile, log_skip; deploy/README.md, "Counting page loads by route").
 await send("Network.enable");
 await send("Network.setExtraHTTPHeaders", { headers: { "X-Pqcqkd-Probe": "gate" } });
-// A build served without the stack: the Topology tab would only say that nothing answered, and its figure go unmeasured.
-let topology;
+// A build served without the stack: the Topology tab would only say that nothing answered, and its figure go unmeasured, and
+// /vpn's rows too. These are what the two lanes answered on 2026-12-31.
 const live = await fetch(`${base}/api/topology`, { headers: { "X-Pqcqkd-Probe": "gate" } }).then((r) => r.ok && r.json()).catch(() => null);
 if (!live?.nodes) {
   const main = readFileSync(new URL("../services/webui-backend/app/main.py", import.meta.url), "utf8").split('@app.get("/api/topology")')[1].split("return {")[0];
-  const rows = (first) => [...main.matchAll(new RegExp(`\\{"${first}"[^}]*\\}`, "g"))].map((m) => JSON.parse(m[0]));
-  topology = Buffer.from(JSON.stringify({ nodes: rows("id"), edges: rows("source") })).toString("base64");
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/topology" }] });
+  const rowsOf = (first) => [...main.matchAll(new RegExp(`\\{"${first}"[^}]*\\}`, "g"))].map((m) => JSON.parse(m[0]));
+  const way = { spi: "ca1ea9db", bytes: 0, packets: 0 }, ends = { ppk_required_both_ends: true, ppk_used_both_ends: true, pq_key_exchange_both_ends: true, spi_paired: true };
+  const end = { name: "ipsec", status: "established", active_sa: 1, proposal: "AES_GCM_16-256/PRF_HMAC_SHA2_384/ECP_256/KE1_ML_KEM_768/PPK", last_handshake: "6s ago", pq_key_exchange: true, ppk_used: true,
+    ppk_id: "ppk-qkd@pqcqkd.local", ppk_required: true, child_sas: [{ name: "tunnel", unique_id: 55, reqid: 1, state: "INSTALLED", mode: "TUNNEL-in-UDP", esp_proposal: "AES_GCM_16-256", in: way, out: way }] };
+  const wg = { name: "wireguard", status: "established", active_sa: 1, peers_fresh: 1, fresh_within_s: 180, proposal: null, last_handshake: "114s ago", last_handshake_s: 114, peers: 1, peers_with_psk: 1, interface: "wg0",
+    psk_source: "arnika: HKDF-SHA3-256(QKD || PQC-HPKE)" };
+  const count = { count: 20, distinct_ids: 20, auth_failed: 0, ppk_applied: 20, error: null }, sampled = { observed_at: Date.now() / 1000, cache_ttl_s: 5 };
+  answers = {
+    "/api/topology": { nodes: rowsOf("id"), edges: rowsOf("source") },
+    "/api/vpn/protocols": { wireguard: { ...wg, data_tunnel: { ...wg, interface: "wg1", psk_source: "rosenpass" } }, ipsec: { ...end, nodes: { alice: end, bob: end }, ...ends }, ...sampled },
+    "/api/vpn/ppk-rotations": { window_s: 600, requested_window_s: 600, capped: false, nodes: { "alice-ipsec": count, "bob-ipsec": count }, ...sampled },
+  };
+  await send("Fetch.enable", { patterns: Object.keys(answers).map((path) => ({ urlPattern: `*${path}*` })) });
 }
 const findings = [];
-let layouts = 0;
+let layouts = 0, rows = 0;
 for (const width of widths) {
   await send("Emulation.setDeviceMetricsOverride", { width, height: width < 768 ? 812 : 900, deviceScaleFactor: 1, mobile: width < 768 });
   for (const route of routes) {
@@ -218,7 +251,10 @@ for (const width of widths) {
       checks.push(await evaluate(measure));
     }
     layouts += 1;
+    const its = Math.max(...checks.map((c) => c.rows));
+    rows += its;
     const found = checks.some((c) => c.drawn) ? [] : [`never drew ${MUST_DRAW[route]}`];
+    if (its < (MUST_HAVE_ROWS[route] ?? 0)) found.push(`only ${its} rows of a label and a value`);
     for (const c of checks) {
       if (c.scrollWidth > width) found.push(`scrolls sideways by ${c.scrollWidth - width}px`);
       if (c.unnamed) found.push(`${c.unnamed} of ${c.controls} controls unnamed`);
@@ -226,6 +262,7 @@ for (const width of widths) {
       if (c.chars < 40) found.push(`only ${c.chars} characters rendered`);
       for (const o of c.overlaps) found.push(`text over text, or over the side of its box: ${o}`);
       for (const a of c.alike) found.push(`curves told apart by colour alone: ${a}`);
+      for (const a of c.abut) found.push(`a value touches its label: ${a}`);
       if (c.small.length) found.push(`${c.small.length} texts of a figure under ${SMALLEST_PX} px: ${c.small.slice(0, 4).join("; ")}`);
     }
     for (const e of errors) found.push(`error: ${e}`);
@@ -234,7 +271,8 @@ for (const width of widths) {
     if (unique.length) findings.push({ width, route, found: unique });
   }
 }
-console.log(`${layouts} layouts, ${findings.length} with findings`);
+if (!opt("--routes") && !rows) findings.push({ found: ["no row of a label and a value was measured"] });
+console.log(`${layouts} layouts, ${rows} rows of a label and a value, ${findings.length} with findings`);
 ws.close();
 const gone = new Promise((r) => { if (chrome.exitCode !== null || chrome.signalCode !== null) r(); else chrome.once("exit", r); });
 chrome.kill();

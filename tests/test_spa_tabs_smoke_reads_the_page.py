@@ -184,12 +184,12 @@ def test_it_reads_the_menu_wherever_its_links_are():
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():
-    """Two jobs share the phases, `controls` in one of its own; a phase in neither, or in both, fails here."""
+    """Three jobs share the phases, `controls` and `choices` in one each of their own; a phase in none, or in two, fails here."""
     text = ci_text()
     runs = {job: re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+)$", step["run"], re.M)
             for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and "--policy" not in step["run"]}
-    assert set(runs) == {"frontend-tabs", "frontend-controls"}
-    assert runs["frontend-controls"] == ["controls"]
+    assert set(runs) == {"frontend-tabs", "frontend-controls", "frontend-choices"}
+    assert (runs["frontend-controls"], runs["frontend-choices"]) == (["controls"], ["choices"])
     phases = [p for only in runs.values() for one in only for p in one.split(",")]
     assert sorted(phases) == sorted(_smoke().PHASES), "a phase of the every-tab check runs in no CI job, or in two"
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --tabs /vpn --policy \"default-src 'self'\"\n"

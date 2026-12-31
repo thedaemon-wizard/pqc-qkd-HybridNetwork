@@ -3,7 +3,7 @@
  * the same tab so that /tls (and later /e2e) can take a key by its ID. Stored in sessionStorage under a versioned key;
  * a reload of the same tab continues, another tab starts empty. Nothing here is sent anywhere.
  */
-import { EMPTY_KEYLAB, type KeyLabState } from "./keyLab";
+import { canMake, EMPTY_KEYLAB, withSetting, type KeyLabState } from "./keyLab";
 
 const STORAGE = "pqc-qkd-keylab-v1";
 const listeners = new Set<() => void>();
@@ -14,7 +14,8 @@ function load(): KeyLabState {
     if (!raw) return EMPTY_KEYLAB;
     const parsed = JSON.parse(raw) as Partial<KeyLabState>;
     if (!parsed || !parsed.settings || !Array.isArray(parsed.keys)) return EMPTY_KEYLAB;
-    return { ...EMPTY_KEYLAB, ...parsed } as KeyLabState;
+    // Until 2026-12-31 a tab could store keys of a length SHA-256 cannot make, which stopped /cv-qkd at every load.
+    return { ...EMPTY_KEYLAB, ...parsed, settings: withSetting(parsed.settings, {}), keys: parsed.keys.filter((k) => canMake(k.kdf, k.bits)) } as KeyLabState;
   } catch {
     return EMPTY_KEYLAB;
   }

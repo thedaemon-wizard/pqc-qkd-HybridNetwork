@@ -131,6 +131,14 @@ describe("section 6 on the page's scene", () => {
     }
   });
 
+  it("step 6 says how many cosignatures the policy asks for and how old a checkpoint may be", () => {
+    for (const [policy, least] of [["ca", 1], ["caAndOne", 2], ["caAndBoth", 3]] as const) for (const [maxAge, seconds] of [["hour", 3600], ["day", 86400]] as const) {
+      const detail = run(newLdpWorld(seeded(), "ML-DSA-44", policy), { chain: "direct", maxAge, fault: null }).verification.steps.find((x) => x.step.startsWith("6."))!.detail;
+      expect(detail).toContain(`asks for at least ${least};`);
+      expect(detail).toContain(`where ${seconds} s is the oldest taken`);
+    }
+  });
+
   it("the second witness a second late counts for nothing, so only a policy that needs it refuses (issue 5)", () => {
     const w = world();
     const late = serve(w, `${LDP_BASE}?st=${w.site.subtree[0]}&ed=${w.site.subtree[1]}`, { chain: "direct", fault: "secondApart", now: w.now });

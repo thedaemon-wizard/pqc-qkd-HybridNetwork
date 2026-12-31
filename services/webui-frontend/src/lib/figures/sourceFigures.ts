@@ -277,7 +277,7 @@ export const TORONTO_FIG1: SourceFigure = {
 export const QPON_FIG1A: SourceFigure = {
   source: "Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a",
   parts: [
-    ["computer", "Provider", 200, 510], ["laser", "Provider", 314, 745], ["Modulation", "Provider", 557, 605], ["Splitter 1:N", "between", 797, 465], ["Eavesdropper", "Eve", 446, 165],
+    ["computer", "Provider", 200, 510], ["laser", "Provider", 314, 745], ["Modulation", "Provider", 557, 605], ["Splitter 1:N", "between", 797, 465], ["Eavesdropper", "Eve", 430, 164],
     ["Heterodyne", "user 1", 848, 212], ["computer", "user 1", 1030, 65], ["Heterodyne", "user 2", 1042, 325], ["computer", "user 2", 1228, 180], ["Heterodyne", "user N", 1382, 520], ["computer", "user N", 1550, 378],
   ],
   links: {
