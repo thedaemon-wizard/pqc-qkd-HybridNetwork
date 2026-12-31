@@ -17,4 +17,4 @@ jobs:
         run: |
           # Please replace the username and repository name with those from your own environment.
           git remote add codeberg https://${{ secrets.CODEBERG_TOKEN }}@codeberg.org/daemons/pqc-qkd-HybridNetwork.git
-          git push --prune --force codeberg +refs/remotes/origin/*:refs/heads/* +refs/tags/*:refs/tags/*
+          for i in 1 2 3; do git push --prune --force codeberg +refs/remotes/origin/*:refs/heads/* +refs/tags/*:refs/tags/* && break; [ "$i" = 3 ] && exit 1; sleep 60; done

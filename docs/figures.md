@@ -34,7 +34,8 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 2 | the same |
 | `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 1 | the same |
 | `components/TwinFieldPanel.tsx` | `/qkd-protocols`, twin-field QKD | arXiv:1902.10209v1, Fig. 1 | the same |
-| `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a, flat instead of in perspective | the same |
+| `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users, by choice and where the browser has no WebGL 2 | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a, flat instead of in perspective | the same |
+| `components/ManyUsers3dView.tsx` | the same network in three dimensions, shown first | the same Fig. 1a, an isometric drawing like Fig. 4 below: its parts, lines and floors stand where the figure has them, so the view from its corner is the figure, and the reader can turn it. The figure's formulas on the lines are left out | `lib/three/manyUsersScene.test.ts` |
 | `components/EightUsersReplay.tsx` | the same section, the experiment with eight users, by choice and where the browser has no WebGL 2 | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 4, flat and without its fibre connectors | the same |
 | `components/EightUsers3dView.tsx` | the same experiment in three dimensions, shown first | the same Fig. 4, which is an isometric drawing, and this view is nearer to it than the flat one (the table below): the parts stand on the floor it was drawn from, so the view from its corner is the figure, and the reader can turn it. Without the figure's four fibre connectors and its dots for users 2 to 7 | `lib/three/eightUsersScene.test.ts` |
 | `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
@@ -76,11 +77,11 @@ decoder beside the encoder, where the figure has it below, so its decoder is mea
 | /qkd-protocols, entangled photons beside traffic | 0.2 % | 1.3 %, transceiver in Bob |
 | /qkd-protocols, BB84 on a campus | 1.3 % | 4.2 %, delay in Alice |
 | /qkd-protocols, twin-field | 3.3 % | 5.8 %, laser in Charlie |
-| /qkd-protocols, one sender and many users | 4.8 % | 8.0 %, computer in user N |
+| /qkd-protocols, one sender and many users | 4.8 % | 7.9 %, computer in user N |
 | /qkd-protocols, the experiment with eight users | 2.4 % | 10.7 %, computer in User 1 |
 
-In the view of the eight users in three dimensions, which is not stretched to fit, no part is more than 0.5 % from its
-place, 8 of the 1,654 pixels that the parts take up across the print; in the flat drawing one is 10.7 % off.
+In the two views in three dimensions, which are not stretched to fit, no part is more than 0.5 % from its place. In the
+flat drawings of the same two figures one is 7.9 % off and one 10.7 %.
 
 ## Drawn after the messages of a standard, and compared with them
 

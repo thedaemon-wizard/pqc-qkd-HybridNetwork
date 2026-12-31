@@ -145,8 +145,20 @@ export function keyIdFor(seed: number, block: number, index: number, form: IdFor
 
 /** Settings a template fills: choosing a template overwrites the inputs with its own. */
 export function settingsOfTemplate(t: KeyTemplate): KeyLabSettings {
-  return { ...KEYLAB_DEFAULTS, templateId: t.id, keyBits: t.keyBits, kdf: t.kdf, idForm: t.idForm,
-    singleUse: t.singleUse, expiryBlocks: t.expiryBlocks };
+  // A template that a reader saved before 2026-12-31 can ask SHA-256 for more than it gives.
+  return withSetting({ ...KEYLAB_DEFAULTS, templateId: t.id, keyBits: t.keyBits, kdf: t.kdf, idForm: t.idForm,
+    singleUse: t.singleUse, expiryBlocks: t.expiryBlocks }, {});
+}
+
+const SHA256_BITS = 256;
+/** Whether the derivation can make a key of that length: a plain SHA-256 gives 256 bits at most. */
+export const canMake = (kdf: Kdf, bits: number): boolean => kdf !== "sha256" || bits <= SHA256_BITS;
+
+/** The settings with one of them changed. A key too long for SHA-256 takes HKDF-SHA256; SHA-256 chosen again shortens it. */
+export function withSetting(s: KeyLabSettings, patch: Partial<KeyLabSettings>): KeyLabSettings {
+  const next = { ...s, ...patch };
+  if (canMake(next.kdf, next.keyBits)) return next;
+  return patch.kdf ? { ...next, keyBits: SHA256_BITS } : { ...next, kdf: "hkdf-sha256" };
 }
 
 /** How many keys a block adds under the settings: the counted bits divided by the key's length, or a fixed number. */

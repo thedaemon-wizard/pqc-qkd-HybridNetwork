@@ -74,6 +74,10 @@ export function policySatisfied(policy: CosignerPolicy, signed: ReadonlySet<stri
   return policy.of.filter((p) => policySatisfied(p, signed)).length >= policy.atLeast;
 }
 
+/** The fewest cosignatures that can satisfy the policy. */
+export const fewestFor = (policy: CosignerPolicy): number =>
+  "cosigner" in policy ? 1 : policy.of.map(fewestFor).sort((a, b) => a - b).slice(0, policy.atLeast).reduce((a, b) => a + b, 0);
+
 export interface Step {
   step: string;
   ok: boolean;

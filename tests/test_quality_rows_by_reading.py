@@ -1,4 +1,4 @@
-"""Rows 5.3, 5.6, 5.11, 6.5 and 7.2 of `VERIFICATION_CHECKLIST.md`, read from the tree.
+"""Rows 4.6.5, 5.3, 5.6, 5.11, 6.5 and 7.2 of `VERIFICATION_CHECKLIST.md`, read from the tree.
 
 Each was a command for a person to run and judge. None of them needs a build or
 a running stack, so the judgement is written down here instead.
@@ -89,6 +89,17 @@ def test_the_search_for_generators_finds_one():
     assert _uninjectable("import numpy as np\nrng = np.random.default_rng()\n") == [2]
     assert not _uninjectable("def f(rng=None):\n    rng = rng or np.random.default_rng()\n")
     assert not _uninjectable("r = default_rng(s) if s is not None else default_rng()\n")
+
+
+def test_the_pages_load_no_ml_runtime():
+    """Row 4.6.5. The WebAssembly the pages do load is the BB84 kernel, which `bb84Kernel.wasm.test.ts` holds to its source."""
+    front = ROOT / "services/webui-frontend"
+    runtime = re.compile(r"webnn|webllm|web-llm|onnx|pyodide|tensorflow|transformers\.js|navigator\.ml\b", re.I)
+    files = [front / "package.json", front / "package-lock.json", *_tracked("services/webui-frontend/src/*")]
+    assert len(files) > 400, f"only {len(files)} files were read"
+    assert runtime.search('import * as ort from "onnxruntime-web";')
+    bad = [f"{p.relative_to(ROOT)}: {m.group(0)}" for p in files for m in runtime.finditer(p.read_text(encoding="utf-8", errors="ignore"))]
+    assert not bad, "\n  ".join(bad)
 
 
 def test_the_userspace_wireguard_fallback_is_wired():

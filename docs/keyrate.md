@@ -1623,6 +1623,12 @@ and the seed only says where on it a block starts, so two blocks can read some o
 draws: about 1,200 homodyne blocks of a million symbols, half of them disclosed, go once
 round it. In section 10.9's Kolmogorov-Smirnov test, whose blocks have 100,000 disclosed
 symbols, 146 pairs of its 1,000 homodyne blocks overlap, and 162 of its heterodyne ones.
+Nor are its draws quite even. Counted once over every state, a pulse of `/bb84`'s default
+channel, whose CPU engines use the same generator, clicks 0.10 % more often than
+$`Q_\mu`$. The clicks of one round of a million pulses spread by 0.4 %, so that a round
+does not show it and the average of hundreds does. The variances of the two normals it
+gives at a time are off by 0.007 % and −0.012 %, together by −0.002 %, less than the
+average of a thousand blocks shows.
 Statistics over thousands of blocks belong in `tools/cvqkd_run.py`, whose generator is
 NumPy's. Normals are drawn by Box and Muller's transform from 53-bit uniforms. Up to a
 million disclosed symbols, each is drawn: Alice's two quadratures, Bob's choice of
@@ -2304,8 +2310,9 @@ k = \mathrm{KDF}_{T}\bigl(\text{seed} \,\|\, \text{block} \,\|\, \text{index}\bi
 ```
 
 cut to the key's length, with the template's id and KDF in the domain label. A plain SHA-256 cannot
-make more than 256 bits, so a longer key needs HKDF; the page says so instead of silently hashing
-again. The ID is the first bytes of a separate hash of the same inputs, written as a UUID-like 36
+make more than 256 bits, so a longer key needs HKDF. Since 2026-12-31 the page takes HKDF-SHA256 when
+such a length is chosen, and 256 bits when SHA-256 is chosen again; until then it offered both and
+could not draw the keys. The ID is the first bytes of a separate hash of the same inputs, written as a UUID-like 36
 characters, a short sequence number or 16 hex digits.
 
 **What the reader sets.** The template (`etsi014-256`, `rfc9257-psk-256`, `raw-128`, `hkdf-384`),
@@ -2323,8 +2330,8 @@ setting; the identity offered is `keylab:<Key ID>` and the schedule uses the key
 says it is a simulated key and that nothing is sent. When the pool is empty the choice is disabled
 and says why.
 
-**Checks.** `src/lib/sim/keyLab.test.ts` (11 tests): the derivation's determinism and length per
-template, a plain SHA-256 template refusing more than 256 bits, the three ID forms, keys per block by
+**Checks.** `src/lib/sim/keyLab.test.ts`: the derivation's determinism and length per
+template, a plain SHA-256 refusing more than 256 bits and no choice that asks it to, the three ID forms, keys per block by
 count and by fixed number with the cap, a block counted once, the pool cap and expiry, single use
 leaving the pool and reuse counting, expiry refusing a key, the container's shape with each key's
 bytes the deriver's, and the PSK's identity and 128-bit floor. `src/components/cvQkdKeyLabSection.test.ts`

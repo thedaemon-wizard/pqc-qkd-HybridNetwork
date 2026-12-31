@@ -3,7 +3,7 @@ import { cell, colors } from "../lib/commonStyles";
 import { useNarrowLayout } from "../lib/layout";
 import {
   EXPIRY_MAX, ID_FORM_CHOICES, KDF_CHOICES, KEY_BITS_CHOICES, KEY_TEMPLATES, KEYS_PER_BLOCK_MAX, POOL_MAX,
-  containerOf, consumeKey, keysFromBlock, liveKeys, settingsOfTemplate,
+  containerOf, consumeKey, keysFromBlock, liveKeys, settingsOfTemplate, withSetting,
   type KeyLabSettings, type KeyTemplate, type PoolKey,
 } from "../lib/sim/keyLab";
 import { getKeyLabState, subscribeKeyLab, updateKeyLab } from "../lib/sim/keyLabStore";
@@ -40,7 +40,7 @@ export const TAKE_LABEL = "Take a key from the pool";
 export const CONTAINER_LABEL = "The live keys as ETSI GS QKD 014's Key Container";
 
 const KDF_NAMES: Record<string, string> = {
-  sha256: "SHA-256 of the run's seed, block and index",
+  sha256: "SHA-256 of the run's seed, block and index (256 bits at most)",
   "hkdf-sha256": "HKDF-SHA256 over them",
   "hkdf-sha384": "HKDF-SHA384 over them",
 };
@@ -67,7 +67,7 @@ export default function KeyLabSection({ lastBits, block, seed }: {
 
 
 
-  const set = (patch: Partial<KeyLabSettings>) => updateKeyLab((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  const set = (patch: Partial<KeyLabSettings>) => updateKeyLab((s) => ({ ...s, settings: withSetting(s.settings, patch) }));
   const take = (keyId?: string) => {
     const before = getKeyLabState();
     const got = consumeKey(before, block, keyId);

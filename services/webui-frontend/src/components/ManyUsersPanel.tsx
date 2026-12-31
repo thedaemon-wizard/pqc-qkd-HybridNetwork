@@ -11,14 +11,15 @@ import { useReplay } from "./replay/useReplay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import { MANY_USERS_FIGURE, manyUsersSteps } from "../lib/figures/manyUsersFigure";
-import { FIGURE_MIN_PX } from "../lib/layout";
+import { FIGURE_MIN_PX, usePrefersReducedMotion } from "../lib/layout";
+import { useDrawn3d } from "../lib/useDrawn3d";
 import { DENMARK, DENMARK_REPORTED, denmark, FIG3, keyAfter, manyUsers, shortestRun } from "../lib/sim/cvManyUsers";
 
 /**
  * /qkd-protocols' "One sender, many users" in the continuous-variable view: a passive optical network, redrawn and played step by step, and
  * the key its users get together, by the formula of its authors (lib/sim/cvManyUsers.ts). Checklist row 4.4e.23.
  */
-export const MANY_USERS_SVG_ID = "many-users-svg";
+export const MANY_USERS_SVG_ID = "many-users-svg", MANY_USERS_3D_ID = "many-users-3d-figure";
 const PAPER = "Hajomer et al., Light: Science & Applications 13, 291 (2024)", URL = "https://doi.org/10.1038/s41377-024-01633-9", PREPRINT = "https://arxiv.org/abs/2402.16044";
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6 };
 const USERS = [2, 4, 8, 16] as const, LOSSES = [0, 1, 2, 3, 4, 5, 6, 8, 10] as const;
@@ -28,15 +29,19 @@ const power = (v: number) => { const e = Math.floor(Math.log10(v)); return <>{(v
 const kbit = (v: number): string => v.toFixed(v < 100 ? 1 : 0);
 const bits = (v: number): string => (v >= 0.0995 ? v.toFixed(2) : v >= 0.00995 ? v.toFixed(3) : v.toFixed(4));
 
+export const MANY_USERS_CAPTION = "The network of Hajomer et al., Light: Sci. Appl. 13, 291 (2024); an illustration, nothing is measured here";
+export const MANY_USERS_LABEL = `One provider and many users behind a passive splitter: the network of ${PAPER}`;
+const in3d = () => import("./ManyUsers3dView").then((m) => m.default);
 /** The network with the links of one step lit. */
 export function ManyUsersFigure({ lights, playing }: { lights: readonly string[]; playing: boolean }) {
-  return <FlowFigureSvg id={MANY_USERS_SVG_ID} figure={MANY_USERS_FIGURE} lights={lights} playing={playing} lines={{}} caption="The network of Hajomer et al., Light: Sci. Appl. 13, 291 (2024); an illustration, nothing is measured here"
-                        label={`One provider and many users behind a passive splitter: the network of ${PAPER}`} over={<>{NAMES.map(([name, x, y]) => <T key={name} x={x} y={y} size={12.5}>{name}</T>)}<T x={904} y={222} size={18}>…</T></>} />;
+  return <FlowFigureSvg id={MANY_USERS_SVG_ID} figure={MANY_USERS_FIGURE} lights={lights} playing={playing} lines={{}} caption={MANY_USERS_CAPTION}
+                        label={MANY_USERS_LABEL} over={<>{NAMES.map(([name, x, y]) => <T key={name} x={x} y={y} size={12.5}>{name}</T>)}<T x={904} y={222} size={18}>…</T></>} />;
 }
 
 export default function ManyUsersPanel() {
   const [users, setUsers] = useState<number>(8), [loss, setLoss] = useState<number>(2), [trust, setTrust] = useState(false);
   const steps = manyUsersSteps(trust), { state, dispatch, stepMs, setStepMs } = useReplay(steps);
+  const { host, View, fail, choice } = useDrawn3d(in3d, "The network, drawn"), reduced = usePrefersReducedMotion();
   const at = manyUsers(loss, users, trust), eight = useMemo(denmark, []), other = manyUsers(loss, users, !trust), split = 10 * Math.log10(users);
   const curves = useMemo(() => [false, true].map((t) => { const seen = new Map<number, number>(); return (l: number) => { if (!seen.has(l)) seen.set(l, manyUsers(l, users, t).total); return seen.get(l)!; }; }), [users]);
   const share = 10 ** (-loss / 10) / users, fewest = useMemo(() => shortestRun(share, FIG3), [share]);
@@ -50,10 +55,14 @@ export default function ManyUsersPanel() {
         A fibre network to homes and offices often has one line that a passive splitter divides among many. With continuous variables every user can make a key from every pulse, since each gets a share of the
         light and measures it at once. The price is the splitter&apos;s loss: 3 dB for two users, 12 dB for sixteen.
       </p>
+      {choice}
       <ReplayControls steps={steps} state={state} dispatch={dispatch} stepMs={stepMs} setStepMs={setStepMs} what="one pulse" />
-      <ScrollRegion aria-label="The network of one provider and many users, drawn">
-        <div style={{ minWidth: FIGURE_MIN_PX, maxWidth: 1000 }}><ManyUsersFigure lights={steps[state.cursor]?.lights ?? []} playing={state.playing} /></div>
-      </ScrollRegion>
+      <div ref={host}>
+        {View ? <View motion={reduced ? "still" : state.playing ? "run" : "step"} periodMs={stepMs} stageId={state.cursor < 0 ? null : String(state.cursor)} ticks={state.cursor + 1} onFail={fail} />
+          : <ScrollRegion aria-label="The network of one provider and many users, drawn">
+            <div style={{ minWidth: FIGURE_MIN_PX, maxWidth: 1000 }}><ManyUsersFigure lights={steps[state.cursor]?.lights ?? []} playing={state.playing} /></div>
+          </ScrollRegion>}
+      </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10 }}>
         <label style={{ ...text, display: "inline-flex", gap: 6, alignItems: "center" }}>Users
           <select aria-label="Number of users" value={users} onChange={(e) => setUsers(Number(e.target.value))}>{USERS.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
@@ -101,7 +110,7 @@ export default function ManyUsersPanel() {
         <li>The table of the paper gives the noise as its detectors see it. The formula takes it at the end of the fibre, so it is divided by the {DENMARK.detectors * 100} % that the detectors catch, as the paper&apos;s Fig. 5a has it. That is this page&apos;s reading.</li>
         <li>The error correction was run on the data, and the share of blocks that failed is taken off. The rates are for an endless run. For the 100 million pulses that were sent, the paper finds a key for four of the eight, if they trust each other in turn and the error correction reached 96 %.</li>
       </ul>
-      <ExportToolbar name="qkd-many-users" animated={false} pngTargetSelector={`#${MANY_USERS_SVG_ID}`}
+      <ExportToolbar name="qkd-many-users" animated={false} pngTargetSelector={`#${View ? MANY_USERS_3D_ID : MANY_USERS_SVG_ID}`}
                      jsonProvider={() => ({ source: `${PAPER}, ${URL}`, model: "asymptotic, collective attacks, heterodyne detection, trusted detector", settings: FIG3, users, fibre_loss_db: loss, splitter_loss_db: split, others: trust ? "those before are trusted" : "treated as helpers of the eavesdropper", bits_per_pulse_each: at.each, bits_per_pulse_all: at.total, shortest_run_pulses: trust || at.total === 0 ? null : fewest, experiment: { settings: DENMARK, unit: "kbit/s", users: eight } })}
                      csvProvider={() => Array.from({ length: 13 }, (_, l) => ({ users, fibre_loss_db: l, chosen: l === loss ? "yes" : "", all_untrusted_bits_per_pulse: manyUsers(l, users, false).total.toPrecision(5), all_trusted_in_turn_bits_per_pulse: manyUsers(l, users, true).total.toPrecision(5) }))} />
       <div style={{ ...text, color: colors.textMute, marginTop: 8 }}>

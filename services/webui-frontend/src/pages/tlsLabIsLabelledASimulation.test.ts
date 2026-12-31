@@ -101,7 +101,7 @@ describe("the tabs", () => {
     }
     expect(markup("/tls?tab=cbom")).not.toContain("WebM (HQ)");
     // The JSON and the CSV follow the tab with the record too.
-    expect(PAGE).toContain('open.id === "shipped" ? () => ({ simulation: "no: measured between the systems\' own packages", ...SHIPPED }) : json');
+    expect(PAGE).toContain('open.id === "shipped" ? () => ({ simulation: "no: measured in the container images of the systems and the runtimes", ...SHIPPED }) : json');
     expect(PAGE).toContain('open.id === "shipped" ? () => SHIPPED.pairs : csvRows');
     expect(PAGE).toMatch(/pngTargetSelector=\{shows \?\? `#tls-panel-\$\{open\.id\}`\} animated=\{!!shows\}/);
   });

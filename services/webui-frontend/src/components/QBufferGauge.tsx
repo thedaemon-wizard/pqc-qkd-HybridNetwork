@@ -33,10 +33,10 @@ export default function QBufferGauge({ link, accounting, keyBits, scaleBits }: {
           not fit. Without the wrap, a downed link at 320px squeezed the two
           into side-by-side halves of about 110px and 165px, each broken over
           two lines ("CAPE-TREL / (node-down)" beside "generates 2580000
-          bit/s / (reported)"; measured 2026-09-26). From 768px up the row is
-          unchanged: there the halves shrink as they always have. */}
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12,
-                    ...(narrow ? { flexWrap: "wrap", columnGap: spacing.sm } as const : {}) }}>
+          bit/s / (reported)"; measured 2026-09-26). From 768px up the halves
+          shrink, and the gap keeps them apart in a wide font too. */}
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, columnGap: spacing.sm,
+                    ...(narrow ? { flexWrap: "wrap" } as const : {}) }}>
         <span style={{ color: link.down ? colors.danger : colors.textPri, fontFamily: "monospace" }}>
           {link.id}{link.down ? ` (${link.downReason})` : ""}
         </span>

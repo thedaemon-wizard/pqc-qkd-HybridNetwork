@@ -78,14 +78,18 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
     resized(width, height);
     // Seconds of motion so far, and when the current stage's began: nothing advances while the view may not move.
     let moved = 0, stageFrom = 0;
+    const progress = () => (moved - stageFrom) / (motionSpanMs(live.current.periodMs) / 1000);
     const draw = (dt: number) => {
       moved += dt;
-      const span = motionSpanMs(live.current.periodMs) / 1000;
-      place(moved, (moved - stageFrom) / span, live.current.stageId, live.current.turn);
+      place(moved, progress(), live.current.stageId, live.current.turn);
       renderer.render(scene, camera);
     };
     const loop = new GatedLoop(BROWSER_FRAMES, draw, (frames, moving) => {
       if (!moving || frames % 10 === 0) el.setAttribute("data-frames", String(frames));
+      // A step's time is up before its motion where the frames came slowly (each counts for at most 0.1 s) or the view left the screen.
+      // Not >= 1: drawEnd comes back here, and its own rounding must count as the end.
+      if (moving || live.current.motion !== "step" || progress() > 1 - 1e-6) return;
+      if (onScreen) drawEnd(); else missed = true;
     });
     // A new stage starts its motion now; one that comes while nothing may move is drawn where its motion ends, and one
     // that comes while the view is off screen when the view is back. Reset (no stage) puts the motion back at its start too.
@@ -103,7 +107,8 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
     };
     view.current = { loop, stageChanged };
     loop.setMotion(live.current.motion, live.current.periodMs);
-    loop.still();
+    // Opened on a stage that is lit already, a replay shown whole: draw it where its motion ends.
+    if (live.current.ticks > 0) drawEnd(); else loop.still();
     const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => {
       onScreen = latestIntersection(e);
       loop.setVisible(onScreen);

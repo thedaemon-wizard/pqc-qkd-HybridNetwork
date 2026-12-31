@@ -54,7 +54,7 @@ export default function SettingsPairsPanel() {
         <div style={{ minWidth: FIGURE_MIN_PX }}><SettingsPairsFigure starts={starts} answers={answers} step={state.cursor < 0 ? null : steps[state.cursor]} playing={state.playing} /></div>
       </ScrollRegion>
       <PairsTable label="What every pair agreed on" caption="What every pair agreed on: Alice, who starts, by row, and Bob, who answers, by column. The pair chosen above is framed." corner="Alice starts with"
-                  names={SETTINGS} chosen={[starts, answers]} word={(a, b) => meaning(measured(a, b))} />
+                  rows={SETTINGS} columns={SETTINGS} chosen={[starts, answers]} word={(a, b) => meaning(measured(a, b))} />
       <p style={{ ...text, margin: "8px 0 2px" }}>One way through the table from the default to ML-KEM required, one gateway at a time. Every step has a tunnel that gets new keys, whoever starts, once the tunnel has been ended and started again:</p>
       <ol style={{ ...text, paddingLeft: 22 }}>{UPGRADE.slice(1).map(([a, b], i) => <li key={i}>{a === UPGRADE[i][0] ? `Bob: ${b}` : `Alice: ${a}`}. Between the two then: {meaning(measured(a, b)).word}.</li>)}</ol>
       <p style={text}>A tunnel that is up keeps the lines it was made with. One made with {running.made_with} stayed on it after both ends had loaded &ldquo;ML-KEM required&rdquo;: its new keys came from {running.tunnel}, and IKE&apos;s too. Ended and started again (<code>swanctl --terminate</code>, then <code>--initiate</code>) it had {running.made_again}.{" "}

@@ -38,3 +38,5 @@ const steps = (trust: boolean): readonly ReplayStep[] => [
 ];
 const TRUST = steps(true), ALONE = steps(false);
 export const manyUsersSteps = (trust: boolean): readonly ReplayStep[] => (trust ? TRUST : ALONE);
+/** What each step lights: the same with and without trust. */
+export const MANY_USERS_LIGHTS: readonly (readonly string[])[] = ALONE.map((s) => s.lights);

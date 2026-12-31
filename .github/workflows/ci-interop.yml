@@ -3041,7 +3041,7 @@ jobs:
         run: |
           src="$RUNNER_TEMP/gs015"
           git init -q "$src"
-          git -C "$src" fetch -q --depth 1 https://forge.etsi.org/rep/qkd/gs015-ctrl-int-sdn.git f6abcfd5590356f02a3e0c434ebd4f75e25f825a
+          for i in 1 2 3; do git -C "$src" fetch -q --depth 1 https://forge.etsi.org/rep/qkd/gs015-ctrl-int-sdn.git f6abcfd5590356f02a3e0c434ebd4f75e25f825a && break; [ "$i" = 3 ] && exit 1; sleep 30; done
           git -C "$src" checkout -q FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = f6abcfd5590356f02a3e0c434ebd4f75e25f825a
           test "$(git -C "$src" rev-parse 'HEAD^{tree}')" = 7b38f7d2dfd6a42dd13e5b19da57cd7dc7b5e2f0

@@ -221,10 +221,10 @@ export default function TlsLab() {
 
       <div style={{ marginBottom: 12 }}>
         <ExportToolbar name="tls" figureName={`tls-${open.id}`} pngTargetSelector={shows ?? `#tls-panel-${open.id}`} animated={!!shows}
-                       logProvider={() => log.join("\n")} jsonProvider={open.id === "shipped" ? () => ({ simulation: "no: measured between the systems' own packages", ...SHIPPED }) : json} csvProvider={open.id === "shipped" ? () => SHIPPED.pairs : csvRows} />
+                       logProvider={() => log.join("\n")} jsonProvider={open.id === "shipped" ? () => ({ simulation: "no: measured in the container images of the systems and the runtimes", ...SHIPPED }) : json} csvProvider={open.id === "shipped" ? () => SHIPPED.pairs : csvRows} />
         <p style={{ fontSize: 12, color: colors.textMute, margin: "6px 0 0" }}>
           PNG, WebM and GIF save what the open tab draws; JSON saves the last handshake of each of the three tabs, and CSV the first
-          tab&apos;s key schedule. On &ldquo;Linux as shipped&rdquo; both save its record.
+          tab&apos;s key schedule. On &ldquo;Linux as shipped&rdquo; JSON saves the whole record, and CSV its pairs.
         </p>
       </div>
 

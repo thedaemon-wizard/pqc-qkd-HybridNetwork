@@ -1258,8 +1258,8 @@ nothing checked it against anything.
   control, no Japanese text, no page error, no text over text. Its first form used
   `getBBox`, which ignores a parent's transform and reported every force-laid node on
   `/topology` as overlapping; it now measures each text where it lies on the screen.
-- Exports read back from their blobs in headless Chrome, on both pages. The numbers are
-  in checklist rows 4.4c.11 and 4.4e.5.
+- Exports read back from their blobs in headless Chrome, on both pages. CI reads the files
+  since 2026-12-31 (checklist rows 4.4c.11 and 4.4e.5).
 
 ## 2026-12-05 — Release 0.3.0
 

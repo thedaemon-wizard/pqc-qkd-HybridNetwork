@@ -26,7 +26,7 @@ import { concat, decode, octetString, oid, readBoolean, readOid, readTime, seq, 
 import { logId as makeLogId, readTbsCertificate, verifyCosignature, type Cosignature } from "./mtcCert";
 import { parseLandmarks } from "./mtcLandmarks";
 import { findSubtrees, HASH_SIZE, isValidSubtree, sameHash, splitHashes, verifyConsistencyProof, type Hash } from "./mtcTree";
-import { policySatisfied, STEPS as MTC_STEPS, verifyMtcCertificate, type RelyingParty, type Step, type TrustedSubtree, type Verification } from "./mtcVerify";
+import { fewestFor, policySatisfied, STEPS as MTC_STEPS, verifyMtcCertificate, type RelyingParty, type Step, type TrustedSubtree, type Verification } from "./mtcVerify";
 import { Reader } from "./tai";
 
 /** id-pe-ldpBaseURIs is "TBD" in the draft; this one is under PEN 32473 (RFC 5612, for documentation). */
@@ -426,7 +426,7 @@ export function verifyWithLdp(certificate: Uint8Array, rp: RelyingParty, o: LdpO
     return fail(LDP_STEPS.checkpoint, `the checkpoint is ${age} s old; this relying party takes at most ${o.maxCheckpointAge} s`, { response, checkpoint });
   }
   if (-age > (o.maxClockSkew ?? 300n)) return fail(LDP_STEPS.checkpoint, `the checkpoint is dated ${-age} s ahead of this relying party's clock`, { response, checkpoint });
-  pass(LDP_STEPS.checkpoint, `${signed.size} cosignatures verify for this log at one timestamp, ${age} s old; tree size ${checkpoint.treeSize}`);
+  pass(LDP_STEPS.checkpoint, `${signed.size} cosignatures verify for this log at one timestamp, where the policy asks for at least ${fewestFor(rp.policy)}; ${age} s old, where ${o.maxCheckpointAge} s is the oldest taken; tree size ${checkpoint.treeSize}`);
 
   // Step 7: the chain, section 5.2's rules, and each proof by MTC's algorithm.
   let previous: LandmarkSubtreeProof | null = null;

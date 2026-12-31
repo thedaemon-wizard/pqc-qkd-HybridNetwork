@@ -267,11 +267,16 @@ describe("the label", () => {
     for (const [file, attrs] of uses) {
       // PairsTable's box has the name its users give the table, so theirs is held to it.
       if (/PairsTable\.tsx$/.test(file)) expect(attrs).toContain("aria-label={label}");
+      else if (/TurnedView\.tsx$/.test(file)) expect(attrs).toContain("aria-label={region}");
       else expect(attrs, file).toMatch(/\baria-label=(?:"[^"]*\S[^"]*"|\{[A-Z][A-Z0-9_]*\})/);
     }
     const tables = Object.values(import.meta.glob("./*.tsx", { eager: true, query: "?raw", import: "default" })).flatMap((code) => [...String(code).matchAll(/<PairsTable\b([^>]*)/g)]);
     expect(tables.length).toBeGreaterThanOrEqual(2);
     for (const [, attrs] of tables) expect(attrs).toMatch(/\blabel=(?:"[^"]*\S[^"]*"|\{`[^`]*\S[^`]*`\})/);
+    // And the figures in three dimensions, which the page's own choice and slider stand beside.
+    const views = Object.values(import.meta.glob("./*.tsx", { eager: true, query: "?raw", import: "default" })).flatMap((code) => [...String(code).matchAll(/<TurnedView\b([^>]*)/g)]);
+    expect(views.length).toBeGreaterThanOrEqual(2);
+    for (const [, attrs] of views) expect(attrs).toMatch(/\bregion="[^"]*\S[^"]*"/);
   });
 
   it("is a required prop", () => {

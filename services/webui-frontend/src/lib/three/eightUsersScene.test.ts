@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { EIGHT_USERS_STEPS } from "../figures/eightUsersFigure";
 import { QPON_FIG4 } from "../figures/sourceFigures";
-import { buildEightUsersScene, frameCamera, lightLinks, placed, printed, ROUTES, SHAPE, TURN, turnCamera } from "./eightUsersScene";
+import { buildEightUsersScene, frameCamera, placed, printed, ROUTES, SHAPE } from "./eightUsersScene";
+import { lightLinks, TURN, turnCamera } from "./isometric";
 
 const C = { part: "#111", light: "#222", wire: "#333", floor: "#444", coil: "#555" };
 const camera = new THREE.OrthographicCamera();
