@@ -1158,8 +1158,10 @@ def check_views(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         for key, expect in walk:
             t.call("viewKey", key)
             t.call("quiet", int(QUIET_S * 1000), int(BUSY_S * 1000), timeout=BUSY_S + 30)
+            deadline = time.monotonic() + VIEW_S  # as in choose_view: a busy machine shows a view later
+            while (chosen := chosen_views(t)) != [expect] and time.monotonic() < deadline:
+                time.sleep(0.1)
             now = t.call("views")
-            chosen = [x["label"] for x in (now["tabs"] if now else []) if x["selected"]]
             if chosen != [expect]:
                 bad.append(f"{key}: the chosen tabs are {chosen}, not [{expect!r}]")
             elif now["focus"] != expect:
@@ -4071,7 +4073,7 @@ PUBLISHED_KM = {"BB84": "159.6", "BBM92": "310.8", "MDI-QKD": "232.1"}
 FAKED_KM = {"0": "232.1", "1e-7": "155.6", "1e-6": "109.1", "1e-5": "60.5", "1e-4": "12"}
 
 
-def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, steps: int) -> bool:
+def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, steps: int, files: tuple[str, ...]) -> bool:
     """A figure of /qkd-protocols that its article draws in perspective: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it."""
     in_3d, flat = f"document.querySelector('[data-{name}-3d]')", f"document.querySelector('#{name}-svg')"
     view = f"(() => {{ const v = {in_3d}; return v ? Number(v.dataset.frames) : {flat} ? -1 : null; }})()"
@@ -4131,6 +4133,7 @@ def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, s
         bad.append(f"{name} in 3D: a Step does not change it")
     if not t.js(f"(() => {{ const c = document.querySelector('#{name}-3d-figure canvas'), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; return c.toDataURL() !== b.toDataURL(); }})()"):
         bad.append(f"{name} in 3D: its drawing cannot be read back, so PNG, WebM and GIF would save an empty picture")
+    kept: dict[str, dict[str, str]] = {}
     for how, wanted in (("flat", lambda v: v == -1), ("3d", lambda v: v is not None and v > 0)):
         use(t, "select", choice, bad, how)
         if not wanted(until(t, view, wanted, BUSY_S)):
@@ -4141,6 +4144,16 @@ def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, s
             time.sleep(0.4)
             if t.js(f"{flat}.outerHTML") == was:
                 bad.append(f"{name}, drawn flat: a Step does not change the figure")
+        # The files that hold no picture say the same in both views, but for the line that names the view.
+        kept[how] = {f"{stem} ({label})": f["text"] for label in files for stem, f in saved(t, label, bad).items() if stem.startswith(f"qkd-{name}")}
+        if len(kept[how]) != len(files):
+            bad.append(f"{name}, drawn {how}: it saves {sorted(kept[how])}, not one file by each of {', '.join(files)}")
+    log = f"qkd-{name}-log (Logs)"
+    line = {how: re.search(r"^The figure is drawn (.+)$", kept[how].get(log, ""), re.M) for how in kept}
+    if not all(line.values()) or (line["flat"][1], line["3d"][1]) != ("flat", "in three dimensions") or "\nStep 1: " not in kept["3d"][log]:
+        bad.append(f"{name}: its log does not say how it is drawn and which steps were shown: {kept['3d'].get(log, '')[:160]!r}")
+    elif {k: v.replace(line["flat"][0], line["3d"][0]) for k, v in kept["flat"].items()} != kept["3d"]:
+        bad.append(f"{name}: {', '.join(k for k in kept['3d'] if kept['3d'][k] != kept['flat'].get(k, '').replace(line['flat'][0], line['3d'][0]))} saved from the flat figure says something else than from the one in 3D")
     return True
 
 
@@ -4223,7 +4236,7 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
     if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
         bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
     # The two figures that their article draws in perspective.
-    views = [drawn_in_3d(t, bad, *figure) for figure in (("many-users", "The network, drawn", "Turn the network", 5), ("eight-users", "Drawn", "Turn it", 6))]
+    views = [drawn_in_3d(t, bad, *figure) for figure in (("many-users", "The network, drawn", "Turn the network", 5, ("Logs", "JSON", "CSV")), ("eight-users", "Drawn", "Turn it", 6, ("Logs",)))]
     return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users; {'both 3D views turned' if all(views) else 'no WebGL here'}"
 
 
@@ -4279,6 +4292,71 @@ LAB_SAYS = {
     "tokyo-2010": ("not counted (route-only accounting)", "rate sufficiency is not evaluated"),
     "thuringia-2026": ("keystore (not live QKD)", "keystore hop (not live QKD): no key-rate model applies"),
 }
+
+
+#: What the drawing of /protocol-lab marks: lines that are down, the route just left and the one in use, captions with a cross, the key.
+MAP_JS = r"""(() => {
+  const svg = document.querySelector('#protocol-lab-topology-svg'), lines = [...svg.querySelectorAll(':scope > line')], n = (dash, stroke) => lines.filter((l) => l.getAttribute('stroke-dasharray') === dash && l.getAttribute('stroke') === stroke).length;
+  const bar = [...document.querySelectorAll('main svg[role=img]')].find((x) => /route change\(s\)/.test(x.getAttribute('aria-label') || '')), key = svg.querySelector(':scope > g[visibility]');
+  return { down: n('3 5', '#e25555'), left: n('10 6', '#f5a623'), used: lines.filter((l) => l.getAttribute('stroke') === '#3ddc84').length,
+    crossed: [...svg.querySelectorAll('text')].map((x) => x.textContent).filter((x) => x.startsWith('\u2715 ')), none: [...svg.querySelectorAll('text')].some((x) => x.textContent === 'NO ROUTE'),
+    says: [...document.querySelectorAll('main [role=status]')].map((x) => x.textContent).find((x) => /^Run /.test(x)) || '', changes: bar ? Number(/with (\d+) route/.exec(bar.getAttribute('aria-label'))[1]) : 0,
+    marks: bar ? bar.querySelectorAll('rect[fill="#d8e1ff"]').length : 0, last: bar ? [...bar.querySelectorAll('rect')].filter((r) => r.getAttribute('fill') !== '#d8e1ff').at(-1)?.getAttribute('fill') : null,
+    key: !!key && key.getAttribute('visibility') !== 'hidden' }; })()"""
+
+
+def state_changes(t: Tabs, bad: list[str]) -> str:
+    """What a failed link looks like on /protocol-lab while the run goes on, what no route looks like, and that with reduced motion nothing moves (row 4.4c.20)."""
+    route = lambda m: re.search(r"Route: ([^;(]+)", m["says"])[1].strip().split(" > ")  # noqa: E731
+
+    def pressed(name: str) -> None:  # and looked at right away, unlike `use`, which lets the page come to rest
+        t.call("press", control(t, "button", name)["key"])
+
+    def fail(a: str, b: str) -> None:
+        was = route(t.js(MAP_JS))
+        ids = control(t, "select", "Failure target")["options"]
+        use(t, "select", "Failure target", bad, next(x for x in ids if a in x and b in x and "-" in x))
+        pressed("Inject failure")
+        until(t, MAP_JS, lambda m: route(m) != was, 5)
+    t.go("/protocol-lab")
+    use(t, "select", "Published network", bad, "secoqc-vienna-2008")  # its first route has more than one link: what is left of it can be seen
+    pressed("Run")
+    before = until(t, MAP_JS, lambda m: m["key"], 10)
+    if not before["key"] or before["down"] or before["left"] or before["changes"]:
+        bad.append(f"a run without a failure: {before}")
+    pairs = lambda r: {frozenset(x) for x in zip(r, r[1:])}  # noqa: E731
+    routes, most_left = [route(before)], 0
+    while routes[-1] != ["none"] and len(routes) < 9:
+        old = routes[-1]
+        fail(old[-2], old[-1])
+        # The rest of the route just left stays for two and a half seconds, but for what the new one uses too.
+        now = t.js(MAP_JS)
+        rest = len(pairs(old) - pairs(route(now)) - {frozenset(old[-2:])})
+        now = until(t, MAP_JS, lambda m, rest=rest: m["left"] == rest, 2)
+        routes.append(route(now))
+        most_left = max(most_left, rest)
+        want = {"down": len(routes) - 1, "left": rest, "changes": len(routes) - 1, "marks": len(routes) - 1, "none": routes[-1] == ["none"], "used": len(pairs(routes[-1]))}
+        now = until(t, MAP_JS, lambda m, want=want: all(m[k] == v for k, v in want.items()), 3)
+        if any(now[k] != v for k, v in want.items()) or len(now["crossed"]) != now["down"] or "last change at t = " not in now["says"] or routes[-1] == old:
+            bad.append(f"{old[-2]}-{old[-1]} failed while the run went on: {now}, not {want}")
+        if (gone := until(t, MAP_JS, lambda m: not m["left"], 5))["left"]:
+            bad.append(f"some seconds after {old[-2]}-{old[-1]} failed: {gone}")
+    end = until(t, MAP_JS, lambda m: m["last"] == "#e25555", 5)
+    if routes[-1] != ["none"] or end["last"] != "#e25555" or not most_left:
+        bad.append(f"routes {routes}, at most {most_left} links left behind: {end}")
+    # With reduced motion the key is never drawn, and a step's parts have their outcome at once.
+    parts = "[...document.querySelectorAll('main ol li')].filter((x) => /^\\d\\./.test(x.innerText.trim())).map((x) => getComputedStyle(x.children[2]).visibility)"
+    seen = {}
+    for asked in ("reduce", ""):
+        t.cdp.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": asked}] if asked else []}, session=t.s)
+        t.load("/protocol-lab")
+        pressed("Step")
+        until(t, parts, lambda v: v and "visible" in v, 3)
+        looks = [(t.js(parts).count("hidden"), t.js(MAP_JS)["key"]) for _ in range(12) if time.sleep(0.05) is None]
+        seen[asked] = (max(n for n, _ in looks), any(k for _, k in looks))
+    if seen["reduce"] != (0, False) or not all(seen[""]):
+        bad.append(f"after a Step, parts still without an outcome and whether the key was drawn: with reduced motion {seen['reduce']}, without {seen['']}")
+    return f"{len(routes) - 1} failures until there is none"
 
 
 def values_lab(t: Tabs, bad: list[str]) -> str:
@@ -4368,7 +4446,8 @@ def values_lab(t: Tabs, bad: list[str]) -> str:
     use(t, "button", "Hide the layers in 3D", bad)
     if t.js(view) is not None:
         bad.append("3D: it is still there after it was hidden")
-    return f"outages {drawn[0]}; {len(LAB_SAYS)} networks; {'no WebGL here' if first == -1 else 'the layers in 3D'}"
+    routes = state_changes(t, bad)
+    return f"outages {drawn[0]}; {len(LAB_SAYS)} networks; routes {routes}; {'no WebGL here' if first == -1 else 'the layers in 3D'}"
 
 
 def values_pqc(t: Tabs, bad: list[str]) -> str:
@@ -4769,6 +4848,8 @@ MANY = 40
 #: Choices that make new keys, of which the page prints lengths and tags as plain numbers: no option of these looks the same twice,
 #: so that the check sees that something moved, and not that it was the choice. The unit tests of the two pages hold what they give.
 MADE_ANEW = {("/dnssec", "DNSSEC algorithm"), ("/ca", None)}
+#: Pages that count seconds and rotations by themselves where a backend answers: there no option looks the same twice either.
+MOVES_BY_ITSELF = ("/", "/vpn")
 SHOW_JS = "(() => { const name = %s, e = [...document.querySelectorAll('main select')].find((x) => (x.getAttribute('aria-label') || x.closest('label')?.innerText || '').startsWith(name.slice(0, 12))); e?.scrollIntoView({ block: 'center' }); })()"
 NAMED_JS = "(() => { const name = %s; return [...document.querySelectorAll('main select')].some((e) => (e.getAttribute('aria-label') || '') === name); })()"
 
@@ -4866,7 +4947,8 @@ def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[s
         before, set_so = t.js(settled(False), 60), [x["value"] for x in choices_of(t)]
         out = looks(c, ())
         # The control: an option must look like itself. Not where going through the others changed another choice, two ends that may not be the same.
-        if line is None and not {(href, label), (href, None)} & MADE_ANEW and [x["value"] for x in choices_of(t)] == set_so and out[c["value"]] != before:
+        still = t.served_here or href not in MOVES_BY_ITSELF
+        if line is None and still and not {(href, label), (href, None)} & MADE_ANEW and [x["value"] for x in choices_of(t)] == set_so and out[c["value"]] != before:
             bad.append(f"{label!r}: back at {c['value']!r} the page does not look as before, so that nothing can be compared: {first_difference(before, out[c['value']])}")
         if line is None:
             bad += filter(None, [judged(c, out)])

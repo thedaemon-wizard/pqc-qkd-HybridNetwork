@@ -5,6 +5,7 @@ import ScrollRegion from "./ScrollRegion";
 import { DetectorIcon, T } from "./archParts";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { CV_FLOW } from "../lib/figures/flowFigures";
 import { FIGURE_MIN_PX } from "../lib/layout";
@@ -70,7 +71,7 @@ export default function CvFlowPanel() {
         the steps. The authors took their classical channel to be authenticated already. All this is
         read from the published version, on 2026-12-31: its preprint, <a href="https://arxiv.org/abs/2110.09262" target="_blank" rel="noreferrer" style={{ color: colors.accent }}>arXiv:2110.09262v1</a>, has another figure and other numbers, a key of 53,452,436 bits among them.
       </p>
-      <ExportToolbar name="cv-flow" pngTargetSelector={`#${CV_FLOW_SVG_ID}`} />
+      <ExportToolbar name="cv-flow" logProvider={() => replayLog("the way to the key", steps, state)} pngTargetSelector={`#${CV_FLOW_SVG_ID}`} />
     </div>
   );
 }

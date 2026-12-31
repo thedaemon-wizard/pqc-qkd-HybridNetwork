@@ -7,7 +7,7 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { cell, colors } from "../lib/commonStyles";
 import { formatShare, routeText } from "../lib/replay/levelRoutingSteps";
-import { replayLine, shownUpTo, type ReplayStep } from "../lib/replay/replay";
+import { replayLog, replayLine, shownUpTo, type ReplayStep } from "../lib/replay/replay";
 import { CAPTION_TEMPLATE, DEMAND_NUMBER_R, demandNumberAt, hopSegments } from "../lib/sim/protocolLab/levelRoutingView";
 import {
   MAX_DEMANDS, MIN_DEMANDS, ROUTE_RULES, bestSameRate, bestTotal, cannotUse, isDry, place, rateNetwork, sameRate,
@@ -267,7 +267,7 @@ export default function ManyDemandsSection({ narrow }: { narrow: boolean }) {
         <li>Which rule comes closest differs from one of these three small networks to another. Nothing here says which is
           better in general.</li>
       </ul>
-      <ExportToolbar name="protocol-lab-demands" animated={false} pngTargetSelector={`#${FIGURE_ID}`}
+      <ExportToolbar name="protocol-lab-demands" logProvider={() => replayLog(WHAT, run.steps, replay.state)} animated={false} pngTargetSelector={`#${FIGURE_ID}`}
                      jsonProvider={() => ({ simulation: "computed in the browser; published average rates taken as constant capacities",
                        network: preset.meta.title, citation: preset.meta.citation, rule, demands: everyPair ? "every pair of nodes, the same rate" : demands,
                        links_bps: Object.fromEntries(net.links.map((l) => [l.id, l.bps])), step_shown: cursor + 1, steps: run.steps.length, rows: saved(),

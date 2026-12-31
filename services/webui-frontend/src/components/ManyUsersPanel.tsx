@@ -8,6 +8,7 @@ import FlowFigureSvg from "./FlowFigureSvg";
 import Panel from "./Panel";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import { MANY_USERS_FIGURE, manyUsersSteps } from "../lib/figures/manyUsersFigure";
@@ -110,7 +111,7 @@ export default function ManyUsersPanel() {
         <li>The table of the paper gives the noise as its detectors see it. The formula takes it at the end of the fibre, so it is divided by the {DENMARK.detectors * 100} % that the detectors catch, as the paper&apos;s Fig. 5a has it. That is this page&apos;s reading.</li>
         <li>The error correction was run on the data, and the share of blocks that failed is taken off. The rates are for an endless run. For the 100 million pulses that were sent, the paper finds a key for four of the eight, if they trust each other in turn and the error correction reached 96 %.</li>
       </ul>
-      <ExportToolbar name="qkd-many-users" animated={false} pngTargetSelector={`#${View ? MANY_USERS_3D_ID : MANY_USERS_SVG_ID}`}
+      <ExportToolbar name="qkd-many-users" logProvider={() => replayLog("one pulse", steps, state, View ? "in three dimensions" : "flat")} animated={false} pngTargetSelector={`#${View ? MANY_USERS_3D_ID : MANY_USERS_SVG_ID}`}
                      jsonProvider={() => ({ source: `${PAPER}, ${URL}`, model: "asymptotic, collective attacks, heterodyne detection, trusted detector", settings: FIG3, users, fibre_loss_db: loss, splitter_loss_db: split, others: trust ? "those before are trusted" : "treated as helpers of the eavesdropper", bits_per_pulse_each: at.each, bits_per_pulse_all: at.total, shortest_run_pulses: trust || at.total === 0 ? null : fewest, experiment: { settings: DENMARK, unit: "kbit/s", users: eight } })}
                      csvProvider={() => Array.from({ length: 13 }, (_, l) => ({ users, fibre_loss_db: l, chosen: l === loss ? "yes" : "", all_untrusted_bits_per_pulse: manyUsers(l, users, false).total.toPrecision(5), all_trusted_in_turn_bits_per_pulse: manyUsers(l, users, true).total.toPrecision(5) }))} />
       <div style={{ ...text, color: colors.textMute, marginTop: 8 }}>

@@ -5,6 +5,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { IKE_RECORD, IKE_ROWS, ikeSteps, LATER, readable, readableLine, SECRETS, type IkeRow, type MessageRow, type Secret } from "../lib/rotation/ikeMessages";
 import { FIGURE_MIN_PX } from "../lib/layout";
@@ -85,7 +86,7 @@ export default function IkeMessagesPanel({ narrow }: { narrow: boolean }) {
         reading them does not give its secret. The PPK is made of two secrets, the QKD key and arnika&apos;s own exchange with ML-KEM-1024 and P-384, so
         that knowing one of them does not give it.
       </p>
-      <ExportToolbar name="ike-messages" pngTargetSelector={`#${IKE_MESSAGES_SVG_ID}`} csvProvider={rows}
+      <ExportToolbar name="ike-messages" logProvider={() => replayLog("the messages", steps, state)} pngTargetSelector={`#${IKE_MESSAGES_SVG_ID}`} csvProvider={rows}
                      jsonProvider={() => ({ ...IKE_RECORD, later_known: known.map((s) => SECRETS[s]), rows: rows() })} />
     </Panel>
   );

@@ -6,6 +6,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { cell, colors } from "../lib/commonStyles";
 import { randomBytes, toHex } from "../lib/sim/crypto";
 import { layeredRelay, RELAY_STEPS, type LayeredRelay } from "../lib/sim/protocolLab/layeredRelay";
@@ -125,7 +126,7 @@ export default function QkdnRelaySection() {
           </tbody>
         </table>
       </ScrollRegion>
-      <ExportToolbar name="protocol-lab-layers" pngTargetSelector={`#${QKDN_RELAY_SVG_ID}`} csvProvider={rows}
+      <ExportToolbar name="protocol-lab-layers" logProvider={() => replayLog("the relay", steps, state)} pngTargetSelector={`#${QKDN_RELAY_SVG_ID}`} csvProvider={rows}
                      jsonProvider={() => ({ simulation: "one key relayed in the browser over random bytes; nothing is sent", figure: "after ITU-T Y.3800 (10/2019), Fig. 3",
                        values: rows(), steps: steps.map((s) => s.text) })} />
     </Panel>

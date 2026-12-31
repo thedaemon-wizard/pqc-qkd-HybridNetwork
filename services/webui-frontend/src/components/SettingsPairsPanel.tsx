@@ -6,6 +6,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { FIGURE_MIN_PX } from "../lib/layout";
 import { meaning, measured, offers, pairsFigure, pairSteps, SETTINGS, SETTINGS_RECORD, UPGRADE, type PairStep, type Setting, type Stage } from "../lib/vpn/settingsPairs";
@@ -73,7 +74,7 @@ export default function SettingsPairsPanel() {
         <li>Twenty-three of the pairs are in the tables of the <a href="https://github.com/pkic/cbom/tree/main/drafts/strongswan-lifecycle" target="_blank" rel="noreferrer" style={link}>strongSwan example of the PKI Consortium&apos;s CBOM working group</a> (a working draft), with the same results.
           strongSwan&apos;s manual describes both lines under <a href="https://docs.strongswan.org/docs/latest/swanctl/swanctlConf.html" target="_blank" rel="noreferrer" style={link}>swanctl.conf</a>.</li>
       </ul>
-      <ExportToolbar name="vpn-settings-pairs" pngTargetSelector={`#${SETTINGS_PAIRS_SVG_ID}`} csvProvider={() => SETTINGS_RECORD.pairs.map((p) => ({ alice_starts: p.starts, bob_answers: p.answers, ike: p.ike ?? "refused", new_keys_alice_asks: p.renewed?.[0] ?? "", new_keys_bob_asks: p.renewed?.[1] ?? "", new_ike_keys_alice_asks: p.ike_renewed?.[0] ?? "", new_ike_keys_bob_asks: p.ike_renewed?.[1] ?? "" }))}
+      <ExportToolbar name="vpn-settings-pairs" logProvider={() => replayLog("the choice", steps, state)} pngTargetSelector={`#${SETTINGS_PAIRS_SVG_ID}`} csvProvider={() => SETTINGS_RECORD.pairs.map((p) => ({ alice_starts: p.starts, bob_answers: p.answers, ike: p.ike ?? "refused", new_keys_alice_asks: p.renewed?.[0] ?? "", new_keys_bob_asks: p.renewed?.[1] ?? "", new_ike_keys_alice_asks: p.ike_renewed?.[0] ?? "", new_ike_keys_bob_asks: p.ike_renewed?.[1] ?? "" }))}
                      jsonProvider={() => ({ shown: { starts, answers }, ...SETTINGS_RECORD })} />
     </Panel>
   );

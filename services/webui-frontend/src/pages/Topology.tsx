@@ -6,6 +6,7 @@ import ScrollRegion from "../components/ScrollRegion";
 import SiteFigure, { PART_OF, missingFrom } from "../components/SiteFigure";
 import ReplayControls from "../components/replay/ReplayControls";
 import { useReplay } from "../components/replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { SITE_STEPS } from "../lib/figures/siteSteps";
 import { FIGURE_MIN_PX } from "../lib/layout";
@@ -59,7 +60,7 @@ export default function Topology() {
         </div>
       </ScrollRegion>
       {elsewhere.length > 0 && <p style={{ color: colors.warn, fontSize: 13 }}>Not in the figure: {elsewhere.map((n) => n.label).join(", ")}.</p>}
-      <ExportToolbar name="topology" pngTargetSelector="#topology-svg" jsonProvider={() => ({ topology: topo })} />
+      <ExportToolbar name="topology" logProvider={() => replayLog("the key delivery", SITE_STEPS, state)} pngTargetSelector="#topology-svg" jsonProvider={() => ({ topology: topo })} />
       <p style={{ color: "#9aa9d8", fontSize: 13 }}>
         Two tunnels join Alice and Bob: wg0, and inside it wg1. The standard draws one network between the applications and leaves what runs over it to them. The key that ML-KEM adds
         to the QKD key is not in the standard&apos;s figure; <Link to="/e2e" style={{ color: colors.accent }}>/e2e</Link> has it.

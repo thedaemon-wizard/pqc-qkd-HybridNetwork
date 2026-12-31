@@ -187,7 +187,7 @@ def test_ci_runs_it_and_shows_that_it_can_fail():
     """Three jobs share the phases, `controls` and `choices` in one each of their own; a phase in none, or in two, fails here."""
     text = ci_text()
     runs = {job: re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+)$", step["run"], re.M)
-            for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and "--policy" not in step["run"]}
+            for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and not {"--policy", "--base"} & set(step["run"].split())}
     assert set(runs) == {"frontend-tabs", "frontend-controls", "frontend-choices"}
     assert (runs["frontend-controls"], runs["frontend-choices"]) == (["controls"], ["choices"])
     phases = [p for only in runs.values() for one in only for p in one.split(",")]

@@ -3710,6 +3710,13 @@ jobs:
           jq '.wireguard[0].wire += 4' services/webui-frontend/src/lib/vpn/packetSizes.json > "$RUNNER_TEMP/off.json"
           if python3 tools/packet_sizes.py --lane wireguard --check --record "$RUNNER_TEMP/off.json"; then echo "::error::a wrong record passed"; exit 1; fi
 
+      - name: Nothing of a ping can be read outside the tunnels
+        run: |
+          python3 tools/packet_sizes.py --lane wireguard --clear
+          # ... and it can fail: Bob's address on the container network, which no tunnel covers.
+          if python3 tools/packet_sizes.py --lane wireguard --clear --to bob > "$RUNNER_TEMP/clear.txt"; then echo "::error::a ping in clear passed"; exit 1; fi
+          grep "left on eth. in clear, protocol 1" "$RUNNER_TEMP/clear.txt"
+
       # ... and it can fail: with Bob stopped, nothing answers over wg0.
       - name: The smoke test fails without the peer
         run: |
@@ -3720,6 +3727,60 @@ jobs:
       - name: Diagnostics on failure
         if: failure()
         run: docker compose logs --tail 200
+
+  # Every other browser job serves a build that no backend answers. Here both lanes run as README.md starts them, and each page that
+  # reads the stack is compared with what the stack answers (rows 4.1.1, 4.1.7,
+  # 4.1.8, 4.1.11, 4.1.13, 4.7.1, 4.7.4, 4.7.14, 4.8.1, 4.8.8, 4.8.10, 4.8.14 and 4.8.20).
+  live-pages:
+    name: The pages against the running stack, both lanes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Start both lanes and the page
+        run: |
+          cp .env.example .env
+          sed -i "s|^ARNIKA_PSK=.*|ARNIKA_PSK=$(openssl rand -base64 32)|" .env
+          docker compose -f docker-compose.yml -f docker-compose.strongswan.yml --profile ipsec up -d --build
+
+      - name: Wait for both lanes
+        run: |
+          for _ in $(seq 60); do
+            n=0; for c in alice-ipsec bob-ipsec; do docker exec "$c" swanctl --list-sas 2>/dev/null | grep -q ESTABLISHED && n=$((n + 1)); done
+            [ "$n" = 2 ] && docker exec alice wg show wg1 latest-handshakes | grep -qv '\s0$' && exit 0
+            sleep 5
+          done
+          echo "::error::the lanes did not come up within 300 s"; exit 1
+
+      - name: The pages say what the stack answers
+        run: python3 scripts/live_pages_smoke.py --no-sandbox
+
+      # Off unless it is asked for; on, an empty body is answered with 422.
+      - name: The ETSI GS QKD 004 binding is off
+        run: |
+          for k in bb84-kme-a bb84-kme-b; do
+            code=$(docker exec "$k" curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' http://localhost:8080/etsi004/v2.1.1/open_connect)
+            echo "$k: $code"; [ "$code" = 404 ] || { echo "::error::$k answers ETSI GS QKD 004"; exit 1; }
+          done
+
+      # This one lets no POST leave a page: what liboqs answers, and the files with it, are in the step before.
+      - name: Their tabs and saved files, with a backend that answers
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --base http://127.0.0.1:5173 --only tabs,exports --tabs /,/verify,/vpn,/pqc,/physics
+
+      - name: With one node stopped they say so, and what they cannot see
+        run: |
+          docker stop bob-ipsec
+          python3 scripts/live_pages_smoke.py --no-sandbox --stopped bob-ipsec
+          # ... and the check can fail: it is not told of the stopped node.
+          if python3 scripts/live_pages_smoke.py --no-sandbox --only "/ [Status]" > "$RUNNER_TEMP/untold.txt"; then echo "::error::a stopped node passed"; exit 1; fi
+          grep -q "bob-ipsec: it says 'exited', not 'running'" "$RUNNER_TEMP/untold.txt"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.strongswan.yml --profile ipsec logs --tail 100
 
   ipsec:
     name: strongSwan lane — two-node IKEv2 with ML-KEM and RFC 8784 PPK
@@ -4166,6 +4227,13 @@ jobs:
           # in the clear past the policy.
           echo "$out" | grep -qE '[1-9][0-9]* bytes' \
             || { echo "::error::no bytes counted on the outbound ESP SA"; exit 1; }
+
+      - name: Nothing of a ping can be read outside the tunnel
+        run: |
+          python3 tools/packet_sizes.py --lane ipsec --clear
+          # ... and it can fail: Bob's key server, which this tunnel does not cover.
+          if python3 tools/packet_sizes.py --lane ipsec --clear --to bb84-kme-b > "$RUNNER_TEMP/clear.txt"; then echo "::error::a ping in clear passed"; exit 1; fi
+          grep "left on eth. in clear, protocol 1" "$RUNNER_TEMP/clear.txt"
 
       # charon takes a CHILD_SA's policies away with it, and the kernel sends what no policy covers as it is: a
       # policy of the lowest priority refuses it instead. Alice closes the tunnel; arnika brings it back at its next

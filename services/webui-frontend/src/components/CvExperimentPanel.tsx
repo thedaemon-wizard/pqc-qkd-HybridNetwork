@@ -5,6 +5,7 @@ import ExportToolbar from "./ExportToolbar";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { experimentSteps, JAIN, runExperiment, snrFromNumbers, spectrum } from "../lib/sim/cvExperiment";
 import { FIGURE_MIN_PX } from "../lib/layout";
@@ -38,7 +39,7 @@ export default function CvExperimentPanel({ narrow }: { narrow: boolean }) {
         spur of their digitizer at 250 MHz. The pilot is as strong here as all symbols together, where they say of the same order; what is left of the carrier is read off their
         figure.
       </p>
-      <ExportToolbar name="cv-experiment" pngTargetSelector={`#${CV_EXPERIMENT_SVG_ID}`} csvProvider={curves}
+      <ExportToolbar name="cv-experiment" logProvider={() => replayLog("the experiment", steps, state)} pngTargetSelector={`#${CV_EXPERIMENT_SVG_ID}`} csvProvider={curves}
                      jsonProvider={() => ({ simulation: `spectra computed in the browser from the numbers that go with ${JAIN.source}; none of the authors' samples are in this file`,
                        parameters: JAIN, symbols: SYMBOLS, seed, delay_ns: run.delay, snr: run.snr, snr_from_the_papers_numbers: snrFromNumbers(), spectra: curves() })} />
     </div>
