@@ -1,4 +1,6 @@
+import { lazy, Suspense, useState } from "react";
 import { T } from "./archParts";
+import Button from "./Button";
 import ExportToolbar from "./ExportToolbar";
 import FlowFigureSvg from "./FlowFigureSvg";
 import ReplayControls from "./replay/ReplayControls";
@@ -6,8 +8,10 @@ import { useReplay } from "./replay/useReplay";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { EIGHT_USERS_FIGURE, EIGHT_USERS_STEPS } from "../lib/figures/eightUsersFigure";
-import { FIGURE_MIN_PX } from "../lib/layout";
+import { FIGURE_MIN_PX, usePrefersReducedMotion } from "../lib/layout";
 
+// three.js is loaded only when the reader asks for the 3D view.
+const EightUsers3dView = lazy(() => import("./EightUsers3dView"));
 export const EIGHT_USERS_SVG_ID = "eight-users-svg";
 /** Six short arrows: a splitter's outputs to the users who are not drawn. */
 const Outputs = ({ x, y, up }: { x: number; y: number; up: boolean }) => (
@@ -28,6 +32,7 @@ export function EightUsersFigure({ lights, playing }: { lights: readonly string[
 /** `/qkd-protocols`, one sender and many users: the paper's experiment, one step at a time (checklist row 4.4e.24). */
 export default function EightUsersReplay() {
   const { state, dispatch, stepMs, setStepMs } = useReplay(EIGHT_USERS_STEPS);
+  const [show3d, setShow3d] = useState(false), reduced = usePrefersReducedMotion();
   return (
     <>
       <p style={{ fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "0 0 8px" }}>
@@ -37,6 +42,12 @@ export default function EightUsersReplay() {
       <ScrollRegion aria-label="The experiment with eight users, drawn">
         <div style={{ minWidth: FIGURE_MIN_PX, maxWidth: 1000 }}><EightUsersFigure lights={EIGHT_USERS_STEPS[state.cursor]?.lights ?? []} playing={state.playing} /></div>
       </ScrollRegion>
+      <div style={{ margin: "8px 0" }}>
+        <Button variant="secondary" size="sm" expanded={show3d} onClick={() => setShow3d(!show3d)}>{show3d ? "Hide the 3D view" : "Show it in 3D, as the article draws it"}</Button>
+        {show3d && <Suspense fallback={<div style={{ fontSize: 12, color: colors.textSec }}>Loading three.js…</div>}>
+          <div style={{ marginTop: 6 }}><EightUsers3dView motion={reduced ? "still" : state.playing ? "run" : "step"} periodMs={stepMs} stageId={state.cursor < 0 ? null : String(state.cursor)} ticks={state.cursor + 1} /></div>
+        </Suspense>}
+      </div>
       <ExportToolbar name="qkd-eight-users" pngTargetSelector={`#${EIGHT_USERS_SVG_ID}`} />
     </>
   );

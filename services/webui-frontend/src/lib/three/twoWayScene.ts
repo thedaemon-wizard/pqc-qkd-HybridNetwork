@@ -107,13 +107,3 @@ export function cameraAt(camera: THREE.PerspectiveCamera, t: number): void {
   camera.position.set(Math.sin(a) * 8.4, 2.6, Math.cos(a) * 8.4);
   camera.lookAt(0, -0.1, 0.3);
 }
-
-/** Frees every geometry and material the scene holds. */
-export function disposeScene(scene: THREE.Scene): void {
-  scene.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
-    const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
-    for (const x of mats) x.dispose();
-  });
-}

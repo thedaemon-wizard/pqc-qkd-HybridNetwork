@@ -24,6 +24,7 @@ import IkeMessagesPanel from "../components/IkeMessagesPanel";
 import ManyDemandsSection, { demandsRun, pairsRun } from "../components/ManyDemandsSection";
 import QkdnRelaySection from "../components/QkdnRelaySection";
 import SiteFigure from "../components/SiteFigure";
+import SettingsPairsPanel from "../components/SettingsPairsPanel";
 import TunnelEndPanel from "../components/TunnelEndPanel";
 import VpnPacketPanel from "../components/VpnPacketPanel";
 import { csvText, downloadGif, takeExportNotice } from "../lib/exporters";
@@ -217,6 +218,7 @@ describe("a saved picture says what it is", () => {
     ["qkdn-relay-svg", QkdnRelaySection, "/", {}],
     ["vpn-packet-svg", VpnPacketPanel, "/", { narrow: false }],
     ["tunnel-end-svg", TunnelEndPanel, "/", {}],
+    ["settings-pairs-svg", SettingsPairsPanel, "/", {}],
     ["ike-messages-svg", IkeMessagesPanel, "/", { narrow: false }],
     ["dnssec-chain-svg", DnssecChainPanel, "/", {}],
     ["topology-svg", SiteFigure, "/", { id: "topology-svg", topo: { nodes: [], edges: [] }, lights: [], playing: false }],

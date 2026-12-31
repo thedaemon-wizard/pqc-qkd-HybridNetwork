@@ -36,6 +36,7 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/TwinFieldPanel.tsx` | `/qkd-protocols`, twin-field QKD | arXiv:1902.10209v1, Fig. 1 | the same |
 | `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a, flat instead of in perspective | the same |
 | `components/EightUsersReplay.tsx` | the same section, the experiment with eight users | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 4, flat and without its fibre connectors | the same |
+| `components/EightUsers3dView.tsx` | the same experiment in three dimensions, on request | the same Fig. 4, which is an isometric drawing: the parts stand on the floor it was drawn from, so the view from its corner is the figure, and the reader can turn it. Without the figure's four fibre connectors and its dots for users 2 to 7 | `lib/three/eightUsersScene.test.ts` |
 | `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
 | `components/QkdnRelaySection.tsx` | `/protocol-lab`, one key through the layers | ITU-T Y.3800 (10/2019), Figure 3 | the same |
 | `components/QkdnLayersFigure.tsx` | `/cv-qkd`, the layers under each tab | ITU-T Y.3800 (10/2019), Figure 3: its four layers in their order and its two managers, with fewer boxes | `components/qkdnLayersFigure.test.ts` |
@@ -62,7 +63,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/Bb84RunSvg.tsx` | `/bb84` | the stages of the simulation, lit as they run; the flow chart after Fung, Ma and Chau is beside it |
 | `components/CvQkdRunSvg.tsx` | `/cv-qkd`, tabs A and B | the stages of the simulation, lit as they run |
 | `components/CvQkdTwoLinkSvg.tsx` | `/cv-qkd`, tab B | two one-way links in opposite directions. A search on 2026-12-29 found no published figure of this arrangement |
-| `components/CvQkdTwoWaySvg.tsx`, `components/TwoWay3dView.tsx` | `/cv-qkd`, tab C | the stages of the two-way protocol, flat and in three dimensions; the optical layout after Sun et al. is beside them |
+| `components/CvQkdTwoWaySvg.tsx`, `components/TwoWay3dView.tsx`, `components/Scene3dView.tsx` | `/cv-qkd`, tab C | the stages of the two-way protocol, flat and in three dimensions (the last file draws any such scene); the optical layout after Sun et al. is beside them |
 | `components/FibreLayerSvg.tsx` | `/cv-qkd` | the fibre, the channels in it by direction and the Raman noise they make, below the layers of ITU-T Y.3800 as its Appendix II puts the fibre; the layouts of ETSI GS QKD 012 are named in words |
 | `components/TrustFreshnessPanel.tsx` | `/ca` | how long relying parties take to learn of a change |
 | `components/replay/ChainSvg.tsx` | `/pki` | a certificate chain and its checks |
@@ -72,6 +73,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/CambridgeDaySection.tsx` | `/protocol-lab`, the measured day | the shared key store of the Cambridge network and the way of each refill, measured and replayed; the measured half is the data behind Dynes et al., Fig. 3(b) |
 | `components/KeyStoreSection.tsx` | `/protocol-lab`, the key store | the measured key rate of two links over three weeks, a demand, and when the store is emptiest |
 | `components/RunStatusStrip.tsx` | `/protocol-lab` | the history of the run |
+| `components/SettingsPairsPanel.tsx` | `/vpn`, what two gateways agree on | the proposals of two gateways and the comparisons that strongSwan makes between them, up to the outcome measured for the pair, which CI measures again (`lib/vpn/settingsPairs.test.ts`) |
 | `components/TunnelEndPanel.tsx` | `/vpn`, when a tunnel cannot be renewed | two gateways, and the way their packets took at each step: counts measured on two nodes of the lane's image, which CI measures again (`lib/vpn/tunnelEnd.test.ts`) |
 | `components/RateAgainstLength.tsx`, `components/RateAgainstLoss.tsx` | `/physics`, `/protocol-lab` | charts of key rates; the second has published measurements beside the source's own model |
 | `pages/Overview.tsx` | `/`, tab Status | which key protects which tunnel in the two lanes; the layering of arXiv:2604.05599 with what this project adds |

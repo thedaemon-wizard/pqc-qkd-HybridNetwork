@@ -5,6 +5,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import ExportToolbar from "../components/ExportToolbar";
 import LabelRow from "../components/LabelRow";
 import Panel from "../components/Panel";
+import SettingsPairsPanel from "../components/SettingsPairsPanel";
 import TunnelEndPanel from "../components/TunnelEndPanel";
 import VpnPacketPanel from "../components/VpnPacketPanel";
 import ScrollRegion, { scrollRegionAttributes, useScrollsSideways } from "../components/ScrollRegion";
@@ -388,6 +389,7 @@ export default function VpnProtocols() {
       </div>
 
       <VpnPacketPanel narrow={narrow} />
+      <SettingsPairsPanel />
       <TunnelEndPanel />
 
       <details style={{ marginTop: 16, color: "#9aa9d8" }}>

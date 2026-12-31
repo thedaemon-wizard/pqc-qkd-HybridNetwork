@@ -1,0 +1,647 @@
+{
+ "measured": "2026-12-31",
+ "kernel": "5.14.0-741.38.1.el9_9.x86_64",
+ "strongswan": "6.2.0",
+ "settings": {
+  "strongSwan's default": {
+   "proposals": null,
+   "esp_proposals": null
+  },
+  "X25519 in IKE alone": {
+   "proposals": "aes256gcm16-prfsha384-x25519",
+   "esp_proposals": "aes256gcm16"
+  },
+  "ML-KEM required": {
+   "proposals": "aes256gcm16-prfsha384-x25519-ke1_mlkem768",
+   "esp_proposals": "aes256gcm16-x25519-ke1_mlkem768"
+  },
+  "ML-KEM or without it": {
+   "proposals": "aes256gcm16-prfsha384-x25519-ke1_mlkem768-ke1_none",
+   "esp_proposals": "aes256gcm16-x25519-ke1_mlkem768-ke1_none"
+  },
+  "ML-KEM, then the default": {
+   "proposals": "aes256gcm16-prfsha384-x25519-ke1_mlkem768, default",
+   "esp_proposals": "aes256gcm16-x25519-ke1_mlkem768, default"
+  },
+  "the default, then ML-KEM": {
+   "proposals": "default, aes256gcm16-prfsha384-x25519-ke1_mlkem768",
+   "esp_proposals": "default, aes256gcm16-x25519-ke1_mlkem768"
+  },
+  "ML-KEM required in IKE alone": {
+   "proposals": "aes256gcm16-prfsha384-x25519-ke1_mlkem768",
+   "esp_proposals": null
+  }
+ },
+ "default_order": [
+  "P-256",
+  "P-384",
+  "P-521",
+  "brainpoolP256r1",
+  "brainpoolP384r1",
+  "brainpoolP512r1",
+  "X25519",
+  "X448",
+  "MODP-3072",
+  "MODP-4096",
+  "MODP-6144",
+  "MODP-8192",
+  "MODP-2048"
+ ],
+ "pairs": [
+  {
+   "starts": "strongSwan's default",
+   "answers": "strongSwan's default",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "X25519 in IKE alone",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "ML-KEM required",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "ML-KEM, then the default",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "the default, then ML-KEM",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "strongSwan's default",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "strongSwan's default",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "X25519 in IKE alone",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "ML-KEM required",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519",
+   "renewed": [
+    "refused",
+    "refused"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "the default, then ML-KEM",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "X25519 in IKE alone",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "strongSwan's default",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "X25519 in IKE alone",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "ML-KEM required",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "the default, then ML-KEM",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "refused",
+    "refused"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "strongSwan's default",
+   "ike": "X25519",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "X25519 in IKE alone",
+   "ike": "X25519",
+   "renewed": [
+    "refused",
+    "refused"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "ML-KEM required",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "the default, then ML-KEM",
+   "ike": "X25519",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "ML-KEM or without it",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "strongSwan's default",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "X25519 in IKE alone",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "ML-KEM required",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "the default, then ML-KEM",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM, then the default",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "strongSwan's default",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "X25519 in IKE alone",
+   "ike": "X25519",
+   "renewed": [
+    "none",
+    "none"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "ML-KEM required",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519",
+    "X25519"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519 + ML-KEM-768",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "the default, then ML-KEM",
+   "ike": "P-256",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "P-256",
+    "P-256"
+   ]
+  },
+  {
+   "starts": "the default, then ML-KEM",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "strongSwan's default",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "X25519 in IKE alone",
+   "ike": null,
+   "renewed": null,
+   "ike_renewed": null
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "ML-KEM required",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "refused",
+    "refused"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "ML-KEM or without it",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "X25519",
+    "X25519"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "ML-KEM, then the default",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "the default, then ML-KEM",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  },
+  {
+   "starts": "ML-KEM required in IKE alone",
+   "answers": "ML-KEM required in IKE alone",
+   "ike": "X25519 + ML-KEM-768",
+   "renewed": [
+    "P-256",
+    "P-256"
+   ],
+   "ike_renewed": [
+    "X25519 + ML-KEM-768",
+    "X25519 + ML-KEM-768"
+   ]
+  }
+ ],
+ "running": {
+  "made_with": "P-256",
+  "tunnel": "P-256",
+  "ike": "P-256",
+  "made_again": "X25519 + ML-KEM-768"
+ }
+}
