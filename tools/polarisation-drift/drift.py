@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the measured drift behind /bb84's "The same sphere, measured in laid fibre" (checklist row 4.4d.15).
+"""Writes the measured drift behind /bb84's "The same sphere, measured in laid fibre" and "How often must Bob correct?" (checklist rows 4.4d.15 and 4.4d.16).
 
     .venv/bin/python -I tools/polarisation-drift/drift.py --data DIR [--write]
 
@@ -15,7 +15,11 @@ and the parameters read then are noise. The readings of a second are averaged to
 
 A receiver that set its polarisers by the light at one moment and left them there would read the state that arrives t seconds later wrong with
 (1 - s(0).s(t))/2. The JSON keeps that error for thirteen ages of the setting: over the whole record, by the gusts and by the hour of the day. It keeps the
-points of two whole hours, one every ten seconds, and for two ages the error at each single reading, which the averaging leaves out. Without --write it is printed.
+points of two whole hours, one every ten seconds, and for two ages the error at each single reading, which the averaging leaves out.
+
+For a receiver that sets its polarisers anew every T seconds, by the mean of the second before, and reads every single reading until the next time, it keeps the
+mean error and how it is spread over the ten-minute stretches of the record, for some twenty choices of the first moment: sorted and cut into forty equal
+parts, the mean of each. Without --write it is printed.
 """
 
 from __future__ import annotations
@@ -39,6 +43,8 @@ LINES = {
 }
 WIND = ("10minutenwerte_extrema_wind_01270_20200101_20251231_hist.zip", "947f6faad6992c6e7a01945c0336c0c4")
 AGES = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800, 3600)
+EVERY = (1, 2, 5, 10, 20, 30, 60, 120, 180, 240, 300, 600)
+STRETCH = 600
 GUSTS = ((0, 3), (3, 6), (6, 9), (9, 99))
 HOURS = {"day": range(9, 16), "night": (*range(20, 24), *range(6))}  # by the instrument's clock; the hours between are in neither
 # The instrument's clock less UTC, taken as German winter time. In steps of ten minutes, the gusts and the first record agree best at 70 to 80 minutes; the
@@ -56,8 +62,9 @@ def pinned(path: Path, md5: str) -> Path:
     return path
 
 
-def seconds(path: Path) -> tuple[dt.datetime, np.ndarray, dict]:
-    """The first reading's time by the instrument's clock, the mean point on the sphere in every second since (nan where there is none), and counts."""
+def seconds(path: Path) -> tuple[dt.datetime, np.ndarray, np.ndarray, dict]:
+    """The first reading's time by the instrument's clock; for every second since, the mean point on the sphere and the mean of its readings, which lies
+    inside the sphere where they shake (nan where there is none); and counts."""
     when, rows = [], []
     with path.open(encoding="utf-8-sig", errors="replace") as f:
         for line in f:
@@ -80,7 +87,8 @@ def seconds(path: Path) -> tuple[dt.datetime, np.ndarray, dict]:
     # Set by the mean of a second, as below, but read by each single reading `age` seconds later: what shakes within a second counts here.
     unit = s / np.linalg.norm(s, axis=1, keepdims=True)  # two digits each: up to a hundredth off the sphere
     single = {age: round(100 * float(np.nanmean((1 - np.clip((unit[k >= age] * mean[k[k >= age] - age]).sum(axis=1), -1, 1)) / 2)), 2) for age in (1, 10)}
-    return start, mean, {
+    felt = np.stack([np.bincount(k, weights=unit[:, i]) for i in range(3)], axis=1) / np.where(n == 0, np.nan, n)[:, None]
+    return start, mean, felt, {
         "seconds": len(mean), "readings": len(lit), "readings_without_light": int((~lit).sum()), "seconds_without_a_reading": int((n == 0).sum()), "single": single}
 
 
@@ -99,7 +107,21 @@ def wrong(points: np.ndarray, age: int) -> np.ndarray:
     return (1 - np.clip((points[age:] * points[:-age]).sum(axis=1), -1, 1)) / 2
 
 
-def line(start: dt.datetime, p: np.ndarray, counts: dict, wind: dict[dt.datetime, float]) -> dict:
+def tracked(points: np.ndarray, felt: np.ndarray) -> dict:
+    """The error (per cent) of a receiver that corrects every T seconds, by the ten minutes. `felt`: the mean of a second's readings, not brought back to the sphere."""
+    second, last, by = np.arange(len(points)), len(points) // STRETCH, []
+    for every in EVERY:
+        ten = []
+        for first in range(0, every, max(1, every // 20)):
+            by_then = second - (second - first) % every - 1  # the second before the last correction
+            e = np.where(by_then < 0, np.nan, (1 - (felt * points[by_then]).sum(axis=1)) / 2)
+            ten += [float(np.nanmean(x)) for x in e[STRETCH:last * STRETCH].reshape(-1, STRETCH) if not np.isnan(x).all()]
+        ten.sort()
+        by.append([every, round(100 * float(np.mean(ten)), 3), [round(100 * float(part.mean()), 3) for part in np.array_split(ten, 40)]])
+    return {"by": by}
+
+
+def line(start: dt.datetime, p: np.ndarray, felt: np.ndarray, counts: dict, wind: dict[dt.datetime, float]) -> dict:
     errors = {a: wrong(p, a) for a in AGES}
     # Ten-minute windows of the weather service: the time by the instrument's clock, the second at which each begins, and its gust.
     first = start.replace(minute=start.minute // 10 * 10, second=0, microsecond=0) + dt.timedelta(minutes=10)
@@ -130,6 +152,7 @@ def line(start: dt.datetime, p: np.ndarray, counts: dict, wind: dict[dt.datetime
         "gusts": {"correlation": round(float(np.corrcoef(g, after[10])[0, 1]), 2), "windows": len(g),
                   "by": [{"from": lo, "to": hi, "days": len({windows[i][0].date() for i in np.flatnonzero(k)}), **split(k)} for lo, hi in GUSTS if (k := (g >= lo) & (g < hi)).any()]},
         "day": {name: split(k) for name, h in HOURS.items() if (k := np.isin(clock, list(h))).any()},
+        "tracked": tracked(p, felt),
         "hours": hours,
     }
 
@@ -141,7 +164,7 @@ def drift(directory: Path) -> dict:
         lines[name] = {"creator": "Thomas Hühn", "title": title, "publisher": "Zenodo", "year": year, "doi": doi, **line(*seconds(pinned(directory / file, md5)), wind)}
     return {
         "licence": "CC BY 4.0", "licence_url": "https://creativecommons.org/licenses/by/4.0/",
-        "changes": "readings without light are left out and the others averaged over each second; from these the file has the calculated error of a setting by its age, and two hours of each record with one point every ten seconds.",
+        "changes": "readings without light are left out and the others averaged over each second; from these the file has the calculated error of a setting by its age, and two hours of each record with one point every ten seconds, and the error left by a correction every so many seconds.",
         "wind": {"source": "Deutscher Wetterdienst (DWD), station Erfurt-Weimar (01270): the strongest gust in every ten minutes, m/s", "licence": "CC BY 4.0",
                  "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/extreme_wind/historical/", "changes": "joined to the readings by time"},
         "ages": list(AGES), "lines": lines,

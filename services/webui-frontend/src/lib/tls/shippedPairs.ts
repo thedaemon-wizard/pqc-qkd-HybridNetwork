@@ -46,6 +46,17 @@ export const PROGRAMS = Object.keys(record.programs) as Program[];
 export const ROLES = ["client", "server"] as const;
 export const programMeaning = (program: Program, role: (typeof ROLES)[number]): { word: string; tone: "good" | "bad" } => (isPostQuantum(record.programs[program][role]) ? { word: "ML-KEM", tone: "good" } : { word: "classical", tone: "bad" });
 
+/** Web servers, databases and brokers from their official images, with a port and a certificate added, as the reference's openssl finds them. */
+export type Server = keyof typeof record.servers;
+export const SERVERS = Object.keys(record.servers) as Server[];
+export const serverMeaning = (server: Server): { word: string; tone: "good" | "bad" } => { const { tls } = record.servers[server]; return isPostQuantum(tls) ? { word: "ML-KEM", tone: "good" } : { word: `classical, ${tls}`, tone: "bad" }; };
+/** Whether the library in the image has ML-KEM: OpenSSL from 3.5, Java from 25.0.5; Go is built in, and all here have it. */
+export const libraryHasKem = (server: Server) => {
+  const [name, version = "0"] = record.servers[server].library.split(" "), v = version.split(".").map(Number), from = name === "OpenSSL" ? [3, 5] : name === "Java" ? [25, 0, 5] : [0];
+  const at = from.findIndex((n, i) => (v[i] ?? 0) !== n);
+  return at < 0 || (v[at] ?? 0) > from[at];
+};
+
 /** What the figure draws of a list: its post-quantum methods and the first classical one, each with its place. */
 export const drawn = (list: readonly string[]) => list.map((name, i) => ({ name, place: i + 1 })).filter((m) => isPostQuantum(m.name) || m.name === list.find((x) => !isPostQuantum(x)));
 

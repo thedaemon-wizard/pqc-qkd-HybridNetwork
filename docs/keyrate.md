@@ -1190,6 +1190,44 @@ counted on each side. A perfect receiver would not lose those photons. Over the 
 33 and 19 times the reported keys, so none of them beats the bound of the fibre alone. Not included: a finite number of signals, lasers of Alice's and Bob's own and the work of keeping
 them in phase, and two sides with different losses.
 
+### 9.11 The key that a turning fibre leaves
+
+`/bb84` asks how much key is left when Bob corrects his polarisers after every $`T`$ seconds of key. Two published records of the light behind 70 and 71 km of laid
+fibre give the answer (`tools/polarisation-drift/drift.py`). Bob sets his polarisers by the mean light of the second before, and every single reading until the next
+correction, some 4 and 17 a second, is wrong with the chance that the turn since then gives it. This is done for some twenty choices of the first correction, and the
+error is averaged over each ten minutes: $`w_k`$. The turn adds to the misalignment error $`e_d`$ that the system has anyway, as two chances to flip a bit do, and each
+ten minutes give the key of their own error (`keyLeft` in `src/lib/sim/polarisationDrift.ts`):
+
+```math
+e_k = e_d + (1 - 2 e_d)\, w_k(T), \qquad
+\text{left}(T) \;=\; \frac{T}{T + \tau}\; \frac{\frac{1}{n}\sum_{k=1}^{n} R(e_k)}{R(e_d)}
+```
+
+$`\tau`$ is the time for which a correction stops the key. $`R`$ is the asymptotic decoy-state rate of section 2 over the length of the fibre, or, for ideal single photons,
+$`1 - (1 + f)\,h(e)`$ (Shor and Preskill, Phys. Rev. Lett. 85, 441, 2000, with $`f`$ for the correction of errors), and 0 where these are negative. The file has the $`w_k`$ of
+one record sorted and in forty equal parts, the mean of each. With the shipped settings, $`e_d = 1.5\,\%`$, decoy states and $`\tau = 0`$:
+
+| Key between two corrections | Wrong on average, to Erfurt | to Nordhausen | Key left, to Erfurt | to Nordhausen |
+|---|---|---|---|---|
+| 1 s | 0.88 % | 0.54 % | 79 % | 87 % |
+| 2 s | 0.94 % | 0.51 % | 78 % | 88 % |
+| 5 s | 1.0 % | 0.53 % | 77 % | 88 % |
+| 10 s | 1.1 % | 0.58 % | 75 % | 87 % |
+| 20 s | 1.3 % | 0.67 % | 71 % | 85 % |
+| 30 s | 1.4 % | 0.75 % | 69 % | 83 % |
+| 1 min | 1.9 % | 1.1 % | 61 % | 76 % |
+| 2 min | 3.0 % | 2.1 % | 51 % | 63 % |
+| 3 min | 4.1 % | 3.3 % | 43 % | 52 % |
+| 4 min | 5.3 % | 4.5 % | 37 % | 45 % |
+| 5 min | 6.5 % | 5.7 % | 32 % | 39 % |
+| 10 min | 11.3 % | 10.9 % | 18 % | 24 % |
+
+**What it rests on.** How long a stretch is taken by itself matters where Bob waits long: with ten minutes between two corrections, stretches of one minute would leave
+29 % and 36 %, and stretches of an hour 12 % and 16 %; with ten seconds, 75 % and 87 %, and 74 % and 85 %. Only one polarisation was sent, so the error of the other basis is
+taken to be the same. A real control goes to the right setting in steps, and here it is there at once. The run is endless. And a real line does worse: the QKD system that ran
+over presumably the first of these fibres, with a control, read 13.3 ± 9.6 % of its bits wrong (arXiv:2608.18869v2, Table I), which its authors put down to the speed of that
+control together with polarisation mode dispersion.
+
 ---
 
 ## 10. CV-QKD beside classical channels: the curves on `/cv-qkd`

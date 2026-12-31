@@ -13,6 +13,7 @@ import { drawSeed, seedFromLocation } from "../lib/sim/runSeed";
 import Bb84ClickReplay from "../components/Bb84ClickReplay";
 import PolarisationDrift from "../components/PolarisationDrift";
 import PolarisationSphere from "../components/PolarisationSphere";
+import PolarisationTracking from "../components/PolarisationTracking";
 import Bb84RunPanel from "../components/Bb84RunPanel";
 import Button from "../components/Button";
 import E2eStepLink from "../components/E2eStepLink";
@@ -247,8 +248,8 @@ export default function BB84() {
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
         <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
-        described below. One section is the exception: The same sphere, measured in laid fibre, calculates with two
-        published measurements. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
+        described below. Two sections are the exception, “The same sphere, measured in laid fibre” and “How often must Bob correct?”:
+        they calculate with two published measurements. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
         computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
         error correction and privacy amplification are run on one block made at the round&apos;s QBER and not on the
         round&apos;s own bits, and the key store is a count of bits that an illustrative yield fills and a fixed draw
@@ -432,6 +433,7 @@ export default function BB84() {
       <Bb84ClickReplay frames={frames} rounds={roundsTotal} running={running} narrow={narrow} />
       <PolarisationSphere channelError={params.misalignmentErrorEd} />
       <PolarisationDrift channelError={params.misalignmentErrorEd} />
+      <PolarisationTracking params={params} />
 
       {/* Frames + stats. One column below 768px (lib/layout.ts). This row is
           what scrolled the page sideways at 375px, by 82px: a bare `1fr` track

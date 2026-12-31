@@ -14,19 +14,24 @@ Beside the outcome it records what each system offers: the groups and key shares
 Then two kinds of programs meet Debian 13's openssl, which has ML-KEM: nginx, Apache, curl and Python as each system ships
 them, configured as they come but for a port and the certificate; and language runtimes that bring a TLS library, each from
 its official image, once as the client and once as the server (programs/). Erlang/OTP takes ML-KEM from the OpenSSL of its image.
+Last, web servers, databases and brokers from their official images, as they come but for a port and the certificate (servers/).
+MySQL and MariaDB make a certificate of their own, Caddy is told not to ask for one and gets no administration port, and NATS begins with the handshake.
 
---write records it, --check compares it with a record. Needs Docker and the network; two to three minutes, nearly all of
-it the packages and the images.
+--write records it, --check compares it with a record. Needs Docker and the network; three to eight minutes, nearly all of
+it the packages, the images and the first start of the databases.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures as cf
 import datetime
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -68,6 +73,48 @@ PROGRAMS: dict[str, tuple[str, str, str, str]] = {
     "Bun 1": ("oven/bun:1-slim", "bun --version", ":", "bun /lab/programs/peer.mjs"),
     "Deno 2": ("denoland/deno:alpine", "deno --version | sed -n 's/^deno \\([^ ]*\\).*/\\1/p'", ":", "deno run -A /lab/programs/peer.mjs"),
     **{f"Erlang/OTP {n}": (f"erlang:{n}-slim", f"cut -d. -f1-3 /usr/local/lib/erlang/releases/{n}/OTP_VERSION", ":", "escript /lab/programs/peer.escript") for n in (27, 28, 29)},
+}
+#: How the TLS library beside a server tells its version, in an image that may have neither `openssl` nor `strings`. An image with two needs `libcrypto`, the one it uses. Go is built in and does not. Of
+#: Java's version the first three numbers.
+LIBRARY = {"OpenSSL": """p='OpenSSL [0-9][0-9.]* [0-9]* [A-Z][a-z][a-z] 20[0-9][0-9]'
+for f in $(find ${LIBCRYPTO:-/} -name 'libcrypto.so.*' -type f 2>/dev/null); do { grep -ao "$p" "$f" || grep -o "$p" "$f"; } 2>/dev/null | head -n 1 | cut -d' ' -f2; done | sort -u""", "Java": "java -version 2>&1 | sed -n '1s/[^0-9]*\\([0-9]*[.][0-9]*[.][0-9]*\\).*/\\1/p'"}
+#: What a server that is started from Kafka's image needs to be one node with TLS (its own docker examples).
+KAFKA = {"NODE_ID": "1", "PROCESS_ROLES": "broker,controller", "LISTENERS": "SSL://:9093,PLAINTEXT://:9092,CONTROLLER://:29093", "ADVERTISED_LISTENERS": "SSL://localhost:9093,PLAINTEXT://localhost:9092", "CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+         "LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SSL:SSL", "CONTROLLER_QUORUM_VOTERS": "1@localhost:29093", "INTER_BROKER_LISTENER_NAME": "PLAINTEXT", "SSL_KEYSTORE_TYPE": "PKCS12",
+         "SSL_KEYSTORE_FILENAME": "tls.p12", "SSL_KEYSTORE_CREDENTIALS": "kafka.pass", "SSL_KEY_CREDENTIALS": "kafka.pass", "SSL_CLIENT_AUTH": "none", "OFFSETS_TOPIC_REPLICATION_FACTOR": "1"}
+MYSQL = {"env": {"MYSQL_ROOT_PASSWORD": "lab"}, "starttls": "mysql", "port": 3306, "version": "mysqld --version | sed 's/.*Ver \\([^ ]*\\).*/\\1/'", "library": "OpenSSL"}
+MARIADB = {"env": {"MARIADB_ROOT_PASSWORD": "lab"}, "starttls": "mysql", "port": 3306, "version": "mariadbd --version | sed 's/.*Ver \\([^ -]*\\).*/\\1/'", "library": "OpenSSL"}
+MONGODB = {"args": "--tlsMode requireTLS --tlsCertificateKeyFile /lab/both.pem --tlsCAFile /lab/tls.crt --tlsAllowConnectionsWithoutCertificates", "port": 27017, "version": "mongod --version | sed -n 's/^db version v//p'", "library": "OpenSSL"}
+REDIS = "{0}-server --port 0 --tls-port 6379 --tls-cert-file /lab/tls.crt --tls-key-file /lab/tls.key --tls-auth-clients no"
+PG = {"files": {"servers/postgres.sh": "/docker-entrypoint-initdb.d/lab.sh"}, "env": {"POSTGRES_PASSWORD": "lab"}, "starttls": "postgres", "port": 5432, "version": "postgres --version | cut -d' ' -f3", "library": "OpenSSL"}
+PG_SET = "X25519MLKEM768:X25519:prime256v1"
+#: Name -> its official image and what makes it serve TLS with the lab's certificate: files put in its place, the environment, a command. MySQL and MariaDB make a certificate of their own.
+SERVERS: dict[str, dict] = {
+    "nginx": {"image": "nginx", "files": {"servers/nginx.conf": "/etc/nginx/conf.d/lab.conf"}, "port": 8443, "version": "nginx -v 2>&1 | sed 's#.*/##'", "library": "OpenSSL"},
+    "Apache httpd": {"image": "httpd", "port": 443, "version": "httpd -v | sed -n 's#.*Apache/\\([^ ]*\\).*#\\1#p'", "library": "OpenSSL",
+                     "run": "cp /lab/tls.crt conf/server.crt; cp /lab/tls.key conf/server.key; sed -i -e 's/^#\\(Include .*httpd-ssl.conf\\)/\\1/' -e 's/^#\\(LoadModule .*mod_ssl.so\\)/\\1/' -e 's/^#\\(LoadModule .*mod_socache_shmcb.so\\)/\\1/' conf/httpd.conf; exec httpd-foreground"},
+    "HAProxy": {"image": "haproxy", "run": "exec haproxy -f /lab/servers/haproxy.cfg", "port": 8443, "version": "haproxy -v | sed -n 's/^HAProxy version \\([^ -]*\\).*/\\1/p'", "library": "OpenSSL"},
+    "Caddy": {"image": "caddy", "run": "exec caddy run --config /lab/servers/Caddyfile", "port": 8443, "version": "caddy version | sed 's/^v//; s/ .*//'", "library": "Go"},
+    "Traefik": {"image": "traefik", "run": "exec traefik --entrypoints.lab.address=:8443 --providers.file.filename=/lab/servers/traefik.yml", "port": 8443, "version": "traefik version | sed -n 's/^Version: *//p'", "library": "Go"},
+    "Tomcat": {"image": "tomcat", "port": 8443, "version": "echo $TOMCAT_VERSION", "library": "OpenSSL", "through": "Tomcat Native",
+               "run": "sed -i 's#</Service>#<Connector port=\"8443\" SSLEnabled=\"true\"><SSLHostConfig><Certificate certificateFile=\"/lab/tls.crt\" certificateKeyFile=\"/lab/tls.key\"/></SSLHostConfig></Connector></Service>#' conf/server.xml; exec catalina.sh run"},
+    "PostgreSQL 17": {**PG, "image": "postgres:17"},
+    "PostgreSQL 18": {**PG, "image": "postgres:18"},
+    "PostgreSQL 19": {**PG, "image": "postgres:19"},
+    "PostgreSQL 19, ML-KEM added": {**PG, "image": "postgres:19", "env": {**PG["env"], "LAB_GROUPS": PG_SET}, "set": f"ssl_groups = '{PG_SET}'"},
+    "MySQL 8.4": {**MYSQL, "image": "mysql:8.4"},
+    "MySQL": {**MYSQL, "image": "mysql"},
+    "MariaDB 11.8": {**MARIADB, "image": "mariadb:11.8"},
+    "MariaDB": {**MARIADB, "image": "mariadb"},
+    "MongoDB 8.0": {**MONGODB, "image": "mongo:8.0"},
+    "MongoDB": {**MONGODB, "image": "mongo"},
+    "Redis 8.2": {"image": "redis:8.2", "run": f"exec {REDIS.format('redis')}", "port": 6379, "version": "redis-server --version | sed 's/.*v=\\([^ ]*\\).*/\\1/'", "library": "OpenSSL"},
+    "Redis": {"image": "redis", "run": f"exec {REDIS.format('redis')}", "port": 6379, "version": "redis-server --version | sed 's/.*v=\\([^ ]*\\).*/\\1/'", "library": "OpenSSL"},
+    "Valkey": {"image": "valkey/valkey", "run": f"exec {REDIS.format('valkey')}", "port": 6379, "version": "valkey-server --version | sed 's/.*v=\\([^ ]*\\).*/\\1/'", "library": "OpenSSL"},
+    "RabbitMQ": {"image": "rabbitmq", "files": {"servers/rabbitmq.conf": "/etc/rabbitmq/conf.d/90-lab.conf"}, "port": 5671, "version": "echo $RABBITMQ_VERSION", "library": "OpenSSL", "through": "Erlang/OTP", "libcrypto": "/opt/openssl"},
+    "Mosquitto": {"image": "eclipse-mosquitto", "run": "exec mosquitto -c /lab/servers/mosquitto.conf", "port": 8883, "version": "mosquitto -h | sed -n '1s/mosquitto version //p'", "library": "OpenSSL"},
+    "NATS": {"image": "nats:alpine", "run": "exec nats-server -c /lab/servers/nats.conf", "port": 4222, "version": "nats-server --version | sed 's/.*v//'", "library": "Go"},
+    "Kafka": {"image": "apache/kafka", "files": {"tls.p12": "/etc/kafka/secrets/tls.p12", "servers/kafka.pass": "/etc/kafka/secrets/kafka.pass"}, "env": {f"KAFKA_{k}": v for k, v in KAFKA.items()}, "port": 9093, "version": "ls /opt/kafka/libs | sed -n 's/^kafka-clients-\\(.*\\).jar/\\1/p'", "library": "Java"},
 }
 TAG = "shipped-pairs"
 #: IANA's TLS Supported Groups registry, for the groups these systems name.
@@ -175,8 +222,8 @@ def chosen(messages: str) -> str:
 
 def negotiated(said: str) -> str | None:
     """What `openssl s_client` says it used: 3.5 names the group; for a classical one the client names the key."""
-    group = re.search(r"Negotiated TLS1\.3 group: (\S+)", said) or re.search(r"(?:Server|Peer) Temp Key: ([^,\n]+)", said)
-    return None if not group or "Cipher is (NONE)" in said else "x25519" if group[1] == "X25519" else group[1]
+    group = re.search(r"Negotiated TLS1\.3 group: (\S+)", said) or re.search(r"(?:Server|Peer) Temp Key: (?:ECDH, )?([^,\n]+)", said)
+    return None if not group or "Cipher is (NONE)" in said else {"X25519": "x25519", "prime256v1": "secp256r1"}.get(group[1], group[1])
 
 
 def meet(client: str, server: str) -> dict:
@@ -198,13 +245,13 @@ def called(name: str, run: str, port: int) -> str:
     return sh("docker", "exec", peer, "cat", f"/lab/{port}.log")
 
 
-def answered(name: str, port: int) -> str:
+def answered(name: str, port: int, starttls: str = "", tries: int = 100) -> str:
     """The group the server on `port` of `name` takes from the reference's client."""
-    for _ in range(100):
-        if group := negotiated(sh("docker", "exec", host(REFERENCE), "sh", "-c", f"openssl s_client -connect {host(name)}:{port} -tls1_3 2>&1 </dev/null", check=False)):
+    for _ in range(tries):
+        if group := negotiated(sh("docker", "exec", host(REFERENCE), "sh", "-c", f"timeout 5 openssl s_client -connect {host(name)}:{port} -tls1_3 {starttls and '-starttls ' + starttls} 2>&1 </dev/null", check=False)):
             return group
         time.sleep(0.1)
-    raise SystemExit(f"{name}: nothing answers TLS 1.3 on {port}\n" + sh("docker", "exec", host(name), "sh", "-c", "tail -n 20 /lab/*.log", check=False)[-1500:])
+    raise SystemExit(f"{name}: nothing answers TLS 1.3 on {port}\n" + sh("docker", "exec", host(name), "sh", "-c", "tail -n 20 /lab/*.log", check=False)[-1500:] + sh("docker", "logs", "--tail", "20", host(name), check=False)[-1500:])
 
 
 def shipped_with(name: str, port: int) -> dict:
@@ -230,6 +277,22 @@ def program(name: str, port: int, crt: str, key: str) -> dict:
     return {"version": said.strip().splitlines()[-1], "client": chosen(messages), "server": answered(name, 4433), "tls_groups": groups, "tls_shares": shares}
 
 
+def server(name: str, lab: Path) -> dict:
+    """A server from its official image, as it comes but for a port and the certificate: its version and the group it uses with the reference."""
+    s = SERVERS[name]
+    command = ("--entrypoint", "sh", s["image"], "-c", s["run"]) if "run" in s else (s["image"], *s.get("args", "").split())
+    sh("docker", "create", "--platform", "linux/amd64", "--name", host(name), "--network", TAG, *(x for k, v in s.get("env", {}).items() for x in ("-e", f"{k}={v}")), *command)
+    sh("docker", "cp", "-q", str(lab), f"{host(name)}:/lab")
+    for file, place in s.get("files", {}).items():
+        sh("docker", "cp", "-q", str(lab / file), f"{host(name)}:{place}")
+    sh("docker", "start", host(name))
+    group = answered(name, s["port"], s.get("starttls", ""), 600)
+    said = sh("docker", "run", "--rm", "--platform", "linux/amd64", "-e", f"LIBCRYPTO={s.get('libcrypto', '/')}", "--entrypoint", "sh", s["image"], "-c", f"{s['version']}; {LIBRARY.get(s['library'], ':')}").split()
+    if len(said) != (2 if s["library"] in LIBRARY else 1):
+        raise SystemExit(f"{name}: not one version of the server and one of its library, but {said}")
+    return {"version": said[0], "library": " ".join((s["library"], *said[1:])), "through": s.get("through"), "set": s.get("set"), "tls": group}
+
+
 def measure() -> dict:
     if sh("docker", "ps", "-aq", "--filter", f"name={TAG}-"):
         raise SystemExit(f"containers named {TAG}-... exist: another run, or what is left of one")
@@ -251,17 +314,34 @@ def measure() -> dict:
             for n, what in zip(SYSTEMS, ex.map(lambda i: shipped_with(i[1], 5000 + 10 * i[0]), enumerate(SYSTEMS)), strict=True):
                 systems[n]["programs"] = what
             programs = dict(zip(PROGRAMS, ex.map(lambda i: program(i[1], 6000 + i[0], crt, key), enumerate(PROGRAMS)), strict=True))
-        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs}
+        with tempfile.TemporaryDirectory() as t, cf.ThreadPoolExecutor(6) as ex:
+            lab = Path(t) / "lab"
+            shutil.copytree(HERE / "servers", lab / "servers")
+            p12 = "openssl pkcs12 -export -in /lab/tls.crt -inkey /lab/tls.key -passout pass:changeit -name lab | base64"
+            for file, data in (("tls.crt", crt), ("tls.key", key), ("both.pem", f"{crt}\n{key}"), ("tls.p12", base64.b64decode(sh("docker", "exec", host(REFERENCE), "sh", "-c", p12)))):
+                (lab / file).write_bytes(data if isinstance(data, bytes) else f"{data}\n".encode())
+            # The servers do not run as root, and the key is this run's own: everybody may read it.
+            for f in (lab, *lab.rglob("*")):
+                f.chmod(0o755 if f.is_dir() else 0o644)
+            servers = dict(zip(SERVERS, ex.map(lambda n: server(n, lab), SERVERS), strict=True))
+        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers}
     finally:
-        sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS)), check=False)
+        sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), check=False)
         sh("docker", "network", "rm", TAG, check=False)
+
+
+def library_has_kem(library: str) -> bool:
+    """OpenSSL has ML-KEM from 3.5 and Java 25 from 25.0.5; Go is built in, and all here have it (`libraryHasKem` of shippedPairs.ts)."""
+    name, _, version = library.partition(" ")
+    return tuple(int(x) for x in version.split(".") if x) >= {"OpenSSL": (3, 5), "Java": (25, 0, 5)}.get(name, ())
 
 
 def outcome(record: dict) -> dict:
     """What a new run must find again: who gets which key exchange, and what each system and program offers. Not the versions."""
     offers = ("set", "has_pq_policy", "ssh_client", "ssh_server", "tls_groups", "tls_shares")
     return {"systems": {n: {**{k: s[k] for k in offers}, **{f"its {p}": x["tls"] for p, x in s["programs"].items()}} for n, s in record["systems"].items()}, "pairs": record["pairs"],
-            "programs": {n: {k: v for k, v in p.items() if k != "version"} for n, p in record["programs"].items()}}
+            "programs": {n: {k: v for k, v in p.items() if k != "version"} for n, p in record["programs"].items()},
+            "servers": {n: (s["tls"], library_has_kem(s["library"])) for n, s in record.get("servers", {}).items()}}
 
 
 def main() -> int:
@@ -275,13 +355,15 @@ def main() -> int:
         print(f"{n:20} {s['system']}, OpenSSL {s['openssl']}, OpenSSH {s['openssh']}; " + ", ".join(f"{p} {x['version']} {x['tls']}" for p, x in s["programs"].items()))
     for n, p in got["programs"].items():
         print(f"{n:20} {p['version']}, as the client {p['client']}, as the server {p['server']}")
+    for n, s in got["servers"].items():
+        print(f"{n:28} {s['version']}, {s['library']}: {s['tls']}")
     for p in got["pairs"]:
         print(f"{p['client']:20} -> {p['server']:20} TLS {p['tls']:16} SSH {p['ssh']}{'  (ssh warns)' if p['ssh_warned'] else ''}")
     if a.write:
         a.write.write_text(re.sub(r"\[\n\s+([^\[\]{}]*?)\n\s+\]", lambda m: "[" + re.sub(r"\n\s+", " ", m[1]) + "]", json.dumps({"measured": datetime.date.today().isoformat(), **got}, indent=1)) + "\n", encoding="utf-8")
     if a.check:
         then, now = outcome(json.loads(a.check.read_text(encoding="utf-8"))), outcome(got)
-        for kind in ("systems", "programs"):
+        for kind in ("systems", "programs", "servers"):
             for n in now[kind]:
                 if then[kind].get(n) != now[kind][n]:
                     print(f"DIFFERS {n}: {now[kind][n]}, recorded {then[kind].get(n)}")

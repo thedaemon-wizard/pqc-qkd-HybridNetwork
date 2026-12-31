@@ -1,9 +1,9 @@
 name: Linux as shipped
 
 # Once a week, apart from the CI of any change, and when the tool or its record changes: does every pair of the Linux
-# systems on /tls, over TLS 1.3 and SSH, and each program there still use the key exchange the page says? A distribution or
-# a runtime can change its settings with an update. A failed run is the notice; nothing is changed by it
-# (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 and 4.4m.4).
+# systems on /tls, over TLS 1.3 and SSH, and each program and server there still use the key exchange the page says? A distribution, a
+# runtime or a server can change its settings with an update. A failed run is the notice; nothing is changed by it
+# (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 to 4.4m.5).
 on:
   schedule:
     - cron: "41 20 * * 0"
@@ -20,7 +20,7 @@ permissions:
 jobs:
   shipped-pairs:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - run: python3 -I tools/shipped-pairs/measure.py --check services/webui-frontend/src/lib/tls/shippedPairs.json
