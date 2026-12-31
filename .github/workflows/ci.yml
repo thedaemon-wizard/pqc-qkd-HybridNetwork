@@ -4032,6 +4032,15 @@ jobs:
       - name: The packets of this lane have the sizes /vpn shows
         run: python3 tools/packet_sizes.py --lane ipsec --check
 
+      # /vpn says what two gateways agree on, for every pair of seven ways to write their proposals.
+      - name: Every pair of settings agrees on what /vpn records
+        run: |
+          python3 tools/tunnel-end/settings_pairs.py --check services/webui-frontend/src/lib/vpn/settingsPairs.json
+          # ... and it can fail: a record in which the default brings ML-KEM.
+          jq '.pairs[0].ike = "X25519 + ML-KEM-768"' services/webui-frontend/src/lib/vpn/settingsPairs.json > "$RUNNER_TEMP/hopeful.json"
+          if python3 tools/tunnel-end/settings_pairs.py --check "$RUNNER_TEMP/hopeful.json" > "$RUNNER_TEMP/hopeful.txt" 2>&1; then echo "::error::a wrong record passed"; exit 1; fi
+          grep -qx "this is not what was recorded" "$RUNNER_TEMP/hopeful.txt" || { cat "$RUNNER_TEMP/hopeful.txt"; exit 1; }
+
       # /vpn replays what becomes of the traffic when one end alone asks for ML-KEM when the tunnel's keys are renewed.
       - name: A tunnel that cannot be renewed ends as /vpn records it
         run: |

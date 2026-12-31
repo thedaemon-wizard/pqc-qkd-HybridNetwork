@@ -3938,10 +3938,15 @@ def check_requests(t: Tabs, rep: plab.Report) -> None:
     table = page_table()
     bad = [f"no row for {h}" for h in [*csp_smoke.routes(SRC / "App.tsx"), *csp_smoke.tabs(SRC / "App.tsx")] if h not in table]
     named = lambda a, ws: any(a == w or (w.endswith("/") and a.startswith(w)) for w in ws)  # noqa: E731  "/api/logs/<name>"
+    # A document keeps the configuration once it has it (`useConfig.ts`): where a server answers, only the first page to need it asks.
+    config, had_config = "/api/config", False
+    answers = t.js("fetch('/api/config').then((r) => r.ok, () => false)")
+    t.load(QUIET)
     for href, (always, sometimes) in table.items():
         path, _, query = href.partition("?")
         t.go(QUIET)
-        t.call("takeAsked")
+        had_config |= config in t.call("takeAsked")
+        always = [w for w in always if w != config or not (answers and had_config)]
         t.go(path)
         if query:
             if path == "/":
@@ -3955,6 +3960,7 @@ def check_requests(t: Tabs, rep: plab.Report) -> None:
             missing = [w for w in always if not any(named(a, [w]) for a in asked)]
         time.sleep(ASKS_S / 4)  # a request the table does not name would come with the others
         asked |= set(t.call("takeAsked"))
+        had_config |= config in asked
         bad += [f"{href} did not ask for {w}" for w in missing]
         # The configuration is every page's (see `check_asks`).
         bad += [f"{href} asked for {a}, which its row does not name" for a in sorted(asked)
@@ -4065,7 +4071,35 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
         bad.append(f"many users: the shortest run is {near:g} pulses at 1 dB and {longer:g} at 2 dB; where nobody has a key it says {none[:60]!r}, with trust {t.js(run)[:60]!r}")
     if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
         bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
-    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users"
+    # The experiment with eight users in 3D: a browser without WebGL says so and has nothing to turn, and one with it draws again when the reader turns it.
+    view = "(() => { const v = document.querySelector('[data-eight-users-3d]'); return v ? Number(v.dataset.frames) : document.querySelector('[data-eight-users-3d-failed]') ? -1 : null; })()"
+    use(t, "button", "Show it in 3D, as the article draws it", bad)
+    before = until(t, view, lambda v: v is not None and v != 0, BUSY_S)
+    if before is not None and before > 0:
+        use(t, "range", "Turn it", bad, "35")
+    turned, after = t.js("(document.querySelector('[data-testid=\"eight-users-turn\"]') || {}).innerText || ''"), t.js(view)
+    if before is None or (before > 0 and (turned != "seen from 35\u00b0 further right" or not after > before)) or (before == -1 and turned):
+        bad.append(f"3D view: it says {turned!r}, and has drawn {before} and then {after} frames")
+    use(t, "button", "Hide the 3D view", bad)
+    if t.js(view) is not None:
+        bad.append("3D view: it is still there after it was hidden")
+    return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users; {'no WebGL here' if before == -1 else 'the 3D view turned'}"
+
+
+def values_vpn(t: Tabs, bad: list[str]) -> str:
+    """/vpn: for each pair of settings the page says what the record has, and frames that cell of the table."""
+    record = json.loads((SRC / "lib" / "vpn" / "settingsPairs.json").read_text(encoding="utf-8"))
+    t.go("/vpn")
+    for p in record["pairs"]:
+        for label, value in (("Alice, who starts:", p["starts"]), ("Bob, who answers:", p["answers"])):
+            use(t, "select", label, bad, value)
+        ike, later = p["ike"], (p["renewed"] or [None])[0]
+        want = f"IKE: {ike or 'refused'}." + (f" New keys for the tunnel: {'without an exchange' if later == 'none' else later}." if later else "")
+        said, cells = t.js("(document.querySelector('[data-testid=\"settings-pair\"]') || {}).innerText || ''"), t.js("[...document.querySelectorAll('main td[aria-current]')].map((c) => c.innerText.trim())")
+        word = "refused" if not ike else "ends" if later == "refused" else ike if "ML-KEM" not in ike else "ML-KEM" if "ML-KEM" in later else f"ML-KEM, then {later}"
+        if not said.startswith(want) or cells != [word]:
+            bad.append(f"{p['starts']} and {p['answers']}: it says {said[:80]!r} and frames {cells}, not {want!r} and {word!r}")
+    return f"{len(record['pairs'])} pairs of settings"
 
 
 #: What /protocol-lab has to print of a network, once its cited scenario has taken a step.
@@ -4323,7 +4357,7 @@ def values_seed(t: Tabs, bad: list[str]) -> str:
     return f"{given[1]}, {engine.strip()}"
 
 
-VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop,
+VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn,
                "/cv-qkd": values_receiver, "/pki": values_cms, "/bb84": values_seed}
 
 

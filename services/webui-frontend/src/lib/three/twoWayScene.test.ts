@@ -5,9 +5,10 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 
-import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, disposeScene, movePulses, placePulses, pulsesAtStage } from "./twoWayScene";
+import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, movePulses, placePulses, pulsesAtStage } from "./twoWayScene";
+import { disposeScene } from "./disposeScene";
 import { TWO_WAY_STAGE_IDS } from "../sim/cvqkdTwoWayStages";
-import { canUseWebGl2 } from "../../components/TwoWay3dView";
+import { canUseWebGl2 } from "../../components/Scene3dView";
 
 describe("tab C's 3D sketch", () => {
   it("has the paper's parts, Alice on the left and Bob on the right", () => {
@@ -83,14 +84,17 @@ describe("tab C's 3D sketch", () => {
     expect(canUseWebGl2(doc(() => { throw new Error("blocked"); }))).toBe(false);
   });
 
-  it("disposing frees every geometry and material", () => {
-    const { scene } = buildTwoWayScene();
-    let freed = 0;
+  it("disposing frees every geometry, material and texture", () => {
+    const { scene } = buildTwoWayScene(), freed = { geometry: 0, material: 0, texture: 0 }, map = new THREE.Texture();
+    scene.add(new THREE.Sprite(new THREE.SpriteMaterial({ map })));
+    map.addEventListener("dispose", () => { freed.texture++; });
     scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.addEventListener("dispose", () => { freed++; });
+      m.geometry?.addEventListener("dispose", () => { freed.geometry++; });
+      (m.material as THREE.Material | undefined)?.addEventListener("dispose", () => { freed.material++; });
     });
     disposeScene(scene);
-    expect(freed).toBe(TWO_WAY_3D_PARTS.length);
+    const n = TWO_WAY_3D_PARTS.length + 1;
+    expect(freed).toEqual({ geometry: n, material: n, texture: 1 });
   });
 });

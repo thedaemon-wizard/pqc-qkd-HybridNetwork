@@ -284,7 +284,7 @@ def test_the_motion_phase_reads_what_cv_qkd_draws():
     page = (SRC / "pages" / "CvQkdLab.tsx").read_text(encoding="utf-8")
     log = (SRC / "components" / "RunLogTable.tsx").read_text(encoding="utf-8")
     layers = (SRC / "components" / "QkdnLayersFigure.tsx").read_text(encoding="utf-8")
-    three = (SRC / "components" / "TwoWay3dView.tsx").read_text(encoding="utf-8")
+    three = (SRC / "components" / "Scene3dView.tsx").read_text(encoding="utf-8")
     two_way = (SRC / "components" / "CvQkdTwoWaySvg.tsx").read_text(encoding="utf-8")
     run_svg = (SRC / "components" / "CvQkdRunSvg.tsx").read_text(encoding="utf-8")
     motion = (SRC / "lib" / "runMotion.ts").read_text(encoding="utf-8")

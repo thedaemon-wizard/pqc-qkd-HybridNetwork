@@ -144,7 +144,7 @@ describe("the frame loop", () => {
 
   it("is the only way the frame-by-frame figures ask for a frame", () => {
     const here = new URL(".", import.meta.url).pathname;
-    for (const f of ["../components/QkdnLayersFigure.tsx", "../components/TwoWay3dView.tsx"]) {
+    for (const f of ["../components/QkdnLayersFigure.tsx", "../components/Scene3dView.tsx"]) {
       const src = readFileSync(join(here, f), "utf8");
       expect(src, f).toContain("new GatedLoop(BROWSER_FRAMES");
       expect(src, f).not.toMatch(/requestAnimationFrame|setInterval|setTimeout/);
