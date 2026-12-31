@@ -3,6 +3,7 @@ import ExportToolbar from "./ExportToolbar";
 import FlowFigureSvg from "./FlowFigureSvg";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 import { EIGHT_USERS_FIGURE, EIGHT_USERS_STEPS } from "../lib/figures/eightUsersFigure";
@@ -48,7 +49,7 @@ export default function EightUsersReplay() {
         {!View ? drawn
           : <View motion={reduced ? "still" : state.playing ? "run" : "step"} periodMs={stepMs} stageId={state.cursor < 0 ? null : String(state.cursor)} ticks={state.cursor + 1} onFail={fail} />}
       </div>
-      <ExportToolbar name="qkd-eight-users" pngTargetSelector={`#${View ? EIGHT_USERS_3D_ID : EIGHT_USERS_SVG_ID}`} />
+      <ExportToolbar name="qkd-eight-users" logProvider={() => replayLog("the experiment with eight users", EIGHT_USERS_STEPS, state, View ? "in three dimensions" : "flat")} pngTargetSelector={`#${View ? EIGHT_USERS_3D_ID : EIGHT_USERS_SVG_ID}`} />
     </>
   );
 }

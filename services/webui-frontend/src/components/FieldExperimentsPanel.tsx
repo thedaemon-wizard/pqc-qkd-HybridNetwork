@@ -6,6 +6,7 @@ import FlowFigureSvg from "./FlowFigureSvg";
 import Panel from "./Panel";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import { FIELD_FIGURES, FIELD_STEPS, type Field } from "../lib/figures/fieldFigures";
@@ -154,7 +155,7 @@ export default function FieldExperimentsPanel() {
           <li>The authentication key of its first round came from a post-quantum key exchange. That is not part of this calculation.</li>
         </ul>
       </>}
-      <ExportToolbar name={file} animated={false} pngTargetSelector={`#${FIELD_SVG_ID}`}
+      <ExportToolbar name={file} logProvider={() => replayLog("the way of the light", steps, state)} animated={false} pngTargetSelector={`#${FIELD_SVG_ID}`}
                      jsonProvider={() => ({ source: `${paper}, ${url}`, experiment: name, model: "this project's calculation beside the paper's reported numbers",
                        ...(field === "shared" ? { reported: SHARED, launch_mw: launch, calculated: at } : { settings: { ...CAMPUS_SYSTEM, ...CAMPUS_SETTINGS }, rows: campusRows }) })}
                      csvProvider={() => field === "shared"

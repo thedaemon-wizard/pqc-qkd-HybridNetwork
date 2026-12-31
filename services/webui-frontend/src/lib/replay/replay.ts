@@ -88,3 +88,11 @@ export function replayLine(steps: readonly ReplayStep[], state: ReplayState): st
 export function shownUpTo(steps: readonly ReplayStep[], cursor: number): number {
   return Math.min(cursor, steps.length - 1);
 }
+
+/** The replay as text, for the file that Logs saves: what it is, the steps shown so far, what each lights, and how the figure is drawn. */
+export function replayLog(what: string, steps: readonly ReplayStep[], state: ReplayState, drawn: "flat" | "in three dimensions" = "flat"): string {
+  const at = shownUpTo(steps, state.cursor);
+  return ["# The steps this page's figure plays; not a log of the running stack",
+    steps.length ? `Replay of ${what}: ${at + 1} of ${steps.length} steps shown` : `Replay of ${what}: nothing to play yet`, `The figure is drawn ${drawn}`,
+    ...steps.slice(0, at + 1).map((s, i) => `Step ${i + 1}: ${s.text}${s.lights.length ? ` [lit: ${s.lights.join(", ")}]` : ""}`)].join("\n");
+}

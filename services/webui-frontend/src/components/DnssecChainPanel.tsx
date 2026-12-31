@@ -6,6 +6,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { ALGORITHM_NUMBERS, atOnce, type AlgorithmNumber } from "../lib/dnssec/algorithms";
 import { algorithmName, CHAIN_BREAKS, CHAIN_ZONES, chainSteps, makeChain, type ChainBreakId } from "../lib/dnssec/chain";
@@ -79,7 +80,7 @@ export default function DnssecChainPanel() {
           : classical.length ? `The root and ${CHAIN_ZONES[1]} sign with ML-DSA-44; ${CHAIN_ZONES[2]}'s own signatures are the ones a large quantum computer could forge.`
           : "All three zones sign with ML-DSA-44, so no signature on the way relies on RSA or an elliptic curve. The public root signs with RSA (algorithm 8)."}
       </p>
-      <ExportToolbar name="dnssec-chain" pngTargetSelector={`#${DNSSEC_CHAIN_SVG_ID}`} csvProvider={() => steps.map((s, i) => ({ step: i + 1, name: s.label, ok: s.check?.ok, text: s.text }))}
+      <ExportToolbar name="dnssec-chain" logProvider={() => replayLog("the chain", steps, state)} pngTargetSelector={`#${DNSSEC_CHAIN_SVG_ID}`} csvProvider={() => steps.map((s, i) => ({ step: i + 1, name: s.label, ok: s.check?.ok, text: s.text }))}
                      jsonProvider={() => ({ model: true, zones: CHAIN_ZONES.map((z, i) => ({ zone: z, algorithm: from.algorithms[i] })), broken: from.broken ?? null,
                        steps: steps.map((s) => ({ step: s.label, ok: s.check?.ok, text: s.text })) })} />
     </Panel>

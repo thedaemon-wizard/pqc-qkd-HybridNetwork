@@ -8,7 +8,7 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { innerSizes, LANE_NAMES, LAYERS, LISTENERS, listenerLine, PACKET_RECORD, packetRows, packetSteps, readableField, type Lane, type PacketRow } from "../lib/vpn/packets";
-import type { ReplayStep } from "../lib/replay/replay";
+import { replayLog, type ReplayStep } from "../lib/replay/replay";
 import { FIGURE_MIN_PX } from "../lib/layout";
 
 export const VPN_PACKET_SVG_ID = "vpn-packet-svg";
@@ -118,7 +118,7 @@ export default function VpnPacketPanel({ narrow }: { narrow: boolean }) {
           : <>The tag covers what is encrypted. The header in front has no check of its own, but its counter is the nonce and its index names the session, so a packet with either changed does not open. wg1 stops at 1,360 bytes, so that its largest packet fits into one of wg0.</>}
         {" "}Of the {n(wire)} bytes on the wire {n(wire - inner)} are {lane === "ipsec" ? "the tunnel's" : "the two tunnels'"}, {Math.round((100 * (wire - inner)) / wire)} %.
       </p>
-      <ExportToolbar name="vpn-packet" pngTargetSelector={`#${VPN_PACKET_SVG_ID}`} csvProvider={fields}
+      <ExportToolbar name="vpn-packet" logProvider={() => replayLog("the packet", steps, state)} pngTargetSelector={`#${VPN_PACKET_SVG_ID}`} csvProvider={fields}
                      jsonProvider={() => ({ lane, inner, wire, measured: PACKET_RECORD.measured, listener_knows: known, fields: fields() })} />
     </Panel>
   );

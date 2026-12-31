@@ -3,8 +3,9 @@
  * whole, Play from the end starts again and stops at the last step, Step stops a replay
  * and wraps, Reset shows nothing, and a tick does nothing unless the replay plays.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initialReplay, replay, replayLine, type ReplayAction, type ReplayState, type ReplayStep } from "./replay";
+import { initialReplay, replay, replayLine, replayLog, type ReplayAction, type ReplayState, type ReplayStep } from "./replay";
 
 const run = (s: ReplayState, ...actions: ReplayAction[]) => actions.reduce(replay, s);
 const step = (text: string): ReplayStep => ({ label: text, text, lights: [] });
@@ -57,5 +58,26 @@ describe("a replay of four steps", () => {
     const steps = ["one", "two", "three", "four"].map(step);
     expect(replayLine(steps, whole)).toBe("Step 4 of 4: four");
     expect(replayLine(steps, run(whole, { type: "reset" }))).toBe("Before the first step: press Play or Step.");
+  });
+});
+
+describe("the log a replay's Logs button saves", () => {
+  const steps = [{ ...step("The laser is on."), lights: ["laser", "fibre"] }, step("The key is made.")];
+
+  it("has the steps shown so far, what each lights, and how the figure is drawn", () => {
+    const one = run(initialReplay(2), { type: "reset" }, { type: "step" });
+    const what = "# The steps this page's figure plays; not a log of the running stack";
+    expect(replayLog("one pulse", steps, one, "in three dimensions").split("\n")).toEqual([what,
+      "Replay of one pulse: 1 of 2 steps shown", "The figure is drawn in three dimensions", "Step 1: The laser is on. [lit: laser, fibre]"]);
+    expect(replayLog("one pulse", steps, run(one, { type: "reset" }))).toBe(`${what}\nReplay of one pulse: 0 of 2 steps shown\nThe figure is drawn flat`);
+    expect(replayLog("the clicks", [], initialReplay(0))).toContain("nothing to play yet");
+  });
+
+  it("is offered wherever a replay has files of its own to save", () => {
+    const here = new URL("../../", import.meta.url).pathname;
+    for (const dir of ["components", "pages"]) for (const f of readdirSync(here + dir).filter((x) => x.endsWith(".tsx"))) {
+      const src = readFileSync(`${here}${dir}/${f}`, "utf8");
+      if (src.includes("<ReplayControls") && src.includes("<ExportToolbar")) expect(src, f).toContain("logProvider=");
+    }
   });
 });

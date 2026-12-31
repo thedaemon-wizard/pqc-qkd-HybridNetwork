@@ -5,6 +5,7 @@ import QkdRoundSvg, { placePhoton } from "./QkdRoundSvg";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { usePrefersReducedMotion, FIGURE_MIN_PX } from "../lib/layout";
 import { clickSteps, roundAt } from "../lib/sim/bb84Clicks";
@@ -67,7 +68,7 @@ export default function Bb84ClickReplay({ frames: latest, rounds, running, narro
         not say which clicks were background counts, without light of hers, or, when Eve is on, which pulses Eve had measured and sent again in a
         state of her own. An error is drawn as light at the wrong detector, whatever caused it.
       </p>
-      <ExportToolbar name="bb84-optics" pngTargetSelector={`#${BB84_OPTICS_SVG_ID}`} />
+      <ExportToolbar name="bb84-optics" logProvider={() => replayLog("the clicks", steps, state)} pngTargetSelector={`#${BB84_OPTICS_SVG_ID}`} />
     </Panel>
   );
 }

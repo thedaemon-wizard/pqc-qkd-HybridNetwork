@@ -6,6 +6,7 @@ import FlowFigureSvg from "./FlowFigureSvg";
 import Panel from "./Panel";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import ScrollRegion from "./ScrollRegion";
 import { cell, colors } from "../lib/commonStyles";
 import { twinFigure, twinSteps } from "../lib/figures/twinFieldFigure";
@@ -84,7 +85,7 @@ export default function TwinFieldPanel() {
         <li>The formula&apos;s line ends at 64.5 dB. The paper&apos;s own calculated line, whose settings it does not print, ends near 68 dB.</li>
         <li>This was a proof of principle in a laboratory, with attenuators in place of long fibre and 7 to 17 km of real fibre in the loop. The rates assume an endless run.</li>
       </ul>
-      <ExportToolbar name="qkd-twin-field" animated={false} pngTargetSelector={`#${TWIN_SVG_ID}`}
+      <ExportToolbar name="qkd-twin-field" logProvider={() => replayLog("one pulse", steps, state)} animated={false} pngTargetSelector={`#${TWIN_SVG_ID}`}
                      jsonProvider={() => ({ source: `${PAPER}, ${URL}`, formula: `Curty, Azuma and Lo, ${PROOF}`, model: "asymptotic; the yields listed are known exactly and every other is taken as 1", yields_known: KNOWN_YIELDS, settings: TORONTO, bits: { alice: bits[0], bob: bits[1] }, loss_db: loss, calculated: at, bound_without_a_middle: bound, rows })}
                      csvProvider={() => rows.map((r) => ({ loss_db: r.lossDb, fibre_added: r.fibre ? "yes" : "no", intensity: r.intensity, clicks_measured: r.clicks, clicks_calculated: r.model.clicks.toExponential(4), qber_measured: r.qber, qber_calculated: r.model.qber.toFixed(5),
                        key_reported: r.rate, key_least: r.least, key_most: r.most, key_calculated: r.model.rate.toExponential(4), bound_without_a_middle: withoutMiddle(r.lossDb).toExponential(4) }))} />

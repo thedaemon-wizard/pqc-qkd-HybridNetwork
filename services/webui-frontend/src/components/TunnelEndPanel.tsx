@@ -6,6 +6,7 @@ import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { FIGURE_MIN_PX } from "../lib/layout";
 import { COVERS, PAIR_NAMES, seen, stopped, TUNNEL_END, tunnelEndFigure, tunnelEndSteps, WHENS, type Cover, type EndStep, type Pair, type Pinged } from "../lib/vpn/tunnelEnd";
@@ -74,7 +75,7 @@ export default function TunnelEndPanel() {
           <a href="https://github.com/pkic/cbom/tree/main/drafts/strongswan-lifecycle" target="_blank" rel="noreferrer" style={link}>strongSwan example of the PKI Consortium&apos;s CBOM working group</a>, which measured it with a user-space ESP; here it is the kernel&apos;s.</li>
         <li>The IPsec lane on this page has a drop policy on both nodes.</li>
       </ul>
-      <ExportToolbar name="vpn-tunnel-end" pngTargetSelector={`#${TUNNEL_END_SVG_ID}`} csvProvider={rows} jsonProvider={() => ({ shown: cover, ...TUNNEL_END })} />
+      <ExportToolbar name="vpn-tunnel-end" logProvider={() => replayLog("the tunnel's end", steps, state)} pngTargetSelector={`#${TUNNEL_END_SVG_ID}`} csvProvider={rows} jsonProvider={() => ({ shown: cover, ...TUNNEL_END })} />
     </Panel>
   );
 }

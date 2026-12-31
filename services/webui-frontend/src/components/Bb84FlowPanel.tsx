@@ -4,6 +4,7 @@ import FlowFigureSvg from "./FlowFigureSvg";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
+import { replayLog } from "../lib/replay/replay";
 import { colors } from "../lib/commonStyles";
 import { BB84_FLOW } from "../lib/figures/flowFigures";
 import { FIGURE_MIN_PX } from "../lib/layout";
@@ -42,7 +43,7 @@ export default function Bb84FlowPanel({ last: latest, reply, channel, running }:
         off, as Lim et al. do. The two tags cover the parities too, which the chart does not have, and not the messages of sifting, which it does. Cascade never gives up here, and a block
         whose hashes differ is not corrected again. The authors also estimate the phase error rate, which needs no message and is not in their chart.
       </p>
-      <ExportToolbar name="bb84-flow" pngTargetSelector={`#${BB84_FLOW_SVG_ID}`} />
+      <ExportToolbar name="bb84-flow" logProvider={() => replayLog("the distillation", flow.steps, state)} pngTargetSelector={`#${BB84_FLOW_SVG_ID}`} />
     </div>
   );
 }
