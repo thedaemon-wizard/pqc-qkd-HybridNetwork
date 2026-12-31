@@ -3,18 +3,16 @@
 The simulation work in this project runs in the browser, so much of the WebUI
 works without any server. This document says which pages do, page by page.
 
-Reviewed 2026-09-25: the route table below was re-read against every page's
-fetch calls on that date.
+CI opens every page of the table below in a browser and compares what it asks
+for with its row (checklist row 7.2).
 
 ---
 
 ## 1. Which pages actually need a backend
 
-Measured by reading every page's fetch calls, including the ones routed through
-`services/webui-frontend/src/api.ts`. This table is the one place that
-records it; other documents link here. An earlier claim that a static
-deployment "disables only `/verify`" was wrong by five pages: six routes need
-the backend, not one.
+This table is the one place that records it; other documents link here. An
+earlier claim that a static deployment "disables only `/verify`" was wrong by
+five pages: six of its rows need the backend, not one.
 
 | Route | Backend calls | Static-only behaviour |
 |---|---|---|
@@ -33,7 +31,7 @@ the backend, not one.
 | `/cv-qkd` | none (exports aside) | **Fully works.** A run of GG02 from symbols to a count of key bits, block by block in a Web Worker, and the key rate beside classical channels, with their Raman noise, all computed in the browser; a simulation and a model |
 | `/bb84` | `GET /api/sim/params` once at mount | **Works**, falls back to bundled defaults |
 | `/pqc` | `GET /api/pqc/algorithms`, `POST /api/pqc/roundtrip`, `POST /api/pqc/interop` | **Works client-side**; the liboqs cross-checks are skipped and the UI says so |
-| `/physics` | `GET /api/sim/params/editable`, `GET /api/stats` and `GET /api/sim/params` (5 s poll), `GET /api/stack` (5 s poll, so the two backends that forward to `qkdnetsim-kme` are offered only while it runs), `GET /api/config`; `POST /api/sim/params`, `POST /api/sim/params/reset` and `POST /api/sim/backend` only where live overrides are enabled | **Works**: the form falls back to bundled defaults, and the key rate and optimiser run in the browser. Apply and Reset change only the in-browser model, as they do on any backend with live overrides off; the backend selector is disabled. See [`webui-pages.md`](webui-pages.md#server-side-switches) |
+| `/physics` | `GET /api/sim/params/editable` and `GET /api/stack` (5 s poll), `GET /api/config`; only once the first has answered, `GET /api/stats` (5 s poll) and, where those statistics name no backend, `GET /api/sim/params`; `POST /api/sim/params`, `POST /api/sim/params/reset` and `POST /api/sim/backend` only where live overrides are enabled | **Works**: the form falls back to bundled defaults, and the key rate and optimiser run in the browser. Apply and Reset change only the in-browser model, as they do on any backend with live overrides off; the backend selector is disabled, and with a backend it offers the two that forward to `qkdnetsim-kme` while the stack says that it runs. See [`webui-pages.md`](webui-pages.md#server-side-switches) |
 | `/` | `GET /api/stack` (3 s poll), `GET /api/config`; `GET /api/logs/download/webui-backend?lines=1000` (Logs export only) | Degrades: container status is empty, and the Logs export fails |
 | `/?tab=rounds` | `GET /api/stats` (1 s poll); `GET /api/logs/download/alice?lines=1000` (Logs export only) | Degrades: no live statistics, and the Logs export fails |
 | `/?tab=logs` | `GET /api/logs/<name>` (1.5 s poll) | Degrades: no container logs |

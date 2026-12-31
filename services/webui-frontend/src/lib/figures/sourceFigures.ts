@@ -275,7 +275,7 @@ export const TORONTO_FIG1: SourceFigure = {
  * light are pulses, not arrowheads. The dashed channel branches off to each computer; the eavesdropper's second line does to each user's fibre.
  */
 export const QPON_FIG1A: SourceFigure = {
-  source: "arXiv:2402.16044v1, Fig. 1(a)",
+  source: "Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a",
   parts: [
     ["computer", "Provider", 200, 510], ["laser", "Provider", 314, 745], ["Modulation", "Provider", 557, 605], ["Splitter 1:N", "between", 797, 465], ["Eavesdropper", "Eve", 446, 165],
     ["Heterodyne", "user 1", 848, 212], ["computer", "user 1", 1030, 65], ["Heterodyne", "user 2", 1042, 325], ["computer", "user 2", 1228, 180], ["Heterodyne", "user N", 1382, 520], ["computer", "user N", 1550, 378],
@@ -286,4 +286,24 @@ export const QPON_FIG1A: SourceFigure = {
     "Heterodyne>computer": [3, "end"], "authenticated channel": [3, "none", null, "computer"], "Eve>fibre to the splitter": [1, "none", "Eavesdropper", null], "Eve>fibre to a user": [3, "none", null, null],
   },
   marks: {},
+};
+
+/**
+ * Middles in pixels of a print at 330 dpi of the figure on page 6 of the article, read by eye on 2026-12-31. The four unnamed fibre connectors are left out.
+ * The figure is in perspective; that turns no link round. The second fibre behind the splitter has no length in the figure.
+ */
+export const QPON_FIG4: SourceFigure = {
+  source: "Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 4",
+  parts: [
+    ["CW laser", "Provider", 346, 522], ["IQ Modulator", "Provider", 620, 532], ["ABC", "Provider", 565, 396], ["VOA", "Provider", 682, 316], ["FI", "Provider", 791, 254], ["CLK", "Provider", 910, 301], ["DAC", "Provider", 855, 480], ["computer", "Provider", 996, 380],
+    ["fibre", "line", 1314, 105], ["Splitter 1:8", "signal", 1474, 145], ["fibre", "user 1", 1516, 220], ["fibre", "user 8", 1660, 140], ["User 8", "User 8", 1828, 240],
+    ["PC", "User 1", 1508, 400], ["coupler", "User 1", 1460, 565], ["BD", "User 1", 1290, 670], ["ADC", "User 1", 1182, 563], ["computer", "User 1", 998, 638],
+    ["Splitter 1:8", "local oscillator", 2000, 468], ["CW laser", "local oscillator", 1910, 670],
+  ],
+  links: {
+    "CW laser>IQ Modulator": [1, "none"], "IQ Modulator>ABC": [1, "none"], "ABC>IQ Modulator": [1, "none"], "ABC>VOA": [1, "none"], "VOA>FI": [1, "none"], "FI>fibre": [1, "none"], "fibre>Splitter 1:8": [1, "none"], "Splitter 1:8>fibre": [2, "none"],
+    "fibre>PC": [1, "none"], "fibre>User 8": [1, "end"], "PC>coupler": [1, "none"], "CW laser>Splitter 1:8": [1, "none"], "Splitter 1:8>coupler": [1, "none"], "Splitter 1:8>User 8": [1, "end"], "coupler>BD": [2, "none"],
+    "BD>ADC": [1, "none"], "ADC>computer": [1, "none"], "CLK>ADC": [1, "none"], "CLK>DAC": [1, "none"], "computer>DAC": [1, "none"], "DAC>IQ Modulator": [2, "none"],
+  },
+  marks: { "10 km": 1, "1 km": 1, "six more outputs": 2 },
 };

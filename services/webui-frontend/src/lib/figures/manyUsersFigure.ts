@@ -2,7 +2,7 @@ import type { FlowFigure, FlowLink, FlowPart } from "./flowFigures";
 import type { P } from "../../components/archParts";
 import type { ReplayStep } from "../replay/replay";
 
-/** One provider, a passive splitter and its users: arXiv:2402.16044v1, Fig. 1(a), flat instead of in perspective, its parts in the same order across and down. */
+/** One provider, a passive splitter and its users: Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a, flat instead of in perspective, its parts in the same order across and down. */
 const at = (name: string, node: string, kind: FlowPart["kind"], x: number, y: number, w: number, h: number): FlowPart => ({ name, node, kind, x, y, w, h });
 const link = (name: string, heads: FlowLink["heads"], kind: FlowLink["kind"], ...ps: P[]): FlowLink => ({ name, heads, kind, ps });
 export const MANY_USERS_FIGURE: FlowFigure = {

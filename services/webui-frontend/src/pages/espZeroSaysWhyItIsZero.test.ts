@@ -7,8 +7,7 @@
  * "established" status, because nothing on the host sent traffic through the
  * tunnel. Since then `alice-ipsec`'s health check pings the peer every 15 s,
  * so a zero is legitimate only between a PPK rotation (which installs a new
- * CHILD_SA at zero) and the next probe; `start_action = trap` installs the
- * CHILD_SA on demand rather than driving traffic. Checklist row 2.11 and the
+ * CHILD_SA at zero) and the next probe. Checklist row 2.11 and the
  * `ipsec` CI job both `ping` first, precisely because otherwise there may be
  * nothing to count. A zero that persists across probes is still the signature
  * the ipsec CI job treats as a policy bypass.
@@ -63,7 +62,8 @@ describe("an all-zero ESP reading explains itself", () => {
     expect(SRC).toMatch(/rotation installs a new CHILD_SA whose counters start at zero/);
     expect(SRC).toMatch(/health check every \{ESP_PROBE_INTERVAL_S\} s/);
     expect(SRC).toMatch(/Zero is expected for up to \{ESP_PROBE_INTERVAL_S\} s after each rotation\s+\(until the next health-check ping\)/);
-    expect(SRC).toMatch(/start_action = trap/);
+    // It said that the lane traps, which its configuration has not done since the initiator starts the SA by itself.
+    expect(SRC).not.toMatch(/start_action/);
     // The reproduction, so a reader can make it non-zero themselves.
     expect(SRC).toMatch(/ping -c3 10\.30\.0\.21/);
     expect(SRC).toMatch(/2\.11/);
@@ -79,17 +79,6 @@ describe("an all-zero ESP reading explains itself", () => {
     // A missing direction is an em dash, never 0 -- charon omits the line it
     // has nothing for, and "no outbound line" is not "zero bytes sent".
     expect(SRC).toMatch(/: "—";/);
-  });
-});
-
-describe("the note reads as prose in the browser, not as run-together words", () => {
-  it("keeps a space where a code span abuts the next word", () => {
-    // Measured on the deployed build: the rendered text read
-    // "start_action = trapinstalls the CHILD_SA". JSX drops the newline
-    // between a closing element and the following text node, so the space has
-    // to be explicit. Nothing in typecheck or the assertions above could see
-    // this -- only reading the rendered page could.
-    expect(SRC).toMatch(/<code>start_action = trap<\/code>\{" "\}/);
   });
 });
 

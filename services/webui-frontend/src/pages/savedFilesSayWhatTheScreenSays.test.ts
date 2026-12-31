@@ -24,6 +24,7 @@ import IkeMessagesPanel from "../components/IkeMessagesPanel";
 import ManyDemandsSection, { demandsRun, pairsRun } from "../components/ManyDemandsSection";
 import QkdnRelaySection from "../components/QkdnRelaySection";
 import SiteFigure from "../components/SiteFigure";
+import TunnelEndPanel from "../components/TunnelEndPanel";
 import VpnPacketPanel from "../components/VpnPacketPanel";
 import { csvText, downloadGif, takeExportNotice } from "../lib/exporters";
 import { oneRotationCsv, rotation } from "../lib/rotation/rotation";
@@ -211,10 +212,11 @@ describe("a recording whose figure is closed", () => {
 });
 
 describe("a saved picture says what it is", () => {
-  const SAYS = /simulation in your browser|not observed|none is computed here|computed here, not measured|no query is sent|not a capture|no key is computed here|medians of/i;
+  const SAYS = /simulation in your browser|not observed|none is computed here|computed here, not measured|no query is sent|not a capture|no key is computed here|medians of|nothing is measured here|not the running stack/i;
   const PICTURES: [string, ComponentType<any>, string, object][] = [
     ["qkdn-relay-svg", QkdnRelaySection, "/", {}],
     ["vpn-packet-svg", VpnPacketPanel, "/", { narrow: false }],
+    ["tunnel-end-svg", TunnelEndPanel, "/", {}],
     ["ike-messages-svg", IkeMessagesPanel, "/", { narrow: false }],
     ["dnssec-chain-svg", DnssecChainPanel, "/", {}],
     ["topology-svg", SiteFigure, "/", { id: "topology-svg", topo: { nodes: [], edges: [] }, lights: [], playing: false }],
@@ -226,6 +228,8 @@ describe("a saved picture says what it is", () => {
     ["cvqkd-two-way-svg", CvQkdLab, "/cv-qkd?tab=c", {}],
     ["cvqkd-two-way-optics-svg", CvQkdLab, "/cv-qkd?tab=c", {}],
     ["cv-flow-svg", CvQkdLab, "/cv-qkd?tab=d", {}],
+    ["many-users-svg", QkdProtocols, "/qkd-protocols?view=cv", {}],
+    ["eight-users-svg", QkdProtocols, "/qkd-protocols?view=cv", {}],
     ["cv-experiment-svg", CvQkdLab, "/cv-qkd?tab=d", {}],
   ];
   it.each(PICTURES)("%s", (id, page, at, props) => {
