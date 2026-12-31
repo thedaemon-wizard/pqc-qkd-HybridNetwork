@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import ExportToolbar from "../components/ExportToolbar";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -137,10 +138,12 @@ export default function InteropMatrix() {
             line still says 1.23, which sets tlsmlkem=0 (checklist row 4.4g.53).
           </li>
           <li>
-            <strong style={{ color: colors.textPri }}>SSH:</strong> OpenSSH 8.9, 9.2, 9.6 and 10.0 as Ubuntu and Debian ship
-            them, each a client and a server with its defaults. The client decides: 8.9 always takes classical curve25519,
-            and 9.2 or later takes a post-quantum hybrid with every server, sntrup761 with X25519 or, between two ends of
-            10.0, ML-KEM-768 with X25519 (checklist row 4.4m.3).
+            <strong style={{ color: colors.textPri }}>SSH, and TLS 1.3 once more:</strong> ten Linux releases as shipped, each a
+            client and a server. In SSH the client&apos;s order decides, so OpenSSH 8.9 always takes classical curve25519, and a
+            later one a post-quantum hybrid where the server has the same one, unless its own system&apos;s policy leaves the hybrids out,
+            as on RHEL 9 and Amazon Linux 2023.
+            {" "}<Link to="/tls?tab=shipped" style={{ color: colors.accent }}>/tls has every pair</Link>, measured again each week (checklist
+            row 4.4m.3).
           </li>
         </ul>
       </Panel>

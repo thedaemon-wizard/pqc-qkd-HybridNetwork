@@ -4,19 +4,9 @@ import { colors } from "../lib/commonStyles";
 import { latestIntersection } from "../lib/layout";
 import { BROWSER_FRAMES, GatedLoop, motionSpanMs, type FigureMotion } from "../lib/runMotion";
 import { disposeScene } from "../lib/three/disposeScene";
+import { canUseWebGl2 } from "../lib/webgl";
 
 export const NO_WEBGL_TEXT = "This browser could not start WebGL 2, so there is no 3D sketch; the figure above is the same layout.";
-
-/** Whether this browser can make a WebGL 2 context (three.js needs WebGL 2). Asked before three.js is, so a browser
- * without it gets one line on the page and no errors in its console (three.js logs two when it cannot make one). The
- * probe's canvas is left to the garbage collector: losing its context on purpose makes Chrome log a warning. */
-export function canUseWebGl2(doc: Pick<Document, "createElement"> = document): boolean {
-  try {
-    return !!doc.createElement("canvas").getContext("webgl2");
-  } catch {
-    return false;
-  }
-}
 
 /** What a view draws: made once, when the reader asks for it. */
 export interface Scene3d {
@@ -29,15 +19,15 @@ export interface Scene3d {
 }
 
 /**
- * Draws a scene in WebGL. Its users load it only when the reader asks (React.lazy), so three.js is not in the page's
- * first download. With no WebGL 2 the view says so, and the SVG figure above stays the figure.
+ * Draws a scene in WebGL. Its users load it only when it is asked for or comes near the screen, so three.js is not in the
+ * page's first download. With no WebGL 2 the view says so, and the SVG figure above stays the figure.
  *
  * It follows the page's stage run. It moves only while the page's run runs, and for one stage after a Step
  * (lib/runMotion.ts, GatedLoop); paused, stopped, or with "reduce motion" asked for it draws one still frame and no
  * more, and off screen it draws nothing. Its frames are counted in data-frames. Leaving the view stops its loop and
  * frees its GPU resources.
  */
-export default function Scene3dView({ name, label, shape, make, motion, periodMs, stageId, ticks, turn = 0 }: {
+export default function Scene3dView({ name, label, shape, make, motion, periodMs, stageId, ticks, turn = 0, redraw = "", onFail }: {
   /** Marks the element: data-NAME-3d. */
   name: string;
   label: string;
@@ -50,8 +40,11 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
   stageId: string | null;
   /** Stages lit since the run was reset: a change is a new stage. */
   ticks: number;
-  /** What the reader has set beside the view; a change draws it again. */
+  /** What the reader has set beside the view, and what else `make`'s scene reads; a change draws it again. */
   turn?: number;
+  redraw?: string;
+  /** Called where no renderer can be made, for a user with something else to show; without it the view says so itself. */
+  onFail?: () => void;
 }) {
   const host = useRef<HTMLDivElement | null>(null);
   const [failed, setFailed] = useState<boolean>(() => typeof document !== "undefined" && !canUseWebGl2());
@@ -61,10 +54,12 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
 
   useEffect(() => {
     const el = host.current;
+    if (failed) onFail?.();
     if (!el || failed) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      // The drawing is kept, so that PNG, WebM and GIF can read it back.
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     } catch {
       setFailed(true);
       return;
@@ -146,11 +141,11 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
     v.loop.setMotion(motion, periodMs, changed);
   }, [motion, periodMs, stageId, ticks]);
 
-  // The reader turned the scene: draw it again where it stands, unless a frame is coming anyway.
+  // The reader turned the scene, or what it shows has changed: draw it again where it stands, unless a frame is coming anyway.
   useEffect(() => {
     live.current.turn = turn;
     if (view.current && !view.current.loop.moving()) view.current.loop.still();
-  }, [turn]);
+  }, [turn, redraw]);
 
   if (failed) return <div style={{ fontSize: 12, color: colors.warn }} {...{ [`data-${name}-3d-failed`]: "" }}>{NO_WEBGL_TEXT}</div>;
   return <div ref={host} role="img" aria-label={label} {...{ [`data-${name}-3d`]: "" }} data-frames="0" data-motion={motion} style={{ width: "100%", maxWidth: 880 }} />;

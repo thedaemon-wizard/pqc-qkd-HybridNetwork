@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { TWO_WAY_3D_PARTS, buildTwoWayScene, cameraAt, movePulses, placePulses, pulsesAtStage } from "./twoWayScene";
 import { disposeScene } from "./disposeScene";
 import { TWO_WAY_STAGE_IDS } from "../sim/cvqkdTwoWayStages";
-import { canUseWebGl2 } from "../../components/Scene3dView";
+import { canUseWebGl2 } from "../webgl";
 
 describe("tab C's 3D sketch", () => {
   it("has the paper's parts, Alice on the left and Bob on the right", () => {

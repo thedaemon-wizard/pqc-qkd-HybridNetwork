@@ -66,6 +66,8 @@ export interface PacketPose {
   atNode: string | null;
   /** The key has crossed the last hop: the far end has taken the last pad off. */
   arrived: boolean;
+  /** Of its stay at a node or at the far end, the part that is over (0..1). */
+  stay: number;
 }
 
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
@@ -94,6 +96,7 @@ export function packetPose(preset: TopologyPreset, trace: TickTrace, u: number):
     hop,
     atNode: !crossing && hop < hops - 1 ? relay.nodes[hop + 1] : null,
     arrived: !crossing && hop === hops - 1,
+    stay: crossing ? 0 : (f - TRAVEL_SHARE) / (1 - TRAVEL_SHARE),
   };
 }
 

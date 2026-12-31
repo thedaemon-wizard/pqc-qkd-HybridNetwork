@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import ExportToolbar from "./ExportToolbar";
 import FlowFigureSvg from "./FlowFigureSvg";
+import PairsTable, { TONE } from "./PairsTable";
 import Panel from "./Panel";
 import ScrollRegion from "./ScrollRegion";
 import ReplayControls from "./replay/ReplayControls";
@@ -12,7 +13,6 @@ import { meaning, measured, offers, pairsFigure, pairSteps, SETTINGS, SETTINGS_R
 export const SETTINGS_PAIRS_SVG_ID = "settings-pairs-svg";
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "0 0 8px" } as const;
 const link = { color: colors.accent } as const, code = { overflowWrap: "anywhere" } as const;
-const TONE = { good: colors.success, weak: colors.warn, bad: colors.danger } as const;
 const { settings, default_order: order, running } = SETTINGS_RECORD;
 
 /** What stands under a proposal's name: the end of its line as written, or what the default holds. */
@@ -34,7 +34,6 @@ export default function SettingsPairsPanel() {
   const { state, dispatch, stepMs, setStepMs } = useReplay(steps);
   const outcome = measured(starts, answers), says = meaning(outcome);
   const kem = (s: string) => !!settings[s as Setting].proposals?.includes("mlkem"), both = SETTINGS_RECORD.pairs.filter((p) => kem(p.starts) && kem(p.answers)), used = both.filter((p) => p.ike?.includes("ML-KEM"));
-  const cell = { padding: "4px 8px", border: `1px solid ${colors.border}`, textAlign: "left", verticalAlign: "top" } as const;
   const choose = (who: string, value: Setting, set: (s: Setting) => void) => (
     <div style={{ flex: "1 1 300px", minWidth: 0 }}>
       <label style={{ ...text, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "0 0 4px" }}>{who}
@@ -54,15 +53,8 @@ export default function SettingsPairsPanel() {
       <ScrollRegion aria-label="The two gateways' proposals, drawn">
         <div style={{ minWidth: FIGURE_MIN_PX }}><SettingsPairsFigure starts={starts} answers={answers} step={state.cursor < 0 ? null : steps[state.cursor]} playing={state.playing} /></div>
       </ScrollRegion>
-      <ScrollRegion aria-label="What every pair agreed on">
-        <table style={{ borderCollapse: "collapse", fontSize: 12, color: colors.textPri, margin: "10px 0" }}>
-          <caption style={{ ...text, textAlign: "left", margin: 0 }}>What every pair agreed on: Alice, who starts, by row, and Bob, who answers, by column. The pair chosen above is framed.</caption>
-          <thead><tr><th scope="col" style={cell}>Alice starts with</th>{SETTINGS.map((s) => <th key={s} scope="col" style={{ ...cell, minWidth: 90, fontWeight: 400 }}>{s}</th>)}</tr></thead>
-          <tbody>{SETTINGS.map((a) => (
-            <tr key={a}><th scope="row" style={{ ...cell, fontWeight: 400 }}>{a}</th>{SETTINGS.map((b) => { const m = meaning(measured(a, b)), here = a === starts && b === answers; return (
-              <td key={b} aria-current={here || undefined} style={{ ...cell, whiteSpace: "nowrap", color: TONE[m.tone], outline: here ? `2px solid ${colors.textPri}` : undefined, outlineOffset: -2 }}>{m.word}</td>); })}</tr>))}</tbody>
-        </table>
-      </ScrollRegion>
+      <PairsTable label="What every pair agreed on" caption="What every pair agreed on: Alice, who starts, by row, and Bob, who answers, by column. The pair chosen above is framed." corner="Alice starts with"
+                  names={SETTINGS} chosen={[starts, answers]} word={(a, b) => meaning(measured(a, b))} />
       <p style={{ ...text, margin: "8px 0 2px" }}>One way through the table from the default to ML-KEM required, one gateway at a time. Every step has a tunnel that gets new keys, whoever starts, once the tunnel has been ended and started again:</p>
       <ol style={{ ...text, paddingLeft: 22 }}>{UPGRADE.slice(1).map(([a, b], i) => <li key={i}>{a === UPGRADE[i][0] ? `Bob: ${b}` : `Alice: ${a}`}. Between the two then: {meaning(measured(a, b)).word}.</li>)}</ol>
       <p style={text}>A tunnel that is up keeps the lines it was made with. One made with {running.made_with} stayed on it after both ends had loaded &ldquo;ML-KEM required&rdquo;: its new keys came from {running.tunnel}, and IKE&apos;s too. Ended and started again (<code>swanctl --terminate</code>, then <code>--initiate</code>) it had {running.made_again}.{" "}

@@ -974,6 +974,7 @@ def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
     pair_select, scheme_select = "Two nodes that need a relay", "How the key is relayed"
     tick = ("(() => {{ const b = [...document.querySelectorAll('main fieldset label')].find((l) => l.textContent.trim() === {name});"
             " b.querySelector('input').click(); return true; }})()")
+    chains = True  # the chains at the end of the list are the same on every network
     for cfg in [c for c in cfgs if not c[1]]:
         go(page, cfg)
         bad: list[str] = []
@@ -982,21 +983,20 @@ def check_relays(page: Page, rep: Report, cfgs: list[tuple[str, str]]) -> None:
                 bad.append("no answer, and no sentence saying why")
             rep.check(f"{cfg[0]}: who can read a relayed key", page.problems() + bad, "no pair needs a relay")
             continue
-        pairs = [v for v, _ in page.call("options", pair_select)]
-        asked = 0
+        pairs = [v for v, name in page.call("options", pair_select) if chains or "a chain of" not in name]
+        chains, asked = False, 0
         for v in pairs:
             page.call("choose", pair_select, v)
             page.call("settle")
             r = page.js(RELAYS_JS)
             relays, two = r["routes"][0][1:-1], len(r["routes"]) > 1
             # Worked out here from the routes alone: who can read the key alone, and the fewest who can with the
-            # ciphertexts: every relay, the first, one on each of two routes, two relays together, or nobody. No route
-            # here has more than three relays.
+            # ciphertexts: every relay, the first, one on each of two routes, two relays an odd number of places apart, or nobody.
             every, nobody = [[n] for n in relays], []
             sides = [[a, b] for a in relays for b in r["routes"][1][1:-1]] if two else []
             want = {"key-hop": [relays, every], "random-hop": [relays, every], "destination": [relays[:1], every], "central": [relays[:1], every],
                     "split": [nobody, sides] if two else None, "pqc-layer": [nobody, nobody],
-                    "skip": [nobody, [list(p) for p in zip(relays, relays[1:])]]}
+                    "skip": [nobody, [[a, b] for i, a in enumerate(relays) for b in relays[i + 1::2]]]}
 
             def differs(rows: dict[str, list[str]], want: dict) -> str | None:
                 """The first row that is not what `want` says, whatever the order it names nodes in."""

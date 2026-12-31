@@ -252,7 +252,7 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "/ca": (("Hierarchy and checks", ""), ("CMP", "?tab=cmp"), ("ACME", "?tab=acme"), ("Key in a token", "?tab=token"),
             ("Merkle trees", "?tab=mtc"), ("Lists and CBOM", "?tab=lists")),
     # /tls's tabs (TLS_TABS in the same file), mounted in the same way.
-    "/tls": (("Handshake", ""), ("Group choice and retry", "?tab=retry"), ("External PSK", "?tab=psk"), ("CBOM and ML-KEM check", "?tab=cbom")),
+    "/tls": (("Handshake", ""), ("Group choice and retry", "?tab=retry"), ("Linux as shipped", "?tab=shipped"), ("External PSK", "?tab=psk"), ("CBOM and ML-KEM check", "?tab=cbom")),
     "/qkd-protocols": (("Discrete variable (DV)", ""), ("Continuous variable (CV)", "?view=cv"), ("Compare DV and CV", "?view=compare")),
     # The tab pages whose views the address names (src/pages/ProtocolLab.tsx: ?figure=levels; src/pages/CvQkdLab.tsx:
     # ?tab=b, ?tab=c, ?tab=d); the first view is the bare address.
@@ -4071,10 +4071,13 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
         bad.append(f"many users: the shortest run is {near:g} pulses at 1 dB and {longer:g} at 2 dB; where nobody has a key it says {none[:60]!r}, with trust {t.js(run)[:60]!r}")
     if len(eight) != 2 or len(far) != 2 or not eight[0] > far[0] > 0 or sixteen or not trusted[0] > far[1]:
         bad.append(f"many users: 8 at 1 dB {eight}, 16 at 1 dB {sixteen}, 8 at 2 dB {far}, with trust {trusted}")
-    # The experiment with eight users in 3D: a browser without WebGL says so and has nothing to turn, and one with it draws again when the reader turns it.
-    view = "(() => { const v = document.querySelector('[data-eight-users-3d]'); return v ? Number(v.dataset.frames) : document.querySelector('[data-eight-users-3d-failed]') ? -1 : null; })()"
-    use(t, "button", "Show it in 3D, as the article draws it", bad)
-    before = until(t, view, lambda v: v is not None and v != 0, BUSY_S)
+    # The experiment with eight users: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it.
+    view = "(() => { const v = document.querySelector('[data-eight-users-3d]'); return v ? Number(v.dataset.frames) : document.querySelector('#eight-users-svg') ? -1 : null; })()"
+    can = t.js("!!document.createElement('canvas').getContext('webgl2')")
+    t.js("document.querySelector('#eight-users-svg, [data-eight-users-3d]').scrollIntoView({ block: 'center' })")
+    before = until(t, view, lambda v: v is not None and (v > 0 if can else v == -1), BUSY_S)
+    if (control(t, "select", "Drawn") is not None) != can:
+        bad.append(f"the eight users: WebGL is {can}, and the choice between 3D and flat is {'not ' if can else ''}there")
     if before is not None and before > 0:
         use(t, "range", "Turn it", bad, "35")
     turned, after = t.js("(document.querySelector('[data-testid=\"eight-users-turn\"]') || {}).innerText || ''"), t.js(view)
@@ -4095,9 +4098,19 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
             return t.cdp.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False, "clip": box}, session=t.s, timeout=60)["data"]
         if after_a_step("document.querySelector('[data-eight-users-3d]').scrollIntoView({ block: 'center' })") != after_a_step("window.scrollTo(0, 0)"):
             bad.append("3D view: a step taken while it is off screen leaves another picture than one taken in view")
-    use(t, "button", "Hide the 3D view", bad)
-    if t.js(view) is not None:
-        bad.append("3D view: it is still there after it was hidden")
+        if not t.js("(() => { const c = document.querySelector('#eight-users-3d-figure canvas'), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; return c.toDataURL() !== b.toDataURL(); })()"):
+            bad.append("3D view: its drawing cannot be read back, so PNG, WebM and GIF would save an empty picture")
+        for how, wanted in (("flat", lambda v: v == -1), ("3d", lambda v: v is not None and v > 0)):
+            use(t, "select", "Drawn", bad, how)
+            if not wanted(until(t, view, wanted, BUSY_S)):
+                bad.append(f"the eight users, drawn {how}: {t.js(view)}")
+            if how == "flat":
+                figure = "document.querySelector('#eight-users-svg')"
+                was = t.js(f"{figure}.outerHTML")
+                t.js(f"[...document.querySelectorAll('main button')].filter((b) => {figure}.compareDocumentPosition(b) & 2 && /Step$/.test(b.textContent.trim())).at(-1).click()")
+                time.sleep(0.4)
+                if t.js(f"{figure}.outerHTML") == was:
+                    bad.append("the eight users, drawn flat: a Step does not change the figure")
     return f"{len(FAKED_KM)} relays, 5 inputs, back each time; twin-field: 2 pairs of bits, 2 losses; 8 and 16 users; {'no WebGL here' if before == -1 else 'the 3D view turned'}"
 
 
@@ -4115,6 +4128,24 @@ def values_vpn(t: Tabs, bad: list[str]) -> str:
         if not said.startswith(want) or cells != [word]:
             bad.append(f"{p['starts']} and {p['answers']}: it says {said[:80]!r} and frames {cells}, not {want!r} and {word!r}")
     return f"{len(record['pairs'])} pairs of settings"
+
+
+def values_shipped(t: Tabs, bad: list[str]) -> str:
+    """/tls, "Linux as shipped": for each pair of systems the page says what the record has, and frames that cell of both tables."""
+    record = json.loads((SRC / "lib" / "tls" / "shippedPairs.json").read_text(encoding="utf-8"))
+    t.go("/tls")
+    bad += choose_view(t, "Linux as shipped")
+    quantum = lambda method: re.search("mlkem|sntrup", method, re.I) is not None  # noqa: E731
+    for p in record["pairs"]:
+        for label, value in (("The client runs", p["client"]), ("The server runs", p["server"])):
+            use(t, "select", label, bad, value)
+        said = t.js("[...document.querySelectorAll('[data-testid=\"shipped-pair\"] b')].map((b) => b.innerText)")
+        want = [f"{name}: {p[key]}, {'' if quantum(p[key]) else 'not '}post-quantum." for name, key in (("TLS 1.3", "tls"), ("SSH", "ssh"))]
+        cells = t.js("[...document.querySelectorAll('#tls-panel-shipped td[aria-current]')].map((c) => c.innerText.trim())")
+        words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
+        if said != want or cells != words:
+            bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
+    return f"{len(record['pairs'])} pairs of systems"
 
 
 #: What /protocol-lab has to print of a network, once its cited scenario has taken a step.
@@ -4153,7 +4184,33 @@ def values_lab(t: Tabs, bad: list[str]) -> str:
             for file in saved(t, name, bad, 1).values():
                 if found := re.search(r"\b[0-9a-f]{64}\b", file["text"]):
                     bad.append(f"{network}: the {name} holds {found[0][:16]}..., 32 bytes in hex")
-    return f"outages {drawn[0]}; {len(LAB_SAYS)} networks"
+    # The network in 3D follows the map's run: a Step moves it for a moment and no longer. Without WebGL it says so and has nothing to turn.
+    t.go("/protocol-lab")
+    use(t, "select", "Published network", bad, "secoqc-vienna-2008")
+    view = "(() => { const v = document.querySelector('[data-layered-network-3d]'); return v ? Number(v.dataset.frames) : document.querySelector('[data-layered-network-3d-failed]') ? -1 : null; })()"
+    use(t, "button", "Show the network in 3D, layer by layer", bad)
+    first = until(t, view, lambda v: v is not None and v != 0, BUSY_S)
+    if first is not None and first > 0:
+        t.js("document.querySelector('[data-layered-network-3d]').scrollIntoView({ block: 'center' })")
+        time.sleep(0.6)
+        first = t.js(view)
+        t.js("[...document.querySelectorAll('main button')].find((b) => /Step$/.test(b.textContent.trim())).click()")
+        time.sleep(3)
+        moved = t.js(view)
+        time.sleep(1)
+        if not moved > first + 5 or t.js(view) != moved:
+            bad.append(f"3D: a Step took it from {first} frames to {moved}, and a second later to {t.js(view)}")
+        use(t, "range", "Turn it", bad, "-30")
+        if (says := t.js("document.querySelector('[data-testid=\"layered-network-turn\"]').innerText")) != "turned by 30\u00b0 to the left":
+            bad.append(f"3D: turned, it says {says!r}")
+        if not t.js("(() => { const c = document.querySelector('[data-layered-network-3d] canvas'), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; return c.toDataURL() !== b.toDataURL(); })()"):
+            bad.append("3D: its drawing cannot be read back, so PNG, WebM and GIF would save an empty picture")
+    elif first is None:
+        bad.append("3D: neither a view nor a line that says why there is none")
+    use(t, "button", "Hide the layers in 3D", bad)
+    if t.js(view) is not None:
+        bad.append("3D: it is still there after it was hidden")
+    return f"outages {drawn[0]}; {len(LAB_SAYS)} networks; {'no WebGL here' if first == -1 else 'the layers in 3D'}"
 
 
 def values_pqc(t: Tabs, bad: list[str]) -> str:
@@ -4372,7 +4429,7 @@ def values_seed(t: Tabs, bad: list[str]) -> str:
     return f"{given[1]}, {engine.strip()}"
 
 
-VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn,
+VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,
                "/cv-qkd": values_receiver, "/pki": values_cms, "/bb84": values_seed}
 
 

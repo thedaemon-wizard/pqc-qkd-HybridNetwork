@@ -265,8 +265,13 @@ describe("the label", () => {
       [...code.matchAll(/<ScrollRegion\b([^>]*)>/g)].map((m) => [file, m[1]] as const));
     expect(uses.length).toBeGreaterThanOrEqual(7);
     for (const [file, attrs] of uses) {
-      expect(attrs, file).toMatch(/\baria-label=(?:"[^"]*\S[^"]*"|\{[A-Z][A-Z0-9_]*\})/);
+      // PairsTable's box has the name its users give the table, so theirs is held to it.
+      if (/PairsTable\.tsx$/.test(file)) expect(attrs).toContain("aria-label={label}");
+      else expect(attrs, file).toMatch(/\baria-label=(?:"[^"]*\S[^"]*"|\{[A-Z][A-Z0-9_]*\})/);
     }
+    const tables = Object.values(import.meta.glob("./*.tsx", { eager: true, query: "?raw", import: "default" })).flatMap((code) => [...String(code).matchAll(/<PairsTable\b([^>]*)/g)]);
+    expect(tables.length).toBeGreaterThanOrEqual(2);
+    for (const [, attrs] of tables) expect(attrs).toMatch(/\blabel=(?:"[^"]*\S[^"]*"|\{`[^`]*\S[^`]*`\})/);
   });
 
   it("is a required prop", () => {

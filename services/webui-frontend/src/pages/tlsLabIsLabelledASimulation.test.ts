@@ -57,6 +57,7 @@ describe("the tabs", () => {
       "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
+    shipped: ["Two Linux systems as shipped: is the key exchange post-quantum?"],
     psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
       "Break the PSK handshake"],
     cbom: ["The handshake as a CBOM (CycloneDX 1.7)", "The page's ML-KEM against this browser's own"],
@@ -69,7 +70,7 @@ describe("the tabs", () => {
 
   it.each(TLS_TABS.map((t) => t.id))("%s opens at its address, every section in its tab, and the closed tabs are kept but hidden", (id) => {
     const panels = drawn(addressOf(id));
-    // Mounted, all four: the CBOM and the JSON export hold the first tab's handshake, and each tab's run is there on return.
+    // Mounted, all of them: the CBOM and the JSON export hold the first tab's handshake, and each tab's run is there on return.
     expect(Object.fromEntries(panels.map((p) => [p.id, p.titles]))).toEqual(SECTIONS);
     expect(panels.map((p) => p.id)).toEqual(TLS_TABS.map((t) => t.id));
     expect(panels.filter((p) => !p.hidden).map((p) => p.id)).toEqual([id]);
@@ -92,13 +93,16 @@ describe("the tabs", () => {
 
   it("save a PNG of the open tab, its figure where it draws one, and offer WebM and GIF only there", () => {
     const figures = [...PAGE.matchAll(/(\w+): "#(tls-[\w-]+)"/g)].map((m) => [m[1], m[2]]);
-    expect(figures).toEqual([["handshake", "tls-sequence"], ["retry", "tls-retry-sequence"], ["psk", "tls-psk-sequence"]]);
+    expect(figures).toEqual([["handshake", "tls-sequence"], ["retry", "tls-retry-sequence"], ["shipped", "tls-shipped-lists"], ["psk", "tls-psk-sequence"]]);
     for (const [id, svg] of figures) {
       const panel = markup(addressOf(id)).split(`id="tls-panel-${id}"`)[1].split('<div role="tabpanel"')[0];
       expect(panel, id).toContain(`<svg id="${svg}"`);
       expect(markup(addressOf(id)), id).toContain("WebM (HQ)");
     }
     expect(markup("/tls?tab=cbom")).not.toContain("WebM (HQ)");
+    // The JSON and the CSV follow the tab with the record too.
+    expect(PAGE).toContain('open.id === "shipped" ? () => ({ simulation: "no: measured between the systems\' own packages", ...SHIPPED }) : json');
+    expect(PAGE).toContain('open.id === "shipped" ? () => SHIPPED.pairs : csvRows');
     expect(PAGE).toMatch(/pngTargetSelector=\{shows \?\? `#tls-panel-\$\{open\.id\}`\} animated=\{!!shows\}/);
   });
 
@@ -114,7 +118,7 @@ describe("the tabs", () => {
     // The Protocol Lab's names the external PSK; /e2e's guide and the navigation name the handshake, the first tab.
     const links = Object.entries(import.meta.glob("../**/*.{ts,tsx}", { eager: true, query: "?raw", import: "default" }))
       .filter(([f]) => !f.includes(".test.")).flatMap(([f, text]) => [...String(text).matchAll(/to[:=]\s?"(\/tls(?:\?[^"]*)?)"/g)].map((m) => `${f}: ${m[1]}`));
-    expect(links.sort()).toEqual(["../App.tsx: /tls", "../components/RelayTrustSection.tsx: /tls?tab=psk", "../lib/labMap.ts: /tls"]);
+    expect(links.sort()).toEqual(["../App.tsx: /tls", "../components/RelayTrustSection.tsx: /tls?tab=psk", "../lib/labMap.ts: /tls", "./InteropMatrix.tsx: /tls?tab=shipped"]);
   });
 
   it("are where the documents send a reader for a section", () => {

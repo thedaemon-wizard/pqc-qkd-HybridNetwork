@@ -15,7 +15,7 @@ describe("the relayed-key section", () => {
   it("starts on a pair whose key can be split where there is one, and says who reads what", () => {
     const text = shown("tokyo-2010");
     expect(text).toContain("Simulation in your browser.");
-    expect(text).toContain("9 pairs of this network's nodes have no link of their own and up to three relays between them; longer relays are not worked out here. 2 of them have two routes that share no relay");
+    expect(text).toContain("9 pairs of this network's nodes have no link of their own. 2 of them have two routes that share no relay");
     expect(text).toContain("A random key split over node-disjoint routes none K1 + O2 arXiv:0904.4072");
     expect(text).toContain("Hop by hop, under a post-quantum layer the two ends add none none, even all together XSTR.hyb-qsafe 7.2, 8.3");
     expect(text).toContain("With nothing taken over, only the two ends can compute the key R. Tick what the attacker has.");
@@ -29,6 +29,11 @@ describe("the relayed-key section", () => {
     const text = shown("madqci-2024");
     expect(text).toContain("The papers on the six networks describe neither of these two ways of relaying a key.");
     expect(text).toContain("which is informative, for the post-quantum layer");
+  });
+  it("offers three longer chains, and says which two relays can read a key that is shared past the neighbour", () => {
+    const text = shown("tokyo-2010");
+    for (const n of [4, 5, 6]) expect(text).toContain(`the ends of a chain of ${n} relays`);
+    expect(text).toContain("also when they stand an odd number of places apart, as the first and the fourth do. The paper's condition names neighbours alone.");
   });
   it("claims no conformance and names what it leaves out", () => {
     const text = shown("secoqc-vienna-2008");

@@ -62,6 +62,7 @@ const CITED: Record<string, Record<string, { title: string; names: RegExp }>> = 
     "5.3": { title: "Per-Record Nonce", names: /nonce/i },
     "6.2": { title: "Error Alerts", names: /alert/i },
     "7.1": { title: "Key Schedule", names: /key schedule|HKDF/i },
+    "7.2": { title: "Updating Traffic Secrets", names: /traffic secret|later keys/i },
     "7.3": { title: "Traffic Key Calculation", names: /traffic key|\bIVs?\b|write key/i },
     "7.4.2": { title: "Elliptic Curve Diffie-Hellman", names: /x25519|Curve25519|ECDH|Diffie-Hellman|all-zero/i },
     "9.2": { title: "Mandatory-to-Implement Extensions", names: /psk_key_exchange_modes|signature_algorithms|missing_extension/i },
