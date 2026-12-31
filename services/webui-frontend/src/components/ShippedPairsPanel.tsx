@@ -8,18 +8,20 @@ import ReplayControls from "./replay/ReplayControls";
 import { useReplay } from "./replay/useReplay";
 import { colors } from "../lib/commonStyles";
 import { FIGURE_MIN_PX } from "../lib/layout";
-import { isPostQuantum, meaning, programMeaning, PROGRAMS, PROTOCOLS, ROLES, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type Program, type ShippedStep, type System } from "../lib/tls/shippedPairs";
+import { isPostQuantum, libraryHasKem, meaning, programMeaning, PROGRAMS, PROTOCOLS, ROLES, serverMeaning, SERVERS, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type Program, type Server, type ShippedStep, type System } from "../lib/tls/shippedPairs";
 
 export const SHIPPED_PAIRS_SVG_ID = "tls-shipped-lists";
 const RED_HAT = "https://www.redhat.com/en/blog/post-quantum-cryptography-red-hat-enterprise-linux-10", RED_HAT_9 = "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/9.7_release_notes/new-features";
 const ORACLE = "https://blogs.oracle.com/java/post-quantum-cryptography-in-long-term-support-jdk-releases", AZUL = "https://docs.azul.com/core/release-notes";
 const text = { fontSize: 12, color: colors.textSec, lineHeight: 1.6, margin: "0 0 8px" } as const;
 const link = { color: colors.accent } as const;
-const { systems, pairs, programs } = SHIPPED;
+const { systems, pairs, programs, servers } = SHIPPED;
 const names = (list: readonly string[]) => (list.length < 2 ? list.join() : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
 const plain = SYSTEMS.filter((n) => !systems[n].set), kem = plain.filter((n) => systems[n].tls_groups.some(isPostQuantum)), unused = plain.filter((n) => systems[n].has_pq_policy && !kem.includes(n));
 const only = (family: RegExp) => plain.filter((n) => { const own = systems[n].ssh_client.filter(isPostQuantum); return own.length > 0 && own.every((m) => family.test(m)); });
 const inRoles = (n: Program) => ROLES.filter((r) => isPostQuantum(programs[n][r])).length, old = PROGRAMS.filter((n) => inRoles(n) === 0), half = PROGRAMS.filter((n) => inRoles(n) === 1), RUNTIMES = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"][new Set(PROGRAMS.map((n) => n.replace(/ \d+(\.\d+)*$/, ""))).size];
+const classical = SERVERS.filter((n) => !isPostQuantum(servers[n].tls)), without = (own: boolean) => names(classical.filter((n) => libraryHasKem(n) === own)), added = SERVERS.find((n) => servers[n].set)!;
+const serverRow = (n: Server) => `${n}: ${servers[n].version}, ${servers[n].library}${servers[n].through ? ` through ${servers[n].through}` : ""}`;
 const warned = [...new Set(pairs.filter((p) => p.ssh_warned).map((p) => p.client))];
 
 export function ShippedPairsFigure({ client, server, step, playing }: { client: System; server: System; step: ShippedStep | null; playing: boolean }) {
@@ -58,6 +60,8 @@ export default function ShippedPairsPanel() {
       {PROTOCOLS.map((p) => <PairsTable key={p} label={`Every pair, ${p}`} caption={`${p}: the client by row, the server by column. The pair chosen above is framed.`} corner="Client" rows={SYSTEMS} columns={SYSTEMS} chosen={[client, server]} word={(a, b) => meaning(p, a, b)} minCell={76} />)}
       <PairsTable label="Language runtimes with a TLS library of their own" caption={`TLS 1.3, language runtimes with a TLS library of their own, each from its official container image: what each uses with ${SHIPPED.reference}'s openssl, which has ML-KEM.`} corner="Runtime" rows={PROGRAMS.map((n) => `${n}: ${programs[n].version}`)}
                   columns={["as the client", "as the server"]} word={(row, column) => programMeaning(row.split(": ")[0] as Program, column === "as the client" ? "client" : "server")} />
+      <PairsTable label="Servers from their official images" caption={`TLS 1.3, web servers, databases and brokers, each from its official container image with a port and a certificate added, or with one that it makes itself: what each uses with ${SHIPPED.reference}'s openssl. Beside its version, the TLS library in the image. A name without a number is the newest image.`} corner="Server" rows={SERVERS.map(serverRow)}
+                  columns={["key exchange"]} word={(row) => serverMeaning(row.split(": ")[0] as Server)} />
       <ul style={{ ...text, paddingLeft: 18 }}>
         <li>TLS uses ML-KEM where both ends have it switched on. As shipped, {names(kem)} do.</li>
         <li>{names(unused)} have an OpenSSL with ML-KEM, and their system-wide policy leaves it out, for SSH too. They come with a policy module that adds it (<a href={RED_HAT_9} target="_blank" rel="noreferrer" style={link}>Red Hat on RHEL 9.7</a>): <code>update-crypto-policies --set DEFAULT:PQ</code>, and then a restart. The
@@ -74,7 +78,9 @@ export default function ShippedPairsPanel() {
         <li>That holds for these versions and builds. Java 25 before 25.0.5, Node.js 22 before 22.20 and 24 before 24.5, and a Go program whose <code>go.mod</code> says <code>go 1.23</code> or lower go without. The Node.js packages of Red Hat and Debian use the system&apos;s OpenSSL, and Erlang/OTP takes ML-KEM from the OpenSSL beside it.</li>
         <li>An application that uses the TLS of Java 17 or 21 in these builds, Eclipse Temurin&apos;s, stays classical on every system above. Oracle plans ML-KEM for JDK 21 and 17 in the first half of 2027 (<a href={ORACLE} target="_blank" rel="noreferrer" style={link}>Oracle, 6 August 2026</a>), and Azul&apos;s builds for its
           subscribers have had it since 8 December 2026 (<a href={AZUL} target="_blank" rel="noreferrer" style={link}>Azul&apos;s release notes</a>).</li>
-        <li>Another project, measuring on its own, says the same about the TLS of all these systems, and of the runtimes as clients, with Rocky Linux in the place of RHEL: the <a href="https://postquantumindex.org/" target="_blank" rel="noreferrer" style={link}>Post-Quantum Index</a>, read on 31 December 2026. It covers many more
+        <li>A server can leave out what its library has. The library in the images of {without(true)} has ML-KEM, and as they come these servers do not use it. PostgreSQL 18 and 19 have a list of their own, <code>ssl_groups</code>, and with ML-KEM on it the table has 19 using it: <code>{servers[added].set}</code>. PostgreSQL 17&apos;s setting takes one curve.</li>
+        <li>Of the others, {without(false)} have a library without ML-KEM. The newest image is not every image: a database of an older release can be classical where the newest is not.</li>
+        <li>Another project, measuring on its own, says the same about the TLS of all these systems, of the runtimes as clients, and of the servers except Tomcat and Mosquitto, which it does not have, with Rocky Linux in the place of RHEL: the <a href="https://postquantumindex.org/" target="_blank" rel="noreferrer" style={link}>Post-Quantum Index</a>, read on 31 December 2026. It covers many more
           products, each against a server or a client of its own.</li>
         <li>A browser can have a list of its own too. A list written by hand stays when the system is upgraded, and then leaves ML-KEM out. An installed system can differ from its container image.</li>
       </ul>

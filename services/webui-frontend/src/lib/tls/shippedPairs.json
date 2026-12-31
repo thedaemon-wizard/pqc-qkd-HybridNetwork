@@ -1,5 +1,5 @@
 {
- "measured": "2026-12-31",
+ "measured": "2027-01-01",
  "systems": {
   "Ubuntu 22.04": {
    "system": "Ubuntu 22.04.5 LTS",
@@ -1262,6 +1262,169 @@
    "server": "X25519MLKEM768",
    "tls_groups": ["X25519MLKEM768", "x25519", "x448", "secp521r1", "secp384r1", "secp256r1", "brainpoolP512r1tls13", "brainpoolP384r1tls13", "brainpoolP256r1tls13"],
    "tls_shares": ["X25519MLKEM768"]
+  }
+ },
+ "servers": {
+  "nginx": {
+   "version": "1.31.11",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Apache httpd": {
+   "version": "2.4.72",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "HAProxy": {
+   "version": "3.5.2",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Caddy": {
+   "version": "2.11.9",
+   "library": "Go",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Traefik": {
+   "version": "3.8.3",
+   "library": "Go",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Tomcat": {
+   "version": "11.0.30",
+   "library": "OpenSSL 3.5.5",
+   "through": "Tomcat Native",
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "PostgreSQL 17": {
+   "version": "17.12",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "secp256r1"
+  },
+  "PostgreSQL 18": {
+   "version": "18.7",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
+  },
+  "PostgreSQL 19": {
+   "version": "19.0",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
+  },
+  "PostgreSQL 19, ML-KEM added": {
+   "version": "19.0",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": "ssl_groups = 'X25519MLKEM768:X25519:prime256v1'",
+   "tls": "X25519MLKEM768"
+  },
+  "MySQL 8.4": {
+   "version": "8.4.13",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "secp256r1"
+  },
+  "MySQL": {
+   "version": "26.10.0",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "MariaDB 11.8": {
+   "version": "11.8.10",
+   "library": "OpenSSL 3.0.13",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
+  },
+  "MariaDB": {
+   "version": "13.1.2",
+   "library": "OpenSSL 3.5.5",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "MongoDB 8.0": {
+   "version": "8.0.40",
+   "library": "OpenSSL 3.0.13",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
+  },
+  "MongoDB": {
+   "version": "9.0.9",
+   "library": "OpenSSL 3.5.5",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Redis 8.2": {
+   "version": "8.2.13",
+   "library": "OpenSSL 3.0.22",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
+  },
+  "Redis": {
+   "version": "8.12.2",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Valkey": {
+   "version": "9.2.2",
+   "library": "OpenSSL 3.5.10",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "RabbitMQ": {
+   "version": "4.4.2",
+   "library": "OpenSSL 3.5.10",
+   "through": "Erlang/OTP",
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Mosquitto": {
+   "version": "2.1.4",
+   "library": "OpenSSL 3.5.9",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "NATS": {
+   "version": "2.15.4",
+   "library": "Go",
+   "through": null,
+   "set": null,
+   "tls": "X25519MLKEM768"
+  },
+  "Kafka": {
+   "version": "4.4.0",
+   "library": "Java 25.0.4",
+   "through": null,
+   "set": null,
+   "tls": "x25519"
   }
  }
 }

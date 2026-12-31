@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import ShippedPairsPanel, { ShippedPairsFigure } from "../../components/ShippedPairsPanel";
 import { choose, NAMED_GROUPS, type NamedGroupName } from "./groupChoice";
-import { drawn, isPostQuantum, lists, meaning, programMeaning, PROGRAMS, PROTOCOLS, recorded, ROLES, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type System } from "./shippedPairs";
+import { drawn, isPostQuantum, libraryHasKem, lists, meaning, programMeaning, PROGRAMS, PROTOCOLS, recorded, ROLES, serverMeaning, SERVERS, SHIPPED, shippedFigure, shippedSteps, SYSTEMS, taken, type System } from "./shippedPairs";
 
 const pairs = SYSTEMS.flatMap((c) => SYSTEMS.map((s) => [c, s] as const)), got = (p: (typeof PROTOCOLS)[number], c: System, s: System) => recorded(c, s)[p === "SSH" ? "ssh" : "tls"];
 const known = (g: readonly string[]) => g.filter((x): x is NamedGroupName => x in NAMED_GROUPS);
@@ -57,11 +57,43 @@ const INDEX: Record<string, readonly [key: string, library: string, ready: boole
   "Bun 1": ["bun/1.5/client/default", "1.5.0", true], "Deno 2": ["deno/2.9/client/default", "2.9.10", true], "Erlang/OTP 27": ["erlang/27/client/default", "27", false], "Erlang/OTP 28": ["erlang/28/client/default", "28", true], "Erlang/OTP 29": ["erlang/29/client/default", "29", true],
 };
 
-describe("the two records beside another project's", () => {
+/** The same project's servers, by the group that its own client got; it has no Tomcat and no Mosquitto. */
+const INDEX_SERVERS: Record<string, readonly [key: string, version: string, group: string]> = {
+  nginx: ["nginx/1.31/server/default/debian", "1.31.11", "X25519MLKEM768"], "Apache httpd": ["apache-httpd/2.4/server/default/debian", "2.4.72", "X25519MLKEM768"], HAProxy: ["haproxy/3.5/server/default/debian", "3.5.1", "X25519MLKEM768"],
+  Caddy: ["caddy/2.11/server/default/alpine", "2.11.9", "X25519MLKEM768"], Traefik: ["traefik/3.8/server/default/alpine", "3.8.3", "X25519MLKEM768"],
+  "PostgreSQL 17": ["postgresql/17/server/default/debian", "17.12", "secp256r1"], "PostgreSQL 18": ["postgresql/18/server/default/debian", "18.7", "X25519"], "PostgreSQL 19": ["postgresql/19/server/default/debian", "19.0", "X25519"],
+  "PostgreSQL 19, ML-KEM added": ["postgresql/19/server/ssl_groups/debian", "19.0", "X25519MLKEM768"], "MySQL 8.4": ["mysql/8.4/server/default/oraclelinux", "8.4.13", "secp256r1"], MySQL: ["mysql/26.10/server/default/oraclelinux", "26.10.0", "X25519MLKEM768"],
+  "MariaDB 11.8": ["mariadb/11.8/server/default/ubuntu2404", "11.8.10", "X25519"], MariaDB: ["mariadb/13.1/server/default/ubuntu2604", "13.1.2", "X25519MLKEM768"],
+  "MongoDB 8.0": ["mongodb/8.0/server/default/ubuntu2404", "8.0.40", "X25519"], MongoDB: ["mongodb/9.0/server/default/ubuntu2604", "9.0.9", "X25519MLKEM768"],
+  "Redis 8.2": ["redis/8.2/server/default/debian", "8.2.13", "X25519"], Redis: ["redis/8.12/server/default/debian", "8.12.2", "X25519MLKEM768"], Valkey: ["valkey/9.2/server/default/debian", "9.2.2", "X25519MLKEM768"],
+  RabbitMQ: ["rabbitmq/4.4/server/default/ubuntu2604", "4.4.2", "X25519MLKEM768"], NATS: ["nats/2.15/server/default/alpine", "2.15.4", "X25519MLKEM768"], Kafka: ["kafka/4.4/server/default/alpine", "4.4.0", "X25519"],
+};
+
+describe("the records beside another project's", () => {
   it("says of every system and every runtime what the Post-Quantum Index says of it", () => {
     expect(Object.keys(INDEX)).toEqual([...SYSTEMS, ...PROGRAMS]);
     for (const n of SYSTEMS) expect(SHIPPED.systems[n].tls_groups.some(isPostQuantum), `${n}, ${INDEX[n][0]}`).toBe(INDEX[n][2]);
     for (const n of PROGRAMS) expect(isPostQuantum(SHIPPED.programs[n].client), `${n}, ${INDEX[n][0]}`).toBe(INDEX[n][2]);
+  });
+  it("has the servers on the very group that the Post-Quantum Index found", () => {
+    expect(SERVERS.filter((n) => !(n in INDEX_SERVERS))).toEqual(["Tomcat", "Mosquitto"]);
+    for (const [n, [key, , group]] of Object.entries(INDEX_SERVERS)) expect(SHIPPED.servers[n as keyof typeof SHIPPED.servers].tls.toLowerCase(), key).toBe(group.toLowerCase());
+  });
+});
+
+describe("the record of the servers", () => {
+  const { servers } = SHIPPED, classical = SERVERS.filter((n) => !isPostQuantum(servers[n].tls));
+  it("has eight that are classical as they come: four with a library that has ML-KEM, four with one that has not", () => {
+    expect(classical.filter(libraryHasKem)).toEqual(["PostgreSQL 17", "PostgreSQL 18", "PostgreSQL 19", "MySQL 8.4"]);
+    expect(classical.filter((n) => !libraryHasKem(n))).toEqual(["MariaDB 11.8", "MongoDB 8.0", "Redis 8.2", "Kafka"]);
+    // A server on ML-KEM whose library is said to be without it would show that rule to be wrong.
+    for (const n of SERVERS) if (!classical.includes(n)) expect(libraryHasKem(n), `${n}, ${servers[n].library}`).toBe(true);
+  });
+  it("has PostgreSQL 19 twice, and only the setting makes the difference", () => {
+    const [plain, added] = [servers["PostgreSQL 19"], servers["PostgreSQL 19, ML-KEM added"]];
+    expect([plain.set, added.set]).toEqual([null, "ssl_groups = 'X25519MLKEM768:X25519:prime256v1'"]);
+    expect({ ...plain, set: null, tls: "" }).toEqual({ ...added, set: null, tls: "" });
+    expect([serverMeaning("PostgreSQL 19").word, serverMeaning("PostgreSQL 19, ML-KEM added").word]).toEqual(["classical, x25519", "ML-KEM"]);
   });
 });
 
@@ -139,6 +171,9 @@ describe("the section", () => {
       "Ubuntu 22.04, Ubuntu 24.04 and Debian 12 have only the first, RHEL 10 and Fedora 45 only the second.", "only the ssh of Ubuntu 26.04 warned", "Ubuntu 22.04.5 LTS, OpenSSL 3.0.2, OpenSSH 8.9p1"]) expect(text).toContain(says);
     for (const says of ["The nginx, Apache, curl and Python of all these systems, with the configuration they come with, used what the system's openssl uses", `Six were tried, in ${PROGRAMS.length} versions, each from its official container image. Java 17, Java 21 and Erlang/OTP 27 are without ML-KEM. Erlang/OTP 28 takes it only as the client`,
       "An application that uses the TLS of Java 17 or 21 in these builds", `Erlang/OTP 28: ${SHIPPED.programs["Erlang/OTP 28"].version} ML-KEM classical`, `Java 21: ${SHIPPED.programs["Java 21"].version} classical classical`, `Go 1.27: ${SHIPPED.programs["Go 1.27"].version} ML-KEM ML-KEM`, "A browser can have a list of its own too"]) expect(text).toContain(says);
+    for (const says of ["The library in the images of PostgreSQL 17, PostgreSQL 18, PostgreSQL 19 and MySQL 8.4 has ML-KEM", "Of the others, MariaDB 11.8, MongoDB 8.0, Redis 8.2 and Kafka have a library without ML-KEM",
+      `these servers do not use it. PostgreSQL 18 and 19 have a list of their own, ssl_groups , and with ML-KEM on it the table has 19 using it: ${SHIPPED.servers["PostgreSQL 19, ML-KEM added"].set} . PostgreSQL 17's setting takes one curve.`,
+      `MySQL 8.4: ${SHIPPED.servers["MySQL 8.4"].version}, ${SHIPPED.servers["MySQL 8.4"].library} classical, secp256r1`, `through Erlang/OTP ML-KEM`]) expect(text).toContain(says);
     expect(text).not.toMatch(/\b(secure|safe|compliant|certified)\b/i);
   });
   it("labels the drawing as a record", () => {

@@ -200,6 +200,7 @@ import collections
 import csv
 import functools
 import http.server
+import importlib.util
 import io
 import json
 import math
@@ -4257,7 +4258,7 @@ def values_vpn(t: Tabs, bad: list[str]) -> str:
 
 
 def values_shipped(t: Tabs, bad: list[str]) -> str:
-    """/tls, "Linux as shipped": for each pair of systems the page says what the record has, and frames that cell of both tables; and its table of programs is the record's."""
+    """/tls, "Linux as shipped": for each pair of systems the page says what the record has, and frames that cell of both tables; and its tables of programs and of servers are the record's."""
     record = json.loads((SRC / "lib" / "tls" / "shippedPairs.json").read_text(encoding="utf-8"))
     t.go("/tls")
     bad += choose_view(t, "Linux as shipped")
@@ -4273,11 +4274,13 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
         words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
         if said != want or cells != words:
             bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
-    rows = t.js("[...[...document.querySelectorAll('#tls-panel-shipped table')].at(-1).tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))")
-    want = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
-    if rows != want:
-        bad.append(f"the table of programs: {rows}, not {want}")
-    return f"{len(record['pairs'])} pairs of systems, {len(want)} programs"
+    last = t.js("[...document.querySelectorAll('#tls-panel-shipped table')].slice(-2).map((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim())))")
+    programs = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
+    servers = [[f"{n}: {s['version']}, {s['library']}" + (f" through {s['through']}" if s["through"] else ""), "ML-KEM" if quantum(s["tls"]) else f"classical, {s['tls']}"] for n, s in record["servers"].items()]
+    for what, rows, want in zip(("programs", "servers"), last, (programs, servers), strict=True):
+        if rows != want:
+            bad.append(f"the table of {what}: {rows}, not {want}")
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.
@@ -4767,7 +4770,43 @@ def sphere(t: Tabs, bad: list[str]) -> str:
         use(t, "select", "Lines of the chart", bad, "lines")
         if (drawn, by_gust, by_day) != ([13] * len(data["lines"]), [13] * len(line["gusts"]["by"]), [13, 13]):
             bad.append(f"{fibre}: the chart has lines of {drawn} points, by the gusts {by_gust}, and by the hour of the day {by_day}")
-    return "the sphere's marks in their places; the measured hours as in the file"
+    tracking(t, bad, data)
+    return "the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it"
+
+
+def tracking(t: Tabs, bad: list[str], data: dict) -> None:
+    """/bb84, how often Bob must correct (row 4.4d.16): the table and the sentence, calculated once more with the KME's own rate."""
+    spec = importlib.util.spec_from_file_location("skr", ROOT / "services/bb84-kme/app/backends/_skr.py")
+    skr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(skr)
+    names = {1: "second", 60: "minute"}
+
+    def rate(e: float, km: int) -> float:  # config/qkd_params.yaml's settings, and the dead time as asymptoticBpsForLink takes it
+        eta, y0 = 0.2 * 10 ** (-0.02 * km), 100 / 1e9
+        return skr.asymptotic_skr_per_pulse(Y0=y0, eta_total=eta, e_d=e, mu=0.5, nu1=0.1, nu2=0.0, f_EC=1.16) / (1 + skr.gain_Qmu(y0, eta, 0.5) * 1e9 * 4.5e-8 / 2)
+
+    fibres = [(data["lines"][line]["tracked"]["by"], km) for line, km in (("sundhausen-erfurt", 70), ("sundhausen-nordhausen", 71))]
+    waits = [every for every, _, _ in fibres[0][0]]
+    single = lambda e, _: max(0.0, 1 - 2.16 * skr.H2(min(e, 0.5)))  # noqa: E731
+    for lost in (0, 1, 10, 180):
+        use(t, "select", "A correction stops the key for", bad, str(lost))
+        decoy, ideal = ([[100 * sum(r(0.015 + 0.97 * w / 100, km) for w in parts) / len(parts) / r(0.015, km) * every / (every + lost) for every, _, parts in by] for by, km in fibres] for r in (rate, single))
+        rows = t.js("[...document.querySelectorAll('main table')].filter((x) => x.rows[0].cells[0].innerText === 'Key between two corrections').flatMap((x) => [...x.tBodies[0].rows]).map((r) => [...r.cells].map((c) => parseFloat(c.innerText)))")
+        want = [[*(by[i][1] for by, _ in fibres), *(d[i] for d in decoy)] for i in range(len(waits))]
+        if len(rows) != len(want) or any(abs(a - b) > (0.51 if k > 1 else 0.0051 if b < 1 else 0.051) for row, w in zip(rows, want) for k, (a, b) in enumerate(zip(row[1:], w))):
+            bad.append(f"a correction that takes {lost} s: the table has {rows}, and the file and the Python rate give {[[round(v, 2) for v in w] for w in want]}")
+        for kind, shares in (("curve", decoy), ("single", ideal)):  # drawn as shares: the line of 0 at the bottom of the chart and that of 100 at its top
+            drawn = t.js(f"""(() => {{ const s = document.querySelector('#bb84-tracking-chart-svg'), y = (v) => Number([...s.querySelectorAll('g > text')].find((x) => x.textContent === v).previousSibling.getAttribute('y1')), zero = y('0'), all = y('100');
+              return [...s.querySelectorAll('[data-{kind}]')].map((c) => c.getAttribute('d').slice(1).split('L').map((p) => 100 * (zero - Number(p.split(' ')[1])) / (zero - all))); }})()""")
+            if len(drawn) != 2 or any(len(a) != len(b) or max(abs(x - y) for x, y in zip(a, b)) > 0.1 for a, b in zip(drawn, shares)):
+                bad.append(f"a correction that takes {lost} s: the lines of {kind} stand at {drawn}, not at {[[round(v, 1) for v in x] for x in shares]}")
+        said = t.js("(document.querySelector('[data-testid=tracking-says]') || {}).innerText") or ""
+        for values in decoy:
+            e = waits[values.index(max(values))]
+            unit = names.get(e) or (f"{e} seconds" if e < 60 else f"{e // 60} minutes")
+            if f"after every {unit} of key on the line" not in said:
+                bad.append(f"a correction that takes {lost} s: it says {said!r}, and the most is left after every {unit}")
+    use(t, "select", "A correction stops the key for", bad, "0")
 
 
 VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop, "/vpn": values_vpn, "/tls": values_shipped,

@@ -1,0 +1,6 @@
+http:
+  routers:
+    lab: {rule: "PathPrefix(`/`)", service: "noop@internal", tls: {}}
+tls:
+  certificates:
+    - {certFile: /lab/tls.crt, keyFile: /lab/tls.key}

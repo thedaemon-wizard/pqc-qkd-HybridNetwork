@@ -1,5 +1,6 @@
 import raw from "./polarisationDrift.json";
 import type { ReplayStep } from "../replay/replay";
+import { asymptoticBpsForLink, H2, type LinkRateParams } from "./keyrate";
 import type { V3 } from "./polarisation";
 
 /**
@@ -15,7 +16,9 @@ type Line = {
   creator: string; title: string; publisher: string; year: number; doi: string; began: string; seconds: number; readings: number; readings_without_light: number; seconds_without_a_reading: number;
   /** the mean error one and ten seconds after the setting, at each single reading and not at the mean of a second */ single: { "1": number; "10": number };
   /** [age of the setting in seconds, mean, median and 90th percentile of the error in per cent] */ error: number[][];
-  linewidth_hz: number; gusts: { correlation: number; windows: number; by: Gust[] }; day: { day: Part; night: Part }; hours: Record<HourId, { began: string; gust: number; points: number[][] }>;
+  linewidth_hz: number; gusts: { correlation: number; windows: number; by: Gust[] }; day: { day: Part; night: Part };
+  /** for so many seconds of key between two corrections: [seconds, mean error in per cent at every single reading, and that of the ten-minute stretches, sorted and cut into forty equal parts] */ tracked: { by: [number, number, number[]][] };
+  hours: Record<HourId, { began: string; gust: number; points: number[][] }>;
 };
 const data = raw as unknown as { licence: string; licence_url: string; changes: string; wind: { source: string; licence: string; url: string; changes: string }; ages: number[]; lines: Record<LineId, Line> };
 export default data;
@@ -32,6 +35,23 @@ export const meanOf = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / v
 
 /** The mean error of a setting that is `t` seconds old if the light walks at random on the sphere: Czegledi et al., Sci. Rep. 6, 21217 (2016), eq. 23. */
 export const randomWalk = (linewidth: number, t: number) => (1 - Math.exp(-8 * Math.PI * linewidth * t)) / 2;
+
+/** Seconds of key between two corrections, as the file has them, and the length of each fibre (km). */
+export const INTERVALS = data.lines["sundhausen-erfurt"].tracked.by.map(([every]) => every);
+export const KM: Record<LineId, number> = { "sundhausen-erfurt": 70, "sundhausen-nordhausen": 71 };
+/** Two ways to get key from the bits, as a function of the misalignment error: this repository's decoy-state rate over the fibre, and ideal single photons (docs/keyrate.md, section 9.11). */
+export const decoyRate = (p: LinkRateParams, line: LineId) => (e: number) => asymptoticBpsForLink({ ...p, misalignmentErrorEd: e }, KM[line]);
+export const singlePhotonRate = (f: number) => (e: number) => Math.max(0, 1 - (1 + f) * H2(Math.min(e, 0.5)));
+/**
+ * The share of the key that is left if Bob corrects after every INTERVALS[i] seconds of key and each correction stops it for `lost` seconds, against a fibre that does not
+ * move; null where even that one gives no key. Each ten minutes give the key of their own error; a stretch with too many errors gives none.
+ */
+export function keyLeft(line: LineId, i: number, rate: (e: number) => number, own: number, lost = 0): number | null {
+  const [every, , parts] = data.lines[line].tracked.by[i], still = rate(own);
+  return still > 0 ? (meanOf(parts.map((w) => rate(own + (1 - 2 * own) * (w / 100)))) / still) * (every / (every + lost)) : null;
+}
+/** Which of the intervals leaves the most key. */
+export const bestInterval = (left: readonly (number | null)[]) => left.reduce<number>((best, v, i) => ((v ?? 0) > (left[best] ?? 0) ? i : best), 0);
 
 /** The first of the ages at which the mean error has reached `e`, or null. */
 export const ageFor = (line: LineId, e: number) => data.lines[line].error.find(([, mean]) => mean >= 100 * e)?.[0] ?? null;
