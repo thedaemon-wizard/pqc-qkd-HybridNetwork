@@ -2983,7 +2983,7 @@ running on: the wheel and its environment 5 s, the exact comparisons and their t
 ### 10.17 One sender, many users
 
 In a passive optical network a splitter gives each of $`N`$ users an equal share of every pulse. `/qkd-protocols?view=cv` calculates the key
-of each user for the two protocols of Hajomer *et al.* (Light: Science & Applications 13, 291, 2024; the figures and tables are numbered as in arXiv:2402.16044v1) in `src/lib/sim/cvManyUsers.ts`: Gaussian modulation, heterodyne
+of each user for the two protocols of Hajomer *et al.* (Light: Science & Applications **13**, 291, 2024, with its numbers of figures and tables) in `src/lib/sim/cvManyUsers.ts`: Gaussian modulation, heterodyne
 detection, reverse reconciliation, a trusted detector, collective attacks, an endless run.
 
 - **All others untrusted.** A user behind a fibre of transmittance $`\eta`$ has the rate of section 10.1 at the transmittance $`\eta/N`$: the
@@ -2992,15 +2992,15 @@ detection, reverse reconciliation, a trusted detector, collective attacks, an en
   eavesdropper's: they join the purified state of Alice and user $`i`$ in both entropies of the Holevo bound. The modes are alike, so all of
   their correlation is in one sum mode, and the matrices stay at three and four modes for any $`N`$.
 
-The settings are those the article prints for its Fig. 2: modulation 4, excess noise 0.005 at the fibre's output, detectors of 86 % with
-noise 0.02, all in shot-noise units, and a reconciliation efficiency of 95 %. At 23 points read from the figure's vector file, for 2, 4, 8 and
-16 users, up to 8 dB and both protocols, the formula is within 0.5 %. For one user it agrees with `gg02Rate` of section 10.1 to 1e-6.
+The settings are those the article prints for its Fig. 3: modulation 4, excess noise 0.005 at the fibre's output, detectors of 86 % with
+noise 0.02, all in shot-noise units, and a reconciliation efficiency of 95 %. At 23 points read from the vector file of the preprint's figure, for 2, 4, 8 and
+16 users, up to 8 dB and both protocols, the formula is within 0.5 %; the article's own figure repeats those points within 0.7 %. For one user it agrees with `gg02Rate` of section 10.1 to 1e-6.
 
-**Beside the article's experiment.** Eight users behind one splitter, modulation 1.26, detectors of 68.5 %, $`10^8`$ pulses a second. `keyWith`
+**Beside the article's experiment**, whose set-up the page draws after its Fig. 4 and plays in six steps (`src/lib/figures/eightUsersFigure.ts`). Eight users behind one splitter, modulation 1.26, detectors of 68.5 %, $`10^8`$ pulses a second. `keyWith`
 writes out the modes of users who differ. With the transmittance, noise, efficiency and share of failed blocks that Table 1 prints for
 each user, it gives all sixteen of its key rates within 1 %, with nothing fitted: together 1,510 kbit/s with nobody trusted (reported 1,513)
 and 2,104 with trust in turn (reported 2,109). Two readings are this project's. The table calls its excess noise that at the channel's
-output, but its values are those of Fig. 4(a) times 0.685, so it is taken as what the detectors see and divided by 0.685 here; without that every rate
+output, but its values are those of Fig. 5a times 0.685, so it is taken as what the detectors see and divided by 0.685 here; without that every rate
 comes out too high, by 0.0012 to 0.0022 bits per pulse. And the order of trust is that of the rates at an efficiency of 95 %. The reported rates
 are calculated by the authors from what they measured, so this compares two calculations.
 
@@ -3114,7 +3114,7 @@ Full citations in [`references.md`](references.md).
   and not reproduced.
 
 - Y. Sun, J. Ma, X. Wang, S. Yu, Z. Chen, H. Guo, *Continuous-Mode Analysis of Improved Two-Way CV-QKD*, Symmetry **18**, 382 (2026), [doi:10.3390/sym18020382](https://doi.org/10.3390/sym18020382), preprint arXiv:2601.19348v1 — section 10.13: the improved two-way protocol, Eqs. (8), (15), (17), (22)-(23), (24)-(25), (26)-(27), (29) and (39), (41), the ideal and finite-size Holevo bounds (Eqs. (42)-(49)) with Eq. (39)'s bracket and T_min = (t_min)^2 making the finite-size covariance positive semidefinite and Eq. (16)'s n/N bracket, and the reported points of section 4 (48.27 km ideal, 38.04 km practical, 25.27 km one-way, about 50 %, about 3 times the excess-noise tolerance at 50 km, mode matching 0.97 and 0.995, N = 1e8).
-- Y. Xu, T. Wang, H. Zhao, P. Huang, G. Zeng, *A round-trip multi-band quantum access network*, arXiv:2305.05919v1 (2023-05-10) — section 10.12: 825.82, 674.46 and 635.95 bit/s for three users over 30 km, asymptotic (the abstract's 600 bps).
+- Y. Xu, T. Wang, H. Zhao, P. Huang, G. Zeng, *Round-trip multi-band quantum access network*, Photonics Research **11**, 1449 (2023), arXiv:2305.05919v1 — section 10.12: 825.82, 674.46 and 635.95 bit/s for three users over 30 km, asymptotic (the abstract's 600 bps).
 - Y. Xu *et al.*, *A polychromatic continuous-variable quantum communication network enabled by optical frequency combs*, arXiv:2503.04399v2 (2025-06-11) — section 10.12: a network capacity of 19 users and whole-network totals, 8.75 Gbps at 5 km asymptotic, 0.82 Mbps at 120 km finite-size, 89.10 Mbps at 40 km composable, 13.66 Mbps at 40 km composable finite-size.
 - N. Makris *et al.*, *Full Mesh Dynamic Four-User Entanglement-based Switched QKD Network Integrated with SD-KMS*, arXiv:2611.15374v1 (2026-11-11) — section 10.12: links generating 4,060 to 7,081 bit/s, 10,000-key buffers of 256-bit keys, a 1 key/s agent fetch, 0.5 key/min per node for the IPsec encryptors.
 - P. Horoschenkoff *et al.*, *DemoQuanDT: A Carrier-Grade QKD Network*, arXiv:2503.21186v1 (2025-03-27) — section 10.12: UKMS/AKMS/CKMS trusted nodes over Berlin-Bonn, 923 km.

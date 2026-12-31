@@ -5,6 +5,7 @@ import { narrowColumns, useNarrowLayout } from "../lib/layout";
 import ExportToolbar from "../components/ExportToolbar";
 import LabelRow from "../components/LabelRow";
 import Panel from "../components/Panel";
+import TunnelEndPanel from "../components/TunnelEndPanel";
 import VpnPacketPanel from "../components/VpnPacketPanel";
 import ScrollRegion, { scrollRegionAttributes, useScrollsSideways } from "../components/ScrollRegion";
 import { statusColor, wgStatusBadge } from "./wgStatusBadge";
@@ -387,6 +388,7 @@ export default function VpnProtocols() {
       </div>
 
       <VpnPacketPanel narrow={narrow} />
+      <TunnelEndPanel />
 
       <details style={{ marginTop: 16, color: "#9aa9d8" }}>
         <summary>How each lane gets its keys, and what &ldquo;PSK&rdquo; means in each</summary>
@@ -718,8 +720,6 @@ function EspCounters({ kids }: { kids?: ChildSa[] | null }) {
   // start at zero, until the next probe. How often a reading lands in that
   // window depends on the rotation gaps, which were measured at 30-241 s and
   // are not predictable from ARNIKA_INTERVAL, so no share is claimed.
-  // `start_action = trap` installs the CHILD_SA on demand and generates no
-  // packets itself.
   //
   // Naming the precondition is the whole fix. No number is invented, no
   // fallback is taken, and a genuine leak still shows as zero -- but the
@@ -753,8 +753,7 @@ function EspCounters({ kids }: { kids?: ChildSa[] | null }) {
           (until the next health-check ping), and it is worth saying why:{" "}
           <b>each rotation installs a new CHILD_SA whose counters start at zero</b>, and
           the only traffic on this host is one ping from <code>alice-ipsec</code>&apos;s
-          health check every {ESP_PROBE_INTERVAL_S} s. <code>start_action = trap</code>{" "}
-          installs the CHILD_SA on demand rather than generating packets, so
+          health check every {ESP_PROBE_INTERVAL_S} s, so
           between a rotation and the next probe there is nothing to count. To
           see counts at once, send something across it &mdash;
           <code> docker exec alice-ipsec ping -c3 10.30.0.21</code> &mdash; which

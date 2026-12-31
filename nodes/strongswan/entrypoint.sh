@@ -5,7 +5,7 @@
 #   1. Render swanctl.conf from the template.
 #   2. Start charon and wait for its VICI socket.
 #   3. Assert ML-KEM-768 is actually available (not merely configured).
-#   4. Load the connection (charon initiates on demand via start_action).
+#   4. Load the connections; the initiator's charon then starts the tunnel.
 #   5. Run arnika, whose strongSwan VICI key-writer rotates the RFC 8784 PPK.
 #
 # Every step fails loudly. The previous version backgrounded a charon binary at
@@ -279,8 +279,8 @@ swanctl --load-conns
 
 # Deliberately NOT calling `swanctl --initiate`.
 #
-# The child is configured with `start_action = trap`, so charon installs a trap
-# policy and initiates on the first matching packet. An explicit --initiate here
+# The initiator's child has `start_action = start`, so loading it above has
+# already begun the SA, and the responder waits. An explicit --initiate here
 # is redundant, and under `set -euo pipefail` it is fatal: it blocks until the
 # SA either establishes or fails, and a failure exits the container. With both
 # peers starting simultaneously that is also a boot-order race -- whichever

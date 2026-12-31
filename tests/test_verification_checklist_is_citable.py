@@ -325,6 +325,11 @@ def test_the_header_table_matches_the_actual_row_counts():
         f"totals sentence says {prose.group(1)}/{prose.group(2)}/{prose.group(3)}, "
         f"actual is {total_rows}/{total_auto}/{total_rows - total_auto}"
     )
+    # The sentence under the table went stale on its own: 65 of 637 where the table said 56 of 634.
+    below = re.search(r"Section 4 is most of the checklist, and (\d+) of its (\d+) rows are still manual", text)
+    four = actual["4"]
+    assert below and (int(below.group(1)), int(below.group(2))) == (four["rows"] - four["auto"], four["rows"]), (
+        f"the sentence on section 4 should say {four['rows'] - four['auto']} of its {four['rows']} rows")
 
 
 def test_the_automation_heuristic_does_not_match_inside_vici():
@@ -350,12 +355,12 @@ def test_the_automation_heuristic_does_not_match_inside_vici():
 
 
 def test_every_row_the_ipsec_prose_names_carries_the_marker():
-    """The paragraph and the rows must name the same seven rows.
+    """The paragraph and the rows must name the same rows.
 
     Before this, the paragraph was the only record of which rows the `ipsec`
     job covers, so a reader of row 2.6 had no way to know it was gated without
-    finding a sentence a hundred lines above. It also listed 2.7, which the job
-    does not check at all -- `intermediate` does not appear anywhere in it.
+    finding a sentence a hundred lines above. It also listed 2.7, which no step
+    of the job looked at then.
     """
     import re
 
@@ -376,9 +381,12 @@ def test_every_row_the_ipsec_prose_names_carries_the_marker():
         f"the prose names {sorted(named)} but the marked rows are "
         f"{sorted(marked)}"
     )
-    assert "2.7" not in marked, (
-        "2.7 (IKE_INTERMEDIATE actually runs) is not asserted by the ipsec job"
-    )
+    # 2.7 is asserted by way of a list: the job looks for these steps in the nodes' logs.
+    root = CHECKLIST.parent
+    steps = (root / "services/webui-frontend/src/lib/rotation/rotationSteps.json").read_text(encoding="utf-8")
+    assert "2.7" in marked
+    assert "generating IKE_INTERMEDIATE request 1" in steps and "generating IKE_INTERMEDIATE response 1" in steps
+    assert any("tools/rotation_timeline.py --lane ipsec" in p.read_text(encoding="utf-8") for p in CI_WORKFLOWS)
 
 
 def test_every_ci_job_a_row_names_is_a_job_in_the_workflow():

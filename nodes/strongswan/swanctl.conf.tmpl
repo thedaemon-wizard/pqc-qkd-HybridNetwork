@@ -30,21 +30,21 @@ connections {
     #
     # This exists to break a deadlock that only a two-node test can expose.
     #
-    # The `tunnel` child below traps the whole host pair __LOCAL_IP__/32 <->
-    # __PEER_IP__/32 on EVERY port. arnika's own key_ID channel is UDP to the
+    # The `tunnel` child below covers the whole host pair __LOCAL_IP__/32 <->
+    # __PEER_IP__/32 on EVERY port, and while it has no SA the drop policy after
+    # this connection does. arnika's own key_ID channel is UDP to the
     # peer on __CONTROL_PORT__, and it runs between exactly those two addresses,
-    # so the kernel captures it into the trap policy. That gives:
+    # so without an exemption:
     #
-    #     arnika sends key_ID  ->  kernel traps the packet
-    #                          ->  charon starts IKE
+    #     arnika sends key_ID  ->  there is no SA, so the packet goes nowhere
     #                          ->  IKE_AUTH needs the PPK (ppk_required = yes)
-    #                          ->  the PPK needs the key_ID that is still trapped
+    #                          ->  the PPK needs the key_ID that never arrives
     #
     # and the observed symptom is a key_ID send timing out against the peer while
     # IKE_AUTH fails, forever.
     #
     # A shunt policy (mode = pass) tells the kernel to forward these packets in
-    # the clear instead of trapping them. That is correct rather than merely
+    # the clear. That is correct rather than merely
     # expedient. The channel carries two kinds of frame, and neither is key
     # material in the clear:
     #
@@ -63,8 +63,8 @@ connections {
     # control plane inside itself cannot work in any case.
     #
     # Shunts are connections with no auth and no remote; strongSwan installs the
-    # policy at load time. They are matched before ordinary policies, but only
-    # among policies of the same specificity -- hence the narrow port selectors.
+    # policy at load time. A pass policy is matched before every tunnel policy,
+    # whatever their selectors, hence the narrow port selectors.
     #
     # TWO children, not one. Both nodes both send to and listen on
     # __CONTROL_PORT__, so the channel appears with the port on either side:
@@ -90,6 +90,34 @@ connections {
                 start_action = trap
                 local_ts = __LOCAL_IP__/32[udp/__CONTROL_PORT__]
                 remote_ts = __PEER_IP__/32[udp]
+            }
+        }
+    }
+
+    # ---- Nothing else between the two hosts without the tunnel ----
+    #
+    # charon takes a CHILD_SA's policies away with it, and the kernel sends a
+    # packet that no policy covers as it is. So until 2026-12-31, whenever this
+    # lane had no SA at all, what one of these two addresses sent the other left
+    # unencrypted. One failed reauthentication is not that case, because the
+    # previous SA stays. If every one fails, charon closes that SA 300 to 330 s
+    # after it was set up, and then it was. strongSwan's manual warns of it
+    # ("Tunnel Shunting" in its security recommendations) and names, among other
+    # remedies, a trap policy and a drop policy. It has to be the second here,
+    # because a trap on the responder would initiate (see `start_action` of
+    # `tunnel`).
+    #
+    # Both nodes need it: a policy covers what its own node sends. charon gives a
+    # drop policy the lowest priority of all, so it counts only while the tunnel
+    # has no policy of its own. The two children above come first, charon's own
+    # sockets are exempt, and all of it lasts as long as charon runs.
+    block-outside-tunnel {
+        children {
+            block {
+                mode = drop
+                start_action = trap
+                local_ts = __LOCAL_IP__/32
+                remote_ts = __PEER_IP__/32
             }
         }
     }

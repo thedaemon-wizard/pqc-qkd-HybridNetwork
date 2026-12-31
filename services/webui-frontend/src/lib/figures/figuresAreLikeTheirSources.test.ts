@@ -23,6 +23,8 @@ import { twoWayStages } from "../sim/cvqkdTwoWayStages";
 import { PAGE_DEFAULTS } from "../sim/cvqkdWdm";
 import CvExperimentSvg from "../../components/CvExperimentSvg";
 import { experimentSteps, runExperiment } from "../sim/cvExperiment";
+import { EightUsersFigure } from "../../components/EightUsersReplay";
+import { EIGHT_USERS_FIGURE, EIGHT_USERS_STEPS } from "./eightUsersFigure";
 import { CvFlowSvg } from "../../components/CvFlowPanel";
 import FlowFigureSvg from "../../components/FlowFigureSvg";
 import { BB84_FLOW, CV_FLOW, SITE_FLOW, hilFlow } from "./flowFigures";
@@ -35,7 +37,7 @@ import { FIELD_FIGURES, FIELD_STEPS, type Field } from "./fieldFigures";
 import { MANY_USERS_FIGURE, manyUsersSteps } from "./manyUsersFigure";
 import { TWIN_FIGURE, twinSteps } from "./twinFieldFigure";
 import CvQkdOpticsSvg from "../../components/CvQkdOpticsSvg";
-import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, QPON_FIG1A, TORONTO_FIG1, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
+import { ARNIKA_FIG3, ETSI014_FIG1, ETSI014_FIG2, FUNG_FIG1, JAIN_FIG1, JAIN_FIG2, LISBON_FIG3, QPON_FIG1A, QPON_FIG4, TORONTO_FIG1, LAU_FIG51A, LAU_FIG51B, LO_FIG1, MA_FIG1, SINGAPORE_FIG1, SPOOREN_FIG3, SUN_FIG1, XU_FIG5A, Y3800_FIG3, Y79_FIG4, Y79_FIG5, Y79_FIG6 } from "./sourceFigures";
 
 const draw = (figure: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, figure));
 const chain = (hopCount: number, currentPhase = 0) => draw(createElement(MultiHopTopologySvg, { hopCount, currentPhase }));
@@ -64,7 +66,7 @@ describe("a figure is like the published one it is drawn after", () => {
     ["/, tab Topology", draw(createElement(SiteFigure, { id: "t", topo: { nodes: [], edges: [] }, lights: [], playing: false })), ETSI014_FIG2],
     ["/hil, the wiring", draw(createElement(HIL)), ETSI014_FIG1], ["/e2e, a key to both users", users("ends"), Y79_FIG4], ["/e2e, a key to the gateways", users("middle"), Y79_FIG5],
     ["/e2e, a key passed on", users("forwarded"), Y79_FIG6], ["/qkd-protocols, entangled photons beside traffic", field("shared"), SINGAPORE_FIG1], ["/qkd-protocols, BB84 on a campus", field("campus"), LISBON_FIG3],
-    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1], ["/qkd-protocols, one sender and many users", draw(createElement(ManyUsersFigure, { lights: [], playing: false })), QPON_FIG1A]] as const)("%s", (_, svg, source) => {
+    ["/qkd-protocols, twin-field", twin(null), TORONTO_FIG1], ["/qkd-protocols, one sender and many users", draw(createElement(ManyUsersFigure, { lights: [], playing: false })), QPON_FIG1A], ["/qkd-protocols, the experiment with eight users", draw(createElement(EightUsersFigure, { lights: [], playing: false })), QPON_FIG4]] as const)("%s", (_, svg, source) => {
     const l = likeness(svg, source);
     expect(l.missing, source.source).toEqual([]);
     expect([l.parts, l.links, l.marks]).toEqual([1, 1, 1]);
@@ -72,7 +74,7 @@ describe("a figure is like the published one it is drawn after", () => {
   });
 
   it("a box that stands in a frame stands in it whole", () => {
-    const out = [CV_FLOW, SITE_FLOW, hilFlow(true), TWIN_FIGURE, ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
+    const out = [CV_FLOW, SITE_FLOW, hilFlow(true), TWIN_FIGURE, EIGHT_USERS_FIGURE, ...Object.values(FIELD_FIGURES)].flatMap((f) => f.parts.flatMap((p) => f.frames
       .filter((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h)
       .filter((r) => p.x - p.w / 2 < r.x || p.x + p.w / 2 > r.x + r.w || p.y - p.h / 2 < r.y || p.y + p.h / 2 > r.y + r.h)
       .map((r) => `${p.node}: ${p.name} sticks out of ${r.label}`)));
@@ -100,6 +102,10 @@ describe("a figure is like the published one it is drawn after", () => {
     for (const f of ["shared", "campus"] as const) expect(FIELD_STEPS[f].flatMap((s) => s.lights).sort(), f).toEqual([...new Set(FIELD_FIGURES[f].links.map((l) => l.name))].sort());
     expect(field("shared", ["WDM>WDM"])).toMatch(/one entangled pair/);
     expect(field("shared", ["Ethernet"])).not.toMatch(/one entangled pair/);
+  });
+
+  it("the experiment with eight users: every link is lit in one step", () => {
+    expect(EIGHT_USERS_STEPS.flatMap((s) => s.lights).sort()).toEqual([...new Set(EIGHT_USERS_FIGURE.links.map((l) => l.name))].sort());
   });
 
   it("one sender and many users: every link is lit in one step, whoever is trusted", () => {

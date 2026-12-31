@@ -1,7 +1,7 @@
 /**
  * Continuous-variable QKD from one sender to many users over a passive splitter: every pulse reaches everybody, and each user makes a key of
- * their own from what they measure. The two protocols and their settings are Hajomer et al.'s (Light: Science & Applications 13, 291, 2024;
- * arXiv:2402.16044v1, whose numbers of sections and figures are used here, sections 2 and 3, Fig. 2):
+ * their own from what they measure. The two protocols and their settings are Hajomer et al.'s (Light: Science & Applications 13, 291, 2024,
+ * Fig. 3; in the preprint, arXiv:2402.16044v1, it is Fig. 2):
  * a user either counts all the other users to the eavesdropper, or trusts those who made their keys before. docs/keyrate.md section 10.17.
  */
 import { g } from "./cvqkdWdm";
@@ -12,8 +12,8 @@ export interface ManyUsersSystem {
   /** Alice's modulation, the noise added in the fibre at its far end, and the detectors' own noise, in shot-noise units. */ modulation: number; excess: number; electronic: number;
   /** What the detectors catch, and the efficiency of the error correction. */ detectors: number; beta: number;
 }
-/** Fig. 2's caption. */
-export const FIG2: ManyUsersSystem = Object.freeze({ modulation: 4, excess: 0.005, electronic: 0.02, detectors: 0.86, beta: 0.95 });
+/** Fig. 3's caption. */
+export const FIG3: ManyUsersSystem = Object.freeze({ modulation: 4, excess: 0.005, electronic: 0.02, detectors: 0.86, beta: 0.95 });
 
 /** A covariance matrix from one number for each pair of modes: `z` marks the pairs whose p quadratures have the other sign. */
 function covariance(entries: readonly (readonly [number, number, number, boolean?])[], modes: number): Matrix {
@@ -48,7 +48,7 @@ export function keyOfOneUser(share: number, trusted: number, s: ManyUsersSystem)
 
 export interface ManyUsers { /** Key per pulse of each user, in the order in which they trust each other. */ each: number[]; total: number }
 /** `lossDb` is the fibre's; the splitter's 10 log10(N) comes on top. */
-export function manyUsers(lossDb: number, users: number, trust: boolean, s: ManyUsersSystem = FIG2): ManyUsers {
+export function manyUsers(lossDb: number, users: number, trust: boolean, s: ManyUsersSystem = FIG3): ManyUsers {
   const share = 10 ** (-lossDb / 10) / users;
   const alone = Math.max(0, keyOfOneUser(share, 0, s)), each = Array.from({ length: users }, (_, i) => (trust && i ? Math.max(0, keyOfOneUser(share, i, s)) : alone));
   return { each, total: each.reduce((a, b) => a + b, 0) };

@@ -3579,6 +3579,8 @@ def files_choices(t: Tabs, bad: list[str]) -> str:
 
 CARD_JS = """((label) => { const c = [...document.querySelectorAll('main div')].find((d) => !d.children.length && d.textContent.trim() === label);
   return c && c.nextElementSibling ? c.nextElementSibling.textContent.trim() : null; })(__LABEL__)"""
+RATE_CARD_JS = """(() => { const c = [...document.querySelectorAll('main div')].find((d) => !d.children.length && d.textContent.trim().startsWith('Animation-paced byte rate'));
+  return c && c.nextElementSibling ? [c.textContent.trim(), c.nextElementSibling.textContent.trim()] : null; })()"""
 #: The columns of /e2e's CSV after a run with nothing down, and what one cycle of 64 packets weighs: `PING {i} Alice->Bob over
 #: Quantum-Secure VPN` is 41 octets for i < 10 and 42 after, with a tag of 16 and a nonce of 12 each.
 E2E_COLUMNS = ("step,name,started_at,completed_at,ui_dwell_ms,nominal_dwell_ms,alice_pool,key_id,qkd_key_len,cv_counted_bits,psk_prefix,qkd_bytes,"
@@ -3625,7 +3627,22 @@ def files_e2e(t: Tabs, bad: list[str]) -> str:
             bad.append(f"a cycle without its key_ID, its PSK prefix or its {E2E_CYCLE_BYTES} bytes, in the CSV or the log: {cycle}")
     if any(re.search(r"\b[0-9a-f]{64}\b", x) for x in (json.dumps(j), json.dumps(rows), log)):
         bad.append("a file holds 32 bytes in hex, which could be a key")
-    return f"2 cycles of {E2E_CYCLE_BYTES} bytes"
+    if t.js(CARD_JS.replace("__LABEL__", json.dumps("Bytes on the wire (ct + tag + nonce)"))) != str(j.get("total_bytes_encrypted")):
+        bad.append(f"the card of the bytes does not read the file's {j.get('total_bytes_encrypted')}")
+    # Cycles by hand have no pace. One that runs has: the card, the JSON and the newest row must give the same rate, each in its unit.
+    card = t.js(RATE_CARD_JS)
+    if card != ["Animation-paced byte rate (not reported)", "\u2014"] or j.get("rate_bps") is not None:
+        bad.append(f"two cycles by hand have a rate: {card}, {j.get('rate_bps')}")
+    use(t, "button", "Run", bad)
+    until(t, RATE_CARD_JS, lambda v: v and "not reported" not in v[0], 20)
+    use(t, "button", "Pause", bad)
+    unit, shown = t.js(RATE_CARD_JS)
+    rate = json_of(saved(t, "JSON", bad), "e2e-architecture", bad).get("rate_bps")
+    paced = [float(r["animation_paced_mbps"]) * 1e6 for r in rows_of(saved(t, "CSV", bad), "e2e-architecture", bad) if r["animation_paced_mbps"]]
+    scale = {"(bit/s)": 1, "(kbit/s)": 1e3, "(Mbit/s)": 1e6}.get(unit.split()[-1])
+    if not (rate and paced and scale and abs(float(shown) * scale / rate - 1) < 0.01 and abs(paced[-1] / rate - 1) < 1e-6):
+        bad.append(f"the card reads {shown} {unit}, the JSON {rate} bit/s and the newest row {paced[-1:]}")
+    return f"2 cycles of {E2E_CYCLE_BYTES} bytes; {shown} {unit.split()[-1]} once it runs"
 
 
 def files_paper(t: Tabs, bad: list[str]) -> str:
@@ -3907,6 +3924,45 @@ OPENING_JS = """((want) => { const main = document.querySelector('main') || docu
 OPENS_S = 15
 
 
+def page_table() -> dict[str, tuple[list[str], list[str]]]:
+    """Address -> the GETs docs/deployment-economics.md says a page sends as it opens, and those it sends "only" in some case."""
+    text = (ROOT / "docs/deployment-economics.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `(/[^`]*)` \| (.+?) \| (?:\*\*|Degrades)", text, re.M)
+    gets = functools.partial(re.findall, r"`GET (/api/[^`?<]+)")
+    return {href: (gets(";".join(c for c in calls.split(";") if "only" not in c)), gets(";".join(c for c in calls.split(";") if "only" in c)))
+            for href, calls in rows}
+
+
+def check_requests(t: Tabs, rep: plab.Report) -> None:
+    """Every row of the page table asks for what it says, and for nothing else."""
+    table = page_table()
+    bad = [f"no row for {h}" for h in [*csp_smoke.routes(SRC / "App.tsx"), *csp_smoke.tabs(SRC / "App.tsx")] if h not in table]
+    named = lambda a, ws: any(a == w or (w.endswith("/") and a.startswith(w)) for w in ws)  # noqa: E731  "/api/logs/<name>"
+    for href, (always, sometimes) in table.items():
+        path, _, query = href.partition("?")
+        t.go(QUIET)
+        t.call("takeAsked")
+        t.go(path)
+        if query:
+            if path == "/":
+                t.call("takeAsked")  # Status, which a bare / opens first, has its own row
+            bad += choose_view(t, next(n for n, q in VIEWS[path] if q == f"?{query}"))
+        asked: set[str] = set()
+        missing, end = always, time.monotonic() + OPENS_S
+        while missing and time.monotonic() < end:
+            time.sleep(0.1)
+            asked |= set(t.call("takeAsked"))
+            missing = [w for w in always if not any(named(a, [w]) for a in asked)]
+        time.sleep(ASKS_S / 4)  # a request the table does not name would come with the others
+        asked |= set(t.call("takeAsked"))
+        bad += [f"{href} did not ask for {w}" for w in missing]
+        # The configuration is every page's (see `check_asks`).
+        bad += [f"{href} asked for {a}, which its row does not name" for a in sorted(asked)
+                if a.startswith("/api/") and a != "/api/config" and not named(a, always + sometimes)]
+    rep.check("the page table of docs/deployment-economics.md", bad + t.problems(),
+              f"{len(table)} rows, {sum(len(a) for a, _ in table.values())} requests as the pages open")
+
+
 def check_opening(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("opening: what each tab shows before anything is pressed, its language and the names of its controls")
     for href in [h for h in OPENS if h.split("?")[0] in menu] + [h for h in menu if h not in OPENS]:
@@ -3937,6 +3993,8 @@ def check_opening(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
         except Hung as e:
             rep.check(f"{href}: as it opens", [f"the page stopped answering ({e})"])
             t.reopen(path)
+    if set(menu) == set(csp_smoke.routes(SRC / "App.tsx")):
+        check_requests(t, rep)
 
 
 # --- values: what a page prints when a choice or an input changes (4.4c.8 to 4.4c.16, 4.4e.4, 4.4e.9) ----
@@ -4093,7 +4151,180 @@ def values_hops(t: Tabs, bad: list[str]) -> str:
     return f"{drawn[1]} and {drawn[2]} parts for one and two, {drawn[8]} for eight"
 
 
-VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops}
+def says(t: Tabs, bad: list[str], what: str, *words: str, timeout_s: float = 30) -> list[str]:
+    """The page's lines once each of `words` stands in one of them; the words that never come are reported."""
+    lines = until(t, LINES_JS, lambda ls: all(any(w in x for x in ls) for w in words), timeout_s)
+    bad += [f"{what}: the page does not say {w!r}" for w in words if not any(w in x for x in lines)]
+    return lines
+
+
+def values_physics(t: Tabs, bad: list[str]) -> str:
+    """/physics: TNO's two copies come from the site itself, give TNO's own value and pass their judged test again in a worker; for other decoys nothing is computed."""
+    t.go("/physics")
+    cell, worst = "SKR (bits/pulse) \u00b7 TNO copy", 0.0
+    for nu2, km, mu, rate in (("0", "10", "0.5", "2.571e-2"), ("0.01", "50", "0.9", "3.858e-3")):
+        for label, value in (("\u03bd\u2082 (decoy 2)", nu2), ("Link length (km)", km), ("\u03bc (signal)", mu)):
+            use(t, "number", label, bad, value)
+        use(t, "button", "Load TNO's model for", bad)
+        lines = says(t, bad, f"the copy for a second decoy of {nu2}", "both files matching their SHA-256")
+        got = lines[lines.index(cell) + 1] if cell in lines else None
+        if got != rate:
+            bad.append(f"at {km} km, {mu} and {nu2} the copy gives {got}, TNO's package {rate}")
+        use(t, "button", "Re-run its judged test in this browser", bad)
+        table = until(t, CELLS_JS.replace("__HEAD__", '["Judged", "This browser"]'), bool, 40)
+        bad += [f"the judged test, run again: {r}" for r in table[1:-1] if r[0] != "Time a point" and r[1] != r[2]]
+        off = [float(x) for x in re.findall(r"\d\.\de-\d+", table[-1][0])] if table else []
+        worst = max([worst, *off])
+        if not off or worst > 1e-11:
+            bad.append(f"the judged test, run again, is {worst} from SciPy's values: {table[-1:]}")
+    use(t, "number", "\u03bd\u2082 (decoy 2)", bad, "0.02")
+    says(t, bad, "a second decoy of 0.02", "Not computed: the copies were made for the decoys")
+    return f"both copies give TNO's rate, and SciPy's within {worst:.0e}"
+
+
+def values_ca(t: Tabs, bad: list[str]) -> str:
+    """/ca: Go's checkpoint passes under both keys and not with one digit changed; ACME renews by RFC 9773, at the time picked or at once, and a CAA record can forbid the certificate."""
+    t.go("/ca")
+    bad += choose_view(t, "Merkle trees")
+    use(t, "button", "Load the copy of", bad)
+    says(t, bad, "Go's checkpoint", "74850207", "ML-DSA-44: verifies, signed at 2026-12-25 13:53:18 UTC", "Ed25519: verifies", "Both keys pass, as the go command requires.")
+    use(t, "button", "Change one digit of the tree size", bad)
+    says(t, bad, "one digit changed", "74850208", "ML-DSA-44: refused, invalid signature", "Ed25519: refused, invalid signature", "this checkpoint is refused")
+    use(t, "button", "Put the digit back", bad)
+    says(t, bad, "the digit put back", "74850207", "Both keys pass, as the go command requires.")
+    bad += choose_view(t, "ACME")
+    use(t, "select", "After the ACME certificate", bad, "renew")
+    says(t, bad, "a renewal", "The server suggested renewing it from", "Time the client picked", "The new certificate's identifier", "certificate replaced")
+    use(t, "select", "After the ACME certificate", bad, "revoke-renew")
+    lines = says(t, bad, "a renewal after a revocation", "Window after the revocation", "explanationURL", "renews at once", "certificate replaced")
+    window = next((re.findall(r"20\d\d-\d\d-\d\dT[\d:.]+Z", x) for x in lines if x.startswith("Window after the revocation")), [])
+    if len(window) != 3 or not window[0] < window[1] < window[2]:
+        bad.append(f"after the revocation the window does not end before it was asked for: {window}")
+    use(t, "select", "After the ACME certificate", bad, "none")
+    got = "The client got the certificate for lab.example"
+    says(t, bad, "without a renewal", got)
+    for kind, label, value, back in (("select", "CAA accounturi", "other", "this"), ("select", "CAA validationmethods", "dns-01", "http-01"), ("select", "CAA issue names", "other", "this"),
+                                     ("checkbox", "and a critical property this CA does not know", None, None)):
+        use(t, kind, label, bad, value)
+        says(t, bad, f"{label} {value or 'ticked'}", "The server refused the finalize request: caa", "No certificate reached the client.")
+        use(t, kind, label, bad, back)
+        says(t, bad, f"{label} set back", got)
+    return "Go's two keys, two renewals, four CAA records that forbid"
+
+
+def values_interop(t: Tabs, bad: list[str]) -> str:
+    """/interop: each choice shows as many rows as it says, the choices of a filter share the comparisons out among them, and every upstream report opens on GitHub in a tab of its own."""
+    t.go("/interop")
+    said = re.compile(r"(\d+) comparisons with \d+ implementations and test suites; \d+ known differences, (\d+) of them linked .* Showing (\d+)\.")
+    count = "document.querySelectorAll('main table tbody tr').length"
+    def now() -> tuple[int, int, int]:
+        m = next((m for x in t.js(LINES_JS) if (m := said.match(x))), None)
+        return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+    total, linked, shown = now()
+    links = t.js("[...document.querySelectorAll('main table a')].filter((a) => a.target === '_blank' && /noreferrer/.test(a.rel) && /^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/(issues|pull|discussions)\\/\\d+/.test(a.href)).length")
+    if not total or total != shown or total != t.js(count) or links != linked:
+        bad.append(f"it says {total} comparisons, {shown} shown and {linked} with a report; the table has {t.js(count)} rows and {links} links to reports")
+    for label in ("Lab", "Who reads whom"):
+        rows = {}
+        for option in (control(t, "select", label) or {"options": []})["options"]:
+            use(t, "select", label, bad, option)
+            rows[option] = t.js(count)
+            if rows[option] != now()[2] or not rows[option]:
+                bad.append(f"{label} at {option}: {rows[option]} rows, and it says {now()[2]}")
+        use(t, "select", label, bad, "all")
+        if sum(n for option, n in rows.items() if option != "all") != total:
+            bad.append(f"{label}: the choices have {rows} rows, together not {total}")
+    return f"{total} comparisons, {links} reports"
+
+
+def values_receiver(t: Tabs, bad: list[str]) -> str:
+    """/cv-qkd: a receiver driven outside its range hides the noise and the check discards the block; with no offset the estimate is the channel's and the check passes; off, the run is the one it was."""
+    t.load("/cv-qkd?seed=7")  # the same draws each time: the noise that is left is so small that another seed can put it below zero
+    t.call("settle")
+    label = "Drive Bob's simulated receiver outside its linear range"
+    def block() -> dict[str, list[float]]:
+        use(t, "button", "Step", bad)
+        says(t, bad, "one block", "Block 1:")
+        rows = [x.split("\t") for x in t.js(LINES_JS) if re.match(r"(Transmittance T|Excess noise \u03be \(SNU at the channel input\)|Bits this block)\t", x)]
+        return {name.split(" \u03be")[0]: [float(m[0].replace(",", "")) for c in cells if (m := re.match(r"-?\d[\d.,]*", c))] for name, *cells in rows}
+    plain = "Block 1: T estimated"
+    use(t, "button", "Step", bad)
+    before = next((x for x in says(t, bad, "a run without the model", plain) if x.startswith(plain)), "")
+    use(t, "checkbox", label, bad)
+    driven = block()
+    lines = says(t, bad, "driven outside its range", "the check discards the block", "not reached in this block")
+    out = next((m for x in lines if (m := re.search(r"([\d,]+) of Bob's ([\d,]+) values are outside", x))), None)
+    if not out or not 0.5 < int(out[1].replace(",", "")) / int(out[2].replace(",", "")) < 1:
+        bad.append(f"driven outside its range, most values are outside the check's interval, and it says {out and out[0]!r}")
+    (seen, real), (noise, true_noise), (bits, true_bits) = (driven.get(k, [0, 0]) for k in ("Transmittance T", "Excess noise", "Bits this block"))
+    if not (0 < seen < 0.8 * real and abs(noise) < 0.05 * true_noise and bits > 0 and true_bits == 0):
+        bad.append(f"driven outside its range the estimates do not hide the channel: {driven}")
+    use(t, "number", "Offset pushing his values", bad, "0")
+    level = block()
+    says(t, bad, "no offset", "the check passes", "no key")
+    if abs(level.get("Transmittance T", [0, 1])[0] - real) > 0.005 or abs(level.get("Excess noise", [0])[0] - true_noise) > 0.05:
+        bad.append(f"with no offset the estimates are not the channel's: {level}")
+    use(t, "checkbox", label, bad)
+    use(t, "button", "Step", bad)
+    after = next((x for x in says(t, bad, "the model off again", plain) if x.startswith(plain)), "")
+    if after != before:
+        bad.append(f"with the model off again block 1 is another: {before[:90]!r}, {after[:90]!r}")
+    return f"T {seen} for {real}, noise {noise} for {true_noise}"
+
+
+#: Put a text into the file chooser whose label begins so, as a reader's file.
+FILE_JS = """((label, name, text) => { const i = [...document.querySelectorAll('main input[type=file]')].find((x) => (x.closest('label')?.innerText || x.getAttribute('aria-label') || '').trim().startsWith(label));
+  if (!i) return 'no file chooser'; const d = new DataTransfer(); d.items.add(new File([text], name)); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })(__ARGS__)"""
+
+
+def values_cms(t: Tabs, bad: list[str]) -> str:
+    """/pki: one message signed by five keys, detached, bound and time-stamped: each SignerInfo has its result, one unsupported key is not a failure, and the file read back needs its content."""
+    t.go("/pki")
+    for label in ("ML-DSA-65", "SLH-DSA-SHA2-128f", "ECDSA P-256", "Ed25519", "Detached", "Bind", "Time-stamp"):
+        use(t, "checkbox", label, bad)
+    use(t, "button", "Sign with", bad)
+    unsupported = "Nothing fails, but a SignerInfo cannot be checked here (unsupported), so it does not verify."
+    lines = says(t, bad, "five signers", "5 SignerInfos", unsupported, "content given beside it (detached)")
+    each = [x for x in lines if re.match(r"SignerInfo \d: ", x)]
+    if len(each) != 5 or sum(x.endswith(": verified") for x in each) != 4 or not any("Ed25519" in x and ": unsupported" in x for x in each):
+        bad.append(f"five signers: {[x[:80] for x in each]}")
+    tokens = [x.split("\t")[1] for x in lines if x.startswith("time-stamp token 1 verifies\t")]
+    if tokens != ["passes"] * 5:
+        bad.append(f"the time stamps: {tokens}")
+    pem = next((f["text"] for f in saved(t, "Download the SignedData (PEM)", bad).values()), "")
+    if (done := t.js(FILE_JS.replace("__ARGS__", ", ".join(json.dumps(x) for x in ("SignedData", "signed.pem", pem))))) != "ok":
+        bad.append(f"the SignedData cannot be given back: {done}")
+    says(t, bad, "the file without its content", "neither carried nor given")
+    use(t, "checkbox", "Ed25519", bad)
+    use(t, "button", "Sign with", bad)
+    says(t, bad, "without the unsupported key", "4 SignerInfos", "It verifies: every SignerInfo does.")
+    return f"{len(each)} signers, {len(pem)} characters read back"
+
+
+def values_seed(t: Tabs, bad: list[str]) -> str:
+    """/bb84 names the seed it drew: at the address it gives, the first round is the same one again."""
+    def first(href: str) -> tuple[str, str]:
+        t.load(href)
+        t.call("settle")
+        use(t, "button", "Step", bad)
+        line = until(t, RUN_LINE_JS, lambda v: re.match(r"Round \d+:", v), 20)
+        return line, next((x for x in t.js(LINES_JS) if x.startswith("Seed ")), "")
+    line, seed = first("/bb84")
+    given = re.search(r"add (\?seed=\d+) to the address", seed)
+    if not given:
+        bad.append(f"the page does not name its seed: {seed!r}")
+        return ""
+    again, pinned = first("/bb84" + given[1])
+    if again != line or "pinned by ?seed= in the address" not in pinned:
+        bad.append(f"at {given[1]} the first round is {again[:70]!r}, and it was {line[:70]!r}; {pinned[:60]!r}")
+    engine = next((x for x in t.js(LINES_JS) if "pulses/s" in x), "")
+    if not re.search(r"(Worker \(CPU\)|WASM \(Rust, \d+ B\)|WebGL2 \(GPGPU\)|WebGPU \(compute shader\)) \u00b7 [\d.]+[kMG]? pulses/s", engine):
+        bad.append(f"the badge does not name the engine: {engine!r}")
+    return f"{given[1]}, {engine.strip()}"
+
+
+VALUE_CASES = {"/qkd-protocols": values_protocols, "/protocol-lab": values_lab, "/pqc": values_pqc, "/paper-flow": values_hops, "/physics": values_physics, "/ca": values_ca, "/interop": values_interop,
+               "/cv-qkd": values_receiver, "/pki": values_cms, "/bb84": values_seed}
 
 
 def check_values(t: Tabs, rep: plab.Report, menu: list[str]) -> None:

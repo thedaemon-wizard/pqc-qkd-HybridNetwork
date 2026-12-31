@@ -33,7 +33,7 @@ const TWO_LINK_REPORTED: { who: string; what: string; result: string; ref: strin
     ref: "arXiv:2503.04399", url: "https://arxiv.org/abs/2503.04399",
   },
   {
-    who: "Xu, Wang, Zhao, Huang and Zeng, a round-trip multi-band quantum access network (arXiv:2305.05919v1)",
+    who: "Xu, Wang, Zhao, Huang and Zeng, a round-trip multi-band quantum access network (Photonics Research 11, 1449, 2023; arXiv:2305.05919v1)",
     what: "The outgoing light carries no data; each user modulates it, so the quantum signal crosses the fibre once, on the way "
       + "back. The bands are 10, 20 and 30 MHz radio-frequency subcarriers on one optical carrier; three users at a time, in a lab",
     result: "825.82, 674.46 and 635.95 bit/s for the three users over 30 km of fibre spool, asymptotic (the abstract rounds them "

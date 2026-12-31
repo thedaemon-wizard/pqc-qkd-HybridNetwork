@@ -3281,6 +3281,16 @@ jobs:
       - name: WireGuard node
         run: docker build -f nodes/alice/Dockerfile -t pqcqkd/node-alice:ci .
 
+      # The runners have WireGuard in the kernel, so no job reaches the fallback by itself: the entrypoint's own
+      # function runs with the kernel's answer taken away, and wg must see the interface that wireguard-go made.
+      - name: The WireGuard node falls back to the userspace implementation
+        run: |
+          docker run --rm --cap-add NET_ADMIN --device /dev/net/tun --entrypoint bash pqcqkd/node-alice:ci -euc '
+            source <(sed -n "/^create_wg_iface()/,/^}/p" "$(command -v entrypoint.sh)")
+            ip() { case "$*" in *"type wireguard"*) return 2 ;; *) command ip "$@" ;; esac; }
+            create_wg_iface wgtest
+            wg show wgtest | grep -x "interface: wgtest"'
+
       # Nothing built this image, which is how it stayed broken: its
       # liboqs-python pin became unsatisfiable on PyPI and nobody noticed until
       # a deploy tried to rebuild. The Dockerfile ends with an ML-KEM-768
@@ -3639,6 +3649,36 @@ jobs:
           jq '.wireguard |= [.[0:4][], .[5], .[4], .[6:][]]' services/webui-frontend/src/lib/rotation/rotationSteps.json > "$RUNNER_TEMP/swapped.json"
           if python3 tools/rotation_timeline.py --lane wireguard --steps "$RUNNER_TEMP/swapped.json"; then echo "::error::a swapped list passed"; exit 1; fi
 
+      # Only digests are printed. Each end sets the new key by itself, a moment apart, so the first loop
+      # looks until both hold the same one; bob's list has its roles turned round, so a round counts as agreed by
+      # both ends only in opposite roles.
+      - name: Both ends hold the same key, it changes, and arnika's PQC rounds are behind it
+        run: |
+          set -eu
+          psk() { docker exec "$1" wg show wg0 dump | awk -F'\t' 'NR > 1 {print $2}' | sha256sum | cut -c1-12; }
+          agreed() {
+            for _ in $(seq 60); do
+              a=$(psk alice)
+              if [ "$a" = "$(psk bob)" ]; then echo "$a"; return; fi
+              sleep 0.5
+            done
+            echo "::error::the two ends never held the same key" >&2; return 1
+          }
+          first=$(agreed); sleep 35; second=$(agreed)
+          echo "digest of the key on both ends: $first, then $second"
+          [ "$first" != "$second" ] || { echo "::error::the key did not change in 35 s"; exit 1; }
+          rounds() { docker logs "$1" 2>&1 | grep 'round agreed a fresh PQC key' | grep -oE 'round=[0-9]+ as=(initiator|responder)'; }
+          rounds alice | sort -u > "$RUNNER_TEMP/alice"
+          rounds bob | sed 's/initiator/I/; s/responder/initiator/; s/=I$/=responder/' | sort -u > "$RUNNER_TEMP/bob"
+          both=$(comm -12 "$RUNNER_TEMP/alice" "$RUNNER_TEMP/bob" | wc -l); one=$(comm -3 "$RUNNER_TEMP/alice" "$RUNNER_TEMP/bob" | wc -l)
+          echo "$both rounds agreed by both ends in opposite roles, $one by one end alone"
+          [ "$both" -ge 2 ] && [ "$one" -le 2 ] || { echo "::error::the two ends do not agree the same rounds"; exit 1; }
+          for n in alice bob; do
+            used=$(docker logs "$n" 2>&1 | grep -c 'HKDF derivation completed for the QKD+PQC key' || true)
+            echo "$n derived $used keys from the QKD key and the PQC key"
+            [ "$used" -ge 2 ] || { echo "::error::$n derived none"; exit 1; }
+          done
+
       - name: The packets of this lane have the sizes /vpn shows
         run: |
           python3 tools/packet_sizes.py --lane wireguard --check
@@ -3709,6 +3749,23 @@ jobs:
             fi
           done
           echo "every plugin named in the load line loaded on both nodes"
+
+      # What charon says it loaded, line by line: Alice alone reauthenticates, neither rekeys the IKE_SA, both
+      # require the PPK, and the tunnel is for the two real hosts.
+      - name: Assert each node loaded the connection its configuration describes
+        run: |
+          set -eu
+          for n in alice-ipsec bob-ipsec; do
+            case $n in
+              alice-ipsec) reauth="reauthentication every 300s"; me=10.30.0.20; peer=10.30.0.21 ;;
+              *) reauth="no reauthentication"; me=10.30.0.21; peer=10.30.0.20 ;;
+            esac
+            got=$(docker exec "$n" swanctl --list-conns | sed -n '/^pqcqkd-vpn: /,/^[^ ]/p')
+            printf '%s:\n%s\n' "$n" "$got"
+            for want in "pqcqkd-vpn: IKEv2, $reauth, no rekeying" "  ppk: ppk-qkd@pqcqkd.local, required" "    local:  $me/32" "    remote: $peer/32"; do
+              printf '%s\n' "$got" | grep -Fxq -- "$want" || { echo "::error::$n lists no line '$want'"; exit 1; }
+            done
+          done
 
       # A tunnel can be ESTABLISHED with neither the post-quantum key exchange
       # nor the PPK: without ppk_required charon silently falls back to
@@ -3975,6 +4032,15 @@ jobs:
       - name: The packets of this lane have the sizes /vpn shows
         run: python3 tools/packet_sizes.py --lane ipsec --check
 
+      # /vpn replays what becomes of the traffic when one end alone asks for ML-KEM when the tunnel's keys are renewed.
+      - name: A tunnel that cannot be renewed ends as /vpn records it
+        run: |
+          python3 tools/tunnel-end/tunnel_end.py --check services/webui-frontend/src/lib/vpn/tunnelEnd.json
+          # ... and it can fail: a record in which the trap lets two packets out.
+          jq '.pairs.trap["after the lifetime"].alice.clear = 2' services/webui-frontend/src/lib/vpn/tunnelEnd.json > "$RUNNER_TEMP/leaky.json"
+          if python3 tools/tunnel-end/tunnel_end.py --check "$RUNNER_TEMP/leaky.json" > "$RUNNER_TEMP/leaky.txt" 2>&1; then echo "::error::a wrong record passed"; exit 1; fi
+          grep -q "^these are not the recorded counts" "$RUNNER_TEMP/leaky.txt" || { cat "$RUNNER_TEMP/leaky.txt"; exit 1; }
+
       - name: Which half of HKDF(QKD || PQC) diverges
         if: always()
         run: |
@@ -4067,6 +4133,42 @@ jobs:
           # in the clear past the policy.
           echo "$out" | grep -qE '[1-9][0-9]* bytes' \
             || { echo "::error::no bytes counted on the outbound ESP SA"; exit 1; }
+
+      # charon takes a CHILD_SA's policies away with it, and the kernel sends what no policy covers as it is: a
+      # policy of the lowest priority refuses it instead. Alice closes the tunnel; arnika brings it back at its next
+      # rotation, so a try counts only if there was no SA before and after the pings. A ping without an answer would
+      # prove nothing, since the other end may have thrown it away: what counts is that each sender's own kernel
+      # refuses it. Then the same without that policy, where the pings are answered. The step stands after those that
+      # count failed authentications, because starting anew can cost one.
+      - name: Without a tunnel the two nodes send each other nothing
+        run: |
+          set -eu
+          no_sa() { ! docker exec alice-ipsec swanctl --list-sas | grep -q . && ! docker exec bob-ipsec swanctl --list-sas | grep -q .; }
+          pings_without_sa() {
+            for _ in $(seq 20); do
+              docker exec alice-ipsec swanctl --terminate --ike pqcqkd-vpn > /dev/null 2>&1 || true
+              if no_sa; then
+                a=$(docker exec alice-ipsec ping -c 2 -i 0.3 -W 1 10.30.0.21 2>&1 || true)
+                b=$(docker exec bob-ipsec ping -c 2 -i 0.3 -W 1 10.30.0.20 2>&1 || true)
+                if no_sa; then printf '%s\n%s\n' "$a" "$b"; return; fi
+              fi
+              sleep 2
+            done
+            echo "::error::never found both nodes without an SA" >&2; return 1
+          }
+          got=$(pings_without_sa); refused=$(grep -c 'Operation not permitted' <<< "$got" || true)
+          echo "without a tunnel: the kernels of $refused of 2 nodes refuse to send"
+          [ "$refused" -eq 2 ] || { echo "$got"; echo "::error::a ping left outside the tunnel"; exit 1; }
+          for n in alice-ipsec bob-ipsec; do docker exec "$n" swanctl --uninstall --child block; done
+          got=$(pings_without_sa); answered=$(grep -c ' 2 received' <<< "$got" || true)
+          echo "... and without the drop policy: both pings of $answered nodes answered"
+          [ "$answered" -eq 2 ] || { echo "$got"; echo "::error::the check above proves nothing: nothing passes without the policy either"; exit 1; }
+          for n in alice-ipsec bob-ipsec; do docker exec "$n" swanctl --install --child block; done
+          for _ in $(seq 30); do
+            if docker exec alice-ipsec swanctl --list-sas | grep -q ESTABLISHED && docker exec alice-ipsec ping -c 1 -W 1 10.30.0.21 > /dev/null 2>&1; then echo "the tunnel is back"; exit 0; fi
+            sleep 3
+          done
+          echo "::error::the tunnel did not come back within 90 s"; exit 1
 
       # A host reboot restarts the containers without recreating them, so
       # /var/run survives. The lane must come back on its own from that state:

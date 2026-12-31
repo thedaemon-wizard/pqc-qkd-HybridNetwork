@@ -13,7 +13,7 @@ project's, and the pages use no image of a published figure.
 
 Where a paper has appeared in a journal and that version is free to read, the figure follows it, and not the preprint: a figure
 can change between the two, as both of Jain *et al.* did. The other figures name the preprint's
-version they were read from; that of one sender and many users is the same in both.
+version they were read from.
 
 The curves and histograms drawn with Plotly are not listed: they are charts of the page's own numbers. Nor are icons.
 
@@ -34,7 +34,8 @@ The curves and histograms drawn with Plotly are not listed: they are charts of t
 | `components/CvExperimentSvg.tsx` | `/cv-qkd`, tab D | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 2 | the same |
 | `components/CvFlowPanel.tsx` | `/cv-qkd`, tab D, from symbols to a key | Jain et al., Nat. Commun. 13, 4740 (2022), Fig. 1 | the same |
 | `components/TwinFieldPanel.tsx` | `/qkd-protocols`, twin-field QKD | arXiv:1902.10209v1, Fig. 1 | the same |
-| `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | arXiv:2402.16044v1, Fig. 1(a), flat instead of in perspective | the same |
+| `components/ManyUsersPanel.tsx` | `/qkd-protocols`, continuous variables, one sender and many users | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 1a, flat instead of in perspective | the same |
+| `components/EightUsersReplay.tsx` | the same section, the experiment with eight users | Hajomer et al., Light: Science & Applications 13, 291 (2024), Fig. 4, flat and without its fibre connectors | the same |
 | `components/FieldExperimentsPanel.tsx` | `/qkd-protocols`, two experiments in the field | arXiv:2612.12793v1, Fig. 1; arXiv:2611.41427v1, Figure 3, without its legend | the same |
 | `components/QkdnRelaySection.tsx` | `/protocol-lab`, one key through the layers | ITU-T Y.3800 (10/2019), Figure 3 | the same |
 | `components/QkdnLayersFigure.tsx` | `/cv-qkd`, the layers under each tab | ITU-T Y.3800 (10/2019), Figure 3: its four layers in their order and its two managers, with fewer boxes | `components/qkdnLayersFigure.test.ts` |
@@ -71,6 +72,7 @@ can be compared with published ones, [`keyrate.md`](keyrate.md) does it.
 | `components/CambridgeDaySection.tsx` | `/protocol-lab`, the measured day | the shared key store of the Cambridge network and the way of each refill, measured and replayed; the measured half is the data behind Dynes et al., Fig. 3(b) |
 | `components/KeyStoreSection.tsx` | `/protocol-lab`, the key store | the measured key rate of two links over three weeks, a demand, and when the store is emptiest |
 | `components/RunStatusStrip.tsx` | `/protocol-lab` | the history of the run |
+| `components/TunnelEndPanel.tsx` | `/vpn`, when a tunnel cannot be renewed | two gateways, and the way their packets took at each step: counts measured on two nodes of the lane's image, which CI measures again (`lib/vpn/tunnelEnd.test.ts`) |
 | `components/RateAgainstLength.tsx`, `components/RateAgainstLoss.tsx` | `/physics`, `/protocol-lab` | charts of key rates; the second has published measurements beside the source's own model |
 | `pages/Overview.tsx` | `/`, tab Status | which key protects which tunnel in the two lanes; the layering of arXiv:2604.05599 with what this project adds |
 | `pages/HybridCosts.tsx` | `/`, tab What it costs | charts of recorded sizes and times, with another group's beside them |

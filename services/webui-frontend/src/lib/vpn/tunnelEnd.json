@@ -1,0 +1,349 @@
+{
+ "measured": "2026-12-31",
+ "strongswan": "6.2.0",
+ "kernel": "5.14.0-741.38.1.el9_9.x86_64",
+ "rekey_s": 8,
+ "life_s": 20,
+ "at_s": {
+  "new": 1,
+  "after the rekeying": 11,
+  "after the lifetime": 23
+ },
+ "pairs": {
+  "agree": {
+   "new": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the rekeying": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the lifetime": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "charon stopped": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 4,
+     "answers": 2
+    },
+    "policies": [
+     0,
+     0
+    ]
+   }
+  },
+  "nothing": {
+   "new": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the rekeying": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "after the lifetime": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 4,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 0,
+     "clear": 4,
+     "answers": 2
+    },
+    "policies": [
+     0,
+     0
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "charon stopped": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 4,
+     "answers": 2
+    },
+    "policies": [
+     0,
+     0
+    ]
+   }
+  },
+  "trap": {
+   "new": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the rekeying": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "after the lifetime": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 0,
+     "answers": 0
+    },
+    "bob": {
+     "encrypted": 0,
+     "clear": 0,
+     "answers": 0
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "charon stopped": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 2,
+     "answers": 0
+    },
+    "policies": [
+     0,
+     3
+    ]
+   }
+  },
+  "drop": {
+   "new": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the rekeying": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "after the lifetime": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 0,
+     "answers": 0
+    },
+    "bob": {
+     "encrypted": 0,
+     "clear": 0,
+     "answers": 0
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "charon stopped": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 2,
+     "answers": 0
+    },
+    "policies": [
+     0,
+     3
+    ]
+   }
+  },
+  "one side": {
+   "new": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": false
+   },
+   "after the rekeying": {
+    "alice": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "bob": {
+     "encrypted": 4,
+     "clear": 0,
+     "answers": 2
+    },
+    "policies": [
+     3,
+     3
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "after the lifetime": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 0,
+     "answers": 0
+    },
+    "bob": {
+     "encrypted": 0,
+     "clear": 2,
+     "answers": 0
+    },
+    "policies": [
+     3,
+     0
+    ],
+    "ike_up": true,
+    "refused": true
+   },
+   "charon stopped": {
+    "alice": {
+     "encrypted": 0,
+     "clear": 4,
+     "answers": 2
+    },
+    "policies": [
+     0,
+     0
+    ]
+   }
+  }
+ }
+}
