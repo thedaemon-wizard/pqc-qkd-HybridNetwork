@@ -281,6 +281,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/protocol-lab`: beside the map, a link's name and its key rate could touch in a wide font. There is always a gap between them now.
 - The figures in 3D: a step's dots stopped short of the end of their lines on a machine that draws fewer than ten pictures a second, and on `/qkd-protocols` they stood at the start as the section opened with its replay on the last step. They now stand at the end in both cases.
 - `/cv-qkd` gave way to the notice "This page failed to render" when the reader chose keys of 384 bits or more in its Key Lab and let a block run, and did so again at every visit from that browser tab: the default derivation, one SHA-256, gives 256 bits at most. A longer key now takes HKDF-SHA256, SHA-256 chosen again takes 256 bits, and a tab that kept such keys opens again. The fault was there from 2026-12-16.
 - `/ca`, landmarks from a distribution point: two choices on the tab had the same name, "Cosigner policy", and the step that counts the cosignatures did not say how many the policy asks for or how old a checkpoint may be.

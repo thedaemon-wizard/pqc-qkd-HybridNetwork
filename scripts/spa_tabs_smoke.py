@@ -337,7 +337,7 @@ HELPER = r"""
     anchorClick: HTMLAnchorElement.prototype.click, objectURL: URL.createObjectURL.bind(URL),
     xhrOpen: XMLHttpRequest.prototype.open,
   };
-  const live = { intervals: new Set(), frames: 0, timers: 0, sockets: new Set(), inflight: 0 };
+  const live = { intervals: new Set(), frames: 0, timers: 0, sockets: new Set(), working: new Set(), inflight: 0 };
   window.setInterval = function (...a) { const id = orig.setInterval(...a); live.intervals.add(id); return id; };
   window.clearInterval = function (id) { live.intervals.delete(id); return orig.clearInterval(id); };
   // clearTimeout clears an interval as well: the two share one list of ids.
@@ -348,6 +348,16 @@ HELPER = r"""
     const WS = window.WebSocket;
     window.WebSocket = class extends WS {
       constructor(...a) { super(...a); live.sockets.add(this); this.addEventListener("close", () => live.sockets.delete(this)); }
+    };
+  }
+
+  // A Worker that was asked something and has not answered yet: the page shows its old numbers until then.
+  if (window.Worker) {
+    const W = window.Worker;
+    window.Worker = class extends W {
+      constructor(...a) { super(...a); for (const e of ["message", "error"]) this.addEventListener(e, () => live.working.delete(this)); }
+      postMessage(...a) { live.working.add(this); return super.postMessage(...a); }
+      terminate() { live.working.delete(this); return super.terminate(); }
     };
   }
 
@@ -478,6 +488,7 @@ HELPER = r"""
 
   const tabs = {
     takeCsp() { return csp.splice(0); },
+    working() { return live.working.size; },
     takeWrites() { return writes.splice(0); },
     writes() { return writes.length; },
     answer(path, status, body) { answers.set(path, { status, body }); },
@@ -4685,11 +4696,22 @@ def check_breaks(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
 
 # --- choices: every option of every choice shows (row 4.3.4) ---------------------------------------------------------
 
+#: The look below once the page has come to rest: three times the same, the page idle in between and no Worker of its own at work.
+SETTLED_JS = r"""(async (look) => {
+  const idle = () => new Promise((r) => requestIdleCallback(r, { timeout: 5000 })), started = performance.now();
+  let was = look(), same = 0;
+  while (same < 2 && performance.now() - started < 25000) {
+    await idle(); await new Promise((r) => setTimeout(r, 80)); await idle();
+    const now = look();
+    same = now === was && !(window.__tabs.working() && performance.now() - started < 10000) ? same + 1 : 0;
+    was = now;
+  }
+  return was; })(() => __LOOK__)"""
 #: What a page looks like: its elements with their attributes and style in one order, whatever order they were set in, and its
 #: text; without its choices' own text and the names Plotly gives its clipping paths. Unless a seed makes them the same again,
 #: also without what is drawn anew each time: keys, hashes, key tags, times.
 LOOKS_JS = r"""((seeded) => {
-  const own = /clip|defs-|legend|modebar-|trace[0-9a-f]{6}/, inOrder = (style) => style.split(';').map((d) => d.trim()).filter(Boolean).sort().join(';');
+  const own = /clip|defs-|legend|modebar-|trace[0-9a-f]{6}/, inOrder = (style) => style.split(';').map((d) => d.trim()).filter((d) => d && d !== 'opacity: 1').sort().join(';');  // Plotly writes that one at a second drawing
   const say = (n) => {
     if (n.nodeType === 3) return n.data;
     if (n.nodeType !== 1 || n.tagName === 'SELECT') return '';
@@ -4757,6 +4779,16 @@ def choices_of(t: Tabs) -> list[dict]:
             and not c["label"].endswith("speed") and c["label"] not in toolbar_selects()]
 
 
+def settled(seeded: bool) -> str:
+    return SETTLED_JS.replace("__LOOK__", LOOKS_JS.replace("__SEEDED__", "true" if seeded else "false"))
+
+
+def first_difference(a: str, b: str) -> str:
+    """Where two looks of a page part, with a little of what stands there."""
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return f"{a[max(0, i - 80):i + 60]!r} was {b[max(0, i - 20):i + 60]!r}"
+
+
 def check_choices(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
     print("choices: every option of every choice shows on the page")
     for href in menu:
@@ -4772,38 +4804,43 @@ def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[s
     found, told = {c["label"] for c in choices_of(t)}, []
     bad += [f"no choice {label!r}: take it out of LATER" for label, (first, after) in LATER.get(where, {}).items() if not (first or after) and label not in found]
 
+    def rested(*what) -> None:
+        """Do one thing, and let the page's own work that it starts end before the next."""
+        use(t, *what)
+        t.js(settled(False), 60)
+
     def opened(first: tuple[Doing, ...], query: str = "") -> None:
         t.js("sessionStorage.clear()")  # /cv-qkd's pool of keys outlives the page
         for kind, name, value in first:
             if kind == "visit":
                 t.load(name)
-                use(t, "button", value, bad)
+                rested("button", value, bad)
         t.load(href + query)
         if view:
             bad.extend(choose_view(t, view))
         for kind, name, value in first:
             if kind != "visit":
-                use(t, kind, name, bad, value)
+                rested(kind, name, bad, value)
 
     def looks(c: dict, after: tuple[str, ...], first: tuple[Doing, ...] = ()) -> dict[str, str]:
         """What the page looks like with each option, the one it opened with last. Of many of the same kind, the keys of a pool, three are enough."""
-        out, now = {}, LOOKS_JS.replace("__SEEDED__", "true" if AFRESH in after else "false")
+        out, now = {}, settled(AFRESH in after)
         others = [x for x in c["options"] if x != c["value"]]
         for v in [*(others if len(others) < MANY else others[:2]), c["value"]]:
             if AFRESH in after:
                 opened(first, f"?{AFRESH}")
                 until(t, NAMED_JS % json.dumps(c["label"]), bool, 10)  # one that a computed block brings
-            use(t, "select", c["label"], bad, v)
+            rested("select", c["label"], bad, v)
             presses = [x for x in after if x != AFRESH]
             for i, label in enumerate(presses):
                 if (button := control(t, "button", label)) and not button["disabled"]:
-                    use(t, "button", label, bad)
+                    rested("button", label, bad)
                 elif (i == 0 or AFRESH in after) and v:
                     bad.append(f"{c['label']!r} set to {v!r}: {label!r} cannot be pressed")
                 if i == (len(presses) - 1 if AFRESH in after else 0):
-                    out[v] = t.js(now)
+                    out[v] = t.js(now, 60)
             if not after:
-                out[v] = t.js(now)
+                out[v] = t.js(now, 60)
         return out
 
     def judged(c: dict, out: dict[str, str], some: bool = False) -> str:
@@ -4826,11 +4863,11 @@ def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[s
             if line is None:
                 bad.append(f"{label!r} has one option to choose, and LATER does not say when it has more")
             continue
-        before, set_so = t.js(LOOKS_JS.replace("__SEEDED__", "false")), [x["value"] for x in choices_of(t)]
+        before, set_so = t.js(settled(False), 60), [x["value"] for x in choices_of(t)]
         out = looks(c, ())
         # The control: an option must look like itself. Not where going through the others changed another choice, two ends that may not be the same.
         if line is None and not {(href, label), (href, None)} & MADE_ANEW and [x["value"] for x in choices_of(t)] == set_so and out[c["value"]] != before:
-            bad.append(f"{label!r}: back at {c['value']!r} the page does not look as before, so that nothing can be compared")
+            bad.append(f"{label!r}: back at {c['value']!r} the page does not look as before, so that nothing can be compared: {first_difference(before, out[c['value']])}")
         if line is None:
             bad += filter(None, [judged(c, out)])
         elif not judged(c, out):
@@ -4845,8 +4882,8 @@ def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[s
             bad.append(f"no choice {label!r} after {first}: take it out of LATER")
             continue
         out = looks(c, after, first)
-        if after and looks({**c, "options": [c["value"]]}, after, first)[c["value"]] != out[c["value"]]:
-            bad.append(f"{label!r}: the same option does not look the same twice, so that nothing can be compared")
+        if after and (again := looks({**c, "options": [c["value"]]}, after, first)[c["value"]]) != out[c["value"]]:
+            bad.append(f"{label!r}: the same option does not look the same twice, so that nothing can be compared: {first_difference(out[c['value']], again)}")
         bad += filter(None, [judged(c, out, some=True)])
     if any(first or after for first, after in later.values()):
         opened(())

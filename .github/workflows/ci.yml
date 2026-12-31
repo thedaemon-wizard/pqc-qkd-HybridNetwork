@@ -522,7 +522,7 @@ jobs:
         working-directory: services/webui-frontend
 
       - name: Every option of every choice shows on the page
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only choices
 
   # The OpenSSL 3.5 TLS demo, built and run: one handshake over X25519MLKEM768
