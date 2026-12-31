@@ -4080,6 +4080,21 @@ def values_protocols(t: Tabs, bad: list[str]) -> str:
     turned, after = t.js("(document.querySelector('[data-testid=\"eight-users-turn\"]') || {}).innerText || ''"), t.js(view)
     if before is None or (before > 0 and (turned != "seen from 35\u00b0 further right" or not after > before)) or (before == -1 and turned):
         bad.append(f"3D view: it says {turned!r}, and has drawn {before} and then {after} frames")
+    if before is not None and before > 0:
+        # A Step seen and one taken while the view is off screen must leave the same picture: where the step's motion ends.
+        def after_a_step(place: str) -> str:
+            at = "document.querySelector('[data-eight-users-3d]')"
+            above = f"[...document.querySelectorAll('main button')].filter((b) => {at}.compareDocumentPosition(b) & 2)"
+            for name, where in (("Reset", place), ("Step", place)):
+                t.js(where)
+                time.sleep(0.4)
+                t.js(f"{above}.filter((b) => /{name}$/.test(b.textContent.trim())).at(-1).click()")
+            time.sleep(1.7)
+            box = t.js(f"(() => {{ {at}.scrollIntoView({{ block: 'center' }}); const r = {at}.getBoundingClientRect(); return {{ x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }}; }})()")
+            time.sleep(0.6)
+            return t.cdp.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False, "clip": box}, session=t.s, timeout=60)["data"]
+        if after_a_step("document.querySelector('[data-eight-users-3d]').scrollIntoView({ block: 'center' })") != after_a_step("window.scrollTo(0, 0)"):
+            bad.append("3D view: a step taken while it is off screen leaves another picture than one taken in view")
     use(t, "button", "Hide the 3D view", bad)
     if t.js(view) is not None:
         bad.append("3D view: it is still there after it was hidden")

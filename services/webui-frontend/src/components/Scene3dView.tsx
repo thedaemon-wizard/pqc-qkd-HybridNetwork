@@ -92,21 +92,27 @@ export default function Scene3dView({ name, label, shape, make, motion, periodMs
     const loop = new GatedLoop(BROWSER_FRAMES, draw, (frames, moving) => {
       if (!moving || frames % 10 === 0) el.setAttribute("data-frames", String(frames));
     });
-    // A new stage starts its motion now; one that comes while nothing may move is drawn where its motion ends. Reset
-    // (no stage) puts the motion back at its start too.
+    // A new stage starts its motion now; one that comes while nothing may move is drawn where its motion ends, and one
+    // that comes while the view is off screen when the view is back. Reset (no stage) puts the motion back at its start too.
+    let onScreen = true, missed = false;
+    const drawEnd = () => {
+      stageFrom = moved - motionSpanMs(live.current.periodMs) / 1000;
+      missed = false;
+      loop.still();
+    };
     const stageChanged = (still: boolean, ticks: number) => {
       if (ticks === 0) moved = 0;
-      stageFrom = still ? moved - motionSpanMs(live.current.periodMs) / 1000 : moved;
-      if (still) loop.still();
+      stageFrom = moved;
+      missed = !onScreen;
+      if (still) drawEnd();
     };
     view.current = { loop, stageChanged };
     loop.setMotion(live.current.motion, live.current.periodMs);
     loop.still();
     const io = typeof IntersectionObserver === "function" ? new IntersectionObserver((e) => {
-      const seen = latestIntersection(e);
-      loop.setVisible(seen);
-      // A step taken while the view was off screen has had its motion: show where it ended.
-      if (seen && !loop.moving()) loop.still();
+      onScreen = latestIntersection(e);
+      loop.setVisible(onScreen);
+      if (onScreen && missed && !loop.moving()) drawEnd();
     }) : null;
     io?.observe(el);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
