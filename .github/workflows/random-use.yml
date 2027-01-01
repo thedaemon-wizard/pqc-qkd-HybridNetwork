@@ -1,0 +1,38 @@
+name: Pages used at random
+
+# Once a week, and when the script or this file changes: every page of the web UI is used for a minute in an order and at moments that the
+# run's number draws (VERIFICATION_CHECKLIST row 4.3.33). The checks of ci.yml press a control and wait for the page; what breaks only when a
+# control is pressed while another's work is on its way is looked for here. A failed run is the notice, and prints how to have the same order again.
+on:
+  schedule:
+    - cron: "17 19 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/random-use.yml
+      - scripts/spa_tabs_smoke.py
+
+permissions:
+  contents: read
+
+jobs:
+  random-use:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/webui-frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: services/webui-frontend
+
+      - name: Build
+        run: npx vite build
+        working-directory: services/webui-frontend
+
+      - name: Every page, used at random
+        run: python3 scripts/spa_tabs_smoke.py --no-sandbox --only random --seed ${{ github.run_number }} --seconds 60

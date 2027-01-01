@@ -251,7 +251,7 @@ export default function BB84() {
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
         <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
-        described below. Five sections are the exception, from “The same sphere, measured in laid fibre” to “On two undersea lines the same setting lasts for hours”:
+        described below. Five sections are the exception, from “The same sphere, measured in laid fibre” to “On undersea lines the same setting lasts from an hour to a day”:
         they show three published sets of measurements and calculate with them; the swinging span among them is a model. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
         computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
         error correction and privacy amplification are run on one block made at the round&apos;s QBER and not on the

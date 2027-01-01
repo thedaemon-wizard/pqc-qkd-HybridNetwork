@@ -164,6 +164,11 @@ its order is the page's, not this script's.
   breaks    each of the 113 buttons on /pki, /dnssec and /ca that break something
             is pressed: the page says that it was refused, and where it names
             what it expected, that is what happened (4.4f.23, 4.4h.72 to 4.4h.81, 4.4j.15)
+  random    each tab used for --seconds in an order and at moments drawn from
+            --seed: presses 0 to 900 ms apart, values between their limits,
+            often what runs or steps something and then the button
+            beside it. A break is printed
+            with the twelve uses before it (4.3.33)
 
 Every check fails on the page's error boundary, an uncaught exception, a console
 error or warning, a CSP violation, or text a reader should never be shown: NaN, undefined,
@@ -4803,7 +4808,7 @@ def sphere(t: Tabs, bad: list[str]) -> str:
     swaying(t, bad, data)
     in_3d = drawn_in_3d(t, bad, "span", "The span, drawn", "Turn the span", 61, ("Logs", "JSON", "CSV"), "bb84-sway")
     undersea(t, bad)
-    return f"the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it; two undersea lines; the span drawn {'in 3D' if in_3d else 'flat'}"
+    return f"the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it; five undersea lines; the span drawn {'in 3D' if in_3d else 'flat'}"
 
 
 def tracking(t: Tabs, bad: list[str], data: dict) -> None:
@@ -4842,28 +4847,31 @@ def tracking(t: Tabs, bad: list[str], data: dict) -> None:
 
 
 def undersea(t: Tabs, bad: list[str]) -> None:
-    """/bb84, the same setting on two undersea lines (row 4.4d.18): the table of each line, the replay's last step and the sentence, calculated once more from the two files."""
+    """/bb84, the same setting on five undersea lines (row 4.4d.18): the table of all lines, each replay's last step, the sentence and the curves, calculated once more from the two files."""
     sea, land = (json.loads((ROOT / f"services/webui-frontend/src/lib/sim/{n}.json").read_text(encoding="utf-8"))["lines"] for n in ("polarisationSea", "polarisationDrift"))
     percent = lambda v: f"{v:.3f} %" if v < 0.1 else f"{v:.2f} %" if v < 1 else f"{v:.1f} %"  # noqa: E731
-    at = lambda lines, age: [next(r[1] for r in v["error"] if r[0] == age) for v in lines.values()]  # noqa: E731
-    said = t.js("(document.querySelector('[data-testid=sea-says]') || {}).innerText") or ""
+    after = lambda v, age: next((percent(r[1]) for r in v["error"] if r[0] == age), "not measured")  # noqa: E731
     past = [next(h for h, e in enumerate(v["by_hour"], 1) if e > 11) for v in sea.values()]
-    for want in (*map(percent, at(sea, 5) + at(land, 300)), f"after some {past[0]} and {past[1]} hours"):
+    at = [[after(v, m) for m in (5, 60, 720, 1440, 43200)] + [f"{h} hour{'s' * (h > 1)}"] for v, h in zip(sea.values(), past)] + [[after(v, 60 * m) for m in (5, 60, 720, 1440, 43200)] + ["5 minutes"] for v in land.values()]
+    rows = t.js("[...document.querySelectorAll('main table')].filter((x) => x.rows[0].cells[0].innerText === 'Wrong on average after').flatMap((x) => [...x.tBodies[0].rows]).map((r) => [...r.cells].slice(1).map((c) => c.innerText))")
+    if rows != at:
+        bad.append(f"the table of the lines has {rows}, and the files give {at}")
+    said, first = t.js("(document.querySelector('[data-testid=sea-says]') || {}).innerText") or "", sorted(next(r[1] for r in v["error"] if r[0] == 5) for v in sea.values())
+    for want in (f"{percent(first[0])} to {percent(first[-1])}", *(after(v, 300) for v in land.values()), f"within {min(past)} hour", f"to {max(past)} hours"):
         if want not in said:
             bad.append(f"the sentence on the undersea lines does not have {want}: {said!r}")
     for line, v in sea.items():
         use(t, "select", "Undersea line", bad, line)
-        rows = t.js("[...document.querySelectorAll('main table')].filter((x) => x.rows[0].cells[0].innerText === 'Setting is this old').at(-1).innerText")
-        for age, *errors in v["error"]:
-            if age in (5, 60, 360, 720, 1440, 10080, 43200) and "\t".join(map(percent, errors)) not in rows:
-                bad.append(f"{line}: the table does not have {[percent(e) for e in errors]} for {age} minutes: {rows!r}")
         w, x, y, z = v["replay"]["turns"][-1]
         step = f"{100 * (y * y + z * z):.1f} % of the bits wrong in H/V and {100 * (x * x + z * z):.1f} % in the diagonal basis"
         if step not in t.js("document.querySelector('main').innerText"):
             bad.append(f"{line}: its replay does not end with {step!r}")
-        curves = t.js("['hours', 'ages'].map((k) => document.querySelectorAll(`#bb84-sea-${k}-svg [data-curve]`).length)")
-        if curves != [2, 4]:
-            bad.append(f"{line}: {curves} curves in the two charts, not 2 and 4")
+        # The chosen line is the one in colour, the last of the grey ones drawn before it, and the period of the turning Earth is marked for the two lines to Catania.
+        drawn = t.js("['hours', 'ages'].map((k) => { const c = [...document.querySelectorAll(`#bb84-sea-${k}-svg [data-curve]`)], n = {}; c.forEach((e) => { n[e.getAttribute('stroke')] = (n[e.getAttribute('stroke')] ?? 0) + 1; }); "
+                     f"const own = c.find((e) => e.dataset.curve === {json.dumps(line)}); return [c.length, n[own.getAttribute('stroke')], Math.max(...Object.values(n)), own.getAttribute('stroke')]; }})")
+        marks = t.js("document.querySelectorAll('#bb84-sea-hours-svg [data-earth]').length")
+        if [d[:3] for d in drawn] != [[5, 1, 4], [7, 1, 4]] or drawn[0][3] != drawn[1][3] or marks != 3 * line.endswith("catania"):
+            bad.append(f"{line}: curves {drawn} (all, in the colour of the chosen one, grey, and that colour) and {marks} marks of the period")
 
 
 def swaying(t: Tabs, bad: list[str], data: dict) -> None:
@@ -5187,9 +5195,89 @@ def choices_in_view(t: Tabs, rep: plab.Report, href: str, view: str, bad: list[s
     bad += t.problems()
     rep.check(where, bad, f"{len(found)} choices" + (f", {len(later)} of them once something else was done" if later else "") + (f"; waiting: {', '.join(told)}" if told else ""))
 
+# What `random` does in the page: for some milliseconds, one control after another, drawn from a generator with a seed, as the value or the press of a reader.
+# Files, recordings and writes are left alone. Often it takes a button that runs or steps something, and then one beside it, as that is when things are on their way.
+RANDOM_JS = """(async (seed, ms) => {
+  const m = window.__random ??= { a: seed, done: [], n: 0 };
+  const draw = () => { m.a = (m.a + 0x6D2B79F5) | 0; let x = Math.imul(m.a ^ (m.a >>> 15), 1 | m.a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const one = (list) => list[Math.floor(draw() * list.length)];
+  const name = (e) => (e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 50);
+  const left = [new RegExp(NOT_PRESSED), new RegExp(WRITES, 'i')], until = performance.now() + ms;
+  const set = (e, kind, v) => {
+    Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(e, v);
+    for (const type of ['input', 'change']) e.dispatchEvent(new Event(type, { bubbles: true }));
+  };
+  while (performance.now() < until) {
+    if (!document.querySelector('main')) return { broke: 'the page has no main part', last: m.done.slice(-12), n: m.n };
+    const all = [...document.querySelectorAll('main button, main select, main input, main [role=tab], main summary')].filter((e) => !e.disabled && e.offsetParent && e.type !== 'file' && !left.some((x) => x.test(name(e))));
+    if (!all.length) return { n: m.n, last: m.done.slice(-12), none: true };
+    const moving = all.filter((e) => /(Run|Play|Step|Reset|Pause|Stop)$/.test((e.textContent || '').trim()));
+    // The buttons beside the one that set something going: a reader presses these next, and the two then meet.
+    let box = m.went?.isConnected ? m.went : null, beside = [];
+    while (box && beside.length < 2) { box = box.parentElement; beside = box ? moving.filter((e) => box.contains(e)) : []; }
+    const e = beside.length && draw() < 0.6 ? one(beside) : one(moving.length && draw() < 0.5 ? moving : all);
+    m.went = moving.includes(e) ? e : null;
+    let to = '';
+    if (e.tagName === 'SELECT') {
+      const o = one([...e.options].filter((x) => !x.disabled));
+      if (!o) continue;
+      to = o.text.slice(0, 30); set(e, HTMLSelectElement, o.value);
+    } else if (e.type === 'range' || e.type === 'number') {
+      const lo = Number(e.min || 0), hi = Number(e.max || 100), step = Number(e.step) || 1;
+      to = String(Math.min(hi, lo + Math.round(draw() * (hi - lo) / step) * step)); set(e, HTMLInputElement, to);
+    } else e.click();
+    const wait = one([0, 0, 20, 60, 150, 300, 500, 900]);
+    m.n++; m.done.push(`${name(e)}${to ? ' = ' + to : ''} (then ${wait} ms)`);
+    if (m.done.length > 40) m.done.splice(0, 20);
+    await new Promise((r) => setTimeout(r, wait));
+    if (window.__tabs.crashed()) return { broke: 'the page shows its error box', last: m.done.slice(-12), n: m.n };
+  }
+  return { n: m.n, last: m.done.slice(-12) };
+})""".replace("NOT_PRESSED", json.dumps(NOT_PRESSED + "|^(?:Save|Download|Copy|Record|Stop recording)")).replace("WRITES", json.dumps(WRITES))
+RANDOM_PLANT_JS = """(() => { const b = document.createElement('button'); b.textContent = 'Run'; b.id = 'planted';
+  b.onclick = () => { throw new Error('planted for the random order'); }; document.querySelector('main').prepend(b); })()"""
+
+
+def used_at_random(t: Tabs, seed: int, seconds: float) -> tuple[int, list[str]]:
+    """Uses the open page's controls for so long; how many were used, and what broke with what was done before it."""
+    n, left = 0, seconds
+    while left > 0:
+        r = t.js(f"{RANDOM_JS}({seed}, {int(min(left, 5) * 1000)})", HANG_S + 60)
+        n, left = r["n"], left - 5
+        found = [*([r["broke"]] if r.get("broke") else []), *t.problems()[:4]]
+        if found:
+            return n, [*found, "after: " + " | ".join(r["last"])]
+        if r.get("none"):
+            break
+    return n, []
+
+
+def check_random(t: Tabs, rep: plab.Report, menu: list[str]) -> None:
+    """Every tab used in a random order and at random moments. The other phases press a control and wait for the page: /bb84 broke when Run came 300 ms after
+    a Step, while the photon of the step was on its way, and none of them did that. The same seed gives the same order as long as the page has the same controls."""
+    seed, seconds = t.random
+    t.go(menu[0])
+    t.js(RANDOM_PLANT_JS)
+    if not any("planted for the random order" in b for b in used_at_random(t, seed, 20)[1]):
+        raise plab.CannotRun("the random order went past a planted button that fails")
+    total = 0
+    for href in menu:
+        bad: list[str] = []
+        n = 0
+        t.load(href)
+        try:
+            n, bad = used_at_random(t, seed, seconds)
+        except Hung as e:
+            bad = [str(e)]
+            t.reopen(href)
+        total += n
+        rep.check(f"random {href}", [*bad, *([f"again: --only random --seed {seed} --seconds {seconds:g} --tabs {href}"] if bad else [])], f"{n} uses")
+    print(f"random: seed {seed}, {total} uses in all")
+
+
 PHASES = {"tabs": check_tabs, "controls": check_controls, "leave": check_leave, "exports": check_exports, "crypto": check_crypto,
           "figures": check_figures, "scroll": check_scroll, "inputs": check_inputs, "run": check_run, "motion": check_motion,
-          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values, "breaks": check_breaks, "choices": check_choices}
+          "recordings": check_recordings, "files": check_files, "bars": check_bars, "opening": check_opening, "values": check_values, "breaks": check_breaks, "choices": check_choices, "random": check_random}
 
 
 def main() -> int:
@@ -5203,6 +5291,8 @@ def main() -> int:
     ap.add_argument("--no-sandbox", action="store_true", help="pass --no-sandbox to Chrome (CI runners)")
     ap.add_argument("--only", default=",".join(PHASES), help=f"comma-separated subset of {','.join(PHASES)}")
     ap.add_argument("--tabs", help="comma-separated paths: check only these tabs (all by default)")
+    ap.add_argument("--seed", type=int, default=1, help="of the random phase (default 1)")
+    ap.add_argument("--seconds", type=float, default=5, help="that the random phase uses each tab (default 5)")
     a = ap.parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # a CI log shows each line as it is checked
     phases = [p.strip() for p in a.only.split(",") if p.strip()]
@@ -5243,6 +5333,7 @@ def main() -> int:
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 base = f"http://127.0.0.1:{server.server_address[1]}"
             t = Tabs(cdp, base, lit, served_here=not a.base)
+            t.random = (a.seed, a.seconds)
             t.load("/")
             menu = [m["href"] for m in t.call("menu")]
             where = "the deployed page" if a.base else f"policy {'from --policy' if a.policy else 'from Caddyfile'}"

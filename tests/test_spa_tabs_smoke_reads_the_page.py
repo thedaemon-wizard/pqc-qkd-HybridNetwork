@@ -184,13 +184,16 @@ def test_it_reads_the_menu_wherever_its_links_are():
 
 
 def test_ci_runs_it_and_shows_that_it_can_fail():
-    """Three jobs share the phases, `controls` and `choices` in one each of their own; a phase in none, or in two, fails here."""
+    """Three jobs share the phases, `controls` and `choices` in one each of their own, and `random` runs once a week; a phase in none, or in two, fails here."""
     text = ci_text()
     runs = {job: re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+)$", step["run"], re.M)
             for job, spec in ci_jobs().items() for step in spec["steps"] if "spa_tabs_smoke.py" in step.get("run", "") and not {"--policy", "--base"} & set(step["run"].split())}
     assert set(runs) == {"frontend-tabs", "frontend-controls", "frontend-choices"}
     assert (runs["frontend-controls"], runs["frontend-choices"]) == (["controls"], ["choices"])
     phases = [p for only in runs.values() for one in only for p in one.split(",")]
+    weekly = (ROOT / ".github/workflows/random-use.yml").read_text(encoding="utf-8")
+    phases += re.findall(r"spa_tabs_smoke\.py --no-sandbox --only (\S+) --seed \$\{\{ github\.run_number \}\} --seconds \d+$", weekly, re.M)
+    assert re.search(r"^  schedule:\n    - cron: \"\d+ \d+ \* \* \d\"$", weekly, re.M), "the random order no longer runs once a week"
     assert sorted(phases) == sorted(_smoke().PHASES), "a phase of the every-tab check runs in no CI job, or in two"
     assert re.search(r"spa_tabs_smoke\.py --no-sandbox --only tabs --tabs /vpn --policy \"default-src 'self'\"\n"
                      r"\s+rc=\$\?\n\s+test \"\$rc\" -eq 1 ", text)
