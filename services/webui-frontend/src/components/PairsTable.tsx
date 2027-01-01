@@ -1,7 +1,7 @@
 import ScrollRegion from "./ScrollRegion";
 import { colors } from "../lib/commonStyles";
 
-export const TONE = { good: colors.success, weak: colors.warn, bad: colors.danger } as const;
+export const TONE = { good: colors.success, weak: colors.warn, bad: colors.danger, none: colors.textMute } as const;
 const cell = { padding: "4px 8px", border: `1px solid ${colors.border}`, textAlign: "left", verticalAlign: "top" } as const;
 
 /** A word for every row and column, such as the pairs of the same names: the end that starts by row, the one that answers by column. The pair chosen is framed. */

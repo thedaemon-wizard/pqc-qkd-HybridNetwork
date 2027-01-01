@@ -16,8 +16,9 @@ them, configured as they come but for a port and the certificate; and language r
 its official image, once as the client and once as the server (programs/). Erlang/OTP takes ML-KEM from the OpenSSL of its image.
 Last, web servers, databases and brokers from their official images, as they come but for a port and the certificate (servers/).
 MySQL and MariaDB make a certificate of their own, Caddy is told not to ask for one and gets no administration port, and NATS begins with the handshake.
+And the mail servers that the systems package, Postfix, Exim and Dovecot, with TLS switched on (mail/): what each takes, and what it offers when a mail leaves it.
 
---write records it, --check compares it with a record. Needs Docker and the network; three to eight minutes, nearly all of
+--write records it, --check compares it with a record. Needs Docker and the network; four to ten minutes, nearly all of
 it the packages, the images and the first start of the databases.
 """
 from __future__ import annotations
@@ -116,6 +117,11 @@ SERVERS: dict[str, dict] = {
     "NATS": {"image": "nats:alpine", "run": "exec nats-server -c /lab/servers/nats.conf", "port": 4222, "version": "nats-server --version | sed 's/.*v//'", "library": "Go"},
     "Kafka": {"image": "apache/kafka", "files": {"tls.p12": "/etc/kafka/secrets/tls.p12", "servers/kafka.pass": "/etc/kafka/secrets/kafka.pass"}, "env": {f"KAFKA_{k}": v for k, v in KAFKA.items()}, "port": 9093, "version": "ls /opt/kafka/libs | sed -n 's/^kafka-clients-\\(.*\\).jar/\\1/p'", "library": "Java"},
 }
+#: Mail servers, as each of the systems packages them (mail/serve.sh). The repositories of Red Hat's public images have Postfix alone, and Amazon's no Exim.
+MAIL = ("Postfix", "Exim", "Dovecot")
+NOT_PACKAGED = {("RHEL 9", "Exim"), ("RHEL 9", "Dovecot"), ("RHEL 9, DEFAULT:PQ", "Exim"), ("RHEL 9, DEFAULT:PQ", "Dovecot"), ("RHEL 10", "Exim"), ("RHEL 10", "Dovecot"), ("Amazon Linux 2023", "Exim")}
+#: The list of its own that Postfix has, set to what 3.11 has by default. A list of names alone would take the X25519 share that 3.11 sends, and never ask.
+POSTFIX_SET = "tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT"
 TAG = "shipped-pairs"
 #: IANA's TLS Supported Groups registry, for the groups these systems name.
 GROUPS = {0x17: "secp256r1", 0x18: "secp384r1", 0x19: "secp521r1", 0x1D: "x25519", 0x1E: "x448", 0x11EB: "SecP256r1MLKEM768", 0x11EC: "X25519MLKEM768",
@@ -245,10 +251,10 @@ def called(name: str, run: str, port: int) -> str:
     return sh("docker", "exec", peer, "cat", f"/lab/{port}.log")
 
 
-def answered(name: str, port: int, starttls: str = "", tries: int = 100) -> str:
+def answered(name: str, port: int, starttls: str = "", tries: int = 100, more: str = "") -> str:
     """The group the server on `port` of `name` takes from the reference's client."""
     for _ in range(tries):
-        if group := negotiated(sh("docker", "exec", host(REFERENCE), "sh", "-c", f"timeout 5 openssl s_client -connect {host(name)}:{port} -tls1_3 {starttls and '-starttls ' + starttls} 2>&1 </dev/null", check=False)):
+        if group := negotiated(sh("docker", "exec", host(REFERENCE), "sh", "-c", f"timeout 5 openssl s_client -connect {host(name)}:{port} -tls1_3 {starttls and '-starttls ' + starttls} {more} 2>&1 </dev/null", check=False)):
             return group
         time.sleep(0.1)
     raise SystemExit(f"{name}: nothing answers TLS 1.3 on {port}\n" + sh("docker", "exec", host(name), "sh", "-c", "tail -n 20 /lab/*.log", check=False)[-1500:] + sh("docker", "logs", "--tail", "20", host(name), check=False)[-1500:])
@@ -275,6 +281,42 @@ def program(name: str, port: int, crt: str, key: str) -> dict:
     groups, shares = client_hello(messages)
     sh("docker", "exec", "-d", host(name), "sh", "-c", f"{run} >/lab/serve.log 2>&1")
     return {"version": said.strip().splitlines()[-1], "client": chosen(messages), "server": answered(name, 4433), "tls_groups": groups, "tls_shares": shares}
+
+
+def mail(system: str, what: str, port: int, crt: str, key: str) -> dict:
+    """A mail server of a system: the group it takes from the reference's client, and from one that names ML-KEM and sends X25519's share alone, as Postfix 3.11
+    does; and the group that its own mail to the reference gets. Dovecot, where mail is read, only answers. Postfix is asked once more with POSTFIX_SET."""
+    image, _, setting = SYSTEMS[system]
+    name, peer = f"{system} {what}", host(REFERENCE)
+    sh("docker", "run", "-d", "--platform", "linux/amd64", "--name", host(name), "--network", TAG, "-e", f"CRT={crt}", "-e", f"KEY={key}", image, "sleep", "1800")
+    sh("docker", "exec", host(name), "sh", "-c", "mkdir -p /lab; printf '%s\n' \"$CRT\" >/lab/tls.crt; printf '%s\n' \"$KEY\" >/lab/tls.key")
+    sh("docker", "cp", "-q", str(HERE / "mail"), f"{host(name)}:/lab/mail")
+    if setting:
+        sh("docker", "exec", host(name), "sh", "-c", f"for i in 1 2 3; do dnf -q -y install crypto-policies-scripts && break; sleep 5; done; {setting}")
+    said = sh("docker", "exec", host(name), "sh", "/lab/mail/serve.sh", what.lower(), peer, str(port)).split(None, 1)
+    got = {"version": said[0], "library": said[1].strip() if len(said) > 1 else None}
+    if what == "Dovecot":
+        return {**got, "receives": answered(name, 993)}
+    got |= both_ways(name, port)
+    if what == "Postfix":
+        # Before 3.10 Postfix does not know such a name, and would be left with its finite-field groups alone.
+        known = tuple(map(int, got["version"].split(".")[:2])) >= (3, 10)
+        if known:
+            sh("docker", "exec", host(name), "sh", "-c", f"postconf -e '{POSTFIX_SET}' 'relayhost = [{peer}]:{port + 200}'; postfix stop; postfix start", check=False)
+        got["added"] = both_ways(name, port + 200) if known else None
+    return got
+
+
+def both_ways(name: str, port: int) -> dict:
+    """What a running mail server takes, and what it offers when a mail leaves it for `port` of the reference."""
+    peer, log = host(REFERENCE), f"/lab/{port}.log"
+    got = {"receives": answered(name, 25, "smtp"), "receives_named": answered(name, 25, "smtp", more="-groups 'X25519MLKEM768:*X25519'")}
+    sh("docker", "exec", "-d", peer, "sh", "-c", f"openssl s_server -accept {port + 100} -cert /lab/tls.crt -key /lab/tls.key -www -msg >{log} 2>&1 </dev/null & python3 -I /lab/mail/relay.py {port} {port + 100} >/lab/{port}.relay 2>&1")
+    sh("docker", "exec", peer, "sh", "-c", f"for _ in $(seq 100); do grep -q ACCEPT {log} && grep -q ready /lab/{port}.relay && exit; sleep 0.1; done; exit 1")
+    sh("docker", "exec", host(name), "sh", "-c", "printf 'Subject: lab\n\nlab\n' | sendmail -i -f a@lab.example b@lab.example")
+    sh("docker", "exec", peer, "sh", "-c", f"for _ in $(seq 300); do grep -q 'Handshake.*ServerHello' {log} && exit; sleep 0.1; done; cat {log} /lab/{port}.relay >&2; exit 1")
+    messages = sh("docker", "exec", peer, "cat", log)
+    return {**got, "sends": chosen(messages), "shares": client_hello(messages)[1]}
 
 
 def server(name: str, lab: Path) -> dict:
@@ -324,9 +366,14 @@ def measure() -> dict:
             for f in (lab, *lab.rglob("*")):
                 f.chmod(0o755 if f.is_dir() else 0o644)
             servers = dict(zip(SERVERS, ex.map(lambda n: server(n, lab), SERVERS), strict=True))
-        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers}
+        sh("docker", "cp", "-q", str(HERE / "mail"), f"{host(REFERENCE)}:/lab/mail")
+        there = [(n, what) for n in SYSTEMS for what in MAIL if (n, what) not in NOT_PACKAGED]
+        with cf.ThreadPoolExecutor(6) as ex:
+            found = dict(zip(there, ex.map(lambda i: mail(*i[1], 7000 + i[0], crt, key), enumerate(there)), strict=True))
+        mails = {n: {what: found.get((n, what)) for what in MAIL} for n in SYSTEMS}
+        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET}
     finally:
-        sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), check=False)
+        sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), *(host(f"{n} {what}") for n in SYSTEMS for what in MAIL), check=False)
         sh("docker", "network", "rm", TAG, check=False)
 
 
@@ -341,7 +388,8 @@ def outcome(record: dict) -> dict:
     offers = ("set", "has_pq_policy", "ssh_client", "ssh_server", "tls_groups", "tls_shares")
     return {"systems": {n: {**{k: s[k] for k in offers}, **{f"its {p}": x["tls"] for p, x in s["programs"].items()}} for n, s in record["systems"].items()}, "pairs": record["pairs"],
             "programs": {n: {k: v for k, v in p.items() if k != "version"} for n, p in record["programs"].items()},
-            "servers": {n: (s["tls"], library_has_kem(s["library"])) for n, s in record.get("servers", {}).items()}}
+            "servers": {n: (s["tls"], library_has_kem(s["library"])) for n, s in record.get("servers", {}).items()},
+            "mail": {n: {what: m and {k: v for k, v in m.items() if k not in ("version", "library")} for what, m in mails.items()} for n, mails in record.get("mail", {}).items()}}
 
 
 def main() -> int:
@@ -357,13 +405,15 @@ def main() -> int:
         print(f"{n:20} {p['version']}, as the client {p['client']}, as the server {p['server']}")
     for n, s in got["servers"].items():
         print(f"{n:28} {s['version']}, {s['library']}: {s['tls']}")
+    for n, mails in got["mail"].items():
+        print(f"{n:20} " + "; ".join(f"{what} {m['version']}" + (f" ({m['library']})" if m["library"] else "") + f" receives {m['receives']}" + (f", sends {m['sends']}" if "sends" in m else "") for what, m in mails.items() if m))
     for p in got["pairs"]:
         print(f"{p['client']:20} -> {p['server']:20} TLS {p['tls']:16} SSH {p['ssh']}{'  (ssh warns)' if p['ssh_warned'] else ''}")
     if a.write:
         a.write.write_text(re.sub(r"\[\n\s+([^\[\]{}]*?)\n\s+\]", lambda m: "[" + re.sub(r"\n\s+", " ", m[1]) + "]", json.dumps({"measured": datetime.date.today().isoformat(), **got}, indent=1)) + "\n", encoding="utf-8")
     if a.check:
         then, now = outcome(json.loads(a.check.read_text(encoding="utf-8"))), outcome(got)
-        for kind in ("systems", "programs", "servers"):
+        for kind in ("systems", "programs", "servers", "mail"):
             for n in now[kind]:
                 if then[kind].get(n) != now[kind][n]:
                     print(f"DIFFERS {n}: {now[kind][n]}, recorded {then[kind].get(n)}")

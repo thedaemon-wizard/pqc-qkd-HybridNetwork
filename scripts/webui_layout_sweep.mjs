@@ -2,8 +2,8 @@
 // Walks every route of a running WebUI at four widths in headless Chrome and reports
 // what a reader would trip over: sideways scroll, controls with no accessible name,
 // Japanese text, page errors, SVG text lying over other SVG text or over the side of its box, and, from 375 px up,
-// SVG text drawn smaller than 8 px, curves of a chart that differ in nothing but their colour, and a value that touches
-// its label. Checklist rows 4.2.5, 4.2.7, 4.2.8b, 4.2.13, 4.6.18b and 4.8.9. Needs Node 22 or later (for its WebSocket)
+// SVG text drawn smaller than 8 px, curves of a chart that differ in nothing but their colour, a value that touches
+// its label, and an arrow whose tip is in a box and not on its side. Checklist rows 4.2.5, 4.2.6, 4.2.7, 4.2.8b, 4.2.13, 4.6.18b and 4.8.9. Needs Node 22 or later (for its WebSocket)
 // and a Chrome.
 //
 //   node scripts/webui_layout_sweep.mjs https://demo.example [--routes /a,/b] [--widths 320,1280] [--smallest 8] [--font "DejaVu Sans"] [--ignore-marks] [--no-sandbox]
@@ -114,7 +114,8 @@ const MEASURE = `(async () => {
     const r = t.getBoundingClientRect();
     return { x: r.x, width: r.width, y: r.y + r.height * 0.24, height: r.height * 0.56 };
   };
-  const overlaps = [], small = new Set();
+  const overlaps = [], small = new Set(), inside = new Set();
+  let tips = 0;
   for (const svg of document.querySelectorAll("main svg:not(.main-svg)")) {
     const boxes = [...svg.querySelectorAll("text")]
       .filter((t) => t.textContent.trim() && getComputedStyle(t).visibility !== "hidden" && !t.closest('[visibility="hidden"]')
@@ -132,6 +133,26 @@ const MEASURE = `(async () => {
     for (const { s, b } of boxes) for (const f of frames) {
       const x = b.x + b.width / 2, y = b.y + b.height / 2;
       if (x > f.left && x < f.right && y > f.top && y < f.bottom && (b.x < f.left - 0.5 || b.x + b.width > f.right + 0.5)) overlaps.push(s + " x the side of its box");
+    }
+  }
+  // The tip of an arrow stands on the border of the box it points to, or short of it, and not in the box. A box is a rectangle with no other in it, also a
+  // turned one; an arrow to a circle in a box ends on the circle.
+  for (const svg of document.querySelectorAll("main svg:not(.main-svg)")) {
+    const all = [...svg.querySelectorAll("rect")].map((e) => ({ e, b: e.getBoundingClientRect() })).filter(({ b }) => b.width >= 24 && b.height >= 12);
+    const boxes = all.filter(({ b: f }) => !all.some(({ b: g }) => g !== f && g.left >= f.left && g.right <= f.right && g.top >= f.top && g.bottom <= f.bottom));
+    const to = (e, x, y) => { const p = new DOMPoint(x, y).matrixTransform(e.getScreenCTM().inverse()); return [p.x, p.y]; };
+    const deep = (e, x, y) => { const [u, v] = to(e, x, y), { x: l, y: t, width: w, height: h } = e.getBBox(); return Math.min(u - l, l + w - u, v - t, t + h - v); };
+    const round = [...svg.querySelectorAll("circle")].filter((c) => c.r.baseVal.value >= 8 && c.getScreenCTM());
+    for (const line of svg.querySelectorAll("path, line, polyline")) {
+      const marked = getComputedStyle(line).markerEnd !== "none";
+      if (!(marked || line.getAttribute("d") === "M0 0L-9 -4.5V4.5Z") || !line.getScreenCTM() || !line.getTotalLength()) continue;
+      const { x, y } = (marked ? line.getPointAtLength(line.getTotalLength()) : new DOMPoint(0, 0)).matrixTransform(line.getScreenCTM());
+      tips += 1;
+      const box = boxes.find(({ e }) => deep(e, x, y) > 2.5);
+      if (box && !round.some((c) => { const [u, v] = to(c, x, y); return Math.abs(Math.hypot(u - c.cx.baseVal.value, v - c.cy.baseVal.value) - c.r.baseVal.value) < 2.5; })) {
+        const { b } = box, said = [...svg.querySelectorAll("text")].find((t) => { const r = t.getBoundingClientRect(), u = r.x + r.width / 2, v = r.y + r.height / 2; return u > b.left && u < b.right && v > b.top && v < b.bottom; })?.textContent;
+        inside.add((svg.id || svg.getAttribute("aria-label")?.slice(0, 40) || "a figure") + ": " + deep(box.e, x, y).toFixed(1) + " into the box of " + (said ?? "no text"));
+      }
     }
   }
   // Two traces of a chart that are drawn alike but for their colour: their dash, their points' shape and their fill are the same.
@@ -168,7 +189,7 @@ const MEASURE = `(async () => {
     controls: controls.length,
     japanese: /[\\u3040-\\u30ff\\u4e00-\\u9fff]/.test(document.body.innerText),
     chars: document.body.innerText.length,
-    overlaps, small: [...small],
+    overlaps, small: [...small], inside: [...inside], tips,
   };
 })()`.replace("SMALLEST_FROM", SMALLEST_FROM_WIDTH).replace("SMALLEST", SMALLEST_PX).replace("IGNORE_MARKS", args.includes("--ignore-marks"));
 
@@ -198,7 +219,7 @@ if (!live?.nodes) {
   await send("Fetch.enable", { patterns: Object.keys(answers).map((path) => ({ urlPattern: `*${path}*` })) });
 }
 const findings = [];
-let layouts = 0, rows = 0;
+let layouts = 0, rows = 0, arrows = 0;
 for (const width of widths) {
   await send("Emulation.setDeviceMetricsOverride", { width, height: width < 768 ? 812 : 900, deviceScaleFactor: 1, mobile: width < 768 });
   for (const route of routes) {
@@ -263,6 +284,8 @@ for (const width of widths) {
       for (const o of c.overlaps) found.push(`text over text, or over the side of its box: ${o}`);
       for (const a of c.alike) found.push(`curves told apart by colour alone: ${a}`);
       for (const a of c.abut) found.push(`a value touches its label: ${a}`);
+      for (const t of c.inside) found.push(`an arrow ends in a box and not on its side: ${t}`);
+      arrows += c.tips;
       if (c.small.length) found.push(`${c.small.length} texts of a figure under ${SMALLEST_PX} px: ${c.small.slice(0, 4).join("; ")}`);
     }
     for (const e of errors) found.push(`error: ${e}`);
@@ -272,7 +295,7 @@ for (const width of widths) {
   }
 }
 if (!opt("--routes") && !rows) findings.push({ found: ["no row of a label and a value was measured"] });
-console.log(`${layouts} layouts, ${rows} rows of a label and a value, ${findings.length} with findings`);
+console.log(`${layouts} layouts, ${rows} rows of a label and a value, ${arrows} arrows, ${findings.length} with findings`);
 ws.close();
 const gone = new Promise((r) => { if (chrome.exitCode !== null || chrome.signalCode !== null) r(); else chrome.once("exit", r); });
 chrome.kill();

@@ -2,7 +2,8 @@ name: Followed drafts
 
 # Once a week, apart from the CI of any change: has an Internet-Draft the pages follow a newer revision, or become an
 # RFC, and does CRYPTREC name a newer Ciphers List than the one they use? A failed run is the notice; nothing is changed
-# by it (scripts/check_followed_drafts.py, checklist row 7.31).
+# by it (scripts/check_followed_drafts.py, checklist row 7.31). And are the papers of docs/references.md named as arXiv and their journals name them
+# (scripts/check_cited_papers.py, row 4.4l.37)?
 on:
   schedule:
     - cron: "23 0 * * 1"
@@ -14,7 +15,9 @@ permissions:
 jobs:
   drafts:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - run: python3 -I scripts/check_followed_drafts.py
+      - if: always()
+        run: python3 -I scripts/check_cited_papers.py --selftest && python3 -I scripts/check_cited_papers.py

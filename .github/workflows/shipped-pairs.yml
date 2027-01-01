@@ -1,9 +1,9 @@
 name: Linux as shipped
 
 # Once a week, apart from the CI of any change, and when the tool or its record changes: does every pair of the Linux
-# systems on /tls, over TLS 1.3 and SSH, and each program and server there still use the key exchange the page says? A distribution, a
+# systems on /tls, over TLS 1.3 and SSH, and each program, server and mail server there still use the key exchange the page says? A distribution, a
 # runtime or a server can change its settings with an update. A failed run is the notice; nothing is changed by it
-# (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 to 4.4m.5).
+# (tools/shipped-pairs/measure.py, checklist rows 4.4m.3 to 4.4m.6).
 on:
   schedule:
     - cron: "41 20 * * 0"

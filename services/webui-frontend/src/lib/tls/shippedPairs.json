@@ -1426,5 +1426,252 @@
    "set": null,
    "tls": "x25519"
   }
- }
+ },
+ "mail": {
+  "Ubuntu 22.04": {
+   "Postfix": {
+    "version": "3.6.4",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": {
+    "version": "4.95",
+    "library": "GnuTLS 3.7.3",
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.3.16",
+    "library": null,
+    "receives": "x25519"
+   }
+  },
+  "Ubuntu 24.04": {
+   "Postfix": {
+    "version": "3.8.6",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": {
+    "version": "4.97",
+    "library": "GnuTLS 3.8.3",
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.3.21",
+    "library": null,
+    "receives": "x25519"
+   }
+  },
+  "Ubuntu 26.04": {
+   "Postfix": {
+    "version": "3.10.6",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": {
+     "receives": "X25519MLKEM768",
+     "receives_named": "X25519MLKEM768",
+     "sends": "X25519MLKEM768",
+     "shares": ["x25519"]
+    }
+   },
+   "Exim": {
+    "version": "4.99.1",
+    "library": "GnuTLS 3.8.12",
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.4.2",
+    "library": null,
+    "receives": "X25519MLKEM768"
+   }
+  },
+  "Debian 12": {
+   "Postfix": {
+    "version": "3.7.11",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": {
+    "version": "4.96",
+    "library": "GnuTLS 3.7.9",
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.3.19",
+    "library": null,
+    "receives": "x25519"
+   }
+  },
+  "Debian 13": {
+   "Postfix": {
+    "version": "3.10.13",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": {
+     "receives": "X25519MLKEM768",
+     "receives_named": "X25519MLKEM768",
+     "sends": "X25519MLKEM768",
+     "shares": ["x25519"]
+    }
+   },
+   "Exim": {
+    "version": "4.98.2",
+    "library": "GnuTLS 3.8.9",
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "secp256r1",
+    "shares": ["secp256r1", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.4.1",
+    "library": null,
+    "receives": "X25519MLKEM768"
+   }
+  },
+  "RHEL 9": {
+   "Postfix": {
+    "version": "3.5.25",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": null,
+   "Dovecot": null
+  },
+  "RHEL 9, DEFAULT:PQ": {
+   "Postfix": {
+    "version": "3.5.25",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": null,
+   "Dovecot": null
+  },
+  "RHEL 10": {
+   "Postfix": {
+    "version": "3.8.5",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": null,
+   "Dovecot": null
+  },
+  "Amazon Linux 2023": {
+   "Postfix": {
+    "version": "3.7.2",
+    "library": null,
+    "receives": "x25519",
+    "receives_named": "x25519",
+    "sends": "x25519",
+    "shares": ["x25519"],
+    "added": null
+   },
+   "Exim": null,
+   "Dovecot": {
+    "version": "2.3.20",
+    "library": null,
+    "receives": "x25519"
+   }
+  },
+  "openSUSE Leap 16.0": {
+   "Postfix": {
+    "version": "3.11.7",
+    "library": null,
+    "receives": "X25519MLKEM768",
+    "receives_named": "X25519MLKEM768",
+    "sends": "X25519MLKEM768",
+    "shares": ["x25519"],
+    "added": {
+     "receives": "X25519MLKEM768",
+     "receives_named": "X25519MLKEM768",
+     "sends": "X25519MLKEM768",
+     "shares": ["x25519"]
+    }
+   },
+   "Exim": {
+    "version": "4.98.2",
+    "library": null,
+    "receives": "X25519MLKEM768",
+    "receives_named": "X25519MLKEM768",
+    "sends": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.4.5",
+    "library": null,
+    "receives": "X25519MLKEM768"
+   }
+  },
+  "Fedora 45": {
+   "Postfix": {
+    "version": "3.11.7",
+    "library": null,
+    "receives": "X25519MLKEM768",
+    "receives_named": "X25519MLKEM768",
+    "sends": "X25519MLKEM768",
+    "shares": ["x25519"],
+    "added": {
+     "receives": "X25519MLKEM768",
+     "receives_named": "X25519MLKEM768",
+     "sends": "X25519MLKEM768",
+     "shares": ["x25519"]
+    }
+   },
+   "Exim": {
+    "version": "4.100.3",
+    "library": null,
+    "receives": "X25519MLKEM768",
+    "receives_named": "X25519MLKEM768",
+    "sends": "X25519MLKEM768",
+    "shares": ["X25519MLKEM768", "x25519"]
+   },
+   "Dovecot": {
+    "version": "2.4.5",
+    "library": null,
+    "receives": "X25519MLKEM768"
+   }
+  }
+ },
+ "postfix_set": "tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT"
 }

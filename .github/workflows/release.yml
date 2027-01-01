@@ -1,0 +1,27 @@
+name: Release
+
+# When a version is tagged, and when its Release is written or changed: is it what checklist row 6.15 asks for (scripts/check_release.sh)? Tags and Releases
+# are published text that no other job reads. A failed run is the notice; nothing is changed by it.
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - run: pip install pytest
+      - run: scripts/check_release.sh "$TAG"
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

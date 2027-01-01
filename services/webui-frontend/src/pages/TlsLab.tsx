@@ -10,6 +10,7 @@ import ExternalPskPanel from "../components/ExternalPskPanel";
 import FirstFlightPanel from "../components/FirstFlightPanel";
 import GroupChoicePanel from "../components/GroupChoicePanel";
 import HelloRetryPanel, { type RetryRequest } from "../components/HelloRetryPanel";
+import ShippedMailPanel from "../components/ShippedMailPanel";
 import ShippedPairsPanel from "../components/ShippedPairsPanel";
 import PageHeader from "../components/PageHeader";
 import Panel from "../components/Panel";
@@ -466,6 +467,7 @@ export default function TlsLab() {
 
       <TabPanel name="tls" id="shipped" open={open}>
       <ShippedPairsPanel />
+      <ShippedMailPanel />
       </TabPanel>
 
       <TabPanel name="tls" id="psk" open={open}>
