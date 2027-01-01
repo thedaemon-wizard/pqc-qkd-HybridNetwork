@@ -13,6 +13,9 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Added
 
+- `/bb84` compares the two fibres on land with two undersea cables of the Mediterranean, whose receivers work out how the line turns the light, for more than a year (A. Mecozzi, doi:10.5281/zenodo.21397470, CC BY 4.0). A receiver set once would read 0.11 % and 0.17 % of the bits wrong five minutes later, against 11.7 % and 11.6 % on land. Between Athens and Chania the line mostly comes back with the day of the sun. Two days of each can be replayed on the sphere, for both bases (`tools/polarisation-drift/undersea.py`, `docs/keyrate.md` section 9.13; checklist row 4.4d.18).
+- `/bb84` draws the swinging span of its reading of the sway in three dimensions: for each measured pace, how far such a span hangs through, moving with that part of the measured minute. It can be turned, and drawn flat (`src/lib/three/spanScene.ts`; checklist row 4.4d.19).
+- Four test runs of CI name the tests that they run, so that one which no job runs can be found in the logs.
 - `/bb84` shows what the light behind two laid fibres does within seconds: it sways, about 0.17, 0.45 and 0.95 times a second on one line and 0.44 and 1.97 times on the other, in calm air and more strongly in wind. A measured minute can be replayed on the sphere and as a line beside the spectrum. And it asks by how much light Bob should set his polarisers: some five seconds of a laser, and longer with few photons (`tools/polarisation-drift/drift.py`, `docs/keyrate.md` section 9.12; checklist row 4.4d.17).
 - `/tls`, tab "Linux as shipped", measures the programs with which a mail is read too, on seven systems. Thunderbird uses ML-KEM also where the system's openssl has none; Mutt and NeoMutt only on Fedora 45 (`tools/shipped-pairs/mail/read.sh`; checklist row 4.4m.7).
 - Eight more rows of the checklist are checked by a machine, 759 of 777: that no arrow of a figure ends in a box instead of on its side (`scripts/webui_layout_sweep.mjs`; 1,138 arrows), what a signature from hashes costs beside one from a lattice, that a run on `/cv-qkd` does not hold the page, how long the unit tests may take, and, in workflows of their own, that a tagged release is what row 6.15 asks for (`scripts/check_release.sh`) and, weekly, that the papers of `docs/references.md` are named as arXiv or their journals name them (`scripts/check_cited_papers.py`). Twelve titles there had been shortened or changed, and are corrected.
@@ -291,6 +294,7 @@ verified at the time, is [`docs/phases.md`](docs/phases.md).
 
 ### Fixed
 
+- `/bb84` no longer breaks when Run or Reset is pressed while the replay of a click has its photon at the beam splitter: the drawing read the clicks of a round that was no longer there.
 - `/protocol-lab`: beside the map, a link's name and its key rate could touch in a wide font. There is always a gap between them now.
 - The figures in 3D: a step's dots stopped short of the end of their lines on a machine that draws fewer than ten pictures a second, and on `/qkd-protocols` they stood at the start as the section opened with its replay on the last step. They now stand at the end in both cases.
 - `/cv-qkd` gave way to the notice "This page failed to render" when the reader chose keys of 384 bits or more in its Key Lab and let a block run, and did so again at every visit from that browser tab: the default derivation, one SHA-256, gives 256 bits at most. A longer key now takes HKDF-SHA256, SHA-256 chosen again takes 256 bits, and a tab that kept such keys opens again. The fault was there from 2026-12-16.

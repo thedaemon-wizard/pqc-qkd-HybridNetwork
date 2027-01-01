@@ -80,6 +80,16 @@ export function swayTrace(line: LineId): number[] {
   for (let k = 0; k < 50; k++) { const next = [0, 0, 0]; for (const o of off) { const d = o[0] * axis[0] + o[1] * axis[1] + o[2] * axis[2]; for (let i = 0; i < 3; i++) next[i] += d * o[i]; } axis = next.map((v) => v / Math.hypot(...next)); }
   return off.map((o) => (Math.asin(Math.max(-1, Math.min(1, o[0] * axis[0] + o[1] * axis[1] + o[2] * axis[2]))) * 180) / Math.PI);
 }
+/** The part of `y`, `n` values a second, that swings `hz` times a second: its size, and its state at a time in seconds from -1 to 1. Least squares, with the mean. */
+export function swingIn(y: readonly number[], n: number, hz: number): { size: number; at: (s: number) => number } {
+  const mean = meanOf(y), w = 2 * Math.PI * hz;
+  let cc = 0, ss = 0, cs = 0, yc = 0, ys = 0;
+  y.forEach((v, i) => { const c = Math.cos((w * i) / n), s = Math.sin((w * i) / n); cc += c * c; ss += s * s; cs += c * s; yc += (v - mean) * c; ys += (v - mean) * s; });
+  const det = cc * ss - cs * cs, a = (yc * ss - ys * cs) / det, b = (ys * cc - yc * cs) / det, size = Math.hypot(a, b);
+  return { size, at: (s) => (a * Math.cos(w * s) + b * Math.sin(w * s)) / size };
+}
+/** That part of the measured minute, in degrees. */
+export const swayAt = (line: LineId, hz: number) => swingIn(swayTrace(line), data.lines[line].sway.minute.points_per_second, hz);
 /** From where the reader sees the minute in front: how far the sphere is turned, and whether from above its equator or from below (degrees). */
 export function facing(line: LineId): { turn: number; above: number } {
   const [a, b, c] = minuteOf(line).reduce<number[]>((m, p) => m.map((v, i) => v + p[i]), [0, 0, 0]);

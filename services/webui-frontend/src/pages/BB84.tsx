@@ -12,6 +12,7 @@ import { BUNDLED_PARAMS, channelFromParams } from "../lib/sim/keyrate";
 import { drawSeed, seedFromLocation } from "../lib/sim/runSeed";
 import Bb84ClickReplay from "../components/Bb84ClickReplay";
 import PolarisationDrift from "../components/PolarisationDrift";
+import PolarisationSea from "../components/PolarisationSea";
 import PolarisationSphere from "../components/PolarisationSphere";
 import PolarisationLook from "../components/PolarisationLook";
 import PolarisationSway from "../components/PolarisationSway";
@@ -250,8 +251,8 @@ export default function BB84() {
                                  color: colors.textPri, borderRadius: 8, padding: "10px 12px",
                                  fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
         <b>Simulation, not measurement.</b> Everything here is a simulation in your browser of the channel model
-        described below. Four sections are the exception, from “The same sphere, measured in laid fibre” to “By how much light should Bob set his polarisers?”:
-        they show two published measurements and calculate with them. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
+        described below. Five sections are the exception, from “The same sphere, measured in laid fibre” to “On two undersea lines the same setting lasts for hours”:
+        they show three published sets of measurements and calculate with them; the swinging span among them is a model. The run draws each round&apos;s pulses from a pseudo-random generator, sifts the clicks and
         computes the QBER of every sifted bit: no light is sent, no sample is set aside for parameter estimation,
         error correction and privacy amplification are run on one block made at the round&apos;s QBER and not on the
         round&apos;s own bits, and the key store is a count of bits that an illustrative yield fills and a fixed draw
@@ -438,6 +439,7 @@ export default function BB84() {
       <PolarisationTracking params={params} />
       <PolarisationSway />
       <PolarisationLook />
+      <PolarisationSea />
 
       {/* Frames + stats. One column below 768px (lib/layout.ts). This row is
           what scrolled the page sideways at 375px, by 82px: a bare `1fr` track

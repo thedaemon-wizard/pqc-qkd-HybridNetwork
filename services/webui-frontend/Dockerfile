@@ -4,7 +4,8 @@ WORKDIR /app
 # without it), and `npm ci` installs exactly what it pins -- the same command
 # CI runs. `npm install` could resolve a different tree from the same ranges.
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Twice at most: esbuild's installer runs the program that it has just written, and now and then finds the file still open (ETXTBSY, 2027-01-01).
+RUN npm ci --no-audit --no-fund || npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 

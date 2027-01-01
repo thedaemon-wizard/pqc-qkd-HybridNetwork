@@ -7,11 +7,11 @@ import type { View3dRun } from "../lib/useDrawn3d";
 import { TURN } from "../lib/three/isometric";
 
 /** An article's isometric figure in three dimensions, to be turned by the reader. `name` marks the drawing (data-NAME-3d) and the line that says from where it is seen. */
-export default function TurnedView({ name, id, shape, make, label, caption, region, turnIt, note, run }: {
-  name: string; id: string; shape: number; make: () => Scene3d; label: string; caption: string; region: string; turnIt: string; note: string; run: View3dRun;
+export default function TurnedView({ name, id, shape, make, label, caption, region, turnIt, note, run, front = "seen as in the article's figure" }: {
+  name: string; id: string; shape: number; make: () => Scene3d; label: string; caption: string; region: string; turnIt: string; note: string; run: View3dRun; /** how it stands before the reader turns it */ front?: string;
 }) {
   const [turn, setTurn] = useState(0);
-  const seen = turn ? `seen from ${Math.abs(turn)}° further ${turn < 0 ? "left" : "right"}` : "seen as in the article's figure";
+  const seen = turn ? `seen from ${Math.abs(turn)}° further ${turn < 0 ? "left" : "right"}` : front;
   return (
     <>
       <ScrollRegion aria-label={region}><div id={id} style={{ minWidth: FIGURE_MIN_PX, maxWidth: 880, background: colors.panelDark, borderRadius: 8 }}>

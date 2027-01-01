@@ -128,7 +128,7 @@ def test_the_table_of_the_document_is_what_the_file_and_the_rate_give():
     spec = importlib.util.spec_from_file_location("skr", ROOT / "services/bb84-kme/app/backends/_skr.py")
     skr = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(skr)
-    section = (ROOT / "docs/keyrate.md").read_text(encoding="utf-8").split("### 9.11 ")[1].split("\n## ")[0]
+    section = (ROOT / "docs/keyrate.md").read_text(encoding="utf-8").split("### 9.11 ")[1].split("\n### ")[0]
     rows = [[c.strip() for c in line.strip("|").split("|")] for line in section.splitlines() if line.startswith("| ") and "%" in line]
     lines = json.loads(FILE.read_text(encoding="utf-8"))["lines"]
 
