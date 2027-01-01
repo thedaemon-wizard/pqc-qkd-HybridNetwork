@@ -54,7 +54,8 @@ describe("the tabs", () => {
   const SECTIONS: Record<string, string[]> = {
     handshake: ["Run a handshake", "The handshake, step by step", "The messages", "On the wire: the record layer (RFC 9846 section 5)", "The shared secret", "The client's checks of the server",
       "The client's certificate and its purpose", "The key schedule (RFC 9846 section 7.1), the same on both ends",
-      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?"],
+      "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?",
+      "A certificate from both ends, over a slow line"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
     shipped: ["Two Linux systems as shipped: is the key exchange post-quantum?", "Mail servers as shipped: is a mail on its way post-quantum?"],
@@ -94,12 +95,14 @@ describe("the tabs", () => {
   it("save a PNG of the open tab, its figure where it draws one, and offer WebM and GIF only there", () => {
     const figures = [...PAGE.matchAll(/(\w+): "#(tls-[\w-]+)"/g)].map((m) => [m[1], m[2]]);
     expect(figures).toEqual([["handshake", "tls-sequence"], ["retry", "tls-retry-sequence"], ["shipped", "tls-shipped-lists"], ["psk", "tls-psk-sequence"]]);
+    const above = (id: string) => markup(addressOf(id)).split('<div role="tabpanel"')[0]; // the page's own toolbar; a section in a closed tab can have another
     for (const [id, svg] of figures) {
       const panel = markup(addressOf(id)).split(`id="tls-panel-${id}"`)[1].split('<div role="tabpanel"')[0];
       expect(panel, id).toContain(`<svg id="${svg}"`);
-      expect(markup(addressOf(id)), id).toContain("WebM (HQ)");
+      expect(above(id), id).toContain("WebM (HQ)");
     }
-    expect(markup("/tls?tab=cbom")).not.toContain("WebM (HQ)");
+    expect(above("cbom")).toContain("CSV");
+    expect(above("cbom")).not.toContain("WebM (HQ)");
     // The JSON and the CSV follow the tab with the record too.
     expect(PAGE).toContain('open.id === "shipped" ? () => ({ simulation: "no: measured in the container images of the systems and the runtimes", ...SHIPPED }) : json');
     expect(PAGE).toContain('open.id === "shipped" ? () => SHIPPED.pairs : csvRows');

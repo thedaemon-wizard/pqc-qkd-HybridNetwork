@@ -31,7 +31,9 @@ export default function FirstFlightPanel({ group }: { group: GroupName }) {
       <p style={{ ...text, marginTop: 0 }}>
         At the start of a connection TCP lets a server send only so many bytes before the client has acknowledged any: the
         initial window. RFC 6928 section 2 sets its upper bound, {withCommas(INITIAL_WINDOW)} bytes where a segment carries
-        1,460. The window is a setting of the server&apos;s host, so another server&apos;s may differ.
+        1,460. The window is a setting of the server&apos;s host, so another server&apos;s may differ. Linux counts ten packets and not
+        bytes, and OpenSSL can need more packets than the length alone: an answer a little below the bound can still have to wait,
+        as the section after this one shows.
       </p>
       <p style={text}>
         QUIC, which carries HTTP/3, has a limit that is not a setting: until the server has confirmed the client&apos;s address,

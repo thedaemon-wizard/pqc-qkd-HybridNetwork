@@ -750,6 +750,10 @@ names the creators, the source and the licence beside the numbers.
 | A. Mecozzi, *Data to reproduce the figures in the Optica paper "Earth-Scale Precursors of the Kamchatka Earthquake Revealed via Polarization Monitoring in Undersea Mediterranean Optical Fiber Links"*, [doi:10.5281/zenodo.21397470](https://doi.org/10.5281/zenodo.21397470) | `tools/polarisation-drift/undersea.py`, `src/lib/sim/polarisationSea.json` | its five lines: the turns averaged over each minute, without the stretches that repeat one value; from these the calculated error of a receiver's setting by its age, and the turn every ten minutes of two days | `/bb84`, row 4.4d.18 |
 | Deutscher Wetterdienst, the strongest gust in every ten minutes at Erfurt-Weimar (station 01270), [opendata.dwd.de](https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/extreme_wind/historical/) | the same | the gusts, joined to the two records by time: classes, and the mean of an hour | the same |
 
+`services/webui-frontend/src/lib/tls/vectors/grid-link.json` has numbers typed in from Tables IV, V and VI of F. Bohigas-Daranas *et al.*,
+[arXiv:2612.48965v1](https://arxiv.org/abs/2612.48965v1), whose text and figures are CC BY-NC-SA 4.0: packets, bytes and times, for a test that compares
+them with this project's calculation (row 4.4g.61). No text, table image or figure of it is copied.
+
 `/protocol-lab` restates numbers from five papers and names from one
 specification. Nothing below is vendored or redistributed: no figure, map,
 table image or passage of text is copied. The topology drawings are this
