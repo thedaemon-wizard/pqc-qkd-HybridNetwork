@@ -23,4 +23,5 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - run: python3 -I tools/shipped-pairs/measure.py --check services/webui-frontend/src/lib/tls/shippedPairs.json
+      # A change is checked against the systems whose packages can be had, with a warning for the others. The weekly run wants them all.
+      - run: python3 -I tools/shipped-pairs/measure.py --check services/webui-frontend/src/lib/tls/shippedPairs.json --may-miss ${{ github.event_name == 'pull_request' && 3 || 0 }}

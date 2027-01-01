@@ -8,6 +8,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = json.loads((ROOT / "services/webui-frontend/src/lib/tls/shippedPairs.json").read_text(encoding="utf-8"))
 spec = importlib.util.spec_from_file_location("shipped_pairs", ROOT / "tools/shipped-pairs/measure.py")
@@ -45,3 +47,33 @@ def test_a_changed_key_exchange_anywhere_is_seen_and_a_new_version_is_not():
         record = copy.deepcopy(RECORD)
         record[kind][system][what] = None
         assert measure.outcome(record) != was
+
+
+def test_a_system_without_its_packages_is_left_out_and_named_and_a_change_beside_it_is_still_seen():
+    """A distributor's server that does not answer says nothing about the key exchange of its system (2027-01-01: openSUSE's gave 503, a mirror of Fedora's stood still)."""
+    def start(name):
+        if name in down:
+            raise measure.Unreachable("503")
+        return {"system": name}
+
+    names, missing, down = list(measure.SYSTEMS), {}, {"openSUSE Leap 16.0"}
+    with measure.cf.ThreadPoolExecutor(4) as ex:
+        assert list(measure.each(ex, start, names, missing, 1)) == [n for n in names if n not in down] and missing == {"openSUSE Leap 16.0": "503"}
+        for down, most in ({"openSUSE Leap 16.0"}, 0), ({"openSUSE Leap 16.0", "Fedora 45"}, 1), ({measure.REFERENCE}, 3):  # noqa: B007 -- read by start
+            with pytest.raises(SystemExit, match="does not say that anything has changed"):
+                measure.each(ex, start, names, {}, most)
+
+    got = {**copy.deepcopy(RECORD), "missing": missing}
+    for kind in ("systems", "mail", "readers"):
+        del got[kind]["openSUSE Leap 16.0"]
+    got["pairs"] = [p for p in got["pairs"] if "openSUSE Leap 16.0" not in (p["client"], p["server"])]
+    was = measure.outcome(RECORD)
+    assert measure.without(was, got) == measure.outcome(got) and len(got["pairs"]) == len(RECORD["pairs"]) - 2 * len(names) + 1
+    # Missing and not named, it differs; and so does a change in a pair that was measured.
+    assert measure.without(was, {**got, "missing": {}}) != measure.outcome(got)
+    got["pairs"][0]["tls"] = "another"
+    assert measure.without(was, got) != measure.outcome(got)
+    # Fedora's packages can be had at first and not later, for the mail readers alone.
+    late = {**copy.deepcopy(RECORD), "missing": {"Fedora 45": "slow"}}
+    del late["readers"]["Fedora 45"]
+    assert measure.without(was, late) == measure.outcome(late) and "Fedora 45" in measure.without(was, late)["systems"]

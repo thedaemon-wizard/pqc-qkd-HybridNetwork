@@ -40,7 +40,9 @@ HERE = Path(__file__).resolve().parent
 # dpkg syncs every file to the disk, which takes minutes on a busy one and does nothing for a container that is thrown away.
 APT = ("export DEBIAN_FRONTEND=noninteractive; echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/lab; apt-get -qq update && "
        "apt-get -qq install -y --no-install-recommends openssl openssh-server openssh-client nginx apache2 curl python3")
-DNF = "dnf -q -y install openssl openssh-server openssh-clients nginx httpd mod_ssl python3"
+# dnf stays with a mirror that sends a kilobyte a second: on 2027-01-01 one held Fedora up for 15 minutes on a runner of CI. Below this rate it takes the next.
+DNF = ("grep -q minrate /etc/dnf/dnf.conf || printf '\\nminrate=200k\\ntimeout=20\\n' >> /etc/dnf/dnf.conf; "
+       "dnf -q -y install openssl openssh-server openssh-clients nginx httpd mod_ssl python3")
 UBI = "registry.access.redhat.com/ubi{0}/ubi"
 #: Name -> (image, how its packages are installed, what is set afterwards).
 SYSTEMS: dict[str, tuple[str, str, str]] = {
@@ -166,9 +168,14 @@ head -c 1000000 /dev/zero | ssh -v -i /lab/key -o StrictHostKeyChecking=no -o Us
 
 
 def sh(*cmd: str, check: bool = True, timeout: int = 600) -> str:
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+    # the key of the run's own sshd is made anew each time; it is still not for a log
+    said = re.sub(r"-----BEGIN.*?-----END [A-Z ]+-----\s*", "(this run's key)", " ".join(cmd), flags=re.S)[:160]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"{said} ...\nnot done after {timeout} s") from None
     if check and r.returncode:
-        raise SystemExit(f"{' '.join(cmd)[:160]} ...\n{r.stdout[-800:]}{r.stderr[-800:]}")
+        raise SystemExit(f"{said} ...\n{r.stdout[-800:]}{r.stderr[-800:]}")
     return r.stdout
 
 
@@ -176,11 +183,18 @@ def host(name: str) -> str:
     return f"{TAG}-{re.sub('[^a-z0-9]+', '-', name.lower())}"
 
 
+def packages_had(name: str, command: str, timeout: int) -> str:
+    try:
+        return sh("docker", "exec", host(name), "sh", "-c", command, timeout=timeout)
+    except SystemExit as e:
+        raise Unreachable(" ".join(str(e).split())[-600:]) from None
+
+
 def start(name: str, key: tuple[str, str]) -> dict:
     image, packages, setting = SYSTEMS[name]
     sh("docker", "run", "-d", "--platform", "linux/amd64", "--name", host(name), "--network", TAG, image, "sleep", "1800")
-    said = sh("docker", "exec", "-e", f"KEY={key[0]}", "-e", f"PUB={key[1]}", host(name), "sh", "-c",
-              f"for i in 1 2 3; do ({packages}) >/lab.log 2>&1 && break; sleep 5; done; command -v sshd >/dev/null || {{ tail -n 20 /lab.log; exit 1; }}; {setting or ':'} >/dev/null 2>&1; {SETUP}")
+    packages_had(name, f"for i in 1 2 3; do ({packages}) >/lab.log 2>&1 && break; sleep 5; done; command -v sshd >/dev/null || {{ tail -n 20 /lab.log; exit 1; }}", 600)
+    said = sh("docker", "exec", "-e", f"KEY={key[0]}", "-e", f"PUB={key[1]}", host(name), "sh", "-c", f"{setting or ':'} >/dev/null 2>&1; {SETUP}")
     system, openssl, openssh, policy, client, server = said.strip().splitlines()[-6:]
     return {"system": system, "openssl": openssl, "openssh": openssh, "set": setting or None, "has_pq_policy": policy == "yes",
             "ssh_client": client.split(","), "ssh_server": server.split(",")}
@@ -326,7 +340,7 @@ def readers(system: str, port: int) -> dict:
     """The mail readers of a system: the group that each gets from the reference's server, and the groups of which it sends a share."""
     name, peer, found = host(system), host(REFERENCE), {}
     sh("docker", "cp", "-q", str(HERE / "mail"), f"{name}:/lab/mail")
-    for i, line in enumerate(sh("docker", "exec", name, "sh", "/lab/mail/read.sh", "install", timeout=900).splitlines()):
+    for i, line in enumerate(packages_had(system, "sh /lab/mail/read.sh install", 900).splitlines()):
         what, version, library = line.split()
         at, log = port + i, f"/lab/{port + i}.log"
         sh("docker", "exec", "-d", peer, "sh", "-c", f"openssl s_server -accept {at} -cert /lab/tls.crt -key /lab/tls.key -www -msg >{log} 2>&1 </dev/null")
@@ -356,25 +370,47 @@ def server(name: str, lab: Path) -> dict:
     return {"version": said[0], "library": " ".join((s["library"], *said[1:])), "through": s.get("through"), "set": s.get("set"), "tls": group}
 
 
-def measure() -> dict:
+class Unreachable(Exception):
+    """A distributor's packages could not be had. That says nothing about the key exchange of its system."""
+
+
+def each(ex: cf.Executor, work, names, missing: dict[str, str], most: int) -> dict:
+    """work(name) for every name; a system whose packages cannot be had goes to `missing`, and too many of them end the run."""
+    jobs, out = {n: ex.submit(work, n) for n in names}, {}
+    for n, job in jobs.items():
+        try:
+            out[n] = job.result()
+        except Unreachable as e:
+            missing[n] = str(e)
+    if len(missing) > most or REFERENCE in missing:
+        raise SystemExit("not measured, as packages could not be had; this does not say that anything has changed:\n" + "\n".join(f"{n}: {why}" for n, why in missing.items()))
+    return out
+
+
+def measure(most: int = 0) -> dict:
+    """most: for how many systems the packages may be missing. What is then not in the answer is named in its `missing`."""
+    missing: dict[str, str] = {}
     if sh("docker", "ps", "-aq", "--filter", f"name={TAG}-"):
         raise SystemExit(f"containers named {TAG}-... exist: another run, or what is left of one")
+    # `docker run` is content with the image that this machine has from weeks ago.
+    with cf.ThreadPoolExecutor(6) as ex:
+        list(ex.map(lambda i: sh("docker", "pull", "-q", "--platform", "linux/amd64", i), sorted({x[0] for x in (*SYSTEMS.values(), *PROGRAMS.values())} | {x["image"] for x in SERVERS.values()})))
     sh("docker", "network", "create", TAG)
     try:
         # A key for this run alone, made in the first image that has ssh-keygen.
         made = sh("docker", "run", "--rm", "--platform", "linux/amd64", "fedora:45", "sh", "-c",
                   "dnf -q -y install openssh >/dev/null 2>&1; ssh-keygen -q -t ed25519 -N '' -C lab -f /k; cat /k; echo =====; cat /k.pub").split("=====")
         with cf.ThreadPoolExecutor(len(SYSTEMS)) as ex:
-            systems = dict(zip(SYSTEMS, ex.map(lambda n: start(n, (made[0].strip(), made[1].strip())), SYSTEMS), strict=True))
+            systems = each(ex, lambda n: start(n, (made[0].strip(), made[1].strip())), SYSTEMS, missing, most)
         with cf.ThreadPoolExecutor(8) as ex:
-            pairs = list(ex.map(lambda p: meet(*p), [(c, s) for c in SYSTEMS for s in SYSTEMS]))
+            pairs = list(ex.map(lambda p: meet(*p), [(c, s) for c in systems for s in systems]))
         for p in pairs:
             groups, shares = p.pop("hello")
             if systems[p["client"]].setdefault("tls_groups", groups) != groups or systems[p["client"]].setdefault("tls_shares", shares) != shares:
                 raise SystemExit(f"{p['client']} offers other groups to {p['server']}")
         crt, key = (sh("docker", "exec", host(REFERENCE), "cat", f"/lab/tls.{x}").strip() for x in ("crt", "key"))
         with cf.ThreadPoolExecutor(6) as ex:
-            for n, what in zip(SYSTEMS, ex.map(lambda i: shipped_with(i[1], 5000 + 10 * i[0]), enumerate(SYSTEMS)), strict=True):
+            for n, what in zip(systems, ex.map(lambda i: shipped_with(i[1], 5000 + 10 * i[0]), enumerate(systems)), strict=True):
                 systems[n]["programs"] = what
             programs = dict(zip(PROGRAMS, ex.map(lambda i: program(i[1], 6000 + i[0], crt, key), enumerate(PROGRAMS)), strict=True))
         with tempfile.TemporaryDirectory() as t, cf.ThreadPoolExecutor(6) as ex:
@@ -388,13 +424,13 @@ def measure() -> dict:
                 f.chmod(0o755 if f.is_dir() else 0o644)
             servers = dict(zip(SERVERS, ex.map(lambda n: server(n, lab), SERVERS), strict=True))
         sh("docker", "cp", "-q", str(HERE / "mail"), f"{host(REFERENCE)}:/lab/mail")
-        there = [(n, what) for n in SYSTEMS for what in MAIL if (n, what) not in NOT_PACKAGED]
+        there = [(n, what) for n in systems for what in MAIL if (n, what) not in NOT_PACKAGED]
         with cf.ThreadPoolExecutor(6) as ex:
             found = dict(zip(there, ex.map(lambda i: mail(*i[1], 7000 + i[0], crt, key), enumerate(there)), strict=True))
-        mails = {n: {what: found.get((n, what)) for what in MAIL} for n in SYSTEMS}
+        mails = {n: {what: found.get((n, what)) for what in MAIL} for n in systems}
         with cf.ThreadPoolExecutor(len(READ_ON)) as ex:
-            read = dict(zip(READ_ON, ex.map(lambda i: readers(i[1], 8000 + 20 * i[0]), enumerate(READ_ON)), strict=True))
-        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET, "readers": read}
+            read = each(ex, lambda n: readers(n, 8000 + 20 * READ_ON.index(n)), [n for n in READ_ON if n in systems], missing, most)
+        return {"systems": systems, "pairs": pairs, "reference": REFERENCE, "programs": programs, "servers": servers, "mail": mails, "postfix_set": POSTFIX_SET, "readers": read, **({"missing": missing} if missing else {})}
     finally:
         sh("docker", "rm", "-f", *(host(n) for n in (*SYSTEMS, *PROGRAMS, *SERVERS)), *(host(f"{n} {what}") for n in SYSTEMS for what in MAIL), check=False)
         sh("docker", "network", "rm", TAG, check=False)
@@ -416,13 +452,25 @@ def outcome(record: dict) -> dict:
             "readers": {n: {what: r and (r["tls"], r["shares"]) for what, r in of.items()} for n, of in record.get("readers", {}).items()}}
 
 
+def without(record: dict, got: dict) -> dict:
+    """The record's outcome less what the run names as missing. Anything else that the run does not have stays in, and then differs."""
+    def there(kind: str, name: str) -> bool:
+        return name in got[kind] or name not in got.get("missing", {})
+    return {k: [p for p in v if there("systems", p["client"]) and there("systems", p["server"])] if k == "pairs" else {n: x for n, x in v.items() if there(k, n)} for k, v in record.items()}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     how = ap.add_mutually_exclusive_group()
     how.add_argument("--check", type=Path)
     how.add_argument("--write", type=Path)
+    ap.add_argument("--may-miss", type=int, default=0, metavar="N", help="compare the others where the packages of up to N systems cannot be had")
     a = ap.parse_args()
-    got = measure()
+    if a.write and a.may_miss:
+        ap.error("a record is of all systems")
+    got = measure(a.may_miss)
+    for n, why in got.get("missing", {}).items():
+        print(f"::warning::{n} was not measured, or not all of it: its packages could not be had ({why[-300:]})")
     for n, s in got["systems"].items():
         print(f"{n:20} {s['system']}, OpenSSL {s['openssl']}, OpenSSH {s['openssh']}; " + ", ".join(f"{p} {x['version']} {x['tls']}" for p, x in s["programs"].items()))
     for n, p in got["programs"].items():
@@ -438,7 +486,7 @@ def main() -> int:
     if a.write:
         a.write.write_text(re.sub(r"\[\n\s+([^\[\]{}]*?)\n\s+\]", lambda m: "[" + re.sub(r"\n\s+", " ", m[1]) + "]", json.dumps({"measured": datetime.date.today().isoformat(), **got}, indent=1)) + "\n", encoding="utf-8")
     if a.check:
-        then, now = outcome(json.loads(a.check.read_text(encoding="utf-8"))), outcome(got)
+        then, now = without(outcome(json.loads(a.check.read_text(encoding="utf-8"))), got), outcome(got)
         for kind in ("systems", "programs", "servers", "mail", "readers"):
             for n in now[kind]:
                 if then[kind].get(n) != now[kind][n]:
