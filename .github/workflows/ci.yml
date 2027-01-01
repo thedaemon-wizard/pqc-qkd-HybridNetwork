@@ -149,6 +149,8 @@ jobs:
       - name: Unit tests
         env:
           OPENBLAS_NUM_THREADS: "1"
+        # The suite's budget (row 5.9): 84 s on 1 January 2027.
+        timeout-minutes: 5
         run: pytest tests/ -v -n 4 --dist worksteal
 
   keyrate:
@@ -219,6 +221,8 @@ jobs:
       # until vitest was added -- the frontend carries real simulation code, so
       # "it compiles" was never enough of a gate.
       - name: Unit tests
+        # The suite's budget (row 5.9): 187 s on 1 January 2027.
+        timeout-minutes: 8
         run: npm test
         working-directory: services/webui-frontend
 

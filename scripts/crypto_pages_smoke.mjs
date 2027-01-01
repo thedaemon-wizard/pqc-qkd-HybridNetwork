@@ -93,6 +93,7 @@ const HELPERS = `(() => {
       return blobs.length ? blobs[0].text() : null;
     },
     longest: () => Math.max(0, ...long.splice(0)),
+    tasks: () => long.splice(0).sort((x, y) => y - x),
   };
 })()`;
 /** RSA keys cannot be made, or take their time: WebCrypto makes them, so these are the only algorithms that can wait. */
@@ -301,12 +302,20 @@ say("/ca: a landmark verdict goes with the choices it was made with", /Accepted/
 // ---- /pqc and /interop --------------------------------------------------------------------------------------------------
 const PQC = `/Run round-trips/.test(T.main())`, CROSS = `T.panel("Independent cross-check")`;
 await open("/pqc", PQC);
+// What a signature of each family costs, as the page prints it: the last "Elapsed" is the signature's.
+const elapsed = async () => Number((await run("T.main()")).match(/Elapsed\s*([\d.]+) ms/g)?.at(-1)?.match(/[\d.]+/)[0]);
+await run(`T.select("Signature algorithm", "ML-DSA-65")`);
+await run(`T.click("Run round-trips")`);
+await until(`/Rejects tampered/.test(T.main())`, 60_000);
+const lattice = await elapsed();
 await run("T.longest()");
 await run(`T.select("Signature algorithm", "SLH-DSA-SHA2-192s")`);
 await run(`T.click("Run round-trips")`);
 await until(`/Rejects tampered/.test(T.main())`, 60_000);
 const heldBySlh = await run("T.longest()");
 say("/pqc: SLH-DSA does not hold the page", heldBySlh <= 600, `${heldBySlh} ms`);
+const hashes = await elapsed();
+say("/pqc: the page shows that a signature from hashes alone costs far more than one from a lattice", hashes > 20 * lattice, `${hashes} ms against ${lattice} ms`);
 backend = "ok";
 await open("/pqc", PQC);
 await run(`T.click("Run round-trips")`);
@@ -329,11 +338,24 @@ await sleep(2500);
 seen = await run(`document.querySelector("main p[aria-live]").innerText`);
 say("/interop: a matrix that cannot be loaded is said to be", !/^Loading/.test(seen), seen);
 
+// ---- /cv-qkd --------------------------------------------------------------------------------------------------------------
+await open("/cv-qkd", `[...document.querySelectorAll("main button")].some((b) => b.offsetParent && b.innerText.trim() === "▶ Run")`);
+await sleep(1500);
+// On a processor four times as slow. The fourth longest task of some nine blocks, so that a chance pause of the machine does not count: 72 to 76 ms with the
+// charts that LivePlot.tsx draws, 307 to 329 ms with those before it, on the machine that measured them (2027-01-01).
+await send("Emulation.setCPUThrottlingRate", { rate: 4 });
+await run("T.tasks()");
+await then(`T.click("▶ Run")`, 8000);
+const fourth = (await run("T.tasks()"))[3] ?? 0, blocks = Number(/block (\d+)/.exec(await run("T.main()"))?.[1]);
+await send("Emulation.setCPUThrottlingRate", { rate: 1 });
+say("/cv-qkd: a run goes on and does not hold the page", blocks >= 4 && fourth <= 250, `${blocks} blocks, ${fourth} ms`);
+
 console.log(failed ? `${failed} failed` : "all ok");
 const gone = new Promise((ok) => chrome.on("exit", ok));
 chrome.kill();
 await gone;
 site.closeAllConnections();
 site.close();
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+// A process of Chrome's can still write there for a moment, and then the folder is not empty.
+for (let i = 0; i < 40; i++) try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(250); }
 process.exit(failed ? 1 : 0);

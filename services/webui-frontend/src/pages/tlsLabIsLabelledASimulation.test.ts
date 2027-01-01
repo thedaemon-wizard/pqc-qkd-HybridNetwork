@@ -57,7 +57,7 @@ describe("the tabs", () => {
       "Traffic keys (RFC 9846 section 7.3, TLS_AES_128_GCM_SHA256)", "Break it", "Does the server's answer fit in what TCP and QUIC let it send first?"],
     retry: ["Which group, and whether to ask again", "A handshake through a HelloRetryRequest, modelled in your browser",
       "What the retry changes in the transcript", "The key schedule after the retry, the same on both ends", "Break the retried handshake"],
-    shipped: ["Two Linux systems as shipped: is the key exchange post-quantum?"],
+    shipped: ["Two Linux systems as shipped: is the key exchange post-quantum?", "Mail servers as shipped: is a mail on its way post-quantum?"],
     psk: ["An external PSK with a hybrid group (psk_dhe_ke), modelled in your browser", "Who could compute the client's application key",
       "Break the PSK handshake"],
     cbom: ["The handshake as a CBOM (CycloneDX 1.7)", "The page's ML-KEM against this browser's own"],

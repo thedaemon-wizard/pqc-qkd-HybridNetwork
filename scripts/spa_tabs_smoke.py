@@ -4274,13 +4274,28 @@ def values_shipped(t: Tabs, bad: list[str]) -> str:
         words = ["ML-KEM" if "mlkem" in p[key].lower() else "NTRU Prime" if "sntrup" in p[key] else "classical" for key in ("tls", "ssh")]
         if said != want or cells != words:
             bad.append(f"{p['client']} to {p['server']}: it says {said} and frames {cells}, not {want} and {words}")
-    last = t.js("[...document.querySelectorAll('#tls-panel-shipped table')].slice(-2).map((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim())))")
+    last = t.js("['Runtime', 'Server', 'System'].map((first) => [...document.querySelectorAll('#tls-panel-shipped table')].filter((x) => x.rows[0].cells[0].innerText === first).flatMap((x) => [...x.tBodies[0].rows].map((r) => [...r.children].map((c) => c.innerText.trim()))))")
     programs = [[f"{n}: {p['version']}", *("ML-KEM" if quantum(p[role]) else "classical" for role in ("client", "server"))] for n, p in record["programs"].items()]
     servers = [[f"{n}: {s['version']}, {s['library']}" + (f" through {s['through']}" if s["through"] else ""), "ML-KEM" if quantum(s["tls"]) else f"classical, {s['tls']}"] for n, s in record["servers"].items()]
-    for what, rows, want in zip(("programs", "servers"), last, (programs, servers), strict=True):
+    word = lambda group: "not measured" if group is None else "ML-KEM" if quantum(group) else "classical"  # noqa: E731
+    cell = lambda m, what, key: word((m[what] or {}).get(key))  # noqa: E731
+    mail = [[n, cell(m, "Postfix", "sends"), cell(m, "Postfix", "receives"), word(m["Postfix"]["added"]["receives"]) if m["Postfix"]["added"] else "needs 3.10", cell(m, "Exim", "sends"), cell(m, "Exim", "receives"), cell(m, "Dovecot", "receives")] for n, m in record["mail"].items()]
+    for what, rows, want in zip(("programs", "servers", "mail servers"), last, (programs, servers, mail), strict=True):
         if rows != want:
             bad.append(f"the table of {what}: {rows}, not {want}")
-    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers"
+    # The way of a mail, for every sender and every receiver, from what the record has of the two.
+    ends = [(n, what, m[what]) for n, m in record["mail"].items() for what in ("Postfix", "Exim") if m[what]]
+    for system, what, sender in ends:
+        use(t, "select", "The sender's server", bad, f"{system}, {what}")
+        for system2, what2, receiver in ends:
+            use(t, "select", "The receiver's server", bad, f"{system2}, {what2}")
+            kem = quantum(sender["sends"]) and quantum(receiver["receives" if any(map(quantum, sender["shares"])) else "receives_named"])
+            box = record["mail"][system2]["Dovecot"]
+            said = t.js("document.querySelector('[data-testid=\"shipped-mail\"] b').innerText")
+            drawn = t.js("[...document.querySelectorAll('#tls-shipped-mail [data-link]')].filter((g) => g.querySelector('text')).map((g) => [g.dataset.link, g.querySelector('text').textContent])")
+            if said != f"From server to server: {'ML-KEM, post-quantum' if kem else 'classical, not post-quantum'}." or drawn != [["hop", "ML-KEM" if kem else "classical"], ["read", word(box["receives"]) if box else "not measured"]]:
+                bad.append(f"mail from {system}, {what} to {system2}, {what2}: it says {said!r} and draws {drawn}")
+    return f"{len(record['pairs'])} pairs of systems, {len(programs)} programs, {len(servers)} servers, {len(ends) ** 2} ways of a mail"
 
 
 #: What /protocol-lab has for a run (row 4.4c.2), in free play and, below it, in a cited scenario.
