@@ -4074,8 +4074,9 @@ PUBLISHED_KM = {"BB84": "159.6", "BBM92": "310.8", "MDI-QKD": "232.1"}
 FAKED_KM = {"0": "232.1", "1e-7": "155.6", "1e-6": "109.1", "1e-5": "60.5", "1e-4": "12"}
 
 
-def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, steps: int, files: tuple[str, ...]) -> bool:
-    """A figure of /qkd-protocols that its article draws in perspective: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it."""
+def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, steps: int, files: tuple[str, ...], stem_of: str = "") -> bool:
+    """A figure of a panel with a replay: in 3D where the browser has WebGL, and flat where it has none or the reader asks for it. `stem_of`: how its saved files begin."""
+    stem_of = stem_of or f"qkd-{name}"
     in_3d, flat = f"document.querySelector('[data-{name}-3d]')", f"document.querySelector('#{name}-svg')"
     view = f"(() => {{ const v = {in_3d}; return v ? Number(v.dataset.frames) : {flat} ? -1 : null; }})()"
     can = t.js("!!document.createElement('canvas').getContext('webgl2')")
@@ -4146,10 +4147,10 @@ def drawn_in_3d(t: Tabs, bad: list[str], name: str, choice: str, turn_it: str, s
             if t.js(f"{flat}.outerHTML") == was:
                 bad.append(f"{name}, drawn flat: a Step does not change the figure")
         # The files that hold no picture say the same in both views, but for the line that names the view.
-        kept[how] = {f"{stem} ({label})": f["text"] for label in files for stem, f in saved(t, label, bad).items() if stem.startswith(f"qkd-{name}")}
+        kept[how] = {f"{stem} ({label})": f["text"] for label in files for stem, f in saved(t, label, bad).items() if stem.startswith(stem_of)}
         if len(kept[how]) != len(files):
             bad.append(f"{name}, drawn {how}: it saves {sorted(kept[how])}, not one file by each of {', '.join(files)}")
-    log = f"qkd-{name}-log (Logs)"
+    log = f"{stem_of}-log (Logs)"
     line = {how: re.search(r"^The figure is drawn (.+)$", kept[how].get(log, ""), re.M) for how in kept}
     if not all(line.values()) or (line["flat"][1], line["3d"][1]) != ("flat", "in three dimensions") or "\nStep 1: " not in kept["3d"][log]:
         bad.append(f"{name}: its log does not say how it is drawn and which steps were shown: {kept['3d'].get(log, '')[:160]!r}")
@@ -4800,7 +4801,9 @@ def sphere(t: Tabs, bad: list[str]) -> str:
             bad.append(f"{fibre}: the chart has lines of {drawn} points, by the gusts {by_gust}, and by the hour of the day {by_day}")
     tracking(t, bad, data)
     swaying(t, bad, data)
-    return "the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it"
+    in_3d = drawn_in_3d(t, bad, "span", "The span, drawn", "Turn the span", 61, ("Logs", "JSON", "CSV"), "bb84-sway")
+    undersea(t, bad)
+    return f"the sphere's marks in their places; the measured hours as in the file; the key left by the interval as the Python rate has it; two undersea lines; the span drawn {'in 3D' if in_3d else 'flat'}"
 
 
 def tracking(t: Tabs, bad: list[str], data: dict) -> None:
@@ -4836,6 +4839,31 @@ def tracking(t: Tabs, bad: list[str], data: dict) -> None:
             if f"after every {unit} of key on the line" not in said:
                 bad.append(f"a correction that takes {lost} s: it says {said!r}, and the most is left after every {unit}")
     use(t, "select", "A correction stops the key for", bad, "0")
+
+
+def undersea(t: Tabs, bad: list[str]) -> None:
+    """/bb84, the same setting on two undersea lines (row 4.4d.18): the table of each line, the replay's last step and the sentence, calculated once more from the two files."""
+    sea, land = (json.loads((ROOT / f"services/webui-frontend/src/lib/sim/{n}.json").read_text(encoding="utf-8"))["lines"] for n in ("polarisationSea", "polarisationDrift"))
+    percent = lambda v: f"{v:.3f} %" if v < 0.1 else f"{v:.2f} %" if v < 1 else f"{v:.1f} %"  # noqa: E731
+    at = lambda lines, age: [next(r[1] for r in v["error"] if r[0] == age) for v in lines.values()]  # noqa: E731
+    said = t.js("(document.querySelector('[data-testid=sea-says]') || {}).innerText") or ""
+    past = [next(h for h, e in enumerate(v["by_hour"], 1) if e > 11) for v in sea.values()]
+    for want in (*map(percent, at(sea, 5) + at(land, 300)), f"after some {past[0]} and {past[1]} hours"):
+        if want not in said:
+            bad.append(f"the sentence on the undersea lines does not have {want}: {said!r}")
+    for line, v in sea.items():
+        use(t, "select", "Undersea line", bad, line)
+        rows = t.js("[...document.querySelectorAll('main table')].filter((x) => x.rows[0].cells[0].innerText === 'Setting is this old').at(-1).innerText")
+        for age, *errors in v["error"]:
+            if age in (5, 60, 360, 720, 1440, 10080, 43200) and "\t".join(map(percent, errors)) not in rows:
+                bad.append(f"{line}: the table does not have {[percent(e) for e in errors]} for {age} minutes: {rows!r}")
+        w, x, y, z = v["replay"]["turns"][-1]
+        step = f"{100 * (y * y + z * z):.1f} % of the bits wrong in H/V and {100 * (x * x + z * z):.1f} % in the diagonal basis"
+        if step not in t.js("document.querySelector('main').innerText"):
+            bad.append(f"{line}: its replay does not end with {step!r}")
+        curves = t.js("['hours', 'ages'].map((k) => document.querySelectorAll(`#bb84-sea-${k}-svg [data-curve]`).length)")
+        if curves != [2, 4]:
+            bad.append(f"{line}: {curves} curves in the two charts, not 2 and 4")
 
 
 def swaying(t: Tabs, bad: list[str], data: dict) -> None:

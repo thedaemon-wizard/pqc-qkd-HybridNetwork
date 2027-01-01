@@ -132,6 +132,14 @@ describe("what an export carries", () => {
     expect(html.indexOf("Idealised round")).toBeLessThan(html.indexOf("</svg>"));
   });
 
+  it("draws the optics without a round in every part of one: a round can be taken away while its photon is on the way", () => {
+    // /bb84: Run or Reset while the replay of a click was in its third part broke the page (2027-01-01).
+    for (const protocol of ["bb84", "bbm92", "mdi"] as const) for (const partIndex of [null, 0, 1, 2, 3]) {
+      const html = renderToStaticMarkup(createElement(QkdRoundSvg, { protocol, round: null, partIndex, photonRefs: [{ current: null }, { current: null }], compact: false }));
+      expect(html, `${protocol}, part ${partIndex}`).toContain("</svg>");
+    }
+  });
+
   it("exports the SVG it draws, and that id is unique", () => {
     expect(PAGE).toMatch(/dv: "#qkd-round-svg"/);
     expect(PAGE).toMatch(/pngTargetSelector=\{PNG_TARGET\[view\]\}/);

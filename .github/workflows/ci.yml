@@ -3103,7 +3103,7 @@ jobs:
       - name: The build-tag narrowing excludes every writer, not just the known ones
         run: |
           python3 -m pip install --quiet pytest
-          python3 -m pytest tests/test_the_build_tag_narrowing_is_exhaustive.py -q
+          python3 -m pytest tests/test_the_build_tag_narrowing_is_exhaustive.py -v
 
       # Same reason, same tree. At the pin the PQC half of the PSK is agreed by
       # arnika itself over PQC-HPKE; the Rosenpass file handover
@@ -3129,13 +3129,13 @@ jobs:
       - name: The PQC half comes from the pinned arnika, and the report reads its logs
         run: |
           python3 -m pip install --quiet pytest pyyaml
-          python3 -m pytest tests/test_pqc_half_comes_from_the_pinned_arnika.py tests/test_ppk_race_report.py tests/test_entrypoints_validate_their_input.py -q
+          python3 -m pytest tests/test_pqc_half_comes_from_the_pinned_arnika.py tests/test_ppk_race_report.py tests/test_entrypoints_validate_their_input.py -v
 
       # Same tree again: /keyflow quotes arnika's HKDF call as code, and this
       # fails when a quoted line is no longer in the pinned kdf/kdf.go.
       - name: The /keyflow page quotes the pinned arnika KDF verbatim
         run: |
-          python3 -m pytest tests/test_keyflow_quotes_the_pinned_kdf.py tests/test_e2e_policies_are_arnikas.py -q
+          python3 -m pytest tests/test_keyflow_quotes_the_pinned_kdf.py tests/test_e2e_policies_are_arnikas.py -v
 
       # This guard derives its claims from two pinned trees -- strongSwan's
       # notify_payload.h (which Status Types exist, and that 16444 is still the
@@ -3402,7 +3402,7 @@ jobs:
                 tests/test_pqc_interop_is_a_real_crosscheck.py \
                 tests/test_mlkem_kat_matches_liboqs.py \
                 tests/test_agility_matrix_spans_two_families.py \
-                -q -p no:cacheprovider -o cache_dir=/tmp/pytest-cache
+                -v -p no:cacheprovider -o cache_dir=/tmp/pytest-cache
             '
 
       # strongSwan 6.2.0 reads ML-DSA in X.509 (its openssl and ml plugins) and RFC 10073's composites (compsigs,

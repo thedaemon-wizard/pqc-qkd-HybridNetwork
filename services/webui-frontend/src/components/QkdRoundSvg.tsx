@@ -46,7 +46,7 @@ export default function QkdRoundSvg({ protocol, round, partIndex, photonRefs, co
   const shown = (i: number) => round !== null && (partIndex === null || partIndex >= i);
   // A detector clicks when the photons have arrived: they travel through the third part.
   const clicked = (name: string) => shown(3) && round!.clicks.includes(name);
-  const lit = (name: string) => (name in PART_OF ? partIndex === PART_OF[name] : partIndex === 2 && round!.clicks.some((c) => name.endsWith(`>${c}`) || name === `BS>PBS${c[1]}`));
+  const lit = (name: string) => round !== null && (name in PART_OF ? partIndex === PART_OF[name] : partIndex === 2 && round.clicks.some((c) => name.endsWith(`>${c}`) || name === `BS>PBS${c[1]}`));
   const said = (who: "alice" | "bob") => `${round![who].basis} basis, ${round![who].bit} = ${stateLabel(round![who].basis, round![who].bit)}`;
   const aliceState = round && shown(protocol === "bbm92" ? 3 : 0) ? said("alice") : "";
   const bobState = round && shown(protocol === "mdi" ? 0 : 3) ? said("bob") : "";
