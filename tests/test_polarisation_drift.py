@@ -80,6 +80,49 @@ def test_a_receiver_that_corrects_every_so_often_is_wrong_by_the_turn_since(scri
         assert np.abs(np.array(parts) - by_size).max() < 0.002, f"every {every} s"
 
 
+def test_a_receiver_that_looks_for_a_while_sets_its_polarisers_by_the_middle_of_it(script):
+    """Light that turns steadily about the third axis and trembles: the error of every look, second by second and by hand."""
+    rng, n = np.random.default_rng(1), 1500
+    angle = np.radians(0.4 * np.arange(n)) + rng.normal(0, 0.1, n)
+    points = np.stack([np.cos(angle), np.sin(angle), np.zeros(n)], axis=1)
+    got = script.looked(points, 0.99 * points)
+    assert got["look"] == list(script.LOOK) and [e for e, _ in got["by"]] == list(script.LOOK_EVERY)
+    for every, row in got["by"]:
+        for look, value in zip(got["look"], row, strict=True):
+            wrong = []
+            for first in range(0, every, max(1, every // 10)):
+                for k in range(script.STRETCH, n):
+                    last = k - (k - first) % every
+                    mean = points[last - look:last].sum(axis=0)
+                    wrong.append((1 - 0.99 * float(points[k] @ mean) / math.hypot(*mean)) / 2)
+            assert abs(value - 100 * np.mean(wrong)) < 0.002, f"every {every} s, by {look} s"
+    ahead = [(1 - 0.99 * float(points[k] @ (v := 2 * points[k - 1] - points[k - 2])) / math.hypot(*v)) / 2 for k in range(script.STRETCH, n)]
+    assert abs(got["ahead"] - 100 * np.mean(ahead)) < 0.002
+
+
+def test_a_swing_is_found_at_its_pace_with_its_strength_and_a_drift_is_not(script):
+    """Light that swings by 1 to 4 degrees three times in ten seconds, more in wind, on top of a slow drift and of noise; and light without a swing."""
+    rng, rate = np.random.default_rng(2), 4
+    t = np.arange(0, 42 * 600, 1 / 4.3)
+    strong = 1.0 + (t // 600).astype(int) % 4
+    windows = [(None, 600 * i, 1.0 + 3 * (i % 4)) for i in range(1, 41)]
+    for swing in (1.0, 0.0):
+        angle = np.radians(0.002 * t + strong * (swing * np.sin(2 * np.pi * 0.3 * t) + rng.normal(0, 0.3, len(t))))
+        got = script.sway(t, np.stack([np.cos(angle), np.sin(angle), np.zeros(len(t))], axis=1), windows, rate, rate)
+        assert got["peaks"] == ([pytest.approx(0.3, abs=0.004)] if swing else [])
+        assert [(b["from"], b["stretches"]) for b in got["by"]] == [(0, 10), (3, 10), (6, 10), (9, 10)]
+        assert got["minute"]["gust"] == 10.0 and got["minute"]["at"] == 1800 and len(got["minute"]["points"]) == 241
+        if swing:
+            hz = np.array(got["hz"])
+            for b, grown in zip(got["by"], (1, 2, 3, 4), strict=True):
+                near = (hz > 0.25) & (hz < 0.36)
+                edges = np.sqrt(hz[1:] * hz[:-1])
+                wide = np.diff(np.concatenate([[hz[0]], edges, [hz[-1]]]))
+                # The mean square of a swing is half the square of its height.
+                power = float((np.array(b["deg_per_root_hz"])[near] ** 2 * wide[near]).sum())
+                assert power == pytest.approx((grown * swing) ** 2 / 2, rel=0.06), f"gusts from {b['from']}: {power}"
+
+
 def test_the_table_of_the_document_is_what_the_file_and_the_rate_give():
     """docs/keyrate.md, section 9.11, with the KME's own rate and the shipped settings."""
     spec = importlib.util.spec_from_file_location("skr", ROOT / "services/bb84-kme/app/backends/_skr.py")
@@ -134,4 +177,5 @@ def test_the_weather_service_names_the_end_of_its_ten_minutes(script, tmp_path):
 
 @pytest.mark.skipif("POLARISATION_DRIFT_DATA" not in os.environ, reason="POLARISATION_DRIFT_DATA does not name the directory of the published files")
 def test_the_file_is_what_the_script_makes_of_the_published_ones(script):
-    assert script.drift(Path(os.environ["POLARISATION_DRIFT_DATA"])) == json.loads(FILE.read_text(encoding="utf-8"))
+    made = json.loads(json.dumps(script.drift(Path(os.environ["POLARISATION_DRIFT_DATA"]))))  # JSON names a number as text
+    assert made == json.loads(FILE.read_text(encoding="utf-8"))

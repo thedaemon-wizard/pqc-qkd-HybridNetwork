@@ -123,12 +123,13 @@ async function connect() {
 await new Promise((ok) => site.listen(0, "127.0.0.1", ok));
 const ws = await connect();
 const waiting = new Map(), thrown = [];
-let calls = 0;
+let calls = 0, traced = () => {};
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   waiting.get(m.id)?.(m);
   waiting.delete(m.id);
   if (m.method === "Runtime.exceptionThrown") thrown.push(m.params.exceptionDetails.exception?.description?.split("\n")[0] ?? "an exception");
+  if (m.method?.startsWith("Tracing.")) traced(m);
 };
 const send = (method, params = {}) => new Promise((ok) => { waiting.set(++calls, ok); ws.send(JSON.stringify({ id: calls, method, params })); });
 async function run(js) {
@@ -341,14 +342,24 @@ say("/interop: a matrix that cannot be loaded is said to be", !/^Loading/.test(s
 // ---- /cv-qkd --------------------------------------------------------------------------------------------------------------
 await open("/cv-qkd", `[...document.querySelectorAll("main button")].some((b) => b.offsetParent && b.innerText.trim() === "▶ Run")`);
 await sleep(1500);
-// On a processor four times as slow. The fourth longest task of some nine blocks, so that a chance pause of the machine does not count: 72 to 76 ms with the
-// charts that LivePlot.tsx draws, 307 to 329 ms with those before it, on the machine that measured them (2027-01-01).
-await send("Emulation.setCPUThrottlingRate", { rate: 4 });
-await run("T.tasks()");
-await then(`T.click("▶ Run")`, 8000);
-const fourth = (await run("T.tasks()"))[3] ?? 0, blocks = Number(/block (\d+)/.exec(await run("T.main()"))?.[1]);
-await send("Emulation.setCPUThrottlingRate", { rate: 1 });
-say("/cv-qkd: a run goes on and does not hold the page", blocks >= 4 && fourth <= 250, `${blocks} blocks, ${fourth} ms`);
+// The longest pieces of work of the page's own thread, in that thread's own time: how busy the machine is beside it does not count, and a loop timed the same
+// way says how fast it is. A limit on the clock did not hold: on 2027-01-01 a runner of CI took 285 ms where the machine it was set on takes 72 to 88, of a page
+// that had not changed. The sixth longest of nine blocks: 1.4 to 2.7 loops with the charts LivePlot.tsx draws, 6.3 to 11.7 with those before it, on twenty
+// cores and on two with two busy programs beside it.
+const LOOP = `(() => { let x = 0; for (let i = 0; i < 4e6; i++) x = (x * 31 + i) % 1000003; return x; })()`;
+async function longestWork(what) {
+  const seen = [], done = new Promise((ok) => { traced = (m) => m.method === "Tracing.tracingComplete" ? ok() : seen.push(...m.params.value); });
+  await send("Tracing.start", { categories: "disabled-by-default-devtools.timeline,__metadata", transferMode: "ReportEvents" });
+  await what();
+  await send("Tracing.end");
+  await done;
+  const main = new Set(seen.filter((e) => e.name === "thread_name" && e.args.name === "CrRendererMain").map((e) => `${e.pid} ${e.tid}`));
+  return seen.filter((e) => e.name === "RunTask" && main.has(`${e.pid} ${e.tid}`)).map((e) => (e.tdur ?? 0) / 1000).sort((a, b) => b - a);
+}
+const loop = (await longestWork(async () => { for (let i = 0; i < 9; i++) await run(LOOP); }))[4];
+const work = await longestWork(() => then(`T.click("▶ Run")`, 8000)), blocks = Number(/block (\d+)/.exec(await run("T.main()"))?.[1]);
+console.log(`     /cv-qkd: ${blocks} blocks, the longest pieces of work ${work.slice(0, 8).map((x) => x.toFixed(0)).join(", ")} ms, a loop ${loop.toFixed(1)} ms`);
+say("/cv-qkd: a run goes on and does not hold the page", blocks >= 4 && work[5] <= 4.5 * loop, `${blocks} blocks, ${(work[5] / loop).toFixed(2)} times the loop`);
 
 console.log(failed ? `${failed} failed` : "all ok");
 const gone = new Promise((ok) => chrome.on("exit", ok));

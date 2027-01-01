@@ -1,7 +1,7 @@
 import raw from "./polarisationDrift.json";
 import type { ReplayStep } from "../replay/replay";
 import { asymptoticBpsForLink, H2, type LinkRateParams } from "./keyrate";
-import type { V3 } from "./polarisation";
+import { VIEW, type V3 } from "./polarisation";
 
 /**
  * The polarisation of light after 70 km of laid fibre, as two published records have it, and what a receiver would read wrong that set its
@@ -18,6 +18,12 @@ type Line = {
   /** [age of the setting in seconds, mean, median and 90th percentile of the error in per cent] */ error: number[][];
   linewidth_hz: number; gusts: { correlation: number; windows: number; by: Gust[] }; day: { day: Part; night: Part };
   /** for so many seconds of key between two corrections: [seconds, mean error in per cent at every single reading, and that of the ten-minute stretches, sorted and cut into forty equal parts] */ tracked: { by: [number, number, number[]][] };
+  /** for so many seconds of key between two corrections: the mean error in per cent by how many seconds of light Bob sets his polarisers by (`look`) */ looked: { look: number[]; by: [number, number[]][]; /** every second, by where the light would be if it went on as in the last second */ ahead: number };
+  sway: {
+    hz: number[]; /** the frequencies at which every one of the curves has a peak */ peaks: number[];
+    by: { from: number; to: number; stretches: number; /** of the light's point on the sphere, degrees per root hertz */ deg_per_root_hz: number[] }[];
+    minute: { gust: number; at: number; points_per_second: number; points: number[][] };
+  };
   hours: Record<HourId, { began: string; gust: number; points: number[][] }>;
 };
 const data = raw as unknown as { licence: string; licence_url: string; changes: string; wind: { source: string; licence: string; url: string; changes: string }; ages: number[]; lines: Record<LineId, Line> };
@@ -52,6 +58,47 @@ export function keyLeft(line: LineId, i: number, rate: (e: number) => number, ow
 }
 /** Which of the intervals leaves the most key. */
 export const bestInterval = (left: readonly (number | null)[]) => left.reduce<number>((best, v, i) => ((v ?? 0) > (left[best] ?? 0) ? i : best), 0);
+
+/**
+ * What Bob reads wrong on average if he sets his polarisers by `look` seconds of light of which he detects `perSecond` photons a second, a third of them in each of three bases:
+ * the measured error of the stretch, and of a setting that misses by what so many photons leave open, 1.2 over their number on average over the sphere (docs/keyrate.md, section 9.12).
+ * In per cent; null for so few photons that the formula does not hold.
+ */
+export const LOOKS = data.lines["sundhausen-erfurt"].looked.look, LOOK_EVERY = data.lines["sundhausen-erfurt"].looked.by.map(([every]) => every);
+export function lookError(line: LineId, every: number, look: number, perSecond = Infinity): number | null {
+  const miss = 1.2 / (perSecond * look), w = data.lines[line].looked.by.find(([e]) => e === every)![1][LOOKS.indexOf(look)] / 100;
+  return miss > 0.1 ? null : 100 * (w + (1 - 2 * w) * miss);
+}
+export const bestLook = (errors: readonly (number | null)[]) => errors.reduce<number>((best, v, i) => ((v ?? Infinity) < (errors[best] ?? Infinity) ? i : best), 0);
+
+/** The measured minute along its main direction on the sphere: degrees from the mean, one for each point. */
+export function swayTrace(line: LineId): number[] {
+  const points = minuteOf(line), sum = points.reduce<number[]>((m, p) => m.map((v, i) => v + p[i]), [0, 0, 0]), mean = sum.map((v) => v / Math.hypot(...sum));
+  const off = points.map((p) => { const along = p[0] * mean[0] + p[1] * mean[1] + p[2] * mean[2]; return p.map((v, i) => v - along * mean[i]); });
+  // The direction of most motion: the covariance applied again and again.
+  let axis = off.reduce((a, b) => (Math.hypot(...b) > Math.hypot(...a) ? b : a));
+  for (let k = 0; k < 50; k++) { const next = [0, 0, 0]; for (const o of off) { const d = o[0] * axis[0] + o[1] * axis[1] + o[2] * axis[2]; for (let i = 0; i < 3; i++) next[i] += d * o[i]; } axis = next.map((v) => v / Math.hypot(...next)); }
+  return off.map((o) => (Math.asin(Math.max(-1, Math.min(1, o[0] * axis[0] + o[1] * axis[1] + o[2] * axis[2]))) * 180) / Math.PI);
+}
+/** From where the reader sees the minute in front: how far the sphere is turned, and whether from above its equator or from below (degrees). */
+export function facing(line: LineId): { turn: number; above: number } {
+  const [a, b, c] = minuteOf(line).reduce<number[]>((m, p) => m.map((v, i) => v + p[i]), [0, 0, 0]);
+  return { turn: (Math.atan2(a, -b) * 180) / Math.PI, above: c < 0 ? -VIEW.above : VIEW.above };
+}
+
+/** How far a span hangs through (m) that sways sideways so many times a second: a string under the span's own weight, g / (32 f^2). */
+export const sagOf = (hz: number) => 9.81 / (32 * hz * hz);
+/** The measured minute, second by second: where the light stands from where it stood at the start, and how far it went in the last second (degrees on the sphere). */
+const MINUTES = Object.fromEntries(LINES.map((l) => [l, data.lines[l].sway.minute.points.map(([a, b, c]): V3 => { const n = Math.hypot(a, b, c); return [a / n, b / n, c / n]; })])) as unknown as Record<LineId, readonly V3[]>;
+export const minuteOf = (line: LineId) => MINUTES[line]; // back on the sphere: with the file's three digits small angles would be a degree off
+const apart = (a: V3, b: V3) => (2 * Math.asin(Math.sqrt(wrongBetween(a, b))) * 180) / Math.PI;
+export function swaySteps(line: LineId): ReplayStep[] {
+  const points = minuteOf(line), n = data.lines[line].sway.minute.points_per_second;
+  return Array.from({ length: 61 }, (_, s) => {
+    const way = s ? points.slice((s - 1) * n, s * n).reduce((sum, p, i) => sum + apart(p, points[(s - 1) * n + i + 1]), 0) : 0;
+    return { label: `Second ${s}`, lights: ["sway"], text: s ? `The light went ${way.toFixed(0)}° on the sphere in this second, and stands ${apart(points[0], points[s * n]).toFixed(0)}° from where it began.` : "Where the light stands when the minute begins." };
+  });
+}
 
 /** The first of the ages at which the mean error has reached `e`, or null. */
 export const ageFor = (line: LineId, e: number) => data.lines[line].error.find(([, mean]) => mean >= 100 * e)?.[0] ?? null;

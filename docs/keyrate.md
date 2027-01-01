@@ -1228,6 +1228,34 @@ taken to be the same. A real control goes to the right setting in steps, and her
 over presumably the first of these fibres, with a control, read 13.3 ± 9.6 % of its bits wrong (arXiv:2608.18869v2, Table I), which its authors put down to the speed of that
 control together with polarisation mode dispersion.
 
+### 9.12 By how much light to set the polarisers
+
+Section 9.11 lets Bob set his polarisers by the light of one second. `/bb84` also asks for how long he should look. From the same two records, `tools/polarisation-drift/drift.py`
+takes the error when he sets them by the mean light of the last $`L`$ seconds, for $`L`$ from 1 to 120 and a correction every 1, 10 or 60 seconds: $`w(L)`$. A bright
+laser gives that mean almost exactly. A receiver that has $`N = n L`$ detected photons for it, a third in each of three bases, knows each Stokes parameter $`s_i`$ with a
+variance of $`3 (1 - s_i^2)/N`$. Only the part across the light's direction turns the setting, and its mean square is
+
+```math
+\theta^2 = \frac{3}{N} \sum_i (1 - s_i^2)^2 , \qquad \langle \theta^2 \rangle = \frac{3}{N}\; 3 \left( 1 - \frac{2}{3} + \frac{1}{5} \right) = \frac{4.8}{N}
+```
+
+on average over the sphere. A setting that misses by the angle $`\theta`$ reads $`\sin^2(\theta/2) \approx \theta^2/4`$ of the bits wrong, so chance costs $`1.2/N`$, and the two add as two
+chances to flip a bit do: $`w + (1 - 2w)\,1.2/N`$ (`lookError` in `src/lib/sim/polarisationDrift.ts`; a count drawn by lot gives the same within 6 % for 60 and for 300
+photons). Dark counts and the key's other errors are left out.
+
+With a laser the least error is at 5 seconds on both lines, 0.79 % and 0.42 % with a correction every second, against 0.88 % and 0.54 % by one second of light: a mean over the sway of
+the line, which the spectrum shows. It has peaks near 0.17, 0.45 and 0.95 Hz on the line to Erfurt and near 0.44 and 1.97 Hz on the one to Nordhausen, whatever the wind, and the
+strongest wind makes the first of them 4 and 9 times as high as the calm (on the second line all of that wind is of one day, measured some 60 km away). Each reading counts at its own
+time in the spectrum: a tone sent through the times of the readings keeps its height. If that is the spans of the line swinging sideways, each is a string under the pull of its own
+weight, $`H = m g l^2 / (8 d)`$ for a span $`l`$ that hangs through by $`d`$, and swings at
+
+```math
+f = \frac{1}{2l} \sqrt{\frac{H}{m}} = \sqrt{\frac{g}{32\, d}} .
+```
+
+That is a reading: the records do not say how the fibre is laid. It also takes the light to turn once with each swing; if it follows the stretch of the cable, twice in each
+swing, the span hangs four times as far.
+
 ---
 
 ## 10. CV-QKD beside classical channels: the curves on `/cv-qkd`

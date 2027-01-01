@@ -3,10 +3,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import PolarisationLook from "../../components/PolarisationLook";
+import PolarisationSway from "../../components/PolarisationSway";
 import PolarisationTracking, { CYCLES } from "../../components/PolarisationTracking";
 import { BUNDLED_PARAMS } from "./keyrate";
-import data, { ageFor, bestInterval, decoyRate, driftSteps, errorsOf, INTERVALS, keyLeft, KM, LINES, meanOf, pointsOf, randomWalk, setBy, singlePhotonRate } from "./polarisationDrift";
-import { chance, type V3 } from "./polarisation";
+import data, { ageFor, bestInterval, decoyRate, driftSteps, errorsOf, INTERVALS, keyLeft, KM, LINES, meanOf, pointsOf, randomWalk, setBy, singlePhotonRate, bestLook, lookError, LOOK_EVERY, LOOKS, sagOf, swaySteps, facing, minuteOf, swayTrace } from "./polarisationDrift";
+import { chance, seen, type V3 } from "./polarisation";
 
 const at = (id: (typeof LINES)[number], age: number) => data.lines[id].error.find(([a]) => a === age)!;
 
@@ -140,5 +142,107 @@ describe("what is left of the key by the time between two corrections", () => {
     expect(CYCLES).toEqual([["a", 1], ["b", 12], ["c", 15]]);
     for (const says of ["a: 1 second (Agnesi et al., 2020, arXiv:1909.12703v2)", "b: 12 seconds (Ding et al., 2017, arXiv:1608.00366)", "c: 15 seconds (Bedroya et al., Quantum 8, 1435 (2024)", "for some 3 minutes on average, and then sent for several minutes (Peng et al., arXiv:quant-ph/0607129v3)",
       "a setting that is one second old reads 1.6 % of the bits wrong where the gusts reach 9 m/s, and 0.16 % where they stay below 3 m/s", "Every single reading of the polarimeter counts here, 4 and 17 a second"]) expect(text).toContain(says);
+  });
+});
+
+describe("what the light does within seconds", () => {
+  it.each(LINES)("%s: the spectrum has its peaks whatever the wind, and grows with the gusts", (id) => {
+    const { hz, peaks, by, minute } = data.lines[id].sway, near = (f: number) => hz.reduce((k, v, i) => (Math.abs(v - f) < Math.abs(hz[k] - f) ? i : k), 0);
+    expect(peaks).toEqual(id === "sundhausen-erfurt" ? [0.172, 0.448, 0.95] : [0.437, 1.968]);
+    expect(by.map((b) => b.from)).toEqual([0, 3, 6, 9]);
+    for (const b of by) {
+      expect(b.deg_per_root_hz).toHaveLength(hz.length);
+      // By hand, from the curve alone: near the peak it is a fifth above the middle of what stands a third of its frequency below and above, in every wind.
+      const high = (f: number) => Math.max(...b.deg_per_root_hz.slice(near(f) - 3, near(f) + 4));
+      for (const p of peaks) expect(high(p) / Math.sqrt(b.deg_per_root_hz[near(p * 0.68)] * b.deg_per_root_hz[near(p * 1.47)]), `${p} Hz, gusts from ${b.from}`).toBeGreaterThan(1.2);
+    }
+    for (const p of peaks) { const at = by.map((b) => b.deg_per_root_hz[near(p)]); expect([...at].sort((a, b) => a - b), `${p} Hz`).toEqual(at); expect(at[3] / at[0], `${p} Hz`).toBeGreaterThan(2); }
+    expect(minute.points).toHaveLength(60 * minute.points_per_second + 1);
+    for (const p of minute.points) expect(Math.abs(Math.hypot(...p) - 1)).toBeLessThan(2e-3);
+    expect(swaySteps(id).map((s) => s.label)).toEqual(Array.from({ length: 61 }, (_, k) => `Second ${k}`));
+  });
+  it.each(LINES)("%s: the minute is drawn along the direction in which it moves most, from its mean, and on the reader's side", (id) => {
+    const points = minuteOf(id), at = swayTrace(id), { turn, above } = facing(id);
+    expect(at).toHaveLength(points.length);
+    expect(Math.abs(meanOf(at))).toBeLessThan(1.5);
+    // No other direction across the mean has more of the motion: tried every five degrees.
+    const sum = points.reduce((m, p) => [m[0] + p[0], m[1] + p[1], m[2] + p[2]] as V3), n = Math.hypot(...sum), mean = sum.map((v) => v / n) as unknown as V3;
+    const u0 = [mean[1], -mean[0], 0], un = Math.hypot(...u0), u = u0.map((v) => v / un), w = [mean[1] * u[2] - mean[2] * u[1], mean[2] * u[0] - mean[0] * u[2], mean[0] * u[1] - mean[1] * u[0]];
+    const spread = Array.from({ length: 36 }, (_, k) => { const a = (k * Math.PI) / 36, d = u.map((v, i) => v * Math.cos(a) + w[i] * Math.sin(a)); return meanOf(points.map((p) => (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) ** 2)); });
+    const own = meanOf(at.map((v) => Math.sin((v * Math.PI) / 180) ** 2));
+    expect(own).toBeGreaterThan(Math.max(...spread) * 0.995);
+    expect(seen(mean, turn, above).behind).toBeLessThan(-0.3);
+  });
+  it("has a span hang through as a string under its own weight that sways at that pace", () => {
+    // By hand: a string of length l under the pull H = m g l^2 / (8 d) of its own weight swings at sqrt(H / m) / (2 l).
+    for (const f of [0.172, 0.448]) { const d = sagOf(f), l = 300; expect(Math.sqrt((9.81 * l * l) / (8 * d)) / (2 * l)).toBeCloseTo(f, 10); }
+    expect([0.172, 0.448].map((f) => Number(sagOf(f).toFixed(1)))).toEqual([10.4, 1.5]);
+  });
+  it("is set best by some five seconds of light, by more of it where the photons are few, and not by going on as before", () => {
+    const best = (every: number, perSecond?: number) => LINES.map((id) => LOOKS[bestLook(LOOKS.map((s) => lookError(id, every, s, perSecond)))]);
+    expect(LOOK_EVERY).toEqual([1, 10, 60]);
+    expect([1, 10, 60].map((e) => best(e))).toEqual([[5, 5], [5, 5], [5, 3]]);
+    expect([1000, 100, 10].map((n) => best(1, n))).toEqual([[5, 5], [10, 20], [30, 30]]);
+    for (const id of LINES) {
+      const { looked, tracked } = data.lines[id];
+      expect(looked.ahead, id).toBeGreaterThan(looked.by[0][1][0] * 1.5);
+      // By one second of light it is the error of the section above, whose stretches of ten minutes weigh the same.
+      for (const [every, at] of looked.by) expect(Math.abs(at[0] - tracked.by[INTERVALS.indexOf(every)][1]), `${id}, every ${every}`).toBeLessThan(0.02);
+    }
+  });
+  it("adds to that what chance does to a count of few photons: 1.2 over their number", () => {
+    let seed = 7;
+    const uniform = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const photons of [60, 300]) {
+      let sum = 0;
+      const tries = 20000;
+      for (let k = 0; k < tries; k++) {
+        const z = 2 * uniform() - 1, a = 2 * Math.PI * uniform(), r = Math.sqrt(1 - z * z), s = [r * Math.cos(a), r * Math.sin(a), z];
+        const seen = s.map((v) => { let up = 0; for (let i = 0; i < photons / 3; i++) up += uniform() < (1 + v) / 2 ? 1 : 0; return (2 * up) / (photons / 3) - 1; }), n = Math.hypot(...seen) || 1;
+        sum += (1 - (s[0] * seen[0] + s[1] * seen[1] + s[2] * seen[2]) / n) / 2;
+      }
+      expect(Math.abs(sum / tries / (1.2 / photons) - 1), `${photons} photons`).toBeLessThan(0.06);
+    }
+    const w = data.lines["sundhausen-erfurt"].looked.by[0][1][3] / 100;
+    expect(lookError("sundhausen-erfurt", 1, 5, 100)).toBeCloseTo(100 * (w + (1 - 2 * w) * 0.0024), 12);
+    expect(lookError("sundhausen-erfurt", 1, 1, 10)).toBeNull();
+  });
+  it("tells each second by what the points say, and draws the curves to the scale of their axes, in the legend's colours", () => {
+    for (const id of LINES) {
+      const points = minuteOf(id), n = data.lines[id].sway.minute.points_per_second, angle = (a: V3, b: V3) => (Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI;
+      let way = 0;
+      for (let i = 6 * n; i < 7 * n; i++) way += angle(points[i], points[i + 1]);
+      const [, went, stands] = /went (\d+)° .* stands (\d+)° from where it began/.exec(swaySteps(id)[7].text)!.map(Number);
+      expect(Math.abs(went - way), id).toBeLessThan(1.6); // three digits a coordinate
+      expect(Math.abs(stands - angle(points[0], points[7 * n])), id).toBeLessThan(0.7);
+    }
+    const html = (of: () => ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, of())), svg = (page: string, name: string) => page.slice(page.indexOf(`id="${name}"`)).split("</svg>")[0];
+    /** Where a value stands on an axis of powers of ten, from two of its own ticks. */
+    const axis = (chart: string, across: boolean, a: string, b: string) => {
+      const ticks = [...chart.matchAll(/<line x1="([\d.]+)" x2="([\d.]+)" y1="([\d.]+)" y2="([\d.]+)"[^>]*><\/line><text[^>]*>([^<]+)<\/text>/g)].filter((m) => (across ? m[1] === m[2] : m[3] === m[4]));
+      const [p, q] = [a, b].map((tick) => Number(ticks.find((m) => m[5] === tick)![across ? 1 : 3])), [u, v] = [a, b].map(Number.parseFloat);
+      return (x: number) => p + ((q - p) * Math.log(x / u)) / Math.log(v / u);
+    };
+    const curve = (chart: string, name: string | number) => new RegExp(`data-curve="${name}" d="M([^"]+)"[^>]*stroke="([^"]+)"`).exec(chart)!, pairs = (d: string) => d.split("L").map((p) => p.split(" ").map(Number));
+    const page = html(() => createElement(PolarisationSway)), spectrum = svg(page, "bb84-sway-chart-svg"), x = axis(spectrum, true, "0.1", "1"), y = axis(spectrum, false, "1", "100"), { hz, by } = data.lines["sundhausen-erfurt"].sway;
+    const legend = [...page.matchAll(/background:([^;]+);vertical-align:middle;margin-right:6px"><\/span>(gusts of [^<]+)/g)].map((m) => [m[2], m[1]]);
+    by.forEach((b, i) => {
+      const [, d, stroke] = curve(spectrum, b.from), at = pairs(d);
+      for (const k of [0, 40, hz.length - 1]) { expect(Math.abs(at[k][0] - x(hz[k])), `${b.from}, ${k}`).toBeLessThan(0.2); expect(Math.abs(at[k][1] - y(b.deg_per_root_hz[k])), `${b.from}, ${k}`).toBeLessThan(0.2); }
+      expect(legend[i], `${b.from}`).toEqual([b.to > 90 ? "gusts of 9 m/s and more" : `gusts of ${b.from} to ${b.to} m/s`, stroke]);
+    });
+    const look = svg(html(() => createElement(PolarisationLook)), "bb84-look-chart-svg"), lx = axis(look, true, "1 s", "20 s"), ly = axis(look, false, "1", "10");
+    for (const id of LINES) {
+      const [, d, stroke] = curve(look, id), at = pairs(d), ring = new RegExp(`<circle cx="([\\d.]+)" cy="([\\d.]+)" r="6"[^>]*stroke="${stroke}"`).exec(look)!;
+      LOOKS.forEach((s, i) => { expect(Math.abs(at[i][0] - lx(s)), `${id}, ${s}`).toBeLessThan(0.2); expect(Math.abs(at[i][1] - ly(lookError(id, 1, s)!)), `${id}, ${s}`).toBeLessThan(0.2); });
+      expect(Math.abs(Number(ring[1]) - lx(5)), id).toBeLessThan(0.2);
+    }
+  });
+  it("says it with the numbers of the file, and calls the spans a reading", () => {
+    const html = (of: () => ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, of())).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").replace(/&#x27;/g, "'");
+    const sway = html(() => createElement(PolarisationSway)), look = html(() => createElement(PolarisationLook));
+    for (const says of ["the light sways about 0.17 times a second (once in 5.8 s), 0.45 times a second (once in 2.2 s) and 0.95 times a second (once in 1.1 s), in calm air and in wind. In the strongest wind the first of these peaks is 4 times as high as in the calm.",
+      "They are at 0.17, 0.45 and 0.95 Hz on the line to Erfurt, and at 0.44 and 1.97 Hz on the one to Nordhausen", "My reading, which the records do not settle", "10.4 m for 0.17 Hz, and 1.5 m for 0.45 Hz, near which the other line has a peak too", "91, 495, 368, 47 of them on this line", "What is faster than 1.6 Hz is not shown"]) expect(sway).toContain(says);
+    for (const says of ["Bob reads the fewest bits wrong if he looks for 5 seconds on the line to Erfurt (0.79 %), and for 5 seconds on the line to Nordhausen (0.42 %).", "he would read 1.56 % and 1.10 % wrong, against 0.88 % and 0.54 % by the last second itself", "that was compared with no control"]) expect(look).toContain(says);
   });
 });
